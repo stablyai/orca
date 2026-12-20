@@ -1,6 +1,8 @@
 // The pieces Settings › Skills rows share: a skill count, a row with nothing to open, a skill list
 // and a folder line with Open folder.
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
+import { Search } from 'lucide-react'
+import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
@@ -9,6 +11,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 const SHOWN_SKILLS = 5
 
@@ -45,27 +48,90 @@ export type ListedSkill = { id: string; name: string; description: string | null
 
 export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React.JSX.Element {
   const t = useTranslate()
+  const listId = useId()
   const [all, setAll] = useState(false)
-  const hidden = all ? 0 : Math.max(0, skills.length - SHOWN_SKILLS)
+  const [query, setQuery] = useState('')
+  const searchable = skills.length >= SHOWN_SKILLS * 2
+  const search = searchable ? query.trim().toLowerCase() : ''
+  const matches = search
+    ? skills.filter((skill) =>
+        [skill.name, skill.description, skill.label].some((part) =>
+          part?.toLowerCase().includes(search)
+        )
+      )
+    : skills
+  const { visible, hiddenCount: hidden } = visibleWithOverflow(
+    matches,
+    all || search ? matches.length : SHOWN_SKILLS
+  )
+  const label = t('settings.bots.skills.searchList', 'Search skills')
   return (
-    <>
-      <ul className="flex flex-col gap-0.5">
-        {(all ? skills : skills.slice(0, SHOWN_SKILLS)).map((skill) => (
-          <li key={skill.id} className="flex h-7 min-w-0 items-center gap-2 text-sm">
-            <span className="shrink-0 font-mono text-xs">{skill.name}</span>
-            {skill.label ? <Badge variant="referenceLabel">{skill.label}</Badge> : null}
+    <div className="@container">
+      {searchable ? (
+        <div className="relative mb-2">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            density="compact"
+            inset="leadingIcon"
+            placeholder={label}
+            aria-label={label}
+            aria-controls={listId}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                event.stopPropagation()
+                setQuery('')
+              }
+            }}
+          />
+        </div>
+      ) : null}
+      <ul
+        id={listId}
+        className="grid gap-x-4 gap-y-1 @sm:grid-cols-[fit-content(42%)_minmax(0,1fr)]"
+      >
+        {visible.map((skill) => (
+          <li
+            key={skill.id}
+            className="col-span-full grid min-h-7 min-w-0 grid-cols-subgrid content-center items-baseline gap-y-0.5 py-1 text-xs wrap-anywhere"
+          >
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="min-w-0 font-mono">{skill.name}</span>
+              {skill.label ? <Badge variant="referenceLabel">{skill.label}</Badge> : null}
+            </span>
             {skill.description ? (
-              <span className="truncate text-xs text-muted-foreground">{skill.description}</span>
+              <span className="min-w-0 text-muted-foreground">{skill.description}</span>
             ) : null}
           </li>
         ))}
       </ul>
-      {hidden > 0 ? (
-        <Button variant="ghost" size="xs" className="mt-1" onClick={() => setAll(true)}>
-          {t('settings.bots.skills.showMore', 'Show {{count}} more', { count: hidden })}
+      {visible.length === 0 && search ? (
+        <p className="py-2 text-xs text-muted-foreground" role="status">
+          {t('settings.bots.skills.noSkillsMatch', 'No matching skills')}
+        </p>
+      ) : null}
+      {!search && skills.length > SHOWN_SKILLS ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="mt-1"
+          aria-expanded={all}
+          aria-controls={listId}
+          onClick={() => setAll(!all)}
+        >
+          {all
+            ? t('settings.bots.skills.showLess', 'Show less')
+            : t('settings.bots.skills.showMore', 'Show {{count}} more', { count: hidden })}
         </Button>
       ) : null}
-    </>
+    </div>
   )
 }
 

@@ -10,9 +10,13 @@ export const RepoSelector = lazyZodSchema(() =>
   })
 )
 
-/** `repo.show`: `repoHostId` narrows a repo id set up on several hosts; older hosts drop it. */
-export const RepoShow = lazyZodSchema(() =>
+/** `repoHostId` narrows a repo id set up on several hosts. */
+export const RepoWithHost = lazyZodSchema(() =>
   RepoSelector.extend({ repoHostId: OptionalExecutionHostId })
+)
+
+export const GitHubRepoIssueSource = lazyZodSchema(() =>
+  RepoWithHost.extend({ preference: z.enum(['auto', 'origin', 'upstream']).optional() })
 )
 
 /** `repo.issueCommandRead`: `wakeWslDistro` marks a launch, which may start a stopped WSL distro; older hosts drop it. */
@@ -53,5 +57,12 @@ export const OptionalGhAccountExpectation = lazyZodSchema(() =>
 export const RepoWithGitHubAccountExpectation = lazyZodSchema(() =>
   RepoWithGitHubTarget.extend({
     expectedGhAccount: OptionalGhAccountExpectation
+  })
+)
+
+/** `github.listLabels`: `includeColors` requests `{ name, color }` entries; older hosts drop it and return `string[]`. */
+export const RepoLabelsParams = lazyZodSchema(() =>
+  RepoWithGitHubAccountExpectation.extend({
+    includeColors: OptionalBoolean
   })
 )

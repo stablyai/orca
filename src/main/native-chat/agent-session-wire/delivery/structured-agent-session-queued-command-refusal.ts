@@ -15,7 +15,10 @@ import type { StructuredAgentSessionCommandHandoverContext } from '../operations
 
 /** Write refusal turn/row atomically before rejecting the still-queued submission; crash leaves recoverable waiting. */
 export async function refuseQueuedCommand(
-  ctx: StructuredAgentSessionCommandHandoverContext,
+  ctx: Pick<
+    StructuredAgentSessionCommandHandoverContext,
+    'journal' | 'fence' | 'now' | 'failureTextContext'
+  >,
   submission: AgentJournalSubmission,
   fact: SubmissionRejectionFact,
   refused: { state: 'rejected' } & AgentJournalDispatchRejection,

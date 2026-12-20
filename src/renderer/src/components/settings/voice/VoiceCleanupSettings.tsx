@@ -9,6 +9,7 @@ import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generat
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   DEFAULT_DICTATION_CORRECTION_WORD,
+  dictationCleanupUsesCustomCommand,
   dictationCorrectionWord,
   isDictationCleanupOn,
   resolveDictationCleanupAgent
@@ -18,10 +19,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
 import { SourceControlTextActionAgentPicker } from '../source-control/text-actions/SourceControlTextActionAgentPicker'
 import { replayGlobalTextModelEdits } from '../source-control/text-actions/source-control-text-action-model-replay'
 import { VoiceCleanupConsentDialog } from './VoiceCleanupConsentDialog'
 import { VoiceCleanupInstructionsSetting } from './VoiceCleanupInstructionsSetting'
+import {
+  dictationCleanupActionAgentId,
+  planVoiceCleanupAgentChange
+} from './voice-cleanup-agent-change'
 
 const DEFAULT_AGENT_VALUE = '__default_agent__'
 
@@ -45,6 +51,7 @@ export function VoiceCleanupSettings({
 }: VoiceCleanupSettingsProps): React.JSX.Element {
   const t = useTranslate()
   const correctionLabelId = useId()
+  const customCommandId = useId()
   const config = useMemo(
     () => normalizeSourceControlAiSettings(settings.sourceControlAi, settings.commitMessageAi),
     [settings.sourceControlAi, settings.commitMessageAi]
@@ -64,6 +71,11 @@ export function VoiceCleanupSettings({
   const agentLabel = agentId ? agentDisplayName(agentId, customLabel) : ''
   const recipe = config.actions?.dictationCleanup
   const selectedAgent = recipe?.agentId ?? null
+  const [editingCustomCommand, setEditingCustomCommand] = useState(false)
+  // With no usable agent the picker shows while off, so one can be chosen before turning it on.
+  // Editing keeps it open, so typing the first character of the Custom command doesn't hide it.
+  const showAgent = on || !agentId || editingCustomCommand
+  const showCustomCommand = showAgent && dictationCleanupUsesCustomCommand(settings)
   const saveFailed = (): void => {
     toast.error(t('components.settings.voice.cleanup.saveFailed', 'Could not save AI cleanup.'))
   }
@@ -71,23 +83,25 @@ export function VoiceCleanupSettings({
   const writeAgent = (selection: string | null): Promise<void> =>
     writeSourceControlAiSettings((current) => ({
       actions: setSourceControlActionDefault(current.actions, 'dictationCleanup', {
-        agentId: selection === null ? null : isTuiAgent(selection) ? selection : CUSTOM_AGENT_ID
+        agentId: dictationCleanupActionAgentId(selection)
       })
     }))
 
+  const showNoAgent = (): void => {
+    toast.error(
+      t('components.settings.voice.cleanup.noAgent', 'No agent can run AI cleanup. Pick one below.')
+    )
+  }
+
   const pickAgent = (value: string): void => {
     const selection = value === DEFAULT_AGENT_VALUE ? null : value
-    const next = resolveDictationCleanupAgent({
-      ...settings,
-      sourceControlAi: {
-        ...config,
-        actions: setSourceControlActionDefault(config.actions, 'dictationCleanup', {
-          agentId: selection === null || isTuiAgent(selection) ? selection : CUSTOM_AGENT_ID
-        })
-      }
-    })
-    if (on && next && next !== voiceSettings.aiCleanupConsentAgent) {
-      setPending({ agentId: next, selection })
+    const plan = planVoiceCleanupAgentChange({ settings, voiceSettings, selection })
+    if (plan.kind === 'confirm') {
+      setPending({ agentId: plan.agentId, selection })
+      return
+    }
+    if (plan.kind === 'unavailable') {
+      showNoAgent()
       return
     }
     void writeAgent(selection).catch(saveFailed)
@@ -101,12 +115,7 @@ export function VoiceCleanupSettings({
     } else if (agentId) {
       setPending({ agentId, selection: selectedAgent })
     } else {
-      toast.error(
-        t(
-          'components.settings.voice.cleanup.noAgent',
-          'No agent can run AI cleanup. Pick one below.'
-        )
-      )
+      showNoAgent()
     }
   }
 
@@ -135,14 +144,13 @@ export function VoiceCleanupSettings({
           label={t('components.settings.voice.cleanup.label', 'AI cleanup')}
           description={t(
             'components.settings.voice.cleanup.description',
-            'Fixes punctuation, numbers and spoken corrections before text lands. Sends the text to {{agent}}, never audio.',
+            'Send text, never audio, to {{agent}} to fix punctuation, numbers and spoken corrections.',
             { agent: agentLabel || t('components.settings.voice.cleanup.anAgent', 'an AI agent') }
           )}
           checked={on}
           onChange={toggle}
         />
-        {/* With no usable agent the picker shows while off, so one can be chosen before turning it on. */}
-        {on || !agentId ? (
+        {showAgent ? (
           <SettingsRow
             label={t('components.settings.voice.cleanup.agent', 'Agent and model')}
             description={t(
@@ -182,6 +190,22 @@ export function VoiceCleanupSettings({
               </div>
             }
           />
+        ) : null}
+        {showCustomCommand ? (
+          <div data-settings-row="" className="py-3">
+            <CustomAgentCommandField
+              id={customCommandId}
+              value={config.customAgentCommand}
+              onChange={(customAgentCommand) => {
+                setEditingCustomCommand(true)
+                void writeSourceControlAiSettings({ customAgentCommand }).catch(saveFailed)
+              }}
+              description={t(
+                'settings.chat.names.customCommandDescription',
+                'Shared by Custom command recipes. Pass input with {prompt} or omit it to use stdin.'
+              )}
+            />
+          </div>
         ) : null}
         {on ? (
           <>

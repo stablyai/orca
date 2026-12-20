@@ -3,13 +3,15 @@ import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/deg
 import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
 import {
   getCurrentDaemonMacTccAttributionHealth,
-  getDaemonProvider
+  getDaemonProvider,
+  hasDeferredDaemonInitFailed,
+  isDeferredDaemonProvenEmpty
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
-import { restartDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-restart'
+import { createDaemonRestartHandler } from './daemon-restart-confirmation'
 import {
+  parseSeveredDaemonIncarnation,
   readSeveredDaemonStatus,
   restartSeveredDaemon,
-  type SeveredDaemonIncarnation,
   type SeveredDaemonRestartResult
 } from '../../../daemon/providers/lifecycle/daemon-host-image-state'
 import {
@@ -31,6 +33,7 @@ import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hel
 import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonSessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import type { DaemonAsyncIoStatus } from '../../../../shared/terminal/daemon/daemon-async-io-health'
+import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
 
 // Poll beyond the daemon's 5s SIGTERM-to-SIGKILL ladder to avoid false refusal reports.
 // A window, not an attempt count: a wedged generation fails each listing only after the request timeout.
@@ -46,9 +49,12 @@ function getDaemonAdapters(): DaemonPtyAdapter[] {
   return provider ? [...getAllDaemonAdapters(provider)] : []
 }
 
-// A live daemon unable to spawn means new terminals lack persistence.
+// A live daemon unable to spawn OR a failed lazy daemon start means new terminals lack persistence.
 function isDaemonDegraded(): boolean {
   const provider = getDaemonProvider()
+  if (!provider) {
+    return hasDeferredDaemonInitFailed()
+  }
   return (
     provider instanceof DegradedDaemonPtyProvider &&
     provider.routesFreshSpawnsToLocalProvider === true
@@ -92,14 +98,38 @@ function listedEveryGeneration(
   return adapters.length > 0 && unlistedVersions.size === 0 && !isHoldingForNewerProtocolDaemon()
 }
 
-async function collectSessions(adapters: DaemonPtyAdapter[]): Promise<DaemonSessionInfo[]> {
-  return (await listSessionsOfEveryAdapter(adapters)).sessions
+// The owner manages their own sessions; a teammate's own terminals are not theirs to list or kill.
+async function collectOwnerSessions(
+  adapters: DaemonPtyAdapter[]
+): Promise<{ sessions: DaemonSessionInfo[]; unlistedVersions: Set<number> }> {
+  const listed = await listSessionsOfEveryAdapter(adapters)
+  return { ...listed, sessions: listed.sessions.filter((s) => !isTeammatePty(s.sessionId)) }
+}
+
+async function resolveDaemonAdaptersOrProvenEmpty(): Promise<{
+  adapters: DaemonPtyAdapter[]
+  provenEmpty: boolean
+}> {
+  const empty = !getDaemonProvider() && (await isDeferredDaemonProvenEmpty())
+  const adapters = getDaemonAdapters()
+  return {
+    adapters,
+    provenEmpty: empty && adapters.length === 0 && !isHoldingForNewerProtocolDaemon()
+  }
+}
+
+export async function canStopAllSessions(): Promise<boolean> {
+  const { provenEmpty } = await resolveDaemonAdaptersOrProvenEmpty()
+  return !isHoldingForNewerProtocolDaemon() && (Boolean(getDaemonProvider()) || provenEmpty)
 }
 
 // Kill all counts only its first listing; a session started since (CLI, automation) would outlive the quit.
 // Polls so the tab sweep's exact kills can settle.
 export async function confirmNoDaemonSessionsRemain(): Promise<boolean> {
-  const adapters = getDaemonAdapters()
+  const { adapters, provenEmpty } = await resolveDaemonAdaptersOrProvenEmpty()
+  if (adapters.length === 0 && provenEmpty) {
+    return true
+  }
   // Why: neither can change within the poll window, so waiting it out only delays the refusal.
   if (!listedEveryGeneration(adapters, new Set())) {
     return false
@@ -115,18 +145,22 @@ export async function confirmNoDaemonSessionsRemain(): Promise<boolean> {
   return false
 }
 
-export function registerDaemonManagementHandlers(): void {
-  ipcMain.removeHandler('pty:management:listSessions')
-  ipcMain.removeHandler('pty:management:killAll')
-  ipcMain.removeHandler('pty:management:killOne')
-  ipcMain.removeHandler('pty:management:restart')
-  ipcMain.removeHandler('pty:management:macTccAttribution')
-  ipcMain.removeHandler('pty:management:resetFolderAccess')
-  ipcMain.removeHandler('pty:management:severedDaemon')
-  ipcMain.removeHandler('pty:management:restartSeveredDaemon')
-  ipcMain.removeHandler('pty:management:asyncIoHealth')
+export function registerDaemonManagementHandlers(
+  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+): void {
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('pty:management:listSessions')
+    ipcMain.removeHandler('pty:management:killAll')
+    ipcMain.removeHandler('pty:management:killOne')
+    ipcMain.removeHandler('pty:management:restart')
+    ipcMain.removeHandler('pty:management:macTccAttribution')
+    ipcMain.removeHandler('pty:management:resetFolderAccess')
+    ipcMain.removeHandler('pty:management:severedDaemon')
+    ipcMain.removeHandler('pty:management:restartSeveredDaemon')
+    ipcMain.removeHandler('pty:management:asyncIoHealth')
+  }
 
-  ipcMain.handle('pty:management:asyncIoHealth', async (): Promise<DaemonAsyncIoStatus> => {
+  ipc.handle('pty:management:asyncIoHealth', async (): Promise<DaemonAsyncIoStatus> => {
     const provider = getDaemonProvider()
     if (!provider) {
       return { state: 'unverifiable' }
@@ -145,10 +179,10 @@ export function registerDaemonManagementHandlers(): void {
   })
 
   // Live terminals may outlast deleted AppImage runtime files; offer verified restart recovery.
-  ipcMain.handle('pty:management:severedDaemon', async () => ({
+  ipc.handle('pty:management:severedDaemon', async () => ({
     severed: await readSeveredDaemonStatus().catch(() => null)
   }))
-  ipcMain.handle(
+  ipc.handle(
     'pty:management:restartSeveredDaemon',
     async (_event, args: unknown): Promise<SeveredDaemonRestartResult> => {
       const expected = parseSeveredDaemonIncarnation(args)
@@ -160,7 +194,7 @@ export function registerDaemonManagementHandlers(): void {
   )
 
   // The focus-time poll carries macOS attribution and folder-access evidence (STA-3491, STA-7948).
-  ipcMain.handle(
+  ipc.handle(
     'pty:management:macTccAttribution',
     async (): Promise<{
       health: MacDaemonTccAttributionHealth
@@ -178,7 +212,7 @@ export function registerDaemonManagementHandlers(): void {
   )
 
   // Clearing TCC state and prompting require an explicit user action; keep them out of polling.
-  ipcMain.handle(
+  ipc.handle(
     'pty:management:resetFolderAccess',
     async (): Promise<DaemonFolderAccessResetResult> => {
       try {
@@ -189,16 +223,16 @@ export function registerDaemonManagementHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'pty:management:listSessions',
     async (): Promise<{ sessions: DaemonSessionInfo[]; degraded: boolean }> => {
-      const sessions = await collectSessions(getDaemonAdapters())
+      const { sessions } = await collectOwnerSessions(getDaemonAdapters())
       return { sessions, degraded: isDaemonDegraded() }
     }
   )
 
   // Stop sessions across current and legacy adapters while leaving daemon processes alive.
-  ipcMain.handle(
+  ipc.handle(
     'pty:management:killAll',
     async (): Promise<{
       killedCount: number
@@ -206,9 +240,12 @@ export function registerDaemonManagementHandlers(): void {
       killedSessionIds: string[]
       listingIncomplete?: boolean
     }> => {
-      const adapters = getDaemonAdapters()
+      const { adapters, provenEmpty } = await resolveDaemonAdaptersOrProvenEmpty()
+      if (adapters.length === 0 && provenEmpty) {
+        return { killedCount: 0, remainingCount: 0, killedSessionIds: [] }
+      }
       // Exclude panes respawned after the user requested killAll.
-      const { sessions: initial, unlistedVersions } = await listSessionsOfEveryAdapter(adapters)
+      const { sessions: initial, unlistedVersions } = await collectOwnerSessions(adapters)
       const initialIds = new Set(initial.map((s) => s.sessionId))
       const initialCount = initial.length
       const incomplete = listedEveryGeneration(adapters, unlistedVersions)
@@ -267,14 +304,14 @@ export function registerDaemonManagementHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'pty:management:killOne',
     async (_event, args: { sessionId: string }): Promise<{ success: boolean }> => {
       if (typeof args?.sessionId !== 'string' || args.sessionId.length === 0) {
         return { success: false }
       }
       const adapters = getDaemonAdapters()
-      const sessions = await collectSessions(adapters)
+      const { sessions } = await collectOwnerSessions(adapters)
       const match = sessions.find((s) => s.sessionId === args.sessionId)
       if (!match) {
         return { success: false }
@@ -292,33 +329,5 @@ export function registerDaemonManagementHandlers(): void {
     }
   )
 
-  ipcMain.handle('pty:management:restart', async (): Promise<{ success: boolean }> => {
-    try {
-      await restartDaemon()
-      return { success: true }
-    } catch (err) {
-      console.error('[pty:management] restart failed', err)
-      return { success: false }
-    }
-  })
-}
-
-function parseSeveredDaemonIncarnation(args: unknown): SeveredDaemonIncarnation | null {
-  if (
-    typeof args !== 'object' ||
-    args === null ||
-    !('pid' in args) ||
-    !('linuxStartTicks' in args) ||
-    !('bootId' in args)
-  ) {
-    return null
-  }
-  const { pid, linuxStartTicks, bootId } = args
-  return typeof pid === 'number' &&
-    Number.isSafeInteger(pid) &&
-    pid > 0 &&
-    typeof linuxStartTicks === 'string' &&
-    typeof bootId === 'string'
-    ? { pid, linuxStartTicks, bootId }
-    : null
+  ipc.handle('pty:management:restart', createDaemonRestartHandler())
 }

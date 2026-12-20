@@ -1,11 +1,13 @@
-import { app } from 'electron'
+import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
+import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
+import { app, ipcMain } from 'electron'
+import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import { registerAppHandlers } from '../app'
+import { registerBunAotRuntimeHandlers } from '../bun-aot-runtime'
+import { registerWslDistroUnregisteredHandler } from '../wsl/wsl-distro-unregistered-handler'
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
 import { installProjectRuntimeGitRouter } from '../../workspaces/execution-host/project-runtime-git-router'
-import { registerCliHandlers } from '../cli'
-import { registerOrcaUninstallHandlers } from '../orca-uninstall'
-import { registerPreflightHandlers } from '../preflight/preflight'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveDesktopAuthorizedPath } from '../filesystem/access/local-file-access-resolution'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -14,72 +16,44 @@ import { registerFilesystemHandlers } from '../filesystem/filesystem'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import { registerFilesystemWatcherHandlers } from '../filesystem/watchers/filesystem-watcher-handlers'
 import { registerGitHubHandlers } from '../source-control/github'
-import { registerGitLabHandlers } from '../source-control/gitlab'
-import { registerHostedReviewHandlers } from '../source-control/hosted-review'
-import { registerLinearHandlers } from '../linear/register-handlers'
-import { registerJiraHandlers } from '../jira/register-handlers'
-import { registerJiraIssueSummaryGenerationHandlers } from '../jira/issue-summary-generation'
-import { registerBitbucketHandlers } from '../source-control/bitbucket'
-import { registerFeedbackHandlers } from '../feedback/feedback'
-import { registerCrashReportingHandlers } from '../crash-reporting/crash-reporting'
-import { registerExportHandlers } from '../export'
+import { registerLazyGitLabHandlers } from '../source-control/lazy-gitlab-handlers'
+import { registerLazyLinearHandlers } from '../linear/lazy-linear-handlers'
+import { registerLazyJiraHandlers } from '../jira/lazy-jira-handlers'
+import { registerLazyCrashReportingHandlers } from '../crash-reporting/lazy-crash-reporting-handlers'
 import { registerStatsHandlers } from '../stats'
-import { registerMemoryHandlers } from '../memory'
-import { registerRateLimitHandlers } from '../rate-limits'
+import { registerLazyRateLimitHandlers } from '../lazy-rate-limits-handlers'
 import { registerRuntimeHandlers } from '../runtime'
 import { registerRuntimeHostHandlers } from './runtime-host-handler-registration'
-import { registerEphemeralVmHandlers } from '../ephemeral-vm/ephemeral-vm'
-import { registerAiVaultHandlers } from '../ai-vault/ai-vault'
-import { registerAiVaultSearchHandlers } from '../ai-vault/ai-vault-search'
-import { registerNativeChatHandlers } from '../native-chat'
+import { registerLazyEphemeralVmHandlers } from '../ephemeral-vm/lazy-ephemeral-vm-handlers'
+import { registerLazyAiVaultHandlers } from '../ai-vault/lazy-ai-vault-handlers'
+import { folderWorkspacePathsFromList } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
+import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
+import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
-import { registerNotebookHandlers } from '../notebook'
-import { registerOnboardingHandlers } from '../onboarding'
-import { registerDashboardPopoutHandlers } from '../dashboard/dashboard-popout'
-import { registerWorkspaceSpaceWindowHandlers } from '../workspace-space/workspace-space-window'
-import { registerTerminalPreviewHandlers } from '../terminal-views/terminal-preview'
-import { registerDeveloperPermissionHandlers } from '../developer-permissions/developer-permissions'
-import { registerComputerUsePermissionHandlers } from '../computer-use-permissions'
-import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/browser'
-import { registerBrowserServerDownloadCopyHandlers } from '../browser/browser-server-download-copy-ipc'
-import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-renderer-trust'
+import { registerLazyBrowserHubHandlers } from '../browser/lazy-browser-hub-ipc'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
-import { registerDiagnosticsHandlers } from '../diagnostics'
-import { registerSkillsHandlers } from '../skills/skills'
-import { registerSkillDeleteIpcHandlers } from '../skill-delete/handlers'
-import { registerWorkspaceSpaceHandlers } from '../workspace-space/workspace-space'
-import { registerWorkspacePortHandlers } from '../ports/workspace-ports'
-import { registerLinkPreviewHandlers } from '../link-preview'
-import { registerLocalhostWorktreeLabelHandlers } from '../ports/localhost-worktree-labels'
-import { registerAutomationHandlers } from '../automations'
-import { registerKeybindingHandlers } from '../keybindings'
+import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
+import {
+  registerLazySkillDeleteIpcHandlers,
+  registerLazySkillsHandlers
+} from '../skills/lazy-skills-handlers'
+import { registerLazyWorkspacePortHandlers } from '../ports/lazy-workspace-ports-handlers'
+import { registerLazyAutomationHandlers } from '../lazy-automations-handlers'
+import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
 import { registerTelemetryHandlers } from '../telemetry'
-import { registerShellHandlers } from '../shell/shell'
-import { registerPetHandlers } from '../pets/pet'
-import { registerPluginHandlers } from '../plugins/plugins'
-import { registerUIHandlers, setTrustedUIRendererWebContentsId } from '../ui'
-import { registerEmulatorFrameStreamHandlers } from '../emulator/emulator-frame-stream'
-import { registerEmulatorVideoStreamHandlers } from '../emulator/emulator-video-stream'
-import { registerEmulatorScrcpyTouchHandler } from '../emulator/emulator-scrcpy-touch'
-import { registerEmulatorScrcpyKeyboardHandler } from '../emulator/emulator-scrcpy-keyboard'
-import { registerSpeechHandlers } from '../speech'
-import { registerTerminalRenderDesyncEvidenceHandler } from '../terminal-views/terminal-render-desync-evidence'
+import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
+import { registerUIHandlers } from '../ui'
+import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
+import { registerLazySpeechHandlers } from '../lazy-speech-handlers'
 import { registerOrcaProfileHandlers } from '../profiles/orca-profiles'
-import { registerCodexAccountHandlers } from '../accounts/codex-accounts'
+import { registerLazyCodexAccountHandlers } from '../accounts/lazy-codex-accounts-handlers'
 import { registerAgentHookHandlers } from '../agent-hooks/agent-hooks'
-import { registerCodexConfigSyncHandlers } from '../accounts/codex-config-sync'
+import { tagAgentStatusSnapshotForSender } from '../runtime-client/backend-core-ipc-forwarding'
 import { getPtyIdForPaneKey } from '../pty/pane/key-state'
-import { registerClaudeAccountHandlers } from '../accounts/claude-accounts'
-import { registerOpenCodeGoCredentialsHandlers } from '../accounts/opencode-go-credentials'
-import { registerMiniMaxCredentialsHandlers } from '../accounts/minimax-credentials'
-import { registerZcodePlanCredentialsHandlers } from '../accounts/zcode-plan-credentials'
-import { registerGrokAccountHandlers } from '../accounts/grok-accounts'
-import { registerCursorAccountHandlers } from '../accounts/cursor-accounts'
-import { registerUpdaterHandlers } from '../../updater/lifecycle/main-window-updater'
-import { registerClipboardHandlers } from '../../window/clipboard/clipboard-ipc-handlers'
-import { setTrustedClipboardRendererWebContentsId } from '../../window/clipboard/clipboard-ipc-sender-trust'
-import { isDashboardPopoutRenderer } from '../../window/dashboard-popout-window'
+import { registerLazyClaudeAccountHandlers } from '../accounts/lazy-claude-accounts-handlers'
+import { registerUpdaterHandlers } from '../../updater/lifecycle/updater-ipc-handlers'
+import { registerLazyClipboardHandlers } from '../../window/clipboard/lazy-clipboard-ipc-handlers'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
@@ -87,27 +61,16 @@ import type { AutomationService } from '../../automations/automation-service'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
-import {
-  getSavedRuntimeAiVaultHostInfos,
-  deleteRuntimeAiVaultSession,
-  prepareRuntimeAiVaultSessionResume,
-  resolveRuntimeAiVaultSessionTitles,
-  scanRuntimeAiVaultSessions
-} from '../../ai-vault/runtime-hosts/runtime-session-scanner'
-import { callRuntimeSessionSearch } from '../../ai-vault/runtime-hosts/runtime-session-search-call'
-import { configureRuntimeAiVaultSessionDelete } from '../ai-vault/ai-vault-delete'
-import {
-  ensurePersistedStructuredAgentSessionHostUnlessRefused,
-  ensureStructuredAgentSessionHostUnlessRefused
-} from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
-import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { PluginService } from '../../plugins/plugin-service'
-import type { PluginMarketplaceHandlerServices } from '../plugins/plugin-marketplaces'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
+import type { PluginMarketplaceHandlerServicesSource } from '../plugins/lazy-plugin-marketplaces-ipc'
 import {
   closeNotificationDismissalsBeforeRelaunch,
   type CoreHandlerLifecycleOptions
 } from './core-handler-lifecycle'
+import { registerLazyRareIpcHandlers } from './lazy-rare-ipc-handlers'
+import { registerLazyAccountAndDiagnosticIpcHandlers } from './lazy-account-and-diagnostic-ipc-handlers'
+import { registerLazySecondaryIpcHandlers } from './lazy-secondary-ipc-handlers'
+import { registerLazySetupIpcHandlers } from './lazy-setup-ipc-handlers'
 
 let registration: Promise<void> | null = null
 
@@ -118,21 +81,15 @@ export async function registerCoreHandlers(
   codexAccounts: CodexAccountService,
   claudeAccounts: ClaudeAccountService,
   rateLimits: RateLimitService,
-  mainWindowWebContentsId: number | null = null,
-  automations?: AutomationService,
+  automations?: Pick<AutomationService, 'externalProbePriority'>,
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
   agentAwakeService?: AgentAwakeService,
   crashReports?: CrashReportStore,
   keybindings?: KeybindingService,
   lifecycleOptions: CoreHandlerLifecycleOptions = {},
   pluginService?: PluginService,
-  marketplaceServices?: PluginMarketplaceHandlerServices
+  marketplaceServices?: PluginMarketplaceHandlerServicesSource
 ): Promise<void> {
-  // macOS activation can replace the window without ending the app; refresh trusted IDs but register IPC once.
-  setTrustedBrowserRendererWebContentsId(mainWindowWebContentsId)
-  setTrustedClipboardRendererWebContentsId(mainWindowWebContentsId)
-  setTrustedUIRendererWebContentsId(mainWindowWebContentsId)
-  setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
   const { rendererCheckpoint } = lifecycleOptions
   if (!rendererCheckpoint) {
     throw new Error('Renderer shutdown checkpoint must be composed before core handlers')
@@ -141,147 +98,159 @@ export async function registerCoreHandlers(
     registerAppHandlers(store, {
       rendererCheckpoint,
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
+      onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted,
       onQuit: lifecycleOptions.onQuit,
-      // Restart/profile switching closes this through will-quit; this callback covers relaunch exit.
-      onBeforeRelaunchExit: () => closeNotificationDismissalsBeforeRelaunch(runtime)
+      // Restart/profile switching closes these through will-quit; this callback covers relaunch exit.
+      onBeforeRelaunchExit: async () => {
+        // Settle both first: a failed dismissal close must not cut the cookie save short.
+        const [dismissals] = await Promise.allSettled([
+          closeNotificationDismissalsBeforeRelaunch(runtime),
+          flushStartedBrowserSessionCookiesBeforeExit()
+        ])
+        if (dismissals.status === 'rejected') {
+          throw dismissals.reason
+        }
+      }
     })
-    registerCliHandlers()
-    registerOrcaUninstallHandlers(store)
-    registerPreflightHandlers(store)
-    registerCodexAccountHandlers(codexAccounts, () => store.getSettings())
-    registerAgentHookHandlers(runtime, { getPtyIdForPaneKey })
-    registerCodexConfigSyncHandlers(codexAccounts.runtimeHomeService)
-    registerClaudeAccountHandlers(claudeAccounts, (change, held) =>
+    registerBunAotRuntimeHandlers(store)
+    registerWslDistroUnregisteredHandler()
+    registerLazyRareIpcHandlers(store)
+    registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
+    registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
+    registerAgentHookHandlers(ipcMain, runtime, {
+      getPtyIdForPaneKey,
+      tagSnapshot: (entries, event) => tagAgentStatusSnapshotForSender(entries, event?.sender)
+    })
+    registerLazyClaudeAccountHandlers(claudeAccounts, (change, held) =>
       runtime.moveRunningClaudePanes(change, held)
     )
-    registerOpenCodeGoCredentialsHandlers(rateLimits)
-    registerMiniMaxCredentialsHandlers(rateLimits)
-    registerZcodePlanCredentialsHandlers(rateLimits)
-    registerGrokAccountHandlers()
-    registerCursorAccountHandlers()
-    registerRateLimitHandlers(rateLimits, codexAccounts, () => store.getSettings())
+    registerLazyAccountAndDiagnosticIpcHandlers(rateLimits)
+    registerLazyRateLimitHandlers(rateLimits, codexAccounts, () => store.getSettings())
     registerGitHubHandlers(store, stats, runtime)
-    registerGitLabHandlers(store)
-    registerHostedReviewHandlers(store, stats)
-    registerLinearHandlers()
-    registerJiraHandlers()
-    registerJiraIssueSummaryGenerationHandlers(store, commitMessageAgentEnv)
-    registerBitbucketHandlers()
-    registerFeedbackHandlers()
+    registerLazyGitLabHandlers(store)
+    registerLazySecondaryIpcHandlers(store, stats, runtime, keybindings)
+    registerLazyLinearHandlers()
+    registerLazyJiraHandlers(store, commitMessageAgentEnv)
     if (crashReports) {
-      registerCrashReportingHandlers(crashReports)
+      registerLazyCrashReportingHandlers(crashReports)
     }
-    registerExportHandlers()
     registerStatsHandlers(stats)
-    registerMemoryHandlers(store)
     registerNotificationHandlers(store, runtime)
-    registerNotebookHandlers(store)
-    registerOnboardingHandlers(store)
-    registerDashboardPopoutHandlers(store, keybindings)
-    registerWorkspaceSpaceWindowHandlers(store)
-    registerTerminalPreviewHandlers(runtime)
-    registerDeveloperPermissionHandlers()
-    // Diagnostics and telemetry register independent channels and keep separate data paths.
-    registerDiagnosticsHandlers()
-    registerTerminalRenderDesyncEvidenceHandler()
-    registerComputerUsePermissionHandlers()
     registerSettingsHandlers(store, agentAwakeService)
-    registerSkillsHandlers(store, runtime)
-    registerSkillDeleteIpcHandlers(store, runtime)
+    registerAgentCliAutoUpdate(runtime)
+    registerDesktopReceipts(runtime)
+    registerLazySkillsHandlers(store, runtime)
+    registerLazySkillDeleteIpcHandlers(store, runtime)
     if (automations) {
-      registerAutomationHandlers(store, automations)
+      registerLazyAutomationHandlers(store, automations)
     }
+    const resolvePluginService = (): PluginService | undefined =>
+      lifecycleOptions.getPluginService?.() ?? pluginService
     if (keybindings) {
-      registerKeybindingHandlers(keybindings, () => {
-        void pluginService?.reconcileActivationState()
+      registerLazyKeybindingHandlers(keybindings, () => {
+        void resolvePluginService()?.reconcileActivationState()
+      })
+      // Registration runs once per app; quitting stops the listener with the store it watches.
+      app.once(
+        'will-quit',
+        installFloatingWorkspaceKeybindingSync({
+          store,
+          keybindings,
+          onChanged: () => resolvePluginService()?.reconcileActivationState()
+        })
+      )
+    }
+    if (pluginService || lifecycleOptions.ensurePluginsInitialized) {
+      registerLazyPluginHandlers({
+        store,
+        getPluginService: resolvePluginService,
+        isPluginInitializationInFlight: lifecycleOptions.isPluginInitializationInFlight,
+        ensurePluginsInitialized: lifecycleOptions.ensurePluginsInitialized,
+        marketplaceServices,
+        onPluginsInitialized: lifecycleOptions.onPluginsInitialized
       })
     }
-    if (pluginService) {
-      registerPluginHandlers(store, pluginService, marketplaceServices)
-    }
     registerTelemetryHandlers(store)
-    if (!lifecycleOptions.orcaAccount) {
+    const orcaAccount = lifecycleOptions.orcaAccount
+    if (!orcaAccount) {
       throw new Error('Orca account service must be initialized before core handlers')
     }
-    registerOrcaProfileHandlers(store, lifecycleOptions.orcaAccount, {
-      onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch
+    registerOrcaProfileHandlers(store, orcaAccount, {
+      onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
+      onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
-    registerBrowserHandlers(store)
-    registerBrowserServerDownloadCopyHandlers()
-    registerShellHandlers(store)
-    registerPetHandlers()
+    registerLazyBrowserHubHandlers((hub, registrar) => {
+      hub.setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
+      hub.registerBrowserHandlers(store, registrar)
+    })
     registerSessionHandlers(store, runtime)
-    registerUIHandlers(store, { isDashboardPopoutRenderer })
-    registerEmulatorFrameStreamHandlers()
-    registerEmulatorVideoStreamHandlers((id) =>
-      runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id)
+    registerUIHandlers(store)
+    registerLazyEmulatorHandlers(
+      (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
+      () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false
     )
-    registerEmulatorScrcpyTouchHandler()
-    registerEmulatorScrcpyKeyboardHandler()
-    registerWorkspaceSpaceHandlers(store)
-    registerWorkspacePortHandlers(store)
-    registerLinkPreviewHandlers()
-    registerLocalhostWorktreeLabelHandlers(store)
-    registerFilesystemHandlers(store, commitMessageAgentEnv)
+    registerLazyWorkspacePortHandlers(store)
+    registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
+      runtime.beforeEditorSave(path)
+    )
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
-    const hostsReady = registerRuntimeHostHandlers(store, lifecycleOptions.hostInitialization)
+    const hostsReady = registerRuntimeHostHandlers(
+      store,
+      () => runtime.getConnectorCloud()?.knownAccount() ?? null,
+      lifecycleOptions.hostInitialization,
+      (environmentId) => Boolean(runtime.remoteServerLayouts?.isPureClientOrFrozen(environmentId))
+    )
     if (process.platform === 'win32' || canCreateWslHostService()) {
-      const [{ registerWslMoveWiring }, { registerWslDriveProjectHandlers }] = await Promise.all([
-        import('../wsl/wsl-move-driver-wiring'),
-        import('../wsl/wsl-drive-project-handlers')
-      ])
+      const [{ registerWslMoveWiring }, { registerLazyWslDriveProjectHandlers }] =
+        await Promise.all([
+          import('../wsl/wsl-move-driver-wiring'),
+          import('../wsl/lazy-wsl-drive-project-handlers')
+        ])
       registerWslMoveWiring(store, runtime)
-      registerWslDriveProjectHandlers(store, runtime)
+      registerLazyWslDriveProjectHandlers(store, runtime)
     } else {
       registerNonWindowsWslIpcStubs()
     }
     installProjectRuntimeGitRouter(store)
-    registerEphemeralVmHandlers(store, pluginService)
+    registerLazyEphemeralVmHandlers(store, async () => {
+      const existing = resolvePluginService()
+      if (existing) {
+        return existing
+      }
+      if (
+        store.getSettings().pluginSystemEnabled === true &&
+        lifecycleOptions.ensurePluginsInitialized
+      ) {
+        return (await lifecycleOptions.ensurePluginsInitialized()) ?? undefined
+      }
+      return undefined
+    })
     // Session history and terminal resume are not chats; skip booting an empty chat journal host.
-    const ensureStructuredSessionOwnership = () =>
-      ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+    const ensureStructuredSessionOwnership = async () => {
+      const { ensurePersistedStructuredAgentSessionHostUnlessRefused } =
+        await import('../../runtime/agent-session/installation/structured-agent-session-host-refusal')
+      return ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
         runtime.ensureStructuredAgentSessionHost()
       )
-    registerAiVaultSearchHandlers({
-      callRuntimeSearch: (environmentId, method, params) =>
-        callRuntimeSessionSearch(
-          getRuntimeEnvironmentRegistryRoot(),
-          environmentId,
-          method,
-          params
-        ),
-      ensureStructuredSessionOwnership
-    })
-    registerAiVaultHandlers({
-      getUserDataPath: () => app.getPath('userData'),
+    }
+    registerLazyAiVaultHandlers({
       ensureStructuredSessionOwnership,
       getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
-      prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume,
-      getActiveRuntimeAiVaultHostInfos: async () =>
-        await getSavedRuntimeAiVaultHostInfos(getRuntimeEnvironmentRegistryRoot()),
-      scanRuntimeAiVaultSessions: async (environmentId, args, options) =>
-        scanRuntimeAiVaultSessions(
-          getRuntimeEnvironmentRegistryRoot(),
-          environmentId,
-          args,
-          options
-        ),
-      resolveRuntimeAiVaultSessionTitles: async (environmentId, args) =>
-        resolveRuntimeAiVaultSessionTitles(
-          getRuntimeEnvironmentRegistryRoot(),
-          environmentId,
-          args
-        ),
-      prepareRuntimeSessionResume: async (environmentId, args) =>
-        prepareRuntimeAiVaultSessionResume(getRuntimeEnvironmentRegistryRoot(), environmentId, args)
+      getFolderWorkspacePathsById: () => folderWorkspacePathsFromList(store.getFolderWorkspaces()),
+      prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
-    configureRuntimeAiVaultSessionDelete((environmentId, args) =>
-      deleteRuntimeAiVaultSession(getRuntimeEnvironmentRegistryRoot(), environmentId, args)
-    )
-    registerNativeChatHandlers()
-    registerClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
+    registerLazyNativeChatHandlers()
+    registerLazyNativeChatFrameCaptureHandler()
+    registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
       localChatAttachmentStore: async () => {
+        const [
+          { ensureStructuredAgentSessionHostUnlessRefused },
+          { getAgentSessionAttachmentStore }
+        ] = await Promise.all([
+          import('../../runtime/agent-session/installation/structured-agent-session-host-refusal'),
+          import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
+        ])
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
           runtime.ensureStructuredAgentSessionHost()
         )
@@ -289,7 +258,7 @@ export async function registerCoreHandlers(
       }
     })
     registerUpdaterHandlers()
-    registerSpeechHandlers(store, commitMessageAgentEnv)
+    registerLazySpeechHandlers(store, commitMessageAgentEnv)
     void hostsReady.catch((error: unknown) =>
       console.warn('[startup] Host initialization failed:', error)
     )

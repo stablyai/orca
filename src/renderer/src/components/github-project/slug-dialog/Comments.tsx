@@ -1,3 +1,4 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useState } from 'react'
 import { Send } from 'lucide-react'
@@ -5,13 +6,11 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export function CommentsList({
   owner,
@@ -26,7 +25,7 @@ export function CommentsList({
   host?: string
   comments: PRComment[]
   sourceTarget: RuntimeClientTarget
-  onChange: (next: PRComment[]) => void
+  onChange: (update: (current: PRComment[]) => PRComment[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -54,22 +53,31 @@ export function CommentsList({
                 toast.error(projectViewErrorMessage(res.error))
                 return
               }
-              onChange(comments.filter((x) => x.id !== c.id))
+              onChange((current) => current.filter((x) => x.id !== c.id))
             }}
             onEdit={async (next) => {
-              const res = await gitHubSlugApiForTarget(sourceTarget).updateIssueCommentBySlug({
-                owner,
-                repo,
-                ...(host ? { host } : {}),
-                commentId: c.id,
-                body: next,
-                wakeWslDistro: true
-              })
-              if (!res.ok) {
-                toast.error(projectViewErrorMessage(res.error))
-                return
+              let failure: string
+              try {
+                const res = await gitHubSlugApiForTarget(sourceTarget).updateIssueCommentBySlug({
+                  owner,
+                  repo,
+                  ...(host ? { host } : {}),
+                  commentId: c.id,
+                  body: next,
+                  wakeWslDistro: true
+                })
+                if (res.ok) {
+                  onChange((current) =>
+                    current.map((x) => (x.id === c.id ? { ...x, body: next } : x))
+                  )
+                  return true
+                }
+                failure = projectViewErrorMessage(res.error)
+              } catch (error) {
+                failure = errorMessage(error)
               }
-              onChange(comments.map((x) => (x.id === c.id ? { ...x, body: next } : x)))
+              toast.error(failure)
+              return false
             }}
           />
         ))
@@ -87,10 +95,11 @@ function CommentRow({
   repo: string
   comment: PRComment
   onDelete: () => void | Promise<void>
-  onEdit: (next: string) => void | Promise<void>
+  onEdit: (next: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [draft, setDraft] = useState(comment.body)
   return (
     <div className="rounded border border-border/50 bg-muted/20 p-3">
@@ -100,6 +109,7 @@ function CommentRow({
           <button
             type="button"
             className="hover:underline"
+            disabled={saving}
             onClick={() => {
               setDraft(comment.body)
               setEditing(true)
@@ -116,6 +126,11 @@ function CommentRow({
         <div className="flex flex-col gap-2">
           <textarea
             autoFocus
+            disabled={saving}
+            aria-label={t(
+              'auto.components.github.project.slug.dialog.Comments.editCommentLabel',
+              'Edit comment'
+            )}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
@@ -123,14 +138,20 @@ function CommentRow({
           <div className="flex gap-2">
             <Button
               size="sm"
+              disabled={saving}
               onClick={() => {
-                setEditing(false)
-                void onEdit(draft)
+                setSaving(true)
+                void onEdit(draft).then((saved) => {
+                  setSaving(false)
+                  if (saved) {
+                    setEditing(false)
+                  }
+                })
               }}
             >
               {t('auto.components.github.project.slug.dialog.Comments.c3e829b4d9', 'Save')}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+            <Button size="sm" variant="ghost" disabled={saving} onClick={() => setEditing(false)}>
               {t('auto.components.github.project.slug.dialog.Comments.c0e576e96b', 'Cancel')}
             </Button>
           </div>
@@ -160,34 +181,30 @@ export function NewCommentForm({
   const t = useTranslate()
   const [draft, setDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const canSubmitComment = hasBoundedCommentBodyText(draft)
+  const field = useCommentField(draft)
+  const draftLabel = t(
+    'auto.components.github.project.slug.dialog.Comments.1c95937c8b',
+    'Write a comment…'
+  )
   return (
     <div className="flex flex-col gap-2">
       <textarea
+        {...field.props}
         value={draft}
+        disabled={submitting}
         onChange={(e) => setDraft(e.target.value)}
-        placeholder={t(
-          'auto.components.github.project.slug.dialog.Comments.1c95937c8b',
-          'Write a comment…'
-        )}
-        className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
+        aria-label={draftLabel}
+        placeholder={draftLabel}
+        className="aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:border-destructive min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
       />
+      {field.hint}
       <div className="flex justify-end">
         <Button
           size="sm"
-          disabled={!canSubmitComment || submitting}
+          disabled={!field.canSubmit || submitting}
           onClick={async () => {
             const bodyState = getCommentBodySubmitState(draft)
-            if (bodyState.status === 'empty') {
-              return
-            }
-            if (bodyState.status === 'too-large-leading-whitespace') {
-              toast.error(
-                t(
-                  'auto.components.github.project.slug.dialog.Comments.commentTooLarge',
-                  'Comment is too large to submit safely.'
-                )
-              )
+            if (bodyState.status !== 'ready') {
               return
             }
             setSubmitting(true)

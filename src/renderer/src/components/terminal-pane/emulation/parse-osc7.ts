@@ -1,8 +1,8 @@
 // xterm strips OSC 7 framing; the payload is a file:// URI reporting the shell’s current directory.
-import {
-  escapeLiteralPercent,
-  hasNulCharacter
-} from '../../../../../shared/terminal/output/osc7-path-text'
+import { escapeLiteralPercent } from '../../../../../shared/file-links/file-uri-path'
+import { extractUncShareHost, isSameUncHost } from '../../../../../shared/file-access/unc-host'
+import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { hasNulCharacter } from '../../../../../shared/terminal/output/osc7-path-text'
 
 // [\s\S]: a raw newline in a folder name is part of the path (nushell sends it unencoded).
 const OSC7_URI = /^file:\/\/([^/]*)(\/[\s\S]*)$/
@@ -31,8 +31,19 @@ export function parseOsc7(data: string, options: ParseOsc7Options = {}): string 
   if (!path || hasNulCharacter(path)) {
     return null
   }
-  if (path.startsWith('//')) {
-    return path
+  // Windows treats any two leading separators (`//`, `/\`, `\\`) as a UNC share.
+  if (/^[\\/]{2}/.test(path)) {
+    const uncCandidate = path.startsWith('/\\\\') ? path.slice(1) : path
+    const backslashed = uncCandidate.replace(/\//g, '\\')
+    if (/^\\\\[?.]\\/.test(backslashed)) {
+      return null
+    }
+    // Reject four-slash or encoded-backslash UNC URIs unless WSL or the launch SMB host.
+    if (parseWslUncPath(backslashed) !== null) {
+      return uncCandidate
+    }
+    const uncHost = extractUncShareHost(backslashed)
+    return uncHost && isSameUncHost(uncHost, options.uncHost) ? uncCandidate : null
   }
   const isWindowsDrivePath = /^\/[A-Za-z]:/.test(path)
   if (options.uncHost && !isWindowsDrivePath) {

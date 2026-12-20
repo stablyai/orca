@@ -1,13 +1,12 @@
 import { useState } from 'react'
-import { BookOpen, Check, CircleUserRound, Files, Info, Smartphone } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { BookOpen, CircleUserRound, Files, Info, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OrcaProfileSignOutConfirmDialog } from '../../../orca-profiles/OrcaProfileSignOutConfirmDialog'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../../orca-profiles/OrcaSignInProgress'
 import { isOrcaCloudConsoleAvailable } from '../../../../../../shared/orca-cloud-console'
@@ -15,7 +14,10 @@ import {
   getDesktopReportingOrgIds,
   getOrcaCloudTeamCapabilities
 } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LinkedAccountsSettings } from './LinkedAccountsSettings'
 import { OrcaConsoleRow } from './OrcaConsoleRow'
+import { appStoreActions } from '@/store/actions'
 
 export function accountStatusCopy(
   state: 'local' | 'unconfigured' | 'connected' | 'reconnect-required' | undefined,
@@ -40,7 +42,7 @@ export function accountStatusCopy(
   if (state === 'local') {
     return t(
       'auto.components.settings.orcaAccount.signedOut',
-      'Sign in to extend Orca with cloud features, including Artifacts and Orca Relay.'
+      'Sign in to use Artifacts, Orca Relay and other cloud features.'
     )
   }
   return t('auto.components.settings.orcaAccount.checking', 'Checking account status…')
@@ -68,15 +70,13 @@ function AccountBenefit({
   )
 }
 
-/** An Orca account's row: who it is, Connected, its status line, then the row's actions. */
+/** An Orca account's row: who it is, its status line, then the row's actions. */
 export function OrcaAccountHeader({
   name,
-  connected,
   line,
   children
 }: {
   name: string | undefined
-  connected: boolean
   line: string
   children: React.ReactNode
 }): React.JSX.Element {
@@ -86,18 +86,10 @@ export function OrcaAccountHeader({
       <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <CircleUserRound className="size-5" />
       </div>
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-medium">
-            {name?.trim() || t('auto.components.settings.orcaAccount.account', 'Orca account')}
-          </p>
-          {connected ? (
-            <Badge variant="outline" className="text-[11px] text-muted-foreground">
-              <Check />
-              {t('auto.components.settings.orcaAccount.connected', 'Connected')}
-            </Badge>
-          ) : null}
-        </div>
+      <div className="min-w-0 grow basis-48 space-y-1">
+        <p className="text-sm font-medium">
+          {name?.trim() || t('auto.components.settings.orcaAccount.account', 'Orca account')}
+        </p>
         <p className="text-xs text-muted-foreground wrap-anywhere">{line}</p>
       </div>
       {children}
@@ -108,8 +100,8 @@ export function OrcaAccountHeader({
 export function OrcaAccountSettingsPane(): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const signOut = useAppStore((state) => state.signOutCurrentOrcaProfile)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const signOut = appStoreActions.signOutCurrentOrcaProfile
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const connected = authStatus?.state === 'connected'
@@ -146,7 +138,6 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
       <div className="space-y-6">
         <OrcaAccountHeader
           name={authStatus?.cloud?.displayName}
-          connected={connected}
           line={accountStatusCopy(authStatus?.state, authStatus?.cloud?.email, t)}
         >
           {connected ? (
@@ -168,6 +159,15 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
           )}
           {connected ? null : <OrcaSignInWaitNotice className="basis-full" />}
         </OrcaAccountHeader>
+
+        {authStatus?.managedGate?.managed && (
+          <p className="text-settings-detail text-muted-foreground">
+            {t(
+              'auto.components.settings.orcaAccount.mdmManaged',
+              'Sign-in is required on this device by your organization.'
+            )}
+          </p>
+        )}
 
         {policy && (
           <div className="flex items-center gap-1 text-settings-detail text-muted-foreground">
@@ -220,16 +220,19 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
           </div>
         )}
         {isOrcaCloudConsoleAvailable(authStatus) ? <OrcaConsoleRow /> : null}
+        {connected ? (
+          <LinkedAccountsSettings hostId={LOCAL_EXECUTION_HOST_ID} hostName={null} />
+        ) : null}
 
-        <div className="space-y-4 border-t border-border/60 pt-5">
+        <div className="@container/benefits space-y-4 border-t border-border/60 pt-5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
             {t('auto.components.settings.orcaAccount.benefitsTitle', 'Included with your account')}
           </p>
           <div className="space-y-5">
-            <div className="grid gap-5 md:grid-cols-2 md:gap-0 md:divide-x md:divide-border/60">
+            <div className="grid gap-5 @min-[480px]/benefits:grid-cols-2 @min-[480px]/benefits:gap-0 @min-[480px]/benefits:divide-x @min-[480px]/benefits:divide-border/60">
               <AccountBenefit
                 icon={Files}
-                className="md:pr-6"
+                className="@min-[480px]/benefits:pr-6"
                 title={t('auto.components.settings.orcaAccount.artifactsTitle', 'Artifact sharing')}
                 description={t(
                   'auto.components.settings.orcaAccount.artifactsDescription',
@@ -238,7 +241,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
               />
               <AccountBenefit
                 icon={Smartphone}
-                className="md:pl-6"
+                className="@min-[480px]/benefits:pl-6"
                 title={t('auto.components.settings.orcaAccount.relayTitle', 'Orca Relay')}
                 description={t(
                   'auto.components.settings.orcaAccount.relayDescription',
@@ -253,7 +256,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
               title={t('auto.components.settings.orcaAccount.skillsTitle', 'Skill sharing')}
               description={t(
                 'auto.components.settings.orcaAccount.skillsDescription',
-                'Share one skill or a whole set behind an unlisted link, and install them on any machine you use.'
+                'Share skills through an unlisted link and install them on other devices.'
               )}
             />
           </div>

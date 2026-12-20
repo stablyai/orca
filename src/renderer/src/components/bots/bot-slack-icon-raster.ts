@@ -5,7 +5,7 @@ import { BOT_AVATAR_SIZE, type BotMascotId } from '../../../../shared/bot-avatar
 import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-color'
 import type { BotAvatarOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import { readBotMascotSvg } from './bot-mascot-look'
-import { readBotOutfitArt } from './bot-outfit-art'
+import { getBotOutfitSheetUrl, readBotOutfitArt } from './bot-outfit-art'
 
 const TILE = 128
 
@@ -31,34 +31,41 @@ export async function drawBotSlackIcon(
   if (art === undefined) {
     return null
   }
-  const layer = art?.layers[id]
-  const large = art?.large[id]
+  const layer = art?.layers.layers[id]
+  const large = art?.large.layers[id]
+  const sheetUrl = outfit ? getBotOutfitSheetUrl(outfit, 'large') : undefined
   const tile = color && color !== DEFAULT_BOT_AVATAR_COLOR ? color : null
   // Without its large art the outfit is left off, as the in-app picture leaves it off until it arrives.
-  const svg = await readBotMascotSvg(id, tile, large ? layer : undefined)
+  const svg = await readBotMascotSvg(id, tile, large && sheetUrl ? layer : undefined)
   if (!svg) {
     return null
   }
   const [mascot, worn] = await Promise.all([
     loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(sized(svg))}`),
-    layer && large ? loadImage(`data:image/webp;base64,${large.art}`) : null
+    layer && large && sheetUrl ? loadImage(sheetUrl) : null
   ])
   const canvas = document.createElement('canvas')
   canvas.width = BOT_AVATAR_SIZE
   canvas.height = BOT_AVATAR_SIZE
-  const context = canvas.getContext('2d')
-  if (!context) {
-    return null
+  try {
+    const context = canvas.getContext('2d')
+    if (!context) {
+      return null
+    }
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(mascot, 0, 0, BOT_AVATAR_SIZE, BOT_AVATAR_SIZE)
+    if (worn && layer && large) {
+      const [sx, sy, sw, sh] = large.rect
+      const [x, y, width, height] = layer.at.map((v) => (v / TILE) * BOT_AVATAR_SIZE)
+      context.drawImage(worn, sx, sy, sw, sh, x, y, width, height)
+    }
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!blob) {
+      return null
+    }
+    return encodeBase64Bytes(new Uint8Array(await blob.arrayBuffer()))
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
   }
-  context.imageSmoothingQuality = 'high'
-  context.drawImage(mascot, 0, 0, BOT_AVATAR_SIZE, BOT_AVATAR_SIZE)
-  if (worn && layer) {
-    const [x, y, width, height] = layer.at.map((v) => (v / TILE) * BOT_AVATAR_SIZE)
-    context.drawImage(worn, x, y, width, height)
-  }
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!blob) {
-    return null
-  }
-  return encodeBase64Bytes(new Uint8Array(await blob.arrayBuffer()))
 }

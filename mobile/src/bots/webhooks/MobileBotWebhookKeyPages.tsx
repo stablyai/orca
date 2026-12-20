@@ -19,12 +19,13 @@ import {
   ChoiceRows,
   DrillRow
 } from '../../host-screen/workspace-options/workspace-option-rows'
+import { useMobileCopyResult } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import type { PhoneWebhook } from './mobile-webhook-operations'
 
@@ -135,8 +136,12 @@ export function MobileBotWebhookSecret(props: {
    *  false when the host refused. */
   onSave: (adapter: WebhookAdapterId, secret: string | null) => Promise<string | null | false>
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
+  const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
+    t('bots.webhooks.secret.copied', 'Secret copied')
+  )
   const [adapter, setAdapter] = useState<WebhookAdapterId>(props.hook.adapter ?? 'standard')
   const [mode, setMode] = useState<'generate' | 'paste'>('generate')
   const [secret, setSecret] = useState('')
@@ -166,6 +171,7 @@ export function MobileBotWebhookSecret(props: {
   if (generated) {
     return (
       <>
+        {copyAnnouncement}
         <SheetHeader
           title={t('bots.webhooks.secret.generatedTitle', 'Signing secret ready')}
           trailing={{ label: t('bots.webhooks.secret.done', 'Done'), onPress: finish }}
@@ -186,12 +192,15 @@ export function MobileBotWebhookSecret(props: {
             subtitleMono
             accessory={
               <MobileBotTextButton
-                label={t('bots.webhooks.copy', 'Copy')}
+                label={
+                  copiedKey === props.hook.hookId ? copiedLabel : t('bots.webhooks.copy', 'Copy')
+                }
                 accessibilityLabel={t('bots.webhooks.secret.copy', 'Copy secret')}
                 accent
                 onPress={() =>
-                  void clipboard.writeText(generated.secret).then(
-                    () => props.showToast(t('bots.webhooks.secret.copied', 'Secret copied')),
+                  void runCopy(
+                    props.hook.hookId,
+                    () => clipboard.writeText(generated.secret),
                     () =>
                       props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
                   )
@@ -337,6 +346,6 @@ function SenderPicker(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   gap: { marginTop: spacing.lg }
 }))

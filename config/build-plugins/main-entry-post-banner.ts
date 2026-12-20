@@ -9,11 +9,11 @@ import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 
 // postBanner lands after minification and Rolldown shifts index.js.map past it, keeping crash traces on the right line.
 export function createMainEntryPostBanner(
-  chunk: Rollup.RenderedChunk,
+  chunk: Pick<Rollup.RenderedChunk, 'fileName' | 'moduleIds'>,
   startupDiagnosticsBanner: (chunkName: string) => string
 ): string {
   const identityDrop = HOST_ENTRY_FILE_NAMES.has(chunk.fileName)
-    ? createInheritedOrcaIdentityDropBanner()
+    ? createInheritedOrcaIdentityDropBanner(chunk.fileName)
     : ''
   if (chunk.fileName !== 'index.js') {
     return identityDrop

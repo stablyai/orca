@@ -1,15 +1,16 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Navigator, usePathname } from 'expo-router'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
 import { isOverlayPageRoute } from '../new-workspace/overlay-page-route'
+import { ITEM_ONLY_PARAM } from './host-stack-navigation'
 import { runStackMotion } from './host-stack-motion.web'
+import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
+import { BackClaimScopeContext, RouteShownContext } from './route-shown'
 import {
   RouteScreenPaintProvider,
   reportAfterFirstPaint,
@@ -18,18 +19,18 @@ import {
 } from '../mobile-web-shell/bridge/page-lifecycle/page-first-paint'
 
 // Expo native-stack’s web view ignores animation and switches display; reuse StackRouter with a view that retains popped screens through their exit slide.
-export function HostStack({ animation }: { animation: HostStackAnimation }) {
-  useMobileTranslation()
+export const HostStack = memo(function HostStack({ animation }: { animation: HostStackAnimation }) {
+  const t = useMobileTranslation()
   useReportedPageLocation()
   return (
     <Navigator>
       {HOST_STACK_SCREENS.map(({ name, title }) => (
-        <Navigator.Screen key={name} name={name} options={{ title }} />
+        <Navigator.Screen key={name} name={name} options={{ title: title(t) }} />
       ))}
       <HostStackContent animation={animation} />
     </Navigator>
   )
-}
+})
 
 // Mount the view on the stack the shell's open target leaves, so it starts with only the target drawn.
 function HostStackContent({ animation }: { animation: HostStackAnimation }) {
@@ -57,10 +58,6 @@ const FRAMES: PageFrameScheduler = {
   }
 }
 
-function prefersReducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
 function transitionBetween(previous: Shown, next: Routes): Transition | null {
   const previousTop = previous.routes.at(-1)
   const nextTop = next.at(-1)
@@ -77,8 +74,16 @@ function transitionBetween(previous: Shown, next: Routes): Transition | null {
   return null
 }
 
+// A page opened only for its item replaces its bot's loading screen in place rather than sliding over it.
+function showsAtOnce(top: Routes[number] | undefined, previous: Routes): boolean {
+  if (!top?.params || !(ITEM_ONLY_PARAM in top.params)) {
+    return false
+  }
+  return top.params[ITEM_ONLY_PARAM] === '1' && !previous.some((route) => route.key === top.key)
+}
+
 function HostStackView({ animation }: { animation: HostStackAnimation }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const { state, descriptors } = Navigator.useContext()
   const { routes } = state
   const [shown, setShown] = useState<Shown>({ routes, descriptors, transition: null })
@@ -90,7 +95,7 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
   // Derive during render so a pop’s first frame still contains its outgoing screen.
   if (shown.routes !== routes) {
     const moved = shown.routes.at(-1)?.key !== routes.at(-1)?.key
-    const slides = moved && animation !== 'none'
+    const slides = moved && animation !== 'none' && !showsAtOnce(routes.at(-1), shown.routes)
     setShown({
       routes,
       descriptors,
@@ -120,15 +125,14 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
       kind: transition.kind,
       moving: nodes.current.get(push ? transition.enteringKey : transition.leaving.key) ?? null,
       under: nodes.current.get((push ? transition.underKey : topKey) ?? '') ?? null,
-      reducedMotion: prefersReducedMotion(),
+      reducedMotion: readReduceMotion(),
       onSettled: settle
     })
   }, [transition, topKey, settle])
 
   return (
     // Render descriptors bare like NavigatorSlot; NavigationContent cannot run in this view-only rerender.
-    // Disable taps mid-slide so repeated row taps cannot push duplicate screens.
-    <View style={styles.stack} pointerEvents={transition ? 'none' : 'auto'}>
+    <View style={styles.stack}>
       {drawn.map((route) => {
         const leaving = transition?.kind === 'pop' && route.key === transition.leaving.key
         const descriptor = leaving ? transition.descriptors[route.key] : descriptors[route.key]
@@ -144,6 +148,9 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
           </StackScreen>
         )
       })}
+      {/* Cover taps mid-slide so repeated row taps cannot push duplicate screens. Not pointer-events none:
+          iOS WebKit never lets an iframe that loads under it scroll by touch (a pushed HTML preview). */}
+      {transition ? <View style={styles.tapShield} testID="host-stack-tap-shield" /> : null}
     </View>
   )
 }
@@ -161,7 +168,7 @@ function StackScreen({
   onPainted: (() => void) | null
   children: ReactNode
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const transparent = isOverlayPageRoute(usePathname())
   const reportToDocument = useRouteScreenPaintReporter()
   // Pass the screen's paint on to the document's one report, and learn it here too while the stack waits for it.
@@ -187,12 +194,16 @@ function StackScreen({
       }}
       style={[styles.screen, transparent && styles.transparent, visible ? null : styles.hidden]}
     >
-      <RouteScreenPaintProvider report={report}>{children}</RouteScreenPaintProvider>
+      <RouteScreenPaintProvider report={report}>
+        <BackClaimScopeContext value={routeKey}>
+          <RouteShownContext value={visible}>{children}</RouteShownContext>
+        </BackClaimScopeContext>
+      </RouteScreenPaintProvider>
     </View>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   stack: {
     flex: 1,
     overflow: 'hidden'
@@ -203,6 +214,11 @@ const styles = themedStyleSheet(() => ({
   },
   transparent: {
     backgroundColor: 'transparent'
+  },
+  tapShield: {
+    ...StyleSheet.absoluteFill,
+    // Above the screens even if one ever sets its own z-index.
+    zIndex: 1
   },
   hidden: {
     display: 'none'

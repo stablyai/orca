@@ -9,7 +9,7 @@ import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
 import type { OpenedFileChooser } from '../../cdp/input/guest-file-chooser'
 import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessions'
-import { withTimeout as rejectAfterTimeout } from '../../cdp/commands/cdp-screenshot'
+import { withTimeout as rejectAfterTimeout } from '../../cdp/commands/cdp-command-timeout'
 
 // A hung page must not wedge the input queue on cleanup.
 const PAGE_REPLY_TIMEOUT_MS = 2_000

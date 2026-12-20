@@ -46,6 +46,17 @@ export function getTerminalLinkActionSearchKeywords(
     'modifier-click only',
     'middle click',
     'mouse 3',
-    platform.isMac ? 'cmd' : 'ctrl'
+    platform.isMac ? 'cmd' : 'ctrl',
+    ...(platform.isMac
+      ? translateSearchKeyword(
+          'auto.components.settings.BrowserTerminalLinkActionsSetting.requireCmdClickForFilesLabel',
+          'Require ⌘-click for files',
+          { aliases: ['require cmd-click'] }
+        )
+      : translateSearchKeyword(
+          'auto.components.settings.BrowserTerminalLinkActionsSetting.requireCtrlClickForFilesLabel',
+          'Require Ctrl-click for files',
+          { aliases: ['require ctrl-click'] }
+        ))
   ]
 }

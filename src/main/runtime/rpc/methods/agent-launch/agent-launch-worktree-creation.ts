@@ -20,7 +20,10 @@ import {
   buildManagedWorktreeCreateArgs,
   worktreeCreateRepoSelector
 } from '../workspaces/worktree-create-args'
-import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import {
+  toAgentLaunchPreferences,
+  toTerminalSessionOptionValues
+} from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchFolderWorkspaceCreator } from './agent-launch-folder-workspace-creation'
 import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
@@ -47,6 +50,7 @@ export function agentLaunchWorkspaceFactory(
       promisedAgentChat,
       onWorkspaceCreated,
       startupPrompt,
+      startupDraft,
       agentArgs,
       cwd,
       launchSource,
@@ -56,6 +60,8 @@ export function agentLaunchWorkspaceFactory(
     }) => {
       const startupLaunchPreferences =
         startupAgent && toAgentLaunchPreferences(options, startupAgent)
+      const startupSessionOptions =
+        startupAgent && toTerminalSessionOptionValues(options, startupAgent)
       let promptRodeLaunchCommand = false
       let startupTerminalCreation: RuntimeTerminalCreate | undefined
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already validated by `AgentLaunch`; the executor only removed the reserved agent fields, so the rest of the payload is the parsed shape.
@@ -85,7 +91,8 @@ export function agentLaunchWorkspaceFactory(
               ...(agentLaunchMovesHostWindow(context) ? params : withoutHostActivation(params)),
               ...(startupAgent ? { startupAgent } : {}),
               // Only offer startupPrompt with startupAgent when the typed line can carry it.
-              ...(startupPrompt ? { startupPrompt } : {})
+              ...(startupPrompt ? { startupPrompt } : {}),
+              ...(startupDraft ? { startupDraft } : {})
             },
             {
               automationProvenance,
@@ -111,6 +118,8 @@ export function agentLaunchWorkspaceFactory(
             : {}),
           ...(paneKey ? { startupPaneKey: paneKey } : {}),
           ...(startupLaunchPreferences ? { startupLaunchPreferences } : {}),
+          ...(startupSessionOptions ? { startupSessionOptions } : {}),
+          ...(startupDraft && startupAgent ? { startupDraftAgent: startupAgent } : {}),
           ...(accountEnv ? { startupAccountEnv: { ...accountEnv } } : {}),
           // Record the launch's agent on the workspace even when it has no startup terminal.
           createdWithAgent: agent,

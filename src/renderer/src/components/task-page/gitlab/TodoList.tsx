@@ -1,3 +1,6 @@
+import { RailPageScroll } from '@/components/rail-page/RailPage'
+import { cn } from '@/lib/class-names'
+import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ExternalLink } from 'lucide-react'
@@ -11,20 +14,21 @@ export function TaskPageGitLabTodoList({
   const intlLocale = useIntlLocale()
   const { primaryRepo, gitlabTodos, gitlabTodosLoading } = model
   return (
-    <div className="flex min-h-0 max-h-full flex-col rounded-md border border-t-0 border-border/50 bg-muted/50 overflow-hidden rounded-t-none shadow-sm">
-      <div className="flex-none grid grid-cols-[110px_minmax(0,3fr)_minmax(120px,1.2fr)_110px_50px] gap-3 border-b border-border/50 px-3 py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-        <span>{t('auto.components.TaskPage.8396825a14', 'Action')}</span>
-        <span>{t('auto.components.TaskPage.16cba35bee', 'Title')}</span>
-        <span>{t('auto.components.TaskPage.00022ec0ba', 'Project')}</span>
-        <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
-        <span />
-      </div>
-      <div
-        className="min-h-0 flex-initial overflow-y-auto scrollbar-sleek"
-        style={{
-          scrollbarGutter: 'stable'
-        }}
-      >
+    <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
+      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">
+        {/* Inside the scroller so the header scrolls sideways with the rows; sticky so it stays on top. */}
+        <div
+          className={cn(
+            'sticky top-0 z-30 grid grid-cols-[110px_minmax(0,3fr)_minmax(120px,1.2fr)_110px_50px] gap-3 border-b border-border/50 bg-background rail-page-row-gutter py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground',
+            LIST_TABLE_SPAN_TRACKS_CLASS
+          )}
+        >
+          <span>{t('auto.components.TaskPage.8396825a14', 'Action')}</span>
+          <span>{t('auto.components.TaskPage.16cba35bee', 'Title')}</span>
+          <span>{t('auto.components.TaskPage.00022ec0ba', 'Project')}</span>
+          <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
+          <span />
+        </div>
         {gitlabTodosLoading && gitlabTodos.length === 0 ? (
           <div className="divide-y divide-border/50">
             {Array.from({
@@ -32,7 +36,10 @@ export function TaskPageGitLabTodoList({
             }).map((_, i) => (
               <div
                 key={i}
-                className="grid w-full gap-3 px-3 py-2 grid-cols-[110px_minmax(0,3fr)_minmax(120px,1.2fr)_110px_50px]"
+                className={cn(
+                  'grid gap-3 rail-page-row-gutter py-2 grid-cols-[110px_minmax(0,3fr)_minmax(120px,1.2fr)_110px_50px]',
+                  LIST_TABLE_SPAN_TRACKS_CLASS
+                )}
               >
                 <div className="h-4 w-20 animate-pulse rounded bg-muted/70" />
                 <div>
@@ -68,7 +75,10 @@ export function TaskPageGitLabTodoList({
                   openAppHttpLink(todo.targetUrl)
                 }
               }}
-              className="grid w-full cursor-pointer gap-3 px-3 py-2 text-left grid-cols-[110px_minmax(0,3fr)_minmax(120px,1.2fr)_110px_50px] hover:bg-muted/50"
+              className={cn(
+                'grid cursor-pointer gap-3 rail-page-row-gutter py-2 text-left grid-cols-[110px_minmax(0,3fr)_minmax(120px,1.2fr)_110px_50px] hover:bg-muted/50',
+                LIST_TABLE_SPAN_TRACKS_CLASS
+              )}
               title={
                 todo.targetType === 'MergeRequest'
                   ? t('auto.components.TaskPage.a0544fb653', 'MR !{{value0}}', {
@@ -98,7 +108,7 @@ export function TaskPageGitLabTodoList({
             </div>
           ))}
         </div>
-      </div>
+      </RailPageScroll>
     </div>
   )
 }
