@@ -6,12 +6,13 @@ import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/wor
 import { buildValidWorktreeIdsForSessionHydration } from '../../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
 import { destroyWorkspaceWebviews } from '../cleanup/browser-webview-cleanup'
 import { projectHydratedBrowserSession } from './browser-hydration-state'
-import { mergeScopedBrowserHydration } from './browser-hydration-scoped-merge'
+import {
+  liveHostedBrowserTabIds,
+  mergeScopedBrowserHydration
+} from './browser-hydration-scoped-merge'
 import { ensureBrowserClientHostsForRestoredPages } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
-import { noteDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
-import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 
 export function createBrowserHydrationActions(
@@ -36,18 +37,13 @@ export function createBrowserHydrationActions(
       addAdditionalValidWorkspaceKeys(validWorktreeIdsForCleanup, options)
 
       // Why: destroy dropped workspaces' webviews before the pure reducer; no-op today (boot registry empty), defends future re-hydration callers.
-      const liveHostedTabIds = new Set<string>()
+      const liveHostedTabIds = liveHostedBrowserTabIds(currentState, replaceKeys)
       const droppedWorkspaceIds: string[] = []
       if (replaceKeys) {
         for (const worktreeId of replaceKeys) {
-          const environmentId = runtimeEnvironmentIdUnlessTwin(currentState, worktreeId)
-          const frameDrawn = environmentId && serverLayoutApplyRoute(environmentId, worktreeId)
           const nextTabIds = new Set((persistedTabsByWorktree[worktreeId] ?? []).map((t) => t.id))
           for (const existingTab of currentState.browserTabsByWorktree[worktreeId] ?? []) {
-            // The session skips hosted tabs. Keep the ones already drawn by the paired server.
-            if (frameDrawn && existingTab.clientHost && !existingTab.clientHost.desktopOnly) {
-              liveHostedTabIds.add(existingTab.id)
-            } else if (!nextTabIds.has(existingTab.id)) {
+            if (!liveHostedTabIds.has(existingTab.id) && !nextTabIds.has(existingTab.id)) {
               droppedWorkspaceIds.push(existingTab.id)
             }
           }
@@ -96,20 +92,14 @@ export function createBrowserHydrationActions(
           continue
         }
         // Main's layout load gives a tabless record its tab; its frame draws it.
-        const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
-        if (!environmentId) {
+        if (!runtimeEnvironmentIdUnlessTwin(state, worktreeId)) {
           continue
         }
-        const route = serverLayoutApplyRoute(environmentId, worktreeId)
-        let redraw = false
         for (const bt of browserTabs) {
-          const entry = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
+          const exists = (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
             (t) => t.contentType === 'browser' && t.entityId === bt.id
           )
-          if (route && liveHostedTabIds.has(bt.id)) {
-            // A stale session can omit the server's row. A new local id cannot route tab moves.
-            redraw ||= !entry || !route.serverTabId(entry.id)
-          } else if (!entry) {
+          if (!exists) {
             state.createUnifiedTab(worktreeId, 'browser', {
               entityId: bt.id,
               label: bt.title,
@@ -117,16 +107,6 @@ export function createBrowserHydrationActions(
               recordInteraction: false
             })
           }
-        }
-        if (redraw && route) {
-          // Keep restored desktop-only pages until the paired layout publishes their tab.
-          const published = new Set(route.serverLayout?.()?.browserTabs.map((tab) => tab.id))
-          for (const tab of browserTabs) {
-            if (tab.clientHost?.desktopOnly && !published.has(tab.id)) {
-              noteDesktopCreatedServerTab(environmentId, worktreeId, tab.id)
-            }
-          }
-          route.redraw()
         }
       }
     }
