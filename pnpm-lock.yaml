@@ -213,7 +213,7 @@ patchedDependencies:
   '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
   '@xterm/addon-search@0.17.0-beta.334': e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b
   '@xterm/addon-serialize@0.15.0-beta.334': 7a09a533ecd8c7ebc6b1292d4356321d0744d00abad71b8e7785e7a3e40a5e3c
-  '@xterm/addon-webgl@0.20.0-beta.333': ea011a2c9868c24c97bc9a729e70b08d808adae6fe55848daf690b7a9a0ba018
+  '@xterm/addon-webgl@0.20.0-beta.333': cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0
   '@xterm/headless@6.1.0-beta.338': 85745a24efa6f06564cb161d7edde5c39f2463279cf66123bdf12ad3f502dea4
   '@xterm/xterm@6.1.0-beta.340': 92e1be59fdde1a23ce4c209cdadeaaff9789ac0a61ee6d511c4577b0416a72eb
   app-builder-lib@26.15.3: 9f0d3984f8674cd743144772dd4585bc787803aa26b3389ec1f5a82ee6bdee52
@@ -449,7 +449,7 @@ importers:
         version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=92e1be59fdde1a23ce4c209cdadeaaff9789ac0a61ee6d511c4577b0416a72eb))
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(patch_hash=ea011a2c9868c24c97bc9a729e70b08d808adae6fe55848daf690b7a9a0ba018)(@xterm/xterm@6.1.0-beta.340(patch_hash=92e1be59fdde1a23ce4c209cdadeaaff9789ac0a61ee6d511c4577b0416a72eb))
+        version: 0.20.0-beta.333(patch_hash=cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0)(@xterm/xterm@6.1.0-beta.340(patch_hash=92e1be59fdde1a23ce4c209cdadeaaff9789ac0a61ee6d511c4577b0416a72eb))
       '@xterm/headless':
         specifier: 6.1.0-beta.338
         version: 6.1.0-beta.338(patch_hash=85745a24efa6f06564cb161d7edde5c39f2463279cf66123bdf12ad3f502dea4)
@@ -11002,7 +11002,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=92e1be59fdde1a23ce4c209cdadeaaff9789ac0a61ee6d511c4577b0416a72eb)
 
-  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=ea011a2c9868c24c97bc9a729e70b08d808adae6fe55848daf690b7a9a0ba018)(@xterm/xterm@6.1.0-beta.340(patch_hash=92e1be59fdde1a23ce4c209cdadeaaff9789ac0a61ee6d511c4577b0416a72eb))':
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0)(@xterm/xterm@6.1.0-beta.340(patch_hash=92e1be59fdde1a23ce4c209cdadeaaff9789ac0a61ee6d511c4577b0416a72eb))':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=92e1be59fdde1a23ce4c209cdadeaaff9789ac0a61ee6d511c4577b0416a72eb)
 
