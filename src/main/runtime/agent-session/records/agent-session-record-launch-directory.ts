@@ -12,6 +12,15 @@ export function pinAgentSessionRecordLaunchDirectory(
   return { ...record, launchDirectory, updatedAt: now }
 }
 
+/** First pin wins: a chat keeps the Claude account it started under. */
+export function pinAgentSessionRecordClaudeAccount(
+  record: AgentSessionRecord,
+  claudeAccount: string,
+  now: number
+): AgentSessionRecord {
+  return record.claudeAccount === undefined ? { ...record, claudeAccount, updatedAt: now } : record
+}
+
 /** Floating chats pin their folder because settings can move it; a chat adopted from a sub-folder
  *  pins that folder. Other chats resolve their workspace id. */
 export function agentSessionPinnedLaunchDirectory(

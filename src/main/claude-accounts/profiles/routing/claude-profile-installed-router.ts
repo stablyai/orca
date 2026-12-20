@@ -17,6 +17,17 @@ export function getClaudeProfileRouter(): ClaudeProfileRouter | undefined {
   return installed
 }
 
+let projectAccounts: (() => Record<string, string> | undefined) | undefined
+
+export function installClaudeProjectAccounts(read: typeof projectAccounts): void {
+  projectAccounts = read
+}
+
+/** The account a project's new chats start under: a saved account's id or `system`. */
+export function claudeProjectAccount(projectId: string): string | undefined {
+  return projectAccounts?.()?.[projectId]
+}
+
 let installedObserved: ClaudeObservedConfigDirs | undefined
 
 export function installClaudeObservedConfigDirs(dirs: ClaudeObservedConfigDirs | undefined): void {

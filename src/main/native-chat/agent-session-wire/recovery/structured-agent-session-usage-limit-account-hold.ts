@@ -1,3 +1,4 @@
+import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account-pin'
 import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import {
   isSignedOutReSignInMove,
@@ -118,8 +119,8 @@ export class UsageLimitAccountHolds {
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        // Off WSL a launch home follows only the provider's selection, never the chat.
-        const target = JSON.stringify([binding.witness, record.provider])
+        // Off WSL a launch home follows the provider's selection, or the account the chat is bound to.
+        const target = JSON.stringify([binding.witness, record.provider, claudeChatAccount(record)])
         const launch =
           this.launchHomes.get(target) ??
           Promise.resolve(host.launchAccountHome?.(record)).then((h) => h ?? null)

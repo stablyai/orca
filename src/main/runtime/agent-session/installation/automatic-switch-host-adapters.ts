@@ -1,3 +1,4 @@
+import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account-pin'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
@@ -152,7 +153,13 @@ export function createHostAutomaticSwitchAdapters(
               })
           }
         : {}),
-      switch: async (input) => {
+      switch: async (unfiltered) => {
+        // A chat bound to its own Claude account never moves the host selection when it hits a limit.
+        const cuts = unfiltered.cuts.filter((cut) => !(cut.record && claudeChatAccount(cut.record)))
+        if (cuts.length === 0) {
+          return
+        }
+        const input = { ...unfiltered, cuts }
         if (inFlightSwitch) {
           await withTimeoutResult(inFlightSwitch, 15_000)
           return

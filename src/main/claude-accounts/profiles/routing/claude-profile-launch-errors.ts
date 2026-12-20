@@ -16,3 +16,12 @@ export function claudeProfileSetupFailed(): AgentSessionPreSpawnError {
     reason: 'claudeAccountSetupFailed'
   })
 }
+
+export const CLAUDE_PINNED_ACCOUNT_MISSING_MESSAGE =
+  "This chat's Claude account is no longer in Orca. Add the account again in Settings > Accounts."
+
+export function claudePinnedAccountMissing(): AgentSessionPreSpawnError {
+  return new AgentSessionPreSpawnError(new Error(CLAUDE_PINNED_ACCOUNT_MISSING_MESSAGE), {
+    reason: 'claudeAccountFolderMissing'
+  })
+}
