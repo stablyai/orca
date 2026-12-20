@@ -97,11 +97,14 @@ function terminatorIndex(command: string): number {
   return -1
 }
 
-/** A pane restart's recipe: the caller's (when the pane's own was retired by the agent's exit), else the pane's. */
+/** A pane restart's recipe: the caller's (when the pane's own was retired by the agent's exit), else the pane's,
+ *  unless another agent launched the pane: its command and env would start this one. */
 export function paneRestartLaunchConfig(
-  session: { launchConfig?: SleepingAgentLaunchConfig; keepLaunchModel?: boolean },
-  paneConfig: SleepingAgentLaunchConfig | null
+  session: { agent: string; launchConfig?: SleepingAgentLaunchConfig; keepLaunchModel?: boolean },
+  pane: { launchConfig: SleepingAgentLaunchConfig | null; launchAgent: string | null }
 ): SleepingAgentLaunchConfig | undefined {
+  const paneConfig =
+    pane.launchAgent && pane.launchAgent !== session.agent ? null : pane.launchConfig
   const config = session.launchConfig ?? paneConfig ?? undefined
   return session.keepLaunchModel ? withLaunchModelArgs(config) : config
 }
