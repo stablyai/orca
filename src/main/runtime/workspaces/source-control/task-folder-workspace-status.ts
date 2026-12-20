@@ -6,6 +6,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
+import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 
 export type MultiRepoStatusRequest = {
@@ -28,13 +30,20 @@ export async function collectAuthorizedMultiRepoStatus(
     await import('../../../ipc/filesystem/access/filesystem-allowed-roots')
   const allowedRoots = await getAllowedRoots(store)
   const canonicalRoots = (
-    await Promise.all(allowedRoots.map((root) => fs.realpath(root).catch(() => null)))
+    await Promise.all(
+      allowedRoots.map(async (root) =>
+        // A root in a stopped WSL distro stays as written: resolving it over 9P would start it (E9).
+        (await blockedWslDistroForPath(root)) ? root : fs.realpath(root).catch(() => null)
+      )
+    )
   ).filter((root): root is string => root !== null)
 
   const authorizeAsync = async (
     candidate: string,
     options?: AuthorizeOptions
   ): Promise<string | null> => {
+    // A status poll is no user act: a workspace root in a stopped WSL distro is refused untouched (E9).
+    await assertWslUncPathRunning(candidate)
     const stat = await fs.lstat(candidate).catch(() => null)
     if (!stat) {
       if (options?.allowMissing) {
@@ -72,6 +81,13 @@ export async function collectAuthorizedMultiRepoStatus(
       members
         .filter((member) => member.kind === 'git')
         .map(async (member) => {
+          // Kept from its path alone, so the status reports the stopped distro without touching it (E9).
+          if (await blockedWslDistroForPath(member.checkoutPath)) {
+            const target = path.resolve(member.checkoutPath)
+            return canonicalRoots.some((root) => isCanonicalPathContained(target, root))
+              ? member
+              : null
+          }
           const authorized = await authorizeAsync(member.checkoutPath, { allowMissing: true })
           // Preserve the caller's checkoutPath spelling so symlinked ancestors (e.g. /var -> /private/var)
           // still match WorktreeMeta.taskFolderMembers and anchorCheckoutPath in Source Control actions.

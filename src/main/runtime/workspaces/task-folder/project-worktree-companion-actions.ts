@@ -15,6 +15,7 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
 import { readUntrackedTextPreview } from './companion-untracked-text-preview'
+import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 const MAX_DIFF_PREVIEW_BYTES = 48_000
 // Desktop Store or a host runtime's store: both answer host-qualified worktree metadata.
@@ -34,6 +35,10 @@ export function findCompanionGitMember(
   )
 }
 
+/** A member commit or push is the user's act: it may start the member's stopped WSL distro (E9). */
+const asMemberUserAct = <T>(member: TaskFolderMemberCheckout, act: () => Promise<T>) =>
+  guardWslUncPathAccess(member.checkoutPath, act, { wake: true })
+
 export async function commitCompanionMember(args: {
   store: CompanionMetaStore
   worktreeId: string
@@ -52,11 +57,13 @@ export async function commitCompanionMember(args: {
     throw new Error('Companion repository not found in this workspace')
   }
 
-  const committedStagedOnly = await prepareReviewedCommit(member, args)
-  await assertMemberIdentity(member)
-  await runTaskFolderGit(member.checkoutPath, ['commit', '-m', trimmedMessage])
-  const hash = await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--short', 'HEAD'])
-  return { commitHash: hash, committedStagedOnly }
+  return asMemberUserAct(member, async () => {
+    const committedStagedOnly = await prepareReviewedCommit(member, args)
+    await assertMemberIdentity(member)
+    await runTaskFolderGit(member.checkoutPath, ['commit', '-m', trimmedMessage])
+    const hash = await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--short', 'HEAD'])
+    return { commitHash: hash, committedStagedOnly }
+  })
 }
 
 async function readGitConfigValue(checkoutPath: string, key: string): Promise<string> {
@@ -123,6 +130,13 @@ export async function pushCompanionMember(args: {
   if (!member) {
     throw new Error('Companion repository not found in this workspace')
   }
+  return asMemberUserAct(member, () => pushFoundCompanionMember(member, args.expectedStatus))
+}
+
+async function pushFoundCompanionMember(
+  member: TaskFolderMemberCheckout,
+  expectedStatus: string | undefined
+): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
   await assertMemberIdentity(member)
   const runMemberGit = async (gitArgs: string[]): Promise<{ stdout: string }> => ({
     stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
@@ -137,7 +151,7 @@ export async function pushCompanionMember(args: {
     throw new Error(resolution.message)
   }
 
-  const status = await reviewedStatus(member, args.expectedStatus)
+  const status = await reviewedStatus(member, expectedStatus)
   if (branch !== status.branch) {
     throw new Error('The branch changed. Refresh before pushing.')
   }
