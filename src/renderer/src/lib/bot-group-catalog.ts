@@ -66,7 +66,7 @@ function showRoomTab(workspace: string, tabId: string, executionHostId?: Executi
 }
 
 /** Restores the group's last local thread when returning, or opens the requested room. */
-export async function openBotGroup(group: BotGroup, threadId?: string): Promise<string> {
+export async function openBotGroup(group: BotGroup, threadId?: string): Promise<string | null> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const state = useAppStore.getState()
@@ -80,12 +80,26 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
       ? findBotGroupRoom([group], front.entityId)?.threadId
       : undefined
   const roomId = threadId ?? frontThreadId ?? group.id
-  await openBotGroupRoom(
+  const current =
+    front && frontThreadId
+      ? () => {
+          const tab = useAppStore
+            .getState()
+            .unifiedTabsByWorktree[workspace]?.find((candidate) => candidate.id === front.id)
+          return (
+            tab?.contentType === 'room' &&
+            tab.entityId === roomId &&
+            !roomTabIsElsewhere(group, tab.id)
+          )
+        }
+      : undefined
+  const opened = await openBotGroupRoom(
     group,
     roomId,
-    botGroupRoomLabel(group, roomId === group.id ? undefined : roomId)
+    botGroupRoomLabel(group, roomId === group.id ? undefined : roomId),
+    current
   )
-  return roomId
+  return opened ? roomId : null
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
@@ -159,12 +173,6 @@ export async function openBotGroupRoom(
   const state = useAppStore.getState()
   const existing = roomTab(state, group, roomId)
   if (existing) {
-    if (
-      roomTabIsElsewhere(group, existing.id) &&
-      selectInOwnerWindow(workspaceRefForRenderer(workspace, group.hostId), existing.id)
-    ) {
-      return true
-    }
     showRoomTab(workspace, existing.id, group.hostId)
     return true
   }

@@ -348,6 +348,9 @@ function groupRow(
       // Focus the room that opened, including a restored thread.
       openBotGroup(group).then(
         (roomId) => {
+          if (roomId === null) {
+            return
+          }
           const tabId = roomTab(useAppStore.getState(), group, roomId)?.id ?? null
           if (
             generation !== currentBotPaletteGeneration() ||
