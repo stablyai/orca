@@ -7,9 +7,11 @@ import {
   formatPlanStepsMarkdown,
   type LarkCard2
 } from './lark-progress-cards'
+import type { LarkLivePatchOutcome } from './lark-status-card-patch'
 import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
 export const INITIAL_STATUS_KEY = `${LARK_WORKING_STATUS_TEXT}\0`
+const MAX_FAILED_PATCH_RETRIES = 2
 
 export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   if (turn.trailingPatchTimer) {
@@ -63,7 +65,7 @@ export async function dispatchLarkActivityPatch<
     appId: string,
     messageId: string,
     card: LarkCard2
-  ) => Promise<boolean>
+  ) => Promise<LarkLivePatchOutcome>
 }): Promise<void> {
   const { turns, externalId, event, now, patchThrottleMs, getClient, patchCard } = params
   const slot = turns.get(externalId)?.at(-1)
@@ -78,11 +80,15 @@ export async function dispatchLarkActivityPatch<
   if (!slot.statusRef) {
     return
   }
-  const scheduleTrailing = (): void => {
+  const scheduleTrailing = (minDelayMs = 1): void => {
     if (!getClient(slot.accountId) || turn.trailingPatchTimer) {
       return
     }
-    const delayMs = Math.max(1, patchThrottleMs - Math.max(0, now() - slot.lastUpdatedAt))
+    const delayMs = Math.max(
+      1,
+      minDelayMs,
+      patchThrottleMs - Math.max(0, now() - slot.lastUpdatedAt)
+    )
     const timer = setTimeout(() => {
       turn.trailingPatchTimer = undefined
       const liveClient = getClient(slot.accountId)
@@ -115,9 +121,9 @@ export async function dispatchLarkActivityPatch<
     slot.lastUpdatedAt = now()
     const prevCount = turn.pendingPatch?.messageId === messageId ? turn.pendingPatch.count : 0
     turn.pendingPatch = { messageId, key: render.key, count: prevCount + 1 }
-    let sent = false
+    let outcome: LarkLivePatchOutcome = 'skipped'
     try {
-      sent = await patchCard(
+      outcome = await patchCard(
         liveClient,
         slot.accountId,
         messageId,
@@ -135,8 +141,9 @@ export async function dispatchLarkActivityPatch<
     if (slot.statusRef !== messageId) {
       return
     }
-    if (sent) {
+    if (outcome === 'sent') {
       turn.lastPatchedKey = render.key
+      turn.failedPatchRetries = 0
     }
     if (turn.pendingPatch?.messageId === messageId) {
       return
@@ -146,11 +153,10 @@ export async function dispatchLarkActivityPatch<
       clearTrailingPatchTimer(turn)
       return
     }
-    if (
-      latest.key !== render.key &&
-      params.isWatching() &&
-      (turns.get(externalId)?.includes(slot) ?? false)
-    ) {
+    if (!params.isWatching() || !(turns.get(externalId)?.includes(slot) ?? false)) {
+      return
+    }
+    if (latest.key !== render.key) {
       const activeClient = getClient(slot.accountId)
       if (activeClient && now() - slot.lastUpdatedAt >= patchThrottleMs) {
         clearTrailingPatchTimer(turn)
@@ -158,6 +164,16 @@ export async function dispatchLarkActivityPatch<
       } else {
         scheduleTrailing()
       }
+      return
+    }
+    if (
+      outcome === 'rejected' &&
+      !turn.trailingPatchTimer &&
+      getClient(slot.accountId) &&
+      (turn.failedPatchRetries ?? 0) < MAX_FAILED_PATCH_RETRIES
+    ) {
+      turn.failedPatchRetries = (turn.failedPatchRetries ?? 0) + 1
+      scheduleTrailing(patchThrottleMs)
     }
   }
   const next = liveActivityRenderState(turn)

@@ -181,6 +181,7 @@ export async function releaseLarkTurn(
       if (running.meta.pendingPatch?.messageId !== slot.statusRef) {
         running.meta.pendingPatch = undefined
       }
+      running.meta.failedPatchRetries = 0
       running.statusRef = slot.statusRef
       running.lastUpdatedAt = slot.lastUpdatedAt
       turnUi.bindStatusStop(running, running.statusRef)
