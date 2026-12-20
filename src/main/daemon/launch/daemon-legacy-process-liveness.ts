@@ -120,6 +120,9 @@ async function isPidProvenForeignUser(pid: number): Promise<boolean> {
           registerNativeRequest(),
           monotonicNow() + FOREIGN_UID_LOOKUP_TIMEOUT_MS
         )
+        if (rows === 'helper-stalled') {
+          return false
+        }
         const row = Array.isArray(rows) ? rows.find((entry) => entry.pid === pid) : undefined
         if (typeof row?.uid === 'number' && Number.isSafeInteger(row.uid)) {
           return row.uid !== selfUid

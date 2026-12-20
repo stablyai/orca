@@ -271,7 +271,8 @@ for (const [crateName, binName, required] of [
   ['orca-terminal-host', 'orca-terminal-host', true],
   ['orca-sidecar', 'orca-sidecar', true],
   ['journal-file-lock', 'journal-file-lock', true],
-  ['provider-exec', 'orca-provider-exec', !isWindowsTarget]
+  ['provider-exec', 'orca-provider-exec', !isWindowsTarget],
+  ...(targetPlatform === 'darwin' ? [['process-query-macos', 'orca-process-query', true]] : [])
 ]) {
   let source = resolveRustBinary(crateName, binName)
   if (!source && crateName === 'journal-file-lock' && isHostTarget) {
@@ -281,6 +282,20 @@ for (const [crateName, binName, required] of [
       { cwd: ROOT, stdio: 'inherit' }
     )
     if (buildLock.status === 0) {
+      source = resolveRustBinary(crateName, binName)
+    }
+  }
+  if (!source && crateName === 'process-query-macos' && process.platform === 'darwin') {
+    const buildQuery = spawnSync(
+      process.execPath,
+      [
+        join(ROOT, 'config/scripts/native-build/macos/build-process-query-macos.mjs'),
+        '--target',
+        `darwin-${targetArch}`
+      ],
+      { cwd: ROOT, stdio: 'inherit' }
+    )
+    if (buildQuery.status === 0) {
       source = resolveRustBinary(crateName, binName)
     }
   }

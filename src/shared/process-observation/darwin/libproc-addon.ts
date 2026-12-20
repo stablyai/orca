@@ -5,8 +5,13 @@ import {
   beforeDeadline,
   monotonicNow
 } from '../../concurrency/deadline-settle-notifier'
+import { createProcessQueryClient } from './process-query-client'
+import {
+  isProcessQueryStalledError,
+  isProcessQueryUnavailableError
+} from './process-query-protocol'
 
-/** One `kinfo_proc` from node-pty's patched macOS addon (config/patches/node-pty@1.1.0.patch). */
+/** One `kinfo_proc` from macOS `orca-process-query` (or legacy `pty.node` fallback during bake). */
 export type LibprocProcessRow = {
   pid: number
   ppid: number
@@ -43,16 +48,29 @@ export type LibprocQuery = {
 }
 
 export type LibprocAddon = {
-  /** Reads on a libuv worker thread; argv for a whole table costs ~20ms of syscalls. */
+  /** Reads process rows via `orca-process-query` (or legacy libuv worker); argv for a whole table costs ~20ms. */
   readProcessTable: (query: LibprocQuery) => Promise<LibprocProcessRow[] | null>
-  /** PROC_PIDVNODEPATHINFO and proc_pidpath can block on a dead network mount, so both run on a worker thread.
-   * Absent from a #35987 pty.node, which still reads the table: cwd and path then come from lsof. */
+  /** PROC_PIDVNODEPATHINFO and proc_pidpath can block on a dead network mount. */
   readProcessCwd?: (pid: number) => Promise<string | null>
   readProcessPath?: (pid: number) => Promise<string | null>
 }
 
+export type LibprocReaderMode = 'helper' | 'addon' | 'off'
+
 const requireFromHere = installSiblingRequire(__filename)
 let cachedAddon: LibprocAddon | null | undefined
+let cachedLegacyAddon: LibprocAddon | null | undefined
+
+function parseReaderMode(): LibprocReaderMode {
+  const raw = process.env.ORCA_LIBPROC_READER?.trim().toLowerCase()
+  if (raw === 'off') {
+    return 'off'
+  }
+  if (raw === 'addon') {
+    return 'addon'
+  }
+  return 'helper'
+}
 
 function hasAsyncPathReads(addon: LibprocAddon): boolean {
   return typeof addon.readProcessCwd === 'function' && typeof addon.readProcessPath === 'function'
@@ -67,14 +85,12 @@ function isLibprocAddon(native: unknown): native is LibprocAddon {
   )
 }
 
-/** The in-process reader, or null where ps/lsof must still run (non-macOS, an unpatched or unloadable node-pty).
- * Vitest keeps the subprocess path so ps fixtures stay authoritative. */
-export function loadLibprocAddon(): LibprocAddon | null {
-  if (process.platform !== 'darwin' || process.env.VITEST === 'true' || isBunStandaloneRuntime()) {
+function loadLegacyPtyAddon(): LibprocAddon | null {
+  if (isBunStandaloneRuntime()) {
     return null
   }
-  if (cachedAddon !== undefined) {
-    return cachedAddon
+  if (cachedLegacyAddon !== undefined) {
+    return cachedLegacyAddon
   }
   try {
     const utils: unknown = requireFromHere('node-pty/lib/utils')
@@ -87,28 +103,129 @@ export function loadLibprocAddon(): LibprocAddon | null {
         : null
     // An older pty.node exports positional processTable() instead; it must not match. Its synchronous processCwd and
     // processPath are never called: they can block the event loop on a dead mount.
-    cachedAddon = isLibprocAddon(native) ? native : null
-    if (cachedAddon && !hasAsyncPathReads(cachedAddon)) {
+    cachedLegacyAddon = isLibprocAddon(native) ? native : null
+    if (cachedLegacyAddon && !hasAsyncPathReads(cachedLegacyAddon)) {
       console.warn('[process-table] node-pty lacks the async cwd/path reader; using lsof for those')
     }
   } catch {
-    cachedAddon = null
+    cachedLegacyAddon = null
   }
-  if (cachedAddon === null) {
-    // A packaging regression would otherwise silently restore one setuid ps exec per poll (#31783).
-    console.warn('[process-table] node-pty lacks the libproc reader; falling back to ps and lsof')
+  return cachedLegacyAddon
+}
+
+/**
+ * Helper-backed reader with unavailable-only fallback to legacy `pty.node` during bake.
+ * Never falls back to `pty.node` on timeout/stall (which would wedge the host process in U state).
+ */
+function createHelperBackedAddon(): LibprocAddon {
+  const client = createProcessQueryClient()
+  let helperUnavailable = false
+
+  const fallbackOnUnavailable = (error: unknown): LibprocAddon | null => {
+    if (!isProcessQueryUnavailableError(error)) {
+      return null
+    }
+    if (!helperUnavailable) {
+      helperUnavailable = true
+      console.warn(
+        '[process-table] orca-process-query unavailable; falling back to legacy reader / ps',
+        error instanceof Error ? error.message : String(error)
+      )
+    }
+    return loadLegacyPtyAddon()
   }
+
+  return {
+    readProcessTable: async (query) => {
+      if (helperUnavailable) {
+        const legacy = loadLegacyPtyAddon()
+        if (legacy) {
+          return legacy.readProcessTable(query)
+        }
+        throw new Error('orca-process-query unavailable')
+      }
+      try {
+        return await client.readProcessTable(query)
+      } catch (error) {
+        const legacy = fallbackOnUnavailable(error)
+        if (legacy) {
+          return legacy.readProcessTable(query)
+        }
+        throw error
+      }
+    },
+    readProcessCwd: async (pid) => {
+      if (helperUnavailable) {
+        const legacy = loadLegacyPtyAddon()
+        if (legacy?.readProcessCwd) {
+          return legacy.readProcessCwd(pid)
+        }
+        throw new Error('orca-process-query unavailable')
+      }
+      try {
+        return await client.readProcessCwd(pid)
+      } catch (error) {
+        const legacy = fallbackOnUnavailable(error)
+        if (legacy?.readProcessCwd) {
+          return legacy.readProcessCwd(pid)
+        }
+        throw error
+      }
+    },
+    readProcessPath: async (pid) => {
+      if (helperUnavailable) {
+        const legacy = loadLegacyPtyAddon()
+        if (legacy?.readProcessPath) {
+          return legacy.readProcessPath(pid)
+        }
+        throw new Error('orca-process-query unavailable')
+      }
+      try {
+        return await client.readProcessPath(pid)
+      } catch (error) {
+        const legacy = fallbackOnUnavailable(error)
+        if (legacy?.readProcessPath) {
+          return legacy.readProcessPath(pid)
+        }
+        throw error
+      }
+    }
+  }
+}
+
+/** The macOS process reader, or null where ps/lsof must still run (non-macOS, Vitest, or ORCA_LIBPROC_READER=off). */
+export function loadLibprocAddon(): LibprocAddon | null {
+  if (process.platform !== 'darwin' || process.env.VITEST === 'true') {
+    return null
+  }
+  const mode = parseReaderMode()
+  if (mode === 'off') {
+    return null
+  }
+  if (cachedAddon !== undefined) {
+    return cachedAddon
+  }
+  if (mode === 'addon') {
+    cachedAddon = loadLegacyPtyAddon()
+    if (cachedAddon === null) {
+      console.warn('[process-table] node-pty lacks the libproc reader; falling back to ps and lsof')
+    }
+    return cachedAddon
+  }
+  cachedAddon = createHelperBackedAddon()
   return cachedAddon
 }
 
-// A lookup stuck on a dead mount pins its worker thread in the kernel; cap them so the rest of the libuv pool stays free.
 const MAX_OUTSTANDING_PATH_READS = 2
-// Path lookups take microseconds; past this the mount is wedged and lsof -b answers instead. lsof can block in the same
-// PROC_PIDVNODEPATHINFO, but in a child process (one per pid), not on this process's thread pool.
 const PATH_READ_TIMEOUT_MS = 250
 let outstandingPathReads = 0
 
-/** cwd or executable path read in process, or undefined when only lsof can answer (no addon, a slow or wedged lookup). */
+/**
+ * cwd or executable path via the macOS reader:
+ * - `string`: resolved path
+ * - `null`: process has no path OR helper stalled on a hung mount (do NOT fall back to lsof)
+ * - `undefined`: reader unavailable/busy/slow (callers may fall back to lsof)
+ */
 export async function readLibprocProcessFilePath(
   which: 'cwd' | 'executable',
   pid: number
@@ -121,8 +238,8 @@ export async function readLibprocProcessFilePath(
   let pending: Promise<string | null>
   try {
     pending = read(pid)
-  } catch {
-    return undefined
+  } catch (error) {
+    return isProcessQueryStalledError(error) ? null : undefined
   }
   outstandingPathReads += 1
   const release = (): void => {
@@ -132,7 +249,7 @@ export async function readLibprocProcessFilePath(
   try {
     const path = await beforeDeadline(pending, monotonicNow() + PATH_READ_TIMEOUT_MS)
     return path === DEADLINE_PASSED ? undefined : path
-  } catch {
-    return undefined
+  } catch (error) {
+    return isProcessQueryStalledError(error) ? null : undefined
   }
 }

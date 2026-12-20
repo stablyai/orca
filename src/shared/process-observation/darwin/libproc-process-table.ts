@@ -160,12 +160,12 @@ export async function runPsInProcess(
   let ttyNames: ReadonlyMap<string, string> = new Map()
   try {
     const read = await readFreshNativeTable(addon, nativeQuery, registeredSequence, deadline)
+    if (read === 'helper-stalled' || read === DEADLINE_PASSED) {
+      return TIMED_OUT
+    }
     if (read === 'stalled') {
       // oxlint-disable-next-line typescript/return-await -- the catch falls back to ps; a failing fallback must not run ps again
       return fallback()
-    }
-    if (read === DEADLINE_PASSED) {
-      return TIMED_OUT
     }
     // Shared reads hand every caller the same rows; command completion writes per caller.
     rows = read?.map((row) => ({ ...row })) ?? null

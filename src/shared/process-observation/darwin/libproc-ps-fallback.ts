@@ -36,7 +36,10 @@ const TIMED_OUT: ProcessResult = {
 }
 
 const FLIGHT_LIMIT = 64
+// Cap live unexited fallback /bin/ps children so a hung FUSE/NFS mount cannot exhaust maxprocperuid.
+const MAX_LIVE_FALLBACK_PS = 4
 let nextSequence = 0
+let liveFallbackPs = 0
 
 /** Register before any in-process attempt: only a ps spawned from now on may answer this request. */
 export function registerPsFallbackRequest(): number {
@@ -83,6 +86,11 @@ function createPsForkBudget(burst: number, refillMs: number): PsForkBudget {
       // A microtask later, so requests registered in the same turn share this ps.
       queueMicrotask(() => {
         submission.submitted = true
+        if (liveFallbackPs >= MAX_LIVE_FALLBACK_PS) {
+          resolve(TIMED_OUT)
+          return
+        }
+        liveFallbackPs += 1
         const spawnedAtMs = monotonicNow()
         runProcess({
           program: '/bin/ps',
@@ -90,7 +98,16 @@ function createPsForkBudget(burst: number, refillMs: number): PsForkBudget {
           env: spec.env,
           timeoutMs,
           ...(spec.maxOutputBytes === undefined ? {} : { maxOutputBytes: spec.maxOutputBytes })
-        }).then((result) => resolve({ ...result, spawnedAtMs }), reject)
+        }).then(
+          (result) => {
+            liveFallbackPs -= 1
+            resolve({ ...result, spawnedAtMs })
+          },
+          (error) => {
+            liveFallbackPs -= 1
+            reject(error)
+          }
+        )
       })
     })
     flights.delete(key)
