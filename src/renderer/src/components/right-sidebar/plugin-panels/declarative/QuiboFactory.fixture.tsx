@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
+import {
+  FACTORY_MAIN_TAB_KEY,
+  QUIBO_FACTORY_PLUGIN_KEY
+} from '@/components/factory-page/quibo-factory-view'
+import { useFactoryDefaultLanding } from '@/components/factory-page/use-factory-default-landing'
 import { Button } from '@/components/ui/button'
 import { PluginDeclarativeView } from '@/components/plugins/declarative/PluginDeclarativeView'
 import { defineFixture } from '@/component-fixtures/component-fixture'
+import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import type { PluginHostListEntry } from '../../../../../../shared/plugins/plugin-list-entry'
 import type { PluginDeclarativeNode } from '../../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import { parsePluginDeclarativeRender } from '../../../../../../shared/plugins/declarative/plugin-declarative-messages'
 import { installOrcaDeclarativeRuntime } from '../../../../../../shared/plugins/declarative/runtime/orca-module'
@@ -220,6 +229,29 @@ async function until(ready: () => boolean): Promise<void> {
   }
 }
 
+// The same frame FactoryPage draws; PluginDeclarativeView stands in for its plugin host.
+function FactoryScreen() {
+  return (
+    <div className="flex h-[868px] flex-col">
+      <RailPage as="main">
+        <RailPageHeader
+          title="Factory"
+          close={{ label: 'Close Factory', tooltip: 'Close Factory', onClose: () => undefined }}
+        />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <QuiboFactory />
+        </div>
+      </RailPage>
+    </div>
+  )
+}
+
+function DefaultLanding() {
+  useFactoryDefaultLanding()
+  const view = useAppStoreKey('activeView')
+  return view === 'factory' ? <FactoryScreen /> : <p className="p-4">Not landed yet</p>
+}
+
 // Sidebar width, so a tab row that does not fit shows.
 export const board = defineFixture({
   width: 350,
@@ -244,34 +276,16 @@ export const org = defineFixture({
 })
 
 export const main = defineFixture({
-  width: 1440,
-  render: () => (
-    <div className="flex h-[868px] flex-col">
-      <RailPage as="main">
-        <RailPageHeader title="Factory" />
-        <div className="flex min-h-0 flex-1 flex-col">
-          <QuiboFactory />
-        </div>
-      </RailPage>
-    </div>
-  ),
+  width: 1280,
+  render: () => <FactoryScreen />,
   interact: async (frame) => {
     await until(() => Boolean(frame.textContent?.includes('DEMO-115')))
   }
 })
 
 export const needsYou = defineFixture({
-  width: 1440,
-  render: () => (
-    <div className="flex h-[868px] flex-col">
-      <RailPage as="main">
-        <RailPageHeader title="Factory" />
-        <div className="flex min-h-0 flex-1 flex-col">
-          <QuiboFactory />
-        </div>
-      </RailPage>
-    </div>
-  ),
+  width: 1280,
+  render: () => <FactoryScreen />,
   interact: async (frame) => {
     const tab = () =>
       [...frame.querySelectorAll<HTMLElement>('[role="tab"]')].find((element) =>
@@ -284,17 +298,8 @@ export const needsYou = defineFixture({
 })
 
 export const ticket = defineFixture({
-  width: 1440,
-  render: () => (
-    <div className="flex h-[868px] flex-col">
-      <RailPage as="main">
-        <RailPageHeader title="Factory" />
-        <div className="flex min-h-0 flex-1 flex-col">
-          <QuiboFactory />
-        </div>
-      </RailPage>
-    </div>
-  ),
+  width: 1280,
+  render: () => <FactoryScreen />,
   interact: async (frame) => {
     const card = () =>
       [...frame.querySelectorAll<HTMLElement>('span, p, div')].find(
@@ -320,5 +325,36 @@ export const glance = defineFixture({
   ),
   interact: async (frame) => {
     await until(() => Boolean(frame.textContent?.includes('Needs you (4)')))
+  }
+})
+
+// A launch with an engine configured: the real landing hook switches to the Factory.
+export const landing = defineFixture({
+  width: 1280,
+  store: {
+    hydrationSucceeded: true,
+    activeView: 'terminal',
+    activeModal: 'none',
+    settings: { ...getDefaultSettings('/home/demo'), pluginSystemEnabled: true }
+  },
+  setup: () => {
+    // Landing only reads these fields.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial list entry for a mocked screen
+    const plugin = {
+      pluginKey: QUIBO_FACTORY_PLUGIN_KEY,
+      name: 'Factory',
+      status: 'running',
+      panels: [{ tabKey: FACTORY_MAIN_TAB_KEY, id: 'factory-main', title: 'Factory' }]
+    } as unknown as PluginHostListEntry
+    window.api.plugins.list = async () => [plugin]
+    window.api.plugins.getSettings = async () => ({
+      settings: [],
+      values: { engineUrl: 'http://engine.example.com' }
+    })
+    usePluginPanelsStore.getState().setPlugins([plugin])
+  },
+  render: () => <DefaultLanding />,
+  interact: async (frame) => {
+    await until(() => Boolean(frame.textContent?.includes('DEMO-115')))
   }
 })
