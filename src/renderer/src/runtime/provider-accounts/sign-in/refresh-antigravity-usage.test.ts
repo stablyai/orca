@@ -144,6 +144,18 @@ describe('callAntigravityAccounts WSL cache invalidation', () => {
     expect(mocks.invalidateWsl).not.toHaveBeenCalled()
   })
 
+  it('scopes a mutation on a default distro to the resolved distro only', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await callAntigravityAccounts(LOCAL, { runtime: 'wsl', wslDistro: null }, 'AddCurrent')
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
+  })
+
+  it('clears nothing for a mutation whose distro stays unresolved', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: undefined })
+    await callAntigravityAccounts(LOCAL, { runtime: 'wsl', wslDistro: null }, 'AddCurrent')
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+
   it('does not invalidate the distro cache for a plain full List', async () => {
     mocks.callRuntimeRpc.mockResolvedValue(listed)
     await callAntigravityAccounts(LOCAL, WSL, 'List')
@@ -210,6 +222,38 @@ describe('refreshAgyAccountList coalesced invalidation', () => {
     await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
     await vi.waitFor(() => expect(mocks.invalidateWsl).toHaveBeenCalledTimes(1))
     expect(mocks.invalidateWsl).toHaveBeenCalledWith('Ubuntu')
+    hook.unmount()
+  })
+
+  it('keeps a flagged joiner through a failed flagged starter when the rerun succeeds', async () => {
+    const hook = renderHook(() => useAgyAccountList(LOCAL, WSL, { follow: false }))
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise).mockResolvedValue(listed)
+    const started = refreshAgyAccountList(LOCAL, WSL, { invalidateWslCache: true })
+    await Promise.resolve()
+    const joined = refreshAgyAccountList(LOCAL, WSL, { fresh: true, invalidateWslCache: true })
+    first.reject(new Error('list failed'))
+    await Promise.all([started, joined])
+    await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(mocks.invalidateWsl).toHaveBeenCalledTimes(1))
+    expect(mocks.invalidateWsl).toHaveBeenCalledWith('Ubuntu')
+    hook.unmount()
+  })
+
+  it('does not invalidate when a flagged starter and its rerun both fail', async () => {
+    const hook = renderHook(() => useAgyAccountList(LOCAL, WSL, { follow: false }))
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error('rerun failed'))
+    const started = refreshAgyAccountList(LOCAL, WSL, { invalidateWslCache: true })
+    await Promise.resolve()
+    const joined = refreshAgyAccountList(LOCAL, WSL, { fresh: true, invalidateWslCache: true })
+    first.reject(new Error('list failed'))
+    await Promise.all([started, joined])
+    await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
+    await Promise.resolve()
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
     hook.unmount()
   })
 

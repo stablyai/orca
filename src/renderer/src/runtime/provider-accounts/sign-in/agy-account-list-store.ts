@@ -146,10 +146,10 @@ export function refreshAgyAccountList(
       entry.inFlight = null
       const rerun = entry.rereadQueued && entry.fullListeners > 0
       const nextQuiet = entry.rereadQuiet
-      // Exactly once per intent: a read started with the flag already invalidated in the
-      // client, so only a joined caller's flag carries; it is consumed on a successful
-      // settle, including a queued rerun's success after this read failed.
-      const invalidateWsl = entry.invalidateWslOnList && !startedWithInvalidate
+      // Exactly once per intent: a starter flag is consumed only when its read succeeded
+      // (the client invalidates then); a failed flagged starter leaves the joiner's flag
+      // unconsumed, so it carries into the rerun and is consumed on that success instead.
+      const invalidateWsl = entry.invalidateWslOnList && !(startedWithInvalidate && succeeded)
       entry.rereadQueued = false
       entry.rereadQuiet = true
       entry.invalidateWslOnList = false
