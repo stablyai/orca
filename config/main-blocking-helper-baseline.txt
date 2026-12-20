@@ -289,7 +289,6 @@
 1 src/main/codex/history/journal-views/codex-cli-conversations.ts
 2 src/main/codex/history/resume/codex-legacy-session-resume.ts
 3 src/main/codex/history/resume/codex-session-resume-launch-preparation.ts
-1 src/main/codex/history/rollouts/codex-session-file-listing.ts
 2 src/main/codex/history/rollouts/codex-session-link.ts
 2 src/main/codex/history/shared-store/wsl-codex-account-history.ts
 3 src/main/codex/hooks/definitions/codex-hook-definition.ts
@@ -457,7 +456,7 @@
 2 src/main/ephemeral-vm/failed-start-cleanup.ts
 6 src/main/ephemeral-vm/owned-runtime-cleanup.ts
 2 src/main/ephemeral-vm/recipe-vm-asleep.ts
-4 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
+3 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
 2 src/main/ephemeral-vm/runtime-attachment.ts
 21 src/main/ephemeral-vm/runtime-provisioning-persistence.ts
 19 src/main/ephemeral-vm/runtime-service.ts

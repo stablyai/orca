@@ -68,6 +68,8 @@ export type ResolveSessionFileOptions = {
   claudeProjectsDir?: string
   /** Claude and Grok: probe this cwd's project bucket or session group first in each host root. */
   cwd?: string
+  /** Claude only: probe just the cwd's own buckets, as given and resolved, never every bucket. */
+  cwdBucketOnly?: boolean
   /** Defaults to managed Codex then CODEX_HOME/~/.codex, in order. */
   codexSessionsDirs?: string[]
   /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
@@ -176,6 +178,7 @@ async function resolveSessionFileById(
     return resolveTiered('claude', trimmedId, override ? [override] : claudeProjectsDirs(), {
       wslTier: wslTier && !override,
       cwd: options.cwd,
+      cwdBucketOnly: options.cwdBucketOnly,
       signal,
       assertCurrent: options.assertCurrent,
       strictErrors: options.strictErrors

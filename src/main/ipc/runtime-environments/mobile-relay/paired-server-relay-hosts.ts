@@ -1,3 +1,4 @@
+import * as recipeVmAsleep from '../../../ephemeral-vm/recipe-vm-asleep'
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
 import {
   getPreferredPairingOffer,
@@ -45,6 +46,7 @@ export type PairedServerRelayHosts = Pick<
   | 'serverStateForOpening'
   | 'userDisconnects'
   | 'onStatusChanged'
+  | 'onVmStateChanged'
   | 'watchChanges'
 > & {
   /** `onSeeded` runs once the registry watch has its first snapshot; writes before it are no event. */
@@ -118,6 +120,10 @@ export function createPairedServerRelayHosts(options: {
           sshConnectionStates.set(target.id, state)
         }
       }
+      const ephemeralVmHosts = await recipeVmAsleep.ephemeralVmHostLifecyclesFor(
+        userDataPath,
+        relayable.map((entry) => entry.environment)
+      )
       return {
         sshTargetLabels,
         sshConnectionStates,
@@ -139,7 +145,8 @@ export function createPairedServerRelayHosts(options: {
           ...(environment.installationId ? { installationId: environment.installationId } : {}),
           ...desktopWslHostFlags(relayableById.get(environment.id)?.reach ?? null)
         })),
-        statusByEnvironmentId
+        statusByEnvironmentId,
+        ...(ephemeralVmHosts?.length ? { ephemeralVmHosts } : {})
       }
     },
     configuredIds: async () =>
@@ -226,6 +233,7 @@ export function createPairedServerRelayHosts(options: {
         stopReach?.()
       }
     },
+    onVmStateChanged: recipeVmAsleep.onRecipeVmHostStateChanged,
     // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
     onCatalogChanged: (listener, watchOptions) =>
       watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list', {

@@ -60,13 +60,15 @@ async function fetchAdaptedGitLabMr(
   client: Parameters<typeof fetchGitLabMRDetails>[0],
   worktreeId: string,
   input: GitLabMrDetailsInput,
-  includeReviewDetails: boolean
+  includeReviewDetails: boolean,
+  live: boolean
 ): Promise<GitLabMrSidebarDetails> {
   const projectRef = gitlabProjectRefFromInput(input)
   const outcome = await fetchGitLabMRDetails(client, worktreeId, {
     iid: input.iid,
     projectRef,
-    includeReviewDetails
+    includeReviewDetails,
+    wakeWslDistro: live
   })
   if (!outcome.ok) {
     throw new Error(outcome.error)
@@ -89,16 +91,28 @@ export const gitlabMrChecksQuery = defineHostQuery({
   family: 'gitlab.mrChecks',
   staleTime: 15_000,
   refetchOnWindowFocus: true,
-  fetch: (client, target, input: GitLabMrDetailsInput): Promise<GitLabMrSidebarDetails> =>
-    fetchAdaptedGitLabMr(client, target.worktree ?? '', input, false)
+  fetch: (
+    client,
+    target,
+    input: GitLabMrDetailsInput,
+    _previous,
+    read
+  ): Promise<GitLabMrSidebarDetails> =>
+    fetchAdaptedGitLabMr(client, target.worktree ?? '', input, false, read.live)
 })
 
 // Full MR review details (approvals, reviewers, file list); revalidated on updatedAt move, refresh, or mutation.
 export const gitlabMrDetailsQuery = defineHostQuery({
   family: 'gitlab.mrDetails',
   staleTime: Infinity,
-  fetch: (client, target, input: GitLabMrDetailsInput): Promise<GitLabMrSidebarDetails> =>
-    fetchAdaptedGitLabMr(client, target.worktree ?? '', input, true)
+  fetch: (
+    client,
+    target,
+    input: GitLabMrDetailsInput,
+    _previous,
+    read
+  ): Promise<GitLabMrSidebarDetails> =>
+    fetchAdaptedGitLabMr(client, target.worktree ?? '', input, true, read.live)
 })
 
 export const gitlabAssignableUsersQuery = defineHostQuery({
