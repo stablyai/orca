@@ -57,7 +57,7 @@ export function MobileAgentSimpleRowContent(props: {
       size={16}
     />
   ) : agent.agentType ? (
-    <MobileAgentIcon agentId={agent.agentType} size={16} />
+    <MobileAgentIcon agentId={agent.agentType} size={14} tint={colors.textMuted} />
   ) : null
   const needYouCount = workers ? row.workers.filter(rowNeedsYou).length : 0
   const needYou =

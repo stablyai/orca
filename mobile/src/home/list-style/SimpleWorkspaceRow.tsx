@@ -215,7 +215,11 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                           index > 0 && styles.faceStacked
                         ]}
                       >
-                        <MobileAgentIcon agentId={agent.agentType} size={14} />
+                        <MobileAgentIcon
+                          agentId={agent.agentType}
+                          size={14}
+                          tint={colors.textMuted}
+                        />
                       </View>
                     ))}
                     {agentKinds.length > MAX_FACES ? (
