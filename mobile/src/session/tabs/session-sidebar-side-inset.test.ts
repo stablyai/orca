@@ -5,27 +5,21 @@ describe('sessionSidebarSidePadding', () => {
   it('returns null when SideSafeArea already pads both sides (phones, tablets, non-released Duo)', () => {
     expect(
       sessionSidebarSidePadding({
-        windowInsets: { left: 44, right: 44 },
-        windowWidth: 844,
-        frameWidth: 756,
+        releasedSideInset: null,
         docked: false,
         sidebarPeek: 80
       })
     ).toBeNull()
     expect(
       sessionSidebarSidePadding({
-        windowInsets: { left: 0, right: 0 },
-        windowWidth: 1366,
-        frameWidth: 1366,
+        releasedSideInset: null,
         docked: true,
         sidebarPeek: 80
       })
     ).toBeNull()
     expect(
       sessionSidebarSidePadding({
-        windowInsets: { left: 0, right: 84 },
-        windowWidth: 466,
-        frameWidth: 382,
+        releasedSideInset: { side: 'right', width: 0 },
         docked: false,
         sidebarPeek: 80
       })
@@ -35,19 +29,15 @@ describe('sessionSidebarSidePadding', () => {
   it('pads the right side by the released Duo status column on folded and unfolded sessions', () => {
     expect(
       sessionSidebarSidePadding({
-        windowInsets: { left: 0, right: 84 },
-        windowWidth: 466,
-        frameWidth: 466,
+        releasedSideInset: { side: 'right', width: 84 },
         docked: false,
         sidebarPeek: 80
       })
     ).toEqual({ paddingRight: 84 })
     expect(
       sessionSidebarSidePadding({
-        windowInsets: { left: 0, right: 84 },
-        windowWidth: 951,
-        frameWidth: 951,
-        docked: false,
+        releasedSideInset: { side: 'right', width: 84 },
+        docked: true,
         sidebarPeek: 80
       })
     ).toEqual({ paddingRight: 84 })
@@ -56,18 +46,21 @@ describe('sessionSidebarSidePadding', () => {
   it('only pads left-side overflow past SIDEBAR_PEEK when rotated', () => {
     expect(
       sessionSidebarSidePadding({
-        windowInsets: { left: 84, right: 0 },
-        windowWidth: 466,
-        frameWidth: 466,
+        releasedSideInset: { side: 'left', width: 84 },
         docked: false,
         sidebarPeek: 80
       })
     ).toEqual({ paddingLeft: 4 })
     expect(
       sessionSidebarSidePadding({
-        windowInsets: { left: 84, right: 0 },
-        windowWidth: 951,
-        frameWidth: 951,
+        releasedSideInset: { side: 'left', width: 72 },
+        docked: false,
+        sidebarPeek: 80
+      })
+    ).toBeNull()
+    expect(
+      sessionSidebarSidePadding({
+        releasedSideInset: { side: 'left', width: 84 },
         docked: true,
         sidebarPeek: 80
       })
