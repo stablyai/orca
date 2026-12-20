@@ -244,7 +244,7 @@ export function RichMarkdownEditorSurface({
               editor?.commands.focus('start')
             }}
           >
-            <EditorContent editor={editor} />
+            <EditorContent className="h-full" editor={editor} />
             <RichMarkdownTableControls editor={editor} scrollContainerRef={scrollContainerRef} />
             {reviewRailVisible && notePositions.length > 0 ? (
               <RichMarkdownReviewNoteLayer
