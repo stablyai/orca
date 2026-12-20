@@ -1,5 +1,6 @@
 import { createClaimService } from '../claims'
 import {
+  CLAIM_LEASE_MS,
   EngineError,
   type Claim,
   type ClaimService,
@@ -40,29 +41,80 @@ export function createCentralClaimService(
     }
   }
 
-  /** So that this machine's next changes carry the number it was just given. */
-  const remember = (claim: Claim): Promise<void> =>
+  /** Central judges "run agents" and the claim's owner from its own machine row. */
+  const publishMachine = async (machineId: string): Promise<void> => {
+    const [machine] = await context.db.query(
+      `SELECT id, owner_id, name, kind, run_agents, last_seen_at, version
+       FROM machines WHERE id = $1`,
+      [machineId]
+    )
+    if (!machine) {
+      return
+    }
+    await central.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at, version)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (id) DO UPDATE SET name = excluded.name, run_agents = excluded.run_agents,
+         last_seen_at = excluded.last_seen_at, version = excluded.version`,
+      Object.values(machine)
+    )
+  }
+
+  /**
+   * Keeps the claim number on the ticket and a copy of the claim, which the engine's own
+   * ownership checks read. `since` predates the grant, so the copy never outlives the lease.
+   */
+  const remember = (claim: Claim, since: Date): Promise<void> =>
     context.db.transaction(async (tx) => {
       await tx.query(`SELECT set_config('quibo.applying', 'on', true)`)
       await tx.query('UPDATE tickets SET claim_number = $2 WHERE id = $1', [
         claim.ticketId,
         claim.claimNumber
       ])
+      await tx.query(
+        `INSERT INTO claims (ticket_id, machine_id, lease_id, claim_number, expires_at)
+         SELECT $1, $2, $3, $4, $5 WHERE EXISTS (SELECT 1 FROM machines WHERE id = $2)
+         ON CONFLICT (ticket_id) DO UPDATE SET machine_id = excluded.machine_id,
+           lease_id = excluded.lease_id, claim_number = excluded.claim_number,
+           expires_at = excluded.expires_at`,
+        [claim.ticketId, claim.machineId, claim.leaseId, claim.claimNumber, leaseEnd(since)]
+      )
     })
+  const leaseEnd = (since: Date): Date => new Date(since.getTime() + CLAIM_LEASE_MS)
 
   return {
     claim: (actor, ticketId, machineId) =>
       online(async () => {
         // Central judges the ticket as this machine last left it.
         await syncDatabases(context.db, central)
+        await publishMachine(machineId)
+        const since = context.clock.now()
         const claim = await claims.claim(actor, ticketId, machineId)
         if (claim) {
-          await remember(claim)
+          await remember(claim, since)
         }
         return claim
       }),
-    heartbeat: (actor, ref) => online(() => claims.heartbeat(actor, ref)),
-    release: (actor, ref) => online(() => claims.release(actor, ref)),
+    heartbeat: (actor, ref) =>
+      online(async () => {
+        const since = context.clock.now()
+        const claim = await claims.heartbeat(actor, ref)
+        await context.db.query(
+          'UPDATE claims SET expires_at = $2 WHERE ticket_id = $1 AND lease_id = $3',
+          [claim.ticketId, leaseEnd(since), claim.leaseId]
+        )
+        return claim
+      }),
+    release: (actor, ref) =>
+      online(async () => {
+        // The ticket's final status must land while the claim still backs it.
+        await syncDatabases(context.db, central)
+        await claims.release(actor, ref)
+        await context.db.query('DELETE FROM claims WHERE ticket_id = $1 AND lease_id = $2', [
+          ref.ticketId,
+          ref.leaseId
+        ])
+      }),
     holds: async (actor, ref) => {
       try {
         return await online(() => claims.holds(actor, ref))
@@ -75,6 +127,16 @@ export function createCentralClaimService(
     },
     get: (actor, ticketId) => online(() => claims.get(actor, ticketId)),
     list: (actor, machineId) => online(() => claims.list(actor, machineId)),
-    expired: () => online(() => claims.expired())
+    // Recovery runs at start: offline must mean "nothing to release", not a failed start.
+    expired: async () => {
+      try {
+        return await online(() => claims.expired())
+      } catch (error) {
+        if (error instanceof EngineError && error.code === 'offline') {
+          return []
+        }
+        throw error
+      }
+    }
   }
 }

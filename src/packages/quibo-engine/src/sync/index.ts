@@ -9,8 +9,19 @@ export type { SyncConflict } from './push'
 
 export type SyncResult = { pushed: number; conflicts: SyncConflict[]; pulled: number }
 
+const running = new WeakMap<Database, Promise<unknown>>()
+
 /** Pushes the outbox, then pulls. Safe to repeat after any failure. */
-export async function syncDatabases(local: Database, central: Database): Promise<SyncResult> {
+export function syncDatabases(local: Database, central: Database): Promise<SyncResult> {
+  // One at a time per local database: two pushes would apply the same change twice.
+  const next = (running.get(local) ?? Promise.resolve())
+    .catch(() => {})
+    .then(() => syncOnce(local, central))
+  running.set(local, next)
+  return next
+}
+
+async function syncOnce(local: Database, central: Database): Promise<SyncResult> {
   await requireSameSchema(local, central)
   const org = await linkedOrg(local)
   if (org === undefined) {
@@ -21,4 +32,39 @@ export async function syncDatabases(local: Database, central: Database): Promise
   }
   const sent = await push(local, central)
   return { ...sent, pulled: await pull(local, central) }
+}
+
+const SYNC_INTERVAL_MS = 5000
+
+/** Syncs now and then on a timer; the returned function stops it and waits for the last one. */
+export async function startPeriodicSync(
+  local: Database,
+  central: Database
+): Promise<() => Promise<void>> {
+  let failing = false
+  let current: Promise<void> | undefined
+  const attempt = (): Promise<void> =>
+    (current ??= syncDatabases(local, central)
+      .then(
+        () => {
+          failing = false
+        },
+        (error: unknown) => {
+          // Only the code: driver messages can name the server.
+          if (!failing) {
+            const code = error instanceof Error && 'code' in error ? error.code : undefined
+            console.error(`[sync] central sync failed (${String(code ?? 'unknown')})`)
+          }
+          failing = true
+        }
+      )
+      .finally(() => {
+        current = undefined
+      }))
+  await attempt()
+  const timer = setInterval(() => void attempt(), SYNC_INTERVAL_MS)
+  return async () => {
+    clearInterval(timer)
+    await current
+  }
 }

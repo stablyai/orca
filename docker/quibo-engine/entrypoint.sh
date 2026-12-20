@@ -12,7 +12,7 @@ if [ -f "$env_file" ]; then
 fi
 
 {
-  for key in DSN HOST PORT RUNNER SECRET_NAMES OPTIONS; do
+  for key in DSN CENTRAL_DSN HOST PORT RUNNER SECRET_NAMES OPTIONS; do
     name="QUIBO_ENGINE_$key"
     eval "value=\${$name:-}"
     [ -n "$value" ] || continue

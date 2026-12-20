@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { createEngine } from '../engine'
+import { prepareCentralCopy } from './central-copy'
 import { engineConfigFromEnv, readEnvFile } from './env-file'
 import { prepareHostMachine } from './host-machine'
 import { rotateLog } from './log-rotation'
@@ -30,6 +31,9 @@ export async function runService(files: {
   const engine = createEngine(config)
   try {
     await engine.db.migrate()
+    if (config.centralDsn) {
+      await prepareCentralCopy(engine.db, config, config.centralDsn)
+    }
     const machine = await prepareHostMachine(
       engine,
       { envFile: files.envFile, stateFile },

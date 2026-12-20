@@ -10,7 +10,7 @@ const engineActor = (memberId: Id | null): Actor => ({
   role: 'owner'
 })
 
-async function ensureOwner(context: EngineContext): Promise<Id> {
+export async function ensureOwner(context: Pick<EngineContext, 'members'>): Promise<Id> {
   const members = await context.members.list(engineActor(null))
   const owner = members.find((member) => member.role === 'owner')
   if (owner) {

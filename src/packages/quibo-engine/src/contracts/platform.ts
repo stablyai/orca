@@ -1,6 +1,8 @@
 export type EngineConfig = {
   /** Only ever explicit: the engine reads no ambient database settings. */
   dsn: string
+  /** Central database that grants claims; `dsn` then becomes its local copy. */
+  centralDsn?: string
   /** 127.0.0.1 or this machine's Tailscale address. */
   host: string
   port: number
