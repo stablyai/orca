@@ -15,6 +15,8 @@ import { workItemDetailsCache } from '@/components/github-item-dialog/load-item-
 import type * as FetchSettle from '@/components/github-item-dialog/load-item-details/work-item-details-fetch-settle'
 import { useTaskPageGitHubDetail } from './github/use-task-page-github-detail'
 import { TaskPageContent } from './Content'
+import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
+import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 
@@ -160,6 +162,26 @@ it('does not wake the refused issue when a pull request opens over it', async ()
   )
   await act(async () =>
     useAppStore.getState().openTaskPage({ openGitHubWorkItem: itemFor('pr', 9) })
+  )
+  expect(reads()[0]).toEqual([7, true])
+  expect(reads().slice(1)).not.toContainEqual([7, true])
+})
+
+it.each([
+  ['the same number in another repo', { repoId: 'other-repo' }],
+  ['a pull request with the same number', { type: 'pr' }],
+  ['a same-id twin on another host', { repoHostId: toSshExecutionHostId('twin') }]
+] as const)('leaves the act for %s to that item', async (_label, other) => {
+  const shown = itemFor('issue', 7)
+  await replay(shown)
+  // The new act lands a commit before its item replaces the shown one.
+  await act(async () =>
+    useAppStore.setState((state) => ({
+      taskPageData: {
+        ...state.taskPageData,
+        openGitHubOpenAct: { ...nextGitHubItemOpenAct(shown), ...other }
+      }
+    }))
   )
   expect(reads()[0]).toEqual([7, true])
   expect(reads().slice(1)).not.toContainEqual([7, true])
