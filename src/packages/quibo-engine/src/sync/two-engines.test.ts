@@ -329,10 +329,11 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
   it('keeps a reopen that reaches the machine just as its run finishes', async () => {
     const id = await runningOnA()
     const ticket = await b.engine.tickets.get(owner, id)
+    // The machine stops a run once it sees the reopen: end it on its own right then.
+    a.engine.runner.stop = async () => a.runs[0]!.finish()
     await b.engine.tickets.update(owner, id, ticket.version, { status: 'open' })
-    await sees(a, id, { status: 'open' })
-    a.runs[0]!.finish()
     await rerun()
+    expect(a.runs[0]!.stopped).toBe(false)
     expect((await centralTicket(id))?.status).not.toBe('done')
   }, 90_000)
 
