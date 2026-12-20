@@ -155,9 +155,11 @@ export function BotFolderRow({
             // Wider than a bot row on the left; the padding keeps its icon on the bots' edge.
             className={cn(
               BOT_SIDEBAR_ROW_CLASS_NAME,
-              'group/folder worktree-sidebar-card-hover ml-0 pl-2.25'
+              'group/folder worktree-sidebar-card-hover ml-0 pl-2.25',
+              onPointerDown && 'cursor-grab active:cursor-grabbing'
             )}
             data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
+            title={folder.name}
             onPointerDown={onPointerDown}
             onClick={() =>
               void saveFolders((l) => ({
@@ -191,13 +193,11 @@ export function BotFolderRow({
               <button
                 type="button"
                 className={cn(
-                  'cursor-pointer truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  onPointerDown && 'cursor-grab active:cursor-grabbing',
+                  // Pointer events fall to the row, so a drag can start on the name.
+                  'pointer-events-none truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
                   unread ? 'font-semibold' : 'font-medium'
                 )}
-                data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
                 aria-expanded={!folder.folded}
-                title={folder.name}
               >
                 {folder.name}
                 {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}

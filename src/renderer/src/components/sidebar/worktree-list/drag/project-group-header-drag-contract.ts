@@ -79,10 +79,5 @@ export function isProjectGroupHeaderActionTarget(
   if (!(target instanceof Element) || target === currentTarget) {
     return false
   }
-  const action = target.closest(REPO_HEADER_ACTION_SELECTOR)
-  return (
-    currentTarget.contains(target) &&
-    action !== null &&
-    !action.matches(PROJECT_GROUP_HEADER_DRAG_HANDLE_SELECTOR)
-  )
+  return currentTarget.contains(target) && target.closest(REPO_HEADER_ACTION_SELECTOR) !== null
 }
