@@ -15,7 +15,7 @@ async function makeDirectory(path: string): Promise<boolean> {
     await mkdir(path)
     return true
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
       return false
     }
     throw error
