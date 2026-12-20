@@ -116,6 +116,68 @@ it('keeps HTTPS-only live when disabling it fails indeterminately', async () => 
   expect(createStore().getSettings().runtimePairingHttpsOnly).toBe(true)
 })
 
+it('reconciles HTTPS-only to the committed disable after an indeterminate failure', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))
+  const store = createStore()
+  await handleSettingsSet(
+    store,
+    undefined,
+    { sender: { id: 7 } },
+    { runtimePairingHttpsOnly: true }
+  )
+  await store.flushPendingOrThrowAsync()
+  const failure = new ProfileStateWriterError('worker-exited', 'writer exited', 'indeterminate')
+  const notified: Partial<GlobalSettings>[] = []
+  store.onSettingsChanged((updates) => notified.push(updates))
+  const original = ProfileStateSqliteAuthority.prototype.writeSerializedDomains
+  const write = vi
+    .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+    .mockImplementationOnce(function (this: ProfileStateSqliteAuthority, ...args: unknown[]) {
+      Reflect.apply(original, this, args)
+      throw failure
+    })
+  try {
+    await expect(
+      handleSettingsSet(store, undefined, { sender: { id: 7 } }, { runtimePairingHttpsOnly: false })
+    ).rejects.toThrow(failure.message)
+  } finally {
+    write.mockRestore()
+  }
+
+  expect(store.getSettings().runtimePairingHttpsOnly).toBe(false)
+  expect(notified).toContainEqual(expect.objectContaining({ runtimePairingHttpsOnly: false }))
+  await closeTestStores()
+  expect(createStore().getSettings().runtimePairingHttpsOnly).toBe(false)
+})
+
+it('reconciles HTTPS-only to the committed enable after an indeterminate failure', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))
+  const store = createStore()
+  await store.flushPendingOrThrowAsync()
+  const failure = new ProfileStateWriterError('worker-exited', 'writer exited', 'indeterminate')
+  const notified: Partial<GlobalSettings>[] = []
+  store.onSettingsChanged((updates) => notified.push(updates))
+  const original = ProfileStateSqliteAuthority.prototype.writeSerializedDomains
+  const write = vi
+    .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+    .mockImplementationOnce(function (this: ProfileStateSqliteAuthority, ...args: unknown[]) {
+      Reflect.apply(original, this, args)
+      throw failure
+    })
+  try {
+    await expect(
+      handleSettingsSet(store, undefined, { sender: { id: 7 } }, { runtimePairingHttpsOnly: true })
+    ).rejects.toThrow(failure.message)
+  } finally {
+    write.mockRestore()
+  }
+
+  expect(store.getSettings().runtimePairingHttpsOnly).toBe(true)
+  expect(notified).toContainEqual(expect.objectContaining({ runtimePairingHttpsOnly: true }))
+  await closeTestStores()
+  expect(createStore().getSettings().runtimePairingHttpsOnly).toBe(true)
+})
+
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void
   const promise = new Promise<void>((done) => (resolve = done))

@@ -44,6 +44,7 @@ import {
 } from './worktree-visibility-owner-settings'
 import * as ownerHydration from './settings-owner-hydration-publication'
 import {
+  invalidateHttpsOnlyWritesForObservation,
   persistVisibilityAwareSettings,
   saveWorktreeVisibilityDefaults
 } from './worktree-visibility-settings-write'
@@ -282,6 +283,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
         if (!shouldPublish()) {
           return true
         }
+        invalidateHttpsOnlyWritesForObservation(get().settings, hydrated.settings)
         set((state) => ({
           settings:
             state.settings && railVersion !== appRailRefreshVersion(get)

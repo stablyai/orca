@@ -1,5 +1,6 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { DurableProfileStateMutation, StoreRuntimeState } from '../store-runtime-state'
+import { readProfileStateDomain } from '../../profile-state/documents/profile-state-domain-reader'
 import { chatHistoryDeletionUpdates } from '../../../../shared/settings/workspace-chat-history-settings'
 import { retireAtRestCommandSettings } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { createAgentModelCatalogSettingsExpiry } from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-expiry'
@@ -145,6 +146,58 @@ function settleHttpsOnlyWrite(
   }
   if (--inFlight.count === 0) {
     httpsOnlyInFlightByRuntime.delete(runtime)
+  }
+}
+
+/** Committed HTTPS-only value from disk; null when the durable settings cannot be read. */
+export function committedRuntimePairingHttpsOnly(location: {
+  databaseFile: string
+  profileId: string
+}): GlobalSettings['runtimePairingHttpsOnly'] | null {
+  const result = readProfileStateDomain(location.databaseFile, location.profileId, 'settings')
+  if (result.kind === 'unreadable') {
+    return null
+  }
+  if (result.kind === 'missing' || typeof result.value !== 'object' || result.value === null) {
+    return result.kind === 'missing' ? undefined : null
+  }
+  const committed = Reflect.get(result.value, 'runtimePairingHttpsOnly')
+  return typeof committed === 'boolean' ? committed : undefined
+}
+
+export function httpsOnlyWriteFor(
+  previous: GlobalSettings,
+  next: GlobalSettings
+): {
+  previous: GlobalSettings['runtimePairingHttpsOnly']
+  next: GlobalSettings['runtimePairingHttpsOnly']
+} {
+  return { previous: previous.runtimePairingHttpsOnly, next: next.runtimePairingHttpsOnly }
+}
+
+// Disk holds the outcome of an indeterminate HTTPS-only write; roll back only on known failure.
+export function reconcileHttpsOnlyAfterIndeterminate(
+  runtime: Pick<StoreRuntimeState, 'profileStateLocation' | 'state'>,
+  httpsOnlyWrite: ReturnType<typeof httpsOnlyWriteFor>,
+  publish: (value: GlobalSettings['runtimePairingHttpsOnly']) => void
+): void {
+  const location = runtime.profileStateLocation
+  const committed = location ? committedRuntimePairingHttpsOnly(location) : null
+  const reconciled =
+    committed === null
+      ? httpsOnlyWrite.previous === true || httpsOnlyWrite.next === true
+        ? true
+        : httpsOnlyWrite.next
+      : committed
+  const live = runtime.state.settings.runtimePairingHttpsOnly
+  if (!Object.is(live, httpsOnlyWrite.next) && !Object.is(live, httpsOnlyWrite.previous)) {
+    return
+  }
+  runtime.state.settings = { ...runtime.state.settings, runtimePairingHttpsOnly: reconciled }
+  try {
+    publish(reconciled)
+  } catch (error) {
+    console.error('[preferences] Settings rollback listener failed:', error)
   }
 }
 

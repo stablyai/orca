@@ -90,6 +90,7 @@ export async function createLiveProfileStateStore(
       ...prepared,
       store: new Store({
         dataFile: options.dataFile,
+        profileStateLocation: { databaseFile: options.databaseFile, profileId: options.profileId },
         storageAuthority: options.storageAuthority,
         initialHomeProject:
           options.initializeHomeWorkspace && parsed === undefined && serializedState === undefined

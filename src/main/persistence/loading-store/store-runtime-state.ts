@@ -121,6 +121,7 @@ export type StoreRuntimeOptions = {
   dataFile?: string
   storageAuthority?: AutomationStorageAuthority
   profileStateAuthority?: ProfileStatePersistenceAuthority
+  profileStateLocation?: { databaseFile: string; profileId: string }
   paneShellPath?: (defaultShell: string | undefined) => string
   protectedSecrets?: ProtectedSecretPersistence
 }
@@ -128,6 +129,7 @@ export type StoreRuntimeOptions = {
 export class StoreRuntimeState {
   state!: PersistedState
   readonly dataFile: string
+  readonly profileStateLocation: { databaseFile: string; profileId: string } | undefined
   readonly storageAuthority: AutomationStorageAuthority
   profileStateAuthority: ProfileStatePersistenceAuthority | undefined
   readonly paneShellPath: (defaultShell: string | undefined) => string
@@ -211,6 +213,7 @@ export class StoreRuntimeState {
 
   constructor(options: StoreRuntimeOptions = {}) {
     this.dataFile = options.dataFile ?? getDataFile()
+    this.profileStateLocation = options.profileStateLocation
     this.storageAuthority = options.storageAuthority ?? 'desktop'
     this.profileStateAuthority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath

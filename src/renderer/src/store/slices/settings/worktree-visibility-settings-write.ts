@@ -22,6 +22,16 @@ export function invalidateHttpsOnlyWrites(): void {
   processedHttpsOnlyGeneration = ++httpsOnlyWriteGeneration
 }
 
+// A read or hydration that publishes a different policy supersedes in-flight HTTPS-only writes.
+export function invalidateHttpsOnlyWritesForObservation(
+  previous: GlobalSettings | null | undefined,
+  next: GlobalSettings | null | undefined
+): void {
+  if (previous?.runtimePairingHttpsOnly !== next?.runtimePairingHttpsOnly) {
+    invalidateHttpsOnlyWrites()
+  }
+}
+
 function writeRuntimeWorktreeVisibilityDefaults(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   worktreeVisibilityDefaults: WorktreeVisibilityDefaults | undefined

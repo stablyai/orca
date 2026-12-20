@@ -27,10 +27,13 @@ import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
   createSettingsFlushRollback,
+  httpsOnlyWriteFor,
+  reconcileHttpsOnlyAfterIndeterminate,
   runDurableSettingsWrite,
   settledRuntimePairingHttpsOnly,
   type SwitchWrites
 } from './settings-flush-rollback'
+import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
 const profilePreferencesContext = Symbol('ProfilePreferences')
@@ -110,6 +113,7 @@ export class ProfilePreferences {
   ): Promise<GlobalSettings> {
     const { runtime, switchWrites } = this[profilePreferencesContext]
     let changed: [string, unknown][] = []
+    let httpsOnlyWrite: ReturnType<typeof httpsOnlyWriteFor> | undefined
     const enablingRail =
       updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
     const publishLiveChanges = (originWebContentsId?: number): void => {
@@ -121,37 +125,48 @@ export class ProfilePreferences {
         }
       }
     }
-    await runDurableSettingsWrite(runtime, updates, () => {
-      const previous = runtime.state.settings
-      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
-        return { value: undefined, persist: false }
-      }
-      const next = this.updateSettings(updates)
-      const previousEntries = new Map(Object.entries(previous))
-      const updateKeys = new Set(Object.keys(updates))
-      changed = Object.entries(next).filter(
-        ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
-      )
-      const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
-      // Never let a later unrelated flush persist an unconfirmed choice.
-      return {
-        value: undefined,
-        writtenHostIds: [],
-        rollback: () => {
-          rollback()
-          // A later matching edit looked unchanged against the tentative settings.
-          if (enablingRail) {
-            try {
-              publishLiveChanges()
-            } catch (error) {
-              console.error('[preferences] Settings rollback listener failed:', error)
+    try {
+      await runDurableSettingsWrite(runtime, updates, () => {
+        const previous = runtime.state.settings
+        if (options.shouldUpdate && !options.shouldUpdate(previous)) {
+          return { value: undefined, persist: false }
+        }
+        const next = this.updateSettings(updates)
+        if ('runtimePairingHttpsOnly' in updates) {
+          httpsOnlyWrite = httpsOnlyWriteFor(previous, next)
+        }
+        const previousEntries = new Map(Object.entries(previous))
+        const updateKeys = new Set(Object.keys(updates))
+        changed = Object.entries(next).filter(
+          ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
+        )
+        const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
+        // Never let a later unrelated flush persist an unconfirmed choice.
+        return {
+          value: undefined,
+          writtenHostIds: [],
+          rollback: () => {
+            rollback()
+            // A later matching edit looked unchanged against the tentative settings.
+            if (enablingRail) {
+              try {
+                publishLiveChanges()
+              } catch (error) {
+                console.error('[preferences] Settings rollback listener failed:', error)
+              }
             }
-          }
-        },
-        rollbackOnIndeterminate:
-          'agentCliUpdateMode' in updates || 'runtimePairingHttpsOnly' in updates || enablingRail
+          },
+          rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
+        }
+      })
+    } catch (error) {
+      if (httpsOnlyWrite && profileStateWriterFailureOutcome(error) === 'indeterminate') {
+        reconcileHttpsOnlyAfterIndeterminate(runtime, httpsOnlyWrite, (value) =>
+          notifySettingsChanged(this, { runtimePairingHttpsOnly: value })
+        )
       }
-    })
+      throw error
+    }
     publishLiveChanges(options.originWebContentsId)
     return this.getSettings()
   }
