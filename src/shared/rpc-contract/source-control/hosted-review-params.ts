@@ -47,6 +47,8 @@ export const HostedReviewCreationEligibility = lazyZodSchema(() =>
     linkedBitbucketPR: z.number().int().positive().nullable().optional(),
     linkedAzureDevOpsPR: z.number().int().positive().nullable().optional(),
     linkedGiteaPR: z.number().int().positive().nullable().optional(),
+    linkedGitCodePRUrl: z.string().url().optional(),
+    repositoryRoute: z.object({ source: z.string().min(1), target: z.string().min(1) }).optional(),
     currentHeadOid: z.string().nullable().optional(),
     /** The user's Create PR; older hosts drop it. */
     wakeWslDistro: OptionalBoolean
@@ -69,4 +71,6 @@ export const HostedReviewCreate = lazyZodSchema(() =>
   })
 )
 
-export const GitCodeConnection = lazyZodSchema(() => z.object({ repoId: z.string().min(1).optional() }))
+export const GitCodeConnection = lazyZodSchema(() =>
+  z.object({ repoId: z.string().min(1).optional() })
+)

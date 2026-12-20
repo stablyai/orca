@@ -19,7 +19,9 @@ export const HOSTED_REVIEW_METHODS = [
     params: GitCodeConnection,
     handler: async ({ repoId }, { runtime }) => {
       const repo = repoId ? runtime.listRepos().find((item) => item.id === repoId) : undefined
-      if (repoId && !repo) throw new Error('Repository unavailable on this host')
+      if (repoId && !repo) {
+        throw new Error('Repository unavailable on this host')
+      }
       return (await import('../../../../../gitcode/connection-status')).gitCodeConnectionStatus(
         repo,
         repo ? getLocalProjectWorktreeGitOptions(runtime.requireStore(), repo) : undefined
@@ -90,6 +92,7 @@ export const HOSTED_REVIEW_METHODS = [
         linkedBitbucketPR: params.linkedBitbucketPR ?? null,
         linkedAzureDevOpsPR: params.linkedAzureDevOpsPR ?? null,
         linkedGiteaPR: params.linkedGiteaPR ?? null,
+        ...(params.linkedGitCodePRUrl ? { linkedGitCodePRUrl: params.linkedGitCodePRUrl } : {}),
         currentHeadOid: params.currentHeadOid ?? null,
         wakeWslDistro: params.wakeWslDistro
       })

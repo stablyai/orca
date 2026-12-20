@@ -23,6 +23,9 @@ import { findExistingWorktreeSymlinkPaths } from '../git/worktrees/content-paths
 import { isAtOrInsideLink } from '../../shared/git/paths/git-shared-link-rows'
 import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { HostedReviewCreationEligibilityArgs } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+export type HostedReviewCreationEligibilityInput = HostedReviewCreationEligibilityArgs &
+  HostedReviewExecutionOptions & { executionHostId: ExecutionHostId; enforceBaseOnRemote?: boolean }
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions

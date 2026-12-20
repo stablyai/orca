@@ -57,6 +57,10 @@ export type HostedReviewInfo = {
   conflictSummary?: PRConflictSummary
 }
 
+export function isTerminalGitCodeReview(review: HostedReviewInfo | null): boolean {
+  return review?.provider === 'gitcode' && (review.state === 'closed' || review.state === 'merged')
+}
+
 export type HostedReviewForBranchArgs = {
   taskFolderWorktreeId?: string
   force?: boolean
