@@ -1,7 +1,10 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { BotDeliverOnlyOutcome } from '../bot-deliver-only'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
-import type { AutomationLaunchContext } from './automation-launch-runner'
+import {
+  AutomationDispatchRefusedError,
+  type AutomationLaunchContext
+} from './automation-launch-runner'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -30,6 +33,15 @@ export function wrapGuardedDeliverOnly<Target extends RunTarget>(input: {
         target: latestTarget
       })
     } catch (error) {
+      if (error instanceof AutomationDispatchRefusedError) {
+        return {
+          outcome: 'failed',
+          error: error.failure.error,
+          refusal: error.failure,
+          allowFallback: false,
+          outputSnapshot: null
+        }
+      }
       return {
         outcome: 'failed',
         error: error instanceof Error ? error.message : 'Automation dispatch was cancelled.',

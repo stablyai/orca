@@ -248,14 +248,6 @@ export async function recordSessionTurnOrigin(input: {
     sender,
     issuedAt: input.now ?? Date.now()
   })
-  activeTurnOriginBySession.delete(input.sessionId)
-  activeTurnOriginBySession.set(input.sessionId, attestation)
-  if (activeTurnOriginBySession.size > MAX_RECORDED_SESSION_ORIGINS) {
-    const oldest = activeTurnOriginBySession.keys().next().value
-    if (oldest !== undefined) {
-      activeTurnOriginBySession.delete(oldest)
-    }
-  }
   if (input.userDataPath) {
     const targetPath = turnOriginFilePath(input.userDataPath, input.sessionId)
     const dir = join(input.userDataPath, 'turn-origins')
@@ -268,6 +260,14 @@ export async function recordSessionTurnOrigin(input: {
       await rm(tmpPath, { force: true }).catch(() => undefined)
       // Invalidate any prior turn's file; propagate if removal fails so hooks never read a stale origin.
       await rm(targetPath, { force: true })
+    }
+  }
+  activeTurnOriginBySession.delete(input.sessionId)
+  activeTurnOriginBySession.set(input.sessionId, attestation)
+  if (activeTurnOriginBySession.size > MAX_RECORDED_SESSION_ORIGINS) {
+    const oldest = activeTurnOriginBySession.keys().next().value
+    if (oldest !== undefined) {
+      activeTurnOriginBySession.delete(oldest)
     }
   }
   return attestation

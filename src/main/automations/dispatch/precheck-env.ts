@@ -1,4 +1,5 @@
 import type { createOutputSink } from '@orca/process-host/bounded-output-sink'
+import { ORCA_HOST_CREDENTIAL_ENV_KEYS } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '../../../shared/automations/launch/automation-precheck'
 import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { decodeShellOutputTail } from '../../windows/windows-shell-output-decoding'
@@ -31,7 +32,7 @@ export function decodeByteTail(
   )
 }
 
-/** Sensitive bot/connector token env vars scrubbed from deliver-only precheck scripts (#70732). */
+/** Sensitive bot/connector/host credential env vars scrubbed from deliver-only precheck scripts (#70732). */
 export const BOT_PRECHECK_SCRUBBED_ENV_KEYS = [
   'ORCA_BOT_TOKEN',
   'ORCA_AGENT_SESSION_SPAWN_TOKEN',
@@ -41,7 +42,8 @@ export const BOT_PRECHECK_SCRUBBED_ENV_KEYS = [
   'SLACK_TOKEN',
   'SLACK_BOT_TOKEN',
   'SLACK_USER_TOKEN',
-  'SLACK_APP_TOKEN'
+  'SLACK_APP_TOKEN',
+  ...ORCA_HOST_CREDENTIAL_ENV_KEYS
 ] as const
 
 export function buildPrecheckEnv(

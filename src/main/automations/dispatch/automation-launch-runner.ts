@@ -130,8 +130,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         error: 'Automation dispatch was cancelled before delivery.'
       }).run
     }
-    const deliveredAt = Date.now()
     const outcome = await ctx.deliverOnly({ automation, run, target, precheckResult, gate })
+    // Measure quota and deduplication windows from delivery completion rather than pre-retry start.
+    const deliveredAt = Date.now()
     if (outcome.outcome === 'completed') {
       return ctx.transition({
         status: 'completed',
@@ -150,7 +151,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     }
     if (!outcome.allowFallback) {
       return ctx.transition({
-        status: 'dispatch_failed',
+        status: outcome.refusal ? 'skipped_unavailable' : 'dispatch_failed',
         sessionKind: 'chat',
         workspaceId: target.workspaceId,
         workspaceDisplayName: target.bot.name,
@@ -159,7 +160,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         dispatchedAt: deliveredAt,
         precheckResult,
         outputSnapshot: outcome.outputSnapshot,
-        error: outcome.error
+        ...(outcome.refusal ?? { error: outcome.error })
       }).run
     }
   }

@@ -9,6 +9,7 @@ import type {
 import {
   classifyTurnOrigin,
   getHostTurnOriginPublicKey,
+  getSessionTurnOrigin,
   recordSessionTurnOrigin,
   turnOriginFilePath,
   verifyTurnOriginAttestation
@@ -218,6 +219,10 @@ describe('verifiable turn origin attestation', () => {
               now: 1_700_000_000_001
             })
           ).rejects.toThrow()
+          // Cache must not publish the failed msg-2 attempt.
+          expect(
+            getSessionTurnOrigin('orca_session_id:test-origin-1')?.payload.clientMessageId
+          ).toBe('msg-1')
         } finally {
           await chmod(originsDir, 0o700)
         }

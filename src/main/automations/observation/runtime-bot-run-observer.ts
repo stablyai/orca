@@ -157,7 +157,9 @@ export async function observeBotAutomationRun(
   const turns = await results.watch()
   const sessions = runtimeBotAutomationSessions(runtime)
   const skippedLaunchDelivery =
-    run.launchHadDelivery === true && deliveryTarget.resultsTo === 'none'
+    run.launchHadDelivery === true &&
+    (deliveryTarget.resultsTo === 'none' ||
+      (deliveryTarget.resultsTo === 'chat' && deliveryTarget.runsIn === 'chat'))
   return watchAndDeliverBotRun({
     turns,
     send,

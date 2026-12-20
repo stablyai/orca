@@ -14,7 +14,11 @@ import {
   type BotDeliverOnlyDependencies
 } from './bot-deliver-only'
 import { sanitizeDeliverOnlyText } from '../../shared/automations/deliver-only'
-import { runAutomationLaunch } from './dispatch/automation-launch-runner'
+import {
+  AutomationDispatchRefusedError,
+  runAutomationLaunch
+} from './dispatch/automation-launch-runner'
+import { wrapGuardedDeliverOnly } from './dispatch/deliver-only-dispatch-guard'
 import { buildPrecheckEnv } from './dispatch/precheck-env'
 
 const testBot: Bot = makeTestBot({
@@ -511,13 +515,14 @@ describe('deliver-only bot automations (#70732) and hidden runs (#46357)', () =>
     expect(fallbackCalled).toBe(1)
   })
 
-  it('scrubs sensitive bot/Slack env vars from deliver-only precheck scripts and enforces owner-only policy', () => {
+  it('scrubs sensitive bot/Slack/host env vars from deliver-only precheck scripts and enforces owner-only policy', async () => {
     const clean = buildPrecheckEnv(
       {
         PATH: '/usr/bin',
         ORCA_BOT_TOKEN: 'redacted-placeholder-1',
         SLACK_BOT_TOKEN: 'redacted-placeholder-2',
         SLACK_TOKEN: 'redacted-placeholder-3',
+        ORCA_GITEA_TOKEN: 'redacted-placeholder-4',
         SAFE_VAR: 'keep-me'
       },
       true
@@ -527,6 +532,53 @@ describe('deliver-only bot automations (#70732) and hidden runs (#46357)', () =>
     expect(clean.ORCA_BOT_TOKEN).toBeUndefined()
     expect(clean.SLACK_BOT_TOKEN).toBeUndefined()
     expect(clean.SLACK_TOKEN).toBeUndefined()
+    expect(clean.ORCA_GITEA_TOKEN).toBeUndefined()
+
+    // Admission refusal during precheck is preserved as skipped_unavailable rather than dispatch_failed.
+    const refusedRun = makeRun('run-refused')
+    const automation = makeAutomation()
+    const refusedTarget = {
+      ok: true as const,
+      cwd: '/tmp',
+      bot: testBot,
+      workspaceId: 'ws-ops',
+      runsIn: 'new' as const
+    }
+    const refused = await runAutomationLaunch({
+      automation,
+      run: refusedRun,
+      target: refusedTarget,
+      dispatcher: async () => {
+        throw new Error('refused deliver-only run must not invoke dispatcher')
+      },
+      deliverOnly: wrapGuardedDeliverOnly<typeof refusedTarget>({
+        automationId: automation.id,
+        readLatestAutomation: () => automation,
+        admitLatestTarget: () => {
+          throw new AutomationDispatchRefusedError({ error: 'Bot is paused' })
+        },
+        deliverOnly: async () => {
+          throw new Error('should not deliver when refused')
+        }
+      }),
+      transition: (update) => ({
+        applied: true,
+        run: Promise.resolve({
+          ...refusedRun,
+          ...update,
+          errorCode: update.errorCode ?? undefined,
+          errorParams: update.errorParams ?? undefined,
+          providerDetail: update.providerDetail ?? undefined
+        })
+      }),
+      runPrecheck: async () => makePrecheck('Paused notice'),
+      markDispatchResult: async () => refusedRun,
+      watchRun: () => {},
+      isDispatching: () => true,
+      trackCompletion: () => () => {}
+    })
+    expect(refused.status).toBe('skipped_unavailable')
+    expect(refused.error).toBe('Bot is paused')
 
     const botTarget = makeAutomation().bot
     expect(() =>

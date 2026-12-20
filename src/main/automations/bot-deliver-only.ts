@@ -19,6 +19,7 @@ import type {
   AutomationRun,
   AutomationRunOutputSnapshot
 } from '../../shared/automations/history/automation-run'
+import type { AutomationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
 import type { Bot } from '../../shared/bot-types'
 import { botHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
@@ -75,6 +76,7 @@ export type BotDeliverOnlyOutcome =
   | {
       outcome: 'failed'
       error: string
+      refusal?: AutomationRunFailure
       allowFallback: boolean
       outputSnapshot: AutomationRunOutputSnapshot | null
     }
