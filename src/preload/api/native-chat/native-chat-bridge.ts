@@ -3,6 +3,7 @@ import type {
   NativeChatAppendedPayload,
   NativeChatReadSessionOptions,
   NativeChatReadSessionResult,
+  NativeChatScreenshotCaptureResult,
   NativeChatSubscriptionFrame
 } from './native-chat-api'
 import type { PreloadApi } from '../../api-types'
@@ -82,6 +83,8 @@ export const nativeChatApi = {
     height: number
   }): Promise<{ png: Uint8Array; width: number; height: number }> =>
     ipcRenderer.invoke('nativeChat:captureFrame', rect),
+  captureInteractiveScreenshot: (): Promise<NativeChatScreenshotCaptureResult> =>
+    ipcRenderer.invoke('nativeChat:captureInteractiveScreenshot'),
   getConversationNameFailureOutput: (sessionId: string): Promise<string | null> =>
     ipcRenderer.invoke('nativeChat:conversationNameFailureOutput', sessionId)
 } satisfies PreloadApi['nativeChat']
