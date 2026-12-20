@@ -215,11 +215,7 @@ async function openStartingClaudeSession(
     current()
     // Rows a window skipped are never read again, so the next open starts after the window.
     if (caughtUp && windowLeaf && !fromFirstPrompt) {
-      await waitForPromiseWithSignal(
-        adoptClaudeImportedResumePoint(request.sessionId, session, deps, windowLeaf),
-        request.signal
-      )
-      current()
+      adoptClaudeImportedResumePoint(session, windowLeaf)
     }
   }
   startup.open()

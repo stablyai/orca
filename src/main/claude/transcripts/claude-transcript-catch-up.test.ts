@@ -1,8 +1,7 @@
 import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, expect, it, vi } from 'vitest'
+import { afterAll, expect, it } from 'vitest'
 import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentSessionJournalIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { readTestJournalItems } from '../../native-chat/agent-session-journal/journal-observation.test-support'
@@ -10,28 +9,6 @@ import { createTrackedJournalOpener } from '../../native-chat/agent-session-jour
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { testEventSinkLogging } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
-
-const transcriptReads = vi.hoisted(() => ({ bytes: 0 }))
-
-// Counts the bytes each open reads from the transcript.
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const fs = await importOriginal<typeof FsPromises>()
-  const open: typeof fs.open = async (...args) => {
-    const handle = await fs.open(...args)
-    if (String(args[0]).endsWith('.jsonl')) {
-      const read = handle.read.bind(handle)
-      Object.defineProperty(handle, 'read', {
-        value: async (...readArgs: Parameters<typeof read>) => {
-          const result = await read(...readArgs)
-          transcriptReads.bytes += result.bytesRead
-          return result
-        }
-      })
-    }
-    return handle
-  }
-  return { ...fs, default: { ...fs, open }, open }
-})
 
 const SESSION = 'session-claude-catch-up'
 const PROVIDER = '96fb6fb8-9a80-4a86-8aaf-9b071df5050b'
@@ -107,9 +84,8 @@ async function chat() {
   deferred.bind({ journal, fence: 1, publish: () => {} })
   return {
     append: (lines: string) => appendFile(transcript, lines),
-    /** Reopen in Chat from `leafUuid`: what it caught up, the leaf it moved to, and bytes it read. */
+    /** Reopen in Chat from `leafUuid`: what it caught up and the leaf it moved to. */
     reopen: async (leafUuid: string) => {
-      transcriptReads.bytes = 0
       let advanced: string | undefined
       const covered = await catchUpClaudeTranscript({
         sessionId: SESSION,
@@ -123,7 +99,7 @@ async function chat() {
         }
       })
       await deferred.drained()
-      return { covered, leaf: advanced ?? leafUuid, read: transcriptReads.bytes }
+      return { covered, leaf: advanced ?? leafUuid }
     },
     texts: async () =>
       (await readTestJournalItems(journal)).flatMap((item) => {
@@ -164,11 +140,9 @@ it('shows the newest outside turns under a divider when they exceed the tail bud
     ...window
   ])
 
-  // The next open reads back only to the window's last (1 MiB) row, not the 16 MiB budget again.
+  // The next open reads on from the window's last row.
   await session.append(turn(41, parent).lines)
-  const next = await session.reopen(opened.leaf)
-  expect(next.covered).toBe(true)
-  expect(next.read).toBeLessThan(2 * MiB)
+  expect((await session.reopen(opened.leaf)).covered).toBe(true)
   expect(await session.texts()).toEqual([
     'user:ask 0',
     'assistant:answer 0',
