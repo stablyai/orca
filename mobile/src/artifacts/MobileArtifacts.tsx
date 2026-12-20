@@ -1,4 +1,4 @@
-import { PanelsTopLeft, Files, FileText, RefreshCw, SearchX, X } from 'lucide-react-native'
+import { PanelsTopLeft, FileText, RefreshCw, X } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
 import { SectionList, Keyboard, Modal, StyleSheet, View } from 'react-native'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
@@ -23,6 +23,11 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { radii, spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { MobileArtifact } from './artifact-list'
+import {
+  ArtifactLibraryEmptyState,
+  ArtifactPaginationAnnouncement,
+  useArtifactPaginationAnnouncement
+} from './ArtifactLibraryEmptyState'
 import { ArtifactAvailabilityError, useArtifactLibrary } from './use-artifact-library'
 import type { ArtifactOffer } from './use-artifact-hosts'
 import { ArtifactViewer } from './ArtifactViewer'
@@ -155,6 +160,35 @@ function ArtifactLibrary({
   }, [items, needle, t, today])
   const retry = t('artifacts.retry', 'Try again')
   const failed = query.isError && !query.isFetchNextPageError
+  const searchCanPage = !!needle && groups.length === 0 && query.hasNextPage
+  const noResults = t('artifacts.noResults', 'No matches in loaded artifacts')
+  const searchingOlder = t('artifacts.searchingOlder', 'Searching older artifacts…')
+  const olderError = t('artifacts.olderError', 'Couldn’t load older artifacts')
+  const results = groups[0]
+  const announcement = useArtifactPaginationAnnouncement(
+    pages?.[0],
+    query.isFetching,
+    query.dataUpdatedAt,
+    query.errorUpdatedAt,
+    visible && !unavailable && !failed && needle
+      ? query.isFetchNextPageError
+        ? olderError
+        : results
+          ? `${results.title}, ${results.data.length}`
+          : noResults
+      : undefined
+  )
+
+  function loadOlder() {
+    if (!visible || unavailable || failed || !query.hasNextPage || query.isFetching) {
+      return
+    }
+    if (searchCanPage) {
+      announcement.start(searchingOlder)
+    }
+    void query.fetchNextPage({ cancelRefetch: false })
+  }
+
   return (
     <>
       <NavBar
@@ -238,28 +272,21 @@ function ArtifactLibrary({
           onRefresh={refresh}
           refreshing={query.isRefetching}
           ListEmptyComponent={
-            needle ? (
-              <MobileStateView
-                icon={SearchX}
-                title={t('artifacts.noResults', 'No matches in loaded artifacts')}
-                action={{
-                  label: t('artifacts.clear', 'Clear search'),
-                  onPress: () => setSearch('')
-                }}
-              />
-            ) : (
-              <MobileStateView
-                icon={Files}
-                title={t('artifacts.empty', 'No artifacts yet')}
-                message={t(
-                  'artifacts.emptyHint',
-                  'HTML and Markdown files you publish from Orca will appear here.'
-                )}
-              />
-            )
+            <ArtifactLibraryEmptyState
+              searching={!!needle}
+              hasNextPage={query.hasNextPage}
+              fetching={query.isFetching}
+              fetchingNextPage={query.isFetchingNextPage}
+              nextPageError={query.isFetchNextPageError}
+              noResults={noResults}
+              searchingOlder={searchingOlder}
+              olderError={olderError}
+              onLoadOlder={loadOlder}
+              onClearSearch={() => setSearch('')}
+            />
           }
           ListFooterComponent={
-            query.hasNextPage ? (
+            query.hasNextPage && !searchCanPage ? (
               <ListRow
                 accent
                 busy={query.isFetching}
@@ -270,7 +297,7 @@ function ArtifactLibrary({
                       ? t('artifacts.retryMore', 'Try loading more again')
                       : t('artifacts.more', 'Load more artifacts')
                 }
-                onPress={() => void query.fetchNextPage({ cancelRefetch: false })}
+                onPress={loadOlder}
               />
             ) : undefined
           }
@@ -288,6 +315,7 @@ function ArtifactLibrary({
           )}
         />
       )}
+      <ArtifactPaginationAnnouncement message={announcement.message} />
     </>
   )
 }
