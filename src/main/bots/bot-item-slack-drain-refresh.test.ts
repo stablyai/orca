@@ -442,4 +442,154 @@ describe('Slack question-card refresh and close metadata', () => {
     drain.dispose()
     store.dispose()
   })
+
+  it('recovers from transient terminal lookup errors via backoff and enforces link, cycle, feature, enablement, and rerun guards', async () => {
+    const { store } = openDb()
+    // 1. Transient store.get error during terminal close records a retry instead of stalling backoff.
+    const term = addAskedItem(store, 'Retry close', 'Confirm?', 1_000)
+    store.ackSlackIntent(term.uid, term.cycle, 1)
+    store.ownerComment(term.uid, 'Yes', OWNER, [], 1_100)
+    let failGetOnce = true
+    const baseRemote = remoteOf(store)
+    const flakyStore = new Proxy(baseRemote, {
+      get: (target, prop: string | symbol) =>
+        prop === 'get'
+          ? async (uid: string) => {
+              if (uid === term.uid && failGetOnce) {
+                failGetOnce = false
+                throw new Error('db worker busy')
+              }
+              return await target.get(uid)
+            }
+          : Reflect.get(target, prop)
+    })
+    const {
+      drain: termDrain,
+      clock: termClock,
+      requests: termReqs
+    } = makeDrain(store, {
+      existingStore: async () => flakyStore,
+      retryDelaysMs: [100, 200]
+    })
+    termDrain.nudge()
+    await flush()
+    expect(termReqs).toEqual([])
+    await termClock.advance(100)
+    expect(termReqs).toEqual([
+      expect.objectContaining({
+        itemUid: term.uid,
+        state: 'terminal',
+        title: 'Retry close',
+        itemNumber: term.number
+      })
+    ])
+    termDrain.dispose()
+
+    // 2. Refresh skips muted links, revalidates superseded cycles mid-pass, stops when disabled/feature drops, and drains retire reruns before refresh.
+    const kept = addAskedItem(store, 'Kept open', 'Keep?', 2_000)
+    const superseded = addAskedItem(store, 'Superseded mid-pass', 'Old q?', 2_200)
+    const blocked = addAskedItem(store, 'Blocked by stop', 'Stop?', 2_400)
+    store.ackSlackIntent(kept.uid, kept.cycle, 1)
+    store.ackSlackIntent(superseded.uid, superseded.cycle, 1)
+    store.ackSlackIntent(blocked.uid, blocked.cycle, 1)
+
+    let link: typeof LIVE_LINK | null = { ...LIVE_LINK, muted: true }
+    const mutedDrain = makeDrain(store, { linkOfChat: async () => link })
+    mutedDrain.drain.refreshOpenCards()
+    await flush()
+    expect(mutedDrain.requests).toEqual([])
+    mutedDrain.drain.dispose()
+
+    link = LIVE_LINK
+    let enabled = true
+    let features = new Set(REFRESH_FEATURES)
+    let releaseFirst: (() => void) | null = null
+    const { drain, requests } = makeDrain(store, {
+      maxConcurrency: 1,
+      enabled: () => enabled,
+      cloudFeatures: () => features,
+      linkOfChat: async () => link,
+      sync: async (req) => {
+        expect(CloudItemAskSyncRequestSchema.safeParse(req).success).toBe(true)
+        requests.push(req)
+        if (!releaseFirst && req.state === 'open' && req.refresh === true) {
+          await new Promise<void>((resolve) => void (releaseFirst = resolve))
+        }
+        return cloudOk(req, req.state === 'terminal' ? 'retired' : 'posted')
+      }
+    })
+
+    // Hold the first refresh (maxConcurrency=1); supersede the 2nd card mid-pass and let it skip while features stay on.
+    drain.refreshOpenCards()
+    await flush()
+    expect(releaseFirst).not.toBeNull()
+    const firstUid = requests[0]!.itemUid
+    const targetToSupersede = firstUid === superseded.uid ? kept : superseded
+    const remainingUid = [kept.uid, superseded.uid, blocked.uid].find(
+      (id) => id !== firstUid && id !== targetToSupersede.uid
+    )!
+    store.ownerComment(targetToSupersede.uid, 'Done', OWNER, [], 2_500)
+    store.set(targetToSupersede.uid, { status: 'needs_you', comment: 'New q?' }, BOT, 2_600)
+    releaseFirst!()
+    await flush()
+    expect(requests.map((r) => r.itemUid).sort()).toEqual([firstUid, remainingUid].sort())
+    expect(
+      requests.some(
+        (r) => r.itemUid === targetToSupersede.uid && r.cycle === targetToSupersede.cycle
+      )
+    ).toBe(false)
+
+    // Stopping mid-pass when cards are disabled or cloud drops refresh support skips remaining queued cards.
+    requests.length = 0
+    releaseFirst = null
+    drain.refreshOpenCards()
+    await flush()
+    expect(releaseFirst).not.toBeNull()
+    enabled = false
+    releaseFirst!()
+    await flush()
+    expect(requests).toHaveLength(1)
+
+    enabled = true
+    requests.length = 0
+    releaseFirst = null
+    drain.refreshOpenCards()
+    await flush()
+    expect(releaseFirst).not.toBeNull()
+    features = new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE])
+    releaseFirst!()
+    await flush()
+    expect(requests).toHaveLength(1)
+
+    // A retire-induced rerun drains the terminal close before reconnect refresh starts.
+    const { store: orderStore } = openDb()
+    const keptOrder = addAskedItem(orderStore, 'Kept card', 'Keep?', 4_000)
+    orderStore.ackSlackIntent(keptOrder.uid, keptOrder.cycle, 1)
+    const retiringOrder = addAskedItem(orderStore, 'Retire card', 'Close?', 4_100)
+    orderStore.ackSlackIntent(retiringOrder.uid, retiringOrder.cycle, 1)
+    orderStore.set(
+      retiringOrder.uid,
+      { status: 'needs_you', comment: 'Edited while unlinked?' },
+      BOT,
+      4_200
+    )
+    let firstLinkNull = true
+    const { drain: orderDrain, requests: orderReqs } = makeDrain(orderStore, {
+      maxConcurrency: 1,
+      linkOfChat: async () => (firstLinkNull ? ((firstLinkNull = false), null) : LIVE_LINK)
+    })
+    orderDrain.onHello()
+    await flush(60)
+    const firstRefreshIdx = orderReqs.findIndex((r) => r.state === 'open' && r.refresh === true)
+    const terminalIdx = orderReqs.findIndex(
+      (r) => r.itemUid === retiringOrder.uid && r.state === 'terminal'
+    )
+    expect(terminalIdx).toBeGreaterThanOrEqual(0)
+    expect(firstRefreshIdx).toBeGreaterThan(terminalIdx)
+
+    orderDrain.dispose()
+    orderStore.dispose()
+    drain.dispose()
+    store.dispose()
+  })
 })

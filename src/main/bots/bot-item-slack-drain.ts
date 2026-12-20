@@ -112,11 +112,11 @@ export class BotItemSlackDrain {
         if (this.rerun) {
           this.rerun = false
           await this.guarded((ep, sig) => this.drainPass(ep, sig))
-        }
-        if (this.refreshNeeded && !this.disposed) {
+        } else if (this.refreshNeeded && !this.disposed) {
           this.refreshNeeded = false
-          if (this.cloudSupportsRefresh() && this.isEnabled()) {
-            await this.guarded((ep, sig) => runRefreshPass(this.rt, ep, sig))
+          const canRefresh = () => this.cloudSupportsRefresh() && this.isEnabled()
+          if (canRefresh()) {
+            await this.guarded((ep, sig) => runRefreshPass(this.rt, ep, sig, canRefresh))
           }
         }
       }

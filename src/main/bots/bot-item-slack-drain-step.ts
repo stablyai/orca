@@ -272,7 +272,15 @@ export async function drainDirtyPages(
               const retry = rt.retries.get(rKey)
               const blocked = retry && (retry.exhausted || retry.nextAt > rt.now())
               const fn = i.state === 'terminal' ? executeTerminalIntent : executeOpenIntent
-              if (blocked || !(await fn(ctx, i))) {
+              try {
+                if (blocked || !(await fn(ctx, i))) {
+                  break
+                }
+              } catch (error) {
+                if (!rt.stale(epoch, signal)) {
+                  rt.warn(error)
+                  recordRetry(rt, rKey, null)
+                }
                 break
               }
             }

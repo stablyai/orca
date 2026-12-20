@@ -4,6 +4,7 @@ import type {
   ConnectorItemAskSyncRequest
 } from '../../shared/connector-item-ask-contract'
 import { sanitizeSlackItemAskPayload } from '../connector-cloud/connector-slack-text'
+import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
 import type { DrainPassCtx, DrainRuntime } from './bot-item-slack-drain-confirm'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
@@ -57,20 +58,42 @@ export const isValidOpenEvent = (
     ev.data.suppressSlackOriginCard !== true
   )
 
-async function refreshOne(ctx: DrainPassCtx, i: Intent): Promise<void> {
-  const { rt, store, accountId, epoch, signal } = ctx
+async function refreshOne(ctx: DrainPassCtx, i: Intent, canContinue: () => boolean): Promise<void> {
+  const { rt, store, epoch, signal } = ctx
+  if (!canContinue()) {
+    return
+  }
   const bot = rt.deps.bot(i.botId)
   if (!bot || bot.paused || bot.notifications?.needsPermission === false) {
     return
   }
-  const [item, [ev]] = await Promise.all([
+  const [item, link, [ev], intents] = await Promise.all([
     store.get(i.itemUid),
-    store.events(i.itemUid, i.desiredEvent - 1, 1)
+    rt.deps.linkOfChat(i.botId, i.rootChatId),
+    store.events(i.itemUid, i.desiredEvent - 1, 1),
+    store.slackIntentsForItem(i.itemUid)
   ])
-  if (rt.stale(epoch, signal) || rt.deps.accountId() !== accountId) {
+  if (!canContinue()) {
     return
   }
-  if (!item || !isValidOpenItem(item, i) || !isValidOpenEvent(ev, i)) {
+  const cur = intents.find((r) => r.cycle === i.cycle)
+  if (
+    !cur ||
+    cur.state !== 'open' ||
+    cur.revision !== i.revision ||
+    cur.desiredEvent !== i.desiredEvent ||
+    cur.ackedRevision < cur.revision
+  ) {
+    return
+  }
+  if (
+    !item ||
+    !link ||
+    link === 'unavailable' ||
+    !botItemLinkMatchesOrigin(link, i) ||
+    !isValidOpenItem(item, i) ||
+    !isValidOpenEvent(ev, i)
+  ) {
     return
   }
   const clean = sanitizeSlackItemAskPayload({ title: item.title, questionData: ev.data })
@@ -97,20 +120,26 @@ async function refreshOne(ctx: DrainPassCtx, i: Intent): Promise<void> {
 export async function runRefreshPass(
   rt: DrainRuntime,
   epoch: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  canRefresh: () => boolean
 ): Promise<void> {
   const accountId = rt.deps.accountId()
   if (!accountId) {
     return
   }
+  const canContinue = () =>
+    !rt.stale(epoch, signal) &&
+    rt.deps.accountId() === accountId &&
+    rt.deps.hasActiveHello?.() !== false &&
+    canRefresh()
   const [store, hostId] = await Promise.all([rt.deps.existingStore(), rt.deps.hostId()])
-  if (!store || !hostId || rt.stale(epoch, signal) || rt.deps.hasActiveHello?.() === false) {
+  if (!store || !hostId || !canContinue()) {
     return
   }
   const ctx: DrainPassCtx = { rt, store, accountId, epoch, signal }
-  for (let afterUid = '', afterCycle = 0; ;) {
+  for (let afterUid = '', afterCycle = 0; canContinue();) {
     const page = await store.slackIntentsOpen(200, afterUid, afterCycle)
-    if (page.length === 0 || rt.stale(epoch, signal)) {
+    if (page.length === 0 || !canContinue()) {
       break
     }
     const queue = page.filter(
@@ -120,13 +149,9 @@ export async function runRefreshPass(
     const count = Math.min(Math.max(1, rt.deps.maxConcurrency ?? 4), queue.length)
     await Promise.all(
       Array.from({ length: count }, async () => {
-        while (
-          cursor < queue.length &&
-          !rt.stale(epoch, signal) &&
-          rt.deps.accountId() === accountId
-        ) {
+        while (cursor < queue.length && canContinue()) {
           try {
-            await refreshOne(ctx, queue[cursor++]!)
+            await refreshOne(ctx, queue[cursor++]!, canContinue)
           } catch (error) {
             if (!rt.stale(epoch, signal)) {
               rt.warn(error)
@@ -135,7 +160,7 @@ export async function runRefreshPass(
         }
       })
     )
-    if (page.length < 200 || rt.stale(epoch, signal)) {
+    if (page.length < 200 || !canContinue()) {
       break
     }
     ;({ itemUid: afterUid, cycle: afterCycle } = page.at(-1)!)
