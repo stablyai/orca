@@ -4,7 +4,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AiReviewRange, AiReviewReviewer } from '../../../../shared/ai-review/ai-review-types'
 import type { AiReviewState } from './use-ai-review'
 import { aiReviewRunStateLabel, aiReviewerStateLabel } from './ai-review-copy'
@@ -30,7 +30,10 @@ export function AiReviewPopoverBody({
   preferBranch: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const savedDefaults = useAppStore((s) => s.settings?.aiReview?.defaultReviewers)
+  const savedDefaults = useAppStoreKey(
+    'settings',
+    (settings) => settings?.aiReview?.defaultReviewers
+  )
   const [picked, setPicked] = useState<string[] | null>(null)
   const [rangeKind, setRangeKind] = useState<AiReviewRange['kind']>(
     preferBranch && branchBaseRef ? 'branch' : 'uncommitted'
