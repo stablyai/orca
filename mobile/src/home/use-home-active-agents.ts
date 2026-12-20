@@ -9,6 +9,9 @@ const HOME_LAUNCHED_AT = Date.now()
  * Feed's Active rows, and whether a computer's first try since launch is still out. Once that try is over
  * (a retry, a drop, a refused read, a read that landed), it stays over for the launch, so a computer that
  * keeps retrying never reopens Active's placeholders. Rows kept from its last connection count as landed.
+ * Once any computer's read has landed this launch, Active settles: a computer still on its first dial
+ * (a sleeping laptop over Relay can take the full dial timeout) adds its rows when they arrive instead
+ * of holding everyone else's behind placeholders.
  */
 export function useHomeActiveAgents(
   agentList: AgentListInput,
@@ -39,11 +42,17 @@ export function useHomeActiveAgents(
   if (newlyOver.length > 0) {
     setOverHosts(new Set([...overHosts, ...newlyOver.map((host) => host.id)]))
   }
-  const activePending = hosts.some(
-    (host) =>
-      !overHosts.has(host.id) &&
-      !firstTryOver(host.id) &&
-      worktreeInfo[host.id]?.lastSeenAgents === undefined
-  )
+  const anyLanded = hosts.some((host) => {
+    const info = worktreeInfo[host.id]
+    return info?.agents !== undefined || (info?.countsProvenAt ?? 0) >= HOME_LAUNCHED_AT
+  })
+  const activePending =
+    !anyLanded &&
+    hosts.some(
+      (host) =>
+        !overHosts.has(host.id) &&
+        !firstTryOver(host.id) &&
+        worktreeInfo[host.id]?.lastSeenAgents === undefined
+    )
   return { activeAgents, activePending }
 }
