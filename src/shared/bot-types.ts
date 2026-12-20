@@ -10,6 +10,7 @@ import {
   type BotSlackLink,
   type BotTelegramLink
 } from './bots/bot-record-schemas'
+import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
 
 export {
   BOT_HELD_BACK_AGENTS,
@@ -101,6 +102,16 @@ export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink
 /** Connected local Feishu/Lark apps, in saved order. */
 export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
+}
+
+/** "@name" for a linked Telegram bot. */
+export function botTelegramHandle(tg: Pick<BotTelegramLink, 'botUsername'>): string {
+  return `@${normalizeTelegramUsername(tg.botUsername)}`
+}
+
+/** The service a Feishu/Lark app belongs to, by its region. */
+export function botLarkServiceName(app: Pick<BotLarkLink, 'region'>): 'Feishu' | 'Lark' {
+  return app.region === 'feishu' ? 'Feishu' : 'Lark'
 }
 
 /** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */

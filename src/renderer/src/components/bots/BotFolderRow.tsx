@@ -40,12 +40,12 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
     return null
   }
   const { folder } = row
-  const { layout, edit } = menu
-  const index = layout.folders.indexOf(folder)
+  const { rootIds, manualOrder, edit } = menu
+  const index = rootIds.indexOf(row.id)
   const shift = (step: number) => {
-    const target = layout.folders[index + step]
+    const target = rootIds[index + step]
     if (target) {
-      void saveFolders((l) => reorderFolder(l, folder.id, target.id, step > 0))
+      void saveFolders((l) => reorderFolder(l, row.id, target, step > 0, manualOrder))
     }
   }
   const Item = context ? ContextMenuItem : DropdownMenuItem
@@ -69,7 +69,7 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
         <ArrowUp />
         {t('bots.folders.up', 'Move up')}
       </Item>
-      <Item disabled={index === layout.folders.length - 1} onSelect={() => shift(1)}>
+      <Item disabled={index === rootIds.length - 1} onSelect={() => shift(1)}>
         <ArrowDown />
         {t('bots.folders.down', 'Move down')}
       </Item>
@@ -155,11 +155,10 @@ export function BotFolderRow({
             // Wider than a bot row on the left; the padding keeps its icon on the bots' edge.
             className={cn(
               BOT_SIDEBAR_ROW_CLASS_NAME,
-              'group/folder worktree-sidebar-card-hover ml-0 pl-2.25',
-              onPointerDown && 'cursor-grab active:cursor-grabbing'
+              'group/folder ml-0 pl-2.25 hover:bg-worktree-sidebar-accent'
             )}
+            data-bot-folder-header=""
             data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
-            title={folder.name}
             onPointerDown={onPointerDown}
             onClick={() =>
               void saveFolders((l) => ({

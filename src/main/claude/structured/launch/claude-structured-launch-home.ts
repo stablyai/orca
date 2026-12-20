@@ -1,10 +1,10 @@
 import type { AccountPinTarget } from '../../../../shared/agent-accounts/agent-account-pin'
-import { join } from 'node:path'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
+import { joinClaudeProjectsPath } from '../../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
 
 /** Follow the workspace's pin or the current selection and pin its environment for this launch. */
@@ -27,10 +27,12 @@ async function claudeTranscriptExists(input: {
   providerSessionId: string
   claudeConfigDir: string
   cwd?: string
+  cwdBucketOnly?: boolean
 }): Promise<boolean> {
   const path = await resolveSessionFilePath('claude', input.providerSessionId, {
-    claudeProjectsDir: join(input.claudeConfigDir, 'projects'),
-    cwd: input.cwd
+    claudeProjectsDir: joinClaudeProjectsPath(input.claudeConfigDir, 'projects'),
+    cwd: input.cwd,
+    cwdBucketOnly: input.cwdBucketOnly
   })
   return path !== null
 }
@@ -46,17 +48,19 @@ export async function claudeLaunchResumesTranscript(input: {
   launchedHome?: string
   /** The launch cwd; Claude keeps its transcript in this folder's project bucket. */
   cwd?: string
+  /** Claude's --session-id collision check reads only the cwd's bucket, so skip the every-bucket scan. */
+  cwdBucketOnly?: boolean
   /** Ephemeral runs write no transcript, so a missing file starts fresh even with a saved leaf. */
   ephemeral?: boolean
   followDesktopSelection?: boolean
   hasTranscript?: typeof claudeTranscriptExists
 }): Promise<boolean> {
-  const { router, providerSessionId, claudeConfigDir, cwd } = input
+  const { router, providerSessionId, claudeConfigDir, cwd, cwdBucketOnly } = input
   if (!input.ephemeral && !router && !input.followDesktopSelection && input.leafUuid !== null) {
     return true
   }
   const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
-  if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd })) {
+  if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd, cwdBucketOnly })) {
     return true
   }
   if (input.leafUuid === null && !input.followDesktopSelection) {
@@ -69,7 +73,7 @@ export async function claudeLaunchResumesTranscript(input: {
       ? chatHomes
       : []
   for (const home of new Set(otherHomes.filter((home) => home !== claudeConfigDir))) {
-    if (await hasTranscript({ providerSessionId, claudeConfigDir: home, cwd })) {
+    if (await hasTranscript({ providerSessionId, claudeConfigDir: home, cwd, cwdBucketOnly })) {
       throw new AgentSessionPreSpawnError(
         new Error('claude transcript is not in the selected account'),
         { reason: 'historyInOtherAccount' }

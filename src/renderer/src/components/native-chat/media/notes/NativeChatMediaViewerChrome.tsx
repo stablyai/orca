@@ -8,8 +8,19 @@ import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pa
 import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
 import type { NativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
 import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
+import {
+  MEDIA_VIEWER_NOTES_BOTTOM_CLEARANCE,
+  nativeChatMediaViewerNotesPosition
+} from './native-chat-media-viewer-insets'
 import { nativeChatNoteTimeDigits } from './native-chat-media-notes'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
+
+/** Stage edge inset reserved for the notes panel in each layout. */
+export const MEDIA_VIEWER_STAGE_CLASS: Record<NativeChatMediaViewerLayout, string> = {
+  wide: 'right-[21rem]',
+  compact: 'right-[260px]',
+  sheet: 'bottom-[54%]'
+}
 
 /** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, and Download. */
 export function NativeChatMediaViewerDock({
@@ -275,6 +286,7 @@ export function NativeChatMediaViewerDock({
 export function NativeChatMediaNotesHolder({
   editor,
   layout,
+  stage,
   ...panel
 }: Omit<
   React.ComponentProps<typeof NativeChatMediaNotesPanel>,
@@ -282,18 +294,32 @@ export function NativeChatMediaNotesHolder({
 > & {
   /** Beside the media, slimmer and flush right beside a video in a mid-width window, or a sheet. */
   layout: NativeChatMediaViewerLayout
+  stage?: { panZoom: PanZoomViewport; contentSize: { width: number; height: number } | null }
 }): React.JSX.Element {
   const narrow = layout === 'sheet'
   const compact = layout === 'compact'
+  const beside = stage
+    ? nativeChatMediaViewerNotesPosition(layout === 'wide', stage.panZoom, stage.contentSize)
+    : null
+  const style: React.CSSProperties | undefined = beside
+    ? {
+        left: beside.left,
+        top: beside.top,
+        maxHeight: `calc(100% - ${beside.top + MEDIA_VIEWER_NOTES_BOTTOM_CLEARANCE}px)`
+      }
+    : undefined
   return (
     <div
+      style={style}
       className={cn(
-        'absolute z-10',
+        'absolute z-10 flex flex-col',
         narrow
-          ? 'inset-x-0 bottom-0 flex max-h-[54%] flex-col'
+          ? 'inset-x-0 bottom-0 max-h-[54%]'
           : compact
-            ? 'top-12 right-0 flex max-h-[calc(100%-6rem)]'
-            : 'top-12 right-3 flex max-h-[calc(100%-6rem)]'
+            ? 'top-12 right-0 max-h-[calc(100%-6rem)]'
+            : beside
+              ? ''
+              : 'top-[52px] right-3 max-h-[calc(100%-7.75rem)]'
       )}
     >
       <NativeChatMediaNotesPanel

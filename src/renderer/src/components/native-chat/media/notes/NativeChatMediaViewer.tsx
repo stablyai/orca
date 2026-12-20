@@ -9,6 +9,7 @@ import { imageDownloadName } from '../images/native-chat-image-download'
 import { nativeChatMediaViewerFit } from './native-chat-media-viewer-insets'
 import { NativeChatMediaViewerPicture } from './NativeChatMediaViewerPicture'
 import {
+  MEDIA_VIEWER_STAGE_CLASS,
   NativeChatMediaNotesHolder,
   NativeChatMediaViewerDock
 } from './NativeChatMediaViewerChrome'
@@ -306,7 +307,6 @@ function ViewerBody({
   const pictureBottom =
     viewOffset && loaded && !isVideo ? viewOffset.y + loaded.size.height * scale : null
   const onPlace = isVideo ? video.placeOnFrame : placing ? place : NOOP
-  const viewportKeys = { panZoom, annotating: placing, onPlace }
 
   return (
     <>
@@ -320,12 +320,7 @@ function ViewerBody({
         onClose={videoContext ? saveAndReturn : () => void close()}
       />
       <div
-        className={cn(
-          'absolute inset-0',
-          panelShown === 'wide' && 'right-[21.5rem]',
-          panelShown === 'compact' && 'right-[260px]',
-          panelShown === 'sheet' && 'bottom-[54%]'
-        )}
+        className={cn('absolute inset-0', panelShown && MEDIA_VIEWER_STAGE_CLASS[panelShown])}
         onWheelCapture={still.onWheelCapture}
       >
         <div
@@ -347,7 +342,9 @@ function ViewerBody({
           role={placing ? 'application' : undefined}
           aria-label={placing ? notePlacement.label(t) : (placementReason ?? title)}
           onKeyDown={(event) => {
-            if (handleNativeChatMediaViewportKey(event, viewportKeys)) {
+            if (
+              handleNativeChatMediaViewportKey(event, { panZoom, annotating: placing, onPlace })
+            ) {
               event.preventDefault()
               event.stopPropagation()
             }
@@ -411,6 +408,7 @@ function ViewerBody({
           editor={editor}
           videoContext={videoContext}
           layout={panelShown}
+          stage={{ panZoom, contentSize: loaded?.size ?? null }}
           keepRemovalNotice={!hasUsableOriginal}
           placementReason={placementReason}
           onHide={() => setPanelHidden(true)}
