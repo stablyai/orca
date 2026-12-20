@@ -1,7 +1,6 @@
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { RailPageViews } from '@/components/rail-page/RailPageToolbar'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 
 type Props = { model: TaskPageComposerActionsModel }
 
@@ -20,10 +19,6 @@ export function TaskPageGitHubViews({ model }: Props): React.JSX.Element | null 
       setGithubMode('project')
       setTaskResumeState({ githubMode: 'project' })
       return
-    }
-    if (githubMode === 'project') {
-      // Leaving Project opens the list again, as a user entry (E9).
-      useAppStore.getState().recordTaskOpenAct('github')
     }
     setGithubMode('items')
     setTaskResumeState({ githubMode: 'items' })
