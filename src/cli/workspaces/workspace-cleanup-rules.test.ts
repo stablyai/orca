@@ -1,14 +1,54 @@
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { WorkspaceCleanupApplyRulesParams } from '../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-runner-params'
 import {
   getDefaultWorkspaceCleanupRules,
   type WorkspaceCleanupRules
 } from '../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import {
+  WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS,
+  type WorkspaceCleanupApplyResult
+} from '../../shared/workspace-cleanup/workspace-cleanup-run'
 import { parseArgs, validateCommandAndFlags } from '../arguments/args'
 import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 import { COMMAND_SPECS } from '../specs'
+
+// Loaded by path at run time so tsconfig.cli.json does not pull in the desktop main module graph.
+type RunGateModule = {
+  WorkspaceCleanupRunGate: new (
+    store: {
+      getSettings: () => { workspaceCleanupPolicy?: WorkspaceCleanupRules }
+      updateSettingsAndFlush: (
+        updates: { workspaceCleanupPolicy?: WorkspaceCleanupRules },
+        options?: {
+          notifyListeners?: boolean
+          shouldUpdate?: (current: { workspaceCleanupPolicy?: WorkspaceCleanupRules }) => boolean
+        }
+      ) => Promise<void>
+    },
+    signal: AbortSignal
+  ) => {
+    apply: (
+      input: {
+        rules: unknown
+        expectedRules: unknown
+        worktreeIds: readonly string[]
+        timeoutMs: number
+      },
+      runSelected: (selection: unknown) => Promise<never>
+    ) => Promise<WorkspaceCleanupApplyResult>
+  }
+}
+
+async function loadRunGate(): Promise<RunGateModule> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches WorkspaceCleanupRunGate export.
+  return (await import(
+    join(__dirname, '../../main/workspaces/cleanup/workspace-cleanup-run-gate.ts')
+  )) as RunGateModule
+}
 
 const PATHS = COMMAND_SPECS.map((s) => s.path)
 const CMD = ['workspace', 'cleanup', 'rules']
@@ -26,13 +66,19 @@ const reply = (settings: unknown, runtimeId = 'rt-1'): RuntimeRpcSuccess<unknown
   result: { settings },
   _meta: { runtimeId }
 })
+const applyReply = (result: unknown, runtimeId = 'rt-1'): RuntimeRpcSuccess<unknown> => ({
+  id: '2',
+  ok: true,
+  result,
+  _meta: { runtimeId }
+})
+const DONE: WorkspaceCleanupApplyResult = { status: 'done', deleted: 0, freedBytes: 0, kept: 0 }
 
 type Rpc = (m: string, p?: unknown, o?: RuntimeCallOptions) => Promise<RuntimeRpcSuccess<unknown>>
 
-async function runCli(argv: string[], impl: Rpc): Promise<string> {
+async function runCli(argv: string[], impl: Rpc, lines: string[] = []): Promise<string> {
   const client = new RuntimeClient()
   vi.spyOn(client, 'call').mockImplementation((m, p, o) => impl(m, p, o))
-  const lines: string[] = []
   const log = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => {
     lines.push(a.map(String).join(' '))
   })
@@ -71,7 +117,7 @@ describe('workspace cleanup rules CLI', () => {
     expect(t).not.toContain('/private')
   })
 
-  it('toggles all 6 rules preserving fields and handles 5-rule host compatibility', async () => {
+  it('toggles all 6 rules via workspaceCleanup.applyRules with CAS params, timeout, and pinning', async () => {
     const cases = [
       ['bot-workspaces', 'botWorkspaces', false],
       ['merged', 'merged', true],
@@ -82,19 +128,31 @@ describe('workspace cleanup rules CLI', () => {
     ] as const
     for (const [name, key, target] of cases) {
       let written: unknown
+      let methodCalled: string | undefined
+      let optionsUsed: RuntimeCallOptions | undefined
       const out = await runCli(
         set('--rule', name, target ? '--on' : '--off', '--json'),
         async (m, p, o) => {
           if (m === 'settings.get') {
             return reply({ workspaceCleanupPolicy: BASE }, 'rt-9')
           }
-          expect(o?.preflightRuntimeId).toBe('rt-9')
+          methodCalled = m
+          optionsUsed = o
           written = o?.requestSelection?.paramsForStatus({ runtimeId: 'rt-9' }) ?? p
-          return reply(written, 'rt-9')
+          return applyReply(DONE, 'rt-9')
         }
       )
       const expected = { ...BASE, [key]: { ...BASE[key], enabled: target } }
-      expect(written).toEqual({ workspaceCleanupPolicy: expected })
+      expect(methodCalled).toBe('workspaceCleanup.applyRules')
+      expect(optionsUsed?.preflightRuntimeId).toBe('rt-9')
+      expect(optionsUsed?.timeoutMs).toBe(WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS + 5_000)
+      expect(written).toEqual({
+        rules: expected,
+        expectedRules: BASE,
+        worktreeIds: [],
+        timeoutMs: WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS
+      })
+      expect(WorkspaceCleanupApplyRulesParams.safeParse(written).success).toBe(true)
       expect(JSON.parse(out).result).toEqual({ rule: name, enabled: target, rules: expected })
     }
 
@@ -103,10 +161,16 @@ describe('workspace cleanup rules CLI', () => {
       if (m === 'settings.get') {
         return reply({ workspaceCleanupPolicy: FIVE })
       }
+      expect(m).toBe('workspaceCleanup.applyRules')
       wire5 = o?.requestSelection?.paramsForStatus({ runtimeId: 'rt-1' }) ?? p
-      return reply(wire5)
+      return applyReply(DONE)
     })
-    expect(wire5).toEqual({ workspaceCleanupPolicy: { ...FIVE, merged: { enabled: true } } })
+    expect(wire5).toEqual({
+      rules: { ...FIVE, merged: { enabled: true } },
+      expectedRules: FIVE,
+      worktreeIds: [],
+      timeoutMs: WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS
+    })
     expect(JSON.stringify(wire5)).not.toContain('botWorkspaces')
 
     const calls: string[] = []
@@ -117,6 +181,122 @@ describe('workspace cleanup rules CLI', () => {
       })
     ).rejects.toMatchObject({ code: 'incompatible_runtime' })
     expect(calls).toEqual(['settings.get'])
+  })
+
+  it('rejects not-saved, missing/unexpected apply status, and pre-applyRules method_not_found', async () => {
+    const printed: string[] = []
+    const notSavedRpc: Rpc = async (m) =>
+      m === 'settings.get'
+        ? reply({ workspaceCleanupPolicy: BASE })
+        : applyReply({ status: 'not-saved' })
+
+    const envErr = await runCli(
+      set('--rule', 'merged', '--on', '--environment', 'srv'),
+      notSavedRpc,
+      printed
+    ).catch((e: unknown) => e)
+    expect(envErr).toMatchObject({
+      code: 'workspace_cleanup_rules_not_saved',
+      message: expect.stringContaining('--environment srv')
+    })
+    expect(printed).toEqual([])
+
+    const pairNotSaved = await runCli(
+      set('--rule', 'merged', '--on', '--pairing-code', 'orca://pair?token=SECRET_CAS'),
+      notSavedRpc,
+      printed
+    ).catch((e: Error) => e.message)
+    expect(pairNotSaved).toMatch(/workspace cleanup rules.*same paired host/)
+    expect(pairNotSaved).not.toContain('SECRET_CAS')
+
+    for (const badResult of [undefined, null, {}, { status: 'queued' }, 'done']) {
+      const badErr = await runCli(
+        set('--rule', 'merged', '--on', '--environment', 'srv'),
+        async (m) =>
+          m === 'settings.get' ? reply({ workspaceCleanupPolicy: BASE }) : applyReply(badResult),
+        printed
+      ).catch((e: unknown) => e)
+      expect(badErr).toMatchObject({
+        code: 'invalid_runtime_response',
+        message: expect.stringContaining('--environment srv')
+      })
+    }
+    expect(printed).toEqual([])
+
+    const methods: string[] = []
+    await expect(
+      runCli(set('--rule', 'merged', '--on'), async (m) => {
+        methods.push(m)
+        if (m === 'settings.get') {
+          return reply({ workspaceCleanupPolicy: BASE })
+        }
+        throw new RuntimeClientError('method_not_found', 'Unknown method')
+      })
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+    expect(methods).toEqual(['settings.get', 'workspaceCleanup.applyRules'])
+  })
+
+  it('never reverses a concurrent botWorkspaces opt-out through real WorkspaceCleanupRunGate.apply', async () => {
+    const { WorkspaceCleanupRunGate } = await loadRunGate()
+    let stored: WorkspaceCleanupRules = {
+      ...getDefaultWorkspaceCleanupRules(),
+      botWorkspaces: { enabled: true },
+      merged: { enabled: false }
+    }
+    const store = {
+      getSettings: () => ({ workspaceCleanupPolicy: stored }),
+      updateSettingsAndFlush: async (
+        updates: { workspaceCleanupPolicy?: WorkspaceCleanupRules },
+        options?: {
+          shouldUpdate?: (current: { workspaceCleanupPolicy?: WorkspaceCleanupRules }) => boolean
+        }
+      ) => {
+        if (options?.shouldUpdate && !options.shouldUpdate({ workspaceCleanupPolicy: stored })) {
+          return
+        }
+        if (updates.workspaceCleanupPolicy) {
+          stored = updates.workspaceCleanupPolicy
+        }
+      }
+    }
+    const gate = new WorkspaceCleanupRunGate(store, new AbortController().signal)
+    const runSelected = vi.fn(async () => {
+      throw new Error('worktreeIds: [] must never invoke a cleanup pass')
+    })
+
+    let concurrentOptOutPending = true
+    const hostRpc: Rpc = async (m, p, o) => {
+      if (m === 'settings.get') {
+        const snapshot = structuredClone(stored)
+        if (concurrentOptOutPending) {
+          concurrentOptOutPending = false
+          stored = { ...stored, botWorkspaces: { enabled: false } }
+        }
+        return reply({ workspaceCleanupPolicy: snapshot }, 'rt-host')
+      }
+      expect(m).toBe('workspaceCleanup.applyRules')
+      const params = WorkspaceCleanupApplyRulesParams.parse(
+        o?.requestSelection?.paramsForStatus({ runtimeId: 'rt-host' }) ?? p
+      )
+      return applyReply(await gate.apply(params, runSelected), 'rt-host')
+    }
+
+    await expect(runCli(set('--rule', 'merged', '--on'), hostRpc)).rejects.toMatchObject({
+      code: 'workspace_cleanup_rules_not_saved'
+    })
+    expect(stored.botWorkspaces.enabled).toBe(false)
+    expect(stored.merged.enabled).toBe(false)
+    expect(runSelected).not.toHaveBeenCalled()
+
+    const retryOut = await runCli(set('--rule', 'merged', '--on', '--json'), hostRpc)
+    expect(JSON.parse(retryOut).result).toEqual({
+      rule: 'merged',
+      enabled: true,
+      rules: { ...stored, botWorkspaces: { enabled: false }, merged: { enabled: true } }
+    })
+    expect(stored.botWorkspaces.enabled).toBe(false)
+    expect(stored.merged.enabled).toBe(true)
+    expect(runSelected).not.toHaveBeenCalled()
   })
 
   it('rejects bad args pre-RPC, bad/changed hosts, redacts pairing codes, and keeps --on scoped', async () => {
@@ -142,7 +322,7 @@ describe('workspace cleanup rules CLI', () => {
           return reply({ workspaceCleanupPolicy: BASE }, 'rt-old')
         }
         o?.requestSelection?.paramsForStatus({ runtimeId: 'rt-new' })
-        return reply({})
+        return applyReply(DONE)
       })
     ).rejects.toMatchObject({ code: 'runtime_environment_changed' })
 

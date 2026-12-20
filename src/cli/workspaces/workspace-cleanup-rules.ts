@@ -4,6 +4,10 @@ import {
   serializeWorkspaceCleanupRulesForHost,
   type WorkspaceCleanupRules
 } from '../../shared/workspace-cleanup/workspace-cleanup-policy'
+import {
+  WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS,
+  type WorkspaceCleanupApplyResult
+} from '../../shared/workspace-cleanup/workspace-cleanup-run'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -12,9 +16,12 @@ import { printResult } from '../output/command-result-output'
 import { isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 
-const TIMEOUT_MS = 15_000
+const READ_TIMEOUT_MS = 15_000
+const APPLY_RPC_TIMEOUT_MS = WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS + 5_000
 const UNSUPPORTED_MSG =
   'This Orca host does not support automatic workspace cleanup rules. Update Orca on that host.'
+const UNSUPPORTED_WRITE_MSG =
+  'This Orca host does not support updating automatic workspace cleanup rules from the CLI yet. Update Orca on that host.'
 const INDETERMINATE_CODE_RE =
   /^(runtime_(timeout|unavailable|disconnected|connection_failed)|remote_runtime_unavailable|invalid_runtime_response)$/
 const RULE_ENTRIES = [
@@ -54,24 +61,29 @@ function readRulesHint(flags: Map<string, string | boolean>): string {
   return flags.has('pairing-code') ? `\`${cmd}\` on the same paired host` : `\`${cmd}\``
 }
 
-async function callSettings(
+async function callRuleRpc<TResult>(
   client: HandlerContext['client'],
-  method: 'settings.get' | 'settings.update',
+  method: 'settings.get' | 'workspaceCleanup.applyRules',
   params?: unknown,
   options?: RuntimeCallOptions
-): Promise<RuntimeRpcSuccess<SettingsReply>> {
+): Promise<RuntimeRpcSuccess<TResult>> {
+  const timeoutMs =
+    method === 'workspaceCleanup.applyRules' ? APPLY_RPC_TIMEOUT_MS : READ_TIMEOUT_MS
   try {
-    return await client.call<SettingsReply>(method, params, { timeoutMs: TIMEOUT_MS, ...options })
+    return await client.call<TResult>(method, params, { timeoutMs, ...options })
   } catch (error) {
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
-      throw new RuntimeClientError('incompatible_runtime', UNSUPPORTED_MSG)
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        method === 'workspaceCleanup.applyRules' ? UNSUPPORTED_WRITE_MSG : UNSUPPORTED_MSG
+      )
     }
     throw error
   }
 }
 
 async function readSnapshot(client: HandlerContext['client']) {
-  const snapshot = await callSettings(client, 'settings.get')
+  const snapshot = await callRuleRpc<SettingsReply>(client, 'settings.get')
   const parsed = readHostWorkspaceCleanupRules(snapshot.result?.settings)
   if (!parsed.supported) {
     throw new RuntimeClientError('incompatible_runtime', UNSUPPORTED_MSG)
@@ -111,29 +123,38 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
       [entry[1]]: { ...parsed.rules[entry[1]], enabled }
     }
     const runtimeId = snapshot._meta.runtimeId
+    const worktreeIds: string[] = []
     const params = {
-      workspaceCleanupPolicy: serializeWorkspaceCleanupRulesForHost(
-        nextRules,
+      rules: serializeWorkspaceCleanupRulesForHost(nextRules, parsed.supportsBotWorkspaces),
+      expectedRules: serializeWorkspaceCleanupRulesForHost(
+        parsed.rules,
         parsed.supportsBotWorkspaces
-      )
+      ),
+      worktreeIds,
+      timeoutMs: WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS
     }
-    let response: RuntimeRpcSuccess<SettingsReply>
+    let response: RuntimeRpcSuccess<WorkspaceCleanupApplyResult>
     try {
-      response = await callSettings(client, 'settings.update', params, {
-        preflightRuntimeId: runtimeId,
-        requestSelection: {
-          paramsForStatus: (s) => {
-            const observed = typeof s === 'object' && s && 'runtimeId' in s ? s.runtimeId : null
-            if (!runtimeId || observed !== runtimeId) {
-              throw new RuntimeClientError(
-                'runtime_environment_changed',
-                'The host changed after reading its cleanup rules. Read the rules again before retrying.'
-              )
+      response = await callRuleRpc<WorkspaceCleanupApplyResult>(
+        client,
+        'workspaceCleanup.applyRules',
+        params,
+        {
+          preflightRuntimeId: runtimeId,
+          requestSelection: {
+            paramsForStatus: (s) => {
+              const observed = typeof s === 'object' && s && 'runtimeId' in s ? s.runtimeId : null
+              if (!runtimeId || observed !== runtimeId) {
+                throw new RuntimeClientError(
+                  'runtime_environment_changed',
+                  'The host changed after reading its cleanup rules. Read the rules again before retrying.'
+                )
+              }
+              return params
             }
-            return params
           }
         }
-      })
+      )
     } catch (error) {
       if (
         error instanceof RuntimeClientError &&
@@ -148,11 +169,27 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
       }
       throw error
     }
-    const saved = readHostWorkspaceCleanupRules(response.result?.settings)
-    const rules = saved.supported ? saved.rules : nextRules
-    const supportsBot = saved.supported ? saved.supportsBotWorkspaces : parsed.supportsBotWorkspaces
-    printResult({ ...response, result: { rule, enabled, rules } }, json, () =>
-      [`Saved ${rule}: ${enabled ? 'on' : 'off'}.`, formatRules(rules, supportsBot)].join('\n')
+    const status =
+      typeof response.result === 'object' && response.result !== null && 'status' in response.result
+        ? response.result.status
+        : undefined
+    if (status === 'not-saved') {
+      throw new RuntimeClientError(
+        'workspace_cleanup_rules_not_saved',
+        `The host did not save the cleanup rule change because cleanup rules changed concurrently or a cleanup pass is currently running. Read ${readRulesHint(flags)} before retrying.`
+      )
+    }
+    if (status !== 'done') {
+      throw new RuntimeClientError(
+        'invalid_runtime_response',
+        `Could not confirm whether the host saved the cleanup rule change. Read ${readRulesHint(flags)} before retrying.`
+      )
+    }
+    printResult({ ...response, result: { rule, enabled, rules: nextRules } }, json, () =>
+      [
+        `Saved ${rule}: ${enabled ? 'on' : 'off'}.`,
+        formatRules(nextRules, parsed.supportsBotWorkspaces)
+      ].join('\n')
     )
   }
 }

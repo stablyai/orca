@@ -119,14 +119,45 @@ function includesValue<T extends string>(values: readonly T[], value: unknown): 
   return values.some((entry) => entry === value)
 }
 
-const isStrictBoolRule = (v: unknown): v is Record<string, unknown> & { enabled: boolean } =>
-  isRecord(v) && typeof v.enabled === 'boolean'
+const WORKSPACE_CLEANUP_POLICY_KEYS = new Set([
+  'botWorkspaces',
+  'merged',
+  'unchanged',
+  'inactive',
+  'automationRuns',
+  'orchestrationWorkers',
+  'keepWhen'
+])
+
+const hasExactKeys = (v: unknown, allowed: readonly string[]): v is Record<string, unknown> => {
+  if (!isRecord(v)) {
+    return false
+  }
+  const keys = Object.keys(v)
+  return keys.length === allowed.length && keys.every((key) => allowed.includes(key))
+}
+
+const isStrictBoolRule = (v: unknown): v is { enabled: boolean } =>
+  hasExactKeys(v, ['enabled']) && typeof v.enabled === 'boolean'
 
 const isStrictDays = (v: unknown): v is number =>
   typeof v === 'number' &&
   Number.isInteger(v) &&
   v >= WORKSPACE_CLEANUP_POLICY_MIN_DAYS &&
   v <= WORKSPACE_CLEANUP_POLICY_MAX_DAYS
+
+const isStrictUnchangedRule = (v: unknown): v is { enabled: boolean; afterDays: number } =>
+  hasExactKeys(v, ['enabled', 'afterDays']) &&
+  typeof v.enabled === 'boolean' &&
+  isStrictDays(v.afterDays)
+
+const isStrictInactiveRule = (
+  v: unknown
+): v is { enabled: boolean; afterDays: number; action: WorkspaceCleanupInactiveAction } =>
+  hasExactKeys(v, ['enabled', 'afterDays', 'action']) &&
+  typeof v.enabled === 'boolean' &&
+  isStrictDays(v.afterDays) &&
+  includesValue(WORKSPACE_CLEANUP_INACTIVE_ACTIONS, v.action)
 
 /** Omits `botWorkspaces` when talking to an older 5-rule host whose strict schema rejects the new key. */
 export function serializeWorkspaceCleanupRulesForHost(
@@ -145,7 +176,7 @@ export function readHostWorkspaceCleanupRules(
   settings: { workspaceCleanupPolicy?: unknown } | null | undefined
 ): HostWorkspaceCleanupRulesRead {
   const raw = isRecord(settings) ? settings.workspaceCleanupPolicy : undefined
-  if (!isRecord(raw)) {
+  if (!isRecord(raw) || !Object.keys(raw).every((key) => WORKSPACE_CLEANUP_POLICY_KEYS.has(key))) {
     return { supported: false }
   }
   const bot = Object.hasOwn(raw, 'botWorkspaces') ? raw.botWorkspaces : undefined
@@ -153,11 +184,8 @@ export function readHostWorkspaceCleanupRules(
   if (
     (bot !== undefined && !isStrictBoolRule(bot)) ||
     !isStrictBoolRule(merged) ||
-    !isStrictBoolRule(unchanged) ||
-    !isStrictDays(unchanged.afterDays) ||
-    !isStrictBoolRule(inactive) ||
-    !isStrictDays(inactive.afterDays) ||
-    !includesValue(WORKSPACE_CLEANUP_INACTIVE_ACTIONS, inactive.action) ||
+    !isStrictUnchangedRule(unchanged) ||
+    !isStrictInactiveRule(inactive) ||
     !isStrictBoolRule(automationRuns) ||
     !isStrictBoolRule(orchestrationWorkers) ||
     !includesValue(WORKSPACE_CLEANUP_KEEP_WHEN_VALUES, keepWhen)

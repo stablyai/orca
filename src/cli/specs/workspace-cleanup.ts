@@ -31,7 +31,7 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
       'Rules: bot-workspaces, merged, unchanged, inactive, automation-runs, orchestration-workers. Pass exactly one bare --on or --off.',
       'Changes only the selected enabled flag; keeps age thresholds, actions, keep-when protections and project overrides. The host requires settings-write permission.',
       'Saving may schedule automatic cleanup under the enabled rules. Saving does not immediately remove a selection, and turning a rule off does not undo removals or cancel an already-running deletion.',
-      'Refuses to save if the target host changed after reading its rules. If a request times out, read the rules again before retrying.'
+      'Refuses to save if the target host or its cleanup rules changed after reading them, or if a cleanup pass blocks saving. If a request is not saved or times out, read the rules again before retrying.'
     ],
     examples: [
       'orca workspace cleanup rules set --rule bot-workspaces --off',

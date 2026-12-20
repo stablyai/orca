@@ -73,7 +73,14 @@ describe('readHostWorkspaceCleanupRules and serializeWorkspaceCleanupRulesForHos
       { ...six, unchanged: { enabled: false, afterDays: 0 } },
       { ...six, inactive: { enabled: false, afterDays: 30, action: 'x' } },
       { ...six, botWorkspaces: null },
-      { ...six, keepWhen: 'unknown' }
+      { ...six, keepWhen: 'unknown' },
+      { ...six, otherRule: { enabled: true } },
+      { ...six, botWorkspaces: { enabled: true, extra: true } },
+      { ...six, merged: { enabled: false, protect: true } },
+      { ...six, unchanged: { enabled: false, afterDays: 1, extra: true } },
+      { ...six, inactive: { enabled: false, afterDays: 30, action: 'delete', extra: true } },
+      { ...six, automationRuns: { enabled: false, extra: true } },
+      { ...six, orchestrationWorkers: { enabled: false, extra: true } }
     ]
     expect(readHostWorkspaceCleanupRules(undefined)).toEqual({ supported: false })
     expect(readHostWorkspaceCleanupRules({})).toEqual({ supported: false })
@@ -82,7 +89,8 @@ describe('readHostWorkspaceCleanupRules and serializeWorkspaceCleanupRulesForHos
         supported: false
       })
     }
-    expect(readHostWorkspaceCleanupRules({ workspaceCleanupPolicy: six })).toEqual({
+    const withExtraSibling = { workspaceCleanupPolicy: six, machineName: 'ignored' }
+    expect(readHostWorkspaceCleanupRules(withExtraSibling)).toEqual({
       supported: true,
       supportsBotWorkspaces: true,
       rules: six
