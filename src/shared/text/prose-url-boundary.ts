@@ -52,14 +52,16 @@ export function isProseUrlTerminator(char: string): boolean {
 // Bare URLs need a heuristic; explicit Markdown links retain their complete destination.
 function cjkProseCutIndex(text: string, hostStart: number): number {
   const body = text.slice(hostStart).split(/[?#]/, 1)[0]
-  const slash = body.indexOf('/')
-  const host = slash === -1 ? body : body.slice(0, slash)
-  let hostEnd = host.length
-  while (hostEnd > 0 && '.,;:!?)'.includes(host[hostEnd - 1])) {
-    hostEnd--
+  if (/[^?#]/.test(text.slice(hostStart + body.length))) {
+    return -1
   }
-  const lastDot = host.lastIndexOf('.', hostEnd - 1)
-  const lastAt = host.lastIndexOf('@')
+  let end = body.length
+  while (end > 0 && '.,;:!?)'.includes(body[end - 1])) {
+    end--
+  }
+  const slash = body.lastIndexOf('/')
+  const lastDot = body.lastIndexOf('.', end - 1)
+  const lastAt = body.lastIndexOf('@')
   let depth = 0
   for (const match of body.matchAll(CJK_BOUNDARY_OR_PAREN)) {
     if (match[0] === '(') {
@@ -67,11 +69,11 @@ function cjkProseCutIndex(text: string, hostStart: number): number {
     } else if (match[0] === ')') {
       depth = Math.max(0, depth - 1)
     } else if (depth === 0) {
-      // A following DNS label or path establishes that CJK belongs to the hostname.
+      // A following path segment, extension or DNS label establishes that CJK belongs to the URL.
       const boundary =
         slash === -1
-          ? body.length === text.length - hostStart && lastDot > lastAt && match.index > lastDot
-          : match.index > slash && /[A-Za-z]/.test(match[1])
+          ? lastDot > lastAt && match.index > lastDot
+          : match.index > Math.max(slash, lastDot) && /[A-Za-z]/.test(match[1])
       if (boundary) {
         return hostStart + match.index + 1
       }
