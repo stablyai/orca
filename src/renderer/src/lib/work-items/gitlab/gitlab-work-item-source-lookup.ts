@@ -13,6 +13,8 @@ type GitLabWorkItemByPathLookupArgs = GitLabSourceLookupArgs & {
   path: string
   iid: number
   type: 'issue' | 'mr'
+  /** A look at a link, not a visit: the project stays out of the recent projects. */
+  preview?: boolean
 }
 
 type GitLabWorkItemListLookupArgs = GitLabSourceLookupArgs & {

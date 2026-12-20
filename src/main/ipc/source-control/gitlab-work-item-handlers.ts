@@ -91,6 +91,7 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         path: string
         iid: number
         type: 'issue' | 'mr'
+        preview?: boolean
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
@@ -104,7 +105,7 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         ...localGitOptionArgs(store, repo)
       )
       // Failed lookups must not add unreadable projects to recents.
-      if (result) {
+      if (result && !args.preview) {
         recordGitLabProjectRecent(store, args.host, args.path)
       }
       return result

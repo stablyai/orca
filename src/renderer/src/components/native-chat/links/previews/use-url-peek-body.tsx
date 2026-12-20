@@ -1,7 +1,9 @@
 import { useContext, useMemo, type ReactNode } from 'react'
 import { NativeChatGitHubPeekBody, githubPeekTarget } from './NativeChatGitHubLinkPeek'
+import { NativeChatGitLabPeekBody } from './NativeChatGitLabLinkPeek'
 import { NativeChatWebPeekBody } from './NativeChatWebLinkPeek'
 import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
+import { parseGitLabIssueOrMRLink } from '../../../../../../shared/new-workspace/gitlab-links'
 import { previewableWebUrl } from './native-chat-web-link-preview'
 
 export function useUrlPeekBody(
@@ -39,6 +41,17 @@ export function useUrlPeekBody(
           link={github.link}
           otherRepoFallback={githubFallback ?? (github.ownRepo ? undefined : webBody)}
           failedFallback={githubFailedFallback}
+        />
+      )
+    }
+    const gitlab = href ? parseGitLabIssueOrMRLink(href) : null
+    if (gitlab && peek.githubRoutingAuthorityKey) {
+      return (
+        <NativeChatGitLabPeekBody
+          key={`gitlab:${peek.githubRoutingAuthorityKey}:${href}`}
+          authorityKey={peek.githubRoutingAuthorityKey}
+          link={gitlab}
+          webBody={webBody}
         />
       )
     }

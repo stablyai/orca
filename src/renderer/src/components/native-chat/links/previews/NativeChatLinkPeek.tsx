@@ -22,9 +22,12 @@ export function NativeChatLinkPeek({
   retryKey,
   side = 'top',
   imageShown = false,
+  card,
   children
 }: {
   href: string | undefined
+  /** The card itself, for a link that names something in Orca. */
+  card?: ReactNode
   /** The linked image is already drawn in the message, so the card does not repeat it. */
   imageShown?: boolean
   /** Where the card opens; it flips when there is no room. 'left' means beside the link: left, else
@@ -43,7 +46,8 @@ export function NativeChatLinkPeek({
   children: ReactNode
 }): ReactNode {
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
-  const body = useUrlPeekBody(href, { githubFallback, githubFailedFallback })
+  const urlBody = useUrlPeekBody(href, { githubFallback, githubFailedFallback })
+  const body = card ?? urlBody
   if (!body && !imageFile) {
     return children
   }

@@ -168,6 +168,7 @@ export const glApi = {
       path: string
       iid: number
       type: 'issue' | 'mr'
+      preview?: boolean
     }
   ) => ipcRenderer.invoke('gitlab:workItemByPath', args)
 }

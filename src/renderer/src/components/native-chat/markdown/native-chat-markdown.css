@@ -37,6 +37,18 @@
   text-underline-offset: 0.25em;
 }
 
+/* A pill is its own link mark. */
+.native-chat-markdown a:has(> [data-chat-reference]) {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The address a pill's short label stands for: copied with the sentence, never seen. */
+.native-chat-markdown [data-copy-text] {
+  font-size: 0;
+  letter-spacing: 0;
+}
+
 /* File links wrap inline code, so formatted labels follow the link color. */
 .native-chat-markdown a :is(code, strong) {
   color: inherit;

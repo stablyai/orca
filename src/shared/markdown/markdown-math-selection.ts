@@ -238,6 +238,11 @@ function appendSelectionText(
     out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
     return
   }
+  const copied = node.getAttribute('data-copy-text')
+  if (copied !== null) {
+    appendText(out, copied)
+    return
+  }
   if (node.matches(HIDDEN_SELECTOR) || isOwnSubtreeHidden(node, out.caches)) {
     return
   }

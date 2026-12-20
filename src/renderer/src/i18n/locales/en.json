@@ -24567,7 +24567,10 @@
         "comments": "{{count}} comments",
         "unavailable": "Preview unavailable.",
         "retry": "Retry",
-        "retryKeyHint": "Preview unavailable. Press {{key}} to retry."
+        "retryKeyHint": "Preview unavailable. Press {{key}} to retry.",
+        "approved": "approved",
+        "changesRequested": "changes requested",
+        "reviewRequired": "review required"
       },
       "webPeek": {
         "unavailable": "No preview for this page."
@@ -25507,6 +25510,15 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "gitlabPeek": {
+        "mergeRequest": "Merge request"
+      },
+      "reference": {
+        "agent": "Agent",
+        "bot": "Bot",
+        "botNotListed": "This bot is not on any connected computer.",
+        "item": "Item {{number}}"
       }
     },
     "tab": {

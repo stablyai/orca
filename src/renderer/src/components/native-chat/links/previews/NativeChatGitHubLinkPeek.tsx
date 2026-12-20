@@ -15,7 +15,7 @@ import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { WorkItemStateBadge } from '@/components/github/work-item-state-badge'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
 import { DiffLineCounts } from '@/components/right-sidebar/source-control/listing/diff-line-counts'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   parseGitHubIssueOrPRLink,
   type GitHubIssueOrPRLink
@@ -41,23 +41,49 @@ import {
 import { useNativeChatHoverPreview } from './use-native-chat-hover-preview'
 import { LinkPeekRetryContext } from './link-peek-retry-context'
 import { createGitHubPreviewRouteStore } from './native-chat-github-route-store'
-import { loadBackgroundGitHubPreview } from './github-background-preview-admission'
+import { loadBackgroundReference } from '../references/native-chat-reference-load'
 
 const subscribeNothing = (): (() => void) => () => {}
 const readNoRepo = (): null => null
 
-function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
+function reviewLabel(item: GitHubWorkItem, t: Translate): string | null {
+  if (item.type !== 'pr' || (item.state !== 'open' && item.state !== 'draft')) {
+    return null
+  }
+  switch (item.reviewDecision) {
+    case 'APPROVED':
+      return t('components.native-chat.githubPeek.approved', 'approved')
+    case 'CHANGES_REQUESTED':
+      return t('components.native-chat.githubPeek.changesRequested', 'changes requested')
+    case 'REVIEW_REQUIRED':
+      return t('components.native-chat.githubPeek.reviewRequired', 'review required')
+    case null:
+    case undefined:
+      return null
+  }
+}
+
+function PeekFooter({
+  item,
+  gitlab
+}: {
+  item: GitHubWorkItem
+  gitlab: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const review = reviewLabel(item, t)
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
       {item.author ? (
         <>
-          <GitHubUserAvatar
-            login={item.author}
-            avatarUrl={item.authorAvatarUrl}
-            className="size-4"
-          />
+          {gitlab ? null : (
+            <GitHubUserAvatar
+              login={item.author}
+              avatarUrl={item.authorAvatarUrl}
+              className="size-4"
+            />
+          )}
           <span className="min-w-0 truncate">{item.author}</span>
           <span aria-hidden>·</span>
         </>
@@ -68,6 +94,12 @@ function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
             time: formatRelativeTime(item.updatedAt, intlLocale)
           })}
         </span>
+      ) : null}
+      {review ? (
+        <>
+          <span aria-hidden>·</span>
+          <span className="shrink-0">{review}</span>
+        </>
       ) : null}
       {item.type === 'pr' && (item.additions || item.deletions) ? (
         <>
@@ -96,14 +128,14 @@ export type GitHubPeekSource =
   | { kind: 'repo'; repo: Repo }
   | { kind: 'routed'; authorityKey: HostAuthorityKey; routing?: 'known' }
 
-type PeekLookup = {
+export type PeekLookup = {
   key: string
   read: () => GitHubWorkItem | null
   load: () => Promise<GitHubWorkItem | null>
   subscribe: (listener: () => void) => () => void
 }
 
-function useGitHubPeekLookup(
+export function useGitHubPeekLookup(
   source: GitHubPeekSource | null,
   link: GitHubIssueOrPRLink | null
 ): PeekLookup | null {
@@ -140,19 +172,13 @@ function useGitHubPeekLookup(
   }, [source, link, route, routedRepo])
 }
 
-/** A PR link's state as the card's shared cache knows it; `load` reads it once if the cache has
- *  no fresh answer, so a chip needs no hover to show its state. Same-key reads share one request. */
-export function useGitHubLinkPeekPrState(
-  href: string | null,
-  load: boolean
-): GitHubWorkItem['state'] | null {
-  const peek = useContext(NativeChatLinkPeekContext)
-  const target = useMemo(() => (href ? githubPeekTarget(peek, href) : null), [peek, href])
-  const lookup = useGitHubPeekLookup(target?.source ?? null, target?.link ?? null)
-  const state = useSyncExternalStore(lookup?.subscribe ?? subscribeNothing, () => {
-    const item = lookup?.read()
-    return item?.type === 'pr' ? item.state : null
-  })
+/** A link's item as the card's shared cache knows it; `load` reads it once if the cache has no
+ *  fresh answer, so a chip needs no hover to show its state. Same-key reads share one request. */
+export function useLinkPeekItem(lookup: PeekLookup | null, load: boolean): GitHubWorkItem | null {
+  const item = useSyncExternalStore(
+    lookup?.subscribe ?? subscribeNothing,
+    () => lookup?.read() ?? null
+  )
   useEffect(() => {
     if (!lookup || !load) {
       return
@@ -160,10 +186,24 @@ export function useGitHubLinkPeekPrState(
     // Two lookups at a time; a chip that leaves the screen first drops its place in line. An open
     // answer is not polled: a hover, or the chip showing again after a minute, reads it again.
     const controller = new AbortController()
-    loadBackgroundGitHubPreview(lookup.load, controller.signal).catch(() => null)
+    void loadBackgroundReference(lookup.key, lookup.load, controller.signal)
     return () => controller.abort()
   }, [lookup, load])
-  return state
+  return item
+}
+
+/** A PR link's state, for a chip that draws nothing else of it. */
+export function useGitHubLinkPeekPrState(
+  href: string | null,
+  load: boolean
+): GitHubWorkItem['state'] | null {
+  const peek = useContext(NativeChatLinkPeekContext)
+  const target = useMemo(() => (href ? githubPeekTarget(peek, href) : null), [peek, href])
+  const item = useLinkPeekItem(
+    useGitHubPeekLookup(target?.source ?? null, target?.link ?? null),
+    load
+  )
+  return item?.type === 'pr' ? item.state : null
 }
 
 export function NativeChatGitHubPeekBody({
@@ -194,14 +234,17 @@ export function NativeChatGitHubPeekBody({
   ) : null
 }
 
-function GitHubPeekContent({
+export function GitHubPeekContent({
   lookup,
   link,
+  gitlab = false,
   otherRepoFallback,
   failedFallback
 }: {
   lookup: PeekLookup
   link: GitHubIssueOrPRLink
+  /** The item is a GitLab issue or merge request, read into the same fields. */
+  gitlab?: boolean
   otherRepoFallback?: ReactNode
   failedFallback?: ReactNode
 }): ReactNode {
@@ -262,9 +305,11 @@ function GitHubPeekContent({
   )
   const isPr = (state.status === 'ready' ? state.value.type : link.type) === 'pr'
   const ItemIcon = isPr ? GitPullRequest : CircleDot
-  const itemLabel = isPr
-    ? t('auto.components.GitHubItemDialog.a2495e4784', 'Pull request')
-    : t('auto.components.GitHubItemDialog.3e544d966d', 'Issue')
+  const itemLabel = !isPr
+    ? t('auto.components.GitHubItemDialog.3e544d966d', 'Issue')
+    : gitlab
+      ? t('components.native-chat.gitlabPeek.mergeRequest', 'Merge request')
+      : t('auto.components.GitHubItemDialog.a2495e4784', 'Pull request')
   return (
     <div className="flex flex-col gap-1.5">
       {/* Known from the URL, so the card has a header before the lookup answers. Rows wrap rather
@@ -279,7 +324,10 @@ function GitHubPeekContent({
           <span className="min-w-0 truncate" title={`${link.slug.owner}/${link.slug.repo}`}>
             {link.slug.owner}/{link.slug.repo}
           </span>
-          <span className="shrink-0 font-mono">#{link.number}</span>
+          <span className="shrink-0 font-mono">
+            {gitlab && isPr ? '!' : '#'}
+            {link.number}
+          </span>
         </div>
         {state.status === 'ready' ? (
           <div className="flex max-w-full flex-wrap items-center gap-1.5">
@@ -310,7 +358,7 @@ function GitHubPeekContent({
               ))}
             </div>
           ) : null}
-          <PeekFooter item={state.value} />
+          <PeekFooter item={state.value} gitlab={gitlab} />
         </>
       ) : failed ? (
         <>

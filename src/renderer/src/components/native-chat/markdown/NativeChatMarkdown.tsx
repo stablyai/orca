@@ -43,7 +43,8 @@ import {
 } from './native-chat-markdown-file-destinations'
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
-import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
+import { createNativeChatOrcaLinkExtension } from './native-chat-markdown-orca-references'
+import { ForgeLinkLabel } from '../links/references/NativeChatForgePill'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -119,7 +120,7 @@ function withFileDestinations(
       )
     : null
   // Mentions draw their spans over a visual's, as the merge below already lets them.
-  const items = createNativeChatItemLinkExtension(
+  const orcaLinks = createNativeChatOrcaLinkExtension(
     mentions?.components.span ?? visualExtension?.components.span
   )
   return {
@@ -127,7 +128,7 @@ function withFileDestinations(
       ...(visualExtension?.remarkPlugins ?? []),
       remarkNativeChatFileDestinations,
       ...(mentions?.remarkPlugins ?? []),
-      ...items.remarkPlugins
+      ...orcaLinks.remarkPlugins
     ],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
@@ -139,10 +140,14 @@ function withFileDestinations(
       span: [
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
-        ...(items.sanitizeAttributes.span ?? [])
+        ...(orcaLinks.sanitizeAttributes.span ?? [])
       ]
     },
-    components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
+    components: {
+      ...visualExtension?.components,
+      ...mentions?.components,
+      ...orcaLinks.components
+    }
   }
 }
 
@@ -283,7 +288,8 @@ function createNativeChatImageExtension(
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
       a: (props) => {
-        const renderAnchor = (children: ReactNode): ReactNode => {
+        const renderAnchor = (words: ReactNode): ReactNode => {
+          const children = <ForgeLinkLabel {...props} isPill={documentVariant} words={words} />
           const anchor =
             typeof Anchor === 'function' ? (
               <Anchor {...props}>{children}</Anchor>

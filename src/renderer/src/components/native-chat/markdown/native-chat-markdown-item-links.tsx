@@ -1,12 +1,6 @@
 // An agent's `[words](item:<n>)` in a chat whose home is a bot's or a group's: the words open that
 // item (botItemPanel picks the panel). In any other chat they stay plain words: no item opens there.
-import {
-  createContext,
-  useContext,
-  type ComponentPropsWithoutRef,
-  type ElementType,
-  type KeyboardEvent
-} from 'react'
+import { createContext, useContext, type ComponentPropsWithoutRef, type ElementType } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { openBotItemNumber, runBotItemLinkOpen } from '@/components/bots/items/bot-item-open'
@@ -23,6 +17,8 @@ import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { botItemReferenceNumber } from '../../../../../shared/bots/bot-item-references'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { linkText } from '../links/references/native-chat-link-text'
+import { NativeChatItemPill } from '../links/references/NativeChatItemPill'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 
 // Hast property sanitize must let through to the span renderer.
@@ -77,7 +73,15 @@ export function createNativeChatItemLinkExtension(
   span?: Components['span']
 ): Pick<CommentMarkdownExtension, 'remarkPlugins' | 'sanitizeAttributes' | 'components'> {
   const Span: ElementType = span ?? 'span'
-  function ItemLink({ number, children }: { number: number; children: React.ReactNode }) {
+  function ItemLink({
+    number,
+    text,
+    children
+  }: {
+    number: number
+    text: string
+    children: React.ReactNode
+  }) {
     const activityBot = useContext(ActivityItemLinkBotContext)
     const owner = useNativeChatVisualOwner()
     const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
@@ -98,25 +102,19 @@ export function createNativeChatItemLinkExtension(
     if (!home) {
       return <>{children}</>
     }
-    const open = (): void => openChatItem(home, number, activityBot ?? undefined)
     return (
-      <a
-        role="link"
-        tabIndex={0}
-        className="cursor-pointer underline"
-        onClick={open}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.key === 'Enter') {
-            open()
-          }
-        }}
+      <NativeChatItemPill
+        home={home.bot}
+        number={number}
+        text={text}
+        onOpen={() => openChatItem(home, number, activityBot ?? undefined)}
       >
         {children}
-      </a>
+      </NativeChatItemPill>
     )
   }
   function ItemLinkSpan({
-    node: _node,
+    node,
     'data-orca-bot-item': item,
     ...props
   }: SpanProps & { 'data-orca-bot-item'?: string }): React.JSX.Element {
@@ -124,7 +122,9 @@ export function createNativeChatItemLinkExtension(
     return number === null ? (
       <Span {...props} />
     ) : (
-      <ItemLink number={number}>{props.children}</ItemLink>
+      <ItemLink number={number} text={linkText(node)}>
+        {props.children}
+      </ItemLink>
     )
   }
   return {

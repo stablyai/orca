@@ -1,0 +1,124 @@
+import { useMemo, type ReactNode } from 'react'
+import { Bot as BotIcon } from 'lucide-react'
+import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { BotAvatar } from '@/components/bots/BotAvatar'
+import { useBotHomeStatus } from '@/components/bots/use-bot-home-status'
+import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { useTranslate } from '@/i18n/use-translate'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { openBotLinkHome } from '@/lib/bot-link-open'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import type { Bot } from '../../../../../../shared/bot-types'
+import type { OrcaReference } from '../../../../../../shared/native-chat/references/orca-reference-links'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { shortName } from './native-chat-link-text'
+import { NativeChatReferencePill } from './NativeChatReferencePill'
+import { OrcaReferenceCard, OrcaReferenceLink } from './OrcaReferenceLink'
+
+/** The bot a link names, on the linking chat's computer first: ids can repeat across computers. */
+export function useReferencedBot(botId: string): Bot | null {
+  const owner = useNativeChatVisualOwner()
+  const bots = useBots(useBotsEnabled())
+  const hostId = owner && getRuntimeTargetHostId(owner.target)
+  return useMemo(() => {
+    const named = bots.filter((bot) => bot.id === botId)
+    return named.find((bot) => bot.hostId === hostId) ?? named[0] ?? null
+  }, [bots, botId, hostId])
+}
+
+export function NativeChatBotPill({
+  reference,
+  text,
+  children
+}: {
+  reference: Extract<OrcaReference, { kind: 'bot' }>
+  text: string
+  children: ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const bot = useReferencedBot(reference.botId)
+  const open = (): void => void openBotLinkHome(reference.botId, reference.conversation ?? null)
+  const shown = { open, text, children }
+  if (bot) {
+    return <ListedBotPill bot={bot} {...shown} />
+  }
+  return (
+    <BotPillView
+      {...shown}
+      icon={<BotIcon className="size-full text-muted-foreground" />}
+      name={t('components.native-chat.reference.bot', 'Bot')}
+      detail={t(
+        'components.native-chat.reference.botNotListed',
+        'This bot is not on any connected computer.'
+      )}
+      state={null}
+      stateLabel={null}
+    />
+  )
+}
+
+type ShownProps = { open: () => void; text: string; children: ReactNode }
+
+function ListedBotPill({ bot, ...shown }: ShownProps & { bot: Bot }): React.JSX.Element {
+  const t = useTranslate()
+  const status = useBotHomeStatus(bot, folderWorkspaceKey(bot.folderWorkspaceId))
+  // An agent's glyphs, whose shapes differ, not the sidebar's dots, which tell done from idle by color.
+  const state = status === 'active' || status === 'inactive' ? 'idle' : status
+  const hostLabel = useBotHostLabel(bot.hostId)
+  return (
+    <BotPillView
+      {...shown}
+      icon={
+        <BotAvatar bot={bot} className="inline-flex size-full rounded-[0.2em] border-0 text-3xs" />
+      }
+      name={bot.name}
+      detail={hostLabel}
+      state={<AgentStateDot state={state} title={null} />}
+      stateLabel={bot.paused ? t('bots.row.paused', 'Paused') : agentStateLabel(state, t)}
+    />
+  )
+}
+
+function BotPillView({
+  open,
+  text,
+  children,
+  icon,
+  name,
+  detail,
+  state,
+  stateLabel
+}: ShownProps & {
+  icon: ReactNode
+  name: string
+  detail: string | null
+  state: ReactNode
+  stateLabel: string | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <OrcaReferenceLink
+      onOpen={open}
+      card={
+        <OrcaReferenceCard
+          icon={icon}
+          title={name}
+          subtitle={t('components.native-chat.reference.bot', 'Bot')}
+          state={state}
+          stateLabel={stateLabel}
+          detail={detail}
+        />
+      }
+    >
+      <NativeChatReferencePill
+        icon={icon}
+        state={state}
+        stateLabel={stateLabel}
+        {...(text.trim().startsWith('orca://') ? { label: shortName(name), source: text } : {})}
+      >
+        {children}
+      </NativeChatReferencePill>
+    </OrcaReferenceLink>
+  )
+}
