@@ -74,7 +74,14 @@ export function BunAotRuntimeExperimentalSetting({
     return null
   }
 
-  const enabled = settings.experimentalBunAotRuntime === true
+  const killSwitched = status?.killSwitched === true
+  const disabledAfterFailure = status?.disabledAfterFailure === true
+  const bundled = status?.bundled === true
+  const effectiveEnabled =
+    !killSwitched &&
+    !disabledAfterFailure &&
+    (settings.experimentalBunAotRuntime === true ||
+      (settings.experimentalBunAotRuntimeOptOut !== true && status?.enrolledByRollout === true))
   const activeInSession = status?.activeInSession ?? runtimeApi.activeInSession === true
   const isBusy =
     status?.state === 'downloading' || status?.state === 'stalled' || status?.state === 'verifying'
@@ -88,8 +95,11 @@ export function BunAotRuntimeExperimentalSetting({
     setDialogOpen(true)
     const next = await runtimeApi.install()
     setStatus(next)
-    if (next.state === 'ready') {
-      await updateSettings({ experimentalBunAotRuntime: true })
+    if (next.state === 'ready' && !next.killSwitched) {
+      await updateSettings({
+        experimentalBunAotRuntime: true,
+        experimentalBunAotRuntimeOptOut: false
+      })
     }
   }
 
@@ -97,16 +107,36 @@ export function BunAotRuntimeExperimentalSetting({
     if (checked) {
       const current = await runtimeApi.getStatus()
       setStatus(current)
-      if (current.state === 'ready') {
-        await updateSettings({ experimentalBunAotRuntime: true })
-        setDialogMode('enable')
-        setDialogOpen(true)
+      if (current.killSwitched) {
+        return
+      }
+      if (current.state === 'ready' || current.bundled) {
+        const next = current.disabledAfterFailure ? await runtimeApi.install() : current
+        setStatus(next)
+        if (next.state !== 'ready' || next.killSwitched) {
+          return
+        }
+        await updateSettings({
+          experimentalBunAotRuntime: true,
+          experimentalBunAotRuntimeOptOut: false
+        })
+        if (!activeInSession) {
+          setDialogMode('enable')
+          setDialogOpen(true)
+        }
       } else {
         void startDownloadAndEnable()
       }
       return
     }
-    await updateSettings({ experimentalBunAotRuntime: false })
+    if (isBusy) {
+      const cancelled = await runtimeApi.cancel()
+      setStatus(cancelled)
+    }
+    await updateSettings({
+      experimentalBunAotRuntime: false,
+      experimentalBunAotRuntimeOptOut: true
+    })
     if (activeInSession) {
       setDialogMode('disable')
       setDialogOpen(true)
@@ -116,7 +146,10 @@ export function BunAotRuntimeExperimentalSetting({
   const handleEscapeHatchCancel = async (): Promise<void> => {
     const next = await runtimeApi.cancel()
     setStatus(next)
-    await updateSettings({ experimentalBunAotRuntime: false })
+    await updateSettings({
+      experimentalBunAotRuntime: false,
+      experimentalBunAotRuntimeOptOut: true
+    })
     setDialogOpen(false)
   }
 
@@ -133,7 +166,8 @@ export function BunAotRuntimeExperimentalSetting({
   }
 
   const restartPending =
-    (enabled && !activeInSession && status?.state === 'ready') || (!enabled && activeInSession)
+    (effectiveEnabled && !activeInSession && status?.state === 'ready') ||
+    (!effectiveEnabled && activeInSession)
 
   return (
     <>
@@ -151,12 +185,31 @@ export function BunAotRuntimeExperimentalSetting({
           <div className="min-w-0 shrink space-y-1">
             <Label>{t('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime')}</Label>
             <p className="text-xs text-muted-foreground">
-              {t(
-                'settings.experimental.bunAotRuntime.copy',
-                'Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.'
-              )}
+              {bundled
+                ? t(
+                    'settings.experimental.bunAotRuntime.bundledCopy',
+                    'Run background helpers on the bundled native Bun AOT runtime for faster startup and lower memory use. Restart to apply. Turn off to switch back to Electron.'
+                  )
+                : t(
+                    'settings.experimental.bunAotRuntime.copy',
+                    'Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.'
+                  )}
             </p>
-            {activeInSession ? (
+            {killSwitched ? (
+              <p className="text-xs text-status-warning-text">
+                {t(
+                  'settings.experimental.bunAotRuntime.killSwitched',
+                  'Temporarily paused by a remote safety policy. Orca will use the standard Electron runtime.'
+                )}
+              </p>
+            ) : disabledAfterFailure ? (
+              <p className="text-xs text-status-warning-text">
+                {t(
+                  'settings.experimental.bunAotRuntime.disabledAfterFailure',
+                  'Automatically paused for this version after a helper startup failure. Toggle on to retry.'
+                )}
+              </p>
+            ) : activeInSession ? (
               <p className="text-xs text-status-success">
                 {t('settings.experimental.bunAotRuntime.active', 'Active in this session.')}
               </p>
@@ -167,8 +220,8 @@ export function BunAotRuntimeExperimentalSetting({
               'settings.experimental.bunAotRuntime.toggleLabel',
               'Toggle Bun AOT runtime'
             )}
-            checked={enabled || isBusy}
-            disabled={relaunching}
+            checked={effectiveEnabled || isBusy}
+            disabled={relaunching || killSwitched}
             onCheckedChange={(checked) => void handleToggle(checked)}
           />
         </div>
@@ -200,7 +253,7 @@ export function BunAotRuntimeExperimentalSetting({
       <Dialog
         open={dialogOpen}
         onOpenChange={(open) => {
-          if (!open && isBusy) {
+          if (!open && isBusy && !killSwitched) {
             void handleEscapeHatchCancel()
             return
           }
@@ -211,7 +264,9 @@ export function BunAotRuntimeExperimentalSetting({
           <DialogHeader>
             <DialogTitle>
               <span className="inline-flex items-center gap-2">
-                {status?.state === 'ready' || dialogMode === 'disable' ? (
+                {killSwitched && dialogMode === 'enable' ? (
+                  <AlertTriangle className="size-4 text-status-warning" />
+                ) : status?.state === 'ready' || dialogMode === 'disable' ? (
                   <CheckCircle2 className="size-4 text-status-success" />
                 ) : status?.state === 'stalled' || status?.state === 'error' ? (
                   <AlertTriangle className="size-4 text-status-warning" />
@@ -223,15 +278,20 @@ export function BunAotRuntimeExperimentalSetting({
                       'settings.experimental.bunAotRuntime.dialog.disableTitle',
                       'Restart to restore standard runtime'
                     )
-                  : status?.state === 'ready'
+                  : killSwitched
                     ? t(
-                        'settings.experimental.bunAotRuntime.dialog.readyTitle',
-                        'Bun AOT runtime ready'
+                        'settings.experimental.bunAotRuntime.dialog.pausedTitle',
+                        'Bun AOT runtime paused'
                       )
-                    : t(
-                        'settings.experimental.bunAotRuntime.dialog.downloadTitle',
-                        'Downloading Bun AOT runtime'
-                      )}
+                    : status?.state === 'ready'
+                      ? t(
+                          'settings.experimental.bunAotRuntime.dialog.readyTitle',
+                          'Bun AOT runtime ready'
+                        )
+                      : t(
+                          'settings.experimental.bunAotRuntime.dialog.downloadTitle',
+                          'Downloading Bun AOT runtime'
+                        )}
               </span>
             </DialogTitle>
             <DialogDescription>
@@ -240,19 +300,24 @@ export function BunAotRuntimeExperimentalSetting({
                     'settings.experimental.bunAotRuntime.dialog.disableDesc',
                     'Orca will switch back to the standard Electron helper runtime on restart.'
                   )
-                : status?.state === 'ready'
+                : killSwitched
                   ? t(
-                      'settings.experimental.bunAotRuntime.dialog.readyDesc',
-                      'Restart Orca to launch background helpers with the compiled Bun AOT runtime.'
+                      'settings.experimental.bunAotRuntime.killSwitched',
+                      'Temporarily paused by a remote safety policy. Orca will use the standard Electron runtime.'
                     )
-                  : t(
-                      'settings.experimental.bunAotRuntime.dialog.downloadDesc',
-                      'Fetching the native Bun AOT helper binary for your machine. You can cancel anytime to stay on the standard runtime.'
-                    )}
+                  : status?.state === 'ready'
+                    ? t(
+                        'settings.experimental.bunAotRuntime.dialog.readyDesc',
+                        'Restart Orca to launch background helpers with the compiled Bun AOT runtime.'
+                      )
+                    : t(
+                        'settings.experimental.bunAotRuntime.dialog.downloadDesc',
+                        'Fetching the native Bun AOT helper binary for your machine. You can cancel anytime to stay on the standard runtime.'
+                      )}
             </DialogDescription>
           </DialogHeader>
 
-          {dialogMode === 'enable' && status && status.state !== 'ready' ? (
+          {dialogMode === 'enable' && !killSwitched && status && status.state !== 'ready' ? (
             <div className="space-y-3 py-1">
               <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                 <div
@@ -298,7 +363,11 @@ export function BunAotRuntimeExperimentalSetting({
           ) : null}
 
           <DialogFooter className="sm:justify-end">
-            {dialogMode === 'disable' || status?.state === 'ready' ? (
+            {dialogMode === 'enable' && killSwitched ? (
+              <Button variant="outline" onClick={() => setDialogOpen(false)}>
+                {t('common.close', 'Close')}
+              </Button>
+            ) : dialogMode === 'disable' || status?.state === 'ready' ? (
               <>
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>
                   {t('settings.experimental.bunAotRuntime.later', 'Restart later')}
@@ -318,7 +387,7 @@ export function BunAotRuntimeExperimentalSetting({
                     'Cancel & use standard runtime'
                   )}
                 </Button>
-                {status?.state === 'stalled' || status?.state === 'error' ? (
+                {!killSwitched && (status?.state === 'stalled' || status?.state === 'error') ? (
                   <Button onClick={() => void startDownloadAndEnable()}>
                     {t('settings.experimental.bunAotRuntime.retry', 'Retry download')}
                   </Button>

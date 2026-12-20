@@ -7,7 +7,12 @@ import {
   resolveDesktopBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
-import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
+import {
+  clearBunAotStartupChild,
+  recordBunAotStartupFailure,
+  registerBunAotStartupChild,
+  startBunAotHelperHealthProbe
+} from '../../runtime/bun-aot-runtime-health'
 import { existsSync } from 'node:fs'
 import { totalmem } from 'node:os'
 import { dirname } from 'node:path'
@@ -85,19 +90,33 @@ export function spawnAiVaultServiceProcess(
   const internalRuntimeExec = isBunAotExecutable()
     ? process.execPath
     : resolveDesktopBunAotRuntimePath()
+  const usesDesktopBunAot = !isBunAotExecutable() && internalRuntimeExec !== null
   const healthProbe = startBunAotHelperHealthProbe('scanner', internalRuntimeExec !== null)
   const child = internalRuntimeExec
-    ? spawn(internalRuntimeExec, buildOrcaInternalChildArgs('session-scanner-service-entry'), {
-        cwd: dirname(internalRuntimeExec),
-        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: {
-          ...buildAiVaultServiceEnv(),
-          ...inheritedWorkerCompileCacheEnv(),
-          ...desktopAppResourcesPathEnv(),
-          ...(options.afterOutOfMemory ? {} : { BUN_OPTIONS: '--smol' })
-        },
-        ...(process.platform === 'win32' ? { windowsHide: true } : {})
-      })
+    ? (() => {
+        try {
+          return spawn(
+            internalRuntimeExec,
+            buildOrcaInternalChildArgs('session-scanner-service-entry'),
+            {
+              cwd: dirname(internalRuntimeExec),
+              stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+              env: {
+                ...buildAiVaultServiceEnv(),
+                ...inheritedWorkerCompileCacheEnv(),
+                ...desktopAppResourcesPathEnv(),
+                ...(options.afterOutOfMemory ? {} : { BUN_OPTIONS: '--smol' })
+              },
+              ...(process.platform === 'win32' ? { windowsHide: true } : {})
+            }
+          )
+        } catch (error) {
+          if (usesDesktopBunAot) {
+            recordBunAotStartupFailure('scanner', 'startup_failed')
+          }
+          throw error
+        }
+      })()
     : (() => {
         const entryPath = getAiVaultServiceEntryPath()
         if (!existsSync(entryPath)) {
@@ -111,6 +130,9 @@ export function spawnAiVaultServiceProcess(
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
       })()
+  if (usesDesktopBunAot) {
+    registerBunAotStartupChild(child, 'scanner')
+  }
   const onScannerReadyMessage = (message: unknown): void => {
     if (
       typeof message === 'object' &&
@@ -118,6 +140,7 @@ export function spawnAiVaultServiceProcess(
       'type' in message &&
       message.type === 'ready'
     ) {
+      clearBunAotStartupChild(child)
       child.off('message', onScannerReadyMessage)
       healthProbe.markReady(child.pid)
     }
