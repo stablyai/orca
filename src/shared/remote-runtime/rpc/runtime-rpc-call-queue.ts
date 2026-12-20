@@ -62,9 +62,9 @@ export function isTimedPRRead(method: string, params: unknown): boolean {
   )
 }
 
-// A streamed page's frame acks pace its frames: slow calls must not hold them and starve the stream.
+// A stream's acks pace its frames: slow calls must not hold them and starve it.
 function isStreamControlRuntimeMethod(method: string): boolean {
-  return method === 'browser.screencast.ack'
+  return method === 'browser.screencast.ack' || method === 'files.readStreamAck'
 }
 
 export class RuntimeRpcCallQueuePool {

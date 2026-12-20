@@ -35,6 +35,7 @@ import {
   prepareProgressiveMp4Stream,
   type MobileProgressiveMediaStream
 } from './mobile-progressive-media-source'
+import { playbackStreamClient, type MobileMediaPlaybackClient } from './mobile-media-file-stream'
 import { MobileMediaPlayback } from './MobileMediaPlayback'
 import { MobileDocumentPreview } from './MobileDocumentPreview'
 import { MobilePanZoomImage } from './presentation/MobilePanZoomImage'
@@ -56,7 +57,7 @@ type State =
   | { bytes: number; total: number }
 type Props = {
   media: MobileFileMedia
-  client: MobileFilePreviewRpcSender | null
+  client: MobileMediaPlaybackClient | null
   connected?: boolean
   title: string
   /** Replaces the browser's player for audio, which then downloads whole. */
@@ -188,11 +189,13 @@ function MediaDownload({
             const liveClient: MobileFilePreviewRpcSender = {
               sendRequest: (...args) => (clientRef.current ?? activeClient).sendRequest(...args)
             }
+            const streamClient = playbackStreamClient(() => clientRef.current ?? activeClient)
             const rangeSource = await openMobileFileMediaRangeSource(
               liveClient,
               buildTarget(),
               controller.signal,
-              refreshArtifact
+              refreshArtifact,
+              streamClient
             )
             if (!controller.signal.aborted) {
               setState({ bytes: 0, total: rangeSource.size })

@@ -6,7 +6,10 @@ import { fetchSegmentBytes, probeProgressiveMp4 } from './mobile-media-segment-p
 import * as sbUtils from './mobile-media-source-buffer'
 
 const PROGRESSIVE_MIME_TYPES = new Set(['video/mp4', 'video/quicktime', 'audio/mp4'])
-const AHEAD_BUFFER_SEC = 6
+const MIN_AHEAD_SEC = 6
+const MAX_AHEAD_SEC = 30
+// Within the SourceBuffer quota of a phone.
+const AHEAD_BUFFER_BYTES = 24 * 1024 * 1024
 const SEEK_DEBOUNCE_MS = 120
 
 export type MobileProgressiveMediaStream = {
@@ -73,6 +76,10 @@ export async function prepareProgressiveMp4Stream(args: {
       let pumping = false
       let evictedWhilePumping = false
       let streamingAllowed = true
+      let aheadSec = Math.min(
+        MAX_AHEAD_SEC,
+        Math.max(MIN_AHEAD_SEC, (AHEAD_BUFFER_BYTES * movie.durationSec) / args.fileSize)
+      )
       let sourceBuffer: SourceBuffer | null = null
       const scanCursor = sbUtils.createSegmentScanCursor()
       const mediaSource = new MediaSourceCtor()
@@ -100,8 +107,8 @@ export async function prepareProgressiveMp4Stream(args: {
         !isHiddenVideo() &&
         nextSegIndex < segments.length &&
         (!media.paused || media.seeking || needsPoster()) &&
-        segments[nextSegIndex]!.startSec <= Math.max(0, media.currentTime) + AHEAD_BUFFER_SEC + 2 &&
-        sbUtils.bufferedAheadOf(sourceBuffer, media.currentTime) < AHEAD_BUFFER_SEC
+        segments[nextSegIndex]!.startSec <= Math.max(0, media.currentTime) + aheadSec + 2 &&
+        sbUtils.bufferedAheadOf(sourceBuffer, media.currentTime) < aheadSec
 
       const appendBytes = (
         sb: SourceBuffer,
@@ -119,6 +126,7 @@ export async function prepareProgressiveMp4Stream(args: {
           fetchSignal,
           isClosed,
           allowProactiveEvict,
+          onQuotaExceeded: () => (aheadSec = MIN_AHEAD_SEC),
           cursor: scanCursor
         })
       const readSeg = (idx: number, segSeq: number, sig: AbortSignal, prefetch?: boolean) =>

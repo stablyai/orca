@@ -21,6 +21,8 @@ const taskFileMethods = [
   'files.readDir',
   'files.readDocPreview',
   'files.readPreview',
+  'files.readStream',
+  'files.readStreamAck',
   'files.resolveTerminalPath',
   'files.search',
   'files.searchPaths',
@@ -123,6 +125,7 @@ export const EXECUTION_HOST_METHODS = [
   'files.readChatImage',
   'files.readTerminalArtifact',
   'files.readTerminalArtifactChunk',
+  'files.readTerminalArtifactStream',
   'files.readTerminalArtifactPreview',
   // Files explorer search inside file contents; the host trims the reply to the phone's content budget.
   'files.statTerminalArtifact',

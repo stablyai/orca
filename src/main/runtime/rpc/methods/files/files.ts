@@ -35,6 +35,7 @@ import {
   ServerDirectoryBrowse
 } from '../../../../../shared/rpc-contract/filesystem/files-params'
 import { FILE_SEARCH_METHODS } from './files-search-methods'
+import { FILE_READ_STREAM_METHODS } from './files-read-stream-methods'
 
 type FileOpenParams = z.infer<typeof FileOpen>
 
@@ -164,6 +165,7 @@ export const FILE_METHODS = [
       )
   }),
   ...FILE_TERMINAL_ARTIFACT_METHODS,
+  ...FILE_READ_STREAM_METHODS,
   defineMethod({
     name: 'files.readPreview',
     ...BOT_FOLDER_READ,

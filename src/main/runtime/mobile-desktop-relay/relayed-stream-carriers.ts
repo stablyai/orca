@@ -7,6 +7,8 @@ export const RELAYED_STREAM_CARRIERS: ReadonlyMap<string, RelayedStreamCarrier> 
   ['terminal.subscribe', 'terminal-stream-id'],
   ['terminal.multiplex', 'phone-binary-frames'],
   ['browser.screencast', 'none'],
+  ['files.readStream', 'none'],
+  ['files.readTerminalArtifactStream', 'none'],
   ['agentSession.subscribe', 'none'],
   ['agentSession.subscribeStatus', 'none'],
   ['agentSession.subscribeAvailability', 'none'],
