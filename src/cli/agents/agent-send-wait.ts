@@ -71,6 +71,8 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
 const SEND_OUTCOME_UNKNOWN_CODES = new Set([
   'runtime_timeout',
   'runtime_unavailable',
+  'remote_runtime_unavailable',
+  'invalid_runtime_response',
   'operation_unknown'
 ])
 

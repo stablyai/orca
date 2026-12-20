@@ -144,3 +144,31 @@ it('never echoes --pairing-code secrets in follow-up output, while preserving --
   expect(lines.join('\n')).toContain('--environment "local"')
   vi.restoreAllMocks()
 })
+
+it.each(['remote_runtime_unavailable', 'invalid_runtime_response'] as const)(
+  'suggests replay-only --retry-request recovery on %s with an orchestrationRequestId',
+  async (code) => {
+    const requestId = 'req-remote-123'
+    const call = vi.fn(async () => {
+      throw new RuntimeClientError(
+        code,
+        `Connection dropped. Orchestration mutation request ID: ${requestId}.`,
+        { orchestrationRequestId: requestId }
+      )
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only call and environmentSelector
+    const client = { call, environmentSelector: 'build-box' } as never
+    const flags = new Map<string, string | boolean>([
+      ['id', ID],
+      ['text', 'hello']
+    ])
+
+    await expect(
+      AGENT_SEND_WAIT_HANDLERS['agent send']!({ flags, client, cwd: '/', json: false })
+    ).rejects.toMatchObject({
+      code,
+      message: `Connection dropped. The message may have been accepted. Rerun the exact command with \`--retry-request ${requestId}\`; it only replays this send and never sends twice.`,
+      data: { orchestrationRequestId: requestId }
+    })
+  }
+)
