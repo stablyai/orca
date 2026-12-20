@@ -112,7 +112,7 @@ export function useBotItemReplyMark(
     keyDown: (event, text, composing) => {
       // An IME's keys are its own, though they end the selection as typing does.
       const ime = composing || isImeOwnedKeyboardEvent(event)
-      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !ime
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !ime
       const erase = event.key === 'Backspace' || event.key === 'Delete'
       if (selected) {
         if (MODIFIER_KEYS.has(event.key)) {
@@ -133,7 +133,7 @@ export function useBotItemReplyMark(
           return true
         }
         // Plain Escape and arrows only leave the selection, the caret where it was.
-        if (plain && !event.shiftKey && (event.key === 'Escape' || event.key.startsWith('Arrow'))) {
+        if (plain && (event.key === 'Escape' || event.key.startsWith('Arrow'))) {
           event.preventDefault()
           event.stopPropagation()
           return true

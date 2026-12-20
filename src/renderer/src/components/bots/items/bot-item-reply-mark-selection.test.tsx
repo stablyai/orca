@@ -91,6 +91,7 @@ describe('Replying to selection', () => {
     expect(press('Backspace', caretAt(4))).toEqual(untouched)
     expect(press('Backspace', caretAt(0, 4))).toEqual(untouched)
     expect(press('Backspace', caretAt(0), { altKey: true })).toEqual(untouched)
+    expect(press('Backspace', caretAt(0), { shiftKey: true })).toEqual(untouched)
     expect(press('Backspace', caretAt(0), { keyCode: 229 })).toEqual(untouched)
     expect(view.result.current.selected).toBe(false)
   })
@@ -101,6 +102,8 @@ describe('Replying to selection', () => {
     ['a', {}, false],
     ['Enter', {}, false],
     ['ArrowRight', { shiftKey: true }, false],
+    ['Backspace', { shiftKey: true }, false],
+    ['Delete', { shiftKey: true }, false],
     ['ArrowRight', { metaKey: true }, false]
   ])('deselects without hiding on %s %o', (key, modifiers, consumed) => {
     const { view, hide, press } = setup()
