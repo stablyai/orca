@@ -1,0 +1,68 @@
+import { listOrganisations } from './organisations.mjs'
+import { sampleMode } from './sample-mode.mjs'
+
+const REPAINT_MS = 5000
+
+/**
+ * Org switching for the panels and the `organisation` status bar pill. Only names leave the worker.
+ * @param {import('orca/worker').OrcaWorker} orca
+ * @param {ReturnType<import('./engine.mjs').createEngineSource>} engine
+ */
+export function registerOrganisationSwitcher(orca, engine) {
+  async function view() {
+    return {
+      names: (await listOrganisations(orca)).map((entry) => entry.name),
+      active: (await engine.active())?.name ?? '',
+      sample: await sampleMode(orca)
+    }
+  }
+
+  let painted = ''
+  async function paint() {
+    if (!orca.host?.has('statusBar.update')) {
+      return
+    }
+    const { names, active, sample } = await view()
+    const next = names[(names.indexOf(active) + 1) % names.length]
+    const patch = sample
+      ? { visible: true, text: 'Sample data', tooltip: 'Sample mode: no organisation is open' }
+      : active
+        ? {
+            visible: true,
+            text: (names.length > 1 ? `${active} ⇄` : active).slice(0, 64),
+            tooltip: (names.length > 1
+              ? `Organisation ${active}. Press to switch to ${next}`
+              : `Organisation ${active}`
+            ).slice(0, 256)
+          }
+        : { visible: false }
+    const key = JSON.stringify(patch)
+    if (key !== painted) {
+      await orca.host.call('statusBar.update', { id: 'organisation', ...patch })
+      painted = key
+    }
+  }
+  // A refused update is retried on the next check.
+  const repaint = () => void paint().catch(() => {})
+
+  async function switchTo(name) {
+    const switched = await engine.switchTo(name)
+    repaint()
+    return switched
+  }
+
+  orca.panels.handle('organisations', view)
+  orca.panels.handle('switch-organisation', async (input) => {
+    await switchTo(String(input?.name ?? ''))
+    return view()
+  })
+  orca.commands.register('switch-organisation', async () => {
+    const { names, active, sample } = await view()
+    if (!sample && names.length > 1) {
+      await switchTo(names[(names.indexOf(active) + 1) % names.length])
+    }
+  })
+  // Also picks up edited settings.
+  setInterval(repaint, REPAINT_MS).unref?.()
+  repaint()
+}

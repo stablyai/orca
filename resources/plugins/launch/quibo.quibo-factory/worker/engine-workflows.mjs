@@ -1,12 +1,17 @@
 import { isEngineError } from './engine.mjs'
+import { activeOrganisation, listOrganisations } from './organisations.mjs'
 import { sampleMode } from './sample-mode.mjs'
 
 const EMPTY = { organisation: null, workflows: [], machines: [], error: null }
 
 export async function organisation(orca) {
-  const url = await orca.settings.get('engineUrl')
+  const org = await activeOrganisation(orca)
+  // Saved orgs can share a host, so their names tell them apart.
+  if ((await listOrganisations(orca)).length > 1) {
+    return org.name
+  }
   try {
-    return new URL(url).host || null
+    return new URL(org?.engineUrl).host || null
   } catch {
     return null
   }
