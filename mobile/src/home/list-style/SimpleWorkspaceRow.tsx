@@ -215,7 +215,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                           index > 0 && styles.faceStacked
                         ]}
                       >
-                        <MobileAgentIcon agentId={agent.agentType} size={16} />
+                        <MobileAgentIcon agentId={agent.agentType} size={14} />
                       </View>
                     ))}
                     {agentKinds.length > MAX_FACES ? (
@@ -335,16 +335,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   spacer: { flex: 1, minWidth: spacing.sm },
   faces: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   face: {
-    width: 18,
-    height: 18,
+    width: 16,
+    height: 16,
     borderRadius: 5,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.groupedPage
   },
-  faceStacked: { marginLeft: -4 },
+  faceStacked: { marginLeft: -3 },
   more: { ...type.meta, marginLeft: 4, color: colors.textMuted },
-  pr: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
+  pr: { flexDirection: 'row', alignItems: 'center', gap: 1, flexShrink: 0 },
   prNumber: { ...type.meta, fontWeight: '500' },
   where: { ...type.rowSubtitle, color: colors.textMuted },
   children: {
