@@ -1,5 +1,9 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { setFullWindowLiveChecker } from '../../../../host/full-window-broadcast-port'
+import * as protonPass from '../../../../credentials/project-secrets/proton-pass-secret-provider'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -45,8 +49,8 @@ function setup(paired = false, desktopLive = () => true, protonPass = false) {
       ? { kind: 'paired-device', deviceId: 'agent', agent: true }
       : { kind: 'local-cli' }
   }
-  const start = async () => {
-    const result = request.handler(ProtectedCommandRequest.parse(command), agent)
+  const start = async (params = command) => {
+    const result = request.handler(ProtectedCommandRequest.parse(params), agent)
     const { command: pending } = await review.handler({ projectId: 'demo' }, owner)
     if (!pending) {
       throw new Error('Expected pending request')
@@ -77,7 +81,7 @@ it.each([false, true])(
       clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
     }
     for (const caller of [agent, pairedDesktop]) {
-      expect(() => review.handler({ projectId: 'demo' }, caller)).toThrow()
+      await expect(review.handler({ projectId: 'demo' }, caller)).rejects.toThrow()
       expect(() => answer.handler(decision, caller)).toThrow()
     }
     expect(
@@ -111,6 +115,37 @@ it('uses only the execution host’s connector and pending request for a paired 
   answer.handler(decision, remote.owner)
   await expect(waiting).rejects.toThrow('declined')
 })
+
+it.each(['temporary', 'pass://Team/Demo/token'])(
+  'refuses a changed program after review, including changes during lookup (%s)',
+  async (source) => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-reviewed-'))
+    const program = join(dir, 'check.exe')
+    const replace = () => writeFile(program, '#!/bin/sh\nexit 1\n')
+    const field = vi.spyOn(protonPass, 'readProtonPassField').mockImplementation(async () => {
+      await replace()
+      return { value: 'fixture-value' }
+    })
+    try {
+      await writeFile(program, '#!/bin/sh\nexit 0\n', { mode: 0o700 })
+      const { start, owner } = setup(true, () => true, true)
+      const { result, decision } = await start({ ...command, source, argv: [program] })
+      if (source === 'temporary') {
+        await replace()
+      }
+      const approval = {
+        ...decision,
+        temporary: source === 'temporary' ? decision.temporary : undefined
+      }
+      answer.handler(approval, owner)
+      await expect(result).rejects.toThrow('executable changed')
+      expect(() => answer.handler(approval, owner)).toThrow()
+    } finally {
+      field.mockRestore()
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
 
 it('retires unanswered requests on decline, client cancellation and expiry', async () => {
   const { start, owner, control } = setup()

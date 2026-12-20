@@ -77,7 +77,7 @@ export function ProjectProtectedCommandReview({
       toast.error(
         t(
           'settings.project.secrets.reviewFailed',
-          'Open the Orca desktop app on the execution host to review this command.'
+          'Could not review the command. Check the execution host’s desktop and executable, then request a new review.'
         )
       )
     }
@@ -157,7 +157,7 @@ export function ProjectProtectedCommandReview({
               <DialogDescription>
                 {t(
                   'settings.project.secrets.commandTrust',
-                  'Only approve a trusted program. It and its children can read the credential and contact other destinations. The requesting CLI gets output with literal matches redacted. Transformed values can still be exposed.'
+                  'Trust the program, its arguments, scripts and other code it loads before approving. Orca checks the executable again before launch, but it can still change after that check. The program and its children can send the credential elsewhere. The CLI receives output with only literal matches redacted.'
                 )}
               </DialogDescription>
             </DialogHeader>

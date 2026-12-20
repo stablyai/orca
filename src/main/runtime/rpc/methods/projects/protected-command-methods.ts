@@ -5,6 +5,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
 import {
+  executableIdentity,
   runApprovedCommand,
   validateProtectedCommand
 } from '../../../../credentials/project-secrets/protected-command'
@@ -16,9 +17,11 @@ import {
   type ProtectedCommandResult
 } from '../../../../../shared/rpc-contract/projects/protected-command-params'
 
+type Approval = { identity: string; temporary?: string }
 type Pending = {
   command: PendingProtectedCommand
-  settle: (approval: { temporary?: string } | null) => void
+  identity?: string
+  settle: (approval: Approval | null) => void
 }
 
 const byRuntime = new WeakMap<RpcContext['runtime'], Map<string, Pending>>()
@@ -83,7 +86,7 @@ export const PROTECTED_COMMAND_METHODS = [
         requestId: randomUUID(),
         expiresAt: Date.now() + 120_000
       }
-      const approval = await new Promise<{ temporary?: string } | null>((resolve) => {
+      const approval = await new Promise<Approval | null>((resolve) => {
         const cancel = () => settle(null)
         const timer = setTimeout(cancel, 120_000)
         const settle: Pending['settle'] = (answer) => {
@@ -98,7 +101,13 @@ export const PROTECTED_COMMAND_METHODS = [
       if (!approval || signal?.aborted || Date.now() >= command.expiresAt || !stillAllowed()) {
         throw new InvalidArgumentError('Protected command declined, cancelled or expired.')
       }
-      return runApprovedCommand(command, approval.temporary, signal, stillAllowed)
+      return runApprovedCommand(
+        command,
+        approval.identity,
+        approval.temporary,
+        signal,
+        stillAllowed
+      )
     }
   }),
   defineMethod({
@@ -106,12 +115,26 @@ export const PROTECTED_COMMAND_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: ProtectedCommandReview,
-    handler: ({ projectId }, context) => {
+    handler: async ({ projectId }, context) => {
       requirePerson(context)
-      const entry = byRuntime.get(context.runtime)?.get(projectId)
+      const pending = byRuntime.get(context.runtime)
+      const entry = pending?.get(projectId)
       if (!hasLiveFullWindowOrFallback(null) || !entry || entry.command.expiresAt <= Date.now()) {
         return { command: null }
       }
+      const identity = await executableIdentity(entry.command.argv[0]!, context.signal)
+      if (pending?.get(projectId) !== entry || entry.command.expiresAt <= Date.now()) {
+        return { command: null }
+      }
+      if (
+        !identity ||
+        !hasLiveFullWindowOrFallback(null) ||
+        (entry.identity && entry.identity !== identity)
+      ) {
+        entry.settle(null)
+        throw new InvalidArgumentError('Could not verify the executable. Request a new review.')
+      }
+      entry.identity = identity
       return { command: structuredClone(entry.command) }
     }
   }),
@@ -142,7 +165,14 @@ export const PROTECTED_COMMAND_METHODS = [
       ) {
         throw new InvalidArgumentError('The credential source does not match the request.')
       }
-      entry.settle(answer.approve ? { temporary: answer.temporary } : null)
+      if (answer.approve) {
+        if (!entry.identity) {
+          throw new InvalidArgumentError('Review the executable before approving.')
+        }
+        entry.settle({ identity: entry.identity, temporary: answer.temporary })
+      } else {
+        entry.settle(null)
+      }
       return { accepted: true }
     }
   })

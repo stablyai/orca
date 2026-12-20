@@ -1,4 +1,3 @@
-import { requestProtectedCommand } from './protected-command'
 import { isRepoKeyedProjectId } from '../../shared/project/host-setup/project-host-setup-projection'
 import type {
   Project,
@@ -40,6 +39,7 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { requestProtectedCommand } from './protected-command'
 import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
