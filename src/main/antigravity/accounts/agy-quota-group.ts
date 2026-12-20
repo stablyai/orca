@@ -1,3 +1,7 @@
+import {
+  resolveAntigravityAutoSwitchStrategy,
+  type AntigravityAutoSwitchStrategy
+} from '../../../shared/agent-accounts/antigravity/antigravity-account-switch-settings'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -17,6 +21,11 @@ import { antigravityOAuthGrant } from './native-account-usage-schema'
 import { pickAutomaticSwitchSkipReason } from '../../providers/accounts/automatic-switch-reason'
 
 export type AgyQuotaGroup = 'gemini' | '3p' | 'all'
+
+export const agyQuotaGroupMatchesAutoSwitchStrategy = (
+  group: AgyQuotaGroup,
+  strategy: AntigravityAutoSwitchStrategy
+): boolean => (strategy === 'either' ? true : group === strategy)
 
 /** Maps an Antigravity model id to its shared quota group; unknown models cool all groups. */
 export const agyQuotaGroup = (model?: string): AgyQuotaGroup => {
@@ -196,7 +205,7 @@ type AgySwitchCutLike = {
     switchOnly?: true
   }
   home: AgentSessionRecord['accountHome']
-  onward?: { accountId: string; signedOutAt: number }
+  onward?: { accountId: string; signedOutAt: number; cause?: string }
 }
 
 export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
@@ -209,9 +218,12 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     isCurrent: (cut: T) => boolean
     source: string | undefined
     sameHome: boolean
+    autoSwitchStrategy?: AntigravityAutoSwitchStrategy
   }
 ) {
   const { cut, record, subject, onward } = trigger
+  const strategy = resolveAntigravityAutoSwitchStrategy(deps.autoSwitchStrategy)
+  const isQuotaTrigger = !onward || onward.cause === 'quota'
   const handledOk = onward
     ? isOnwardSwitchCutEligible(handled, deps.cutId, onward.accountId, undefined, {
         maxHops: Infinity
@@ -230,32 +242,30 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     return undefined
   }
   if (!record) {
-    return subject?.kind === 'terminal'
-      ? {
-          trigger,
-          cutId: deps.cutId,
-          source: deps.source,
-          handle: undefined,
-          group: agyQuotaGroup(subject.model)
-        }
-      : undefined
+    if (subject?.kind !== 'terminal') {
+      return undefined
+    }
+    const group = agyQuotaGroup(subject.model)
+    return isQuotaTrigger && !agyQuotaGroupMatchesAutoSwitchStrategy(group, strategy)
+      ? undefined
+      : { trigger, cutId: deps.cutId, source: deps.source, handle: undefined, group }
   }
   const handle = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
   const backend =
     handle?.agent === 'antigravity' && handle.transport === 'acp'
       ? readAgyConversationBackend(handle.resumeCursor)
       : undefined
-  return backend?.auth === 'agy-login' &&
-    handle?.agent === 'antigravity' &&
-    handle.transport === 'acp'
-    ? {
-        trigger,
-        cutId: deps.cutId,
-        source: deps.source,
-        handle,
-        group: agyQuotaGroup(backend.model)
-      }
-    : undefined
+  if (
+    backend?.auth !== 'agy-login' ||
+    handle?.agent !== 'antigravity' ||
+    handle.transport !== 'acp'
+  ) {
+    return undefined
+  }
+  const group = agyQuotaGroup(backend.model)
+  return isQuotaTrigger && !agyQuotaGroupMatchesAutoSwitchStrategy(group, strategy)
+    ? undefined
+    : { trigger, cutId: deps.cutId, source: deps.source, handle, group }
 }
 
 /** Optional veto from a fresh cached reading: only a matching group bucket at 0 remaining vetoes. */

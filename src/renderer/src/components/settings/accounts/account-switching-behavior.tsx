@@ -16,6 +16,7 @@ import {
 } from './providers/AutomaticAccountSwitchingSetting'
 import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
+import { AntigravityAutoSwitchStrategySetting } from './antigravity-auto-switch-strategy-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
 import {
   claudeAccountSwitchCopy,
@@ -166,13 +167,19 @@ export function ProviderSettings({
             </>
           )}
           {agy && (
-            <RunningSessionSwitchSetting
-              copy={antigravityAccountSwitchCopy(t)}
-              value={settings.antigravityAccountSwitchRunningSessions}
-              onChange={(value) =>
-                updateSettings({ antigravityAccountSwitchRunningSessions: value })
-              }
-            />
+            <>
+              <RunningSessionSwitchSetting
+                copy={antigravityAccountSwitchCopy(t)}
+                value={settings.antigravityAccountSwitchRunningSessions}
+                onChange={(value) =>
+                  updateSettings({ antigravityAccountSwitchRunningSessions: value })
+                }
+              />
+              <AntigravityAutoSwitchStrategySetting
+                value={settings.antigravityAutoSwitchStrategy}
+                onChange={(value) => updateSettings({ antigravityAutoSwitchStrategy: value })}
+              />
+            </>
           )}
           {rows.length > 0 && pausedAccounts && provider !== 'antigravity' && (
             <div className="pt-3 pb-1.5">

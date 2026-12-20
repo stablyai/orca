@@ -28668,7 +28668,16 @@
       "googleVerificationHelp": "Google verification help",
       "copyVerificationLink": "Copy link",
       "verificationLinkMeta": "{{host}} · Verification links expire after a few minutes.",
-      "dismissVerification": "Dismiss"
+      "dismissVerification": "Dismiss",
+      "autoSwitchStrategy": {
+        "title": "Auto-switch quota strategy",
+        "geminiDescription": "Only Gemini quota limits switch accounts; Claude/GPT (3p) limits stay on the current account.",
+        "thirdPartyDescription": "Only Claude/GPT (Opus / 3p) quota limits switch accounts; Gemini limits stay on the current account.",
+        "eitherDescription": "Switch accounts when either Gemini or Claude/GPT (3p) quota limits are reached.",
+        "either": "Either pool (default)",
+        "gemini": "Gemini only",
+        "thirdParty": "Claude/GPT (Opus / 3p) only"
+      }
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

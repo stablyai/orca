@@ -1,3 +1,4 @@
+import { resolveAntigravityAutoSwitchStrategy } from '../../../shared/agent-accounts/antigravity/antigravity-account-switch-settings'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
@@ -57,6 +58,9 @@ export function readAgySwitchCuts(
   ) {
     return { cuts: [], handled }
   }
+  const autoSwitchStrategy = resolveAntigravityAutoSwitchStrategy(
+    settings.antigravityAutoSwitchStrategy
+  )
   const cuts = input.cuts.flatMap((trigger) => {
     if (!trigger.record && trigger.subject?.kind !== 'terminal') {
       return []
@@ -65,7 +69,8 @@ export function readAgySwitchCuts(
       cutId: agyCutId(trigger),
       isCurrent: input.isCurrent,
       source: trigger.onward?.accountId ?? agyCutAccount(trigger),
-      sameHome: !trigger.record || sameAccountHome(trigger.home, trigger.record.accountHome)
+      sameHome: !trigger.record || sameAccountHome(trigger.home, trigger.record.accountHome),
+      autoSwitchStrategy
     })
     return parsed ? [parsed] : []
   })

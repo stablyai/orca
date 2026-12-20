@@ -242,6 +242,9 @@ export async function createAgyHarness(
     setPaused: (ids: string[]) => {
       settings = { ...settings, pausedAccounts: { antigravity: ids } }
     },
+    setStrategy: (strategy: 'either' | 'gemini' | '3p') => {
+      settings = { ...settings, antigravityAutoSwitchStrategy: strategy }
+    },
     vault: () => vault,
     tokenContents: () => readFile(path, 'utf8')
   }

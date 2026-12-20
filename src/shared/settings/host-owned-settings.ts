@@ -2,6 +2,7 @@ import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
+import * as agySwitch from '../agent-accounts/antigravity/antigravity-account-switch-settings'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
 import {
   finiteTimestamp,
@@ -148,6 +149,7 @@ const HostOwnedSettingsSchema = z.object({
   codexTerminalServerIsolation: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
   automaticAccountSwitching: z.boolean(),
+  antigravityAutoSwitchStrategy: z.enum(agySwitch.ANTIGRAVITY_AUTO_SWITCH_STRATEGIES),
   pausedAccounts: PausedAccountsSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
@@ -201,6 +203,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   codexTerminalServerIsolation: true,
   providerAccountOrder: {},
   automaticAccountSwitching: false,
+  antigravityAutoSwitchStrategy: agySwitch.DEFAULT_ANTIGRAVITY_AUTO_SWITCH_STRATEGY,
   pausedAccounts: {},
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,

@@ -1,3 +1,4 @@
+import { sameAntigravityAutoSwitchStrategy } from '../../../shared/agent-accounts/antigravity/antigravity-account-switch-settings'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
@@ -77,6 +78,10 @@ export async function switchAntigravityAfterLimit(
     const sameSettings = (latest = deps.settings()) =>
       !antigravitySignInHoldsNativeLogin() &&
       sameAutomaticSwitchSettings('antigravity', settings, latest) &&
+      sameAntigravityAutoSwitchStrategy(
+        latest.antigravityAutoSwitchStrategy,
+        settings.antigravityAutoSwitchStrategy
+      ) &&
       latest.antigravityChatAuth === settings.antigravityChatAuth &&
       latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
       latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
