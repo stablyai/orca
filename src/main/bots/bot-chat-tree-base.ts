@@ -87,7 +87,8 @@ export function botChatInputsKey(inputs: BotChatInputs): string {
       run.automationId,
       run.chatSessionId ?? null,
       run.terminalPaneKey ?? null,
-      inputs.automationById.get(run.automationId)?.name ?? null
+      inputs.automationById.get(run.automationId)?.name ?? null,
+      inputs.automationById.get(run.automationId)?.bot?.runsIn === 'hidden'
     ]),
     inputs.links.map((link) => [
       link.sessionId,

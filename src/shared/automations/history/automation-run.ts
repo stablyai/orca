@@ -194,6 +194,8 @@ export type AutomationRun = {
   waiting?: AutomationRunWaiting
   /** SHA-256 content+destination hash recorded on completed deliver-only runs for deduplication (#70732). */
   deliverOnlyHash?: string
+  /** Set when a deliver-only run was suppressed as a duplicate; excluded from hourly delivery quota (#70732). */
+  deliverOnlyDeduped?: true
 }
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
@@ -244,6 +246,7 @@ export type AutomationDispatchResult = Pick<
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
   deliverOnlyHash?: string
+  deliverOnlyDeduped?: true
 }
 
 /** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */

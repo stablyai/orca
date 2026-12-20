@@ -72,9 +72,11 @@ export function deliverOnlyValidationError(input: {
 
 /** Strips non-printable control characters while preserving newlines and tabs (text-only safety). */
 export function sanitizeDeliverOnlyText(raw: string): string {
-  // Strip ANSI escape sequences first, then drop control chars except \t (0x09), \n (0x0a), \r (0x0d).
+  // Strip OSC (e.g. hyperlinks) and CSI ANSI escape sequences first, then drop control chars except \t, \n, \r.
   // oxlint-disable-next-line no-control-regex
-  const noAnsi = raw.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
+  const noOsc = raw.replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '')
+  // oxlint-disable-next-line no-control-regex
+  const noAnsi = noOsc.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
   // oxlint-disable-next-line no-control-regex
   return noAnsi.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim()
 }

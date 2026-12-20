@@ -78,9 +78,15 @@ export type BotDeliverOnlyOutcome =
       outputSnapshot: AutomationRunOutputSnapshot | null
     }
 
-function fixedDestinationKey(resultsTo: AutomationBotTarget['resultsTo']): string {
+function fixedDestinationKey(
+  resultsTo: AutomationBotTarget['resultsTo'],
+  bot?: Pick<Bot, 'id' | 'chatSessionId'>
+): string {
+  if (resultsTo === 'chat') {
+    return bot ? `chat:${bot.id}:${bot.chatSessionId ?? ''}` : 'chat'
+  }
   if (typeof resultsTo === 'string') {
-    return resultsTo
+    return bot ? `${resultsTo}:${bot.id}` : resultsTo
   }
   if ('channel' in resultsTo) {
     return `channel:${resultsTo.ref ?? resultsTo.channel}`
@@ -90,10 +96,11 @@ function fixedDestinationKey(resultsTo: AutomationBotTarget['resultsTo']): strin
 
 export function deliverOnlyContentHash(
   resultsTo: AutomationBotTarget['resultsTo'],
-  text: string
+  text: string,
+  bot?: Pick<Bot, 'id' | 'chatSessionId'>
 ): string {
   return createHash('sha256')
-    .update(`${fixedDestinationKey(resultsTo)}\0${text}`)
+    .update(`${fixedDestinationKey(resultsTo, bot)}\0${text}`)
     .digest('hex')
 }
 
@@ -109,13 +116,13 @@ export async function executeDeliverOnlyAutomation(
   const { automation, run, bot, precheckResult } = request
   const target = automation.bot
   const config = target?.deliverOnly
+  const fail = (
+    error: string,
+    allowFallback = false,
+    outputSnapshot: AutomationRunOutputSnapshot | null = null
+  ): BotDeliverOnlyOutcome => ({ outcome: 'failed', error, allowFallback, outputSnapshot })
   if (!target || !config?.enabled) {
-    return {
-      outcome: 'failed',
-      error: 'Deliver-only mode is not enabled for this automation.',
-      allowFallback: false,
-      outputSnapshot: null
-    }
+    return fail('Deliver-only mode is not enabled for this automation.')
   }
   const validationError = deliverOnlyValidationError({
     deliverOnly: config,
@@ -123,57 +130,28 @@ export async function executeDeliverOnlyAutomation(
     hasPrecheck: Boolean(automation.precheck)
   })
   if (validationError) {
-    return {
-      outcome: 'failed',
-      error: validationError,
-      allowFallback: false,
-      outputSnapshot: null
-    }
+    return fail(validationError)
   }
   const now = deps.now?.() ?? Date.now()
   const text = sanitizeDeliverOnlyText(precheckResult.stdout)
   if (!text) {
-    return {
-      outcome: 'completed',
-      outputSnapshot: null,
-      deduped: false,
-      deliverOnlyHash: null
-    }
+    return { outcome: 'completed', outputSnapshot: null, deduped: false, deliverOnlyHash: null }
   }
   const maxLength = effectiveDeliverOnlyMaxLength(config)
   if (text.length > maxLength) {
-    return {
-      outcome: 'failed',
-      error: `Deliver-only message length (${text.length}) exceeds limit (${maxLength} characters).`,
-      allowFallback: false,
-      outputSnapshot: null
-    }
+    return fail(
+      `Deliver-only message length (${text.length}) exceeds limit (${maxLength} characters).`
+    )
   }
   const maxPerHour = effectiveDeliverOnlyMaxPerHour(config)
   const history = deps.listRuns(automation.id)
-  const rateCutoff = now - DELIVER_ONLY_RATE_WINDOW_MS
-  const recentDeliveries = history.filter(
-    (entry) =>
-      entry.id !== run.id &&
-      entry.status === 'completed' &&
-      entry.chatSessionId === null &&
-      entry.deliverOnlyHash !== undefined &&
-      (entry.dispatchedAt ?? entry.createdAt) >= rateCutoff
-  )
-  if (recentDeliveries.length >= maxPerHour) {
-    return {
-      outcome: 'failed',
-      error: `Deliver-only rate limit reached (${maxPerHour} deliveries per hour).`,
-      allowFallback: false,
-      outputSnapshot: null
-    }
-  }
-  const deliveryHash = deliverOnlyContentHash(target.resultsTo, text)
+  const deliveryHash = deliverOnlyContentHash(target.resultsTo, text, bot)
   const dedupCutoff = now - DELIVER_ONLY_DEDUP_WINDOW_MS
   const duplicate = history.find(
     (entry) =>
       entry.id !== run.id &&
       entry.status === 'completed' &&
+      entry.deliverOnlyDeduped !== true &&
       entry.deliverOnlyHash === deliveryHash &&
       (entry.dispatchedAt ?? entry.createdAt) >= dedupCutoff
   )
@@ -184,6 +162,19 @@ export async function executeDeliverOnlyAutomation(
       deduped: true,
       deliverOnlyHash: deliveryHash
     }
+  }
+  const rateCutoff = now - DELIVER_ONLY_RATE_WINDOW_MS
+  const recentDeliveries = history.filter(
+    (entry) =>
+      entry.id !== run.id &&
+      entry.status === 'completed' &&
+      entry.chatSessionId === null &&
+      entry.deliverOnlyHash !== undefined &&
+      entry.deliverOnlyDeduped !== true &&
+      (entry.dispatchedAt ?? entry.createdAt) >= rateCutoff
+  )
+  if (recentDeliveries.length >= maxPerHour) {
+    return fail(`Deliver-only rate limit reached (${maxPerHour} deliveries per hour).`)
   }
   const outputSnapshot: AutomationRunOutputSnapshot = {
     format: 'plain_text',
@@ -209,51 +200,38 @@ export async function executeDeliverOnlyAutomation(
         deliverOnlyHash: deliveryHash
       }
     } catch (error) {
-      return {
-        outcome: 'failed',
-        error:
-          error instanceof Error
-            ? `Could not deliver to ${bot.name}'s Chat: ${error.message}`
-            : `Could not deliver to ${bot.name}'s Chat.`,
+      return fail(
+        error instanceof Error
+          ? `Could not deliver to ${bot.name}'s Chat: ${error.message}`
+          : `Could not deliver to ${bot.name}'s Chat.`,
         allowFallback,
         outputSnapshot
-      }
+      )
     }
   }
 
   const capped = capAnswer(text, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
   if (resultsTo === 'owner') {
-    const posted = await deps.postToOwner?.({
-      botId: bot.id,
-      postId,
-      text: capped
-    })
+    const posted = await deps.postToOwner?.({ botId: bot.id, postId, text: capped })
     return posted?.ok
       ? { outcome: 'completed', outputSnapshot, deduped: false, deliverOnlyHash: deliveryHash }
-      : {
-          outcome: 'failed',
-          error: posted?.message || 'Could not deliver message to owner DM.',
+      : fail(
+          posted?.message || 'Could not deliver message to owner DM.',
           allowFallback,
           outputSnapshot
-        }
+        )
   }
 
   if (typeof resultsTo !== 'object') {
-    return {
-      outcome: 'failed',
-      error: 'Unsupported deliver-only destination.',
-      allowFallback: false,
-      outputSnapshot
-    }
+    return fail('Unsupported deliver-only destination.')
   }
 
   if (deps.cloudSignedOut()) {
-    return {
-      outcome: 'failed',
-      error: `Not posted to ${'channel' in resultsTo ? 'Slack' : 'Linear'}: this computer isn't signed in to Orca Cloud.`,
+    return fail(
+      `Not posted to ${'channel' in resultsTo ? 'Slack' : 'Linear'}: this computer isn't signed in to Orca Cloud.`,
       allowFallback,
       outputSnapshot
-    }
+    )
   }
 
   const place = resultPlaceValue(resultsTo)
@@ -272,21 +250,15 @@ export async function executeDeliverOnlyAutomation(
         : { postId, issue: place, text: capped }
   )
   if (!posted?.ok) {
-    return {
-      outcome: 'failed',
-      error: posted
+    return fail(
+      posted
         ? `Could not post deliver-only message to ${'channel' in resultsTo ? 'Slack' : 'Linear'}.`
         : "Orca Cloud isn't connected, so the message wasn't posted.",
       allowFallback,
       outputSnapshot
-    }
+    )
   }
-  return {
-    outcome: 'completed',
-    outputSnapshot,
-    deduped: false,
-    deliverOnlyHash: deliveryHash
-  }
+  return { outcome: 'completed', outputSnapshot, deduped: false, deliverOnlyHash: deliveryHash }
 }
 
 export function runtimeBotDeliverOnlyDependencies(

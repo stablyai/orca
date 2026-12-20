@@ -86,9 +86,9 @@ export function BotGroupMembersDialog({
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const [name, setName] = useState(group?.name ?? '')
-  const [localNoticesEnabled, setLocalNoticesEnabled] = useState(
-    group?.localNotices?.enabled === true
-  )
+  const [openedLocalNotices] = useState(group?.localNotices?.enabled === true)
+  const [openedRevision] = useState(group?.revision)
+  const [localNoticesEnabled, setLocalNoticesEnabled] = useState(openedLocalNotices)
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -119,8 +119,7 @@ export function BotGroupMembersDialog({
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
     : missingText(botGroupMissing(order.length, name, group !== undefined))
   // Editing saves only a real change: a new name, members, order, or local-notice permission.
-  const localNoticesChanged =
-    group !== undefined && localNoticesEnabled !== (group.localNotices?.enabled === true)
+  const localNoticesChanged = group !== undefined && localNoticesEnabled !== openedLocalNotices
   const unchanged =
     group !== undefined &&
     !localNoticesChanged &&
@@ -204,7 +203,7 @@ export function BotGroupMembersDialog({
         group
           ? {
               groupId: group.id,
-              revision: group.revision,
+              revision: openedRevision ?? group.revision,
               ...roster,
               ...(localNoticesChanged ? { localNoticesEnabled } : {})
             }

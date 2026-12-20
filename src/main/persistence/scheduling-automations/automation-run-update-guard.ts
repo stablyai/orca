@@ -84,10 +84,12 @@ export function resultDeliveryFields(
   | 'dispatchedAt'
   | 'handledInTurn'
   | 'deliverOnlyHash'
+  | 'deliverOnlyDeduped'
   | 'setupSkippedReason'
   | 'setupSkippedContent'
 > {
   const deliverOnlyHash = result.deliverOnlyHash ?? current.deliverOnlyHash
+  const deliverOnlyDeduped = result.deliverOnlyDeduped ?? current.deliverOnlyDeduped
   return {
     dispatchedAt:
       result.status === 'dispatched'
@@ -95,6 +97,7 @@ export function resultDeliveryFields(
         : (result.dispatchedAt ?? current.dispatchedAt),
     ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
     ...(deliverOnlyHash ? { deliverOnlyHash } : {}),
+    ...(deliverOnlyDeduped ? { deliverOnlyDeduped: true as const } : {}),
     ...(result.setupSkippedReason === 'setup-changed'
       ? {
           setupSkippedReason: result.setupSkippedReason,

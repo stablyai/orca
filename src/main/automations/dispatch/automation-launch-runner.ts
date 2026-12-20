@@ -90,8 +90,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   const isDeliverOnly = 'bot' in target && automation.bot?.deliverOnly?.enabled === true
   let precheckResult: AutomationPrecheckResult | null
   const precheck =
-    (run.trigger === 'scheduled' || (isDeliverOnly && run.trigger === 'manual')) &&
-    automation.precheck
+    (run.trigger === 'scheduled' || isDeliverOnly) && automation.precheck
       ? precheckStep(automation.precheck.timeoutSeconds)
       : null
   try {
@@ -119,6 +118,14 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     }).run
   }
   if (isDeliverOnly && precheckResult && ctx.deliverOnly) {
+    if (!ctx.isDispatching()) {
+      return ctx.transition({
+        status: 'dispatch_failed',
+        workspaceId: target.workspaceId,
+        precheckResult,
+        error: 'Automation dispatch was cancelled before delivery.'
+      }).run
+    }
     const deliveredAt = Date.now()
     const outcome = await ctx.deliverOnly({ automation, run, target, precheckResult })
     if (outcome.outcome === 'completed') {
@@ -133,6 +140,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         precheckResult,
         outputSnapshot: outcome.outputSnapshot,
         ...(outcome.deliverOnlyHash ? { deliverOnlyHash: outcome.deliverOnlyHash } : {}),
+        ...(outcome.deduped ? { deliverOnlyDeduped: true as const } : {}),
         error: null
       }).run
     }

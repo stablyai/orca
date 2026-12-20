@@ -281,9 +281,6 @@ export async function runAutomationRequestPrecheck(
   if ((!deliverOnly && run.trigger !== 'scheduled') || !automation.precheck) {
     return null
   }
-  if (deliverOnly && run.trigger !== 'scheduled' && run.trigger !== 'manual') {
-    return null
-  }
   const target = resolveTarget(automation)
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)

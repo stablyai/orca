@@ -31,10 +31,40 @@ export function parseRunsIn(raw: string | undefined, fallback: AutomationBotRuns
   )
 }
 
-export function getDeliverOnlyFlags(
+export type DeliverOnlyFlagPatch = Partial<NonNullable<AutomationBotTarget['deliverOnly']>>
+
+const BOT_ONLY_DELIVERY_FLAGS = [
+  'deliver-only',
+  'no-deliver-only',
+  'deliver-max-length',
+  'deliver-max-per-hour',
+  'deliver-fallback-to-agent',
+  'no-deliver-fallback-to-agent',
+  'delete-chat-after-run',
+  'no-delete-chat-after-run'
+] as const
+
+export function hasBotOnlyDeliveryFlags(flags: Map<string, string | boolean>): boolean {
+  return BOT_ONLY_DELIVERY_FLAGS.some((flag) => flags.has(flag))
+}
+
+function getStrictOptionalPositiveIntegerFlag(
   flags: Map<string, string | boolean>,
-  existing?: AutomationBotTarget['deliverOnly']
-): AutomationBotTarget['deliverOnly'] | undefined {
+  name: string
+): number | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  const raw = flags.get(name)
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    throw new RuntimeClientError('invalid_argument', `--${name} must be a positive integer`)
+  }
+  return getOptionalPositiveIntegerFlag(flags, name)
+}
+
+export function getDeliverOnlyFlagPatch(
+  flags: Map<string, string | boolean>
+): DeliverOnlyFlagPatch | undefined {
   const enable = flags.has('deliver-only')
   const disable = flags.has('no-deliver-only')
   if (enable && disable) {
@@ -43,8 +73,8 @@ export function getDeliverOnlyFlags(
       'Use either --deliver-only or --no-deliver-only, not both.'
     )
   }
-  const maxLength = getOptionalPositiveIntegerFlag(flags, 'deliver-max-length')
-  const maxPerHour = getOptionalPositiveIntegerFlag(flags, 'deliver-max-per-hour')
+  const maxLength = getStrictOptionalPositiveIntegerFlag(flags, 'deliver-max-length')
+  const maxPerHour = getStrictOptionalPositiveIntegerFlag(flags, 'deliver-max-per-hour')
   const fallback = flags.has('deliver-fallback-to-agent')
   const noFallback = flags.has('no-deliver-fallback-to-agent')
   if (fallback && noFallback) {
@@ -63,13 +93,26 @@ export function getDeliverOnlyFlags(
   ) {
     return undefined
   }
-  const enabled = disable ? false : enable ? true : (existing?.enabled ?? false)
   return {
-    ...existing,
-    enabled,
+    ...(disable ? { enabled: false } : enable ? { enabled: true } : {}),
     ...(maxLength !== undefined ? { maxLength } : {}),
     ...(maxPerHour !== undefined ? { maxPerHour } : {}),
     ...(fallback ? { fallbackToAgent: true } : noFallback ? { fallbackToAgent: false } : {})
+  }
+}
+
+export function getDeliverOnlyFlags(
+  flags: Map<string, string | boolean>,
+  existing?: AutomationBotTarget['deliverOnly']
+): AutomationBotTarget['deliverOnly'] | undefined {
+  const patch = getDeliverOnlyFlagPatch(flags)
+  if (!patch) {
+    return undefined
+  }
+  return {
+    ...existing,
+    ...patch,
+    enabled: patch.enabled ?? existing?.enabled ?? false
   }
 }
 

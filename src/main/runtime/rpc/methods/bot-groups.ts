@@ -117,6 +117,13 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
+      if (
+        params.localNoticesEnabled !== undefined &&
+        (context.plugin !== undefined ||
+          (context.caller?.kind === 'paired-device' && context.caller.agent === true))
+      ) {
+        throw new Error('Only the human owner can grant or revoke local group notices.')
+      }
       const groups = await botGroups(context.runtime)
       return { group: await groups.update(params) }
     }

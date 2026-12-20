@@ -31,9 +31,12 @@ import { automationItemFlag, linkAutomationToItem } from './automation-item-link
 import {
   defaultResultsTo,
   getDeleteChatAfterRunFlag,
+  getDeliverOnlyFlagPatch,
   getDeliverOnlyFlags,
+  hasBotOnlyDeliveryFlags,
   parseResultsTo,
-  parseRunsIn
+  parseRunsIn,
+  type DeliverOnlyFlagPatch
 } from './automation-bot-delivery-flags'
 import type { AutomationOnce } from '../../shared/automation-once'
 
@@ -128,11 +131,17 @@ export async function getBotTargetFlags(
   const selector = getPresentStringFlag(flags, 'bot')
   const agentEdit = getBotAgentSetupEdit(flags)
   if (!selector) {
-    // Only a bot's automations start on events.
-    if (flags.has('runs-in') || flags.has('results-to') || flags.has('on') || once) {
+    // Only a bot's automations start on events or use bot delivery/cleanup options.
+    if (
+      flags.has('runs-in') ||
+      flags.has('results-to') ||
+      flags.has('on') ||
+      once ||
+      hasBotOnlyDeliveryFlags(flags)
+    ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--runs-in, --results-to, --on and --once need --bot'
+        '--runs-in, --results-to, --on, --once, --deliver-only and --delete-chat-after-run need --bot'
       )
     }
     if (agentEdit) {
@@ -205,14 +214,16 @@ export async function getBotTargetFlags(
   }
 }
 
+export type BotTargetEditFlags = Partial<
+  Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'deleteChatAfterRun'>
+> & {
+  deliverOnly?: DeliverOnlyFlagPatch
+}
+
 /** What an edit's --runs-in, --results-to, --delete-chat-after-run and --deliver-only change; parsed before any host call, so a bad one fails first. */
-export function getBotTargetEditFlags(
-  flags: Map<string, string | boolean>
-): Partial<
-  Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'deleteChatAfterRun' | 'deliverOnly'>
-> {
+export function getBotTargetEditFlags(flags: Map<string, string | boolean>): BotTargetEditFlags {
   const deleteChatAfterRun = getDeleteChatAfterRunFlag(flags)
-  const deliverOnly = getDeliverOnlyFlags(flags)
+  const deliverOnly = getDeliverOnlyFlagPatch(flags)
   return {
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
     ...(flags.has('runs-in')
@@ -237,12 +248,7 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<
-    Pick<
-      AutomationBotTarget,
-      'runsIn' | 'chat' | 'resultsTo' | 'deleteChatAfterRun' | 'deliverOnly'
-    >
-  >,
+  edits: BotTargetEditFlags,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {
@@ -263,12 +269,17 @@ export function editedBotTarget(
   }
   const mergedDeliverOnly =
     edits.deliverOnly !== undefined
-      ? { ...automation.bot.deliverOnly, ...edits.deliverOnly }
+      ? {
+          ...automation.bot.deliverOnly,
+          ...edits.deliverOnly,
+          enabled: edits.deliverOnly.enabled ?? automation.bot.deliverOnly?.enabled ?? false
+        }
       : automation.bot.deliverOnly
+  const { deliverOnly: _deliverOnlyPatch, ...baseEdits } = edits
   return withAgentSetup(
     {
       ...automation.bot,
-      ...edits,
+      ...baseEdits,
       ...(mergedDeliverOnly !== undefined ? { deliverOnly: mergedDeliverOnly } : {})
     },
     agentEdit,

@@ -9,6 +9,8 @@ import { makeTestBot } from '../bots/bot.test-fixture'
 import { hiddenBotAutomationSessionIds } from '../bots/bot-hidden-automation-runs'
 import { assertDeliverOnlyAutomationPolicy } from '../runtime/rpc/methods/automations/runs-in-caller-chat'
 import { executeDeliverOnlyAutomation, type BotDeliverOnlyDependencies } from './bot-deliver-only'
+import { deliverOnlyContentHash } from './bot-deliver-only'
+import { sanitizeDeliverOnlyText } from '../../shared/automations/deliver-only'
 import { runAutomationLaunch } from './dispatch/automation-launch-runner'
 import { buildPrecheckEnv } from './dispatch/precheck-env'
 
@@ -163,18 +165,44 @@ describe('deliver-only bot automations (#70732) and hidden runs (#46357)', () =>
       }
     ])
 
-    // Duplicate message within window dedupes without posting a second time.
-    const dup = await executeDeliverOnlyAutomation(deps, {
+    // Duplicate message within window dedupes without posting a second time or consuming quota.
+    const dupRun = makeRun('run-2')
+    const dupCompleted = await runAutomationLaunch({
       automation,
-      run: makeRun('run-2'),
-      bot: testBot,
-      precheckResult: makePrecheck('Release v2.1 deployed')
+      run: dupRun,
+      target: { ok: true, cwd: '/tmp', bot: testBot, workspaceId: 'ws-ops', runsIn: 'new' },
+      dispatcher: async () => {
+        dispatcherCalls += 1
+        throw new Error('agent dispatcher must not run for deduped delivery')
+      },
+      deliverOnly: (req) =>
+        executeDeliverOnlyAutomation(deps, {
+          automation: req.automation,
+          run: req.run,
+          bot: req.target.bot,
+          precheckResult: req.precheckResult
+        }),
+      transition: (result) => {
+        const next: AutomationRun = {
+          ...dupRun,
+          ...result,
+          errorCode: result.errorCode ?? undefined,
+          errorParams: result.errorParams ?? undefined,
+          providerDetail: result.providerDetail ?? undefined
+        }
+        history.push(next)
+        return { applied: true, run: Promise.resolve(next) }
+      },
+      runPrecheck: async () => makePrecheck('Release v2.1 deployed'),
+      markDispatchResult: async () => dupRun,
+      watchRun: () => {},
+      isDispatching: () => true,
+      trackCompletion: () => () => {}
     })
-    expect(dup.outcome).toBe('completed')
-    if (dup.outcome === 'completed') {
-      expect(dup.deduped).toBe(true)
-    }
+    expect(dupCompleted.status).toBe('completed')
+    expect(dupCompleted.deliverOnlyDeduped).toBe(true)
     expect(postedBodies).toHaveLength(1)
+    expect(dispatcherCalls).toBe(0)
 
     // Length limit rejects oversized text without fallback.
     const tooLong = await executeDeliverOnlyAutomation(deps, {
@@ -208,6 +236,19 @@ describe('deliver-only bot automations (#70732) and hidden runs (#46357)', () =>
         })
       )
     }
+    // Third distinct delivery hits rate limit (maxPerHour = 2), while duplicate still dedupes cleanly.
+    now += 1000
+    const dupAtQuota = await executeDeliverOnlyAutomation(deps, {
+      automation,
+      run: makeRun('run-4b'),
+      bot: testBot,
+      precheckResult: makePrecheck('Release v2.2 deployed')
+    })
+    expect(dupAtQuota.outcome).toBe('completed')
+    if (dupAtQuota.outcome === 'completed') {
+      expect(dupAtQuota.deduped).toBe(true)
+    }
+
     now += 1000
     const rateLimited = await executeDeliverOnlyAutomation(deps, {
       automation,
@@ -221,6 +262,67 @@ describe('deliver-only bot automations (#70732) and hidden runs (#46357)', () =>
       allowFallback: false,
       outputSnapshot: null
     })
+  })
+
+  it('delivers event-triggered deliver-only runs without starting an agent, strips OSC sequences, and keys chat hashes per bot', async () => {
+    expect(
+      sanitizeDeliverOnlyText('\u001b]8;;https://example.com\u0007Deploy complete\u001b]8;;\u0007')
+    ).toBe('Deploy complete')
+
+    const otherBot = makeTestBot({ id: 'bot-other', name: 'OtherBot', chatSessionId: 'chat-other' })
+    expect(deliverOnlyContentHash('chat', 'Same text', testBot)).not.toBe(
+      deliverOnlyContentHash('chat', 'Same text', otherBot)
+    )
+
+    const posted: unknown[] = []
+    let agentCalls = 0
+    const eventRun = makeRun('run-event-1', { trigger: 'event' })
+    const result = await runAutomationLaunch({
+      automation: makeAutomation(),
+      run: eventRun,
+      target: { ok: true, cwd: '/tmp', bot: testBot, workspaceId: 'ws-ops', runsIn: 'new' },
+      dispatcher: async () => {
+        agentCalls += 1
+        throw new Error('event-triggered deliver-only run must not launch agent')
+      },
+      deliverOnly: (req) =>
+        executeDeliverOnlyAutomation(
+          {
+            listRuns: () => [],
+            deliverToHomeChat: async () => ({ deduped: false }),
+            homeOf: () => 'owner',
+            postAsBot: async (_bot, body) => {
+              posted.push(body)
+              return { ok: true, value: undefined }
+            },
+            cloudSignedOut: () => false
+          },
+          {
+            automation: req.automation,
+            run: req.run,
+            bot: req.target.bot,
+            precheckResult: req.precheckResult
+          }
+        ),
+      transition: (update) => ({
+        applied: true,
+        run: Promise.resolve({
+          ...eventRun,
+          ...update,
+          errorCode: update.errorCode ?? undefined,
+          errorParams: update.errorParams ?? undefined,
+          providerDetail: update.providerDetail ?? undefined
+        })
+      }),
+      runPrecheck: async () => makePrecheck('Event alert'),
+      markDispatchResult: async () => eventRun,
+      watchRun: () => {},
+      isDispatching: () => true,
+      trackCompletion: () => () => {}
+    })
+    expect(agentCalls).toBe(0)
+    expect(result.status).toBe('completed')
+    expect(posted).toHaveLength(1)
   })
 
   it('falls back to a normal agent run on delivery failure only when fallbackToAgent is enabled', async () => {

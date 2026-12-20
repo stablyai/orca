@@ -77,9 +77,13 @@ export async function watchAndDeliverBotRun({
     return delivered
   } finally {
     signal?.removeEventListener('abort', onAbort)
-    // Only a conversation the run started is its own to release or delete.
+    // Only a conversation the run started is its own to release or delete, and only delete once delivery succeeded.
     if (ownsConversation && !signal?.aborted) {
-      if (automation.bot?.deleteChatAfterRun && sessions.deleteRunChat) {
+      if (
+        automation.bot?.deleteChatAfterRun &&
+        completionSucceeded === true &&
+        sessions.deleteRunChat
+      ) {
         void sessions.deleteRunChat(send.sessionId)
       } else {
         const reconcile =

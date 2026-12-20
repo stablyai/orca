@@ -253,6 +253,7 @@ export function MobileBotGroupMembers({
               'Let authorized local scripts post display-only notices here without waking bots.'
             )}
             value={localNoticesEnabled}
+            disabled={busy}
             onChange={setLocalNoticesEnabled}
           />
         </ListGroup>
