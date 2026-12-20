@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LayoutApplyParams } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-params'
 import { SetGroupRatiosCommand } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-ratio-params'
+import type { WindowLayoutCommand } from './layout-apply-send'
+import { layoutCommandForWire } from './layout-apply-call'
 import { visibleGroupTree } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import {
   build,
@@ -105,6 +108,16 @@ function frameOf(model: WorkspaceLayoutModel) {
   }
 }
 
+function onWire(command: WindowLayoutCommand) {
+  const encoded = { ...layoutCommandForWire(command), workspace: WS }
+  expect(SetGroupRatiosCommand.safeParse(encoded).success).toBe(false)
+  const parsed = LayoutApplyParams.parse({ command: encoded }).command
+  if (parsed.type !== 'setGroupRatios') {
+    throw new Error('guarded ratio did not normalize')
+  }
+  return parsed
+}
+
 function capture(model: WorkspaceLayoutModel, view = VIEW) {
   const frame = frameOf(model)
   const drawn = withoutOtherDesktopsOwnTabs(frame, view.ownHostClientId, view.hides)
@@ -112,14 +125,13 @@ function capture(model: WorkspaceLayoutModel, view = VIEW) {
     type: 'setGroupRatios' as const,
     ratios: [splitRatioIntentAt(drawn.groupLayout!, '', 0.3)!]
   }
-  const wire = SetGroupRatiosCommand.parse({
-    workspace: WS,
-    ...translateDrawnGroupRatios(raw, frame, {
+  const wire = onWire(
+    translateDrawnGroupRatios(raw, frame, {
       view,
       worktreeId: WS,
       browserTabs: frame.browserTabs
     })
-  })
+  )
   return { raw, wire }
 }
 
@@ -202,14 +214,13 @@ it.each([
     }
     if (!accepted) {
       const frame = frameOf(changed)
-      const late = SetGroupRatiosCommand.parse({
-        workspace: WS,
-        ...translateDrawnGroupRatios(raw, frame, {
+      const late = onWire(
+        translateDrawnGroupRatios(raw, frame, {
           view,
           worktreeId: WS,
           browserTabs: frame.browserTabs
         })
-      })
+      )
       expect(applyLayoutCommand(changed, late, ctx)).toEqual({
         ok: false,
         code: 'group_set_changed'
@@ -262,14 +273,13 @@ it.each(['empty', 'browser', 'own-browser'] as const)(
     ])
     try {
       const raw = capture(closed).raw
-      const wire = SetGroupRatiosCommand.parse({
-        workspace: WS,
-        ...translateDrawnGroupRatios(raw, frame, {
+      const wire = onWire(
+        translateDrawnGroupRatios(raw, frame, {
           view: VIEW,
           worktreeId: WS,
           browserTabs: closed.workspaces[WS]!.browserTabs
         })
-      })
+      )
       expect(wire.ratios?.[0]?.split).toEqual({ direction: 'horizontal', first: 'A', second: 'B' })
       const applied = applyLayoutCommand(closed, wire, ctx)
       if (!applied.ok) {

@@ -8,6 +8,12 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './layout-apply-send'
 
+export function layoutCommandForWire(command: WindowLayoutCommand) {
+  return command.type === 'setGroupRatios' && command.ratios.some((intent) => intent.drawn)
+    ? { ...command, type: 'setDrawnGroupRatios' as const }
+    : command
+}
+
 /** `answer` gets the reply once the frame holding it is in, or null when the call failed; `replied` runs as the reply arrives. */
 export function callLayoutApply(
   target: RuntimeClientTarget,
@@ -16,17 +22,13 @@ export function callLayoutApply(
   answer: (reply: LayoutApplyReply | null) => void,
   replied?: () => void,
   call?: () => Promise<LayoutApplyReply>,
-  positionKey?: string,
-  expectedEnvironmentRuntimeId?: string
+  positionKey?: string
 ): void {
   void (
     call?.() ??
-    callRuntimeRpc<LayoutApplyReply>(
-      target,
-      'layout.apply',
-      { command: { ...command, workspace: worktreeId } },
-      { expectedEnvironmentRuntimeId }
-    )
+    callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
+      command: { ...layoutCommandForWire(command), workspace: worktreeId }
+    })
   )
     .then(
       (reply) => {
