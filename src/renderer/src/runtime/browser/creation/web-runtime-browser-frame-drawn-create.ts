@@ -16,6 +16,7 @@ import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-mate
 import {
   discardStagedWebRuntimeBrowserTab,
   isStagedWebRuntimeBrowserTabLive,
+  reconcileClosedRemoteBrowserPageLocally,
   resolveStagedWebRuntimeBrowserTabGroupId,
   StagedWebRuntimeBrowserTabCancelledError
 } from './web-runtime-browser-tab-staging'
@@ -281,6 +282,8 @@ export async function closeUnreconciledBrowserTab(
       afterCurrentInFlight: true,
       errorMode: 'throw'
     })
+  } else {
+    reconcileClosedRemoteBrowserPageLocally(environmentId, args.worktreeId, cleanupPageId)
   }
   if (
     hasMaterializedWebRuntimeBrowserPage(

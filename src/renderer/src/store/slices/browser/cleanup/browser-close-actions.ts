@@ -217,14 +217,14 @@ export function createBrowserCloseActions(
             (entry) => entry.contentType === 'browser' && entry.entityId === tabId
           )
           if (workspaceItem) {
-            get().closeUnifiedTab(
-              workspaceItem.id,
-              isCleanup
-                ? { preserveWorktreeSelection: true, recordInteraction: false }
-                : options?.preserveWorktreeSelection
-                  ? { preserveWorktreeSelection: true }
-                  : undefined
-            )
+            const opts = {
+              ...(isCleanup ? { preserveWorktreeSelection: true, recordInteraction: false } : {}),
+              ...(!isCleanup && options?.preserveWorktreeSelection
+                ? { preserveWorktreeSelection: true }
+                : {}),
+              ...(options?.localOnly ? { localOnly: true as const } : {})
+            }
+            get().closeUnifiedTab(workspaceItem.id, Object.keys(opts).length > 0 ? opts : undefined)
           }
         }
 

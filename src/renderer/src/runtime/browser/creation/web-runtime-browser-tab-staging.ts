@@ -222,3 +222,31 @@ export function discardStagedWebRuntimeBrowserTab(staged: StagedWebRuntimeBrowse
   // Local-only: an unmaterialized placeholder never belonged to a layout owner.
   useAppStore.getState().closeBrowserTab(staged.workspaceId, { reason: 'cleanup', localOnly: true })
 }
+
+/** Drop local rows for a remote page already closed on its runtime when a twin blocks refresh. */
+export function reconcileClosedRemoteBrowserPageLocally(
+  environmentId: string,
+  worktreeId: string,
+  remotePageId: string
+): void {
+  const state = useAppStore.getState()
+  for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
+    const pages = state.browserPagesByWorkspace[workspace.id] ?? []
+    const matchingPageIds = pages
+      .filter((page) => {
+        const handle = state.remoteBrowserPageHandlesByPageId[page.id]
+        return handle?.environmentId === environmentId && handle.remotePageId === remotePageId
+      })
+      .map((page) => page.id)
+    if (matchingPageIds.length === 0) {
+      continue
+    }
+    for (const pageId of matchingPageIds) {
+      clearRemoteBrowserPendingInitialOpen(pageId, { followTransfer: false })
+      useAppStore.getState().removeRemoteBrowserPageHandle(pageId)
+    }
+    if (matchingPageIds.length === pages.length) {
+      useAppStore.getState().closeBrowserTab(workspace.id, { reason: 'cleanup', localOnly: true })
+    }
+  }
+}

@@ -39,13 +39,15 @@ type Harness = {
   onBrowserTabClose:
     | ((params: Record<string, unknown>) => Promise<{ closed: boolean; frameSeq?: number }>)
     | null
+  sessionTabsListCalls: number
 }
 
 const harness = vi.hoisted((): Harness => ({
   store: null,
   onLayoutApply: null,
   onBrowserTabCreate: null,
-  onBrowserTabClose: null
+  onBrowserTabClose: null,
+  sessionTabsListCalls: 0
 }))
 
 vi.mock('../../../store/index', () => ({
@@ -102,6 +104,7 @@ vi.mock('../../web-session-tabs-sync/identity/web-runtime-session-environment', 
         return { ok: true, result: await harness.onBrowserTabClose!(req.params) }
       }
       if (req.method === 'session.tabs.list') {
+        harness.sessionTabsListCalls += 1
         return {
           ok: true,
           result: {
@@ -137,6 +140,8 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
 
 import { resolveWebRuntimeBrowserClientTargetGroup } from './web-runtime-browser-client-target-group'
 import { createWebRuntimeSessionBrowserTabOnHost } from './web-runtime-browser-creation'
+import { createWebRuntimeBrowserCreationContext } from './web-runtime-browser-creation-context'
+import { closeUnreconciledBrowserTab } from './web-runtime-browser-frame-drawn-create'
 
 describe('frame-drawn remote split browser tab creation', () => {
   const cleanups: (() => void)[] = []
@@ -188,6 +193,7 @@ describe('frame-drawn remote split browser tab creation', () => {
     harness.onLayoutApply = null
     harness.onBrowserTabCreate = null
     harness.onBrowserTabClose = null
+    harness.sessionTabsListCalls = 0
   })
 
   function introduceLocalTwin(): void {
@@ -524,6 +530,9 @@ describe('frame-drawn remote split browser tab creation', () => {
     const state = harness.store!.getState()
     expect(state.remoteBrowserPageHandlesByPageId[createdPageId]).toBeUndefined()
     expect(state.browserTabsByWorktree[WT] ?? []).toEqual([])
+    expect(
+      (state.unifiedTabsByWorktree[WT] ?? []).filter((t) => t.contentType === 'browser')
+    ).toEqual([])
   })
 
   it('routes to browser.tabClose when the frame stream advances without adopting the created page', async () => {
@@ -649,5 +658,52 @@ describe('frame-drawn remote split browser tab creation', () => {
     const state = harness.store!.getState()
     expect(state.remoteBrowserPageHandlesByPageId).toEqual({})
     expect(state.browserTabsByWorktree[WT] ?? []).toEqual([])
+    expect(
+      (state.unifiedTabsByWorktree[WT] ?? []).filter((t) => t.contentType === 'browser')
+    ).toEqual([])
+  })
+
+  it('reconciles a materialized paired page locally without throwing when an owner conflict skips refresh', async () => {
+    const { leftGroupId } = seedSingleGroupWorkspace()
+    const localTab = harness.store!.getState().createBrowserTab(WT, 'https://local.example/', {
+      targetGroupId: leftGroupId,
+      executionHostId: 'local'
+    })
+    const remoteTab = harness.store!.getState().createBrowserTab(WT, 'https://remote.example/', {
+      targetGroupId: leftGroupId,
+      browserPageId: 'remote-page-1',
+      browserRuntimeEnvironmentId: ENV,
+      executionHostId: HOST_ID
+    })
+    const remotePageId = harness.store!.getState().browserPagesByWorkspace[remoteTab.id]![0]!.id
+    harness.store!.getState().setRemoteBrowserPageHandle(remotePageId, {
+      environmentId: ENV,
+      remotePageId: 'remote-page-1'
+    })
+
+    // Host twin appears after materialization; snapshot refresh must be skipped.
+    introduceLocalTwin()
+    setFrameDrawnServerWorkspaces(ENV, new Set())
+    noteLayoutFramePosition(2, ENV)
+    const tabClose = vi.fn(async () => ({ closed: true, frameSeq: 2 }))
+    harness.onBrowserTabClose = tabClose
+    const context = createWebRuntimeBrowserCreationContext(
+      { worktreeId: WT, url: 'https://remote.example/', placementPreference: 'server' },
+      ENV
+    )
+
+    await expect(closeUnreconciledBrowserTab(context, 'remote-page-1')).resolves.toBeUndefined()
+
+    expect(tabClose).toHaveBeenCalledTimes(1)
+    expect(tabClose).toHaveBeenCalledWith(expect.objectContaining({ page: 'remote-page-1' }))
+    expect(harness.sessionTabsListCalls).toBe(0)
+    const state = harness.store!.getState()
+    expect(state.remoteBrowserPageHandlesByPageId[remotePageId]).toBeUndefined()
+    expect((state.browserTabsByWorktree[WT] ?? []).map((t) => t.id)).toEqual([localTab.id])
+    expect(
+      (state.unifiedTabsByWorktree[WT] ?? [])
+        .filter((t) => t.contentType === 'browser')
+        .map((t) => t.entityId)
+    ).toEqual([localTab.id])
   })
 })
