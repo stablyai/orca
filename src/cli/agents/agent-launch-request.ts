@@ -12,6 +12,7 @@ import {
 import { checkAgentLaunchModelPreferences } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
@@ -26,6 +27,7 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalPromptFlag,
+  getPresentNonBlankStringFlag,
   getOptionalStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
@@ -79,6 +81,7 @@ export function readCliAgentLaunch(
     agent,
     surface,
     model: getOptionalStringFlag(flags, 'model'),
+    serviceTier: getPresentNonBlankStringFlag(flags, 'service-tier'),
     effort: getOptionalStringFlag(flags, 'effort'),
     createsWorktree: target.createsWorktree,
     // The execution host verifies an OpenCode model itself before it starts one.
@@ -104,7 +107,7 @@ export function readCliAgentLaunch(
 }
 
 export function hasLaunchModelFlags(flags: Flags): boolean {
-  return flags.has('model') || flags.has('effort')
+  return flags.has('model') || flags.has('effort') || flags.has('service-tier')
 }
 
 // An older host strips `surface` and follows its own setting, so an explicit pick never reaches it.
@@ -137,6 +140,15 @@ export async function callAgentLaunch(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot safely carry launch prompts. Update Orca on the execution host.'
+    )
+  }
+  if (
+    launch.sessionOptions?.serviceTier &&
+    !capabilities.includes(AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Update Orca on the execution host to use --service-tier.'
     )
   }
   if (launch.surface && !capabilities.includes(AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY)) {
