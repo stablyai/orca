@@ -68,13 +68,25 @@ function pipelineStatus(status: string | null | undefined): HostedReviewInfo['st
   }
 }
 
-export function gitCodeReviewByUrl(url: string, context: GitCodeRequestContext) {
+export async function gitCodeReviewByUrl(url: string, context: GitCodeRequestContext) {
   const reference = parseWorkspaceReferenceUrl(url, 'gitcode')
   const slug = gitCodeSlug(
     reference.url!.replace(/^http:/, 'https:').replace(/\/merge_requests\/\d+$/, '')
   )
   if (!slug) {
     throw new Error('Expected a GitCode repository URL.')
+  }
+  if (context.repoPath && context.executionHostId) {
+    const executionHostId = context.executionHostId
+    const { gitCodeRepositoryPair } = await import('./provider')
+    const pair = await gitCodeRepositoryPair({
+      ...context,
+      repoPath: context.repoPath,
+      executionHostId
+    })
+    if (slug !== pair.source && slug !== pair.target) {
+      throw new Error('GitCode review repository is outside the current workspace route.')
+    }
   }
   return gitCodeReviewByNumber(slug, reference.number, context)
 }
