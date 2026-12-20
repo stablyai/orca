@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo } from 'react'
 import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionContextFloorSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import { createAutomationResultClearanceLedger } from '../../../../../../shared/bots/bot-automation-result-marks'
+import {
+  automationResultEvidenceOf,
+  createAutomationResultClearanceLedger
+} from '../../../../../../shared/bots/bot-automation-result-marks'
 import {
   clearNativeChatAutomationResultReplyTarget,
   retainNativeChatAutomationResultEvidence,
@@ -20,8 +23,10 @@ export type NativeChatAutomationReplyTarget = {
  *  Notes are retained outside the live tail and the shown window, so a committed /clear is still
  *  detected after the source row unmounts or its window is replaced; a refused /clear advances no
  *  floor, so its staged quote stays. The staged reply also carries its own evidence (filled in
- *  below from the ledger at staging), so revocation survives this view unmounting and the journal
- *  epoch changing. Runs after `observe` lands a new floor in the same commit. */
+ *  below from the ledger or the items themselves, re-checked as items change, so a note the
+ *  capped ledger evicted before staging still records its evidence), so revocation survives this
+ *  view unmounting and the journal epoch changing. Runs after `observe` lands a new floor in the
+ *  same commit. */
 export function useStructuredAgentSessionAutomationClearance(args: {
   sessionId: string
   epoch: string | null
@@ -42,20 +47,27 @@ export function useStructuredAgentSessionAutomationClearance(args: {
     ledger.observe(shownItems, floor)
   }, [floor, ledger, liveItems, shownItems])
   const staged = useNativeChatReplyTarget(composerScopeKey ?? '')
-  // The reply outlives this view, so its evidence is recorded on the reply itself.
+  // The reply outlives this view, so its evidence is recorded on the reply itself. The capped
+  // ledger may already have evicted the note (scroll-back re-observes it only to evict it again
+  // as oldest), so the items themselves are searched too, and this re-runs as they change.
   useEffect(() => {
     if (!composerScopeKey || !staged?.automationResult) {
       return
     }
-    const known = ledger.evidenceOf(staged.messageId)
+    const messageId = staged.messageId
+    const inItems = (items: readonly AgentJournalRenderItem[]) => {
+      const item = items.find((candidate) => candidate.itemId === messageId)
+      return item ? automationResultEvidenceOf([item]).get(messageId) : undefined
+    }
+    const known = ledger.evidenceOf(messageId) ?? inItems(liveItems) ?? inItems(shownItems)
     if (known) {
-      retainNativeChatAutomationResultEvidence(composerScopeKey, staged.messageId, {
+      retainNativeChatAutomationResultEvidence(composerScopeKey, messageId, {
         sequence: known.sequence,
         read: known.read,
         epoch
       })
     }
-  }, [composerScopeKey, epoch, ledger, staged])
+  }, [composerScopeKey, epoch, ledger, liveItems, shownItems, staged])
   const automationResultCleared = useCallback(
     (target: NativeChatAutomationReplyTarget): boolean => {
       if (ledger.isCleared(target.messageId)) {
@@ -69,10 +81,11 @@ export function useStructuredAgentSessionAutomationClearance(args: {
       if (evidence.epoch === epoch) {
         return evidence.sequence < clearedFloor
       }
-      // The journal was rebuilt since staging: judge by the note as reloaded, if it is there;
-      // an unread note absent from the rebuilt journal is out of the new context.
+      // The journal was rebuilt since staging: judge by the note as reloaded, if it is there.
+      // Absent, an unread note is revoked only once the rebuilt journal has its own committed
+      // /clear floor; an epoch bump alone (resume, paging) is not a clear, so it stays.
       const current = ledger.evidenceOf(target.messageId)
-      return current ? !current.read && current.sequence < clearedFloor : true
+      return current ? !current.read && current.sequence < clearedFloor : clearedFloor > 0
     },
     [epoch, floor, ledger]
   )

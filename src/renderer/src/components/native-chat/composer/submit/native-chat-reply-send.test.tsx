@@ -22,7 +22,8 @@ import {
   nativeChatReplyTargetFromSentText,
   readNativeChatReplyTarget,
   resetNativeChatReplyTargetsForTests,
-  setNativeChatReplyTarget
+  setNativeChatReplyTarget,
+  type NativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
 import {
   clearedAutomationResultIds,
@@ -97,7 +98,7 @@ function fixture(
   options: {
     interactionMode?: boolean
     setOption?: (id: string, value: string | boolean) => Promise<boolean>
-    automationResultReplyCleared?: (target: { messageId: string }) => boolean
+    automationResultReplyCleared?: (target: NativeChatReplyTarget) => boolean
   } = {}
 ) {
   const snapshot = options.interactionMode ? INTERACTION_MODE_SNAPSHOT : []
@@ -261,6 +262,56 @@ describe('replying to a message from a structured chat', () => {
     ledger.observe(trimmed)
     const { transport, send } = fixture(true, {
       automationResultReplyCleared: (target) => ledger.isCleared(target.messageId)
+    })
+    await act(async () => {
+      await send('Why blue?')
+    })
+    expect(vi.mocked(transport.send).mock.calls.map((call) => call[0])).toEqual(['Why blue?'])
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
+  })
+
+  it('sends no quote staged on a note evicted from the ledger before staging', async () => {
+    // More automation notes than the ledger retains: automation-1 evicts as the oldest.
+    const crowded: AgentJournalRenderItem[] = [
+      ...automationJournal(false),
+      ...Array.from({ length: 70 }, (_, index) => ({
+        itemId: `automation-${index + 2}`,
+        sequence: index + 2,
+        revision: 1,
+        observedAt: index + 2,
+        body: automationResultNoteBody({
+          automationId: 'automation-a',
+          automationName: 'Weekly digest',
+          botName: 'Sage',
+          runId: `run-${index + 2}`,
+          trigger: 'schedule',
+          outcome: 'finished',
+          result: 'Later digest.',
+          at: index + 2
+        })
+      }))
+    ]
+    const ledger = createAutomationResultClearanceLedger()
+    ledger.observe(crowded)
+    expect(ledger.evidenceOf('automation-1')).toBeUndefined()
+    // The owner recorded the note's evidence on the reply itself from the items at staging.
+    setNativeChatReplyTarget(scope, {
+      ...createNativeChatReplyTarget({
+        messageId: 'automation-1',
+        author: 'agent',
+        text: 'Digest ready.',
+        automationResult: true
+      }),
+      automationEvidence: { sequence: 1, read: false, epoch: 'epoch-1' }
+    })
+    // The committed /clear lands; the source is outside the live tail.
+    ledger.observe(automationJournal(true).slice(1))
+    const { transport, send } = fixture(true, {
+      automationResultReplyCleared: (target) =>
+        ledger.isCleared(target.messageId) ||
+        (target.automationEvidence !== undefined &&
+          !target.automationEvidence.read &&
+          target.automationEvidence.sequence < ledger.floorSequence())
     })
     await act(async () => {
       await send('Why blue?')

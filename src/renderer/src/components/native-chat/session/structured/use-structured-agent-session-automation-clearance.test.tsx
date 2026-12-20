@@ -23,8 +23,12 @@ type HookProps = {
   contextFloor?: AgentJournalCursor
 }
 
-const note = (sequence: number, readWith?: string): AgentJournalRenderItem => ({
-  itemId: 'automation-1',
+const note = (
+  sequence: number,
+  readWith?: string,
+  itemId = 'automation-1'
+): AgentJournalRenderItem => ({
+  itemId,
   sequence,
   revision: 1,
   observedAt: sequence,
@@ -53,12 +57,12 @@ const divider = (sequence: number): AgentJournalRenderItem => ({
   }
 })
 
-function stageAutomationReply(): void {
+function stageAutomationReply(messageId = 'automation-1'): void {
   act(() => {
     setNativeChatReplyTarget(
       scope,
       createNativeChatReplyTarget({
-        messageId: 'automation-1',
+        messageId,
         author: 'agent',
         text: 'Digest ready.',
         automationResult: true
@@ -214,5 +218,43 @@ describe('automation clearance at the composer owner', () => {
         automationEvidence: { sequence: 1, read: true, epoch: EPOCH }
       })
     ).toBe(false)
+  })
+
+  it('keeps an unread quote when the epoch changes with no clear in the new epoch', () => {
+    const hook = clearanceHook({ liveItems: [note(1)], shownItems: [note(1)] })
+    stageAutomationReply()
+    // The note is merely outside the reloaded window; no /clear committed in epoch-2.
+    act(() => {
+      hook.rerender({ epoch: 'epoch-2', liveItems: [], shownItems: [] })
+    })
+    expect(readNativeChatReplyTarget(scope)?.automationResult).toBe(true)
+    expect(
+      hook.result.current.automationResultCleared({
+        messageId: 'automation-1',
+        automationEvidence: unreadEvidence
+      })
+    ).toBe(false)
+  })
+
+  it('revokes a quote staged on a note the capped ledger already evicted, once /clear commits', () => {
+    // More notes than the ledger retains: automation-1 evicts as oldest sequence.
+    const notes = Array.from({ length: 100 }, (_, index) =>
+      note(index + 1, undefined, `automation-${index + 1}`)
+    )
+    const hook = clearanceHook({ liveItems: notes, shownItems: notes })
+    stageAutomationReply('automation-1')
+    // Evidence comes from the items themselves, not the ledger that evicted the note.
+    expect(readNativeChatReplyTarget(scope)?.automationEvidence).toEqual(unreadEvidence)
+    // The /clear commits and the source is outside the live tail and the shown window.
+    act(() => {
+      hook.rerender({ liveItems: [divider(101)], shownItems: [] })
+    })
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
+    expect(
+      hook.result.current.automationResultCleared({
+        messageId: 'automation-1',
+        automationEvidence: unreadEvidence
+      })
+    ).toBe(true)
   })
 })
