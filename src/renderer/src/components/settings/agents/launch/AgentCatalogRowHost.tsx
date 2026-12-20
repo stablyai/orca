@@ -62,9 +62,9 @@ export function AgentCatalogRowHost({
             <Button
               ref={setActivatorNodeRef}
               type="button"
-              variant="ghost-inset"
+              variant="ghost-muted-inset"
               size="icon-xs"
-              className="-mx-1 size-6 touch-none cursor-grab text-muted-foreground active:cursor-grabbing"
+              className="-mx-1 size-6 touch-none cursor-grab active:cursor-grabbing"
               {...attributes}
               {...listeners}
               aria-label={t('agentPicker.reorderAgent', 'Reorder {{agent}}', { agent: row.label })}

@@ -166,9 +166,8 @@ export function AgentDetectionCatalog({
                   {order?.length ? (
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="ghost-muted"
                       size="xs"
-                      className="text-muted-foreground"
                       onClick={() => saveOrder([])}
                     >
                       {t('tabBar.createRow.reset', 'Reset Order')}
