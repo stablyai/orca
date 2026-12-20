@@ -17,6 +17,7 @@ function UsageSettingFixture(): React.JSX.Element | null {
         <ClaudeOAuthUsageSetting
           settings={settings}
           updateSettings={updateSettings}
+          accountOwner={{ kind: 'local' }}
           recordFeatureInteraction={() => {}}
         />
       </SettingsGroup>
