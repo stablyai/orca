@@ -1,14 +1,6 @@
 import { useContext, useMemo, useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
-import {
-  Check,
-  ChevronRight,
-  Circle,
-  CircleCheck,
-  CircleX,
-  RotateCcw,
-  X
-} from 'lucide-react-native'
+import { Pressable, ScrollView, Text } from 'react-native'
+import { Check, ChevronRight, X } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatTurnJournal } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
@@ -36,14 +28,21 @@ import {
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
-import { spacing, typography } from '../../theme/mobile-theme'
+import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useMobileStructuredSessionHostExecutionPhase } from './agent-session/use-mobile-structured-session-host-execution'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { useMobileBotCardHost } from './transcript/bot-cards/mobile-bot-card-host'
-import { MobileNativeChatNoticePill } from './transcript/notices/MobileNativeChatNoticePill'
+import { BOT_CARD_AVATAR_SIZE, MobileBotCardFrame } from './transcript/bot-cards/MobileBotCardFrame'
+import {
+  MobileBotCardBlocker,
+  MobileBotCardFooter,
+  MobileBotCardSteps,
+  type MobileBotCardStepState
+} from './transcript/bot-cards/MobileBotCardParts'
+import { botCardStepChip } from './transcript/bot-cards/mobile-google-setup-copy'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
 import { MobileNativeChatUsageLimitCard } from './transcript/notices/MobileNativeChatUsageLimitStatus'
 import { agentSessionSignInCommand } from '../../../../src/shared/agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -74,18 +73,8 @@ export function useMobileBotFirstScreen(
   }, [botId, messages, turnJournal, isWorking])
 }
 
-function StepMark({ state }: { state: BotSetupStepState }): React.JSX.Element {
-  const colors = useMobileColors()
-  switch (state) {
-    case 'running':
-      return <LoadingSpinner size={17} color={colors.textMuted} />
-    case 'done':
-      return <CircleCheck size={17} color={colors.textMuted} strokeWidth={2} />
-    case 'failed':
-      return <CircleX size={17} color={colors.statusRed} strokeWidth={2} />
-    case 'pending':
-      return <Circle size={17} color={colors.textMuted} strokeWidth={2} />
-  }
+function stepState(state: BotSetupStepState): MobileBotCardStepState {
+  return state === 'done' ? 'done' : state === 'pending' ? 'todo' : 'current'
 }
 
 function LookMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
@@ -100,8 +89,8 @@ function LookMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Elemen
   }
 }
 
-/** The desktop's first screen: who the bot is, its setup step by step, Try again once a step failed,
- *  and what it finds as it first looks around. */
+/** The desktop's first screen as a setup card: the bot's face, its setup step by step, a failure inline
+ *  with Sign in or Try again, and what it finds as it first looks around. */
 export function MobileBotFirstScreen({
   firstScreen
 }: {
@@ -179,81 +168,85 @@ export function MobileBotFirstScreen({
       .finally(() => setAsking(false))
   }
   const reading = rows.some((row) => row.state === 'running')
+  const failedStep = steps.find(({ step }) => step.state === 'failed')
+  const open = steps.findIndex(({ step }) => step.state !== 'done')
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <View style={styles.who}>
-        <MobileBotAvatar avatar={identity.avatar} size={80} />
-        <Text style={styles.name}>{bot.name}</Text>
-        <Text style={styles.subtitle}>
-          {t('bots.firstScreen.subtitle', 'Your new bot · runs your {{agent}}', { agent })}
-        </Text>
-      </View>
-      <SectionHeader title={t('bots.firstScreen.setup', 'Setup')} />
-      <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
-        {steps.map(({ id, step, label }) => (
-          <ListRow
-            key={id}
-            title={label}
-            {...(step.detail ? { subtitle: step.detail, subtitleLines: 3 } : {})}
-            leading={<StepMark state={step.state} />}
-            destructive={step.state === 'failed'}
-            disabled={step.state === 'pending'}
-          />
-        ))}
-        {providerDetail ? (
-          <ListRow
-            title={t('common.details', 'Details')}
-            leading={steps.length > 0 ? null : undefined}
-            accessory={
-              <DisclosureChevron expanded={detailsOpen} collapsedDeg={0} expandedDeg={90}>
-                <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
-              </DisclosureChevron>
-            }
-            detail={
-              detailsOpen ? (
-                <Text selectable style={styles.providerDetail}>
-                  {providerDetail}
-                </Text>
-              ) : undefined
-            }
-            accessibilityRole="button"
-            onPress={() => setDetailsOpen(!detailsOpen)}
-          />
-        ) : null}
+      <MobileBotCardFrame
+        tile={<MobileBotAvatar avatar={identity.avatar} size={BOT_CARD_AVATAR_SIZE} />}
+        title={t('bots.firstScreen.settingUp', 'Setting up {{name}}', { name: bot.name })}
+        why={t('bots.firstScreen.runs', 'Runs your {{agent}}', { agent })}
+        step={open === -1 ? null : botCardStepChip(t, open + 1, steps.length)}
+        footer={
+          stepFailed ? (
+            <MobileBotCardFooter
+              actions={[
+                signInCommand && runInTerminal
+                  ? {
+                      label: t('chat.notice.signIn', 'Sign in'),
+                      accessibilityHint: t(
+                        'chat.notice.signInHint',
+                        'Opens a terminal on the computer running this chat'
+                      ),
+                      onPress: () => runInTerminal(signInCommand)
+                    }
+                  : null,
+                {
+                  label: t('bots.firstScreen.tryAgain', 'Try again'),
+                  pending: asking,
+                  disabled: !client,
+                  onPress: tryAgain
+                }
+              ]}
+              fontScale={1}
+            />
+          ) : null
+        }
+        fontScale={1}
+      >
+        <MobileBotCardSteps
+          steps={steps.map(({ id, step, label }, index) => ({
+            key: id,
+            n: index + 1,
+            label,
+            state: stepState(step.state),
+            // A failed step's words are the blocker line under the list.
+            note: step.state === 'failed' ? null : step.detail
+          }))}
+          fontScale={1}
+        />
         {stepFailed ? (
-          <ListRow
-            title={t('bots.firstScreen.failed', 'Couldn’t finish setting up')}
-            wrapTitle
-            {...(retryError ? { subtitle: retryError } : {})}
-            detail={
-              failureBlock?.type === 'text' ? (
-                <MobileNativeChatUsageLimitCard notice={failureBlock} fontScale={1} />
-              ) : undefined
+          <MobileBotCardBlocker
+            tone="red"
+            text={
+              failedStep?.step.detail ?? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
             }
-            accessory={
-              <View style={styles.actions}>
-                {signInCommand && runInTerminal ? (
-                  <MobileNativeChatNoticePill
-                    label={t('chat.notice.signIn', 'Sign in')}
-                    accessibilityHint={t(
-                      'chat.notice.signInHint',
-                      'Opens a terminal on the computer running this chat'
-                    )}
-                    primary
-                    onPress={() => runInTerminal(signInCommand)}
-                  />
-                ) : null}
-                <MobileNativeChatNoticePill
-                  label={t('bots.firstScreen.tryAgain', 'Try again')}
-                  Icon={RotateCcw}
-                  disabled={asking || !client}
-                  onPress={tryAgain}
-                />
-              </View>
-            }
+            fontScale={1}
           />
         ) : null}
-      </ListGroup>
+        {retryError ? <MobileBotCardBlocker tone="red" text={retryError} fontScale={1} /> : null}
+        {stepFailed && failureBlock?.type === 'text' ? (
+          <MobileNativeChatUsageLimitCard notice={failureBlock} fontScale={1} />
+        ) : null}
+        {providerDetail ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: detailsOpen }}
+            onPress={() => setDetailsOpen(!detailsOpen)}
+            style={({ pressed }) => [styles.details, pressed && pressedStyle]}
+          >
+            <Text style={styles.detailsLabel}>{t('common.details', 'Details')}</Text>
+            <DisclosureChevron expanded={detailsOpen} collapsedDeg={0} expandedDeg={90}>
+              <ChevronRight size={14} color={colors.textMuted} strokeWidth={2.2} />
+            </DisclosureChevron>
+          </Pressable>
+        ) : null}
+        {providerDetail && detailsOpen ? (
+          <Text selectable style={styles.providerDetail}>
+            {providerDetail}
+          </Text>
+        ) : null}
+      </MobileBotCardFrame>
       {rows.length > 0 ? (
         <>
           <SectionHeader
@@ -280,20 +273,12 @@ export function MobileBotFirstScreen({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   root: { flex: 1 },
-  actions: { flexDirection: 'row', gap: spacing.sm },
   // On the chat's own background, not a sheet's, so a step above it in both themes.
   group: { backgroundColor: colors.bgRaised },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
-  who: { alignItems: 'center', paddingTop: spacing.xl, gap: spacing.xs },
-  name: {
-    marginTop: spacing.sm,
-    fontSize: 20,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  subtitle: { fontSize: typography.bodySize, color: colors.textMuted, textAlign: 'center' },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xl },
+  details: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' },
+  detailsLabel: { fontSize: typography.metaSize, fontWeight: '600', color: colors.textSecondary },
   providerDetail: {
-    marginTop: spacing.xs,
     fontFamily: typography.monoFamily,
     fontSize: typography.metaSize,
     color: colors.textSecondary

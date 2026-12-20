@@ -1406,7 +1406,6 @@
           "adminBlocked": "O administrador do Google da sua empresa bloqueou {{services}}.",
           "checkFailed": "O Orca não conseguiu verificar {{services}}."
         },
-        "ownerStep": "Passo {{step}} de 3",
         "adminRequest": "Marque este app do Google como Confiável no Admin Console (Segurança › Controles de API › Gerenciar acesso de apps de terceiros): {{clientId}}"
       },
       "importDone": {
@@ -8797,8 +8796,6 @@
       "startAgent": "Iniciar {{agent}}",
       "stepReply": "Primeira mensagem",
       "retryFailed": "Não foi possível tentar novamente. Tente daqui a pouco.",
-      "subtitle": "Seu novo bot · usa seu {{agent}}",
-      "setup": "Configuração",
       "failed": "Não foi possível concluir a configuração",
       "tryAgain": "Tentar novamente",
       "reading": "Conhecendo sua configuração…",

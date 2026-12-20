@@ -1371,7 +1371,6 @@
           "adminBlocked": "L’administrateur Google de votre entreprise a bloqué {{services}}.",
           "checkFailed": "Orca n’a pas pu vérifier {{services}}."
         },
-        "ownerStep": "Étape {{step}} sur 3",
         "adminRequest": "Veuillez définir cette app Google comme « Fiable » dans la console d’administration (Sécurité › Commandes des API › Gérer l’accès des applications tierces) : {{clientId}}"
       },
       "importDone": {
@@ -8796,8 +8795,6 @@
       "stepCreate": "Créer le bot",
       "stepReply": "Premier message",
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
-      "subtitle": "Votre nouveau bot · utilise votre {{agent}}",
-      "setup": "Configuration",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
       "reading": "Découverte de votre configuration…",

@@ -1426,7 +1426,6 @@
           "adminBlocked": "Şirketinizin Google yöneticisi şu hizmetleri engelledi: {{services}}.",
           "checkFailed": "Orca şu hizmetleri kontrol edemedi: {{services}}."
         },
-        "ownerStep": "3 adımdan {{step}}. adım",
         "adminRequest": "Lütfen Admin console’da (Security › API controls › Manage third-party app access) bu Google uygulamasını Trusted olarak işaretleyin: {{clientId}}"
       },
       "importDone": {
@@ -9026,8 +9025,6 @@
       "stepCreate": "Bot oluştur",
       "stepReply": "İlk mesaj",
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
-      "subtitle": "Yeni botunuz · {{agent}} ile çalışır",
-      "setup": "Kurulum",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Tekrar dene",
       "reading": "Kurulumunuz tanınıyor…",

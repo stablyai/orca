@@ -1360,7 +1360,6 @@
           "adminBlocked": "会社の Google 管理者が {{services}} をブロックしています。",
           "checkFailed": "Orca は {{services}} を確認できませんでした。"
         },
-        "ownerStep": "3 ステップ中 {{step}} ステップ目",
         "adminRequest": "管理コンソール（セキュリティ › API の制御 › サードパーティ製アプリのアクセスを管理）で、この Google アプリを「信頼できる」に設定してください: {{clientId}}"
       },
       "importDone": {
@@ -8594,8 +8593,6 @@
       "startAgent": "{{agent}} を起動",
       "stepReply": "最初のメッセージ",
       "retryFailed": "再試行できませんでした。少し待ってからお試しください。",
-      "subtitle": "新規ボット · {{agent}} で動作",
-      "setup": "設定",
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
       "reading": "環境を把握しています…",

@@ -1364,7 +1364,6 @@
           "adminBlocked": "Der Google-Administrator deines Unternehmens hat {{services}} blockiert.",
           "checkFailed": "Orca konnte {{services}} nicht prüfen."
         },
-        "ownerStep": "Schritt {{step}} von 3",
         "adminRequest": "Bitte markiere diese Google-App in der Admin-Konsole als „Vertrauenswürdig“ (Sicherheit › API-Steuerung › Zugriff von Drittanbieter-Apps verwalten): {{clientId}}"
       },
       "importDone": {
@@ -8597,8 +8596,6 @@
       "stepCreate": "Bot erstellen",
       "stepReply": "Erste Nachricht",
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
-      "subtitle": "Dein neuer Bot · nutzt dein {{agent}}",
-      "setup": "Einrichtung",
       "failed": "Einrichtung konnte nicht abgeschlossen werden",
       "tryAgain": "Erneut versuchen",
       "reading": "Lerne dein Setup kennen…",

@@ -186,5 +186,10 @@ export function googleSetupStepNotes(
 
 /** The owner's three cards: how, which services, then their sign-in. */
 export function googleSetupOwnerStep(t: Translate, step: 1 | 2 | 3): string {
-  return t('chat.botCards.google.ownerStep', 'Step {{step}} of 3', { step })
+  return botCardStepChip(t, step, 3)
+}
+
+/** A setup card's step chip: "3 of 4". */
+export function botCardStepChip(t: Translate, n: number, total: number): string {
+  return t('chat.botCards.stepChip', '{{n}} of {{total}}', { n, total })
 }

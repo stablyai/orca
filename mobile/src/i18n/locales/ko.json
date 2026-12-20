@@ -634,7 +634,6 @@
           "adminBlocked": "회사의 Google 관리자가 {{services}}을(를) 차단했습니다.",
           "checkFailed": "Orca가 {{services}}을(를) 확인하지 못했습니다."
         },
-        "ownerStep": "3단계 중 {{step}}단계",
         "adminRequest": "Google 관리 콘솔(보안 › API 제어 › 서드 파티 앱 액세스 관리)에서 이 Google 앱을 ‘신뢰할 수 있음’으로 설정해 주세요: {{clientId}}"
       },
       "importDone": {
@@ -9118,8 +9117,6 @@
       "stepCreate": "봇 만들기",
       "stepReply": "첫 메시지",
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",
-      "subtitle": "새 봇 · {{agent}} 실행",
-      "setup": "설정",
       "failed": "설정을 마치지 못했습니다",
       "tryAgain": "다시 시도",
       "reading": "설정을 파악하는 중…",

@@ -1418,7 +1418,6 @@
           "adminBlocked": "你公司的 Google 管理员已阻止 {{services}}",
           "checkFailed": "Orca 无法检查 {{services}}"
         },
-        "ownerStep": "第 {{step}} 步，共 3 步",
         "adminRequest": "请在 Google 管理控制台（安全性 › API 控件 › 管理第三方应用访问权限）中将此 Google 应用标记为“可信”：{{clientId}}"
       },
       "importDone": {
@@ -8633,8 +8632,6 @@
       "startAgent": "启动 {{agent}}",
       "stepReply": "首条消息",
       "retryFailed": "无法重试。请稍后再试",
-      "subtitle": "你的新 bot · 由你的 {{agent}} 驱动",
-      "setup": "初始设置",
       "failed": "无法完成设置",
       "tryAgain": "重试",
       "reading": "正在了解你的工作环境…",

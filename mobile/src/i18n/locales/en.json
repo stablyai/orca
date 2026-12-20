@@ -5047,7 +5047,6 @@
           "adminBlocked": "Your company’s Google admin blocked {{services}}.",
           "checkFailed": "Orca couldn’t check {{services}}."
         },
-        "ownerStep": "Step {{step}} of 3",
         "adminRequest": "Please mark this Google app as Trusted in the Admin console (Security › API controls › Manage third-party app access): {{clientId}}"
       },
       "importDone": {
@@ -5143,7 +5142,9 @@
         "sampleNote": "Starts a real run",
         "send": "Send",
         "copiedReceipt": "✓ URL copied"
-      }
+      },
+      "more": "More choices",
+      "stepChip": "{{n}} of {{total}}"
     },
     "eventRow": {
       "running": "Running",
@@ -8228,8 +8229,6 @@
       "startAgent": "Start {{agent}}",
       "stepReply": "First message",
       "retryFailed": "Could not try again. Try in a moment.",
-      "subtitle": "Your new bot · runs your {{agent}}",
-      "setup": "Setup",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
       "reading": "Getting to know your setup…",
@@ -8258,7 +8257,9 @@
       "toolsDone": "Looked at your MCP servers",
       "toolsNone": "No MCP servers yet",
       "toolsOne": "1 MCP server: {{names}}",
-      "toolsMany": "{{count}} MCP servers: {{names}}"
+      "toolsMany": "{{count}} MCP servers: {{names}}",
+      "settingUp": "Setting up {{name}}",
+      "runs": "Runs your {{agent}}"
     },
     "accessRequest": {
       "review": "Review"
