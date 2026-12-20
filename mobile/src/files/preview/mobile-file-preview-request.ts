@@ -7,14 +7,7 @@ import {
 import { classifyMobileArtifact } from './mobile-artifact-kind'
 import type { RpcAcceptedResult } from '../../transport/rpc/rpc-accepted-result'
 import type { RpcFailure, RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import {
-  filePreviewImageRead,
-  filePreviewTextRead,
-  terminalArtifactImageRead,
-  terminalArtifactTextRead,
-  terminalArtifactWrite,
-  type MobileFilePreviewRpcSender
-} from './mobile-file-preview-operations'
+import * as previewOps from './mobile-file-preview-operations'
 import {
   isFileTooLargePreviewRefusal,
   normalizeMobileFilePreviewResult,
@@ -28,7 +21,7 @@ import {
   type MobileTerminalArtifactPreviewSource,
   type TerminalArtifactRetryOptions
 } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
-import { settleMobileFilePreviewRead } from './mobile-html-chunk-read'
+import * as htmlChunkRead from './mobile-html-chunk-read'
 
 export type MobileFilePreviewReadMethod = 'files.read' | 'files.readPreview'
 export type MobileTerminalArtifactPreviewReadMethod =
@@ -97,29 +90,29 @@ export function createMobileFilePreviewRequest(
 }
 
 async function sendMobileFilePreviewRead(
-  client: MobileFilePreviewRpcSender,
+  client: previewOps.MobileFilePreviewRpcSender,
   request: MobileFilePreviewRequest
 ): Promise<MobileFilePreviewOutcome> {
   switch (request.method) {
     case 'files.read':
       return settlePreviewSend(
-        await filePreviewTextRead.request(client, request.params),
-        filePreviewTextRead.interpret
+        await previewOps.filePreviewTextRead.request(client, request.params),
+        previewOps.filePreviewTextRead.interpret
       )
     case 'files.readPreview':
       return settlePreviewSend(
-        await filePreviewImageRead.request(client, request.params),
-        filePreviewImageRead.interpret
+        await previewOps.filePreviewImageRead.request(client, request.params),
+        previewOps.filePreviewImageRead.interpret
       )
     case 'files.readTerminalArtifact':
       return settlePreviewSend(
-        await terminalArtifactTextRead.request(client, request.params),
-        terminalArtifactTextRead.interpret
+        await previewOps.terminalArtifactTextRead.request(client, request.params),
+        previewOps.terminalArtifactTextRead.interpret
       )
     case 'files.readTerminalArtifactPreview':
       return settlePreviewSend(
-        await terminalArtifactImageRead.request(client, request.params),
-        terminalArtifactImageRead.interpret
+        await previewOps.terminalArtifactImageRead.request(client, request.params),
+        previewOps.terminalArtifactImageRead.interpret
       )
   }
 }
@@ -140,7 +133,7 @@ function settlePreviewSend(
 }
 
 export async function loadMobileFilePreview(
-  client: MobileFilePreviewRpcSender,
+  client: previewOps.MobileFilePreviewRpcSender,
   worktreeIdOrSource: string | MobileFilePreviewSource,
   relativePath?: string,
   options: TerminalArtifactRetryOptions = {}
@@ -155,6 +148,16 @@ export async function loadMobileFilePreview(
       : mobileTerminalArtifactMedia(source)
   if (media) {
     return { status: 'ready', kind: 'media', media }
+  }
+  const cachedHtml = await htmlChunkRead.readCachedMobileHtmlPreviewResult(client, source, {
+    ...options,
+    onTerminalArtifactSourceRefreshed: (refreshed) => {
+      source = refreshed
+      options.onTerminalArtifactSourceRefreshed?.(refreshed)
+    }
+  })
+  if (cachedHtml) {
+    return cachedHtml
   }
   const request = createMobileFilePreviewRequest(source)
   let read = await sendMobileFilePreviewRead(client, request)
@@ -181,11 +184,11 @@ export async function loadMobileFilePreview(
       return { status: 'ready', kind: 'media', media: largeImage }
     }
   }
-  return settleMobileFilePreviewRead(client, source, read, options)
+  return htmlChunkRead.settleMobileFilePreviewRead(client, source, read, options)
 }
 
 export async function saveMobileTerminalArtifactPreview(
-  client: MobileFilePreviewRpcSender,
+  client: previewOps.MobileFilePreviewRpcSender,
   source: TerminalArtifactSource,
   content: string,
   options: TerminalArtifactSaveOptions = {}
@@ -252,7 +255,7 @@ export async function saveMobileTerminalArtifactPreview(
 }
 
 async function verifyTerminalArtifactBaseContent(
-  client: MobileFilePreviewRpcSender,
+  client: previewOps.MobileFilePreviewRpcSender,
   source: TerminalArtifactSource,
   baseContent: string,
   options: TerminalArtifactSaveOptions
@@ -294,17 +297,17 @@ async function verifyTerminalArtifactBaseContent(
 }
 
 async function writeTerminalArtifactPreview(
-  client: MobileFilePreviewRpcSender,
+  client: previewOps.MobileFilePreviewRpcSender,
   source: TerminalArtifactSource,
   content: string
 ): Promise<MobileFilePreviewOutcome> {
   return settlePreviewSend(
-    await terminalArtifactWrite.request(client, {
+    await previewOps.terminalArtifactWrite.request(client, {
       worktree: `id:${source.worktreeId}`,
       absolutePath: source.absolutePath,
       grantId: source.grantId,
       content
     }),
-    terminalArtifactWrite.interpret
+    previewOps.terminalArtifactWrite.interpret
   )
 }

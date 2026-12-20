@@ -20,42 +20,23 @@ import {
 } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 import { pairedE2EENativeCodec } from '../../transport/encryption/paired-e2ee-native-codec'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
+import {
+  getRecentHtmlPage,
+  MOBILE_HTML_PREVIEW_MAX_BYTES,
+  recentHtmlPageKey,
+  rememberHtmlPage,
+  sameHtmlPageStat,
+  type MobileHtmlPageStat
+} from './mobile-html-page-cache'
 
-// Same ceiling as desktop document previews; the whole page is held in memory to render it.
-export const MOBILE_HTML_PREVIEW_MAX_BYTES = 10 * 1024 * 1024
+export {
+  clearRecentMobileHtmlPagesForTests,
+  MOBILE_HTML_PREVIEW_MAX_BYTES,
+  readCachedMobileHtmlPageIfUnchanged,
+  readCachedMobileHtmlPreviewResult
+} from './mobile-html-page-cache'
+
 const BINARY_PROBE_BYTES = 8192
-
-type FileStat = { size: number; mtime: number; ctime?: number }
-// Session tabs re-read on every visit; unchanged pages need not cross the link again. Holds at most the cap.
-const recentPages = new Map<
-  string,
-  { client: MobileFilePreviewRpcSender; stat: FileStat; content: string }
->()
-
-function rememberPage(
-  key: string,
-  client: MobileFilePreviewRpcSender,
-  stat: FileStat,
-  content: string
-): void {
-  recentPages.delete(key)
-  recentPages.set(key, { client, stat, content })
-  let held = 0
-  for (const page of recentPages.values()) {
-    held += page.stat.size
-  }
-  for (const [oldest, page] of recentPages) {
-    if (held <= MOBILE_HTML_PREVIEW_MAX_BYTES) {
-      break
-    }
-    recentPages.delete(oldest)
-    held -= page.stat.size
-  }
-}
-
-function sameStat(a: FileStat, b: FileStat): boolean {
-  return a.size === b.size && a.mtime === b.mtime && a.ctime === b.ctime
-}
 
 export type MobileHtmlChunkReadResult =
   | { status: 'ready'; content: string; byteLength: number }
@@ -79,15 +60,12 @@ export async function readMobileHtmlFileViaChunks(
       controller.abort()
     }
   }
-  const key =
-    'artifact' in target
-      ? `artifact:${target.artifact.worktreeId}:${target.artifact.absolutePath}`
-      : `worktree:${target.worktreeId}:${target.relativePath}`
+  const key = recentHtmlPageKey(target)
   let parts: Uint8Array[] = []
   let total = 0
   let probed = 0
   // Downloads verify the final stat against this one, so it describes the content returned.
-  let stat: FileStat = { size: 0, mtime: 0 }
+  let stat: MobileHtmlPageStat = { size: 0, mtime: 0 }
   try {
     const content = await downloadMobileFileMedia(
       client,
@@ -121,9 +99,11 @@ export async function readMobileHtmlFileViaChunks(
         allowEmpty: true,
         reuseCached(current) {
           stat = current
-          const page = recentPages.get(key)
+          const page = getRecentHtmlPage(key)
           // Worktree ids can repeat across hosts, so a page counts only for the client that read it.
-          return page?.client === client && sameStat(page.stat, current) ? page.content : null
+          return page?.client === client && sameHtmlPageStat(page.stat, current)
+            ? page.content
+            : null
         },
         onChunk(bytes) {
           // A terminal artifact was refused before any byte was seen, so check it is text here.
@@ -136,7 +116,7 @@ export async function readMobileHtmlFileViaChunks(
         refreshTerminalArtifactSource: options.refreshTerminalArtifactSource
       }
     )
-    rememberPage(key, client, stat, content)
+    rememberHtmlPage(key, client, stat, content)
     return { status: 'ready', content, byteLength: stat.size }
   } catch (error) {
     if (
