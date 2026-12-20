@@ -100,6 +100,87 @@ async function reopenKept(c: Chat, turns: unknown[]) {
   return { translator, complete }
 }
 
+it.each(['inProgress', 'completed'])(
+  'keeps async updates when replaying a renamed reply with snapshot status %s',
+  async (status) => {
+    const c = await chat({ now: 1_700_000_000_000 })
+    const turnId = 'turn-a'
+    const user = { type: 'userMessage', id: 'user', content: [] }
+    const note = (id: string) => ({ type: 'agentMessage', id, text: id, delivery: 'async' })
+    const answer = { type: 'agentMessage', id: 'final', text: 'Answer' }
+    const live = createCodexJournalTranslator({
+      sink: c.deferred.sink,
+      primaryThreadId: () => THREAD
+    })
+    const send = (translator: typeof live, method: string, params: Record<string, unknown>) => {
+      const admission = translator.handle({
+        type: 'notification',
+        sessionId: SESSION,
+        threadId: THREAD,
+        method,
+        params: { threadId: THREAD, turnId, ...params }
+      })
+      expect(admission.accepted).toBe(true)
+    }
+    const draft = (translator: typeof live) => {
+      send(translator, 'item/started', { item: { type: 'agentMessage', id: 'stream', text: '' } })
+      send(translator, 'item/agentMessage/delta', { itemId: 'stream', delta: 'Draft' })
+      translator.flush()
+    }
+    const drain = async (translator: typeof live) => {
+      translator.flush()
+      expect((await c.deferred.drained()).ok).toBe(true)
+      translator.dispose()
+    }
+    send(live, 'turn/started', { turn: { id: turnId } })
+    send(live, 'item/completed', { item: user })
+    send(live, 'item/completed', { item: note('Before') })
+    draft(live)
+    send(live, 'item/completed', { item: note('During') })
+    send(live, 'item/completed', { item: note('Later') })
+    if (status === 'completed') {
+      send(live, 'item/completed', { item: answer })
+      send(live, 'turn/completed', { turn: { id: turnId, status } })
+    }
+    await drain(live)
+
+    // Codex lists updates in completion order and omits the provisional ID.
+    const items = [user, note('Before'), note('During'), note('Later')]
+    if (status === 'inProgress') {
+      await c.reopen()
+      const { translator, complete } = await reopenKept(c, [{ id: turnId, status, items }])
+      send(translator, 'item/agentMessage/delta', { itemId: 'stream', delta: ' tail' })
+      translator.flush()
+      expect(complete(turnId, answer).accepted).toBe(true)
+      await drain(translator)
+      expect(await c.texts()).toEqual([
+        'assistant:Before',
+        'assistant:Answer',
+        'assistant:During',
+        'assistant:Later'
+      ])
+      return
+    }
+    const snapshot = { id: turnId, status, items: [...items, answer] }
+    for (const replayStart of [false, true]) {
+      await c.reopen()
+      const { translator, complete } = await reopenKept(c, [snapshot])
+      if (replayStart) {
+        draft(translator)
+      }
+      const text = replayStart ? 'Replayed' : 'Updated'
+      expect(complete(turnId, { ...answer, text }).accepted).toBe(true)
+      await drain(translator)
+      expect(await c.texts()).toEqual([
+        'assistant:Before',
+        `assistant:${text}`,
+        'assistant:During',
+        'assistant:Later'
+      ])
+    }
+  }
+)
+
 async function toolRows(c: Chat) {
   return (await readTestJournalItems(c.journal)).flatMap(({ body }) =>
     body.kind === 'tool-call' ? [[JSON.stringify(body.input), body.state]] : []

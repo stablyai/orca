@@ -380,6 +380,13 @@ it('revises the original stream in place when the completion has a new id and no
   rec.message('item/started', 'stream')
   rec.delta('stream', 'Next answer')
   rec.message('item/completed', 'final-2', 'Next answer')
+
+  // With no renderable replacement, the normal superseded-draft cleanup still applies.
+  rec.message('item/started', 'stream')
+  rec.delta('stream', 'Unfinished')
+  rec.translator.flush()
+  rec.message('item/completed', 'empty')
+  expect(rec.tombstones).toEqual(['codex:t:turn-1:4'])
   expect(rec.completeTurn()).toEqual([
     ['codex:t:turn-1:1', expect.stringContaining('Corrected answer')],
     ['codex:t:turn-1:2', expect.stringContaining('Async update')],
@@ -415,6 +422,11 @@ function ageRenamedAnswer(turns: number) {
   rec.delta('stream', 'Draft')
   rec.message('item/completed', 'final', 'Answer')
   rec.completeTurn()
+  finishLaterTurns(rec, turns)
+  return rec
+}
+
+function finishLaterTurns(rec: ReturnType<typeof textTurnRecorder>, turns: number) {
   for (let i = 0; i < turns; i++) {
     const id = `later-${i}`
     rec.send('turn/started', { turnId: id, turn: { id } })
@@ -425,7 +437,6 @@ function ageRenamedAnswer(turns: number) {
     })
     rec.send('turn/completed', { turnId: id, turn: { id, status: 'completed' } })
   }
-  return rec
 }
 
 it('keeps a renamed first row when its original id completes after ordinary turn eviction', () => {
@@ -448,6 +459,19 @@ it('appends a late completion safely after all row bindings expire without shift
     item: { type: 'agentMessage', id: 'reply', text: 'Fresh' }
   })
   expect(rec.rows.get('codex:t:new:0')).toContain('Fresh')
+})
+
+it('never overwrites an older answer when an ordinary turn expires before any renamed turn', () => {
+  const rec = textTurnRecorder()
+  rec.message('item/completed', 'first', 'First answer')
+  rec.message('item/completed', 'final', 'Second answer')
+  rec.completeTurn()
+  finishLaterTurns(rec, 2 * MAX_CODEX_TURN_ORDINAL_ENTRIES + 1)
+
+  rec.message('item/completed', 'final', 'Revised second answer')
+  expect(rec.rows.get('codex:t:turn-1:1')).toContain('First answer')
+  expect(rec.rows.get('codex:t:turn-1:2')).toContain('Second answer')
+  expect(rec.rows.get('codex:t:turn-1:3')).toContain('Revised second answer')
 })
 
 it('leaves the original stream available when the sink refuses a renamed completion', () => {

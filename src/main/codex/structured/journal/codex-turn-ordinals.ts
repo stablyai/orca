@@ -9,11 +9,19 @@ export const CODEX_USER_MESSAGE_ORDINAL = 0
 export const MAX_CODEX_TURN_ORDINAL_ENTRIES = 256
 export const MAX_CODEX_TURN_ORDINAL_BYTES = 512 * 1024
 
+type MessagePosition = { ordinal: number; source: 'seeded' | 'replayed' | 'live' | 'resumed' }
+
 /** Assigns stable message ordinals while retaining a bounded late-frame window. */
 export class CodexTurnOrdinals {
   private readonly turns = new Map<
     string,
-    { assigned: Map<string, number>; reassigned?: Set<number>; next: number; active: boolean }
+    {
+      assigned: Map<string, MessagePosition>
+      reassigned?: Set<number>
+      pendingReply?: number
+      next: number
+      active: boolean
+    }
   >()
   private retainedBytes = 0
   private evictedNext = 0
@@ -50,9 +58,7 @@ export class CodexTurnOrdinals {
     if (!turn) {
       return
     }
-    if (turn.reassigned?.size || this.evictedNext > 0) {
-      this.evictedNext = Math.max(this.evictedNext, turn.next)
-    }
+    this.evictedNext = Math.max(this.evictedNext, turn.next)
     this.turns.delete(key)
     this.forgottenTurns.delete(key)
     this.retiredReassignments.delete(key)
@@ -99,7 +105,7 @@ export class CodexTurnOrdinals {
         if (typeof itemKey !== 'string') {
           break
         }
-        const ordinal = turn.assigned.get(itemKey)
+        const ordinal = turn.assigned.get(itemKey)?.ordinal
         turn.assigned.delete(itemKey)
         if (ordinal !== undefined) {
           turn.reassigned?.delete(ordinal)
@@ -121,7 +127,11 @@ export class CodexTurnOrdinals {
     return this.turns.has(this.turnKey(threadId, turnId))
   }
 
-  assignedOrdinal(threadId: string, turnId: string, itemId: string): number | undefined {
+  position(
+    threadId: string,
+    turnId: string,
+    itemId: string
+  ): Readonly<MessagePosition> | undefined {
     return this.turns.get(this.turnKey(threadId, turnId))?.assigned.get(this.keyPart(itemId))
   }
 
@@ -135,7 +145,32 @@ export class CodexTurnOrdinals {
     }
   }
 
-  ordinalFor(threadId: string, turnId: string, codexItemId: string): number {
+  seed(threadId: string, turnId: string, ids: readonly string[], pendingReply?: number): void {
+    for (const id of ids) {
+      this.ordinalFor(threadId, turnId, id, 'seeded')
+    }
+    if (pendingReply === undefined) {
+      return
+    }
+    const turn = this.turns.get(this.turnKey(threadId, turnId))
+    if (!turn || turn.pendingReply !== undefined) {
+      return
+    }
+    for (const position of turn.assigned.values()) {
+      if (position.ordinal >= pendingReply) {
+        position.ordinal++
+      }
+    }
+    turn.next++
+    turn.pendingReply = pendingReply
+  }
+
+  ordinalFor(
+    threadId: string,
+    turnId: string,
+    codexItemId: string,
+    source: 'live' | 'seeded' | 'reply' = 'live'
+  ): number {
     const turnKey = this.turnKey(threadId, turnId)
     let turn = this.turns.get(turnKey)
     if (!turn) {
@@ -154,12 +189,21 @@ export class CodexTurnOrdinals {
     const itemKey = this.keyPart(codexItemId)
     const existing = turn.assigned.get(itemKey)
     if (existing !== undefined) {
-      return existing
+      if (source !== 'seeded' && existing.source === 'seeded') {
+        existing.source = 'replayed'
+      }
+      return existing.ordinal
     }
-    const ordinal = turn.next
-    turn.assigned.set(itemKey, ordinal)
+    const pending = source === 'reply' ? turn.pendingReply : undefined
+    const ordinal = pending ?? turn.next++
+    if (pending !== undefined) {
+      delete turn.pendingReply
+    }
+    turn.assigned.set(itemKey, {
+      ordinal,
+      source: pending !== undefined ? 'resumed' : source === 'seeded' ? 'seeded' : 'live'
+    })
     this.retainedBytes += Buffer.byteLength(itemKey, 'utf8')
-    turn.next += 1
     this.trimBytes(turnKey)
     return ordinal
   }
@@ -172,13 +216,17 @@ export class CodexTurnOrdinals {
       return
     }
     const itemKey = this.keyPart(codexItemId)
-    const ordinal = turn.assigned.get(itemKey)
-    if (ordinal === undefined) {
+    const position = turn.assigned.get(itemKey)
+    if (!position) {
       return
     }
+    const { ordinal } = position
     turn.assigned.delete(itemKey)
     this.retainedBytes = Math.max(0, this.retainedBytes - Buffer.byteLength(itemKey, 'utf8'))
     if (replacementId === undefined && ordinal !== turn.next - 1) {
+      if (position.source === 'resumed') {
+        turn.pendingReply = ordinal
+      }
       turn.reassigned?.delete(ordinal)
       return
     }
@@ -187,7 +235,7 @@ export class CodexTurnOrdinals {
     turn.reassigned.add(ordinal)
     if (replacementId !== undefined) {
       const replacement = this.keyPart(replacementId)
-      turn.assigned.set(replacement, ordinal)
+      turn.assigned.set(replacement, { ordinal, source: 'live' })
       this.retainedBytes += Buffer.byteLength(replacement, 'utf8')
       this.trimBytes(turnKey)
     } else {
@@ -199,13 +247,14 @@ export class CodexTurnOrdinals {
     const turnKey = this.turnKey(threadId, turnId)
     const turn = this.turns.get(turnKey)
     if (turn) {
-      for (const [key, ordinal] of turn.assigned) {
+      for (const [key, { ordinal }] of turn.assigned) {
         if (!turn.reassigned?.has(ordinal)) {
           turn.assigned.delete(key)
           this.retainedBytes -= Buffer.byteLength(key, 'utf8')
         }
       }
       turn.active = false
+      delete turn.pendingReply
       this.retiredReassignments.delete(turnKey)
       this.forgottenTurns.delete(turnKey)
       this.forgottenTurns.add(turnKey)

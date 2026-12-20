@@ -13,7 +13,7 @@ import {
 } from './codex-kept-loaded-threads'
 import { parentsFirst, spawnOf } from './codex-kept-spawns'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
-import { savedTurnTiming, seedKeptTurn, type SavedTurnTiming } from './codex-kept-turn-seeding'
+import { savedTurnTiming, seedKeptTurns, type SavedTurnTiming } from './codex-kept-turn-seeding'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE,
@@ -154,6 +154,7 @@ export async function readKeptCodexSnapshot(input: {
   /** The app-server runs for this chat alone (never a shared one). */
   ownServer: boolean
   savedTurn?: SavedTurnTiming
+  journal?: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> } | null
   timeoutMs: number
   onError: (threadId: string, error: unknown) => void
 }): Promise<KeptCodexSnapshot> {
@@ -206,7 +207,7 @@ export async function readKeptCodexSnapshot(input: {
       timeoutMs,
       onError: input.onError
     })
-  /** Registers a read thread and seeds its turn; returns the children that turn spawned. */
+  /** Registers a read thread and returns the children its turn spawned. */
   const record = (threadId: string, { turn, source }: ThreadRead): string[] => {
     if (threadId !== input.threadId) {
       if (source?.parentThreadId) {
@@ -219,7 +220,6 @@ export async function readKeptCodexSnapshot(input: {
       return []
     }
     turns.push(turn)
-    seedKeptTurn(input.translator, turn)
     // A child spawned in this turn may still run though no carried work names it.
     return turn.items.flatMap((item) =>
       item.type === CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE ? readReceiverThreadIds(item) : []
@@ -284,6 +284,7 @@ export async function readKeptCodexSnapshot(input: {
       spawns.push(spawnOf(input.threadId, threadId))
     }
   }
+  await seedKeptTurns(input.translator, turns, input.journal?.reads)
   return { turns, spawns: parentsFirst(spawns, input.threadId) }
 }
 

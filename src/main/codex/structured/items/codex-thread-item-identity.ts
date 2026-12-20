@@ -46,7 +46,12 @@ export function codexItemIdentity(input: {
       provider: 'codex',
       threadId: input.threadId,
       turnId,
-      ordinal: input.ordinals.ordinalFor(input.threadId, turnId, item.id)
+      ordinal: input.ordinals.ordinalFor(
+        input.threadId,
+        turnId,
+        item.id,
+        item.type === 'agentMessage' && item.delivery !== 'async' ? 'reply' : 'live'
+      )
     }
   }
   return codexNonMessageIdentity(input.threadId, turnId, item.id, input.historyImport)
