@@ -3180,7 +3180,9 @@
         "notSetUp": "Not set up",
         "manage": "Manage",
         "setUp": "Set up",
-        "cloudSandboxesConnect": "Cloud sandboxes:"
+        "cloudSandboxesConnect": "Cloud sandboxes:",
+        "saveFailed": "Could not save provider settings. Try again.",
+        "disconnectFailed": "Could not disconnect provider. Try again."
       },
       "env": {
         "keyPlaceholder": "ENV_NAME",
