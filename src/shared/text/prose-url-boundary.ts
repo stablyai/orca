@@ -44,6 +44,7 @@ const PAREN_OR_SCHEME = new RegExp(String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\
 const CJK_LETTER_SOURCE = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]`
 const CJK_LETTER = new RegExp(CJK_LETTER_SOURCE, 'u')
 const CJK_BOUNDARY_OR_PAREN = new RegExp(`([A-Za-z0-9])(?=${CJK_LETTER_SOURCE})|[()]`, 'gu')
+const CJK_URL_START = new RegExp(`${CJK_LETTER_SOURCE}(https?:\\/\\/|www\\.)`, 'giu')
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
@@ -88,15 +89,29 @@ function cutBeforeCjkProse(text: string): string[] {
   }
   let start = 0
   const pieces: string[] = []
-  // Consume whole candidates so prefixes inside a path never restart a suffix scan.
-  for (const match of text.matchAll(/(https?:\/\/|www\.)[^\s<>"'`]+/gi)) {
-    const relativeCut = cjkProseCutIndex(match[0], match[1].length)
-    if (relativeCut === -1) {
-      continue
+  const cutAt = (index: number): void => {
+    pieces.push(text.slice(start, index), '')
+    start = index
+  }
+  // Keep quoted query values whole; restart only after a confirmed CJK prose cut.
+  for (const match of text.matchAll(/(https?:\/\/|www\.)[^\s<>]+/gi)) {
+    let offset = 0
+    let hostStart = match[1].length
+    for (const next of match[0].matchAll(CJK_URL_START)) {
+      const nextStart = next.index + next[0].length - next[1].length
+      const cut = cjkProseCutIndex(match[0].slice(offset, nextStart), hostStart)
+      if (cut === -1) {
+        break
+      }
+      cutAt(match.index + offset + cut)
+      cutAt(match.index + nextStart)
+      offset = nextStart
+      hostStart = next[1].length
     }
-    const cut = match.index + relativeCut
-    pieces.push(text.slice(start, cut), '')
-    start = cut
+    const cut = cjkProseCutIndex(match[0].slice(offset), hostStart)
+    if (cut !== -1) {
+      cutAt(match.index + offset + cut)
+    }
   }
   return [...pieces, text.slice(start)]
 }

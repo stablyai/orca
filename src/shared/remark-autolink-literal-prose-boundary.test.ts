@@ -54,6 +54,12 @@ it('ends a bare url before CJK prose glued to it', () => {
   expect(inline('https://a.com/x中文 see https://b.com/y中文')).toBe(
     'root(paragraph(link(https://a.com/x)中文 see link(https://b.com/y)中文))'
   )
+  expect(inline('https://a.com中文https://b.com/y中文')).toBe(
+    'root(paragraph(link(https://a.com)中文link(https://b.com/y)中文))'
+  )
+  expect(inline('https://a.com中文www.b.com/y中文')).toBe(
+    'root(paragraph(link(https://a.com)中文link(http://www.b.com/y)中文))'
+  )
   expect(inline('[标题](https://example.com/docs中文) <https://example.com/docs中文>')).toBe(
     'root(paragraph(link(https://example.com/docs中文) link(https://example.com/docs中文)))'
   )

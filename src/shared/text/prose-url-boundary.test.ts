@@ -41,6 +41,7 @@ it.each<[string, string[], number]>([
   ['https://a.com/www.2024年', ['https://a.com/www.2024年'], -1],
   ['https://a.com/wiki/(abc中文)', ['https://a.com/wiki/(abc中文)'], -1],
   ['https://a.com/?q=abc中文', ['https://a.com/?q=abc中文'], -1],
+  ["https://a.com/?q='https://b.com/x中文", ["https://a.com/?q='https://b.com/x中文"], -1],
   ['https://a.com/README中文.md', ['https://a.com/README中文.md'], -1],
   ['https://a.com/API文档/index.html', ['https://a.com/API文档/index.html'], -1]
 ])('keeps CJK prose boundaries consistent for %s', (text, pieces, end) => {
