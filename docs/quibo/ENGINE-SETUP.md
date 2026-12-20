@@ -125,5 +125,6 @@ then holds a local synced copy.
 - The first start needs the central database to be reachable.
 - Create projects and members in the central database, not in the local copy.
 - A member login never upgrades the central schema. After updating Quibo, start a computer that
-  connects as the database owner first. Until then, a member's engine does not start and logs that
-  the database owner needs to update first.
+  connects as the database owner first. Until then, a member's engine does not start: it logs that
+  the database owner needs to update first, shows the same reason in the app for a minute, then
+  exits so its service restarts it and tries again.

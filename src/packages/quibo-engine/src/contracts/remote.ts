@@ -45,6 +45,8 @@ export type EngineClient = EngineOperations & {
   connect: () => Promise<void>
   close: () => void
   state: () => ConnectionState
+  /** The engine's own words while the state is `update-required`. */
+  problem: () => string | null
   /** Asked each time: turning Run agents on changes what a token may do. */
   actor: () => Promise<Actor>
   onState: (listener: (state: ConnectionState) => void) => () => void
