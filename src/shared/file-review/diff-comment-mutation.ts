@@ -3,7 +3,8 @@ import { withAlso, withoutPrimaryFinding } from '../ai-review/ai-review-note-mer
 import {
   applyDeliveredSnapshots,
   contributionKey,
-  contributionKeys
+  contributionKeys,
+  withSentOwnFindingOnly
 } from './diff-comment-delivered-hand-over'
 
 export type DiffCommentDeliverySnapshot = Pick<
@@ -228,9 +229,9 @@ export function mergeDiffCommentMutation(
     if (beforeJson === JSON.stringify(after)) {
       return [comment]
     }
-    return [
-      beforeJson === JSON.stringify(comment) ? after : mergeNoteFields(before, comment, after)
-    ]
+    return beforeJson === JSON.stringify(comment)
+      ? [after]
+      : withSentOwnFindingOnly(before, comment, mergeNoteFields(before, comment, after), takenIds)
   })
   // New notes, and a person's edit of a note another writer removed meanwhile: what they typed stays.
   const added = requested.filter((comment) => {

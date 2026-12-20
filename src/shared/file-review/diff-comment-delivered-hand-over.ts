@@ -151,3 +151,21 @@ export function applyDeliveredSnapshots(
 ): DiffComment[] {
   return createDeliveredCleanup(snapshots).apply(notes)
 }
+
+/**
+ * A sent mark from a writer without tags (an older phone) covers the note's own finding only: it never
+ * showed the joined ones, so they are handed over unsent.
+ */
+export function withSentOwnFindingOnly(
+  before: DiffComment,
+  current: DiffComment,
+  merged: DiffComment,
+  takenIds: ReadonlySet<string>
+): DiffComment[] {
+  const tag = merged.aiReview
+  if (before.aiReview || !tag?.also?.length || current.sentAt !== undefined || !merged.sentAt) {
+    return [merged]
+  }
+  const joined = withoutPrimaryFinding(current, takenIds)
+  return [{ ...merged, aiReview: withAlso(tag, []) }, ...(joined ? [joined] : [])]
+}

@@ -176,4 +176,25 @@ describe('mergeDiffCommentMutation', () => {
       ['n:1', undefined]
     ])
   })
+
+  it('marks sent only the own finding of a note an older phone marked by id', () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't',
+      also: [{ reviewerId: 'y', reviewerLabel: 'Y', severity: 'blocker', title: 'u', body: 'b' }]
+    }
+    const merged = mergeDiffCommentMutation(
+      [note()],
+      [note({ aiReview: tag })],
+      [note({ sentAt: 5 })]
+    )
+    expect(merged.map((n) => [n.id, n.sentAt, n.aiReview?.reviewerId, n.aiReview?.also])).toEqual([
+      ['n', 5, 'x', undefined],
+      ['n:1', undefined, 'y', undefined]
+    ])
+    expect(merged[0].aiReview?.severity).toBe('nit')
+  })
 })
