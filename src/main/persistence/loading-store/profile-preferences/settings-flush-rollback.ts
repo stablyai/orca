@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { DurableProfileStateMutation, StoreRuntimeState } from '../store-runtime-state'
 import { chatHistoryDeletionUpdates } from '../../../../shared/settings/workspace-chat-history-settings'
 import { retireAtRestCommandSettings } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { createAgentModelCatalogSettingsExpiry } from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-expiry'
@@ -90,17 +91,79 @@ export function createSettingsFlushRollback(
     runtime.state.settings = restoredSettings
     // A settled read may have published the tentative value; broadcast the restored policy.
     if ('runtimePairingHttpsOnly' in restoredUpdates) {
-      try {
-        for (const listener of runtime.settingsChangeListeners) {
+      for (const listener of runtime.settingsChangeListeners) {
+        try {
           listener(
             { runtimePairingHttpsOnly: restoredSettings.runtimePairingHttpsOnly },
             restoredSettings
           )
+        } catch (error) {
+          console.error('[preferences] Settings rollback listener failed:', error)
         }
-      } catch (error) {
-        console.error('[preferences] Settings rollback listener failed:', error)
       }
     }
     retireAtRestCommandSettings(updateKeys)
   }
+}
+
+type HttpsOnlyInFlight = { committed: GlobalSettings['runtimePairingHttpsOnly']; count: number }
+const httpsOnlyInFlightByRuntime = new WeakMap<object, HttpsOnlyInFlight>()
+
+// Offers and sync reads must observe the last durable policy, never a tentative live value.
+export function settledRuntimePairingHttpsOnly(runtime: {
+  state: { settings: GlobalSettings }
+}): GlobalSettings['runtimePairingHttpsOnly'] {
+  const inFlight = httpsOnlyInFlightByRuntime.get(runtime)
+  return inFlight ? inFlight.committed : runtime.state.settings.runtimePairingHttpsOnly
+}
+
+function beginHttpsOnlyWrite(
+  runtime: object,
+  previous: GlobalSettings['runtimePairingHttpsOnly']
+): HttpsOnlyInFlight {
+  const inFlight = httpsOnlyInFlightByRuntime.get(runtime) ?? { committed: previous, count: 0 }
+  inFlight.count++
+  httpsOnlyInFlightByRuntime.set(runtime, inFlight)
+  return inFlight
+}
+
+function settleHttpsOnlyWrite(
+  runtime: { state: { settings: GlobalSettings } },
+  inFlight: HttpsOnlyInFlight,
+  succeeded: boolean
+): void {
+  if (succeeded) {
+    inFlight.committed = runtime.state.settings.runtimePairingHttpsOnly
+  }
+  if (--inFlight.count === 0) {
+    httpsOnlyInFlightByRuntime.delete(runtime)
+  }
+}
+
+export async function runDurableSettingsWrite(
+  runtime: Pick<StoreRuntimeState, 'runDurableMutation' | 'state'>,
+  updates: Partial<GlobalSettings>,
+  mutate: () => DurableProfileStateMutation<undefined>
+): Promise<void> {
+  let inFlight: HttpsOnlyInFlight | undefined
+  await runtime
+    .runDurableMutation(() => {
+      if ('runtimePairingHttpsOnly' in updates) {
+        inFlight = beginHttpsOnlyWrite(runtime, runtime.state.settings.runtimePairingHttpsOnly)
+      }
+      return mutate()
+    })
+    .then(
+      () => {
+        if (inFlight) {
+          settleHttpsOnlyWrite(runtime, inFlight, true)
+        }
+      },
+      (error: unknown) => {
+        if (inFlight) {
+          settleHttpsOnlyWrite(runtime, inFlight, false)
+        }
+        throw error
+      }
+    )
 }

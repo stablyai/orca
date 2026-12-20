@@ -16,7 +16,10 @@ import { registerSettingsHandlers } from './settings'
 
 type IpcHandler = (event: { sender: { id: number } }, ...args: unknown[]) => Promise<GlobalSettings>
 
-const { ipcHandlers } = vi.hoisted(() => ({ ipcHandlers: new Map<string, IpcHandler>() }))
+const { ipcHandlers, ipcListeners } = vi.hoisted(() => ({
+  ipcHandlers: new Map<string, IpcHandler>(),
+  ipcListeners: new Map<string, (event: { returnValue?: GlobalSettings }) => Promise<void>>()
+}))
 
 vi.mock('electron', () => ({
   nativeTheme: {},
@@ -26,7 +29,9 @@ vi.mock('electron', () => ({
     handle: (channel: string, handler: IpcHandler) => {
       ipcHandlers.set(channel, handler)
     },
-    on: () => undefined,
+    on: (channel: string, handler: (event: { returnValue?: GlobalSettings }) => Promise<void>) => {
+      ipcListeners.set(channel, handler)
+    },
     removeHandler: () => undefined
   }
 }))
@@ -89,6 +94,8 @@ it('keeps HTTPS-only live when disabling it fails indeterminately', async () => 
   )
   await store.flushPendingOrThrowAsync()
   const failure = new ProfileStateWriterError('worker-exited', 'writer exited', 'indeterminate')
+  const notified: Partial<GlobalSettings>[] = []
+  store.onSettingsChanged((updates) => notified.push(updates))
   const write = vi
     .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
     .mockImplementationOnce(() => {
@@ -103,6 +110,7 @@ it('keeps HTTPS-only live when disabling it fails indeterminately', async () => 
   }
 
   expect(store.getSettings().runtimePairingHttpsOnly).toBe(true)
+  expect(notified).toContainEqual(expect.objectContaining({ runtimePairingHttpsOnly: true }))
   await store.flushPendingOrThrowAsync()
   await closeTestStores()
   expect(createStore().getSettings().runtimePairingHttpsOnly).toBe(true)
@@ -141,6 +149,7 @@ async function flushMacrotask(): Promise<void> {
 
 function registerIpc(store: ReturnType<typeof createStore>) {
   ipcHandlers.clear()
+  ipcListeners.clear()
   registerSettingsHandlers(store)
   const set = ipcHandlers.get('settings:set')
   const get = ipcHandlers.get('settings:get')
@@ -149,6 +158,73 @@ function registerIpc(store: ReturnType<typeof createStore>) {
   }
   return { set, get }
 }
+
+it('sync settings reads retain the committed policy while live settings are tentative', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))
+  const store = createStore()
+  await store.updateSettingsAndFlush({ runtimePairingHttpsOnly: true })
+  registerIpc(store)
+  const gate = deferred()
+  const entered = deferred()
+  const original = store.runDurableMutation
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate mock drives the real mutate callback and implements the store's runDurableMutation signature.
+  store.runDurableMutation = (async (mutate: () => { rollback?: () => void }) => {
+    const mutation = mutate()
+    entered.resolve()
+    await gate.promise
+    mutation.rollback?.()
+    throw new Error('settings write failed')
+  }) as typeof store.runDurableMutation
+  const write = store.updateSettingsAndFlush({ runtimePairingHttpsOnly: false })
+  const failure = expect(write).rejects.toThrow('settings write failed')
+  await entered.promise
+  expect(store.getSettings().runtimePairingHttpsOnly).toBe(false)
+  const event: { returnValue?: GlobalSettings } = {}
+  await ipcListeners.get('settings:get-sync')!(event)
+  expect(event.returnValue?.runtimePairingHttpsOnly).toBe(true)
+  gate.resolve()
+  await failure
+  store.runDurableMutation = original
+})
+
+it('does not settle a concurrent read until a combined consent and HTTPS-only save rolls back', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))
+  const store = createStore()
+  const { set, get } = registerIpc(store)
+  const gate = deferred()
+  const entered = deferred()
+  const original = store.runDurableMutation
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate mock drives the real mutate callback and implements the store's runDurableMutation signature.
+  store.runDurableMutation = (async (mutate: () => { rollback?: () => void }) => {
+    const mutation = mutate()
+    entered.resolve()
+    await gate.promise
+    mutation.rollback?.()
+    throw new Error('settings write failed')
+  }) as typeof store.runDurableMutation
+  const write = set(
+    { sender: { id: 7 } },
+    { checkAgentCliUpdates: true, runtimePairingHttpsOnly: true }
+  )
+  const failure = expect(write).rejects.toThrow('settings write failed')
+  await entered.promise
+  // The combined consent save has already applied the tentative live policy.
+  expect(store.getSettings().runtimePairingHttpsOnly).toBe(true)
+  let readSettled = false
+  const readPromise = get({ sender: { id: 8 } }).then((settings) => {
+    readSettled = true
+    return settings
+  })
+  await flushMacrotask()
+  expect(readSettled).toBe(false)
+
+  gate.resolve()
+  await failure
+  store.runDurableMutation = original
+  const settled = await readPromise
+  expect(settled.runtimePairingHttpsOnly).not.toBe(true)
+  expect(store.getSettledRuntimePairingHttpsOnly()).not.toBe(true)
+})
 
 it('does not settle a concurrent settings read until the HTTPS-only save completes', async () => {
   testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))

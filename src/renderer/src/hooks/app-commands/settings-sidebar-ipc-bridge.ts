@@ -18,6 +18,7 @@ import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-pre
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { registerMobilePairingIpcBridge } from '@/components/settings/mobile/pairing/mobile-qr-auto-generate'
+import { invalidateHttpsOnlyWrites } from '@/store/slices/settings/worktree-visibility-settings-write'
 
 export function openSettingsFromShortcut(): void {
   useAppStore.getState().openSettingsPage()
@@ -161,6 +162,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
   // Why: View > Appearance toggles settings in main and broadcasts; merge into the store for an immediate re-render.
   unsubs.push(
     window.api.settings.onChanged((updates) => {
+      if ('runtimePairingHttpsOnly' in updates) {
+        invalidateHttpsOnlyWrites()
+      }
       const store = useAppStore.getState()
       if (!store.settings) {
         return

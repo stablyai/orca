@@ -151,7 +151,13 @@ export async function handleSettingsSet(
     sanitizedArgs.experimentalAppRail === true && sanitizedArgs.experimentalActivityCenter === true
   let result: GlobalSettings
   if (saveConsent) {
-    result = await saveConsent(event.sender.id)
+    const save = saveConsent(event.sender.id)
+    pendingDurableSaves?.add(save)
+    try {
+      result = await save
+    } finally {
+      pendingDurableSaves?.delete(save)
+    }
   } else if (enablingRailAndInbox) {
     // A native menu edit can land while this write waits for an earlier profile save.
     const edited = new Set<string>()

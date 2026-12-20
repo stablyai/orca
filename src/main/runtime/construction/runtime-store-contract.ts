@@ -297,5 +297,6 @@ export type RuntimeStore = {
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
   ) => unknown
   updateSettingsAndFlush?: Store['updateSettingsAndFlush']
+  getSettledRuntimePairingHttpsOnly?: Store['getSettledRuntimePairingHttpsOnly']
   onSettingsChanged?: Store['onSettingsChanged']
 }

@@ -18,6 +18,10 @@ import type { SettingsStateSetter } from './settings-owner-hydration-publication
 let httpsOnlyWriteGeneration = 0
 let processedHttpsOnlyGeneration = 0
 
+export function invalidateHttpsOnlyWrites(): void {
+  processedHttpsOnlyGeneration = ++httpsOnlyWriteGeneration
+}
+
 function writeRuntimeWorktreeVisibilityDefaults(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   worktreeVisibilityDefaults: WorktreeVisibilityDefaults | undefined
@@ -125,6 +129,12 @@ export async function persistVisibilityAwareSettings(args: {
       state.settings ? { settings: { ...state.settings, runtimePairingHttpsOnly: value } } : state
     )
   }
+  const retainNewerHttpsOnly = (state: AppState, settings: GlobalSettings): GlobalSettings =>
+    httpsOnlyGeneration !== null &&
+    httpsOnlyGeneration <= processedHttpsOnlyGeneration &&
+    state.settings
+      ? { ...settings, runtimePairingHttpsOnly: state.settings.runtimePairingHttpsOnly }
+      : settings
   if ('worktreeVisibilityDefaults' in normalizedUpdates && target.kind === 'environment') {
     const { worktreeVisibilityDefaults, ...localUpdates } = normalizedUpdates
     if (target.environmentId !== supportedRuntimeEnvironmentId) {
@@ -151,7 +161,7 @@ export async function persistVisibilityAwareSettings(args: {
         if (localSettings && !shouldPublish()) {
           reconcileHttpsOnly(localSettings)
         } else if (localSettings && shouldPublish()) {
-          claimHttpsOnlyProcessing()
+          const claimed = claimHttpsOnlyProcessing()
           set((state) => {
             const currentTarget = defaultScopeHost(state.settings)
             const stillFocused =
@@ -161,11 +171,14 @@ export async function persistVisibilityAwareSettings(args: {
               state.worktreeVisibilityDefaultsByHost[
                 toRuntimeExecutionHostId(target.environmentId)
               ] ?? currentSettings?.worktreeVisibilityDefaults
+            const local = claimed ? localSettings : retainNewerHttpsOnly(state, localSettings)
             return {
               settings:
                 stillFocused && defaults
-                  ? { ...localSettings, worktreeVisibilityDefaults: defaults }
-                  : state.settings
+                  ? { ...local, worktreeVisibilityDefaults: defaults }
+                  : state.settings && claimed
+                    ? { ...state.settings, runtimePairingHttpsOnly: local.runtimePairingHttpsOnly }
+                    : state.settings
             }
           })
         }
@@ -183,13 +196,20 @@ export async function persistVisibilityAwareSettings(args: {
       reconcileHttpsOnly(nextSettings)
       return
     }
-    claimHttpsOnlyProcessing()
+    const claimed = claimHttpsOnlyProcessing()
     set((state) => {
       const currentTarget = defaultScopeHost(state.settings)
       const stillFocused =
         currentTarget.kind === 'environment' && currentTarget.environmentId === target.environmentId
       return {
-        settings: stillFocused ? nextSettings : state.settings,
+        settings:
+          stillFocused && nextSettings
+            ? claimed
+              ? nextSettings
+              : retainNewerHttpsOnly(state, nextSettings)
+            : state.settings && claimed && nextSettings
+              ? { ...state.settings, runtimePairingHttpsOnly: nextSettings.runtimePairingHttpsOnly }
+              : state.settings,
         worktreeVisibilityDefaultsByHost:
           target.environmentId === supportedRuntimeEnvironmentId &&
           nextSettings?.worktreeVisibilityDefaults
@@ -209,11 +229,15 @@ export async function persistVisibilityAwareSettings(args: {
     reconcileHttpsOnly(nextSettings)
     return
   }
-  claimHttpsOnlyProcessing()
+  const claimed = claimHttpsOnlyProcessing()
   set((state) => ({
     settings: (() => {
       const persisted = nextSettings
-        ? keepUnchangedSettings(state.settings, nextSettings, normalizedUpdates)
+        ? keepUnchangedSettings(
+            state.settings,
+            claimed ? nextSettings : retainNewerHttpsOnly(state, nextSettings),
+            normalizedUpdates
+          )
         : state.settings
       if (!persisted || target.kind !== 'environment') {
         return persisted

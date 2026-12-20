@@ -3,6 +3,7 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '@/store/index'
+import { invalidateHttpsOnlyWrites } from './worktree-visibility-settings-write'
 
 const { callRuntimeRpcMock } = vi.hoisted(() => ({ callRuntimeRpcMock: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
@@ -17,6 +18,138 @@ function defaultsFor(rootPath: string): WorktreeVisibilityDefaults {
 }
 
 describe('owner worktree visibility hydration', () => {
+  for (const targetChanged of [false, true]) {
+    it(`retains the committed policy when ${targetChanged ? 'the target changes' : 'defaults are absent'} during a failed remote update`, async () => {
+      const initial: GlobalSettings = {
+        ...getDefaultSettings('/Users/test'),
+        activeRuntimeEnvironmentId: 'env-a',
+        runtimePairingHttpsOnly: false
+      }
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      let entered = false
+      vi.stubGlobal('window', {
+        api: {
+          settings: {
+            set: async (updates: Partial<GlobalSettings>) => ({ ...initial, ...updates })
+          }
+        }
+      })
+      callRuntimeRpcMock.mockImplementation(async () => {
+        entered = true
+        await gate
+        throw new Error('remote defaults failed')
+      })
+      useAppStore.setState({
+        settings: { ...initial, worktreeVisibilityDefaults: undefined },
+        worktreeVisibilityDefaultsByHost: {},
+        worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+        worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a'
+      })
+      const pending = useAppStore.getState().updateSettingsOrThrow({
+        runtimePairingHttpsOnly: true,
+        worktreeVisibilityDefaults: { external: 'hide' }
+      })
+      const result = expect(pending).rejects.toThrow('remote defaults failed')
+      await vi.waitFor(() => expect(entered).toBe(true))
+      if (targetChanged) {
+        useAppStore.setState((state) => ({
+          settings: { ...state.settings!, activeRuntimeEnvironmentId: 'env-b' }
+        }))
+      }
+      release()
+      await result
+      expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(true)
+    })
+  }
+  it('retains the committed policy on success when the target changes during the remote update', async () => {
+    const initial: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      activeRuntimeEnvironmentId: 'env-a',
+      runtimePairingHttpsOnly: false
+    }
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let entered = false
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          set: async (updates: Partial<GlobalSettings>) => ({ ...initial, ...updates })
+        }
+      }
+    })
+    callRuntimeRpcMock.mockImplementation(async () => {
+      entered = true
+      await gate
+      return { settings: { worktreeVisibilityDefaults: { external: 'hide' } } }
+    })
+    useAppStore.setState({
+      settings: { ...initial, worktreeVisibilityDefaults: undefined },
+      worktreeVisibilityDefaultsByHost: {},
+      worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a'
+    })
+    const pending = useAppStore.getState().updateSettingsOrThrow({
+      runtimePairingHttpsOnly: true,
+      worktreeVisibilityDefaults: { external: 'hide' }
+    })
+    await vi.waitFor(() => expect(entered).toBe(true))
+    useAppStore.setState((state) => ({
+      settings: { ...state.settings!, activeRuntimeEnvironmentId: 'env-b' }
+    }))
+    release()
+    await pending
+    expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(true)
+    expect(useAppStore.getState().settings?.activeRuntimeEnvironmentId).toBe('env-b')
+  })
+  for (const remoteFails of [false, true]) {
+    it(`preserves another window's newer policy when remote defaults ${remoteFails ? 'fail' : 'succeed'}`, async () => {
+      const initial: GlobalSettings = {
+        ...getDefaultSettings('/Users/test'),
+        activeRuntimeEnvironmentId: 'env-a',
+        runtimePairingHttpsOnly: false
+      }
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      let entered = false
+      vi.stubGlobal('window', {
+        api: {
+          settings: {
+            set: async (updates: Partial<GlobalSettings>) => ({ ...initial, ...updates })
+          }
+        }
+      })
+      callRuntimeRpcMock.mockImplementation(async () => {
+        entered = true
+        await gate
+        if (remoteFails) {
+          throw new Error('remote defaults failed')
+        }
+        return { settings: { worktreeVisibilityDefaults: { external: 'hide' } } }
+      })
+      useAppStore.setState({
+        settings: initial,
+        worktreeVisibilityDefaultsByHost: { 'runtime:env-a': { external: 'hide' } },
+        worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+        worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a'
+      })
+      const pending = useAppStore.getState().updateSettingsOrThrow({
+        runtimePairingHttpsOnly: true,
+        worktreeVisibilityDefaults: { external: 'hide' }
+      })
+      const result = remoteFails
+        ? expect(pending).rejects.toThrow('remote defaults failed')
+        : expect(pending).resolves.toBeUndefined()
+      await vi.waitFor(() => expect(entered).toBe(true))
+      invalidateHttpsOnlyWrites()
+      useAppStore.setState((state) => ({
+        settings: { ...state.settings!, runtimePairingHttpsOnly: false }
+      }))
+      release()
+      await result
+      expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(false)
+    })
+  }
   it('does not roll back saves acknowledged while it was reading the default host', async () => {
     let releaseDefaultHostRead!: () => void
     callRuntimeRpcMock.mockImplementation(

@@ -53,6 +53,38 @@ function mintRuntime(address: string, httpsOnly?: boolean) {
 }
 
 describe('HTTPS-only browser links', () => {
+  it('uses the committed policy while a disabling write is tentative and rolls back', async () => {
+    await store.updateSettingsAndFlush({ runtimePairingHttpsOnly: true })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let entered!: () => void
+    const started = new Promise<void>((resolve) => (entered = resolve))
+    const original = store.runDurableMutation
+    // The gate holds the real mutation after it has changed the live settings.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate mock drives the real mutate callback and implements the store's runDurableMutation signature.
+    store.runDurableMutation = (async (mutate: () => { rollback?: () => void }) => {
+      const mutation = mutate()
+      entered()
+      await gate
+      mutation.rollback?.()
+      throw new Error('write failed')
+    }) as typeof store.runDurableMutation
+    const write = store.updateSettingsAndFlush({ runtimePairingHttpsOnly: false })
+    const failure = expect(write).rejects.toThrow('write failed')
+    await started
+    expect(store.getSettings().runtimePairingHttpsOnly).toBe(false)
+    const offer = mintRuntime('192.168.1.20')
+    expect(offer).toMatchObject({
+      available: true,
+      webClientUrl: null,
+      browserLinkUnavailableReason: 'https_only_required'
+    })
+    release()
+    await failure
+    store.runDurableMutation = original
+    expect(store.getSettings().runtimePairingHttpsOnly).toBe(true)
+    expect(mintRuntime('192.168.1.20')).toMatchObject({ available: true, webClientUrl: null })
+  })
   it('keeps the default plain-HTTP LAN browser link when the setting is off', () => {
     const offer = mintRuntime('192.168.1.20')
     expect(offer.available).toBe(true)

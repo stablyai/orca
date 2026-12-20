@@ -103,9 +103,11 @@ export function registerSettingsHandlers(
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
   ipcMain.on('settings:get-sync', async (event) => {
-    event.returnValue = withEffectiveSharedCodexServersSetting(
-      await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
-    )
+    const settings = await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+    event.returnValue = withEffectiveSharedCodexServersSetting({
+      ...settings,
+      runtimePairingHttpsOnly: store.getSettledRuntimePairingHttpsOnly()
+    })
   })
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {

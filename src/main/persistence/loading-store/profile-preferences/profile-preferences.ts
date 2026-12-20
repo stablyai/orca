@@ -27,34 +27,15 @@ import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
   createSettingsFlushRollback,
+  runDurableSettingsWrite,
+  settledRuntimePairingHttpsOnly,
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
-type ProfilePreferencesRuntime = Pick<
-  StoreRuntimeState,
-  | 'activeViewPreference'
-  | 'dataFile'
-  | 'githubCacheDirty'
-  | 'githubCachePersistedAt'
-  | 'githubCacheLegacyFileHash'
-  | 'githubCachePersistenceDisabled'
-  | 'githubCachePersistTimer'
-  | 'githubCacheRetryDelayMs'
-  | 'githubCacheWriteListeners'
-  | 'profileMaintenancePending'
-  | 'quitFlushStarted'
-  | 'writesFrozen'
-  | 'protectedSecrets'
-  | 'runDurableMutation'
-  | 'settingsChangeListeners'
-  | 'state'
-  | 'uiChangeListeners'
->
-
 const profilePreferencesContext = Symbol('ProfilePreferences')
 type ProfilePreferencesContext = {
-  runtime: ProfilePreferencesRuntime
+  runtime: StoreRuntimeState
   scheduling: WriteSchedulingOperations
   switchWrites: SwitchWrites
 }
@@ -62,7 +43,7 @@ type ProfilePreferencesContext = {
 export class ProfilePreferences {
   readonly [profilePreferencesContext]: ProfilePreferencesContext
 
-  constructor(runtime: ProfilePreferencesRuntime, scheduling: WriteSchedulingOperations) {
+  constructor(runtime: StoreRuntimeState, scheduling: WriteSchedulingOperations) {
     this[profilePreferencesContext] = {
       runtime,
       scheduling,
@@ -72,6 +53,10 @@ export class ProfilePreferences {
 
   getSettings(): GlobalSettings {
     return this[profilePreferencesContext].runtime.state.settings
+  }
+
+  getSettledRuntimePairingHttpsOnly(): GlobalSettings['runtimePairingHttpsOnly'] {
+    return settledRuntimePairingHttpsOnly(this[profilePreferencesContext].runtime)
   }
 
   onSettingsChanged(
@@ -136,7 +121,7 @@ export class ProfilePreferences {
         }
       }
     }
-    await runtime.runDurableMutation(() => {
+    await runDurableSettingsWrite(runtime, updates, () => {
       const previous = runtime.state.settings
       if (options.shouldUpdate && !options.shouldUpdate(previous)) {
         return { value: undefined, persist: false }

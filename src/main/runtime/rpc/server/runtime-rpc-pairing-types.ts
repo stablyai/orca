@@ -216,8 +216,11 @@ export function isPersistedRuntimePairingHttpsOnly(
   runtime: Pick<OrcaRuntimeService, 'requireStore'>
 ): boolean {
   try {
+    const store = runtime.requireStore()
     return isRuntimePairingHttpsOnlyEnabled(
-      runtime.requireStore().getSettings().runtimePairingHttpsOnly
+      store.getSettledRuntimePairingHttpsOnly
+        ? store.getSettledRuntimePairingHttpsOnly()
+        : store.getSettings().runtimePairingHttpsOnly
     )
   } catch {
     return false
