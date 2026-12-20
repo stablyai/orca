@@ -1,3 +1,4 @@
+import * as native from '../native-file-credentials'
 import { resolveAgyProfileLaunch } from './agy-profile-launch'
 import { stripAntigravitySessionSlotDir } from '../antigravity-session-slot-cleanup'
 import * as sync from '../antigravity-orca-home-config-sync'
@@ -38,6 +39,20 @@ const read = (...path: string[]) => fs.readFile(join(...path), 'utf8')
 const env = () => ({ HOME: home, USERPROFILE: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' })
 const account = () => ({ variable: 'GEMINI_HOME', path: external })
 const cli = 'antigravity-cli'
+const businessAuth = { method: 'oauth-business', gcpProject: 'p', gcpLocation: 'l' } as const
+const gateway = 'https://gateway.invalid'
+const setup = () => ({
+  dataDirectory: data,
+  accountHome: account(),
+  env: env(),
+  assertCurrent: () => {}
+})
+const oldSlot = () => antigravitySessionSlotDir(data, 'old')
+const db = (dir: string, id = 'parent') => join(dir, 'conversations', `${id}.db`)
+async function seed(dir: string) {
+  await fs.mkdir(join(dir, 'conversations'), { recursive: true })
+  await fs.writeFile(db(dir), 'history')
+}
 beforeEach(async () => {
   data = await fs.mkdtemp(join(tmpdir(), 'agy-boundary-'))
   home = join(data, 'user')
@@ -57,23 +72,30 @@ afterEach(async () => {
   await fs.rm(data, { recursive: true, force: true })
 })
 
-it('keeps file-backed Business and personal naming logins usable without publishing their changes', async () => {
-  await fs.writeFile(join(app, token), credential('native'))
+it('copies the desktop unified login for Business and naming without publishing changes', async () => {
+  vi.spyOn(native, 'antigravityUsesFileStoreAsync').mockImplementation(
+    async (env) => env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE === '1'
+  )
+  const desktop = { ...env(), AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '0' }
+  const active = `${token}-unified`
+  await fs.writeFile(join(external, 'antigravity-unified-session'), '')
+  await fs.writeFile(join(app, token), credential('stale'))
+  await fs.writeFile(join(app, active), credential('native'))
   const naming = join(data, 'naming')
   const task = ANTIGRAVITY_LAUNCH_SPEC.textTaskHome(account(), naming)!
   const business = join(data, 'antigravity-agy-chat')
-  await antigravityAgyOrcaAccount.prepare!(
-    { ...env(), GEMINI_HOME: business },
-    { method: 'oauth-business', gcpProject: 'p', gcpLocation: 'l' }
+  await antigravityAgyOrcaAccount.prepare!({ ...desktop, GEMINI_HOME: business }, businessAuth)
+  await task.spec.account.prepare!(
+    { ...desktop, GEMINI_HOME: naming },
+    { method: 'oauth-personal' }
   )
-  await task.spec.account.prepare!({ ...env(), GEMINI_HOME: naming }, { method: 'oauth-personal' })
   for (const dir of [business, naming]) {
-    const copy = join(dir, 'antigravity-acp', token)
+    const copy = join(dir, 'antigravity-acp', active)
     expect(await read(copy)).toEqual(credential('native'))
     await fs.writeFile(copy, credential('other'))
   }
-  expect(await read(app, token)).toEqual(credential('native'))
-  expect(await fs.readdir(app)).toEqual([token])
+  expect(await read(app, active)).toBe(credential('native'))
+  expect(await read(app, token)).toBe(credential('stale'))
 })
 
 it('isolates discovery writes, excludes the gateway and leaves an absent login absent', async () => {
@@ -95,25 +117,23 @@ it('isolates discovery writes, excludes the gateway and leaves an absent login a
 })
 
 it('resumes and forks a committed old slot without moving history or writing back login files', async () => {
-  const setup = { dataDirectory: data, accountHome: account(), env: env(), assertCurrent: () => {} }
+  const input = setup()
   const launch = (sessionId: string, resumeNativeId?: string) =>
-    stores.prepareSessionStore!({ ...setup, sessionId, resumeNativeId })
+    stores.prepareSessionStore!({ ...input, sessionId, resumeNativeId })
   expect((await launch('new'))?.args).toEqual(['--gemini-dir', external, '--app-data-dir', cli])
-  const slot = antigravitySessionSlotDir(data, 'old')
-  const db = (dir: string, id: string) => join(dir, 'conversations', `${id}.db`)
-  await fs.mkdir(join(slot, 'conversations'), { recursive: true })
-  await fs.writeFile(db(slot, 'parent'), 'history')
+  const slot = oldSlot()
+  await seed(slot)
   await fs.writeFile(join(slot, token), credential('stale'))
   await fs.writeFile(join(app, token), credential('native'))
   const args = (await launch('old', 'parent'))!.args!
   expect(resolve(args[1], args[3])).toBe(slot)
   expect(await read(slot, token)).toBe(credential('native'))
-  const fork = await stores.prepareCopyStore!({
-    ...setup,
-    sourceSessionId: 'old',
-    targetSessionId: 'fork',
-    providerSessionId: 'parent'
-  })
+  await fs.rm(join(app, token))
+  Object.assign(input.env, { AGY_LLM_GATEWAY_URL: gateway })
+  await launch('old', 'parent')
+  expect(await fs.readdir(slot)).not.toContain(token)
+  const parent = { ...input, sourceSessionId: 'old', providerSessionId: 'parent' }
+  const fork = await stores.prepareCopyStore!({ ...parent, targetSessionId: 'fork' })
   const dest = antigravitySessionSlotDir(data, 'fork')
   try {
     expect(await read(db(dest, 'parent'))).toBe('history')
@@ -127,11 +147,7 @@ it('resumes and forks a committed old slot without moving history or writing bac
   expect(await fs.readdir(dest)).not.toContain(token)
   await launch('fork', 'child')
   expect(await read(db(dest, 'child'))).toBe('forked')
-  const pending = await stores.prepareCopyStore!({
-    ...setup,
-    sourceSessionId: 'old',
-    providerSessionId: 'parent'
-  })
+  const pending = await stores.prepareCopyStore!(parent)
   const temporary = resolve(pending.args[1], pending.args[3])
   try {
     await fs.writeFile(db(temporary, 'unbound'), 'copy')
@@ -142,8 +158,7 @@ it('resumes and forks a committed old slot without moving history or writing bac
   await launch('adopted', 'unbound')
   expect(await read(db(antigravitySessionSlotDir(data, 'adopted'), 'unbound'))).toBe('copy')
   expect(await read(db(slot, 'parent'))).toBe('history')
-  expect(await fs.readdir(app)).toEqual([token])
-  expect(await read(app, token)).toBe(credential('native'))
+  expect(await fs.readdir(app)).toEqual([])
   expect(
     antigravitySessionSlotRoots('D:\\data', { userHome: 'C:\\user', platform: 'win32' })
   ).toContain('C:\\user\\.gemini\\sessions')
@@ -227,42 +242,27 @@ it('rejects a profile swapped between validation and opening its config', async 
 })
 
 it('hands slot-only history to the actual default terminal launcher', async () => {
-  const slot = antigravitySessionSlotDir(data, 'old')
-  await fs.mkdir(join(slot, 'conversations'), { recursive: true })
-  await fs.writeFile(join(slot, 'conversations', 'parent.db'), 'private')
-  await fs.writeFile(join(app, token), credential('native'))
+  const slot = oldSlot()
+  await seed(slot)
+  vi.stubEnv('AGY_LLM_GATEWAY_URL', gateway)
   const filePath = join(slot, 'brain', 'parent', '.system_generated', 'logs', 'transcript.jsonl')
-  expect(
-    await prepareAntigravitySlotResumeForTerminal({
-      dataDirectory: data,
-      filePath,
-      isConversationOwned: () => false
-    })
-  ).toBe(true)
-  const launch = await resolveAgyProfileLaunch(
-    data,
-    'default',
-    ['--conversation', 'parent'],
-    env(),
-    process.execPath
-  )
+  const resume = () => prepareAntigravitySlotResumeForTerminal({ dataDirectory: data, filePath })
+  expect(await resume()).toBe(true)
+  expect(await resume()).toBe(false)
+  const args = ['--conversation', 'parent']
+  const launch = await resolveAgyProfileLaunch(data, 'default', args, env(), process.execPath)
   expect(launch.args.slice(4)).toEqual(['--conversation', 'parent'])
-  expect(await read(launch.args[1], launch.args[3], 'conversations', 'parent.db')).toBe('private')
-  expect(await fs.readdir(app)).toEqual([token])
+  expect(await read(launch.args[1], launch.args[3], 'conversations', 'parent.db')).toBe('history')
+  expect(await fs.readdir(app)).toEqual([])
 })
 
 it('rejects mismatched host pins before resume and copy', async () => {
-  const setup = {
-    dataDirectory: data,
-    accountHome: account(),
-    env: { HOME: data, USERPROFILE: data },
-    assertCurrent: () => {}
-  }
+  const input = { ...setup(), env: { HOME: data, USERPROFILE: data } }
   await expect(
-    stores.prepareSessionStore!({ ...setup, sessionId: 'old', resumeNativeId: 'parent' })
+    stores.prepareSessionStore!({ ...input, sessionId: 'old', resumeNativeId: 'parent' })
   ).rejects.toThrow()
   await expect(
-    stores.prepareCopyStore!({ ...setup, sourceSessionId: 'old', providerSessionId: 'parent' })
+    stores.prepareCopyStore!({ ...input, sourceSessionId: 'old', providerSessionId: 'parent' })
   ).rejects.toThrow()
   expect(await fs.readdir(app)).toEqual([])
 })
@@ -297,18 +297,8 @@ it('rejects linked Business destinations and clears invalid stale logins', async
   const managed = join((await login('managed')).dir, cli)
   const business = join(data, 'antigravity-agy-chat')
   const dest = join(business, 'antigravity-acp')
-  const launch = {
-    HOME: home,
-    USERPROFILE: home,
-    GEMINI_HOME: business,
-    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '0'
-  }
-  const prepare = () =>
-    antigravityAgyOrcaAccount.prepare!(launch, {
-      method: 'oauth-business',
-      gcpProject: 'p',
-      gcpLocation: 'l'
-    })
+  const launch = { ...env(), GEMINI_HOME: business, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '0' }
+  const prepare = () => antigravityAgyOrcaAccount.prepare!(launch, businessAuth)
   await fs.symlink(external, business, 'junction')
   await expect(prepare()).rejects.toThrow()
   expect(await fs.readdir(external)).not.toContain('antigravity-acp')
@@ -343,20 +333,12 @@ it('rejects linked Business destinations and clears invalid stale logins', async
 })
 
 it('detaches shared directories, preserves marker time and strips only copied MCP secrets', async () => {
-  const slot = antigravitySessionSlotDir(data, 'old')
+  const slot = oldSlot()
   const launch = () =>
-    stores.prepareSessionStore!({
-      dataDirectory: data,
-      sessionId: 'old',
-      resumeNativeId: 'parent',
-      env: env(),
-      accountHome: account(),
-      assertCurrent: () => {}
-    })
+    stores.prepareSessionStore!({ ...setup(), sessionId: 'old', resumeNativeId: 'parent' })
   const marker = join('cache', 'antigravity-keyring-unavailable')
   const mcp = 'mcp_oauth_tokens.json'
-  await fs.mkdir(join(slot, 'conversations'), { recursive: true })
-  await fs.writeFile(join(slot, 'conversations', 'parent.db'), 'private')
+  await seed(slot)
   await fs.mkdir(join(app, 'cache'))
   await fs.writeFile(join(app, marker), '')
   await fs.writeFile(join(app, mcp), 'private')
@@ -384,4 +366,27 @@ it('detaches shared directories, preserves marker time and strips only copied MC
   await launch()
   await stripAntigravitySessionSlotDir(slot, home)
   expect(await read(slot, mcp)).toBe('local')
+  vi.mocked(gate.agyProfileRoutingEnabled).mockReturnValue(false)
+  const path = join(slot, '.orca-mcp-copy')
+  await fs.mkdir(path)
+  await stripAntigravitySessionSlotDir(slot, home)
+  expect(await read(slot, mcp)).toBe('local')
+  await fs.rmdir(path)
+  await fs.symlink(app, path, 'junction')
+  await stripAntigravitySessionSlotDir(slot, home)
+  expect(await read(slot, mcp)).toBe('local')
+})
+
+it('rejects migrating and hard-linked canonical fork sources before staging', async () => {
+  await seed(app)
+  await fs.writeFile(join(app, token), credential('native'))
+  const parent = { ...setup(), sourceSessionId: 'missing', providerSessionId: 'parent' }
+  const fork = () => stores.prepareCopyStore!({ ...parent, targetSessionId: 'old' })
+  const marker = `${db(app)}.migrating`
+  await fs.writeFile(marker, '')
+  await expect(fork()).rejects.toThrow(/database/)
+  await fs.rm(marker)
+  await fs.link(db(app), join(app, 'alias'))
+  await expect(fork()).rejects.toThrow(/database/)
+  await expect(fs.stat(oldSlot())).rejects.toMatchObject({ code: 'ENOENT' })
 })

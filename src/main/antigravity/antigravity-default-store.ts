@@ -1,4 +1,6 @@
-import { join, dirname } from 'node:path'
+import assert from 'node:assert/strict'
+import { agyHomeCanAuthWithoutGoogleLogin } from './agy-non-google-auth'
+import { join, dirname, basename } from 'node:path'
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { keepAgySessionKeyringFallback, KEYRING_MARKER } from './agy-credential-presence'
@@ -6,89 +8,71 @@ import { copyAgyLoginIntoAppDataDir, withPrivateDestination } from './agy-login-
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { stageAntigravitySessionMigration as stage } from './antigravity-session-migration'
-import {
-  findAntigravitySlotForConversation,
-  isAntigravityConversationOwnedOrUnknown,
-  hasCommittedAntigravityConversationDb as committed
-} from './antigravity-session-slot-lookup'
+import { hasCommittedAntigravityConversationDb as committed } from './antigravity-session-slot-lookup'
 import { syncCopy, type prepareAntigravitySessionStore } from './antigravity-session-store'
 import { privateEntry } from './antigravity-private-file'
 
 type Store = Parameters<typeof prepareAntigravitySessionStore>[0]
 
 export function isSystemStore(input: Pick<Store, 'geminiDir' | 'userHome' | 'isOrcaOwnedHome'>) {
-  return (
-    agyProfileRoutingEnabled() &&
-    !input.isOrcaOwnedHome &&
-    input.geminiDir === join(input.userHome, '.gemini')
-  )
+  const { isOrcaOwnedHome, geminiDir, userHome } = input
+  return agyProfileRoutingEnabled() && !isOrcaOwnedHome && geminiDir === join(userHome, '.gemini')
 }
 
 // Only explicit System Default chats use the live store. Old slots and forks keep private copies.
-export async function prepareDefaultStore(input: Store, slotDir: string) {
+export async function prepareDefaultStore(
+  input: Store,
+  slotDir: string,
+  previous: string | null,
+  canAdopt: (id: string) => Promise<boolean>
+) {
   const { resumeNativeId: id, canonicalAppDataDir: canonical, assertCurrent } = input
-  assertCurrent?.()
-  if (id !== undefined && !isSafeAntigravityConversationId(id)) {
-    throw new Error('Invalid Antigravity conversation ID')
-  }
-  if (!id) {
+  assert(id === undefined || isSafeAntigravityConversationId(id))
+  const source = input.forkSlotReserved
+    ? (input.sourceSlotDir ?? canonical)
+    : previous && id && (await canAdopt(id))
+      ? previous
+      : null
+  if (!id || (!source && !(await committed(slotDir, id)))) {
     return { slotDir: canonical }
   }
-  let source = input.forkSlotReserved ? (input.sourceSlotDir ?? canonical) : undefined
-  if (!source && !(await committed(slotDir, id))) {
-    if (await committed(canonical, id)) {
-      return { slotDir: canonical }
-    }
-    // A copy made before its destination chat existed has no matching session key yet.
-    const owned =
-      input.isConversationOwnedByOtherChat ??
-      ((key: string) =>
-        isAntigravityConversationOwnedOrUnknown(key, input.dataDirectory, input.sessionId))
-    const previous =
-      !(await owned(id)) &&
-      (await findAntigravitySlotForConversation(input.dataDirectory, id, {
-        userHome: input.userHome,
-        platform: input.platform,
-        excludeSlotDir: slotDir,
-        assertCurrent
-      }))
-    if (!previous || (await owned(id))) {
-      return { slotDir: canonical }
-    }
-    source = previous
-  }
   if (source) {
+    assert(await committed(source, id), 'Missing Antigravity conversation database')
     await stage(source, slotDir, id, false, input.platform ?? process.platform, assertCurrent)
-    if (!(await committed(slotDir, id))) {
-      throw new Error('Missing Antigravity conversation database')
-    }
+    assert(await committed(slotDir, id), 'Missing Antigravity conversation database')
   }
   assertCurrent?.()
-  await preparePrivateLogin(input, slotDir)
-  return { slotDir }
+  return preparePrivateLogin(input, slotDir)
 }
 
+const mcp = 'mcp_oauth_tokens.json'
+const marker = (dir: string) => join(dir, '.orca-mcp-copy')
+export async function ownsMcp(dir: string) {
+  const entry = agyProfileRoutingEnabled() && (await privateEntry(marker(dir)))
+  return entry && entry.isFile() && entry.nlink === 1n && entry.size === 0n
+}
+async function stripCopy(dir: string) {
+  if (await ownsMcp(dir)) {
+    await rm(join(dir, mcp), { force: true })
+    await rm(marker(dir))
+  }
+}
 export async function preparePrivateLogin(
   input: Pick<Store, 'userHome' | 'env' | 'canonicalAppDataDir' | 'isGoogleLogin' | 'platform'>,
-  slot: string
+  slot: string,
+  finish?: () => ReturnType<typeof prepareAntigravitySessionStore>
 ) {
-  const { canonicalAppDataDir: canonical, userHome, env, isGoogleLogin } = input
+  const { canonicalAppDataDir: canonical, userHome, env = process.env } = input
   const platform = input.platform ?? process.platform
   await mkdir(dirname(slot), { recursive: true, mode: 0o700 })
-  if (!(await privateEntry(dirname(slot)))?.isDirectory()) {
-    throw new Error('Unsafe Antigravity slots')
-  }
-  await withPrivateDestination(slot, async (dir, check) => {
-    const mcp = 'mcp_oauth_tokens.json'
-    const marker = join(dir, '.orca-mcp-copy')
-    const owned = !!(await privateEntry(marker))
-    try {
+  assert((await privateEntry(dirname(slot)))?.isDirectory())
+  return withPrivateDestination(
+    slot,
+    async (dir, check) => {
       await chmod(dir, 0o700)
-      for (const name of ['cache', 'conversations', 'brain']) {
+      for (const name of ['conversations', 'brain']) {
         const e = await privateEntry(join(dir, name))
-        if (e && !e.isDirectory()) {
-          throw new Error('Unsafe Antigravity slot')
-        }
+        assert(!e || e.isDirectory())
       }
       for (const name of ['plugin_data', 'plugin_bin', 'skills', 'mcp', 'settings.json', mcp]) {
         const path = join(dir, name)
@@ -97,34 +81,36 @@ export async function preparePrivateLogin(
           await rm(path)
         }
       }
-      await rm(join(dir, 'cache', 'acp-auth-state.json'), { force: true })
-      await syncCopy(join(canonical, 'settings.json'), join(dir, 'settings.json'), platform)
+      const sync = (name: string) => syncCopy(join(canonical, name), join(dir, name), platform)
+      await sync('settings.json')
       await check()
       await shareAntigravityInstallationId(canonical, dir)
-      if ((await copyAgyLoginIntoAppDataDir(dir, userHome, isGoogleLogin, env)) !== true) {
-        throw new Error('Cannot prepare Antigravity session login')
-      }
-      if (!(await keepAgySessionKeyringFallback(input, dir))) {
-        await syncCopy(join(canonical, KEYRING_MARKER), join(dir, KEYRING_MARKER), platform, true)
-      }
+      const google =
+        input.isGoogleLogin &&
+        (canonical !== join(userHome, '.gemini', 'antigravity-cli') ||
+          !(await agyHomeCanAuthWithoutGoogleLogin(userHome, env)))
+      const copied = await copyAgyLoginIntoAppDataDir(dir, userHome, google, env)
+      assert(copied === true, 'Cannot prepare Antigravity session login')
+      await withPrivateDestination(join(dir, 'cache'), async (cache) => {
+        await rm(join(cache, 'acp-auth-state.json'), { force: true })
+        const path = join(cache, basename(KEYRING_MARKER))
+        if (!(await keepAgySessionKeyringFallback(input, dir, path))) {
+          await syncCopy(join(canonical, KEYRING_MARKER), path, platform, true)
+        }
+      })
+      const owned = await ownsMcp(dir)
       if (owned || !(await privateEntry(join(dir, mcp)))) {
-        const source = await privateEntry(join(canonical, mcp))
-        if (!owned && source?.isFile()) {
-          await writeFile(marker, '', { flag: 'wx', mode: 0o600 })
-        }
-        if (source?.isFile()) {
-          await syncCopy(join(canonical, mcp), join(dir, mcp), platform)
+        if ((await privateEntry(join(canonical, mcp)))?.isFile()) {
+          if (!owned) {
+            await writeFile(marker(dir), '', { flag: 'wx', mode: 0o600 })
+          }
+          await sync(mcp)
         } else if (owned) {
-          await rm(join(dir, mcp), { force: true })
-          await rm(marker)
+          await stripCopy(dir)
         }
       }
-    } catch (error) {
-      if (await privateEntry(marker)) {
-        await rm(join(dir, mcp), { force: true })
-        await rm(marker)
-      }
-      throw error
-    }
-  })
+      return finish ? finish() : { slotDir: slot }
+    },
+    stripCopy
+  )
 }

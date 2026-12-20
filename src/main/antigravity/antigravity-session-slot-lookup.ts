@@ -228,15 +228,16 @@ export async function prepareAntigravitySlotResumeForTerminal(
       return false
     }
     if (terminal) {
-      await stageAntigravitySessionMigration(slot, canonical, convId, false, plat)
-      if (!(await hasCommittedAntigravityConversationDb(canonical, convId))) {
-        return false
+      const changed = !(await hasCommittedAntigravityConversationDb(canonical, convId))
+      if (changed) {
+        await stageAntigravitySessionMigration(slot, canonical, convId, false, plat)
+        if (!(await hasCommittedAntigravityConversationDb(canonical, convId))) {
+          return false
+        }
       }
-      await preparePrivateLogin(
-        { userHome, canonicalAppDataDir: external, isGoogleLogin: true },
-        canonical
-      )
-      return true
+      const login = { userHome, canonicalAppDataDir: external, isGoogleLogin: true }
+      await preparePrivateLogin(login, canonical)
+      return changed
     }
     const staged = await stageAntigravitySessionMigration(slot, canonical, convId, !profile, plat)
     if (profile) {

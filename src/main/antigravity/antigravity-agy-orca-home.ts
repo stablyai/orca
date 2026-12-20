@@ -25,8 +25,10 @@ import {
 } from '../../shared/agent-session/failures/agent-session-failure'
 import { hasAntigravityChatApiKey } from './antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from './antigravity-chat-credential'
-import { chmod } from 'node:fs/promises'
-import { withPrivateDestination, copyAgyLoginIntoAppDataDir } from './agy-login-copy'
+import { forceFileStorage, hostEnv } from './agy-discovery-home'
+import { privateEntry } from './antigravity-private-file'
+import { chmod, unlink } from 'node:fs/promises'
+import * as loginCopy from './agy-login-copy'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   agyUserConfigPath,
@@ -217,11 +219,11 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
           ? await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
           : undefined
       await check()
-      const copied = await copyAgyLoginIntoAppDataDir(
+      const copied = await loginCopy.copyAgyLoginIntoAppDataDir(
         app,
         user,
         isGoogle(auth.method),
-        resolveProviderChildEnv({ env, envToDelete }, process.env)
+        resolveProviderChildEnv({ env: hostEnv(env), envToDelete }, process.env)
       )
       if (copied === 'pending') {
         const error = new Error('Antigravity is switching accounts; try again in a moment.')
@@ -255,17 +257,30 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
       if (!agyProfileRoutingEnabled()) {
         return run(path, app)
       }
-      Object.assign(args[0], { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' })
-      return withPrivateDestination(path, (home, verify) =>
-        withPrivateDestination(join(home, ANTIGRAVITY_ACP_HOME), async (dir, check) => {
-          await chmod(home, 0o700)
-          await chmod(dir, 0o700)
-          return run(home, dir, async () => {
-            await verify()
-            await check()
+      const result = await loginCopy
+        .withPrivateDestination(path, (home, verify) =>
+          loginCopy.withPrivateDestination(join(home, ANTIGRAVITY_ACP_HOME), async (dir, check) => {
+            await chmod(home, 0o700)
+            await chmod(dir, 0o700)
+            await loginCopy.withPrivateDestination(join(home, 'config'), async (config) => {
+              for (const path of [
+                join(dir, 'settings.json'),
+                ...[config, home, dir].map((d) => join(d, 'skills'))
+              ]) {
+                if ((await privateEntry(path))?.isSymbolicLink()) {
+                  await unlink(path)
+                }
+              }
+            })
+            return run(home, dir, async () => {
+              await verify()
+              await check()
+            })
           })
-        })
-      ).catch((error) => failListingBoundary(args[3] ?? 'chat', error))
+        )
+        .catch((error) => failListingBoundary(args[3] ?? 'chat', error))
+      forceFileStorage(args[0])
+      return result
     }
   }
 }

@@ -33,8 +33,16 @@ import {
   writeUnifiedSessionFlag
 } from './native-credential-slot'
 
-export const fileStorage = (): Record<string, string> =>
-  agyProfileRoutingEnabled() ? { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } : {}
+const storage = 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE'
+const hosts = new WeakMap<object, string>()
+export const hostEnv = (env: Readonly<Record<string, string>>) =>
+  hosts.has(env) ? { ...env, [storage]: hosts.get(env)! } : env
+export function forceFileStorage(env: Readonly<Record<string, string>>) {
+  if (agyProfileRoutingEnabled() && !hosts.has(env)) {
+    hosts.set(env, env[storage] ?? process.env[storage] ?? '')
+    Object.assign(env, { [storage]: '1' })
+  }
+}
 const SWITCHING = 'Antigravity is switching accounts; try again in a moment.'
 
 // A crashed host's stdio child can briefly outlive it while its supervisor drains.
@@ -148,13 +156,9 @@ export async function agyDiscoveryHomeArgs(
       }
     }
     await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
-    // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).
-    const includeGateway = options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini'
-    if (includeGateway) {
-      await copyBoundedRegularFile(
-        join(sourceHome, 'config', 'config.json'),
-        join(home, 'config', 'config.json')
-      )
+    if (options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini') {
+      const config = join('config', 'config.json')
+      await copyBoundedRegularFile(join(sourceHome, config), join(home, config))
     }
     if (managed) {
       await copyProfileLogin(sourceHome, target)
@@ -181,12 +185,11 @@ export async function agyDiscoveryHomeArgs(
         .then(() => (process.platform === 'win32' ? undefined : chmod(tokenCopy, 0o600)))
         .then(() => true)
     const copied = await copyToken().catch(async (error) => {
-      if (
-        !agyProfileRoutingEnabled() &&
-        isMissing(error) &&
-        appData === 'antigravity-cli' &&
-        process.platform !== 'win32'
-      ) {
+      if (agyProfileRoutingEnabled()) {
+        ignoreMissing(error)
+        return false
+      }
+      if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {
         const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenSource)
         if (settlement === 'pending') {
           const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenSource)
@@ -210,7 +213,9 @@ export async function agyDiscoveryHomeArgs(
       ignoreMissing(error)
       return false
     })
-    // A keyring host keeps its flag outside agy's app data, where a copy would never be read.
+    if (agyProfileRoutingEnabled() && !copied && slot === 'unified') {
+      throw new Error(SWITCHING)
+    }
     if (copied && slot === 'unified' && (keyringBypassed || agyProfileRoutingEnabled())) {
       await writeUnifiedSessionFlag(join(target, ANTIGRAVITY_UNIFIED_SESSION_FILE))
     }

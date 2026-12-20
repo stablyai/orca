@@ -10,32 +10,22 @@ import {
   type RawEntryActiveFields
 } from './hook-raw-json-fields'
 
-import type {
-  AgentHookInstallState,
-  AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+
 export function hookStatus(
   configPath: string,
   missing: string[],
-  presentCount: number,
-  staleManagedPresent: boolean
+  count: number,
+  stale: boolean
 ): AgentHookInstallStatus {
-  const managedHooksPresent = presentCount > 0 || staleManagedPresent
-  let state: AgentHookInstallState
-  let detail: string | null
-  if (missing.length === 0 && !staleManagedPresent) {
-    state = 'installed'
-    detail = null
-  } else if (presentCount === 0 && !staleManagedPresent) {
-    state = 'not_installed'
-    detail = null
-  } else {
-    state = 'partial'
-    detail =
-      missing.length > 0
-        ? `Managed hook missing for events: ${missing.join(', ')}`
-        : 'Stale managed hook entries need cleanup'
-  }
+  const managedHooksPresent = count > 0 || stale
+  const partial = stale || (count > 0 && missing.length > 0)
+  const state = partial ? 'partial' : missing.length ? 'not_installed' : 'installed'
+  const detail = !partial
+    ? null
+    : missing.length
+      ? `Managed hook missing for events: ${missing.join(', ')}`
+      : 'Stale managed hook entries need cleanup'
   return { agent: 'antigravity', state, configPath, managedHooksPresent, detail }
 }
 

@@ -52,9 +52,6 @@ async function initializeFromDisposableFolder(
   let connection: AcpAgentConnection | undefined
   const outcome: InitializeOutcome = { initialized: null, failed: false, failure: null }
   try {
-    if (agyProfileRoutingEnabled()) {
-      launch = { ...launch, env: { ...launch.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } }
-    }
     const args = [
       ...launch.args,
       ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome, {
@@ -62,6 +59,9 @@ async function initializeFromDisposableFolder(
         env: resolveProviderChildEnv(launch, process.env)
       }))
     ]
+    if (agyProfileRoutingEnabled()) {
+      launch = { ...launch, env: { ...launch.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } }
+    }
     const probeAbort = new AbortController()
     const launchedAtMs = Date.now()
     outcome.initialized = await runAgentModelCatalogSession(

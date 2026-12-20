@@ -49,9 +49,7 @@ const command = (event: Parameters<typeof getAntigravityManagedCommand>[1]) =>
 
 function plan(dir: string, raw: string, mode: Mode) {
   const config = parseHooksJsonText(raw)
-  if (!config) {
-    throw new Error('Could not parse Antigravity profile hooks.')
-  }
+  assert(config, 'Could not parse Antigravity profile hooks.')
   const tree = parseTree(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw)
   const status = Hooks.configStatus(configPath(dir), { config, raw }, tree)
   const timeout = bundle.getAntigravityDefaultTimeoutSeconds()
@@ -72,12 +70,8 @@ function plan(dir: string, raw: string, mode: Mode) {
   return { status, next: JSON.stringify(config, null, 2) }
 }
 
-async function update(
-  data: string,
-  dir: string,
-  mode: Mode,
-  current: () => boolean
-): Promise<Verified> {
+type Current = () => boolean
+async function update(data: string, dir: string, mode: Mode, current: Current): Promise<Verified> {
   const identity = await paths.profileDirectoryIdentity(dir)
   await paths.requireAntigravityProfile(data, basename(dir), homedir())
   const verifyHome = async (path: string) => {
@@ -107,10 +101,8 @@ async function update(
     const profileStamp = stamp(await privateEntry(dir))
     const key = [profileStamp, stamp(parent), stamp(entry)].join(':')
     const cached = verified.get(dir)
-    if (
-      cached?.key === key &&
-      (mode === 'status' || (mode === 'install' && cached.status.state === 'installed'))
-    ) {
+    const installed = mode === 'install' && cached?.status.state === 'installed'
+    if (cached?.key === key && (mode === 'status' || installed)) {
       return cached
     }
     const raw = entry ? (await readPrivateBytes(file, entry, 4 * 1024 * 1024)).toString() : '{}'
@@ -132,16 +124,14 @@ async function update(
     }
     await verify()
     const after = await privateEntry(file)
-    if (!after || (await readPrivateBytes(file, after, 4 * 1024 * 1024)).toString() !== next) {
-      throw new Error('Antigravity hook publication changed.')
-    }
+    assert(after && (await readPrivateBytes(file, after, 4 * 1024 * 1024)).toString() === next)
     return { status: plan(dir, next, 'status').status }
   } finally {
     await pinned.close()
   }
 }
 
-async function reconcileOne(data: string, dir: string, mode: Mode, current: () => boolean) {
+async function reconcileOne(data: string, dir: string, mode: Mode, current: Current) {
   try {
     const result = await update(data, dir, mode, current)
     if (current()) {

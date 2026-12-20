@@ -1,3 +1,4 @@
+import { forceFileStorage, hostEnv } from './agy-discovery-home'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
 import { isSystemStore } from './antigravity-default-store'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
@@ -101,23 +102,16 @@ async function resolveAgyStoreContext(input: StoreInput | CopyInput) {
     isOrcaOwnedHome && accountHome && isLegacyAgentSessionAccountHome(accountHome)
       ? accountHome.path
       : join(userHome, '.gemini')
-  if (
-    agyProfileRoutingEnabled() &&
-    !isOrcaOwnedHome &&
-    accountHome &&
-    isLegacyAgentSessionAccountHome(accountHome)
-  ) {
-    const pin = accountHome.path
-    if (
-      relative(geminiDir, pin) &&
-      relative(await fs.realpath(geminiDir), await fs.realpath(pin))
-    ) {
+  const pin =
+    accountHome && isLegacyAgentSessionAccountHome(accountHome) ? accountHome.path : geminiDir
+  if (agyProfileRoutingEnabled() && !isOrcaOwnedHome && relative(geminiDir, pin)) {
+    if (relative(await fs.realpath(geminiDir), await fs.realpath(pin))) {
       throw new Error('Antigravity home mismatch')
     }
   }
   return {
     userHome,
-    env: resolveProviderChildEnv({ env }, process.env),
+    env: resolveProviderChildEnv({ env: hostEnv(env) }, process.env),
     isOrcaOwnedHome,
     geminiDir,
     canonicalAppDataDir: antigravityCanonicalAppDataDir(geminiDir, isOrcaOwnedHome),
@@ -285,22 +279,20 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
     const { appDataArg } = resolveAntigravitySessionSlot(dataDirectory, sessionId, ctx.geminiDir)
     const store = await prepareAntigravitySessionStore({ ...input, ...ctx })
     const { slotDir, commitMigration, discardMigration } = store
-    if (isSystemStore(ctx) && slotDir !== ctx.canonicalAppDataDir) {
-      Object.assign(input.env, { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' })
+    const live = slotDir === ctx.canonicalAppDataDir
+    if (isSystemStore(ctx) && !live) {
+      forceFileStorage(input.env)
     }
     return {
-      args: sessionSlotArgs(
-        ctx.geminiDir,
-        slotDir === ctx.canonicalAppDataDir ? basename(slotDir) : appDataArg
-      ),
+      args: sessionSlotArgs(ctx.geminiDir, live ? basename(slotDir) : appDataArg),
       commitMigration,
       discardMigration
     }
   },
   prepareCopyStore: async (input) => {
     const ctx = await resolveAgyStoreContext(input)
-    if (isSystemStore(ctx)) {
-      Object.assign(input.env, { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' })
+    if (isSystemStore(ctx) || ctx.isOrcaOwnedHome) {
+      forceFileStorage(input.env)
     }
     return prepareAntigravityCopySlot({ ...input, ...ctx })
   }

@@ -1,3 +1,4 @@
+import { ownsMcp } from './antigravity-default-store'
 // Strip secrets/rebuildables at rest and delete Antigravity session slots (secrets first).
 
 import { openDirectory } from '../../shared/open-directory'
@@ -66,7 +67,7 @@ export function stripAntigravitySessionSlotDir(
     // Keep standalone slot-local files unless Orca staged the copy.
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
-    const copied = names.includes('.orca-mcp-copy')
+    const copied = names.includes('.orca-mcp-copy') && (await ownsMcp(slotDir))
     const stripMcp = copied || Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
     const hasBin = names.includes('bin')
     const pluginBinPath = join(slotDir, ANTIGRAVITY_PLUGIN_BIN_DIR)

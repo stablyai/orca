@@ -118,13 +118,14 @@ export async function keepAgySessionKeyringFallback(
     isGoogleLogin: boolean
     env?: NodeJS.ProcessEnv
   },
-  slotDir: string
+  slotDir: string,
+  markerPath = join(slotDir, KEYRING_MARKER)
 ): Promise<boolean> {
   const { userHome, canonicalAppDataDir, platform = process.platform, env = process.env } = input
   if (platform !== 'darwin' || !input.isGoogleLogin) {
     return false
   }
-  const marker = await lstat(join(slotDir, KEYRING_MARKER)).catch(() => null)
+  const marker = await lstat(markerPath).catch(() => null)
   if (!marker?.isFile()) {
     return false
   }

@@ -1,7 +1,7 @@
 // Every Antigravity chat runs `agy acp`: on agy's own home and login for a Google account, or on a
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
 
-import { fileStorage } from './agy-discovery-home'
+import { forceFileStorage, hostEnv } from './agy-discovery-home'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { agySessionHome, profileAcpSpec, profileHome } from './profiles/antigravity-profile-session'
 import { join } from 'node:path'
@@ -48,10 +48,7 @@ import { antigravityOrcaHostSessionMeta } from './antigravity-orca-host-prompt'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
-import {
-  agyDirectSharedServerRevision,
-  onAgySharedServersRetire
-} from './agy-direct-login-revision'
+import * as direct from './agy-direct-login-revision'
 import { reconcileAgyDirectLoginFromDisk } from './agy-login-store-snapshot'
 import { antigravityBillingAccountId } from './agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
@@ -107,6 +104,7 @@ function scrubAgyHostEnvironment(
 
 // agy on its own home uses its own Google login by default and a saved API key or Agent Platform
 // method via ACP `authenticate`, which agy persists, so a Google chat clears it before launch.
+const discovery = agySessionModelDiscovery()
 const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: 'agy',
@@ -150,7 +148,14 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   },
   classifyAuthError: classifyAntigravityAuthError,
   loginCommand: agentSessionSetupFor('antigravity')?.loginCommand ?? [],
-  modelDiscovery: agySessionModelDiscovery(),
+  modelDiscovery: {
+    ...discovery,
+    async argsInSessionFolder(folder, args, env, options = {}) {
+      const result = await discovery.argsInSessionFolder!(folder, args, hostEnv(env), options)
+      forceFileStorage(env)
+      return result
+    }
+  },
   modelConfigFiles: ({ env, homePath }) =>
     agyHomeAuthFilePaths(antigravityUserHome(env) || homePath, env),
   account: {
@@ -166,9 +171,6 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     // An agy still on a previous account may have written its login back over the selected one
     // (#50100); API-key and Agent Platform overrides verify their credentials without touching it.
     prepare: async (env, config, _assertCurrent, purpose, envToDelete, invocation) => {
-      if (purpose === 'listing') {
-        Object.assign(env, fileStorage())
-      }
       if (savedChatAuthOverridesAgyHost(config)) {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
@@ -236,8 +238,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     current: AGY_HOST_SELECTION.current,
     target: AGY_HOST_SELECTION.target,
     spawned: AGY_HOST_SELECTION.spawned,
-    directLoginRevision: agyDirectSharedServerRevision,
-    onSharedServersRetire: onAgySharedServersRetire,
+    directLoginRevision: direct.agyDirectSharedServerRevision,
+    onSharedServersRetire: direct.onAgySharedServersRetire,
     usedBy: (launch) =>
       !launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth),
     launchedId: (launch, accountKey) =>

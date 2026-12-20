@@ -6,6 +6,7 @@ import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-s
 // Orca's homes too. Not a link: agy rewrites the file in place on refresh, and through a link a
 // running chat would write its login back into `~/.gemini`, undoing a logout or an account switch.
 
+import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { stat, chmod, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
@@ -243,33 +244,32 @@ export async function copyAgyLoginIntoAppDataDir(
 
 export async function withPrivateDestination<T>(
   path: string,
-  run: (dir: string, check: () => Promise<void>) => Promise<T>
+  run: (dir: string, check: () => Promise<void>) => Promise<T>,
+  cleanup?: (dir: string) => Promise<void>
 ) {
-  const pin = await openPinnedSubdirectory(dirname(path), [basename(path)], {
-    create: true,
-    rejectLinks: true
-  })
-  if (!pin) {
-    throw new Error('Missing Antigravity directory')
-  }
+  const options = { create: true, rejectLinks: true }
+  const pin = await openPinnedSubdirectory(dirname(path), [basename(path)], options)
+  assert(pin)
   try {
     const entry = await stat(pin.dirPath)
     const check = async () => {
       await pin.assertStillContained()
       const current = await lstat(path)
-      if (
-        !current.isDirectory() ||
-        current.dev !== entry.dev ||
-        current.ino !== entry.ino ||
-        (process.getuid && entry.uid !== process.getuid())
-      ) {
-        throw new Error('Unsafe Antigravity directory')
-      }
+      assert(current.isDirectory() && current.dev === entry.dev && current.ino === entry.ino)
+      assert(!process.getuid || entry.uid === process.getuid())
     }
     await check()
-    const result = await run(pin.dirPath, check)
-    await check()
-    return result
+    try {
+      const result = await run(pin.dirPath, check)
+      await check()
+      return result
+    } catch (error) {
+      if (cleanup && process.platform !== 'linux') {
+        await check()
+      }
+      await cleanup?.(pin.dirPath)
+      throw error
+    }
   } finally {
     await pin.close()
   }
