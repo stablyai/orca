@@ -33,8 +33,8 @@ export function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
     return failureKind === 'rate-limited'
   }
   const message = p.error
-  // Authentication-required errors describe unread rate limits, not exhausted quota.
-  if (!message || /\bauthentication required\b/i.test(message)) {
+  // Authentication-required and abort messages describe unread rate limits, not exhausted quota.
+  if (!message || /\bauthentication required\b|\bfetch aborted\b/i.test(message)) {
     return false
   }
   return /\brate[- ]?limits?\b|\brate[- ]?limited\b/i.test(message)
@@ -135,11 +135,11 @@ export function getProviderUsageStatusLabel(
         return t('auto.components.status.bar.tooltip.bf2e739f18', 'Sign-in unavailable')
       case 'cli-unavailable':
       case 'usage-unavailable':
+      case 'missing-scope':
         return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
       // Why: the host reports this only for a selected account whose own profile has no login.
       case 'missing-credentials':
         return t('accounts.claude.usageSignInLabel', 'Sign in again')
-      case 'missing-scope':
       case 'network':
       case 'no-subscription':
       case 'parse':
@@ -182,6 +182,7 @@ export function getProviderUsageStatusLabel(
 const CLAUDE_NOTICE_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'cli-unavailable',
   'usage-unavailable',
+  'missing-scope',
   'deferred-by-live-session',
   'refreshable-credentials-without-token',
   'delegated-refresh-required'

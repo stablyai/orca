@@ -138,13 +138,11 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const claudeTarget = this.claudeFetchTarget
     // Why: capture before the resolver await so an account switch during it invalidates both the snapshot and the state apply.
     const claudeGeneration = this.claudeFetchGeneration
-    const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (
+    const stopped = (): boolean =>
       signal.aborted ||
-      (!allowDisabled &&
-        (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude'))) ||
-      claudeGeneration !== this.claudeFetchGeneration
-    ) {
+      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
+    const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
+    if (stopped() || claudeGeneration !== this.claudeFetchGeneration) {
       return
     }
     this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
@@ -167,10 +165,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       this.claudeWatchConfigDir(claudeAuthPreparation),
       claudeSignal
     )
-    if (
-      signal.aborted ||
-      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
-    ) {
+    if (stopped()) {
       return
     }
     const claude = await import('../providers/claude/claude-active-usage-fetch')
@@ -181,6 +176,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               authPreparation: claudeAuthPreparation,
               allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
               allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
+              rejectedTokensByHome: this.inactiveClaudeRejectedTokens,
+              ignoreRejectedTokenHold: options?.force === true,
               networkProxySettings: this.networkProxySettingsResolver?.(),
               signal: claudeSignal
             })
@@ -194,18 +191,12 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
         status: 'error'
       }))
 
-    if (
-      signal.aborted ||
-      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
-    ) {
+    if (stopped()) {
       return
     }
 
     const latestClaudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (
-      signal.aborted ||
-      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
-    ) {
+    if (stopped()) {
       return
     }
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'

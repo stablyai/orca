@@ -3,10 +3,7 @@ import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { GatedUsageProvider } from './service-types'
 import { buildFullCycleStartState, resolveZcodePlanCredential } from './full-cycle-start-state'
-import {
-  hasOpenCodeGoConfiguredCredential,
-  hasZcodeConfiguredCredential
-} from './provider-usage-gate'
+import * as gate from './provider-usage-gate'
 import * as fetchers from './service-full-cycle-fetchers'
 import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fallback'
 import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
@@ -101,12 +98,12 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const opencodeMissingCredential = settleCredentialProbe(
       'opencode-go',
       opencodeBlockedBeforeProbe,
-      hasOpenCodeGoConfiguredCredential(openCodeGoConfig)
+      gate.hasOpenCodeGoConfiguredCredential(openCodeGoConfig)
     )
     const zcodeMissingCredential = settleCredentialProbe(
       'zcode',
       zcodeBlockedBeforeProbe,
-      hasZcodeConfiguredCredential(zcodePlanConfigResult)
+      gate.hasZcodeConfiguredCredential(zcodePlanConfigResult)
     )
     const claudeDisabled = claudeDisabledAtStart || isBlocked('claude')
     const codexDisabled = isBlocked('codex')
@@ -226,6 +223,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       claudeAuthPreparation,
       allowClaudePtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
       allowClaudeUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
+      claudeRejectedTokensByHome: this.inactiveClaudeRejectedTokens,
       codexDisabled,
       codexFetchGated,
       codexHomePath,

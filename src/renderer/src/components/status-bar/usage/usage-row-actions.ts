@@ -36,6 +36,7 @@ const NON_RETRYABLE_CLAUDE_FAILURES: ReadonlySet<string> = new Set([
   'keychain-unavailable',
   'cli-unavailable',
   'usage-unavailable',
+  'missing-scope',
   'missing-credentials'
 ])
 

@@ -17,12 +17,7 @@ import type {
   TargetUsageReadProvider,
   UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  antigravityTargetUsageReadError,
-  executeAntigravityTargetUsageRead,
-  raceDeadline,
-  resolveNormalizedAntigravityTargetKey
-} from './antigravity-target-usage-read'
+import * as agRead from './antigravity-target-usage-read'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 
@@ -157,8 +152,10 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       try {
         // The deadline must cover the WSL running-state check as well as the distro/gh read.
         reading =
-          (await raceDeadline(readCopilotUsageForTarget(target, combinedSignal), combinedSignal)) ??
-          null
+          (await agRead.raceDeadline(
+            readCopilotUsageForTarget(target, combinedSignal),
+            combinedSignal
+          )) ?? null
       } catch (error) {
         if (providerSignal.aborted) {
           return { reading: null, readingAccountId: null }
@@ -193,7 +190,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     const providerSignal = this.providerUsageAbortSignal('claude')
     const combinedSignal = AbortSignal.any([signal, providerSignal])
     const loaded = await Promise.all([
-      raceDeadline(this.claudeAuthPreparationResolver?.(target), combinedSignal),
+      agRead.raceDeadline(this.claudeAuthPreparationResolver?.(target), combinedSignal),
       import('../providers/claude/claude-active-usage-fetch')
     ]).catch((error: unknown) => {
       if (providerSignal.aborted) {
@@ -209,6 +206,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       authPreparation: preparation,
       allowPtyFallback: this.shouldAllowClaudePtyFallback(preparation),
       allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
+      rejectedTokensByHome: this.inactiveClaudeRejectedTokens,
       networkProxySettings: this.networkProxySettingsResolver?.(),
       signal: combinedSignal
     })
@@ -228,7 +226,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     // The deadline must cover the WSL probes, not just the fetch: raceDeadline rejects a hung one.
     let home: Awaited<ReturnType<typeof this.resolveCodexHome>> | undefined
     try {
-      home = await raceDeadline(this.resolveCodexHome(target), combinedSignal)
+      home = await agRead.raceDeadline(this.resolveCodexHome(target), combinedSignal)
     } catch (error) {
       if (providerSignal.aborted) {
         return { reading: null }
@@ -273,7 +271,9 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   ): Promise<AntigravityTargetUsageRead> {
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
       return {
-        reading: antigravityTargetUsageReadError(new Error('WSL is not available on this device.')),
+        reading: agRead.antigravityTargetUsageReadError(
+          new Error('WSL is not available on this device.')
+        ),
         accounts: []
       }
     }
@@ -289,12 +289,12 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       AbortSignal.timeout(ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS),
       providerSignal
     ])
-    const targetKey = await resolveNormalizedAntigravityTargetKey(target, resolveSignal)
+    const targetKey = await agRead.resolveNormalizedAntigravityTargetKey(target, resolveSignal)
     if (isStoppedOrDisabled()) {
       return { reading: null, accounts: [] }
     }
     return this.antigravityTargetUsageReads.run(targetKey, explicit, (flightSignal) =>
-      executeAntigravityTargetUsageRead(
+      agRead.executeAntigravityTargetUsageRead(
         {
           target,
           targetKey,

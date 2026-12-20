@@ -6,6 +6,7 @@ import {
   getNextAccountUsageResetAt,
   needsAccountUsageRefresh
 } from './account-card-usage'
+import { withoutElapsedUsedWindows } from '../../status-bar/accounts/AccountUsageGauge'
 import { canOfferReset } from '../../status-bar/usage/usage-row-actions'
 import { getCodexResetProjection } from '../../status-bar/accounts/codex-switcher-projection'
 import {
@@ -135,6 +136,7 @@ describe('needsAccountUsageRefresh', () => {
     // Non-retryable states: waiting for CLI, sign-in required, rate-limited ("Limited")
     for (const failureKind of [
       'stale-token',
+      'missing-scope',
       'missing-credentials',
       'rate-limited',
       'no-subscription'
@@ -483,5 +485,49 @@ describe('isSameRateLimitTarget and applyLocalTargetReading', () => {
       })
       expect(applyLocalTargetReading(afterOk, 'claude', authErr).claude).toBe(authErr)
     }
+  })
+})
+
+describe('withoutElapsedUsedWindows', () => {
+  it('drops elapsed used buckets while keeping future and 0% buckets', () => {
+    const staleBucket = {
+      id: 'gemini-weekly',
+      name: 'Gemini Weekly',
+      group: 'Gemini',
+      usedPercent: 100,
+      windowMinutes: 10080,
+      resetsAt: NOW - HOUR,
+      resetDescription: null
+    }
+    const freshBucket = {
+      id: 'gemini-5h',
+      name: 'Gemini 5h',
+      group: 'Gemini',
+      usedPercent: 31,
+      windowMinutes: 300,
+      resetsAt: NOW + HOUR,
+      resetDescription: null
+    }
+    const zeroElapsedBucket = {
+      id: 'claude-5h',
+      name: 'Claude 5h',
+      group: 'Claude',
+      usedPercent: 0,
+      windowMinutes: 300,
+      resetsAt: NOW - HOUR,
+      resetDescription: null
+    }
+    const filtered = withoutElapsedUsedWindows(
+      reading({
+        provider: 'antigravity',
+        session: { ...staleBucket },
+        weekly: { ...freshBucket },
+        buckets: [staleBucket, freshBucket, zeroElapsedBucket]
+      }),
+      NOW
+    )
+    expect(filtered.session).toBeNull()
+    expect(filtered.weekly).toMatchObject({ usedPercent: 31 })
+    expect(filtered.buckets?.map((bucket) => bucket.id)).toEqual(['gemini-5h', 'claude-5h'])
   })
 })

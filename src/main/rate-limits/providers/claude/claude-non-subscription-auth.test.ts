@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
-import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
+import {
+  claudeUsesNonSubscriptionAuth,
+  claudeUsesOAuthTokenEnv
+} from './claude-non-subscription-auth'
 
 const host = vi.hoisted(() => {
   const state: {
@@ -146,4 +149,55 @@ it('reads the managed settings selected by the launch', async () => {
   const file = join(home, 'policy.json')
   writeFileSync(file, JSON.stringify({ apiKeyHelper: 'fixture' }))
   expect(await detects({}, { launch: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: file } })).toBe(true)
+})
+
+it('detects CLAUDE_CODE_OAUTH_TOKEN across effective env layers and overrides', async () => {
+  async function detectsOAuthEnv(
+    files: { settings?: unknown; managed?: unknown },
+    env: {
+      launch?: Record<string, string>
+      shell?: Record<string, string>
+      process?: Record<string, string>
+    } = {}
+  ): Promise<boolean> {
+    const home = mkdtempSync(join(tmpdir(), 'orca-claude-oauth-env-'))
+    homes.push(home)
+    const configDir = join(home, '.claude')
+    mkdirSync(configDir)
+    if (files.settings !== undefined) {
+      writeFileSync(join(configDir, 'settings.json'), JSON.stringify(files.settings))
+    }
+    if (files.managed !== undefined) {
+      writeFileSync(join(home, 'managed-settings.json'), JSON.stringify(files.managed))
+    }
+    host.managedFile = join(home, 'managed-settings.json')
+    host.shellEnv = env.shell ?? {}
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('USERPROFILE', home)
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+    vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', env.process?.CLAUDE_CODE_OAUTH_TOKEN ?? '')
+    return claudeUsesOAuthTokenEnv(configDir, env.launch)
+  }
+
+  expect(await detectsOAuthEnv({})).toBe(false)
+  expect(await detectsOAuthEnv({}, { process: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oat-proc' } })).toBe(
+    true
+  )
+  expect(await detectsOAuthEnv({}, { shell: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oat-shell' } })).toBe(
+    true
+  )
+  expect(
+    await detectsOAuthEnv({ settings: { env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oat-settings' } } })
+  ).toBe(true)
+  expect(
+    await detectsOAuthEnv({ managed: { env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oat-managed' } } })
+  ).toBe(true)
+  expect(
+    await detectsOAuthEnv(
+      { managed: { env: { CLAUDE_CODE_OAUTH_TOKEN: '' } } },
+      { process: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oat-proc' } }
+    )
+  ).toBe(false)
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  expect(await detectsOAuthEnv({}, { shell: { claude_code_oauth_token: 'sk-oat-win' } })).toBe(true)
 })

@@ -7,6 +7,7 @@ import type { NetworkProxySettings } from '../../../shared/network/network-proxy
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { GrokAuthReadResult } from '../providers/grok/grok-auth'
 import type { OpenCodeGoApiKeyResolution } from '../providers/opencode-go/opencode-go-api-key-source'
+import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   settleSiblingProviderFetch,
@@ -101,6 +102,7 @@ export type StartFullCycleProviderFetchesArgs = {
   claudeAuthPreparation: ClaudeRuntimeAuthPreparation | undefined
   allowClaudePtyFallback: boolean
   allowClaudeUsagePanelSupplement: boolean
+  claudeRejectedTokensByHome?: Map<string, ClaudeRejectedToken>
   codexDisabled: boolean
   codexFetchGated: boolean
   codexHomePath: string | null
@@ -238,6 +240,8 @@ export function startFullCycleProviderFetches(
                   authPreparation: args.claudeAuthPreparation,
                   allowPtyFallback: args.allowClaudePtyFallback,
                   allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
+                  rejectedTokensByHome: args.claudeRejectedTokensByHome,
+                  ignoreRejectedTokenHold: args.force,
                   networkProxySettings: args.networkProxySettings,
                   signal: args.claudeFetchSignal
                 })

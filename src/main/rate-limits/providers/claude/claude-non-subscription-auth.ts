@@ -15,31 +15,20 @@ const BILLING_ENV = [
   'CLAUDE_CODE_USE_FOUNDRY'
 ]
 
-/** True when Claude is set up to bill an API key or other endpoint, which has no subscription windows. */
-export async function claudeUsesNonSubscriptionAuth(
-  configDir?: string,
-  launchEnv?: Record<string, string>
-): Promise<boolean> {
+async function readEffectiveClaudeAuthEnv(configDir?: string, launchEnv?: Record<string, string>) {
   // The router resolves CLAUDE_CONFIG_DIR from the login shell, as the Keychain lookup does.
   const userDir = launchEnv
     ? readUserClaudeConfigDir(launchEnv)
     : (getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env))
   const configEnv = launchEnv ?? (userDir ? { CLAUDE_CONFIG_DIR: userDir } : {})
-  const [shellEnv, user, managed, globalConfig] = await Promise.all([
+  const [shellEnv, user, managed] = await Promise.all([
     // Cached only: a usage poll never starts shell work.
     launchEnv ?? hostShellEnvironment(true).catch(() => ({})),
     readClaudeSettingsFile(
       join(configDir || userDir || join(homedir(), '.claude'), 'settings.json')
     ),
-    readClaudeSettingsFile(claudeManagedSettingsFile(launchEnv)),
-    readClaudeGlobalConfig(configEnv)
+    readClaudeSettingsFile(claudeManagedSettingsFile(launchEnv))
   ])
-  if (
-    [user, managed, globalConfig ?? {}].some((settings) => isSet(settings.apiKeyHelper)) ||
-    isSet(globalConfig?.primaryApiKey)
-  ) {
-    return true
-  }
   // Claude layers settings env over its launch env, managed settings last.
   const effective = new Map<string, unknown>()
   for (const env of [launchEnv ? {} : process.env, shellEnv, user.env, managed.env]) {
@@ -47,6 +36,34 @@ export async function claudeUsesNonSubscriptionAuth(
       // Windows env names ignore case.
       effective.set(process.platform === 'win32' ? key.toUpperCase() : key, value)
     }
+  }
+  return { configEnv, user, managed, effective }
+}
+
+/** True when CLAUDE_CODE_OAUTH_TOKEN is set in Claude's effective launch/settings env. */
+export async function claudeUsesOAuthTokenEnv(
+  configDir?: string,
+  launchEnv?: Record<string, string>
+): Promise<boolean> {
+  const { effective } = await readEffectiveClaudeAuthEnv(configDir, launchEnv)
+  return isSet(effective.get('CLAUDE_CODE_OAUTH_TOKEN'))
+}
+
+/** True when Claude is set up to bill an API key or other endpoint, which has no subscription windows. */
+export async function claudeUsesNonSubscriptionAuth(
+  configDir?: string,
+  launchEnv?: Record<string, string>
+): Promise<boolean> {
+  const { configEnv, user, managed, effective } = await readEffectiveClaudeAuthEnv(
+    configDir,
+    launchEnv
+  )
+  const globalConfig = await readClaudeGlobalConfig(configEnv)
+  if (
+    [user, managed, globalConfig ?? {}].some((settings) => isSet(settings.apiKeyHelper)) ||
+    isSet(globalConfig?.primaryApiKey)
+  ) {
+    return true
   }
   for (const name of BILLING_ENV) {
     const value = effective.get(name)

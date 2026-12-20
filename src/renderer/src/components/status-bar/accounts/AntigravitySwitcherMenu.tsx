@@ -324,7 +324,7 @@ function AntigravitySwitcherForOwner({
       )
     }
     if (row.cachedUsage) {
-      return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
+      return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} cached />
     }
     const unread = unreadStatusFor(row.id)
     return unread === null ? null : <AntigravityUnreadUsage status={unread} />

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel,
+  isUsageRateLimitError,
   isUsageStatusNotice
 } from './usage-error-copy'
 
@@ -18,5 +19,27 @@ describe('Codex usage-unavailable copy', () => {
     expect(getProviderUsageStatusLabel(usage, translate)).toBe('Usage unavailable')
     expect(getProviderUsageErrorMessage(usage, translate)).toBe('Usage unavailable')
     expect(isUsageStatusNotice(usage)).toBe(true)
+  })
+})
+
+describe('Claude missing-scope and aborted fetch copy', () => {
+  it('treats Claude missing-scope as a neutral Usage unavailable notice', () => {
+    const usage = {
+      provider: 'claude',
+      error: 'Claude usage updates the next time Claude runs.',
+      usageMetadata: { failureKind: 'missing-scope' }
+    }
+    expect(getProviderUsageStatusLabel(usage, translate)).toBe('Usage unavailable')
+    expect(isUsageStatusNotice(usage)).toBe(true)
+    expect(isUsageRateLimitError(usage)).toBe(false)
+  })
+
+  it('does not classify aborted fetches as rate-limited', () => {
+    const aborted = {
+      provider: 'claude',
+      error: 'Rate-limit fetch aborted'
+    }
+    expect(isUsageRateLimitError(aborted)).toBe(false)
+    expect(getProviderUsageStatusLabel(aborted, translate)).not.toBe('Limited')
   })
 })

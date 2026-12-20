@@ -32,6 +32,7 @@ beforeEach(() => {
   for (const key of PROXY_ENVIRONMENT_KEYS) {
     vi.stubEnv(key, '')
   }
+  vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', '')
   configDir = mkdtempSync(join(tmpdir(), 'orca-claude-usage-proxy-'))
   managed.file = join(configDir, 'managed-settings.json')
   writeSettings(join(configDir, 'settings.json'), {
@@ -214,4 +215,63 @@ it('gives slow proxied usage GETs the regular API timeout', async () => {
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('stops polling system-default stored credentials when CLAUDE_CODE_OAUTH_TOKEN is set', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  const httpFetch = vi.fn(async () => Response.json({ five_hour: { utilization: 12 } }))
+  setMainHttpClient({ fetch: httpFetch, proxySession: () => null })
+
+  vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'sk-ant-oat-inference-only')
+  const procToken = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+  })
+  expect(procToken.status).toBe('error')
+  expect(procToken.usageMetadata?.failureKind).toBe('missing-scope')
+  expect(httpFetch).not.toHaveBeenCalled()
+
+  // Managed profiles and WSL drop/ignore host env tokens and continue polling.
+  const managedResult = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    authPreparation: { configDir, envPatch: {}, provenance: 'profile:managed' }
+  })
+  const wslResult = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    authPreparation: { configDir, envPatch: {}, provenance: 'system', runtime: 'wsl' }
+  })
+  expect(managedResult.status).toBe('ok')
+  expect(wslResult.status).toBe('ok')
+  expect(httpFetch).toHaveBeenCalledTimes(2)
+
+  vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', '')
+  httpFetch.mockClear()
+  writeSettings(join(configDir, 'settings.json'), {
+    CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-settings'
+  })
+  const settingsToken = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+  })
+  expect(settingsToken.status).toBe('error')
+  expect(settingsToken.usageMetadata?.failureKind).toBe('missing-scope')
+  expect(httpFetch).not.toHaveBeenCalled()
+})
+
+it('classifies HTTP 403 insufficient_scope responses as missing-scope', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  setMainHttpClient({
+    fetch: async () =>
+      Response.json(
+        { error: { message: 'insufficient_scope for usage endpoint' } },
+        { status: 403 }
+      ),
+    proxySession: () => null
+  })
+  const usage = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+  })
+  expect(usage.status).toBe('error')
+  expect(usage.usageMetadata?.failureKind).toBe('missing-scope')
 })

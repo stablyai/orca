@@ -17,7 +17,9 @@ export function classifyClaudeOAuthUsageError(error: unknown): ClaudeUsageErrorC
       return recoverableAuth('stale-token')
     }
     if (error.status === 403) {
-      return error.message.includes('user:profile')
+      return /\b(?:user:profile|insufficient[_ ]scope|missing[_ ]scope|scope requirement)\b/i.test(
+        error.message
+      )
         ? terminal('missing-scope')
         : recoverableAuth('stale-token')
     }

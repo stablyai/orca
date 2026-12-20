@@ -41,6 +41,7 @@ const start = Date.parse('2026-11-28T12:00:00Z')
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
   vi.mocked(fetchClaudeOAuthUsage).mockReset()
   credentials.token = 'expired-token'
   credentials.expiresAt = Date.parse('2026-11-28T11:00:00Z')
@@ -172,4 +173,49 @@ it('forces retry past retryAtMs holds and coalesces concurrent forced refreshes'
   expect(
     (await service.getState()).inactiveClaudeAccounts[0]?.rateLimits?.session?.usedPercent
   ).toBe(25)
+})
+
+it('holds a rejected expired token across active Claude fetches until force or token rotation', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+  vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', '')
+  vi.mocked(fetchClaudeOAuthUsage).mockRejectedValue(
+    new OAuthUsageError('OAuth API returned 401', 401, true)
+  )
+  class ActiveClaudeTestService extends RateLimitService {
+    runActiveClaude(options?: { force?: boolean }) {
+      return this.fetchClaudeOnly(options)
+    }
+  }
+  const service = new ActiveClaudeTestService()
+  service.setClaudeAuthPreparationResolver(async () => ({
+    configDir: '/accounts/active',
+    envPatch: { CLAUDE_CONFIG_DIR: '/accounts/active' },
+    provenance: 'managed'
+  }))
+
+  await service.runActiveClaude()
+  await service.runActiveClaude()
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(1)
+
+  await service.runActiveClaude({ force: true })
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(2)
+
+  credentials.token = 'fresh-token'
+  vi.mocked(fetchClaudeOAuthUsage).mockResolvedValueOnce({
+    provider: 'claude',
+    session: { usedPercent: 12, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: start + 1_000,
+    error: null,
+    status: 'ok'
+  })
+  await service.runActiveClaude()
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(3)
+  expect(vi.mocked(fetchClaudeOAuthUsage).mock.calls[2]?.[0]).toBe('fresh-token')
+
+  // Recovery cleared the hold, so reverting to the previously rejected token polls once more.
+  credentials.token = 'expired-token'
+  await service.runActiveClaude()
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(4)
 })
