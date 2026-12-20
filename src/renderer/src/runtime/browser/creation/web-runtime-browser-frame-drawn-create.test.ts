@@ -18,6 +18,8 @@ import {
 } from '../../workspace-layout/frames/layout-frame-position'
 import { createTestStore } from '../../../store/testing/app-store-test-fixture'
 import { runtimeOwnedRepoState } from '../../../store/repos/repo.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import type * as ClientCreationActionPolicy from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { resetWebSessionBrowserPlacementsForTests } from '../placement/web-session-browser-placement'
 
 const ENV = 'env-remote'
@@ -34,12 +36,16 @@ type Harness = {
   onBrowserTabCreate:
     | ((params: Record<string, unknown>) => Promise<{ browserPageId: string; frameSeq: number }>)
     | null
+  onBrowserTabClose:
+    | ((params: Record<string, unknown>) => Promise<{ closed: boolean; frameSeq?: number }>)
+    | null
 }
 
 const harness = vi.hoisted((): Harness => ({
   store: null,
   onLayoutApply: null,
-  onBrowserTabCreate: null
+  onBrowserTabCreate: null,
+  onBrowserTabClose: null
 }))
 
 vi.mock('../../../store/index', () => ({
@@ -57,10 +63,31 @@ vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
   })
 }))
 
-vi.mock('@/lib/workspace/creation/surface-policy/client-creation-action-policy', () => ({
-  assertRuntimeManagedBrowserCreationAvailable: () => {},
-  assertManagedBrowserMaterializationAllowed: () => {}
-}))
+vi.mock(
+  '@/lib/workspace/creation/surface-policy/client-creation-action-policy',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof ClientCreationActionPolicy>()
+    return {
+      ...actual,
+      assertRuntimeManagedBrowserCreationAvailable: (
+        state: Parameters<
+          typeof ClientCreationActionPolicy.assertRuntimeManagedBrowserCreationAvailable
+        >[0],
+        runtimeEnvironmentId: string,
+        worktreeId?: string
+      ) => {
+        if (worktreeId) {
+          actual.assertPairedRuntimeBrowserFrameOwnerAvailable(
+            state,
+            runtimeEnvironmentId,
+            worktreeId
+          )
+        }
+      },
+      assertManagedBrowserMaterializationAllowed: () => {}
+    }
+  }
+)
 
 vi.mock('../../web-session-tabs-sync/identity/web-runtime-session-environment', () => ({
   isWebRuntimeSessionActive: (envId: string) => envId === ENV,
@@ -70,6 +97,22 @@ vi.mock('../../web-session-tabs-sync/identity/web-runtime-session-environment', 
     () => async (req: { method: string; params: Record<string, unknown> }) => {
       if (req.method === 'browser.tabCreate') {
         return { ok: true, result: await harness.onBrowserTabCreate!(req.params) }
+      }
+      if (req.method === 'browser.tabClose') {
+        return { ok: true, result: await harness.onBrowserTabClose!(req.params) }
+      }
+      if (req.method === 'session.tabs.list') {
+        return {
+          ok: true,
+          result: {
+            worktree: WT,
+            publicationEpoch: 'epoch-1',
+            snapshotVersion: 2,
+            tabs: [],
+            activeTabType: null,
+            activeTabId: null
+          }
+        }
       }
       throw new Error(`Unexpected method ${req.method}`)
     }
@@ -82,6 +125,9 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
     params: { command: LayoutCommand }
   ) => {
     if (method === 'layout.apply') {
+      if (target.kind === 'local' && params.command.type === 'closeEmptyGroup') {
+        return { ok: false, code: 'workspace_not_found' }
+      }
       expect(target).toEqual({ kind: 'environment', environmentId: ENV })
       return harness.onLayoutApply!(params.command)
     }
@@ -141,7 +187,18 @@ describe('frame-drawn remote split browser tab creation', () => {
     resetWebSessionBrowserPlacementsForTests()
     harness.onLayoutApply = null
     harness.onBrowserTabCreate = null
+    harness.onBrowserTabClose = null
   })
+
+  function introduceLocalTwin(): void {
+    const existing = harness.store!.getState().worktreesByRepo['repo-1'] ?? []
+    harness.store!.setState({
+      worktreesByRepo: {
+        ...harness.store!.getState().worktreesByRepo,
+        'repo-1': [makeWorktree({ id: WT, repoId: 'repo-1', hostId: 'local' }), ...existing]
+      }
+    })
+  }
 
   function seedSingleGroupWorkspace(): { model: WorkspaceLayoutModel; leftGroupId: string } {
     const ctx = testContext()
@@ -407,5 +464,190 @@ describe('frame-drawn remote split browser tab creation', () => {
     await expect(creating).rejects.toThrow()
     expect(browserTabCreateCalled).not.toHaveBeenCalled()
     releaseCreateEmptyGroup!()
+  })
+
+  it('routes to browser.tabClose instead of reporting success when a host twin appears before the create frame lands', async () => {
+    const { model } = seedSingleGroupWorkspace()
+    let frameSeq = 1
+    noteLayoutFramePosition(frameSeq, ENV)
+
+    cleanups.push(
+      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+        worktreeId === WT
+          ? {
+              environmentId: ENV,
+              serverTabId: (id) => id,
+              desktopTabId: (id) => id,
+              redraw: () => {},
+              holdsEmptyGroups: true,
+              serverLayout: () => publishWorkspaceLayout(model.workspaces[WT]!, HOST_ID)
+            }
+          : null
+      )
+    )
+
+    let createdPageId = ''
+    harness.onBrowserTabCreate = async (params) => {
+      createdPageId = String(params.page)
+      // Twin discovered before frameSeq 2 arrives; stream advances while WT is excluded.
+      introduceLocalTwin()
+      setFrameDrawnServerWorkspaces(ENV, new Set())
+      frameSeq += 1
+      noteLayoutFramePosition(frameSeq, ENV)
+      return { browserPageId: createdPageId, frameSeq }
+    }
+    const tabClose = vi.fn(async () => ({ closed: true, frameSeq: 3 }))
+    harness.onBrowserTabClose = tabClose
+    const onMaterialized = vi.fn()
+    const onFailure = vi.fn()
+
+    const result = await createWebRuntimeSessionBrowserTabOnHost(
+      {
+        worktreeId: WT,
+        url: 'https://github.com/stablyai/orca/issues/72894',
+        placementPreference: 'server',
+        selectWorktree: false,
+        onMaterialized,
+        onFailure
+      },
+      ENV
+    )
+
+    expect(result).toBe(false)
+    expect(onMaterialized).not.toHaveBeenCalled()
+    expect(onFailure).toHaveBeenCalledWith({
+      stage: 'materialize',
+      code: 'browser_owner_unavailable'
+    })
+    expect(tabClose).toHaveBeenCalledTimes(1)
+    expect(tabClose).toHaveBeenCalledWith(expect.objectContaining({ page: createdPageId }))
+    const state = harness.store!.getState()
+    expect(state.remoteBrowserPageHandlesByPageId[createdPageId]).toBeUndefined()
+    expect(state.browserTabsByWorktree[WT] ?? []).toEqual([])
+  })
+
+  it('routes to browser.tabClose when the frame stream advances without adopting the created page', async () => {
+    const { model } = seedSingleGroupWorkspace()
+    let frameSeq = 1
+    noteLayoutFramePosition(frameSeq, ENV)
+
+    cleanups.push(
+      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+        worktreeId === WT
+          ? {
+              environmentId: ENV,
+              serverTabId: (id) => id,
+              desktopTabId: (id) => id,
+              redraw: () => {},
+              holdsEmptyGroups: true,
+              serverLayout: () => publishWorkspaceLayout(model.workspaces[WT]!, HOST_ID)
+            }
+          : null
+      )
+    )
+
+    let createdPageId = ''
+    harness.onBrowserTabCreate = async (params) => {
+      createdPageId = String(params.page)
+      // Advance stream sequence without adding the browser tab to WT's published layout.
+      frameSeq += 1
+      noteLayoutFramePosition(frameSeq, ENV)
+      return { browserPageId: createdPageId, frameSeq }
+    }
+    const tabClose = vi.fn(async () => ({ closed: true, frameSeq: 3 }))
+    harness.onBrowserTabClose = tabClose
+    const onMaterialized = vi.fn()
+
+    const result = await createWebRuntimeSessionBrowserTabOnHost(
+      {
+        worktreeId: WT,
+        url: 'https://github.com/stablyai/orca/issues/72894',
+        placementPreference: 'server',
+        selectWorktree: false,
+        onMaterialized
+      },
+      ENV
+    )
+
+    expect(result).toBe(false)
+    expect(onMaterialized).not.toHaveBeenCalled()
+    expect(tabClose).toHaveBeenCalledTimes(1)
+    expect(tabClose).toHaveBeenCalledWith(expect.objectContaining({ page: createdPageId }))
+    const state = harness.store!.getState()
+    expect(state.remoteBrowserPageHandlesByPageId[createdPageId]).toBeUndefined()
+    expect(state.browserTabsByWorktree[WT] ?? []).toEqual([])
+  })
+
+  it('rejects before browser.tabCreate when a host twin appears while createEmptyGroup is pending', async () => {
+    const { model, leftGroupId } = seedSingleGroupWorkspace()
+    noteLayoutFramePosition(1, ENV)
+
+    cleanups.push(
+      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+        worktreeId === WT
+          ? {
+              environmentId: ENV,
+              serverTabId: (id) => id,
+              desktopTabId: (id) => id,
+              redraw: () => {},
+              holdsEmptyGroups: true,
+              serverLayout: () => publishWorkspaceLayout(model.workspaces[WT]!, HOST_ID)
+            }
+          : null
+      )
+    )
+
+    let releaseCreateEmptyGroup: (() => void) | null = null
+    const createEmptyGroupStarted = new Promise<void>((resolve) => {
+      harness.onLayoutApply = async () => {
+        resolve()
+        await new Promise<void>((done) => {
+          releaseCreateEmptyGroup = done
+        })
+        noteLayoutFramePosition(2, ENV)
+        return { ok: true, frameSeq: 2, result: {} }
+      }
+    })
+    const browserTabCreateCalled = vi.fn()
+    const browserTabCloseCalled = vi.fn()
+    harness.onBrowserTabCreate = async () => {
+      browserTabCreateCalled()
+      return { browserPageId: 'unused', frameSeq: 2 }
+    }
+    harness.onBrowserTabClose = async () => {
+      browserTabCloseCalled()
+      return { closed: true, frameSeq: 3 }
+    }
+
+    const targetArgs = resolveWebRuntimeBrowserClientTargetGroup(
+      harness.store!.getState(),
+      {
+        workspaceId: WT,
+        split: { sourceGroupId: leftGroupId, splitDirection: 'right' }
+      },
+      ENV
+    )
+
+    const creating = createWebRuntimeSessionBrowserTabOnHost(
+      {
+        worktreeId: WT,
+        url: 'https://github.com/stablyai/orca/issues/72894',
+        placementPreference: 'server',
+        selectWorktree: false,
+        ...targetArgs
+      },
+      ENV
+    )
+
+    await createEmptyGroupStarted
+    introduceLocalTwin()
+    releaseCreateEmptyGroup!()
+
+    await expect(creating).rejects.toMatchObject({ code: 'browser_owner_unavailable' })
+    expect(browserTabCreateCalled).not.toHaveBeenCalled()
+    expect(browserTabCloseCalled).not.toHaveBeenCalled()
+    const state = harness.store!.getState()
+    expect(state.remoteBrowserPageHandlesByPageId).toEqual({})
+    expect(state.browserTabsByWorktree[WT] ?? []).toEqual([])
   })
 })

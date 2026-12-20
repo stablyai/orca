@@ -219,5 +219,6 @@ export function discardStagedWebRuntimeBrowserTab(staged: StagedWebRuntimeBrowse
   clearRemoteBrowserPendingInitialOpen(staged.pageId, { followTransfer: false })
   // Drop handle first to prevent cleanup dispatching a duplicate browser.tabClose.
   state.removeRemoteBrowserPageHandle(staged.pageId)
-  useAppStore.getState().closeBrowserTab(staged.workspaceId, { reason: 'cleanup' })
+  // Local-only: an unmaterialized placeholder never belonged to a layout owner.
+  useAppStore.getState().closeBrowserTab(staged.workspaceId, { reason: 'cleanup', localOnly: true })
 }

@@ -179,7 +179,7 @@ export type BrowserSlice = {
   ) => Promise<boolean>
   closeBrowserTab: (
     tabId: string,
-    options?: { reason?: 'cleanup'; preserveWorktreeSelection?: boolean }
+    options?: { reason?: 'cleanup'; preserveWorktreeSelection?: boolean; localOnly?: true }
   ) => void
   shutdownWorktreeBrowsers: (
     worktreeId: string,

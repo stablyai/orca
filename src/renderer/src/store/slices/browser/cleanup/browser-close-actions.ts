@@ -261,6 +261,7 @@ export function createBrowserCloseActions(
       // Main closes the tab first; today's close then runs over the tab as drawn.
       const owningWorktreeId = findWorkspace(get().browserTabsByWorktree, tabId)?.worktreeId
       if (
+        !options?.localOnly &&
         closeBrowserTabThroughLayoutOwner(
           get,
           tabId,

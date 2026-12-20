@@ -247,18 +247,25 @@ export function assertClientCreationActionAvailable(
   }
 }
 
+export function assertPairedRuntimeBrowserFrameOwnerAvailable(
+  state: WorktreeRuntimeOwnerState,
+  runtimeEnvironmentId: string,
+  worktreeId: string
+): void {
+  if (resolveSessionTabsFrameOwnerConflict(state, runtimeEnvironmentId, worktreeId) !== null) {
+    throw Object.assign(new Error(getOwnerConflictBrowserUnavailableMessage()), {
+      code: 'browser_owner_unavailable'
+    })
+  }
+}
+
 export function assertRuntimeManagedBrowserCreationAvailable(
   state: RuntimeBrowserHostingState & WorktreeRuntimeOwnerState,
   runtimeEnvironmentId: string,
   worktreeId?: string
 ): void {
-  if (
-    worktreeId &&
-    resolveSessionTabsFrameOwnerConflict(state, runtimeEnvironmentId, worktreeId) !== null
-  ) {
-    throw Object.assign(new Error(getOwnerConflictBrowserUnavailableMessage()), {
-      code: 'browser_owner_unavailable'
-    })
+  if (worktreeId) {
+    assertPairedRuntimeBrowserFrameOwnerAvailable(state, runtimeEnvironmentId, worktreeId)
   }
   const statuses = readAppRuntimeStatuses()
   const capabilities = hostStatusOf(statuses, runtimeEnvironmentId)?.capabilities
