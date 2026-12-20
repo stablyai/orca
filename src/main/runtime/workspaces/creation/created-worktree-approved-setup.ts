@@ -125,6 +125,18 @@ export async function runApprovedCreatedWorktreeSetup(
       process.platform === 'win32' ? 'windows' : 'posix'
     ),
     ...(options.wslUserAct ? { wslUserAct: true as const } : {}),
+    ...(desktopCreate
+      ? {
+          onBeforeProviderSpawn: () => {
+            if (
+              store.getWorktreeMetaForHost?.(worktree.id, 'local')?.instanceId !==
+              desktopCreate.instanceId
+            ) {
+              throw new Error('Workspace changed before setup could start.')
+            }
+          }
+        }
+      : {}),
     ...(wait ? { observeSetupCompletion: true } : {})
   })
   if (provisioned.failed) {

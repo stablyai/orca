@@ -1,4 +1,5 @@
 import { prepareWorktreeCreationHooks, setupCreateArgs } from './worktree-creation-hook-preparation'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import {
   attachEphemeralVmRuntimeToWorkspace,
@@ -92,6 +93,8 @@ export async function executeWorktreeCreation(
         preparedRequest.compareBaseRef,
         {
           ...setupCreateArgs(preparedRequest),
+          reserveSetupFirstTab:
+            !structuredLaunch && Boolean(backendStartup || preparedRequest.agent),
           ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
           memberBaseBranches: preparedRequest.memberBaseBranches,
           selectedGitMemberIds: preparedRequest.selectedGitMemberIds,
@@ -157,7 +160,10 @@ export async function executeWorktreeCreation(
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
 
   if (result.setupBlockedStartup) {
-    useAppStore.getState().removePendingWorktreeCreation(creationId, { cleanupVm: false })
+    useAppStore.getState().updatePendingWorktreeCreation(creationId, {
+      status: 'error',
+      error: translate('runtime.health.setupFailed', 'Setup failed')
+    })
     return
   }
 

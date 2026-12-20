@@ -221,7 +221,8 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   if (created.setupBlockedStartup) {
-    return false
+    // The dialog retries by creating another checkout. Finish the create without launching.
+    return true
   }
   const forkWorktreeId = created.worktree.id
   const otherOwner = resolveCreatedWorkspaceOtherOwner(created, creationHostId, {

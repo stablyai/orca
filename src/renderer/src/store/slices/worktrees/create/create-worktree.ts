@@ -232,7 +232,7 @@ export function createCreateWorktree(
               ? {
                   isCancelled: () =>
                     Boolean(creationId && !get().pendingWorktreeCreations[creationId]),
-                  reserveFirstTab: Boolean(creationId && (createdWithAgent || startup))
+                  reserveFirstTab: options.reserveSetupFirstTab === true
                 }
               : undefined
           )

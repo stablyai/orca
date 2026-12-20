@@ -84,7 +84,7 @@ async function reviewCreatedWorktreeSetup(
     : undefined
   const controller = new AbortController()
   const unsubscribe = cancelled
-    ? subscribeAppStoreKeys(['pendingWorktreeCreations', 'repos'], () => {
+    ? subscribeAppStoreKeys(['pendingWorktreeCreations', 'repos', 'worktreesByRepo'], () => {
         if (cancelled()) {
           controller.abort()
         }
@@ -108,7 +108,7 @@ async function reviewCreatedWorktreeSetup(
       showSetupSkippedToast(review, scriptContent)
       return
     }
-    const outcome = await runApprovedWorktreeSetup(review.target, {
+    const running = runApprovedWorktreeSetup(review.target, {
       worktreeId: review.worktreeId,
       approvedSetupHash: approval.approvedContentHash,
       ...(desktop
@@ -120,7 +120,27 @@ async function reviewCreatedWorktreeSetup(
           }
         : {})
     })
+    const outcome = desktop
+      ? await Promise.race([
+          running,
+          new Promise<undefined>((resolve) => {
+            if (controller.signal.aborted) {
+              resolve(undefined)
+            } else {
+              controller.signal.addEventListener('abort', () => resolve(undefined), { once: true })
+            }
+          })
+        ])
+      : await running
+    if (!outcome || cancelled?.()) {
+      return 'blocked'
+    }
     if (outcome.status === 'mismatch') {
+      if (desktop) {
+        // Keep the launch pending until the user decides about the new content.
+        unsubscribe?.()
+        return reviewCreatedWorktreeSetup(review, outcome.setupTrustMismatch.scriptContent)
+      }
       // The file changed again after the review; offer the new content rather than run the old.
       showSetupSkippedToast(review, outcome.setupTrustMismatch.scriptContent, 'changed-again')
     } else if (outcome.status === 'unsupported') {
@@ -131,7 +151,10 @@ async function reviewCreatedWorktreeSetup(
         )
       )
     }
-    if (outcome.status !== 'started' || cancelled?.()) {
+    if (desktop && outcome.status === 'not_configured') {
+      toast.error(translate('runtime.health.setupFailed', 'Setup failed'))
+    }
+    if (outcome.status !== 'started') {
       return 'blocked'
     }
   } catch (error) {
