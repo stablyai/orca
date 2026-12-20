@@ -2,7 +2,13 @@
 
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { getByLabelText, getByRole, queryByLabelText, queryByRole } from '@testing-library/react'
+import {
+  getAllByLabelText,
+  getByLabelText,
+  getByRole,
+  queryByLabelText,
+  queryByRole
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NativeChatQuestionCard, type NativeChatQuestionCardProps } from './NativeChatQuestionCard'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -195,6 +201,32 @@ describe('NativeChatQuestionCard', () => {
     pressKey({ key: 'Enter' }, rows[1]!)
     expect(onAnswer).toHaveBeenCalledWith([{ indices: [1], other: '' }])
   })
+  it('picks without sending when a note is added, then sends the pick and the note together', () => {
+    vi.useFakeTimers()
+    const onAnswer = vi.fn()
+    renderCard({ prompt: tabsOrSpaces, onAnswer })
+    act(() => getAllByLabelText(container, 'Add a note')[1]!.click())
+    act(() => vi.runAllTimers())
+    // The pick waits for Submit, and the cursor moves to the answer box.
+    expect(onAnswer).not.toHaveBeenCalled()
+    expect(optionRows()[1]!.getAttribute('aria-pressed')).toBe('true')
+    const field = container.querySelector<HTMLTextAreaElement>('[data-native-chat-answer-field]')!
+    expect(document.activeElement).toBe(field)
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(field, 'but wider')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    // Clicking another row swaps the pick and keeps the note.
+    act(() => optionRows()[0]!.click())
+    act(() => vi.runAllTimers())
+    expect(onAnswer).not.toHaveBeenCalled()
+    expect(optionRows()[0]!.getAttribute('aria-pressed')).toBe('true')
+    expect(optionRows()[1]!.getAttribute('aria-pressed')).toBe('false')
+    pressKey({ key: 'Enter' }, field)
+    expect(onAnswer).toHaveBeenCalledWith([{ indices: [0], other: 'but wider' }])
+  })
+
   it('submits with a second Enter on the last step instead of deselecting the pick', () => {
     vi.useFakeTimers()
     container.setAttribute('data-native-chat-root', 'true')
