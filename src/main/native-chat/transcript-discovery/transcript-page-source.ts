@@ -1,15 +1,13 @@
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import { HOST_COPY } from '../../../shared/host-copy/host-copy'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
-import {
-  chatTranscriptOptions,
-  resolveSessionFilePath,
-  type ResolveSessionFileOptions
-} from '../session-file-resolver'
+import type { ResolveSessionFileOptions } from '../session-file-resolver'
 import type { NativeChatLineDecoder } from '../transcript-decoding/transcript-line-decoder-for-agent'
 import { wslTranscriptFsRefusal } from '../transcript-filesystem/wsl-transcript-fs-error'
 import { transcriptSourceToken } from '../transcript-streaming/transcript-file-order'
 import {
+  resolveChatSource,
+  localStore,
   findCodexSegment,
   codexSegmentsBefore,
   type CodexTranscriptSegment
@@ -49,25 +47,22 @@ export async function resolveTranscriptPageSource(
   signal?: AbortSignal
 ): Promise<TranscriptPageSource | { error: string; notFound?: true }> {
   const { beforeOffset, beforeSource } = args
-  const opts = chatTranscriptOptions(args)
-  const lookup = (followCodexContinuation: boolean) =>
-    resolveSessionFilePath(args.agent, args.sessionId, { ...opts, followCodexContinuation }, signal)
   try {
     // A cursor without its source can only count bytes in the thread's original file.
     const follow =
       args.followCodexContinuation === true &&
       (beforeOffset === undefined || beforeSource !== undefined)
-    const filePath = args.filePath ?? (await lookup(follow))
-    signal?.throwIfAborted()
-    if (!filePath) {
+    const source = await resolveChatSource({ ...args, followCodexContinuation: follow }, signal)
+    if (!source) {
       return { error: HOST_COPY.transcriptUnavailable, notFound: true }
     }
+    const { filePath, store } = source
     const current = transcriptSourceToken(filePath, decode)
     if ((beforeOffset ?? 0) < 0 && (!follow || !current || !beforeSource)) {
       return { error: HOST_COPY.transcriptUnavailable }
     }
     if (current === undefined || beforeSource === undefined) {
-      return { filePath, shift: 0, endOffset: beforeOffset, tip: current }
+      return { ...source, shift: 0, endOffset: beforeOffset, tip: current }
     }
     if (!/^[\w-]{43}(?:\.[1-9]\d{0,15})?$/.test(beforeSource)) {
       return { error: HOST_COPY.transcriptUnavailable }
@@ -78,9 +73,9 @@ export async function resolveTranscriptPageSource(
       ? filePath
       : args.filePath
         ? null
-        : await findCodexSegment(filePath, args.sessionId, isTip, signal)
+        : await findCodexSegment(store ?? localStore(filePath), args.sessionId, isTip, signal)
     signal?.throwIfAborted()
-    const start = tipFile ? { filePath: tipFile, shift: 0 } : null
+    const start = tipFile ? { filePath: tipFile, store, shift: 0 } : null
     if (start && beforeOffset === undefined) {
       return { ...start, tip }
     }

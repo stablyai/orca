@@ -30,6 +30,7 @@ export type HostSessionLookupOptions = {
   assertCurrent?: () => void
   includeCompressed?: boolean
   followCodexContinuation?: boolean
+  onCodexStore?: (root: string) => void
   codexFileMatch?: (path: string) => boolean
 }
 

@@ -88,8 +88,16 @@ it('validates the thread ID past 64 KiB in an indexed Codex continuation', async
   }
 })
 
-it('pages one thread across its continuations and keeps issued cursors on their own file', async () => {
-  const root = join(fs.realpathSync(mkDir()), 'sessions')
+it.each(['plain', 'home', 'store'])('pages Codex continuations (%s)', async (link) => {
+  const home = fs.realpathSync(mkDir())
+  const alias = join(mkDir(), 'home')
+  if (link === 'home') {
+    fs.symlinkSync(home, alias, 'junction')
+  }
+  const root = join(link === 'home' ? alias : home, 'sessions')
+  if (link === 'store') {
+    fs.symlinkSync(fs.realpathSync(mkDir()), root, 'junction')
+  }
   const stem = `2026/12/06/rollout-2026-12-06T12-00-00-${ID}`
   const [second, third] = ['d', 'e'].map((end) => `019b1234-5678-7abc-def0-123456789ab${end}`)
   const original = join(root, `${stem}.jsonl`)
@@ -181,6 +189,7 @@ it('pages one thread across its continuations and keeps issued cursors on their 
 
 it('opens a watch with the history its continuation follows and still tails the continuation', async () => {
   const root = join(fs.realpathSync(mkDir()), 'sessions')
+  fs.symlinkSync(fs.realpathSync(mkDir()), root, 'junction')
   const stem = `2026/12/06/rollout-2026-12-06T12-00-00-${ID}`
   const suffix = `${stem}_019b1234-5678-7abc-def0-123456789abd.jsonl`
   fs.mkdirSync(join(root, '2026/12/06'), { recursive: true })

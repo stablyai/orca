@@ -71,6 +71,7 @@ export type ResolveSessionFileOptions = {
   cwd?: string
   /** Defaults to managed Codex then CODEX_HOME/~/.codex, in order. */
   codexSessionsDirs?: string[]
+  onCodexStore?: (root: string) => void
   /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
   includeCompressedCodex?: boolean
   /** Opt-in for chat readers that echo `transcriptSource`; everyone else keeps the original file. */
@@ -203,6 +204,7 @@ async function resolveSessionFileById(
         findFirstInDirs('codex', trimmedId, dirs, lookupOptions, resolveHit),
       lookupBase: {
         followCodexContinuation: options.followCodexContinuation,
+        onCodexStore: options.onCodexStore,
         signal,
         assertCurrent: options.assertCurrent,
         strictErrors: options.strictErrors
@@ -289,6 +291,7 @@ async function findFirstInDirs(
         options.assertCurrent?.()
         // A newer compressed twin can disqualify the segment, not the rest of this home.
         if (indexed && (!resolveHit || (await resolveHit(indexed, dir)))) {
+          options.onCodexStore?.(dir)
           return indexed
         }
       }
@@ -298,6 +301,9 @@ async function findFirstInDirs(
       if (hit) {
         const resolved = resolveHit ? await resolveHit(hit, dir) : hit
         if (resolved) {
+          if (!wsl && agent === 'codex') {
+            options.onCodexStore?.(dir)
+          }
           return resolved
         }
       }

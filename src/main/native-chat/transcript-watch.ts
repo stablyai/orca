@@ -7,7 +7,7 @@ import {
   toHostReadableTranscriptPath,
   type WslTranscriptResolutionSnapshot
 } from './transcript-discovery/host-readable-transcript-path'
-import { chatTranscriptOptions, resolveSessionFilePath } from './session-file-resolver'
+import { resolveChatSource } from './transcript-discovery/codex-transcript-segments'
 import { installCompressedTranscriptWatcher } from './transcript-watching/compressed-transcript-watcher'
 import { installTranscriptWatcher } from './transcript-watching/transcript-watch-engine'
 import type {
@@ -36,16 +36,14 @@ async function attemptInstall(
   decode: (line: string, fallbackId: string) => NativeChatMessage | null,
   signal?: AbortSignal
 ): Promise<NativeChatTranscriptSubscription | null> {
-  const opts = chatTranscriptOptions(args)
-  const filePath =
-    args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, opts, signal))
-  signal?.throwIfAborted()
-  if (!filePath) {
+  const source = await resolveChatSource(args, signal)
+  if (!source) {
     return null
   }
+  const { filePath } = source
   const watched = await withCodexHistoryBefore(
     readNativeChatTranscriptTailFile,
-    filePath,
+    source,
     decode,
     args,
     signal

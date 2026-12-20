@@ -46,7 +46,7 @@ export async function readCodexHistoryBefore(
 /** The watcher tails one file, so its windows are topped up with the history that file continues. */
 export async function withCodexHistoryBefore(
   readTail: typeof readNativeChatTranscriptTailFile,
-  filePath: string,
+  location: Pick<TranscriptPageSource, 'filePath' | 'store'>,
   decode: NativeChatLineDecoder,
   args: SubscribeNativeChatTranscriptArgs,
   signal?: AbortSignal
@@ -55,7 +55,7 @@ export async function withCodexHistoryBefore(
   if (!args.followCodexContinuation || !args.sourceOrder || initialLimit === undefined) {
     return args
   }
-  const source = { filePath, shift: 0, tip: transcriptSourceToken(filePath, decode) }
+  const source = { ...location, shift: 0, tip: transcriptSourceToken(location.filePath, decode) }
   const older = await readCodexHistoryBefore(readTail, source, initialLimit, decode, signal).catch(
     () => {
       signal?.throwIfAborted()
