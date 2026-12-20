@@ -146,6 +146,7 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
+import { mobileListStyleEventSchemas } from './schemas/telemetry-mobile-list-style-event-schemas'
 import {
   appRailAutoHideToggledSchema,
   appRailIntroActionSchema
@@ -231,6 +232,7 @@ export const eventSchemas = {
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
   mobile_session_opened: mobileSessionOpenedSchema,
+  ...mobileListStyleEventSchemas,
 
   telemetry_opted_in: telemetryOptedInSchema,
   telemetry_opted_out: telemetryOptedOutSchema,

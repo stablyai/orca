@@ -10261,7 +10261,14 @@
     "filteredTitle": "Bu filtrelerle eşleşen çalışma alanı yok",
     "clearFilters": "Filtreleri temizle",
     "emptyBody": "Bir çalışma alanı oluşturun, burada görünür.",
-    "search": "Çalışma alanlarında ara"
+    "search": "Çalışma alanlarında ara",
+    "simple": {
+      "children_one": "{{count}} alt çalışma alanı",
+      "children_other": "{{count}} alt çalışma alanı",
+      "more": "{{count}} tane daha",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Daha az göster"
+    }
   },
   "workspaceRepos": {
     "defaults": "Proje varsayılanları",
@@ -10338,5 +10345,16 @@
       "app": "Uygulamayı çökert"
     },
     "dontSend": "Gönderme"
+  },
+  "homeListStyle": {
+    "intro": {
+      "body": "Her oturum ve çalışma alanı için tek satır, her satırda daha az bilgi. Filtreden istediğiniz zaman geri dönebilirsiniz.",
+      "notNow": "Şimdi değil",
+      "title": "Daha basit listeyi deneyin",
+      "try": "Dene"
+    },
+    "layout": "Düzen",
+    "switch": "Basit liste",
+    "switchDetail": "Her oturum ve çalışma alanı için bir satır"
   }
 }

@@ -10313,7 +10313,14 @@
     "filteredTitle": "No workspaces match these filters",
     "clearFilters": "Clear filters",
     "emptyBody": "Create a workspace and it shows up here.",
-    "search": "Search workspaces"
+    "search": "Search workspaces",
+    "simple": {
+      "children_one": "{{count}} child workspace",
+      "children_other": "{{count}} child workspaces",
+      "more": "{{count}} more",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Show fewer"
+    }
   },
   "crashReport": {
     "sent": "Crash report sent.",
@@ -10334,5 +10341,16 @@
       "app": "Crash the app",
       "native": "Crash native code"
     }
+  },
+  "homeListStyle": {
+    "intro": {
+      "body": "One line per session and workspace, with less on each row. Switch back any time in the filter sheet.",
+      "notNow": "Not now",
+      "title": "Try the simpler list",
+      "try": "Try it"
+    },
+    "layout": "Layout",
+    "switch": "Simple list",
+    "switchDetail": "One line per session and workspace"
   }
 }

@@ -29,6 +29,7 @@ import type {
 import type { MobileViewState } from '../../worktree/workspace-list/workspace-view-settings'
 import { homeRepoKey } from './use-home-repo-catalogs'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
+import { useSimpleWorkspaceList } from '../list-style/use-simple-workspace-list'
 
 /** The desktop list's sections, headers and rows, over every shown computer's workspaces. */
 export function MobileHomeWorkspaceList(props: {
@@ -49,6 +50,12 @@ export function MobileHomeWorkspaceList(props: {
   empty: ReactElement | null
   refreshControl: ReactElement<RefreshControlProps>
   contentContainerStyle: StyleProp<ViewStyle>
+  /** One-line rows; Classic keeps the desktop card's shape. */
+  simple: boolean
+  /** Every listed row, for a parent's children line. */
+  allRows: readonly Worktree[]
+  /** The computer a Simple row names; null when the list spans only one. */
+  computerTitle: (row: Worktree) => string | null
 }) {
   const styles = useThemedStyles(hostScreenStylesSheet)
   const colorScheme = useMobileColorScheme()
@@ -124,10 +131,23 @@ export function MobileHomeWorkspaceList(props: {
       onToggleLineage
     ]
   )
+  const simpleList = useSimpleWorkspaceList({
+    sections: props.sections,
+    allRows: props.allRows,
+    collapsedGroups,
+    searching,
+    computerOf,
+    computerTitle: props.computerTitle,
+    onOpen: openRow,
+    onToggleCollapsed,
+    onToggleLineage,
+    renderBotItem: renderItem
+  })
+  const { simple } = props
   return (
     <Animated.SectionList<WorkspaceListItem, Section>
       {...props.tabTitle.scrollProps}
-      sections={props.sections}
+      sections={simple ? simpleList.sections : props.sections}
       extraData={colorScheme}
       initialNumToRender={16}
       maxToRenderPerBatch={12}
@@ -140,12 +160,13 @@ export function MobileHomeWorkspaceList(props: {
       stickySectionHeadersEnabled={false}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
-      renderSectionHeader={renderSectionHeader}
-      ItemSeparatorComponent={ListSeparator}
+      renderSectionHeader={simple ? simpleList.renderSectionHeader : renderSectionHeader}
+      renderSectionFooter={simple ? simpleList.renderSectionFooter : undefined}
+      ItemSeparatorComponent={simple ? undefined : ListSeparator}
       ListEmptyComponent={props.empty ?? undefined}
       refreshControl={props.refreshControl}
       contentContainerStyle={[styles.list, props.contentContainerStyle]}
-      renderItem={renderItem}
+      renderItem={simple ? simpleList.renderItem : renderItem}
     />
   )
 }

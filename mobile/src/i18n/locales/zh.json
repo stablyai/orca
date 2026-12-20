@@ -10313,7 +10313,14 @@
     "filteredTitle": "没有符合这些筛选条件的工作区",
     "clearFilters": "清除筛选",
     "emptyBody": "创建工作区后会显示在这里。",
-    "search": "搜索工作区"
+    "search": "搜索工作区",
+    "simple": {
+      "children_one": "{{count}} 个子工作区",
+      "children_other": "{{count}} 个子工作区",
+      "more": "还有 {{count}} 个",
+      "pullRequest": "拉取请求 {{state}}",
+      "showFewer": "收起"
+    }
   },
   "crashReport": {
     "sent": "已发送错误报告",
@@ -10334,5 +10341,16 @@
       "app": "让应用崩溃",
       "native": "让原生代码崩溃"
     }
+  },
+  "homeListStyle": {
+    "intro": {
+      "body": "每个会话和工作区一行，每行信息更少。随时可以在筛选中切换回来。",
+      "notNow": "以后再说",
+      "title": "试试更简洁的列表",
+      "try": "试一试"
+    },
+    "layout": "布局",
+    "switch": "简洁列表",
+    "switchDetail": "每个会话和工作区一行"
   }
 }

@@ -682,6 +682,7 @@ import {
   ManagedServerStatus,
   ManagedServerUpdate
 } from './host-management/managed-server-params'
+import { MobileListStyleEventParams } from './host-management/mobile-list-style-event-params'
 import {
   OrcadMigrationCatalogParams,
   OrcadMigrationCatalogReferenceParams,
@@ -1854,6 +1855,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'desktopBrowserBridge.resultChunk': DesktopBrowserBridgeResultChunkParams,
   'desktopBrowserBridge.setUnroutedStatus': DesktopBrowserBridgeSetUnroutedStatusParams,
   'diagnostics.memory': DiagnosticsMemoryParams,
+  'diagnostics.recordMobileListStyle': MobileListStyleEventParams,
   'emulator.attach': AttachParamsOfEmulatorParams,
   'emulator.availability': EmulatorAvailabilityParams,
   'emulator.ax': AxParams,

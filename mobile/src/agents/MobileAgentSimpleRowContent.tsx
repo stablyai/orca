@@ -1,0 +1,149 @@
+import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { Pressable, Text, View } from 'react-native'
+import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
+import { hostBotsKey } from '../bots/host-bots-read'
+import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
+import { spacing, type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import type { AgentListSection } from './agent-list-model'
+import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
+import { useAgentAge } from './presentation/AgentRelativeTime'
+
+/** A Simple session row's text: the name with the agent's mark, then where and when, then its workers. */
+export function MobileAgentSimpleRowContent(props: {
+  row: AgentListRow
+  footer: AgentListSection['footer']
+  /** The computer, named only when the list spans more than one. */
+  desktop: string | null
+  /** Undefined when the row has no workers to show. */
+  workersOpen?: boolean
+  onToggleWorkers: () => void
+}) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const { row } = props
+  const count = row.workers.length
+  const workers =
+    props.workersOpen === undefined
+      ? null
+      : {
+          label:
+            count === 1
+              ? t('agents.list.workers_one', '{{count}} worker', { count })
+              : t('agents.list.workers_other', '{{count}} workers', { count }),
+          open: props.workersOpen,
+          onToggle: props.onToggleWorkers
+        }
+  const { agent } = row.entry
+  const age = useAgentAge(row.timeAt)
+  // The workspace only when it adds something: the section header or the title may already say it.
+  const where = [
+    props.footer === 'workspace' && row.entry.workspaceName !== row.title
+      ? row.entry.workspaceName
+      : null,
+    row.entry.executionHost?.label,
+    props.desktop,
+    age
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const mark = row.entry.bot ? (
+    <MobileBotAvatar
+      avatar={mobileBotAvatarSource(
+        row.entry.bot,
+        hostBotsKey(row.hostId, row.entry.executionHost?.id)
+      )}
+      size={16}
+    />
+  ) : agent.agentType ? (
+    <MobileAgentIcon agentId={agent.agentType} size={16} />
+  ) : null
+  const needYouCount = workers ? row.workers.filter(rowNeedsYou).length : 0
+  const needYou =
+    needYouCount === 0
+      ? null
+      : needYouCount === 1
+        ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
+        : t('agents.sections.needYouCount_other', '{{count}} need you', { count: needYouCount })
+  return (
+    <View style={[styles.text, row.stale && styles.stale]}>
+      <View style={styles.titleLine}>
+        <Text style={[styles.title, row.unread === true && styles.titleUnread]} numberOfLines={1}>
+          {row.forked ? <MobileForkMarkedName name={row.title} /> : row.title}
+        </Text>
+        {mark}
+      </View>
+      {where ? (
+        <Text style={styles.where} numberOfLines={1}>
+          {where}
+        </Text>
+      ) : null}
+      {workers ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: workers.open }}
+          hitSlop={WORKERS_HIT_SLOP}
+          onPress={(event) => {
+            event.stopPropagation()
+            workers.onToggle()
+          }}
+          style={({ pressed }) => [styles.workers, pressed && styles.workersPressed]}
+        >
+          <Text style={styles.workersText} numberOfLines={1}>
+            {workers.label}
+            {needYou ? (
+              <>
+                {' · '}
+                <Text style={styles.needYou}>{needYou}</Text>
+              </>
+            ) : null}
+          </Text>
+          {workers.open ? (
+            <ChevronDown size={13} color={colors.textMuted} />
+          ) : (
+            <ChevronRight size={13} color={colors.textMuted} />
+          )}
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+const WORKERS_HIT_SLOP = { top: 6, bottom: 8, left: 0, right: 24 } as const
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  text: {
+    flex: 1,
+    minWidth: 0,
+    paddingTop: 9,
+    paddingBottom: 11,
+    paddingRight: spacing.lg,
+    gap: 1
+  },
+  stale: { opacity: 0.45 },
+  titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 21 },
+  title: {
+    ...type.rowTitle,
+    flex: 1,
+    minWidth: 0,
+    fontWeight: '500',
+    color: colors.textPrimary
+  },
+  titleUnread: { fontWeight: '600' },
+  where: { ...type.rowSubtitle, color: colors.textMuted },
+  workers: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    marginTop: 2
+  },
+  workersPressed: { opacity: 0.6 },
+  workersText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
+  needYou: { color: colors.agentQuestionText }
+}))

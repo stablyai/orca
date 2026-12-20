@@ -10317,7 +10317,14 @@
     "filteredTitle": "Keine Arbeitsbereiche für diese Filter",
     "clearFilters": "Filter zurücksetzen",
     "emptyBody": "Erstellen Sie einen Arbeitsbereich, dann erscheint er hier.",
-    "search": "Arbeitsbereiche suchen"
+    "search": "Arbeitsbereiche suchen",
+    "simple": {
+      "children_one": "{{count}} untergeordneter Workspace",
+      "children_other": "{{count}} untergeordnete Workspaces",
+      "more": "{{count}} weitere",
+      "pullRequest": "Pull Request {{state}}",
+      "showFewer": "Weniger anzeigen"
+    }
   },
   "crashReport": {
     "sent": "Absturzbericht gesendet.",
@@ -10337,5 +10344,16 @@
       "app": "App zum Absturz bringen"
     },
     "dontSend": "Nicht senden"
+  },
+  "homeListStyle": {
+    "intro": {
+      "body": "Eine Zeile pro Sitzung und Workspace, mit weniger in jeder Zeile. Du kannst jederzeit im Filter zurückwechseln.",
+      "notNow": "Nicht jetzt",
+      "title": "Probier die einfachere Liste",
+      "try": "Ausprobieren"
+    },
+    "layout": "Darstellung",
+    "switch": "Einfache Liste",
+    "switchDetail": "Eine Zeile pro Sitzung und Workspace"
   }
 }

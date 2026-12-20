@@ -49,6 +49,8 @@ import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-l
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
 import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
 import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
+import { HOME_LIST_STYLE_KEY, seedHomeListStyle } from '../src/home/list-style/home-list-style'
+import { STORED_HOST_PROFILES_STORAGE_KEY } from '../src/host-catalog/host-metadata-store'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
@@ -70,8 +72,10 @@ const bootPreferences = multiGetAsyncStorage([
   APPEARANCE_STORAGE_KEY,
   UI_LANGUAGE_STORAGE_KEY,
   FEED_PREVIEW_LAYOUT_KEY,
-  HOME_TAB_ORDER_KEY
-]).catch((): readonly (string | null)[] => [null, null, null, null])
+  HOME_TAB_ORDER_KEY,
+  HOME_LIST_STYLE_KEY,
+  STORED_HOST_PROFILES_STORAGE_KEY
+]).catch((): readonly (string | null)[] => [null, null, null, null, null, null])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
   bootPreferences.then(([appearance = null]) => appearance)
@@ -81,6 +85,10 @@ const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = 
 // Feed's last shape rides the same read, so its first frame keeps each section's room.
 seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
 seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
+// Hosts are read with it: a phone with none paired yet is a fresh install and starts on Simple rows.
+seedHomeListStyle(
+  bootPreferences.then(([, , , , saved = null, hosts = null]) => ({ saved, hosts }))
+)
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})

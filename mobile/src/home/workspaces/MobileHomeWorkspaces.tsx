@@ -19,6 +19,7 @@ import { useWhileActive } from '../tabs/use-while-active'
 import { homeComputerTitle, useHomeWorkspaceSections } from './use-home-workspace-sections'
 import type { useHomeWorkspaceView } from './use-home-workspace-view'
 import { MobileHomeWorkspaceList } from './MobileHomeWorkspaceList'
+import { useHomeListSimple } from '../list-style/home-list-style'
 
 const COMPUTER_GROUP = 'computer'
 
@@ -67,6 +68,23 @@ export function MobileHomeWorkspaces(props: {
   const openMobileSession = useOpenMobileSession()
   const { computerOf } = listed
   const computerOfRow = useCallback((row: Worktree) => computerOf.get(row), [computerOf])
+  const simple = useHomeListSimple()
+  const computerTitles = useMemo(
+    () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
+    [hosts]
+  )
+  // Only a list that really mixes computers names them; one computer on every row tells you nothing.
+  const mixesComputers = useMemo(
+    () => new Set(listed.rows.map((row) => computerOf.get(row))).size > 1,
+    [listed.rows, computerOf]
+  )
+  const computerTitle = useCallback(
+    (row: Worktree) => {
+      const hostId = mixesComputers ? computerOf.get(row) : undefined
+      return hostId ? (computerTitles.get(hostId) ?? null) : null
+    },
+    [mixesComputers, computerOf, computerTitles]
+  )
   const open = useCallback(
     (row: Worktree, paneKey?: string) => {
       const hostId = computerOf.get(row)
@@ -124,6 +142,7 @@ export function MobileHomeWorkspaces(props: {
       hasRemote: optionHosts.length > 1
     },
     uniqueRepos: listed.uniqueRepos,
+    offersListStyle: true,
     projectOrderBy: listed.projectOrderBy,
     activeFilterCount: listed.activeFilterCount,
     showClearProjectFilter: listed.showClearProjectFilter,
@@ -210,6 +229,9 @@ export function MobileHomeWorkspaces(props: {
         empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}
         refreshControl={props.refreshControl}
         contentContainerStyle={props.contentContainerStyle}
+        simple={simple}
+        allRows={listed.rows}
+        computerTitle={computerTitle}
       />
       {props.active ? (
         <BottomSearchBar

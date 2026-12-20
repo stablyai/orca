@@ -10313,7 +10313,14 @@
     "filteredTitle": "このフィルターに一致するワークスペースはありません",
     "clearFilters": "フィルターをクリア",
     "emptyBody": "ワークスペースを作成すると、ここに表示されます。",
-    "search": "ワークスペースを検索"
+    "search": "ワークスペースを検索",
+    "simple": {
+      "children_one": "子ワークスペース {{count}} 件",
+      "children_other": "子ワークスペース {{count}} 件",
+      "more": "ほか {{count}} 件",
+      "pullRequest": "プルリクエスト {{state}}",
+      "showFewer": "表示を減らす"
+    }
   },
   "crashReport": {
     "sent": "クラッシュレポートが送信されました。",
@@ -10334,5 +10341,16 @@
       "app": "アプリをクラッシュさせる"
     },
     "dontSend": "送信しない"
+  },
+  "homeListStyle": {
+    "intro": {
+      "body": "セッションとワークスペースを 1 行ずつ、情報を絞って表示します。フィルターからいつでも元に戻せます。",
+      "notNow": "今はしない",
+      "title": "シンプルなリストを試す",
+      "try": "試す"
+    },
+    "layout": "レイアウト",
+    "switch": "シンプルなリスト",
+    "switchDetail": "セッションとワークスペースを 1 行で表示"
   }
 }

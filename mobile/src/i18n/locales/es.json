@@ -10530,7 +10530,15 @@
     "filteredTitle": "Ningún espacio de trabajo coincide con estos filtros",
     "clearFilters": "Borrar filtros",
     "emptyBody": "Crea un espacio de trabajo y aparecerá aquí.",
-    "search": "Buscar espacios de trabajo"
+    "search": "Buscar espacios de trabajo",
+    "simple": {
+      "children_many": "{{count}} espacios de trabajo hijos",
+      "children_one": "{{count}} espacio de trabajo hijo",
+      "children_other": "{{count}} espacios de trabajo hijos",
+      "more": "{{count}} más",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Mostrar menos"
+    }
   },
   "crashReport": {
     "sent": "Informe de fallo enviado.",
@@ -10551,5 +10559,16 @@
       "app": "Provocar un fallo grave en la aplicación"
     },
     "dontSend": "No enviar"
+  },
+  "homeListStyle": {
+    "intro": {
+      "body": "Una línea por sesión y espacio de trabajo, con menos en cada fila. Vuelve atrás cuando quieras desde el filtro.",
+      "notNow": "Ahora no",
+      "title": "Prueba la lista más simple",
+      "try": "Probar"
+    },
+    "layout": "Diseño",
+    "switch": "Lista simple",
+    "switchDetail": "Una línea por sesión y espacio de trabajo"
   }
 }

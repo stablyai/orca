@@ -18,6 +18,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { HomeListStyleSwitchRow } from '../../home/list-style/HomeListStyleIntroNote'
 import { DrillRow } from './workspace-option-rows'
 import { WORKSPACE_OPTION_CONTROLS, type WorkspaceOptionProps } from './workspace-option-controls'
 import { useHostWorkspaceOptionsModel, type WorkspaceOptionsModel } from './workspace-options-model'
@@ -259,6 +260,14 @@ function WorkspaceOptionsContent({
           </View>
         )
       })}
+      {model.offersListStyle ? (
+        <View testID="workspace-option-section-layout">
+          <SectionHeader title={t('homeListStyle.layout', 'Layout')} />
+          <ListGroup style={styles.optionGroup}>
+            <HomeListStyleSwitchRow />
+          </ListGroup>
+        </View>
+      ) : null}
     </>
   )
 

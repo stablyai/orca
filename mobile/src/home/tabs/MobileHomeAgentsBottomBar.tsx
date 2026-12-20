@@ -15,6 +15,7 @@ import type { HostProfile } from '../../host-catalog/host-profile'
 import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
+import { HomeListStyleSwitchRow } from '../list-style/HomeListStyleIntroNote'
 
 type FilterProps = {
   /** Group by Computer is offered only with more than one. */
@@ -139,6 +140,10 @@ function AgentsFilterSheet({
           value={view.showWorkers}
           onChange={(showWorkers) => onViewChange({ ...view, showWorkers })}
         />
+      </ListGroup>
+      <SectionHeader title={t('homeListStyle.layout', 'Layout')} />
+      <ListGroup>
+        <HomeListStyleSwitchRow />
       </ListGroup>
     </BottomDrawer>
   )

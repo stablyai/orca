@@ -10313,7 +10313,14 @@
     "filteredTitle": "沒有符合這些篩選條件的工作區",
     "clearFilters": "清除篩選",
     "emptyBody": "建立工作區後會顯示在這裡。",
-    "search": "搜尋工作區"
+    "search": "搜尋工作區",
+    "simple": {
+      "children_one": "{{count}} 個子工作區",
+      "children_other": "{{count}} 個子工作區",
+      "more": "還有 {{count}} 個",
+      "pullRequest": "拉取請求 {{state}}",
+      "showFewer": "收合"
+    }
   },
   "crashReport": {
     "sent": "已傳送當機報告。",
@@ -10327,5 +10334,16 @@
     "details": "詳情",
     "sendReport": "傳送報告",
     "dontSend": "不要傳送"
+  },
+  "homeListStyle": {
+    "intro": {
+      "body": "每個工作階段和工作區一行，每行資訊更少。隨時可以在篩選中切換回來。",
+      "notNow": "以後再說",
+      "title": "試試更簡潔的列表",
+      "try": "試試看"
+    },
+    "layout": "版面",
+    "switch": "簡潔列表",
+    "switchDetail": "每個工作階段和工作區一行"
   }
 }

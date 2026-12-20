@@ -28,6 +28,9 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
+import { useHomeListSimple } from '../list-style/home-list-style'
+import { HomeListStyleIntroNote } from '../list-style/HomeListStyleIntroNote'
+import { useHomeListStyleTelemetry } from '../list-style/home-list-style-telemetry'
 import { useHomeWorkspaceView } from '../workspaces/use-home-workspace-view'
 import { MobileHomeWorkspaces } from '../workspaces/MobileHomeWorkspaces'
 import type { HomeSessionsSegment } from './use-home-sessions-segment'
@@ -273,6 +276,8 @@ export function MobileHomeAgentsTab(props: {
   }
 
   const tabTitle = useMobileHomeTabTitle()
+  const simpleList = useHomeListSimple()
+  useHomeListStyleTelemetry(data.allClients, props.active)
   const title = t('home.tabs.sessions', 'Sessions')
   const segments = [
     { value: 'sessions' as const, label: t('home.tabs.sessions', 'Sessions') },
@@ -344,6 +349,7 @@ export function MobileHomeAgentsTab(props: {
           testIDPrefix="sessions-segment-"
         />
       </View>
+      <HomeListStyleIntroNote />
       {segment === 'workspaces' && !workspaceView.ready ? (
         <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
       ) : segment === 'workspaces' ? (
@@ -373,6 +379,7 @@ export function MobileHomeAgentsTab(props: {
           empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}
           contentContainerStyle={listContentStyle}
           refreshControl={refreshControl}
+          simple={simpleList}
         />
       )}
       {props.active && segment === 'sessions' ? (

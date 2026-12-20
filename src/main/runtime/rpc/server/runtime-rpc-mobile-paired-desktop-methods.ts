@@ -53,6 +53,7 @@ export const PAIRED_DESKTOP_METHODS = [
   // Its shell has no network: the host that served the page fetches a Markdown file's remote images.
   'linkPreview.image',
   'diagnostics.memory',
+  'diagnostics.recordMobileListStyle',
   'stats.summary',
   'ui.get',
   'ui.mutateOrcaHookTrust',

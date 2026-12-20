@@ -3,6 +3,7 @@
 import { tuiAgentToAgentKind } from '../../shared/agent-status/identity/agent-kind'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import { track } from './client'
+import type { MobileListStyleEvent } from '../../shared/rpc-contract/host-management/mobile-list-style-event-params'
 
 type ClientKind = 'mobile' | 'runtime' | undefined
 
@@ -72,5 +73,43 @@ export function recordMobileViewOpened(
     })
   } catch (error) {
     console.warn('[telemetry] mobile view count failed', error)
+  }
+}
+
+// One "used" row per phone and UTC day, however often the phone reports it.
+let usedDay = ''
+const usedToday = new Set<string>()
+
+/** A phone's Sessions and Workspaces list style: the intro note, a switch, and daily use. */
+export function recordMobileListStyleEvent(
+  caller: { clientKind?: ClientKind; pairedDeviceId?: string },
+  event: MobileListStyleEvent,
+  now: Date = new Date()
+): void {
+  if (caller.clientKind !== 'mobile') {
+    return
+  }
+  try {
+    if (event.event === 'intro_action') {
+      track('mobile_list_style_intro_action', { action: event.action })
+      return
+    }
+    if (event.event === 'changed') {
+      track('mobile_list_style_changed', { style: event.style, source: event.source })
+      return
+    }
+    const day = now.toISOString().slice(0, 10)
+    if (day !== usedDay) {
+      usedDay = day
+      usedToday.clear()
+    }
+    const key = caller.pairedDeviceId ?? ''
+    if (usedToday.has(key)) {
+      return
+    }
+    usedToday.add(key)
+    track('mobile_list_used', { style: event.style, list_cohort: event.cohort })
+  } catch (error) {
+    console.warn('[telemetry] mobile list style event failed', error)
   }
 }

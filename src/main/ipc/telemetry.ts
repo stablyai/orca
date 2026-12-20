@@ -46,6 +46,10 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'first_agent_interaction',
   'meaningful_activity_day',
   'native_chat_prompt_submitted',
+  // A paired phone's list-style events reach main over runtime RPC, never renderer IPC.
+  'mobile_list_style_intro_action',
+  'mobile_list_style_changed',
+  'mobile_list_used',
   'plugin_installed',
   'ssh_remote_runtime_resolved',
   'ssh_host_server_decided',

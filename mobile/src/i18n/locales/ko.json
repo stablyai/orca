@@ -10313,7 +10313,14 @@
     "filteredTitle": "이 필터와 일치하는 워크스페이스가 없습니다",
     "clearFilters": "필터 지우기",
     "emptyBody": "워크스페이스를 만들면 여기에 표시됩니다.",
-    "search": "워크스페이스 검색"
+    "search": "워크스페이스 검색",
+    "simple": {
+      "children_one": "하위 워크스페이스 {{count}}개",
+      "children_other": "하위 워크스페이스 {{count}}개",
+      "more": "{{count}}개 더",
+      "pullRequest": "풀 리퀘스트 {{state}}",
+      "showFewer": "간단히 보기"
+    }
   },
   "crashReport": {
     "sent": "크래시 보고서가 전송되었습니다.",
@@ -10327,5 +10334,16 @@
     "details": "세부 정보",
     "sendReport": "보고서 보내기",
     "dontSend": "보내지 않음"
+  },
+  "homeListStyle": {
+    "intro": {
+      "body": "세션과 워크스페이스를 한 줄씩, 정보를 줄여 보여줍니다. 필터에서 언제든 되돌릴 수 있습니다.",
+      "notNow": "나중에",
+      "title": "더 간단한 목록 사용해 보기",
+      "try": "사용해 보기"
+    },
+    "layout": "레이아웃",
+    "switch": "간단한 목록",
+    "switchDetail": "세션과 워크스페이스를 한 줄로 표시"
   }
 }

@@ -10530,7 +10530,15 @@
     "filteredTitle": "Aucun espace de travail ne correspond à ces filtres",
     "clearFilters": "Réinitialiser les filtres",
     "emptyBody": "Créez un espace de travail et il apparaîtra ici.",
-    "search": "Rechercher des espaces de travail"
+    "search": "Rechercher des espaces de travail",
+    "simple": {
+      "children_many": "{{count}} espaces de travail enfants",
+      "children_one": "{{count}} espace de travail enfant",
+      "children_other": "{{count}} espaces de travail enfants",
+      "more": "{{count}} de plus",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Afficher moins"
+    }
   },
   "crashReport": {
     "sent": "Rapport de plantage envoyé.",
@@ -10551,5 +10559,16 @@
       "app": "Faire planter l’application"
     },
     "dontSend": "Ne pas envoyer"
+  },
+  "homeListStyle": {
+    "intro": {
+      "body": "Une ligne par session et espace de travail, avec moins d’informations par ligne. Revenez en arrière à tout moment depuis le filtre.",
+      "notNow": "Plus tard",
+      "title": "Essayez la liste simplifiée",
+      "try": "Essayer"
+    },
+    "layout": "Affichage",
+    "switch": "Liste simple",
+    "switchDetail": "Une ligne par session et espace de travail"
   }
 }

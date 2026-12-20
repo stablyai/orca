@@ -66,6 +66,8 @@ export function MobileAgentSectionList(props: {
   empty: ReactElement | null
   refreshControl: ReactElement
   contentContainerStyle: StyleProp<ViewStyle>
+  /** One-line rows on the page: no cards, no hairlines. */
+  simple?: boolean
 }) {
   const t = useMobileTranslation()
   const colorScheme = useMobileColorScheme()
@@ -76,14 +78,17 @@ export function MobileAgentSectionList(props: {
   const hostById = useMemo(() => new Map(props.hosts.map((host) => [host.id, host])), [props.hosts])
   const results = listWindow.sections[0]
   const searching = results?.section.kind === 'search'
+  const simple = props.simple === true
 
   const renderItem = useCallback(
     ({ item, index, section }: ItemInfo) => {
-      const edges = [
-        styles.cell,
-        index === 0 && styles.cellFirst,
-        index === section.data.length - 1 && section.remaining === 0 && styles.cellLast
-      ]
+      const edges = simple
+        ? styles.simpleCell
+        : [
+            styles.cell,
+            index === 0 && styles.cellFirst,
+            index === section.data.length - 1 && section.remaining === 0 && styles.cellLast
+          ]
       if (item.kind === 'workers-more') {
         return (
           <View style={edges}>
@@ -106,11 +111,12 @@ export function MobileAgentSectionList(props: {
             onToggleWorkers={actions.onToggle}
             handlers={handlers}
             visibilityKey={item.key}
+            simple={simple}
           />
         </View>
       )
     },
-    [actions, handlers, hostById, styles]
+    [actions, handlers, hostById, styles, simple]
   )
 
   const renderSectionHeader = useCallback(
@@ -123,17 +129,24 @@ export function MobileAgentSectionList(props: {
           first={section.key === listWindow.sections[0]?.key}
           onToggle={section.disclosureKey ? () => actions.onToggleSection(section) : undefined}
           onClear={section.section.kind === 'done' ? props.onClearDone : undefined}
+          simple={simple}
         />
       </View>
     ),
-    [actions, hostById, listWindow.sections, props.nameDesktop, props.onClearDone, styles]
+    [actions, hostById, listWindow.sections, props.nameDesktop, props.onClearDone, styles, simple]
   )
 
   const renderSectionFooter = useCallback(
     ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) =>
       section.remaining > 0 ? (
-        <View style={[styles.cell, styles.cellLast, section.data.length === 0 && styles.cellFirst]}>
-          {section.data.length > 0 ? <View style={homeListStyles.separator} /> : null}
+        <View
+          style={
+            simple
+              ? styles.simpleCell
+              : [styles.cell, styles.cellLast, section.data.length === 0 && styles.cellFirst]
+          }
+        >
+          {section.data.length > 0 && !simple ? <View style={homeListStyles.separator} /> : null}
           <MorePager
             remaining={section.remaining}
             inset={HOME_ROW_TEXT_INSET}
@@ -141,7 +154,7 @@ export function MobileAgentSectionList(props: {
           />
         </View>
       ) : null,
-    [actions, homeListStyles, styles]
+    [actions, homeListStyles, styles, simple]
   )
 
   const groupsShown = Math.min(GROUPS_PER_PAGE, listWindow.groupsRemaining)
@@ -164,7 +177,13 @@ export function MobileAgentSectionList(props: {
   }[props.groupBy]
   const groupsMore =
     listWindow.groupsRemaining > 0 ? (
-      <View style={[styles.cell, styles.cellFirst, styles.cellLast, styles.groupsMore]}>
+      <View
+        style={
+          simple
+            ? [styles.simpleCell, styles.groupsMore]
+            : [styles.cell, styles.cellFirst, styles.cellLast, styles.groupsMore]
+        }
+      >
         <MorePager
           shown={groupsShown}
           remaining={listWindow.groupsRemaining}
@@ -186,7 +205,7 @@ export function MobileAgentSectionList(props: {
         renderItem={renderItem}
         renderSectionHeader={renderSectionHeader}
         renderSectionFooter={renderSectionFooter}
-        ItemSeparatorComponent={AgentSeparator}
+        ItemSeparatorComponent={simple ? undefined : AgentSeparator}
         ListEmptyComponent={props.empty ?? undefined}
         ListFooterComponent={groupsMore}
         initialNumToRender={12}
@@ -267,6 +286,8 @@ function AgentSectionHeading(props: {
   first: boolean
   onToggle?: () => void
   onClear?: () => void
+  /** Simple headings drop the plain count; the red needs-you count stays. */
+  simple: boolean
 }) {
   const t = useMobileTranslation()
   const { entry } = props
@@ -307,7 +328,7 @@ function AgentSectionHeading(props: {
   return (
     <MobileHomeSectionHeading
       title={titles[section.kind] ?? section.title ?? ''}
-      count={entry.total}
+      count={props.simple ? undefined : entry.total}
       aside={props.onClear ? t('agents.sections.clear', 'Clear') : aside}
       asideIcon={seen?.offline ? WifiOff : undefined}
       onAsidePress={props.onClear}
@@ -326,6 +347,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   cellFirst: { borderTopLeftRadius: radii.surface, borderTopRightRadius: radii.surface },
   cellLast: { borderBottomLeftRadius: radii.surface, borderBottomRightRadius: radii.surface },
   groupsMore: { marginTop: spacing.lg },
+  simpleCell: { backgroundColor: colors.groupedPage },
   pager: {
     flexDirection: 'row',
     alignItems: 'center',

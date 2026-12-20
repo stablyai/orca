@@ -30,6 +30,7 @@ import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
+import { MobileAgentSimpleRowContent } from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
 
 // The Home rollup glyph is the list's size; this maps a per-agent state onto its palette.
@@ -181,6 +182,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   staleStateEmpty?: boolean
   /** Matches the enclosing FlatList keyExtractor so off-screen working rings pause. */
   visibilityKey?: string
+  /** The one-line rows Sessions shares with Workspaces. */
+  simple?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -258,75 +261,87 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 visibilityKey={props.visibilityKey}
               />
             </View>
-            <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
-              <View style={styles.titleLine}>
-                <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
-                  {row.forked ? <MobileForkMarkedName name={title} /> : title}
-                </Text>
-                {row.timeAt > 0 ? <AgentRelativeTime at={row.timeAt} style={styles.time} /> : null}
-              </View>
-              {stateWord || preview ? (
-                <Text style={styles.preview} numberOfLines={1}>
-                  {stateWord ? (
-                    <Text
-                      style={
-                        row.dotState === 'failed'
-                          ? styles.stateFailed
-                          : needsYou
-                            ? styles.stateNeedsYou
-                            : undefined
-                      }
-                    >
-                      {stateWord}
-                    </Text>
-                  ) : null}
-                  {stateWord && preview ? ' · ' : ''}
-                  {preview}
-                </Text>
-              ) : null}
-              <View style={styles.footer}>
-                {row.entry.bot && props.footer === 'workspace' ? (
-                  <MobileBotAvatar
-                    avatar={mobileBotAvatarSource(
-                      row.entry.bot,
-                      hostBotsKey(row.hostId, row.entry.executionHost?.id)
-                    )}
-                    size={13}
-                  />
-                ) : agent.agentType ? (
-                  <MobileAgentIcon agentId={agent.agentType} size={13} />
-                ) : null}
-                <Text style={styles.place} numberOfLines={1}>
-                  {place}
-                </Text>
-                <View style={styles.trailing}>
-                  {unread ? (
-                    <Bell size={12} color={colors.statusAmber} fill={colors.statusAmber} />
-                  ) : null}
-                  {props.workersOpen !== undefined ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ expanded: props.workersOpen }}
-                      hitSlop={TOGGLE_HIT_SLOP}
-                      style={styles.workers}
-                      onPress={(event) => {
-                        event.stopPropagation()
-                        guardPress(() => props.onToggleWorkers(workersKey(row)))()
-                      }}
-                    >
-                      <Text style={styles.workersLabel} numberOfLines={1}>
-                        {workersLabel}
-                      </Text>
-                      {props.workersOpen ? (
-                        <ChevronDown size={13} color={colors.textSecondary} />
-                      ) : (
-                        <ChevronRight size={13} color={colors.textSecondary} />
-                      )}
-                    </Pressable>
+            {props.simple ? (
+              <MobileAgentSimpleRowContent
+                row={row}
+                footer={props.footer}
+                desktop={props.nameDesktop ? desktop : null}
+                workersOpen={props.workersOpen}
+                onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
+              />
+            ) : (
+              <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
+                <View style={styles.titleLine}>
+                  <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
+                    {row.forked ? <MobileForkMarkedName name={title} /> : title}
+                  </Text>
+                  {row.timeAt > 0 ? (
+                    <AgentRelativeTime at={row.timeAt} style={styles.time} />
                   ) : null}
                 </View>
+                {stateWord || preview ? (
+                  <Text style={styles.preview} numberOfLines={1}>
+                    {stateWord ? (
+                      <Text
+                        style={
+                          row.dotState === 'failed'
+                            ? styles.stateFailed
+                            : needsYou
+                              ? styles.stateNeedsYou
+                              : undefined
+                        }
+                      >
+                        {stateWord}
+                      </Text>
+                    ) : null}
+                    {stateWord && preview ? ' · ' : ''}
+                    {preview}
+                  </Text>
+                ) : null}
+                <View style={styles.footer}>
+                  {row.entry.bot && props.footer === 'workspace' ? (
+                    <MobileBotAvatar
+                      avatar={mobileBotAvatarSource(
+                        row.entry.bot,
+                        hostBotsKey(row.hostId, row.entry.executionHost?.id)
+                      )}
+                      size={13}
+                    />
+                  ) : agent.agentType ? (
+                    <MobileAgentIcon agentId={agent.agentType} size={13} />
+                  ) : null}
+                  <Text style={styles.place} numberOfLines={1}>
+                    {place}
+                  </Text>
+                  <View style={styles.trailing}>
+                    {unread ? (
+                      <Bell size={12} color={colors.statusAmber} fill={colors.statusAmber} />
+                    ) : null}
+                    {props.workersOpen !== undefined ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: props.workersOpen }}
+                        hitSlop={TOGGLE_HIT_SLOP}
+                        style={styles.workers}
+                        onPress={(event) => {
+                          event.stopPropagation()
+                          guardPress(() => props.onToggleWorkers(workersKey(row)))()
+                        }}
+                      >
+                        <Text style={styles.workersLabel} numberOfLines={1}>
+                          {workersLabel}
+                        </Text>
+                        {props.workersOpen ? (
+                          <ChevronDown size={13} color={colors.textSecondary} />
+                        ) : (
+                          <ChevronRight size={13} color={colors.textSecondary} />
+                        )}
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
               </View>
-            </View>
+            )}
           </>
         )
         return (
@@ -362,7 +377,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
             }}
             style={[
               homeListStyles.row,
-              styles.row,
+              props.simple ? { backgroundColor: colors.groupedPage } : styles.row,
               row.depth > 0 && { paddingLeft: spacing.lg + row.depth * WORKER_INDENT }
             ]}
             onPress={guardPress(open)}

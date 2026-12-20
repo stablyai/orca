@@ -56,6 +56,8 @@ export type WorkspaceOptionsModel = {
   }
   hostFilter: WorkspaceOptionHostFilter
   uniqueRepos: readonly WorkspaceSectionRepo[]
+  /** Home's own lists offer the Simple rows switch; a desktop's list does not. */
+  offersListStyle?: boolean
   projectOrderBy: ProjectOrderBy
   activeFilterCount: number
   showClearProjectFilter: boolean
