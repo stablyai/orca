@@ -13,6 +13,8 @@ export function exactEnvironmentLookups(): boolean {
 }
 
 /** Keeps the scope across a queue hand-off; outside one, `run` is returned as it is. */
-export function bindExactEnvironmentLookups<T extends (...args: never[]) => unknown>(run: T): T {
+export function bindExactEnvironmentLookups<A extends unknown[], R>(
+  run: (...args: A) => R
+): (...args: A) => R {
   return exactEnvironmentLookups() ? AsyncResource.bind(run) : run
 }

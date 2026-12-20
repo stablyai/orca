@@ -12,7 +12,6 @@ import {
   removeEnvironment
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
-import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   closeRemoteRuntimeRequestConnection,
   getRuntimeEnvironmentStatusSnapshot
@@ -26,12 +25,14 @@ import { isRecipeVmEnvironmentAsleep } from '../../ephemeral-vm/recipe-vm-asleep
 import type * as RecipeVmAsleep from '../../ephemeral-vm/recipe-vm-asleep'
 
 const tunnelled = vi.hoisted((): string[] => [])
+const real = vi.hoisted((): { prepareRecipeVm?: typeof RecipeVmWake.prepareRecipeVm } => ({}))
 
 // Real implementations, observed: what each preparation step reached.
 vi.mock(
   '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake',
   async (importOriginal) => {
     const actual = await importOriginal<typeof RecipeVmWake>()
+    real.prepareRecipeVm = actual.prepareRecipeVm
     return { ...actual, prepareRecipeVm: vi.fn(actual.prepareRecipeVm) }
   }
 )
@@ -108,18 +109,13 @@ describe('a relayed request whose server is removed while it is prepared', () =>
   }
 
   const preparedIds = (): string[] =>
-    vi
-      .mocked(prepareRecipeVm)
-      .mock.calls.map(([, environment]) => (environment as KnownRuntimeEnvironment).id)
+    vi.mocked(prepareRecipeVm).mock.calls.map(([, environment]) => environment.id)
 
   it('never prepares the tunnel of a server named like it', async () => {
     const { registry, saved, namesake, hosts } = await savedWithNamesake()
-    const { prepareRecipeVm: real } = await vi.importActual<typeof RecipeVmWake>(
-      '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
-    )
     vi.mocked(prepareRecipeVm).mockImplementationOnce(async (...args) => {
       await removeEnvironment(registry, saved.id)
-      return real(...args)
+      return real.prepareRecipeVm!(...args)
     })
     await hosts.resolve(saved.id).catch(() => null)
     expect(tunnelled).not.toContain(namesake.id)
