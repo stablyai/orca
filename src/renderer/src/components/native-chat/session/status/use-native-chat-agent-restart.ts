@@ -140,6 +140,8 @@ export function useNativeChatAgentRestart(args: {
             })
           }
         })
+        // A lost reply may still have restarted the agent: the prompt stays and the settle wait decides.
+        .catch(() => {})
     },
     [paneKey, agent, sessionId, transcriptPath, launchConfig, phase]
   )

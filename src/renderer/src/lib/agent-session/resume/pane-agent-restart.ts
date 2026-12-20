@@ -2,6 +2,10 @@ import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-ent
 import { withLaunchModelArgs } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  RuntimeConnectionChangedBeforeSendError,
+  RuntimeRpcCallError
+} from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { AppState } from '@/store/types'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -304,7 +308,14 @@ async function restartPaneAgentOnHost(
       { timeoutMs: HOST_RESTART_TIMEOUT_MS }
     )
     return restart
-  } catch {
-    return { ok: false, reason: 'failed' }
+  } catch (error) {
+    // A reply, or a request never sent, is a failure; a lost or late reply may still have restarted the agent.
+    if (
+      error instanceof RuntimeRpcCallError ||
+      error instanceof RuntimeConnectionChangedBeforeSendError
+    ) {
+      return { ok: false, reason: 'failed' }
+    }
+    throw error
   }
 }
