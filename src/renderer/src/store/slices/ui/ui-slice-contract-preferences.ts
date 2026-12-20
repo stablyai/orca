@@ -1,5 +1,9 @@
 import type { SidebarSection } from '../../../../../shared/sidebar-section-order'
 import type { RetainedUpdateTarget } from './retained-update-target'
+import type {
+  StatusBarUsageDisplay,
+  StatusBarUsageProvider
+} from '../../../../../shared/status-bar/status-bar-usage-display'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { BrowserDevToolsDockLayout } from '../../../../../shared/browser/devtools/browser-devtools-dock'
@@ -162,6 +166,11 @@ export type UISlicePreferences = {
   setAgentDashboardDrawerOpen: (open: boolean) => void
   statusBarItems: StatusBarItem[]
   toggleStatusBarItem: (item: StatusBarItem) => void
+  statusBarMenuOnlyUsage: StatusBarUsageProvider[]
+  setStatusBarUsageDisplay: (
+    provider: StatusBarUsageProvider,
+    display: StatusBarUsageDisplay
+  ) => void
   statusBarVisible: boolean
   setStatusBarVisible: (v: boolean) => void
   usagePercentageDisplay: UsagePercentageDisplay

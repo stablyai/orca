@@ -92,6 +92,10 @@ export function StatusBarUsageFormatSetting({
       )
     ],
     [
+      '{5h.resetDateTime} {7d.resetDateTime}',
+      t('settings.appearance.statusBar.usageFormatResetDateTime', 'reset date and time')
+    ],
+    [
       '{buckets}',
       t(
         'auto.components.settings.StatusBarUsageFormatSetting.placeholder.namedUsagePools',
@@ -118,7 +122,7 @@ export function StatusBarUsageFormatSetting({
     }
     return renderUsageFormatTemplate(
       template,
-      buildUsageFormatValues(sampleLimits(now), { display, now, locale, t })
+      buildUsageFormatValues(sampleLimits(now), { display, now, locale, t }, template)
     )
   }, [display, hasTemplate, now, template, locale, t])
 

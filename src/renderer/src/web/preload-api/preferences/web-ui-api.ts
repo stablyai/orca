@@ -56,8 +56,10 @@ export function createWebUiApi(): WebUiApi {
   }
   const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
     const { environmentId, hostUpdates } = prepareHostUpdates(updates)
-    await callRuntimeResult('ui.set', hostUpdates, 15_000)
-    explorerRoots.acknowledge(environmentId, hostUpdates)
+    if (Object.keys(hostUpdates).length > 0) {
+      await callRuntimeResult('ui.set', hostUpdates, 15_000)
+      explorerRoots.acknowledge(environmentId, hostUpdates)
+    }
     if (
       updates.explorerDisplayRootByWorktree !== undefined &&
       hostUpdates.explorerDisplayRootByWorktree === undefined

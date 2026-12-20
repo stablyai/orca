@@ -11,7 +11,6 @@ import {
   normalizeAgentActivityDisplayMode
 } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { DEFAULT_SHOW_SLEEPING_WORKSPACES } from '../../../../../shared/workspace-view/sleeping-workspace-visibility'
-import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../../shared/status-bar/status-bar-defaults'
 import {
   DEFAULT_WORKTREE_CARD_PROPERTIES,
   getWorktreeCardModeUpdates,
@@ -44,6 +43,7 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
+import { createStatusBarVisibilityActions } from './ui-slice-status-bar-visibility-actions'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
@@ -247,23 +247,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       set({ syncTaskStatusFromWorkspaceBoard: enabled })
     },
 
-    statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS],
-    toggleStatusBarItem: (item) => {
-      const current = get().statusBarItems || DEFAULT_STATUS_BAR_ITEMS
-      const enabled = !current.includes(item)
-      const updated = enabled ? [...current, item] : current.filter((i) => i !== item)
-      set({ statusBarItems: updated })
-      const persisted = window.api.ui.set({ statusBarItems: updated }).catch(console.error)
-      if (item === 'antigravity') {
-        // Target the hosts focused at click time; the remote sync code loads on first toggle.
-        const clicked = get()
-        void import('./remote-antigravity-usage-toggle-sync')
-          .then(({ scheduleRemoteAntigravityUsageToggleSync }) =>
-            scheduleRemoteAntigravityUsageToggleSync(get, persisted, enabled, clicked)
-          )
-          .catch(console.error)
-      }
-    },
+    ...createStatusBarVisibilityActions(set, get),
 
     agentDashboardDrawerOpen: false,
     setAgentDashboardDrawerOpen: (open) => set({ agentDashboardDrawerOpen: open }),

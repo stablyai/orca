@@ -115,9 +115,18 @@ function resetClock(resetsAt: number, options: UsageFormatValueOptions): string 
 /** Every placeholder the footer template can reference, empty string when the provider lacks it. */
 export function buildUsageFormatValues(
   p: ProviderRateLimits,
-  options: UsageFormatValueOptions
+  options: UsageFormatValueOptions,
+  template = ''
 ): UsageFormatValues {
   const now = options.now ?? Date.now()
+  const dateTime = template.includes('.resetDateTime}')
+    ? new Intl.DateTimeFormat(options.locale, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        hourCycle: 'h23',
+        timeZone: options.timeZone
+      })
+    : null
   const values: UsageFormatValues = {
     provider: getProviderDisplayName(p.provider),
     plan: formatPlanLabel(p.planType, p.provider) ?? ''
@@ -130,6 +139,9 @@ export function buildUsageFormatValues(
     values[`${key}.reset`] =
       resetsAt != null ? formatCompactResetDuration(resetsAt - now, options.t) : ''
     values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
+    if (dateTime) {
+      values[`${key}.resetDateTime`] = resetsAt != null ? dateTime.format(resetsAt) : ''
+    }
   }
   values.buckets = (p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)
