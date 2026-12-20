@@ -75,10 +75,13 @@ export function googleOfferConnectAction(
  */
 export function googleOfferSignedInAnswer(
   email: string,
-  card: { added: string | null; defaultAccount: string | null }
+  card: { added: string | null; defaultAccount: string | null; fromConnect?: boolean }
 ): 'send' | 'again' | null {
   if (card.added) {
     return email === card.added ? null : 'again'
+  }
+  if (card.fromConnect) {
+    return 'send'
   }
   return email === card.defaultAccount ? null : 'send'
 }

@@ -6,10 +6,22 @@ import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { googleSetupWaitingCard, rewriteGoogleSetupWaitingCard } from './google-setup-chat-cards'
 import { GoogleSetupRuns } from './google-setup-runs'
 
-const state = vi.hoisted((): { runs: GoogleSetupRuns | null } => ({ runs: null }))
+const state = vi.hoisted(
+  (): {
+    runs: GoogleSetupRuns | null
+    writeConfirmed: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<boolean>>>
+  } => ({
+    runs: null,
+    writeConfirmed: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true)
+  })
+)
 vi.mock('./google-setup-runs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   googleSetupRuns: () => state.runs
+}))
+vi.mock('../bots/bot-chat-status-line', () => ({
+  writeInChat: vi.fn(),
+  writeInChatConfirmed: (...args: unknown[]) => state.writeConfirmed(...args)
 }))
 
 function run(overrides: Partial<GoogleSetupRun> = {}): GoogleSetupRun {
@@ -103,6 +115,7 @@ describe('writing the waiting card again', () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-google-setup-cards-'))
     runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
     state.runs = runs
+    state.writeConfirmed = vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true)
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -114,9 +127,34 @@ describe('writing the waiting card again', () => {
     return found
   }
 
-  it('stamps no copy when there is no chat to write it in', () => {
+  it('stamps no copy when there is no chat to write it in', async () => {
     const started = runs.apply('bot-no-chat', 'owner', { action: 'start', mode: 'unchosen' })
-    rewriteGoogleSetupWaitingCard(undefined, started)
+    await expect(rewriteGoogleSetupWaitingCard(undefined, started)).resolves.toBe(false)
     expect(current('bot-no-chat')).toEqual(started)
+  })
+
+  it('keeps the existing card active and retryable when writing the replacement fails, then stamps and deduplicates once delivery succeeds', async () => {
+    const started = runs.apply('bot-retry', 'owner', { action: 'start', mode: 'unchosen' })
+    runs.apply('bot-retry', 'owner', { action: 'answer', card: 'path', values: ['import'] })
+    runs.stampCards('bot-retry', [{ botId: 'bot-retry', runId: started.id, card: 'connect' }])
+    const before = current('bot-retry')
+    expect(before.cardCopies?.connect).toBe(0)
+
+    state.writeConfirmed.mockResolvedValueOnce(false)
+    await expect(rewriteGoogleSetupWaitingCard('chat-1', before)).resolves.toBe(false)
+    expect(current('bot-retry')).toEqual(before)
+    expect(state.writeConfirmed).toHaveBeenCalledTimes(1)
+    expect(state.writeConfirmed.mock.calls[0]?.[1]).toMatchObject({
+      googleSetup: { card: 'connect', copy: 1 }
+    })
+
+    state.writeConfirmed.mockResolvedValueOnce(true)
+    await expect(rewriteGoogleSetupWaitingCard('chat-1', before)).resolves.toBe(true)
+    const after = current('bot-retry')
+    expect(after.cardCopies?.connect).toBe(1)
+    expect(after.revision).toBe(before.revision + 1)
+
+    await expect(rewriteGoogleSetupWaitingCard('chat-1', after)).resolves.toBe(false)
+    expect(state.writeConfirmed).toHaveBeenCalledTimes(2)
   })
 })

@@ -1,6 +1,10 @@
 // The setup cards Orca writes into a bot's chat as its Google setup run moves. Each is written once,
 // on the change that calls for it; the card then draws from the run, so it locks and updates itself.
-import { googleSetupCardBody, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
+import {
+  googleSetupCardBody,
+  googleSetupCardKey,
+  type GoogleSetupCardRef
+} from '../../shared/google/google-setup-card'
 import {
   GOOGLE_SETUP_STEPS,
   googleSetupAwaitsPath,
@@ -8,7 +12,7 @@ import {
   type GoogleSetupRun,
   type GoogleSetupStep
 } from '../../shared/google/google-setup-run'
-import { writeInChat } from '../bots/bot-chat-status-line'
+import { writeInChat, writeInChatConfirmed } from '../bots/bot-chat-status-line'
 import { googleSetupRuns } from './google-setup-runs'
 
 function answered(run: GoogleSetupRun | null, card: 'path' | 'services' | 'account'): boolean {
@@ -117,28 +121,57 @@ export function googleSetupResumesWaitingCard(run: GoogleSetupRun): boolean {
 // before its owner does anything doesn't fill the chat with copies.
 // Keyed by bot, so it holds one entry per bot rather than one per run ever started.
 const rewrittenAt = new Map<string, { runId: string; revision: number }>()
+const inFlightRewrites = new Map<string, Promise<boolean>>()
 
 /**
  * Writes the waiting card again at the bottom of the chat, once per run revision: the copy higher up
- * may be screens away by now. Older copies go quiet on their own.
+ * may be screens away by now. Older copies go quiet only after the replacement is written.
  */
-export function rewriteGoogleSetupWaitingCard(
+export async function rewriteGoogleSetupWaitingCard(
   chatSessionId: string | undefined,
   run: GoogleSetupRun
-): void {
+): Promise<boolean> {
   const card = googleSetupWaitingCard(run)
   const last = rewrittenAt.get(run.botId)
   // No chat to write in: stamping a copy no one sees would quiet the one already there.
   if (!chatSessionId || !card || (last?.runId === run.id && last.revision === run.revision)) {
-    return
+    return false
   }
-  const [stamped] = googleSetupRuns().stampCards(run.botId, [card])
-  // Stamping is itself a change; the next ask on this same run sees its revision and writes nothing.
-  rewrittenAt.set(run.botId, {
-    runId: run.id,
-    revision: googleSetupRuns().get(run.botId)?.revision ?? run.revision
-  })
-  writeInChat(chatSessionId, googleSetupCardBody(stamped ?? card), 'google-setup')
+  const flightKey = `${run.botId}:${run.id}:${run.revision}`
+  const existingFlight = inFlightRewrites.get(flightKey)
+  if (existingFlight) {
+    return await existingFlight
+  }
+  const copies = run.cardCopies ?? {}
+  const key = googleSetupCardKey(card)
+  const nextCopy = key in copies ? copies[key] + 1 : 0
+  const stamped = nextCopy > 0 ? { ...card, copy: nextCopy } : card
+  const flight = (async (): Promise<boolean> => {
+    try {
+      const written = await writeInChatConfirmed(
+        chatSessionId,
+        googleSetupCardBody(stamped),
+        'google-setup'
+      )
+      if (!written) {
+        return false
+      }
+      const latest = googleSetupRuns().get(run.botId)
+      if (latest?.id === run.id && latest.revision === run.revision) {
+        googleSetupRuns().stampCards(run.botId, [card])
+        // Stamping is itself a change; the next ask on this same run sees its revision and writes nothing.
+        rewrittenAt.set(run.botId, {
+          runId: run.id,
+          revision: googleSetupRuns().get(run.botId)?.revision ?? run.revision
+        })
+      }
+      return true
+    } finally {
+      inFlightRewrites.delete(flightKey)
+    }
+  })()
+  inFlightRewrites.set(flightKey, flight)
+  return await flight
 }
 
 /** Writes the cards a change calls for into the bot's chat and returns them; a failed write is

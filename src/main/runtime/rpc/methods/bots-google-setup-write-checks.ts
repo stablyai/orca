@@ -39,7 +39,7 @@ export async function ownerCardOnRefusal<T>(
   } catch (error) {
     const run = isOwnerRefusal(error) ? googleSetupRuns().get(botId) : null
     if (run) {
-      rewriteGoogleSetupWaitingCard(setupChatOf(runtime, 'google', botId), run)
+      await rewriteGoogleSetupWaitingCard(setupChatOf(runtime, 'google', botId), run)
     }
     throw error
   }

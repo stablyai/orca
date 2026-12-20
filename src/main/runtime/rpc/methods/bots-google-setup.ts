@@ -140,7 +140,7 @@ export async function answerGoogleSetupCard(
     existing?.state === 'running' &&
     !googleSetupAwaitsKey(existing)
   ) {
-    rewriteGoogleSetupWaitingCard(chatOf(runtime, botId), existing)
+    await rewriteGoogleSetupWaitingCard(chatOf(runtime, botId), existing)
     return googleSetupRuns().get(botId) ?? existing
   }
   const { prev, run } = applied(botId, actor, { action: 'answer', card, values })
@@ -311,7 +311,7 @@ export const GOOGLE_SETUP_METHODS = [
       if (current?.state === 'running' && (!newApp || current.newApp)) {
         const existing = googleSetupRuns().get(botId) ?? current
         if (googleSetupResumesWaitingCard(existing)) {
-          rewriteGoogleSetupWaitingCard(chatOf(context.runtime, botId), existing)
+          await rewriteGoogleSetupWaitingCard(chatOf(context.runtime, botId), existing)
         }
         return { run: googleSetupRuns().get(botId) ?? existing }
       }

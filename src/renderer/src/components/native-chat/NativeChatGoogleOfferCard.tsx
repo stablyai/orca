@@ -78,20 +78,20 @@ export function NativeChatGoogleOfferCard({
 
   const signInThenTurnOn = async (
     account?: string,
-    signInChoices: readonly GoogleServiceChoice[] = choices
+    signInChoices: readonly GoogleServiceChoice[] = choices,
+    options?: { fromConnect?: boolean; preserveRevoked?: boolean }
   ): Promise<void> => {
     const connected = await signIn.connect(signInChoices, account)
-    if (
-      !connected ||
-      !(await giveBotGoogleAccount(bot, connected.email, turnOnGoogle, readFreshBot))
-    ) {
+    const turnOn = options?.preserveRevoked ? async () => false : turnOnGoogle
+    if (!connected || !(await giveBotGoogleAccount(bot, connected.email, turnOn, readFreshBot))) {
       return
     }
     // The sign-in can take minutes; compare with the default as it is now, not at the click.
     const latest = await refreshGoogle(botTarget(bot))
     const answer = googleOfferSignedInAnswer(connected.email, {
       added,
-      defaultAccount: latest.status === 'ready' ? (latest.google.defaultAccount ?? null) : null
+      defaultAccount: latest.status === 'ready' ? (latest.google.defaultAccount ?? null) : null,
+      fromConnect: options?.fromConnect
     })
     if (!answer) {
       return
@@ -140,6 +140,7 @@ export function NativeChatGoogleOfferCard({
     if (connectingRef.current) {
       return
     }
+    const startedAllowed = bot.google === true
     connectingRef.current = true
     let latestView: GoogleHostView
     try {
@@ -157,7 +158,10 @@ export function NativeChatGoogleOfferCard({
     if (latestView.status === 'ready') {
       const action = googleOfferConnectAction(latestView.google, bot.google === true)
       if (action.kind === 'sign-in') {
-        await signInThenTurnOn(action.account?.email, googleSignInChoices(action.account))
+        await signInThenTurnOn(action.account?.email, googleSignInChoices(action.account), {
+          fromConnect: true,
+          preserveRevoked: startedAllowed
+        })
         return
       }
     }

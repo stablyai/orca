@@ -82,9 +82,10 @@ describe('the Google Connect card', () => {
 describe('telling the chat which account the card signed in', () => {
   const card = { added: null, defaultAccount: 'work@x.com' }
 
-  it('answers once for another account, and not for the default', () => {
+  it('answers once for another account, and not for the default unless started from Connect', () => {
     expect(googleOfferSignedInAnswer('me@x.com', card)).toBe('send')
     expect(googleOfferSignedInAnswer('work@x.com', card)).toBeNull()
+    expect(googleOfferSignedInAnswer('work@x.com', { ...card, fromConnect: true })).toBe('send')
   })
 
   it('answers again, without the spent claim, when an answered card adds one more', () => {
