@@ -142,19 +142,24 @@ function BotAvatarEnlargeable({
       >
         {tile}
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          aria-describedby={undefined}
-          className="w-auto max-w-[min(90vw,34rem)]"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            triggerRef.current?.focus({ preventScroll: true })
-          }}
-        >
-          <DialogTitle className="pr-8">{bot.name}</DialogTitle>
-          {overlay}
-        </DialogContent>
-      </Dialog>
+      {/* The portaled dialog still bubbles React clicks to the row or mark around the avatar
+          (the backdrop is a sibling of the content), so stop clicks here around the whole dialog. */}
+      <span className="contents" onClick={(event) => event.stopPropagation()}>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent
+            aria-describedby={undefined}
+            className="w-auto max-w-[min(90vw,34rem)]"
+            onClick={(event) => event.stopPropagation()}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              triggerRef.current?.focus({ preventScroll: true })
+            }}
+          >
+            <DialogTitle className="pr-8">{bot.name}</DialogTitle>
+            {overlay}
+          </DialogContent>
+        </Dialog>
+      </span>
     </>
   )
 }

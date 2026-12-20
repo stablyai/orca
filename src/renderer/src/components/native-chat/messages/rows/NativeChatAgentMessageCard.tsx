@@ -185,6 +185,7 @@ function SingleAgentMessageCard({
             agentType={worker?.agent ?? view.agentType}
             worktreeId={worktreeId}
             target={target}
+            enlargeable
           />
         )
       }
@@ -392,16 +393,18 @@ function AgentMessageAvatar({
   sender,
   agentType,
   worktreeId,
-  target
+  target,
+  enlargeable = false
 }: {
   dispatchId?: string
   sender: AgentMessageSource['senders'][number] | undefined
   agentType: ReturnType<typeof useAgentMessageSenderView>['agentType']
   worktreeId: string | null
   target?: RuntimeClientTarget
+  enlargeable?: boolean
 }): React.JSX.Element {
   const bot = useAgentMessageSenderBot(sender, worktreeId, target, dispatchId)
-  const mark = senderBotAvatar(sender, bot, BOT_TILE, true)
+  const mark = senderBotAvatar(sender, bot, BOT_TILE, enlargeable)
   if (mark) {
     return mark
   }
