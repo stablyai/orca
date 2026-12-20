@@ -143,9 +143,9 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected abstract openLinkInOrcaTab(
     browserTabId: string,
     rawUrl: string,
-    activate?: boolean,
-    agentOpened?: boolean
+    options?: { activate?: boolean; agentOpened?: boolean; usePopupCredit?: boolean }
   ): boolean
+  protected abstract allowsNamedTabPopup(guestId: number, browserTabId: string): boolean
 
   protected settingsResolver: (() => BrowserManagerSettings) | null = null
   protected readonly webContentsIdByTabId = new Map<string, number>()

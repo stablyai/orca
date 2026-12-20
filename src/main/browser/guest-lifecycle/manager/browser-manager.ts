@@ -10,13 +10,22 @@ import { setLoadedBrowserManager } from '../../loaded-browser-singletons'
 type OpenLinkInTab = (url: string, activate: boolean) => void
 
 export class BrowserManager extends BrowserManagerEventForwarding {
+  protected allowsNamedTabPopup(guestId: number, browserTabId: string): boolean {
+    if (this.resolveRendererForBrowserTab(browserTabId)) {
+      return !this.isListedAsServerPage(guestId) && !this.pageInputCredit.peekPopup(browserTabId)
+    }
+    return this.resolveOffscreenTabOpener(browserTabId) !== null
+  }
+
   protected openLinkInOrcaTab(
     browserTabId: string,
     rawUrl: string,
-    activate?: boolean,
-    // Opened while an agent drives the page, not by the desktop user's own click.
-    agentOpened = false
+    options?: { activate?: boolean; agentOpened?: boolean; usePopupCredit?: boolean }
   ): boolean {
+    const activate = options?.activate
+    // Opened while an agent drives the page, not by the desktop user's own click.
+    const agentOpened = options?.agentOpened ?? false
+    const usePopupCredit = options?.usePopupCredit ?? false
     const renderer = this.resolveRendererForBrowserTab(browserTabId)
     const open: OpenLinkInTab | null = renderer
       ? // The renderer owns Orca's tab model; forward the validated URL for materialization.
@@ -29,7 +38,7 @@ export class BrowserManager extends BrowserManagerEventForwarding {
             ...(activateTab && !agentOpened ? {} : { activate: false })
           })
         }
-      : this.resolveOffscreenTabOpener(browserTabId)
+      : this.resolveOffscreenTabOpener(browserTabId, usePopupCredit)
     if (!open) {
       return false
     }
@@ -43,7 +52,10 @@ export class BrowserManager extends BrowserManagerEventForwarding {
   }
 
   /** Headless serve pages have no renderer tab model; the runtime opens tabs in their workspace. A page with no workspace (orcad's Electron browser) has no tab list to open into. */
-  private resolveOffscreenTabOpener(browserTabId: string): OpenLinkInTab | null {
+  private resolveOffscreenTabOpener(
+    browserTabId: string,
+    usePopupCredit = false
+  ): OpenLinkInTab | null {
     const opener = this.offscreenTabOpener
     const webContentsId = this.webContentsIdByTabId.get(browserTabId)
     const guest =
@@ -58,7 +70,9 @@ export class BrowserManager extends BrowserManagerEventForwarding {
         profileId: guest.sessionProfileId,
         url,
         activate,
-        pairedDeviceId: this.pageInputCredit.consume(browserTabId)
+        pairedDeviceId: usePopupCredit
+          ? this.pageInputCredit.consumePopup(browserTabId)
+          : this.pageInputCredit.consume(browserTabId)
       })
   }
 }

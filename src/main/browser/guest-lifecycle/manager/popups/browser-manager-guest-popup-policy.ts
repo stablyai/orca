@@ -5,6 +5,7 @@ import {
 } from '../../input/browser-guest-input-gesture'
 import {
   isSystemBrowserChordPopupRequest,
+  isUnnamedBrowserPopupFrame,
   normalizeBrowserPopupUrl,
   shouldAnswerPopupAsBrowserTab,
   type NewBrowserTabPopupRequest
@@ -153,12 +154,9 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     const newTabUrl =
       normalizeExternalBrowserUrl(request.url) ??
       (isLocalFileLinkFromLocalPage(guest, request.url) ? request.url : null)
-    const viewerDesktop = Boolean(
-      tabId && this.pageInputCredit.peekPopup(tabId) && this.resolveRendererForBrowserTab(tabId)
-    )
     const answersAsTab = shouldAnswerPopupAsBrowserTab(request, observed, childOpener, {
       ...options,
-      allowNamedOpenerlessTab: !viewerDesktop
+      allowNamedOpenerlessTab: Boolean(tabId && this.allowsNamedTabPopup(guest.id, tabId))
     })
     if (!ownerContext || !tabId || !newTabUrl || !answersAsTab) {
       return false
@@ -174,7 +172,11 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       if (this.isAwaitingDownloadFrom(guest.id, ownerContext.rootGuestWebContentsId)) {
         guest.downloadURL(url)
       } else if (
-        this.openLinkInOrcaTab(tabId, url, request.disposition !== 'background-tab', agentOpened)
+        this.openLinkInOrcaTab(tabId, url, {
+          activate: request.disposition !== 'background-tab',
+          agentOpened,
+          usePopupCredit: !isUnnamedBrowserPopupFrame(request.frameName)
+        })
       ) {
         this.forwardOrQueuePopupEvent(guest.id, {
           origin: safeOrigin(url),
