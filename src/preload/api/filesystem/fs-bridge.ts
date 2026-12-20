@@ -29,6 +29,7 @@ import type {
   ImportItemResult,
   ResolveDroppedPathsResult
 } from '../../../shared/file-import/filesystem-import-result'
+import type { FileChangedPayload } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -276,6 +277,12 @@ export const fsApi = {
   onFsChanged: (callback) => {
     const listener = (_: Electron.IpcRendererEvent, p: FsChangedPayload) => callback(p)
     return subscribeToIpc('fs:changed', listener)
+  },
+  watchFile: (args) => ipcRenderer.invoke('fs:watchFile', args),
+  unwatchFile: (id) => ipcRenderer.invoke('fs:unwatchFile', id),
+  onFileChanged: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: FileChangedPayload) => callback(p)
+    return subscribeToIpc('fs:fileChanged', listener)
   },
   onWatchPaused: (callback) => {
     const listener = (_: Electron.IpcRendererEvent, p: FsWatchPausedPayload) => callback(p)

@@ -1,3 +1,4 @@
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { getGitHubMutationTarget } from '@/components/github/github-work-item-mutation-target'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
@@ -95,6 +96,7 @@ export function ConversationTab({
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { announce, statusRegion } = useStatusAnnouncement()
   const authorLabel = item.author ?? t('auto.components.PullRequestPage.77d9388fb0', 'unknown')
   const [replyingTo, setReplyingTo] = useState<number | null>(null)
   const [commentFilter, setCommentFilter] = useState<PRCommentAudienceFilter>('all')
@@ -195,7 +197,7 @@ export function ConversationTab({
       })
       onBodyUpdated(resolvedBodyDraft, representation)
       setBodyEditing(false)
-      toast.success(translate('auto.components.PullRequestPage.9b4190dc98', 'Description updated.'))
+      announce(translate('auto.components.PullRequestPage.9b4190dc98', 'Description updated.'))
     } catch (err) {
       toast.error(
         err instanceof Error
@@ -206,6 +208,7 @@ export function ConversationTab({
       setBodySaving(false)
     }
   }, [
+    announce,
     bodyChanged,
     resolvedBodyDraft,
     bodySaving,
@@ -368,6 +371,7 @@ export function ConversationTab({
       </div>
 
       {rightPanel}
+      {statusRegion}
     </div>
   )
 }

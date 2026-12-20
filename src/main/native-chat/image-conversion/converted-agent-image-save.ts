@@ -22,7 +22,8 @@ const temporaryCopies = new Set<string>()
 export async function saveConvertedAgentImage(args: AgentImageSaveArgs): Promise<string> {
   if (args.preserveOriginal === true) {
     const store = getAgentSessionAttachmentStore()
-    const name = String(args.name)
+    // A name like `..png` has an inline extension but loses it when the store strips leading dots.
+    const name = String(args.name).replace(/^\.{2,}([a-z]+)$/i, 'image.$1')
     // Validate the exact portable leaf that storeFile will produce from the original name.
     const mimeType = agentInlineImageMimeType(sanitizeAgentSessionAttachmentName(name))
     if (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, RotateCcw, X } from 'lucide-react'
+import { Check, Copy, RotateCcw, X } from 'lucide-react'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -125,6 +126,37 @@ function TryAgain({
   )
 }
 
+function SetupFailureDetails({ detail }: { detail: string }): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const { canCopy, copyText, status } = useClipboardTextCopyFeedback(detail)
+  return (
+    <div className="ml-3.5">
+      <NativeChatDetailsDisclosure
+        open={open}
+        onOpenChange={setOpen}
+        summaryClassName="font-sans"
+        bodyClassName="[overflow-wrap:anywhere]"
+        summary={t('components.native-chat.notices.details', 'Details')}
+      >
+        {detail}
+      </NativeChatDetailsDisclosure>
+      {open && canCopy ? (
+        <div className="mt-1 flex justify-end">
+          <Button size="xs" variant="ghost-muted" onClick={() => void copyText()}>
+            {status === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}
+            {status === 'copied'
+              ? t('bots.firstScreen.copied', 'Copied')
+              : status === 'failed'
+                ? t('bots.firstScreen.copyFailed', 'Copy failed')
+                : t('bots.firstScreen.copyDetails', 'Copy details')}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /** Its setup after it exists, step by step from its first turn's own rows: its agent starting, then
  *  its first message, each with the agent's latest retry or failure line and, once failed, Try again. */
 function BotSetupSteps({
@@ -207,16 +239,7 @@ function BotSetupSteps({
                 {step.detail}
               </p>
             ) : null}
-            {step.providerDetail ? (
-              <div className="ml-4">
-                <NativeChatDetailsDisclosure
-                  bodyClassName="[overflow-wrap:anywhere]"
-                  summary={t('components.native-chat.notices.details', 'Details')}
-                >
-                  {step.providerDetail}
-                </NativeChatDetailsDisclosure>
-              </div>
-            ) : null}
+            {step.providerDetail ? <SetupFailureDetails detail={step.providerDetail} /> : null}
           </li>
         ))}
       </ol>

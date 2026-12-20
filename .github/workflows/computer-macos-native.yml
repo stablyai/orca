@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/computer-macos-native.yml'
       - 'electron.vite.config.ts'
+      - 'config/electron-vite-target.config.cts'
       - 'config/build-plugins/**'
       - 'config/scripts/native-build/macos/build-computer-macos.mjs'
       - 'config/scripts/native-build/composition/build-native-for-platform.mjs'
@@ -46,9 +47,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Compile Swift provider tests during dependency installation
+        id: swift-tests
+        background: true
+        continue-on-error: true
+        run: swift build --build-tests --package-path native/computer-use-macos
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
+      - wait: swift-tests
       - name: Authenticated helper owner-loss smoke
         run: pnpm bench:macos-computer-helper-owner-loss --expect reaped --trials 1
       - name: Swift tests and signed universal helper verification

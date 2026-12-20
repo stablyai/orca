@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import {
   SKILL_SHARE_NAME_TAKEN_ERROR,
   type SkillSharePreview,
@@ -256,16 +255,6 @@ export function SkillShareDialog({
     }
   }
 
-  const copyLink = async (): Promise<void> => {
-    if (!shareUrl) {
-      return
-    }
-    await copyLinkText(
-      shareUrl,
-      t('auto.components.skills.SkillShareDialog.copied', 'Share link copied')
-    )
-  }
-
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !publishing && void close()}>
       {/* Scroll review independently so progress, errors and publishing controls stay visible in short windows. */}
@@ -300,7 +289,6 @@ export function SkillShareDialog({
             <SkillSharePublishedLink
               shareUrl={shareUrl}
               packageDigest={preview.packageDigest}
-              onCopy={() => void copyLink()}
               onManageLinks={() => {
                 openSettingsTarget({ pane: 'share-skills', repoId: null })
                 openSettingsPage()

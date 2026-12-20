@@ -1,7 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { isDesktopHookRepoTrusted } from '@/runtime/repo-hooks/hook-script-confirmation'
 import {
   confirmCreatedWorktreeSetupContent,
   ensureHooksApproved,
@@ -89,11 +88,7 @@ export async function reviewAutomationSkippedSetup(
   if (approval.decision !== 'run' || approval.approvedContentHash === undefined) {
     return
   }
-  if (
-    await saveSetupTrustHash(
-      automationSetupPin(getAutomationRunRepoId(automation), approval.approvedContentHash)
-    )
-  ) {
+  if (await saveSetupTrustHash(automationSetupPin(approval))) {
     toast.success(
       translate(
         'automations.setupTrust.approved',
@@ -134,15 +129,13 @@ export async function confirmAutomationSaveSetup(
   const approval = trust ?? reviewTrust
   return {
     trust: approval,
-    setupTrustHash: automationSetupPin(args.repoId, approval?.approvedContentHash)
+    setupTrustHash: automationSetupPin(approval)
   }
 }
 
 /** Only a repo trusted for automations runs later setup unpinned; any other approval keeps its content pin. */
-function automationSetupPin(repoId: string, approvedContentHash: string | undefined) {
-  return isDesktopHookRepoTrusted(useAppStore.getState(), repoId, 'automation')
-    ? undefined
-    : approvedContentHash
+function automationSetupPin(approval: HookTrustApproval | null) {
+  return approval?.repoWideTrusted ? undefined : approval?.approvedContentHash
 }
 
 /**
