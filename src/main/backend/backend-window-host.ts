@@ -68,18 +68,20 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     segs: readonly HeldPtyInputSegment[]
   ): MainHeldPtyInputSegment[] =>
     segs.map((seg) => {
-      const { ackId } = seg
-      if (!ackId) {
+      if (!seg.ackId) {
         return seg
       }
+      const { ackId } = seg
       let done = false
-      const onSettled = (accepted: boolean): void => {
-        if (!done) {
-          done = true
-          send({ type: 'heldInputSettled', rendererId, ackId, accepted })
+      return {
+        ...seg,
+        onSettled: (accepted: boolean) => {
+          if (!done) {
+            done = true
+            send({ type: 'heldInputSettled', rendererId, ackId, accepted })
+          }
         }
       }
-      return { ...seg, onSettled }
     })
 
   const windows: WindowOwnershipWindowPort = {
@@ -121,6 +123,16 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       send({ type: 'focus', windowKey, mode })
       return true
     },
+    selectWorkspace: (windowKey, ref, options) => {
+      if (table.has(windowKey)) {
+        send({
+          type: 'selectWorkspace',
+          windowKey,
+          ref,
+          ...(options?.providesInitialSurface ? { providesInitialSurface: true } : {})
+        })
+      }
+    },
     requestRelease: async (windowKey, request, timeoutMs) => {
       const raw = await ask({ type: 'release', windowKey, request, timeoutMs }).catch(() => null)
       const res = raw == null ? null : BackendWindowReleaseResultSchema.safeParse(raw)
@@ -128,11 +140,9 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
         return null
       }
       const { response: r, rendererId } = res.data
-      const pairs = Object.entries(r.heldInput).map(([id, segs]) => [
-        id,
-        rehydrate(rendererId, segs)
-      ])
-      const heldInput = Object.fromEntries(pairs)
+      const heldInput = Object.fromEntries(
+        Object.entries(r.heldInput).map(([id, segs]) => [id, rehydrate(rendererId, segs)])
+      )
       return {
         transferId: r.transferId,
         heldInput,
@@ -208,20 +218,16 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     if (call === 'restore') {
       void own.beginRestore(Promise.resolve(req.args.records)).catch(noop)
       await own.claimsReady
-      const seen = new Set<string>()
       const restorable: BackendWindowRestoreResult['restorable'] = []
-      for (const { windowKey } of req.args.records) {
-        if (!seen.has(windowKey)) {
-          seen.add(windowKey)
-          const r = own.getRestoredWindowRecord(windowKey)
-          if (r) {
-            restorable.push({
-              windowKey: r.windowKey,
-              kind: r.kind,
-              payload: r.payload,
-              title: own.describeClaimsTitle(r.payload.claims)
-            })
-          }
+      for (const windowKey of new Set(req.args.records.map((r) => r.windowKey))) {
+        const r = own.getRestoredWindowRecord(windowKey)
+        if (r) {
+          restorable.push({
+            windowKey: r.windowKey,
+            kind: r.kind,
+            payload: r.payload,
+            title: own.describeClaimsTitle(r.payload.claims)
+          })
         }
       }
       await fifo
@@ -274,8 +280,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
         localBots: store?.getBots?.(),
         sendMoveFailed: (notice) => windows.sendMoveFailed(req.args.windowKey, notice)
       })
-      await fifo
-      return res
+      return (await fifo, res)
     }
     const { ptyId, rendererId, segments, allowedWorkspaces } = req.args
     own.groups.deliverLateHeldInput(
@@ -288,16 +293,17 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
 
   return {
     dispose(): void {
-      if (!disposed) {
-        disposed = true
-        titles.dispose()
-        table.clear()
-        cancelAll()
-        registrar.removeHandler?.(BACKEND_WINDOW_HOST_CORE_CHANNEL)
-        registrar.removeListener?.('window:visibility', onVisibility)
-        const d = createNoopWindowOwnershipPorts()
-        own.setPorts({ windows: d.windows, persistence: d.persistence })
+      if (disposed) {
+        return
       }
+      disposed = true
+      titles.dispose()
+      table.clear()
+      cancelAll()
+      registrar.removeHandler?.(BACKEND_WINDOW_HOST_CORE_CHANNEL)
+      registrar.removeListener?.('window:visibility', onVisibility)
+      const d = createNoopWindowOwnershipPorts()
+      own.setPorts({ windows: d.windows, persistence: d.persistence })
     }
   }
 }

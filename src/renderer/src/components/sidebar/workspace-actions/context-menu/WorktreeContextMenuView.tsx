@@ -7,10 +7,9 @@ import {
   getRepoExecutionHostId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  type WindowClaims,
-  type WorkspaceWindowClaim
+import type {
+  WindowClaim,
+  WorkspaceWindowClaim
 } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import {
@@ -18,11 +17,9 @@ import {
   parseWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import {
-  getWindowMoveDestinations,
-  ownerWindowKeyOfProject
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { getWindowMoveDestinations } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import {
@@ -127,29 +124,32 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     const isBotHome =
       parseWorkspaceKey(worktree.id)?.type === 'folder' &&
       readHostBots(hostId).some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === worktree.id)
-    const projectOwnerKey = repo ? ownerWindowKeyOfProject(hostId, repo.id) : MAIN_WINDOW_KEY
-    const enclosingProjectWindow =
-      repo && projectOwnerKey !== MAIN_WINDOW_KEY
-        ? { windowKey: projectOwnerKey, label: repo.displayName }
-        : null
-    const describeWindow = (entry: WindowClaims): string | null => {
-      const primary = entry.claims[0]
-      if (!primary) {
-        return null
-      }
-      if (primary.kind === 'project') {
+    const describeClaim = (claim: WindowClaim): string | null => {
+      if (claim.kind === 'project') {
         const ownerRepo = state.repos.find(
           (candidate) =>
-            candidate.id === primary.repoId && getRepoExecutionHostId(candidate) === primary.hostId
+            candidate.id === claim.repoId && getRepoExecutionHostId(candidate) === claim.hostId
         )
-        return ownerRepo?.displayName ?? null
+        return ownerRepo?.displayName?.trim() || null
       }
-      if (primary.kind === 'workspace') {
-        const ownerWorktree = state.getKnownWorktreeById(primary.workspaceKey, primary.hostId)
-        return ownerWorktree?.displayName || null
+      if (claim.kind === 'workspace') {
+        const ownerWorktree = state.getKnownWorktreeById(claim.workspaceKey, claim.hostId)
+        return (
+          ownerWorktree?.displayName?.trim() ||
+          ownerWorktree?.branch?.replace(/^refs\/heads\//, '') ||
+          null
+        )
       }
-      if (primary.kind === 'bot') {
-        return readHostBots(primary.hostId).find((bot) => bot.id === primary.botId)?.name ?? null
+      if (claim.kind === 'bot') {
+        return (
+          readHostBots(claim.hostId)
+            .find((bot) => bot.id === claim.botId)
+            ?.name?.trim() ||
+          readBotGroupsOnHost(claim.hostId)
+            ?.find((group) => group.id === claim.botId)
+            ?.name?.trim() ||
+          null
+        )
       }
       return null
     }
@@ -158,8 +158,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     setWindowDestinations(
       getWindowMoveDestinations(workspaceClaim, {
         isBotHome,
-        enclosingProjectWindow,
-        describeWindow
+        describeClaim
       })
     )
     setMenuOpenState(true)

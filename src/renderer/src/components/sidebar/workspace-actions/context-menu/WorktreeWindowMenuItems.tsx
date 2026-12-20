@@ -20,7 +20,7 @@ import type {
 import {
   claimWindowItem,
   currentWindowKey,
-  releaseWindowItem
+  executeWindowMoveDestination
 } from '@/lib/workspace/ownership/window-ownership-client'
 
 export function formatClaimRefusal(
@@ -83,9 +83,12 @@ export function WorktreeWindowMenuItems({
   }
 
   const handleOpenInNewWindow = (): void => {
-    void claimWindowItem(claim, 'new-window')
+    void claimWindowItem(claim, 'new-window', { sourceWindowKey: resolved.currentOwnerWindowKey })
       .then((result) => {
-        if (!result.ok) {
+        if (
+          !result.ok &&
+          (result.code !== 'commit_failed' || thisWindowKey !== resolved.currentOwnerWindowKey)
+        ) {
           toast.error(formatClaimRefusal(result.code, t))
         }
       })
@@ -99,13 +102,22 @@ export function WorktreeWindowMenuItems({
   }
 
   const handleMoveToDestination = (destination: WindowMoveDestination): void => {
-    void releaseWindowItem(destination.releaseWindowKey, claim).catch((error: unknown) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('sidebar.windowMenu.failed', 'Could not move workspace to window.')
-      )
-    })
+    void executeWindowMoveDestination(claim, destination, resolved.currentOwnerWindowKey)
+      .then((result) => {
+        if (
+          !result.ok &&
+          (result.code !== 'commit_failed' || thisWindowKey !== resolved.currentOwnerWindowKey)
+        ) {
+          toast.error(formatClaimRefusal(result.code, t))
+        }
+      })
+      .catch((error: unknown) => {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t('sidebar.windowMenu.failed', 'Could not move workspace to window.')
+        )
+      })
   }
 
   const destinationLabel = (destination: WindowMoveDestination): string => {
@@ -138,8 +150,8 @@ export function WorktreeWindowMenuItems({
           <DropdownMenuSubContent>
             {destinations.map((destination) => (
               <DropdownMenuItem
-                key={`release:${destination.releaseWindowKey}:${destination.windowKey}`}
-                disabled={disabled}
+                key={`${destination.action}:${destination.windowKey}`}
+                disabled={disabled || destination.disabled}
                 onSelect={() => handleMoveToDestination(destination)}
               >
                 <span className="max-w-52 truncate">{destinationLabel(destination)}</span>

@@ -147,6 +147,12 @@ export const BackendWindowHostActionSchema = lazyZodSchema(() =>
       windowKey: s(),
       mode: z.enum(['focus', 'show-inactive'])
     }),
+    z.object({
+      type: z.literal('selectWorkspace'),
+      windowKey: s(),
+      ref: workspaceRefZ(),
+      providesInitialSurface: z.boolean().optional()
+    }),
     z.object({ type: z.literal('destroy'), windowKey: s() }),
     z.object({ type: z.literal('close'), windowKey: s() }),
     z.object({ type: z.literal('release'), windowKey: s(), request: cz(isRel), timeoutMs: nn() }),

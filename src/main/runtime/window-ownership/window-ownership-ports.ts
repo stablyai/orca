@@ -63,6 +63,11 @@ export type WindowOwnershipWindowPort = {
   destroyWindow(windowKey: string): void
   closeWindow(windowKey: string): void
   focusWindow(windowKey: string, mode: 'focus' | 'show-inactive'): boolean
+  selectWorkspace?(
+    windowKey: string,
+    ref: WindowWorkspaceRef,
+    options?: { readonly providesInitialSurface?: boolean }
+  ): void
   requestRelease(
     windowKey: string,
     request: OwnershipReleaseRequest,

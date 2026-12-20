@@ -22,6 +22,7 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { sharedParentWindowKeyOfClaims } from '../../../shared/window-ownership/window-claim-batch-mutations'
+import { releaseOwnersByWorkspaceOf } from '../../../shared/window-ownership/window-release-owners'
 import {
   desiredOwners,
   diffWorkspaceOwners,
@@ -51,6 +52,7 @@ export class WindowOwnershipState {
   viewsByWindow = new Map<string, WindowOwnershipView>()
   windowNumberByKey = new Map<string, number>()
   parentWindowKeyByWindow = new Map<string, string>()
+  releaseOwnerByWorkspace = new Map<WorkspaceIdentity, string>()
 
   readonly workspaceByPty = new Map<string, WorkspaceIdentity>()
   readonly ptysByWorkspace = new Map<WorkspaceIdentity, Set<string>>()
@@ -200,11 +202,13 @@ export class WindowOwnershipState {
     }
   }
 
-  /** Recompute each secondary window's nesting parent window from O1's roots; returns true if changed. */
+  /** Recompute each secondary window's nesting parent window and per-item non-main release owners; returns true if changed. */
   syncParentWindowKeys(roots: ProjectRootLookup): boolean {
     const windows = this.currentWindowClaims()
     const next = new Map<string, string>()
-    let changed = false
+    const nextReleaseOwners = releaseOwnersByWorkspaceOf(windows, roots)
+    let changed = !sameMapEntries(nextReleaseOwners, this.releaseOwnerByWorkspace)
+    this.releaseOwnerByWorkspace = nextReleaseOwners
     for (const entry of windows) {
       const parent = sharedParentWindowKeyOfClaims(entry.claims, windows, roots, entry.windowKey)
       if (parent) {
@@ -233,6 +237,9 @@ export class WindowOwnershipState {
       ownerByWorkspace: ownerByWorkspaceRecord(this.applied),
       ...(this.appliedGroups.size > 0
         ? { splitByWorkspace: splitByWorkspaceOf(this, this.readWorkspace) }
+        : {}),
+      ...(this.releaseOwnerByWorkspace.size > 0
+        ? { releaseOwnerByWorkspace: Object.fromEntries(this.releaseOwnerByWorkspace) }
         : {})
     }
   }
@@ -320,4 +327,8 @@ export class WindowOwnershipState {
       )
     }
   }
+}
+
+function sameMapEntries(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
+  return a.size === b.size && [...a].every(([key, value]) => b.get(key) === value)
 }

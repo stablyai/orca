@@ -3,8 +3,9 @@ import { dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
 import {
   claimWindowItems,
   currentWindowKey,
-  getWindowMoveDestinations,
-  releaseWindowItems
+  planWindowMoveFromSnapshot,
+  releaseWindowItemsToTarget,
+  releaseWindowItemToTarget
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import {
@@ -16,8 +17,11 @@ import type {
   ProjectWindowClaim,
   WorkspaceWindowClaim
 } from '../../../../../../shared/window-ownership/window-claims'
+import type {
+  WindowDropPoint,
+  WindowMoveAction
+} from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { WindowDropPoint } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-copies'
 
 function moveClaims(
@@ -28,25 +32,38 @@ function moveClaims(
   if (!claims.length) {
     return
   }
+  const sourceWindowKey = currentWindowKey()
+  const planned: WindowMoveAction[] = []
   for (const claim of claims) {
-    const resolved = getWindowMoveDestinations(claim)
-    if (!resolved) {
+    const action = planWindowMoveFromSnapshot(claim, target, { sourceWindowKey })
+    if (action.action === 'refuse') {
+      if (action.reason === 'not_owned_by_source') {
+        return claim.kind === 'workspace' ? Promise.resolve(false) : undefined
+      }
+      if (
+        target !== null &&
+        (action.reason === 'incompatible_target' || action.reason === 'unavailable')
+      ) {
+        return Promise.resolve(false)
+      }
       return
     }
-    if (resolved.currentOwnerWindowKey !== currentWindowKey()) {
-      return claim.kind === 'workspace' ? Promise.resolve(false) : undefined
-    }
-    if (
-      target === null
-        ? !resolved.canOpenInNewWindow
-        : !resolved.destinations.some(({ windowKey }) => windowKey === target)
-    ) {
-      return
-    }
+    planned.push(action)
   }
-  return target === null
-    ? claimWindowItems(claims, 'new-window', { dropPoint })
-    : releaseWindowItems(claims)
+
+  if (target === null) {
+    return claimWindowItems(claims, 'new-window', { dropPoint, sourceWindowKey })
+  }
+  if (planned.every((action) => action.action === 'release')) {
+    if (claims.length === 1 && planned[0].action === 'release') {
+      return releaseWindowItemToTarget(planned[0].releaseWindowKey, claims[0], {
+        targetWindowKey: target,
+        sourceWindowKey: planned[0].releaseWindowKey
+      })
+    }
+    return releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
+  }
+  return claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
 }
 
 export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): boolean {

@@ -3,6 +3,9 @@ import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
+import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
+import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import type {
@@ -171,6 +174,23 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       focusRegisteredDesktopWindow(windowKey, mode, (deadKey, webContentsId) => {
         void core.handleWindowRendererGone(deadKey, webContentsId)
       }),
+    selectWorkspace: (windowKey, ref, options) => {
+      const worktreeId = ref.workspaceKey
+      const isFolder = parseWorkspaceKey(worktreeId)?.type === 'folder'
+      const isFloating = isFloatingWorkspaceId(worktreeId)
+      const repoId =
+        !isFolder && !isFloating && worktreeId.includes('::')
+          ? getRepoIdFromWorktreeId(worktreeId)
+          : undefined
+      if (repoId !== undefined || isFolder || isFloating) {
+        sendToWindow(windowKey, 'ui:activateWorktree', {
+          ...(repoId !== undefined ? { repoId } : {}),
+          worktreeId,
+          executionHostId: ref.hostId,
+          ...(options?.providesInitialSurface ? { providesInitialSurface: true } : {})
+        })
+      }
+    },
     requestRelease: ipc.requestWindowRelease,
     notifyReleaseAborted: (windowKey, transferId) => {
       sendToWindow(windowKey, 'ownership:releaseAborted', { transferId })

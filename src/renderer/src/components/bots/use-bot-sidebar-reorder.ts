@@ -1,16 +1,14 @@
 import { dropInBotFolders, useBotFolderDrag, type FolderDrag } from './use-bot-folder-drag'
 import { dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
 import {
-  claimWindowItem,
+  claimWindowItems,
   currentWindowKey,
-  isMainWindow,
-  ownerWindowKeyOfWorkspace,
-  releaseWindowItem
+  planWindowMoveFromSnapshot,
+  releaseWindowItemsToTarget,
+  releaseWindowItemToTarget
 } from '@/lib/workspace/ownership/window-ownership-client'
-import {
-  MAIN_WINDOW_KEY,
-  type BotWindowClaim
-} from '../../../../shared/window-ownership/window-claims'
+import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
+import type { WindowMoveAction } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { useCallback, useMemo, useState } from 'react'
 import type React from 'react'
@@ -75,28 +73,63 @@ export function useBotSidebarReorder(
     [entries]
   )
   function outside(event: PointerEvent, id: string) {
+    const draggedIds = batch.keys.includes(id) ? batch.keys : [id]
+    const clearSelection = batch.clearSelection
     return dropOutsideWindow(event, (target, dropPoint) => {
-      const entry = entries.find((candidate) => candidate.id === id)
-      if (entry?.kind !== 'bot' || readBotHostState(entry.bot.hostId) !== 'live') {
-        return
+      const sourceWindowKey = currentWindowKey()
+      const claims: BotWindowClaim[] = []
+      const planned: WindowMoveAction[] = []
+      for (const draggedId of draggedIds) {
+        const entry = entries.find((candidate) => candidate.id === draggedId)
+        if (entry?.kind !== 'bot') {
+          return target !== null ? Promise.resolve(false) : undefined
+        }
+        const { bot, home } = entry
+        const claim: BotWindowClaim = {
+          kind: 'bot',
+          hostId: bot.hostId,
+          homeWorkspaceKey: folderWorkspaceKey(home.id),
+          botId: bot.id
+        }
+        const available = readBotHostState(bot.hostId) === 'live'
+        const action = planWindowMoveFromSnapshot(claim, target, {
+          sourceWindowKey,
+          available,
+          allowReleaseWhenUnavailable: true
+        })
+        if (action.action === 'refuse') {
+          if (
+            target !== null &&
+            (action.reason === 'incompatible_target' ||
+              action.reason === 'unavailable' ||
+              action.reason === 'not_owned_by_source')
+          ) {
+            return Promise.resolve(false)
+          }
+          return undefined
+        }
+        claims.push(claim)
+        planned.push(action)
       }
-      const { bot, home } = entry
-      const claim: BotWindowClaim = {
-        kind: 'bot',
-        hostId: bot.hostId,
-        homeWorkspaceKey: folderWorkspaceKey(home.id),
-        botId: bot.id
+      if (claims.length === 0) {
+        return undefined
       }
-      if (ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, claim.hostId) !== currentWindowKey()) {
-        return
+      if (claims.length > 1) {
+        clearSelection?.()
       }
-      if (target === null && isMainWindow()) {
-        return claimWindowItem(claim, 'new-window', { dropPoint })
+      if (target === null) {
+        return claimWindowItems(claims, 'new-window', { dropPoint, sourceWindowKey })
       }
-      if (target === MAIN_WINDOW_KEY && !isMainWindow()) {
-        return releaseWindowItem(currentWindowKey(), claim)
+      if (planned.every((action) => action.action === 'release')) {
+        if (claims.length === 1 && planned[0].action === 'release') {
+          return releaseWindowItemToTarget(planned[0].releaseWindowKey, claims[0], {
+            targetWindowKey: target,
+            sourceWindowKey: planned[0].releaseWindowKey
+          })
+        }
+        return releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
       }
-      return undefined
+      return claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
     })
   }
 

@@ -164,8 +164,11 @@ export async function runCommit(
   if (!apply) {
     return { ok: false, code: 'commit_failed' }
   }
-  // Re-validated after every wait: a target that died during quiesce gets nothing written.
-  if (extra.liveTarget && !ctx.ports.windows.isLive(extra.liveTarget)) {
+  // Re-validated after every wait: a target that died or started closing during quiesce gets nothing written.
+  if (
+    extra.liveTarget &&
+    (!ctx.ports.windows.isLive(extra.liveTarget) || ctx.state.closingWindows.has(extra.liveTarget))
+  ) {
     return { ok: false, code: 'target_failed' }
   }
   let committed: Committed | undefined

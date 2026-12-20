@@ -71,6 +71,7 @@ export type ClaimOptions = {
   readonly dropPoint?: WindowDropPoint
   readonly cause: ClaimCause
   readonly select?: boolean
+  readonly sourceWindowKey?: string
   readonly bounds?: WindowBoundsRect | null
 }
 
@@ -172,19 +173,46 @@ export type WindowOwnershipListResult = {
   readonly ownerByWorkspace: Readonly<Record<string, string>>
 }
 
-export type WindowMoveDestination = {
-  readonly kind: 'main' | 'project' | 'bot' | 'workspace'
-  readonly windowKey: string
-  readonly label: string
-  readonly action: 'release'
-  readonly releaseWindowKey: string
-}
+export type WindowMoveDestination =
+  | {
+      readonly kind: 'main' | 'project' | 'bot' | 'workspace'
+      readonly windowKey: string
+      readonly label: string
+      readonly action: 'release'
+      readonly releaseWindowKey: string
+      readonly disabled?: boolean
+    }
+  | {
+      readonly kind: 'project' | 'bot' | 'workspace'
+      readonly windowKey: string
+      readonly label: string
+      readonly action: 'claim'
+      readonly disabled?: boolean
+    }
 
 export type WindowMoveDestinationsResult = {
   readonly currentOwnerWindowKey: string
   readonly canOpenInNewWindow: boolean
   readonly destinations: readonly WindowMoveDestination[]
 }
+
+export type WindowMoveRefusalReason =
+  | 'unsupported_item'
+  | 'unavailable'
+  | 'not_owned_by_source'
+  | 'already_sole_claim'
+  | 'same_window'
+  | 'incompatible_target'
+
+export type WindowMoveAction =
+  | { readonly action: 'claim'; readonly targetWindowKey: string }
+  | {
+      readonly action: 'release'
+      readonly releaseWindowKey: string
+      readonly landingWindowKey: string
+    }
+  | { readonly action: 'new-window' }
+  | { readonly action: 'refuse'; readonly reason: WindowMoveRefusalReason }
 
 /** Cross-window tab overview entry for Cmd+J: a tab of a split workspace drawn by another window. */
 export type OtherWindowTabOverview = {

@@ -12,7 +12,10 @@ import {
   type WorkspaceWindowClaim
 } from '../../../../../shared/window-ownership/window-claims'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
-import type { WindowMoveDestinationsResult } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import type {
+  WindowMoveAction,
+  WindowMoveDestinationsResult
+} from '../../../../../shared/window-ownership/window-ownership-contracts'
 import {
   canHidePoppedOut,
   currentWindowKey,
@@ -41,9 +44,11 @@ import {
 import { resolveWindowSidebarScope } from './window-sidebar-scope'
 import { attachWindowOwnershipClientSync } from './window-ownership-rpc'
 import {
-  resolveWindowMoveDestinationsFromSnapshot,
-  type ResolveWindowMoveDestinationsOptions
-} from './window-move-destinations-from-snapshot'
+  executeWindowMoveDestination,
+  resolveWindowMoveAction,
+  resolveWindowMoveDestinations,
+  type WindowMoveDestinationsOptions
+} from './window-move-client'
 
 export {
   canHidePoppedOut,
@@ -67,6 +72,8 @@ export {
   focusWindowByKey,
   releaseWindowItem,
   releaseWindowItems,
+  releaseWindowItemToTarget,
+  releaseWindowItemsToTarget,
   waitForInitialOwnershipSync
 } from './window-ownership-rpc'
 
@@ -202,19 +209,20 @@ export function hasWindowOwnershipSnapshotHydrated(): boolean {
   return ownershipSnapshotHydrated
 }
 
+export { executeWindowMoveDestination, type WindowMoveDestinationsOptions }
+
 export const getWindowMoveDestinations = (
   item: WindowClaim,
-  options?: Pick<
-    ResolveWindowMoveDestinationsOptions,
-    'isBotHome' | 'enclosingProjectWindow' | 'describeWindow'
-  >
+  options?: WindowMoveDestinationsOptions
 ): WindowMoveDestinationsResult | null =>
-  resolveWindowMoveDestinationsFromSnapshot(item, currentSnapshot, {
-    hasDesktopWindowRpc:
-      typeof window !== 'undefined' && typeof window.api?.runtime?.call === 'function',
-    hydrated: ownershipSnapshotHydrated,
-    ...options
-  })
+  resolveWindowMoveDestinations(item, currentSnapshot, ownershipSnapshotHydrated, options)
+
+export const planWindowMoveFromSnapshot = (
+  item: WindowClaim,
+  target: string | null,
+  options?: WindowMoveDestinationsOptions & { readonly sourceWindowKey?: string }
+): WindowMoveAction =>
+  resolveWindowMoveAction(item, target, currentSnapshot, ownershipSnapshotHydrated, options)
 
 export function setWindowOwnershipSnapshot(
   snapshot: WindowOwnershipSnapshot,
@@ -235,48 +243,39 @@ export function setWindowOwnershipSnapshot(
   notifySnapshotListeners()
 }
 
-export function ownerWindowKeyOfProject(
+export const ownerWindowKeyOfProject = (
   hostId: ExecutionHostId,
   repoId: string,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): string {
-  return resolveProjectOwnerKey(hostId, repoId, snapshot)
-}
+): string => resolveProjectOwnerKey(hostId, repoId, snapshot)
 
-export function ownerWindowKeyOfWorkspace(
+export const ownerWindowKeyOfWorkspace = (
   workspaceKey: string,
   executionHostId?: ExecutionHostId | null,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): string {
-  return resolveWorkspaceOwnerKey(workspaceKey, executionHostId, snapshot)
-}
+): string => resolveWorkspaceOwnerKey(workspaceKey, executionHostId, snapshot)
 
-export function ownerWindowKeyOfTab(
+export const ownerWindowKeyOfTab = (
   workspaceKey: string,
   tabId: string | null | undefined,
   executionHostId?: ExecutionHostId | null,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): string {
-  return resolveTabOwnerKey(workspaceKey, tabId, executionHostId, snapshot)
-}
+): string => resolveTabOwnerKey(workspaceKey, tabId, executionHostId, snapshot)
 
-export function ownerWindowKeyOfAgentSession(
+export const ownerWindowKeyOfAgentSession = (
   workspaceKey: string,
   sessionId: string,
   executionHostId?: ExecutionHostId | null,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): string {
-  return resolveAgentSessionOwnerKey(workspaceKey, sessionId, executionHostId, snapshot)
-}
+): string => resolveAgentSessionOwnerKey(workspaceKey, sessionId, executionHostId, snapshot)
 
-export function isTabOwnedByThisWindow(
+export const isTabOwnedByThisWindow = (
   workspaceKey: string,
   tabId: string | null | undefined,
   executionHostId?: ExecutionHostId | null,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): boolean {
-  return ownerWindowKeyOfTab(workspaceKey, tabId, executionHostId, snapshot) === currentWindowKey()
-}
+): boolean =>
+  ownerWindowKeyOfTab(workspaceKey, tabId, executionHostId, snapshot) === currentWindowKey()
 
 /** True when this is a tab window and `workspaceKey` is the workspace its group claims belong to. */
 export function isCurrentTabWindowWorkspace(

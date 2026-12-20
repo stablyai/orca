@@ -47,13 +47,14 @@ export const WINDOW_OWNERSHIP_METHODS = [
       const opts = {
         cause,
         ...(params.dropPoint ? { dropPoint: params.dropPoint } : {}),
-        ...(params.select !== undefined ? { select: params.select } : {})
+        ...(params.select !== undefined ? { select: params.select } : {}),
+        ...(params.sourceWindowKey ? { sourceWindowKey: params.sourceWindowKey } : {})
       }
       if ('items' in params) {
         const parsedItems = params.items
           .map((entry) => parseWindowClaim(entry))
           .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
-        if (parsedItems.length === 0) {
+        if (parsedItems.length !== params.items.length) {
           return { ok: false as const, code: 'item_not_found' as const }
         }
         return ctx.runtime.windowOwnership.claimBatch(parsedItems, params.target, opts)
@@ -99,6 +100,16 @@ export const WINDOW_OWNERSHIP_METHODS = [
     params: WindowReleaseParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
+      const releaseOptions =
+        params.targetWindowKey !== undefined ||
+        params.sourceWindowKey !== undefined ||
+        params.select !== undefined
+          ? {
+              ...(params.targetWindowKey ? { targetWindowKey: params.targetWindowKey } : {}),
+              ...(params.sourceWindowKey ? { sourceWindowKey: params.sourceWindowKey } : {}),
+              ...(params.select !== undefined ? { select: params.select } : {})
+            }
+          : undefined
       if ('items' in params) {
         const parsedItems = params.items
           .map((entry) => parseWindowClaim(entry))
@@ -106,15 +117,17 @@ export const WINDOW_OWNERSHIP_METHODS = [
         if (parsedItems.length !== params.items.length) {
           throw new Error('Invalid window claim item')
         }
-        await ctx.runtime.windowOwnership.releaseItems(parsedItems)
-        return { ok: true }
+        return ctx.runtime.windowOwnership.releaseItems(parsedItems, releaseOptions)
       }
       const parsedItem = params.item ? parseWindowClaim(params.item) : undefined
       if (params.item && !parsedItem) {
         throw new Error('Invalid window claim item')
       }
-      await ctx.runtime.windowOwnership.release(params.windowKey, parsedItem ?? undefined)
-      return { ok: true }
+      return ctx.runtime.windowOwnership.release(
+        params.windowKey,
+        parsedItem ?? undefined,
+        releaseOptions
+      )
     }
   }),
   defineMethod({

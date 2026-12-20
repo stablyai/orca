@@ -237,7 +237,11 @@ describe('multi-claim windows', () => {
     expect(ptyHolders.get('pty-child')).toBe(winKey)
     expect(ptyHolders.get('pty-3')).toBe(winKey)
     expect(persisted.get(winKey)?.claims).toHaveLength(3)
-    expect(service.describeWindowTitle(winKey)).toBe('a1 +2')
+    expect(service.describeWindowTitle(winKey)).toBe('a1, a2, b1')
+    expect(service.describeAllWindowTitles().get(winKey)).toBe('a1, a2, b1')
+    expect(service.listWindows().windows.find((w) => w.windowKey === winKey)?.title).toBe(
+      'a1, a2, b1'
+    )
   })
 
   it('gathers items already in other windows and closes source windows left empty while keeping non-empty ones open', async () => {
@@ -365,7 +369,11 @@ describe('multi-claim windows', () => {
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_1_HOME))).toBe(res.windowKey)
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_2_HOME))).toBe(res.windowKey)
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_1_WORKER))).toBe(res.windowKey)
-    expect(service.describeWindowTitle(res.windowKey)).toBe('bot-1 +1')
+    expect(service.describeWindowTitle(res.windowKey)).toBe('bot-1, bot-2')
+    expect(service.describeAllWindowTitles().get(res.windowKey)).toBe('bot-1, bot-2')
+    expect(service.listWindows().windows.find((w) => w.windowKey === res.windowKey)?.title).toBe(
+      'bot-1, bot-2'
+    )
 
     await service.release(res.windowKey, botClaim('bot-1', BOT_1_HOME))
     expect(closedWindows).toEqual([])

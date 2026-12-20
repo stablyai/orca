@@ -8,6 +8,7 @@ import type { ProjectMembershipInput } from '../../../shared/window-ownership/pr
 import { admitsClaim } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
+  claimItemIdentity,
   isFloatingTerminalWindowClaim,
   isTabWindowClaims,
   parseWindowClaim,
@@ -16,6 +17,7 @@ import {
   type Stage1WindowClaim,
   type WindowClaim,
   type WindowOwnershipView,
+  type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
@@ -143,12 +145,44 @@ export function workspacesInDiff(
   return [...set]
 }
 
+export function currentOwnerOfClaim(
+  state: {
+    readonly applied: ReadonlyMap<WorkspaceIdentity, string>
+    readonly claimByItem: ReadonlyMap<string, string>
+  },
+  claim: ClaimableWindowClaim
+): string {
+  if (claim.kind === 'workspace') {
+    return (
+      state.applied.get(workspaceIdentityOf(claim.hostId, claim.workspaceKey)) ?? MAIN_WINDOW_KEY
+    )
+  }
+  if (claim.kind === 'bot') {
+    return (
+      state.applied.get(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)) ??
+      MAIN_WINDOW_KEY
+    )
+  }
+  return state.claimByItem.get(claimItemIdentity(claim)) ?? MAIN_WINDOW_KEY
+}
+
+export function workspaceRefForClaim(claim: WindowClaim): WindowWorkspaceRef | null {
+  if (claim.kind === 'workspace') {
+    return { hostId: claim.hostId, workspaceKey: claim.workspaceKey }
+  }
+  if (claim.kind === 'bot') {
+    return { hostId: claim.hostId, workspaceKey: claim.homeWorkspaceKey }
+  }
+  return null
+}
+
 export function validateWindowClaimRequest(
   claimsByWindow: ReadonlyMap<string, readonly WindowClaim[]>,
   ports: WindowOwnershipPorts,
   item: WindowClaim,
   target: ClaimTarget,
-  findWorkspaceRow?: WindowOwnershipCatalogPort['findWorkspaceRow']
+  findWorkspaceRow?: WindowOwnershipCatalogPort['findWorkspaceRow'],
+  closingWindows?: ReadonlySet<string>
 ): { ok: true; claim: ClaimableWindowClaim } | { ok: false; code: ClaimRefusalCode } {
   if (item.kind === 'group') {
     return { ok: false, code: 'group_unsupported' }
@@ -169,7 +203,8 @@ export function validateWindowClaimRequest(
     if (
       !target.windowKey ||
       target.windowKey === MAIN_WINDOW_KEY ||
-      !ports.windows.isLive(target.windowKey)
+      !ports.windows.isLive(target.windowKey) ||
+      closingWindows?.has(target.windowKey)
     ) {
       return { ok: false, code: 'invalid_target' }
     }
