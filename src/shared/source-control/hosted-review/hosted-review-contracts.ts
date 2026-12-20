@@ -251,6 +251,8 @@ export type HostedReviewCreationNextAction =
 export type HostedReviewLookupOutcome = 'found' | 'not_found' | 'unavailable'
 
 export type HostedReviewCreationEligibility = {
+  repositoryRoute?: HostedReviewRepositoryRoute
+  gitCodeAccessFailure?: GitCodeConnectionStatus['access']
   provider: HostedReviewProvider
   review: HostedReviewSummary | null
   canCreate: boolean
@@ -272,6 +274,8 @@ export type HostedReviewCreationEligibilityArgs = {
   worktreePath?: string
   connectionId?: string | null
   branch: string
+  linkedGitCodePRUrl?: string
+  repositoryRoute?: HostedReviewRepositoryRoute
   base?: string | null
   hasUncommittedChanges?: boolean
   hasUpstream?: boolean

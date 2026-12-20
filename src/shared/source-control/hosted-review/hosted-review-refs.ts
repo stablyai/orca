@@ -1,5 +1,9 @@
 import type { BaseRefSearchResult } from '../../repository/repo-types'
 
+export function isCrossRepositoryReview(route?: { source: string; target: string }): boolean {
+  return Boolean(route && route.source !== route.target)
+}
+
 // Match one namespace so the branch name's own prefixes survive.
 const QUALIFIED_BRANCH_PREFIX = /^refs\/(?:heads\/|remotes\/[^/]+\/)/
 
