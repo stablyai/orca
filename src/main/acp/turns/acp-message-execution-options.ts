@@ -19,6 +19,7 @@ import {
   assertAcpConfirmedModel,
   assertAcpConfirmedOpenCodeMode,
   modelConfirmationRejected,
+  openCodeModeToConfirm,
   withRequiredAcpModel
 } from './acp-model-confirmation'
 export {
@@ -108,6 +109,7 @@ export async function prepareAcpMessageOptions(
     return { applied: true }
   }
   const options = withListedModel(session, requested)
+  const confirmedInteractionMode = openCodeModeToConfirm(session, options.interactionMode)
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
@@ -211,11 +213,11 @@ export async function prepareAcpMessageOptions(
     }
   }
   assertAcpConfirmedModel(session, options.model)
-  assertAcpConfirmedOpenCodeMode(session, options.interactionMode)
+  assertAcpConfirmedOpenCodeMode(session, confirmedInteractionMode)
   return {
     applied: true,
     ...(options.model ? { confirmedModel: options.model } : {}),
-    ...(options.interactionMode ? { confirmedInteractionMode: options.interactionMode } : {})
+    ...(confirmedInteractionMode ? { confirmedInteractionMode } : {})
   }
 }
 

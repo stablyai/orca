@@ -1,3 +1,4 @@
+import { CUSTOM_AGENT_HOLD } from './database/journal-custom-agent-holds'
 import { isOpenCodeMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
@@ -9,9 +10,6 @@ import {
   extractJournalQueueCardOwner,
   hydrateJournalQueueCardOwner
 } from './journal-item-owner-column'
-
-// Older readers discard custom modes but honor a held card before batch or automatic admission.
-const CUSTOM_AGENT_HOLD = 'requires_opencode_agent'
 
 function needsAgentHold(card: QueuedMessageRow): boolean {
   return (

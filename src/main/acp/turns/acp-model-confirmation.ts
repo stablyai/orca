@@ -5,7 +5,10 @@ import {
   type SubmissionRejectionFact
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import { isOpenCodeMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import {
+  isOpenCodeMode,
+  isAgentSessionInteractionMode
+} from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 
@@ -51,11 +54,24 @@ function unconfirmedModelRejection(
     : null
 }
 
+export function openCodeModeToConfirm(
+  session: Pick<AcpStructuredSession, 'spec' | 'options'>,
+  mode: string | undefined
+): string | undefined {
+  if (!session.spec.dialect.openCodeAgents) {
+    return undefined
+  }
+  return isOpenCodeMode(mode) ||
+    (isAgentSessionInteractionMode(mode) && session.options.write('interactionMode', mode))
+    ? mode
+    : undefined
+}
+
 function unconfirmedOpenCodeModeRejection(
   session: Pick<AcpStructuredSession, 'spec' | 'options'>,
   expectedMode: string | undefined
 ): SubmissionRejectionFact | null {
-  if (!session.spec.dialect.openCodeAgents || !isOpenCodeMode(expectedMode)) {
+  if (!session.spec.dialect.openCodeAgents || expectedMode === undefined) {
     return null
   }
   return session.options.read().current.openCodeAgents?.currentValue === expectedMode
@@ -79,16 +95,7 @@ export function assertAcpConfirmedOpenCodeMode(
   session: Pick<AcpStructuredSession, 'spec' | 'options'>,
   expectedMode: string | undefined
 ): void {
-  if (session.spec.dialect.openCodeAgents && isOpenCodeMode(expectedMode)) {
-    assertAcpActiveOpenCodeMode(session, expectedMode)
-  }
-}
-
-export function assertAcpActiveOpenCodeMode(
-  session: Pick<AcpStructuredSession, 'options'>,
-  expectedMode: string
-): void {
-  if (session.options.read().current.openCodeAgents?.currentValue !== expectedMode) {
+  if (unconfirmedOpenCodeModeRejection(session, expectedMode)) {
     throw modelConfirmationRejected(OPENCODE_MODE_CHANGED_DETAIL)
   }
 }
@@ -108,7 +115,8 @@ export function acpTurnModelGuard(
   expectedModel: string | undefined,
   expectedMode?: string
 ): { rejectBeforeStart?: () => SubmissionRejectionFact | null } {
-  return session.spec.dialect.requiresModelWrite || isOpenCodeMode(expectedMode)
+  return session.spec.dialect.requiresModelWrite ||
+    (session.spec.dialect.openCodeAgents && expectedMode !== undefined)
     ? {
         rejectBeforeStart: () =>
           unconfirmedOpenCodeModeRejection(session, expectedMode) ??

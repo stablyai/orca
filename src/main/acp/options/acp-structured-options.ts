@@ -23,10 +23,6 @@ import type {
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
-function isSelect(option: SessionConfigOption): option is SelectOption {
-  return option.type === 'select'
-}
-
 export class AcpStructuredOptions {
   constructor(readonly dialect: AcpDialect = {}) {}
 
@@ -214,7 +210,8 @@ export class AcpStructuredOptions {
         this.unobservedCurrent.delete(k)
       }
     }
-    const effortOpt = this.effortOption()
+    const effortOpt = acpEffortOption(this.configOptions)
+    obs('interactionMode', this.select('mode'))
     obs('model', this.select('model'))
     obs('effort', effortOpt)
     if (
@@ -280,10 +277,13 @@ export class AcpStructuredOptions {
   /** Only Build may fall back silently when the selected mode is unavailable. */
   needsInteractionMode(value: string): boolean {
     const write = this.write('interactionMode', value)
-    return write?.method === 'config'
-      ? this.appliedInput.get('interactionMode') !== value ||
-          this.select('mode')?.currentValue !== write.value
-      : value !== 'default'
+    if (write?.method !== 'config') {
+      return value !== 'default'
+    }
+    const unconfirmed = this.dialect.openCodeAgents
+      ? this.unobservedCurrent.has('interactionMode') || this.writing > 0 || this.unsettled.size > 0
+      : this.appliedInput.get('interactionMode') !== value
+    return unconfirmed || this.select('mode')?.currentValue !== write.value
   }
 
   /** Native choices never establish an unobserved model's capability or configured default. */
@@ -352,11 +352,9 @@ export class AcpStructuredOptions {
   private currentValues = (): Readonly<Record<string, string | undefined>> =>
     menu.acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
 
-  private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)
-
   private idSelect(id: string | undefined): SelectOption | null {
     const option = id ? this.configOptions.find((entry) => entry.id === id) : undefined
-    return option && isSelect(option) ? option : null
+    return option?.type === 'select' ? option : null
   }
 
   private select(category: string): SelectOption | null {

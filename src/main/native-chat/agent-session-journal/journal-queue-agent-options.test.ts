@@ -57,7 +57,23 @@ it('keeps custom agent cards held for older batch readers across pause and resum
     expect(() => legacyTransition.run('waiting')).toThrow('compatible Orca')
     expect(() => legacyTransition.run('dispatched')).toThrow('compatible Orca')
     legacyTransition.run('returned')
-    expect(read().card).toMatchObject({ state: 'returned', options })
+    expect(read().card).toMatchObject({ state: 'returned', holdReason: null, options })
+    const first = {
+      body,
+      holdReason: null,
+      queuedAt: null,
+      targetSelection: { agent: 'claude' as const }
+    }
+    const switchToOpenCode = { ...first, targetSelection: { agent: 'opencode' as const } }
+    const batch = (last: Parameters<typeof queueBatchCompatibility>[0][number]) =>
+      queueBatchCompatibility([first, switchToOpenCode, last], 'opencode', true)
+    expect(batch(stored())).toEqual({ block: 'held' })
+    expect(stored()).toMatchObject({ holdReason: 'requires_opencode_agent', options })
+    db.exec('DROP TRIGGER journal_hold_returned_agent')
+    legacyTransition.run('returned')
+    migrateJournalDomainSchema(db)
+    expect(batch(stored())).toEqual({ block: 'held' })
+    expect(read().card).toMatchObject({ state: 'returned', holdReason: null, options })
     expect(() => legacyTransition.run('dispatched')).toThrow('compatible Orca')
     const prior = read()
     replaceJournalDomainQueueRow(db, target, prior, {

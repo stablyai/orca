@@ -1,24 +1,56 @@
 import { expect, it } from 'vitest'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { OPENCODE_REACTIVE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
-import { acpTurnModelGuard, assertAcpConfirmedOpenCodeMode } from './acp-model-confirmation'
+import { AcpStructuredOptions } from '../options/acp-structured-options'
+import {
+  acpTurnModelGuard,
+  assertAcpConfirmedOpenCodeMode,
+  openCodeModeToConfirm
+} from './acp-model-confirmation'
 
 function session(currentMode: string): Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'> {
+  const options = new AcpStructuredOptions(OPENCODE_REACTIVE_ACP_DIALECT)
+  options.adoptConfigOptions([
+    {
+      type: 'select',
+      id: 'mode',
+      name: 'Agent',
+      category: 'mode',
+      currentValue: currentMode,
+      options: ['build', 'plan', 'reviewer'].map((value) => ({ value, name: value }))
+    }
+  ])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these assertions narrow the fake to the spec/options fields under test.
   return {
     spec: { dialect: OPENCODE_REACTIVE_ACP_DIALECT },
-    options: { read: () => ({ current: { openCodeAgents: { currentValue: currentMode } } }) },
+    options,
     turns: undefined
   } as unknown as Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>
 }
 
 it('requires a selected custom OpenCode agent to remain active through dispatch', () => {
   const selected = 'opencode:reviewer'
-  expect(() => assertAcpConfirmedOpenCodeMode(session(selected), selected)).not.toThrow()
-  expect(() => assertAcpConfirmedOpenCodeMode(session('default'), selected)).toThrow(
+  expect(() => assertAcpConfirmedOpenCodeMode(session('reviewer'), selected)).not.toThrow()
+  expect(() => assertAcpConfirmedOpenCodeMode(session('build'), selected)).toThrow(
     'selected OpenCode agent could not be confirmed'
   )
-  const guard = acpTurnModelGuard(session('default'), undefined, selected)
+  const guard = acpTurnModelGuard(session('build'), undefined, selected)
   expect(guard.rejectBeforeStart).toBeDefined()
   expect(guard.rejectBeforeStart?.()).toMatchObject({ kind: 'providerRejected' })
 })
+
+it.each(['default', 'plan'])(
+  'rechecks an already active %s before releasing a delayed prompt',
+  (mode) => {
+    const live = session(mode === 'default' ? 'build' : 'plan')
+    expect(live.options.needsInteractionMode(mode)).toBe(false)
+    const expected = openCodeModeToConfirm(live, mode)
+    const guard = acpTurnModelGuard(live, undefined, expected)
+    expect(guard.rejectBeforeStart?.()).toBeNull()
+    live.options.adoptCurrentMode('reviewer')
+    expect(guard.rejectBeforeStart?.()).toMatchObject({ kind: 'providerRejected' })
+    expect(() => assertAcpConfirmedOpenCodeMode(live, expected)).toThrow(
+      'selected OpenCode agent could not be confirmed'
+    )
+  }
+)
