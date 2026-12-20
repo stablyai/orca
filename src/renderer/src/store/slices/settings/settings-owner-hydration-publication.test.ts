@@ -150,6 +150,46 @@ describe('owner worktree visibility hydration', () => {
       expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(false)
     })
   }
+  it('reconciles an invalidated write that commits after a rollback broadcast', async () => {
+    const initial = { ...getDefaultSettings('/Users/test') }
+    let main = { ...initial }
+    let releaseHttpsOnly!: () => void
+    const held = new Promise<void>((resolve) => (releaseHttpsOnly = resolve))
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          get: async () => main,
+          set: async (updates: Partial<GlobalSettings>) => {
+            main = { ...main, ...updates }
+            const snapshot = { ...main }
+            if ('runtimePairingHttpsOnly' in updates) {
+              await held
+            }
+            return snapshot
+          }
+        }
+      }
+    })
+    useAppStore.setState({
+      settings: initial,
+      runtimeEnvironmentCatalogHydrated: true,
+      hydrateRuntimeEnvironmentStatuses: vi.fn(async () => {}),
+      fetchAllWorktrees: vi.fn(async () => [])
+    })
+
+    const write = useAppStore.getState().updateSettings({ runtimePairingHttpsOnly: true })
+    // Another window's failed enable rolls back and broadcasts false before this commit lands.
+    invalidateHttpsOnlyWrites()
+    useAppStore.setState((state) => ({
+      settings: { ...state.settings!, runtimePairingHttpsOnly: false }
+    }))
+    releaseHttpsOnly()
+    await write
+
+    expect(main.runtimePairingHttpsOnly).toBe(true)
+    expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(true)
+  })
+
   it('does not roll back saves acknowledged while it was reading the default host', async () => {
     let releaseDefaultHostRead!: () => void
     callRuntimeRpcMock.mockImplementation(
