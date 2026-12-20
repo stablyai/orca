@@ -7,6 +7,7 @@ import {
   formatPlanStepsMarkdown,
   type LarkCard2
 } from './lark-progress-cards'
+import type { LarkLivePatchOutcome } from './lark-status-card-patch'
 import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
 export const INITIAL_STATUS_KEY = `${LARK_WORKING_STATUS_TEXT}\0`
@@ -64,7 +65,7 @@ export async function dispatchLarkActivityPatch<
     appId: string,
     messageId: string,
     card: LarkCard2
-  ) => Promise<boolean>
+  ) => Promise<LarkLivePatchOutcome>
 }): Promise<void> {
   const { turns, externalId, event, now, patchThrottleMs, getClient, patchCard } = params
   const slot = turns.get(externalId)?.at(-1)
@@ -120,9 +121,9 @@ export async function dispatchLarkActivityPatch<
     slot.lastUpdatedAt = now()
     const prevCount = turn.pendingPatch?.messageId === messageId ? turn.pendingPatch.count : 0
     turn.pendingPatch = { messageId, key: render.key, count: prevCount + 1 }
-    let sent = false
+    let outcome: LarkLivePatchOutcome = 'skipped'
     try {
-      sent = await patchCard(
+      outcome = await patchCard(
         liveClient,
         slot.accountId,
         messageId,
@@ -140,7 +141,7 @@ export async function dispatchLarkActivityPatch<
     if (slot.statusRef !== messageId) {
       return
     }
-    if (sent) {
+    if (outcome === 'sent') {
       turn.lastPatchedKey = render.key
       turn.failedPatchRetries = 0
     }
@@ -166,7 +167,7 @@ export async function dispatchLarkActivityPatch<
       return
     }
     if (
-      !sent &&
+      outcome === 'rejected' &&
       !turn.trailingPatchTimer &&
       getClient(slot.accountId) &&
       (turn.failedPatchRetries ?? 0) < MAX_FAILED_PATCH_RETRIES

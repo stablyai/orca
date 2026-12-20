@@ -4,6 +4,11 @@ import { dispatchLarkActivityPatch, INITIAL_STATUS_KEY } from './lark-activity-p
 import type { LarkCard2 } from './lark-progress-cards'
 import type { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
+import {
+  acquireStatusCardUpdate,
+  patchLiveStatusCard,
+  type LarkLivePatchOutcome
+} from './lark-status-card-patch'
 import { createLarkTurnUi } from './lark-status-cards'
 
 const TEST_APP_ID = 'cli_test_app_0001'
@@ -11,12 +16,13 @@ const TEST_EXTERNAL_ID = `${TEST_APP_ID}:oc_chat_alpha`
 const TEST_CARD_ID = 'om_card_0001'
 const THROTTLE_MS = 3_000
 
-async function createTestHarness(patchCard: (card: LarkCard2) => Promise<boolean>) {
+async function createTestHarness(patchCard: (card: LarkCard2) => Promise<LarkLivePatchOutcome>) {
   let nowMs = 1_700_000_000_000
   const store = new LarkStateStore(':memory:')
   const raw = {
     sendMessage: vi.fn(async () => ({ messageId: TEST_CARD_ID })),
-    deleteMessage: vi.fn(async () => {})
+    deleteMessage: vi.fn(async () => {}),
+    patchCardMessage: vi.fn(async (_messageId: string, _card: unknown) => {})
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the LarkRestClient methods used by createLarkTurnUi
   const client = raw as unknown as LarkRestClient
@@ -46,6 +52,9 @@ async function createTestHarness(patchCard: (card: LarkCard2) => Promise<boolean
 
   return {
     slot,
+    store,
+    client,
+    raw,
     turnUi,
     patchSpy,
     advanceNow: (ms: number) => {
@@ -76,12 +85,12 @@ describe('dispatchLarkActivityPatch failed patch retry', () => {
 
   it('retries a rejected patch (including coalesced same-window activity) until accepted and resets count on success', async () => {
     vi.useFakeTimers()
-    const firstPatchGate = Promise.withResolvers<boolean>()
-    const results = [true, false, false, true]
+    const firstPatchGate = Promise.withResolvers<LarkLivePatchOutcome>()
+    const results: LarkLivePatchOutcome[] = ['sent', 'rejected', 'rejected', 'sent']
     let callIndex = 0
     const h = await createTestHarness(() => {
       callIndex += 1
-      return callIndex === 1 ? firstPatchGate.promise : Promise.resolve(results.shift() ?? true)
+      return callIndex === 1 ? firstPatchGate.promise : Promise.resolve(results.shift() ?? 'sent')
     })
     try {
       const nineSteps: ConnectorTurnActivityStep[] = Array.from({ length: 9 }, (_, i) => ({
@@ -101,7 +110,7 @@ describe('dispatchLarkActivityPatch failed patch retry', () => {
       expect(h.patchSpy).toHaveBeenCalledTimes(1)
 
       // PATCH 1 is rejected; a retry must be queued on the throttle timer despite equal rendered key.
-      firstPatchGate.resolve(false)
+      firstPatchGate.resolve('rejected')
       await firstDispatch
       expect(h.slot.meta.lastPatchedKey).toBe(INITIAL_STATUS_KEY)
       expect(h.slot.meta.trailingPatchTimer).toBeDefined()
@@ -134,7 +143,7 @@ describe('dispatchLarkActivityPatch failed patch retry', () => {
 
   it('stops retrying persistent failures after the bounded retry limit', async () => {
     vi.useFakeTimers()
-    const h = await createTestHarness(async () => false)
+    const h = await createTestHarness(async () => 'rejected')
     try {
       h.advanceNow(3_500)
       await h.dispatch({ text: 'Running lint' })
@@ -159,7 +168,7 @@ describe('dispatchLarkActivityPatch failed patch retry', () => {
 
   it('cancels a queued retry when settlement shifts the turn before the throttle timer fires', async () => {
     vi.useFakeTimers()
-    const h = await createTestHarness(async () => false)
+    const h = await createTestHarness(async () => 'rejected')
     try {
       h.advanceNow(3_500)
       await h.dispatch({ text: 'Verifying output' })
@@ -179,8 +188,8 @@ describe('dispatchLarkActivityPatch failed patch retry', () => {
 
   it('skips an equal render after a retried patch succeeds', async () => {
     vi.useFakeTimers()
-    const results = [false, true]
-    const h = await createTestHarness(async () => results.shift() ?? true)
+    const results: LarkLivePatchOutcome[] = ['rejected', 'sent']
+    const h = await createTestHarness(async () => results.shift() ?? 'sent')
     try {
       h.advanceNow(3_500)
       await h.dispatch({ text: 'Preparing summary' })
@@ -195,6 +204,58 @@ describe('dispatchLarkActivityPatch failed patch retry', () => {
       await h.dispatch({ text: 'Preparing summary' })
       await vi.advanceTimersByTimeAsync(THROTTLE_MS)
       expect(h.patchSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      h.close()
+    }
+  })
+
+  it('does not spend the retry budget on skipped patches so a subsequent rejection still retries', async () => {
+    vi.useFakeTimers()
+    const h = await createTestHarness(async () => 'sent')
+    const dispatchReal = (text: string) =>
+      dispatchLarkActivityPatch({
+        turns: h.turnUi.turns,
+        externalId: TEST_EXTERNAL_ID,
+        event: { text },
+        now: () => {
+          return h.slot.startedAt + elapsed
+        },
+        patchThrottleMs: THROTTLE_MS,
+        getClient: () => h.client,
+        isWatching: () => true,
+        patchCard: (c, appId, msgId, card) => patchLiveStatusCard(c, h.store, appId, msgId, card)
+      })
+    let elapsed = 0
+    try {
+      const releaseUpdate = acquireStatusCardUpdate(h.store, TEST_APP_ID, TEST_CARD_ID)
+
+      // Two skipped patches while a status card update is held must neither queue retries nor burn budget.
+      elapsed += 3_500
+      await dispatchReal('Syncing draft')
+      expect(h.raw.patchCardMessage).not.toHaveBeenCalled()
+      expect(h.slot.meta.trailingPatchTimer).toBeUndefined()
+      expect(h.slot.meta.failedPatchRetries).toBeUndefined()
+
+      elapsed += 3_500
+      await dispatchReal('Syncing draft')
+      expect(h.raw.patchCardMessage).not.toHaveBeenCalled()
+      expect(h.slot.meta.trailingPatchTimer).toBeUndefined()
+      expect(h.slot.meta.failedPatchRetries).toBeUndefined()
+
+      releaseUpdate()
+
+      // A real rejection afterwards still retries on the throttle timer and succeeds.
+      h.raw.patchCardMessage.mockRejectedValueOnce(new Error('429 rate limited'))
+      elapsed += 3_500
+      await dispatchReal('Syncing draft')
+      expect(h.raw.patchCardMessage).toHaveBeenCalledTimes(1)
+      expect(h.slot.meta.trailingPatchTimer).toBeDefined()
+
+      elapsed += THROTTLE_MS
+      await vi.advanceTimersByTimeAsync(THROTTLE_MS)
+      expect(h.raw.patchCardMessage).toHaveBeenCalledTimes(2)
+      expect(h.slot.meta.lastPatchedKey).toBe('Syncing draft\0')
+      expect(h.slot.meta.failedPatchRetries).toBe(0)
     } finally {
       h.close()
     }
