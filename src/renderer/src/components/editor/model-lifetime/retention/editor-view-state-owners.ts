@@ -1,3 +1,4 @@
+import { forgetVideoNotes } from '../../document-media/video-tab-notes'
 import { changedRecordKeys } from '@/store/keyed-subscriptions/keyed-entity-store'
 import {
   editorPlacementIndex,
@@ -35,6 +36,11 @@ export function liveViewOwnerKey(
     : undefined
 }
 
+export function releaseClosedFileViews(fileId: string): void {
+  forgetVideoNotes(fileId)
+  unpinEditorViewStateOwner(fileId)
+}
+
 export function releaseClosedTabViews(
   before: ViewStateStore['unifiedTabsByWorktree'],
   { unifiedTabsByWorktree: after, openFiles }: ViewStateStore
@@ -59,6 +65,7 @@ export function releaseClosedTabViews(
   }
   for (const [tabId, fileId] of removed) {
     unpinEditorViewStateOwner(tabOwnerKey(tabId))
+    forgetVideoNotes(fileId, tabId)
     // Whole-file closure goes through the kept-buffer and reopen checks.
     if (openFileIndex(openFiles).has(fileId)) {
       forgetDiffViewerTab(fileId, tabId)

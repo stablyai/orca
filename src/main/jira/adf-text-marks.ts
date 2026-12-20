@@ -73,6 +73,15 @@ function proseNodes(value: string): PhrasingContent[] {
   return result
 }
 
+function smartLinkNodes(url: string): PhrasingContent[] {
+  const nodes = proseNodes(url)
+  // Jira supplies the whole destination, including punctuation that would end a URL in prose.
+  if (nodes.length > 1 && /^https?:\/\//i.test(url)) {
+    return [{ type: 'link', url, children: [{ type: 'text', value: url }] }]
+  }
+  return nodes
+}
+
 function appendWrapped(
   target: PhrasingContent[],
   wrappers: Wrapper[],
@@ -231,8 +240,15 @@ export function adfInlineNodes(
       }
     } else {
       const attrs = adfRecord(node.attrs)
-      const text = adfString(attrs.text) || adfString(attrs.shortName) || adfString(attrs.url)
-      result.push(...(text ? proseNodes(text) : adfInlineNodes(node.content, renderMedia, inTable)))
+      const text = adfString(attrs.text) || adfString(attrs.shortName)
+      const url = adfString(attrs.url)
+      if (text) {
+        result.push(...proseNodes(text))
+      } else if (url) {
+        result.push(...smartLinkNodes(url))
+      } else {
+        result.push(...adfInlineNodes(node.content, renderMedia, inTable))
+      }
     }
   }
   return normalizedStyles(result)

@@ -78,9 +78,9 @@ describe('the WSL hosts policy Stage 2 field', () => {
 
   it('lets a policy that names Stage 2 decide it, over the code’s rollout', () => {
     const parsed = parseWslHostsPolicy(
-      JSON.stringify({ version: 1, revision: 3, wslHosts: 'allow', autoMoveStage2Hardened: 50 })
+      JSON.stringify({ version: 1, revision: 3, wslHosts: 'allow', autoMoveStage2Hardened: 75 })
     )
-    expect(parsed.ok && wslHostsPolicyAutoMove(parsed.policy)).toBe(50)
+    expect(parsed.ok && wslHostsPolicyAutoMove(parsed.policy)).toBe(75)
     expect(parsed.ok && wslHostsPolicyDecidesAutoMove(parsed.policy)).toBe(true)
   })
 })

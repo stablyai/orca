@@ -72,6 +72,28 @@ function isPathLikeLabel(label: string, target: string): boolean {
   return normalizedLabel.includes('/') && normalizedLabel === normalizedTarget
 }
 
+/** Bare Markdown destinations break on whitespace or unbalanced parens; keep `<...>` when needed. */
+function needsAngleBrackets(rawUrl: string): boolean {
+  if (/\s/.test(rawUrl)) {
+    return true
+  }
+  let depth = 0
+  for (let i = 0; i < rawUrl.length; i += 1) {
+    const ch = rawUrl.charCodeAt(i)
+    if (ch === 92) {
+      i += 1
+    } else if (ch === 40) {
+      depth += 1
+    } else if (ch === 41) {
+      if (depth === 0) {
+        return true
+      }
+      depth -= 1
+    }
+  }
+  return depth !== 0
+}
+
 function unwrapOutsideFences(segment: string): string {
   const preserved: string[] = []
   const stash = (value: string): string => {
@@ -88,7 +110,8 @@ function unwrapOutsideFences(segment: string): string {
       text,
       (label, url, rawUrl, isImage) => {
         if (WEB_LINK_PROTOCOL_RE.test(url)) {
-          const raw = `${isImage ? '!' : ''}[${label}](${rawUrl})`
+          const destination = needsAngleBrackets(rawUrl) ? `<${rawUrl}>` : rawUrl
+          const raw = `${isImage ? '!' : ''}[${label}](${destination})`
           return isImage ? stash(restore(raw)) : raw
         }
         const restoredLabel = restore(label)

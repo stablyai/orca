@@ -12,8 +12,6 @@ import type { WorktreeCatalogSnapshot } from './worktree-catalog-snapshot-client
 
 export type HomeWorktreeSummary = {
   worktreeId: string
-  hostId?: Worktree['hostId']
-  identity?: Worktree['identity']
   repo: string
   branch: string
   displayName: string
@@ -70,24 +68,30 @@ export type HostWorktreeInfo = {
   countsProvenAt?: number
 }
 
-export function homeAgentEntries(
-  // A WSL host's rows carry these too, so its agents list as the desktop's own do.
-  worktrees: readonly (Pick<
-    HomeWorktreeSummary,
-    'worktreeId' | 'hostId' | 'identity' | 'displayName' | 'repo' | 'branch' | 'agents'
-  > &
-    Pick<MobileRelayServerWorktreeRow, 'relayedSshHostId'>)[],
-  botByHomeId: ReadonlyMap<string, HomeAgentBot> = new Map()
-): HomeAgentEntry[] {
-  return worktrees.flatMap((worktree) => {
-    if (!Array.isArray(worktree.agents)) {
-      return []
+type AgentWorkspace = Pick<
+  Worktree,
+  'worktreeId' | 'hostId' | 'identity' | 'displayName' | 'repo' | 'branch' | 'agents'
+> &
+  Pick<MobileRelayServerWorktreeRow, 'relayedSshHostId'>
+
+export function appendHomeAgentEntries(
+  entries: HomeAgentEntry[],
+  worktree: AgentWorkspace,
+  bot?: HomeAgentBot
+): void {
+  const { agents } = worktree
+  if (!Array.isArray(agents) || agents.length === 0) {
+    return
+  }
+  const workspaceHostId = normalizeExecutionHostId(
+    worktree.identity?.executionHostId ?? worktree.relayedSshHostId ?? worktree.hostId
+  )
+  for (let i = 0; i < agents.length; i++) {
+    if (!(i in agents)) {
+      continue
     }
-    const bot = botByHomeId.get(worktree.worktreeId)
-    const workspaceHostId = normalizeExecutionHostId(
-      worktree.identity?.executionHostId ?? worktree.relayedSshHostId ?? worktree.hostId
-    )
-    return worktree.agents.map((agent) => ({
+    const agent = agents[i]
+    entries.push({
       worktreeId: worktree.worktreeId,
       ...(workspaceHostId ? { workspaceHostId } : {}),
       workspaceName: bot?.name || worktree.displayName || worktree.repo,
@@ -95,8 +99,19 @@ export function homeAgentEntries(
       branch: worktree.branch,
       agent,
       ...(bot ? { bot } : {})
-    }))
+    })
+  }
+}
+
+export function homeAgentEntries(
+  worktrees: readonly AgentWorkspace[],
+  botByHomeId?: ReadonlyMap<string, HomeAgentBot>
+): HomeAgentEntry[] {
+  const entries: HomeAgentEntry[] = []
+  worktrees.forEach((worktree) => {
+    appendHomeAgentEntries(entries, worktree, botByHomeId?.get(worktree.worktreeId))
   })
+  return entries
 }
 
 /** One desktop's counts read, as its card and the Agents list see it. */

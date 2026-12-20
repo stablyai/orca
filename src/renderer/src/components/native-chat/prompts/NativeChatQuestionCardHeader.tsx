@@ -31,6 +31,7 @@ export type NativeChatQuestionStep = { answered: boolean }
 export function NativeChatQuestionCardHeader({
   steps,
   index,
+  icon,
   question,
   disabled,
   cancelDisabled,
@@ -40,6 +41,7 @@ export function NativeChatQuestionCardHeader({
 }: {
   steps: readonly NativeChatQuestionStep[]
   index: number
+  icon: boolean
   question: React.ReactNode
   disabled: boolean
   cancelDisabled: boolean
@@ -57,7 +59,9 @@ export function NativeChatQuestionCardHeader({
       // Its icon buttons take the options' focus outline, not the shared ring.
       className="flex min-h-9 shrink-0 flex-wrap items-start gap-1.5 bg-primary/9 py-2 pr-1.5 pl-3.5 text-xs text-foreground [&_button:focus-visible]:ring-0 [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-foreground/45 [&_button:focus-visible]:outline-solid"
     >
-      <MessageCircleQuestionMark aria-hidden className="mt-0.75 size-3.5 shrink-0 text-primary" />
+      {icon ? (
+        <MessageCircleQuestionMark aria-hidden className="mt-0.75 size-3.5 shrink-0 text-primary" />
+      ) : null}
       {/* The question gets the room it needs: capping it (and fading the overflow) hid the reason it was asked. */}
       <div
         data-native-chat-dock-floor-lines={2}
