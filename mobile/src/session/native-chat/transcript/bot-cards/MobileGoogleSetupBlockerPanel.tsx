@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
 import type {
   GoogleSetupAction,
   GoogleSetupBlocker
@@ -9,11 +9,13 @@ import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions } from './MobileBotCardFrame'
+import {
+  MobileBotCardBlocker,
+  MobileBotCardFooter,
+  type MobileBotCardAction
+} from './MobileBotCardParts'
 import { googleStatusRead } from './mobile-bot-card-operations'
 import { answerMobileGoogleSetup } from './mobile-google-setup-store'
 import {
@@ -29,14 +31,29 @@ import {
   type MobileGoogleSetupScope
 } from './MobileGoogleSetupCardParts'
 
-/** Where the setup is stuck and its buttons. One that signs in, imports a key or opens Google Cloud
- *  is on the computer, so the phone names it in one line instead. */
+const NO_LEAD: readonly MobileBotCardAction[] = []
+
+/** Waits on something outside the owner; the rest failed and need them. */
+const AMBER_BLOCKERS: ReadonlySet<GoogleSetupBlocker['kind']> = new Set([
+  'paused',
+  'needs-user',
+  'other-account',
+  'signed-out',
+  'needs-permission',
+  'api-off'
+])
+
+/** Where the setup is stuck, as the card's tinted line, and its buttons as the card's footer after
+ *  `lead`. One that signs in, imports a key or opens Google Cloud is on the computer, so the phone
+ *  names it in one line instead. */
 export function MobileGoogleSetupBlockerPanel({
   scope,
-  blocker
+  blocker,
+  lead = NO_LEAD
 }: {
   scope: MobileGoogleSetupScope
   blocker: GoogleSetupBlocker
+  lead?: readonly MobileBotCardAction[]
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -74,47 +91,46 @@ export function MobileGoogleSetupBlockerPanel({
   const shown = pressed.filter((entry) => entry.press !== null)
   const elsewhere = pressed.find((entry) => entry.press === null)?.action
   return (
-    <View style={styles.panel}>
-      <Text style={[styles.panelText, scaledType(typography.bodySize, fontScale)]}>
-        {googleSetupBlockerText(t, locale, blocker)}
-      </Text>
-      <MobileGoogleSetupError text={error} fontScale={fontScale} />
-      {copied ? (
-        <MobileGoogleSetupMuted
-          text={t('chat.botCards.google.copied', 'Copied. Send it to your Google admin.')}
+    <>
+      <View style={styles.panel}>
+        <MobileBotCardBlocker
+          tone={AMBER_BLOCKERS.has(blocker.kind) ? 'amber' : 'red'}
+          text={googleSetupBlockerText(t, locale, blocker)}
           fontScale={fontScale}
         />
-      ) : null}
-      {shown.length > 0 ? (
-        <MobileBotCardActions>
-          {shown.map(({ action, press }, index) => (
-            <MobileNativeChatNoticePill
-              key={action.id}
-              label={googleSetupActionText(t, locale, action)}
-              primary={index === 0}
-              disabled={busy}
-              onPress={() => void run(async () => (client && press ? press(client) : undefined))}
-            />
-          ))}
-        </MobileBotCardActions>
-      ) : null}
-      {elsewhere ? (
-        <MobileGoogleSetupOnComputer
-          text={t(
-            'chat.botCards.google.action.onComputer',
-            'For “{{action}}”, use Orca on your computer.',
-            {
-              action: googleSetupActionText(t, locale, elsewhere)
-            }
-          )}
-          fontScale={fontScale}
-        />
-      ) : null}
-    </View>
+        {error ? <MobileGoogleSetupError text={error} fontScale={fontScale} /> : null}
+        {copied ? (
+          <MobileGoogleSetupMuted
+            text={t('chat.botCards.google.copied', 'Copied. Send it to your Google admin.')}
+            fontScale={fontScale}
+          />
+        ) : null}
+        {elsewhere ? (
+          <MobileGoogleSetupOnComputer
+            text={t(
+              'chat.botCards.google.action.onComputer',
+              'For “{{action}}”, use Orca on your computer.',
+              { action: googleSetupActionText(t, locale, elsewhere) }
+            )}
+            fontScale={fontScale}
+          />
+        ) : null}
+      </View>
+      <MobileBotCardFooter
+        actions={[
+          ...lead,
+          ...shown.map(({ action, press }) => ({
+            label: googleSetupActionText(t, locale, action),
+            disabled: busy,
+            onPress: () => void run(async () => (client && press ? press(client) : undefined))
+          }))
+        ]}
+        fontScale={fontScale}
+      />
+    </>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  panel: { gap: spacing.sm },
-  panelText: { color: colors.textPrimary }
+const stylesSheet = themedStyleSheet(() => ({
+  panel: { marginTop: 10, gap: spacing.sm }
 }))

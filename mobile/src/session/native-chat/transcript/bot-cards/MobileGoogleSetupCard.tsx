@@ -1,15 +1,13 @@
 // A Google setup card in a bot's chat on the phone, drawn from the bot's setup run as the computer's
 // is (GoogleSetupChatCard), so both show the same and follow the run as the bot moves it.
-import { Text } from 'react-native'
+import { Globe, Square } from 'lucide-react-native'
 import {
   isNewestGoogleSetupCard,
   type GoogleSetupCardRef
 } from '../../../../../../src/shared/google/google-setup-card'
 import { useHostBotById } from '../../../../bots/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { MobileBotCardCapsule, MobileBotCardFallback } from './MobileBotCardFrame'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { useMobileGoogleSetup } from './mobile-google-setup-store'
 import type { MobileGoogleSetupScope } from './MobileGoogleSetupCardParts'
@@ -37,7 +35,6 @@ export function MobileGoogleSetupCard({
   fallback: string
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   const bot = useHostBotById(card.botId)
@@ -49,14 +46,26 @@ export function MobileGoogleSetupCard({
     card.runId
   )
   const run = setup?.run
-  const line = (text: string) => (
-    <Text style={[styles.line, scaledType(typography.bodySize, fontScale)]}>{text}</Text>
+  const unread = (
+    <MobileBotCardFallback
+      icon={Globe}
+      title={t('chat.botCards.google.fallbackTitle', 'Google setup')}
+      meta={t('chat.botCards.finishOnComputer', 'Finish it in Orca on your computer')}
+      fallback={fallback}
+      fontScale={fontScale}
+    />
   )
   if (!host || !bot || !run) {
-    return line(fallback)
+    return unread
   }
   if (run.id !== card.runId) {
-    return line(t('chat.botCards.google.ended', 'This Google setup ended.'))
+    return (
+      <MobileBotCardCapsule
+        icon={Square}
+        label={t('chat.botCards.google.endedCapsule', 'Google setup ended')}
+        fontScale={fontScale}
+      />
+    )
   }
   const scope: MobileGoogleSetupScope = {
     client: host.client,
@@ -82,7 +91,7 @@ export function MobileGoogleSetupCard({
       return card.step ? (
         <MobileGoogleSetupStepCard scope={scope} step={card.step} newest={newest} />
       ) : (
-        line(fallback)
+        unread
       )
     case 'connect':
       return <MobileGoogleSetupConnectCard scope={scope} newest={newest} />
@@ -90,7 +99,3 @@ export function MobileGoogleSetupCard({
       return <MobileGoogleSetupConnectedCard scope={scope} />
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  line: { color: colors.textMuted }
-}))

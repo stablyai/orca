@@ -1220,17 +1220,8 @@
         "openMemory": "Gedächtnis öffnen"
       },
       "google": {
-        "ended": "Diese Google-Einrichtung wurde beendet.",
         "receipt": {
-          "change": "Ändern",
-          "dismissed": "✓ Verworfen",
-          "imported": "✓ Du hast die Datei deines Teams hinzugefügt",
-          "chose": "✓ Gewählt: {{what}}",
-          "signedInAs": "✓ Angemeldet als {{email}}",
-          "signedIn": "✓ Angemeldet",
-          "done": "✓ Erledigt",
-          "takeOver": "✓ {{bot}} übernimmt ab hier",
-          "stopped": "Einrichtung gestoppt"
+          "change": "Ändern"
         },
         "heading": "Google verbinden",
         "path": {
@@ -1246,10 +1237,7 @@
         "notNow": "Nicht jetzt",
         "progress": {
           "heading": "Google wird eingerichtet",
-          "done": "Erledigt",
           "waiting": "Wartet auf dich",
-          "working": "In Arbeit",
-          "stopped": "Gestoppt",
           "doneCount": "{{count}} Schritte erledigt",
           "more": "+ {{count}} weitere Schritte"
         },
@@ -1294,7 +1282,6 @@
         "otherAccount": "Konto wechseln",
         "letMe": "Das mache ich selbst",
         "step": {
-          "headingCount": "Du bist dran · {{n}} von {{total}}",
           "watching": "Beobachtet die Seite",
           "onComputer": "Erledige das in Google Cloud auf deinem Computer.",
           "account": "Bei Google anmelden",
@@ -1457,8 +1444,7 @@
         "noSecret": "Keines",
         "sampleCall": "Beispielaufruf",
         "sampleNote": "Startet einen echten Lauf",
-        "send": "Senden",
-        "copiedReceipt": "✓ URL kopiert"
+        "send": "Senden"
       }
     },
     "eventRow": {

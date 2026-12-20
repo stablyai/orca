@@ -1,8 +1,8 @@
-// The pieces every phone Google setup card shares: its frame, the receipt under an answer, the
-// numbered notes, the line that points to the computer, and the answer call.
+// The pieces every phone Google setup card shares: its frame, the numbered notes, the line that
+// points to the computer, and the answer call.
 import { useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Laptop } from 'lucide-react-native'
+import { Text, View } from 'react-native'
+import { CircleCheck, Laptop } from 'lucide-react-native'
 import type { GoogleSetupBlocker } from '../../../../../../src/shared/google/google-setup-blocker'
 import type {
   GoogleSetupCard,
@@ -10,12 +10,17 @@ import type {
 } from '../../../../../../src/shared/google/google-setup-run'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import { MobileConnectorLogo } from '../../../../bots/MobileConnectorSourceIcon'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
+import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import {
+  BOT_CARD_GLYPH_SIZE,
+  MobileBotCardCapsule,
+  MobileBotCardFrame,
+  MobileBotCardWhy
+} from './MobileBotCardFrame'
+import { MobileBotCardBlocker } from './MobileBotCardParts'
 import { answerMobileGoogleSetup } from './mobile-google-setup-store'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
@@ -70,63 +75,14 @@ export function useMobileGoogleSetupAnswer(scope: MobileGoogleSetupScope): {
   return { busy, error, reopened, reopen: () => setReopened(true), answer, run }
 }
 
-/** Also the Composio setup cards' frame, as on the desktop; `avatar` replaces the Google mark. */
-export function MobileGoogleSetupFrame({
-  avatar,
-  heading,
-  trailing,
-  trailingTone,
-  title,
-  titleLines,
-  meta,
-  fontScale,
-  children
-}: {
+type OlderFrameProps = {
   avatar?: ReactNode
-  heading: string
+  heading?: string
   trailing?: string | null
-  /** `ask` when it waits on the owner. */
-  trailingTone?: 'ask'
-  title?: string
-  titleLines?: number
   meta?: string | null
-  fontScale: number
-  children?: ReactNode
-}): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <MobileBotCardFrame
-      avatar={avatar ?? <MobileConnectorLogo source="google" />}
-      heading={heading}
-      trailing={
-        trailing ? (
-          <Text
-            style={[
-              styles.trailing,
-              trailingTone === 'ask' && styles.trailingAsk,
-              scaledType(typography.metaSize, fontScale, 4)
-            ]}
-          >
-            {trailing}
-          </Text>
-        ) : null
-      }
-      {...(title ? { title, titleLines } : {})}
-      meta={
-        meta ? (
-          <MobileBotCardMeta fontScale={fontScale} lines={3}>
-            {meta}
-          </MobileBotCardMeta>
-        ) : null
-      }
-      fontScale={fontScale}
-    >
-      {children}
-    </MobileBotCardFrame>
-  )
 }
 
-/** The line under an answered card, in place of a chat bubble: what was chosen, and Change. */
+/** The older receipt line, as a capsule; tapping it is Change. */
 export function MobileGoogleSetupReceipt({
   text,
   onChange,
@@ -136,24 +92,61 @@ export function MobileGoogleSetupReceipt({
   onChange?: () => void
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
   return (
-    <View style={styles.receipt}>
-      <Text style={[styles.receiptText, scaledType(typography.metaSize, fontScale)]}>{text}</Text>
-      {onChange ? (
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={12}
-          onPress={onChange}
-          style={({ pressed }) => pressed && pressedStyle}
-        >
-          <Text style={[styles.link, scaledType(typography.metaSize, fontScale)]}>
-            {t('chat.botCards.google.receipt.change', 'Change')}
-          </Text>
-        </Pressable>
-      ) : null}
-    </View>
+    <MobileBotCardCapsule
+      icon={CircleCheck}
+      label={text.replace(/^✓\s*/, '')}
+      {...(onChange ? { onPress: onChange } : {})}
+      fontScale={fontScale}
+    />
+  )
+}
+
+/** Also the Composio setup cards' frame, as on the desktop; `tile` replaces the Google mark. */
+export function MobileGoogleSetupFrame({
+  tile,
+  title,
+  titleLines,
+  why,
+  step,
+  footer,
+  fontScale,
+  children,
+  ...older
+}: {
+  tile?: ReactNode
+  title?: string
+  titleLines?: number
+  why?: string | null
+  step?: string | null
+  footer?: ReactNode
+  fontScale: number
+  children?: ReactNode
+} & OlderFrameProps): React.JSX.Element {
+  // The Composio cards still pass the older kicker and meta until they move to the frame.
+  why = why ?? older.meta ?? (title ? older.heading : null)
+  step = step ?? older.trailing
+  return (
+    <MobileBotCardFrame
+      tile={
+        tile ??
+        older.avatar ?? <MobileConnectorLogo source="google" size={BOT_CARD_GLYPH_SIZE + 2} />
+      }
+      title={title ?? older.heading ?? ''}
+      {...(titleLines ? { titleLines } : {})}
+      why={
+        why ? (
+          <MobileBotCardWhy fontScale={fontScale} lines={3}>
+            {why}
+          </MobileBotCardWhy>
+        ) : null
+      }
+      step={step ?? null}
+      footer={footer}
+      fontScale={fontScale}
+    >
+      {children}
+    </MobileBotCardFrame>
   )
 }
 
@@ -251,19 +244,11 @@ export function MobileGoogleSetupError({
   text: string | null
   fontScale: number
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
-  return text ? (
-    <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>{text}</Text>
-  ) : null
+  return text ? <MobileBotCardBlocker tone="red" text={text} fontScale={fontScale} /> : null
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  trailing: { color: colors.textMuted, marginLeft: 'auto' },
-  trailingAsk: { color: colors.agentQuestion },
   muted: { color: colors.textMuted },
-  receipt: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  receiptText: { flex: 1, color: colors.textSecondary },
-  link: { color: colors.textPrimary, fontWeight: '600' },
   bold: { fontWeight: '600' },
   notes: { gap: 6 },
   note: { flexDirection: 'row', gap: spacing.sm },
@@ -274,16 +259,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontVariant: ['tabular-nums']
   },
   noteText: { flex: 1, color: colors.textPrimary },
-  onComputer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginHorizontal: -spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle
-  },
-  onComputerText: { flex: 1, color: colors.textSecondary },
-  error: { color: colors.statusRed }
+  onComputer: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  onComputerText: { flex: 1, color: colors.textSecondary }
 }))

@@ -490,17 +490,8 @@
         "openMemory": "메모리 열기"
       },
       "google": {
-        "ended": "이 Google 설정은 종료되었습니다.",
         "receipt": {
-          "change": "변경",
-          "dismissed": "✓ 나중에 설정",
-          "imported": "✓ 팀의 파일을 추가함",
-          "chose": "✓ {{what}} 선택함",
-          "signedInAs": "✓ {{email}}(으)로 로그인함",
-          "signedIn": "✓ 로그인함",
-          "done": "✓ 완료",
-          "takeOver": "✓ 여기서부터 {{bot}}이(가) 맡습니다",
-          "stopped": "설정 중지됨"
+          "change": "변경"
         },
         "heading": "Google 연결",
         "path": {
@@ -516,10 +507,7 @@
         "notNow": "나중에",
         "progress": {
           "heading": "Google 설정 중",
-          "done": "완료",
           "waiting": "내 차례",
-          "working": "작업 중",
-          "stopped": "중지됨",
           "doneCount": "{{count}}단계 완료",
           "more": "+ {{count}}단계 더"
         },
@@ -564,7 +552,6 @@
         "otherAccount": "계정 전환",
         "letMe": "이 단계는 직접 하기",
         "step": {
-          "headingCount": "내 차례 · {{n}}/{{total}}단계",
           "watching": "페이지 확인 중",
           "onComputer": "컴퓨터의 Google Cloud에서 진행하세요.",
           "account": "Google에 로그인",
@@ -727,8 +714,7 @@
         "noSecret": "없음",
         "sampleCall": "샘플 호출",
         "sampleNote": "실제 실행이 시작됩니다",
-        "send": "보내기",
-        "copiedReceipt": "✓ URL 복사됨"
+        "send": "보내기"
       }
     },
     "pairedServerAsk": {

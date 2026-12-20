@@ -1282,17 +1282,8 @@
         "openMemory": "Hafızayı aç"
       },
       "google": {
-        "ended": "Bu Google kurulumu sona erdi.",
         "receipt": {
-          "change": "Değiştir",
-          "dismissed": "✓ Kapatıldı",
-          "imported": "✓ Ekibinizin dosyasını eklediniz",
-          "chose": "✓ Seçiminiz: {{what}}",
-          "signedInAs": "✓ {{email}} hesabıyla oturum açıldı",
-          "signedIn": "✓ Oturum açıldı",
-          "done": "✓ Tamamlandı",
-          "takeOver": "✓ {{bot}} buradan devralır",
-          "stopped": "Kurulum durduruldu"
+          "change": "Değiştir"
         },
         "heading": "Google’a bağlan",
         "path": {
@@ -1308,10 +1299,7 @@
         "notNow": "Şimdi değil",
         "progress": {
           "heading": "Google bağlantısı kuruluyor",
-          "done": "Tamam",
           "waiting": "Sizi bekliyor",
-          "working": "Çalışıyor",
-          "stopped": "Durduruldu",
           "doneCount": "{{count}} adım tamamlandı",
           "more": "+ {{count}} adım daha"
         },
@@ -1356,7 +1344,6 @@
         "otherAccount": "Hesap değiştir",
         "letMe": "Bu işlemi ben yapayım",
         "step": {
-          "headingCount": "Sıra sizde · {{total}} adımdan {{n}}. adım",
           "watching": "Sayfa izleniyor",
           "onComputer": "Bu işlemi bilgisayarınızda Google Cloud üzerinden yapın.",
           "account": "Google’da oturum aç",
@@ -1519,8 +1506,7 @@
         "noSecret": "Yok",
         "sampleCall": "Örnek çağrı",
         "sampleNote": "Gerçek bir çalıştırma başlatır",
-        "send": "Gönder",
-        "copiedReceipt": "✓ URL kopyalandı"
+        "send": "Gönder"
       }
     },
     "eventRow": {

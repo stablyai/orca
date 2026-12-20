@@ -1274,17 +1274,8 @@
         "openMemory": "打开记忆"
       },
       "google": {
-        "ended": "此 Google 设置已结束",
         "receipt": {
-          "change": "更改",
-          "dismissed": "✓ 已关闭",
-          "imported": "✓ 你已添加团队的文件",
-          "chose": "✓ 你选择了“{{what}}”",
-          "signedInAs": "✓ 已以 {{email}} 身份登录",
-          "signedIn": "✓ 已登录",
-          "done": "✓ 已完成",
-          "takeOver": "✓ 接下来由 {{bot}} 接手",
-          "stopped": "设置已停止"
+          "change": "更改"
         },
         "heading": "连接 Google",
         "path": {
@@ -1300,10 +1291,7 @@
         "notNow": "暂不",
         "progress": {
           "heading": "正在设置 Google",
-          "done": "已完成",
           "waiting": "等待你处理",
-          "working": "工作中",
-          "stopped": "已停止",
           "doneCount": "已完成 {{count}} 步",
           "more": "+ 还有 {{count}} 步"
         },
@@ -1348,7 +1336,6 @@
         "otherAccount": "切换账号",
         "letMe": "这一步我来做",
         "step": {
-          "headingCount": "轮到你了 · 第 {{n}} 步，共 {{total}} 步",
           "watching": "正在观察页面",
           "onComputer": "请在电脑上的 Google Cloud 中完成此操作",
           "account": "登录 Google",
@@ -1511,8 +1498,7 @@
         "noSecret": "无",
         "sampleCall": "示例调用",
         "sampleNote": "会启动一次真实运行",
-        "send": "发送",
-        "copiedReceipt": "✓ 已复制 URL"
+        "send": "发送"
       }
     },
     "eventRow": {

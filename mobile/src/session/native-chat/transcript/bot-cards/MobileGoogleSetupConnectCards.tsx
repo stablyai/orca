@@ -1,6 +1,7 @@
 // The setup's last two cards on the phone. Sign in opens Google's sign-in in the bot's settings, as
 // Reconnect does there, and the card moves on by itself once it's done; then what the bot can use.
 import { useEffect, useState } from 'react'
+import { CircleCheck } from 'lucide-react-native'
 import type { GoogleServiceChoice } from '../../../../../../src/shared/google/google-scopes'
 import {
   googleReadyChoices,
@@ -12,15 +13,14 @@ import { useBotPanelOpener } from '../../../../bots/bot-item-open'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions } from './MobileBotCardFrame'
+import { MobileBotCardCapsule } from './MobileBotCardFrame'
+import { MobileBotCardFooter } from './MobileBotCardParts'
 import { googleStatusRead } from './mobile-bot-card-operations'
 import { googleServicesList, googleSetupOwnerStep } from './mobile-google-setup-copy'
 import {
   MobileGoogleSetupFrame,
   MobileGoogleSetupMuted,
   MobileGoogleSetupOnComputer,
-  MobileGoogleSetupReceipt,
   type MobileGoogleSetupScope
 } from './MobileGoogleSetupCardParts'
 import { MobileGoogleSetupBlockerPanel } from './MobileGoogleSetupBlockerPanel'
@@ -40,16 +40,61 @@ export function MobileGoogleSetupConnectCard({
   const opener = useBotPanelOpener(scope.botId)
   // An older host signs Google in only itself, so the card says to finish there.
   const panel = useRouteCapability(BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY) ? opener : null
+  if (newest && !stuck && done) {
+    return (
+      <MobileBotCardCapsule
+        icon={CircleCheck}
+        label={
+          run.account
+            ? t('chat.botCards.google.capsule.signedInAs', 'Signed in as {{email}}', {
+                email: run.account
+              })
+            : t('chat.botCards.google.capsule.signedIn', 'Signed in to Google')
+        }
+        fontScale={fontScale}
+      />
+    )
+  }
+  const signIn = () =>
+    panel?.open({
+      settings: {
+        kind: 'google-sign-in',
+        // Setup just made this computer's app, so even a saved account signs in through it.
+        ask: {
+          ...(run.account ? { account: run.account } : {}),
+          services: run.services?.length ? run.services : ['gmail'],
+          currentApp: true
+        },
+        from: { kind: 'list' },
+        next: 'setup',
+        ...(run.kind === 'work' ? {} : { newApp: true })
+      }
+    })
   return (
     <MobileGoogleSetupFrame
-      heading={t('chat.botCards.google.heading', 'Connect Google')}
-      trailing={googleSetupOwnerStep(t, 3)}
       title={
         run.account
           ? t('chat.botCards.google.connect.titleAccount', 'Sign in to connect {{email}}', {
               email: run.account
             })
           : t('chat.botCards.google.connect.title', 'Sign in to connect')
+      }
+      why={t('chat.botCards.google.heading', 'Connect Google')}
+      step={googleSetupOwnerStep(t, 3)}
+      footer={
+        newest && stuck ? (
+          <MobileGoogleSetupBlockerPanel key={stuck.kind} scope={scope} blocker={stuck} />
+        ) : newest && open && panel ? (
+          <MobileBotCardFooter
+            actions={[
+              {
+                label: t('chat.botCards.google.connect.signIn', 'Sign in to Google'),
+                onPress: signIn
+              }
+            ]}
+            fontScale={fontScale}
+          />
+        ) : null
       }
       fontScale={fontScale}
     >
@@ -61,43 +106,7 @@ export function MobileGoogleSetupConnectCard({
             fontScale={fontScale}
           />
         ) : null
-      ) : stuck ? (
-        <MobileGoogleSetupBlockerPanel key={stuck.kind} scope={scope} blocker={stuck} />
-      ) : done ? (
-        <MobileGoogleSetupReceipt
-          text={
-            run.account
-              ? t('chat.botCards.google.receipt.signedInAs', '✓ Signed in as {{email}}', {
-                  email: run.account
-                })
-              : t('chat.botCards.google.receipt.signedIn', '✓ Signed in')
-          }
-          fontScale={fontScale}
-        />
-      ) : open && panel ? (
-        <MobileBotCardActions>
-          <MobileNativeChatNoticePill
-            label={t('chat.botCards.google.connect.signIn', 'Sign in to Google')}
-            primary
-            onPress={() =>
-              panel.open({
-                settings: {
-                  kind: 'google-sign-in',
-                  // Setup just made this computer's app, so even a saved account signs in through it.
-                  ask: {
-                    ...(run.account ? { account: run.account } : {}),
-                    services: run.services?.length ? run.services : ['gmail'],
-                    currentApp: true
-                  },
-                  from: { kind: 'list' },
-                  next: 'setup',
-                  ...(run.kind === 'work' ? {} : { newApp: true })
-                }
-              })
-            }
-          />
-        </MobileBotCardActions>
-      ) : open ? (
+      ) : !stuck && open && !panel ? (
         <MobileGoogleSetupOnComputer
           text={t(
             'chat.botCards.google.connect.onComputer',
@@ -141,18 +150,23 @@ export function MobileGoogleSetupConnectedCard({
       live = false
     }
   }, [client, account])
+  const canUse =
+    ready.length > 0
+      ? t('chat.botCards.google.connected.canUse', '{{bot}} can use {{services}}.', {
+          bot: scope.botName,
+          services: googleServicesList(t, locale, ready)
+        })
+      : null
+  const label = account
+    ? t('chat.botCards.google.capsule.connectedAs', 'Google connected · {{email}}', {
+        email: account
+      })
+    : t('chat.botCards.google.connected.heading', 'Google connected')
   return (
-    <MobileGoogleSetupFrame
-      heading={t('chat.botCards.google.connected.heading', 'Google connected')}
-      {...(account ? { title: account } : {})}
-      meta={
-        ready.length > 0
-          ? t('chat.botCards.google.connected.canUse', '{{bot}} can use {{services}}.', {
-              bot: scope.botName,
-              services: googleServicesList(t, locale, ready)
-            })
-          : null
-      }
+    <MobileBotCardCapsule
+      icon={CircleCheck}
+      label={label}
+      {...(canUse ? { accessibilityLabel: `${label}. ${canUse}` } : {})}
       fontScale={fontScale}
     />
   )

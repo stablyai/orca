@@ -1359,17 +1359,8 @@
         "openMemory": "Открыть память"
       },
       "google": {
-        "ended": "Эта настройка Google завершена.",
         "receipt": {
-          "change": "Изменить",
-          "dismissed": "✓ Отклонено",
-          "imported": "✓ Вы добавили файл вашей команды",
-          "chose": "✓ Вы выбрали {{what}}",
-          "signedInAs": "✓ Вход выполнен как {{email}}",
-          "signedIn": "✓ Вход выполнен",
-          "done": "✓ Готово",
-          "takeOver": "✓ Дальше {{bot}} берёт на себя",
-          "stopped": "Настройка остановлена"
+          "change": "Изменить"
         },
         "heading": "Подключить Google",
         "path": {
@@ -1385,10 +1376,7 @@
         "notNow": "Не сейчас",
         "progress": {
           "heading": "Настройка Google",
-          "done": "Готово",
           "waiting": "Ждём вас",
-          "working": "В работе",
-          "stopped": "Остановлено",
           "doneCount": "Выполнено шагов: {{count}}",
           "more": "Ещё шагов: {{count}}"
         },
@@ -1433,7 +1421,6 @@
         "otherAccount": "Сменить учётную запись",
         "letMe": "Я сделаю этот шаг сам",
         "step": {
-          "headingCount": "Ваш ход · {{n}} из {{total}}",
           "watching": "Следим за страницей",
           "onComputer": "Выполните это в Google Cloud на компьютере.",
           "account": "Войдите в Google",
@@ -1596,8 +1583,7 @@
         "keyAndSecret": "Ключ и секрет подписи",
         "headerKey": "Ключ заголовка",
         "signingSecret": "Секрет подписи",
-        "sampleNote": "Запускает реальное выполнение",
-        "copiedReceipt": "✓ URL скопирован"
+        "sampleNote": "Запускает реальное выполнение"
       }
     },
     "eventRow": {

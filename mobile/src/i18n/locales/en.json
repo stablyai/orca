@@ -4903,17 +4903,8 @@
         "openMemory": "Open memory"
       },
       "google": {
-        "ended": "This Google setup ended.",
         "receipt": {
-          "change": "Change",
-          "dismissed": "✓ Dismissed",
-          "imported": "✓ You added your team’s file",
-          "chose": "✓ You chose {{what}}",
-          "signedInAs": "✓ Signed in as {{email}}",
-          "signedIn": "✓ Signed in",
-          "done": "✓ Done",
-          "takeOver": "✓ {{bot}} takes over from here",
-          "stopped": "Setup stopped"
+          "change": "Change"
         },
         "heading": "Connect Google",
         "path": {
@@ -4929,12 +4920,10 @@
         "notNow": "Not now",
         "progress": {
           "heading": "Setting up Google",
-          "done": "Done",
           "waiting": "Waiting for you",
-          "working": "Working",
-          "stopped": "Stopped",
           "doneCount": "{{count}} steps done",
-          "more": "+ {{count}} more steps"
+          "more": "+ {{count}} more steps",
+          "whyWorking": "{{bot}} is setting up your Google app"
         },
         "account": {
           "title": "Which Google account should I use?",
@@ -4977,7 +4966,6 @@
         "otherAccount": "Switch account",
         "letMe": "Let me do this one",
         "step": {
-          "headingCount": "Your turn · {{n}} of {{total}}",
           "watching": "Watching the page",
           "onComputer": "Do this in Google Cloud on your computer.",
           "account": "Sign in to Google",
@@ -4987,7 +4975,8 @@
           "links": "Add your app’s links",
           "publish": "Publish the app",
           "client": "Create the app’s key",
-          "connect": "Connect and check"
+          "connect": "Connect and check",
+          "yourTurn": "Your turn"
         },
         "done": "Done",
         "takeOver": "Take over from here",
@@ -5047,7 +5036,21 @@
           "adminBlocked": "Your company’s Google admin blocked {{services}}.",
           "checkFailed": "Orca couldn’t check {{services}}."
         },
-        "adminRequest": "Please mark this Google app as Trusted in the Admin console (Security › API controls › Manage third-party app access): {{clientId}}"
+        "adminRequest": "Please mark this Google app as Trusted in the Admin console (Security › API controls › Manage third-party app access): {{clientId}}",
+        "fallbackTitle": "Google setup",
+        "endedCapsule": "Google setup ended",
+        "capsule": {
+          "dismissed": "Google setup dismissed",
+          "imported": "You added your team’s file",
+          "chose": "You chose {{what}}",
+          "signedInAs": "Signed in as {{email}}",
+          "signedIn": "Signed in to Google",
+          "connectedAs": "Google connected · {{email}}",
+          "setUp": "Google setup done",
+          "stopped": "Google setup stopped",
+          "stepDone": "Done: {{step}}",
+          "takeOver": "{{bot}} takes over from here"
+        }
       },
       "importDone": {
         "heading": "Import finished",
@@ -5141,10 +5144,11 @@
         "sampleCall": "Sample call",
         "sampleNote": "Starts a real run",
         "send": "Send",
-        "copiedReceipt": "✓ URL copied"
+        "copiedCapsule": "URL copied"
       },
       "more": "More choices",
-      "stepChip": "{{n}} of {{total}}"
+      "stepChip": "{{n}} of {{total}}",
+      "finishOnComputer": "Finish it in Orca on your computer"
     },
     "eventRow": {
       "running": "Running",

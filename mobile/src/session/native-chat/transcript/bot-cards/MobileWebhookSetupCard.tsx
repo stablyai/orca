@@ -28,9 +28,13 @@ import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { webhookCardRead } from './mobile-bot-card-operations'
-import { MobileBotCardActions, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import {
+  MobileBotCardActions,
+  MobileBotCardCapsule,
+  MobileBotCardFrame,
+  MobileBotCardMeta
+} from './MobileBotCardFrame'
 import { mobileWebhookStatus } from './MobileBotWebhookCard'
-import { MobileGoogleSetupReceipt } from './MobileGoogleSetupCardParts'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 const MASK = '••••••••'
@@ -265,8 +269,9 @@ export function MobileWebhookSetupCard({
         ) : null}
       </MobileBotCardFrame>
       {copied ? (
-        <MobileGoogleSetupReceipt
-          text={t('chat.botCards.webhookSetup.copiedReceipt', '✓ URL copied')}
+        <MobileBotCardCapsule
+          icon={Check}
+          label={t('chat.botCards.webhookSetup.copiedCapsule', 'URL copied')}
           fontScale={fontScale}
         />
       ) : null}

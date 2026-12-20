@@ -1262,17 +1262,8 @@
         "openMemory": "Abrir memória"
       },
       "google": {
-        "ended": "Esta configuração do Google terminou.",
         "receipt": {
-          "change": "Alterar",
-          "dismissed": "✓ Dispensado",
-          "imported": "✓ Você adicionou o arquivo da sua equipe",
-          "chose": "✓ Você escolheu {{what}}",
-          "signedInAs": "✓ Conectado como {{email}}",
-          "signedIn": "✓ Conectado",
-          "done": "✓ Concluído",
-          "takeOver": "✓ {{bot}} assume a partir daqui",
-          "stopped": "Configuração interrompida"
+          "change": "Alterar"
         },
         "heading": "Conectar Google",
         "path": {
@@ -1288,10 +1279,7 @@
         "notNow": "Agora não",
         "progress": {
           "heading": "Configurando Google",
-          "done": "Concluído",
           "waiting": "Aguardando você",
-          "working": "Trabalhando",
-          "stopped": "Parado",
           "doneCount": "{{count}} passos concluídos",
           "more": "+ {{count}} passos restantes"
         },
@@ -1336,7 +1324,6 @@
         "otherAccount": "Trocar de conta",
         "letMe": "Eu faço este passo",
         "step": {
-          "headingCount": "Sua vez · {{n}} de {{total}}",
           "watching": "Observando a página",
           "onComputer": "Faça isso no Google Cloud no seu computador.",
           "account": "Entrar no Google",
@@ -1499,8 +1486,7 @@
         "noSecret": "Nenhum",
         "sampleCall": "Chamada de exemplo",
         "sampleNote": "Inicia uma execução real",
-        "send": "Enviar",
-        "copiedReceipt": "✓ URL copiada"
+        "send": "Enviar"
       }
     },
     "eventRow": {

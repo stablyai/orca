@@ -1,7 +1,8 @@
 // The setup's choice cards on the phone: how to do it, which Google account, which services. A tap
-// records the answer and tells the bot without a chat message; the card folds to a receipt.
+// records the answer and tells the bot without a chat message; the card leaves a capsule.
 import { useState } from 'react'
 import { View } from 'react-native'
+import { CircleCheck, X } from 'lucide-react-native'
 import {
   GOOGLE_SERVICE_CHOICES,
   type GoogleServiceChoice
@@ -15,8 +16,9 @@ import { GOOGLE_SETUP_MODES } from '../../../../../../src/shared/google/google-s
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatAskOptionRow } from '../../input/prompts/MobileNativeChatAskOptionRow'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions } from './MobileBotCardFrame'
+import type { Translate } from '../../../../i18n/mobile-i18n'
+import { MobileBotCardCapsule } from './MobileBotCardFrame'
+import { MobileBotCardFooter } from './MobileBotCardParts'
 import {
   googleChoiceDescription,
   googleChoiceLabel,
@@ -29,10 +31,38 @@ import {
   MobileGoogleSetupError,
   MobileGoogleSetupFrame,
   MobileGoogleSetupMuted,
-  MobileGoogleSetupReceipt,
   useMobileGoogleSetupAnswer,
   type MobileGoogleSetupScope
 } from './MobileGoogleSetupCardParts'
+
+/** What an answered choice card leaves: what was chosen, tapped to change it while it still can. */
+function ChoiceCapsule({
+  label,
+  dismissed = false,
+  onChange,
+  fontScale,
+  t
+}: {
+  label: string
+  dismissed?: boolean
+  onChange: (() => void) | null
+  fontScale: number
+  t: Translate
+}): React.JSX.Element {
+  return (
+    <MobileBotCardCapsule
+      icon={dismissed ? X : CircleCheck}
+      label={label}
+      fontScale={fontScale}
+      {...(onChange
+        ? {
+            onPress: onChange,
+            accessibilityLabel: `${label}, ${t('chat.botCards.google.receipt.change', 'Change')}`
+          }
+        : {})}
+    />
+  )
+}
 
 export function MobileGoogleSetupPathCard({
   scope,
@@ -49,38 +79,55 @@ export function MobileGoogleSetupPathCard({
   const chosen = GOOGLE_SETUP_MODES.find((mode) => mode === answered)
   const locked = googleSetupChoiceLocked(run, answered !== undefined, reopened)
   const moved = !newest && !locked
-  const receipt =
-    answered === 'not-now'
-      ? t('chat.botCards.google.receipt.dismissed', '✓ Dismissed')
-      : answered === 'import'
-        ? t('chat.botCards.google.receipt.imported', '✓ You added your team’s file')
-        : t('chat.botCards.google.receipt.chose', '✓ You chose {{what}}', {
-            what: chosen ? googleSetupPathTitle(t, chosen) : (answered ?? '')
-          })
+  if (locked && answered !== undefined) {
+    return (
+      <ChoiceCapsule
+        label={
+          answered === 'not-now'
+            ? t('chat.botCards.google.capsule.dismissed', 'Google setup dismissed')
+            : answered === 'import'
+              ? t('chat.botCards.google.capsule.imported', 'You added your team’s file')
+              : t('chat.botCards.google.capsule.chose', 'You chose {{what}}', {
+                  what: chosen ? googleSetupPathTitle(t, chosen) : answered
+                })
+        }
+        dismissed={answered === 'not-now'}
+        onChange={newest && googleSetupChoiceChangeable(run) ? reopen : null}
+        fontScale={fontScale}
+        t={t}
+      />
+    )
+  }
   return (
     <MobileGoogleSetupFrame
-      heading={t('chat.botCards.google.heading', 'Connect Google')}
-      trailing={googleSetupOwnerStep(t, 1)}
       title={t('chat.botCards.google.path.title', 'How should we set it up?')}
-      meta={
+      why={
         locked || moved
-          ? null
+          ? t('chat.botCards.google.heading', 'Connect Google')
           : t(
               'chat.botCards.google.path.why',
               'You create your own Google app, so your sign-in stays on your computer.'
             )
       }
+      step={googleSetupOwnerStep(t, 1)}
+      footer={
+        locked || moved ? null : (
+          <MobileBotCardFooter
+            quiet
+            actions={[
+              {
+                label: t('chat.botCards.google.notNow', 'Not now'),
+                disabled: busy,
+                onPress: () => void answer('path', ['not-now'])
+              }
+            ]}
+            fontScale={fontScale}
+          />
+        )
+      }
       fontScale={fontScale}
     >
-      {locked ? (
-        answered !== undefined ? (
-          <MobileGoogleSetupReceipt
-            text={receipt}
-            fontScale={fontScale}
-            {...(newest && googleSetupChoiceChangeable(run) ? { onChange: reopen } : {})}
-          />
-        ) : null
-      ) : moved ? (
+      {locked ? null : moved ? (
         <MobileGoogleSetupMuted
           text={t('chat.botCards.google.movedDown', 'Continued further down.')}
           fontScale={fontScale}
@@ -99,14 +146,7 @@ export function MobileGoogleSetupPathCard({
               />
             ))}
           </View>
-          <MobileGoogleSetupError text={error} fontScale={fontScale} />
-          <MobileBotCardActions>
-            <MobileNativeChatNoticePill
-              label={t('chat.botCards.google.notNow', 'Not now')}
-              disabled={busy}
-              onPress={() => void answer('path', ['not-now'])}
-            />
-          </MobileBotCardActions>
+          {error ? <MobileGoogleSetupError text={error} fontScale={fontScale} /> : null}
         </>
       )}
     </MobileGoogleSetupFrame>
@@ -123,23 +163,23 @@ export function MobileGoogleSetupAccountCard({
   const { busy, error, reopened, reopen, answer } = useMobileGoogleSetupAnswer(scope)
   const answered = run.answers.account?.values[0]
   const locked = googleSetupChoiceLocked(run, answered !== undefined, reopened)
+  if (locked && answered !== undefined) {
+    return (
+      <ChoiceCapsule
+        label={t('chat.botCards.google.capsule.chose', 'You chose {{what}}', { what: answered })}
+        onChange={googleSetupChoiceChangeable(run) ? reopen : null}
+        fontScale={fontScale}
+        t={t}
+      />
+    )
+  }
   return (
     <MobileGoogleSetupFrame
-      heading={t('chat.botCards.google.progress.heading', 'Setting up Google')}
       title={t('chat.botCards.google.account.title', 'Which Google account should I use?')}
+      why={t('chat.botCards.google.progress.heading', 'Setting up Google')}
       fontScale={fontScale}
     >
-      {locked ? (
-        answered !== undefined ? (
-          <MobileGoogleSetupReceipt
-            text={t('chat.botCards.google.receipt.chose', '✓ You chose {{what}}', {
-              what: answered
-            })}
-            fontScale={fontScale}
-            {...(googleSetupChoiceChangeable(run) ? { onChange: reopen } : {})}
-          />
-        ) : null
-      ) : (
+      {locked ? null : (
         <>
           <View>
             {(run.accounts ?? []).map((email) => (
@@ -164,7 +204,7 @@ export function MobileGoogleSetupAccountCard({
             )}
             fontScale={fontScale}
           />
-          <MobileGoogleSetupError text={error} fontScale={fontScale} />
+          {error ? <MobileGoogleSetupError text={error} fontScale={fontScale} /> : null}
         </>
       )}
     </MobileGoogleSetupFrame>
@@ -189,32 +229,48 @@ export function MobileGoogleSetupServicesCard({
         ? current.filter((entry) => entry !== choice)
         : GOOGLE_SERVICE_CHOICES.filter((entry) => entry === choice || current.includes(entry))
     )
+  if (locked && answered) {
+    return (
+      <ChoiceCapsule
+        label={t('chat.botCards.google.capsule.chose', 'You chose {{what}}', {
+          what: googleServicesList(t, locale, answered)
+        })}
+        onChange={
+          googleSetupChoiceChangeable(run)
+            ? () => {
+                // From the latest answer, which another device may have changed.
+                setPicked(answered)
+                reopen()
+              }
+            : null
+        }
+        fontScale={fontScale}
+        t={t}
+      />
+    )
+  }
   return (
     <MobileGoogleSetupFrame
-      heading={t('chat.botCards.google.heading', 'Connect Google')}
-      trailing={googleSetupOwnerStep(t, 2)}
       title={t('chat.botCards.google.services.title', 'Which Google services should I use?')}
+      why={t('chat.botCards.google.heading', 'Connect Google')}
+      step={googleSetupOwnerStep(t, 2)}
+      footer={
+        locked ? null : (
+          <MobileBotCardFooter
+            actions={[
+              {
+                label: t('chat.botCards.google.continue', 'Continue'),
+                disabled: picked.length === 0 || busy,
+                onPress: () => void answer('services', picked)
+              }
+            ]}
+            fontScale={fontScale}
+          />
+        )
+      }
       fontScale={fontScale}
     >
-      {locked ? (
-        answered ? (
-          <MobileGoogleSetupReceipt
-            text={t('chat.botCards.google.receipt.chose', '✓ You chose {{what}}', {
-              what: googleServicesList(t, locale, answered)
-            })}
-            fontScale={fontScale}
-            {...(googleSetupChoiceChangeable(run)
-              ? {
-                  onChange: () => {
-                    // From the latest answer, which another device may have changed.
-                    setPicked(answered)
-                    reopen()
-                  }
-                }
-              : {})}
-          />
-        ) : null
-      ) : (
+      {locked ? null : (
         <>
           <View>
             {GOOGLE_SERVICE_CHOICES.map((choice) => (
@@ -236,15 +292,7 @@ export function MobileGoogleSetupServicesCard({
             )}
             fontScale={fontScale}
           />
-          <MobileGoogleSetupError text={error} fontScale={fontScale} />
-          <MobileBotCardActions>
-            <MobileNativeChatNoticePill
-              label={t('chat.botCards.google.continue', 'Continue')}
-              primary
-              disabled={picked.length === 0 || busy}
-              onPress={() => void answer('services', picked)}
-            />
-          </MobileBotCardActions>
+          {error ? <MobileGoogleSetupError text={error} fontScale={fontScale} /> : null}
         </>
       )}
     </MobileGoogleSetupFrame>

@@ -94,7 +94,7 @@ const pill = (label: string) =>
   )[0]
 const text = () => JSON.stringify(tree!.toJSON())
 
-it('copies the key-bearing URL from the setup card and keeps a receipt', async () => {
+it('copies the key-bearing URL from the setup card', async () => {
   const client = mount(HOOK)
   client.requests[0]?.resolve(card('live'))
   await flush()
@@ -106,7 +106,6 @@ it('copies the key-bearing URL from the setup card and keeps a receipt', async (
   client.requests[1]?.resolve(revealed)
   await flush()
   expect(written).toEqual([URL])
-  expect(text()).toContain('✓ URL copied')
 })
 
 it('says the key was copied, and a card gone before the host answers copies nothing', async () => {

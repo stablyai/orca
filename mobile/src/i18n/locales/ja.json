@@ -1216,17 +1216,8 @@
         "openMemory": "メモリーを開く"
       },
       "google": {
-        "ended": "この Google のセットアップは終了しました。",
         "receipt": {
-          "change": "変更",
-          "dismissed": "✓ 閉じました",
-          "imported": "✓ チームのファイルを追加しました",
-          "chose": "✓ {{what}} を選択しました",
-          "signedInAs": "✓ {{email}} としてサインインしました",
-          "signedIn": "✓ サインインしました",
-          "done": "✓ 完了",
-          "takeOver": "✓ ここからは {{bot}} が引き継ぎます",
-          "stopped": "セットアップを停止しました"
+          "change": "変更"
         },
         "heading": "Google に接続",
         "path": {
@@ -1242,10 +1233,7 @@
         "notNow": "後で",
         "progress": {
           "heading": "Google をセットアップ中",
-          "done": "完了",
           "waiting": "あなたの操作待ち",
-          "working": "作業中",
-          "stopped": "停止",
           "doneCount": "{{count}} ステップ完了",
           "more": "+ ほか {{count}} ステップ"
         },
@@ -1290,7 +1278,6 @@
         "otherAccount": "アカウントを切り替え",
         "letMe": "これは自分でやる",
         "step": {
-          "headingCount": "あなたの番 · {{n}} / {{total}}",
           "watching": "ページを監視中",
           "onComputer": "コンピュータの Google Cloud で行ってください。",
           "account": "Google にサインイン",
@@ -1453,8 +1440,7 @@
         "noSecret": "なし",
         "sampleCall": "サンプル呼び出し",
         "sampleNote": "実際の実行が始まります",
-        "send": "送信",
-        "copiedReceipt": "✓ URL をコピーしました"
+        "send": "送信"
       }
     },
     "eventRow": {
