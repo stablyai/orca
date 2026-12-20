@@ -48,6 +48,7 @@ import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownHeading } from './rich-markdown-heading'
+import { RichMarkdownProseDirection } from './rich-markdown-prose-direction'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
@@ -97,6 +98,7 @@ export function createRichMarkdownExtensions({
     RichMarkdownListItem,
     RichMarkdownParagraph,
     RichMarkdownHeading,
+    RichMarkdownProseDirection,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
     RichMarkdownCodeBlockLowlight.extend({
