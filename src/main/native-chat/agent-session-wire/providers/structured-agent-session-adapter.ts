@@ -169,7 +169,8 @@ export type StructuredAgentSessionMcpApps = {
   callTool(
     sessionId: string,
     /** `confirmed`: the person allowed a call the agent would otherwise run unasked. */
-    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean }
+    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean },
+    check: () => void
   ): Promise<McpAppToolResult>
   readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
 }

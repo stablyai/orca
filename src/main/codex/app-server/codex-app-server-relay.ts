@@ -18,6 +18,7 @@ import { CODEX_COMMAND_APPROVAL_METHOD } from '../structured/prompts/codex-promp
 
 /** The launch-note word for the key of the MCP servers the app-server launched with. */
 const TOOLS_NOTE = 'tools='
+const APPS_NOTE = 'mcp-apps'
 /** Non-matching request method so adopted pre-fix daemons retain a note-only keep spec. */
 const LAUNCH_NOTE_KEEP_ANCHOR = 'orca/launch-note'
 
@@ -103,6 +104,7 @@ export function keptInitializeResult(
 export type CodexAppServerRelayAs = Omit<ProviderRelayLaunch, 'markers' | 'passWhileHeld'> & {
   /** Set for a shared server; a chat's own uses Codex's. */
   markers?: ProviderRelayLaunch['markers']
+  mcpApps?: boolean
   toolsKey?: () => Promise<string>
 }
 
@@ -110,7 +112,7 @@ export function codexRelayLaunch(
   relayAs: CodexAppServerRelayAs,
   passWhileHeld: (line: string) => boolean
 ): ProviderRelayLaunch {
-  const { toolsKey: _toolsKey, ...rest } = relayAs
+  const { toolsKey: _toolsKey, mcpApps: _apps, ...rest } = relayAs
   return { ...rest, markers: rest.markers ?? CODEX_RELAY_WORK_MARKERS, passWhileHeld }
 }
 
@@ -182,13 +184,18 @@ export function codexLaunchToolsKey(
 }
 
 /** The keep spec noting the MCP server set this Codex app-server launched with. */
-export function codexRelayKeepFor(toolsKey?: string): ProviderRelayKeepSpec | undefined {
-  return toolsKey
+export function codexRelayKeepFor(
+  toolsKey?: string,
+  mcpApps = false
+): ProviderRelayKeepSpec | undefined {
+  return toolsKey || mcpApps
     ? {
         answers: [LAUNCH_NOTE_KEEP_ANCHOR],
         lines: [],
         outstanding: [],
-        note: TOOLS_NOTE + toolsKey
+        note: [toolsKey ? TOOLS_NOTE + toolsKey : '', mcpApps ? APPS_NOTE : '']
+          .filter(Boolean)
+          .join(' ')
       }
     : undefined
 }
@@ -235,7 +242,7 @@ export async function openRelayedCodexAppServer(
   requestFloor: () => number
 ): Promise<OpenedCodexRelay | null> {
   const currentToolsKey = relayAs.toolsKey ? await relayAs.toolsKey().catch(() => '') : undefined
-  const keep = relayAs.keep ?? codexRelayKeepFor(currentToolsKey || undefined)
+  const keep = relayAs.keep ?? codexRelayKeepFor(currentToolsKey || undefined, relayAs.mcpApps)
   const relayed = await launchRelayedProviderProcess(
     launch,
     codexRelayLaunch({ ...relayAs, ...(keep ? { keep } : {}) }, (line) =>
@@ -245,12 +252,17 @@ export async function openRelayedCodexAppServer(
   if (!relayed) {
     return null
   }
+  const missingMcpApps =
+    relayAs.mcpApps &&
+    relayed.reattached &&
+    relayed.child.attachResult?.initializeResultSent === true &&
+    !relayed.child.attachResult.launchNote?.split(' ').includes(APPS_NOTE)
   const launchOutgrown =
     relayed.reattached && currentToolsKey !== undefined
       ? codexKeptLaunchOutgrown(
           relayed.child,
           currentToolsKey,
-          relayAs.only === 'reattach' ? true : undefined
+          relayAs.only === 'reattach' || missingMcpApps ? true : undefined
         )
       : undefined
   const settleReplayForOutgrown = relayed.reattached
@@ -264,12 +276,10 @@ export async function openRelayedCodexAppServer(
     : undefined
   return {
     ...relayed,
-    connectionRelay: codexConnectionRelay(
-      relayed,
-      !relayAs.markers,
-      launchOutgrown,
-      settleReplayForOutgrown
-    )
+    connectionRelay: {
+      ...(missingMcpApps ? { missingMcpApps: true } : {}),
+      ...codexConnectionRelay(relayed, !relayAs.markers, launchOutgrown, settleReplayForOutgrown)
+    }
   }
 }
 

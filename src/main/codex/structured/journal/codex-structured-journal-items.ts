@@ -1,3 +1,4 @@
+import { mergeMcpAppItem } from '../mcp-apps/codex-mcp-apps'
 import { CodexTurnOrdinals } from './codex-turn-ordinals'
 import { CodexOpenTextItems } from './codex-open-text-items'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
@@ -166,16 +167,19 @@ export class CodexJournalItems {
     }
     // Coalescing can delay the first write until completion; preserve the item's start time.
     const startedAt = event.method === 'item/completed' ? active?.startedAt : receivedAt
-    const admission = appendCodexTranslatedItem(
-      this.deps.sink,
-      event.method,
-      identity,
-      translated,
-      {
-        ...this.deps.attributionFor(event.threadId, turnId),
-        ...(startedAt === undefined ? {} : { observedAt: startedAt })
-      }
-    )
+    if (source === 'live' && translated.body.kind === 'tool-call' && item.type === 'mcpToolCall') {
+      translated.body.mcpAppView ??= this.deps.mcpApps?.preview(
+        event,
+        turnId,
+        mergeMcpAppItem(item, active?.item)
+      )
+    }
+    const { sink } = this.deps
+    const options = {
+      ...this.deps.attributionFor(event.threadId, turnId),
+      ...(startedAt === undefined ? {} : { observedAt: startedAt })
+    }
+    const admission = appendCodexTranslatedItem(sink, event.method, identity, translated, options)
     if (!admission.accepted) {
       return { handled: true, admission }
     }
@@ -183,10 +187,16 @@ export class CodexJournalItems {
     // Live non-message rows are keyed by item id alone: each write claims the row from an earlier
     // turn's call whose app is still being captured.
     if (source === 'live' && identity.provider === 'orca') {
-      this.deps.mcpApps?.observe(event.threadId, turnId, item, (mcpApp) => {
-        if (body?.kind === 'tool-call') {
-          const options = this.deps.attributionFor(event.threadId, turnId)
-          writeMcpAppRow(this.deps.sink, identity, { ...body, mcpApp }, options)
+      const appItem = mergeMcpAppItem(item, active?.item)
+      this.deps.mcpApps?.observe(event.threadId, turnId, appItem, (mcpApp, prior) => {
+        // Turn settlement can retire a running item without item/completed.
+        const ended = event.method === 'item/completed'
+        const running = this.activeItems.get(itemKey)?.item === item
+        if (body?.kind === 'tool-call' && (ended || running)) {
+          const attribution = this.deps.attributionFor(event.threadId, turnId)
+          const row = { ...body, mcpAppView: mcpApp }
+          const revision = prior ?? body.mcpAppView?.revision
+          writeMcpAppRow(sink, identity, row, attribution, revision)
         }
       })
     }
@@ -205,6 +215,7 @@ export class CodexJournalItems {
   }
 
   dispose(): void {
+    this.deps.mcpApps?.cancelPreviews()
     this.streams.dispose()
     this.openText.clear()
     this.identities.clear()
@@ -231,6 +242,7 @@ export class CodexJournalItems {
     this.streams.track(threadId, turnId, retainedItem, identity, startedAt)
     this.openText.note(threadId, turnId, retainedItem, identity, persisted)
     this.activeItems.set(codexStructuredItemKey(threadId, item.id), {
+      appPreview: this.deps.mcpApps?.trackPreview(threadId, turnId, item),
       threadId,
       turnId,
       identity,
@@ -304,6 +316,7 @@ export class CodexJournalItems {
             return published
           }
         }
+        evicted.appPreview?.forget()
         this.streams.forget(evicted.threadId, evicted.item.id)
         this.openText.delete(evicted.threadId, evicted.item.id)
         this.suppress(evicted.threadId, evicted.turnId ?? 'outside-turn')

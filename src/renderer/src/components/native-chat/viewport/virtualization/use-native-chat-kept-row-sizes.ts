@@ -1,3 +1,4 @@
+import { useNativeChatRowsHoldingLiftedViews } from '../../mcp-apps/native-chat-mcp-app-lifted-views'
 import { useContext, useLayoutEffect, useMemo, useState } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import { measureExactRowElementHeight } from './use-native-chat-row-measure'
@@ -197,19 +198,19 @@ export function useNativeChatWindowRange(
   count: number,
   revealIndex: number,
   newRowsMarkerIndex: number | undefined,
-  transcriptKey: string | undefined
+  transcriptKey: string | undefined,
+  {
+    scrollRef,
+    itemKeys
+  }: { scrollRef: React.RefObject<Element | null>; itemKeys: readonly string[] }
 ) {
   const tab = useContext(NativeChatViewTabContext)
-  // Invalidate the mounted range on swaps or pin changes without invalidating measurements.
-  return useMemo(
-    () =>
-      createWindowRange(
-        nativeChatPinnedRowIndexes({ count, revealIndex, newRowsMarkerIndex }),
-        tab,
-        transcriptKey
-      ),
-    [count, revealIndex, newRowsMarkerIndex, tab, transcriptKey]
+  const pinned = useMemo(
+    () => nativeChatPinnedRowIndexes({ count, revealIndex, newRowsMarkerIndex }),
+    [count, revealIndex, newRowsMarkerIndex]
   )
+  const drawn = useNativeChatRowsHoldingLiftedViews(pinned, scrollRef, itemKeys)
+  return useMemo(() => createWindowRange(drawn, tab, transcriptKey), [drawn, tab, transcriptKey])
 }
 
 function createWindowRange(

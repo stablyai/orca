@@ -102,6 +102,7 @@ export type CodexAppServerConnection = {
     handedOff?: () => boolean
     /** Relay connection dropped before proving the remote process exited. */
     outcomeLost?: () => boolean
+    missingMcpApps?: boolean
     /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; present on a reattached app-server. */
     launchOutgrown?: (
       toolsOutdated: boolean,

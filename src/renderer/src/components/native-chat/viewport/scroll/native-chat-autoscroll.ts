@@ -85,7 +85,7 @@ export function nextFollowingEnd(intent: FollowIntent): boolean {
 /** A reader input that can move the transcript, reduced to what decides following. */
 export type ReaderGesture =
   | { kind: 'wheel'; deltaY: number; zoom: boolean }
-  | { kind: 'touch-drag' }
+  | { kind: 'touch-drag'; nested?: boolean }
   | { kind: 'scrollbar-press' }
   | { kind: 'content-press' }
   | { kind: 'key'; key: string; shift?: boolean }
