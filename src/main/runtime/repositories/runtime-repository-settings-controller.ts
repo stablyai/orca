@@ -12,6 +12,7 @@ import { teardownStops } from '../workspaces/removal/owned-session-teardown-poli
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { releaseWorktreeCreatePreparationsForRepo } from '../../workspaces/creation/preparation/worktree-create-preparation-project-removal'
 import { beginProjectRemoval } from './removed-project-ledger'
+import { assertRepoAccountPinUpdates } from '../../providers/accounts/workspace-account-pin'
 
 const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
 
@@ -130,6 +131,7 @@ export class RuntimeRepositorySettingsController {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
+    assertRepoAccountPinUpdates(getRepoExecutionHostId(repo), updates)
     const { setupAgentStartupPolicy, ...rowUpdates } = updates
     const sanitizedUpdates = omitUndefined(rowUpdates)
     if ('worktreeBasePath' in updates && updates.worktreeBasePath === undefined) {

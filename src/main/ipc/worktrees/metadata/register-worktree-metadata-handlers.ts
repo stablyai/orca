@@ -29,6 +29,7 @@ import {
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-scope'
+import { assertNoSshAccountPin } from '../../../providers/accounts/workspace-account-pin'
 
 export function registerWorktreeMetadataHandlers(
   context: WorktreeIpcContext,
@@ -84,6 +85,7 @@ export function registerWorktreeMetadataHandlers(
       if (!target) {
         return null
       }
+      assertNoSshAccountPin(target.hostId, sanitizedUpdates)
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
       if (args.updates.displayName !== undefined) {

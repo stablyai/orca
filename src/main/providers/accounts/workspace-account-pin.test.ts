@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   assertHostAccountPinUpdates,
+  assertRepoAccountPinUpdates,
   pinnedAccountIdForLaunch,
   workspaceRunsOwnAccount,
   workspaceSavedHostAccountId,
@@ -106,5 +107,14 @@ describe('assertHostAccountPinUpdates', () => {
       assertHostAccountPinUpdates({ claudeAccountId: 'claude-ci-pool' }, noAccounts)
     ).toThrow()
     expect(() => assertHostAccountPinUpdates({ codexAccountId: null }, noAccounts)).not.toThrow()
+  })
+})
+
+describe('assertRepoAccountPinUpdates', () => {
+  it('refuses a pin on an SSH project, and still allows a clear', () => {
+    expect(() =>
+      assertRepoAccountPinUpdates('ssh:devbox', { claudeAccountId: 'claude-ci-pool' })
+    ).toThrow(/SSH/)
+    expect(() => assertRepoAccountPinUpdates('ssh:devbox', { codexAccountId: null })).not.toThrow()
   })
 })

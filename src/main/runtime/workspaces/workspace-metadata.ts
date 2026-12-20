@@ -33,6 +33,7 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../../git/command-runner/git-runtime-options'
 import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-wsl-background-read-gate'
+import { assertNoSshAccountPin } from '../../providers/accounts/workspace-account-pin'
 
 function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean {
   return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
@@ -119,6 +120,10 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       throw new Error('runtime_unavailable')
     }
     const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
+    if (requested.claudeAccountId || requested.codexAccountId) {
+      const pinned = await this.resolveGitWorktreeSelector(worktreeSelector)
+      assertNoSshAccountPin(pinned.identity?.executionHostId ?? pinned.hostId, requested)
+    }
     // A folder workspace's only lineage is its workspace link; other fields stay git-only as before.
     const { lineage, handedOverBotOwner, ...rest } = updates
     const folder =

@@ -8,7 +8,11 @@ import type {
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { assertHostAccountPinUpdates } from '../../providers/accounts/workspace-account-pin'
+import {
+  assertHostAccountPinUpdates,
+  assertNoSshAccountPin
+} from '../../providers/accounts/workspace-account-pin'
+import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
   FolderWorkspaceCreateArgs,
@@ -80,6 +84,10 @@ export function registerFolderWorkspaceHandlers(
       // Same write contract as the runtime's: a pin host launches would ignore is refused.
       assertHostAccountPinUpdates(args.updates)
       const existing = store.getFolderWorkspace(args.folderWorkspaceId)
+      assertNoSshAccountPin(
+        existing && getFolderWorkspaceHostId(existing, store.getProjectGroups()),
+        args.updates
+      )
       const ref = { folderWorkspaceId: args.folderWorkspaceId }
       if (
         existing &&

@@ -9,7 +9,10 @@ import {
 import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
@@ -136,6 +139,30 @@ export function assertHostAccountPinUpdates(
         `That ${AGENT_ACCOUNT_PIN_LABELS[agent]} account signs in inside WSL; a workspace can only use one of this computer's own accounts.`
       )
     }
+  }
+}
+
+/** SSH sessions run the remote machine's own sign-in, so a pin there would be saved and ignored;
+ *  clearing one still works. */
+export function assertNoSshAccountPin(
+  hostId: ExecutionHostId | null | undefined,
+  updates: { claudeAccountId?: string | null; codexAccountId?: string | null }
+): void {
+  if (hostId?.startsWith('ssh:') && (updates.claudeAccountId || updates.codexAccountId)) {
+    throw new InvalidArgumentError(
+      "SSH sessions use the remote machine's own sign-in; a workspace can only use one of this computer's own accounts."
+    )
+  }
+}
+
+/** A project update's pin check: SSH refuses, this computer judges its own, another host its own. */
+export function assertRepoAccountPinUpdates(
+  hostId: ExecutionHostId,
+  updates: { claudeAccountId?: string | null; codexAccountId?: string | null }
+): void {
+  assertNoSshAccountPin(hostId, updates)
+  if (hostId === LOCAL_EXECUTION_HOST_ID) {
+    assertHostAccountPinUpdates(updates)
   }
 }
 

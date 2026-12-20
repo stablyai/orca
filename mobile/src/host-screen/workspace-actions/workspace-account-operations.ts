@@ -26,7 +26,11 @@ const workspaceRead = defineRpcOperation({
   read: rpcResultVariant(
     'workspace',
     z.looseObject({
-      worktree: pinsSchema.extend({ repoId: z.string(), path: z.string() })
+      worktree: pinsSchema.extend({
+        repoId: z.string(),
+        path: z.string(),
+        hostId: z.string().optional().catch(undefined)
+      })
     })
   )
 })
@@ -91,7 +95,7 @@ export type WorkspaceAccountState = {
   active: Record<AgentAccountPinAgent, string | null>
 }
 
-/** Null when pins cannot apply: SSH projects run their own sign-in, WSL ones their distro's. */
+/** Null when pins cannot apply: SSH hosts run their own sign-in, WSL ones their distro's. */
 export async function readWorkspaceAccountState(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string
@@ -101,7 +105,7 @@ export async function readWorkspaceAccountState(
     runRpcOperation(client, workspaceRead, { worktree: `id:${worktreeId}` }),
     runRpcOperation(client, accountsRead, {})
   ])
-  if (parseWslUncPath(worktree.path)) {
+  if (parseWslUncPath(worktree.path) || worktree.hostId?.startsWith('ssh:')) {
     return null
   }
   const repo = isFolder
