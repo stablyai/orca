@@ -167,7 +167,8 @@ function mountNavigation(withVisual = false) {
     resolveHistory: () => {
       change({ memberMounted: true, historyLoaded: true })
       page.resolve('applied')
-    }
+    },
+    endHistory: () => page.resolve('exhausted')
   }
 }
 
@@ -227,6 +228,25 @@ it('abandons the pending fold as soon as an item link starts paging', async () =
 
   await act(async () => chat.resolveHistory())
   await waitFor(() => expect(chat.activate).toHaveBeenCalledExactlyOnceWith(older.id))
+})
+
+it('tells who linked an item whether it is shown, once older history has loaded', async () => {
+  const chat = mountNavigation()
+  const settled = vi.fn()
+  await act(async () => targetBotLinkItem('bot-home', older.id, settled))
+  expect(chat.loadEarlier).toHaveBeenCalledOnce()
+  expect(settled).not.toHaveBeenCalled()
+
+  await act(async () => chat.resolveHistory())
+  await waitFor(() => expect(settled).toHaveBeenCalledExactlyOnceWith('shown'))
+})
+
+it('tells who linked an item that the history ended without it', async () => {
+  const chat = mountNavigation()
+  const settled = vi.fn()
+  await act(async () => targetBotLinkItem('bot-home', 'gone', settled))
+  await act(async () => chat.endHistory())
+  await waitFor(() => expect(settled).toHaveBeenCalledExactlyOnceWith('not_found'))
 })
 
 it('keeps the folded jump when the visual consumes the wheel', async () => {

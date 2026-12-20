@@ -50,6 +50,9 @@ export function useNativeChatBotLinkJump({
         return
       }
       startHistoryJump({ kind: 'item', id: itemId }, (result) => {
+        linkTarget.settled?.(
+          result === 'landed' ? 'shown' : result === 'missing' ? 'not_found' : 'unknown'
+        )
         if (useBotLinkItemTarget.getState().target !== linkTarget) {
           return
         }

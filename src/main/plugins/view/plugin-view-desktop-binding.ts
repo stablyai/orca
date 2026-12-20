@@ -12,10 +12,13 @@ import {
   livePluginFrameGuests,
   setPluginFrameGuestLogSink
 } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
+import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 
 const HOST_ACTION_TIMEOUT_MS = 10_000
+// Why longer: a closed chat on a paired host is found, revealed and listed first, 5 s each at most.
+const OPEN_CHAT_TIMEOUT_MS = 30_000
 
 /** Guest console lines into plugin logs, and `plugins.open` / `plugins.shot` for the desktop
  *  app; a headless serve leaves open and shot refusing. */
@@ -49,6 +52,11 @@ export function bindPluginDesktopViews(
         key = ownership.ownerOf(
           runtime.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
         )
+      } else if (body.kind === 'open-chat') {
+        key = ownership.groups.ownerOfTab(
+          runtime.resolveWorkspaceIdentity(body.workspaceId),
+          structuredAgentSessionTabId(body.sessionId)
+        )
       } else if (body.kind === 'open-file') {
         const target = runtime.peekPublishedWorkspaceFileTarget({
           workspaceId: body.worktreeId,
@@ -65,9 +73,9 @@ export function bindPluginDesktopViews(
       }
     }
     return requestPluginViewFromRenderer(
-      contents(key, body.kind === 'open-folder-workspace'),
+      contents(key, body.kind === 'open-folder-workspace' || body.kind === 'open-chat'),
       body,
-      HOST_ACTION_TIMEOUT_MS
+      body.kind === 'open-chat' ? OPEN_CHAT_TIMEOUT_MS : HOST_ACTION_TIMEOUT_MS
     )
   })
   setPluginViewForRpc(async () => {

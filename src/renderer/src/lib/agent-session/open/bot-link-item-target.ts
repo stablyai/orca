@@ -1,8 +1,14 @@
 import { create } from 'zustand'
 
 export type BotLinkItemTarget = { sessionId: string; itemId: string }
+/** What became of a jump to an item; `unknown` when it stopped before the chat could tell. */
+export type BotLinkItemOutcome = 'shown' | 'not_found' | 'unknown'
 /** Without an item: the chat's newest output. */
-export type BotLinkTarget = { sessionId: string; itemId?: string }
+export type BotLinkTarget = {
+  sessionId: string
+  itemId?: string
+  settled?: (outcome: BotLinkItemOutcome) => void
+}
 
 /** Scroll once; the selected pending prompt stays selected until it resolves. */
 export const useBotLinkItemTarget = create<{
@@ -10,9 +16,14 @@ export const useBotLinkItemTarget = create<{
   prompt: BotLinkItemTarget | null
 }>()(() => ({ target: null, prompt: null }))
 
-export function targetBotLinkItem(sessionId: string, itemId?: string): void {
-  const target = itemId ? { sessionId, itemId } : null
-  useBotLinkItemTarget.setState({ target, prompt: target })
+export function targetBotLinkItem(
+  sessionId: string,
+  itemId?: string,
+  settled?: BotLinkTarget['settled']
+): void {
+  const prompt = itemId ? { sessionId, itemId } : null
+  const target = prompt && settled ? { ...prompt, settled } : prompt
+  useBotLinkItemTarget.setState({ target, prompt })
 }
 
 /** Back to the chat's newest output, keeping any selected prompt. */
