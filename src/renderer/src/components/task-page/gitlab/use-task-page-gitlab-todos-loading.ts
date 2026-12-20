@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { useAppStore } from '@/store'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitLabTodo } from '../../../../../shared/gitlab/gitlab-types'
@@ -34,12 +35,19 @@ export function useTaskPageGitLabTodosLoading({
     : null
   const readPrimaryRepo = useEffectEvent(() => primaryRepo)
   // The act a settled read answered: entering the view or a Refresh may start a stopped distro (E9).
-  const settledAct = useRef<{ inTodos: boolean; nonce: number }>({ inTodos: false, nonce: 0 })
+  // `inGitLab`: a GitLab tab already showed here, so switching to todos is the user's tab click.
+  const settledAct = useRef({ inTodos: false, inGitLab: false, nonce: gitlabRefreshNonce })
   useEffect(() => {
-    if (taskSource !== 'gitlab' || gitlabView !== 'todos') {
-      settledAct.current = { ...settledAct.current, inTodos: false }
+    if (taskSource !== 'gitlab') {
+      settledAct.current = { ...settledAct.current, inTodos: false, inGitLab: false }
       return
     }
+    if (gitlabView !== 'todos') {
+      settledAct.current = { ...settledAct.current, inTodos: false, inGitLab: true }
+      return
+    }
+    // Only the user's entry into GitLab todos, not a launch restore or a stale preflight's flip.
+    const entered = useAppStore.getState().consumeTaskOpenAct('gitlab') === 'gitlab'
     const repo = readPrimaryRepo()
     if (!repo?.path) {
       setGitlabTodos([])
@@ -47,7 +55,9 @@ export function useTaskPageGitLabTodosLoading({
       setGitlabTodosLoading(false)
       return
     }
-    const userAct = !settledAct.current.inTodos || settledAct.current.nonce !== gitlabRefreshNonce
+    const userAct =
+      settledAct.current.nonce !== gitlabRefreshNonce ||
+      (!settledAct.current.inTodos && (entered || settledAct.current.inGitLab))
     let stale = false
     setGitlabTodosLoading(true)
     setGitlabTodosError(null)
@@ -73,7 +83,7 @@ export function useTaskPageGitLabTodosLoading({
       })
       .finally(() => {
         if (!stale) {
-          settledAct.current = { inTodos: true, nonce: gitlabRefreshNonce }
+          settledAct.current = { inTodos: true, inGitLab: true, nonce: gitlabRefreshNonce }
           setGitlabTodosLoading(false)
         }
       })

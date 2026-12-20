@@ -75,8 +75,8 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
   if (!model.taskResumeApplied) {
     return
   }
-  // Any source's first pass spends the entry, so a later flip into GitHub is no user act (E9).
-  const openedSource = useAppStore.getState().consumeTaskOpenAct()
+  // Every pass spends an entry into GitHub, so a later flap back is no user act (E9).
+  const openedSource = useAppStore.getState().consumeTaskOpenAct('github')
   // Clear retry keys on early returns because no promise handler will run to release Retry.
   // An empty selection is unreachable (the multi-combobox forbids it) but still settles here.
   if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {

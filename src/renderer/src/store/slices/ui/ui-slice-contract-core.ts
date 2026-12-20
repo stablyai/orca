@@ -218,8 +218,11 @@ export type UISliceCore = {
   consumedTaskOpenActNonce: number
   /** Records an entry into Tasks showing the requested source. */
   recordTaskOpenAct: (requested: TaskProvider | undefined) => void
-  /** Spends the entry once, on whichever list pass runs first: its source if unspent, else null. */
-  consumeTaskOpenAct: () => TaskProvider | null
+  /**
+   * Spends the entry once: its source if unspent, else null. A list pass names its own `source`, so it
+   * spends only an entry into that source and leaves another source's entry for that source's list.
+   */
+  consumeTaskOpenAct: (source?: TaskProvider) => TaskProvider | null
   closeTaskPage: () => void
   openActivityPage: () => void
   closeActivityPage: () => void

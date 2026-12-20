@@ -43,3 +43,12 @@ it('records GitHub for a GitLab detail replayed while GitLab is not installed', 
   })
   expect(consume()).toBe('github')
 })
+
+it("leaves an entry into GitLab for GitLab's list when the GitHub pass runs first", () => {
+  useAppStore.setState({ taskOpenAct: { nonce: 1, source: 'gitlab' } })
+  const store = useAppStore.getState()
+  expect([store.consumeTaskOpenAct('github'), store.consumeTaskOpenAct('gitlab')]).toEqual([
+    null,
+    'gitlab'
+  ])
+})

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-// Opening GitLab todos may start a stopped WSL distro; a rewritten repo row must not do it again (E9).
+// Entering GitLab todos, or the todos tab, may start a stopped WSL distro; a launch restore or a
+// rewritten repo row must not (E9).
 import { renderHook, waitFor } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 
 const todos = vi.fn(async (_args: { wakeWslDistro?: boolean }) => [])
@@ -9,7 +10,20 @@ vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({
   gitLabApiFor: () => ({ todos })
 }))
 
+import { useAppStore } from '@/store'
 import { useTaskPageGitLabTodosLoading } from './use-task-page-gitlab-todos-loading'
+
+beforeEach(() => {
+  todos.mockClear()
+  useAppStore.setState({ taskOpenAct: { nonce: 0, source: 'github' }, consumedTaskOpenActNonce: 0 })
+})
+
+const setters = {
+  setGitlabTodos: vi.fn(),
+  setGitlabTodosLoading: vi.fn(),
+  setGitlabTodosError: vi.fn()
+}
+const wakes = () => todos.mock.calls.map(([args]) => args.wakeWslDistro)
 
 const repoRow = (): Repo => ({
   id: 'repo-a',
@@ -20,12 +34,8 @@ const repoRow = (): Repo => ({
   kind: 'git'
 })
 
-it('wakes on opening todos and not when the repo row is rewritten', async () => {
-  const setters = {
-    setGitlabTodos: vi.fn(),
-    setGitlabTodosLoading: vi.fn(),
-    setGitlabTodosError: vi.fn()
-  }
+it('wakes on entering todos and not when the repo row is rewritten', async () => {
+  useAppStore.setState({ taskOpenAct: { nonce: 1, source: 'gitlab' } })
   const view = renderHook(
     ({ primaryRepo }: { primaryRepo: Repo }) =>
       useTaskPageGitLabTodosLoading({
@@ -44,4 +54,24 @@ it('wakes on opening todos and not when the repo row is rewritten', async () => 
   view.rerender({ primaryRepo: repoRow() })
   await waitFor(() => expect(setters.setGitlabTodosLoading).toHaveBeenLastCalledWith(false))
   expect(todos.mock.calls.slice(opened).every(([args]) => !args.wakeWslDistro)).toBe(true)
+})
+
+const restoredInTodos: { gitlabView: 'issues' | 'todos' } = { gitlabView: 'todos' }
+
+it('reads todos restored at launch passively, and wakes for the todos tab the user clicks', async () => {
+  const view = renderHook(
+    ({ gitlabView }: { gitlabView: 'issues' | 'todos' }) =>
+      useTaskPageGitLabTodosLoading({
+        taskSource: 'gitlab',
+        gitlabView,
+        gitlabRefreshNonce: 0,
+        primaryRepo: repoRow(),
+        ...setters
+      }),
+    { initialProps: restoredInTodos }
+  )
+  await waitFor(() => expect(setters.setGitlabTodosLoading).toHaveBeenLastCalledWith(false))
+  view.rerender({ gitlabView: 'issues' })
+  view.rerender({ gitlabView: 'todos' })
+  await waitFor(() => expect(wakes()).toEqual([undefined, true]))
 })

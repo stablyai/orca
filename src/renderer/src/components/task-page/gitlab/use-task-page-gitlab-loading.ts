@@ -2,6 +2,7 @@ import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-me
 import { useEffect, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { useAppStore } from '@/store'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { GITLAB_WEB_RPC_METHODS } from '@/web/preload-api/gitlab/web-gitlab-routes'
 import {
@@ -97,11 +98,18 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     const userRefresh =
       gitlabRefreshNonce !== lastRefreshRef.current.nonce && query === lastRefreshRef.current.query
     lastRefreshRef.current = { nonce: gitlabRefreshNonce, query }
-    if (taskSource !== 'gitlab' || gitlabView === 'todos') {
-      // Coming back to the list is opening it again.
+    if (taskSource !== 'gitlab') {
+      // Coming back to GitLab opens the list again, but only the user's entry may wake (E9).
       settledIntentRef.current = null
       return
     }
+    if (gitlabView === 'todos') {
+      // Coming back from todos is the user's tab click: the list it opens is a user act.
+      settledIntentRef.current = ''
+      return
+    }
+    // Spent before any early return, so a later flap back into GitLab is no user act.
+    const entered = useAppStore.getState().consumeTaskOpenAct('gitlab') === 'gitlab'
     const activeIssueFilter =
       gitlabView === 'issues' && isGitLabIssueFilter(activeGitlabFilter) ? activeGitlabFilter : null
     const activeMRFilter =
@@ -128,6 +136,10 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       query,
       eligibleRepos.map((repo) => [repo.id, getRepoExecutionHostId(repo), repo.path])
     ])
+    // A list restored at launch or flipped in by a stale preflight shows as it stands.
+    if (settledIntentRef.current === null && !entered) {
+      settledIntentRef.current = intent
+    }
     const userAct = userRefresh || settledIntentRef.current !== intent
     const wake =
       userRefresh || (userAct && eligibleRepos.length === 1) ? { wakeWslDistro: true } : {}

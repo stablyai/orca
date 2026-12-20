@@ -47,9 +47,12 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
           source: taskPageShownSource(state, requested)
         }
       })),
-    consumeTaskOpenAct: () => {
+    consumeTaskOpenAct: (source) => {
       const { taskOpenAct, consumedTaskOpenActNonce } = get()
-      if (taskOpenAct.nonce <= consumedTaskOpenActNonce) {
+      if (
+        taskOpenAct.nonce <= consumedTaskOpenActNonce ||
+        (source !== undefined && source !== taskOpenAct.source)
+      ) {
         return null
       }
       set({ consumedTaskOpenActNonce: taskOpenAct.nonce })
