@@ -299,6 +299,15 @@ jobs:
             (github.event_name == 'pull_request' ||
             (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
           restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      - wait: windows-headers
+      # Use the mobile wait for the ARM64 build. The host server stages its x64 addon separately.
+      - name: Build the Windows ARM64 security addon for the desktop template
+        id: windows-security-arm64
+        background: true
+        if: &windows_security_template inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
+        shell: bash
+        run: |
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
       # A rerun can still see the previous artifact while the producer is replacing it.
       - name: Wait for mobile web bundle
         if: needs.changes.outputs.qualification != 'false'
@@ -382,20 +391,19 @@ jobs:
       - name: Write placeholder mobile web bundle for non-qualification tests
         if: needs.changes.outputs.qualification == 'false' && !inputs.build_template
         run: node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
-      - wait: [windows-cli, windows-headers]
+      - wait: [windows-cli, windows-security-arm64]
       - run: pnpm build:orcad
         env:
           ORCA_REUSE_PREPARED_WINDOWS_SECURITY: ${{ !inputs.disable_cache && runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
       - wait: bun-orcad
       # Fresh security builds use a private gyp directory while tests read the staged server.
-      - name: Build the Windows security addons for the desktop template
+      - name: Build the Windows x64 security addon for the desktop template
         id: windows-security
         background: true
-        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
+        if: *windows_security_template
         shell: bash
         run: |
           node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
           node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
       # The setup action's PATH change takes effect only at the wait before the handoff check.
       - uses: actions/setup-node@v6
@@ -443,6 +451,16 @@ jobs:
           if (addon.getProcessCreationTime(0x7ffffff0) !== undefined) throw new Error('a missing PID must read undefined')
           console.log('creation time ok:', own)
           "
+      # orcad's registry readers (WSL install check, managed policy, PATH) need it; slots ship no node_modules/@orca.
+      - name: Build the Windows registry addons for the desktop template
+        id: windows-registry
+        background: true
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
+        shell: bash
+        run: |
+          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=x64
+          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=arm64
+          node -e "const a = require('./.build/windows-registry/x64/windows-registry.node'); if (a.contractVersion !== 2 || typeof a.getKey !== 'function') process.exit(1)"
       - name: Keep the Windows process-table addons for the desktop template
         if: inputs.build_template && matrix.os == 'windows-2022'
         uses: actions/upload-artifact@v7
@@ -471,14 +489,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-      # orcad's registry readers (WSL install check, managed policy, PATH) need it; slots ship no node_modules/@orca.
-      - name: Build the Windows registry addons for the desktop template
-        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
-        shell: bash
-        run: |
-          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=x64
-          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=arm64
-          node -e "const a = require('./.build/windows-registry/x64/windows-registry.node'); if (a.contractVersion !== 2 || typeof a.getKey !== 'function') process.exit(1)"
+      - wait: windows-registry
       - name: Keep the Windows registry addons for the desktop template
         if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
         uses: actions/upload-artifact@v7
@@ -956,12 +967,34 @@ jobs:
       actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      ORCA_TEMPLATE_INSTALL_PATHS: |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+          sparse-checkout: ${{ !github.event.repository.private && env.ORCA_TEMPLATE_INSTALL_PATHS || '' }}
+      - name: Complete template checkout
+        id: template-source
+        if: ${{ !github.event.repository.private }}
+        background: true
+        shell: bash
+        run: |
+          # Older source tags can predate the helper.
+          if [[ -f .github/actions/install-node-dependencies/complete-checkout.sh ]]; then
+            bash .github/actions/install-node-dependencies/complete-checkout.sh
+          else
+            git sparse-checkout disable
+          fi
       - uses: ./.github/actions/install-node-dependencies
+        id: template-dependencies
+        background: true
       - name: Collect every lane's slot
         uses: actions/download-artifact@v8
         with:
@@ -989,6 +1022,7 @@ jobs:
         with:
           name: orcad-windows-registry
           path: .build/windows-registry
+      - wait: [template-source, template-dependencies]
       - name: Merge the lanes and gate the full slot matrix
         shell: bash
         run: |
