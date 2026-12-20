@@ -66,9 +66,7 @@ test('an agent copy has its own submenu in the + menu and launches as the copy',
   await expect(page.getByRole('menuitem', { name: 'Claude Code Mode (CLI)' })).toHaveCount(0)
 
   await configure.click({ force: true })
-  await expect(
-    page.getByRole('combobox', { name: 'Search models' }).or(page.getByLabel('Search models'))
-  ).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'Claude Code Mode, Claude Code Mode default' }).click()
   // The panel launches the copy with the model picked there.
   const haiku = page.getByRole('option', { name: 'Haiku', exact: true })
   // The model rows follow the catalog load, which can trail the search field on a busy runner.
