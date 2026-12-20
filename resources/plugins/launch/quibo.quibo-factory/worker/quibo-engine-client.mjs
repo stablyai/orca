@@ -3953,6 +3953,7 @@ function createEngineClient(options) {
   const stateListeners = /* @__PURE__ */ new Set();
   const eventListeners = /* @__PURE__ */ new Set();
   let state = "offline";
+  let problem = null;
   let cursor = null;
   let socket = null;
   let connecting = null;
@@ -3967,7 +3968,8 @@ function createEngineClient(options) {
   };
   const failed = (error) => {
     const code = error instanceof EngineError ? error.code : "offline";
-    setState(code === "update-required" ? "update-required" : "offline");
+    problem = error instanceof EngineError && code === "update-required" ? error.message : null;
+    setState(problem === null ? "offline" : "update-required");
     if (code !== "unauthorized") {
       clearTimeout(retry);
       retry = setTimeout(() => void attempt().catch(() => {
@@ -4055,7 +4057,7 @@ function createEngineClient(options) {
   };
   const call = async (method, args) => {
     if (state !== "online") {
-      throw state === "update-required" ? new EngineError("update-required", "Update Quibo to make changes") : new EngineError("offline", "Offline: nothing can be changed or launched");
+      throw state === "update-required" ? new EngineError("update-required", problem ?? "Update Quibo to make changes") : new EngineError("offline", "Offline: nothing can be changed or launched");
     }
     const used = socket;
     try {
@@ -4105,6 +4107,7 @@ function createEngineClient(options) {
       setState("offline");
     },
     state: () => state,
+    problem: () => problem,
     async actor() {
       const { actor } = await request(options, CONNECT_PATH, CONNECT_TIMEOUT_MS);
       if (!isActor(actor)) {

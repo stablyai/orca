@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
+import { EngineError } from '../contracts/errors'
 import { createEngine } from '../engine'
 import { prepareCentralCopy } from './central-copy'
 import { engineConfigFromEnv, readEnvFile } from './env-file'
@@ -16,6 +18,8 @@ function engineVersion(): string {
 }
 
 export type RunningService = { url: string; machineId: string; stop: () => Promise<void> }
+
+const EXPLAIN_MS = 60_000
 
 export async function runService(files: {
   envFile: string
@@ -57,6 +61,14 @@ export async function runService(files: {
       }
     }
   } catch (error) {
+    // The app can only show why nothing works if something answers it.
+    if (error instanceof EngineError && error.code === 'update-required') {
+      const answering = await engine.api.listen(error).catch(() => null)
+      if (answering) {
+        // Then fail as before, so the supervisor restarts and tries the update again.
+        await delay(EXPLAIN_MS)
+      }
+    }
     await engine.stop().catch(() => {})
     throw error
   }
