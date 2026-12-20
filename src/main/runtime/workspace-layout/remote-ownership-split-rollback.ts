@@ -20,9 +20,10 @@ export type RemoteSplitRollback = {
   readonly tabId: string
   readonly desktopTabId: string
   readonly index: number
+  readonly afterTabId: string | null
 }
 
-/** Capture pre-split strip coordinates so a failed paired-server pop-out can undo its durable split. */
+/** Capture pre-split coordinates in raw server tab order so unknown tab kinds never skew rollback. */
 export function captureRemoteSplitRollback(
   cache: RemoteServerLayoutCache,
   workspaceKey: string,
@@ -32,9 +33,9 @@ export function captureRemoteSplitRollback(
   if (desktopCommand.type !== 'splitGroup' || serverCommand.type !== 'splitGroup') {
     return null
   }
-  const preLayout = cache.desktopLayout(workspaceKey)?.layout
-  const origin = preLayout?.groups.find((group) => group.tabOrder.includes(desktopCommand.tabId))
-  const index = origin?.tabOrder.indexOf(desktopCommand.tabId) ?? -1
+  const rawLayout = cache.get(workspaceKey)
+  const origin = rawLayout?.groups.find((group) => group.tabIds.includes(serverCommand.tabId))
+  const index = origin?.tabIds.indexOf(serverCommand.tabId) ?? -1
   if (!origin || index < 0) {
     return null
   }
@@ -43,7 +44,8 @@ export function captureRemoteSplitRollback(
     toGroupId: origin.id,
     tabId: serverCommand.tabId,
     desktopTabId: desktopCommand.tabId,
-    index
+    index,
+    afterTabId: index > 0 ? origin.tabIds[index - 1]! : null
   }
 }
 
@@ -73,7 +75,7 @@ export async function rollbackRemoteSplitGroup(
         type: 'moveTabs',
         workspace: rollback.workspace,
         toGroupId: rollback.toGroupId,
-        moves: [{ tabId: rollback.tabId, index: rollback.index }]
+        moves: [{ tabId: rollback.tabId, index: rollback.index, afterTabId: rollback.afterTabId }]
       },
       { durable: true }
     )

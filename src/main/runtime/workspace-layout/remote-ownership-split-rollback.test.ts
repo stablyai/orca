@@ -177,7 +177,7 @@ describe('applyRemoteOwnershipCommand splitGroup rollback (#71016)', () => {
           type: 'moveTabs',
           workspace: WS_A,
           toGroupId: 'g-1',
-          moves: [{ tabId: 'tab-2', index: 1 }]
+          moves: [{ tabId: 'tab-2', index: 1, afterTabId: 'tab-1' }]
         },
         opts: { durable: true }
       })
@@ -216,7 +216,7 @@ describe('applyRemoteOwnershipCommand splitGroup rollback (#71016)', () => {
           type: 'moveTabs',
           workspace: WS_A,
           toGroupId: 'g-1',
-          moves: [{ tabId: 'tab-2', index: 1 }]
+          moves: [{ tabId: 'tab-2', index: 1, afterTabId: 'tab-1' }]
         },
         opts: { durable: true }
       })
@@ -269,7 +269,7 @@ describe('applyRemoteOwnershipCommand splitGroup rollback (#71016)', () => {
           type: 'moveTabs',
           workspace: WS_A,
           toGroupId: 'g-1',
-          moves: [{ tabId: 'tab-2', index: 1 }]
+          moves: [{ tabId: 'tab-2', index: 1, afterTabId: 'tab-1' }]
         },
         opts: { durable: true }
       })
@@ -318,6 +318,51 @@ describe('applyRemoteOwnershipCommand splitGroup rollback (#71016)', () => {
       })
       expect(await replyPromise).toEqual({ ok: false, code: 'group_set_changed' })
       expect(calls).toBe(1)
+    } finally {
+      harness.cleanup()
+    }
+  })
+
+  it('captures rollback index and afterTabId in raw server tab order when unknown tab kinds precede the tab', async () => {
+    const base = initialLayout()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests forward-compatibility with unknown future server tab kinds filtered out of desktopLayout.
+    const unknownTab = {
+      id: 'future-1',
+      kind: 'future-widget',
+      entityId: 'future-1',
+      executionHostId: 'local',
+      createdAt: 1,
+      customTitle: 'Future',
+      color: null
+    } as unknown as PublishedWorkspaceLayout['tabs'][number]
+    const layoutWithUnknown: PublishedWorkspaceLayout = {
+      ...base,
+      groups: [{ id: 'g-1', tabIds: ['future-1', 'tab-1', 'tab-2'] }],
+      tabs: [unknownTab, ...base.tabs]
+    }
+    const sent: { command: unknown; opts: unknown }[] = []
+    const harness = makeHarness(async (_envId, command, opts) => {
+      sent.push({ command, opts })
+      return { ok: true, result: { groupId: 'g-7' }, frameSeq: 3 }
+    }, layoutWithUnknown)
+    try {
+      const replyPromise = harness.manager.applyInCommit(
+        workspaceIdentityOf(HOST_ID, WS_A),
+        SPLIT_COMMAND,
+        () => true
+      )
+      await Promise.resolve()
+      harness.upstream.onClose()
+      expect(await replyPromise).toEqual({ ok: false, code: 'group_set_changed' })
+      expect(sent.at(-1)).toEqual({
+        command: {
+          type: 'moveTabs',
+          workspace: WS_A,
+          toGroupId: 'g-1',
+          moves: [{ tabId: 'tab-2', index: 2, afterTabId: 'tab-1' }]
+        },
+        opts: { durable: true }
+      })
     } finally {
       harness.cleanup()
     }
