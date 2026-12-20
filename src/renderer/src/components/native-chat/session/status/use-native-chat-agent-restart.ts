@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { canResumePaneAgent, restartPaneAgent } from '@/lib/agent-session/resume/pane-agent-restart'
 import type {
   PaneAgentRestartMode,
@@ -8,6 +8,15 @@ import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-s
 
 // Why: past this the agent never reported back; the notice keeps its buttons for another try.
 const AGENT_RESTART_SETTLE_MS = 60_000
+
+// Per pane: the history prompt of the newest attempt whose outcome is still open; one prompt waits at most.
+const heldPromptUndoByPaneKey = new Map<string, () => void>()
+
+function dropHeldPrompt(paneKey: string): void {
+  const undo = heldPromptUndoByPaneKey.get(paneKey)
+  heldPromptUndoByPaneKey.delete(paneKey)
+  undo?.()
+}
 
 /** A restart's refusal, or Restart with history finding no history to carry. */
 export type NativeChatAgentRestartFailure = PaneAgentRestartRefusal | 'history_unavailable'
@@ -63,6 +72,10 @@ export function useNativeChatAgentRestart(args: {
   } = args
   const [phase, setPhase] = useState<NativeChatAgentRestartPhase>({ kind: 'idle' })
   const operationRef = useRef(0)
+  const exitedRef = useRef(exited)
+  useLayoutEffect(() => {
+    exitedRef.current = exited
+  }, [exited])
   // A new exit starts without the last one's failure; a restart in flight rides through its own stop.
   const [seenExited, setSeenExited] = useState(exited)
   if (seenExited !== exited) {
@@ -92,6 +105,8 @@ export function useNativeChatAgentRestart(args: {
       const retried = phase.kind === 'failed' && mode === 'resume' ? phase.sessionId : undefined
       const target = retried ?? sessionId
       const operation = ++operationRef.current
+      // A new attempt replaces the last one's history prompt, so the agent that comes back gets one.
+      dropHeldPrompt(paneKey)
       // A named resume waits for its own session, exited or not; a fresh start takes any new one.
       setPhase(
         mode === 'resume' && target
@@ -116,6 +131,9 @@ export function useNativeChatAgentRestart(args: {
             return null
           }
           undo = commit()
+          if (undo) {
+            heldPromptUndoByPaneKey.set(paneKey, undo)
+          }
           return restartPaneAgent({
             paneKey,
             mode,
@@ -129,6 +147,9 @@ export function useNativeChatAgentRestart(args: {
           // Only the newest request may report back.
           // A refused restart takes back what it queued; the prompt would reach whichever agent comes next.
           if (result && !result.ok) {
+            if (undo && heldPromptUndoByPaneKey.get(paneKey) === undo) {
+              heldPromptUndoByPaneKey.delete(paneKey)
+            }
             undo?.()
           }
           if (result && !result.ok && current()) {
@@ -149,17 +170,22 @@ export function useNativeChatAgentRestart(args: {
     if (phase.kind !== 'restarting') {
       return
     }
-    const settle = setTimeout(
-      () =>
-        setPhase({
-          kind: 'failed',
-          mode: phase.mode,
-          reason: 'failed',
-          ...(phase.sessionId ? { sessionId: phase.sessionId } : {})
-        }),
-      AGENT_RESTART_SETTLE_MS
-    )
+    const settle = setTimeout(() => {
+      if (!exitedRef.current) {
+        // An agent runs, though the chat does not show the session a resume named: nothing is left to restart.
+        setPhase({ kind: 'idle' })
+        return
+      }
+      // Its prompt must not wait for whichever agent comes next.
+      dropHeldPrompt(paneKey)
+      setPhase({
+        kind: 'failed',
+        mode: phase.mode,
+        reason: 'failed',
+        ...(phase.sessionId ? { sessionId: phase.sessionId } : {})
+      })
+    }, AGENT_RESTART_SETTLE_MS)
     return () => clearTimeout(settle)
-  }, [phase])
+  }, [phase, paneKey])
   return useMemo(() => ({ phase, canResume, restart }), [phase, canResume, restart])
 }
