@@ -50,6 +50,7 @@ function askProjects(settings: WslDriveRuntimeAskSettings, options: AskOptions =
       project('inherits'),
       project('pinned-wsl', { kind: 'wsl', distro: 'Debian' }),
       project('windows', { kind: 'windows-host' }),
+      project('windows-git', { kind: 'wsl', distro: 'Debian', git: 'windows-host' }),
       project('unc', { kind: 'wsl', distro: 'Ubuntu' }),
       project('remote', { kind: 'wsl', distro: 'Ubuntu' }),
       project('mapped', { kind: 'wsl', distro: 'Ubuntu' }),
@@ -60,6 +61,7 @@ function askProjects(settings: WslDriveRuntimeAskSettings, options: AskOptions =
       repo('inherits', 'C:\\src\\a'),
       repo('pinned-wsl', 'D:/src/b'),
       repo('windows', 'C:\\src\\c'),
+      repo('windows-git', 'C:\\src\\i'),
       repo('unc', '\\\\wsl.localhost\\Ubuntu\\home\\me\\d'),
       repo('remote', 'C:\\src\\e', 'runtime:server'),
       repo('mapped', 'W:\\home\\me\\f'),
@@ -70,7 +72,7 @@ function askProjects(settings: WslDriveRuntimeAskSettings, options: AskOptions =
 }
 
 describe('wslDriveRuntimeAskProjects', () => {
-  it('asks only about local Windows-drive projects whose runtime is WSL', () => {
+  it('asks only about local Windows-drive projects whose runtime and Git are WSL', () => {
     expect(asks(WSL_DEFAULT)).toEqual(['inherits:Ubuntu', 'pinned-wsl:Debian'])
     expect(asks({ localWindowsRuntimeDefault: { kind: 'windows-host' } })).toEqual([
       'pinned-wsl:Debian'

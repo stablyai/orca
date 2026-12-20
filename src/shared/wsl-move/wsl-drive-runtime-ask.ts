@@ -108,6 +108,15 @@ export function wslDistroOf(
   return resolution.runtime.kind === 'wsl' ? resolution.runtime.distro : undefined
 }
 
+/**
+ * Orca's Git already runs on Windows, terminals kept in WSL by choice (D1c, or Use Git for Windows):
+ * the card would only offer to move it again.
+ */
+function runsWindowsGit(project: AskProject): boolean {
+  const preference = project.localWindowsRuntimePreference
+  return preference?.kind === 'wsl' && preference.git === 'windows-host'
+}
+
 /** Projects to ask about: every folder on a local Windows drive, runtime WSL, no "Not now" holding. */
 export function wslDriveRuntimeAskProjects(input: {
   isWindows: boolean
@@ -138,7 +147,7 @@ export function wslDriveRuntimeAskProjects(input: {
       continue
     }
     const distro = wslDistroOf(project, input.settings.localWindowsRuntimeDefault)
-    if (distro !== undefined) {
+    if (distro !== undefined && !runsWindowsGit(project)) {
       const remote = onDrive.find((repo) => repo.gitRemoteIdentity?.remoteUrl)?.gitRemoteIdentity
       asks.push({
         projectId: project.id,
@@ -188,7 +197,10 @@ export function wslDriveRuntimeAskDriveLetters(input: {
   const reposById = new Map(input.repos.map((repo) => [repo.id, repo]))
   const letters = new Set<string>()
   for (const project of input.projects) {
-    if (wslDistroOf(project, input.settings.localWindowsRuntimeDefault) === undefined) {
+    if (
+      wslDistroOf(project, input.settings.localWindowsRuntimeDefault) === undefined ||
+      runsWindowsGit(project)
+    ) {
       continue
     }
     for (const id of project.sourceRepoIds) {
