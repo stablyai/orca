@@ -18,6 +18,7 @@ import type { NativeChatFileLinkContext } from '../../../links/actions/native-ch
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from '../native-chat-image-copy'
 import { useNativeChatImageOriginal } from '../native-chat-image-original'
 import { NativeChatImageActionsMenu } from '../NativeChatImageActionsMenu'
+import { NativeChatImageDownloadButton } from '../NativeChatImageDownloadButton'
 import type { NativeChatGalleryEntry } from './native-chat-image-gallery-capture'
 import type { NativeChatGalleryCloseReason } from './NativeChatImageGallery'
 
@@ -309,6 +310,17 @@ export function NativeChatImageGalleryDialog({
       }
       toolbarActions={
         <>
+          {loadedOriginal ? (
+            <NativeChatImageDownloadButton
+              src={loadedOriginal}
+              title={image.title}
+              source={
+                image.source.kind === 'local'
+                  ? { path: image.source.filePath }
+                  : { url: image.source.url }
+              }
+            />
+          ) : null}
           {annotate ? (
             <Tooltip>
               <TooltipTrigger asChild>

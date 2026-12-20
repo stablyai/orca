@@ -9700,7 +9700,7 @@
           "24560fe830": "Abre DevTools.",
           "4cab0fa42d": "Ve a la pestaña Red y activa Conservar registro.",
           "bee4e63e1c": "Recarga la página.",
-          "87f814af6f": "Filtra por remains y selecciona la solicitud coding_plan/remains.",
+          "87f814af6f": "Filtra por remains y selecciona la solicitud coding_plan/remains o token_plan/remains_percent.",
           "435df0ee51": "En Encabezados de solicitud, copia el valor del encabezado Cookie.",
           "7492fb3bba": "Pégalo aquí y haz clic en Guardar.",
           "9fec52de4b": "Cómo copiar la cookie",
@@ -9736,7 +9736,7 @@
           "7c5d8a4e1b": "La clave API MiniMax no se guardó.",
           "4d2c7b9e83": "Clave API MiniMax guardada.",
           "f8a4b9d210": "Punto final MiniMax",
-          "0b3a9f6c2e": "Elige tu región. Tanto Internacional (platform.minimax.io) como China (platform.minimaxi.com) aceptan cookies o claves de API.",
+          "0b3a9f6c2e": "Elige tu región. Tanto Internacional (platform.minimax.io) como China aceptan cookies o claves de API.",
           "83b6a1f7c4": "Clave API MiniMax",
           "4f2c8a7e1b": "Pegue su clave API MiniMax",
           "a7b1e3c5d2": "olvidar clave",
@@ -9744,7 +9744,7 @@
           "credentialsNotSet": "Credenciales no configuradas",
           "selectedEndpointStorage": "Almacenado localmente y enviado al punto final MiniMax seleccionado para actualizaciones de uso.",
           "endpointOverseas": "En el extranjero (plataforma.minimax.io)",
-          "endpointChina": "China (plataforma.minimaxi.com)",
+          "endpointChina": "China (platform.minimax.cn / minimaxi.com)",
           "openSelectedConsole": "Abra {{url}} en su navegador e inicie sesión.",
           "cookieSelectedEndpoint": "Almacenado localmente y enviado al punto final MiniMax seleccionado para actualizaciones de uso.",
           "copySelectedConsoleCookie": "Abra la consola seleccionada, inicie sesión y luego copie el encabezado de solicitud de cookies de DevTools (Red → cualquier solicitud restante → Cookie).",
@@ -10500,7 +10500,6 @@
           "pairingQrError": "Este código de emparejamiento no se pudo representar como código QR. Cópialo en Orca Mobile.",
           "pairingCodeReady": "Código de emparejamiento listo",
           "copyPairingCode": "Copiar código de emparejamiento",
-          "diagnosticsCopied": "Diagnóstico copiado",
           "diagnosticsCopyFailed": "No se pudieron copiar los diagnósticos",
           "5e2c7a1f84": "Conserva el tamaño del teléfono para evitar reorganizar el contenido o restaura el tamaño de escritorio. Usa Restaurar o Restaurar todo en el aviso para cambiarlo después.",
           "codeRefreshesAutomatically": "El código se actualiza automáticamente. Un código copiado funciona hasta 10 minutos.",
@@ -16431,7 +16430,6 @@
             "c03d7c952f": "añadido por ellos",
             "5b176fa431": "ambos eliminados",
             "31f6d46278": "Sin resolver",
-            "2c417432b7": "Resuelto localmente",
             "f3a8b2c1d0e5": "Ingresa un título para {{value0}}.",
             "e2b7a1c0d9f4": "No se pudo crear {{value0}}",
             "hugeRepoIgnorePrompt": "Este repositorio tiene demasiados cambios activos. ¿Agregar \"{{value0}}\" a .gitignore?",
@@ -18105,7 +18103,6 @@
           "4c8bd11c1a": "No se pudo generar el código de emparejamiento",
           "4e1eb5d55c": "No se pudo revocar el dispositivo",
           "255372e6e8": "Dispositivo revocado",
-          "diagnosticsCopied": "Diagnóstico copiado",
           "diagnosticsCopyFailed": "No se pudieron copiar los diagnósticos"
         },
         "MobilePageToolbar": {
@@ -25052,7 +25049,7 @@
         "promptSuggestionsSearchGhost": "texto fantasma",
         "linkPreviewsToggleLabel": "Activar o desactivar las vistas previas de enlaces",
         "linkPreviewsTitle": "Vistas previas de enlaces",
-        "linkPreviewsCopy": "Pasa el cursor para previsualizar un enlace. El sitio puede ver la solicitud de Orca.",
+        "linkPreviewsCopy": "Pasa el cursor sobre los enlaces web del chat o la terminal para obtener una vista previa. El sitio puede ver la solicitud de Orca.",
         "linkPreviewsSearchUnfurl": "desplegar",
         "linkPreviewsSearchHover": "tarjeta al pasar el cursor",
         "composerSpellcheckTitle": "Corrector ortográfico y autocorrección",
@@ -26314,10 +26311,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "¿Detener el agente de este chat?",
+          "stopNamedChatAgentTitle": "¿Detener {{agent}} en este chat?",
           "stopAgentInWorkspaceTitle": "¿Detener el agente de «{{name}}»?",
+          "stopNamedAgentInWorkspaceTitle": "¿Detener {{agent}} en «{{name}}»?",
           "stopRunningCommandTitle": "¿Detener el comando en ejecución?",
-          "agentWorkStops": "Su trabajo actual se detiene y no se reanudará.",
-          "stopAgentSentence": "Detener agente",
+          "stop": "Detener",
           "stopAndClose": "Detener y cerrar"
         }
       }
@@ -28578,8 +28576,7 @@
     "inputAriaLabel": "Entrada de terminal",
     "close": {
       "queuedTitle": "¿Detener el trabajo en estas pestañas?",
-      "queuedWarning": "Desactivar las confirmaciones afecta a todas las solicitudes de cierre pendientes.",
-      "stopAll": "Detener todas las pestañas ({{total}})",
+      "stopAll": "Detener las {{total}}",
       "chat": "Chat"
     },
     "find": {
@@ -30295,8 +30292,21 @@
       "notConvertible": "Este proyecto no está en una unidad de Windows de este equipo.",
       "differingState": "Orca guardó detalles distintos para esta carpeta con su ruta de WSL y con {{drivePath}}, así que no cambió nada.",
       "projectSplit": "Este proyecto también contiene un repositorio que no se va a convertir, así que no cambió nada.",
-      "wslWorktrees": "Git de WSL creó estos espacios de trabajo y Git para Windows no puede leerlos: {{paths}}. Quítalos o sigue abriendo este proyecto mediante WSL."
-    }
+      "wslWorktrees": "Git de WSL creó estos espacios de trabajo y Git para Windows no puede leerlos: {{paths}}. Quítalos o sigue abriendo este proyecto mediante WSL.",
+      "mountsUnreadable": "Orca no pudo leer las unidades que monta {{distro}}, así que no cambió nada. Inténtalo de nuevo."
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git creó estos espacios de trabajo fuera de una unidad de Windows, así que Git para Windows no puede usarlos: {{paths}}. Puedes quitar este proyecto de Orca. Tus archivos se quedan donde están.",
+      "projectSplit": "Este proyecto también contiene un repositorio que no está en una unidad de Windows, así que Orca no puede abrirlo en {{drivePath}}. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",
+      "mixed": "Algunas carpetas de este proyecto están dentro de WSL, no en una unidad de Windows, así que Orca no puede abrirlo en {{drivePath}}. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",
+      "notDriveMount": "En {{distro}}, esta carpeta no está montada desde {{drivePath}}, así que Orca no puede abrirla allí. Puedes quitarla de Orca. Tus archivos se quedan donde están."
+    },
+    "worktreeLinks": "WSL Git creó estos espacios de trabajo: {{paths}}. Al convertir, apuntan a rutas de Windows, así que git en las terminales de WSL ya no podrá usarlos, como ocurre con los espacios de trabajo que crea Git para Windows, y puede eliminarlos.",
+    "worktrees": {
+      "unreadable": "Orca no pudo leer estas carpetas de espacio de trabajo: {{paths}}. Comprueba que su unidad esté disponible y vuelve a intentarlo.",
+      "otherRepo": "Estas carpetas de espacio de trabajo ahora pertenecen a otro repositorio: {{paths}}. Corrígelas o quítalas con git en una terminal de WSL y vuelve a intentarlo."
+    },
+    "reviewWorktreeLinks": "Orca pausa las terminales de este proyecto, se reinicia y lo vuelve a abrir en {{drivePath}}. Las pestañas, las terminales con su historial, los chats y la configuración se conservan."
   },
   "localBuild": {
     "chooseTitle": "Elegir una compilación local de Orca",
@@ -30638,8 +30648,8 @@
     "searchAllModelsAndAgents": "Buscar en todos los modelos y agentes",
     "moreModelsWithCount": "Más modelos ({{total}})",
     "select": "Seleccionar agente",
-    "promptPlaceholder": "Agregar un prompt (opcional): / para skills, @ para archivos",
-    "promptPlaceholderFilesOnly": "Agregar un prompt (opcional): @ para archivos",
+    "launchPromptPlaceholder": "¿Qué debe hacer {{agent}}? / para skills, @ para archivos",
+    "launchPromptPlaceholderFilesOnly": "¿Qué debe hacer {{agent}}? @ para archivos",
     "workspaceStartupFailed": "No se pudo iniciar {{agent}}. Comprueba los argumentos de esta configuración e inténtalo de nuevo.",
     "sameAsTextDefault": "Igual que el predeterminado · {{value0}}",
     "effortDefault": "Predeterminado",
@@ -30657,8 +30667,6 @@
     "installAgent": "Instalar {{agent}}",
     "chatTag": "(Chat)",
     "agents": "Agentes",
-    "openAsChat": "Abrir como chat",
-    "openAsTerminal": "Abrir como terminal",
     "useAgentDefault": "Predeterminado de {{agent}}",
     "searchAllModelsAndAgentsEllipsis": "Buscar todos los modelos y agentes…",
     "searchAllModelsAndAgentsPlaceholder": "Buscar todos los agentes y modelos…",
@@ -30921,24 +30929,30 @@
     },
     "offline": {
       "title": "Sin conexión: abierto desde Windows en {{distro}}",
+      "driveTitle": "Sin conexión: abierto a través de {{distro}}",
       "why": "Orca ya no abre proyectos de WSL desde Windows. Mueve este proyecto al host {{distro}} para seguir usándolo, o quítalo de Orca. Tus archivos se quedan donde están.",
+      "driveWhy": "Orca ya no abre proyectos de unidades de Windows a través de WSL. Abre este proyecto en {{drivePath}} para seguir usándolo, o quítalo de Orca. Tus archivos se quedan donde están.",
       "folderWhy": "Orca ya no abre carpetas de WSL desde Windows. Mueve estos espacios de trabajo de carpeta al host {{distro}} para seguir usándolos, o quítalos de Orca. Tus archivos se quedan donde están.",
+      "folderDriveWhy": "Orca ya no abre carpetas de unidades de Windows a través de WSL. Abre estos espacios de trabajo de carpeta en {{drivePath}} para seguir usándolos, o quítalos de Orca. Tus archivos se quedan donde están.",
       "wsl1": "{{distro}} usa WSL 1, que no puede ejecutar un host de Orca. Conviértelo con {{command}} y luego mueve este proyecto a su host, o quítalo de Orca.",
       "copyCommand": "Copiar {{command}}",
       "move": "Mover al host {{distro}}…",
+      "openOnDrive": "Abrir en {{drivePath}}…",
       "remove": "Quitar de Orca…",
       "refusal": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
+      "driveRefusal": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "folderRestartWhy": "Los hosts de WSL están desactivados. Reinicia Orca para volver a abrir estos espacios de trabajo de carpeta desde Windows, o quítalos de Orca. Tus archivos se quedan donde están.",
       "restartWhy": "Los hosts de WSL están desactivados. Reinicia Orca para volver a abrir este proyecto desde Windows, o quítalo de Orca. Tus archivos se quedan donde están.",
       "folderWsl1": "{{distro}} usa WSL 1, que no puede ejecutar un host de Orca. Conviértelo con {{command}} y luego mueve estos espacios de trabajo de carpeta a su host, o quítalos de Orca.",
       "folderPausedWhy": "Orca ya no abre carpetas de WSL desde Windows, y los traslados a hosts de WSL están en pausa por ahora. Puedes quitar estos espacios de trabajo de carpeta de Orca. Tus archivos se quedan donde están.",
+      "folderDrivePausedWhy": "Orca ya no abre carpetas de unidades de Windows a través de WSL, y abrirlas en su ruta de unidad está en pausa por ahora. Puedes quitar estos espacios de trabajo de carpeta de Orca. Tus archivos se quedan donde están.",
       "pausedWhy": "Orca ya no abre proyectos de WSL desde Windows, y los traslados a hosts de WSL están en pausa por ahora. Puedes quitar este proyecto de Orca. Tus archivos se quedan donde están.",
+      "drivePausedWhy": "Orca ya no abre proyectos de unidades de Windows a través de WSL, y abrirlos en su ruta de unidad está en pausa por ahora. Puedes quitar este proyecto de Orca. Tus archivos se quedan donde están.",
       "wayBack": "Para abrir proyectos de WSL desde Windows por ahora, desactiva los hosts de WSL en Configuración y luego reinicia Orca.",
       "restart": "Reiniciar Orca",
-      "openSettings": "Abrir la configuración de hosts de WSL"
-    },
-    "undo": {
-      "spawnFenced": "Este proyecto se está moviendo de vuelta a este equipo; sus terminales se inician aquí."
+      "openSettings": "Abrir la configuración de hosts de WSL",
+      "driveNoPathWhy": "Orca ya no abre proyectos de unidades de Windows a través de WSL, y este no tiene una ruta de unidad de Windows que Orca pueda abrir. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",
+      "folderDriveNoPathWhy": "Orca ya no abre carpetas de unidades de Windows a través de WSL, y estas no tienen una ruta de unidad de Windows que Orca pueda abrir. Puedes quitar estos espacios de trabajo de carpeta de Orca. Tus archivos se quedan donde están."
     }
   },
   "automations": {
@@ -30972,6 +30986,7 @@
       "watchTimedOut": "Orca dejó de supervisar esta ejecución tras 6 horas sin una señal de finalización.",
       "wslDistroStopped": "La distribución WSL {{distro}} está detenida, así que esta ejecución programada no la inició. Inicia la distribución o usa Ejecutar ahora; las ejecuciones posteriores continúan mientras esté en marcha.",
       "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
+      "wslBridgeOfflineDrive": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "projectSetupState": {
         "notSetUp": "El proyecto no está configurado en el host seleccionado para la automatización.",
         "settingUp": "El proyecto aún se está configurando en el host seleccionado para la automatización.",
@@ -35657,13 +35672,15 @@
       "add": "Añadir bots o chats de grupo",
       "delete": "Eliminar carpeta",
       "keep": "¿Eliminar “{{name}}”? Los bots y los chats de grupo vuelven al nivel superior. Se conservan todas las conversaciones.",
+      "destination": "Mover a",
       "moveInto": "Mueve los elementos seleccionados a “{{name}}”.",
       "moveCount": "Mueve la selección a una carpeta nueva ({{count}}).",
-      "explain": "Las carpetas solo organizan tu barra lateral en este dispositivo.",
+      "explain": "Mantén juntos en la barra lateral los bots y chats de grupo relacionados.",
       "name": "Nombre de la carpeta",
       "conflict": "Este nombre ya está en uso.",
       "stale": "No se pudo aplicar el cambio. Vuelve a abrir la carpeta e inténtalo de nuevo.",
       "moveSelected": "Mover ({{count}})",
+      "moveEmpty": "Mover",
       "create": "Crear carpeta",
       "noColor": "Sin color",
       "missing": "La carpeta de destino ya no existe.",
@@ -35676,13 +35693,18 @@
       "formats": "PNG, JPEG o WebP, hasta 10 MB",
       "local": "Este equipo",
       "find": "Buscar bots y chats de grupo",
-      "noMatches": "Sin coincidencias",
       "noMore": "No hay otros bots ni chats de grupo disponibles.",
       "move": "Mover a una carpeta",
       "up": "Subir",
       "down": "Bajar",
       "one": "1 te necesita",
       "many": "{{count}} te necesitan",
+      "size_one": "{{count}} bot",
+      "items_one": "{{count}} elemento",
+      "items_other": "{{count}} elementos",
+      "items_many": "{{count}} elementos",
+      "size_other": "{{count}} bots",
+      "size_many": "{{count}} bots",
       "options": "Opciones de {{name}}",
       "newChat": "Nuevo chat de grupo",
       "createMenu": "Nuevo bot, chat de grupo o carpeta",

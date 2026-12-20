@@ -169,7 +169,7 @@ export async function assertWslUncPathRunning(
     options.fresh ? { leaseMs: 0, fresh: true } : {}
   )
   if (blocked?.state === 'offline') {
-    throw new WslBridgeOfflineError(blocked.distro)
+    throw new WslBridgeOfflineError(blocked.distro, blocked.drive)
   }
   if (blocked?.state === 'stopped') {
     throw new WslDistroStoppedError(blocked.distro)

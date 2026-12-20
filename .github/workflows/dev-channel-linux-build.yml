@@ -209,6 +209,18 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
 
+      # These wrappers only need Node and Cargo. Native build and packaging recheck their outputs.
+      - name: Prebuild desktop Rust helpers during dependency installation
+        id: desktop-rust
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in orca-terminal-host orca-sidecar; do
+            script="config/scripts/native-build/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
+
       # Override non-executable pnpm node-gyp on Linux (run 25081763129).
       - name: Use external node-gyp to avoid pnpm's bundled copy
         shell: bash
@@ -268,7 +280,7 @@ jobs:
         with:
           save-cache: 'true'
 
-      - wait: [linux-apt-deps]
+      - wait: [linux-apt-deps, desktop-rust]
 
       - name: Build app
         shell: bash
@@ -322,8 +334,26 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - name: Package Linux artifacts without publishing
+        id: staged-package
+        if: inputs.stage_only
+        background: true
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 2
+          retry_wait_seconds: 30
+          command: node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --${{ matrix.arch }} --publish never
+        env:
+          ORCA_BUILD_COMMIT: ${{ inputs.ref }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          XZ_DEFAULTS: --threads=4 --block-size=64MiB
+          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
+
       - name: Build Bun AOT runtime asset (Linux)
         uses: ./.github/actions/build-bun-aot-runtime-asset
+
+      - wait: staged-package
 
       # Mint the one-hour write token after read-only setup/build.
       - name: Mint dev channel repo token
@@ -361,6 +391,7 @@ jobs:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           ORCA_BUILD_COMMIT: ${{ inputs.ref }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          XZ_DEFAULTS: --threads=4 --block-size=64MiB
           # beforePack and afterPack fail the package when the template is absent.
           ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
           # Allow upload beyond publisher’s 2h release-age guard; slow mac notarization/Linux build can otherwise silently drop every asset.
@@ -402,19 +433,6 @@ jobs:
           if (( ${#assets[@]} > 0 )); then
             gh release upload "$TAG" "${assets[@]}" --repo "stablyai/orca-$CHANNEL" --clobber
           fi
-
-      - name: Package Linux artifacts without publishing
-        if: inputs.stage_only
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 2
-          retry_wait_seconds: 30
-          command: node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --${{ matrix.arch }} --publish never
-        env:
-          ORCA_BUILD_COMMIT: ${{ inputs.ref }}
-          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
-          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
 
       - name: Validate staged Linux artifacts
         if: inputs.stage_only

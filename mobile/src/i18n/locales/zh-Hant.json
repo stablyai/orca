@@ -3155,7 +3155,9 @@
     "start": {
       "title": "新建",
       "sideChatWith": "開始旁支聊天",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "search": "搜尋",
+      "noBots": "沒有機器人"
     },
     "more": {
       "tasksNeedsComputer": "請先連線電腦，才能查看其任務",
@@ -6901,6 +6903,7 @@
       },
       "wslDistroStopped": "WSL 發行版 {{distro}} 已停止，因此這次排程執行沒有啟動它。請啟動該發行版或使用「立即執行」；它執行期間，之後的排程會照常進行。",
       "wslBridgeOffline": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。",
+      "wslBridgeOfflineDrive": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
       "botsOff": "設定中已關閉機器人，因此 Orca 略過了這次執行。",
       "botsOffByTeam": "你的團隊已關閉機器人，因此 Orca 略過了這次執行。",
       "botMissing": "執行這個自動化的機器人已不存在。",
@@ -10321,6 +10324,7 @@
     "closedSummary": "傳送保護隱私的報告，協助我們修正問題。",
     "uiErrorNotesPlaceholder": "選填：介面發生此錯誤前，正在進行什麼操作？",
     "closedNotesQuestion": "你當時在做什麼？（選填）",
+    "notSent": "當機報告未傳送。請檢查網路連線，然後重試。",
     "details": "詳情",
     "sendReport": "傳送報告",
     "dontSend": "不要傳送"

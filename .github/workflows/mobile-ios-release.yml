@@ -52,6 +52,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            config
+            mobile
+            src/packages
+            src/shared
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
@@ -71,6 +77,8 @@ jobs:
           install: false
 
       - name: Install dependencies
+        id: ios-dependencies
+        background: true
         run: pnpm install --frozen-lockfile
 
       - name: Setup Ruby and fastlane
@@ -79,6 +87,17 @@ jobs:
           ruby-version: '3.3'
           bundler-cache: true
           working-directory: mobile
+
+      # Hash the checkout before Fastlane writes a per-release build number to app.json.
+      - name: Cache CocoaPods downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ios-cocoapods-v1-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/app.json', 'mobile/plugins/**') }}
+          restore-keys: |
+            ios-cocoapods-v1-
+
+      - wait: ios-dependencies
 
       - name: Resolve release version and build number
         env:
@@ -128,14 +147,6 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
           rm -f "$CERT_PATH"
 
-      - name: Cache CocoaPods downloads
-        uses: actions/cache@v5
-        with:
-          path: ~/Library/Caches/CocoaPods
-          key: ios-cocoapods-v1-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/app.json', 'mobile/plugins/**') }}
-          restore-keys: |
-            ios-cocoapods-v1-
-
       - name: Install CocoaPods
         working-directory: mobile/ios
         run: bundle exec pod install
@@ -163,6 +174,71 @@ jobs:
           path: mobile/build/*.ipa
           if-no-files-found: ignore
 
+      # A crash report's frames name the Hermes bundle or a binary offset; `pnpm mobile:symbolicate` reads these.
+      # Never fails the release: a missing map costs readable stacks, not a build testers are waiting for.
+      - name: Bundle source maps and symbols
+        id: sourcemaps
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          # zip succeeds with a file missing; a half-filled asset would look complete.
+          test -s build/main.jsbundle.map
+          test -s build/Orca.app.dSYM.zip
+          zip -q -X -j "$RUNNER_TEMP/orca-mobile-ios-sourcemaps-${{ steps.release_metadata.outputs.version }}-${{ steps.release_metadata.outputs.build_number }}.zip" \
+            build/main.jsbundle.map \
+            build/Orca.app.dSYM.zip
+
+      - name: Upload source maps artifact
+        if: steps.sourcemaps.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-mobile-ios-sourcemaps
+          path: ${{ runner.temp }}/orca-mobile-ios-sourcemaps-*.zip
+          if-no-files-found: error
+
+  # iOS ships through TestFlight and the App Store, so this pre-release holds only what symbolication needs.
+  ios-symbols-release:
+    name: Publish source maps and symbols
+    needs: ios-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A failed upload costs readable stacks; it must not mark a shipped build's run as failed.
+    continue-on-error: true
+
+    permissions:
+      contents: write
+
+    steps:
+      # Absent when the build could not bundle them; the build's own warning says why.
+      - name: Download source maps
+        id: sourcemaps
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-mobile-ios-sourcemaps
+          path: ${{ runner.temp }}/sourcemaps
+
+      - name: Publish to the mobile-ios-symbols-v release
+        if: steps.sourcemaps.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Not mobile-ios-v*: that tag starts this workflow, and a manual run must leave it free to push later.
+          TAG: mobile-ios-symbols-v${{ needs.ios-build.outputs.release_version }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # --latest=false keeps the desktop release as the repo's latest.
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Orca Mobile iOS symbols $TAG" \
+              --prerelease \
+              --latest=false \
+              --notes "Source maps and debug symbols for Orca Mobile iOS crash reports. Install the app from the App Store or TestFlight."
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP"/sourcemaps/*.zip --clobber --repo "$GITHUB_REPOSITORY"
+
   ios-distribute:
     name: Distribute to external TestFlight testers
     needs: ios-build
@@ -182,6 +258,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: mobile/fastlane
 
       - name: Setup Ruby and fastlane
         uses: ruby/setup-ruby@v1

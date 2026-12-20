@@ -21,7 +21,7 @@ export async function admitWslTranscriptPath(path: string): Promise<void> {
     fresh: true
   })
   if (blocked?.state === 'offline') {
-    throw new WslBridgeOfflineError(blocked.distro)
+    throw new WslBridgeOfflineError(blocked.distro, blocked.drive)
   }
   if (blocked) {
     throw wslTranscriptFsDistroNotRunningError(blocked.distro, blocked.state)

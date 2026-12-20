@@ -6,6 +6,7 @@
  * - Reconcile, on start and after every journal change: put back marks an older build stripped,
  *   flag rows whose identity it changed (a later move offers them; none runs on its own), and drop
  *   marks no committed move explains, such as after "Use on this computer again".
+ * - Purge (slice 9e, rollout-gated): a retained row its host holds leaves after the grace.
  */
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import type { Store } from '../../loading-store/store'
@@ -17,6 +18,10 @@ import {
 } from './wsl-move-cutover-journal'
 import { planWslMoveRetainedMarks, type WslMoveRowRef } from './wsl-move-retained-source'
 import { userDataKey } from '../quiescence/wsl-move-scope-guard'
+import {
+  runWslMovedRowPurgePass,
+  type WslMovedRowPurgeStore
+} from './wsl-move-moved-row-purge-pass'
 
 // Bounded like a desktop rewrite store: a busy profile must not hold every later pass.
 export const WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS = 30_000
@@ -24,7 +29,8 @@ export const WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS = 30_000
 export type WslMoveRetentionStore = Pick<
   Store,
   'getRepos' | 'getFolderWorkspaces' | 'setWslMoveRetainedMarks' | 'flushPendingOrThrowAsync'
->
+> &
+  WslMovedRowPurgeStore
 
 export type WslMoveRetentionOptions = {
   userDataPath: string
@@ -41,6 +47,8 @@ export type WslMoveRetentionReport = {
   rewrittenMarks: number
   /** Retained rows an older build changed; a later move of the distro can take the changes. */
   changed: WslMoveRowRef[]
+  /** Retained rows this pass purged. */
+  purged: WslMoveRowRef[]
 }
 
 async function runPass(options: WslMoveRetentionOptions): Promise<WslMoveRetentionReport | null> {
@@ -95,7 +103,14 @@ async function runPass(options: WslMoveRetentionOptions): Promise<WslMoveRetenti
     })
     retainedMigrationIds.push(migrationId)
   }
-  return { retainedMigrationIds, rewrittenMarks, changed: plan.changed }
+  // After the marks are durable: the purge reads them to find each row's owning move.
+  const purged = await runWslMovedRowPurgePass({
+    userDataPath,
+    store,
+    flushTimeoutMs: options.flushTimeoutMs ?? WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS,
+    now: options.now ?? (() => new Date())
+  })
+  return { retainedMigrationIds, rewrittenMarks, changed: plan.changed, purged }
 }
 
 let passQueue: Promise<unknown> = Promise.resolve()

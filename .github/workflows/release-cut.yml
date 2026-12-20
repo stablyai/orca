@@ -958,6 +958,10 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ needs.cut.outputs.release_sha }}
+          sparse-checkout: |
+            /package.json
+            /config/scripts/release/publication/
+          sparse-checkout-cone-mode: false
 
       - name: Restore draft-release scripts from the workflow ref
         env:
@@ -1714,6 +1718,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          # FPM sets the Debian compression level via XZ_OPT. Larger parallel blocks limit the size increase.
+          XZ_DEFAULTS: --threads=4 --block-size=64MiB
 
       - name: Load packaged node-pty on the Linux floor
         if: matrix.platform == 'linux-x64' || matrix.platform == 'linux-arm64'
@@ -1742,6 +1748,8 @@ jobs:
           command: 'node $(if (Test-Path config/scripts/native-build/node-addons/ensure-native-runtime.mjs) { "config/scripts/native-build/node-addons/ensure-native-runtime.mjs" } else { "config/scripts/ensure-native-runtime.mjs" }) --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win${{ matrix.platform == ''win-arm64'' && '' --arm64'' || '''' }} --publish never'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Discard this installer. The signing job repacks the unpacked app with normal compression.
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
           # The release command prepares and verifies this host's Electron native modules first.
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # Stamp build-time signing provider marker for first-launch telemetry (app_opened.signing_provider).
@@ -3609,6 +3617,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /package.json
+            /config/scripts/release/publication/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Setup Node.js
         id: setup-node

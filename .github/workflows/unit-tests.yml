@@ -24,7 +24,7 @@ on:
         type: boolean
 
       module_cache:
-        description: Transform cache policy (off, cold producer, or warm restore).
+        description: Transform cache policy (off, job only, cold producer, or warm restore).
         default: 'off'
         type: string
 
@@ -56,6 +56,13 @@ jobs:
     name: ${{ inputs.artifact_prefix != 'unit' && format('{0} ', inputs.artifact_prefix) || '' }}tests node ${{ matrix.node }} ${{ matrix.shard.index }}/${{ matrix.shard.count }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
+    env:
+      ORCA_UNIT_INSTALL_PATHS: |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
     strategy:
       fail-fast: false
       matrix:
@@ -66,7 +73,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_UNIT_INSTALL_PATHS || '' }}
           persist-credentials: false
+
+      # Fetch one shallow pack instead of asking GitHub for ~48,000 individual missing blobs.
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: |
+          git fetch --refetch --no-tags --no-write-fetch-head --no-filter --depth=1 origin "$(git rev-parse HEAD)" ||
+            echo "::warning::Full pack unavailable. Git will fetch missing files during checkout."
+          git sparse-checkout disable
 
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -74,7 +93,11 @@ jobs:
           node-version: ${{ matrix.node }}
           cache-electron-package: 'true'
 
+      - wait: full-source
+
       - name: Install Electron package binary for tests
+        id: electron-install
+        background: true
         run: node config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
 
       - name: Find installed Bun
@@ -127,14 +150,19 @@ jobs:
           name: unit-selection-attempt-${{ github.run_attempt }}
           path: ci-shards/
 
-      - name: Record full unit discovery
+      # Prime the existing checkout-local SQLite scan while Electron extracts.
+      - name: Record full unit discovery and prepare worker routing
         if: inputs.phase_diagnostics
         continue-on-error: true
         run: >-
           node --input-type=module -e '
           import { discoverUnitFiles } from "./config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs";
           import { writeAssignment } from "./config/scripts/ci/sharding/ci-shard-assignment.mjs";
-          writeAssignment("ci-shards/unit-discovery.json", { files: discoverUnitFiles() });'
+          import { findSqliteRuntimeTests } from "./config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs";
+          writeAssignment("ci-shards/unit-discovery.json", { files: discoverUnitFiles() });
+          findSqliteRuntimeTests();'
+
+      - wait: electron-install
 
       - name: Test shard
         env:
@@ -145,6 +173,11 @@ jobs:
         run: |
           ORCA_SHARD_SOURCE_SHA="$(git rev-parse HEAD)"
           export ORCA_SHARD_SOURCE_SHA
+          # Reuse transforms across Vitest projects in this shard only. Never upload them.
+          if [ "${{ inputs.module_cache == 'job' }}" = true ]; then
+            ORCA_UNIT_MODULE_CACHE_PATH="$(mktemp -d "$RUNNER_TEMP/orca-vitest.XXXXXXXX")"
+            export ORCA_UNIT_MODULE_CACHE_PATH
+          fi
           node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts \
             --shard=${{ matrix.shard.index }}/${{ matrix.shard.count }} \
             ${{ (runner.arch == 'ARM64' || inputs.runner == 'ubuntu-24.04') && '--maxWorkers=4' || '' }}

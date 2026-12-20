@@ -10577,7 +10577,7 @@
           "24560fe830": "DevTools'u açın.",
           "4cab0fa42d": "Network sekmesine gidin ve Preserve log seçeneğini etkinleştirin.",
           "bee4e63e1c": "Sayfayı yeniden yükleyin.",
-          "87f814af6f": "remains için filtreleyin ve coding_plan/remains isteğini seçin.",
+          "87f814af6f": "remains için filtreleyin ve coding_plan/remains veya token_plan/remains_percent isteğini seçin.",
           "435df0ee51": "Request Headers altında Cookie değerini kopyalayın.",
           "7492fb3bba": "Buraya yapıştırın ve Kaydet'e tıklayın.",
           "9fec52de4b": "Çerez nasıl kopyalanır",
@@ -10598,7 +10598,7 @@
           "7c5d8a4e1b": "MiniMax API anahtarı kaydedilmedi.",
           "4d2c7b9e83": "MiniMax API anahtarı kaydedildi.",
           "f8a4b9d210": "MiniMax uç noktası",
-          "0b3a9f6c2e": "Bölgenizi seçin. Hem yurt dışı (platform.minimax.io) hem de Çin (platform.minimaxi.com) çerez veya API anahtarı kabul eder.",
+          "0b3a9f6c2e": "Bölgenizi seçin. Hem yurt dışı (platform.minimax.io) hem de Çin çerez veya API anahtarı kabul eder.",
           "83b6a1f7c4": "MiniMax API anahtarı",
           "4f2c8a7e1b": "MiniMax API anahtarınızı yapıştırın",
           "a7b1e3c5d2": "Anahtarı unut",
@@ -10606,7 +10606,7 @@
           "credentialsNotSet": "Kimlik bilgileri ayarlanmadı",
           "selectedEndpointStorage": "Yerel olarak depolanır ve kullanım yenilemeleri için seçilen MiniMax uç noktasına gönderilir.",
           "endpointOverseas": "Yurt dışı (platform.minimax.io)",
-          "endpointChina": "Çin (platform.minimaxi.com)",
+          "endpointChina": "Çin (platform.minimax.cn / minimaxi.com)",
           "openSelectedConsole": "{{url}} adresini tarayıcınızda açın ve giriş yapın.",
           "cookieSelectedEndpoint": "Yerel olarak depolanır ve kullanım yenilemeleri için seçilen MiniMax uç noktasına gönderilir.",
           "copySelectedConsoleCookie": "Seçilen konsolu açın, giriş yapın, ardından DevTools'tan (Network → herhangi bir remains isteği → Cookie) Cookie istek başlığını kopyalayın.",
@@ -11411,7 +11411,6 @@
           "pairingQrError": "Bu eşleştirme kodu QR kod olarak oluşturulamadı. Bunun yerine kodu Orca Mobile'a kopyalayın.",
           "pairingCodeReady": "Eşleştirme kodu hazır",
           "copyPairingCode": "Eşleştirme kodunu kopyala",
-          "diagnosticsCopied": "Tanılama bilgileri kopyalandı",
           "diagnosticsCopyFailed": "Tanılama bilgileri kopyalanamadı",
           "5e2c7a1f84": "Düzenin değişmemesi için telefon boyutunu koruyun veya masaüstü boyutuna dönün. Daha sonra boyutlandırmak için bildirim çubuğundaki Geri yükle veya Tümünü geri yükle seçeneklerini kullanın.",
           "codeRefreshesAutomatically": "Kod otomatik olarak yenilenir. Kopyalanan kod en fazla 10 dakika çalışır.",
@@ -17264,7 +17263,6 @@
             "c03d7c952f": "onlar tarafından eklendi",
             "5b176fa431": "her ikisi de silindi",
             "31f6d46278": "Çözülmedi",
-            "2c417432b7": "Yerel olarak çözüldü",
             "f3a8b2c1d0e5": "Bir {{value0}} başlığı girin.",
             "e2b7a1c0d9f4": "{{value0}} oluşturulamadı",
             "hugeRepoIgnorePrompt": "Bu repository çok fazla etkin değişikliğe sahip. \"{{value0}}\" .gitignore'a eklensin mi?",
@@ -18904,7 +18902,6 @@
           "4c8bd11c1a": "Eşleştirme kodu oluşturulamadı",
           "4e1eb5d55c": "Cihaz iptal edilemedi",
           "255372e6e8": "Cihaz iptal edildi",
-          "diagnosticsCopied": "Tanılama bilgileri kopyalandı",
           "diagnosticsCopyFailed": "Tanılama bilgileri kopyalanamadı"
         },
         "MobilePageToolbar": {
@@ -25878,7 +25875,7 @@
         "promptSuggestionsSearchGhost": "hayalet metin",
         "linkPreviewsToggleLabel": "Bağlantı önizlemelerini aç veya kapat",
         "linkPreviewsTitle": "Bağlantı önizlemeleri",
-        "linkPreviewsCopy": "Bağlantıyı önizlemek için üzerine gelin. Site Orca'nın isteğini görebilir.",
+        "linkPreviewsCopy": "Sohbetteki veya terminaldeki web bağlantılarını önizlemek için üzerlerine gelin. Site Orca'nın isteğini görebilir.",
         "linkPreviewsSearchUnfurl": "bağlantı önizlemesini genişlet",
         "linkPreviewsSearchHover": "üzerine gelince açılan kart",
         "composerSpellcheckTitle": "Yazım denetimi ve otomatik düzeltme",
@@ -26870,10 +26867,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Bu sohbetteki ajan durdurulsun mu?",
+          "stopNamedChatAgentTitle": "Bu sohbetteki {{agent}} durdurulsun mu?",
           "stopAgentInWorkspaceTitle": "“{{name}}” içindeki ajan durdurulsun mu?",
+          "stopNamedAgentInWorkspaceTitle": "“{{name}}” içindeki {{agent}} durdurulsun mu?",
           "stopRunningCommandTitle": "Çalışan komut durdurulsun mu?",
-          "agentWorkStops": "Mevcut çalışması durur ve devam etmez.",
-          "stopAgentSentence": "Ajanı durdur",
+          "stop": "Durdur",
           "stopAndClose": "Durdur ve kapat"
         }
       }
@@ -28070,7 +28068,6 @@
     "inputAriaLabel": "Terminal girişi",
     "close": {
       "queuedTitle": "Bu sekmelerdeki işler durdurulsun mu?",
-      "queuedWarning": "Onayları kapatırsanız bu ayar bekleyen tüm kapatma istekleri için geçerli olur.",
       "stopAll": "{{total}} sekmenin tümünü durdur",
       "chat": "Sohbet"
     },
@@ -30211,24 +30208,30 @@
     },
     "offline": {
       "title": "Çevrimdışı: {{distro}} içinde Windows'tan açıldı",
+      "driveTitle": "Çevrimdışı: {{distro}} üzerinden açıldı",
       "why": "Orca artık WSL projelerini Windows'tan açmıyor. Kullanmaya devam etmek için bu projeyi {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "driveWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor. Kullanmaya devam etmek için bu projeyi {{drivePath}} konumundan açın veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "folderWhy": "Orca artık WSL klasörlerini Windows üzerinden açmıyor. Kullanmaya devam etmek için bu klasör çalışma alanlarını {{distro}} ana bilgisayarına taşıyın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "folderDriveWhy": "Orca artık Windows sürücüsündeki klasörleri WSL üzerinden açmıyor. Kullanmaya devam etmek için bu klasör çalışma alanlarını {{drivePath}} konumundan açın veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "wsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1'i kullanıyor. {{command}} ile dönüştürün, ardından bu projeyi ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
       "copyCommand": "{{command}} komutunu kopyala",
       "move": "{{distro}} ana bilgisayarına taşı…",
+      "openOnDrive": "{{drivePath}} konumundan aç…",
       "remove": "Orca'dan kaldır…",
       "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "driveRefusal": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
       "folderRestartWhy": "WSL ana bilgisayarları kapalı. Bu klasör çalışma alanlarını yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "restartWhy": "WSL ana bilgisayarları kapalı. Bu projeyi yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "folderWsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1’i kullanıyor. {{command}} ile dönüştürün, ardından bu klasör çalışma alanlarını ana bilgisayarına taşıyın veya Orca’dan kaldırın.",
       "folderPausedWhy": "Orca artık WSL klasörlerini Windows üzerinden açmıyor ve WSL ana bilgisayarlarına taşıma şu an duraklatıldı. Bu klasör çalışma alanlarını Orca’dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "folderDrivePausedWhy": "Orca artık Windows sürücüsündeki klasörleri WSL üzerinden açmıyor ve bunları sürücü yolundan açmak şu an duraklatıldı. Bu klasör çalışma alanlarını Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
       "pausedWhy": "Orca artık WSL projelerini Windows’tan açmıyor ve WSL ana bilgisayarlarına taşıma şu an duraklatıldı. Bu projeyi Orca’dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "drivePausedWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor ve bunları sürücü yolundan açmak şu an duraklatıldı. Bu projeyi Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
       "wayBack": "WSL projelerini şimdilik Windows’tan açmak için Ayarlar’da WSL ana bilgisayarlarını kapatın, ardından Orca’yı yeniden başlatın.",
       "restart": "Orca’yı yeniden başlat",
-      "openSettings": "WSL ana bilgisayarı ayarlarını aç"
-    },
-    "undo": {
-      "spawnFenced": "Bu proje bu bilgisayara geri taşınıyor; terminalleri burada başlar."
+      "openSettings": "WSL ana bilgisayarı ayarlarını aç",
+      "driveNoPathWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor ve bu projenin Orca'nın açabileceği bir Windows sürücü yolu yok. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "folderDriveNoPathWhy": "Orca artık Windows sürücüsündeki klasörleri WSL üzerinden açmıyor ve bunların Orca'nın açabileceği bir Windows sürücü yolu yok. Bu klasör çalışma alanlarını Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır."
     }
   },
   "automations": {
@@ -30262,6 +30265,7 @@
       "watchTimedOut": "Orca, 6 saat boyunca tamamlanma sinyali gelmeyince bu çalıştırmayı izlemeyi durdurdu.",
       "wslDistroStopped": "WSL dağıtımı {{distro}} durdurulmuş, bu yüzden bu zamanlanmış çalıştırma onu başlatmadı. Dağıtımı başlatın veya Şimdi çalıştır'ı kullanın; dağıtım çalıştığı sürece sonraki çalıştırmalar devam eder.",
       "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "wslBridgeOfflineDrive": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
       "projectSetupState": {
         "notSetUp": "Proje seçili otomasyon sunucusunda kurulu değil.",
         "settingUp": "Proje seçili otomasyon sunucusunda hâlâ kuruluyor.",
@@ -34807,13 +34811,15 @@
       "add": "Bot veya grup sohbeti ekle",
       "delete": "Klasörü sil",
       "keep": "“{{name}}” silinsin mi? Botlar ve grup sohbetleri en üst düzeye döner. Tüm konuşmalar korunur.",
+      "destination": "Şuraya taşı",
       "moveInto": "Seçili öğeleri “{{name}}” klasörüne taşıyın.",
       "moveCount": "Seçimi yeni bir klasöre taşıyın ({{count}}).",
-      "explain": "Klasörler yalnızca bu cihazdaki kenar çubuğunuzu düzenler.",
+      "explain": "İlgili botları ve grup sohbetlerini kenar çubuğunda bir arada tutun.",
       "name": "Klasör adı",
       "conflict": "Bu ad zaten kullanılıyor.",
       "stale": "Değişiklik uygulanamadı. Klasörü yeniden açıp tekrar deneyin.",
       "moveSelected": "Taşı ({{count}})",
+      "moveEmpty": "Taşı",
       "create": "Klasör oluştur",
       "noColor": "Renk yok",
       "missing": "Hedef klasör artık yok.",
@@ -34826,13 +34832,16 @@
       "formats": "PNG, JPEG veya WebP, en fazla 10 MB",
       "local": "Bu bilgisayar",
       "find": "Bot ve grup sohbeti ara",
-      "noMatches": "Eşleşme yok",
       "noMore": "Kullanılabilir başka bot veya grup sohbeti yok.",
       "move": "Klasöre taşı",
       "up": "Yukarı taşı",
       "down": "Aşağı taşı",
       "one": "1 sizi bekliyor",
       "many": "{{count}} sizi bekliyor",
+      "size_one": "{{count}} bot",
+      "items_one": "{{count}} öğe",
+      "items_other": "{{count}} öğe",
+      "size_other": "{{count}} bot",
       "options": "{{name}} seçenekleri",
       "newChat": "Yeni grup sohbeti",
       "createMenu": "Yeni bot, grup sohbeti veya klasör",
@@ -34942,8 +34951,8 @@
     "launchChat": "Sohbet başlat",
     "launchTerminal": "Terminal başlat",
     "select": "Aracı seç",
-    "promptPlaceholder": "İstem ekleyin (isteğe bağlı): beceriler için /, dosyalar için @",
-    "promptPlaceholderFilesOnly": "İstem ekleyin (isteğe bağlı): dosyalar için @",
+    "launchPromptPlaceholder": "{{agent}} ne yapsın? Beceriler için /, dosyalar için @",
+    "launchPromptPlaceholderFilesOnly": "{{agent}} ne yapsın? Dosyalar için @",
     "workspaceStartupFailed": "{{agent}} başlatılamadı. Bu kurulumdaki Argümanlar'ı kontrol edip tekrar deneyin.",
     "sameAsTextDefault": "Varsayılanla aynı · {{value0}}",
     "effortDefault": "Varsayılan",
@@ -34961,8 +34970,6 @@
     "installAgent": "{{agent}} yükle",
     "chatTag": "(Sohbet)",
     "agents": "Ajanlar",
-    "openAsChat": "Sohbet olarak aç",
-    "openAsTerminal": "Terminal olarak aç",
     "useAgentDefault": "{{agent}} varsayılanı",
     "searchAllModelsAndAgentsEllipsis": "Tüm modellerde ve ajanlarda ara…",
     "searchAllModelsAndAgentsPlaceholder": "Tüm ajanlarda ve modellerde ara…",
@@ -35520,8 +35527,21 @@
       "notConvertible": "Bu proje, bu bilgisayardaki bir Windows sürücüsünde bulunmuyor.",
       "differingState": "Orca bu klasör için WSL yolu ile {{drivePath}} konumunda farklı bilgiler kaydetmiş. Hiçbir değişiklik yapılmadı.",
       "projectSplit": "Bu projede dönüşüme dâhil olmayan bir repository de var. Hiçbir değişiklik yapılmadı.",
-      "wslWorktrees": "Bu çalışma alanlarını WSL Git oluşturdu ve Windows için Git bunları okuyamıyor: {{paths}}. Bunları kaldırın veya bu projeyi WSL üzerinden açmaya devam edin."
-    }
+      "wslWorktrees": "Bu çalışma alanlarını WSL Git oluşturdu ve Windows için Git bunları okuyamıyor: {{paths}}. Bunları kaldırın veya bu projeyi WSL üzerinden açmaya devam edin.",
+      "mountsUnreadable": "Orca, {{distro}} tarafından bağlanan sürücüleri okuyamadı, bu yüzden hiçbir şey değişmedi. Yeniden deneyin."
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git bu çalışma alanlarını bir Windows sürücüsünün dışında oluşturdu, bu yüzden Git for Windows bunları kullanamıyor: {{paths}}. Bu projeyi Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "projectSplit": "Bu proje bir Windows sürücüsünde olmayan bir depo da içeriyor, bu yüzden Orca onu {{drivePath}} konumunda açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "mixed": "Bu projenin bazı klasörleri bir Windows sürücüsünde değil WSL içinde, bu yüzden Orca onu {{drivePath}} konumunda açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "notDriveMount": "{{distro}} içinde bu klasör {{drivePath}} konumundan bağlanmamış, bu yüzden Orca onu orada açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır."
+    },
+    "worktreeLinks": "Bu çalışma alanlarını WSL Git oluşturdu: {{paths}}. Dönüştürme bunları Windows yollarına yönlendirir; bu yüzden Git for Windows'un oluşturduğu çalışma alanlarında olduğu gibi WSL terminallerindeki git bunları kullanamaz ve temizleyebilir.",
+    "worktrees": {
+      "unreadable": "Orca bu çalışma alanı klasörlerini okuyamadı: {{paths}}. Sürücülerinin kullanılabilir olduğunu kontrol edin, sonra yeniden deneyin.",
+      "otherRepo": "Bu çalışma alanı klasörleri artık başka bir depoya ait: {{paths}}. Bunları bir WSL terminalinde git ile düzeltin veya kaldırın, sonra yeniden deneyin."
+    },
+    "reviewWorktreeLinks": "Orca bu projenin terminallerini duraklatır, yeniden başlar ve projeyi {{drivePath}} konumunda yeniden açar. Sekmeler, geçmişiyle terminaller, sohbetler ve ayarlar korunur."
   },
   "activityInbox": {
     "accessRequest": "{{name}} erişim istedi",

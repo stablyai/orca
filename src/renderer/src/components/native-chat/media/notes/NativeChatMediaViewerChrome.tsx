@@ -13,7 +13,7 @@ import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-key
 
 /** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, and Download. */
 export function NativeChatMediaViewerDock({
-  title,
+  downloadName,
   src,
   panZoom,
   inVideoTab = false,
@@ -35,7 +35,7 @@ export function NativeChatMediaViewerDock({
   transport = null,
   notice
 }: {
-  title: string
+  downloadName: string
   src: string | null
   inVideoTab?: boolean
   panZoom: PanZoomViewport
@@ -260,7 +260,7 @@ export function NativeChatMediaViewerDock({
         ) : null}
         {!inVideoTab && (
           <NativeChatMediaViewerFileActions
-            title={title}
+            downloadName={downloadName}
             src={src}
             onOpenInEditor={onOpenInEditor}
             noteCount={noteCount}

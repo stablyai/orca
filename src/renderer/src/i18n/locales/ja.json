@@ -9463,7 +9463,7 @@
           "24560fe830": "DevTools を開きます。",
           "4cab0fa42d": "ネットワークタブを開き、Preserve log を有効にします。",
           "bee4e63e1c": "ページを再読み込みします。",
-          "87f814af6f": "remains でフィルタリングし、coding_plan/remains のリクエストを選択します。",
+          "87f814af6f": "remains でフィルタリングし、coding_plan/remains または token_plan/remains_percent のリクエストを選択します。",
           "435df0ee51": "リクエストヘッダーの Cookie の値をコピーします。",
           "7492fb3bba": "ここに貼り付けて保存をクリックします。",
           "9fec52de4b": "Cookie のコピー方法",
@@ -9488,7 +9488,7 @@
           "7c5d8a4e1b": "MiniMax API キーが保存されませんでした。",
           "4d2c7b9e83": "MiniMax API キーが保存されました。",
           "f8a4b9d210": "MiniMax エンドポイント",
-          "0b3a9f6c2e": "地域を選択してください。海外（platform.minimax.io）と中国（platform.minimaxi.com）は、どちらも Cookie または API キーに対応しています。",
+          "0b3a9f6c2e": "地域を選択してください。海外（platform.minimax.io）と中国は、どちらも Cookie または API キーに対応しています。",
           "83b6a1f7c4": "MiniMax API キー",
           "4f2c8a7e1b": "MiniMax API キーを貼り付けます",
           "a7b1e3c5d2": "キーを忘れた場合",
@@ -9496,7 +9496,7 @@
           "credentialsNotSet": "認証情報が設定されていません",
           "selectedEndpointStorage": "ローカルに保存され、使用状況を更新するために選択した MiniMax エンドポイントに送信されます。",
           "endpointOverseas": "海外（platform.minimax.io）",
-          "endpointChina": "中国 (platform.minimaxi.com)",
+          "endpointChina": "中国 (platform.minimax.cn / minimaxi.com)",
           "openSelectedConsole": "ブラウザで {{url}} を開いてサインインします。",
           "cookieSelectedEndpoint": "ローカルに保存され、使用状況を更新するために選択した MiniMax エンドポイントに送信されます。",
           "copySelectedConsoleCookie": "選択したコンソールを開いてサインインし、DevTools から Cookie リクエストヘッダーをコピーします (ネットワーク → 残りのリクエスト → Cookie)。",
@@ -10301,7 +10301,6 @@
           "pairingQrError": "このペアリングコードを QR コードとして表示できませんでした。代わりに Orca Mobile にコピーしてください。",
           "pairingCodeReady": "ペアリングコードの準備完了",
           "copyPairingCode": "ペアリングコードをコピーする",
-          "diagnosticsCopied": "診断がコピーされました",
           "diagnosticsCopyFailed": "診断情報のコピーに失敗しました",
           "5e2c7a1f84": "スマートフォンのサイズを維持して再配置を防ぐか、デスクトップのサイズに戻します。後から変更するには、バナーの「復元」か「すべて復元」を使います。",
           "codeRefreshesAutomatically": "コードは自動的に更新されます。コピーしたコードは最大10分間有効です。",
@@ -16172,7 +16171,6 @@
             "c03d7c952f": "相手側で追加",
             "5b176fa431": "双方で削除",
             "31f6d46278": "未解決",
-            "2c417432b7": "ローカルで解決済み",
             "f3a8b2c1d0e5": "{{value0}} のタイトルを入力してください。",
             "e2b7a1c0d9f4": "{{value0}} の作成に失敗しました",
             "hugeRepoIgnorePrompt": "このリポジトリにはアクティブな変更が多すぎます。「{{value0}}」を .gitignore に追加しますか？",
@@ -17812,7 +17810,6 @@
           "4c8bd11c1a": "ペアリングコードの生成に失敗しました",
           "4e1eb5d55c": "デバイスの取り消しに失敗しました",
           "255372e6e8": "デバイスが取り消されました",
-          "diagnosticsCopied": "診断がコピーされました",
           "diagnosticsCopyFailed": "診断情報のコピーに失敗しました"
         },
         "MobilePageToolbar": {
@@ -24776,7 +24773,7 @@
         "shellEnvSearchProxy": "プロキシ",
         "linkPreviewsToggleLabel": "リンクプレビューの切り替え",
         "linkPreviewsTitle": "リンクプレビュー",
-        "linkPreviewsCopy": "リンクにマウスを合わせるとプレビューします。サイトには Orca のリクエストが見えます。",
+        "linkPreviewsCopy": "チャットやターミナルのウェブリンクにマウスを合わせるとプレビューします。サイトには Orca のリクエストが見えます。",
         "linkPreviewsSearchUnfurl": "展開",
         "linkPreviewsSearchHover": "ホバーカード",
         "usageLimitContinueTitle": "使用量の上限リセット時にチャットを再開",
@@ -25855,10 +25852,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "このチャットの Agent を停止しますか?",
+          "stopNamedChatAgentTitle": "このチャットの {{agent}} を停止しますか？",
           "stopAgentInWorkspaceTitle": "「{{name}}」の Agent を停止しますか?",
+          "stopNamedAgentInWorkspaceTitle": "「{{name}}」の {{agent}} を停止しますか？",
           "stopRunningCommandTitle": "実行中のコマンドを停止しますか?",
-          "agentWorkStops": "現在の作業は停止し、再開されません。",
-          "stopAgentSentence": "Agent を停止",
+          "stop": "停止",
           "stopAndClose": "停止して閉じる"
         }
       }
@@ -28470,7 +28468,6 @@
     "inputAriaLabel": "ターミナル入力",
     "close": {
       "queuedTitle": "これらのタブでの作業を停止しますか？",
-      "queuedWarning": "確認をオフにすると、保留中のすべての終了リクエストに適用されます。",
       "stopAll": "全 {{total}} タブを停止",
       "chat": "チャット"
     },
@@ -29714,8 +29711,21 @@
       "notConvertible": "このプロジェクトは、このコンピュータの Windows ドライブ上にありません。",
       "differingState": "Orca はこのフォルダーについて、WSL パスと {{drivePath}} の両方で異なる情報を保存しているため、何も変更されていません。",
       "projectSplit": "このプロジェクトには変換対象外のリポジトリも含まれているため、何も変更されていません。",
-      "wslWorktrees": "これらのワークスペースは WSL Git で作成されたため、Git for Windows では読み取れません：{{paths}}。削除するか、引き続き WSL 経由でこのプロジェクトを開いてください。"
-    }
+      "wslWorktrees": "これらのワークスペースは WSL Git で作成されたため、Git for Windows では読み取れません：{{paths}}。削除するか、引き続き WSL 経由でこのプロジェクトを開いてください。",
+      "mountsUnreadable": "{{distro}} がマウントしているドライブを読み取れなかったため、何も変更していません。もう一度お試しください。"
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git がこれらのワークスペースを Windows ドライブの外に作成したため、Git for Windows では使用できません: {{paths}}。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
+      "projectSplit": "このプロジェクトには Windows ドライブ上にないリポジトリも含まれているため、{{drivePath}} で開けません。Orca から削除できます。ファイルはそのまま残ります。",
+      "mixed": "このプロジェクトの一部のフォルダーが Windows ドライブ上ではなく WSL 内にあるため、{{drivePath}} で開けません。Orca から削除できます。ファイルはそのまま残ります。",
+      "notDriveMount": "{{distro}} では、このフォルダーは {{drivePath}} からマウントされていないため、そこで開けません。Orca から削除できます。ファイルはそのまま残ります。"
+    },
+    "worktreeLinks": "これらのワークスペースは WSL Git が作成しました: {{paths}}。変換するとこれらは Windows のパスを指すようになるため、Git for Windows が作成したワークスペースと同様に WSL ターミナルの git では使えなくなり、削除される場合があります。",
+    "worktrees": {
+      "unreadable": "これらのワークスペースフォルダーを読み取れませんでした: {{paths}}。ドライブが利用可能か確認してから、もう一度お試しください。",
+      "otherRepo": "これらのワークスペースフォルダーは現在別のリポジトリに属しています: {{paths}}。WSL ターミナルの git で修正または削除してから、もう一度お試しください。"
+    },
+    "reviewWorktreeLinks": "Orca はこのプロジェクトのターミナルを一時停止して再起動し、{{drivePath}} で開き直します。タブ、履歴付きのターミナル、チャット、設定も引き継がれます。"
   },
   "localBuild": {
     "chooseTitle": "ローカルの Orca ビルドを選択",
@@ -30047,8 +30057,8 @@
     "searchAllModelsAndAgents": "すべてのモデルと Agent を検索",
     "moreModelsWithCount": "その他のモデル ({{total}})",
     "select": "Agent を選択",
-    "promptPlaceholder": "プロンプトを追加 (オプション): / でスキル、@ でファイル",
-    "promptPlaceholderFilesOnly": "プロンプトを追加 (オプション): @ でファイル",
+    "launchPromptPlaceholder": "{{agent}} に何を依頼しますか？ / でスキル、@ でファイル",
+    "launchPromptPlaceholderFilesOnly": "{{agent}} に何を依頼しますか？ @ でファイル",
     "workspaceStartupFailed": "{{agent}} を起動できませんでした。この設定の引数を確認して再試行してください。",
     "sameAsTextDefault": "デフォルトと同じ · {{value0}}",
     "effortDefault": "既定",
@@ -30065,8 +30075,6 @@
     "installAgent": "{{agent}} をインストール",
     "chatTag": "（チャット）",
     "agents": "Agent",
-    "openAsChat": "チャットとして開く",
-    "openAsTerminal": "ターミナルとして開く",
     "useAgentDefault": "{{agent}} のデフォルト",
     "searchAllModelsAndAgentsEllipsis": "すべてのモデルと Agent を検索…",
     "searchAllModelsAndAgentsPlaceholder": "すべての Agent とモデルを検索…",
@@ -30326,24 +30334,30 @@
     },
     "offline": {
       "title": "オフライン: {{distro}} で Windows から開いています",
+      "driveTitle": "オフライン: {{distro}} 経由で開いています",
       "why": "Orca は WSL プロジェクトを Windows から開かなくなりました。引き続き使うには、このプロジェクトを {{distro}} ホストに移動するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "driveWhy": "Orca は Windows ドライブ上のプロジェクトを WSL 経由で開かなくなりました。引き続き使うには、このプロジェクトを {{drivePath}} で開くか、Orca から削除してください。ファイルはそのまま残ります。",
       "folderWhy": "Orca は Windows から WSL のフォルダーを開かなくなりました。引き続き使うには、これらのフォルダーワークスペースを {{distro}} ホストに移動するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "folderDriveWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。引き続き使うには、これらのフォルダーワークスペースを {{drivePath}} で開くか、Orca から削除してください。ファイルはそのまま残ります。",
       "wsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこのプロジェクトをホストに移動するか、Orca から削除してください。",
       "copyCommand": "{{command}} をコピー",
       "move": "{{distro}} ホストに移動…",
+      "openOnDrive": "{{drivePath}} で開く…",
       "remove": "Orca から削除…",
       "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
+      "driveRefusal": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "folderRestartWhy": "WSL ホストはオフです。Orca を再起動すると、これらのフォルダーワークスペースを再び Windows から開けます。Orca から削除することもできます。ファイルはそのまま残ります。",
       "restartWhy": "WSL ホストはオフです。Orca を再起動すると、このプロジェクトを再び Windows から開けます。Orca から削除することもできます。ファイルはそのまま残ります。",
       "folderWsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこれらのフォルダーワークスペースをホストに移動するか、Orca から削除してください。",
       "folderPausedWhy": "Orca は Windows から WSL のフォルダーを開かなくなりました。WSL ホストへの移動は現在一時停止しています。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。",
+      "folderDrivePausedWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。ドライブのパスで開く操作は現在一時停止しています。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。",
       "pausedWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。WSL ホストへの移動は現在一時停止しています。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
+      "drivePausedWhy": "Orca は Windows ドライブ上のプロジェクトを WSL 経由で開かなくなりました。ドライブのパスで開く操作は現在一時停止しています。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
       "wayBack": "当面 WSL プロジェクトを Windows から開くには、設定で WSL ホストをオフにしてから Orca を再起動してください。",
       "restart": "Orca を再起動",
-      "openSettings": "WSL ホストの設定を開く"
-    },
-    "undo": {
-      "spawnFenced": "このプロジェクトはこのコンピュータへ戻している途中です。ターミナルはここで起動されます。"
+      "openSettings": "WSL ホストの設定を開く",
+      "driveNoPathWhy": "Orca は Windows ドライブ上のプロジェクトを WSL 経由で開かなくなりました。このプロジェクトには Orca が開ける Windows ドライブのパスがありません。Orca から削除できます。ファイルはそのまま残ります。",
+      "folderDriveNoPathWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。これらには Orca が開ける Windows ドライブのパスがありません。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。"
     }
   },
   "automations": {
@@ -30377,6 +30391,7 @@
       "watchTimedOut": "完了シグナルがないまま 6 時間が経過したため、Orca はこの実行の監視を終了しました。",
       "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行では起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。起動中は以降の実行が行われます。",
       "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
+      "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "projectSetupState": {
         "notSetUp": "選択したオートメーションのホストでは、プロジェクトがセットアップされていません。",
         "settingUp": "選択したオートメーションのホストで、プロジェクトをまだセットアップ中です。",
@@ -35073,13 +35088,15 @@
       "add": "bots やグループチャットを追加",
       "delete": "フォルダーを削除",
       "keep": "「{{name}}」を削除しますか？bots とグループチャットは最上位に戻ります。会話はすべて保持されます。",
+      "destination": "移動先",
       "moveInto": "選択した項目を「{{name}}」に移動します。",
       "moveCount": "選択した項目を新しいフォルダーに移動します ({{count}})。",
-      "explain": "フォルダーは、このデバイスのサイドバーを整理するためだけのものです。",
+      "explain": "関連する bots とグループチャットをサイドバーでまとめます。",
       "name": "フォルダー名",
       "conflict": "この名前はすでに使用されています。",
       "stale": "変更を適用できませんでした。フォルダーを開き直して、もう一度お試しください。",
       "moveSelected": "移動 ({{count}})",
+      "moveEmpty": "移動",
       "create": "フォルダーを作成",
       "noColor": "色なし",
       "missing": "移動先のフォルダーはもう存在しません。",
@@ -35092,13 +35109,15 @@
       "formats": "PNG、JPEG、WebP（10 MB まで）",
       "local": "このコンピュータ",
       "find": "bots とグループチャットを検索",
-      "noMatches": "一致なし",
       "noMore": "ほかに利用できる bots やグループチャットはありません。",
       "move": "フォルダーに移動",
       "up": "上へ移動",
       "down": "下へ移動",
       "one": "要対応 1 件",
       "many": "要対応 {{count}} 件",
+      "items_other": "{{count}} 件",
+      "items_one": "{{count}} 件",
+      "size_other": "ボット {{count}} 件",
       "options": "{{name}} のオプション",
       "newChat": "新規グループチャット",
       "createMenu": "新しい bot、グループチャット、フォルダー",

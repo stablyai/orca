@@ -28,7 +28,7 @@ export function useBotSidebarSelection(args: {
   readonly entries: readonly BotSidebarSelectionEntry[]
   readonly activeWorkspaceId: string | null
   readonly activeGroupId: string | null | undefined
-}): (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection {
+}) {
   const { entries, activeWorkspaceId, activeGroupId } = args
   const activeEntryId = useMemo(
     () =>
@@ -72,7 +72,7 @@ export function useBotSidebarSelection(args: {
     clearSelection()
   }, [clearSelection])
 
-  return useCallback(
+  const selectionForEntry = useCallback(
     (entry: BotSidebarSelectionEntry): BotSidebarRowSelection => ({
       isMultiSelected: selectedKeys.has(entry.id),
       isBatchSelection: selectedKeys.size > 1,
@@ -82,4 +82,14 @@ export function useBotSidebarSelection(args: {
     }),
     [selectedKeys, updateSelectionForGesture, selectForContextMenu, clear]
   )
+  const latestKeys = useRef(selectedKeys)
+  useLayoutEffect(() => {
+    latestKeys.current = selectedKeys
+  }, [selectedKeys])
+  const clearAfterDrop = useCallback(() => {
+    if (latestKeys.current === selectedKeys) {
+      clearSelection()
+    }
+  }, [clearSelection, selectedKeys])
+  return { selectionForEntry, selectedEntries, clearSelection: clearAfterDrop }
 }

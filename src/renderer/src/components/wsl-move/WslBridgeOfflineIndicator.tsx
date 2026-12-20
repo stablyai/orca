@@ -36,8 +36,8 @@ import {
 /**
  * A leftover bridge project (a repo, or a folder group's workspaces) once the bridge is offline: no
  * terminals, agents, Git or files here. The menu always offers Remove, plus the step that brings it
- * back: convert WSL 1, Move, or a restart once WSL hosts went off mid-run. While moves are paused it
- * offers no step. Every other step also names the way back to Windows: WSL hosts off, then restart.
+ * back: convert WSL 1, Move, or a restart once WSL hosts went off mid-run. A Windows drive seen
+ * through WSL (`drive`) offers its drive path instead of Move. While moves are paused it offers no step. Every other step also names the way back to Windows: WSL hosts off, then restart.
  * The text comes from `why`, the header's own wording for that same step. Opening the menu re-reads
  * the WSL registry (never wsl.exe), so it never starts the distro. `only` preselects the move.
  */
@@ -45,21 +45,31 @@ export function WslBridgeOfflineIndicator({
   distro,
   why,
   only,
+  drive,
   onRemove
 }: {
   distro: string
   why: (step: WslBridgeOfflineNextStep) => string
   only: () => WslMoveRowRef | readonly WslMoveRowRef[]
+  /** A Windows drive seen through WSL; `drivePath` null when it has none Orca can open. */
+  drive?: { drivePath: string | null; onConvert: () => void } | null
   onRemove: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const registry = useWslBridgeDistroRegistry((s) => s.registry)
   const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
   const acceptsNewWork = useWslHostsAcceptNewWork()
-  const step = wslBridgeOfflineNextStep({ distro, registry, settingOn, acceptsNewWork })
-  const title = t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', {
-    distro
+  const next = wslBridgeOfflineNextStep({
+    distro,
+    drive: !!drive,
+    registry,
+    settingOn,
+    acceptsNewWork
   })
+  const step = next === 'drivePath' && !drive?.drivePath ? 'noDrivePath' : next
+  const title = drive
+    ? t('wslMove.offline.driveTitle', 'Offline: opened through {{distro}}', { distro })
+    : t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', { distro })
   const hint = why(step)
   return (
     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
@@ -119,6 +129,12 @@ export function WslBridgeOfflineIndicator({
         ) : step === 'move' ? (
           <DropdownMenuItem onSelect={() => void moveWslBridgeDistro(distro, only())}>
             {t('wslMove.offline.move', 'Move to {{distro}} host…', { distro })}
+          </DropdownMenuItem>
+        ) : step === 'drivePath' && drive?.drivePath ? (
+          <DropdownMenuItem onSelect={drive.onConvert}>
+            {t('wslMove.offline.openOnDrive', 'Open at {{drivePath}}…', {
+              drivePath: drive.drivePath
+            })}
           </DropdownMenuItem>
         ) : null}
         {step !== 'restart' ? (

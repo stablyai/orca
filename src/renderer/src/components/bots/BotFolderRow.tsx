@@ -3,14 +3,12 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
-  ChevronRight,
   Ellipsis,
   Palette,
   Pencil,
   Plus,
   Trash2
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -30,7 +28,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useFolderAttention, type FolderReview } from './bot-folder-attention'
 import { saveFolders } from './bot-folder-storage'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
-import { FolderMenuContext, FolderGlyph } from './BotFolderMenu'
+import { cn } from '@/lib/class-names'
+import { FolderMenuContext, FolderGlyph, folderTint } from './BotFolderMenu'
+import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 function FolderActions({ row, context = false }: { row: FolderRow<Entry>; context?: boolean }) {
@@ -45,7 +45,7 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   const shift = (step: number) => {
     const target = layout.folders[index + step]
     if (target) {
-      void saveFolders((l) => reorderFolder(l, folder.id, target.id))
+      void saveFolders((l) => reorderFolder(l, folder.id, target.id, step > 0))
     }
   }
   const Item = context ? ContextMenuItem : DropdownMenuItem
@@ -82,7 +82,20 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   )
 }
 
-function FoldedStatus({
+function FolderSize({ members }: { members: Entry[] }) {
+  const count = members.length
+  const t = useTranslate()
+  return (
+    <span className="truncate">
+      {members.some((entry) => entry.kind === 'group')
+        ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
+        : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })}
+    </span>
+  )
+}
+
+/** A folded folder's second line: what waits on the owner, as a bot's line says it, else its size. */
+function FoldedLine({
   members,
   permissions,
   onReview
@@ -93,24 +106,23 @@ function FoldedStatus({
 }) {
   const t = useTranslate()
   const { count, waiting } = useFolderAttention(members, permissions)
-  if (count) {
-    return (
-      <Badge asChild variant="compactWarning" className="h-5">
-        <button type="button" onClick={() => onReview(waiting())}>
-          {count === 1
-            ? t('bots.folders.one', '1 needs you')
-            : t('bots.folders.many', '{{count}} need you', { count })}
-        </button>
-      </Badge>
-    )
+  if (!count) {
+    return <FolderSize members={members} />
   }
-  return members.some((e) => e.home.isUnread) ? (
-    <span
-      className="mx-1 size-1.5 rounded-full bg-chat-unread"
-      role="img"
-      aria-label={t('bots.chats.unread', 'Unread')}
-    />
-  ) : null
+  return (
+    <button
+      type="button"
+      className="min-w-0 cursor-pointer truncate rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      onClick={(event) => {
+        event.stopPropagation()
+        onReview(waiting())
+      }}
+    >
+      {count === 1
+        ? t('bots.folders.one', '1 needs you')
+        : t('bots.folders.many', '{{count}} need you', { count })}
+    </button>
+  )
 }
 
 export function BotFolderRow({
@@ -125,7 +137,7 @@ export function BotFolderRow({
   row: FolderRow<Entry>
   permissions: ReadonlySet<string>
   onReview: (review: FolderReview) => void
-  onPointerDown?: PointerEventHandler<HTMLButtonElement>
+  onPointerDown?: PointerEventHandler<HTMLElement>
   dragging: boolean
   filtered: boolean
   showFilterHint?: boolean
@@ -133,52 +145,82 @@ export function BotFolderRow({
   const t = useTranslate()
   const menu = useContext(FolderMenuContext)
   const { folder, members } = row
-  const Chevron = folder.folded ? ChevronRight : ChevronDown
+  const unread = folder.folded && members.some((e) => e.home.isUnread)
   return (
-    <div data-bot-folder={folder.id} className={dragging ? 'opacity-50' : undefined}>
+    <div data-bot-folder={folder.id} className={cn('rounded-lg', dragging && 'opacity-50')}>
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <div className="group/folder flex h-8 min-w-0 items-center gap-1 rounded-md hover:bg-sidebar-accent">
-            <Button
-              type="button"
-              variant="menu-launch"
-              size="menu-launch"
-              className="h-full [&_*]:pointer-events-none"
-              aria-expanded={!folder.folded}
-              title={folder.name}
-              data-project-group-header-drag-handle=""
-              onPointerDown={onPointerDown}
-              onClick={() =>
-                void saveFolders((l) => ({
-                  ...l,
-                  folders: l.folders.map((f) =>
-                    f.id === folder.id ? { ...f, folded: !folder.folded } : f
-                  )
-                }))
-              }
-            >
-              <FolderGlyph folder={folder} />
-              <span className="truncate">{folder.name}</span>
-              <span className="grid shrink-0 place-items-center text-2xs text-muted-foreground">
-                <span className="col-start-1 row-start-1 group-hover/folder:opacity-0">
-                  {members.length || null}
-                </span>
-                <Chevron
-                  aria-hidden
-                  className="col-start-1 row-start-1 size-3.5 opacity-0 group-hover/folder:opacity-100"
-                />
-              </span>
-            </Button>
-            {folder.folded && (
-              <FoldedStatus members={members} permissions={permissions} onReview={onReview} />
+          {/* A bot row's frame and two lines, so folders and bots share one height and left edge. */}
+          <div
+            // Wider than a bot row on the left; the padding keeps its icon on the bots' edge.
+            className={cn(
+              BOT_SIDEBAR_ROW_CLASS_NAME,
+              'group/folder worktree-sidebar-card-hover ml-0 pl-2.25',
+              onPointerDown && 'cursor-grab active:cursor-grabbing'
             )}
-            <div className="can-hover:opacity-0 can-hover:group-hover/folder:opacity-100 can-hover:focus-within:opacity-100 can-hover:has-[[data-state=open]]:opacity-100">
+            data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
+            title={folder.name}
+            onPointerDown={onPointerDown}
+            onClick={() =>
+              void saveFolders((l) => ({
+                ...l,
+                folders: l.folders.map((f) =>
+                  f.id === folder.id ? { ...f, folded: !folder.folded } : f
+                )
+              }))
+            }
+          >
+            <span
+              className={cn(
+                'mr-2 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md',
+                !(typeof folder.icon !== 'string' && folder.icon.type === 'image') &&
+                  'bg-foreground/[0.06]'
+              )}
+              style={typeof folder.icon === 'string' ? folderTint(folder.color) : undefined}
+            >
+              <FolderGlyph
+                folder={folder}
+                className={
+                  typeof folder.icon === 'string'
+                    ? undefined
+                    : folder.icon.type === 'emoji'
+                      ? 'size-5 text-lg'
+                      : 'size-8 text-sm'
+                }
+              />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col justify-center">
+              <button
+                type="button"
+                className={cn(
+                  // Pointer events fall to the row, so a drag can start on the name.
+                  'pointer-events-none truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                  unread ? 'font-semibold' : 'font-medium'
+                )}
+                aria-expanded={!folder.folded}
+              >
+                {folder.name}
+                {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
+              </button>
+              <div className="flex min-w-0 text-xs leading-4 text-muted-foreground">
+                {folder.folded ? (
+                  <FoldedLine members={members} permissions={permissions} onReview={onReview} />
+                ) : (
+                  <FolderSize members={members} />
+                )}
+              </div>
+            </div>
+            {/* Menu clicks bubble here through the portal; they must not fold the folder. */}
+            <div
+              className="shrink-0 overflow-hidden can-hover:w-0 can-hover:group-hover/folder:w-auto can-hover:focus-within:w-auto can-hover:focus-within:overflow-visible can-hover:has-[[data-state=open]]:w-auto"
+              onClick={(event) => event.stopPropagation()}
+              onPointerDown={(event) => event.stopPropagation()}
+            >
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost-muted"
                     size="icon-xs"
-                    className="mr-1"
                     aria-label={t('bots.folders.options', 'Options for {{name}}', {
                       name: folder.name
                     })}
@@ -191,6 +233,12 @@ export function BotFolderRow({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
+            <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+              <ChevronDown
+                aria-hidden
+                className={cn('size-3.5 transition-transform', folder.folded && '-rotate-90')}
+              />
+            </span>
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent>

@@ -9463,7 +9463,7 @@
           "24560fe830": "打开 DevTools",
           "4cab0fa42d": "转到“网络”选项卡并启用“保留日志”",
           "bee4e63e1c": "重新加载页面",
-          "87f814af6f": "按 remains 筛选并选择 coding_plan/remains 请求",
+          "87f814af6f": "按 remains 筛选并选择 coding_plan/remains 或 token_plan/remains_percent 请求",
           "435df0ee51": "在请求头中，复制 Cookie 的值",
           "7492fb3bba": "在此粘贴并点击保存",
           "9fec52de4b": "如何复制 Cookie",
@@ -9481,7 +9481,7 @@
           "7c5d8a4e1b": "MiniMax API 密钥未保存",
           "4d2c7b9e83": "MiniMax API 密钥已保存",
           "f8a4b9d210": "MiniMax 端点",
-          "0b3a9f6c2e": "选择区域。海外（platform.minimax.io）和中国（platform.minimaxi.com）均支持 Cookie 或 API 密钥。",
+          "0b3a9f6c2e": "选择区域。海外（platform.minimax.io）和中国均支持 Cookie 或 API 密钥。",
           "83b6a1f7c4": "MiniMax API 密钥",
           "4f2c8a7e1b": "粘贴你的 MiniMax API 密钥",
           "a7b1e3c5d2": "忘记密钥",
@@ -9494,7 +9494,7 @@
           "apiKeySelectedEndpoint": "粘贴 MiniMax 控制台 → API 密钥中的密钥，保存在本地，并发送到所选的 MiniMax 端点以刷新用量，API 密钥优先于 Cookie",
           "apiKeyInstructions": "从“MiniMax → API 密钥”复制密钥。它优先于 Cookie，直到你选择“忘记密钥”。",
           "endpointOverseas": "海外 (platform.minimax.io)",
-          "endpointChina": "中国 (platform.minimaxi.com)",
+          "endpointChina": "中国 (platform.minimax.cn / minimaxi.com)",
           "d5267cce63": "），身份验证 Cookie 仍可用于发现工作区，仅有 auth 不足以查询用量，OpenCode Go 的身份验证基于网页，并由 Windows 与 WSL 终端共享",
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
@@ -10262,7 +10262,6 @@
           "pairingQrError": "无法将此配对码呈现为二维码，请改为将其复制到 Orca Mobile",
           "pairingCodeReady": "配对码已就绪",
           "copyPairingCode": "复制配对码",
-          "diagnosticsCopied": "诊断信息已复制",
           "diagnosticsCopyFailed": "复制诊断信息失败",
           "5e2c7a1f84": "保持手机尺寸以避免重新排版，或恢复桌面尺寸。以后可使用横幅上的“恢复”或“全部恢复”调整大小。",
           "codeRefreshesAutomatically": "配对码会自动刷新。复制的配对码最多可使用 10 分钟",
@@ -16172,7 +16171,6 @@
             "c03d7c952f": "对方添加",
             "5b176fa431": "双方都删除",
             "31f6d46278": "未解决",
-            "2c417432b7": "已在本地解决",
             "f3a8b2c1d0e5": "请输入 {{value0}} 标题",
             "e2b7a1c0d9f4": "创建 {{value0}} 失败",
             "hugeRepoIgnorePrompt": "此存储库的活动更改过多，是否将“{{value0}}”添加到 .gitignore？",
@@ -17812,7 +17810,6 @@
           "4c8bd11c1a": "生成配对码失败",
           "4e1eb5d55c": "撤销设备失败",
           "255372e6e8": "设备已撤销",
-          "diagnosticsCopied": "诊断信息已复制",
           "diagnosticsCopyFailed": "复制诊断信息失败"
         },
         "MobilePageToolbar": {
@@ -24797,7 +24794,7 @@
         "markNewMessagesSearchUnread": "未读",
         "linkPreviewsToggleLabel": "切换链接预览",
         "linkPreviewsTitle": "链接预览",
-        "linkPreviewsCopy": "悬停以预览链接。网站可以看到 Orca 的请求。",
+        "linkPreviewsCopy": "将鼠标悬停在聊天或终端中的网页链接上即可预览。网站可以看到 Orca 的请求。",
         "linkPreviewsSearchUnfurl": "链接展开",
         "linkPreviewsSearchHover": "悬停卡片",
         "composerSpellcheckTitle": "拼写检查和自动更正",
@@ -25832,10 +25829,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "要停止此聊天中的智能体吗？",
+          "stopNamedChatAgentTitle": "停止此聊天中的 {{agent}}？",
           "stopAgentInWorkspaceTitle": "要停止“{{name}}”中的智能体吗？",
+          "stopNamedAgentInWorkspaceTitle": "停止“{{name}}”中的 {{agent}}？",
           "stopRunningCommandTitle": "要停止正在运行的命令吗？",
-          "agentWorkStops": "当前的工作会停止，且不会继续",
-          "stopAgentSentence": "停止智能体",
+          "stop": "停止",
           "stopAndClose": "停止并关闭"
         }
       }
@@ -28470,7 +28468,6 @@
     "inputAriaLabel": "终端输入",
     "close": {
       "queuedTitle": "要停止这些标签页中的工作吗？",
-      "queuedWarning": "关闭确认将影响所有待处理的关闭请求。",
       "stopAll": "停止全部 {{total}} 个标签页",
       "chat": "聊天"
     },
@@ -29972,15 +29969,13 @@
     "searchAgentModels": "搜索 {{agent}} 模型…",
     "moreModelsWithCount": "更多模型 ({{total}})",
     "select": "选择智能体",
-    "promptPlaceholder": "添加提示词（可选）：/ 选择技能，@ 选择文件",
-    "promptPlaceholderFilesOnly": "添加提示词（可选）：@ 选择文件",
+    "launchPromptPlaceholder": "想让 {{agent}} 做什么？/ 选择技能，@ 选择文件",
+    "launchPromptPlaceholderFilesOnly": "想让 {{agent}} 做什么？@ 选择文件",
     "agentNotInstalled": "此电脑上未安装 {{agent}}",
     "agentNotInstalledOnHost": "此主机上未安装 {{agent}}",
     "installAgent": "安装 {{agent}}",
     "chatTag": "（聊天）",
     "agents": "智能体",
-    "openAsChat": "以聊天方式打开",
-    "openAsTerminal": "以终端方式打开",
     "workspaceStartupFailed": "无法启动 {{agent}}。请检查此设置中的参数并重试",
     "sameAsTextDefault": "与默认值相同 · {{value0}}",
     "effortDefault": "默认",
@@ -30247,24 +30242,30 @@
     },
     "offline": {
       "title": "离线：在 {{distro}} 中从 Windows 打开",
+      "driveTitle": "离线：通过 {{distro}} 打开",
       "why": "Orca 不再从 Windows 打开 WSL 项目。要继续使用，请将此项目移到 {{distro}} 主机，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "driveWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目。要继续使用，请在 {{drivePath}} 打开此项目，或将其从 Orca 中移除。你的文件会保留在原处。",
       "folderWhy": "Orca 不再从 Windows 打开 WSL 文件夹。要继续使用这些文件夹工作区，请将它们移到 {{distro}} 主机，或从 Orca 中移除。你的文件会保留在原处。",
+      "folderDriveWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹。要继续使用，请在 {{drivePath}} 打开这些文件夹工作区，或将其从 Orca 中移除。你的文件会保留在原处。",
       "wsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将此项目移到其主机，或将其从 Orca 中移除。",
       "copyCommand": "复制 {{command}}",
       "move": "移到 {{distro}} 主机…",
+      "openOnDrive": "在 {{drivePath}} 打开…",
       "remove": "从 Orca 中移除…",
       "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
+      "driveRefusal": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "folderRestartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开这些文件夹工作区，或将其从 Orca 中移除。你的文件会保留在原处。",
       "restartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此项目，或将其从 Orca 中移除。你的文件会保留在原处。",
       "folderWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将这些文件夹工作区移到其主机，或从 Orca 中移除。",
       "folderPausedWhy": "Orca 不再从 Windows 打开 WSL 文件夹，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
+      "folderDrivePausedWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，且在驱动器路径打开目前处于暂停状态。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
       "pausedWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
+      "drivePausedWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，且在驱动器路径打开目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "wayBack": "若要暂时从 Windows 打开 WSL 项目，请在设置中关闭 WSL 主机，然后重启 Orca。",
       "restart": "重启 Orca",
-      "openSettings": "打开 WSL 主机设置"
-    },
-    "undo": {
-      "spawnFenced": "此项目正在移回本机，其终端将在此处启动。"
+      "openSettings": "打开 WSL 主机设置",
+      "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "folderDriveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，而这些文件夹没有 Orca 可以打开的 Windows 驱动器路径。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。"
     }
   },
   "automations": {
@@ -30298,6 +30299,7 @@
       "watchTimedOut": "6 小时内未收到完成信号，Orca 已停止监视此次运行",
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
       "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
+      "wslBridgeOfflineDrive": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "projectSetupState": {
         "notSetUp": "项目尚未在所选自动化主机上完成设置",
         "settingUp": "项目仍在所选自动化主机上进行设置",
@@ -34934,13 +34936,15 @@
       "add": "添加 bots 或群聊",
       "delete": "删除文件夹",
       "keep": "要删除“{{name}}”吗？bots 和群聊会移回顶层，所有对话都会保留。",
+      "destination": "移至",
       "moveInto": "将所选项目移至“{{name}}”。",
       "moveCount": "将所选项目移至新文件夹（{{count}}）。",
-      "explain": "文件夹仅用于整理此设备上的侧边栏。",
+      "explain": "将相关的 bots 和群聊归在一起，显示在侧边栏中。",
       "name": "文件夹名称",
       "conflict": "此名称已被使用。",
       "stale": "无法应用更改。请重新打开文件夹后重试。",
       "moveSelected": "移动（{{count}}）",
+      "moveEmpty": "移动",
       "create": "创建文件夹",
       "noColor": "无颜色",
       "missing": "目标文件夹已不存在。",
@@ -34953,13 +34957,15 @@
       "formats": "PNG、JPEG 或 WebP，最大 10 MB",
       "local": "此电脑",
       "find": "搜索 bots 和群聊",
-      "noMatches": "没有匹配项",
       "noMore": "没有其他可用的 bots 或群聊。",
       "move": "移至文件夹",
       "up": "上移",
       "down": "下移",
       "one": "1 个需要你",
       "many": "{{count}} 个需要你",
+      "items_other": "{{count}} 项",
+      "items_one": "{{count}} 项",
+      "size_other": "{{count}} 个机器人",
       "options": "{{name}} 的选项",
       "newChat": "新建群聊",
       "createMenu": "新建 bot、群聊或文件夹",
@@ -35087,8 +35093,21 @@
       "notConvertible": "此项目不在此计算机的 Windows 驱动器上",
       "differingState": "Orca 在此文件夹的 WSL 路径和 {{drivePath}} 下分别保存了不同的详细信息，因此未做任何更改",
       "projectSplit": "此项目还包含一个不参与转换的仓库，因此未做任何更改",
-      "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取：{{paths}}。请移除它们，或继续通过 WSL 打开此项目。"
-    }
+      "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取：{{paths}}。请移除它们，或继续通过 WSL 打开此项目。",
+      "mountsUnreadable": "Orca 无法读取 {{distro}} 挂载的驱动器，因此未做任何更改。请重试。"
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git 在 Windows 驱动器之外创建了这些工作区，Git for Windows 无法使用它们：{{paths}}。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
+      "projectSplit": "此项目还包含不在 Windows 驱动器上的仓库，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "mixed": "此项目的部分文件夹位于 WSL 内，而不在 Windows 驱动器上，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "notDriveMount": "在 {{distro}} 中，此文件夹不是从 {{drivePath}} 挂载的，因此 Orca 无法在那里打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。"
+    },
+    "worktreeLinks": "这些工作区由 WSL Git 创建：{{paths}}。转换会让它们指向 Windows 路径，因此与 Git for Windows 创建的工作区一样，WSL 终端中的 git 将无法使用它们，并可能将其清理。",
+    "worktrees": {
+      "unreadable": "Orca 无法读取这些工作区文件夹：{{paths}}。请确认其所在驱动器可用，然后重试。",
+      "otherRepo": "这些工作区文件夹现在属于另一个仓库：{{paths}}。请在 WSL 终端中用 git 修复或移除它们，然后重试。"
+    },
+    "reviewWorktreeLinks": "Orca 会暂停此项目的终端、重启，并在 {{drivePath}} 重新打开它。标签页、带历史记录的终端、聊天和设置都会保留。"
   },
   "plugins": {
     "catalogWindowsGitMissing": "Orca 在 Windows 上找不到 Git。仅在 WSL 中安装 Git 不够。请安装 Git for Windows，或将 Git 添加到 Windows 的 PATH，然后重启 Orca 并刷新。",

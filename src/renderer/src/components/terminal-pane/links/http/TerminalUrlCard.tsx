@@ -1,0 +1,64 @@
+import { createPortal } from 'react-dom'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { NativeChatLinkPeekProvider } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
+import { useUrlPeekBody } from '@/components/native-chat/links/previews/use-url-peek-body'
+import { CARD_OFFSET, WINDOW_MARGIN } from '@/components/native-chat/links/previews/link-peek-side'
+import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
+import type { TerminalUrlPreview } from './terminal-url-hover'
+
+export default function TerminalUrlCard({
+  preview,
+  worktreeId
+}: {
+  preview: TerminalUrlPreview
+  worktreeId: string
+}): React.ReactNode {
+  // Only GitHub-shaped URLs need the workspace's repo and remotes.
+  const github = parseGitHubIssueOrPRLink(preview.href)
+  return (
+    <NativeChatLinkPeekProvider
+      hostId={preview.hostId}
+      fileLinkContext={{
+        worktreeId: github ? worktreeId : undefined,
+        runtimeEnvironmentId: preview.runtimeEnvironmentId
+      }}
+    >
+      <Card preview={preview} />
+    </NativeChatLinkPeekProvider>
+  )
+}
+
+function Card({ preview }: { preview: TerminalUrlPreview }): React.ReactNode {
+  const body = useUrlPeekBody(preview.href)
+  if (!body) {
+    return null
+  }
+  const { left, top, height } = preview
+  return (
+    <HoverCard
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          preview.dismiss()
+        }
+      }}
+      closeDelay={120}
+    >
+      {createPortal(
+        <HoverCardTrigger asChild>
+          <span aria-hidden className="pointer-events-none fixed" style={{ left, top, height }} />
+        </HoverCardTrigger>,
+        document.body
+      )}
+      <HoverCardContent
+        side={top + height / 2 < window.innerHeight / 2 ? 'bottom' : 'top'}
+        sideOffset={CARD_OFFSET}
+        collisionPadding={WINDOW_MARGIN}
+        onPointerEnter={preview.keepOpen}
+        className="flex max-h-(--radix-hover-card-content-available-height) w-96 max-w-[calc(100vw-1rem)] flex-col"
+      >
+        <div className="scrollbar-sleek -m-4 min-h-0 overflow-y-auto p-4">{body}</div>
+      </HoverCardContent>
+    </HoverCard>
+  )
+}

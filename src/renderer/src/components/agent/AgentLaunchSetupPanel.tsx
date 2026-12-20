@@ -1,4 +1,4 @@
-import { ProjectAccountRow, projectAccountSaveKey } from './ProjectAccountRow'
+import { projectAccountSaveKey } from './ProjectAccountRow'
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
@@ -27,14 +27,8 @@ import {
 import { Command, CommandList, CommandGroup } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
-import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import {
-  AgentLaunchSetupFooter,
-  AgentLaunchSetupOptionBar,
-  AgentLaunchSetupSelectFooter,
-  type AgentLaunchSetupFooterHandle
-} from './AgentLaunchSetupFooter'
+import { AgentLaunchSetupSelectFooter } from './AgentLaunchSetupFooter'
 import {
   acceptAgentPickerArguments,
   applyAgentPickerEdit,
@@ -51,14 +45,12 @@ export type AgentLaunchSetupPanelProps = {
   entry: AgentPickerEntry
   draft: AgentPickerDraft
   getDraft: () => AgentPickerDraft | undefined
-  mode?: 'launch' | 'select'
   disabled?: boolean
   optionWriteInFlight?: boolean
   autoFocus?: boolean
-  terminalBlocked?: boolean
   onDraftChange: (draft: AgentPickerDraft, edit: AgentPickerEdit['kind']) => void
   onUse: (draft: AgentPickerDraft) => boolean | void | Promise<boolean>
-  /** Select mode: a model pick, which takes the setup instead of only editing it. `close` when Enter picked it. */
+  /** A model pick, which takes the setup instead of only editing it. `close` when Enter picked it. */
   onPickModel?: (draft: AgentPickerDraft, close: boolean) => void
   /** The owning popup takes initial focus through this ref. */
   searchInputRef?: Ref<HTMLInputElement>
@@ -70,13 +62,13 @@ export type AgentLaunchSetupPanelProps = {
   onSearchQueryChange?: (query: string) => void
   suppressEmptySearch?: boolean
   modelListHeader?: ReactNode
-  /** Select mode's bottom section, under the effort row. */
+  /** The bottom section, under the effort row. */
   children?: ReactNode
   /** Frames search and models, e.g. beside the agent rail; the rows under them stay full width. */
   frame?: (pane: ReactNode) => ReactNode
   /** Optional portal slot above the rail + model pane for full-width cross-agent search. */
   searchSlot?: HTMLElement | null
-  /** Select mode: a column right of the models that takes effort and speed out of the footer. */
+  /** A column right of the models that takes effort and speed out of the footer. */
   effortSlot?: HTMLElement | null
   effortDefault?: boolean
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
@@ -90,12 +82,11 @@ export type AgentLaunchSetupPanelProps = {
 const unframed = (pane: ReactNode) => pane
 
 export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
-  const { entry, draft, getDraft, disabled, search, browsing = false, mode = 'launch' } = props
+  const { entry, draft, getDraft, disabled, search, browsing = false } = props
   const frame = props.frame ?? unframed
   const density = props.density ?? 'model'
   const isSwitcher = density === 'switcher'
   const t = useTranslate()
-  const footer = useRef<AgentLaunchSetupFooterHandle>(null)
   const enterPick = useRef(false)
   const takeEnterPick = () => {
     const close = enterPick.current
@@ -158,15 +149,14 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   )
   const accountSaving =
     useAppStoreEntry('projectAccountPinSaves', projectAccountSaveKey(entry)) === 'saving'
-  const handleUse = (surface: AgentPickerSurface, prompt?: string) => {
+  const use = (surface: AgentPickerSurface) => {
     const current = getDraft()
-    const accepted = current && { ...acceptAgentPickerArguments(entry, current), surface }
-    return accepted ? props.onUse(prompt ? { ...accepted, prompt } : accepted) : false
+    return current && !accountSaving
+      ? props.onUse({ ...acceptAgentPickerArguments(entry, current), surface })
+      : false
   }
-  const use = (surface: AgentPickerSurface) =>
-    !accountSaving && (mode === 'select' ? handleUse(surface) : footer.current?.launch(surface))
-  // Enter opens the surface switched on under Open in; the launch card's filled button is its default.
-  const enterSurface = offeredSurface(entry, mode === 'select' ? draft.surface : undefined)
+  // Enter opens the surface switched on under Open in.
+  const enterSurface = offeredSurface(entry, draft.surface)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
     const current =
       !browsing && (model.unlisted || (currentModel === model.id && !modelInArguments))
@@ -212,16 +202,6 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     <div
       className={`flex w-full flex-col ${frame === unframed ? 'min-h-0' : 'shrink-0'}`}
       data-agent-launch-setup=""
-      onKeyDownCapture={(event) => {
-        if (mode === 'launch' && isScreenSubmitShortcut(event)) {
-          event.preventDefault()
-          event.stopPropagation()
-          const alternate = entry.surfaces.find((surface) => surface !== enterSurface)
-          if (alternate && !disabled && !event.repeat) {
-            use(alternate)
-          }
-        }
-      }}
       onKeyDown={(event) => {
         highlight.endKey()
         event.stopPropagation()
@@ -249,7 +229,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           }}
           onKeyDownCapture={(event) => {
             const enter = event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)
-            enterPick.current = mode === 'select' && enter && !isImeOwnedKeyboardEvent(event)
+            enterPick.current = enter && !isImeOwnedKeyboardEvent(event)
             if (
               !disabled &&
               installed &&
@@ -371,43 +351,20 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
       {catalogBannerOutsideList && (
         <div className="shrink-0 border-t border-border">{catalogStatus}</div>
       )}
-      {mode === 'select' ? (
-        <>
-          <AgentLaunchSetupSelectFooter
-            {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
-            {...{ density, onEdit: editDraft, optionWriteInFlight: props.optionWriteInFlight }}
-            effortSlot={isSwitcher ? null : props.effortSlot}
-          >
-            {props.children}
-          </AgentLaunchSetupSelectFooter>
-          {choices.length && !searching ? (
-            <AgentPickerChoiceRows
-              ref={choiceList}
-              {...{ choices, disabled }}
-              onLeaveUp={() => focusSetupSearch(modelList.current)}
-            />
-          ) : null}
-        </>
-      ) : (
-        <>
-          {installed && !searching && optionRows.length > 0 ? (
-            <div className="shrink-0 px-2.5 py-1.5">
-              <AgentLaunchSetupOptionBar
-                {...{ entry, optionRows, currentModel }}
-                onEdit={editDraft}
-              />
-            </div>
-          ) : null}
-          {!searching ? <ProjectAccountRow {...{ entry, disabled }} /> : null}
-          <AgentLaunchSetupFooter
-            ref={footer}
-            {...{ entry, disabled }}
-            terminalBlocked={props.terminalBlocked}
-            launchBlocked={accountSaving}
-            onLaunch={handleUse}
-          />
-        </>
-      )}
+      <AgentLaunchSetupSelectFooter
+        {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
+        {...{ density, onEdit: editDraft, optionWriteInFlight: props.optionWriteInFlight }}
+        effortSlot={isSwitcher ? null : props.effortSlot}
+      >
+        {props.children}
+      </AgentLaunchSetupSelectFooter>
+      {choices.length && !searching ? (
+        <AgentPickerChoiceRows
+          ref={choiceList}
+          {...{ choices, disabled }}
+          onLeaveUp={() => focusSetupSearch(modelList.current)}
+        />
+      ) : null}
     </div>
   )
 }

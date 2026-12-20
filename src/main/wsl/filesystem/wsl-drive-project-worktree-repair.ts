@@ -36,12 +36,56 @@ const sameWindowsPath = (a: string, b: string): boolean =>
 
 /** The records WSL Git wrote: Linux links Git for Windows can't follow. */
 async function wslRecords(
-  deps: WslDriveProjectRepairDeps,
+  deps: Pick<WslDriveProjectRepairDeps, 'readWorktreeRecords'>,
   commonDir: string
 ): Promise<{ entry: string; link: string }[]> {
   const read =
     deps.readWorktreeRecords ?? ((dir: string) => readWorktreeLinks(join(dir, 'worktrees')))
   return (await read(commonDir)).filter(({ link }) => isForeignLink(link, false))
+}
+
+/** A WSL-written record whose worktree is a live drive folder whose `.git` points back at it. */
+export type WslDriveWorktreeRecord = {
+  /** `<commonDir>/worktrees/<id>`. */
+  entry: string
+  /** The record's `gitdir` link, as WSL Git wrote it. */
+  link: string
+  drivePath: string
+  /** The worktree `.git` file's `gitdir:` link. */
+  backlink: string
+}
+
+/** Sorts the repo's WSL-written records into ones Git for Windows can be pointed at and blocked ones. */
+export async function checkWslAuthoredWorktreeRecords(
+  deps: Pick<WslDriveProjectRepairDeps, 'readWorktreeRecords' | 'checkFolder'>,
+  commonDir: string
+): Promise<{ reachable: WslDriveWorktreeRecord[]; blocked: WslWorktreeRepairBlockedRecord[] }> {
+  const checkFolder = deps.checkFolder ?? checkWorktreeFolder
+  const reachable: WslDriveWorktreeRecord[] = []
+  const blocked: WslWorktreeRepairBlockedRecord[] = []
+  for (const { entry, link } of await wslRecords(deps, commonDir)) {
+    const shown = link.replace(/\/\.git$/, '')
+    // A worktree inside the distro has no drive path Git for Windows can name.
+    const drivePath = toWindowsWslDrivePath(shown)
+    if (!drivePath) {
+      blocked.push({ path: shown, reason: 'out-of-reach' })
+      continue
+    }
+    const folder = await checkFolder(drivePath)
+    if (folder.state !== 'present') {
+      blocked.push({ path: shown, reason: folder.state })
+      continue
+    }
+    // Its `.git` must point back at this repo's record, not another's.
+    const backlink = folder.link
+    const back = backlink && (toWindowsWslDrivePath(backlink) ?? win32.resolve(drivePath, backlink))
+    if (!backlink || !back || !sameWindowsPath(back, entry)) {
+      blocked.push({ path: shown, reason: 'other-repo' })
+      continue
+    }
+    reachable.push({ entry, link, drivePath, backlink })
+  }
+  return { reachable, blocked }
 }
 
 export async function repairWslDriveProjectWorktrees(
@@ -58,36 +102,12 @@ export async function repairWslDriveProjectWorktrees(
   ) {
     return { outcome: 'failed', detail: 'repo-not-in-project' }
   }
-  const checkFolder = deps.checkFolder ?? checkWorktreeFolder
   const commonDir = win32.resolve(
     repo.path,
     (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repo.path)).trim()
   )
-  const records = await wslRecords(deps, commonDir)
-  const paths: string[] = []
-  const blocked: WslWorktreeRepairBlockedRecord[] = []
-  for (const { entry, link } of records) {
-    const shown = link.replace(/\/\.git$/, '')
-    // A worktree inside the distro has no drive path Git for Windows can name.
-    const drivePath = toWindowsWslDrivePath(shown)
-    if (!drivePath) {
-      blocked.push({ path: shown, reason: 'out-of-reach' })
-      continue
-    }
-    const folder = await checkFolder(drivePath)
-    if (folder.state !== 'present') {
-      blocked.push({ path: shown, reason: folder.state })
-      continue
-    }
-    // Repair rewrites the folder's `.git`: it must point back at this repo's record, not another's.
-    const backlink = folder.link
-    const back = backlink && (toWindowsWslDrivePath(backlink) ?? win32.resolve(drivePath, backlink))
-    if (!back || !sameWindowsPath(back, entry)) {
-      blocked.push({ path: shown, reason: 'other-repo' })
-      continue
-    }
-    paths.push(drivePath)
-  }
+  const { reachable, blocked } = await checkWslAuthoredWorktreeRecords(deps, commonDir)
+  const paths = reachable.map((record) => record.drivePath)
   if (blocked.length > 0) {
     return { outcome: 'blocked', createdBy: 'wsl-git', records: blocked }
   }
