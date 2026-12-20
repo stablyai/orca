@@ -4,7 +4,13 @@ import { createBudgetService } from './budget'
 import { createClaimService } from './claims'
 import type { Clock, EngineConfig, EngineContext } from './contracts'
 import { createDatabase } from './db'
-import { createCentralClaimService, createCentralMemberService, startPeriodicSync } from './sync'
+import {
+  createCentralClaimService,
+  createCentralDefinitionService,
+  createCentralMemberService,
+  createCentralWorkflowService,
+  startPeriodicSync
+} from './sync'
 import { createDispatcher } from './dispatcher'
 import { createDoctor } from './doctor'
 import { createDoctorAgent } from './doctor/agents'
@@ -45,8 +51,12 @@ export function createEngine(
   let stopSync: (() => Promise<void>) | undefined
   context.machines = createMachineService(context)
   context.authenticator = createAuthenticator(context)
-  context.workflows = createWorkflowService(context)
-  context.definitions = createDefinitionService(context)
+  context.workflows = central
+    ? createCentralWorkflowService(context, central)
+    : createWorkflowService(context)
+  context.definitions = central
+    ? createCentralDefinitionService(context, central)
+    : createDefinitionService(context)
   context.runner = config.runner === 'orca' ? createOrcaRunner(context) : createFakeRunner(context)
   context.approvals = createApprovalService(context)
   context.budget = createBudgetService(context)
