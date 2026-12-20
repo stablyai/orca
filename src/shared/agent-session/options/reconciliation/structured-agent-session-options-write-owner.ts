@@ -93,7 +93,7 @@ export function structuredAgentSessionOptionAvailability(
             admitsStructuredAgentSessionOption(
               context,
               descriptor.id,
-              descriptor.kind.currentValue ?? 'default'
+              descriptor.kind.currentValue ?? descriptor.kind.choices[0]?.value ?? 'default'
             )
         }
       : descriptor

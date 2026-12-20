@@ -70,3 +70,34 @@ it('requires a fresh mode report after an unfinished or unacknowledged agent cha
   live.options.adoptCurrentMode('reviewer')
   expect(guard.rejectBeforeStart?.()).toBeNull()
 })
+
+it('omits invalid active OpenCode agent IDs while preserving label and valid choices', () => {
+  const longId = 'a'.repeat(600)
+  const label = `  ${'Long Agent '.repeat(14)}  `
+  const options = new AcpStructuredOptions(OPENCODE_REACTIVE_ACP_DIALECT)
+  for (const currentValue of ['', longId]) {
+    options.adoptConfigOptions([
+      {
+        type: 'select',
+        id: 'mode',
+        name: 'Agent',
+        category: 'mode',
+        currentValue,
+        options: [
+          { value: currentValue, name: label },
+          { value: 'build', name: 'Build' },
+          { value: 'plan', name: 'Plan' }
+        ]
+      }
+    ])
+    const menu = options.read().current.openCodeAgents
+    expect(menu).toEqual({
+      currentLabel: label.trim().slice(0, 128),
+      choices: [
+        { value: 'default', label: 'Build' },
+        { value: 'plan', label: 'Plan' }
+      ]
+    })
+    expect(menu?.currentValue).toBeUndefined()
+  }
+})

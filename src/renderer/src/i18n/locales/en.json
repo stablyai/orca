@@ -23640,7 +23640,8 @@
         "uploadHostUnreachable": "Can't reach {{host}}.",
         "uploadIncomplete": "{{name}} didn't finish uploading. {{reason}}",
         "searchBotChats": "Search chats",
-        "openCodeAgent": "OpenCode agent"
+        "openCodeAgent": "OpenCode agent",
+        "openCodeAgentFallback": "Agent"
       },
       "tool": {
         "exitCode": "exit {{value0}}",

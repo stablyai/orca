@@ -28,17 +28,19 @@ function AgentSelect({
 }) {
   const t = useTranslate()
   const [pending, setPending] = useState<string | null>(null)
-  const current = pending ?? value ?? menu?.currentValue ?? 'default'
+  const current = pending ?? value ?? (menu !== undefined ? menu.currentValue : 'default')
   const choices = menu?.choices.length ? menu.choices : openCodeDefaultAgents
   const label =
-    choices.find((row) => row.value === current)?.label ??
-    (isOpenCodeMode(current) ? current.slice('opencode:'.length) : current)
+    current !== undefined
+      ? (choices.find((row) => row.value === current)?.label ??
+        (isOpenCodeMode(current) ? current.slice('opencode:'.length) : current))
+      : (menu?.currentLabel ?? t('components.native-chat.composer.openCodeAgentFallback', 'Agent'))
   return (
     <Select
-      value={current}
+      value={current ?? ''}
       disabled={!onPick || pending !== null}
       onValueChange={(next) => {
-        if (onPick) {
+        if (onPick && next) {
           runSessionOptionSurfaceCall(next, setPending, () => onPick(next))
         }
       }}
@@ -90,7 +92,11 @@ export function NativeChatOpenCodeAgentPicker({
   const mode = snapshot.find((row) => row.id === 'interactionMode')
   const menu =
     mode?.kind.type === 'select'
-      ? { currentValue: mode.kind.currentValue ?? 'default', choices: mode.kind.choices }
+      ? {
+          ...(mode.kind.currentValue !== undefined ? { currentValue: mode.kind.currentValue } : {}),
+          ...(mode.kind.placeholder ? { currentLabel: mode.kind.placeholder } : {}),
+          choices: mode.kind.choices
+        }
       : undefined
   return (
     <AgentSelect

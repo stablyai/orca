@@ -213,18 +213,28 @@ export function buildAcpOptionsMenu(
     currentModel: current.model
   })
   const mode = dialect.openCodeAgents ? acpSelectByCategory(configOptions, 'mode') : null
-  const encode = (id: string) =>
-    id === 'build' ? 'default' : id === 'plan' ? 'plan' : `opencode:${id}`
+  const encode = (id: string) => {
+    const encoded = id === 'build' ? 'default' : id === 'plan' ? 'plan' : `opencode:${id}`
+    return isAgentSessionInteractionMode(encoded) || isOpenCodeMode(encoded) ? encoded : undefined
+  }
   const openCodeAgents = mode
-    ? {
-        currentValue: encode(mode.currentValue),
-        choices: acpSelectChoices(mode).flatMap(({ value, name }) => {
-          const encoded = encode(value)
-          return isAgentSessionInteractionMode(encoded) || isOpenCodeMode(encoded)
-            ? [{ value: encoded, label: name }]
-            : []
-        })
-      }
+    ? (() => {
+        const rawChoices = acpSelectChoices(mode)
+        const currentValue = encode(mode.currentValue)
+        const rawLabel =
+          currentValue === undefined
+            ? rawChoices.find((choice) => choice.value === mode.currentValue)?.name.trim()
+            : undefined
+        const currentLabel = rawLabel ? rawLabel.slice(0, 128) : undefined
+        return {
+          ...(currentValue ? { currentValue } : {}),
+          ...(currentLabel ? { currentLabel } : {}),
+          choices: rawChoices.flatMap(({ value, name }) => {
+            const encoded = encode(value)
+            return encoded ? [{ value: encoded, label: name }] : []
+          })
+        }
+      })()
     : undefined
   const confirmed = [
     ...(current.model ? ['model'] : []),

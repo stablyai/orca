@@ -72,6 +72,39 @@ describe('agent-model-catalog-row-codec', () => {
     expect(await decodeCatalogRowJson(encoded)).toBe(raw)
     expect(needsCatalogRowCompression(encoded)).toBe(false)
   })
+
+  it('drops invalid OpenCode agent IDs while keeping valid choices and fallback label', () => {
+    const longMode = `opencode:${'a'.repeat(504)}`
+    const entry = parseCatalogEntry(
+      {
+        agent: 'opencode',
+        fingerprint: 'fp-5',
+        discovered: {
+          origin: 'probe',
+          at: 1,
+          models: [{ id: 'provider/model', label: 'Model', efforts: [] }],
+          openCodeAgents: {
+            currentValue: longMode,
+            currentLabel: 'Long Agent',
+            choices: [
+              { value: longMode, label: 'Long Agent' },
+              { value: 'opencode:', label: 'Empty' },
+              { value: 'default', label: 'Build' },
+              { value: 'opencode:reviewer', label: 'Reviewer' }
+            ]
+          }
+        }
+      },
+      new AgentModelCatalogInternPool()
+    )
+    expect(entry?.discovered?.openCodeAgents).toEqual({
+      currentLabel: 'Long Agent',
+      choices: [
+        { value: 'default', label: 'Build' },
+        { value: 'opencode:reviewer', label: 'Reviewer' }
+      ]
+    })
+  })
 })
 
 function catalogJsonOfSize(bytes: number): string {

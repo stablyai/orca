@@ -14,6 +14,10 @@ import { configuredDeclarationModels } from './agent-model-catalog-models'
 import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
 import { isStructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import {
+  isAgentSessionInteractionMode,
+  isOpenCodeMode
+} from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 
 const compressZstd = promisify(zstdCompress)
 const decompressZstd = promisify(zstdDecompress)
@@ -140,17 +144,35 @@ function parseListing(
     return null
   }
   const menu = asRecord(row.openCodeAgents)
-  const currentValue = text(menu?.currentValue)
+  const rawCurrentValue = text(menu?.currentValue)
+  const currentValue =
+    rawCurrentValue &&
+    (isAgentSessionInteractionMode(rawCurrentValue) || isOpenCodeMode(rawCurrentValue))
+      ? rawCurrentValue
+      : undefined
+  const currentLabel = !currentValue ? text(menu?.currentLabel)?.slice(0, 128) : undefined
   const choices = Array.isArray(menu?.choices)
     ? menu.choices
         .map(parseChoice)
-        .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
+        .filter(
+          (choice): choice is AgentSessionOptionChoice =>
+            choice !== null &&
+            (isAgentSessionInteractionMode(choice.value) || isOpenCodeMode(choice.value))
+        )
     : []
   const support = asRecord(row.fastModeSupport)
   const supported = support?.supported
   const supportReason = text(support?.reason)
   return {
-    ...(currentValue && choices.length ? { openCodeAgents: { currentValue, choices } } : {}),
+    ...(choices.length
+      ? {
+          openCodeAgents: {
+            ...(currentValue ? { currentValue } : {}),
+            ...(!currentValue && currentLabel ? { currentLabel } : {}),
+            choices
+          }
+        }
+      : {}),
     models: pool.internModelList(
       models.filter((model): model is AgentSessionModelOption => model !== null)
     ),

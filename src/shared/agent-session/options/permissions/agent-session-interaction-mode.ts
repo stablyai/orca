@@ -10,7 +10,8 @@ export function isAgentSessionInteractionMode(
 }
 
 export type OpenCodeAgentMenu = {
-  currentValue: string
+  currentValue?: string
+  currentLabel?: string
   choices: { value: string; label: string }[]
 }
 
@@ -56,17 +57,31 @@ export function structuredAgentSessionInteractionDescriptor(
   }
   const tracked = state.record.values.interactionMode
   const openCode = isOpenCodeProvider(state.record.agent)
+  const validMenuCurrent = acceptsInteractionMode(
+    state.record.agent,
+    state.openCodeAgents?.currentValue
+  )
+    ? state.openCodeAgents?.currentValue
+    : undefined
+  const hasUnencodableOpenCodeCurrent =
+    openCode &&
+    tracked?.value === undefined &&
+    state.openCodeAgents !== undefined &&
+    validMenuCurrent === undefined
+  const currentValue = hasUnencodableOpenCodeCurrent
+    ? undefined
+    : effectiveInteractionMode(state.record.agent, tracked?.value ?? validMenuCurrent)
   return {
     id: 'interactionMode',
     label: openCode ? 'Agent' : 'Mode',
-    description: 'Applies to the next turn',
+    description: openCode ? 'Applies to the next message' : 'Applies to the next turn',
     category: 'mode',
     kind: {
       type: 'select',
-      currentValue: effectiveInteractionMode(
-        state.record.agent,
-        tracked?.value ?? state.openCodeAgents?.currentValue
-      ),
+      ...(currentValue !== undefined ? { currentValue } : {}),
+      ...(hasUnencodableOpenCodeCurrent && state.openCodeAgents?.currentLabel
+        ? { placeholder: state.openCodeAgents.currentLabel }
+        : {}),
       choices:
         openCode && state.openCodeAgents?.choices.length
           ? state.openCodeAgents.choices
@@ -74,7 +89,9 @@ export function structuredAgentSessionInteractionDescriptor(
     },
     valueSource: state.acceptedInputSources?.interactionMode
       ? (tracked?.source ?? 'dispatched')
-      : 'default',
+      : hasUnencodableOpenCodeCurrent
+        ? 'unknown'
+        : 'default',
     transport: 'agent-session',
     settable: true
   }

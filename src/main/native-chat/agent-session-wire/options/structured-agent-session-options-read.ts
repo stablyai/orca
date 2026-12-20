@@ -1,4 +1,4 @@
-import { effectiveInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import * as interactionMode from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
@@ -174,6 +174,8 @@ export async function readStructuredAgentSessionOptions(
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
   const openCodeAgents = options.current.openCodeAgents ?? selected.current.openCodeAgents
   const mode = saved.interactionMode ?? openCodeAgents?.currentValue
+  const hideMode =
+    !saved.interactionMode && openCodeAgents && !interactionMode.acceptsInteractionMode(agent, mode)
   const current = {
     ...selected.current,
     ...options.current,
@@ -190,8 +192,8 @@ export async function readStructuredAgentSessionOptions(
       selected.current.fastMode ??
       (model === options.current.model ? options.current.fastMode : undefined),
     // The saved tier as the shared speed rule runs it under the saved model.
-    ...(context.deps.agents.definition(agent)?.restingOptions.acceptsKey('interactionMode')
-      ? { interactionMode: effectiveInteractionMode(agent, mode) }
+    ...(!hideMode && agents.definition(agent)?.restingOptions.acceptsKey('interactionMode')
+      ? { interactionMode: interactionMode.effectiveInteractionMode(agent, mode) }
       : {}),
     serviceTier:
       saved.serviceTier !== undefined

@@ -216,7 +216,7 @@ export function applyStructuredAgentSessionOptions(
     ...state,
     optionsAnswerPresent: true,
     acceptedInputsStale: undefined,
-    interactionModeSupported: current.interactionMode !== undefined,
+    interactionModeSupported: Boolean(current.interactionMode || current.openCodeAgents),
     openCodeAgents: current.openCodeAgents ?? state.openCodeAgents,
     sessionNeverStarted: result.sessionNeverStarted,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,

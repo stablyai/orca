@@ -13,10 +13,8 @@ import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { acpControlsSettled } from '../options/acp-session-option-write'
-import { assertAcpDispatchOptions, prepareAcpMessageOptions } from './acp-message-execution-options'
-import { isAgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
-import { AcpAgentError } from '../transport/acp-errors'
-import { modelConfirmationRejected, openCodeModeToConfirm } from './acp-model-confirmation'
+import { prepareAcpMessageOptions } from './acp-message-execution-options'
+import { assertAcpConfirmedModel } from './acp-model-confirmation'
 import { rejectedAcpDispatch } from './acp-dispatch-rejection'
 
 export async function compactAcpSession(
@@ -42,45 +40,18 @@ export async function compactAcpSession(
     }
   }
   try {
-    const { requiresModelWrite } = session.spec.dialect
-    const interactionMode = openCodeModeToConfirm(session, input.executionOptions?.interactionMode)
-    if (!requiresModelWrite && !interactionMode) {
+    if (!session.spec.dialect.requiresModelWrite) {
       return await session.turns.compact(input.command, guardCurrent)
     }
-    const model = requiresModelWrite ? input.executionOptions?.model : undefined
-    const allowBuiltInFallback =
-      !requiresModelWrite &&
-      !input.command.instructions &&
-      isAgentSessionInteractionMode(interactionMode)
-    const previous = allowBuiltInFallback ? confirmedBuiltIn(session) : undefined
+    const modelOnly = input.executionOptions?.model
+      ? { model: input.executionOptions.model }
+      : undefined
     const prepared = await prepareAcpMessageOptions(
       session,
-      { model, interactionMode },
+      modelOnly,
       (key, value) => setOption({ sessionId: input.sessionId, fence: input.fence, key, value }),
       isCurrent
-    ).catch((error: unknown) => {
-      if (
-        !allowBuiltInFallback ||
-        !isAgentSessionOptionRejectedError(error) ||
-        error.rejection ||
-        error.refusalReason !== 'optionRejected' ||
-        !isCurrent()
-      ) {
-        throw error
-      }
-      const active = confirmedBuiltIn(session)
-      if (active) {
-        return { applied: true, confirmedInteractionMode: active }
-      }
-      // Only an explicit refusal can leave the previous built-in usable for a bare /compact.
-      if (!previous || !(error.cause instanceof AcpAgentError) || session.options.writing) {
-        throw error
-      }
-      return {
-        applied: true,
-        fallback: { mode: previous, revision: session.options.writeRevision }
-      }
-    })
+    )
     if (!prepared.applied || !isCurrent()) {
       return rejectedAcpDispatch(session)
     }
@@ -90,18 +61,7 @@ export async function compactAcpSession(
     }
     return await session.turns.compact(input.command, () => {
       guardCurrent()
-      if ('fallback' in prepared && prepared.fallback) {
-        const { options } = session
-        if (
-          options.writing ||
-          options.writeRevision !== prepared.fallback.revision ||
-          options.read().current.openCodeAgents?.currentValue !== prepared.fallback.mode
-        ) {
-          throw modelConfirmationRejected('The active agent changed before compaction. Try again.')
-        }
-      } else {
-        assertAcpDispatchOptions(session, prepared)
-      }
+      assertAcpConfirmedModel(session, prepared.confirmedModel)
     })
   } catch (error) {
     if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
@@ -119,14 +79,4 @@ export async function compactAcpSession(
       )
     }
   }
-}
-
-function confirmedBuiltIn(session: AcpStructuredSession) {
-  const { options } = session
-  const mode = options.read().current.openCodeAgents?.currentValue
-  return isAgentSessionInteractionMode(mode) &&
-    options.write('interactionMode', mode) &&
-    !options.needsInteractionMode(mode)
-    ? mode
-    : undefined
 }
