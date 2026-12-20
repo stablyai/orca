@@ -72,15 +72,7 @@ const launch = z.object({
   worktreeId: z.string(),
   prompt: z.object({ outcome: z.string() }).optional()
 })
-// Current hosts answer `launch`; older ones name the terminal beside the worktree.
-const worktreeCreate = z.object({
-  worktree: worktree.optional(),
-  launch: launch.optional(),
-  startupTerminal: z
-    .object({ handle: z.string().optional(), paneKey: z.string().nullish() })
-    .optional(),
-  agentTerminalHandle: z.string().optional()
-})
+const worktreeCreate = z.object({ worktree: worktree.optional() })
 
 export type TerminalRow = z.infer<typeof terminalList>['terminals'][number]
 
@@ -113,8 +105,6 @@ export function createOrcaCli(program: string, exec: Exec) {
       name: string
       branch: string
       baseBranch?: string
-      agent: string
-      prompt: string
       setup: string
     }) =>
       call(worktreeCreate, [
@@ -124,10 +114,7 @@ export function createOrcaCli(program: string, exec: Exec) {
         `--repo=path:${input.repoPath}`,
         `--branch=${input.branch}`,
         ...(input.baseBranch ? [`--base-branch=${input.baseBranch}`] : []),
-        `--agent=${input.agent}`,
-        `--prompt=${input.prompt}`,
         `--setup=${input.setup}`,
-        '--surface=terminal',
         '--no-parent'
       ]),
     launchAgent: (worktreeSelector: string, agent: string, prompt: string) =>

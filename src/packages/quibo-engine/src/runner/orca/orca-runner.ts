@@ -7,6 +7,7 @@ import {
   type RunRequest,
   type SessionState
 } from '../../contracts'
+import { writeDefinitions } from './definition-files'
 import { isFullyPushed, pushBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, type Exec } from './orca-cli'
 import { orcaRunnerOptions } from './runner-options'
@@ -15,7 +16,9 @@ import { inspect } from './session-inspection'
 import { promptFor, stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
 
 export function createOrcaRunnerWith(
-  context: Pick<EngineContext, 'config'>,
+  context: Pick<EngineContext, 'config'> & {
+    definitions: Pick<EngineContext['definitions'], 'enabled'>
+  },
   exec: Exec
 ): RunnerHost {
   const settling = new Map<string, Promise<RunOutcome | null>>()
@@ -92,6 +95,7 @@ export function createOrcaRunnerWith(
       path: string
       branch: string | null
     }): Promise<SessionRecord> {
+      await writeDefinitions(workspace.path, await context.definitions.enabled())
       const launched = await cli.launchAgent(workspace.selector, options.agent, prompt)
       const { outcome, worktreeId } = launched
       await requirePrompt(launched.prompt?.outcome, outcome.handle)
@@ -128,38 +132,27 @@ export function createOrcaRunnerWith(
     if (listed.truncated) {
       throw new EngineError('invalid', 'too many worktrees to tell whether the ticket has one')
     }
+    // Created without an agent, so the definitions are in place before one starts.
     const created = await cli.createWorktree({
       repoPath: location,
       name: `quibo-${ticketSlug(ticket)}`,
       branch,
       baseBranch: options.baseBranch,
-      agent: options.agent,
-      prompt,
       setup: options.setup
     })
-    const handle =
-      created.launch?.outcome.handle ??
-      created.agentTerminalHandle ??
-      created.startupTerminal?.handle ??
-      null
-    await requirePrompt(created.launch?.prompt?.outcome, handle)
     const made =
       created.worktree ??
       (await cli.worktrees(location)).worktrees.find(
-        (entry) => entry.id === created.launch?.worktreeId
+        (entry) => entry.branch.replace(/^refs\/heads\//, '') === branch
       )
     if (!made) {
-      throw new EngineError('invalid', 'the agent started but its worktree could not be read')
+      throw new EngineError('invalid', 'the new worktree could not be read')
     }
-    return {
-      ...base,
-      kind,
-      workspacePath: made.path,
-      worktreeId: made.id,
-      branch: made.branch.replace(/^refs\/heads\//, ''),
-      terminalHandle: handle,
-      paneKey: created.launch?.outcome.paneKey ?? created.startupTerminal?.paneKey ?? null
-    }
+    return launchIn({
+      selector: `id:${made.id}`,
+      path: made.path,
+      branch: made.branch.replace(/^refs\/heads\//, '')
+    })
   }
 
   /** An agent left without its prompt would idle as `live` for ever. */
