@@ -1,5 +1,11 @@
-import type { MarkdownLexerConfiguration, MarkdownToken, MarkdownTokenizer } from '@tiptap/core'
+import {
+  mergeAttributes,
+  type MarkdownLexerConfiguration,
+  type MarkdownToken,
+  type MarkdownTokenizer
+} from '@tiptap/core'
 import { TaskList } from '@tiptap/extension-list'
+import { readOrderedTaskListAttrs, setTaskListNumbering } from './rich-markdown-ordered-task-list'
 
 const baseTokenizer = TaskList.config.markdownTokenizer as MarkdownTokenizer
 
@@ -88,6 +94,75 @@ export const RichMarkdownTaskList = TaskList.extend({
         normalizeTaskListToken(token, lexer)
       }
       return token
+    }
+  },
+  // Why: a numbered checklist (`1. [ ] text`) stays a task list, so every list holds one item type;
+  // these attributes carry its numbering to the DOM and back to Markdown.
+  addAttributes() {
+    return {
+      ordered: {
+        default: false,
+        rendered: false,
+        parseHTML: (element) => element.tagName === 'OL'
+      },
+      start: {
+        default: 1,
+        rendered: false,
+        parseHTML: (element) => {
+          const start = Number.parseInt(element.getAttribute('start') ?? '', 10)
+          return Number.isFinite(start) ? start : 1
+        }
+      },
+      delimiter: {
+        default: '.',
+        rendered: false,
+        parseHTML: (element) => (element.getAttribute('data-delimiter') === ')' ? ')' : '.')
+      }
+    }
+  },
+  parseHTML() {
+    return [
+      { tag: `ul[data-type="${this.name}"]`, priority: 51 },
+      { tag: `ol[data-type="${this.name}"]`, priority: 51 }
+    ]
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const { ordered, start, delimiter } = readOrderedTaskListAttrs(node.attrs)
+    const attributes = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
+      'data-type': this.name
+    })
+    if (!ordered) {
+      return ['ul', attributes, 0]
+    }
+    // A real <ol> numbers the items natively, from `start`, with no inline style.
+    return [
+      'ol',
+      {
+        ...attributes,
+        ...(start === 1 ? {} : { start }),
+        ...(delimiter === ')' ? { 'data-delimiter': delimiter } : {})
+      },
+      0
+    ]
+  },
+  parseMarkdown(token, helpers) {
+    const { ordered, start, delimiter } = readOrderedTaskListAttrs(token)
+    return helpers.createNode(
+      'taskList',
+      ordered ? { ordered, start, delimiter } : {},
+      helpers.parseChildren(token.items ?? [])
+    )
+  },
+  addCommands() {
+    return {
+      ...this.parent?.(),
+      // Why: the stock toggles lift the item out of a checklist and drop its tick. Inside one,
+      // "Ordered list" switches the numbering and "Bullet list" removes it; ticks stay.
+      toggleOrderedList: () => (props) =>
+        setTaskListNumbering(props, 'toggle') ||
+        props.commands.toggleList('orderedList', 'listItem'),
+      toggleBulletList: () => (props) =>
+        setTaskListNumbering(props, false) || props.commands.toggleList('bulletList', 'listItem')
     }
   }
 })

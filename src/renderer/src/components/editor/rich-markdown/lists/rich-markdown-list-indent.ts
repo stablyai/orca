@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/react'
 import { Fragment, type Attrs } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
+import { readOrderedTaskListAttrs } from './rich-markdown-ordered-task-list'
 
 type ListItemTypeName = 'listItem' | 'taskItem'
 
@@ -40,7 +41,35 @@ function resolveListItemContext(editor: Editor): ListItemContext | null {
 }
 
 export function indentRichMarkdownListItem(editor: Editor): boolean {
-  return editor.commands.sinkListItem(resolveListItemContext(editor)?.itemType ?? 'listItem')
+  const context = resolveListItemContext(editor)
+  const itemType = context?.itemType ?? 'listItem'
+  if (!context || itemType !== 'taskItem') {
+    return editor.commands.sinkListItem(itemType)
+  }
+  const { $from } = editor.state.selection
+  const list = $from.node(context.itemDepth - 1)
+  const numbering = readOrderedTaskListAttrs(list.attrs)
+  const index = $from.index(context.itemDepth - 1)
+  const joinsNestedList = index > 0 && list.child(index - 1).lastChild?.type === list.type
+  if (!numbering.ordered || joinsNestedList) {
+    return editor.commands.sinkListItem(itemType)
+  }
+  // Why: sinking builds the nested list with default attributes, which would turn a numbered
+  // checklist's subtasks into a bullet checklist. An ordered list nests an ordered one.
+  return editor
+    .chain()
+    .sinkListItem(itemType)
+    .command(({ tr }) => {
+      const nested = tr.selection.$from
+      for (let depth = nested.depth; depth > 0; depth--) {
+        if (nested.node(depth).type.name === itemType) {
+          tr.setNodeMarkup(nested.before(depth - 1), undefined, { ...numbering, start: 1 })
+          break
+        }
+      }
+      return true
+    })
+    .run()
 }
 
 export function outdentRichMarkdownListItem(editor: Editor): boolean {

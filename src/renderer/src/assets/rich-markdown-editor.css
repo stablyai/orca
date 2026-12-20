@@ -684,7 +684,7 @@
 }
 
 .rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox'],
-.rich-markdown-editor ol > li > label input[type='checkbox'] {
+.rich-markdown-editor ol[data-type='taskList'] > li > label input[type='checkbox'] {
   appearance: none;
   width: 16px;
   height: 16px;
@@ -698,13 +698,13 @@
 }
 
 .rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked,
-.rich-markdown-editor ol > li > label input[type='checkbox']:checked {
+.rich-markdown-editor ol[data-type='taskList'] > li > label input[type='checkbox']:checked {
   background: var(--primary);
   border-color: var(--primary);
 }
 
 .rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after,
-.rich-markdown-editor ol > li > label input[type='checkbox']:checked::after {
+.rich-markdown-editor ol[data-type='taskList'] > li > label input[type='checkbox']:checked::after {
   content: '';
   position: absolute;
   left: 4px;
@@ -723,19 +723,19 @@
 }
 
 .rich-markdown-editor ul[data-type='taskList'] > li > div > p,
-.rich-markdown-editor ol > li > label + div > p {
+.rich-markdown-editor ol[data-type='taskList'] > li > div > p {
   margin: 0;
 }
 
 .rich-markdown-editor ul[data-type='taskList'] > li[data-checked='true'] > div,
-.rich-markdown-editor ol > li[data-checked='true'] > label + div {
+.rich-markdown-editor ol[data-type='taskList'] > li[data-checked='true'] > div {
   text-decoration: line-through;
   color: var(--muted-foreground);
 }
 
-/* Why: a GFM ordered task (`1. [ ] text`) keeps its number, so the item stays a list item and
-   the checkbox floats beside the text instead of using the task list's flex row. */
-.rich-markdown-editor ol > li > label {
+/* Why: a numbered checklist (`1. [ ] text`) is an <ol>, so its items stay list items to keep the
+   native number, and the checkbox floats beside the text instead of using the flex row. */
+.rich-markdown-editor ol[data-type='taskList'] > li > label {
   float: left;
   display: flex;
   align-items: center;
@@ -745,8 +745,12 @@
   user-select: none;
 }
 
-.rich-markdown-editor ol > li > label + div {
+.rich-markdown-editor ol[data-type='taskList'] > li > div {
   display: flow-root;
+}
+
+.rich-markdown-editor ol[data-type='taskList'][data-delimiter=')'] > li::marker {
+  content: counter(list-item) ') ';
 }
 
 .rich-markdown-editor .orca-details {

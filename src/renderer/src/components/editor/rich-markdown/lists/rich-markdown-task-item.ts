@@ -1,26 +1,15 @@
 import { renderNestedMarkdownContent } from '@tiptap/core'
 import { TaskItem } from '@tiptap/extension-list'
-
-function orderedListStart(parentAttrs: unknown): number {
-  if (
-    typeof parentAttrs === 'object' &&
-    parentAttrs !== null &&
-    'start' in parentAttrs &&
-    typeof parentAttrs.start === 'number' &&
-    Number.isFinite(parentAttrs.start)
-  ) {
-    return parentAttrs.start
-  }
-  return 1
-}
+import { readOrderedTaskListAttrs } from './rich-markdown-ordered-task-list'
 
 export const RichMarkdownTaskItem = TaskItem.extend({
   renderMarkdown(node, helpers, context) {
     const mainContent = node.content?.[0]
     const checkbox = `[${node.attrs?.checked ? 'x' : ' '}] `
-    if (context?.parentType === 'orderedList') {
-      // Why: an ordered task keeps its number; nested lines align under the number, not the checkbox.
-      const marker = `${orderedListStart(context.meta?.parentAttrs) + (context.index ?? 0)}. `
+    const { ordered, start, delimiter } = readOrderedTaskListAttrs(context?.meta?.parentAttrs)
+    if (ordered && context?.parentType === 'taskList') {
+      // Why: a numbered task keeps its number; nested lines align under the number, as in an ordered list.
+      const marker = `${start + (context.index ?? 0)}${delimiter} `
       return renderNestedMarkdownContent(
         node,
         {
