@@ -29,7 +29,6 @@ import {
 import { recordLarkSentReply } from './lark-topic-history'
 import {
   buildDirectLarkTurnReply,
-  doneLarkTurnStepFields,
   resolveLarkAnswerFooter,
   resolveLarkSettledStatusKind,
   resolveLarkSettledTurnFields
@@ -82,8 +81,7 @@ export async function deliverLarkTurnReply(params: {
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
     const stoppedCard = buildSettledStatusCard({
       kind: 'stopped',
-      ...resolveLarkSettledTurnFields(fill, claimed),
-      footerText: `${markdown} · ${target.botName}`
+      ...resolveLarkSettledTurnFields(fill, claimed)
     })
     await deliverLarkCard(client, target, stoppedCard, {
       ...replyOpts,
@@ -166,7 +164,6 @@ export async function deliverDirectLarkTurnEnd(params: {
           messageId: cardId,
           alreadyPatched: false,
           createdAt: ended.startedAt,
-          ...doneLarkTurnStepFields(ended),
           release: acquireStatusCardUpdate(stateStore, ended.appId, cardId)
         }
       : undefined

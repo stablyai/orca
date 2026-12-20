@@ -1,14 +1,15 @@
-// Live activity PATCH throttling, trailing-edge flush timer lifecycle, and pending-card step sync.
+// Live activity PATCH throttling, no-op patch skipping, and trailing-edge flush timer lifecycle.
 import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
 import type { ActiveTurnSlot } from '../local-connectors/turn-ui'
-import { buildStatusCard, type LarkCard2, type LarkCardStep } from './lark-progress-cards'
-import type { LarkStateStore } from './lark-state-store'
 import {
-  buildLarkTurnSteps,
-  describeLarkTurnStepCount,
-  recordLarkTurnActivity,
-  type LarkTurnActivityState
-} from './lark-turn-progress'
+  LARK_WORKING_STATUS_TEXT,
+  buildStatusCard,
+  formatPlanStepsMarkdown,
+  type LarkCard2
+} from './lark-progress-cards'
+import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
+
+const INITIAL_STATUS_KEY = `${LARK_WORKING_STATUS_TEXT}\0`
 
 export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   if (turn.trailingPatchTimer) {
@@ -17,57 +18,21 @@ export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   }
 }
 
-function stepsEqual(a: readonly LarkCardStep[] | undefined, b: readonly LarkCardStep[]): boolean {
-  return (
-    (a?.length ?? 0) === b.length &&
-    b.every((step, idx) => a?.[idx]?.title === step.title && a[idx]?.status === step.status)
-  )
-}
-
-/** Updates persisted progress steps on a pending status card if it has not yet been patched into an answer. */
-function syncPendingStatusCardSteps(
-  stateStore: Pick<LarkStateStore, 'getPendingStatusCard' | 'upsertPendingStatusCard'>,
-  appId: string,
-  messageId: string,
-  steps: readonly LarkCardStep[],
-  stepCount?: number,
-  stepCountCapped?: boolean
-): void {
-  const existing = stateStore.getPendingStatusCard(appId, messageId)
-  const persistedCount =
-    stepCount !== undefined && (stepCount > steps.length || stepCountCapped) ? stepCount : undefined
-  const persistedCapped = stepCountCapped ? true : undefined
-  if (
-    !existing ||
-    existing.patchedAnswerDeliveryId ||
-    (stepsEqual(existing.steps, steps) &&
-      existing.stepCount === persistedCount &&
-      existing.stepCountCapped === persistedCapped)
-  ) {
-    return
-  }
-  const { steps: _s, stepCount: _c, stepCountCapped: _cap, ...base } = existing
-  stateStore.upsertPendingStatusCard({
-    ...base,
-    ...(steps.length > 0 ? { steps: steps.map((step) => ({ ...step })) } : {}),
-    ...(persistedCount !== undefined ? { stepCount: persistedCount } : {}),
-    ...(persistedCapped ? { stepCountCapped: true } : {})
-  })
+function liveActivityRenderState(turn: LarkTurnActivityState): { statusText: string; key: string } {
+  const statusText = turn.currentActivity || LARK_WORKING_STATUS_TEXT
+  const planMarkdown = turn.planSteps?.length ? formatPlanStepsMarkdown(turn.planSteps) : ''
+  return { statusText, key: `${statusText}\0${planMarkdown}` }
 }
 
 function buildLiveActivityCard(
   turn: LarkTurnActivityState,
   externalId: string,
-  statusText?: string,
+  statusText: string,
   turnId?: number
 ): LarkCard2 {
-  const liveSteps = buildLarkTurnSteps(turn, { done: false })
-  const { totalSteps, capped } = describeLarkTurnStepCount(turn, liveSteps)
   return buildStatusCard({
-    statusText: statusText ?? turn.currentActivity ?? 'Working…',
-    steps: liveSteps,
-    totalSteps,
-    ...(capped ? { totalStepsCapped: true } : {}),
+    statusText,
+    steps: turn.planSteps,
     canStop: true,
     stopValue: {
       action: 'stop',
@@ -77,7 +42,7 @@ function buildLiveActivityCard(
   })
 }
 
-/** Patches immediately past throttle, or schedules one trailing flush at window end (no timer leak). */
+/** Patches immediately past throttle, skips unchanged renders, or schedules one trailing flush at window end. */
 export async function dispatchLarkActivityPatch<
   TMeta extends LarkTurnActivityState,
   TClient
@@ -85,15 +50,13 @@ export async function dispatchLarkActivityPatch<
   turns: Map<string, ActiveTurnSlot<TMeta, string>[]>
   externalId: string
   event: { text?: string; steps?: readonly ConnectorTurnActivityStep[]; turnId?: number }
-  stateStore: Pick<LarkStateStore, 'getPendingStatusCard' | 'upsertPendingStatusCard'>
   now: () => number
   patchThrottleMs: number
   getClient: (appId: string) => TClient | null
   isWatching: () => boolean
   patchCard: (client: TClient, appId: string, messageId: string, card: LarkCard2) => Promise<void>
 }): Promise<void> {
-  const { turns, externalId, event, stateStore, now, patchThrottleMs, getClient, patchCard } =
-    params
+  const { turns, externalId, event, now, patchThrottleMs, getClient, patchCard } = params
   const slot = turns.get(externalId)?.at(-1)
   if (!slot) {
     return
@@ -106,24 +69,20 @@ export async function dispatchLarkActivityPatch<
   if (!slot.statusRef) {
     return
   }
-  const doneSteps = buildLarkTurnSteps(turn, { done: true })
-  const { totalSteps, capped } = describeLarkTurnStepCount(turn, doneSteps)
-  syncPendingStatusCardSteps(
-    stateStore,
-    slot.accountId,
-    slot.statusRef,
-    doneSteps,
-    totalSteps,
-    capped
-  )
+  const next = liveActivityRenderState(turn)
+  if (next.key === (turn.lastPatchedKey ?? INITIAL_STATUS_KEY)) {
+    clearTrailingPatchTimer(turn)
+    return
+  }
   if (client && nowMs - slot.lastUpdatedAt >= patchThrottleMs) {
     slot.lastUpdatedAt = nowMs
+    turn.lastPatchedKey = next.key
     clearTrailingPatchTimer(turn)
     await patchCard(
       client,
       slot.accountId,
       slot.statusRef,
-      buildLiveActivityCard(turn, externalId, event.text, slot.turnId)
+      buildLiveActivityCard(turn, externalId, next.statusText, slot.turnId)
     )
     return
   }
@@ -142,12 +101,17 @@ export async function dispatchLarkActivityPatch<
     ) {
       return
     }
+    const latest = liveActivityRenderState(turn)
+    if (latest.key === (turn.lastPatchedKey ?? INITIAL_STATUS_KEY)) {
+      return
+    }
     slot.lastUpdatedAt = now()
+    turn.lastPatchedKey = latest.key
     void patchCard(
       liveClient,
       slot.accountId,
       slot.statusRef,
-      buildLiveActivityCard(turn, externalId, undefined, slot.turnId)
+      buildLiveActivityCard(turn, externalId, latest.statusText, slot.turnId)
     )
   }, delayMs)
   timer.unref?.()
