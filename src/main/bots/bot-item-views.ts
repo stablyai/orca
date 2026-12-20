@@ -1,5 +1,6 @@
 // Bot items as the wire shows them: a store's view rows joined with their links' workers and owners.
 import type { Bot } from '../../shared/bot-types'
+import { botItemDescriptionSnippet } from '../../shared/bots/bot-item-description-snippet'
 import { botItemEventId, type BotItem } from '../../shared/bots/bot-items'
 import { botItemQuestionView } from '../../shared/bots/bot-item-question-view'
 import type { BotItemLinkJoin } from './bot-items-link-join'
@@ -36,6 +37,8 @@ export async function botItemViewsFromRows(
     const waitText = typeof wait?.data.note === 'string' ? wait.data.note : null
     const { madeBy } = item
     const ownerName = nameOf(item.ownerBotId)
+    const descriptionSnippet =
+      summary && item.description ? botItemDescriptionSnippet(item.description) : ''
     return {
       uid: item.uid,
       number: item.number,
@@ -46,6 +49,7 @@ export async function botItemViewsFromRows(
           : { kind: 'bot', botId: item.ownerBotId, name: ownerName },
       title: item.title,
       description: summary ? null : item.description,
+      ...(descriptionSnippet ? { descriptionSnippet } : {}),
       doneMeans: summary ? null : item.doneMeans,
       status: item.status,
       chat: deps.owningChat(item),

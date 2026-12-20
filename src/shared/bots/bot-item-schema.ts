@@ -158,6 +158,7 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     ),
     title: z.string(),
     description: z.string().nullable(),
+    descriptionSnippet: salvagedOptional('descriptionSnippet', z.string().nullable()),
     doneMeans: z.string().nullable(),
     status: statusSchema,
     chat: z.looseObject({

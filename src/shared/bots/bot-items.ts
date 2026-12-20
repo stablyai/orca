@@ -286,6 +286,8 @@ export type BotItem = {
   assignee?: BotItemAssignee
   title: string
   description: string | null
+  /** Capped plain-text preview of `description` on summary list reads (where `description` is null). */
+  descriptionSnippet?: string | null
   doneMeans: string | null
   status: BotItemStatus
   /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments. */
@@ -317,9 +319,7 @@ export type BotItem = {
 }
 
 /** How the Items list and item view show an item's number: `#35`. */
-export function formatBotItemNumber(number: number): string {
-  return `#${number}`
-}
+export const formatBotItemNumber = (number: number): string => `#${number}`
 
 export function botItemEventId(id: number): string {
   return `e${id}`
