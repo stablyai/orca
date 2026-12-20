@@ -18,6 +18,7 @@ type TabGroupStripActionsProps = {
   groupId: string
   isFocused: boolean
   hasSplitGroups: boolean
+  isMaximizedGroup?: boolean
   onCloseGroup?: () => void
 }
 
@@ -26,6 +27,7 @@ export function TabGroupStripActions({
   groupId,
   isFocused,
   hasSplitGroups,
+  isMaximizedGroup = false,
   onCloseGroup
 }: TabGroupStripActionsProps): React.JSX.Element {
   const quickCommandsSlotRef = useRef<HTMLDivElement>(null)
@@ -46,6 +48,7 @@ export function TabGroupStripActions({
       className={cn(
         'group/strip-actions my-auto flex min-w-0 items-center gap-0.5 overflow-hidden pl-1.5 pr-0.5 transition-opacity duration-150 motion-reduce:transition-none',
         hasSplitGroups &&
+          !isMaximizedGroup &&
           !isFocused &&
           'opacity-(--strip-unfocused-actions-opacity) hover:opacity-100 focus-within:opacity-100'
       )}

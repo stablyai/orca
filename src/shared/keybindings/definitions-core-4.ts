@@ -252,5 +252,28 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'editor', 'symbol', 'workspace', 'outline', 'jump', 'search'],
     // Why: editor-pane-only shortcut so Mod+T stays `tab.newTerminal` across the app.
     defaultBindings: platformBindings(['Mod+Shift+S'])
+  },
+  {
+    id: 'tabGroup.toggleMaximize',
+    title: 'Maximize / restore tab group',
+    group: 'Tabs',
+    scope: 'tabs',
+    searchKeywords: [
+      'shortcut',
+      'tab',
+      'group',
+      'pane',
+      'split',
+      'maximize',
+      'restore',
+      'zoom',
+      'expand',
+      'collapse',
+      'fullscreen'
+    ],
+    // Why: unbound — Mod+Shift+Z is redo in editors and shells; the tab context menu keeps this discoverable.
+    defaultBindings: platformBindings([]),
+    allowInTerminal: true,
+    allowInTextField: 'non-default-chords'
   }
 ]

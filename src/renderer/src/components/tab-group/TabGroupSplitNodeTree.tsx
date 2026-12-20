@@ -11,9 +11,16 @@ import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/pers
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 import { MIN_SPLIT_RATIO } from '../pane-resize/pane-split-drag-ratio'
 import { appStoreActions } from '@/store/actions'
+import { useMaximizedGroupId } from '../../store/slices/tabs/use-maximized-group-id'
 
 // A tab floor, both scroll buttons, + and pane actions.
 const STRIP_FLOOR_WIDTH = 160
+
+function layoutContainsGroup(node: TabGroupLayoutNode, groupId: string): boolean {
+  return node.type === 'leaf'
+    ? node.groupId === groupId
+    : layoutContainsGroup(node.first, groupId) || layoutContainsGroup(node.second, groupId)
+}
 
 function SplitNode({
   node,
@@ -22,6 +29,7 @@ function SplitNode({
   focusedGroupId,
   isWorktreeActive,
   hasSplitGroups,
+  maximizedGroupId,
   edgesByGroupId,
   reservedTopRightWidth,
   touchesTopRight,
@@ -35,6 +43,7 @@ function SplitNode({
   focusedGroupId?: string
   isWorktreeActive: boolean
   hasSplitGroups: boolean
+  maximizedGroupId?: string
   edgesByGroupId: ReadonlyMap<string, TabGroupEdgeTouch>
   reservedTopRightWidth: number | undefined
   touchesTopRight: boolean
@@ -45,7 +54,11 @@ function SplitNode({
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   if (node.type === 'leaf') {
-    const edges = edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES
+    const isMaximized = node.groupId === maximizedGroupId
+    // A zoomed group reads as a lone group visually, while keeping structural split actions available.
+    const edges = isMaximized
+      ? ALL_OUTER_EDGES
+      : (edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES)
     // A host drawing its own window chrome sits away from the app's sidebars; a teammate's workspace reserves in its viewing row.
     const reserveAppChrome =
       reservedTopRightWidth === undefined && !isPersonWorkspaceKey(worktreeId)
@@ -57,6 +70,7 @@ function SplitNode({
         // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the visible focused group.
         isFocused={isWorktreeActive && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
+        isMaximizedGroup={isMaximized}
         isTopEdge={edges.top}
         isShellTopStrip={edges.top && reserveAppChrome}
         outerEdges={edges}
@@ -74,9 +88,14 @@ function SplitNode({
 
   const isHorizontal = node.direction === 'horizontal'
   const ratio = node.ratio ?? 0.5
+  const firstHoldsMaximized =
+    maximizedGroupId !== undefined && layoutContainsGroup(node.first, maximizedGroupId)
+  const secondHoldsMaximized =
+    maximizedGroupId !== undefined && layoutContainsGroup(node.second, maximizedGroupId)
+  const zoomingHere = firstHoldsMaximized || secondHoldsMaximized
   // The top-right strip keeps room for its tabs and actions beside the host's chrome; nested splits keep their sibling.
   const secondPaneMinWidth =
-    isHorizontal && touchesTopRight && reservedTopRightWidth !== undefined
+    !zoomingHere && isHorizontal && touchesTopRight && reservedTopRightWidth !== undefined
       ? reservedTopRightWidth + STRIP_FLOOR_WIDTH
       : undefined
 
@@ -85,7 +104,13 @@ function SplitNode({
       className="flex flex-1 min-w-0 min-h-0 overflow-hidden"
       style={{ flexDirection: isHorizontal ? 'row' : 'column' }}
     >
-      <div className="flex min-w-0 min-h-0 overflow-hidden" style={{ flex: `${ratio} 1 0%` }}>
+      <div
+        className="flex min-w-0 min-h-0 overflow-hidden"
+        style={{
+          flex: firstHoldsMaximized ? '1 1 auto' : `${ratio} 1 0%`,
+          display: secondHoldsMaximized ? 'none' : undefined
+        }}
+      >
         <SplitNode
           node={node.first}
           nodePath={nodePath.length > 0 ? `${nodePath}.first` : 'first'}
@@ -93,6 +118,7 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
+          maximizedGroupId={maximizedGroupId}
           edgesByGroupId={edgesByGroupId}
           reservedTopRightWidth={reservedTopRightWidth}
           touchesTopRight={touchesTopRight && !isHorizontal}
@@ -101,24 +127,28 @@ function SplitNode({
           hoveredTabInsertion={hoveredTabInsertion}
         />
       </div>
-      <ResizeHandle
-        direction={node.direction}
-        ratio={ratio}
-        // Groups resize from a 1px seam whose grab area reaches past the line.
-        gutter
-        // Hidden strips unmount; re-arm tab-row measurement when the workspace reveals.
-        avoidTabRows={isHorizontal && isWorktreeActive}
-        secondPaneMinWidth={secondPaneMinWidth}
-        layoutKey={node.second}
-        onResizeStart={() => recordFeatureInteraction('terminal-panes')}
-        onRatioChange={(nextRatio) =>
-          setGroupRatioThroughLayoutOwner(worktreeId, nodePath, nextRatio)
-        }
-      />
+      {/* Why: a zoomed group has no seam to drag. */}
+      {zoomingHere ? null : (
+        <ResizeHandle
+          direction={node.direction}
+          ratio={ratio}
+          // Groups resize from a 1px seam whose grab area reaches past the line.
+          gutter
+          // Hidden strips unmount; re-arm tab-row measurement when the workspace reveals.
+          avoidTabRows={isHorizontal && isWorktreeActive}
+          secondPaneMinWidth={secondPaneMinWidth}
+          layoutKey={node.second}
+          onResizeStart={() => recordFeatureInteraction('terminal-panes')}
+          onRatioChange={(nextRatio) =>
+            setGroupRatioThroughLayoutOwner(worktreeId, nodePath, nextRatio)
+          }
+        />
+      )}
       <div
         className="flex min-w-0 min-h-0 overflow-hidden"
         style={{
-          flex: `${1 - ratio} 1 0%`,
+          flex: secondHoldsMaximized ? '1 1 auto' : `${1 - ratio} 1 0%`,
+          display: firstHoldsMaximized ? 'none' : undefined,
           minWidth:
             secondPaneMinWidth === undefined
               ? undefined
@@ -132,6 +162,7 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
+          maximizedGroupId={maximizedGroupId}
           edgesByGroupId={edgesByGroupId}
           reservedTopRightWidth={reservedTopRightWidth}
           touchesTopRight={touchesTopRight && isHorizontal}
@@ -168,6 +199,7 @@ export function TabGroupSplitNodeTree({
 }): React.JSX.Element {
   const hasSplitGroups = layout.type === 'split'
   const edgesByGroupId = resolveTabGroupEdgesById(layout)
+  const maximizedGroupId = useMaximizedGroupId(worktreeId)
   return (
     <SplitNode
       node={layout}
@@ -176,6 +208,7 @@ export function TabGroupSplitNodeTree({
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}
       hasSplitGroups={hasSplitGroups}
+      maximizedGroupId={maximizedGroupId}
       edgesByGroupId={edgesByGroupId}
       reservedTopRightWidth={reservedTopRightWidth}
       touchesTopRight

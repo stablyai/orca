@@ -25,6 +25,7 @@ type TabGroupHeaderStripProps = {
   worktreeId: string
   isFocused: boolean
   hasSplitGroups: boolean
+  isMaximizedGroup?: boolean
   isTopEdge?: boolean
   isShellTopStrip?: boolean
   /** Overrides the right titlebar reserve for hosts that draw their own window chrome. */
@@ -47,6 +48,7 @@ export function TabGroupHeaderStrip({
   worktreeId,
   isFocused,
   hasSplitGroups,
+  isMaximizedGroup = false,
   isTopEdge = true,
   isShellTopStrip = false,
   reservedRightWidth,
@@ -92,6 +94,8 @@ export function TabGroupHeaderStrip({
     holdTabStripPointerGestureUntilRelease(targetWindow, event.pointerId, revealsSelectedTab)
   }, [])
 
+  const showSplitChrome = hasSplitGroups && !isMaximizedGroup
+
   return (
     <div
       className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
@@ -121,7 +125,7 @@ export function TabGroupHeaderStrip({
                     : null
               }
               groupId={groupId}
-              isFocused={hasSplitGroups && isFocused}
+              isFocused={showSplitChrome && isFocused}
               onCloseSplitPane={hasSplitGroups ? commands.closeGroup : undefined}
               worktreeId={worktreeId}
               expandedPaneByTabId={model.expandedPaneByTabId}
@@ -227,6 +231,7 @@ export function TabGroupHeaderStrip({
             groupId={groupId}
             isFocused={isFocused}
             hasSplitGroups={hasSplitGroups}
+            isMaximizedGroup={isMaximizedGroup}
             onCloseGroup={commands.closeGroup}
           />
         </div>

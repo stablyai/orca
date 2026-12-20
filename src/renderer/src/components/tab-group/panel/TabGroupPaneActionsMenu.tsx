@@ -14,6 +14,8 @@ import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
 import { isGroupFocusedInStore } from './is-group-focused-in-store'
 import { TabWindowMenuItems } from '../../tab-bar/pane-actions/TabWindowMenuItems'
 import { useTabWindowMenuModel } from '../../tab-bar/pane-actions/tab-window-menu-model'
+import { ToggleTabGroupMaximizeMenuItem } from '../../tab-bar/pane-actions/ToggleTabGroupMaximizeMenuItem'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 
 type TabGroupPaneActionsMenuProps = {
   isFocused: boolean
@@ -44,6 +46,7 @@ function PaneActionsMenuBody({
   const hasWindowItems =
     windowModel !== null && (windowModel.canMoveToNewWindow || windowModel.destinations.length > 0)
   const hasQuickCommands = Boolean(quickCommandsMenu)
+  const canMaximize = useAppStoreEntry('layoutByWorktree', worktreeId)?.type === 'split'
   return (
     <>
       {quickCommandsMenu}
@@ -53,9 +56,19 @@ function PaneActionsMenuBody({
           <TabWindowMenuItems model={windowModel} menuKind="dropdown" />
         </>
       ) : null}
-      {onCloseGroup ? (
+      {canMaximize ? (
         <>
           {hasQuickCommands || hasWindowItems ? <DropdownMenuSeparator /> : null}
+          <ToggleTabGroupMaximizeMenuItem
+            menuKind="dropdown"
+            worktreeId={worktreeId}
+            groupId={groupId}
+          />
+        </>
+      ) : null}
+      {onCloseGroup ? (
+        <>
+          {hasQuickCommands || hasWindowItems || canMaximize ? <DropdownMenuSeparator /> : null}
           <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
             <X className="size-4" />
             {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}

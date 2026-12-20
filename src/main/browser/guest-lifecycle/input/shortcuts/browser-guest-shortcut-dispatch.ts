@@ -161,6 +161,16 @@ function sendOrcaAction(
     renderer.send('ui:toggleProjectsCollapse')
     return true
   }
+  if (
+    !textInputOwnsComposition(input) &&
+    keybindingMatchesAction('tabGroup.toggleMaximize', input, process.platform, keybindings)
+  ) {
+    // The renderer owns tab-group layout; name the guest's workspace so a floating panel zooms itself.
+    renderer.send('ui:toggleTabGroupMaximize', {
+      worktreeId: ctx.resolveWorktreeId?.(ctx.browserTabId) ?? undefined
+    })
+    return true
+  }
   if (action?.type === 'forceReload') {
     renderer.reloadIgnoringCache()
     return true
@@ -263,7 +273,12 @@ export function forwardGuestShortcutInput(
   }
   if (input.isAutoRepeat) {
     // Why: Orca claims a held chord on every repeat but acts once, so repeats never reach the page.
-    const claimsRepeat = dictates || action?.type === 'toggleLeftSidebar' || replaysInRenderer()
+    const claimsRepeat =
+      dictates ||
+      action?.type === 'toggleLeftSidebar' ||
+      (!textInputOwnsComposition(input) &&
+        keybindingMatchesAction('tabGroup.toggleMaximize', input, process.platform, keybindings)) ||
+      replaysInRenderer()
     if (claimsRepeat) {
       event.preventDefault()
     }

@@ -18,9 +18,16 @@ export type FloatingTerminalPanelProps = {
 }
 
 export type FloatingPanelShortcutInput = Partial<
-  Pick<KeyboardEvent, 'altKey' | 'code' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>
+  Pick<
+    KeyboardEvent,
+    'altKey' | 'code' | 'ctrlKey' | 'isComposing' | 'key' | 'metaKey' | 'shiftKey'
+  >
 > &
-  Pick<KeyboardEvent, 'target'> & { doubleTapModifier?: PhysicalModifierToken }
+  Pick<KeyboardEvent, 'target'> & {
+    altGraph?: boolean
+    doubleTapModifier?: PhysicalModifierToken
+    getModifierState?: (key: string) => boolean
+  }
 
 // 'deferred' leaves propagation intact for the terminal pane's split-close handler.
 export type FloatingShortcutOutcome = 'handled' | 'deferred' | 'unmatched'

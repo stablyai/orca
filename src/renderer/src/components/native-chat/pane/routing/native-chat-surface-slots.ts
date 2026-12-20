@@ -35,6 +35,29 @@ export const EMPTY_NATIVE_CHAT_SURFACE_SLOT_STATE: NativeChatSurfaceSlotState = 
   nextHostNonce: 1
 }
 
+export function sameShownNativeChatSurfaceEntries(
+  a: readonly ShownNativeChatSurfaceEntry[],
+  b: readonly ShownNativeChatSurfaceEntry[]
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((entry, index) => {
+      const other = b[index]!
+      return (
+        entry.worktreeId === other.worktreeId &&
+        entry.tab === other.tab &&
+        entry.groupId === other.groupId &&
+        entry.owner === other.owner &&
+        entry.isActive === other.isActive &&
+        entry.isFocusedGroup === other.isFocusedGroup &&
+        entry.preparingHandoff === other.preparingHandoff &&
+        entry.hasSplitGroups === other.hasSplitGroups &&
+        entry.handoffId === other.handoffId
+      )
+    })
+  )
+}
+
 type IndexedPreviousSlot = {
   index: number
   slot: NativeChatSurfaceSlotAssignment
