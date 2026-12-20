@@ -25022,7 +25022,8 @@
             "save": "保存"
           },
           "saveFailed": "无法保存 AI 整理设置",
-          "noAgent": "没有可运行 AI 整理的智能体，请在下方选择一个",
+          "noAgent": "请在下方选择可用的智能体。",
+          "missingCommand": "请输入自定义命令或选择其他智能体。",
           "title": "整理",
           "label": "AI 整理",
           "description": "仅将文本发送给 {{agent}}，从不发送音频，以修正标点、数字和口头更正。",

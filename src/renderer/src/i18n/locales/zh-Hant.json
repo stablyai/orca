@@ -26090,7 +26090,8 @@
             "save": "儲存"
           },
           "saveFailed": "無法儲存 AI 整理設定。",
-          "noAgent": "沒有可執行 AI 整理的代理程式。請在下方選擇一個。",
+          "noAgent": "請在下方選擇可用的代理程式。",
+          "missingCommand": "請輸入自訂命令或選擇其他代理程式。",
           "title": "整理",
           "label": "AI 整理",
           "description": "將文字傳送給 {{agent}}，修正標點、數字與口述更正，絕不傳送音訊。",

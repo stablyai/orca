@@ -26085,7 +26085,8 @@
             "save": "Kaydet"
           },
           "saveFailed": "Yapay zekâ ile düzeltme kaydedilemedi.",
-          "noAgent": "Yapay zekâ ile düzeltme yapabilecek bir ajan yok. Aşağıdan birini seçin.",
+          "noAgent": "Aşağıdan kullanılabilir bir ajan seçin.",
+          "missingCommand": "Özel bir komut girin veya başka bir ajan seçin.",
           "title": "Düzeltme",
           "label": "Yapay zekâ ile düzeltme",
           "description": "Noktalama işaretlerini, sayıları ve sözlü düzeltmeleri düzenlemek için {{agent}} ajanına yalnızca metin gönderin; ses asla gönderilmez.",

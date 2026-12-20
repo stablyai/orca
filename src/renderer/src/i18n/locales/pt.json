@@ -27447,7 +27447,8 @@
             "save": "Salvar"
           },
           "saveFailed": "Não foi possível salvar a revisão por IA.",
-          "noAgent": "Nenhum agente pode executar a revisão por IA. Escolha um abaixo.",
+          "noAgent": "Escolha um agente disponível abaixo.",
+          "missingCommand": "Insira um comando personalizado ou escolha outro agente.",
           "title": "Revisão",
           "label": "Revisão por IA",
           "description": "Envie texto, nunca áudio, para {{agent}} corrigir pontuação, números e correções faladas.",

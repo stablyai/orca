@@ -52,6 +52,7 @@ export function VoiceCleanupSettings({
   const t = useTranslate()
   const correctionLabelId = useId()
   const customCommandId = useId()
+  const agentErrorId = useId()
   const config = useMemo(
     () => normalizeSourceControlAiSettings(settings.sourceControlAi, settings.commitMessageAi),
     [settings.sourceControlAi, settings.commitMessageAi]
@@ -68,6 +69,7 @@ export function VoiceCleanupSettings({
   )
   const on = isDictationCleanupOn(settings)
   const agentId = resolveDictationCleanupAgent(settings)
+  const [errorForAgent, setErrorForAgent] = useState<typeof agentId>()
   const agentLabel = agentId ? agentDisplayName(agentId, customLabel) : ''
   const recipe = config.actions?.dictationCleanup
   const selectedAgent = recipe?.agentId ?? null
@@ -87,35 +89,28 @@ export function VoiceCleanupSettings({
       })
     }))
 
-  const showNoAgent = (): void => {
-    toast.error(
-      t('components.settings.voice.cleanup.noAgent', 'No agent can run AI cleanup. Pick one below.')
-    )
-  }
-
   const pickAgent = (value: string): void => {
     const selection = value === DEFAULT_AGENT_VALUE ? null : value
     const plan = planVoiceCleanupAgentChange({ settings, voiceSettings, selection })
+    setErrorForAgent(plan.kind === 'unavailable' ? agentId : undefined)
     if (plan.kind === 'confirm') {
       setPending({ agentId: plan.agentId, selection })
       return
     }
     if (plan.kind === 'unavailable') {
-      showNoAgent()
       return
     }
     void writeAgent(selection).catch(saveFailed)
   }
 
   const toggle = (): void => {
+    setErrorForAgent(agentId ? undefined : null)
     if (on) {
       onUpdateVoiceSettings({ aiCleanup: false })
     } else if (agentId && voiceSettings.aiCleanupConsentAgent === agentId) {
       onUpdateVoiceSettings({ aiCleanup: true })
     } else if (agentId) {
       setPending({ agentId, selection: selectedAgent })
-    } else {
-      showNoAgent()
     }
   }
 
@@ -137,16 +132,38 @@ export function VoiceCleanupSettings({
     }
   }
 
+  const missingCommand = showCustomCommand && !config.customAgentCommand.trim()
+  const showError = showAgent && errorForAgent === agentId
+
   return (
     <>
       <SettingsGroup title={t('components.settings.voice.cleanup.title', 'Cleanup')}>
         <SettingsSwitchRow
           label={t('components.settings.voice.cleanup.label', 'AI cleanup')}
-          description={t(
-            'components.settings.voice.cleanup.description',
-            'Send text, never audio, to {{agent}} to fix punctuation, numbers and spoken corrections.',
-            { agent: agentLabel || t('components.settings.voice.cleanup.anAgent', 'an AI agent') }
-          )}
+          description={
+            <>
+              {t(
+                'components.settings.voice.cleanup.description',
+                'Send text, never audio, to {{agent}} to fix punctuation, numbers and spoken corrections.',
+                {
+                  agent: agentLabel || t('components.settings.voice.cleanup.anAgent', 'an AI agent')
+                }
+              )}
+              {showError ? (
+                <span id={agentErrorId} role="alert" className="mt-1 block text-destructive">
+                  {missingCommand
+                    ? t(
+                        'components.settings.voice.cleanup.missingCommand',
+                        'Enter a custom command or choose another agent.'
+                      )
+                    : t(
+                        'components.settings.voice.cleanup.noAgent',
+                        'Choose an available agent below.'
+                      )}
+                </span>
+              ) : null}
+            </>
+          }
           checked={on}
           onChange={toggle}
         />
@@ -195,6 +212,7 @@ export function VoiceCleanupSettings({
           <div data-settings-row="" className="py-3">
             <CustomAgentCommandField
               id={customCommandId}
+              errorId={showError && missingCommand ? agentErrorId : undefined}
               value={config.customAgentCommand}
               onChange={(customAgentCommand) => {
                 setEditingCustomCommand(true)
