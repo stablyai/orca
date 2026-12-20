@@ -60,10 +60,9 @@ function markReferences(node: MarkdownNode, definitions: Map<string, string>): v
           ? definitions.get(child.identifier?.toUpperCase() ?? '')
           : undefined
     if (child.type === 'link' || child.type === 'linkReference') {
+      // Never into a link's words: a pill there would be a link inside a link.
       if (!child.data && target && parseOrcaReference(target)) {
         child.data = referenceData(target)
-      } else {
-        markReferences(child, definitions)
       }
       return [child]
     }
