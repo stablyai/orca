@@ -23,7 +23,7 @@ import {
   type StructuredSessionTurnOutcome
 } from '../../turn-delivery/send-agent-turn'
 import { startRefusalIsFinal } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { subscribeForRedrive } from './structured-session-journal-redrive'
+import { journalIsOpen, subscribeForRedrive } from './structured-session-journal-redrive'
 import {
   StructuredMailNoRunningAgentError,
   StructuredMailObsoleteError
@@ -139,6 +139,7 @@ export function createStructuredMailboxPointerHost(
   return {
     narrowBatch: owner?.narrowBatch,
     mailHeld: owner?.mailHeld,
+    journalOpen: journalIsOpen,
     agentReady(sessionId) {
       const host = getStructuredAgentSessionHost()
       return !!host && host.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)
@@ -264,11 +265,8 @@ export function createStructuredMailboxPointerHost(
       )
     },
 
-    currentFence(sessionId) {
-      return (
-        getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ?? null
-      )
-    },
+    currentFence: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ?? null,
 
     async send(input) {
       const host = getStructuredAgentSessionHost()

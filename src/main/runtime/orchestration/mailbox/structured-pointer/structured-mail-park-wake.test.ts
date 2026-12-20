@@ -6,11 +6,13 @@ import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinato
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 import type { StructuredPointerSendOutcome } from './structured-mailbox-pointer-host-contract'
 import { wakeParkedStructuredMail } from './structured-mail-park-wake'
+import { allowBotChatRestartWake, wakeStructuredMailQueue } from './restored-mail-admission'
 
 const SESSION = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b21')
 const openDbs = new Set<OrchestrationDb>()
 
 afterEach(() => {
+  allowBotChatRestartWake(null)
   for (const db of openDbs) {
     db.close()
   }
@@ -71,6 +73,30 @@ describe('wakeParkedStructuredMail', () => {
     expect(redeliver).toHaveBeenCalledTimes(1)
     warn.mockRestore()
   })
+
+  it('redelivers when the wake opens a cold journal at an unchanged fence, once', async () => {
+    const redeliver = vi.fn()
+    let open = false
+    const wake = {
+      wakeQueue: async () => {
+        open = true
+      },
+      redeliver,
+      currentFence: () => 1,
+      journalOpen: () => open,
+      sessionId: SESSION,
+      mailboxHandle: 'run:cold'
+    }
+    wakeParkedStructuredMail(wake)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(redeliver).toHaveBeenCalledWith('run:cold')
+    // Already open: the next wake attaches nothing new, so no immediate redeliver (backoff governs).
+    wakeParkedStructuredMail(wake)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(redeliver).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('structured mail park wakes reachable chats', () => {
@@ -107,12 +133,41 @@ describe('structured mail park wakes reachable chats', () => {
       vi.useRealTimers()
     }
   })
+
+  // Issue 72232's parked shape at the wake seam: a cold journal, a record behind a non-null fence,
+  // the first send unattached. The real wakeStructuredMailQueue attachCold must open the journal
+  // and a fresh mailbox pass must deliver (row read) without waiting out the refused backoff.
+  it('delivers parked mail to a cold reachable chat through the real wake', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      allowBotChatRestartWake(() => false)
+      const { mailbox, sends, drain, messageId, db } = harness({
+        coldJournal: true,
+        realWake: true,
+        realRedeliver: true,
+        observeAccepted: true
+      })
+      await drain(mailbox)
+      expect(sends).toHaveLength(2)
+      expect(db.getMessageById(messageId)?.read).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 function harness(options: {
   fence?: number | null
   fenceAfterWake?: number
   plan?: () => StructuredPointerSendOutcome
+  /** Start with no open journal: sends are unattached until the wake opens it. */
+  coldJournal?: boolean
+  /** Route wakes through the real wakeStructuredMailQueue over a fake structured host. */
+  realWake?: boolean
+  /** Let park wakes redeliver into this delivery instead of only recording redelivers. */
+  realRedeliver?: boolean
+  /** Observe sent cards as accepted, so settlement marks their rows read. */
+  observeAccepted?: boolean
 }) {
   const db = new OrchestrationDb(':memory:')
   openDbs.add(db)
@@ -123,7 +178,7 @@ function harness(options: {
     coordinatorOrcaSessionId: SESSION
   })
   const mailbox = `run:${run.id}`
-  db.insertMessage({
+  const message = db.insertMessage({
     runId: run.id,
     from: 'worker-1',
     to: mailbox,
@@ -134,6 +189,27 @@ function harness(options: {
   const redelivers: string[] = []
   const sends: unknown[] = []
   let fence: number | null = options.fence === undefined ? 1 : options.fence
+  let journalOpen = !options.coldJournal
+  let sentBody: AgentJournalMessageItem | null = null
+  // The structured-host seam the real wake drives: opening the conversation opens the journal.
+  const structuredHost = {
+    deps: {
+      store: {
+        getRecord: () => ({
+          lease: { claimStatus: 'released' },
+          location: { workspaceId: 'w', executionHostId: null }
+        }),
+        isSessionExplicitlyClosed: () => false,
+        getConversation: () => ({ currentFence: 1 })
+      }
+    },
+    conversation: async () => {
+      journalOpen = true
+      return { journal: {} }
+    },
+    serialize: async <T>(_sessionId: string, task: () => Promise<T>) => task(),
+    wakeQueuedMessages: Object.assign(() => {}, { andDeliver: async () => {} })
+  }
   const plan = options.plan ?? (() => ({ kind: 'sent' as const, state: 'unknown' as const }))
   const delivery = new OrchestrationStructuredMailboxPointerDelivery({
     getDb: () => db,
@@ -146,12 +222,20 @@ function harness(options: {
     getCliCommand: () => 'orca',
     senderSnapshot: () => ({ name: 'Worker', agent: null }),
     startRetryDelaysMs: [100],
-    redeliver: (handle) => {
-      redelivers.push(handle)
-    },
+    ...(options.realRedeliver
+      ? {}
+      : {
+          redeliver: (handle: string) => {
+            redelivers.push(handle)
+          }
+        }),
     host: {
       send: async (input) => {
         sends.push(input)
+        if (options.coldJournal && !journalOpen) {
+          return { kind: 'unattached' } as const
+        }
+        sentBody = input.body
         const outcome = plan()
         if (outcome.kind === 'sent' || outcome.kind === 'queued') {
           input.admitted?.()
@@ -161,23 +245,34 @@ function harness(options: {
       observe: async () => ({ kind: 'unknown' }),
       observeMail: async () => ({
         epoch: '',
-        state: { kind: 'unknown' },
-        body: null as AgentJournalMessageItem | null,
+        state: options.observeAccepted
+          ? ({ kind: 'accepted' } as const)
+          : ({ kind: 'unknown' } as const),
+        body: options.observeAccepted ? sentBody : (null as AgentJournalMessageItem | null),
         withdrawal: 'unknown'
       }),
       wakeQueue: async (sessionId, mailboxHandle) => {
         wakes.push({ sessionId, ...(mailboxHandle ? { mailboxHandle } : {}) })
+        if (options.realWake) {
+          await wakeStructuredMailQueue(structuredHost as never, sessionId, mailboxHandle, {
+            attachCold: true
+          })
+          return
+        }
         if (options.fenceAfterWake !== undefined) {
           fence = options.fenceAfterWake
         }
       },
       withdraw: async () => ({ kind: 'unknown' }),
       currentFence: () => fence,
+      journalOpen: () => journalOpen,
       watchJournal: () => () => {}
     }
   })
   return {
     mailbox,
+    messageId: message.id,
+    db,
     wakes,
     redelivers,
     sends,

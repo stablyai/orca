@@ -8,20 +8,33 @@ export function isStructuredMailResend(
 }
 
 /** Attach/wake a still-reachable chat and schedule start retries. Redeliver immediately only when
- *  the wake makes a missing fence usable. A park that already had a fence waits on refused backoff. */
+ *  the wake makes admission usable: a missing fence appears, or a cold journal opens (attachCold
+ *  leaves the fence unchanged). A wake that attaches nothing new waits on refused backoff. */
 export function wakeParkedStructuredMail(input: {
   wakeQueue: (sessionId: string, mailboxHandle?: string) => void | Promise<void>
   redeliver: (mailboxHandle: string) => void
   scheduleRefused?: () => void
   currentFence?: () => number | null
+  /** Whether the chat's journal is open now; `undefined` when the host cannot say. */
+  journalOpen?: () => boolean | undefined
   sessionId: string
   mailboxHandle: string
 }): void {
-  const { wakeQueue, redeliver, scheduleRefused, currentFence, sessionId, mailboxHandle } = input
+  const {
+    wakeQueue,
+    redeliver,
+    scheduleRefused,
+    currentFence,
+    journalOpen,
+    sessionId,
+    mailboxHandle
+  } = input
   const fenceBefore = currentFence?.() ?? null
+  const openBefore = journalOpen?.() ?? null
   void Promise.resolve(wakeQueue(sessionId, mailboxHandle)).then(
     () => {
-      if (fenceBefore === null && (currentFence?.() ?? null) !== null) {
+      const opened = openBefore === false && journalOpen?.() === true
+      if (opened || (fenceBefore === null && (currentFence?.() ?? null) !== null)) {
         queueMicrotask(() => redeliver(mailboxHandle))
       }
     },

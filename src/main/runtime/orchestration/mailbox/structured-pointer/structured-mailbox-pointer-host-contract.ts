@@ -58,6 +58,8 @@ export type StructuredMailboxPointerHost = {
   idle?: (sessionId: string) => Promise<boolean>
   /** Current lease fence; `null` when no record backs the session any more. */
   currentFence: (sessionId: string) => number | null
+  /** Whether the session's journal is open now, without opening it; absent when a host cannot say. */
+  journalOpen?: (sessionId: string) => boolean
   /** Coalesced journal publications of a session; returns the unsubscribe. */
   watchJournal: (sessionId: string, onActivity: () => void) => () => void
   /** The session owner may narrow selected mail before it is sent, to mail one turn can carry;

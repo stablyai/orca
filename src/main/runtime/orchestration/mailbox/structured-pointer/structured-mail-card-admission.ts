@@ -85,6 +85,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       wakeQueue: ctx.deps.host.wakeQueue,
       redeliver: ctx.redeliver,
       currentFence: () => ctx.deps.host.currentFence(sessionId),
+      journalOpen: () => ctx.deps.host.journalOpen?.(sessionId),
       scheduleRefused: () => ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, final),
       sessionId,
       mailboxHandle
