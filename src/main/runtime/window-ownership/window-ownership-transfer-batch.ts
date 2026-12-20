@@ -73,6 +73,7 @@ export async function executeWindowClaimBatch(params: {
   readonly initialRowsWaitTimeoutMs?: number
 }): Promise<ClaimResult> {
   const { state, ports, items, target, opts, targetReadyTimeoutMs, quiesceTimeoutMs } = params
+  const openGeneration = state.windowOpenGeneration
   if (items.length === 0) {
     return { ok: false, code: 'item_not_found' }
   }
@@ -112,6 +113,7 @@ export async function executeWindowClaimBatch(params: {
 
   return transferClaimsToWindow({
     state,
+    openGeneration,
     ports,
     target,
     opts,

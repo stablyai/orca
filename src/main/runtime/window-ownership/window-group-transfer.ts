@@ -46,6 +46,9 @@ export async function executeTabsMove(
   params: TabsMoveParams
 ): Promise<ClaimResult> {
   const { state, ports } = ctx
+  if (state.frozenForQuit && params.target === 'new-window') {
+    return { ok: false, code: 'target_failed' }
+  }
   const { hostId, workspaceKey, opts } = params
   const ws = workspaceIdentityOf(hostId, workspaceKey)
   const layout = ports.layout.readWorkspace?.(ws)
