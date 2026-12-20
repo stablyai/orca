@@ -63,7 +63,7 @@ export default function CloseTerminalDialog({
     rearmReturnFocus()
     onCancel()
   }
-  // A single agent is named in the title, so only queued tabs or a command's workspace need the list.
+  // Single agent prompts are title-only; only queued tabs or a command's workspace need the list.
   const showList =
     pendingTabs.length > 1 ||
     (pendingTabs.length > 0 && copyKind === 'command' && Boolean(workspaceName))

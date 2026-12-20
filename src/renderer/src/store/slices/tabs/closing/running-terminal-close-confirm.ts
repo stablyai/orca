@@ -8,9 +8,11 @@ import type { CloseTerminalDialogCopyKind } from '@/components/terminal-pane/lay
 export type RunningTerminalCloseConfirmRequest = {
   terminalTabId: string
   copyKind: CloseTerminalDialogCopyKind
+  /** The agent the title names; absent when unknown or several agents are busy. */
+  agent?: AgentType
   worktreeId?: string
   /** A chat's display identity is distinct from its one-use consent token. */
-  chat?: { label: string; owner: ExecutionHostId | null; agent?: AgentType }
+  chat?: { label: string; owner: ExecutionHostId | null }
   onConfirm: () => void
   onCancel?: () => void
 }
