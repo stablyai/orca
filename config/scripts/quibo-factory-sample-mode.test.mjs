@@ -40,6 +40,7 @@ describe('quibo-factory sample mode', () => {
       settings: { get: async () => true }
     }
     const engine = {
+      consistent: (read) => read(),
       client: () => {
         throw new Error('the engine was reached')
       }

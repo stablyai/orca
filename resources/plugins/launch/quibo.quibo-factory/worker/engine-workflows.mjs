@@ -25,29 +25,31 @@ export const safeMessage = (error) => (isEngineError(error) ? error.message : 'C
  * @param {ReturnType<import('./engine.mjs').createEngineSource>} engine
  */
 export function registerWorkflows(orca, engine) {
-  orca.panels.handle('workflows', async () => {
-    try {
-      if (await sampleMode(orca)) {
-        return SAMPLE_WORKFLOWS
+  orca.panels.handle('workflows', () =>
+    engine.consistent(async () => {
+      try {
+        if (await sampleMode(orca)) {
+          return SAMPLE_WORKFLOWS
+        }
+        const client = await engine.client()
+        if (!client) {
+          return EMPTY
+        }
+        const [workflows, machines] = await Promise.all([
+          client.workflows.list(),
+          client.machines.list()
+        ])
+        return {
+          organisation: await organisation(orca),
+          workflows,
+          machines: machines.map(({ id, name }) => ({ id, name })),
+          error: null
+        }
+      } catch (error) {
+        return { ...EMPTY, error: safeMessage(error) }
       }
-      const client = await engine.client()
-      if (!client) {
-        return EMPTY
-      }
-      const [workflows, machines] = await Promise.all([
-        client.workflows.list(),
-        client.machines.list()
-      ])
-      return {
-        organisation: await organisation(orca),
-        workflows,
-        machines: machines.map(({ id, name }) => ({ id, name })),
-        error: null
-      }
-    } catch (error) {
-      return { ...EMPTY, error: safeMessage(error) }
-    }
-  })
+    })
+  )
 
   // The engine validates the workflow and enforces the owner/admin role.
   orca.panels.handle('workflowSave', async (input) => {

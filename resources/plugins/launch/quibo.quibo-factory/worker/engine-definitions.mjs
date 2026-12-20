@@ -12,21 +12,23 @@ const CHANGED = 'The organisation changed. Refresh and try again.'
 export function registerOrgDefinitions(orca, engine) {
   const connect = async () => ((await sampleMode(orca)) ? null : engine.client())
 
-  orca.panels.handle('orgDefinitions', async () => {
-    try {
-      const client = await connect()
-      if (!client) {
-        return EMPTY
+  orca.panels.handle('orgDefinitions', () =>
+    engine.consistent(async () => {
+      try {
+        const client = await connect()
+        if (!client) {
+          return EMPTY
+        }
+        return {
+          organisation: await organisation(orca),
+          definitions: await client.definitions.list(),
+          error: null
+        }
+      } catch (error) {
+        return { ...EMPTY, error: safeMessage(error) }
       }
-      return {
-        organisation: await organisation(orca),
-        definitions: await client.definitions.list(),
-        error: null
-      }
-    } catch (error) {
-      return { ...EMPTY, error: safeMessage(error) }
-    }
-  })
+    })
+  )
 
   // A change must land in the organisation the panel was showing.
   const inOrganisation = (run) => async (input) => {

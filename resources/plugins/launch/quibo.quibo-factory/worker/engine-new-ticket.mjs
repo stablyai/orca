@@ -9,29 +9,31 @@ const NOT_CONNECTED = 'Set the engine URL in the plugin settings to create ticke
  * @param {ReturnType<import('./engine.mjs').createEngineSource>} engine
  */
 export function registerNewTicket(orca, engine) {
-  orca.panels.handle('ticketForm', async () => {
-    if (await sampleMode(orca)) {
-      return { ...EMPTY, projects: [{ id: 'sample', name: 'Sample project' }], sample: true }
-    }
-    try {
-      const client = await engine.client()
-      if (!client) {
-        return { ...EMPTY, error: NOT_CONNECTED }
+  orca.panels.handle('ticketForm', () =>
+    engine.consistent(async () => {
+      if (await sampleMode(orca)) {
+        return { ...EMPTY, projects: [{ id: 'sample', name: 'Sample project' }], sample: true }
       }
-      const [projects, workflows] = await Promise.all([
-        client.members.projects(),
-        client.workflows.list()
-      ])
-      return {
-        ...EMPTY,
-        organisation: await organisation(orca),
-        projects: projects.map(({ id, name }) => ({ id, name })),
-        workflows: workflows.filter((entry) => !entry.disabled).map((entry) => entry.name)
+      try {
+        const client = await engine.client()
+        if (!client) {
+          return { ...EMPTY, error: NOT_CONNECTED }
+        }
+        const [projects, workflows] = await Promise.all([
+          client.members.projects(),
+          client.workflows.list()
+        ])
+        return {
+          ...EMPTY,
+          organisation: await organisation(orca),
+          projects: projects.map(({ id, name }) => ({ id, name })),
+          workflows: workflows.filter((entry) => !entry.disabled).map((entry) => entry.name)
+        }
+      } catch (error) {
+        return { ...EMPTY, error: safeMessage(error) }
       }
-    } catch (error) {
-      return { ...EMPTY, error: safeMessage(error) }
-    }
-  })
+    })
+  )
 
   // The engine validates the ticket and enforces the writer role.
   orca.panels.handle('ticketCreate', async (input) => {
