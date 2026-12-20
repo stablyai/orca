@@ -17,10 +17,11 @@ export type PersistedRemoteRuntimeHostChatNamingPushState = NonNullable<
   GlobalSettings['remoteHostChatNamingPushState']
 >
 
-/** Per-host last agreed value and divergence flag; persisted by the wiring so restarts keep both. */
+/** Per-host last agreed value, divergence flag, and unresolved push intent; persisted so restarts keep all three. */
 export type RemoteRuntimeHostChatNamingPushState = {
   snapshots: Map<string, boolean>
   divergentHosts: Set<string>
+  pendingIntents: Map<string, boolean>
   onChange?: () => void
 }
 
@@ -30,6 +31,7 @@ export function createRemoteRuntimeHostChatNamingPushState(
 ): RemoteRuntimeHostChatNamingPushState {
   const snapshots = new Map<string, boolean>()
   const divergentHosts = new Set<string>()
+  const pendingIntents = new Map<string, boolean>()
   for (const [environmentId, entry] of Object.entries(persisted)) {
     if (typeof entry?.snapshot === 'boolean') {
       snapshots.set(environmentId, entry.snapshot)
@@ -37,21 +39,31 @@ export function createRemoteRuntimeHostChatNamingPushState(
     if (entry?.divergent === true) {
       divergentHosts.add(environmentId)
     }
+    if (typeof entry?.pending === 'boolean') {
+      pendingIntents.set(environmentId, entry.pending)
+    }
   }
-  return { snapshots, divergentHosts, onChange }
+  return { snapshots, divergentHosts, pendingIntents, onChange }
 }
 
 export function serializeRemoteRuntimeHostChatNamingPushState(
   state: RemoteRuntimeHostChatNamingPushState
 ): PersistedRemoteRuntimeHostChatNamingPushState {
   const persisted: PersistedRemoteRuntimeHostChatNamingPushState = {}
-  const ids = new Set([...state.snapshots.keys(), ...state.divergentHosts])
+  const ids = new Set([
+    ...state.snapshots.keys(),
+    ...state.divergentHosts,
+    ...state.pendingIntents.keys()
+  ])
   for (const environmentId of ids) {
     persisted[environmentId] = {
       ...(state.snapshots.has(environmentId)
         ? { snapshot: state.snapshots.get(environmentId) }
         : {}),
-      ...(state.divergentHosts.has(environmentId) ? { divergent: true } : {})
+      ...(state.divergentHosts.has(environmentId) ? { divergent: true } : {}),
+      ...(state.pendingIntents.has(environmentId)
+        ? { pending: state.pendingIntents.get(environmentId) }
+        : {})
     }
   }
   return persisted
@@ -98,6 +110,21 @@ function adoptDivergent(
   recordSnapshot(state, environmentId, hostValue)
 }
 
+function recordPending(
+  state: RemoteRuntimeHostChatNamingPushState,
+  environmentId: string,
+  target: boolean
+): void {
+  state.pendingIntents.set(environmentId, target)
+  state.onChange?.()
+}
+
+function clearPending(state: RemoteRuntimeHostChatNamingPushState, environmentId: string): void {
+  if (state.pendingIntents.delete(environmentId)) {
+    state.onChange?.()
+  }
+}
+
 async function readKnownHostValue(push: RemoteRuntimeHostChatNamingPush): Promise<boolean> {
   const hostValue = await push.readHostNaming()
   if (hostValue === undefined) {
@@ -134,13 +161,21 @@ export function pushRemoteRuntimeHostChatNaming(
         return
       }
       const hostValue = await readKnownHostValue(push)
+      // An earlier update may have been applied by the host after its response was lost.
+      const pending = state.pendingIntents.get(push.environmentId)
+      if (pending !== undefined && hostValue === pending) {
+        recordSnapshot(state, push.environmentId, pending)
+        clearPending(state, push.environmentId)
+      }
       if (isDivergent(state, push.environmentId, hostValue)) {
         adoptDivergent(state, push.environmentId, hostValue)
+        clearPending(state, push.environmentId)
         return
       }
-      // settings.update has no conditional write, so re-read right before sending. An edit landing
-      // between this re-read and the host applying the update can still be lost; the read-back
-      // below only detects that after the fact, so no atomicity is claimed for that narrow window.
+      // settings.update has no conditional/revision write, so re-read right before sending and
+      // read back after. That narrows the race but cannot close it: a host edit landing between
+      // the final re-read and the host applying this update is already overwritten by then, and
+      // only later mismatches are detected. No atomicity is claimed for that narrow window.
       const recheck = await readKnownHostValue(push)
       if (recheck !== hostValue) {
         if (isDivergent(state, push.environmentId, recheck)) {
@@ -148,14 +183,18 @@ export function pushRemoteRuntimeHostChatNaming(
         } else {
           recordSnapshot(state, push.environmentId, recheck)
         }
+        clearPending(state, push.environmentId)
         return
       }
       const antigravityChatNaming = readNaming().antigravityChatNaming
+      recordPending(state, push.environmentId, antigravityChatNaming)
       const response = await push.call('settings.update', { antigravityChatNaming })
       if (!response.ok) {
+        // Keep the pending intent: the host may still have applied the update.
         throw new Error(response.error.message)
       }
       recordSnapshot(state, push.environmentId, antigravityChatNaming)
+      clearPending(state, push.environmentId)
       const after = await push.readHostNaming().catch(() => undefined)
       if (after !== undefined && after !== antigravityChatNaming) {
         console.warn(

@@ -369,4 +369,113 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     await host.pushWith(after)()
     expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: false })
   })
+
+  // A host whose update response is lost: the fake applies (or not) and then throws once.
+  function timeoutHost(environmentId: string, initial: boolean, applyBeforeThrow: boolean) {
+    let hostValue = initial
+    let desktop = false
+    let failNextUpdate = true
+    const call = vi.fn(async (_method: string, params: unknown) => {
+      const target = (params as { antigravityChatNaming: boolean }).antigravityChatNaming
+      if (failNextUpdate) {
+        failNextUpdate = false
+        if (applyBeforeThrow) {
+          hostValue = target
+        }
+        throw new Error('update timed out')
+      }
+      hostValue = target
+      return { id: 'push', ok: true as const, result: {}, _meta: { runtimeId: environmentId } }
+    })
+    const pushWith = (state: RemoteRuntimeHostChatNamingPushState) => () =>
+      pushRemoteRuntimeHostChatNaming(
+        {
+          environmentId,
+          call,
+          readHostNaming: async () => hostValue,
+          hostSupports: async () => 'supported'
+        },
+        () => ({ antigravityChatNaming: desktop }),
+        [],
+        state
+      )
+    return {
+      call,
+      pushWith,
+      setHostValue: (value: boolean) => {
+        hostValue = value
+      },
+      setDesktop: (value: boolean) => {
+        desktop = value
+      },
+      allowUpdates: () => {
+        failNextUpdate = false
+      }
+    }
+  }
+
+  it('confirms an applied update whose response timed out, then keeps syncing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const host = timeoutHost('remote-timeout-applied', false, true)
+    host.setDesktop(true)
+    const before = createRemoteRuntimeHostChatNamingPushState()
+    await host.pushWith(before)()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(before)).toEqual({
+      'remote-timeout-applied': { pending: true }
+    })
+
+    const after = createRemoteRuntimeHostChatNamingPushState(
+      serializeRemoteRuntimeHostChatNamingPushState(before)
+    )
+    await host.pushWith(after)()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(after)).toEqual({
+      'remote-timeout-applied': { snapshot: true }
+    })
+
+    host.call.mockClear()
+    host.setDesktop(false)
+    await host.pushWith(after)()
+    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: false })
+    warn.mockRestore()
+  })
+
+  it('retries an update that timed out before the host applied it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const host = timeoutHost('remote-timeout-not-applied', false, false)
+    host.setDesktop(true)
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    await host.pushWith(state)()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-timeout-not-applied': { pending: true }
+    })
+
+    await host.pushWith(state)()
+    expect(host.call).toHaveBeenCalledTimes(2)
+    expect(host.call).toHaveBeenLastCalledWith('settings.update', {
+      antigravityChatNaming: true
+    })
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-timeout-not-applied': { snapshot: true }
+    })
+    warn.mockRestore()
+  })
+
+  it('adopts a divergent host edit made while an intent was pending', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const host = timeoutHost('remote-timeout-divergent', false, true)
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    await host.pushWith(state)()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-timeout-divergent': { pending: false }
+    })
+
+    host.setHostValue(true) // edited on the host before the retry reconciles
+    host.call.mockClear()
+    await host.pushWith(state)()
+    expect(host.call).not.toHaveBeenCalled()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-timeout-divergent': { snapshot: true, divergent: true }
+    })
+    warn.mockRestore()
+  })
 })
