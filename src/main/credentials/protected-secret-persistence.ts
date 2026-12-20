@@ -1,5 +1,9 @@
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import {
+  isOsBackedCredentialProtectionRequired,
+  isTrustedOsBackedSealing
+} from '../../shared/secure-storage/credential-protection-requirement'
+import {
   ProtectedSecretAsyncCache,
   type ProtectedSecretCiphertext,
   type ProtectedSecretPlaintext
@@ -26,6 +30,8 @@ export type ProtectedSecretRetentionUpdate = {
   slot: string
   blob: string | null
   epoch: symbol
+  /** Plaintext the blob seals; recorded as the pairing only when retention commits. */
+  plaintext?: string
 }
 
 export type LegacyPlaintextValidator = (value: string) => boolean
@@ -40,6 +46,8 @@ type ProtectedSecretEncryption = {
 // Preserve prior ciphertext or omit a new secret so unrelated state can still save safely.
 export class ProtectedSecretPersistence {
   private readonly retainedBlobs = new Map<string, string>()
+  // Plaintext each retained blob is known to seal, learned at decrypt/seal time.
+  private readonly retainedPlaintexts = new Map<string, string>()
   private readonly sealedSlots = new Set<string>()
   private readonly pendingEncryption = new Set<string>()
   private readonly retentionEpochs = new Map<string, symbol>()
@@ -49,11 +57,25 @@ export class ProtectedSecretPersistence {
     return this.pendingEncryption.size > 0
   }
 
+  hasPendingEncryptionFor(slot: string): boolean {
+    return this.pendingEncryption.has(slot)
+  }
+
+  /** The cookie slot must never be (re-)sealed weakly while OS-backed protection is required. */
+  private weakSealingRefused(slot: string): boolean {
+    return (
+      slot === PROTECTED_SECRET_SLOT.opencodeSessionCookie &&
+      isOsBackedCredentialProtectionRequired() &&
+      !isTrustedOsBackedSealing()
+    )
+  }
+
   removeRetainedBlob(slot: string): void {
     // A cleared or replaced secret drops its seals and unseals, so late async work cannot publish stale values.
     this.asyncCache.clearSlot(slot)
     this.retentionEpochs.delete(slot)
     this.retainedBlobs.delete(slot)
+    this.retainedPlaintexts.delete(slot)
     this.sealedSlots.delete(slot)
     this.pendingEncryption.delete(slot)
   }
@@ -85,6 +107,9 @@ export class ProtectedSecretPersistence {
         this.removeRetainedBlob(update.slot)
       } else {
         this.retainedBlobs.set(update.slot, update.blob)
+        if (update.plaintext !== undefined) {
+          this.retainedPlaintexts.set(update.slot, update.plaintext)
+        }
         this.sealedSlots.delete(update.slot)
       }
     }
@@ -101,6 +126,18 @@ export class ProtectedSecretPersistence {
           ? { retentionUpdate: this.prepareRetentionUpdate(slot, null) }
           : {})
       }
+    }
+    if (plaintext && this.weakSealingRefused(slot)) {
+      // Preserve the existing ciphertext for the unchanged cookie; a new value is
+      // neither weakly sealed nor dropped silently — it stays pending for a retry.
+      if (
+        retained &&
+        (this.retainedPlaintexts.get(slot) === plaintext || this.isSealed(slot, plaintext))
+      ) {
+        return { blob: retained, degraded: true, hashValue: retained }
+      }
+      this.pendingEncryption.add(slot)
+      return { blob: retained, degraded: true }
     }
     if (!this.encryptionAvailable()) {
       if (!this.isSealed(slot, plaintext) && (plaintext || !this.sealedSlots.has(slot))) {
@@ -132,7 +169,7 @@ export class ProtectedSecretPersistence {
       return {
         blob,
         degraded: false,
-        retentionUpdate: this.prepareRetentionUpdate(slot, blob)
+        retentionUpdate: this.prepareRetentionUpdate(slot, blob, plaintext)
       }
     } catch (err) {
       this.pendingEncryption.add(slot)
@@ -170,6 +207,7 @@ export class ProtectedSecretPersistence {
     }
     const ready = this.asyncCache.takeReadyUnseal(slot, ciphertext)
     if (ready !== null) {
+      this.retainedPlaintexts.set(slot, ready)
       this.sealedSlots.delete(slot)
       return { plaintext: ready, status: 'decrypted' }
     }
@@ -178,6 +216,7 @@ export class ProtectedSecretPersistence {
         plaintext: getSecretStore().decryptString(Buffer.from(ciphertext, 'base64')),
         status: 'decrypted' as const
       }
+      this.retainedPlaintexts.set(slot, decrypted.plaintext)
       this.sealedSlots.delete(slot)
       return decrypted
     } catch {
@@ -203,7 +242,10 @@ export class ProtectedSecretPersistence {
   ): Promise<void> | null {
     return this.asyncCache.sealAhead(
       values,
-      (slot, plaintext) => !this.isSealed(slot, plaintext) && this.encryptionAvailable(),
+      (slot, plaintext) =>
+        !this.isSealed(slot, plaintext) &&
+        this.encryptionAvailable() &&
+        !this.weakSealingRefused(slot),
       options?.concurrency
     )
   }
@@ -219,6 +261,7 @@ export class ProtectedSecretPersistence {
     isLegacyPlaintext?: LegacyPlaintextValidator
   ): ProtectedSecretDecryption {
     if (isLegacyPlaintext?.(ciphertext)) {
+      this.retainedPlaintexts.set(slot, ciphertext)
       this.sealedSlots.delete(slot)
       console.warn('[persistence] secret decryption failed; accepting legacy plaintext.')
       return { plaintext: ciphertext, status: 'failed' }
@@ -232,11 +275,12 @@ export class ProtectedSecretPersistence {
 
   private prepareRetentionUpdate(
     slot: string,
-    blob: string | null
+    blob: string | null,
+    plaintext?: string
   ): ProtectedSecretRetentionUpdate {
     const epoch = Symbol()
     this.retentionEpochs.set(slot, epoch)
-    return { slot, blob, epoch }
+    return { slot, blob, epoch, ...(plaintext !== undefined ? { plaintext } : {}) }
   }
 
   private encryptionAvailable(): boolean {

@@ -3,6 +3,16 @@ import { chatHistoryDeletionUpdates } from '../../../../shared/settings/workspac
 import { retireAtRestCommandSettings } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { createAgentModelCatalogSettingsExpiry } from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-expiry'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
+import {
+  PROTECTED_SECRET_SLOT,
+  type ProtectedSecretPersistence
+} from '../../../credentials/protected-secret-persistence'
+import {
+  CredentialProtectionRefusedError,
+  credentialProtectionRefusalMessage,
+  isOsBackedCredentialProtectionRequired,
+  isTrustedOsBackedSealing
+} from '../../../../shared/secure-storage/credential-protection-requirement'
 
 const trackedSwitches = [
   'experimentalAppRail',
@@ -29,6 +39,33 @@ export function recordSwitchWrites(writes: SwitchWrites, updates: Partial<Global
       writes[key] = (writes[key] ?? 0) + 1
     }
   }
+}
+
+/**
+ * Surfaces a cookie replacement the flush could not seal (the writer kept the prior blob)
+ * instead of letting the form report a save that never became durable. The in-memory
+ * value stays, so the form's Retry re-attempts the exact replacement.
+ */
+export function assertCookieReplacementDurable(
+  protectedSecrets: Pick<ProtectedSecretPersistence, 'hasPendingEncryptionFor'>,
+  requestedCookie: unknown
+): void {
+  if (
+    typeof requestedCookie !== 'string' ||
+    !requestedCookie ||
+    !protectedSecrets.hasPendingEncryptionFor(PROTECTED_SECRET_SLOT.opencodeSessionCookie)
+  ) {
+    return
+  }
+  if (isOsBackedCredentialProtectionRequired() && !isTrustedOsBackedSealing()) {
+    throw new CredentialProtectionRefusedError(
+      credentialProtectionRefusalMessage('the secret store does not report OS-keychain sealing')
+    )
+  }
+  throw new Error(
+    'OpenCode session cookie could not be saved because secret storage is unavailable. ' +
+      'Your existing cookie was left unchanged; try again once secret storage is available.'
+  )
 }
 
 /** Restores the keys a failed flush wrote unless a later write already replaced them. */

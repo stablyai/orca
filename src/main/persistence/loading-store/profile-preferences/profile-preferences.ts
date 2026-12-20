@@ -26,6 +26,7 @@ import type { WriteSchedulingOperations } from '../profile-writing/write-schedul
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
+  assertCookieReplacementDurable,
   createSettingsFlushRollback,
   type SwitchWrites
 } from './settings-flush-rollback'
@@ -167,6 +168,7 @@ export class ProfilePreferences {
       }
     })
     publishLiveChanges(options.originWebContentsId)
+    assertCookieReplacementDurable(runtime.protectedSecrets, updates.opencodeSessionCookie)
     return this.getSettings()
   }
 
@@ -244,14 +246,13 @@ export class ProfilePreferences {
         ...updates.checklist
       }
     }
-    const ui = runtime.state.ui
     // Why: reopening onboarding restarts the settle wait, so launches before the replay must not count.
     if (
       updates.closedAt === null &&
-      ui?.onboardingSettled === false &&
-      ui.launchesSinceOnboardingClosed
+      runtime.state.ui?.onboardingSettled === false &&
+      runtime.state.ui.launchesSinceOnboardingClosed
     ) {
-      runtime.state.ui = { ...ui, launchesSinceOnboardingClosed: 0 }
+      runtime.state.ui = { ...runtime.state.ui, launchesSinceOnboardingClosed: 0 }
       scheduleSave(scheduling, ['onboarding', 'ui'])
     } else {
       scheduleSave(scheduling, ['onboarding'])

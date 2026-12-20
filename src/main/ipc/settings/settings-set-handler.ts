@@ -190,7 +190,11 @@ export async function handleSettingsSet(
     }
   } else if (
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-    'alwaysForceDeletePreservedBranches' in sanitizedArgs
+    'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
+    // A new cookie must report whether its exact replacement became durable.
+    ('opencodeSessionCookie' in sanitizedArgs &&
+      Boolean(sanitizedArgs.opencodeSessionCookie) &&
+      sanitizedArgs.opencodeSessionCookie !== before.opencodeSessionCookie)
   ) {
     result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
   } else {

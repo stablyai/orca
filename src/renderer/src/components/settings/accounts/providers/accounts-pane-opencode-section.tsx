@@ -141,21 +141,32 @@ function OpenCodeSessionCookieField({
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const attemptedRef = useRef<string | null>(null)
+  // Bumped on edit/Clear so a late completion of a discarded save cannot restore it.
+  const attemptRef = useRef(0)
 
   const commitCookie = async (opencodeSessionCookie: string): Promise<void> => {
+    const attempt = ++attemptRef.current
     setBusy(true)
     try {
       await saveCookie(opencodeSessionCookie)
+      if (attempt !== attemptRef.current) {
+        return
+      }
       attemptedRef.current = null
       setRefusal(null)
     } catch (error) {
+      if (attempt !== attemptRef.current) {
+        return
+      }
       // Keep the attempted draft available for Retry once sealing is available again.
       attemptedRef.current = opencodeSessionCookie
       setRefusal(
         getCredentialSaveRefusal(error) ?? (error instanceof Error ? error.message : String(error))
       )
     } finally {
-      setBusy(false)
+      if (attempt === attemptRef.current) {
+        setBusy(false)
+      }
     }
   }
 
@@ -169,6 +180,8 @@ function OpenCodeSessionCookieField({
           type="password"
           value={value}
           onEdit={() => {
+            attemptRef.current += 1
+            attemptedRef.current = null
             setRefusal(null)
             onEdit()
           }}
@@ -185,6 +198,7 @@ function OpenCodeSessionCookieField({
             variant="ghost"
             size="xs"
             onClick={() => {
+              attemptRef.current += 1
               setRefusal(null)
               attemptedRef.current = null
               onClear()
@@ -221,6 +235,7 @@ function OpenCodeSessionCookieField({
                 variant="ghost"
                 disabled={busy}
                 onClick={() => {
+                  attemptRef.current += 1
                   setRefusal(null)
                   attemptedRef.current = null
                 }}

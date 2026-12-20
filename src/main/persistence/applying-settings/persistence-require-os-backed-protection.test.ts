@@ -94,6 +94,33 @@ describe('requireOsBackedCredentialProtection settings sanitization', () => {
     }
   })
 
+  it('surfaces a cookie replacement the flush could not seal instead of reporting durability', async () => {
+    const store = await createStore()
+    const previous = hasSecretStore() ? getSecretStore() : null
+    try {
+      setSecretStore({
+        isEncryptionAvailable: () => false,
+        encryptString: () => {
+          throw new Error('unavailable')
+        },
+        decryptString: () => {
+          throw new Error('unavailable')
+        },
+        describeProtectionGap: () => 'no OS keyring',
+        describeSealing: () => ({ kind: 'none', reason: 'no OS keyring' })
+      })
+      await expect(
+        store.updateSettingsAndFlush({ opencodeSessionCookie: 'synthetic-cookie' })
+      ).rejects.toThrow('could not be saved because secret storage is unavailable')
+    } finally {
+      if (previous) {
+        setSecretStore(previous)
+      } else {
+        _resetSecretStoreForTests()
+      }
+    }
+  })
+
   it('never lets malformed input silently disable an effective requirement', async () => {
     const store = await createStore()
     store.updateSettings({ requireOsBackedCredentialProtection: true })
