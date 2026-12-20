@@ -1,3 +1,4 @@
+import { assertSettingsUpdateApplied } from './settings-conditional-update'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
@@ -22,8 +23,7 @@ import {
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { persistGithubCache } from '../github-cache/github-cache-persistence'
-import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
-import { scheduleSave } from '../profile-writing/write-scheduling'
+import { scheduleSave, type WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
   createSettingsFlushRollback,
@@ -121,6 +121,7 @@ export class ProfilePreferences {
       notifyListeners?: boolean
       originWebContentsId?: number
       shouldUpdate?: (current: GlobalSettings) => boolean
+      rejectIfSkipped?: boolean
     } = {}
   ): Promise<GlobalSettings> {
     const { runtime, switchWrites } = this[profilePreferencesContext]
@@ -136,10 +137,10 @@ export class ProfilePreferences {
         }
       }
     }
-    await runtime.runDurableMutation(() => {
+    const applied = await runtime.runDurableMutation(() => {
       const previous = runtime.state.settings
       if (options.shouldUpdate && !options.shouldUpdate(previous)) {
-        return { value: undefined, persist: false }
+        return { value: false, persist: false }
       }
       const next = this.updateSettings(updates)
       const previousEntries = new Map(Object.entries(previous))
@@ -150,7 +151,7 @@ export class ProfilePreferences {
       const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
       // Never let a later unrelated flush persist an unconfirmed choice.
       return {
-        value: undefined,
+        value: true,
         writtenHostIds: [],
         rollback: () => {
           rollback()
@@ -166,6 +167,7 @@ export class ProfilePreferences {
         rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
       }
     })
+    assertSettingsUpdateApplied(applied, options.rejectIfSkipped)
     publishLiveChanges(options.originWebContentsId)
     return this.getSettings()
   }

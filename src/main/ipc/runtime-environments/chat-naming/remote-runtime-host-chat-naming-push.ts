@@ -27,6 +27,7 @@ export type RemoteRuntimeHostChatNamingPushState = {
   /** Hosts whose loaded pending intent was promoted to uncertain here; not yet published to settings. */
   promotedUncertainHosts: readonly string[]
   onChange?: () => void
+  isCurrent?: () => boolean
   /** Durably flushes the persisted state; awaited before an RPC may rely on a recorded intent. */
   persist?: () => Promise<void>
 }
@@ -178,6 +179,9 @@ function createPushAttempt(
   state: RemoteRuntimeHostChatNamingPushState
 ): () => Promise<void> {
   return async () => {
+    if (state.isCurrent?.() === false) {
+      return
+    }
     // A host edited in its own Settings keeps its value; divergence is sticky, also across restarts.
     if (state.divergentHosts.has(push.environmentId)) {
       return
@@ -237,6 +241,9 @@ function createPushAttempt(
     // The intent must be durable before the host can apply the update; a failed save aborts
     // the push here, before any RPC, so a crash cannot lose track of an applied update.
     await state.persist?.()
+    if (state.isCurrent?.() === false) {
+      return
+    }
     let response: RuntimeRpcResponse<unknown>
     try {
       response = await push.call('settings.update', { antigravityChatNaming })

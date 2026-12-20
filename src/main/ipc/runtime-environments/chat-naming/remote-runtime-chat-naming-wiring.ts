@@ -1,5 +1,6 @@
 /** Desktop state a paired remote host is given: the Antigravity chat naming switch, on connect and on change. */
 import { ipcMain } from 'electron'
+import { createRegisteredChatNamingPushState } from './remote-runtime-chat-naming-registration-state'
 import {
   getPreferredPairedRuntimeConnection,
   isListedRemoteServer,
@@ -16,7 +17,6 @@ import { onRemoteRuntimeConnectionReady } from '../connections/runtime-environme
 import { isRemoteRuntimeConnectionReady } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import {
-  createRemoteRuntimeHostChatNamingPushState,
   pushRemoteRuntimeHostChatNaming,
   reconcileRemoteRuntimeHostChatNamingPush,
   serializeRemoteRuntimeHostChatNamingPushState,
@@ -87,7 +87,7 @@ type RegisterChatNamingPushArgs = { store: ChatNamingPushStore; getUserDataPath:
  * so an in-flight flush superseded by a newer write is skipped instead of overwriting it.
  */
 export function createChatNamingPushPersist(
-  store: Pick<ChatNamingPushStore, 'updateSettingsAndFlush' | 'getSettings'>,
+  store: Pick<ChatNamingPushStore, 'updateSettingsAndFlush'>,
   state: RemoteRuntimeHostChatNamingPushState,
   options: { isCurrent?: () => boolean } = {}
 ): () => Promise<void> {
@@ -101,16 +101,12 @@ export function createChatNamingPushPersist(
       { remoteHostChatNamingPushState: persisted },
       {
         notifyListeners: true,
+        rejectIfSkipped: true,
         shouldUpdate: () =>
           (options.isCurrent?.() ?? true) &&
           JSON.stringify(serializeRemoteRuntimeHostChatNamingPushState(state)) === captured
       }
     )
-    // A skipped conditional write resolves like success; only the landed state proves durability.
-    const applied = store.getSettings().remoteHostChatNamingPushState
-    if (JSON.stringify(applied ?? {}) !== captured) {
-      throw new Error('Chat naming push state was superseded before it could be saved.')
-    }
   }
 }
 
@@ -178,7 +174,11 @@ export function createRecoveredPausePublisher(args: {
     }
     void args
       .persist()
-      .then(settle)
+      .then(() => {
+        if (!isStale()) {
+          settle()
+        }
+      })
       .catch((error) => {
         args.warn(error)
         const delay = isStale() ? undefined : delays[index]
@@ -189,6 +189,9 @@ export function createRecoveredPausePublisher(args: {
   }
   return {
     publish: () => {
+      if (isStale()) {
+        return
+      }
       args.serve()
       attempt(0)
     },
@@ -210,24 +213,11 @@ export async function reconcileRemoteRuntimeChatNamingPush(environmentId: string
 
 export function registerRemoteRuntimeChatNamingPush(args: RegisterChatNamingPushArgs): void {
   stopPrevious?.()
-  const state = createRemoteRuntimeHostChatNamingPushState(
-    args.store.getSettings().remoteHostChatNamingPushState ?? {},
-    () => {
-      try {
-        args.store.updateSettings?.(
-          {
-            remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
-          },
-          { notifyListeners: true }
-        )
-      } catch (error) {
-        console.warn('[remote-hosts] Could not save chat naming push state:', error)
-      }
-    }
-  )
+  const generation = ++recoveredPublishGeneration
+  const isCurrent = (): boolean => generation === recoveredPublishGeneration
+  const state = createRegisteredChatNamingPushState(args.store, isCurrent)
   // Awaited around the update RPC: a crash after the host applies must not lose the intent,
   // and a confirmed snapshot counts as synced only once this flush has landed.
-  const generation = ++recoveredPublishGeneration
   const flushState = createChatNamingPushPersist(args.store, state, {
     isCurrent: () => generation === recoveredPublishGeneration
   })
@@ -246,6 +236,9 @@ export function registerRemoteRuntimeChatNamingPush(args: RegisterChatNamingPush
       isCurrent: () => generation === recoveredPublishGeneration,
       persist: () => flushState(),
       serve: () => {
+        if (!isCurrent()) {
+          return
+        }
         try {
           args.store.updateSettings?.(
             {
@@ -285,6 +278,9 @@ export function registerRemoteRuntimeChatNamingPush(args: RegisterChatNamingPush
     }
   }
   const pushTo = (environmentId: string): void => {
+    if (!isCurrent()) {
+      return
+    }
     const { push, readNaming } = depsFor(environmentId)
     void pushRemoteRuntimeHostChatNaming(push, readNaming, undefined, state)
   }

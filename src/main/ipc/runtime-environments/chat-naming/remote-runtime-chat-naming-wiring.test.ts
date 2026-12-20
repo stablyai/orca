@@ -1,3 +1,4 @@
+import { createRegisteredChatNamingPushState } from './remote-runtime-chat-naming-registration-state'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createChatNamingPushPersist,
@@ -112,29 +113,150 @@ describe('createChatNamingPushPersist', () => {
   // tests can assert the store between the stale and fresh writes settling.
   function gatedStore() {
     let stored: Record<string, unknown> = { remoteHostChatNamingPushState: {} }
+    let live = stored
     const gates: (() => void)[] = []
     const updateSettingsAndFlush = vi.fn(
       async (
         updates: Record<string, unknown>,
-        options?: { shouldUpdate?: (current: Record<string, unknown>) => boolean }
+        options?: {
+          shouldUpdate?: (current: Record<string, unknown>) => boolean
+          rejectIfSkipped?: boolean
+        }
       ) => {
         await new Promise<void>((resolve) => gates.push(resolve))
-        if (options?.shouldUpdate && !options.shouldUpdate(stored)) {
-          return stored
+        if (options?.shouldUpdate && !options.shouldUpdate(live)) {
+          if (options.rejectIfSkipped) {
+            throw new Error('Settings update was superseded')
+          }
+          return live
         }
-        stored = { ...stored, ...updates }
-        return stored
+        stored = { ...live, ...updates }
+        live = stored
+        return live
       }
     )
     return {
       updateSettingsAndFlush,
-      getSettings: () => stored,
+      getSettings: () => live,
+      updateSettings: vi.fn((updates: Record<string, unknown>) => {
+        live = { ...live, ...updates }
+        return live
+      }),
       releaseNext: () => gates.shift()?.(),
       get stored() {
         return stored
       }
     }
   }
+
+  it('rejects a skipped flush even when synchronous live bytes match its capture', async () => {
+    const gated = gatedStore()
+    let current = true
+    const state = createRegisteredChatNamingPushState(gated as never, () => current)
+    state.pendingIntents.set('remote-x', true)
+    state.onChange?.()
+    const pending = createChatNamingPushPersist(gated as never, state, {
+      isCurrent: () => current
+    })()
+    current = false
+    gated.releaseNext()
+    await expect(pending).rejects.toThrow('superseded')
+    expect(gated.getSettings().remoteHostChatNamingPushState).toEqual({
+      'remote-x': { pending: true }
+    })
+    expect(gated.stored.remoteHostChatNamingPushState).toEqual({})
+  })
+
+  it('does not synchronously replace newer live settings after replacement', () => {
+    const gated = gatedStore()
+    let current = true
+    const old = createRegisteredChatNamingPushState(gated as never, () => current)
+    current = false
+    gated.updateSettings({ remoteHostChatNamingPushState: { newer: { snapshot: true } } })
+    const before = JSON.stringify(gated.getSettings())
+    old.pendingIntents.set('remote-x', true)
+    old.onChange?.()
+    expect(JSON.stringify(gated.getSettings())).toBe(before)
+  })
+
+  it('retries a skipped publisher flush when served bytes already match', async () => {
+    vi.useFakeTimers()
+    try {
+      const gated = gatedStore()
+      const state = createRegisteredChatNamingPushState(gated as never, () => true)
+      state.pendingIntents.set('remote-x', true)
+      let allow = false
+      const persist = createChatNamingPushPersist(gated as never, state, { isCurrent: () => allow })
+      const warn = vi.fn()
+      const publisher = createRecoveredPausePublisher({
+        isCurrent: () => true,
+        persist,
+        serve: () => state.onChange?.(),
+        warn,
+        delaysMs: [10]
+      })
+      publisher.publish()
+      gated.releaseNext()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(gated.stored.remoteHostChatNamingPushState).toEqual({})
+      allow = true
+      await vi.advanceTimersByTimeAsync(10)
+      gated.releaseNext()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(gated.stored.remoteHostChatNamingPushState).toEqual({ 'remote-x': { pending: true } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not write or send on an old generation retry after a matching-byte skip', async () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const gated = gatedStore()
+      let current = true
+      const state = createRegisteredChatNamingPushState(gated as never, () => current)
+      state.persist = createChatNamingPushPersist(gated as never, state, {
+        isCurrent: () => current
+      })
+      const call = vi.fn(async () => ({
+        id: 'push',
+        ok: true as const,
+        result: {},
+        _meta: { runtimeId: 'remote-x' }
+      }))
+      const read = vi.fn(async () => false)
+      const pending = pushRemoteRuntimeHostChatNaming(
+        {
+          environmentId: 'remote-retry',
+          call,
+          readHostNaming: read,
+          hostSupports: async () => 'supported'
+        },
+        () => ({ antigravityChatNaming: true }),
+        [10],
+        state
+      )
+      await vi.advanceTimersByTimeAsync(0)
+      expect(gated.updateSettingsAndFlush).toHaveBeenCalledTimes(1)
+      current = false
+      gated.releaseNext()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(call).not.toHaveBeenCalled()
+      await pending
+      const writes = gated.updateSettings.mock.calls.length
+      const reads = read.mock.calls.length
+      await vi.advanceTimersByTimeAsync(10)
+      expect(gated.updateSettings).toHaveBeenCalledTimes(writes)
+      expect(read).toHaveBeenCalledTimes(reads)
+      expect(call).not.toHaveBeenCalled()
+      expect(gated.stored.remoteHostChatNamingPushState).toEqual({})
+    } finally {
+      warn.mockRestore()
+      vi.useRealTimers()
+    }
+  })
 
   it('skips an in-flight flush superseded by a reconciliation clearing the pause', async () => {
     const gated = gatedStore()
