@@ -1,5 +1,5 @@
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, type ScrollViewInstance } from 'react-native'
+import { Platform, ScrollView, StyleSheet, type ScrollViewInstance } from 'react-native'
 import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import {
   backgroundTaskRowStopId,
@@ -167,7 +167,7 @@ function Rail({
     <ScrollView
       ref={scrollRef}
       horizontal
-      scrollEnabled={!lone}
+      scrollEnabled={Platform.OS === 'web' || !lone}
       showsHorizontalScrollIndicator={false}
       style={styles.rail}
       contentContainerStyle={[styles.railContent, lone && styles.railContentLone]}
