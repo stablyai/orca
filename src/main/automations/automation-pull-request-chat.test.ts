@@ -5,12 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { runTriggerDelivery } from '../connector-cloud/connector-triggers'
 import { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
-import { AUTOMATION_HANDLERS } from '../../cli/automations/automations'
-import { RuntimeClient } from '../../cli/runtime/client'
 import type { RpcContext } from '../runtime/rpc/core'
 import { AUTOMATION_METHODS } from '../runtime/rpc/methods/automations/automations'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { AutomationService } from './automation-service'
+import { cancelAutomationRun } from './run-history/automation-run-cancel'
 import { bot, hold, storeWith, TURN_ENDED } from './automation-launch.test-fixture'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
 import { AutomationRetryableStartError } from './launch/automation-launch'
@@ -35,6 +34,7 @@ async function reviewAutomation(
     subject?: string
     eventSubject?: string
     linked?: boolean
+    holdCompletion?: boolean
     repository?: string
     repositoryName?: string
     subjectName?: string
@@ -85,6 +85,8 @@ async function reviewAutomation(
     ]
   })
   const deadline = options.timeout ? hold(undefined) : undefined
+  const pendingTurn = options.holdCompletion ? hold(TURN_ENDED) : undefined
+  const released = Promise.withResolvers<void>()
   const couldNotStart = vi.fn()
   const deliver = vi.fn(async () => ({ status: 'completed' as const }))
   const onRunNotLaunched = vi.fn()
@@ -149,12 +151,15 @@ async function reviewAutomation(
       readCreatedConversation,
       sendToBotChat: async () => send,
       sendToSession: async () => send,
-      release: async () => {},
+      release: async () => released.resolve(),
       sendToChat: async () => send,
       homeOf: () => 'owner'
     },
     {
-      watch: async () => ({ next: async () => TURN_ENDED, dispose: () => {} }),
+      watch: async () => ({
+        next: async () => (pendingTurn ? pendingTurn.held : TURN_ENDED),
+        dispose: () => {}
+      }),
       deliver,
       couldNotStart
     },
@@ -209,7 +214,11 @@ async function reviewAutomation(
     expect(await tookEvent).toBe(true)
     await vi.waitFor(() => {
       expect(store.listAutomationRuns(automation.id)[0]?.status).toBe(
-        options.failure || options.timeout ? 'dispatch_failed' : 'completed'
+        options.failure || options.timeout
+          ? 'dispatch_failed'
+          : pendingTurn
+            ? 'dispatched'
+            : 'completed'
       )
     })
     return {
@@ -221,12 +230,15 @@ async function reviewAutomation(
       couldNotStart,
       deliver,
       onRunNotLaunched,
+      finishTurn: () => pendingTurn?.release(),
+      released: released.promise,
       releaseLate: async () => {
         deadline?.release()
         await vi.advanceTimersByTimeAsync(1)
       }
     }
   } catch (error) {
+    pendingTurn?.release()
     service.stop()
     throw error
   }
@@ -290,6 +302,59 @@ describe('PR chat run-history receipt', () => {
         await fixture.releaseLate()
         service.stop()
         vi.useRealTimers()
+      }
+    }
+  )
+
+  it.each(['completion', 'cancellation'] as const)(
+    'preserves the opened PR chat receipt through %s after a run chat moves',
+    async (outcome) => {
+      const fixture = await reviewAutomation('pr_opened', { github: GITHUB, holdCompletion: true })
+      const { automation, store, service, startConversation, finishTurn, released, deliver } =
+        fixture
+      try {
+        const [opened] = store.listAutomationRuns(automation.id)
+        const openedChat = startConversation.mock.calls[0]?.[1].sessionId
+        const receipt = {
+          pullRequest: PR,
+          botId: bot.id,
+          sessionId: openedChat,
+          github: GITHUB
+        }
+        expect(opened).toMatchObject({
+          status: 'dispatched',
+          chatSessionId: openedChat,
+          pullRequestChat: receipt
+        })
+        const moved = 'replacement-fixture-chat'
+        if (!opened || !openedChat) {
+          throw new Error('expected a dispatched run with a newly opened chat')
+        }
+        expect(store.moveAutomationRunChat(opened.id, openedChat, moved)).toMatchObject({
+          chatSessionId: moved,
+          pullRequestChat: receipt
+        })
+        const cancelled = outcome === 'cancellation'
+        if (cancelled) {
+          await cancelAutomationRun(service, automation.id, opened.id)
+        }
+        finishTurn()
+        await released
+        await vi.waitFor(() =>
+          expect(store.listAutomationRuns(automation.id)[0]).toMatchObject({
+            chatSessionId: moved,
+            pullRequestChat: receipt,
+            ...(cancelled
+              ? { status: 'dispatch_failed', errorCode: 'runCancelled' }
+              : { status: 'completed' })
+          })
+        )
+        if (cancelled) {
+          expect(deliver).not.toHaveBeenCalled()
+        }
+      } finally {
+        finishTurn()
+        service.stop()
       }
     }
   )
@@ -397,7 +462,6 @@ describe('PR chat run-history receipt', () => {
           ...(expected ? { github: expected } : {})
         })
         const runsRpc = AUTOMATION_METHODS.find((method) => method.name === 'automation.runs')!
-        const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the completed rows only require history paging; no terminal is active.
         const ctx = {
           runtime: {
@@ -405,29 +469,11 @@ describe('PR chat run-history receipt', () => {
               store.listAutomationRunsPage(id, limit, cursor)
           }
         } as unknown as RpcContext
-        vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
-          expect(method).toBe('automation.runs')
-          return {
-            id: 'fixture',
-            ok: true,
-            _meta: { runtimeId: 'fixture' },
-            result: await runsRpc.handler(runsRpc.params.parse(params), ctx)
-          }
-        })
-        const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-        await AUTOMATION_HANDLERS['automations runs']({
-          flags: new Map([
-            ['id', automation.id],
-            ['limit', '1']
-          ]),
-          client,
-          cwd: '/unused',
-          json: true
-        })
-        expect(JSON.parse(log.mock.calls.at(-1)?.[0])).toMatchObject({
-          result: { runs: [{ pullRequestChat: actual?.pullRequestChat }] }
-        })
-        log.mockRestore()
+        const page = await runsRpc.handler(
+          runsRpc.params.parse({ automationId: automation.id, limit: 1 }),
+          ctx
+        )
+        expect(page).toMatchObject({ runs: [{ pullRequestChat: actual?.pullRequestChat }] })
         const replay = await service.runNow(automation.id)
         await vi.waitFor(() => {
           expect(

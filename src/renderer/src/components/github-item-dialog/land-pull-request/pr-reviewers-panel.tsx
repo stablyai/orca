@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useReviewerInput } from '@/components/github/use-reviewer-input'
 import { useShallow } from '@/store/shallow'
 import { LoaderCircle, Pencil } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -43,7 +44,7 @@ export function PRReviewersPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const [reviewerInput, setReviewerInput] = useState('')
+  const { reviewerInput, setReviewerInput, reviewerField, setReviewerError } = useReviewerInput()
   const [activeReviewerCursor, setActiveReviewerCursor] = useState({
     resetKey: '',
     index: 0
@@ -255,7 +256,7 @@ export function PRReviewersPanel({
   }
 
   const handleRequestReview = async (requestedLogins?: string[]): Promise<void> => {
-    await requestPRReviewers({ ...actionArgs, requestedLogins, reviewerInput })
+    await requestPRReviewers({ ...actionArgs, requestedLogins, reviewerInput, setReviewerError })
   }
 
   const handleRemoveReviewers = async (reviewersToRemove: string[]): Promise<void> => {
@@ -309,6 +310,7 @@ export function PRReviewersPanel({
             <div className="border-b border-border/70 p-2">
               <Input
                 ref={reviewerInputRef}
+                {...reviewerField.props}
                 value={reviewerInput}
                 onChange={(event) => setReviewerInput(event.target.value)}
                 disabled={submitting || !canRequestReview}
@@ -353,6 +355,7 @@ export function PRReviewersPanel({
                   }
                 }}
               />
+              {reviewerField.hint}
             </div>
             <PRReviewersPickerList
               loading={reviewerMetadata.loading}

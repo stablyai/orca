@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeClient } from '../runtime/client'
 import { AUTOMATION_HANDLERS } from './automations'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
+import type { AutomationPullRequestChat } from '../../shared/automations/history/automation-run'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -138,6 +139,42 @@ describe('automations create --base-branch', () => {
 })
 
 describe('automations runs', () => {
+  it('prints the original pull request chat and cursor in paginated JSON', async () => {
+    const pullRequestChat: AutomationPullRequestChat = {
+      pullRequest: 'example/project#29',
+      botId: 'review-bot',
+      sessionId: 'review-session',
+      github: { repositoryId: '9007199254740993', pullRequestNumber: 29 }
+    }
+    const result = { runs: [{ pullRequestChat }], nextCursor: 'next-page' }
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result,
+      _meta: { runtimeId: 'host' }
+    })
+    const print = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await AUTOMATION_HANDLERS['automations runs']({
+      flags: new Map([
+        ['id', 'automation'],
+        ['limit', '1']
+      ]),
+      client,
+      cwd: '/unused',
+      json: true
+    })
+
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(call).toHaveBeenCalledWith(
+      'automation.runs',
+      expect.objectContaining({ automationId: 'automation', limit: 1 })
+    )
+    expect(print).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(print.mock.calls[0]?.[0]).result).toEqual(result)
+  })
+
   it.each([
     ['id', 'Missing value for --id'],
     ['cursor', 'Missing value for --cursor'],
