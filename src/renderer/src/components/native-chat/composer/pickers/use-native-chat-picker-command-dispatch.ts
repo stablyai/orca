@@ -91,17 +91,20 @@ export function useNativeChatPickerCommandDispatch(args: {
         return
       }
       const preserveTerminalInput = dispatchOptions?.preserveTerminalInput === true
-      // The writers clear or type over the line; never spend unsent terminal text on them. Mouse actions must also prove the line empty (unreadable refuses); keyboard Codex keeps the readable-text guard.
-      const refuseUnsentTerminalInput = preserveTerminalInput
-        ? readNativeChatInputLine(readTerminalDraft) !== ''
-        : agent === 'codex' && !!readNativeChatInputLine(readTerminalDraft)
-      if (refuseUnsentTerminalInput) {
+      const noticeUnsentTerminalInput = (): void => {
         setNotice(
           translate(
             'components.native-chat.composer.terminalInputUnsent',
             'The terminal has unsent input. Send or clear it first.'
           )
         )
+      }
+      // The writers clear or type over the line; never spend unsent terminal text on them. Mouse actions must also prove the line empty (unreadable refuses); keyboard Codex keeps the readable-text guard.
+      const refuseUnsentTerminalInput = preserveTerminalInput
+        ? readNativeChatInputLine(readTerminalDraft) !== ''
+        : agent === 'codex' && !!readNativeChatInputLine(readTerminalDraft)
+      if (refuseUnsentTerminalInput) {
+        noticeUnsentTerminalInput()
         return
       }
       const preserveOptions = preserveTerminalInput
@@ -127,10 +130,12 @@ export function useNativeChatPickerCommandDispatch(args: {
         onCommandSent?.(text, delivery)
       }
       if (preserveTerminalInput) {
-        // The queued writer may still refuse if the terminal line gained text after dispatch; a marker recorded now would outlive a command the agent never received.
+        // The queued writer may still refuse if the terminal line gained text after dispatch; a marker recorded now would outlive a command the agent never received, and the refusal must not drop silently.
         void delivery.outcome?.then((outcome) => {
           if (outcome === 'submitted') {
             recordCommandMarker()
+          } else if (outcome === 'not-submitted') {
+            noticeUnsentTerminalInput()
           }
         })
       } else {

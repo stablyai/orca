@@ -163,19 +163,36 @@ describe('useNativeChatPickerCommandDispatch terminal line guard', () => {
 
   const flushOutcome = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
-  it('records no marker when the queued writer refuses a preserved mouse command', async () => {
+  it('records no marker and shows the unsent-input notice when the queued writer refuses a preserved mouse command', async () => {
     runtimeSend.sendNativeChatTypedCommand.mockReturnValueOnce({
       cancel: () => {},
       settleAfterMs: 0,
       outcome: Promise.resolve('not-submitted')
     })
-    const { dispatch, onSlashCommand, onCommandSent } = dispatchFor('codex', () => '')
+    const { dispatch, onSlashCommand, onCommandSent, setNotice } = dispatchFor('codex', () => '')
 
     dispatch(clearItem, { preserveTerminalInput: true })
     await flushOutcome()
 
     expect(onSlashCommand).not.toHaveBeenCalled()
     expect(onCommandSent).not.toHaveBeenCalled()
+    expect(setNotice).toHaveBeenCalledWith(expect.stringContaining('unsent input'))
+  })
+
+  it('records no marker for an uncertain preserved delivery', async () => {
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      cancel: () => {},
+      settleAfterMs: 0,
+      outcome: Promise.resolve('uncertain')
+    })
+    const { dispatch, onSlashCommand, onCommandSent, setNotice } = dispatchFor('claude', () => '')
+
+    dispatch(clearItem, { preserveTerminalInput: true })
+    await flushOutcome()
+
+    expect(onSlashCommand).not.toHaveBeenCalled()
+    expect(onCommandSent).not.toHaveBeenCalled()
+    expect(setNotice).not.toHaveBeenCalledWith(expect.stringContaining('unsent input'))
   })
 
   it('records the marker only after a preserved mouse command is submitted', async () => {
