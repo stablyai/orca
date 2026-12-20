@@ -60,6 +60,8 @@ export type BotItemPendingCommentDelivery = {
   skipped?: boolean
   person?: BotChatPerson
   delivered?: (entry: BotItemPendingComment) => void
+  /** Whether a comment the host took stays until a read shows its event; without this, it does. */
+  showsTaken?: () => boolean
 }
 
 export type BotItemPendingComments = {

@@ -17,6 +17,7 @@ import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items
 import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
 import {
   addBotItemViewReread,
+  hasBotItemView,
   rereadBotItemViews
 } from '../../../../../shared/bots/bot-item-view-rereads'
 import { showBotItem } from './use-bot-items'
@@ -67,6 +68,11 @@ function keepShown(key: string, loaded: Loaded | null): void {
 /** Re-reads what changed on the item in each of its open views, as a host's change notice does. */
 export function rereadBotItemView({ hostId, id }: BotRef, uid: string): void {
   rereadBotItemViews(`${hostId}\0${id}\0${uid}`)
+}
+
+/** Whether some view of the item is open, reading its Activity. */
+export function isBotItemViewOpen({ hostId, id }: BotRef, uid: string): boolean {
+  return hasBotItemView(`${hostId}\0${id}\0${uid}`)
 }
 
 /** `listed`: the item's list row, shown until the first read of its Activity lands. */

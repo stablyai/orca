@@ -14,15 +14,13 @@ import {
   canRetryBotItemPendingComment,
   type BotItemPendingComment
 } from '../../../../../shared/bots/bot-item-pending-comments'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import type { BotItemInlineAsk } from './bot-item-inline-ask'
-import { getTakenAnswer } from './bot-item-live-cache'
-
-// The item's view reads events; a row only needs its own send's state.
-const NO_EVENTS: readonly BotItemEvent[] = []
+import { useBotAskTakenAnswer, useIsBotItemLiveReadFresh } from './bot-item-live-read'
 
 export type BotAskSend = {
   entry: BotItemPendingComment | null
+  /** The shown ask may have been replaced: no answer until the item is read again. */
+  held: boolean
   /** The answer the host took, shown until the live read says so too. */
   answered: string | null
   pick: (reply: BotItemQuickReply) => void
@@ -36,14 +34,16 @@ export function useBotAskSend(
   ask: BotItemInlineAsk,
   lastEventId: string | null
 ): BotAskSend {
-  const pending = useBotItemPendingComments(bot, uid, NO_EVENTS)
+  const pending = useBotItemPendingComments(bot, uid, null)
+  const held = !useIsBotItemLiveReadFresh(bot, uid)
   // Sent here or from the item: either way it is this ask's answer.
   const entry = pending.shown.find((sent) => sent.origin === ask.askId) ?? null
   return {
     entry,
-    answered: getTakenAnswer(bot, uid, ask.askId),
+    held,
+    answered: useBotAskTakenAnswer(bot, uid, ask.askId),
     pick: (reply) => {
-      if (entry) {
+      if (entry || held) {
         return
       }
       const text = botItemQuickReplyText(ask.shape, ask.shape.decisions[0]!, reply)
@@ -84,7 +84,7 @@ export function NativeChatBotAskAnswer({
             type="button"
             variant="outline"
             size="xs"
-            disabled={entry !== null}
+            disabled={entry !== null || send.held}
             className="h-auto min-h-6 max-w-full shrink whitespace-normal text-start"
             onClick={() => send.pick(reply)}
           >

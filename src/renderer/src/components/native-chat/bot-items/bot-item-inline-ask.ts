@@ -82,11 +82,12 @@ export function useBotItemInlineAskReader(owner: NativeChatVisualOwner | null) {
   return useCallback(
     (item: NativeChatBotAskedItem, ownerBotId?: string): BotItemInlineAsk | null => {
       const bot = itemBotOf(ownerBotId)
-      const ask =
-        bot && botHostPairsAnswers(bot)
-          ? botItemInlineAsk(item, getLiveItem(liveItemKey(bot, item.uid)))
-          : null
-      return bot && ask && getTakenAnswer(bot, item.uid, ask.askId) === null ? ask : null
+      if (!bot || !botHostPairsAnswers(bot)) {
+        return null
+      }
+      const key = liveItemKey(bot, item.uid)
+      const ask = botItemInlineAsk(item, getLiveItem(key))
+      return ask && getTakenAnswer(key, ask.askId) === null ? ask : null
     },
     [itemBotOf]
   )

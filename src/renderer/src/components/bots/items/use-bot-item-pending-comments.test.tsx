@@ -37,7 +37,12 @@ import {
 } from './bot-item-other-drafts'
 import { botItemSkippedLinesScope, writeBotItemSkippedLines } from './use-bot-item-skipped-lines'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
-import { useBotItemView } from './use-bot-item-view'
+import { rereadBotItemView, useBotItemView } from './use-bot-item-view'
+import {
+  getTakenAnswer,
+  liveItemKey,
+  subscribeLiveItem
+} from '../../native-chat/bot-items/bot-item-live-cache'
 
 const host = vi.hoisted(() => ({
   showBotItem: vi.fn(),
@@ -298,6 +303,54 @@ it('reads the later ask in the same view, and leaves other failures to Retry', a
   hostAsks(uid, askEvent('e3', 'Merge PR #22 and #23?'))
   await act(async () => settle!.refuse('item_changed'))
   await shown(view, (read) => read.item?.waitingAsk === 'e3')
+})
+
+const YES_NO = { body: '', decisions: [{ question: 'Merge PR #22?', replies: [] }] }
+const yesTo = (askId: string) => ({ askId, shape: YES_NO, answers: ['Yes'] })
+
+it("tells the ask's chat row its answer was taken when the item's read shows it before the send returns", async () => {
+  const uid = 'read-before-reply'
+  hostAsks(uid, askEvent('e2', 'Merge PR #22?'))
+  const row = vi.fn()
+  const leave = subscribeLiveItem(bot, uid, row)
+  const item = openItem(uid)
+  await shown(item, (view) => view.eventsRead)
+  act(() => item.result.current.pending.send('Yes', [], 'e2', 'e2', false, [], [], yesTo('e2')))
+  await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1))
+  row.mockClear()
+
+  const requestId = String(host.commentOnBotItem.mock.calls[0]?.[4])
+  items.get(uid)!.events.push({
+    id: 'e3',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Yes', requestId },
+    at: NOW
+  })
+  act(() => rereadBotItemView(bot, uid))
+  await waitFor(() => expect(item.result.current.pending.shown).toEqual([]))
+  expect(getTakenAnswer(liveItemKey(bot, uid), 'e2')).toBe('Yes')
+  expect(row).toHaveBeenCalled()
+  leave()
+})
+
+it("leaves nothing pending once the host takes a chat row's answer, unless the item's view has yet to read it", async () => {
+  host.commentOnBotItem.mockResolvedValue({ eventId: 'e9' })
+  for (const viewOpen of [false, true]) {
+    host.commentOnBotItem.mockClear()
+    const uid = `from-chat-${viewOpen}`
+    hostAsks(uid, askEvent('e2', 'Merge PR #22?'))
+    if (viewOpen) {
+      const item = openItem(uid)
+      await shown(item, (view) => view.eventsRead)
+    }
+    const row = renderHook(() => useBotItemPendingComments(bot, uid, null))
+    act(() => row.result.current.send('Yes', [], 'e2', 'e2', false, [], [], yesTo('e2')))
+    expect(row.result.current.shown).toHaveLength(1)
+    await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(row.result.current.shown.map(({ eventId }) => eventId)).toEqual(viewOpen ? ['e9'] : [])
+  }
 })
 
 it('stamps the shared viewer on optimistic pending comments so a teammate sees You instead of the owner name', async () => {

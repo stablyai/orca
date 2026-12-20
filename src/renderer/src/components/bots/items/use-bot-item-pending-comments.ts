@@ -37,11 +37,13 @@ import {
   botItemClearDeliveredSkippedLines,
   botItemSkippedLinesScope
 } from './use-bot-item-skipped-lines'
-import { rereadBotItemView } from './use-bot-item-view'
+import { isBotItemViewOpen, rereadBotItemView } from './use-bot-item-view'
 import {
   rememberTakenAnswer,
   rereadLiveItem
 } from '../../native-chat/bot-items/bot-item-live-cache'
+
+const NO_EVENTS: readonly BotItemEvent[] = []
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
 
@@ -95,7 +97,8 @@ export type BotItemPendingCommentAttachSession = {
 export function useBotItemPendingComments(
   bot: BotRef & Partial<Pick<Bot, 'shareViewer'>>,
   uid: string,
-  events: readonly BotItemEvent[],
+  /** The item's Activity as read; null for a sender that reads none, such as a chat row. */
+  events: readonly BotItemEvent[] | null,
   attachSession?: BotItemPendingCommentAttachSession | null
 ): BotItemPendingComments {
   const t = useTranslate()
@@ -107,7 +110,7 @@ export function useBotItemPendingComments(
         name: botSharePersonName({ shareViewer }, shareViewer.accountId)
       }
     : undefined
-  return usePendingComments(`${botRefKey(bot)}\0${uid}`, events, {
+  return usePendingComments(`${botRefKey(bot)}\0${uid}`, events ?? NO_EVENTS, {
     prepareAttachments: (entry) => {
       if (
         !attachSession?.runtimeEnvironmentId ||
@@ -136,24 +139,19 @@ export function useBotItemPendingComments(
         release: () => stagedInput.release()
       }
     },
-    post: async (entry) => {
-      const text = botItemPendingCommentText(entry)
-      const result = await commentOnBotItem(
+    post: (entry) =>
+      commentOnBotItem(
         bot,
         uid,
-        text,
+        botItemPendingCommentText(entry),
         entry.paths,
         entry.requestId ?? undefined,
         entry.questionId ?? undefined,
         entry.plain,
         entry.skills,
         entry.skipped
-      )
-      if (entry.intent) {
-        rememberTakenAnswer(bot, uid, entry.intent.askId, text)
-      }
-      return result
-    },
+      ),
+    showsTaken: () => events !== null || isBotItemViewOpen(bot, uid),
     failed: (error, replaced) =>
       toast.error(
         replaced
@@ -177,9 +175,13 @@ export function useBotItemPendingComments(
       rereadLiveItem(bot, uid)
     },
     // Its answers leave the ask's held picks, skipped lines and drafts: the host has them.
-    delivered: ({ intent, skipped }) => {
+    delivered: (entry) => {
+      const { intent, skipped } = entry
       if (!intent) {
         return
+      }
+      if (!entry.mayHaveArrived) {
+        rememberTakenAnswer(bot, uid, intent.askId, botItemPendingCommentText(entry))
       }
       if (intent.shape.decisions.length > 1) {
         botItemClearDeliveredAnswers(

@@ -3,8 +3,7 @@
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
 import { botItemLastRead } from '@/components/bots/items/use-bot-items'
-import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemHostWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import {
   nativeChatBotNoteAskedItems,
@@ -12,7 +11,10 @@ import {
 } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import {
   getLiveItem,
+  getTakenAnswer,
+  hasLiveAskEnded,
   hasResolvedAsk,
+  isLiveItemFresh,
   liveItemKey,
   setAskResolved,
   subscribeLiveItem,
@@ -22,8 +24,7 @@ import {
 
 const subscribeToNothing = (): (() => void) => () => {}
 
-/** Null until the host's own read lands: a list read carries no waiting ask, so it cannot stand in. */
-export function useBotItemLiveRead(bot: BotRef | null, uid: string): BotItem | null {
+function useLiveItem<T>(bot: BotRef | null, uid: string, read: (key: string) => T): T | null {
   const hostId = bot?.hostId ?? null
   const id = bot?.id ?? null
   const subscribe = useCallback(
@@ -32,10 +33,29 @@ export function useBotItemLiveRead(bot: BotRef | null, uid: string): BotItem | n
     [hostId, id, uid]
   )
   const snapshot = useCallback(
-    () => (hostId && id ? getLiveItem(liveItemKey({ hostId, id }, uid)) : null),
-    [hostId, id, uid]
+    () => (hostId && id ? read(liveItemKey({ hostId, id }, uid)) : null),
+    [hostId, id, uid, read]
   )
   return useSyncExternalStore(subscribe, snapshot)
+}
+
+/** Null until the host's own read lands: a list read carries no waiting ask, so it cannot stand in. */
+export function useBotItemLiveRead(bot: BotRef | null, uid: string): BotItem | null {
+  return useLiveItem(bot, uid, getLiveItem)
+}
+
+/** Whether the live read is recent enough to answer its ask: a kept one shows before its reread. */
+export function useIsBotItemLiveReadFresh(bot: BotRef, uid: string): boolean {
+  return useLiveItem(bot, uid, isLiveItemFresh) === true
+}
+
+/** The answer the host took for an ask, while the live read still shows it waiting. */
+export function useBotAskTakenAnswer(bot: BotRef, uid: string, askId: string): string | null {
+  return useLiveItem(
+    bot,
+    uid,
+    useCallback((key: string) => getTakenAnswer(key, askId), [askId])
+  )
 }
 
 /** Whether an asked item still waits on the owner; unknown or older live reads stay open. */
@@ -49,14 +69,7 @@ export function isBotAskedItemWaiting(
   if (!item.questionId) {
     return live.status === 'needs_you'
   }
-  const askEvent = parseBotItemEventId(item.questionId)
-  if (askEvent !== null) {
-    const liveEvent = live.lastEventId ? parseBotItemEventId(live.lastEventId) : null
-    if (liveEvent === null || liveEvent < askEvent) {
-      return true
-    }
-  }
-  return botItemHostWaitingAsk(live) === item.questionId
+  return !hasLiveAskEnded(live, item.questionId)
 }
 
 type WatchedAsk = {

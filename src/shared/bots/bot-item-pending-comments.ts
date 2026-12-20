@@ -188,7 +188,8 @@ function deliver(
       const eventId = hostEventId(await delivery.post(toPost))
       delivery.delivered?.(toPost)
       // No event: the host had nothing to add, so nothing waits to show.
-      update(key, id, eventId ? { eventId, failed: false } : null)
+      const waits = eventId !== null && delivery.showsTaken?.() !== false
+      update(key, id, waits ? { eventId, failed: false } : null)
     } catch (error: unknown) {
       const replaced = toPost.questionId !== null && hostCode(error) === 'item_changed'
       delivery.failed(error, replaced)
