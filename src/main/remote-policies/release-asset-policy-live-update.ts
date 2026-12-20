@@ -199,16 +199,15 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
   /** Waits for any refresh already running, then downloads again. */
   refresh(): Promise<void> {
     const session = this.session
-    const run = this.refreshing.then(() => {
-      if (session && this.session === session) {
-        return this.refreshNow(session)
-      }
-    })
+    const run = this.refreshing.then(() => this.refreshNow(session))
     this.refreshing = run.catch(() => {})
     return run
   }
 
-  private async refreshNow(session: { channel: ReleaseAssetPolicyChannel }): Promise<void> {
+  private async refreshNow(session: { channel: ReleaseAssetPolicyChannel } | null): Promise<void> {
+    if (!session || this.session !== session) {
+      return
+    }
     const { channel } = session
     const text = await this.fetchText(channel)
     if (this.session !== session) {
