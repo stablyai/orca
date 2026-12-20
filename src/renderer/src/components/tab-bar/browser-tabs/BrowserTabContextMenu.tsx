@@ -10,6 +10,7 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { resolveBrowserTabReferencePageId } from '../pane-actions/tab-reference'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
+import { ToggleTabGroupMaximizeMenuItem } from '../pane-actions/ToggleTabGroupMaximizeMenuItem'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
 
 // Rendered inside the menu content so its store subscription lasts only while the menu is open.
@@ -108,6 +109,11 @@ export function BrowserTabContextMenu({
         <CopyX className="size-3.5" />
         {t('components.tab.bar.BrowserTab.closeOthers', 'Close others')}
       </ContextMenuItem>
+      <ToggleTabGroupMaximizeMenuItem
+        menuKind="context"
+        worktreeId={tab.worktreeId}
+        groupId={groupId}
+      />
     </ContextMenuContent>
   )
 }

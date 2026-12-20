@@ -74,6 +74,7 @@ export type KeybindingActionId =
   | 'tab.closeAll'
   | 'tab.rename'
   | 'tab.reopenClosed'
+  | 'tabGroup.toggleMaximize'
   | 'tab.moveLeft'
   | 'tab.moveRight'
   | 'tab.nextSameType'

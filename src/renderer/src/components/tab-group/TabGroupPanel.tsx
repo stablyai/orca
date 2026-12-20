@@ -122,6 +122,7 @@ export default function TabGroupPanel({
   isVisible,
   isFocused,
   hasSplitGroups,
+  isMaximizedGroup = false,
   isTopEdge = true,
   isShellTopStrip = false,
   outerEdges = ALL_OUTER_EDGES,
@@ -138,6 +139,7 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
+  isMaximizedGroup?: boolean
   isTopEdge?: boolean
   isShellTopStrip?: boolean
   outerEdges?: TabGroupEdgeTouch
@@ -219,15 +221,17 @@ export default function TabGroupPanel({
     [bodyAnchorName]
   )
 
+  const showSplitChrome = hasSplitGroups && !isMaximizedGroup
+
   return (
     <div
       // Why: store focus, not DOM focus, so clicking the sidebar or a dialog keeps the active tab's underline.
-      data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
-      data-split-group={hasSplitGroups ? '' : undefined}
+      data-unfocused-split-group={showSplitChrome && !isFocused ? '' : undefined}
+      data-split-group={showSplitChrome ? '' : undefined}
       // Why: the strip paints the active pane's surface (main.css); chat and terminal panes don't use --background.
       data-active-chat-surface={activeTabIsStructured ? '' : undefined}
       data-active-terminal-surface={activeTabContentType === 'terminal' ? '' : undefined}
-      {...tabGroupPaneFrameAttributes(hasSplitGroups)}
+      {...tabGroupPaneFrameAttributes(showSplitChrome)}
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
       onPointerDown={(event) => {
         // Closing a tab or pane must not activate it on press.
@@ -245,6 +249,7 @@ export default function TabGroupPanel({
           worktreeId={worktreeId}
           isFocused={isFocused}
           hasSplitGroups={hasSplitGroups}
+          isMaximizedGroup={isMaximizedGroup}
           isTopEdge={isTopEdge}
           isShellTopStrip={isShellTopStrip}
           reservedRightWidth={reservedRightWidth}

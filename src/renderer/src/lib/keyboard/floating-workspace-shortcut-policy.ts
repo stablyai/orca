@@ -76,6 +76,11 @@ export function matchFloatingWorkspacePanelShortcut(
   if (keybindingMatchesAction('tab.rename', event, platform, keybindings, chromeOptions)) {
     return { kind: 'action', action: 'tab.rename' }
   }
+  if (
+    keybindingMatchesAction('tabGroup.toggleMaximize', event, platform, keybindings, chromeOptions)
+  ) {
+    return { kind: 'action', action: 'tabGroup.toggleMaximize' }
+  }
   const index =
     matchKeybindingDigitIndex('workspace.selectByIndex', event, platform, keybindings, options) ??
     matchKeybindingDigitIndex('tab.selectByIndex', event, platform, keybindings, options)

@@ -156,6 +156,16 @@ function sendOrcaAction(
     renderer.send('ui:toggleProjectsCollapse')
     return true
   }
+  if (
+    !textInputOwnsComposition(input) &&
+    keybindingMatchesAction('tabGroup.toggleMaximize', input, process.platform, keybindings)
+  ) {
+    // The renderer owns tab-group layout; name the guest's workspace so a floating panel zooms itself.
+    renderer.send('ui:toggleTabGroupMaximize', {
+      worktreeId: ctx.resolveWorktreeId?.(ctx.browserTabId) ?? undefined
+    })
+    return true
+  }
   if (action?.type === 'forceReload') {
     renderer.reloadIgnoringCache()
     return true
@@ -264,6 +274,8 @@ export function forwardGuestShortcutInput(
       dictates ||
       action?.type === 'toggleLeftSidebar' ||
       action?.type === 'openNewWorkspace' ||
+      (!textInputOwnsComposition(input) &&
+        keybindingMatchesAction('tabGroup.toggleMaximize', input, process.platform, keybindings)) ||
       replaysInRenderer()
     if (claimsRepeat) {
       event.preventDefault()

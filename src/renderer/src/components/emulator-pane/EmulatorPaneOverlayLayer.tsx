@@ -6,6 +6,7 @@ import EmulatorPane from './EmulatorPane'
 import { tabGroupBodyAnchorName } from '../tab-group/retained-pane/tab-group-body-anchor'
 import { useTabGroupOverlayFrame } from '../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../tab-group/panel/PaneCard'
+import { useMaximizedGroupId } from '@/store/slices/tabs/use-maximized-group-id'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
@@ -81,6 +82,8 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
     }))
   )
   const focusGroup = appStoreActions.focusGroup
+  // A maximized group covers the worktree, so other groups' emulators hide rather than track a dead anchor.
+  const maximizedGroupId = useMaximizedGroupId(worktreeId)
   const focusOwningGroup = useCallback(
     (groupId: string) => focusGroup(worktreeId, groupId),
     [focusGroup, worktreeId]
@@ -103,14 +106,20 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
     <>
       {simulatorTabs.map((tab) => {
         const isActiveInGroup = groupActiveTabById[tab.groupId] === tab.id
-        const isActive = Boolean(isWorktreeActive && isActiveInGroup)
+        const isActive = Boolean(
+          isWorktreeActive &&
+          isActiveInGroup &&
+          (maximizedGroupId === undefined || tab.groupId === maximizedGroupId)
+        )
         return (
           <SimulatorOverlaySlot
             key={tab.id}
             tab={tab}
             groupId={tab.groupId}
             isActive={isActive}
-            unfocusedSplitGroup={groups.length > 1 && tab.groupId !== focusedGroupId}
+            unfocusedSplitGroup={
+              groups.length > 1 && maximizedGroupId === undefined && tab.groupId !== focusedGroupId
+            }
             onFocusOwningGroup={focusOwningGroup}
           />
         )
