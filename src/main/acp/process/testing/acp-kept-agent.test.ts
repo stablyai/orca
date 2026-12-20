@@ -11,6 +11,8 @@ import { ProviderRelayKeptState } from '../../../daemon/provider-relay/provider-
 import { jsonRpcResultOf } from '../../../provider-relay/relayed-json-rpc-lines'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../acp-dialects/antigravity-dialect'
 import { acpKeptAgent, restorableAcpSession } from '../acp-kept-agent'
+import { UNHARNESSED_LAUNCH_SPEC } from '../../../unharnessed/unharnessed-acp-launch-spec'
+import { buildAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
 import { acpRelayKeep } from '../acp-kept-agent-state'
 import { AcpRelayTurns } from '../acp-relay-turns'
 
@@ -153,6 +155,36 @@ describe('kept ACP agent reattach', () => {
     expect(restorableAcpSession(acpKeptAgent(live), 's1')).toMatchObject({ sessionId: 's1' })
     // A kept agent running another session than the chat's can't carry it on either.
     expect(restorableAcpSession(acpKeptAgent(live), 's2')).toBeNull()
+  })
+
+  it('matches a kept Unharnessed chat by saved UUID without replacing its live wire id', async () => {
+    const { child } = keptAgent(false)
+    await child.start(1)
+    const kept = acpKeptAgent(child)
+    const spec = UNHARNESSED_LAUNCH_SPEC
+    const sessionId = '0193c8a1-2b4d-7e9f-8a12-3456789abcde'
+    const result = { sessionId: 's1', _meta: { unharnessed: { saved: { sessionId } } } }
+    expect(restorableAcpSession(kept, sessionId, spec.savedSessionId)).toBeNull()
+    kept.sessionStart = { method: 'session/new', result }
+    expect(restorableAcpSession(kept, 's1', spec.savedSessionId)).toBeNull()
+    expect(restorableAcpSession(kept, sessionId)).toBeNull()
+    const started = restorableAcpSession(kept, sessionId, spec.savedSessionId)
+    expect(started).toMatchObject({ kind: 'resume', sessionId: 's1' })
+    const { link } = buildAcpHandshakeLink({
+      backend: undefined,
+      kept: true,
+      launch: {
+        spec,
+        resume: { sessionId, key: 'k', lossKeys: [], mayBeUnsaved: async () => false },
+        antigravityChatAuth: undefined
+      },
+      started: started!,
+      options: { concreteModelId: () => undefined },
+      takeover: null,
+      fence: 2,
+      now: 1_000
+    })
+    expect(link.handle.nativeId).toBe(sessionId)
   })
 
   it('checks the kept reopen request session id when answer and request share a seq', async () => {
