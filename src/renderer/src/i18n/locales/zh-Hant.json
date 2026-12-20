@@ -19614,7 +19614,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "代理程式控制已就緒。",
                       "skillNotInstalled": "Orca CLI 技能尚未安裝。",
                       "c94ff11e91": "無法重新檢查設定狀態。"
                     }

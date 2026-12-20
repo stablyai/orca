@@ -19625,7 +19625,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "Ajan kontrolü hazır.",
                       "skillNotInstalled": "Orca CLI becerisi henüz yüklü değil.",
                       "c94ff11e91": "Kurulum durumu yeniden kontrol edilemedi."
                     }

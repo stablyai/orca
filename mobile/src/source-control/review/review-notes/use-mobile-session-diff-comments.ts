@@ -1,6 +1,7 @@
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
 import { translate } from '../../../i18n/mobile-i18n'
+import { useAccessibilityAnnouncer } from '../../../platform/accessibility/accessibility-announcer'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
@@ -34,6 +35,7 @@ const DELIVERED_CLEANUP_REQUEST_OPTIONS: SendRequestOptions = {}
 export function useMobileSessionDiffComments(scope: MobileSessionDocumentReadersModel) {
   const {
     worktreeId,
+    activeSessionTabIdRef,
     isFloatingWorkspaceRoute,
     client,
     connState,
@@ -45,6 +47,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
     showToast
   } = scope
   const clipboard = useClipboardWriter()
+  const announce = useAccessibilityAnnouncer()
   // Hold notes until prompt-delivery reply, beyond the create lock, so resend cannot launch another agent with the same notes.
   const sendingDiffCommentIdsRef = useRef<ReadonlySet<string>>(new Set())
   const [sendingDiffCommentIds, setSendingDiffCommentIds] = useState<ReadonlySet<string>>(
@@ -147,7 +150,12 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
   }, [loadDiffComments])
 
   const addDiffCommentForFile = useCallback(
-    async (filePath: string, lineNumber: number, body: string): Promise<boolean> => {
+    async (
+      filePath: string,
+      lineNumber: number,
+      body: string,
+      onUnspoken: (message: string) => void
+    ): Promise<boolean> => {
       if (diffCommentBusy) {
         return false
       }
@@ -163,11 +171,21 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
       if (!result.comment) {
         return false
       }
+      const sourceTab = activeSessionTabIdRef.current
       setDiffCommentBusy(true)
       triggerSelection()
       try {
         await saveDiffComments(result.comments)
-        showToast(translate('session.useDiffComments.noteAdded', 'Note added'))
+        const message = translate('session.useDiffComments.noteAdded', 'Note added')
+        if (sourceTab !== activeSessionTabIdRef.current) {
+          showToast(message)
+        } else {
+          void announce(message).then((spoken) => {
+            if (!spoken && activeSessionTabIdRef.current === sourceTab) {
+              onUnspoken(message)
+            }
+          })
+        }
         return true
       } catch (err) {
         triggerError()
@@ -182,7 +200,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
         setDiffCommentBusy(false)
       }
     },
-    [diffCommentBusy, saveDiffComments, showToast, worktreeId]
+    [activeSessionTabIdRef, announce, diffCommentBusy, saveDiffComments, showToast, worktreeId]
   )
 
   const deleteDiffCommentForFile = useCallback(

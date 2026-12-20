@@ -269,7 +269,6 @@ function GitHubRichMarkdownComposer({
     handleLinkSave,
     handleLinkRemove,
     handleLinkEditCancel,
-    handleLinkCopy,
     cancelHoverBubble,
     onBubblePointerEnter,
     onBubblePointerLeave
@@ -404,7 +403,6 @@ function GitHubRichMarkdownComposer({
             setIsEditingLink(true)
           }}
           onEditCancel={handleLinkEditCancel}
-          onCopy={handleLinkCopy}
           onPointerEnter={onBubblePointerEnter}
           onPointerLeave={onBubblePointerLeave}
           portalToDocument

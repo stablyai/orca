@@ -18533,7 +18533,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "Agent 制御の準備ができました。",
                       "c94ff11e91": "セットアップ状況を再確認できませんでした。",
                       "skillNotInstalled": "Orca CLI スキルはまだインストールされていません。"
                     }
