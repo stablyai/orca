@@ -210,8 +210,10 @@ export function agentLaunchSetupCatalogState(
   const hasModels = models.some((model) => !model.hidden)
   const hasUsableModels =
     hasModels || Boolean(currentModel && !models.some((model) => model.id === currentModel))
-  const catalogPending = !hasUsableModels && entry.catalogRead === 'pending'
-  const settled = !hasUsableModels && !catalogPending
+  // A saved model stays selectable while Retry can recover the missing list.
+  const waitExpired = !hasModels && entry.catalog.waitExpired === true
+  const catalogPending = !hasUsableModels && entry.catalogRead === 'pending' && !waitExpired
+  const settled = waitExpired || (!hasUsableModels && !catalogPending)
   const unsupported =
     settled &&
     (entry.catalogRead === 'unsupported' ||

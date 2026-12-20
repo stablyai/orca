@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { AgentModelCatalogStore } from './agent-model-catalog-store'
 import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
 
@@ -132,4 +132,40 @@ it('a Refresh lists its own catalog again past a failure hold and leaves sibling
   expect(store.shouldRefresh('fp')).toBe(true)
   expect(store.isListing('other-fp')).toBe(true)
   expect(store.retirementRevision('antigravity')).toBe(revision)
+})
+
+it('a retry drops unpublished rows of the stopped probe and keeps both readers', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const { store, ids } = catalog()
+    const started = Promise.withResolvers<void>()
+    const stopped = Promise.withResolvers<{ models: typeof FULL; origin: 'probe' }>()
+    let retrying = false
+    const read = () =>
+      store.refresh('fp', 'antigravity', (_models, _owner, progress) => {
+        if (retrying) {
+          return Promise.resolve({ models: FULL, origin: 'probe' })
+        }
+        progress?.defer?.(
+          () => ({ models: DEGRADED, origin: 'probe' }),
+          () => true
+        )
+        started.resolve()
+        return stopped.promise
+      })
+    const first = read()
+    await started.promise
+    const second = read()
+    vi.setSystemTime(Date.now() + MINUTE)
+    retrying = true
+    store.relistScope('fp')
+    store.flushProgress('fp')
+    expect(ids()).toEqual([])
+    stopped.resolve({ models: DEGRADED, origin: 'probe' })
+    for (const entry of await Promise.all([first, second])) {
+      expect(entry?.models.map((model) => model.id)).toContain('gemini-4-neon')
+    }
+  } finally {
+    vi.useRealTimers()
+  }
 })
