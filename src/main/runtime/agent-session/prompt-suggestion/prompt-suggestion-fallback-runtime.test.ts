@@ -319,7 +319,94 @@ describe('prompt suggestion fallback runtime', () => {
     )
 
     settings.nativeChatPromptSuggestionsFallback = false
-    controller.interestChanged('chat-1', true)
+    controller.settingsChanged()
     expect(publish).toHaveBeenLastCalledWith('chat-1', null)
+  })
+
+  it('ignores stale fallback results after the session switches provider mid-flight', async () => {
+    const deferred: { resolve: ((value: string | null) => void) | null } = { resolve: null }
+    const publish = vi.fn()
+    let provider: 'antigravity' | 'claude' = 'antigravity'
+
+    const controller = createPromptSuggestionFallbackController({
+      getSettings: () => ({
+        nativeChatPromptSuggestions: true,
+        nativeChatPromptSuggestionsFallback: true
+      }),
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider,
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' }
+      }),
+      isWanted: () => true,
+      publish,
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
+      generateWithAdapter: () =>
+        new Promise<string | null>((resolve) => {
+          deferred.resolve = resolve
+        }),
+      generateWithTextAgent: vi.fn(async () => null)
+    })
+
+    const pending = controller.observeStatus(makeSummary())
+    await vi.waitFor(() => expect(deferred.resolve).not.toBeNull())
+    provider = 'claude'
+    deferred.resolve?.('Old provider suggestion')
+    await pending
+
+    expect(publish).not.toHaveBeenCalled()
+  })
+
+  it('does not start a duplicate request when a reader leaves and returns before the first settles', async () => {
+    const publish = vi.fn()
+    let wanted = true
+    const firstDeferred: { resolve: ((value: string | null) => void) | null } = { resolve: null }
+    let calls = 0
+    const generateWithAdapter = vi.fn(() => {
+      calls += 1
+      if (calls === 1) {
+        return new Promise<string | null>((resolve) => {
+          firstDeferred.resolve = resolve
+        })
+      }
+      return Promise.resolve('Fresh retry after settle')
+    })
+
+    const controller = createPromptSuggestionFallbackController({
+      getSettings: () => ({
+        nativeChatPromptSuggestions: true,
+        nativeChatPromptSuggestionsFallback: true
+      }),
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' }
+      }),
+      isWanted: () => wanted,
+      publish,
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
+      generateWithAdapter,
+      generateWithTextAgent: vi.fn(async () => null)
+    })
+
+    const pending = controller.observeStatus(makeSummary())
+    await vi.waitFor(() => expect(firstDeferred.resolve).not.toBeNull())
+    wanted = false
+    controller.interestChanged('chat-1', false)
+    wanted = true
+    controller.interestChanged('chat-1', true)
+    expect(generateWithAdapter).toHaveBeenCalledTimes(1)
+
+    firstDeferred.resolve?.('Interrupted suggestion')
+    await pending
+    await vi.waitFor(() =>
+      expect(publish).toHaveBeenCalledWith(
+        'chat-1',
+        expect.objectContaining({ text: 'Fresh retry after settle' })
+      )
+    )
+    expect(generateWithAdapter).toHaveBeenCalledTimes(2)
   })
 })

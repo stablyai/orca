@@ -1185,7 +1185,9 @@
         "clearCliArguments": "Clear CLI arguments to use each chat’s agent.",
         "cliArgumentsPlaceholder": "Optional arguments for a configured suggestion agent",
         "recipe": "Prompt suggestion",
-        "recipeDescription": "Suggest a concise follow-up prompt after a turn settles for agents without native prediction."
+        "recipeDescription": "Suggest a concise follow-up prompt after a turn settles for agents without native prediction.",
+        "clearCliArgumentsAndModel": "Clear CLI arguments and model override to use each chat’s agent.",
+        "clearModelOverride": "Clear model override to use each chat’s agent."
       }
     },
     "terminal": {

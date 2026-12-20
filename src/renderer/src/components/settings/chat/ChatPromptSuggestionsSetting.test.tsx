@@ -9,9 +9,14 @@ import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 vi.mock('../source-control/SourceControlActionRecipeRow', () => ({
   SourceControlActionRecipeRow: (props: {
     defaultAgentLabel?: string
+    defaultAgentSupportText?: string
     onTemplateChange?: (actionId: string, value: string) => void
   }) => (
-    <div data-testid="prompt-suggestion-recipe-row" data-default-agent={props.defaultAgentLabel}>
+    <div
+      data-testid="prompt-suggestion-recipe-row"
+      data-default-agent={props.defaultAgentLabel}
+      data-support-text={props.defaultAgentSupportText ?? ''}
+    >
       <button
         type="button"
         onClick={() => props.onTemplateChange?.('promptSuggestion', '{basePrompt}\nBe terse.')}
@@ -116,5 +121,70 @@ describe('ChatPromptSuggestionsSetting', () => {
     )
 
     expect(screen.getByTestId('prompt-suggestion-recipe-row')).toBeTruthy()
+  })
+
+  it('keeps the inherited custom command field editable when custom command is empty and explains model overrides', () => {
+    const customSettings = createGlobalSettingsFixture({
+      nativeChatPromptSuggestionsFallback: true,
+      sourceControlAi: {
+        ...getDefaultSourceControlAiSettings(),
+        agentId: 'custom',
+        customAgentCommand: '',
+        actions: {
+          ...getDefaultSourceControlAiSettings().actions,
+          promptSuggestion: {
+            commandInputTemplate: '{basePrompt}',
+            agentArgs: '--fast'
+          }
+        }
+      }
+    })
+    const { rerender } = render(
+      <ChatPromptSuggestionsSetting
+        settings={customSettings}
+        updateSettings={vi.fn()}
+        title="Suggested prompts"
+        description="Suggest next prompts in an empty composer."
+        promptSuggestionsEnabled
+        forceVisible
+      />
+    )
+
+    expect(screen.getByLabelText('Custom command')).toBeTruthy()
+    expect(
+      screen.getByTestId('prompt-suggestion-recipe-row').getAttribute('data-default-agent')
+    ).toBe('Custom command')
+
+    const overrideSettings = createGlobalSettingsFixture({
+      nativeChatPromptSuggestionsFallback: true,
+      sourceControlAi: {
+        ...getDefaultSourceControlAiSettings(),
+        agentId: 'claude',
+        modelOverridesByOperation: {
+          promptSuggestion: { selectedModelByAgent: { claude: 'haiku' } }
+        },
+        actions: {
+          ...getDefaultSourceControlAiSettings().actions,
+          promptSuggestion: {
+            commandInputTemplate: '{basePrompt}',
+            agentArgs: '--fast'
+          }
+        }
+      }
+    })
+    rerender(
+      <ChatPromptSuggestionsSetting
+        settings={overrideSettings}
+        updateSettings={vi.fn()}
+        title="Suggested prompts"
+        description="Suggest next prompts in an empty composer."
+        promptSuggestionsEnabled
+        forceVisible
+      />
+    )
+
+    expect(
+      screen.getByTestId('prompt-suggestion-recipe-row').getAttribute('data-support-text')
+    ).toBe('Clear CLI arguments and model override to use each chat’s agent.')
   })
 })

@@ -206,6 +206,7 @@ export async function prepareOpenCodeTextTaskInput(input: {
     (flags.get('continue') ||
       flags.get('fork') ||
       flags.get('share') ||
+      (input.operation === 'prompt-suggestion' && values.has('command')) ||
       ['session', 'attach', 'server', 'password', 'username'].some((name) => values.has(name)))
   ) {
     throw new Error('OpenCode text task requires a fresh private session')

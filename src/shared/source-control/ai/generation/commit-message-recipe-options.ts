@@ -52,9 +52,25 @@ export function taskPolicyRecipeArgs(
       while (args[index + 1] !== undefined && !args[index + 1].startsWith('-')) {
         index++
       }
-    } else {
-      result.push(token)
+      continue
     }
+    if (options.toolFree) {
+      if (
+        token === '--allow-all-paths' ||
+        token === '--allow-all-tools' ||
+        token === '--yolo' ||
+        token.startsWith('--allow-tool=')
+      ) {
+        continue
+      }
+      if (token === '--allow-tool') {
+        if (args[index + 1] !== undefined && !args[index + 1].startsWith('-')) {
+          index++
+        }
+        continue
+      }
+    }
+    result.push(token)
   }
   return result
 }

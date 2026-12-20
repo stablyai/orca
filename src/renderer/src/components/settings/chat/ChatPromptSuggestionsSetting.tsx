@@ -69,8 +69,11 @@ export function ChatPromptSuggestionsSetting({
     }
   })
 
-  const usesConfiguredCliAgent =
-    Boolean(value.agentArgs?.trim()) || hasPromptSuggestionModelOverride(value.modelChoice)
+  const hasAgentArgs = Boolean(value.agentArgs?.trim())
+  const hasModelOverride = hasPromptSuggestionModelOverride(value.modelChoice)
+  const usesConfiguredCliAgent = hasAgentArgs || hasModelOverride
+  const inheritedCustomCommand =
+    usesConfiguredCliAgent && !recipe?.agentId && config.agentId === CUSTOM_AGENT_ID
   const cliRecipe = usesConfiguredCliAgent
     ? resolveSourceControlAiForOperation({
         settings: {
@@ -91,14 +94,15 @@ export function ChatPromptSuggestionsSetting({
       })
     : null
   const cliAgent = cliRecipe?.ok ? cliRecipe.value.params.agentId : null
-  const defaultAgentLabel = cliAgent
-    ? cliAgent === CUSTOM_AGENT_ID
+  const defaultAgentLabel =
+    inheritedCustomCommand || cliAgent === CUSTOM_AGENT_ID
       ? t(
           'auto.components.settings.SourceControlAiActionRecipeDefaults.0740d30915',
           'Custom command'
         )
-      : getAgentLabel(cliAgent)
-    : t('settings.chat.promptSuggestions.defaultAgent', 'Chat agent')
+      : cliAgent
+        ? getAgentLabel(cliAgent)
+        : t('settings.chat.promptSuggestions.defaultAgent', 'Chat agent')
 
   return (
     <div className="space-y-2">
@@ -133,6 +137,7 @@ export function ChatPromptSuggestionsSetting({
               <div className="space-y-3 pt-1 pb-2">
                 {recipe?.agentId === CUSTOM_AGENT_ID ||
                 cliAgent === CUSTOM_AGENT_ID ||
+                inheritedCustomCommand ||
                 customCommandDirty ? (
                   <CustomAgentCommandField
                     id="chat-prompt-suggestion-custom-command"
@@ -157,12 +162,22 @@ export function ChatPromptSuggestionsSetting({
                   defaultAgentSupportText={
                     cliRecipe && !cliRecipe.ok
                       ? cliRecipe.error
-                      : value.agentArgs?.trim()
+                      : hasAgentArgs && hasModelOverride
                         ? t(
-                            'settings.chat.promptSuggestions.clearCliArguments',
-                            'Clear CLI arguments to use each chat’s agent.'
+                            'settings.chat.promptSuggestions.clearCliArgumentsAndModel',
+                            'Clear CLI arguments and model override to use each chat’s agent.'
                           )
-                        : undefined
+                        : hasModelOverride
+                          ? t(
+                              'settings.chat.promptSuggestions.clearModelOverride',
+                              'Clear model override to use each chat’s agent.'
+                            )
+                          : hasAgentArgs
+                            ? t(
+                                'settings.chat.promptSuggestions.clearCliArguments',
+                                'Clear CLI arguments to use each chat’s agent.'
+                              )
+                            : undefined
                   }
                   defaultAgentArgsPlaceholder={
                     cliAgent

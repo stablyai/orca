@@ -89,7 +89,6 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
   const bumpToken = (sessionId: string): number => {
     const next = (tokenBySession.get(sessionId) ?? 0) + 1
     tokenBySession.set(sessionId, next)
-    inFlightTurnBySession.delete(sessionId)
     return next
   }
 
@@ -107,11 +106,13 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
       clearPublishedIfDisabled(sessionId)
       return
     }
-    if (
-      NATIVE_PROMPT_SUGGESTION_AGENTS.has(summary.agent) ||
-      summary.turnOutcome !== 'success' ||
-      deps.isBotHome?.(summary.workspaceId)
-    ) {
+    if (NATIVE_PROMPT_SUGGESTION_AGENTS.has(summary.agent)) {
+      bumpToken(sessionId)
+      unreadSummaryBySession.delete(sessionId)
+      publishedFallbackSessions.delete(sessionId)
+      return
+    }
+    if (summary.turnOutcome !== 'success' || deps.isBotHome?.(summary.workspaceId)) {
       return
     }
     const lastUserPrompt = summary.latestPrompt.trim()
@@ -133,15 +134,24 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
       return
     }
     const record = deps.getRecord(sessionId)
-    if (!record) {
+    if (!record || NATIVE_PROMPT_SUGGESTION_AGENTS.has(record.provider)) {
+      unreadSummaryBySession.delete(sessionId)
       return
     }
+    const startProvider = record.provider
+    const startAccountHome = record.accountHome?.path ?? null
     const token = bumpToken(sessionId)
     inFlightTurnBySession.set(sessionId, turnKey)
-    const isStillValid = (): boolean =>
-      tokenBySession.get(sessionId) === token &&
-      nativeChatUsesPromptSuggestionFallback(deps.getSettings()) &&
-      deps.isWanted(sessionId)
+    const isStillValid = (): boolean => {
+      const currentRecord = deps.getRecord(sessionId)
+      return (
+        tokenBySession.get(sessionId) === token &&
+        nativeChatUsesPromptSuggestionFallback(deps.getSettings()) &&
+        deps.isWanted(sessionId) &&
+        currentRecord?.provider === startProvider &&
+        (currentRecord?.accountHome?.path ?? null) === startAccountHome
+      )
+    }
 
     try {
       const workspace = await deps.resolveWorkspace(summary.workspaceId)
@@ -238,11 +248,18 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
     } catch (error) {
       deps.onWarn?.('Prompt suggestion fallback failed', { sessionId, error })
     } finally {
-      if (
-        inFlightTurnBySession.get(sessionId) === turnKey &&
-        tokenBySession.get(sessionId) === token
-      ) {
+      if (inFlightTurnBySession.get(sessionId) === turnKey) {
         inFlightTurnBySession.delete(sessionId)
+        const pendingSummary = unreadSummaryBySession.get(sessionId)
+        if (
+          pendingSummary &&
+          tokenBySession.get(sessionId) !== token &&
+          completedTurnBySession.get(sessionId) !== turnKey &&
+          deps.isWanted(sessionId) &&
+          nativeChatUsesPromptSuggestionFallback(deps.getSettings())
+        ) {
+          void observeStatus(pendingSummary)
+        }
       }
     }
   }
@@ -262,8 +279,22 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
       }
     },
 
+    settingsChanged(): void {
+      if (nativeChatUsesPromptSuggestionFallback(deps.getSettings())) {
+        return
+      }
+      for (const sessionId of [...tokenBySession.keys()]) {
+        bumpToken(sessionId)
+      }
+      for (const sessionId of [...publishedFallbackSessions]) {
+        publishedFallbackSessions.delete(sessionId)
+        deps.publish(sessionId, null)
+      }
+    },
+
     close(sessionId: string): void {
       bumpToken(sessionId)
+      inFlightTurnBySession.delete(sessionId)
       completedTurnBySession.delete(sessionId)
       turnSequenceBySession.delete(sessionId)
       unreadSummaryBySession.delete(sessionId)

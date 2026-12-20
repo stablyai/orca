@@ -141,6 +141,14 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       },
       logger
     )
+    context.requireStore().onSettingsChanged?.((updates) => {
+      if (
+        'nativeChatPromptSuggestions' in updates ||
+        'nativeChatPromptSuggestionsFallback' in updates
+      ) {
+        promptSuggestionFallback.settingsChanged()
+      }
+    })
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(
         () => context.requireStore(),

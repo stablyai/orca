@@ -163,7 +163,7 @@ export function buildSecondaryCommitMessageAgentSpecs({
       label: 'GitHub Copilot',
       binary: 'copilot',
       promptDelivery: 'argv',
-      buildArgs: ({ prompt, model, thinkingLevel }) => [
+      buildArgs: ({ prompt, model, thinkingLevel, toolFree }) => [
         '--prompt',
         prompt,
         '--silent',
@@ -173,47 +173,27 @@ export function buildSecondaryCommitMessageAgentSpecs({
         '--model',
         model,
         ...(thinkingLevel ? ['--effort', thinkingLevel] : []),
-        '--available-tools=view,glob,grep',
-        '--allow-tool=read',
+        ...(toolFree
+          ? ['--deny-tool=read']
+          : ['--available-tools=view,glob,grep', '--allow-tool=read']),
         '--deny-tool=write',
         '--deny-tool=shell',
         '--deny-tool=memory',
         '--disable-builtin-mcps',
-        '--allow-all-paths'
+        ...(toolFree ? [] : ['--allow-all-paths'])
       ],
       modelSource: 'static',
       // Copilot filters the picker by account/org policy; retain the full hosted catalog for permitted selections.
       models: [
         { id: 'auto', label: 'Auto' },
-        {
-          id: 'claude-haiku-4.5',
-          label: 'Claude Haiku 4.5'
-        },
-        {
-          id: 'claude-sonnet-4.5',
-          label: 'Claude Sonnet 4.5'
-        },
-        {
-          id: 'claude-sonnet-4.6',
-          label: 'Claude Sonnet 4.6'
-        },
+        { id: 'claude-haiku-4.5', label: 'Claude Haiku 4.5' },
+        { id: 'claude-sonnet-4.5', label: 'Claude Sonnet 4.5' },
+        { id: 'claude-sonnet-4.6', label: 'Claude Sonnet 4.6' },
         { id: 'claude-opus-4.5', label: 'Claude Opus 4.5' },
-        {
-          id: 'claude-opus-4.6',
-          label: 'Claude Opus 4.6'
-        },
-        {
-          id: 'claude-opus-4.6-fast',
-          label: 'Claude Opus 4.6 Fast'
-        },
-        {
-          id: 'claude-opus-4.7',
-          label: 'Claude Opus 4.7'
-        },
-        {
-          id: 'gpt-4.1',
-          label: 'GPT-4.1'
-        },
+        { id: 'claude-opus-4.6', label: 'Claude Opus 4.6' },
+        { id: 'claude-opus-4.6-fast', label: 'Claude Opus 4.6 Fast' },
+        { id: 'claude-opus-4.7', label: 'Claude Opus 4.7' },
+        { id: 'gpt-4.1', label: 'GPT-4.1' },
         {
           id: 'gpt-5-mini',
           label: 'GPT-5 Mini',
