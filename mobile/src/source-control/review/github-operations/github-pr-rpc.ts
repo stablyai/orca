@@ -251,7 +251,8 @@ export function fetchPRChecks(
         worktreeId,
         {
           prNumber: args.prNumber,
-          ...(args.refresh ? { noCache: true, userRefresh: true } : {}),
+          // Only an action's read may start the host's stopped WSL distro (E9); passive loads never do.
+          ...(args.refresh ? { noCache: true, userRefresh: true, wakeWslDistro: true } : {}),
           ...(args.background && !args.refresh ? { reason: 'swr' } : {})
         },
         { prRepo: args.prRepo, headSha: args.headSha }
