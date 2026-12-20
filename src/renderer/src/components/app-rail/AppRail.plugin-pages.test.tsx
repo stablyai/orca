@@ -2,7 +2,9 @@
 
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { isOrcaRailName } from '@/components/plugins/rail-pages/orca-rail-names'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { setPluginPageRoute } from '@/store/plugins/navigation/plugin-page-route'
@@ -132,4 +134,22 @@ it("names the plugin when a page would read as one of Orca's own entries", () =>
   expect(item('tasks')?.getAttribute('aria-label')).toBe('Tasks')
   expect(item('plugin:acme.tasks/home')?.getAttribute('aria-label')).toBe('Tasks (acme.tasks)')
   expect(item('plugin:acme.one/home')?.getAttribute('aria-label')).toBe('one: Home')
+})
+
+it("knows the name of each of the rail's own buttons", () => {
+  // On Workspaces and signed out, the rail also shows Workspace board, Reveal current and Settings.
+  useAppStore.setState({ activeView: 'terminal', sidebarBody: 'workspaces', sidebarOpen: true })
+  setPlugins([])
+  const { rerender } = render(railView())
+  const unknown = (): string[] =>
+    [...document.querySelectorAll('[data-app-rail-item]')]
+      // Reveal current adds why it is off to its name.
+      .map((button) => button.getAttribute('aria-label')?.split('. ')[0] ?? '')
+      .filter((label) => !isOrcaRailName(label, translate))
+  expect(item('workspaceBoard')).not.toBeNull()
+  expect(unknown()).toEqual([])
+  rail.capacity = 4
+  rerender(railView())
+  expect(item('more')).not.toBeNull()
+  expect(unknown()).toEqual([])
 })

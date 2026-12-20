@@ -3,6 +3,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { showPluginPage } from './plugin-page-navigation'
 import { openPluginPageView } from './plugin-page-view-request'
 
 const PAGE = 'plugin:acme.fleet/home'
@@ -13,7 +14,7 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-it('refuses to capture a page while Settings is open, which may hold unsaved edits', async () => {
+it('captures a page only while Orca shows it, and never changes the view', async () => {
   usePluginPanelsStore.getState().setPlugins([
     {
       pluginKey: 'acme.fleet',
@@ -33,18 +34,24 @@ it('refuses to capture a page while Settings is open, which may hold unsaved edi
       restarts: 0
     }
   ])
-  useAppStore.setState({ activeView: 'settings' })
-  const reply = await openPluginPageView(
-    {
-      requestId: 'shot',
-      kind: 'open-panel',
-      pluginKey: 'acme.fleet',
-      panelId: 'home',
-      capture: { guestRevision: null, timeoutMs: 1 }
-    },
-    PAGE,
-    async (requestId) => ({ requestId, ok: true })
-  )
-  expect(reply).toMatchObject({ ok: false, code: 'not_shown' })
-  expect(useAppStore.getState().activeView).toBe('settings')
+  const capture = (): ReturnType<typeof openPluginPageView> =>
+    openPluginPageView(
+      {
+        requestId: 'shot',
+        kind: 'open-panel',
+        pluginKey: 'acme.fleet',
+        panelId: 'home',
+        capture: { guestRevision: null, timeoutMs: 1 }
+      },
+      PAGE,
+      async (requestId) => ({ requestId, ok: true })
+    )
+  // Settings may hold unsaved edits; Tasks is a full page a person may be working in.
+  for (const activeView of ['settings', 'tasks', 'terminal'] as const) {
+    useAppStore.setState({ activeView })
+    expect(await capture()).toMatchObject({ ok: false, code: 'not_shown' })
+    expect(useAppStore.getState().activeView).toBe(activeView)
+  }
+  showPluginPage(PAGE)
+  expect(await capture()).toMatchObject({ ok: true })
 })

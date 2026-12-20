@@ -15,6 +15,9 @@ type CapturePanel = (
   capture: PluginViewCapture
 ) => Promise<PluginViewReply>
 
+const NOT_SHOWN_MESSAGE =
+  'Orca is not showing this page; show it with `orca plugin open`, then run this again'
+
 /** `orca plugin open` / `shot` of a page; null when `tabKey` is a sidebar panel. */
 export function openPluginPageView(
   request: Extract<PluginViewRequest, { kind: 'open-panel' }>,
@@ -26,17 +29,17 @@ export function openPluginPageView(
     return null
   }
   const { requestId, capture } = request
-  const { activeView } = useAppStore.getState()
-  const shown = activeView === 'plugins' && usePluginPageRoute.getState().tabKey === tabKey
-  // A capture never leaves Settings: its unsaved edits would be lost without asking.
-  const message =
-    capture && activeView === 'settings'
-      ? 'Orca is showing Settings; close it, then run this again'
-      : capture?.ifShown && !shown
-        ? 'Orca is not showing this page'
-        : null
-  if (message) {
-    return Promise.resolve({ requestId, ok: false, code: PLUGIN_VIEW_NOT_SHOWN_CODE, message })
+  const shown =
+    useAppStore.getState().activeView === 'plugins' &&
+    usePluginPageRoute.getState().tabKey === tabKey
+  // A capture never changes the view: a person may be working in it, or have unsaved settings.
+  if (capture && !shown) {
+    return Promise.resolve({
+      requestId,
+      ok: false,
+      code: PLUGIN_VIEW_NOT_SHOWN_CODE,
+      message: NOT_SHOWN_MESSAGE
+    })
   }
   if (!shown) {
     showPluginPage(tabKey)

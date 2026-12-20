@@ -14,6 +14,9 @@ export function isOrcaRailName(name: string, t: Translate): boolean {
     t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile'),
     t('appRail.more', 'More'),
     t('appRail.customize', 'Customize'),
-    t('appRail.account', 'Account')
+    t('sidebar.revealCurrent.label', 'Reveal current'),
+    t('auto.components.sidebar.SidebarToolbar.49f62c5665', 'Workspace board'),
+    t('appRail.account', 'Account'),
+    t('auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998', 'Settings')
   ].some((own) => key(own) === key(name))
 }
