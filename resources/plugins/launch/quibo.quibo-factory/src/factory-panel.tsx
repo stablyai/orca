@@ -1,4 +1,4 @@
-import { atom, read, set, Stack, Tab, Tabs } from 'orca'
+import { atom, Box, read, set, Stack, Tab, Tabs } from 'orca'
 import * as agents from './agents-panel'
 import * as budgets from './budgets-panel'
 import * as costs from './costs-panel'
@@ -36,6 +36,7 @@ const top = atom('board')
 const orgView = atom<View>('members')
 const moreView = atom<View>('health')
 
+const READABLE_WIDTH = 960
 const started = new Set<View>()
 let pill: ReturnType<typeof hostOrgSwitcher> | null = null
 
@@ -74,7 +75,17 @@ export function setup(): void {
 
 function content(view: View, active: string) {
   const Content = VIEWS[view].default
-  return view === active ? <Content /> : null
+  if (view !== active) {
+    return null
+  }
+  // The board uses the full width; other views stay at a readable measure.
+  return view === 'board' ? (
+    <Content />
+  ) : (
+    <Box maxWidth={READABLE_WIDTH}>
+      <Content />
+    </Box>
+  )
 }
 
 export default function FactoryPanel() {
