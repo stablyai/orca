@@ -164,7 +164,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
     }
     expect(await offline.holds(owner, held)).toBe(false)
     await expect(offline.heartbeat(owner, held)).rejects.toMatchObject({ code: 'offline' })
-    expect(await a.db.query('SELECT 1 FROM claims')).toEqual([])
+    // Only the copy of the claim granted while online.
+    expect(await a.db.query('SELECT ticket_id FROM claims')).toEqual([{ ticket_id: ticketId }])
     await gone.close()
   })
 })

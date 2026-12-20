@@ -64,4 +64,18 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine client', () => {
     expect(stored.map((ticket) => ticket.title).sort()).toEqual(['before', 'missed'])
     client.close()
   }, 30_000)
+
+  it('says a refused token was refused rather than that the engine is offline', async () => {
+    const client = createEngineClient({ url, token: 'not-a-token', version: '1.0.0' })
+    await expect(client.connect()).rejects.toMatchObject({ code: 'unauthorized' })
+    // Checking again must not fall back to looking offline.
+    const again = client.connect()
+    await expect(client.tickets.list()).rejects.toMatchObject({
+      code: 'unauthorized',
+      message: expect.stringContaining('token issue')
+    })
+    await expect(again).rejects.toMatchObject({ code: 'unauthorized' })
+    expect(client.state()).toBe('unauthorized')
+    client.close()
+  })
 })

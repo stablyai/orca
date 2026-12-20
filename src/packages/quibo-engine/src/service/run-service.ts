@@ -3,6 +3,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { EngineError } from '../contracts/errors'
+import { nameFailedDatabase } from '../db/name-failed-database'
 import { createEngine } from '../engine'
 import { prepareCentralCopy } from './central-copy'
 import { engineConfigFromEnv, readEnvFile } from './env-file'
@@ -35,7 +36,9 @@ export async function runService(files: {
   const engine = createEngine(config)
   let unfollow: (() => void) | undefined
   try {
-    await engine.db.migrate()
+    await engine.db.migrate().catch((error: unknown) => {
+      throw nameFailedDatabase(error, 'local')
+    })
     const centralMemberId = config.centralDsn
       ? await prepareCentralCopy(engine.db, config, config.centralDsn)
       : null

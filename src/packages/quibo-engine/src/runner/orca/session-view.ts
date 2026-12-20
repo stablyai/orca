@@ -10,7 +10,22 @@ export function stateOf(terminal: TerminalRow | undefined): SessionState {
   if (terminal.exitCause) {
     return terminal.exitCause.kind === 'unknown' ? 'cannot-tell' : 'dead'
   }
+  // Why: after a restart the host can prove an exit it no longer has a cause for.
+  if (terminal.verdict === 'exited') {
+    return 'dead'
+  }
   return terminal.connected ? 'live' : 'cannot-tell'
+}
+
+// Why: an Orca restart reissues handles but keeps the pane (tab and leaf ids).
+export function terminalOf(
+  terminals: TerminalRow[],
+  record: SessionRecord
+): TerminalRow | undefined {
+  return (
+    terminals.find((entry) => entry.handle === record.terminalHandle) ??
+    terminals.find((entry) => `${entry.tabId}:${entry.leafId}` === record.paneKey)
+  )
 }
 
 export function ticketSlug(ticket: { id: string; number: number }): string {

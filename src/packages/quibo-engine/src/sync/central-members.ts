@@ -23,7 +23,8 @@ export function createCentralMemberService(
     add: (actor, name, role) => thenCopy(remote.add(actor, name, role)),
     setRole: (actor, memberId, role) => thenCopy(remote.setRole(actor, memberId, role)),
     remove: (actor, memberId) => thenCopy(remote.remove(actor, memberId)),
-    createLogin: (actor, memberId) => thenCopy(remote.createLogin(actor, memberId)),
+    createLogin: (actor, memberId, options) =>
+      thenCopy(remote.createLogin(actor, memberId, options)),
     addProject: (actor, project) => thenCopy(remote.addProject(actor, project))
   }
 }
