@@ -66,6 +66,7 @@ export function createBackendWindowHostBridge(
   const reader = createWindowOwnershipSnapshotReader()
   const closing = new Set<string>()
   let quitFrozen = false
+  let openGeneration = 0
   let disposed = false
   setWindowOwnershipReader(reader)
 
@@ -77,7 +78,7 @@ export function createBackendWindowHostBridge(
     })
   const sendQuitFreeze = (frozen: boolean): void => {
     if (!disposed) {
-      void invoke({ call: 'quitFreeze', args: { frozen } }).catch(() => {})
+      void invoke({ call: 'quitFreeze', args: { frozen, openGeneration } }).catch(() => {})
     }
   }
   let hostRef: DesktopWindowHost | null = null
@@ -93,9 +94,11 @@ export function createBackendWindowHostBridge(
       }
       menuSourceRef?.clear()
     },
-    onConnectedSync: () => {
-      if (quitFrozen) {
-        sendQuitFreeze(true)
+    onConnectedSync: (newBackend) => {
+      if (newBackend && !quitFrozen) {
+        openGeneration = 0
+      } else if (quitFrozen || openGeneration > 0) {
+        sendQuitFreeze(quitFrozen)
       }
     }
   })
@@ -179,7 +182,12 @@ export function createBackendWindowHostBridge(
       return null
     }
     if (a.type === 'open') {
-      if (!w.openWindow(a.request, a.title)) {
+      if (
+        quitFrozen ||
+        deps.isQuitting() ||
+        (a.openGeneration !== undefined && a.openGeneration !== openGeneration) ||
+        !w.openWindow(a.request, a.title)
+      ) {
         return { ok: false }
       }
       const row = windowTableRowOf(appWindowByKey(a.request.windowKey))
@@ -243,6 +251,7 @@ export function createBackendWindowHostBridge(
     freezeForQuit() {
       if (!quitFrozen) {
         quitFrozen = true
+        openGeneration++
         sendQuitFreeze(true)
       }
     },
