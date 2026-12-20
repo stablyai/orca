@@ -9,7 +9,11 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { buildHydratedTabState, type RestoredTerminalTitleChange } from './tabs-hydration'
+import {
+  buildHydratedTabState,
+  pruneTabGroupLayoutForGroups,
+  type RestoredTerminalTitleChange
+} from './tabs-hydration'
 import { projectWorktreeTabModelReconciliation } from './tabs-reconciliation'
 import { selectFolderWorkspaces } from '../../workspaces/catalog/workspace-record-fields'
 import {
@@ -120,7 +124,9 @@ function withLiveBrowserRows(
         worktreeId: key,
         tabs: [],
         groups: slots,
-        groupLayout: state.layoutByWorktree[key]
+        groupLayout:
+          pruneTabGroupLayoutForGroups(state.layoutByWorktree[key], new Set(groups.keys())) ??
+          undefined
       })
       const placed = placeHeldEmptyGroups(
         { worktreeId: key, tabs: [], groups: savedGroups, groupLayout: tabGroupLayouts[key] },
