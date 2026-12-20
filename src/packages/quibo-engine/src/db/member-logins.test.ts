@@ -16,6 +16,7 @@ function services(dsn: string): EngineContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tickets and members read only these
   const context = {
     db: createDatabase({ config: { dsn } }),
+    // ast-grep-ignore: test-no-wall-clock -- lease expiry is also judged by the database clock
     clock: { now: () => new Date() }
   } as EngineContext
   context.events = createEventStore(context)
