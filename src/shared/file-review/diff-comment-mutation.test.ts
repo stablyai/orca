@@ -155,4 +155,25 @@ describe('mergeDiffCommentMutation', () => {
       mergeDiffCommentMutation([note()], [note({ aiReview: { ...tag, also: [] } })], [])
     ).toEqual([])
   })
+
+  it('keeps the host’s tag on a successor a teammate’s tagless removal hands over', () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't',
+      also: [{ reviewerId: 'y', reviewerLabel: 'Y', severity: 'nit', title: 'u', body: 'b' }]
+    }
+    const forged = { ...tag, reviewerId: 'forged', also: undefined }
+    const written = applyDiffCommentWrite([note({ aiReview: tag })], {
+      diffComments: [note({ id: 'n:1', body: 'mine', aiReview: forged })],
+      diffCommentsBase: [note()],
+      keepStoredReviewTags: true
+    })!
+    expect(written.map((n) => [n.id, n.aiReview?.reviewerId])).toEqual([
+      ['n:2', 'y'],
+      ['n:1', undefined]
+    ])
+  })
 })

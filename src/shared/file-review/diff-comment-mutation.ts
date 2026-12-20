@@ -269,13 +269,16 @@ export function applyDiffCommentWrite(
     keepStoredReviewTags
   }: { diffComments?: DiffComment[] } & DiffCommentBaseMutation
 ): DiffComment[] | undefined {
-  const written = diffComments
-    ? diffCommentsBase
-      ? mergeDiffCommentMutation(diffCommentsBase, current ?? [], diffComments)
+  // Before the merge, so a successor the merge hands over keeps the tag the host put on it.
+  const requested =
+    diffComments && keepStoredReviewTags
+      ? withStoredReviewTags(diffComments, current ?? [])
       : diffComments
+  const merged = requested
+    ? diffCommentsBase
+      ? mergeDiffCommentMutation(diffCommentsBase, current ?? [], requested)
+      : requested
     : undefined
-  const merged =
-    written && keepStoredReviewTags ? withStoredReviewTags(written, current ?? []) : written
   if (deliveredDiffCommentSnapshots) {
     return applyDeliveredSnapshots(merged ?? current ?? [], deliveredDiffCommentSnapshots)
   }
