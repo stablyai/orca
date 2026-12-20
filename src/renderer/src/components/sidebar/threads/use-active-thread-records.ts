@@ -3,7 +3,6 @@ import { describe } from './thread-record'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { useAgentPaneThreadsDefaultHostId } from '../../activity/threads/use-agent-pane-thread-store-data'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
@@ -12,7 +11,6 @@ export function useActiveThreadRecords(
   store: ActivityThreadSnapshot['storeData'],
   allThreads: AgentPaneThread[]
 ) {
-  const defaultHostId = useAgentPaneThreadsDefaultHostId()
   const workers = useMemo(
     () =>
       allThreads.filter(
@@ -34,7 +32,7 @@ export function useActiveThreadRecords(
         return identity?.worktreeId === thread.worktree.id &&
           identity.agent === thread.agentType &&
           identity.executionHostId ===
-            getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined, defaultHostId)
+            getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
           ? identity.providerSession?.id
           : undefined
       })
@@ -44,20 +42,20 @@ export function useActiveThreadRecords(
     () =>
       live.map((thread, index) => ({
         thread,
-        row: describe(thread, reported[index], defaultHostId)
+        row: describe(thread, reported[index])
       })),
-    [live, reported, defaultHostId]
+    [live, reported]
   )
   const excluded = useMemo(() => {
     const keys = new Set<string>()
     for (const [index, thread] of workers.entries()) {
-      const row = describe(thread, reported[live.length + index], defaultHostId)
+      const row = describe(thread, reported[live.length + index])
       if (row) {
         keys.add(row.key)
       }
     }
     return keys
-  }, [workers, reported, live.length, defaultHostId])
+  }, [workers, reported, live.length])
 
   return { active, excluded }
 }

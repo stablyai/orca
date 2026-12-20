@@ -1,3 +1,8 @@
+import {
+  selectWorktreesByRepo,
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
@@ -51,23 +56,26 @@ export function useClosedThreads(
     store
   const workerPanes = useMemo(() => createWorkerPaneSelector(), [])
   const hidden = useShallow(workerPanes)(agentStatusByPaneKey)
+  const worktreesByRepo = selectWorktreesByRepo(store)
+  const detectedWorktreesByRepo = selectDetectedWorktreesByRepo(store)
+  const folderWorkspaces = selectFolderWorkspaces(store)
   // getKnownWorktreeById reads the current catalog through a stable function.
   const catalog = useMemo(
     () => ({
       repos,
       getKnownWorktreeById,
-      worktrees: store.worktreesByRepo,
-      detected: store.detectedWorktreesByRepo,
-      folders: store.folderWorkspaces,
+      worktrees: worktreesByRepo,
+      detected: detectedWorktreesByRepo,
+      folders: folderWorkspaces,
       groups: store.projectGroups,
       floating: store.floatingWorkspacePath
     }),
     [
       repos,
       getKnownWorktreeById,
-      store.worktreesByRepo,
-      store.detectedWorktreesByRepo,
-      store.folderWorkspaces,
+      worktreesByRepo,
+      detectedWorktreesByRepo,
+      folderWorkspaces,
       store.projectGroups,
       store.floatingWorkspacePath
     ]

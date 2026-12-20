@@ -115,7 +115,7 @@ export const ThreadCard = memo(function ThreadCard({
           align="start"
           sideOffset={14}
           variant="notice-card"
-          className="pointer-events-none bg-[color-mix(in_srgb,var(--notice-surface)_60%,var(--popover))]"
+          className="pointer-events-none"
           showArrow={false}
         >
           <div className="space-y-2.5 wrap-anywhere">

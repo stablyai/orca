@@ -1,20 +1,17 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import type { RpcContext } from '../../core'
+import { OrcaRuntimeService } from '../../../orca-runtime'
 import { finishRetiredChatClose } from './finish-retired-chat-close'
 
 it('only confirms a retired chat once its provider exits and preserves a reopened tab', async () => {
   const rig = await createQueuedMessageTestRig()
   const id = 'session-alpha'
-  const context = {
-    runtime: {
-      currentLocalStructuredSessionPresentation: () => null,
-      chatTabPeople: () => ['owner'],
-      bots: { list: () => [] }
-    }
-  } as unknown as RpcContext
+  const context = { runtime: new OrcaRuntimeService() }
+  vi.spyOn(context.runtime, 'currentLocalStructuredSessionPresentation').mockReturnValue(null)
+  vi.spyOn(context.runtime, 'chatTabPeople').mockReturnValue(['owner'])
+  vi.spyOn(context.runtime.bots, 'list').mockReturnValue([])
   const retry = () =>
     finishRetiredChatClose(
       context,
