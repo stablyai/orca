@@ -55,19 +55,15 @@ export function bindPluginDesktopViews(
         // A listed id (`identity:...`) and a folder on a paired host name their window's workspace only
         // through the catalog; one it doesn't list keeps its plain id.
         const { workspaceId } = body
-        const peek = () =>
-          runtime.peekPublishedWorkspaceFileTarget({ workspaceId, relativePath: '' })
-        let listed = peek()
+        const listed = runtime.peekPublishedWorkspaceFileTarget({ workspaceId, relativePath: '' })
+        let [id, hostId] = [listed?.worktree.id, listed?.executionHostId]
         if (listed === undefined && workspaceId.startsWith('identity:')) {
           // No list is published right now, and this id names nothing without one.
-          await runtime.showManagedWorktree(workspaceId).catch(() => undefined)
-          listed = peek()
+          const found = await runtime.showManagedWorktree(workspaceId).catch(() => null)
+          ;[id, hostId] = [found?.id, found?.hostId]
         }
         key = ownership.groups.ownerOfTab(
-          runtime.resolveWorkspaceIdentity(
-            listed?.worktree.id ?? workspaceId,
-            listed?.executionHostId
-          ),
+          runtime.resolveWorkspaceIdentity(id ?? workspaceId, hostId),
           structuredAgentSessionTabId(body.sessionId)
         )
       } else if (body.kind === 'open-file') {
