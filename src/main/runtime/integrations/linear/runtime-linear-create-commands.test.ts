@@ -68,6 +68,7 @@ function stubCreateResolution(commands: RuntimeLinearCreateCommands): void {
 
 function failUnconfirmedCreate(): void {
   createIssueForAgentMock.mockImplementation(async (...args: unknown[]) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mock boundary; the options object is built by the code under test and only beforeInvoke is read.
     const options = args[4] as { beforeInvoke?: () => void }
     options.beforeInvoke?.()
     throw new LinearWriteFailure('unconfirmed', 'lost response')
@@ -259,6 +260,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
         error = caught
       }
       expect(error).toMatchObject({ code: 'linear_write_unconfirmed' })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test reads the error payload this code produces; optional chaining falls back when absent.
       return (error as { data?: { nextSteps?: string[] } }).data?.nextSteps?.[0] ?? ''
     }
 
@@ -386,6 +388,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
         error = caught
       }
       expect(error).toMatchObject({ code: 'linear_write_unconfirmed' })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test reads the error payload this code produces; optional chaining falls back when absent.
       const command = (error as { data?: { nextSteps?: string[] } }).data?.nextSteps?.[0] ?? ''
       expect(command).toContain('orca linear create')
       return command
@@ -419,6 +422,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
     await commands.linearIssueCreate({ title: 'Title', teamInput: 'ENG' })
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mock boundary; the recorded shape is produced by the code under test and only read here.
     const options = createIssueForAgentMock.mock.calls[0]?.[4] as Record<string, unknown>
     expect(options).not.toHaveProperty('assigneeId')
     expect(options).not.toHaveProperty('estimate')
@@ -451,6 +455,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
       error = caught
     }
     expect(error).toMatchObject({ code: 'linear_write_unconfirmed' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test reads the error payload this code produces; optional chaining falls back when absent.
     const nextSteps = (error as { data?: { nextSteps?: string[] } }).data?.nextSteps ?? []
     expect(nextSteps[0]).toContain('--assignee=null')
     expect(nextSteps[0]).toContain('--estimate=null')
@@ -478,6 +483,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
     } catch (caught) {
       error = caught
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test reads the error payload this code produces; optional chaining falls back when absent.
     const nextSteps = (error as { data?: { nextSteps?: string[] } }).data?.nextSteps ?? []
     expect(nextSteps[0]).not.toContain('--assignee=')
     expect(nextSteps[0]).not.toContain('--estimate=')
@@ -508,6 +514,7 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
         nextSteps: [expect.stringContaining('--no-default-template')]
       }
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test reads the error payload this code produces; optional chaining falls back when absent.
     const nextSteps = (error as { data?: { nextSteps?: string[] } }).data?.nextSteps ?? []
     expect(nextSteps[0]).not.toContain('--template=')
   })

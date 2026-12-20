@@ -61,6 +61,7 @@ describe('linear create null clears', () => {
 
     await run()
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mock boundary; the recorded shape is produced by the code under test and only read here.
     const request = call.mock.calls[0]?.[1] as Record<string, unknown>
     expect(request.projectInput).toBeUndefined()
     expect(request.assignee).toBeUndefined()
@@ -97,11 +98,13 @@ describe('linear create null clears', () => {
 
     await empty.run()
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mock boundary; the recorded shape is produced by the code under test and only read here.
     const emptyRequest = empty.call.mock.calls[0]?.[1] as Record<string, unknown>
     expect(emptyRequest.body).toBe('')
 
     const omitted = createHarness([['title', 'Title']])
     await omitted.run()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mock boundary; the recorded shape is produced by the code under test and only read here.
     const omittedRequest = omitted.call.mock.calls[0]?.[1] as Record<string, unknown>
     expect(omittedRequest).not.toHaveProperty('body')
   })
@@ -111,6 +114,7 @@ describe('linear create null clears', () => {
 
     await omitted.run()
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mock boundary; the recorded shape is produced by the code under test and only read here.
     const request = omitted.call.mock.calls[0]?.[1] as Record<string, unknown>
     expect(request.labels).toBeUndefined()
   })
@@ -121,6 +125,7 @@ describe('linear create null clears', () => {
 
     await empty.run()
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mock boundary; the recorded shape is produced by the code under test and only read here.
     const request = empty.call.mock.calls[0]?.[1] as Record<string, unknown>
     expect(request.labels).toEqual([])
   })

@@ -100,6 +100,7 @@ async function requestSubIssueProjectId(projectId?: string): Promise<unknown> {
   if (!request) {
     throw new Error('linear.createIssue request was not sent')
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test boundary; args are captured from the client call this code makes and only read here.
   const payload = request.args[1] as Record<string, unknown>
   await act(async () => {
     request.resolve({

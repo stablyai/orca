@@ -37,6 +37,7 @@ function lastCreateInput(): Record<string, unknown> {
   if (!call) {
     throw new Error('Linear createIssue was not called')
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test mock boundary; the recorded shape is produced by the code under test and only read here.
   return call[0] as Record<string, unknown>
 }
 

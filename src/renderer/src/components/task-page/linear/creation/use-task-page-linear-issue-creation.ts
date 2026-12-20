@@ -21,6 +21,7 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     selectedLinearProject,
     newLinearIssueTitle,
     newLinearIssueBody,
+    newLinearIssueBodyTouched,
     newLinearIssueSubmitting,
     newLinearIssueStateId,
     newLinearIssueStateTouched,
@@ -101,11 +102,16 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     const initialSelection = origin.selection
     publication.current?.release()
     publication.current = null
+    // Why: '' after typing opts out of the template; untouched and whitespace-only bodies omit so it applies.
+    const description =
+      newLinearIssueBody.trim() !== '' || (newLinearIssueBody === '' && newLinearIssueBodyTouched)
+        ? newLinearIssueBody
+        : undefined
     try {
       const result = await linearCreateIssue(origin.source, {
         teamId: newLinearIssueTargetTeam.id,
         title,
-        ...(newLinearIssueBody ? { description: newLinearIssueBody } : {}),
+        ...(description !== undefined ? { description } : {}),
         workspaceId: newLinearIssueTargetTeam.workspaceId,
         ...(newLinearIssueStateTouched && newLinearIssueStateId
           ? { stateId: newLinearIssueStateId }
@@ -178,6 +184,7 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     }
   }, [
     newLinearIssueBody,
+    newLinearIssueBodyTouched,
     newLinearIssueSubmitting,
     newLinearIssueTargetTeam,
     newLinearIssueTitle,

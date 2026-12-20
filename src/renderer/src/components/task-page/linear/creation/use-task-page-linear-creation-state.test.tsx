@@ -11,11 +11,18 @@ import { useTaskPageLinearIssueCreation } from './use-task-page-linear-issue-cre
 import { TaskPageLinearIssueAttributes } from './IssueAttributes'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import type { TaskPageLinearProjectCreationModel } from './use-task-page-linear-project-creation'
+import {
+  completeLinearIssueForm,
+  handoffLinearIssueForm,
+  linearIssueFormSignature,
+  type LinearIssueForm
+} from '@/components/task-page/creation/use-task-creation-draft-retention'
 
 const states = vi.hoisted(() => new Map<string, Promise<LinearWorkflowState[]>>())
 const sent = vi.hoisted(
   (): {
     teamId: string
+    description?: string
     stateId?: string
     priority?: number
     assigneeId?: string | null
@@ -34,6 +41,7 @@ vi.mock('@/runtime/linear/runtime-linear-issue-client', () => ({
     _settings: unknown,
     input: {
       teamId: string
+      description?: string
       stateId?: string
       priority?: number
       assigneeId?: string | null
@@ -170,6 +178,63 @@ it('omits untouched picker defaults and sends explicit overrides', async () => {
     assigneeId: null,
     projectId: null,
     labelIds: ['label-1']
+  })
+})
+
+it('sends an explicit empty description only after typed text is erased', async () => {
+  states.set('A', Promise.resolve([todo('a-todo')]))
+  const { result } = renderHook(() =>
+    useTaskPageLinearIssueCreation({ ...model, ...useTaskPageLinearCreationState(model) })
+  )
+  act(() => {
+    result.current.setNewLinearIssueOpen(true)
+    result.current.setNewLinearIssueTitle('Fix it')
+    // Restoring an empty draft must not count as typing.
+    result.current.setNewLinearIssueBody('')
+  })
+  await waitFor(() => expect(result.current.newLinearIssueStateId).toBe('a-todo'))
+  expect(result.current.newLinearIssueBodyTouched).toBe(false)
+  await act(() => result.current.handleCreateNewLinearIssue())
+  expect(sent[0]).not.toHaveProperty('description')
+
+  act(() => result.current.setNewLinearIssueBody('draft'))
+  act(() => result.current.setNewLinearIssueBody(''))
+  expect(result.current.newLinearIssueBodyTouched).toBe(true)
+  await act(() => result.current.handleCreateNewLinearIssue())
+  expect(sent[1]).toHaveProperty('description', '')
+
+  act(() => result.current.setNewLinearIssueBody('   '))
+  await act(() => result.current.handleCreateNewLinearIssue())
+  expect(sent[2]).not.toHaveProperty('description')
+})
+
+it('clears bodyTouched when the form completes or hands off to another runtime', () => {
+  const form: LinearIssueForm = {
+    occurrence: {},
+    titleContributor: {},
+    bodyContributor: {},
+    title: 'Fix it',
+    body: '',
+    bodyTouched: true,
+    open: true,
+    runtime: 'local',
+    attempt: null,
+    stateId: null,
+    stateIdTouched: false,
+    assigneeId: undefined,
+    priority: null,
+    projectId: undefined,
+    labelIds: [],
+    retirement: null
+  }
+  expect(
+    completeLinearIssueForm(form, 'local', 'local', linearIssueFormSignature(form))
+  ).toMatchObject({ open: false, body: '', bodyTouched: false })
+  expect(handoffLinearIssueForm(form, 'remote')).toMatchObject({
+    open: false,
+    runtime: 'remote',
+    body: '',
+    bodyTouched: false
   })
 })
 

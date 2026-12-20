@@ -12,7 +12,8 @@ import {
   sameLinearIssueFormSignature as sameSignature,
   linearIssueFormSignature as signatureOf,
   completeLinearIssueForm as completeForm,
-  handoffLinearIssueForm as handoff
+  handoffLinearIssueForm as handoff,
+  newLinearIssueFormContributors
 } from '@/components/task-page/creation/use-task-creation-draft-retention'
 import { useNewLinearIssueProjects } from './use-new-linear-issue-projects'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
@@ -30,9 +31,7 @@ export function useLinearIssueCreationForm(
       ...pickerDefaults,
       runtime,
       attempt: null,
-      occurrence: {},
-      titleContributor: {},
-      bodyContributor: {},
+      ...newLinearIssueFormContributors(),
       retirement: null
     }
   )
@@ -75,7 +74,7 @@ export function useLinearIssueCreationForm(
             ...extra,
             occurrence: key === 'open' && next ? contribution : previous.occurrence,
             titleContributor: key === 'title' ? contribution : previous.titleContributor,
-            bodyContributor: key === 'body' ? contribution : previous.bodyContributor,
+            ...(key === 'body' ? { bodyContributor: contribution, bodyTouched: true } : {}),
             retirement: key === 'open' ? (next ? null : signatureOf(previous)) : previous.retirement
           }
         })
@@ -111,6 +110,7 @@ export function useLinearIssueCreationForm(
     newLinearIssueOpen: form.open,
     newLinearIssueTitle: form.title,
     newLinearIssueBody: form.body,
+    newLinearIssueBodyTouched: form.bodyTouched,
     newLinearIssueSubmitting: form.attempt !== null,
     newLinearIssueStateId: form.stateId,
     newLinearIssueStateTouched: form.stateIdTouched,
