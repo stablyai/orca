@@ -65,7 +65,9 @@ describe('createChatNamingPushPersist', () => {
     const state = createRemoteRuntimeHostChatNamingPushState({
       'remote-x': { snapshot: false, pending: true }
     })
-    const updateSettingsAndFlush = vi.fn(async () => ({}))
+    const updateSettingsAndFlush = vi.fn(
+      async (_updates: unknown, _options?: { notifyListeners?: boolean }) => ({})
+    )
     const persist = createChatNamingPushPersist({ updateSettingsAndFlush } as never, state)
     await persist()
     expect(updateSettingsAndFlush).toHaveBeenCalledWith(
@@ -74,8 +76,13 @@ describe('createChatNamingPushPersist', () => {
           'remote-x': { snapshot: false, pending: true, uncertain: true }
         }
       },
-      { notifyListeners: true }
+      expect.objectContaining({ notifyListeners: true })
     )
+    const options = updateSettingsAndFlush.mock.calls[0]?.[1] as {
+      shouldUpdate?: (current: unknown) => boolean
+    }
+    expect(typeof options.shouldUpdate).toBe('function')
+    expect(options.shouldUpdate?.({})).toBe(true)
   })
 
   it('propagates flush failures instead of scheduling silently', async () => {
@@ -85,6 +92,93 @@ describe('createChatNamingPushPersist', () => {
     })
     const persist = createChatNamingPushPersist({ updateSettingsAndFlush } as never, state)
     await expect(persist()).rejects.toThrow('flush failed')
+  })
+
+  // A store fake applying the same conditional semantics as updateSettingsAndFlush:
+  // shouldUpdate is evaluated when the gated write actually lands.
+  function gatedStore() {
+    let stored: Record<string, unknown> = {
+      remoteHostChatNamingPushState: { 'remote-x': { pending: true, uncertain: true } }
+    }
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const updateSettingsAndFlush = vi.fn(
+      async (
+        updates: Record<string, unknown>,
+        options?: { shouldUpdate?: (current: Record<string, unknown>) => boolean }
+      ) => {
+        await gate
+        if (options?.shouldUpdate && !options.shouldUpdate(stored)) {
+          return stored
+        }
+        stored = { ...stored, ...updates }
+        return stored
+      }
+    )
+    return {
+      updateSettingsAndFlush,
+      releaseGate: () => release?.(),
+      get stored() {
+        return stored
+      }
+    }
+  }
+
+  it('skips an in-flight flush superseded by a reconciliation clearing the pause', async () => {
+    const gated = gatedStore()
+    const state = createRemoteRuntimeHostChatNamingPushState({ 'remote-x': { pending: true } })
+    const staleFlush = createChatNamingPushPersist(
+      { updateSettingsAndFlush: gated.updateSettingsAndFlush } as never,
+      state
+    )
+    const stale = staleFlush()
+
+    state.uncertainHosts.delete('remote-x')
+    state.pendingIntents.delete('remote-x')
+    state.snapshots.set('remote-x', true)
+    const freshFlush = createChatNamingPushPersist(
+      { updateSettingsAndFlush: gated.updateSettingsAndFlush } as never,
+      state
+    )
+    const fresh = freshFlush()
+
+    gated.releaseGate()
+    await stale
+    await fresh
+    expect(gated.stored).toEqual({
+      remoteHostChatNamingPushState: { 'remote-x': { snapshot: true } }
+    })
+  })
+
+  it('skips an in-flight flush from a superseded generation', async () => {
+    const gated = gatedStore()
+    let current = true
+    const staleState = createRemoteRuntimeHostChatNamingPushState({ 'remote-x': { pending: true } })
+    const staleFlush = createChatNamingPushPersist(
+      { updateSettingsAndFlush: gated.updateSettingsAndFlush } as never,
+      staleState,
+      { isCurrent: () => current }
+    )
+    const stale = staleFlush()
+
+    current = false
+    const freshState = createRemoteRuntimeHostChatNamingPushState({
+      'remote-x': { snapshot: false }
+    })
+    const freshFlush = createChatNamingPushPersist(
+      { updateSettingsAndFlush: gated.updateSettingsAndFlush } as never,
+      freshState
+    )
+    const fresh = freshFlush()
+
+    gated.releaseGate()
+    await stale
+    await fresh
+    expect(gated.stored).toEqual({
+      remoteHostChatNamingPushState: { 'remote-x': { snapshot: false } }
+    })
   })
 })
 
@@ -167,7 +261,7 @@ describe('registerRemoteRuntimeChatNamingPush load publish', () => {
           'remote-x': { pending: true, uncertain: true }
         }
       },
-      { notifyListeners: true }
+      expect.objectContaining({ notifyListeners: true })
     )
   })
 
@@ -209,7 +303,7 @@ describe('registerRemoteRuntimeChatNamingPush load publish', () => {
             'remote-x': { pending: true, uncertain: true }
           }
         },
-        { notifyListeners: true }
+        expect.objectContaining({ notifyListeners: true })
       )
     } finally {
       warn.mockRestore()

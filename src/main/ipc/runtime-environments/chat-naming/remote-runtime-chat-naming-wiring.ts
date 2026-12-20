@@ -79,20 +79,32 @@ type ChatNamingPushStore = Pick<
   'getSettings' | 'onSettingsChanged' | 'updateSettings' | 'updateSettingsAndFlush'
 >
 
-/** Durable flush of the push state. No scheduled-write fallback: without a flush the push aborts. */
+type RegisterChatNamingPushArgs = { store: ChatNamingPushStore; getUserDataPath: () => string }
+
+/**
+ * Durable flush of the push state. No scheduled-write fallback: without a flush the push aborts.
+ * The write is conditional on the captured state still being current when the store applies it,
+ * so an in-flight flush superseded by a newer write is skipped instead of overwriting it.
+ */
 export function createChatNamingPushPersist(
   store: Pick<ChatNamingPushStore, 'updateSettingsAndFlush'>,
-  state: RemoteRuntimeHostChatNamingPushState
+  state: RemoteRuntimeHostChatNamingPushState,
+  options: { isCurrent?: () => boolean } = {}
 ): () => Promise<void> {
   return async () => {
     if (typeof store.updateSettingsAndFlush !== 'function') {
       throw new Error('This device cannot durably save chat naming push state.')
     }
+    const persisted = serializeRemoteRuntimeHostChatNamingPushState(state)
+    const captured = JSON.stringify(persisted)
     await store.updateSettingsAndFlush(
+      { remoteHostChatNamingPushState: persisted },
       {
-        remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
-      },
-      { notifyListeners: true }
+        notifyListeners: true,
+        shouldUpdate: () =>
+          (options.isCurrent?.() ?? true) &&
+          JSON.stringify(serializeRemoteRuntimeHostChatNamingPushState(state)) === captured
+      }
     )
   }
 }
@@ -153,8 +165,9 @@ export function createRecoveredPausePublisher(args: {
     timers.forEach(clearTimeout)
     timers = []
   }
+  const isStale = (): boolean => disposed || !pending || !args.isCurrent()
   const attempt = (index: number): void => {
-    if (disposed || !pending || !args.isCurrent()) {
+    if (isStale()) {
       return
     }
     void args
@@ -165,17 +178,9 @@ export function createRecoveredPausePublisher(args: {
       })
       .catch((error) => {
         args.warn(error)
-        if (disposed || !pending || !args.isCurrent()) {
-          return
-        }
-        const delay = delays[index]
+        const delay = isStale() ? undefined : delays[index]
         if (delay !== undefined) {
-          const timer = setTimeout(() => {
-            timers = timers.filter((candidate) => candidate !== timer)
-            attempt(index + 1)
-          }, delay)
-          timer.unref?.()
-          timers.push(timer)
+          timers.push(setTimeout(() => attempt(index + 1), delay))
         }
       })
   }
@@ -203,10 +208,7 @@ export async function reconcileRemoteRuntimeChatNamingPush(environmentId: string
   await activeReconcile(environmentId)
 }
 
-export function registerRemoteRuntimeChatNamingPush(args: {
-  store: ChatNamingPushStore
-  getUserDataPath: () => string
-}): void {
+export function registerRemoteRuntimeChatNamingPush(args: RegisterChatNamingPushArgs): void {
   stopPrevious?.()
   const state = createRemoteRuntimeHostChatNamingPushState(
     args.store.getSettings().remoteHostChatNamingPushState ?? {},
@@ -225,12 +227,16 @@ export function registerRemoteRuntimeChatNamingPush(args: {
   )
   // Awaited around the update RPC: a crash after the host applies must not lose the intent,
   // and a confirmed snapshot counts as synced only once this flush has landed.
-  const flushState = createChatNamingPushPersist(args.store, state)
   const generation = ++recoveredPublishGeneration
+  const flushState = createChatNamingPushPersist(args.store, state, {
+    isCurrent: () => generation === recoveredPublishGeneration
+  })
   let recoveredPublisher: RecoveredPausePublisher | null = null
   state.persist = async () => {
     await flushState()
-    recoveredPublisher?.markFlushed()
+    if (generation === recoveredPublishGeneration) {
+      recoveredPublisher?.markFlushed()
+    }
   }
   // Publish crash-recovered pauses before any settings snapshot can be served: the synchronous
   // update makes the served settings include the promoted rows right away, then the durable
