@@ -33,7 +33,7 @@ import { BranchBaseRow, renderCommitRow } from './MobileCommitListRows'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { MobileNextStepButtonBar } from '../panel/next-step-bar-frame'
-import { takeReadWake } from '../../query/user-open-intent'
+import { takeReadWake, useUserOpenRead } from '../../query/user-open-intent'
 
 export type MobileGitHistoryListProps = {
   client: RpcClient | null
@@ -166,6 +166,10 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       setMoreState((prev) => (prev === 'loading' ? 'idle' : prev))
     }
   }, [client, connState, reloadNonce, refreshKey, refreshNonce, worktreeId])
+  useUserOpenRead(
+    gitHistoryOpenKey(worktreeId),
+    client !== null && connState === 'connected' && worktreeId !== ''
+  )
 
   // Scrolling pages on its own; after a failed page only the footer's Retry asks again.
   const loadMore = useCallback(

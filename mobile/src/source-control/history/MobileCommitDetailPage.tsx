@@ -23,7 +23,12 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { takeReadWake, takeUserOpen, userOpenKey } from '../../query/user-open-intent'
+import {
+  takeReadWake,
+  takeUserOpen,
+  useUserOpenRead,
+  userOpenKey
+} from '../../query/user-open-intent'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { gitCommitCompareRead, gitRemoteCommitUrlRead } from '../git/mobile-git-read-operations'
 import type { MobileGitChangedFile } from '../branches/git-compare-reply-schema'
@@ -152,6 +157,8 @@ export function MobileCommitDetailPage({
       stale = true
     }
   }, [client, connState, commit.id, worktreeId])
+  useUserOpenRead(commitFilesOpenKey(worktreeId, commit.id), connected)
+  useUserOpenRead(commitUrlOpenKey(worktreeId, commit.id), connected)
 
   const actions: ActionSheetAction[] = [
     {

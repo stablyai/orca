@@ -69,9 +69,10 @@ afterEach(() => {
   }
 })
 
-it('wakes the distro for the tap that opened Commits, not a remount or a reconnect', async () => {
+const worktreeId = 'repo-1::/src/app'
+
+function harness() {
   const client = createFakeRpcClient()
-  const worktreeId = 'repo-1::/src/app'
   const list = (connState: ConnectionState) =>
     createElement(MobileGitHistoryList, {
       client,
@@ -87,6 +88,11 @@ it('wakes the distro for the tap that opened Commits, not a remount or a reconne
         const params = request.args[1]
         return typeof params === 'object' && params !== null && 'wakeWslDistro' in params
       })
+  return { list, wakes }
+}
+
+it('wakes the distro for the tap that opened Commits, not a remount or a reconnect', async () => {
+  const { list, wakes } = harness()
 
   noteUserOpen(gitHistoryOpenKey(worktreeId))
   await act(async () => {
@@ -100,4 +106,18 @@ it('wakes the distro for the tap that opened Commits, not a remount or a reconne
   await act(async () => renderer!.update(list('connected')))
 
   expect(wakes()).toEqual([true, false, false])
+})
+
+it('ends an open whose list closed before it could read, so a later remount stays passive', async () => {
+  const { list, wakes } = harness()
+  noteUserOpen(gitHistoryOpenKey(worktreeId))
+  await act(async () => {
+    renderer = create(list('disconnected'))
+  })
+  await act(async () => renderer!.unmount())
+  await act(async () => {
+    renderer = create(list('connected'))
+  })
+
+  expect(wakes()).toEqual([false])
 })
