@@ -30,12 +30,17 @@ export async function loadGitHistoryRefs(
     cwd
   )
   const search = query?.toLowerCase()
-  const rows = stdout
-    .split('\0\n')
-    .filter(Boolean)
-    .map((line) => line.split('\0'))
-    .filter((row) => !search || row[5]?.toLowerCase().includes(search))
-  const nested = rows.filter((row) => !row[4] && row[3] === 'tag')
+  // Only NUL followed by LF ends a row. Worktree paths can contain LF.
+  const rows: string[][] = []
+  const nested: string[][] = []
+  for (let start = 0; start < stdout.length;) {
+    const end = stdout.indexOf('\0\n', start)
+    const row = stdout.slice(start, end === -1 ? stdout.length : end).split('\0')
+    start = end === -1 ? stdout.length : end + 2
+    if (row[4] || !row[5] || (search && !row[5].toLowerCase().includes(search))) continue
+    rows.push(row)
+    if (row[3] === 'tag') nested.push(row)
+  }
   const peeled = new Map<string, string>()
   if (nested.length) {
     const result = await git(
