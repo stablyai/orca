@@ -245,6 +245,10 @@ describe('WSL List invalidation concrete-distro pinning', () => {
       target,
       attempt.distro
     )
+    expect(mocks.callRuntimeRpc.mock.calls[1]?.[3]?.paramsForStatus(null)).toEqual({
+      target: { runtime: 'wsl', wslDistro: 'Ubuntu-B' },
+      accountIds: ['a2', 'a1']
+    })
     expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu-B']])
     expect(mocks.callRuntimeRpc.mock.calls.map((call) => call[1])).toEqual([
       'accounts.antigravityList',
