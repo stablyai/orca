@@ -7,6 +7,7 @@ import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runti
 import {
   deleteRepoSlugCacheKey,
   nextRepoSlugFailureRetryDelay,
+  noteRepoSlugReadRefused,
   readRepoSlugCache,
   rememberRepoSlug,
   repoSlugCacheKey,
@@ -97,6 +98,7 @@ export async function resolveRepoSlug(repo: Repo): Promise<string | null> {
     } catch (error) {
       // A stopped distro proves nothing about the slug: leave it unresolved so a later read asks again.
       if (isWslDistroNotRunningRefusal(error)) {
+        noteRepoSlugReadRefused(cacheKey)
         return null
       }
       // GHES auth can change outside Orca; retry negative results after a bounded quiet period.

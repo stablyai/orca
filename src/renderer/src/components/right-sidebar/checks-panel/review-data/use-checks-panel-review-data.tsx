@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { CheckDetailsReadOptions } from '../refresh/use-checks-list-state'
 import { useCallback, useEffect, useState } from 'react'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
@@ -123,7 +124,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
   )
 
   const handleLoadCheckDetails = useCallback(
-    (check: PRCheckDetail) => {
+    (check: PRCheckDetail, options?: CheckDetailsReadOptions) => {
       if (!repo) {
         return Promise.resolve(null)
       }
@@ -145,7 +146,11 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
           url: check.url,
           prRepo: pr?.prRepo ?? null
         },
-        { repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
+        {
+          repoId: repo.id,
+          repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
+          ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+        }
       )
     },
     [fetchPRCheckDetails, pr?.prRepo, repo, activeWorktree, gitLabProjectRefRef]
