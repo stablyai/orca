@@ -32,7 +32,10 @@ export function readResumePointRow(
   db: SyncDatabase,
   key: string
 ): PersistedResumeSnapshot | undefined {
-  const row = db.prepare('SELECT snapshot FROM resume_points WHERE path = ?').get(key)
+  // A cache repair can drop the parse row before orphan cleanup runs.
+  const row = db
+    .prepare('SELECT snapshot FROM resume_points JOIN rows USING (path) WHERE path = ?')
+    .get(key)
   if (typeof row?.snapshot !== 'string') {
     return undefined
   }
