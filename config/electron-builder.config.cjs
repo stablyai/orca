@@ -1160,8 +1160,9 @@ module.exports = {
   npmRebuild: true,
   publish: {
     provider: 'github',
-    owner: 'stablyai',
-    repo: devChannelRepo ?? 'orca',
+    // Why: app-update.yml is generated from this; upstream builds would overwrite Quibo.
+    owner: 'omarjesusperezortiz',
+    repo: devChannelRepo ?? 'quibo',
     // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
     releaseType: devChannelRepo ? 'prerelease' : 'draft',
     ...getWindowsUpdateChannelPublishOptions()

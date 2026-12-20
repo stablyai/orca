@@ -84,6 +84,7 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
     const sessions = await sessionsOf(ticket.id)
     if (sessions.some(({ state }) => state === 'live')) {
       await move(ticket, 'running', 'An agent from an earlier run is still running')
+      await context.dispatcher.adopt(ticket)
     } else if (sessions.some(({ state }) => state === 'cannot-tell')) {
       // Never taken as dead: a person decides, so no second agent starts on the worktree.
       await move(ticket, 'needs-owner', 'Cannot tell whether the earlier agent is still running')

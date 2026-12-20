@@ -2,8 +2,14 @@ import { plugin } from 'orca'
 
 const POLL_MS = 500
 
+// One poll per frame: every view shares the host's request budget.
+const forgets: (() => unknown)[] = []
+
 /** Call from `setup`; `forget` drops everything on screen that belongs to the previous org. */
 export function watchOrganisation(forget: () => unknown): void {
+  if (forgets.push(forget) > 1) {
+    return
+  }
   let seen: string | null = null
   async function check(): Promise<void> {
     // A silent worker changes nothing; the panel's own requests report it.
@@ -11,7 +17,7 @@ export function watchOrganisation(forget: () => unknown): void {
     const switched = seen !== null && next !== seen
     seen = next
     if (switched) {
-      await forget()
+      await Promise.all(forgets.map((each) => each()))
     }
   }
   void check()

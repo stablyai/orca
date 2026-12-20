@@ -103,6 +103,7 @@ export function createFakeRunner(context: EngineContext): RunnerHost {
       if (run && run.state !== 'live') {
         run.cleaned = true
       }
+      return null
     }
   }
 }

@@ -1,3 +1,4 @@
+import { isUpstreamUpdateFeedEnabled } from '../../../shared/upstream-services'
 import {
   isReleaseChannel,
   normalizeTagToVersion,
@@ -236,6 +237,9 @@ export async function resolveRemoteServerReleaseTarget(
   const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
   if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
     return { kind: 'disabled' }
+  }
+  if (!isUpstreamUpdateFeedEnabled()) {
+    return { kind: 'not-available', delayedUpdate: null }
   }
   const selection = serverReleaseSelection(effectiveTeam, currentVersion, options, policyContext)
   const now = (deps.now ?? Date.now)()
