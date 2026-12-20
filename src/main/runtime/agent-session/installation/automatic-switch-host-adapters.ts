@@ -1,3 +1,4 @@
+import { earlySwitchHandler } from './account-switch-for-launch'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
@@ -122,6 +123,12 @@ export function createHostAutomaticSwitchAdapters(
     const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
     const otherSavedAccount = createOtherSavedAccountCheck(provider)
     let inFlightSwitch: Promise<void> | null = null
+    const flights = {
+      getInFlight: () => inFlightSwitch,
+      setInFlight: (flight: Promise<void> | null) => {
+        inFlightSwitch = flight
+      }
+    }
     return {
       provider,
       targetHold: switchTargetHold(
@@ -135,16 +142,14 @@ export function createHostAutomaticSwitchAdapters(
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
+      switchBeforeLaunch: earlySwitchHandler(provider, deps, flights),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
       ...(provider === 'codex'
         ? {
             advanceBlockedSelectionForResume: (input) =>
               runAdvanceBlockedCodexSelectionForResume(input, {
-                getInFlight: () => inFlightSwitch,
-                setInFlight: (flight) => {
-                  inFlightSwitch = flight
-                },
+                ...flights,
                 settings: deps.settings,
                 usageRateLimits: deps.usageRateLimits,
                 structuredAgentLaunchEnv: (s) => deps.structuredAgentLaunchEnv('codex', s),

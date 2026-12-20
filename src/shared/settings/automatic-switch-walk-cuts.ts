@@ -1,3 +1,8 @@
+import type {
+  AutomaticAccountSwitchProvider,
+  AutomaticAccountSwitchSettings
+} from './host-owned-settings'
+
 export const MAX_HANDLED_SWITCH_CUTS = 64
 
 export function finiteTimestamp(value: unknown): number {
@@ -168,4 +173,25 @@ export function mergeAutomaticAccountSwitchHandledCuts(
     }
   }
   return entries.slice(-MAX_HANDLED_SWITCH_CUTS)
+}
+
+export function readAutomaticAccountSwitchHandledCuts(
+  settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,
+  provider: AutomaticAccountSwitchProvider
+): Set<string> {
+  const raw = settings.automaticAccountSwitchHandledCuts?.[provider]
+  return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
+}
+export function restoreAutomaticAccountSwitchProviderMap<T>(
+  current: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
+  provider: AutomaticAccountSwitchProvider,
+  previous: T | undefined
+): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
+  const next = { ...current }
+  if (previous === undefined) {
+    delete next[provider]
+  } else {
+    next[provider] = previous
+  }
+  return Object.keys(next).length > 0 ? next : undefined
 }

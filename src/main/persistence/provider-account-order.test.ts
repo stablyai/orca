@@ -15,6 +15,7 @@ import { buildRuntimeClientSettingsPatch } from '../runtime/client/settings/runt
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   automaticAccountSwitchAfter,
+  hostAcceptsSettingWrite,
   projectHostOwnedSettings
 } from '../../shared/settings/host-owned-settings'
 import { closeTestStores, createStore, testState, writeDataFile } from './persistence-test-harness'
@@ -44,6 +45,48 @@ describe('provider account order', () => {
   afterEach(async () => {
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('validates and independently clears early thresholds across restarts', async () => {
+    writeDataFile({
+      schemaVersion: 1,
+      settings: { automaticAccountFiveHourPercent: '90', automaticAccountWeeklyPercent: 100 }
+    })
+    const store = createStore()
+    const off = { automaticAccountFiveHourPercent: null, automaticAccountWeeklyPercent: null }
+    expect(projectHostOwnedSettings(store.getSettings())).toMatchObject(off)
+    expect(
+      hostAcceptsSettingWrite({ automaticAccountSwitching: true }, 'automaticAccountWeeklyPercent')
+    ).toBe(false)
+    expect(SettingsUpdate.safeParse({ proactiveSwitchFloors: { claude: 7 } }).success).toBe(false)
+    for (const value of [0, -1, 100, 2.1, '89', Infinity]) {
+      expect(SettingsUpdate.safeParse({ automaticAccountFiveHourPercent: value }).success).toBe(
+        false
+      )
+    }
+    const thresholds = { automaticAccountFiveHourPercent: 91, automaticAccountWeeklyPercent: 73 }
+    store.updateSettings({
+      ...thresholds,
+      automaticAccountSwitching: true,
+      proactiveSwitchFloors: { claude: 123 }
+    })
+    store.updateSettings({ automaticAccountWeeklyPercent: 0 })
+    await store.flushAsync()
+    await closeTestStores()
+    const reopened = createStore()
+    expect(reopened.getSettings()).toMatchObject({
+      ...thresholds,
+      proactiveSwitchFloors: { claude: 123 }
+    })
+    reopened.updateSettings({ automaticAccountFiveHourPercent: null })
+    expect(projectHostOwnedSettings(reopened.getSettings())).toMatchObject({
+      automaticAccountFiveHourPercent: null,
+      automaticAccountWeeklyPercent: 73
+    })
+    reopened.updateSettings({ automaticAccountWeeklyPercent: null })
+    await reopened.flushAsync()
+    await closeTestStores()
+    expect(projectHostOwnedSettings(createStore().getSettings())).toMatchObject(off)
   })
 
   it('keeps the saved permutation through roster updates and reopen and rejects stale writes', async () => {

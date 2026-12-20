@@ -28560,7 +28560,13 @@
       "clearButton": "Clear",
       "resultsStatus": "{{value0}} of {{value1}} accounts"
     },
+    "earlyUsage": "5-hour weekly usage threshold",
     "automaticSwitch": {
+      "off": "Off",
+      "fiveHour": "Switch at 5-hour usage",
+      "fiveHourHelp": "For new Claude and Codex launches, switch early if another saved account has more room.",
+      "weekly": "Switch at weekly usage",
+      "weeklyHelp": "Either threshold can trigger a switch. Both accounts need recent usage for both periods.",
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically"
     },

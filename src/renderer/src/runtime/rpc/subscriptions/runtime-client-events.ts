@@ -1,3 +1,4 @@
+import { AUTOMATIC_SWITCH_SETTING_KEYS } from '../../../../../shared/settings/account-usage-thresholds'
 import type {
   RuntimeClientEvent,
   RuntimeClientEventStreamMessage
@@ -141,8 +142,7 @@ function handleRuntimeClientEventResponse(
     }
     if (
       Array.isArray(message.keys) &&
-      (message.keys.includes('automaticAccountSwitching') ||
-        message.keys.includes('pausedAccounts'))
+      AUTOMATIC_SWITCH_SETTING_KEYS.some((key) => message.keys.includes(key))
     ) {
       automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
     }

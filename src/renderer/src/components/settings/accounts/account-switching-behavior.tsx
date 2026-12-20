@@ -44,7 +44,8 @@ export function AccountSwitchingBehavior({
 }) {
   const t = useTranslate()
   const title = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
-  if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, { title })) {
+  const keywords = [t('accounts.earlyUsage', '5-hour weekly usage threshold')]
+  if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, { title, keywords })) {
     return null
   }
   return (

@@ -51,6 +51,7 @@ export async function handleSettingsSet(
   delete sanitizedArgs.accountFallbackCooldowns
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
+  delete sanitizedArgs.proactiveSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
   const changesCli =
     'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs

@@ -51,6 +51,12 @@ The status bar always reflects the _active_ account. Other configured accounts a
 
 When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex chat, terminal or worker to the next saved account on that host. A Codex chat limit card offers **Auto-switch** when an eligible alternative is saved; turning it on resumes the chat and enables automatic switching. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. A terminal moves only when that terminal reaches its own limit; other terminals can continue on their accounts. Manual account changes still follow the provider's normal restart rules.
 
+### Switch before a limit
+
+In **Settings → Accounts**, turn on **Switch accounts automatically** and set a percentage used for **Switch at 5-hour usage**, **Switch at weekly usage**, or both. Each starts at **Off** and accepts 1–99%. For example, choose 90% for the 5-hour window and 80% for the week. Reaching either threshold lets Orca change the selected account on that host when you start a new Claude or Codex chat or agent terminal. Running work and resumed sessions do not trigger this check.
+
+Orca uses recent usage readings for both windows on both saved accounts. It looks in rotation order for an eligible account below every enabled threshold with a lower peak usage across the windows. For Claude Fable, its weekly window also counts. If the readings are missing or no account qualifies, Orca keeps the current selection.
+
 ## Usage roster
 
 Click the usage segment in the status bar to open the **Usage** popover. It lists every tracked provider (icon · name · plan · soonest reset · per-window bars), sorted so the tightest limit is first. Use the header refresh control to fetch usage again, or refresh an individual row.
