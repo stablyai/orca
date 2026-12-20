@@ -1,3 +1,4 @@
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
 import type { AgentCatalogEntry } from './agent-catalog'
 
@@ -104,7 +105,7 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
     },
     {
       id: 'unharnessed',
-      label: 'Unharnessed',
+      label: TUI_AGENT_DISPLAY_NAMES.unharnessed,
       cmd: 'unharnessed',
       homepageUrl: 'https://github.com/unharnessed-agent/Unharnessed'
     },
