@@ -37,8 +37,10 @@ export class ActiveWorkspaceContextResolver {
     for (const scope of activeWorkspaceSelectorScopes(hostId)) {
       try {
         const resolved = await this.host.resolveWorkspaceSelector(`id:${worktreeId}`, scope)
+        const rowHostId = resolved.identity?.executionHostId ?? resolved.hostId
         return {
           worktreeId: resolved.id,
+          ...(rowHostId ? { executionHostId: rowHostId } : {}),
           ...(resolved.identity ? { identityKey: resolved.identity.key } : {}),
           path: resolved.git.path,
           branch: resolved.git.branch,
@@ -48,11 +50,13 @@ export class ActiveWorkspaceContextResolver {
         // A remote worktree is not in the local catalog; project what the stored row knows.
       }
     }
-    return resolveRemoteWorkspaceContext(
+    const remote = await resolveRemoteWorkspaceContext(
       this.host.getStore(),
       this.pairedContexts,
       worktreeId,
       hostId
     )
+    // The session's stamp can be stale, so it only speaks when no row was resolved.
+    return remote && hostId ? { executionHostId: hostId, ...remote } : remote
   }
 }

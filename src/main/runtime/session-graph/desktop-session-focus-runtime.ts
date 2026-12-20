@@ -1,4 +1,5 @@
 import type { RuntimeSyncWindowGraph } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { DesktopSessionFocus } from './desktop-session-focus'
 import type { WindowGraphAuthority } from './window-graph-authority'
 
@@ -7,12 +8,19 @@ export class DesktopSessionFocusRuntime {
 
   constructor(private readonly authority: WindowGraphAuthority) {}
 
-  readActiveSessionId(worktreeId: string): string | null | undefined {
-    return this.desktopSessionFocus.read(worktreeId, this.isReadyFocusPublisher)
+  readActiveSessionId(
+    worktreeId: string,
+    workspaceHost?: ExecutionHostId
+  ): string | null | undefined {
+    return this.desktopSessionFocus.read(worktreeId, this.isReadyFocusPublisher, workspaceHost)
   }
 
-  readActiveSessionFolder(worktreeId: string): string | undefined {
-    return this.desktopSessionFocus.readFolder(worktreeId, this.isReadyFocusPublisher)
+  readActiveSessionFolder(worktreeId: string, workspaceHost?: ExecutionHostId): string | undefined {
+    return this.desktopSessionFocus.readFolder(
+      worktreeId,
+      this.isReadyFocusPublisher,
+      workspaceHost
+    )
   }
 
   /** The publishing window itself, not the authoritative one: authority can move to a pop-out. */
@@ -47,7 +55,8 @@ export class DesktopSessionFocusRuntime {
       windowId,
       generation,
       graph.activeSessionIdsByWorkspace,
-      graph.activeSessionFoldersByWorkspace
+      graph.activeSessionFoldersByWorkspace,
+      graph.activeSessionHostsByWorkspace
     )
     // A generation-less reinstall by main can make the kept selection readable again without publishing.
     if (!notified && !wasReadable && this.isReadable()) {

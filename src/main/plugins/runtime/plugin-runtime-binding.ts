@@ -91,19 +91,20 @@ export function pluginRuntimeDelegate(
       : {}),
     resolveActiveWorktreeContext: async () => {
       const context = await runtime.resolveActiveWorktreeContext()
-      const activeSessionId = context
-        ? runtime.readActiveSessionId?.(context.worktreeId)
-        : undefined
-      const activeSessionFolder = context
-        ? runtime.readActiveSessionFolder?.(context.worktreeId)
-        : undefined
-      return context
-        ? {
-            ...context,
-            ...(activeSessionId !== undefined ? { activeSessionId } : {}),
-            ...(activeSessionFolder !== undefined ? { activeSessionFolder } : {})
-          }
-        : null
+      if (!context) {
+        return null
+      }
+      const { executionHostId, ...publicContext } = context
+      const activeSessionId = runtime.readActiveSessionId?.(context.worktreeId, executionHostId)
+      const activeSessionFolder = runtime.readActiveSessionFolder?.(
+        context.worktreeId,
+        executionHostId
+      )
+      return {
+        ...publicContext,
+        ...(activeSessionId !== undefined ? { activeSessionId } : {}),
+        ...(activeSessionFolder !== undefined ? { activeSessionFolder } : {})
+      }
     },
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),

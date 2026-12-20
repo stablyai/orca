@@ -104,6 +104,7 @@ it('publishes the chat folder once a late worktree row gives the workspace its p
   openChat('chat-1')
   expect(await folderOnceMounted()).toBeUndefined()
   expect(published?.activeSessionIdsByWorkspace).toEqual({ [WORKSPACE]: 'chat-1' })
+  expect(published?.activeSessionHostsByWorkspace).toEqual({ [WORKSPACE]: HOST })
 
   expect(await folderAfter(() => useAppStore.setState({ worktreesByRepo: { repo: [ROW] } }))).toBe(
     '/srv/repo'

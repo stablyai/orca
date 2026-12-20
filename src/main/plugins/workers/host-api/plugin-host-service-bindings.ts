@@ -12,6 +12,7 @@ import { pluginSettingDefaults } from '../../../../shared/plugins/contributions/
 import { PluginSecretsStore, pluginSecretsProtection } from '../../storage/plugin-secrets-store'
 import { PluginKvStore } from '../../storage/plugin-storage-store'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   pluginWorkspaceTerminal,
   type PluginAgentStatusRow,
@@ -26,12 +27,17 @@ export type PluginRuntimeDelegate = {
     identityKey?: string
     activeSessionId?: string | null
     activeSessionFolder?: string
+    /** Internal: the workspace's host, never projected to plugins. */
+    executionHostId?: ExecutionHostId
     path: string
     branch: string
     displayName: string
   } | null>
-  readActiveSessionId?(worktreeId: string): string | null | undefined
-  readActiveSessionFolder?(worktreeId: string): string | undefined
+  readActiveSessionId?(
+    worktreeId: string,
+    workspaceHost?: ExecutionHostId
+  ): string | null | undefined
+  readActiveSessionFolder?(worktreeId: string, workspaceHost?: ExecutionHostId): string | undefined
   onActiveSessionChanged?(listener: () => void): () => void
   listTerminals(
     worktreeSelector?: string,

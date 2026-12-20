@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { OrcaRuntimeService } from '../orca-runtime'
 
 const WORKSPACE = 'folder:project-work'
@@ -127,6 +128,49 @@ describe('desktop session focus publication', () => {
     expect(seen).toEqual([undefined, 'codex_A'])
     expect(folders).toEqual([undefined, '/work/a'])
     stop()
+  })
+
+  it("hides the selected chat when its runtime host contradicts the focused workspace's host", async () => {
+    const chatOn = async (host: ExecutionHostId | undefined) => {
+      const runtime = new OrcaRuntimeService()
+      await runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        rendererGeneration: 'renderer:hosts',
+        activeSessionIdsByWorkspace: { [WORKSPACE]: 'codex_A', 'folder:other': null },
+        activeSessionFoldersByWorkspace: { [WORKSPACE]: '/work/a' },
+        ...(host ? { activeSessionHostsByWorkspace: { [WORKSPACE]: host } } : {})
+      })
+      return (workspaceHost?: ExecutionHostId) => [
+        runtime.readActiveSessionId(WORKSPACE, workspaceHost),
+        runtime.readActiveSessionFolder(WORKSPACE, workspaceHost)
+      ]
+    }
+    const shown = ['codex_A', '/work/a']
+    const hidden = [undefined, undefined]
+
+    const onEnv1 = await chatOn('runtime:env-1')
+    expect(onEnv1('runtime:env-2')).toEqual(hidden)
+    expect(onEnv1('local')).toEqual(hidden)
+    expect(onEnv1('runtime:env-1')).toEqual(shown)
+    // A paired server's chat serves an ssh workspace it reaches: a legitimate pair.
+    expect(onEnv1('ssh:box')).toEqual(shown)
+    expect(onEnv1(undefined)).toEqual(shown)
+    // Equivalent spellings of one environment id are one host.
+    expect((await chatOn('runtime:wsl%3Ax'))('runtime:wsl:x')).toEqual(shown)
+    expect(onEnv1('runtime:')).toEqual(shown)
+
+    expect((await chatOn('ssh:box'))('runtime:env-1')).toEqual(hidden)
+    expect((await chatOn(undefined))('runtime:env-2')).toEqual(shown)
+
+    const runtime = new OrcaRuntimeService()
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'renderer:null-chat',
+      activeSessionIdsByWorkspace: { [WORKSPACE]: null }
+    })
+    expect(runtime.readActiveSessionId(WORKSPACE, 'runtime:env-2')).toBeNull()
   })
 
   it('does not expose headless focus intentions or malformed identities as desktop selection', async () => {

@@ -7,6 +7,7 @@ import type { AgentSenderPublicationDelta } from '../../orchestration/mailbox/ag
 import type { MobileProjectSectionCatalog } from '../../sidebar-list/catalog/mobile-project-sections-contract'
 import type { AgentStatusOrchestrationContext } from '../../agent-status/contracts/agent-status-types'
 import type { RemoteServerUpdateSupport } from '../host-catalog/remote-server-update'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../control/remote-runtime-shared-control-types'
 import type { RuntimeHostConnectionState } from '../host-status/runtime-host-connection-state'
 import type { RuntimeCapability } from '../protocol/protocol-version'
@@ -198,6 +199,8 @@ export type RuntimeSyncWindowGraph = {
   activeSessionIdsByWorkspace?: Record<string, string | null>
   /** Absolute launch folders of the selected native chats, in the workspace host's path syntax. */
   activeSessionFoldersByWorkspace?: Record<string, string>
+  /** Runtime host serving each selected native chat, as its tab stamps it; absent for older tabs. */
+  activeSessionHostsByWorkspace?: Record<string, ExecutionHostId>
   /** The sender publication this window last applied; main answers "unchanged" while it holds. */
   agentSenderBase?: AgentSenderRevision
   /** The orchestration revision this window last applied; main omits an unchanged projection. */

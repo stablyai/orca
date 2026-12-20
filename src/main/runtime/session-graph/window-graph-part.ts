@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   RuntimeRendererSyncWindowGraph,
   RuntimeSyncWindowGraph,
@@ -42,12 +43,15 @@ export class WindowGraphPart implements WindowGraph {
     this.graphLifecycle.attachWindow(windowId)
   }
 
-  readActiveSessionId(worktreeId: string): string | null | undefined {
-    return this.desktopSessionFocus.readActiveSessionId(worktreeId)
+  readActiveSessionId(
+    worktreeId: string,
+    workspaceHost?: ExecutionHostId
+  ): string | null | undefined {
+    return this.desktopSessionFocus.readActiveSessionId(worktreeId, workspaceHost)
   }
 
-  readActiveSessionFolder(worktreeId: string): string | undefined {
-    return this.desktopSessionFocus.readActiveSessionFolder(worktreeId)
+  readActiveSessionFolder(worktreeId: string, workspaceHost?: ExecutionHostId): string | undefined {
+    return this.desktopSessionFocus.readActiveSessionFolder(worktreeId, workspaceHost)
   }
 
   onActiveSessionChanged(listener: () => void): () => void {
