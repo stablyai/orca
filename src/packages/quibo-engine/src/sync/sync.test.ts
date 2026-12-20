@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { TEST_DSN_ENV, type Actor, type EngineContext } from '../contracts'
+import {
+  createTemporaryDatabase,
+  type TemporaryDatabase
+} from '../db/__fixtures__/temporary-database'
+import { createEventStore, createMemberService, createTicketService } from '../tickets'
+import { linkLocalDatabase, syncDatabases } from '.'
+
+const owner: Actor = { kind: 'person', memberId: null, machineId: null, role: 'owner' }
+
+function services(temp: TemporaryDatabase): EngineContext {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tickets and members read only these
+  const context = {
+    db: temp.db,
+    clock: { now: () => new Date('2026-01-01T00:00:00Z') }
+  } as EngineContext
+  context.events = createEventStore(context)
+  context.members = createMemberService(context)
+  context.tickets = createTicketService(context)
+  return context
+}
+
+describe.skipIf(!process.env[TEST_DSN_ENV])('sync between central and local', () => {
+  const temps: TemporaryDatabase[] = []
+  let central: EngineContext
+  let local: EngineContext
+  let projectId: string
+
+  async function database(): Promise<EngineContext> {
+    const temp = await createTemporaryDatabase()
+    temps.push(temp)
+    await temp.db.migrate()
+    return services(temp)
+  }
+  const sync = () => syncDatabases(local.db, central.db)
+  const newProject = (context: EngineContext, name: string) =>
+    context.members.addProject(owner, { name, repo: null, folder: `/tmp/${name}` })
+
+  beforeEach(async () => {
+    central = await database()
+    local = await database()
+    projectId = (await newProject(central, 'p')).id
+    await linkLocalDatabase(local.db, central.db)
+    await sync()
+  })
+  afterEach(async () => {
+    await Promise.all(temps.splice(0).map((temp) => temp.drop()))
+  })
+
+  it('pushes offline work once, keeping ids and taking central numbers', async () => {
+    await central.tickets.create(owner, { projectId, title: 'on central' })
+    const offline = await local.tickets.create(owner, { projectId, title: 'offline' })
+    await local.tickets.comment(owner, offline.id, 'written offline')
+    const queued = await local.db.query('SELECT * FROM outbox ORDER BY id')
+
+    expect(await sync()).toMatchObject({ conflicts: [] })
+    // A reply lost after central saved it: the same changes are sent again.
+    for (const row of queued) {
+      await local.db.query(
+        `INSERT INTO outbox (change_id, table_name, old_row, new_row) VALUES ($1, $2, $3, $4)`,
+        [row.change_id, row.table_name, row.old_row, row.new_row]
+      )
+    }
+    await sync()
+
+    for (const side of [central, local]) {
+      expect((await side.tickets.get(owner, offline.id)).number).toBe(2)
+      expect((await side.tickets.comments(owner, offline.id)).map((m) => m.body)).toEqual([
+        'written offline'
+      ])
+      const tickets = await side.tickets.list(owner, {})
+      expect(tickets.map((ticket) => ticket.title).sort()).toEqual(['offline', 'on central'])
+      const events = await side.db.query('SELECT type FROM events WHERE ticket_id = $1', [
+        offline.id
+      ])
+      expect(events.map((event) => event.type).sort()).toEqual([
+        'ticket.commented',
+        'ticket.created'
+      ])
+    }
+    expect(await local.db.query('SELECT * FROM outbox')).toEqual([])
+  })
+
+  it('keeps edits to different fields and records the loser of the same field', async () => {
+    const { id } = await central.tickets.create(owner, { projectId, title: 'start' })
+    await sync()
+    await central.tickets.update(owner, id, 1, { title: 'central title' })
+    await local.tickets.update(owner, id, 1, { title: 'local title', body: 'local body' })
+
+    const { conflicts } = await sync()
+
+    expect(conflicts).toEqual([
+      { ticketId: id, field: 'title', kept: 'central title', rejected: 'local title' }
+    ])
+    for (const side of [central, local]) {
+      expect(await side.tickets.get(owner, id)).toMatchObject({
+        title: 'central title',
+        body: 'local body'
+      })
+      const saved = await side.db.query(`SELECT data FROM events WHERE type = 'ticket.conflict'`)
+      expect(saved.map((event) => event.data)).toEqual([
+        { field: 'title', kept: 'central title', rejected: 'local title' }
+      ])
+    }
+  })
+
+  it('never mixes organizations', async () => {
+    const otherOrg = await database()
+    await local.tickets.create(owner, { projectId, title: 'private' })
+
+    await expect(syncDatabases(local.db, otherOrg.db)).rejects.toThrow()
+    await expect(linkLocalDatabase(local.db, otherOrg.db)).rejects.toThrow()
+
+    expect(await otherOrg.db.query('SELECT * FROM tickets')).toEqual([])
+    expect(await local.db.query('SELECT * FROM outbox')).toHaveLength(2)
+  })
+})
