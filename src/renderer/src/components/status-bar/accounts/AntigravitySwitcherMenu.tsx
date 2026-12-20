@@ -11,7 +11,7 @@ import {
   announceAntigravityAccountSwitchFailure
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
 import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
-import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/use-agy-account-list'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { ACCOUNTS_SECTION_IDS } from '../../settings/accounts/accounts-search'

@@ -8,19 +8,27 @@ import type { LocalAccountRuntime } from '@/lib/provider-accounts/account-runtim
 
 const mocks = vi.hoisted(() => ({
   rateLimits: {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mock widens these fields for per-test reassignment.
     antigravity: null as ProviderRateLimits | null,
-    antigravityTarget: { runtime: 'host', wslDistro: null } as {
-      runtime: string
-      wslDistro: string | null
-    },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mock widens runtime to string for per-test reassignment.
+    antigravityTarget: { runtime: 'host', wslDistro: null } as
+      | {
+          runtime: string
+          wslDistro: string | null
+        }
+      | undefined,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mock widens the array for per-test reassignment.
     antigravityAccounts: [] as unknown[],
     inactiveAntigravityReads: [],
     gemini: null,
     opencodeGo: null,
     opencodeGoApiKeyConfigured: false
   },
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mock widens the field for per-test reassignment.
   listState: null as { resolvedWslDistro?: string } | null,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mock widens the slot for per-test entry fixtures.
   wslEntry: null as unknown,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mock widens the slot for per-test entry fixtures.
   hostEntry: null as unknown,
   requestWsl: vi.fn().mockResolvedValue(undefined),
   requestHost: vi.fn().mockResolvedValue(undefined)
@@ -30,7 +38,7 @@ vi.mock('@/store/use-app-store-keys', () => ({
   useAppStoreKey: (_key: string, selector: (rateLimits: typeof mocks.rateLimits) => unknown) =>
     selector(mocks.rateLimits)
 }))
-vi.mock('@/runtime/provider-accounts/sign-in/agy-account-list-store', () => ({
+vi.mock('@/runtime/provider-accounts/sign-in/use-agy-account-list', () => ({
   useAgyAccountList: () => ({ state: mocks.listState })
 }))
 vi.mock(
@@ -49,7 +57,9 @@ vi.mock(
 vi.mock('@/runtime/provider-accounts/sign-in/refresh-antigravity-usage', () => ({
   subscribeHostAntigravityTarget: () => () => undefined,
   readHostAntigravityTarget: () => mocks.hostEntry,
-  requestHostAntigravityTarget: mocks.requestHost
+  requestHostAntigravityTarget: mocks.requestHost,
+  isHostAntigravitySwitchRetryPending: (entry: { switchAttempts?: number } | null) =>
+    Boolean(entry?.switchAttempts && entry.switchAttempts <= 4)
 }))
 import { useProviderSummaryUsage } from './use-provider-summary-usage'
 
@@ -147,7 +157,7 @@ describe('useProviderSummaryUsage antigravity lane', () => {
     const targeted = reading(37)
     const accounts = [{ accountId: 'host-acc' }]
     mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
-    mocks.hostEntry = { reading: targeted, accounts, expiresAt: Date.now() + 60_000 }
+    mocks.hostEntry = { reading: targeted, accounts, expiresAt: 4_102_444_800_000 }
     const { result } = renderHook(() => useProviderSummaryUsage(HOST, false, null))
     expect(result.current.antigravity.limits).toBe(targeted)
     expect(result.current.antigravity.accountUsage).toBe(accounts)
@@ -155,11 +165,11 @@ describe('useProviderSummaryUsage antigravity lane', () => {
   })
 
   it('treats an absent live target as the global lane, like refresh routing', () => {
-    mocks.rateLimits.antigravityTarget = undefined as never
+    mocks.rateLimits.antigravityTarget = undefined
     mocks.hostEntry = {
       reading: reading(99),
       accounts: [{ accountId: 'host-acc' }],
-      expiresAt: Date.now() + 60_000
+      expiresAt: 4_102_444_800_000
     }
     const { result } = renderHook(() => useProviderSummaryUsage(HOST, false, null))
     expect(result.current.antigravity.limits?.session?.usedPercent).toBe(11)
@@ -174,17 +184,20 @@ describe('useProviderSummaryUsage antigravity lane', () => {
     await vi.waitFor(() => expect(mocks.requestHost).toHaveBeenCalledTimes(2), { timeout: 2000 })
   })
 
+  // Real retry-cadence delays (250ms/1s/4s) are the subject here and need >9s wall time.
   it('chains host retries on settle so one slow failure cannot spend the budget', async () => {
     mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
     const slow = Promise.withResolvers<void>()
     mocks.requestHost.mockReturnValueOnce(slow.promise).mockRejectedValue(new Error('down'))
     renderHook(() => useProviderSummaryUsage(HOST, false, null))
     expect(mocks.requestHost).toHaveBeenCalledTimes(1)
+    // ast-grep-ignore: test-no-real-time-wait-tsx -- proving no retry fires during a real 250ms window needs elapsed real time.
     await new Promise((resolve) => setTimeout(resolve, 350))
     expect(mocks.requestHost).toHaveBeenCalledTimes(1)
     slow.reject(new Error('slow failure'))
     await vi.waitFor(() => expect(mocks.requestHost).toHaveBeenCalledTimes(2), { timeout: 2000 })
     await vi.waitFor(() => expect(mocks.requestHost).toHaveBeenCalledTimes(4), { timeout: 8000 })
+    // ast-grep-ignore: test-no-real-time-wait-tsx -- proving the bounded chain stops needs a real elapsed window after the last retry.
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(mocks.requestHost).toHaveBeenCalledTimes(4)
   }, 15000)
@@ -193,13 +206,29 @@ describe('useProviderSummaryUsage antigravity lane', () => {
     mocks.wslEntry = {
       usage: { kind: 'pending' },
       accounts: [],
-      expiresAt: Date.now() + 30,
+      expiresAt: 1,
       attempts: 1,
       errorStreak: 0
     }
     renderHook(() => useProviderSummaryUsage(WSL, false, null))
     expect(mocks.requestWsl).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(mocks.requestWsl).toHaveBeenCalledTimes(2), { timeout: 2000 })
+  })
+
+  it('retries a switched host read after its switch-retry expiry', async () => {
+    mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    mocks.hostEntry = {
+      reading: null,
+      accounts: [],
+      expiresAt: 1,
+      switchAttempts: 1
+    }
+    const { result } = renderHook(() => useProviderSummaryUsage(HOST, false, null))
+    expect(result.current.antigravity.limits).toBeNull()
+    expect(mocks.requestHost).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(mocks.requestHost).toHaveBeenCalledTimes(2), {
+      timeout: 2000
+    })
   })
 
   it('returns no limits while the targeted WSL lane is pending', () => {

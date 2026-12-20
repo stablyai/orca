@@ -9,25 +9,39 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { requestWslAntigravityOwnerUsage } from '../observations/wsl-antigravity-owner-usage-store'
-import { isAntigravityDistroTarget } from '@/components/status-bar/usage/use-wsl-antigravity-owner-usage'
 import type { ProviderAccountsSnapshot } from '../observations/runtime-provider-accounts-client'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { readAgyListState } from './agy-account-list-store'
 
 const HOST_TARGET_TTL_MS = 90_000
+const HOST_SWITCH_RETRY_MS = 5_000
+export const MAX_HOST_ANTIGRAVITY_SWITCH_RETRIES = 4
 
 export type HostAntigravityTargetEntry = {
   reading: ProviderRateLimits | null
   accounts: AntigravityAccountUsage[]
   expiresAt: number
+  /** Consecutive mid-fetch login switches; the entry stays unverified (reading null) while pending a bounded retry. */
+  switchAttempts: number
 }
 
 let hostEntry: HostAntigravityTargetEntry | null = null
 let hostInFlight: Promise<void> | null = null
 let hostInFlightForced = false
 let hostGeneration = 0
+let hostSwitchAttempts = 0
 const hostListeners = new Set<() => void>()
+
+export function isHostAntigravitySwitchRetryPending(
+  entry: HostAntigravityTargetEntry | null
+): boolean {
+  return (
+    entry !== null &&
+    entry.switchAttempts > 0 &&
+    entry.switchAttempts <= MAX_HOST_ANTIGRAVITY_SWITCH_RETRIES
+  )
+}
 
 function expireHostEntry(): void {
   if (!hostEntry) {
@@ -83,10 +97,28 @@ export function requestHostAntigravityTarget(force = false): Promise<void> {
       if (generation !== hostGeneration) {
         return
       }
-      hostEntry = {
-        reading: result.reading,
-        accounts: result.accounts,
-        expiresAt: Date.now() + HOST_TARGET_TTL_MS
+      if (result.switched) {
+        // The login changed mid-fetch: keep the unverified reading hidden and stay
+        // retryable after a short backoff instead of caching a null reading as loaded.
+        hostSwitchAttempts += 1
+        const wait = Math.min(
+          HOST_SWITCH_RETRY_MS * 2 ** (hostSwitchAttempts - 1),
+          HOST_TARGET_TTL_MS
+        )
+        hostEntry = {
+          reading: null,
+          accounts: result.accounts,
+          expiresAt: Date.now() + wait,
+          switchAttempts: hostSwitchAttempts
+        }
+      } else {
+        hostSwitchAttempts = 0
+        hostEntry = {
+          reading: result.reading,
+          accounts: result.accounts,
+          expiresAt: Date.now() + HOST_TARGET_TTL_MS,
+          switchAttempts: 0
+        }
       }
       hostListeners.forEach((listener) => listener())
     })
@@ -102,10 +134,33 @@ export function requestHostAntigravityTarget(force = false): Promise<void> {
   return hostInFlight
 }
 
+/** Forces a fresh host-target read when the desktop's live lane is a WSL distro; returns whether it handled the refresh. */
+export function refreshHostAntigravityTarget(): boolean {
+  const liveTarget = useAppStore.getState().rateLimits.antigravityTarget
+  if (!liveTarget || liveTarget.runtime === 'host') {
+    return false
+  }
+  void requestHostAntigravityTarget(true).catch((error: unknown) => {
+    console.error('Failed to refresh host Antigravity usage:', error)
+  })
+  return true
+}
+
+/** After AddCurrent saves a host section's unsaved login, refreshes its host entry when the live lane is WSL. */
+export function refreshHostAfterAddCurrent(
+  action: string,
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget
+): void {
+  if (action === 'AddCurrent' && owner.kind === 'local' && target.runtime === 'host') {
+    refreshHostAntigravityTarget()
+  }
+}
+
 /** Re-reads quota for the section's own target, including the unsaved current agy login.
- *  A local WSL section forces its dedicated distro lane unless that distro is already the
- *  desktop's live lane; a host section whose live lane is WSL forces the host target read;
- *  a remote host refreshes through accounts.list. Never saves an account. */
+ *  A local WSL section forces a targeted read for its concrete distro (main may reuse the
+ *  live lane only without retargeting); a host section whose live lane is WSL forces the
+ *  host target read; a remote host refreshes through accounts.list. Never saves an account. */
 export function refreshAntigravityUsage(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
@@ -125,17 +180,13 @@ export function refreshAntigravityUsage(
       if (!distro) {
         return
       }
-      if (!isAntigravityDistroTarget(useAppStore.getState().rateLimits, distro)) {
-        void requestWslAntigravityOwnerUsage(distro, true).catch(() => {})
-        return
-      }
-    } else if (
-      useAppStore.getState().rateLimits.antigravityTarget?.runtime !== 'host' &&
-      useAppStore.getState().rateLimits.antigravityTarget
-    ) {
-      void requestHostAntigravityTarget(true).catch((error: unknown) => {
-        console.error('Failed to refresh host Antigravity usage:', error)
-      })
+      // Carry this operation's concrete distro into the targeted read even when it is
+      // currently the live lane: main decides whether it may reuse the live lane
+      // without retargeting, so a default change in between cannot fetch another distro.
+      void requestWslAntigravityOwnerUsage(distro, true).catch(() => {})
+      return
+    }
+    if (refreshHostAntigravityTarget()) {
       return
     }
     void appStoreActions.refreshProviderUsage('antigravity')

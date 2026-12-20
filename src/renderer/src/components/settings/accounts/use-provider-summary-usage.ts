@@ -11,12 +11,13 @@ import {
   type WslAntigravityUsageEntry
 } from '@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store'
 import {
+  isHostAntigravitySwitchRetryPending,
   readHostAntigravityTarget,
   requestHostAntigravityTarget,
   subscribeHostAntigravityTarget,
   type HostAntigravityTargetEntry
 } from '@/runtime/provider-accounts/sign-in/refresh-antigravity-usage'
-import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/use-agy-account-list'
 import { isAntigravityDistroTarget } from '@/components/status-bar/usage/use-wsl-antigravity-owner-usage'
 import { isSameRateLimitTarget } from './use-accounts-pane-roster'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
@@ -109,10 +110,13 @@ export function useProviderSummaryUsage(
     [isHostTargeted]
   )
   const hostEntry = useSyncExternalStore(subscribeHost, readHost, readHost)
-  const hostEntryLoaded = hostEntry !== null
+  // A switched host read is pending verification, not loaded: its reading stays hidden
+  // and the retry-at effect below re-reads once its backoff expires.
+  const hostEntryLoaded = hostEntry !== null && !isHostAntigravitySwitchRetryPending(hostEntry)
   const [hostRetryExhausted, setHostRetryExhausted] = useState(false)
   // Retries chain on settle: attempt N+1 is scheduled only after attempt N settles without
   // an entry, so one slow request cannot spend the whole budget joining itself.
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- Cleanup clears the settle-chain timer that scheduleRetry re-arms.
   useEffect(() => {
     setHostRetryExhausted(false)
     if (!isHostTargeted) {
@@ -121,12 +125,18 @@ export function useProviderSummaryUsage(
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let failures = 0
+    const hasLoadedEntry = (): boolean => {
+      const entry = readHostAntigravityTarget()
+      return entry !== null && !isHostAntigravitySwitchRetryPending(entry)
+    }
+    const hasPendingEntry = (): boolean =>
+      isHostAntigravitySwitchRetryPending(readHostAntigravityTarget())
     const scheduleRetry = (): void => {
-      if (cancelled || readHostAntigravityTarget()) {
+      if (cancelled || hasLoadedEntry() || hasPendingEntry()) {
         return
       }
       if (failures >= 3) {
-        if (!readHostAntigravityTarget()) {
+        if (!hasLoadedEntry()) {
           setHostRetryExhausted(true)
         }
         return
@@ -139,7 +149,7 @@ export function useProviderSummaryUsage(
       void requestHostAntigravityTarget()
         .catch(() => {})
         .finally(() => {
-          if (!cancelled && !readHostAntigravityTarget()) {
+          if (!cancelled && !hasLoadedEntry() && !hasPendingEntry()) {
             scheduleRetry()
           }
         })
@@ -150,6 +160,20 @@ export function useProviderSummaryUsage(
       clearTimeout(timer)
     }
   }, [isHostTargeted, hostEntryLoaded])
+  // A switched host entry stays pending until its backoff expiry; re-request then even
+  // when no forced refresh is in flight, mirroring the targeted WSL lane above.
+  const hostRetryAt =
+    hostEntry && isHostAntigravitySwitchRetryPending(hostEntry) ? hostEntry.expiresAt : Infinity
+  useEffect(() => {
+    if (!isHostTargeted || !Number.isFinite(hostRetryAt)) {
+      return
+    }
+    const delay = Math.max(0, hostRetryAt - Date.now()) + 50
+    const timer = setTimeout(() => {
+      void requestHostAntigravityTarget().catch(() => {})
+    }, delay)
+    return () => clearTimeout(timer)
+  }, [isHostTargeted, hostRetryAt])
   const targetedReading =
     targetedKey && targetedEntry?.usage.kind === 'read' ? targetedEntry.usage.reading : null
   const agyTarget = isRemoteAccountScope ? remoteRateLimits?.antigravityTarget : localAgyTarget

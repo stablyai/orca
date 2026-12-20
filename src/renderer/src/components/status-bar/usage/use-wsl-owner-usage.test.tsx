@@ -416,6 +416,42 @@ describe('WSL host owner usage', () => {
     expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(3)
   })
 
+  it('drops stale WSL attribution without forcing a probe on a background invalidation', async () => {
+    mocks.distro = 'Ubuntu-DropOnly'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({
+      claude: { accountId: null, reading: provider('claude', 20) }
+    })
+    const agyAccount = {
+      accountId: 'agy-drop',
+      email: 'dev@example.com',
+      active: true,
+      selected: true,
+      rateLimits: provider('antigravity', 15)
+    }
+    mocks.readAntigravityUsageForTarget.mockResolvedValueOnce({
+      reading: provider('antigravity', 15),
+      accounts: [agyAccount]
+    })
+    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+    await act(async () => {})
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(15)
+    expect(result.current.rateLimits.antigravityAccounts).toEqual([agyAccount])
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      invalidateWslAntigravityOwnerUsage('Ubuntu-DropOnly', false)
+    })
+    expect(result.current.rateLimits.antigravity?.status).toBe('fetching')
+    expect(result.current.rateLimits.antigravityAccounts).toEqual([])
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    // The preserved expiry still gates a later non-forced request (cooldown/hold intact).
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+  })
+
   it('reuses live desktop Antigravity usage for named or default WSL distros and hides unconfigured providers', async () => {
     mocks.distro = 'Ubuntu-Live'
     mocks.readUsageForRuntimeTarget.mockResolvedValue({})

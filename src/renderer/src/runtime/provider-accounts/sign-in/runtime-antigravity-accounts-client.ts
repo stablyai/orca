@@ -31,7 +31,7 @@ import {
 } from '../../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc, callRuntimeRpcResponse } from '../../rpc/calls/runtime-rpc-call'
 import { readAgyListState } from './agy-account-list-store'
-import { clearWslAntigravityDistroCache } from '../observations/wsl-antigravity-owner-usage-store'
+import { clearWslAntigravityCache } from '../observations/wsl-antigravity-owner-usage-store'
 import {
   subscribeRuntimeRpc,
   type RuntimeRpcSubscriptionHandlers
@@ -44,6 +44,8 @@ export type CallAntigravityAccountsOptions = {
   timeoutMs?: number
   /** Section-originated Lists only: invalidate the WSL distro usage cache after listing. */
   invalidateWslCache?: boolean
+  /** Background Lists only: drop stale WSL attribution without forcing a new probe. */
+  dropWslCache?: boolean
 }
 
 export async function callAntigravityAccounts(
@@ -82,15 +84,15 @@ export async function callAntigravityAccounts(
     // Every action but List may wait on the keychain dialog that reading agy's login can raise.
     { timeoutMs: action === 'List' ? listTimeoutMs : ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
   )
-  if (
-    owner.kind === 'local' &&
-    target.runtime === 'wsl' &&
-    (action === 'Select' ||
-      action === 'AddCurrent' ||
-      action === 'Remove' ||
-      (action === 'List' && options?.invalidateWslCache === true))
-  ) {
-    clearWslAntigravityDistroCache(target.wslDistro?.trim() || result.resolvedWslDistro)
+  const forceWslClear =
+    action === 'Select' ||
+    action === 'AddCurrent' ||
+    action === 'Remove' ||
+    (action === 'List' && options?.invalidateWslCache === true)
+  const dropWslClear =
+    action === 'List' && options?.dropWslCache === true && options?.invalidateWslCache !== true
+  if (owner.kind === 'local' && target.runtime === 'wsl' && (forceWslClear || dropWslClear)) {
+    clearWslAntigravityCache(target.wslDistro?.trim() || result.resolvedWslDistro, forceWslClear)
   }
   return result
 }
@@ -148,7 +150,7 @@ export async function selectAntigravityAccount(
     // Invalidate even if a post-write check failed so stale account A quota never stays pinned.
     if (owner.kind === 'local') {
       const distro = resolvedDistro || readAgyListState(owner, target)?.resolvedWslDistro
-      clearWslAntigravityDistroCache(target.runtime === 'wsl' ? distro : null)
+      clearWslAntigravityCache(target.runtime === 'wsl' ? distro : null)
     }
   }
 }

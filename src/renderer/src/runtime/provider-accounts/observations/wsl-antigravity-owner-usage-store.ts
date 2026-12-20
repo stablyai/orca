@@ -261,47 +261,51 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
   return request
 }
 
-function invalidateKey(key: string, distro?: string): void {
+function invalidateKey(key: string, distro?: string, forceProbe = true): void {
   detachInFlight(key)
   if (!listenersByKey.has(key)) {
     entries.delete(key)
     distroByKey.delete(key)
     return
   }
+  const previous = entries.get(key)
   // Drop cached accounts too so stale active flags cannot override a freshly listed switch.
+  // A drop-only invalidation keeps the prior expiry/hold: stale attribution goes away
+  // without permission to force a probe past the renderer's cooldown or sign-in hold.
   storeEntry(key, {
     usage: { kind: 'pending' },
     accounts: [],
-    expiresAt: 0,
+    expiresAt: forceProbe ? 0 : (previous?.expiresAt ?? 0),
     attempts: 0,
-    errorStreak: 0
+    errorStreak: previous?.errorStreak ?? 0,
+    ...(previous?.signInHold ? { signInHold: true } : {})
   })
   const targetDistro = distro ?? distroByKey.get(key)
-  if (targetDistro) {
+  if (forceProbe && targetDistro) {
     void requestWslAntigravityOwnerUsage(targetDistro, true)
   }
 }
 
 /** Clears cached quota and active accounts after a WSL Antigravity account mutation; null preserves sign-in holds on other distros. */
-export function invalidateWslAntigravityOwnerUsage(distro: string | null): void {
+export function invalidateWslAntigravityOwnerUsage(distro: string | null, forceProbe = true): void {
   if (!distro?.trim()) {
     const allKeys = new Set([...entries.keys(), ...inFlight.keys(), ...listenersByKey.keys()])
     for (const key of allKeys) {
-      if (entries.get(key)?.signInHold) {
+      if (forceProbe && entries.get(key)?.signInHold) {
         continue
       }
-      invalidateKey(key)
+      invalidateKey(key, undefined, forceProbe)
     }
     return
   }
-  invalidateKey(wslAntigravityOwnerKey(distro), distro)
+  invalidateKey(wslAntigravityOwnerKey(distro), distro, forceProbe)
 }
 
 /** Clears only the given distro's cache; an unresolved distro clears nothing (never every cache). */
-export function clearWslAntigravityDistroCache(distro: string | null | undefined): void {
+export function clearWslAntigravityCache(distro: string | null | undefined, force = true): void {
   const trimmed = distro?.trim()
   if (trimmed) {
-    invalidateWslAntigravityOwnerUsage(trimmed)
+    invalidateWslAntigravityOwnerUsage(trimmed, force)
   }
 }
 

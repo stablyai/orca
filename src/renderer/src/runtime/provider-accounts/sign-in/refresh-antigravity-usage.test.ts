@@ -3,22 +3,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AntigravityAccountState } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 
-const mocks = vi.hoisted(() => ({
-  refreshProviderUsage: vi.fn().mockResolvedValue(undefined),
-  requestWsl: vi.fn().mockResolvedValue(undefined),
-  invalidateWsl: vi.fn(),
-  callRuntimeRpc: vi.fn().mockResolvedValue({ rateLimits: {} }),
-  isLiveDistro: vi.fn().mockReturnValue(false),
-  clearWsl: vi.fn(),
-  readHostTarget: vi.fn().mockResolvedValue({ reading: null, accounts: [] }),
-  readListState: vi.fn().mockReturnValue(null),
-  rateLimits: {
-    antigravityTarget: { runtime: 'host', wslDistro: null } as {
-      runtime: string
-      wslDistro: string | null
-    }
+const mocks = vi.hoisted(() => {
+  const rateLimits: {
+    antigravityTarget: { runtime: string; wslDistro: string | null } | undefined
+  } = { antigravityTarget: { runtime: 'host', wslDistro: null } }
+  return {
+    refreshProviderUsage: vi.fn().mockResolvedValue(undefined),
+    requestWsl: vi.fn().mockResolvedValue(undefined),
+    invalidateWsl: vi.fn(),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ rateLimits: {} }),
+    isLiveDistro: vi.fn().mockReturnValue(false),
+    clearWsl: vi.fn(),
+    readHostTarget: vi.fn().mockResolvedValue({ reading: null, accounts: [] }),
+    readListState: vi.fn().mockReturnValue(null),
+    rateLimits
   }
-}))
+})
 
 vi.mock('@/store/actions', () => ({
   appStoreActions: { refreshProviderUsage: mocks.refreshProviderUsage }
@@ -52,11 +52,15 @@ vi.mock('../observations/wsl-antigravity-owner-usage-store', () => ({
   subscribeWslAntigravityOwnerUsage: () => () => undefined,
   wslAntigravityOwnerKey: (distro: string) => distro,
   invalidateWslAntigravityOwnerUsage: mocks.invalidateWsl,
-  clearWslAntigravityDistroCache: (distro: string | null | undefined) => {
+  clearWslAntigravityCache: (distro: string | null | undefined, forceProbe = true) => {
     mocks.clearWsl(distro)
     const trimmed = distro?.trim()
     if (trimmed) {
-      mocks.invalidateWsl(trimmed)
+      if (forceProbe === false) {
+        mocks.invalidateWsl(trimmed, false)
+      } else {
+        mocks.invalidateWsl(trimmed)
+      }
     }
   },
   updateWslAntigravityAccountDisplayName: vi.fn()
@@ -69,11 +73,15 @@ import {
   selectAntigravityAccount
 } from './runtime-antigravity-accounts-client'
 import {
+  isHostAntigravitySwitchRetryPending,
   readHostAntigravityTarget,
   refreshAntigravityUsage,
+  refreshHostAfterAddCurrent,
+  refreshHostAntigravityTarget,
   requestHostAntigravityTarget
 } from './refresh-antigravity-usage'
-import { refreshAgyAccountList, useAgyAccountList } from './agy-account-list-store'
+import { refreshAgyAccountList } from './agy-account-list-store'
+import { useAgyAccountList } from './use-agy-account-list'
 import { useProviderSummaryUsage } from '@/components/settings/accounts/use-provider-summary-usage'
 
 const LOCAL = { kind: 'local' } as const
@@ -173,9 +181,14 @@ describe('refreshAntigravityUsage routing', () => {
 
   it('dispatches quota for the distro this list resolved, not the snapshot', () => {
     mocks.readListState.mockReturnValue({ resolvedWslDistro: 'Ubuntu' })
-    refreshAntigravityUsage(LOCAL, { runtime: 'wsl', wslDistro: null }, {
+    const listedState: AntigravityAccountState = {
+      accounts: [],
+      activeAccountId: null,
+      selectedAccountId: null,
+      currentAccount: null,
       resolvedWslDistro: 'Debian'
-    } as never)
+    }
+    refreshAntigravityUsage(LOCAL, { runtime: 'wsl', wslDistro: null }, listedState)
     expect(mocks.requestWsl).toHaveBeenCalledWith('Debian', true)
   })
 
@@ -255,7 +268,7 @@ describe('refreshAntigravityUsage routing', () => {
   })
 
   it('routes an absent live target to the global lane like the summary hook', () => {
-    ;(mocks.rateLimits as { antigravityTarget: unknown }).antigravityTarget = undefined
+    mocks.rateLimits.antigravityTarget = undefined
     refreshAntigravityUsage(LOCAL, HOST)
     expect(mocks.refreshProviderUsage).toHaveBeenCalledWith('antigravity')
     expect(mocks.readHostTarget).not.toHaveBeenCalled()
@@ -282,11 +295,68 @@ describe('refreshAntigravityUsage routing', () => {
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 
-  it('refreshes the global lane when the WSL distro is already the live lane', () => {
+  it('carries the concrete distro to the targeted read even when it is the live lane', () => {
     mocks.isLiveDistro.mockReturnValue(true)
     refreshAntigravityUsage(LOCAL, WSL)
-    expect(mocks.refreshProviderUsage).toHaveBeenCalledWith('antigravity')
-    expect(mocks.requestWsl).not.toHaveBeenCalled()
+    expect(mocks.requestWsl).toHaveBeenCalledWith('Ubuntu', true)
+    expect(mocks.refreshProviderUsage).not.toHaveBeenCalled()
+  })
+
+  it('keeps a switched host read pending and hidden until a verified read lands', async () => {
+    mocks.readHostTarget.mockResolvedValueOnce(null)
+    await expect(requestHostAntigravityTarget(true)).rejects.toThrow()
+    mocks.readHostTarget.mockClear()
+    mocks.readHostTarget.mockResolvedValueOnce({
+      reading: null,
+      accounts: [],
+      switched: true
+    })
+    await requestHostAntigravityTarget()
+    const pending = readHostAntigravityTarget()
+    expect(pending?.reading).toBeNull()
+    expect(isHostAntigravitySwitchRetryPending(pending)).toBe(true)
+    await requestHostAntigravityTarget()
+    expect(mocks.readHostTarget).toHaveBeenCalledTimes(1)
+    const verified = { session: { usedPercent: 9 } }
+    mocks.readHostTarget.mockResolvedValueOnce({ reading: verified, accounts: [] })
+    await requestHostAntigravityTarget(true)
+    expect(readHostAntigravityTarget()?.reading).toBe(verified)
+    expect(isHostAntigravitySwitchRetryPending(readHostAntigravityTarget())).toBe(false)
+  })
+
+  it('refreshes the host entry after a saved AddCurrent on a WSL live lane', async () => {
+    mocks.readHostTarget.mockResolvedValueOnce(null)
+    await expect(requestHostAntigravityTarget(true)).rejects.toThrow()
+    mocks.readHostTarget.mockClear()
+    mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    const unsaved = { session: { usedPercent: 1 } }
+    const saved = { session: { usedPercent: 9 } }
+    mocks.readHostTarget.mockResolvedValueOnce({ reading: unsaved, accounts: [] })
+    await requestHostAntigravityTarget(true)
+    expect(readHostAntigravityTarget()?.reading).toBe(unsaved)
+    mocks.readHostTarget.mockResolvedValueOnce({
+      reading: saved,
+      accounts: [{ accountId: 'a1' }]
+    })
+    expect(refreshHostAntigravityTarget()).toBe(true)
+    await vi.waitFor(() => expect(readHostAntigravityTarget()?.reading).toBe(saved))
+    expect(mocks.readHostTarget).toHaveBeenLastCalledWith(
+      { runtime: 'host', wslDistro: null },
+      true
+    )
+  })
+
+  it('ignores non-AddCurrent and non-local-host saves in the post-save host refresh', () => {
+    mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    refreshHostAfterAddCurrent('Remove', LOCAL, HOST)
+    refreshHostAfterAddCurrent('AddCurrent', REMOTE, HOST)
+    refreshHostAfterAddCurrent('AddCurrent', LOCAL, WSL)
+    expect(mocks.readHostTarget).not.toHaveBeenCalled()
+  })
+
+  it('does not force a host read when the host is already the live lane', () => {
+    expect(refreshHostAntigravityTarget()).toBe(false)
+    expect(mocks.readHostTarget).not.toHaveBeenCalled()
   })
 
   it('keeps the explicit accounts.list refreshProvider path for a remote owner', () => {
@@ -313,13 +383,13 @@ describe('refreshAntigravityUsage routing', () => {
 })
 
 describe('callAntigravityAccounts WSL cache invalidation', () => {
-  const listed = {
+  const listed: AntigravityAccountState = {
     accounts: [],
     activeAccountId: null,
     selectedAccountId: null,
     currentAccount: null,
     resolvedWslDistro: 'Ubuntu'
-  } as unknown as AntigravityAccountState
+  }
 
   it('invalidates the distro cache after a section List', async () => {
     mocks.callRuntimeRpc.mockResolvedValue(listed)
@@ -436,6 +506,21 @@ describe('callAntigravityAccounts WSL cache invalidation', () => {
     expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
   })
 
+  it('drops the distro cache without forcing a probe for a background List', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await callAntigravityAccounts(LOCAL, WSL, 'List', undefined, { dropWslCache: true })
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu', false]])
+  })
+
+  it('prefers forced invalidation over drop when both flags are set', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await callAntigravityAccounts(LOCAL, WSL, 'List', undefined, {
+      invalidateWslCache: true,
+      dropWslCache: true
+    })
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
+  })
+
   it('does not invalidate the distro cache for a plain full List', async () => {
     mocks.callRuntimeRpc.mockResolvedValue(listed)
     await callAntigravityAccounts(LOCAL, WSL, 'List')
@@ -456,13 +541,13 @@ describe('callAntigravityAccounts WSL cache invalidation', () => {
 })
 
 describe('refreshAgyAccountList coalesced invalidation', () => {
-  const listed = {
+  const listed: AntigravityAccountState = {
     accounts: [],
     activeAccountId: null,
     selectedAccountId: null,
     currentAccount: null,
     resolvedWslDistro: 'Ubuntu'
-  } as unknown as AntigravityAccountState
+  }
 
   it('invalidates once when a section caller joins a flagless in-flight List', async () => {
     const first = Promise.withResolvers<AntigravityAccountState>()
@@ -612,6 +697,60 @@ describe('refreshAgyAccountList coalesced invalidation', () => {
     first.resolve(unresolved)
     await Promise.all([joined, section])
     expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+  })
+
+  it('settles a fresh joiner on null when its failed read gets no rerun after unsubscribe', async () => {
+    const hook = renderHook(() => useAgyAccountList(LOCAL, WSL, { follow: false }))
+    mocks.callRuntimeRpc.mockResolvedValueOnce(listed)
+    await refreshAgyAccountList(LOCAL, WSL, {})
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise)
+    const passive = refreshAgyAccountList(LOCAL, WSL, {})
+    await Promise.resolve()
+    const joined = refreshAgyAccountList(LOCAL, WSL, { fresh: true })
+    hook.unmount()
+    first.reject(new Error('list failed'))
+    await expect(passive).resolves.toBeNull()
+    await expect(joined).resolves.toBeNull()
+  })
+
+  it('drops a joined background List without forcing a probe when no rerun starts', async () => {
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise)
+    const started = refreshAgyAccountList(LOCAL, WSL, {})
+    await Promise.resolve()
+    const joined = refreshAgyAccountList(LOCAL, WSL, { fresh: true, dropWslCache: true })
+    first.resolve(listed)
+    await Promise.all([started, joined])
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu', false]])
+  })
+
+  it('carries a joined drop flag into the queued rerun without forcing a probe', async () => {
+    const hook = renderHook(() => useAgyAccountList(LOCAL, WSL, { follow: false }))
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise).mockResolvedValue(listed)
+    const started = refreshAgyAccountList(LOCAL, WSL, {})
+    await Promise.resolve()
+    const joined = refreshAgyAccountList(LOCAL, WSL, { fresh: true, dropWslCache: true })
+    first.resolve(listed)
+    await Promise.all([started, joined])
+    await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu', false]])
+    hook.unmount()
+  })
+
+  it('does not drop after a flagged starter already forced invalidation on success', async () => {
+    const hook = renderHook(() => useAgyAccountList(LOCAL, WSL, { follow: false }))
+    const first = Promise.withResolvers<AntigravityAccountState>()
+    mocks.callRuntimeRpc.mockReturnValueOnce(first.promise).mockResolvedValue(listed)
+    const started = refreshAgyAccountList(LOCAL, WSL, { invalidateWslCache: true })
+    await Promise.resolve()
+    const joined = refreshAgyAccountList(LOCAL, WSL, { fresh: true, dropWslCache: true })
+    first.resolve(listed)
+    await Promise.all([started, joined])
+    await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu']])
+    hook.unmount()
   })
 
   it('does not invalidate when coalesced joiners never request it', async () => {

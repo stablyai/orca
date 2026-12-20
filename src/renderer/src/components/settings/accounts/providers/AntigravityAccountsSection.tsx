@@ -9,7 +9,10 @@ import {
   reorderAntigravityAccounts,
   selectAntigravityAccount
 } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
-import { refreshAntigravityUsage } from '@/runtime/provider-accounts/sign-in/refresh-antigravity-usage'
+import {
+  refreshAntigravityUsage,
+  refreshHostAfterAddCurrent
+} from '@/runtime/provider-accounts/sign-in/refresh-antigravity-usage'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
@@ -40,7 +43,7 @@ import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
-import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/use-agy-account-list'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
@@ -189,7 +192,10 @@ export function AntigravityAccountsSection({
             const listed = await refresh({
               fresh: true,
               quiet: keepShown,
-              invalidateWslCache: true
+              // An explicit List may force quota work; a background reread only drops
+              // stale attribution and must not bypass cooldown/sign-in holds.
+              invalidateWslCache: !keepShown,
+              dropWslCache: keepShown
             })
             // Quota reads after the list settles, on the distro that same list resolved;
             // a failed list resolved none, so it must not dispatch from a stale snapshot.
@@ -231,6 +237,10 @@ export function AntigravityAccountsSection({
                 )
               : await callAntigravityAccounts(owner, target, action, accountId)
           apply(next, startedAt)
+          // Saving the unsaved host login retires its null-id host reading; on a WSL
+          // live lane nothing else re-reads the host entry, so refresh it now. A failed
+          // AddCurrent never reaches here, leaving the unsaved reading path unchanged.
+          refreshHostAfterAddCurrent(action, owner, target)
         } catch (cause) {
           if (action === 'Select') {
             announceAntigravityAccountSwitchFailure(cause)

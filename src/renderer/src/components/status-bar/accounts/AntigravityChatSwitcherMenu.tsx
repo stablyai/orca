@@ -17,7 +17,7 @@ import {
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
-import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/use-agy-account-list'
 import {
   handleRunningAntigravityTerminalsAfterSelect,
   readAntigravityRunningSessionsPolicy
