@@ -65,7 +65,9 @@ function focusCreatedTerminalIfActive(
         return (
           latest.activeWorktreeId === worktreeId &&
           activeGroup?.id === groupId &&
-          activeGroup.activeTabId === tabId
+          activeGroup.activeTabId === tabId &&
+          // A remote terminal can finish opening after the user opens the new-tab menu.
+          !document.body.hasAttribute('data-tab-create-menu-open')
         )
       }
     })
