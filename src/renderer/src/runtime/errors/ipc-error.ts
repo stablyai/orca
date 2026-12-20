@@ -18,10 +18,10 @@ const IPC_HANDLER_PREFIX =
 // Remove unwrapped main-process class names so they cannot push actionable text off the toast’s first line (#19334).
 const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
 // Renderer and main path refusals carry the path inside the English sentence.
-const FOLDER_MISSING_REFUSAL = /^Folder does not exist: (.+)\. Choose an existing folder\.$/
-const PATH_NOT_FOLDER_REFUSAL = /^Path is not a folder: (.+)\. Choose a folder instead\.$/
+const FOLDER_MISSING_REFUSAL = /^Folder does not exist: (.+)\. Choose an existing folder\.$/s
+const PATH_NOT_FOLDER_REFUSAL = /^Path is not a folder: (.+)\. Choose a folder instead\.$/s
 const FOLDER_INACCESSIBLE_REFUSAL =
-  /^Cannot access folder: (.+)\. Check its permissions and try again\.$/
+  /^Cannot access folder: (.+)\. Check its permissions and try again\.$/s
 
 /** True when the message starts with the wrapper ipcRenderer.invoke adds when a main handler throws. */
 export function isIpcInvokeRejection(message: string): boolean {
