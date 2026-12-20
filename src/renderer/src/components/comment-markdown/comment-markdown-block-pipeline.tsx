@@ -35,6 +35,7 @@ type MemoizedMarkdownProps = React.ComponentProps<typeof Markdown> & {
   /** Where this block starts in the whole content. */
   fadeBase?: number
   block?: MarkdownBlock
+  blockRemarkPlugin?: RemarkPlugins[number]
   authoredCodeFenceSource?: string
 }
 
@@ -76,6 +77,7 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
   fadeHoldTo,
   fadeBase = 0,
   block,
+  blockRemarkPlugin,
   authoredCodeFenceSource,
   ...props
 }: MemoizedMarkdownProps) {
@@ -102,8 +104,10 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
     [props.rehypePlugins, math, renderMath, fadeFrom, fadeHoldFrom, fadeHoldTo, fadeBase]
   )
   const parsedPlugins = React.useMemo<RemarkPlugins>(() => {
+    const remarkPlugins = props.remarkPlugins ?? []
+    const plugins = blockRemarkPlugin ? [blockRemarkPlugin, ...remarkPlugins] : remarkPlugins
     if (!block?.tree) {
-      return props.remarkPlugins ?? []
+      return plugins
     }
     const tree = block.tree
     const source = markdownBlockContent(block)
@@ -115,8 +119,8 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
       }
       this.parser = (value, file) => (value === source ? structuredClone(tree) : parse(value, file))
     }
-    return [...(props.remarkPlugins ?? []), reuseParsedBlock]
-  }, [block, props.remarkPlugins])
+    return [...plugins, reuseParsedBlock]
+  }, [block, blockRemarkPlugin, props.remarkPlugins])
   const drawn = props.children ?? ''
   const checkClosingFence = React.useMemo(
     () =>

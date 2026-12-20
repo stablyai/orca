@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '../../../../lib/class-names'
@@ -31,7 +31,7 @@ export function NativeChatAgentControls({
 }): React.JSX.Element {
   const t = useTranslate()
   const replyBot = useContext(NativeChatReplyBotContext)
-  const copyText = withoutMountedNativeChatVisualDirectiveLines(markdown)
+  const copyText = useMemo(() => withoutMountedNativeChatVisualDirectiveLines(markdown), [markdown])
   const scrollToTopLabel = t(
     'components.native-chat.scrollMessageToTop',
     'Scroll this message to top'

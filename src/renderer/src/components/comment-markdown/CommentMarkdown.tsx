@@ -82,6 +82,10 @@ const rehypePlugins: MarkdownPlugins = [...commentMarkdownRehypePlugins, rehypeT
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {
   remarkPlugins: RemarkPlugins
+  /** Use the settled text to select a stable plugin for each block's starting line. */
+  blockRemarkPluginForPrefix?: (
+    settledPrefix: string
+  ) => ((blockLine: number) => RemarkPlugins[number] | undefined) | undefined
   /** Extra flow syntax requires one of these markers; omitted means unknown grammar. */
   extraFlowSyntaxMarkers?: readonly string[]
   sanitizeAttributes: Record<string, readonly string[]>
@@ -260,6 +264,14 @@ const CommentMarkdown = React.memo(
       extension,
       unknownHtmlAsText ? unknownHtmlRendersAsText : undefined
     )
+    const settledPrefix =
+      extension?.blockRemarkPluginForPrefix && blocks.length > 1
+        ? content.slice(0, blocks.at(-1)!.start)
+        : ''
+    const blockRemarkPluginForLine = React.useMemo(
+      () => (settledPrefix ? extension?.blockRemarkPluginForPrefix?.(settledPrefix) : undefined),
+      [extension, settledPrefix]
+    )
     // Once a reply fades, every block keeps the word renderer (plain where nothing fades), so a
     // block leaving the window keeps its nodes and a reader's selection in it, math included.
     const [hadWordFade, setHadWordFade] = React.useState(fadeFrom !== undefined)
@@ -304,6 +316,7 @@ const CommentMarkdown = React.memo(
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
                     <MemoizedMarkdown
                       block={displayed.tree ? displayed : undefined}
+                      blockRemarkPlugin={blockRemarkPluginForLine?.(block.line)}
                       remarkPlugins={activeRemarkPlugins}
                       rehypePlugins={activeRehypePlugins}
                       math={math}

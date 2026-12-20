@@ -3,13 +3,44 @@
 import type { Node, Paragraph, Root, RootContent } from 'mdast'
 import type { Extension as FromMarkdownExtension } from 'mdast-util-from-markdown'
 import type { Processor, PluggableList } from 'unified'
+import type { VFile } from 'vfile'
 import {
   NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
   parseNativeChatDirectiveLine
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { nativeChatMountedDirectives } from '../../../../../../shared/native-chat/visuals/native-chat-visual-markdown'
 import { visualMicromarkExtension } from '../../../../../../shared/native-chat/visuals/native-chat-visual-micromark'
 
 const TOKEN_TYPE = 'nativeChatVisual'
+const VISUAL_MOUNT_LIMIT_DATA_KEY = 'nativeChatVisualMountLimit'
+
+// Stable plugin identities keep settled blocks memoized as the prefix grows.
+const VISUAL_MOUNT_LIMIT_PLUGINS = Array.from(
+  { length: NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE },
+  (_, limit) => () => (_tree: Root, file: VFile) => {
+    file.data[VISUAL_MOUNT_LIMIT_DATA_KEY] = limit
+  }
+)
+
+export function nativeChatVisualBlockRemarkPluginForPrefix(
+  settledPrefix: string
+): ((blockLine: number) => PluggableList[number] | undefined) | undefined {
+  const mounted = nativeChatMountedDirectives(settledPrefix)
+  if (mounted.size === 0) {
+    return
+  }
+  return (blockLine) => {
+    let prior = 0
+    for (const line of mounted.keys()) {
+      if (line < blockLine) {
+        prior++
+      }
+    }
+    return prior === 0
+      ? undefined
+      : VISUAL_MOUNT_LIMIT_PLUGINS[NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE - prior]
+  }
+}
 
 // Hast properties the placeholder carries through sanitize to the React component.
 const NONCE_PROPERTY = 'dataOrcaVisual'
@@ -82,16 +113,16 @@ function hasChildren(node: RootContent): node is RootContent & ChildList {
 /** Mount only standalone top-level directives within the per-message cap; render nested/excess directives as authored text. */
 function placeVisuals(
   parent: ChildList,
-  isRoot: boolean,
   nonce: string,
-  mounted: { count: number }
+  limit = NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
 ): void {
+  let mounted = 0
   parent.children = parent.children.map((child) => {
     if (child.type === 'nativeChatVisual') {
-      if (!isRoot || mounted.count >= NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE) {
+      if (mounted >= limit) {
         return literalParagraph(child)
       }
-      mounted.count += 1
+      mounted++
       child.data = {
         hName: 'div',
         hProperties: {
@@ -107,18 +138,24 @@ function placeVisuals(
       return child
     }
     if (hasChildren(child)) {
-      placeVisuals(child, false, nonce, mounted)
+      placeVisuals(child, nonce, 0)
     }
     return child
   })
 }
 
 /** Use an unguessable per-message nonce so reply HTML cannot forge mountable placeholders. */
-export function remarkNativeChatVisuals(this: Processor, nonce: string): (tree: Root) => void {
+export function remarkNativeChatVisuals(
+  this: Processor,
+  nonce: string
+): (tree: Root, file?: VFile) => void {
   const data = this.data()
   data.micromarkExtensions = [...(data.micromarkExtensions ?? []), visualMicromarkExtension]
   data.fromMarkdownExtensions = [...(data.fromMarkdownExtensions ?? []), visualFromMarkdown]
-  return (tree) => placeVisuals(tree, true, nonce, { count: 0 })
+  return (tree, file) => {
+    const limit = file?.data[VISUAL_MOUNT_LIMIT_DATA_KEY]
+    placeVisuals(tree, nonce, typeof limit === 'number' ? limit : undefined)
+  }
 }
 
 export function nativeChatVisualRemarkPlugins(nonce: string): PluggableList {

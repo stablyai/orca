@@ -187,7 +187,7 @@ export function isPendingNativeChatVisualDirectiveTail(lastLine: string): boolea
 
 /** Drops a pending directive tail (see above) from streaming reply text. */
 export function withoutPendingNativeChatVisualDirectiveTail(text: string): string {
-  const lineStart = text.lastIndexOf('\n') + 1
+  const lineStart = Math.max(text.lastIndexOf('\n'), text.lastIndexOf('\r')) + 1
   return isPendingNativeChatVisualDirectiveTail(text.slice(lineStart))
     ? text.slice(0, lineStart)
     : text
