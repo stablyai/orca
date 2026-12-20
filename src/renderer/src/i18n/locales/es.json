@@ -33247,6 +33247,7 @@
       },
       "ask": {
         "notSentYet": "aún no enviado",
+        "recommended": "Recomendado",
         "replaced": "El agente ha hecho una nueva pregunta. Léela y luego responde.",
         "replacedByNewer": "Sustituida por una pregunta más reciente",
         "skipped": "Omitidas",

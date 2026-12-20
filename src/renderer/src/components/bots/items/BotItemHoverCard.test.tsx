@@ -108,6 +108,10 @@ it('sends the same answer as the item question card when clicking an option and 
 
   const buttons = screen.getAllByRole('button')
   expect(buttons.map((b) => b.textContent)).toEqual(['Ship today at 2 PM', 'Wait until Monday'])
+  expect(
+    buttons[0]!.querySelector('[title="Recommended"] svg[aria-label="Recommended"]')
+  ).not.toBeNull()
+  expect(buttons[1]!.querySelector('[title="Recommended"]')).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
 
   fireEvent.click(buttons[0]!)
@@ -169,7 +173,7 @@ it('keeps options disabled after a failed single-question send so the item Retry
     />
   )
 
-  fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Yes/ }))
   await vi.waitFor(() => expect(commentOnBotItem).toHaveBeenCalledTimes(1))
 
   // Even after the promise rejects and marks the pending entry failed, options stay disabled.
@@ -253,7 +257,7 @@ it('steps through multi-question asks in place with stacked inert layers and sen
     'Drop this build'
   ])
 
-  fireEvent.click(screen.getByRole('button', { name: 'Include fix, then tag' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Include fix, then tag/ }))
 
   await vi.waitFor(() => expect(commentOnBotItem).toHaveBeenCalledTimes(1))
   expect(commentOnBotItem).toHaveBeenCalledWith(
@@ -427,8 +431,8 @@ it('matches item-view answer permissions for offline host, shared-bot teammates,
       onClose={vi.fn()}
     />
   )
-  expect(screen.getByRole('button', { name: 'Approve' }).hasAttribute('disabled')).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  expect(screen.getByRole('button', { name: /^Approve/ }).hasAttribute('disabled')).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: /^Approve/ }))
   expect(commentOnBotItem).not.toHaveBeenCalled()
   first.unmount()
 
@@ -458,7 +462,7 @@ it('matches item-view answer permissions for offline host, shared-bot teammates,
       onClose={vi.fn()}
     />
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Approve/ }))
   await vi.waitFor(() => expect(commentOnBotItem).toHaveBeenCalledTimes(1))
   expect(commentOnBotItem).toHaveBeenCalledWith(
     sharedBot,

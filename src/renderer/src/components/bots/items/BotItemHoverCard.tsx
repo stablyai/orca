@@ -1,6 +1,7 @@
 // Hover card content for right-panel Items list rows: interactive question answering for Needs you
 // rows, and full title plus a 3-line clamped description (or wait details) for all other rows.
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle, Star } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
@@ -90,6 +91,8 @@ function QuestionCard({
   onOpen: () => void
   onClose: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const recommendedLabel = t('bots.items.ask.recommended', 'Recommended')
   const { openStep, disabled, sending, activeLabel, stepsRef, handlePick, handleOpen } =
     useBotItemHoverQuestion({ bot, item, question, onOpen, onClose })
   const decisions = question.decisions ?? []
@@ -140,6 +143,7 @@ function QuestionCard({
                 disabled={disabled}
                 sending={active && sending}
                 activeLabel={active ? activeLabel : null}
+                recommendedLabel={recommendedLabel}
                 onPick={handlePick}
                 onOpen={handleOpen}
               />
@@ -158,6 +162,7 @@ function DecisionStep({
   disabled,
   sending,
   activeLabel,
+  recommendedLabel,
   onPick,
   onOpen
 }: {
@@ -167,6 +172,7 @@ function DecisionStep({
   disabled: boolean
   sending: boolean
   activeLabel: string | null
+  recommendedLabel: string
   onPick: (stepIndex: number, reply: BotItemQuickReply, keyboard: boolean) => void
   onOpen: () => void
 }): React.JSX.Element {
@@ -229,6 +235,14 @@ function DecisionStep({
                   aria-hidden
                   className="mt-[1.5px] size-3 shrink-0 animate-spin text-muted-foreground"
                 />
+              ) : reply.recommended ? (
+                <span title={recommendedLabel} className="flex h-[15.5px] shrink-0 items-center">
+                  <Star
+                    role="img"
+                    aria-label={recommendedLabel}
+                    className="size-[11px] fill-current text-theme-accent"
+                  />
+                </span>
               ) : null}
             </button>
           )
