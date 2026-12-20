@@ -3995,6 +3995,11 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: none;
 }
 
+/* Review SVGs have no text to shimmer. Zero iterations keep animationstart for the shared clock. */
+svg.stale-review-shimmer {
+  animation-iteration-count: 0;
+}
+
 /* Six steps per half-second fade keep the worker wave on the spinner's 12 Hz clock. */
 @keyframes worker-dock-dot-wave {
   0%,
