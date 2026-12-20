@@ -22,7 +22,8 @@ it('keeps custom agent cards held for older batch readers across pause and resum
   const db = new Database(':memory:')
   try {
     migrateJournalDomainSchema(db)
-    db.exec(`CREATE TRIGGER journal_keep_custom_agent_hold BEFORE UPDATE ON journal_queue_cards
+    db.exec(`DROP TRIGGER journal_hold_agent_insert;
+      CREATE TRIGGER journal_keep_custom_agent_hold BEFORE UPDATE ON journal_queue_cards
       WHEN NEW.state = 'returned' BEGIN SELECT RAISE(ABORT, 'old return guard'); END`)
     migrateJournalDomainSchema(db)
     const options = { interactionMode: 'opencode:reviewer', model: 'model-a', effort: 'high' }
@@ -69,7 +70,7 @@ it('keeps custom agent cards held for older batch readers across pause and resum
       queueBatchCompatibility([first, switchToOpenCode, last], 'opencode', true)
     expect(batch(stored())).toEqual({ block: 'held' })
     expect(stored()).toMatchObject({ holdReason: 'requires_opencode_agent', options })
-    db.exec('DROP TRIGGER journal_hold_returned_agent')
+    db.exec('DROP TRIGGER journal_hold_agent_update')
     legacyTransition.run('returned')
     migrateJournalDomainSchema(db)
     expect(batch(stored())).toEqual({ block: 'held' })
@@ -103,6 +104,42 @@ it('keeps malformed and unsupported legacy settings blocked after reconstruction
     for (const card of cards) {
       expect(queueBatchCompatibility([card], 'opencode')).toEqual({ block: 'settings' })
     }
+  } finally {
+    db.close()
+  }
+})
+
+it('holds recovered custom choices before a legacy multi-provider batch can merge them', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.pragma('recursive_triggers = ON')
+    const insert = db.prepare(`INSERT INTO journal_queue_cards
+      (session_id, epoch, message_id, revision, state, position, payload_json)
+      VALUES ('chat', 'epoch', ?, 1, ?, ?, ?)`)
+    const options = { interactionMode: 'opencode:reviewer', model: 'test', effort: 'high' }
+    const ordinary = { body, queuedAt: null, holdReason: null }
+    const first = { ...ordinary, targetSelection: { agent: 'claude' as const } }
+    const next = { ...ordinary, targetSelection: { agent: 'opencode' as const } }
+    const recovered = [
+      { ...ordinary, options },
+      { ...ordinary, targetSelection: { agent: 'opencode', options } }
+    ]
+    for (const [index, card] of recovered.entries()) {
+      const id = String(index)
+      insert.run(id, index === 0 ? 'waiting' : 'returned', index, JSON.stringify(card))
+      const row = db
+        .prepare('SELECT payload_json FROM journal_queue_cards WHERE message_id=?')
+        .get(id)
+      const stored = JSON.parse(String(row?.payload_json))
+      expect(stored).toMatchObject({ ...card, holdReason: 'requires_opencode_agent' })
+      expect(queueBatchCompatibility([first, next, stored], 'opencode', true)).toEqual({
+        block: 'held'
+      })
+      expect(journalDomainQueueRow(db, target, id)?.card).toMatchObject(card)
+    }
+    insert.run('plain', 'waiting', 3, JSON.stringify(ordinary))
+    expect(journalDomainQueueRow(db, target, 'plain')?.card.holdReason).toBeNull()
   } finally {
     db.close()
   }

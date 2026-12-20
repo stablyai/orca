@@ -74,7 +74,8 @@ function unconfirmedOpenCodeModeRejection(
   if (!session.spec.dialect.openCodeAgents || expectedMode === undefined) {
     return null
   }
-  return session.options.read().current.openCodeAgents?.currentValue === expectedMode
+  return session.options.write('interactionMode', expectedMode) &&
+    !session.options.needsInteractionMode(expectedMode)
     ? null
     : agentSessionFailureFact('providerRejected', {
         detail: providerDiagnostic(OPENCODE_MODE_CHANGED_DETAIL, 'person')

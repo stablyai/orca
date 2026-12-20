@@ -183,7 +183,11 @@ export class AcpStructuredOptions {
   }
 
   adoptCurrentMode(modeId: string): void {
-    this.configOptions = acpWithCurrentMode(this.configOptions, modeId) ?? this.configOptions
+    const updated = acpWithCurrentMode(this.configOptions, modeId)
+    if (updated && !this.writing && !this.unsettled.size) {
+      this.unobservedCurrent.delete('interactionMode')
+    }
+    this.configOptions = updated ?? this.configOptions
   }
 
   notePick(key: string): void {
@@ -293,12 +297,8 @@ export class AcpStructuredOptions {
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
   configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {
     const { models, current } = this.read()
-    return unpickedSessionConfiguredChoice({
-      resolvesConfig: this.resolvesConfig,
-      picked: this.picked,
-      models,
-      current
-    })
+    const { resolvesConfig, picked } = this
+    return unpickedSessionConfiguredChoice({ resolvesConfig, picked, models, current })
   }
 
   startListing(): AgentModelCatalogLiveListing {
@@ -357,7 +357,5 @@ export class AcpStructuredOptions {
     return option?.type === 'select' ? option : null
   }
 
-  private select(category: string): SelectOption | null {
-    return acpSelectByCategory(this.configOptions, category)
-  }
+  private select = (category: string) => acpSelectByCategory(this.configOptions, category)
 }

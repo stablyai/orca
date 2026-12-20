@@ -54,3 +54,19 @@ it.each(['default', 'plan'])(
     )
   }
 )
+
+it('requires a fresh mode report after an unfinished or unacknowledged agent change', () => {
+  const live = session('reviewer')
+  const expected = 'opencode:reviewer'
+  const guard = acpTurnModelGuard(live, undefined, expected)
+  live.options.invalidateInput('interactionMode')
+  live.options.writing++
+  live.options.adoptCurrentMode('reviewer')
+  expect(guard.rejectBeforeStart?.()).toMatchObject({ kind: 'providerRejected' })
+  live.options.writing--
+  live.options.adoptOwnWrite('interactionMode', 'plan')
+  expect(guard.rejectBeforeStart?.()).toMatchObject({ kind: 'providerRejected' })
+  expect(() => assertAcpConfirmedOpenCodeMode(live, expected)).toThrow('could not be confirmed')
+  live.options.adoptCurrentMode('reviewer')
+  expect(guard.rejectBeforeStart?.()).toBeNull()
+})
