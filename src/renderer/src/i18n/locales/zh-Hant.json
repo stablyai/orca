@@ -32192,7 +32192,8 @@
         "next": "下一個項目",
         "loading": "正在載入項目…",
         "subWhere": "項目 {{number}} · {{chat}}",
-        "showEarlier": "顯示較早的"
+        "showEarlier": "顯示較早的",
+        "jumpToTop": "跳到頂部"
       },
       "activity": {
         "canceled": "取消了這個項目",

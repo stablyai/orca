@@ -32704,6 +32704,7 @@
         "showLess": "Mostrar menos",
         "showMore": "Mostrar mais",
         "showEarlier": "Mostrar anteriores",
+        "jumpToTop": "Ir para o topo",
         "place": "{{index}} / {{total}}",
         "deleted": "Este item foi excluído.",
         "moreLinks": "Mais {{count}} links"

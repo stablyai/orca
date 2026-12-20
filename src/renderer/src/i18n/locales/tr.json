@@ -31678,6 +31678,7 @@
         "showLess": "Daha az göster",
         "showMore": "Daha fazla göster",
         "showEarlier": "Öncekileri göster",
+        "jumpToTop": "Başa git",
         "place": "{{index}} / {{total}}",
         "deleted": "Bu öğe silindi.",
         "loading": "Öğe yükleniyor…",

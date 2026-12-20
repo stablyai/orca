@@ -32065,6 +32065,7 @@
         "showMore": "展开",
         "subWhere": "事项 {{number}} · {{chat}}",
         "showEarlier": "显示更早的",
+        "jumpToTop": "跳转到顶部",
         "place": "{{index}} / {{total}}",
         "deleted": "此事项已被删除",
         "moreLinks": "还有 {{count}} 个链接",

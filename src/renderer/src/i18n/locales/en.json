@@ -34145,6 +34145,7 @@
         "showMore": "Show more",
         "subWhere": "Item {{number}} · {{chat}}",
         "showEarlier": "Show earlier",
+        "jumpToTop": "Jump to top",
         "next": "Next item",
         "previous": "Previous item",
         "place": "{{index}} / {{total}}",
