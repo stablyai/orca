@@ -24,7 +24,10 @@ import {
   resetNativeChatReplyTargetsForTests,
   setNativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
-import { clearedAutomationResultIds } from '../../../../../../shared/bots/bot-automation-result-marks'
+import {
+  clearedAutomationResultIds,
+  createAutomationResultClearanceLedger
+} from '../../../../../../shared/bots/bot-automation-result-marks'
 import { automationResultNoteBody } from '../../../../../../shared/bots/bot-automation-result-note'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
@@ -45,7 +48,7 @@ const target = {
 
 /** The journal as the host holds it: the unread automation note, then a /clear divider only
  *  once the host commits the clear. A refused /clear lands no divider. */
-const automationJournal = (cleared: boolean): AgentJournalRenderItem[] => [
+const automationJournal = (cleared: boolean, read?: boolean): AgentJournalRenderItem[] => [
   {
     itemId: 'automation-1',
     sequence: 1,
@@ -59,7 +62,8 @@ const automationJournal = (cleared: boolean): AgentJournalRenderItem[] => [
       trigger: 'schedule',
       outcome: 'finished',
       result: 'Digest ready.',
-      at: 1
+      at: 1,
+      ...(read ? { readWith: 'msg-1' } : {})
     })
   },
   ...(cleared
@@ -229,6 +233,56 @@ describe('replying to a message from a structured chat', () => {
     const { transport, send } = fixture(true, {
       automationResultReplyCleared: (messageId) =>
         clearedAutomationResultIds(journal).has(messageId)
+    })
+    await act(async () => {
+      await send('Why blue?')
+    })
+    expect(vi.mocked(transport.send).mock.calls.map((call) => call[0])).toEqual([
+      '> Replying to the earlier message from Codex:\n> Digest ready.\n\nWhy blue?'
+    ])
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
+  })
+
+  it('sends no staged automation quote after its source trimmed out of the retained tail', async () => {
+    // Retained evidence folds the note while it is still shown, then the tail window moves past it.
+    const ledger = createAutomationResultClearanceLedger()
+    ledger.observe(automationJournal(false))
+    setNativeChatReplyTarget(
+      scope,
+      createNativeChatReplyTarget({
+        messageId: 'automation-1',
+        author: 'agent',
+        text: 'Digest ready.',
+        automationResult: true
+      })
+    )
+    const trimmed = automationJournal(true).slice(1)
+    expect(clearedAutomationResultIds(trimmed).has('automation-1')).toBe(false)
+    ledger.observe(trimmed)
+    const { transport, send } = fixture(true, {
+      automationResultReplyCleared: (messageId) => ledger.isCleared(messageId)
+    })
+    await act(async () => {
+      await send('Why blue?')
+    })
+    expect(vi.mocked(transport.send).mock.calls.map((call) => call[0])).toEqual(['Why blue?'])
+    expect(readNativeChatReplyTarget(scope)).toBeNull()
+  })
+
+  it('still sends a staged automation quote for a read result after a committed /clear', async () => {
+    const ledger = createAutomationResultClearanceLedger()
+    ledger.observe(automationJournal(true, true))
+    setNativeChatReplyTarget(
+      scope,
+      createNativeChatReplyTarget({
+        messageId: 'automation-1',
+        author: 'agent',
+        text: 'Digest ready.',
+        automationResult: true
+      })
+    )
+    const { transport, send } = fixture(true, {
+      automationResultReplyCleared: (messageId) => ledger.isCleared(messageId)
     })
     await act(async () => {
       await send('Why blue?')

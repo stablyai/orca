@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from 'react'
+import { useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/bot-automation-open'
 import { useBotForChat } from '@/components/bots/bot-workspace'
@@ -18,8 +18,6 @@ import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatReplyAction } from '../messages/actions/NativeChatReplyAction'
 import { NativeChatReplyBotContext } from '../composer/reply/native-chat-reply-context'
-import { clearNativeChatAutomationResultReplyTarget } from '../composer/reply/native-chat-reply-target'
-import { nativeChatPrimaryComposer } from '../composer/focus/native-chat-composer-destination'
 import { NATIVE_CHAT_ROW_LANDING_RING } from '../messages/rows/native-chat-row-landing-ring'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
@@ -67,22 +65,10 @@ export function NativeChatAutomationResultRow({
   const replyText = withoutNativeChatVisualDirectiveLines(note.result)
   // A cleared result will not go to the bot, so neither Reply path offers to quote it to it.
   const replyExcluded = cleared && note.readWith === undefined
-  const rowRef = useRef<HTMLDivElement>(null)
-  // Committed clearance revokes a quote staged while eligible; a refused /clear lands no
-  // divider, so this never runs for one and its reply stays.
-  useEffect(() => {
-    if (!replyExcluded) {
-      return
-    }
-    const root = rowRef.current?.closest<HTMLElement>('[data-native-chat-root]') ?? null
-    const composer = nativeChatPrimaryComposer(root)
-    if (composer) {
-      clearNativeChatAutomationResultReplyTarget(composer.scopeKey, replyMessageId)
-    }
-  }, [replyExcluded, replyMessageId])
+  // A quote staged while eligible is revoked by the composer owner on a committed /clear,
+  // so it still goes even when this row has unmounted or its window was replaced.
   return (
     <div
-      ref={rowRef}
       data-native-chat-message-id={replyMessageId}
       data-native-chat-message-author="agent"
       data-native-chat-automation-result=""

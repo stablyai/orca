@@ -24,6 +24,8 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { clearedAutomationResultIds } from '../../../../../../shared/bots/bot-automation-result-marks'
+import { useStructuredAgentSessionAutomationClearance } from '../../session/structured/use-structured-agent-session-automation-clearance'
+import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 
 function nativeChatSessionAttachmentNotReadyNotice(
   agent: AgentType,
@@ -142,6 +144,16 @@ export function useNativeChatStructuredComposerTransport(args: {
   const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
     nativeChatShowsPromptSuggestions(settings)
   )
+  // Retained apart from any result row: a committed /clear revokes its staged quote even when
+  // the row unmounted or the source trimmed out of the live tail; a refused one does not.
+  const automationClearance = useStructuredAgentSessionAutomationClearance({
+    sessionId: props.sessionId,
+    epoch: controller.epoch,
+    composerScopeKey: structuredAgentSessionDraftScopeKey(props.sessionId),
+    liveItems: controller.liveJournalItems,
+    shownItems: controller.journalItems,
+    contextFloor: controller.contextFloor
+  })
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
     const mcpPanel = managesMcp
@@ -171,8 +183,10 @@ export function useNativeChatStructuredComposerTransport(args: {
       mcpPanel,
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
       capturePresentation: controller.capturePresentation,
-      // Over the raw journal, not the floor-cut transcript: the cleared note is past the floor.
+      // The retained evidence covers a source that trimmed out of the live tail; the raw
+      // journal covers a note it has not folded yet. Not the floor-cut transcript.
       automationCleared: (messageId: string) =>
+        automationClearance.automationResultCleared(messageId) ||
         clearedAutomationResultIds(controller.liveJournalItems).has(messageId),
       ...(sideChat ? { sideChat } : {}),
       send: (text, attachments, ...request) => {
@@ -270,6 +284,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     }
   }, [
     acceptsImages,
+    automationClearance,
     controller,
     managesMcp,
     mcpTray,
