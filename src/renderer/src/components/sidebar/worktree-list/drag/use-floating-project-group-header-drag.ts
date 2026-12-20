@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { matchesDragPointerEnd, matchesDragPointerMove } from './drag-pointer-match'
 import type { UseProjectGroupHeaderDragArgs } from './project-group-header-drag-contract'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
 import {
@@ -42,14 +43,24 @@ export function useFloatingProjectGroupHeaderDrag(
   useEffect(() => () => floatingRef.current?.release(), [])
   const onFloatingHandlePointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>, groupId: string, draggedCount = 1) => {
+      const session = onHandlePointerDown(event, groupId)
+      if (!session) {
+        return false
+      }
       floatingRef.current?.release()
       const onMove = (move: PointerEvent): void => {
+        if (!matchesDragPointerMove(session, move)) {
+          return
+        }
         floating.pointer = { pointerX: move.clientX, pointerY: move.clientY }
         if (floating.shown) {
           updateSidebarDragPreviewPosition({ ...floating.shown, ...floating.pointer })
         }
       }
-      const release = (): void => {
+      const release = (end?: PointerEvent): void => {
+        if (end && !matchesDragPointerEnd(session, end)) {
+          return
+        }
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', release)
         window.removeEventListener('pointercancel', release)
@@ -65,7 +76,7 @@ export function useFloatingProjectGroupHeaderDrag(
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', release)
       window.addEventListener('pointercancel', release)
-      onHandlePointerDown(event, groupId)
+      return true
     },
     [onHandlePointerDown]
   )

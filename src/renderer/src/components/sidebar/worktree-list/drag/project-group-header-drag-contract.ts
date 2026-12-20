@@ -38,7 +38,10 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
 
 export type ProjectGroupHeaderDragController = {
   state: ProjectGroupDragState
-  onHandlePointerDown: (event: PointerEvent<HTMLElement>, groupId: string) => void
+  onHandlePointerDown: (
+    event: PointerEvent<HTMLElement>,
+    groupId: string
+  ) => ProjectGroupHeaderDragSession | null
 }
 
 export type ProjectGroupHeaderDragSession = DragPointerSession & {

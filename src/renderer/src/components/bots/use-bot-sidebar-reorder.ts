@@ -126,7 +126,7 @@ export function useBotSidebarReorder(
               }
               return true
             }
-            return outside(event, id, 1)
+            return outside(event, id, draggedKeys.current.length)
           }
         : undefined,
     getScrollContainer: () => listRef.current
@@ -134,10 +134,12 @@ export function useBotSidebarReorder(
   useBotFolderDrag(listRef, folderDrag ? drag.state.draggingGroupId : null, canReorder)
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = folderDrag?.selectedEntries
-    draggedKeys.current = selected?.some((entry) => entry.id === id)
+    const keys = selected?.some((entry) => entry.id === id)
       ? selected.map((entry) => entry.id)
       : [id]
-    drag.onHandlePointerDown(event, id, draggedKeys.current.length)
+    if (drag.onHandlePointerDown(event, id, keys.length)) {
+      draggedKeys.current = keys
+    }
   }
   return {
     state: drag.state,

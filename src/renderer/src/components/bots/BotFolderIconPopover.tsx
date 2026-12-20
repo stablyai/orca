@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Pencil } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +14,7 @@ export function BotFolderIconPopover({
   nameRef: React.RefObject<HTMLInputElement | null>
 }) {
   const t = useTranslate()
+  const outside = useRef(false)
   const label = t('bots.folders.icon', 'Change icon')
   const { icon, color } = props.appearance
   const fillsTile = typeof icon !== 'string' && icon.type !== 'emoji'
@@ -52,10 +54,24 @@ export function BotFolderIconPopover({
         collisionPadding={16}
         tone="panel"
         wheelScroll
-        // Back to the name, so Enter creates the folder rather than reopening this.
+        onEscapeKeyDown={(event) => {
+          if (props.loading) {
+            event.preventDefault()
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (props.loading) {
+            event.preventDefault()
+          } else {
+            outside.current = true
+          }
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          nameRef.current?.focus()
+          if (!outside.current) {
+            nameRef.current?.focus()
+          }
+          outside.current = false
         }}
         // The picker's scrollbar sits in this 20px padding.
         className="w-[min(24rem,var(--radix-popover-content-available-width))]"
