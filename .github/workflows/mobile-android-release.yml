@@ -47,6 +47,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            config
+            mobile
+            src/packages
+            src/shared
 
       # Play only accepts bundles signed with the upload key, and re-signs them with Google's app signing key.
       - name: Check upload key configuration
@@ -126,6 +132,29 @@ jobs:
           path: mobile/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
 
+      # A crash report's frames name the Hermes bundle and R8's class names; `pnpm mobile:symbolicate` reads these.
+      # Never fails the release: a missing map costs readable stacks, not a build users are waiting for.
+      - name: Bundle source maps
+        id: sourcemaps
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          map=android/app/build/generated/sourcemaps/react/release/index.android.bundle.map
+          mapping=android/app/build/outputs/mapping/release/mapping.txt
+          # zip succeeds with a file missing; a half-filled asset would look complete.
+          test -s "$map"
+          test -s "$mapping"
+          zip -q -X -j "$RUNNER_TEMP/orca-mobile-android-sourcemaps-${{ steps.release.outputs.version }}-${{ steps.release.outputs.android_version_code }}.zip" "$map" "$mapping"
+
+      - name: Upload source maps artifact
+        if: steps.sourcemaps.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-mobile-android-sourcemaps
+          path: ${{ runner.temp }}/orca-mobile-android-sourcemaps-*.zip
+          if-no-files-found: error
+
   # Its own job so a Play outage can be rerun without rebuilding. Play rejects a versionCode it has
   # seen, so a missed versionCode bump fails here, before anything is published.
   play-internal-upload:
@@ -148,6 +177,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: mobile/fastlane
 
       - name: Download AAB artifact
         uses: actions/download-artifact@v8
@@ -208,6 +239,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            mobile/fastlane
+            config/scripts/release/publication
 
       - name: Setup Ruby and fastlane
         uses: ruby/setup-ruby@v1
@@ -358,6 +393,21 @@ jobs:
               "$APK" \
               "${{ steps.apk.outputs.checksum }}"
           fi
+
+      - name: Download source maps
+        id: sourcemaps
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-mobile-android-sourcemaps
+          path: ${{ runner.temp }}/sourcemaps
+
+      - name: Publish source maps
+        if: steps.sourcemaps.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.android-build.outputs.tag }}" "$RUNNER_TEMP"/sourcemaps/*.zip --clobber --repo "$GITHUB_REPOSITORY"
 
   # Advisory: a failed mirror only leaves the R2 copy of this APK missing.
   release-mirror-r2:

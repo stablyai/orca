@@ -14,6 +14,11 @@ export function sharedCodexServersSettingAvailable(): boolean {
   return !isWebClientLocation()
 }
 
+/** Desktop-only: web clients lack the native preload runtime bridge. */
+export function bunAotRuntimeSettingAvailable(): boolean {
+  return !isWebClientLocation()
+}
+
 export const getExperimentalSearchEntry = createLocalizedCatalog(
   () =>
     ({
@@ -216,7 +221,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
 
 /** Experiments new users no longer see. Their rows and search entries stay only for people who
  *  already turned them on, so nobody loses a feature they use. */
-export type OptInOnlyExperimentKey = 'agentDashboard' | 'bunAotRuntime'
+export type OptInOnlyExperimentKey = 'agentDashboard'
 
 export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boolean>
 
@@ -225,9 +230,7 @@ export function getOptInOnlyExperimentVisibility(
     | Partial<
         Pick<
           GlobalSettings,
-          | 'experimentalAgentDashboardPopout'
-          | 'experimentalAgentDashboardEverEnabled'
-          | 'experimentalBunAotRuntime'
+          'experimentalAgentDashboardPopout' | 'experimentalAgentDashboardEverEnabled'
         >
       >
     | null
@@ -236,19 +239,20 @@ export function getOptInOnlyExperimentVisibility(
   return {
     agentDashboard:
       settings?.experimentalAgentDashboardPopout === true ||
-      settings?.experimentalAgentDashboardEverEnabled === true,
-    bunAotRuntime: settings?.experimentalBunAotRuntime === true
+      settings?.experimentalAgentDashboardEverEnabled === true
   }
 }
 
 function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
-  return key === 'agentDashboard' || key === 'bunAotRuntime'
+  return key === 'agentDashboard'
 }
 
 const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
   (): [string, SettingsSearchEntry][] =>
     Object.entries(getExperimentalSearchEntry()).filter(
-      ([key]) => key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()
+      ([key]) =>
+        (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
+        (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable())
     )
 )
 

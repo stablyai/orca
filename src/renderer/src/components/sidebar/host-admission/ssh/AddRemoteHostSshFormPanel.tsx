@@ -78,7 +78,7 @@ export function AddRemoteHostSshFormPanel({
         offerProxyConnectionReuse={!serverLabel}
       />
 
-      <DialogFooter className="sm:justify-between">
+      <DialogFooter className="flex-row flex-wrap items-center justify-between sm:justify-between">
         {onFillFromConfig ? (
           <Button
             type="button"
@@ -95,7 +95,7 @@ export function AddRemoteHostSshFormPanel({
         ) : (
           <span />
         )}
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={onCancel} disabled={disabled}>
             {t('auto.components.sidebar.AddRemoteHostDialog.cancel', 'Cancel')}
           </Button>

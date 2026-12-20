@@ -93,7 +93,8 @@ export function spawnAiVaultServiceProcess(
         env: {
           ...buildAiVaultServiceEnv(),
           ...inheritedWorkerCompileCacheEnv(),
-          ...desktopAppResourcesPathEnv()
+          ...desktopAppResourcesPathEnv(),
+          ...(options.afterOutOfMemory ? {} : { BUN_OPTIONS: '--smol' })
         },
         ...(process.platform === 'win32' ? { windowsHide: true } : {})
       })

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
+import { gitOptionalLocksDisabledEnv } from '../../../git/command-runner/git-environment/git-process-env'
 import type {
   DiscoveredGitRepoRoot,
   MultiRepoFileChange,
@@ -178,7 +179,10 @@ async function queryRepoStatus(
         '-z'
       ],
       cwd: root.rootPath,
-      ...(ceilingDir ? { env: { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } } : {})
+      // Read-only polls must not take index.lock while a commit's `git add` runs.
+      env: gitOptionalLocksDisabledEnv(
+        ceilingDir ? { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } : process.env
+      )
     })
     if (result.code !== 0) {
       return {
