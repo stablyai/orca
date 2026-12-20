@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../../i18n/mobile-i18n'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
-import { readHostQueryLive, useHostQuery } from '../../../query/host-query'
+import { hostQueryOptions, readHostQueryLive, useHostQuery } from '../../../query/host-query'
 import { hostQueryKey } from '../../../query/host-query-key'
 import {
   gitStatusOpenKey,
@@ -154,25 +154,26 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
         return
       }
       // Without a cached read, join the one the status query is making; the compare base starts alongside it.
+      // A regular read, not an action's: an effect runs this build, so only a noted open may wake (E9).
       builtFromRef.current = status ?? AWAITING
       const statusInput = status
         ? Promise.resolve(status)
-        : readHostQueryLive(queryClient, gitStatusQuery, { hostId, client }, target, NO_INPUT, {
-            replace: false
-          }).then(
-            (read) => {
-              if (isCurrent()) {
-                builtFromRef.current = queryClient.getQueryData<GitStatusRead>(statusKey) ?? read
+        : queryClient
+            .fetchQuery(hostQueryOptions(gitStatusQuery, client, hostId, target, NO_INPUT))
+            .then(
+              (read) => {
+                if (isCurrent()) {
+                  builtFromRef.current = queryClient.getQueryData<GitStatusRead>(statusKey) ?? read
+                }
+                return read
+              },
+              (err: unknown) => {
+                if (isCurrent()) {
+                  builtFromRef.current = undefined
+                }
+                throw err
               }
-              return read
-            },
-            (err: unknown) => {
-              if (isCurrent()) {
-                builtFromRef.current = undefined
-              }
-              throw err
-            }
-          )
+            )
       // Once this build's files show, a later compare goes onto the screen, keeping note edits made since.
       // Without a compare (null) the shown one holds until the new one lands.
       let shownBuild = false

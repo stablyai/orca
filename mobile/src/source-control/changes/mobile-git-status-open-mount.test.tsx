@@ -1,5 +1,5 @@
 // An open noted for Changes belongs to the mount it opened: when that mount finds fresh rows and
-// reads nothing, a refocus long after must not start a stopped WSL distro with it (E9).
+// reads nothing, a refocus hours later must not start a stopped WSL distro with it (E9).
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'
@@ -58,7 +58,7 @@ it('the read an open causes wakes', async () => {
   expect(sentWake(client.requests[0]!.args[1])).toBe(true)
 })
 
-it('an open over a fresh copy, then a refocus ten minutes later, stays passive', async () => {
+it('an open over a fresh copy, then a refocus eight hours later, stays passive', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   const client = createFakeRpcClient()
   const queryClient = new QueryClient()
@@ -68,7 +68,7 @@ it('an open over a fresh copy, then a refocus ten minutes later, stays passive',
   await mount(queryClient, client)
   expect(client.requests).toEqual([])
 
-  vi.setSystemTime(Date.now() + 10 * 60_000)
+  vi.setSystemTime(Date.now() + 8 * 60 * 60_000)
   await act(async () => {
     focusManager.setFocused(false)
     focusManager.setFocused(true)

@@ -40,6 +40,21 @@ describe('which status reads may start a stopped WSL distro', () => {
     expect(await sentWake(gitStatusQuery, shown, false)).toBe(false)
   })
 
+  it('a poll an hour after an open whose read never ran', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    noteUserOpen(gitStatusOpenKey(target.worktree!))
+    vi.setSystemTime(Date.now() + 60 * 60_000)
+    const woke = await sentWake(gitStatusQuery, shown, false)
+    vi.useRealTimers()
+    expect(woke).toBe(false)
+  })
+
+  it('a reconnect after pull-to-refresh took the open', async () => {
+    noteUserOpen(gitStatusOpenKey(target.worktree!))
+    expect(await sentWake(gitStatusQuery, shown, true)).toBe(true)
+    expect(await sentWake(gitStatusQuery, shown, false)).toBe(false)
+  })
+
   it('a refocus after that waking read failed, so no copy is held', async () => {
     noteUserOpen(gitStatusOpenKey(target.worktree!))
     await sentWake(gitStatusQuery, undefined, false)

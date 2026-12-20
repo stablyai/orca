@@ -4,21 +4,27 @@ import { useEffect } from 'react'
  * A user's explicit open of a screen (a tap, or a route pushed with `openIntent`), waiting for that
  * screen's first read, which may start a stopped WSL distro. Document-scoped: a shell remount
  * (reclaim, page fault, generation swap) starts empty, so its reads stay passive (E9). The opened
- * mount ends it (`useUserOpenRead`), so an open whose read never ran cannot wake a later refocus.
+ * mount ends it (`useUserOpenRead`), and it lapses after `USER_OPEN_WINDOW_MS` like desktop's
+ * workspace-switch window, so an open whose read never ran cannot wake a later refocus.
  */
-const pending = new Set<string>()
+const pending = new Map<string, number>()
+
+/** How recent an open must be for the read it causes to count as that open. */
+export const USER_OPEN_WINDOW_MS = 10_000
 
 export function userOpenKey(surface: string, worktreeId: string, detail = ''): string {
   return `${surface}\0${worktreeId}\0${detail}`
 }
 
 export function noteUserOpen(key: string): void {
-  pending.add(key)
+  pending.set(key, Date.now())
 }
 
 /** True once per noted open: the first read it causes wakes, and later ones stay passive. */
 export function takeUserOpen(key: string): boolean {
-  return pending.delete(key)
+  const notedAt = pending.get(key)
+  pending.delete(key)
+  return notedAt !== undefined && Date.now() - notedAt <= USER_OPEN_WINDOW_MS
 }
 
 /**

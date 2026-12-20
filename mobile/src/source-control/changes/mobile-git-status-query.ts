@@ -103,8 +103,8 @@ export const gitStatusQuery = defineHostQuery({
       target.worktree ?? '',
       previous !== undefined && !read.previousFromStore,
       true,
-      // An action's read, or the first read after the user opened this screen; a remount, restore or poll stays passive.
-      read.live || takeUserOpen(gitStatusOpenKey(target.worktree ?? ''))
+      // The first read after a user open (taken first, so an action's read ends it too), or an action's read.
+      takeUserOpen(gitStatusOpenKey(target.worktree ?? '')) || read.live
     ),
   persist: {
     version: 1,

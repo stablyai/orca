@@ -108,7 +108,9 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
       current: activePanel
     })
     if (action.kind === 'dock') {
-      if (action.next === 'sourceControl' || action.next === 'pr') {
+      const hub = (panel: ActivePanel) => panel === 'sourceControl' || panel === 'pr'
+      // Switching between Source Control and PR keeps the same hub, and its read, mounted.
+      if (hub(action.next) && !hub(activePanel)) {
         noteUserOpen(gitStatusOpenKey(worktreeId))
       }
       setActivePanel(action.next)
