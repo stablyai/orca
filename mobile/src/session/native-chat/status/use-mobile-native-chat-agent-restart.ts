@@ -32,8 +32,9 @@ export type MobileNativeChatAgentRestartPrepare = () => Promise<(() => (() => vo
 
 export type MobileNativeChatAgentRestartPhase =
   | { kind: 'idle' }
-  /** `sessionId` is set when a running agent is replaced: done once the chat shows that session. */
-  | { kind: 'restarting'; mode: PaneAgentRestartMode; sessionId?: string }
+  /** `sessionId` is set when a running agent is replaced: done once the chat shows that session.
+   *  `unconfirmed`: the reply was lost, so only the chat's state can tell whether it started. */
+  | { kind: 'restarting'; mode: PaneAgentRestartMode; sessionId?: string; unconfirmed?: true }
   /** `sessionId` keeps the conversation the failed attempt targeted, so a retry asks for it again. */
   | {
       kind: 'failed'
@@ -168,10 +169,17 @@ export function useMobileNativeChatAgentRestart(args: {
           }
         })
         .catch((error: unknown) => {
-          // A lost reply may still have restarted the agent: the prompt stays for it rather than be lost.
-          if (!isRpcDeliveryUnknown(error)) {
-            undo?.()
+          // A lost reply may still have restarted the agent: the prompt stays for it, and no retry is offered
+          // until the chat shows it running or the settle wait runs out.
+          if (isRpcDeliveryUnknown(error)) {
+            if (operationRef.current === operation) {
+              setPhase((current) =>
+                current.kind === 'restarting' ? { ...current, unconfirmed: true } : current
+              )
+            }
+            return
           }
+          undo?.()
           reportReply(failed('failed'))
         })
     },

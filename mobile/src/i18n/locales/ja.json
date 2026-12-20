@@ -1576,6 +1576,7 @@
       "resumePreviousSession": "以前のセッションを再開",
       "resuming": "{{agent}} を再開しています…",
       "starting": "新しい {{agent}} セッションを開始しています…",
+      "unconfirmed": "{{agent}} が起動したか確認できませんでした。実行中かどうかがターミナルに表示されるのを待っています。",
       "failed": {
         "noResume": "このターミナルには再開できる {{agent}} セッションがありません。新しいセッションを開始してください。",
         "heldElsewhere": "別のターミナルがすでにこの {{agent}} セッションを実行しています。",

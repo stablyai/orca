@@ -8,7 +8,10 @@ import {
   type NativeChatAgentPresence
 } from '../../../../../src/shared/native-chat/agent-presence/native-chat-agent-presence'
 import type { MobileNativeChatAgentRestart } from './use-mobile-native-chat-agent-restart'
-import { mobileNativeChatAgentRestartFailureText } from './mobile-native-chat-agent-restart-copy'
+import {
+  mobileNativeChatAgentRestartFailureText,
+  mobileNativeChatAgentRestartProgressText
+} from './mobile-native-chat-agent-restart-copy'
 import { mobileNativeChatAgentWatchdogText } from './mobile-native-chat-agent-watchdog-copy'
 import {
   mobileNativeChatAgentExitActions,
@@ -53,11 +56,7 @@ export function mobileNativeChatAgentNotice(args: {
   const failure =
     phase.kind === 'failed' ? mobileNativeChatAgentRestartFailureText(phase.reason, agent, t) : null
   const restarting = phase.kind === 'restarting'
-  const progress = restarting
-    ? phase.mode === 'resume'
-      ? t('chat.agentPresence.resuming', 'Resuming {{agent}}…', { agent })
-      : t('chat.agentPresence.starting', 'Starting a new {{agent}} session…', { agent })
-    : null
+  const progress = restarting ? mobileNativeChatAgentRestartProgressText(phase, agent, t) : null
   if (presence.exit) {
     const showTerminal = args.onShowTerminal
       ? [

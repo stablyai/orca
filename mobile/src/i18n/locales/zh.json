@@ -1561,6 +1561,7 @@
       "resumePreviousSession": "恢复之前的会话",
       "resuming": "正在恢复 {{agent}}…",
       "starting": "正在启动新的 {{agent}} 会话…",
+      "unconfirmed": "无法确认 {{agent}} 是否已启动。正在等待终端显示它是否在运行。",
       "failed": {
         "noResume": "Orca 在此终端中没有可恢复的 {{agent}} 会话。请改为开始新会话。",
         "heldElsewhere": "另一个终端已在运行此 {{agent}} 会话。",

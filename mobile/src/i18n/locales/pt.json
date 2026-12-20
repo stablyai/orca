@@ -1625,6 +1625,7 @@
       "resumePreviousSession": "Retomar sessão anterior",
       "resuming": "Retomando {{agent}}…",
       "starting": "Iniciando uma nova sessão de {{agent}}…",
+      "unconfirmed": "Não foi possível confirmar que {{agent}} iniciou. Aguardando o terminal mostrar se ele está em execução.",
       "failed": {
         "noResume": "O Orca não tem nenhuma sessão de {{agent}} para retomar neste terminal. Inicie uma nova sessão.",
         "heldElsewhere": "Outro terminal já está executando esta sessão de {{agent}}.",

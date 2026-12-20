@@ -1576,6 +1576,7 @@
       "resumePreviousSession": "繼續先前的工作階段",
       "resuming": "正在繼續 {{agent}}…",
       "starting": "正在啟動新的 {{agent}} 工作階段…",
+      "unconfirmed": "無法確認 {{agent}} 是否已啟動。正在等待終端機顯示它是否在執行。",
       "failed": {
         "noResume": "Orca 在此終端機中沒有可繼續的 {{agent}} 工作階段。請改為開始新的工作階段。",
         "heldElsewhere": "另一個終端機已在執行此 {{agent}} 工作階段。",

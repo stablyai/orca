@@ -1576,6 +1576,7 @@
       "resumePreviousSession": "Önceki oturumu sürdür",
       "resuming": "{{agent}} sürdürülüyor…",
       "starting": "Yeni bir {{agent}} oturumu başlatılıyor…",
+      "unconfirmed": "{{agent}} uygulamasının başladığı doğrulanamadı. Çalışıp çalışmadığını terminalin göstermesi bekleniyor.",
       "failed": {
         "noResume": "Orca'nın bu terminalde sürdürebileceği bir {{agent}} oturumu yok. Bunun yerine yeni bir oturum başlatın.",
         "heldElsewhere": "Bu {{agent}} oturumu zaten başka bir terminalde çalışıyor.",

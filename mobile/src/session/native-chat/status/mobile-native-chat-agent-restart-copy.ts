@@ -1,5 +1,24 @@
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { PaneAgentRestartRefusal } from '../../../../../src/shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { MobileNativeChatAgentRestartPhase } from './use-mobile-native-chat-agent-restart'
+
+/** What a restart still waiting on the agent says. */
+export function mobileNativeChatAgentRestartProgressText(
+  phase: Extract<MobileNativeChatAgentRestartPhase, { kind: 'restarting' }>,
+  agent: string,
+  t: Translate
+): string {
+  if (phase.unconfirmed) {
+    return t(
+      'chat.agentPresence.unconfirmed',
+      "Couldn't confirm {{agent}} started. Waiting for the terminal to show whether it is running.",
+      { agent }
+    )
+  }
+  return phase.mode === 'resume'
+    ? t('chat.agentPresence.resuming', 'Resuming {{agent}}…', { agent })
+    : t('chat.agentPresence.starting', 'Starting a new {{agent}} session…', { agent })
+}
 
 /** Why a Resume or Start new session did not bring the agent back. */
 export function mobileNativeChatAgentRestartFailureText(

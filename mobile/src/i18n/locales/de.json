@@ -1580,6 +1580,7 @@
       "resumePreviousSession": "Vorherige Sitzung fortsetzen",
       "resuming": "{{agent}} wird fortgesetzt…",
       "starting": "Neue {{agent}}-Sitzung wird gestartet…",
+      "unconfirmed": "Der Start von {{agent}} konnte nicht bestätigt werden. Warte, bis das Terminal zeigt, ob es läuft.",
       "failed": {
         "noResume": "Orca hat in diesem Terminal keine {{agent}}-Sitzung zum Fortsetzen. Starte stattdessen eine neue Sitzung.",
         "heldElsewhere": "Ein anderes Terminal führt diese {{agent}}-Sitzung bereits aus.",

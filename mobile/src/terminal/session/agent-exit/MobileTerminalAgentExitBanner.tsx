@@ -4,7 +4,10 @@ import { feedback, radii, spacing, typography } from '../../../theme/mobile-them
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { formatAgentTypeLabel } from '../../../../../src/shared/agent-status/presentation/agent-type-label'
-import { mobileNativeChatAgentRestartFailureText } from '../../../session/native-chat/status/mobile-native-chat-agent-restart-copy'
+import {
+  mobileNativeChatAgentRestartFailureText,
+  mobileNativeChatAgentRestartProgressText
+} from '../../../session/native-chat/status/mobile-native-chat-agent-restart-copy'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 
 type BannerAction = { label: string; onPress: () => void; primary?: boolean; disabled?: boolean }
@@ -29,9 +32,7 @@ export function MobileTerminalAgentExitBanner({
   const phase = restart.phase
   const restarting = phase.kind === 'restarting'
   const text = restarting
-    ? phase.mode === 'resume'
-      ? t('chat.agentPresence.resuming', 'Resuming {{agent}}…', { agent: label })
-      : t('chat.agentPresence.starting', 'Starting a new {{agent}} session…', { agent: label })
+    ? mobileNativeChatAgentRestartProgressText(phase, label, t)
     : phase.kind === 'failed'
       ? mobileNativeChatAgentRestartFailureText(phase.reason, label, t)
       : t('terminal.agentExit.exited', '{{agent}} is no longer running in this terminal.', {

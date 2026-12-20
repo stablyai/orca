@@ -5186,6 +5186,7 @@
       "resumePreviousSession": "Resume previous session",
       "resuming": "Resuming {{agent}}…",
       "starting": "Starting a new {{agent}} session…",
+      "unconfirmed": "Couldn't confirm {{agent}} started. Waiting for the terminal to show whether it is running.",
       "failed": {
         "noResume": "Orca has no {{agent}} session to resume in this terminal. Start a new session instead.",
         "heldElsewhere": "Another terminal is already running this {{agent}} session.",
