@@ -175,6 +175,9 @@ jobs:
           upper="$(printf '%s' "$CHANNEL" | tr '[:lower:]' '[:upper:]')"
           echo "ORCA_WIN_${upper}=1" >>"$GITHUB_ENV"
           echo "ORCA_${upper}_BUILD_VERSION=${VERSION}" >>"$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/heads/main && -f .github/actions/prepare-dev-windows-rust/action.yml ]]; then
+            echo 'cached_rust=true' >> "$GITHUB_OUTPUT"
+          fi
           if [[ -f .github/actions/prepare-native-runtime/action.yml ]]; then
             echo 'prepare_native=true' >> "$GITHUB_OUTPUT"
           fi
@@ -196,9 +199,17 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
 
-      # These wrappers only need Node and Cargo. Native build and packaging recheck their outputs.
+      - name: Prepare Windows package and sidecar helpers during dependency installation
+        id: cached-rust
+        if: steps.packaging.outputs.cached_rust == 'true'
+        background: true
+        continue-on-error: true
+        uses: ./.github/actions/prepare-dev-windows-rust
+
+      # Older refs prebuild from source. The packaging hooks still validate each helper.
       - name: Prebuild desktop Rust helpers during dependency installation
         id: desktop-rust
+        if: steps.packaging.outputs.cached_rust != 'true'
         background: true
         continue-on-error: true
         shell: bash
@@ -282,7 +293,7 @@ jobs:
           name: release-javascript
           path: .build/release-javascript
 
-      - wait: desktop-rust
+      - wait: [cached-rust, desktop-rust]
 
       - name: Build app
         shell: bash
