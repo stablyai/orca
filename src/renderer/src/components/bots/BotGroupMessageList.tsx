@@ -1,4 +1,12 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type Ref
+} from 'react'
 import { defaultRangeExtractor, elementScroll, type Range } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
@@ -26,7 +34,16 @@ type BotGroupReadingAnchor =
 type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
 type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infer V> ? V : never
 
+/** Lets the message rail find and reach a loaded post's row, mounted or not. */
+export type BotGroupMessageListHandle = {
+  /** The row's top in scroll coordinates, or null when the post is not loaded. */
+  rowTop: (messageId: string) => number | null
+  /** Bring the post's row to the top of the transcript. */
+  scrollToMessage: (messageId: string) => boolean
+}
+
 export function BotGroupMessageList({
+  ref,
   messages,
   hostId,
   groupId,
@@ -48,6 +65,7 @@ export function BotGroupMessageList({
   onReply,
   scrollMessageToTop
 }: {
+  ref?: Ref<BotGroupMessageListHandle>
   messages: readonly TimelineMessage[]
   hostId: BotGroup['hostId']
   groupId: string
@@ -233,6 +251,25 @@ export function BotGroupMessageList({
     [readingAnchorMemory]
   )
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
+  useImperativeHandle(
+    ref,
+    () => ({
+      rowTop: (messageId) => {
+        const index = latestMessagesRef.current.findIndex((message) => message.id === messageId)
+        return index === -1 ? null : (virtualizer.getOffsetForIndex(index, 'start')?.[0] ?? null)
+      },
+      scrollToMessage: (messageId) => {
+        const index = latestMessagesRef.current.findIndex((message) => message.id === messageId)
+        if (index === -1) {
+          return false
+        }
+        leaveEnd()
+        virtualizer.scrollToIndex(index, { align: 'start' })
+        return true
+      }
+    }),
+    [leaveEnd, virtualizer]
+  )
 
   return (
     <div ref={sizerRef} data-bot-group-window className="relative w-full">

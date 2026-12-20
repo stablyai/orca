@@ -38,7 +38,8 @@ import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-gro
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { useBotGroupReaders } from './use-bot-group-readers'
-import { BotGroupMessageList } from './BotGroupMessageList'
+import { BotGroupMessageList, type BotGroupMessageListHandle } from './BotGroupMessageList'
+import { BotGroupMessageRail } from './BotGroupMessageRail'
 import { botErrorText } from './bot-presentation'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { nativeChatFindQuery } from '../native-chat/viewport/find/native-chat-find-query'
@@ -116,6 +117,7 @@ export function BotGroupChat({
   const working =
     group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
   const [rows] = useState(() => new BotGroupTranscriptRows())
+  const messageListRef = useRef<BotGroupMessageListHandle>(null)
   const ownerRows = useMemo(
     () =>
       new Map(
@@ -265,7 +267,24 @@ export function BotGroupChat({
               onJump={follow.jumpToLatest}
               deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
-              overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
+              overlays={
+                <>
+                  <NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />
+                  <BotGroupMessageRail
+                    roomId={roomId}
+                    group={data?.group}
+                    threadId={threadId}
+                    messages={messages}
+                    ownerRows={ownerRows}
+                    hasEarlier={data?.hasEarlier === true}
+                    loadEarlier={loadEarlier}
+                    isVisible={isVisible}
+                    scrollRef={follow.scrollRef}
+                    listRef={messageListRef}
+                    leaveEnd={follow.leaveEnd}
+                  />
+                </>
+              }
             >
               <BotGroupTranscriptOwner
                 context={roomContext}
@@ -276,6 +295,7 @@ export function BotGroupChat({
                 <NativeChatTranscriptColumn
                   ref={follow.contentRef}
                   className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}
+                  data-bot-group-rail-clearance=""
                 >
                   {data?.hasEarlier ? (
                     <Button variant="ghost" size="sm" onClick={loadEarlier}>
@@ -296,6 +316,7 @@ export function BotGroupChat({
                     />
                   ) : (
                     <BotGroupMessageList
+                      ref={messageListRef}
                       messages={messages}
                       hostId={data.group.hostId}
                       groupId={data.group.id}
