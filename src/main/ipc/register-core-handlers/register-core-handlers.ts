@@ -41,6 +41,8 @@ import {
 import { registerLazyWorkspacePortHandlers } from '../ports/lazy-workspace-ports-handlers'
 import { registerLazyAutomationHandlers } from '../lazy-automations-handlers'
 import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
+import { registerGlobalShortcutIpc } from '../../global-shortcuts/global-shortcut-ipc'
+import { startGlobalDictationShortcut } from '../../speech/global-dictation-shortcut'
 import { registerTelemetryHandlers } from '../telemetry'
 import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
 import { registerUIHandlers } from '../ui'
@@ -159,6 +161,10 @@ export async function registerCoreHandlers(
           onChanged: () => resolvePluginService()?.reconcileActivationState()
         })
       )
+    }
+    if (process.platform === 'linux') {
+      registerGlobalShortcutIpc()
+      app.once('will-quit', startGlobalDictationShortcut({ store, keybindings }))
     }
     if (pluginService || lifecycleOptions.ensurePluginsInitialized) {
       registerLazyPluginHandlers({

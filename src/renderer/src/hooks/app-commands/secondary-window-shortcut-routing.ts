@@ -159,7 +159,8 @@ export function createSecondaryWindowShortcutRouter(
       floatingTerminalInputFocused:
         context === 'terminal' && isEventTargetInsideFloatingWorkspacePanel(event.target),
       floatingPanelFocused: isFloatingWorkspaceKeyTarget(event.target),
-      voice: useAppStore.getState().settings?.voice
+      voice: useAppStore.getState().settings?.voice,
+      platform: shortcutPlatform
     })
     if (decision === 'pass') {
       return false

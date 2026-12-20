@@ -851,7 +851,8 @@
         "conflicts": "Conflictos"
       },
       "conflict": "{{binding}} entra en conflicto con {{titles}}.",
-      "dashboardOff": "Panel desactivado"
+      "dashboardOff": "Panel desactivado",
+      "managedByDesktop": "Se define en los ajustes de atajos del escritorio"
     },
     "network": {
       "proxyUrlErrors": {
@@ -13516,7 +13517,10 @@
               "gpuKeyword": "tarjeta gráfica",
               "cleanupDescription": "Permite que tu agente corrija puntuación, números y rectificaciones al hablar antes de insertar el texto.",
               "cleanupKeyword": "palabra de corrección",
-              "cleanupScratchKeyword": "borra eso"
+              "cleanupScratchKeyword": "borra eso",
+              "outsideOrcaTitle": "Usar el atajo de dictado fuera de Orca",
+              "outsideOrcaDescription": "Inicia el dictado mientras otra app está en primer plano.",
+              "outsideOrcaKeyword": "atajo global"
             }
           }
         },
@@ -25280,6 +25284,11 @@
           "hold": "Habla mientras mantienes pulsado {{shortcut}}.",
           "toggle": "Pulsa {{shortcut}} para empezar y otra vez para parar."
         },
+        "outsideOrca": {
+          "label": "Usar el atajo de dictado fuera de Orca",
+          "description": "Pulsa {{shortcut}} mientras otra app está en primer plano. El texto va al último campo que usaste en Orca.",
+          "desktopKey": "el atajo del escritorio"
+        },
         "words": {
           "title": "Palabras"
         },
@@ -25802,6 +25811,16 @@
       },
       "plugins": {
         "localOnlyNotice": "Plugins instalados en este equipo. {{host}} conserva sus propios plugins."
+      },
+      "desktopShortcut": {
+        "registering": "Esperando a que el escritorio confirme el atajo…",
+        "listening": "El escritorio escucha {{keys}}.",
+        "noKey": "El escritorio no tiene ninguna tecla para este atajo. Asigna una en los ajustes de atajos del escritorio.",
+        "noPortal": "No disponible: el escritorio no ofrece atajos globales (xdg-desktop-portal GlobalShortcuts).",
+        "declined": "El escritorio no aceptó el atajo. Desactiva y vuelve a activar esta opción para preguntar de nuevo.",
+        "failed": "No se pudo registrar el atajo en el escritorio. Desactiva y vuelve a activar esta opción para intentarlo de nuevo.",
+        "configureFailed": "No se pudieron abrir los ajustes de atajos del escritorio.",
+        "openSettings": "Abrir los ajustes de atajos del escritorio"
       }
     },
     "onboarding": {
@@ -36632,5 +36651,8 @@
   "forms": {
     "required": "Este campo es obligatorio.",
     "port": "Introduce un puerto entre 1 y 65535."
+  },
+  "globalShortcuts": {
+    "dictation": "Orca: Dictado"
   }
 }

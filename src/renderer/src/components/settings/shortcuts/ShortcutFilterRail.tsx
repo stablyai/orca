@@ -19,6 +19,8 @@ export type ShortcutRowModel = {
   effective: readonly string[]
   modified: boolean
   clearOnly: boolean
+  /** The desktop owns this shortcut's key, so Orca shows it read-only. */
+  managedByDesktop?: boolean
   warnings: readonly string[]
   terminalStatus?: ShortcutTerminalStatus
 }

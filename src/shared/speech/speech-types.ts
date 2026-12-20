@@ -146,6 +146,8 @@ export type VoiceSettings = {
   aiCleanupInstructions?: string
   /** Said to take back what came just before it; only AI cleanup acts on it. Absent = "scratch that". */
   dictationCorrectionWord?: string
+  /** Linux: registers the dictation shortcut with the desktop so it works while another app is in front. Absent = off. */
+  dictationShortcutOutsideOrca?: boolean
 }
 
 /** Where a dictation goes: an engine in the desktop's own process takes repoTerms, a host resolves worktreeId itself. */

@@ -2,11 +2,16 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import {
+  getVoiceOutsideOrcaSearchEntries,
+  VOICE_OUTSIDE_ORCA_ANCHOR
+} from './voice-outside-orca-search'
 
 export const VOICE_SETTING_ANCHORS = {
   mode: 'voice-dictation-mode',
   language: 'voice-dictation-language',
-  speechModel: 'voice-speech-model'
+  speechModel: 'voice-speech-model',
+  outsideOrca: VOICE_OUTSIDE_ORCA_ANCHOR
 } as const
 
 // The OpenAI key row shows only on the Cloud tab once a key is saved, so the result lands on the model card.
@@ -75,6 +80,7 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   },
+  ...getVoiceOutsideOrcaSearchEntries(),
   {
     targetSectionId: VOICE_SETTING_ANCHORS.mode,
     title: translate('auto.components.settings.voice.pane.search.d0c230c061', 'Dictation mode'),

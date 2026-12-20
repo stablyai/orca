@@ -2050,7 +2050,8 @@
         "conflicts": "Konflikte"
       },
       "conflict": "{{binding}} steht in Konflikt mit {{titles}}.",
-      "dashboardOff": "Dashboard ist aus"
+      "dashboardOff": "Dashboard ist aus",
+      "managedByDesktop": "In den Tastenkürzel-Einstellungen des Desktops festgelegt"
     },
     "ssh": {
       "status": {
@@ -14426,7 +14427,10 @@
               "gpuKeyword": "Grafikkarte",
               "cleanupDescription": "Deinen Agenten Zeichensetzung, Zahlen und gesprochene Korrekturen vor dem Einfügen berichtigen lassen.",
               "cleanupKeyword": "Korrekturwort",
-              "cleanupScratchKeyword": "Das zurücknehmen"
+              "cleanupScratchKeyword": "Das zurücknehmen",
+              "outsideOrcaTitle": "Diktat-Tastenkürzel auch außerhalb von Orca",
+              "outsideOrcaDescription": "Diktat starten, während eine andere App im Vordergrund ist.",
+              "outsideOrcaKeyword": "globales Tastenkürzel"
             }
           }
         },
@@ -26051,6 +26055,11 @@
           "hold": "Sprich, solange du {{shortcut}} gedrückt hältst.",
           "toggle": "Drücke {{shortcut}} zum Starten und erneut zum Stoppen."
         },
+        "outsideOrca": {
+          "label": "Diktat-Tastenkürzel auch außerhalb von Orca",
+          "description": "Mit {{shortcut}} startet das Diktat auch, wenn eine andere App im Vordergrund ist. Der Text landet im zuletzt in Orca benutzten Feld.",
+          "desktopKey": "das Desktop-Tastenkürzel"
+        },
         "words": {
           "title": "Wörter"
         },
@@ -26558,6 +26567,16 @@
       },
       "plugins": {
         "localOnlyNotice": "Auf diesem Computer installierte Plugins. {{host}} hat eigene Plugins."
+      },
+      "desktopShortcut": {
+        "registering": "Warten auf die Bestätigung des Tastenkürzels durch den Desktop…",
+        "listening": "Der Desktop reagiert auf {{keys}}.",
+        "noKey": "Der Desktop hat für dieses Tastenkürzel keine Taste. Eine Taste in den Tastenkürzel-Einstellungen des Desktops festlegen.",
+        "noPortal": "Nicht verfügbar: Der Desktop bietet keine globalen Tastenkürzel (xdg-desktop-portal GlobalShortcuts).",
+        "declined": "Der Desktop hat das Tastenkürzel nicht angenommen. Zum erneuten Anfragen aus- und wieder einschalten.",
+        "failed": "Das Tastenkürzel konnte nicht beim Desktop registriert werden. Zum erneuten Versuch aus- und wieder einschalten.",
+        "configureFailed": "Die Tastenkürzel-Einstellungen des Desktops konnten nicht geöffnet werden.",
+        "openSettings": "Tastenkürzel-Einstellungen des Desktops öffnen"
       }
     },
     "agentChildRow": {
@@ -35968,5 +35987,8 @@
   "forms": {
     "required": "Dieses Feld ist erforderlich.",
     "port": "Gib einen Port zwischen 1 und 65535 ein."
+  },
+  "globalShortcuts": {
+    "dictation": "Orca: Diktat"
   }
 }

@@ -72,11 +72,17 @@ export class DbusSessionConnection {
   private readonly signalListeners = new Set<(message: DbusMessage) => void>()
   private readonly closeListeners = new Set<(error: Error) => void>()
   private closedError: Error | null = null
+  private helloName = ''
 
   private constructor(private readonly socket: Socket) {
     socket.on('data', (chunk) => this.onData(chunk))
     socket.on('error', (error) => this.fail(error))
     socket.on('close', () => this.fail(new Error('D-Bus connection closed')))
+  }
+
+  /** This connection's unique bus name (":1.42"), from the Hello reply. */
+  get uniqueName(): string {
+    return this.helloName
   }
 
   static async open(socketPath: string, timeoutMs: number): Promise<DbusSessionConnection> {
@@ -130,7 +136,12 @@ export class DbusSessionConnection {
       if (remainingMs <= 0) {
         throw new Error('D-Bus connect timed out')
       }
-      await connection.call({ ...DBUS_DAEMON, member: 'Hello', timeoutMs: remainingMs })
+      const [uniqueName] = await connection.call({
+        ...DBUS_DAEMON,
+        member: 'Hello',
+        timeoutMs: remainingMs
+      })
+      connection.helloName = dbusString(uniqueName)
       return connection
     } catch (error) {
       connection.close()

@@ -23,6 +23,7 @@ import type { BrowserGrabCancelReason } from '../../../../shared/browser/element
 import { BrowserManagerViewportScrollState } from './viewport/browser-manager-viewport-scroll-state'
 import { BrowserGuestDevToolsDock } from '../devtools/browser-guest-devtools-dock'
 import { createKeyedTrailingEdgeCoalescer } from '../../../runtime/client/events/keyed-trailing-edge-coalescer'
+import type { ShouldForwardDictationShortcut } from '../input/shortcuts/browser-guest-shortcut-dispatch'
 
 export type BrowserManagerSettings = {
   keybindings?: KeybindingOverrides
@@ -197,7 +198,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected offscreenTabOpener: ((request: OffscreenBrowserTabOpenRequest) => void) | null = null
   protected certificateTrustController: BrowserCertificateTrustController | null = null
   protected siteDisplayController: BrowserSiteDisplayController | null = null
-  protected shouldForwardDictationShortcut: (() => boolean) | null = null
+  protected shouldForwardDictationShortcut: ShouldForwardDictationShortcut | null = null
   protected readonly pendingLoadFailuresByGuestId = new Map<
     number,
     { code: number; description: string; validatedUrl: string }
@@ -215,7 +216,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     }
   })
 
-  setDictationShortcutForwardingPredicate(predicate: (() => boolean) | null): void {
+  setDictationShortcutForwardingPredicate(predicate: ShouldForwardDictationShortcut | null): void {
     this.shouldForwardDictationShortcut = predicate
   }
 

@@ -999,7 +999,8 @@
         "tabs": "タブ",
         "terminalPanes": "ターミナルペイン",
         "bots": "ボット"
-      }
+      },
+      "managedByDesktop": "デスクトップのショートカット設定で指定"
     },
     "network": {
       "proxyUrlErrors": {
@@ -13316,7 +13317,10 @@
               "gpuKeyword": "グラフィックカード",
               "cleanupDescription": "入力前に Agent が句読点、数字、口頭での言い直しを修正します。",
               "cleanupKeyword": "訂正語",
-              "cleanupScratchKeyword": "取り消し"
+              "cleanupScratchKeyword": "取り消し",
+              "outsideOrcaTitle": "Orca の外でも音声入力ショートカットを使う",
+              "outsideOrcaDescription": "他のアプリが前面にあるときに音声入力を開始します。",
+              "outsideOrcaKeyword": "グローバルショートカット"
             }
           }
         },
@@ -24988,6 +24992,11 @@
           "hold": "{{shortcut}} を押している間だけ話します。",
           "toggle": "{{shortcut}} を押して開始、もう一度押して停止します。"
         },
+        "outsideOrca": {
+          "label": "Orca の外でも音声入力ショートカットを使う",
+          "description": "他のアプリが前面にあるときに {{shortcut}} を押します。テキストは Orca で最後に使ったフィールドに入ります。",
+          "desktopKey": "デスクトップのショートカット"
+        },
         "words": {
           "title": "単語"
         },
@@ -25477,6 +25486,16 @@
       },
       "plugins": {
         "localOnlyNotice": "このコンピュータにインストールされているプラグインです。{{host}} のプラグインは別に管理されます。"
+      },
+      "desktopShortcut": {
+        "registering": "デスクトップがショートカットを確認するのを待っています…",
+        "listening": "デスクトップは {{keys}} を待ち受けています。",
+        "noKey": "デスクトップでこのショートカットにキーが割り当てられていません。デスクトップのショートカット設定で割り当ててください。",
+        "noPortal": "利用できません: デスクトップにグローバルショートカット (xdg-desktop-portal GlobalShortcuts) がありません。",
+        "declined": "デスクトップがショートカットを受け付けませんでした。オフにしてからオンにすると、もう一度確認します。",
+        "failed": "ショートカットをデスクトップに登録できませんでした。オフにしてからオンにすると、もう一度試します。",
+        "configureFailed": "デスクトップのショートカット設定を開けませんでした。",
+        "openSettings": "デスクトップのショートカット設定を開く"
       }
     },
     "agentChildRow": {
@@ -35958,5 +35977,8 @@
   "forms": {
     "required": "この項目は必須です。",
     "port": "1 から 65535 までのポート番号を入力してください。"
+  },
+  "globalShortcuts": {
+    "dictation": "Orca: 音声入力"
   }
 }

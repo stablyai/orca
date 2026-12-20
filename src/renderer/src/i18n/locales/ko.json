@@ -842,7 +842,8 @@
         "tabs": "탭",
         "terminalPanes": "터미널 창",
         "bots": "봇"
-      }
+      },
+      "managedByDesktop": "데스크톱 단축키 설정에서 지정"
     },
     "network": {
       "proxyUrlErrors": {
@@ -13277,7 +13278,10 @@
               "gpuKeyword": "그래픽 카드",
               "cleanupDescription": "입력 전에 에이전트가 문장 부호, 숫자 및 말로 한 정정을 다듬도록 합니다.",
               "cleanupKeyword": "정정 단어",
-              "cleanupScratchKeyword": "방금 말 지우기"
+              "cleanupScratchKeyword": "방금 말 지우기",
+              "outsideOrcaTitle": "Orca 밖에서도 받아쓰기 단축키 사용",
+              "outsideOrcaDescription": "다른 앱이 앞에 있을 때 받아쓰기를 시작합니다.",
+              "outsideOrcaKeyword": "전역 단축키"
             }
           }
         },
@@ -24988,6 +24992,11 @@
           "hold": "{{shortcut}}을 누르고 있는 동안 말하세요.",
           "toggle": "{{shortcut}}을 눌러 시작하고, 다시 눌러 멈추세요."
         },
+        "outsideOrca": {
+          "label": "Orca 밖에서도 받아쓰기 단축키 사용",
+          "description": "다른 앱이 앞에 있을 때 {{shortcut}}을(를) 누르세요. 텍스트는 Orca에서 마지막으로 사용한 필드에 입력됩니다.",
+          "desktopKey": "데스크톱 단축키"
+        },
         "words": {
           "title": "단어"
         },
@@ -25477,6 +25486,16 @@
       },
       "plugins": {
         "localOnlyNotice": "이 컴퓨터에 설치된 플러그인입니다. {{host}}의 플러그인은 별도로 관리됩니다."
+      },
+      "desktopShortcut": {
+        "registering": "데스크톱이 단축키를 확인하기를 기다리는 중…",
+        "listening": "데스크톱이 {{keys}}을(를) 감지합니다.",
+        "noKey": "데스크톱에 이 단축키의 키가 없습니다. 데스크톱 단축키 설정에서 지정하세요.",
+        "noPortal": "사용할 수 없음: 데스크톱이 전역 단축키(xdg-desktop-portal GlobalShortcuts)를 제공하지 않습니다.",
+        "declined": "데스크톱이 단축키를 받아들이지 않았습니다. 이 옵션을 껐다가 다시 켜면 다시 요청합니다.",
+        "failed": "단축키를 데스크톱에 등록하지 못했습니다. 이 옵션을 껐다가 다시 켜서 다시 시도하세요.",
+        "configureFailed": "데스크톱 단축키 설정을 열지 못했습니다.",
+        "openSettings": "데스크톱 단축키 설정 열기"
       }
     },
     "agentChildRow": {
@@ -35958,5 +35977,8 @@
   "forms": {
     "required": "필수 입력 항목입니다.",
     "port": "1에서 65535 사이의 포트 번호를 입력하세요."
+  },
+  "globalShortcuts": {
+    "dictation": "Orca: 받아쓰기"
   }
 }

@@ -20,6 +20,11 @@ import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { speechModelLabel } from './speech-model-label'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
 import { appStoreActions } from '@/store/actions'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useGlobalShortcutStatus } from '@/lib/keyboard/global-shortcuts'
+import { isShortcutManagedByDesktop } from '../../../../../shared/global-shortcuts/desktop-managed-shortcuts'
+import { DesktopShortcutSettingRow } from '../shortcuts/DesktopShortcutSettingRow'
 
 type VoiceDictationSettingsProps = {
   voiceSettings: VoiceSettings
@@ -78,8 +83,22 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
   const { voiceSettings, permissionPending, onToggleVoiceDictation, onUpdateVoiceSettings } = props
   const t = useTranslate()
   const openSettingsTarget = appStoreActions.openSettingsTarget
-  const shortcut = localizeUnassignedDisplay(useShortcutLabel('voice.dictation'))
+  const orcaShortcut = localizeUnassignedDisplay(useShortcutLabel('voice.dictation'))
   const shortcutKeys = useShortcutKeyDetails('voice.dictation')
+  const offersDesktopShortcut = getRendererAppPlatform() === 'linux' && !isWebClientLocation()
+  const desktopManaged =
+    offersDesktopShortcut &&
+    isShortcutManagedByDesktop('voice.dictation', { voice: voiceSettings }, 'linux')
+  const desktopStatus = useGlobalShortcutStatus('voice.dictation', desktopManaged)
+  // While the desktop owns the key, every hint names the key it reports.
+  const shortcut = desktopManaged
+    ? (desktopStatus?.state === 'registered' && desktopStatus.trigger) ||
+      t('components.settings.voice.outsideOrca.desktopKey', 'the desktop shortcut')
+    : orcaShortcut
+  const outsideOrcaLabel = t(
+    'components.settings.voice.outsideOrca.label',
+    'Use dictation shortcut outside Orca'
+  )
   const mode = dictationShortcutMode(voiceSettings)
   const dictationLabel = t('components.settings.voice.dictation.label', 'Dictation')
   const modeLabel = t('components.settings.voice.mode.label', 'Mode')
@@ -115,21 +134,41 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
           />
         }
       />
-      <SettingsRow
-        label={t('components.settings.voice.input.shortcut', 'Shortcut')}
-        control={
-          <div className="flex items-center gap-2">
-            <ShortcutKeyCombo keys={shortcutKeys.keys} doubleTap={shortcutKeys.doubleTap} />
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => openSettingsTarget({ pane: 'shortcuts', repoId: null })}
-            >
-              {t('components.settings.voice.input.changeShortcut', 'Change')}
-            </Button>
-          </div>
-        }
-      />
+      {desktopManaged ? null : (
+        <SettingsRow
+          label={t('components.settings.voice.input.shortcut', 'Shortcut')}
+          control={
+            <div className="flex items-center gap-2">
+              <ShortcutKeyCombo keys={shortcutKeys.keys} doubleTap={shortcutKeys.doubleTap} />
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => openSettingsTarget({ pane: 'shortcuts', repoId: null })}
+              >
+                {t('components.settings.voice.input.changeShortcut', 'Change')}
+              </Button>
+            </div>
+          }
+        />
+      )}
+      {offersDesktopShortcut ? (
+        <DesktopShortcutSettingRow
+          id={VOICE_SETTING_ANCHORS.outsideOrca}
+          label={outsideOrcaLabel}
+          description={t(
+            'components.settings.voice.outsideOrca.description',
+            'Press {{shortcut}} while another app is in front. Text goes to the field you last used in Orca.',
+            { shortcut }
+          )}
+          checked={voiceSettings.dictationShortcutOutsideOrca === true}
+          // Without dictation the desktop would get a key that does nothing; turning it off stays possible.
+          disabled={!voiceSettings.enabled && voiceSettings.dictationShortcutOutsideOrca !== true}
+          onCheckedChange={(checked) =>
+            onUpdateVoiceSettings({ dictationShortcutOutsideOrca: checked })
+          }
+          status={desktopStatus}
+        />
+      ) : null}
       <SettingsRow
         id={VOICE_SETTING_ANCHORS.mode}
         label={modeLabel}

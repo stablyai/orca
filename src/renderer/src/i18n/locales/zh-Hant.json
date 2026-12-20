@@ -1884,7 +1884,8 @@
         "tabs": "分頁",
         "terminalPanes": "終端機窗格",
         "bots": "機器人"
-      }
+      },
+      "managedByDesktop": "在桌面的快捷鍵設定中指定"
     },
     "ssh": {
       "status": {
@@ -14418,7 +14419,10 @@
               "gpuKeyword": "顯示卡",
               "cleanupDescription": "輸入前，讓代理程式修正標點、數字與口述更正。",
               "cleanupKeyword": "更正詞",
-              "cleanupScratchKeyword": "收回剛才的話"
+              "cleanupScratchKeyword": "收回剛才的話",
+              "outsideOrcaTitle": "在 Orca 之外也使用聽寫快捷鍵",
+              "outsideOrcaDescription": "在其他應用程式位於前景時開始聽寫。",
+              "outsideOrcaKeyword": "全域快捷鍵"
             }
           }
         },
@@ -26059,6 +26063,11 @@
           "hold": "按住 {{shortcut}} 時說話。",
           "toggle": "按 {{shortcut}} 開始，再按一次停止。"
         },
+        "outsideOrca": {
+          "label": "在 Orca 之外也使用聽寫快捷鍵",
+          "description": "當其他應用程式在前景時按 {{shortcut}}。文字會進入你在 Orca 中最後使用的欄位。",
+          "desktopKey": "桌面快捷鍵"
+        },
         "words": {
           "title": "詞語"
         },
@@ -26548,6 +26557,16 @@
       },
       "plugins": {
         "localOnlyNotice": "安裝在這台電腦上的外掛程式。{{host}} 有自己的外掛程式。"
+      },
+      "desktopShortcut": {
+        "registering": "正在等待桌面確認快捷鍵…",
+        "listening": "桌面正在監聽 {{keys}}。",
+        "noKey": "桌面沒有為此快捷鍵指定按鍵。請在桌面的快捷鍵設定中指定。",
+        "noPortal": "無法使用：桌面未提供全域快捷鍵（xdg-desktop-portal GlobalShortcuts）。",
+        "declined": "桌面未接受此快捷鍵。關閉後重新開啟此選項即可再次要求。",
+        "failed": "無法將快捷鍵註冊到桌面。關閉後重新開啟此選項即可重試。",
+        "configureFailed": "無法開啟桌面的快捷鍵設定。",
+        "openSettings": "開啟桌面快捷鍵設定"
       }
     },
     "agentChildRow": {
@@ -35958,5 +35977,8 @@
   "forms": {
     "required": "此欄位為必填。",
     "port": "請輸入 1 到 65535 之間的連接埠號碼。"
+  },
+  "globalShortcuts": {
+    "dictation": "Orca：聽寫"
   }
 }

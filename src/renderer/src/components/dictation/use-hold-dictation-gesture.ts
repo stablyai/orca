@@ -5,7 +5,12 @@ import { normalizeTerminalShortcutPolicy } from '../../../../shared/keybindings/
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { dictationShortcutMode } from '../../../../shared/speech/dictation/dictation-shortcut-mode'
+import {
+  dictationShortcutMode,
+  dictationShortcutPressAction,
+  dictationShortcutReleaseStops
+} from '../../../../shared/speech/dictation/dictation-shortcut-mode'
+import { isShortcutManagedByDesktop } from '../../../../shared/global-shortcuts/desktop-managed-shortcuts'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { getKeybindingContext } from '../terminal/workbench/terminal-workspace-model'
@@ -29,9 +34,6 @@ type ActiveHold = {
   lastDownAt: number
   startedDictation: boolean
 }
-
-// Auto: a press held this long records until release; a shorter tap leaves dictation running.
-const AUTO_HOLD_THRESHOLD_MS = 300
 
 type HeldModifiers = {
   alt: boolean
@@ -127,7 +129,10 @@ export function useHoldDictationGesture({
 }: HoldDictationGestureOptions): { isHolding: () => boolean } {
   const activeHoldRef = useRef<ActiveHold | null>(null)
   const mode = dictationShortcutMode(voice)
-  const enabled = voice?.enabled === true
+  // With the portal owning the shortcut, the window ignores the key entirely.
+  const enabled =
+    voice?.enabled === true &&
+    !isShortcutManagedByDesktop('voice.dictation', { voice }, getShortcutPlatform())
   // Settings and keybinding refreshes re-create these inputs; re-running the effect would end a held dictation.
   const start = useEffectEvent(() => void startDictation())
   const stop = useEffectEvent(() => void stopDictation())
@@ -163,8 +168,8 @@ export function useHoldDictationGesture({
         return
       }
       activeHoldRef.current = null
-      const held = (releasedAt ?? hold.lastDownAt) - hold.pressedAt >= AUTO_HOLD_THRESHOLD_MS
-      if (mode === 'hold' || (hold.startedDictation && held)) {
+      const heldMs = (releasedAt ?? hold.lastDownAt) - hold.pressedAt
+      if (dictationShortcutReleaseStops(mode, hold.startedDictation, heldMs)) {
         stop()
       }
     }
@@ -182,7 +187,7 @@ export function useHoldDictationGesture({
         if (getKeybindingContext(e.target) === 'terminal') {
           notifyTerminalCapture()
         }
-        if (mode === 'auto' && isUnderway()) {
+        if (dictationShortcutPressAction(mode, isUnderway()) === 'stop') {
           // A tap started this dictation; the next press ends it.
           activeHoldRef.current = null
           stop()

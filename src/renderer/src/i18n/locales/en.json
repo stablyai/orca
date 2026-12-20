@@ -1872,7 +1872,8 @@
         "tabs": "Tabs",
         "terminalPanes": "Terminal Panes",
         "bots": "Bots"
-      }
+      },
+      "managedByDesktop": "Set in the desktop’s shortcut settings"
     },
     "mcp": {
       "inspectFailed": "Unable to inspect {{directory}}.",
@@ -14443,7 +14444,10 @@
               "gpuKeyword": "graphics card",
               "cleanupDescription": "Let your agent fix punctuation, numbers and spoken corrections before insertion.",
               "cleanupKeyword": "correction word",
-              "cleanupScratchKeyword": "scratch that"
+              "cleanupScratchKeyword": "scratch that",
+              "outsideOrcaTitle": "Use dictation shortcut outside Orca",
+              "outsideOrcaDescription": "Start dictation while another app is in front.",
+              "outsideOrcaKeyword": "global shortcut"
             }
           }
         },
@@ -26090,6 +26094,11 @@
           "hold": "Talk while you hold {{shortcut}}.",
           "toggle": "Press {{shortcut}} to start, and again to stop."
         },
+        "outsideOrca": {
+          "label": "Use dictation shortcut outside Orca",
+          "description": "Press {{shortcut}} while another app is in front. Text goes to the field you last used in Orca.",
+          "desktopKey": "the desktop shortcut"
+        },
         "keepLoaded": {
           "always": "Always",
           "never": "Never",
@@ -26575,6 +26584,16 @@
       },
       "plugins": {
         "localOnlyNotice": "Plugins installed on this computer. {{host}} keeps its own plugins."
+      },
+      "desktopShortcut": {
+        "registering": "Waiting for the desktop to confirm the shortcut…",
+        "listening": "The desktop listens for {{keys}}.",
+        "noKey": "The desktop has no key for this shortcut. Set one in the desktop’s shortcut settings.",
+        "noPortal": "Not available: the desktop offers no global shortcuts (xdg-desktop-portal GlobalShortcuts).",
+        "declined": "The desktop didn’t accept the shortcut. Turn this off and on to ask again.",
+        "failed": "Couldn’t register the shortcut with the desktop. Turn this off and on to try again.",
+        "configureFailed": "Couldn’t open the desktop’s shortcut settings.",
+        "openSettings": "Open desktop shortcut settings"
       }
     },
     "agentChildRow": {
@@ -35971,5 +35990,8 @@
   "forms": {
     "required": "This field is required.",
     "port": "Enter a port from 1 to 65535."
+  },
+  "globalShortcuts": {
+    "dictation": "Orca: Dictation"
   }
 }

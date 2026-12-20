@@ -1885,7 +1885,8 @@
         "conflicts": "Çakışmalar"
       },
       "conflict": "{{binding}} kısayolu {{titles}} ile çakışıyor.",
-      "dashboardOff": "Pano kapalı"
+      "dashboardOff": "Pano kapalı",
+      "managedByDesktop": "Masaüstünün kısayol ayarlarında belirlenir"
     },
     "ssh": {
       "status": {
@@ -14432,7 +14433,10 @@
               "gpuKeyword": "ekran kartı",
               "cleanupDescription": "Eklemeden önce ajanınızın noktalama işaretlerini, sayıları ve sözlü düzeltmeleri düzenlemesine izin verin.",
               "cleanupKeyword": "düzeltme sözcüğü",
-              "cleanupScratchKeyword": "son söyleneni geri al"
+              "cleanupScratchKeyword": "son söyleneni geri al",
+              "outsideOrcaTitle": "Dikte kısayolunu Orca dışında da kullan",
+              "outsideOrcaDescription": "Başka bir uygulama öndeyken dikteyi başlatın.",
+              "outsideOrcaKeyword": "genel kısayol"
             }
           }
         },
@@ -26054,6 +26058,11 @@
           "hold": "{{shortcut}} basılıyken konuşun.",
           "toggle": "Başlatmak için {{shortcut}} tuşuna, durdurmak için yine basın."
         },
+        "outsideOrca": {
+          "label": "Dikte kısayolunu Orca dışında da kullan",
+          "description": "Başka bir uygulama öndeyken {{shortcut}} tuşuna basın. Metin, Orca'da en son kullandığınız alana gider.",
+          "desktopKey": "masaüstü kısayolu"
+        },
         "words": {
           "title": "Kelimeler"
         },
@@ -26561,6 +26570,16 @@
       },
       "plugins": {
         "localOnlyNotice": "Bu bilgisayarda yüklü eklentiler. {{host}} kendi eklentilerini kullanır."
+      },
+      "desktopShortcut": {
+        "registering": "Masaüstünün kısayolu onaylaması bekleniyor…",
+        "listening": "Masaüstü {{keys}} kısayolunu dinliyor.",
+        "noKey": "Masaüstünde bu kısayol için tuş yok. Masaüstünün kısayol ayarlarından bir tuş atayın.",
+        "noPortal": "Kullanılamıyor: masaüstü genel kısayollar (xdg-desktop-portal GlobalShortcuts) sunmuyor.",
+        "declined": "Masaüstü kısayolu kabul etmedi. Yeniden sormak için bu seçeneği kapatıp açın.",
+        "failed": "Kısayol masaüstüne kaydedilemedi. Yeniden denemek için bu seçeneği kapatıp açın.",
+        "configureFailed": "Masaüstünün kısayol ayarları açılamadı.",
+        "openSettings": "Masaüstü kısayol ayarlarını aç"
       }
     },
     "agentChildRow": {
@@ -35971,5 +35990,8 @@
   "forms": {
     "required": "Bu alan zorunludur.",
     "port": "1 ile 65535 arasında bir bağlantı noktası girin."
+  },
+  "globalShortcuts": {
+    "dictation": "Orca: Dikte"
   }
 }

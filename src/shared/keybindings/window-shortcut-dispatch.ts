@@ -1,7 +1,8 @@
 import { dictationShortcutMode } from '../speech/dictation/dictation-shortcut-mode'
+import { isShortcutManagedByDesktop } from '../global-shortcuts/desktop-managed-shortcuts'
 import type { VoiceSettings } from '../speech/speech-types'
 import { textInputOwnsComposition, type TextShortcutInput } from './text-input-shortcut-policy'
-import type { WindowShortcutAction } from './window-shortcut-policy'
+import { getWindowShortcutActionId, type WindowShortcutAction } from './window-shortcut-policy'
 
 /** pass: leave the key to the page; consume: swallow it without acting; dispatch: run the action. */
 export type WindowShortcutDispatch = 'pass' | 'consume' | 'dispatch'
@@ -11,7 +12,13 @@ export type WindowShortcutDispatchContext = {
   isAutoRepeat: boolean
   floatingTerminalInputFocused: boolean
   floatingPanelFocused: boolean
-  voice: Pick<VoiceSettings, 'enabled' | 'dictationMode' | 'dictationHoldToRecord'> | undefined
+  voice:
+    | Pick<
+        VoiceSettings,
+        'enabled' | 'dictationMode' | 'dictationHoldToRecord' | 'dictationShortcutOutsideOrca'
+      >
+    | undefined
+  platform: NodeJS.Platform
 }
 
 /** Shared by every window router so a resolved chord behaves the same wherever it was caught. */
@@ -35,6 +42,12 @@ export function resolveWindowShortcutDispatch(
   // Floating-panel ownership routes index jumps to its renderer tabs instead of the main workspace.
   if (isIndexJump && context.floatingPanelFocused) {
     return 'pass'
+  }
+
+  // The desktop reports this key itself; acting here too would run it twice, passing it would type it into the page.
+  const actionId = getWindowShortcutActionId(action)
+  if (actionId && isShortcutManagedByDesktop(actionId, context, context.platform)) {
+    return 'consume'
   }
 
   // Hold and Auto need renderer keyup; consume only single-keydown toggles.

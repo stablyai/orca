@@ -5,6 +5,10 @@ import type {
   KeybindingOverrides,
   TerminalShortcutPolicy
 } from '../../../../../shared/keybindings/types'
+import {
+  isShortcutManagedByDesktop,
+  type DesktopShortcutSettings
+} from '../../../../../shared/global-shortcuts/desktop-managed-shortcuts'
 import { sameBindings } from './keybinding-override-edits'
 import type { ShortcutGroup } from './shortcut-groups'
 import { getShortcutTerminalStatus } from './shortcut-terminal-status'
@@ -29,6 +33,7 @@ export function buildShortcutRowVisibility(
     managedBrowserCreationEnabled: boolean
     mobileEmulatorCreationEnabled: boolean
     agentDashboardEnabled: boolean
+    desktopShortcutSettings?: DesktopShortcutSettings
     settingsSearchQuery: string
     shortcutQuery: string
     shortcutFilter: ShortcutFilter
@@ -73,6 +78,11 @@ export function buildShortcutRowVisibility(
             options.platform
           ),
           clearOnly,
+          managedByDesktop: isShortcutManagedByDesktop(
+            item.id,
+            options.desktopShortcutSettings,
+            options.platform
+          ),
           warnings: options.conflictByAction.get(item.id) ?? [],
           terminalStatus: getShortcutTerminalStatus(
             item,

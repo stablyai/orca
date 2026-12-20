@@ -10,7 +10,8 @@ const base: WindowShortcutDispatchContext = {
   isAutoRepeat: false,
   floatingTerminalInputFocused: false,
   floatingPanelFocused: false,
-  voice: { enabled: true, dictationMode: 'toggle', dictationHoldToRecord: false }
+  voice: { enabled: true, dictationMode: 'toggle', dictationHoldToRecord: false },
+  platform: 'linux'
 }
 
 describe('resolveWindowShortcutDispatch', () => {

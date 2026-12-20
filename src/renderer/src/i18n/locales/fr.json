@@ -1507,7 +1507,8 @@
         "tabs": "Onglets",
         "terminalPanes": "Volets du terminal",
         "bots": "Bots"
-      }
+      },
+      "managedByDesktop": "Défini dans les paramètres de raccourcis du bureau"
     },
     "network": {
       "proxyUrlErrors": {
@@ -14216,7 +14217,10 @@
               "gpuKeyword": "carte graphique",
               "cleanupDescription": "Laissez votre agent corriger la ponctuation, les nombres et les rectifications orales avant insertion.",
               "cleanupKeyword": "mot de correction",
-              "cleanupScratchKeyword": "annule ça"
+              "cleanupScratchKeyword": "annule ça",
+              "outsideOrcaTitle": "Utiliser le raccourci de dictée en dehors d’Orca",
+              "outsideOrcaDescription": "Démarrer la dictée lorsqu’une autre app est au premier plan.",
+              "outsideOrcaKeyword": "raccourci global"
             }
           }
         },
@@ -26088,6 +26092,11 @@
           "hold": "Parlez tant que vous maintenez {{shortcut}}.",
           "toggle": "Appuyez sur {{shortcut}} pour démarrer, puis à nouveau pour arrêter."
         },
+        "outsideOrca": {
+          "label": "Utiliser le raccourci de dictée en dehors d’Orca",
+          "description": "Appuyez sur {{shortcut}} lorsqu’une autre app est au premier plan. Le texte va dans le dernier champ utilisé dans Orca.",
+          "desktopKey": "le raccourci du bureau"
+        },
         "words": {
           "title": "Mots"
         },
@@ -26592,6 +26601,16 @@
       },
       "plugins": {
         "localOnlyNotice": "Plugins installés sur cet ordinateur. {{host}} conserve ses propres plugins."
+      },
+      "desktopShortcut": {
+        "registering": "En attente de la confirmation du raccourci par le bureau…",
+        "listening": "Le bureau écoute {{keys}}.",
+        "noKey": "Le bureau n’a aucune touche pour ce raccourci. Définissez-en une dans les paramètres de raccourcis du bureau.",
+        "noPortal": "Indisponible : le bureau ne propose pas de raccourcis globaux (xdg-desktop-portal GlobalShortcuts).",
+        "declined": "Le bureau n’a pas accepté le raccourci. Désactivez puis réactivez cette option pour redemander.",
+        "failed": "Impossible d’enregistrer le raccourci auprès du bureau. Désactivez puis réactivez cette option pour réessayer.",
+        "configureFailed": "Impossible d’ouvrir les paramètres de raccourcis du bureau.",
+        "openSettings": "Ouvrir les paramètres de raccourcis du bureau"
       }
     },
     "agentChildRow": {
@@ -36632,5 +36651,8 @@
   "forms": {
     "required": "Ce champ est obligatoire.",
     "port": "Saisissez un port entre 1 et 65535."
+  },
+  "globalShortcuts": {
+    "dictation": "Orca : Dictée"
   }
 }
