@@ -7,6 +7,8 @@ import type {
 } from '../../../../../../shared/worktree/types'
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { isWorkspaceItemRow } from '../listing/renderable-rows'
+import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -31,6 +33,7 @@ import {
 } from './notice-rows'
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
 import { LineageGuides } from './lineage-guides'
+import { renderProjectWindowMarkerVirtualRow } from './ProjectWindowMarkerRow'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
 import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
 import type { SectionHeaderRowContext } from './section-header-row-context'
@@ -97,11 +100,7 @@ function renderHostHeaderVirtualRow(
         hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
         isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(
-        isActiveStickyHost,
-        vItem.start,
-        ctx.activeStickyRef.current.hostPush
-      )}
+      {...getStickyHeaderRowProps(vItem, isActiveStickyHost, ctx.activeStickyRef.current.hostPush)}
     >
       <HostSectionHeader
         row={row}
@@ -180,6 +179,14 @@ export function renderWorktreeVirtualRow(
 
   if (row.type === 'pending-creation') {
     return renderPendingCreationVirtualRow({
+      row,
+      vItem,
+      measureVirtualRowElement: ctx.measureVirtualRowElement
+    })
+  }
+
+  if (row.type === 'project-window-marker') {
+    return renderProjectWindowMarkerVirtualRow({
       row,
       vItem,
       measureVirtualRowElement: ctx.measureVirtualRowElement
@@ -321,11 +328,16 @@ export function renderActiveFamilyBackdrops(
           )
         : 0) ?? 0
     const familyVariant =
-      rootRow.type === 'item' &&
-      isActiveSidebarWorkspace(rootRow.worktree, {
-        worktreeId: ctx.item.activeWorktreeId,
-        hostId: ctx.item.activeWorkspaceExecutionHostId
-      })
+      isWorkspaceItemRow(rootRow) &&
+      isActiveSidebarWorkspace(
+        rootRow.type === 'item'
+          ? rootRow.worktree
+          : folderWorkspaceToWorktree(rootRow.folderWorkspace),
+        {
+          worktreeId: ctx.item.activeWorktreeId,
+          hostId: ctx.item.activeWorkspaceExecutionHostId
+        }
+      )
         ? ctx.item.getActiveSurfaceVariant(rootRow)
         : 'primary'
     backdrops.push(

@@ -1,9 +1,10 @@
 import { ipcRenderer } from 'electron'
-import type {
-  AgentStatusCacheIdentity,
-  AgentStatusClearIpcPayload,
-  AgentStatusIpcPayload,
-  MigrationUnsupportedPtyEntry
+import { subscribeToIpc } from '../subscribe-to-ipc'
+import {
+  AGENT_STATUS_BACKEND_READY,
+  type AgentStatusClearIpcPayload,
+  type AgentStatusIpcPayload,
+  type MigrationUnsupportedPtyEntry
 } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentInterruptInferenceRequest } from '../../../shared/agent-status/lifecycle/agent-interrupt-intent'
 import type { AgentQuestionAnsweredInferenceRequest } from '../../../shared/agent-status/lifecycle/agent-question-answered-intent'
@@ -14,14 +15,12 @@ export const agentStatusApi = {
   onSet: (callback: (data: AgentStatusIpcPayload) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentStatusIpcPayload) =>
       callback(data)
-    ipcRenderer.on('agentStatus:set', listener)
-    return () => ipcRenderer.removeListener('agentStatus:set', listener)
+    return subscribeToIpc('agentStatus:set', listener)
   },
   onClear: (callback: (data: AgentStatusClearIpcPayload) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentStatusClearIpcPayload) =>
       callback(data)
-    ipcRenderer.on('agentStatus:clear', listener)
-    return () => ipcRenderer.removeListener('agentStatus:clear', listener)
+    return subscribeToIpc('agentStatus:clear', listener)
   },
   getSnapshot: (): Promise<AgentStatusIpcPayload[]> =>
     ipcRenderer.invoke('agentStatus:getSnapshot'),
@@ -36,13 +35,11 @@ export const agentStatusApi = {
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, entry: MigrationUnsupportedPtyEntry) =>
       callback(entry)
-    ipcRenderer.on('agentStatus:migrationUnsupported', listener)
-    return () => ipcRenderer.removeListener('agentStatus:migrationUnsupported', listener)
+    return subscribeToIpc('agentStatus:migrationUnsupported', listener)
   },
   onMigrationUnsupportedClear: (callback: (data: { ptyId: string }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { ptyId: string }) => callback(data)
-    ipcRenderer.on('agentStatus:migrationUnsupportedClear', listener)
-    return () => ipcRenderer.removeListener('agentStatus:migrationUnsupportedClear', listener)
+    return subscribeToIpc('agentStatus:migrationUnsupportedClear', listener)
   },
   onLegacyWorkerTerminalRecovery: (
     callback: (data: {
@@ -59,25 +56,17 @@ export const agentStatusApi = {
         ptyId?: string
       }
     ) => callback(data)
-    ipcRenderer.on('agentStatus:legacyWorkerTerminalRecovery', listener)
-    return () => ipcRenderer.removeListener('agentStatus:legacyWorkerTerminalRecovery', listener)
+    return subscribeToIpc('agentStatus:legacyWorkerTerminalRecovery', listener)
   },
   onRestartOffersChanged: (callback: () => void): (() => void) => {
     const listener = () => callback()
-    ipcRenderer.on('agentStatus:restartOffersChanged', listener)
-    return () => ipcRenderer.removeListener('agentStatus:restartOffersChanged', listener)
+    return subscribeToIpc('agentStatus:restartOffersChanged', listener)
   },
   hasRestartOffers: (): Promise<boolean> => ipcRenderer.invoke('agentStatus:hasRestartOffers'),
   getMigrationUnsupportedSnapshot: (): Promise<MigrationUnsupportedPtyEntry[]> =>
     ipcRenderer.invoke('agentStatus:getMigrationUnsupportedSnapshot'),
   drop: (paneKey: string): void => {
     ipcRenderer.send('agentStatus:drop', paneKey)
-  },
-  dropPersisted: (identity: AgentStatusCacheIdentity): void => {
-    ipcRenderer.send('agentStatus:dropPersisted', identity)
-  },
-  dropPersistedBatch: (identities: readonly AgentStatusCacheIdentity[]): void => {
-    ipcRenderer.send('agentStatus:dropPersistedBatch', identities)
   },
   publishListVerdicts: (update: AgentListVerdictUpdate | null): void => {
     ipcRenderer.send('agentStatus:listVerdicts', update)
@@ -100,5 +89,10 @@ export const agentStatusApi = {
     ptyId?: string
   }): void => {
     ipcRenderer.send('agentStatus:transferPaneAuthority', args)
+  },
+  onBackendReady: (callback: (incarnation: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, incarnation: string) =>
+      callback(incarnation)
+    return subscribeToIpc(AGENT_STATUS_BACKEND_READY, listener)
   }
 } satisfies PreloadApi['agentStatus']

@@ -30,6 +30,16 @@ import type {
   ConnectorDiscordPeopleResponse,
   ConnectorDiscordState
 } from '../../../shared/connector-bot-discord-contract'
+import type {
+  ConnectorTelegramCheckPrivacyResult,
+  ConnectorTelegramClaimResult,
+  ConnectorTelegramDiagnosticsResult,
+  ConnectorTelegramFinishConnectResult,
+  ConnectorTelegramPairingPollResult,
+  ConnectorTelegramPairingStartResult,
+  ConnectorTelegramPeopleResult,
+  ConnectorTelegramState
+} from '../../../shared/connector-bot-telegram-contract'
 import {
   CONNECT_ACCOUNT_CHANGED,
   type ConnectorConnectSource
@@ -53,6 +63,8 @@ export type ConnectorTripWait =
 const TRIP_WAIT_TIMEOUT_MS = 60_000
 export const CONNECTOR_TRIP_EXPIRED = 'expired'
 export const CONNECTOR_TRIP_CANCELLED = 'cancelled'
+
+export { call as connectorHostCall }
 
 /** An unreachable host, or one too old to have the method, reads as the cloud's plain failure. */
 function call<T>(
@@ -180,6 +192,41 @@ export function botDiscordCalls(hostId: ExecutionHostId) {
   }
 }
 
+export function botTelegramCalls(hostId: ExecutionHostId) {
+  return {
+    state: () => call<ConnectorTelegramState>(hostId, 'bots.telegram.state'),
+    startPairing: (args: {
+      botId: string
+      replaceTelegramBotId?: string
+      profilePhotoJpeg?: string
+    }) => call<ConnectorTelegramPairingStartResult>(hostId, 'bots.telegram.startPairing', args),
+    pollPairing: (args: { pairingId: string }) =>
+      call<ConnectorTelegramPairingPollResult>(hostId, 'bots.telegram.pollPairing', args),
+    cancelPairing: (args: { pairingId: string }) =>
+      call<undefined>(hostId, 'bots.telegram.cancelPairing', args),
+    clearWebhookAndConnect: (args: { pairingId: string }) =>
+      call<ConnectorTelegramFinishConnectResult>(
+        hostId,
+        'bots.telegram.clearWebhookAndConnect',
+        args
+      ),
+    connectToken: (args: { botId: string; token: string; replaceTelegramBotId?: string }) =>
+      call<ConnectorTelegramClaimResult>(hostId, 'bots.telegram.connectToken', args),
+    claimState: (args: { telegramBotId: string }) =>
+      call<ConnectorTelegramClaimResult>(hostId, 'bots.telegram.claimState', args),
+    checkPrivacy: (args: { telegramBotId: string }) =>
+      call<ConnectorTelegramCheckPrivacyResult>(hostId, 'bots.telegram.checkPrivacy', args),
+    retry: (args: { telegramBotId: string }) =>
+      call<undefined>(hostId, 'bots.telegram.retry', args),
+    people: (args: { telegramBotId: string; query: string }) =>
+      call<ConnectorTelegramPeopleResult>(hostId, 'bots.telegram.people', args),
+    disconnect: (args: { botId: string; telegramBotId: string }) =>
+      call<undefined>(hostId, 'bots.telegram.disconnect', args),
+    exportDiagnostics: (args: { telegramBotId: string }) =>
+      call<ConnectorTelegramDiagnosticsResult>(hostId, 'bots.telegram.exportDiagnostics', args)
+  }
+}
+
 export function connectorLinksCalls(hostId: ExecutionHostId) {
   return {
     list: () => call<ConnectorLinksResponse>(hostId, 'bots.links.list'),
@@ -197,17 +244,23 @@ export function connectorTripCalls(
       ? undefined
       : { expectedEnvironmentPairingRevision }
   return {
-    /** The page to open once the host listens for its return; `addAccess` comes back from a host
-     *  that has it. */
-    start: (switchAccount: boolean, addAccess?: { workspace?: string }, returnTo?: 'client') =>
-      call<{ tripId: string; authorizeUrl: string; addAccess?: true }>(
+    /** The page to open once the host listens for its return; `addAccess` / `clientLoopback` come
+     *  back from a host that has them. */
+    start: (
+      switchAccount: boolean,
+      addAccess?: { workspace?: string },
+      returnTo?: 'client',
+      clientLoopback?: { port: number; nonce: string }
+    ) =>
+      call<{ tripId: string; authorizeUrl: string; addAccess?: true; clientLoopback?: true }>(
         hostId,
         'bots.connect.start',
         {
           source,
           switchAccount,
           ...(addAccess ? { addAccess } : {}),
-          ...(returnTo ? { returnTo } : {})
+          ...(returnTo ? { returnTo } : {}),
+          ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
         },
         undefined,
         scope

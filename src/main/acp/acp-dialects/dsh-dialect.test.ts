@@ -50,6 +50,10 @@ const EFFORT_OPTION_WITH_EMPTY_DEFAULT = {
 }
 
 describe('DSH_ACP_DIALECT', () => {
+  it('advertises form elicitation so DSH offers its question tool', () => {
+    expect(DSH_ACP_DIALECT.clientCapabilities?.elicitation?.form).toBeDefined()
+  })
+
   it('reversibly maps empty wire reasoning_effort to a nonempty Orca choice and disambiguates duplicate grouped models', () => {
     const options = new AcpStructuredOptions(DSH_ACP_DIALECT)
     options.adoptSession(
@@ -117,6 +121,55 @@ describe('DSH_ACP_DIALECT', () => {
     expect(
       dshListedModelSelection({ model: '["deepseek-official","deepseek-v4-flash"]' }, listedRows)
     ).toBeNull()
+  })
+
+  it('runs a saved pick of retired deepseek-v4-flash as listed deepseek-flash once DSH drops it', async () => {
+    const retired = '["deepseek-official","deepseek-v4-flash"]'
+    const successor = '["deepseek-official","deepseek-flash"]'
+    const pro = '["deepseek-official","deepseek-v4-pro"]'
+    const modelOption = (current: string): SessionConfigOption => ({
+      ...GROUPED_MODEL_OPTION,
+      currentValue: current,
+      options: [
+        {
+          group: 'deepseek-official',
+          name: 'DeepSeek API',
+          options: [
+            { value: successor, name: 'DeepSeek-V4.1-Flash' },
+            { value: pro, name: 'DeepSeek-V4-Pro' }
+          ]
+        }
+      ]
+    })
+    const writes: [string, string][] = []
+    const options = new AcpStructuredOptions(DSH_ACP_DIALECT)
+    options.adoptSession({ configOptions: [modelOption(pro)] }, 'new')
+    const connection = {
+      setConfigOption: async (configId: string, value: string) => {
+        writes.push([configId, value])
+        return { configOptions: [modelOption(value)] }
+      },
+      setModel: async () => ({})
+    }
+    const spec = acpLaunchSpecFor('dsh')!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option write/apply reads only spec, options, and connection.
+    const session = { spec, options, connection } as unknown as AcpStructuredSession
+    const setOption = (key: string, value: string) =>
+      applyAcpSessionOption(session, { key, value }, { agent: 'dsh', timeoutMs: 5_000 })
+
+    await expect(
+      applyAcpMessageOptions(session, { model: retired }, setOption, () => true)
+    ).resolves.toBe(true)
+    expect(writes).toEqual([['model', successor]])
+
+    const listed = [successor, pro]
+    expect(resolveDshUnlistedChatModel('deepseek-official/deepseek-v4-flash', listed)?.model).toBe(
+      successor
+    )
+    expect(resolveDshUnlistedChatModel('deepseek-v4-flash', listed)?.model).toBe(successor)
+    // A route still listing the retired id keeps it; another provider's id is not DeepSeek's.
+    expect(resolveDshUnlistedChatModel(retired, [retired, successor])).toBeNull()
+    expect(resolveDshUnlistedChatModel('["openrouter","deepseek-v4-flash"]', listed)).toBeNull()
   })
 
   it('applies model before reasoning_effort, rejects unsupported effort for the chosen model, and restores on resume', async () => {
@@ -227,5 +280,23 @@ describe('DSH_ACP_DIALECT', () => {
 
     const lost = new AcpAgentError(-32602, 'Invalid params: unknown session: s1')
     expect(DSH_ACP_DIALECT.sessionLost?.(lost, 's1')).toBe(true)
+  })
+
+  it('names the MCP server only when it is why the start was rejected', () => {
+    const failedMcp = new AcpAgentError(-32603, 'Internal error', {
+      details: 'mcp-client(feishu-docs): initial connection or tool synchronization failed'
+    })
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(failedMcp)).toBe('feishu-docs')
+    const noKey = new AcpAgentError(-32603, 'Internal error: no API key for provider route')
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(noKey)).toBeUndefined()
+    const unnamed = new AcpAgentError(-32603, 'Internal error', {
+      details: 'mcp-client(): initial connection or tool synchronization failed'
+    })
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(unnamed)).toBeUndefined()
+    const restartHost = new AcpAgentError(-32603, 'Internal error', {
+      details:
+        'mcp-client(feishu-docs): previous connection cleanup is incomplete; restart the Host'
+    })
+    expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(restartHost)).toBeUndefined()
   })
 })

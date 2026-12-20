@@ -103,8 +103,8 @@ describe('replacing a chat carries its unsent queued messages', () => {
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
-        setHome: async (_id, of, sessionId) => {
-          bot = { ...bot, ...withBotHome(bot, of, sessionId) }
+        setHome: async (_id, of, home) => {
+          bot = { ...bot, ...withBotHome(bot, of, home) }
           return bot
         }
       },
@@ -122,6 +122,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
         )
         return { stopped: true }
       },
+      moveRunChat: async () => {},
       dropUnreadMail: async () => {}
     })
     await current.workingSend()

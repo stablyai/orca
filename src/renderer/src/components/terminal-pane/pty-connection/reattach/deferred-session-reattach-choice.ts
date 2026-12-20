@@ -10,9 +10,13 @@ import { canRestorePairedParkedTerminal } from './paired-parked-terminal-restore
 import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { startDeferredSessionReattachUnlessHiddenAgentResume } from '../spawn/hidden-agent-resume-deferral'
 
-import { mainStartsLocalPane } from '../spawn/main-starts-pane'
+import { isPureClientPairedPane, mainStartsLocalPane } from '../spawn/main-starts-pane'
+import { startPaneThroughMainThenAttach } from '../spawn/main-pane-start-request'
 import { attachMainStartedPane } from '../attach/main-pane-attach'
+import { passiveFreshStartOptions } from '../spawn/wsl-distro-stopped-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
+import { isLaunchSessionPane } from '@/lib/workspace/persistence/launch-session-panes'
 
 export function attachExistingLivePanePty(
   session: ConnectPanePtySession,
@@ -28,8 +32,8 @@ export function attachExistingLivePanePty(
     const outputCallbacks = session.captureTransportOutputCallbacks(session.reportError, null)
     session.transport.attach({
       existingPtyId: attachPtyId,
-      cols: session.cols,
-      rows: session.rows,
+      cols: session.pane.terminal.cols,
+      rows: session.pane.terminal.rows,
       callbacks: outputCallbacks.callbacks
     })
     const attachedPtyId = session.transport.getPtyId() ?? attachPtyId
@@ -49,7 +53,8 @@ export function attachExistingLivePanePty(
 
 export function runDeferredSessionReattachChoice(session: ConnectPanePtySession): void {
   // An explicit replacement owns its startup; saved recovery state must not substitute another agent.
-  if (session.pendingReplacedPtyId) {
+  if (session.pendingReplacedPtyId || session.deps.restartsPane) {
+    session.deps.restartsPane = undefined
     session.startFreshSpawn()
     return
   }
@@ -78,6 +83,11 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
       : null
 
   const restoredSessionId = restoredPtyId ?? null
+  // Only a saved leaf, sleep note or launch-session pane proves a restore; a new tab or split is the user's act (#35813).
+  const restoredStartOptions = (start?: () => Promise<unknown>): FreshSpawnOptions =>
+    restoredPtyId !== null || resumesFromSleepingNote || isLaunchSessionPane(session.cacheKey)
+      ? passiveFreshStartOptions(session, start)
+      : {}
   const sleptRemoteRuntimeSessionId =
     restoredSessionId && isRemoteRuntimePtyId(restoredSessionId) && resumesFromSleepingNote
       ? restoredSessionId
@@ -145,6 +155,9 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     `pane=${session.pane.id} tab=${session.deps.tabId} restored=${restoredPtyId} existing=${existingPtyId} detached=${detachedRemoteLeafPtyId ?? detachedLivePtyId} reattach=${deferredReattachSessionId} hasTransport=${session.hadExistingPaneTransportAtConnect} pendingKey=${session.pendingSpawnKey}`
   )
 
+  if (storeSnapshot.terminalPaneStartsByPaneKey[session.cacheKey]?.status === 'exited') {
+    return
+  }
   if (deferredReattachSessionId) {
     startDeferredSessionReattachUnlessHiddenAgentResume(session, deferredReattachSessionId)
   } else if (detachedRemoteLeafPtyId || detachedLivePtyId || eagerLivePtyId) {
@@ -158,7 +171,7 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
       const pendingGeneration = pendingSpawnGenerationByPaneKey.get(session.pendingSpawnKey)
       if (pendingGeneration !== undefined && pendingGeneration !== session.tabGeneration) {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> STALE PENDING SPAWN`)
-        session.startFreshSpawn()
+        session.startFreshSpawn(undefined, restoredStartOptions())
         scheduleRuntimeGraphSync()
         return
       }
@@ -179,9 +192,13 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
               )
             }
             if (sleptRemoteColdRestoreStartup || resumesFromSleepingNote) {
-              session.startFreshColdRestoreAgentResume(sleptRemoteColdRestoreStartup ?? undefined)
+              const startup = sleptRemoteColdRestoreStartup ?? undefined
+              session.startFreshColdRestoreAgentResume(
+                startup,
+                restoredStartOptions(() => session.startFreshColdRestoreAgentResume(startup))
+              )
             } else {
-              session.startFreshSpawn()
+              session.startFreshSpawn(undefined, restoredStartOptions())
             }
             return
           }
@@ -190,8 +207,8 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
           const outputCallbacks = session.captureTransportOutputCallbacks(session.reportError, null)
           session.transport.attach({
             existingPtyId: spawnedPtyId,
-            cols: session.cols,
-            rows: session.rows,
+            cols: session.pane.terminal.cols,
+            rows: session.pane.terminal.rows,
             callbacks: outputCallbacks.callbacks
           })
           const attachedPtyId = session.transport.getPtyId() ?? spawnedPtyId
@@ -207,13 +224,21 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     } else {
       if (sleptRemoteColdRestoreStartup || resumesFromSleepingNote) {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
-        session.startFreshColdRestoreAgentResume(sleptRemoteColdRestoreStartup ?? undefined)
+        const startup = sleptRemoteColdRestoreStartup ?? undefined
+        session.startFreshColdRestoreAgentResume(
+          startup,
+          restoredStartOptions(() => session.startFreshColdRestoreAgentResume(startup))
+        )
       } else if (mainStartsLocalPane(session)) {
         // An unbound pane main holds (restored, reloaded, main's first tab): main starts it.
         attachMainStartedPane(session)
+      } else if (isPureClientPairedPane(session)) {
+        // Unbound server pane (e.g. dead persisted PTY after server reboot): ask server main to start it;
+        // falls back to startFreshSpawn when the tab is a local placeholder not yet held by the server.
+        void startPaneThroughMainThenAttach(session, () => session.startFreshSpawn())
       } else {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
-        session.startFreshSpawn()
+        session.startFreshSpawn(undefined, restoredStartOptions())
       }
     }
   }

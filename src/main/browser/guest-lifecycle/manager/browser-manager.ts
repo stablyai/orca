@@ -5,10 +5,26 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { BrowserManagerEventForwarding } from './browser-manager-event-forwarding'
+import { setLoadedBrowserManager } from '../../loaded-browser-singletons'
 
 type OpenLinkInTab = (url: string, activate: boolean) => void
 
 export class BrowserManager extends BrowserManagerEventForwarding {
+  /** A server page's popup, or one a paired viewer's click opened, streams to viewers and stays hidden here. */
+  protected isPopupShownToViewers(guestId: number, browserTabId: string | null): boolean {
+    return (
+      this.isListedAsServerPage(guestId) ||
+      Boolean(browserTabId && this.pageInputCredit.peekPopup(browserTabId))
+    )
+  }
+
+  protected allowsNamedTabPopup(guestId: number, browserTabId: string): boolean {
+    if (this.resolveRendererForBrowserTab(browserTabId)) {
+      return !this.isPopupShownToViewers(guestId, browserTabId)
+    }
+    return this.resolveOffscreenTabOpener(browserTabId) !== null
+  }
+
   protected openLinkInOrcaTab(
     browserTabId: string,
     rawUrl: string,
@@ -19,13 +35,15 @@ export class BrowserManager extends BrowserManagerEventForwarding {
     const renderer = this.resolveRendererForBrowserTab(browserTabId)
     const open: OpenLinkInTab | null = renderer
       ? // The renderer owns Orca's tab model; forward the validated URL for materialization.
-        (url, activateTab) =>
+        (url, activateTab) => {
+          this.pageInputCredit.consume(browserTabId)
           renderer.send('browser:open-link-in-orca-tab', {
             browserPageId: browserTabId,
             url,
             // An agent's link must not move the desktop user's view.
             ...(activateTab && !agentOpened ? {} : { activate: false })
           })
+        }
       : this.resolveOffscreenTabOpener(browserTabId)
     if (!open) {
       return false
@@ -61,6 +79,7 @@ export class BrowserManager extends BrowserManagerEventForwarding {
 }
 
 export const browserManager = new BrowserManager()
+setLoadedBrowserManager(browserManager)
 export const browserCertificateTrustController = new BrowserCertificateTrustController({
   resolveManagedGuestContext: (webContentsId) =>
     browserManager.getManagedBrowserGuestContext(webContentsId),

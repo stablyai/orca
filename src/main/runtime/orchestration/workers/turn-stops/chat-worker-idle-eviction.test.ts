@@ -222,12 +222,17 @@ async function startWorker(options?: { asleep?: boolean }) {
     })
   }
 
-  const createDelivery = () =>
+  const createDelivery = (targetMailbox = mailbox) =>
     new OrchestrationStructuredMailboxPointerDelivery({
       getDb: () => database,
       getMessageWaiters: () => undefined,
       resolveStructuredTarget: (handle) =>
-        handle === mailbox ? { sessionId: SESSION, dispatchId: dispatch.id } : null,
+        handle === targetMailbox
+          ? {
+              sessionId: SESSION,
+              dispatchId: handle.startsWith('dispatch:') ? dispatch.id : null
+            }
+          : null,
       getCliCommand: () => 'orca',
       senderSnapshot: () => ({ name: 'Coordinator', agent: null }),
       host: createStructuredMailboxPointerHost()
@@ -246,7 +251,7 @@ async function startWorker(options?: { asleep?: boolean }) {
   /** Runs the real boot restored-mail redrive pass once and returns which mailboxes were offered. */
   const runBootRedrive = (targetMailbox = mailbox) => {
     activeMailboxes.push(targetMailbox)
-    const delivery = createDelivery()
+    const delivery = createDelivery(targetMailbox)
     const offered: string[] = []
     const passes: Promise<void>[] = []
     const redrive = createRuntimeRestoredMailRedrive({
@@ -411,7 +416,78 @@ it('resumes a cleanly idle-evicted worker at launch to deliver mail accepted dur
   expect(passSettled).toBe(true)
 })
 
-it('keeps non-worker, user-stopped, closed, mid-turn, crashed, failed, asleep, and pre-existing records without evictedIdle stopped at launch', async () => {
+it('resumes a cleanly idle-evicted coordinator (run:) chat at launch to deliver queued mail, but keeps it held when a person card is waiting', async () => {
+  // 1. Cleanly idle-evicted run: coordinator chat with only agent mail queued before quit wakes and lifts the restart hold.
+  const coordinator = await startWorker()
+  const runMailbox = `run:${coordinator.run.id}`
+  coordinator.current.adapter.steeringMode = () => 'queue'
+  coordinator.insertMail('Worker status queued before restart', runMailbox)
+  const preQuitDelivery = coordinator.createDelivery(runMailbox)
+  await new Promise<void>((resolve) => {
+    preQuitDelivery.deliverForHandle(runMailbox, undefined, resolve)
+  })
+  expect(coordinator.database.getStructuredMailSends(runMailbox)).toHaveLength(1)
+  expect((await coordinator.current.drafts()).map((card) => card.state)).toEqual(['waiting'])
+  coordinator.current.host.deps.queuedAgentMessageOwed = () => 'unavailable'
+  await coordinator.finishTurn('success')
+  await coordinator.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  await coordinator.current.crashRestartHostFromDisk()
+  setStructuredAgentSessionHost(coordinator.current.host)
+
+  expect(coordinator.record().lease.deathEvidence?.evictedIdle).toBe(true)
+  const reopenedJournal = (await coordinator.current.host.conversation(SESSION)).journal
+  expect(
+    (await reopenedJournal.queuedMessages.pauses()).some((pause) => pause.reason === 'restarted')
+  ).toBe(true)
+
+  const startsBefore = coordinator.current.starts.mock.calls.length
+  const dispatchesBefore = coordinator.current.dispatch.mock.calls.length
+  const { offered, passes } = coordinator.runBootRedrive(runMailbox)
+  expect(offered).toEqual([runMailbox])
+  expect(restoredMailNeedsRunningAgent(runMailbox)).toBe(true)
+  await eventually(() => {
+    expect(coordinator.current.starts.mock.calls.length).toBe(startsBefore + 1)
+    expect(coordinator.current.dispatch.mock.calls.length).toBe(dispatchesBefore + 1)
+  })
+  const dispatched = coordinator.current.dispatch.mock.calls[dispatchesBefore]![0]
+  expect(JSON.stringify(dispatched.body)).toContain('Worker status queued before restart')
+  expect(
+    (await reopenedJournal.queuedMessages.pauses()).some((pause) => pause.reason === 'restarted')
+  ).toBe(false)
+  await coordinator.current.settleAccepted(dispatched.clientMessageId, 'msg-coordinator')
+  await Promise.all(passes)
+
+  // 2. Same run: coordinator chat with a person's waiting card stays held at launch.
+  const withPersonCard = await startWorker()
+  const personRunMailbox = `run:${withPersonCard.run.id}`
+  const personDraft = withPersonCard.current.send('Person message waiting', 'queue-if-active')
+  expect(await personDraft.result).toMatchObject({ ok: true })
+  const [queuedPersonCard] = await withPersonCard.current.journal().queuedMessages.list()
+  expect(queuedPersonCard).toBeDefined()
+  const hold = await withPersonCard.current.host.queuedMessageEditHold(
+    { callerKey: 'client-test' },
+    {
+      sessionId: SESSION,
+      action: 'acquire',
+      editId: 'edit-coordinator-1',
+      messageId: queuedPersonCard!.messageId,
+      expectedBodyFingerprint: queuedPersonCard!.fingerprint
+    }
+  )
+  expect(hold).toMatchObject({ status: 'held' })
+  await withPersonCard.finishTurn('success')
+  await withPersonCard.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  await withPersonCard.current.crashRestartHostFromDisk()
+  setStructuredAgentSessionHost(withPersonCard.current.host)
+  expect(withPersonCard.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  withPersonCard.insertMail('Agent mail must wait behind person card', personRunMailbox)
+  const personStartsBefore = withPersonCard.current.starts.mock.calls.length
+  const { offered: personOffered } = withPersonCard.runBootRedrive(personRunMailbox)
+  expect(personOffered).toEqual([])
+  expect(withPersonCard.current.starts.mock.calls.length).toBe(personStartsBefore)
+})
+
+it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and pre-existing records without evictedIdle stopped at launch', async () => {
   const assertRefusedAtLaunch = async (
     worker: Awaited<ReturnType<typeof startWorker>>,
     targetMailbox = worker.mailbox
@@ -440,15 +516,14 @@ it('keeps non-worker, user-stopped, closed, mid-turn, crashed, failed, asleep, a
     expect(worker.current.starts.mock.calls.length).toBe(startsBefore)
   }
 
-  // Idle-evicted non-worker chats (coordinator run: and personal orca_session_id: mailboxes) stay stopped at launch.
-  const nonWorker = await startWorker()
-  await nonWorker.finishTurn('success')
-  await nonWorker.current.host.flushAllStreamedEvents({ trigger: 'quit' })
-  expect(nonWorker.record().lease.deathEvidence?.evictedIdle).toBe(true)
-  await assertRefusedAtLaunch(nonWorker, `run:${nonWorker.run.id}`)
-  await assertRefusedAtLaunch(nonWorker, `orca_session_id:${SESSION}`)
+  // Idle-evicted personal chats (orca_session_id: mailboxes) stay stopped at launch.
+  const personal = await startWorker()
+  await personal.finishTurn('success')
+  await personal.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  expect(personal.record().lease.deathEvidence?.evictedIdle).toBe(true)
+  await assertRefusedAtLaunch(personal, `orca_session_id:${SESSION}`)
 
-  // Stopped on purpose with waiting mail stays stopped.
+  // Stopped on purpose with waiting mail stays stopped (worker and coordinator).
   const userStopped = await startWorker()
   await userStopped.finishTurn('success')
   await userStopped.current.host.serialize(SESSION, () =>
@@ -457,8 +532,9 @@ it('keeps non-worker, user-stopped, closed, mid-turn, crashed, failed, asleep, a
   expect(userStopped.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
   expect(userStopped.readDock()?.state).toBe('unexpected')
   await assertRefusedAtLaunch(userStopped)
+  await assertRefusedAtLaunch(userStopped, `run:${userStopped.run.id}`)
 
-  // Explicitly closed chat with evictedIdle stays stopped at launch.
+  // Explicitly closed chat with evictedIdle stays stopped at launch (worker and coordinator).
   const closedChat = await startWorker()
   await closedChat.finishTurn('success')
   await closedChat.current.host.flushAllStreamedEvents({ trigger: 'quit' })
@@ -466,13 +542,15 @@ it('keeps non-worker, user-stopped, closed, mid-turn, crashed, failed, asleep, a
   await closedChat.current.store.setSessionTabVisibility(SESSION, false)
   expect(closedChat.current.store.isSessionExplicitlyClosed(SESSION)).toBe(true)
   await assertRefusedAtLaunch(closedChat)
+  await assertRefusedAtLaunch(closedChat, `run:${closedChat.run.id}`)
 
-  // Mid-turn quit stays unexpected and stopped at launch.
+  // Mid-turn quit stays unexpected and stopped at launch (worker and coordinator).
   const evictedMidTurn = await startWorker()
   await evictedMidTurn.current.host.flushAllStreamedEvents({ trigger: 'quit' })
   expect(evictedMidTurn.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
   expect(evictedMidTurn.readDock()?.state).toBe('unexpected')
   await assertRefusedAtLaunch(evictedMidTurn)
+  await assertRefusedAtLaunch(evictedMidTurn, `run:${evictedMidTurn.run.id}`)
 
   // Crashed mid-turn stays as today (resumeByMail set, evictedIdle absent, not started at launch).
   const crashed = await startWorker()
@@ -485,6 +563,7 @@ it('keeps non-worker, user-stopped, closed, mid-turn, crashed, failed, asleep, a
     nextAction: { kind: 'recover' }
   })
   await assertRefusedAtLaunch(crashed)
+  await assertRefusedAtLaunch(crashed, `run:${crashed.run.id}`)
 
   // Usage-limited and non-usage-limited failed turns stay as today.
   const usageLimited = await startWorker()
@@ -493,6 +572,7 @@ it('keeps non-worker, user-stopped, closed, mid-turn, crashed, failed, asleep, a
   expect(usageLimited.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
   expect(usageLimited.readDock()?.state).toBe('unexpected')
   await assertRefusedAtLaunch(usageLimited)
+  await assertRefusedAtLaunch(usageLimited, `run:${usageLimited.run.id}`)
 
   const failedTurn = await startWorker()
   await failedTurn.finishTurn('failure', false)
@@ -500,6 +580,7 @@ it('keeps non-worker, user-stopped, closed, mid-turn, crashed, failed, asleep, a
   expect(failedTurn.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
   expect(failedTurn.readDock()?.state).toBe('unexpected')
   await assertRefusedAtLaunch(failedTurn)
+  await assertRefusedAtLaunch(failedTurn, `run:${failedTurn.run.id}`)
 
   // Old record without evictedIdle behaves as today (dock unexpected, not started at launch).
   const legacyRecord = await startWorker()
@@ -515,13 +596,15 @@ it('keeps non-worker, user-stopped, closed, mid-turn, crashed, failed, asleep, a
   expect(legacyRecord.readDock()?.state).toBe('unexpected')
   expect(legacyRecord.project(false).worker.nextAction.kind).toBe('recover')
   await assertRefusedAtLaunch(legacyRecord)
+  await assertRefusedAtLaunch(legacyRecord, `run:${legacyRecord.run.id}`)
 
-  // Asleep workspace with evictedIdle does not wake at launch.
+  // Asleep workspace with evictedIdle does not wake at launch (worker and coordinator).
   const asleep = await startWorker({ asleep: true })
   await asleep.finishTurn('success')
   await asleep.current.host.flushAllStreamedEvents({ trigger: 'quit' })
   expect(asleep.record().lease.deathEvidence?.evictedIdle).toBe(true)
   await assertRefusedAtLaunch(asleep)
+  await assertRefusedAtLaunch(asleep, `run:${asleep.run.id}`)
 })
 
 it('does not set evictedIdle when a person-typed message is queued, edit-held, stopped-paused, or sent during quit', async () => {
