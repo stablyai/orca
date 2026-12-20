@@ -167,6 +167,54 @@ describe('Orca-owned agent-hook dir removal', () => {
     expect(runAgentHooksUninstallPreflight([])).toBe(false)
   })
 
+  it('keeps owned dirs when another install remains, even though removals succeeded', async () => {
+    const { homeDir, userDataPath, scriptDir, runtimeDir } = setup()
+    const removeOwnedDirs = vi.fn(() => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath }))
+
+    const code = await removeAgentHooksForUninstall(
+      async () => [{ agent: 'codex', state: 'not_installed', detail: null, stillPresent: false }],
+      removeOwnedDirs,
+      async () => 'Orca in C:\\Users\\u\\AppData\\Local\\Programs\\Orca'
+    )
+
+    expect(code).toBe(1)
+    expect(removeOwnedDirs).not.toHaveBeenCalled()
+    expect(existsSync(scriptDir)).toBe(true)
+    expect(existsSync(runtimeDir)).toBe(true)
+  })
+
+  it('keeps owned dirs when the other-install check fails', async () => {
+    const { homeDir, userDataPath, scriptDir, runtimeDir } = setup()
+    const removeOwnedDirs = vi.fn(() => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath }))
+
+    const code = await removeAgentHooksForUninstall(
+      async () => [{ agent: 'codex', state: 'not_installed', detail: null, stillPresent: false }],
+      removeOwnedDirs,
+      async () => {
+        throw new Error('identity unreadable')
+      }
+    )
+
+    expect(code).toBe(1)
+    expect(removeOwnedDirs).not.toHaveBeenCalled()
+    expect(existsSync(scriptDir)).toBe(true)
+    expect(existsSync(runtimeDir)).toBe(true)
+  })
+
+  it('removes owned dirs when no other install remains', async () => {
+    const { homeDir, userDataPath, scriptDir, runtimeDir } = setup()
+
+    const code = await removeAgentHooksForUninstall(
+      async () => [{ agent: 'codex', state: 'not_installed', detail: null, stillPresent: false }],
+      () => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath }),
+      async () => null
+    )
+
+    expect(code).toBe(0)
+    expect(existsSync(scriptDir)).toBe(false)
+    expect(existsSync(runtimeDir)).toBe(false)
+  })
+
   it('reports failure when removing the owned dirs fails', async () => {
     const code = await removeAgentHooksForUninstall(
       async () => [{ agent: 'codex', state: 'not_installed', detail: null, stillPresent: false }],

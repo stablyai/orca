@@ -45,7 +45,8 @@ function managedRemovalStatuses(
 /** Exit code 0 only when every agent's managed hooks were removed or never there and owned dirs are gone. */
 export async function removeAgentHooksForUninstall(
   removeHooks: () => Promise<readonly UninstallRemovalStatus[]>,
-  removeOwnedDirs?: () => Promise<void>
+  removeOwnedDirs?: () => Promise<void>,
+  findOtherInstall?: () => Promise<string | null>
 ): Promise<number> {
   let statuses: readonly UninstallRemovalStatus[]
   try {
@@ -63,6 +64,24 @@ export async function removeAgentHooksForUninstall(
   }
   if (failed.length > 0) {
     return 1
+  }
+  // NSIS gates last-install before launching this, but direct invocation of the flag bypasses
+  // it, so re-check before deleting dirs another install still uses. Registration stripping
+  // above stays as-is (base behavior, recoverable by the surviving install's startup).
+  if (findOtherInstall) {
+    let otherInstall: string | null
+    try {
+      otherInstall = await findOtherInstall()
+    } catch (error) {
+      console.warn('[agent-hooks] uninstall could not verify no other install remains:', error)
+      return 1
+    }
+    if (otherInstall !== null) {
+      console.warn(
+        `[agent-hooks] uninstall kept agent-hook dirs: another install remains (${otherInstall})`
+      )
+      return 1
+    }
   }
   try {
     await removeOwnedDirs?.()
@@ -107,16 +126,32 @@ export function runAgentHooksUninstallPreflight(argv: readonly string[] = proces
         import('../../agent-hooks/installation/managed-agent-hook-controls'),
         import('../../agent-hooks/installation/opencode-pi-plugin-hook-files')
       ])
+      // No launch settings: this runs before the store loads and has no lightweight persisted
+      // settings reader, so a Hermes home pinned only in launch settings (not env/default) is
+      // not visited; its plugin can stay enabled after the owned dirs below are removed.
       return [
         ...managedRemovalStatuses(await removeManagedAgentHooks()),
         ...pluginRemovalStatuses(await removePluginHookFiles())
       ]
     },
-    // Runs only after every entry/plugin removal succeeded; NSIS invokes this last-install-only.
+    // Runs only after every entry/plugin removal succeeded; the identity re-check keeps the
+    // dirs when another install remains, covering direct invocation that bypasses NSIS.
     async () => {
       const { removeOrcaOwnedAgentHookDirs } =
         await import('../../uninstall/orca-uninstall-agent-hook-dirs')
       await removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath })
+    },
+    async () => {
+      const { resolveOrcaInstallIdentity } = await import('../../uninstall/orca-install-identity')
+      const identity = await resolveOrcaInstallIdentity({
+        platform: process.platform,
+        isPackaged: app.isPackaged,
+        exePath: app.getPath('exe'),
+        homeDir,
+        env: process.env,
+        linuxPackageType: null
+      })
+      return identity.otherOrcaBuildName
     }
   ).then((code) => {
     clearTimeout(timeout)
