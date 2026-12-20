@@ -1,17 +1,17 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Alert, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { triggerError } from '../platform/haptics/haptics'
 import { hostBotsKey, readHostBots } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotsReorderSheet } from './MobileBotsReorderSheet'
+import { botFailureMessage } from './bot-failure-message'
 import { hostBotsTakePin, type ListedHostBots } from './host-bot-listing'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -141,10 +141,11 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
       )
       .then(groupReorder.interpret)
       .then(() => changed(target.hostId))
-      .catch((error: unknown) => {
-        triggerError()
-        Alert.alert(error instanceof Error ? error.message : String(error))
-      })
+      .catch((error: unknown) =>
+        controller.state.setActionError(
+          botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+        )
+      )
   }
   const currentActions = actions?.pairedHostId === hostId ? actions : null
   const currentDeleting = deleting?.pairedHostId === hostId ? deleting : null

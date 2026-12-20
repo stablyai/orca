@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import { Alert } from 'react-native'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -7,9 +6,9 @@ import {
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { triggerError } from '../platform/haptics/haptics'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { botPinMenuAction } from './bot-group-menu-actions'
+import { botFailureMessage } from './bot-failure-message'
 import { botUpdate } from './bot-sheet-operations'
 import type { MobileBotRowFacts } from './host-bot-row-facts'
 import { hostBotsTakePin } from './host-bot-listing'
@@ -53,10 +52,11 @@ export function useMobileBotRowActions(controller: HostScreenController): Mobile
       )
       .then(botUpdate.interpret)
       .then(() => controller.newBot.created(bot.hostId))
-      .catch((error: unknown) => {
-        triggerError()
-        Alert.alert(error instanceof Error ? error.message : String(error))
-      })
+      .catch((error: unknown) =>
+        controller.state.setActionError(
+          botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+        )
+      )
   }
   return {
     actionsFor: (name, facts, readOnly) => {
