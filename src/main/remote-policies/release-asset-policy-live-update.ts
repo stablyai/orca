@@ -220,11 +220,14 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
       this.deps.onFailed?.(parsed ? 'rejected' : 'unavailable')
       return
     }
-    const cached = readCachedReleaseAssetPolicy(
+    const cached = await readCachedReleaseAssetPolicyAsync(
       this.spec,
       this.deps.userDataPath,
       this.deps.appVersion
     )
+    if (this.channel !== channel) {
+      return
+    }
     const known = newerPolicy(cached, this.newest)
     const stale = known !== null && parsed.policy.revision <= known.revision
     const policy = stale ? known : parsed.policy

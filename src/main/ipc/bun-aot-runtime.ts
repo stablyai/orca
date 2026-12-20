@@ -52,6 +52,7 @@ type BootState = EarlyBunAotSafetyState & {
   handlersRegistered: boolean
   bootTracked: boolean
   resourcesPath: string | undefined
+  decisionPromise: Promise<BunAotRolloutDecision>
   preparePromise: Promise<PreparedBootOutcome>
 }
 
@@ -64,7 +65,14 @@ function getOrCreateBootState(store: Store): BootState {
   const userDataPath = app.getPath('userData')
   const appVersion = app.getVersion()
   const resourcesPath = app.isPackaged ? process.resourcesPath : undefined
+  const policyPromise = readCachedBunAotRolloutPolicy(userDataPath, appVersion).catch(() => null)
+  // Opt-out is final for this boot. The lifecycle still needs the cache for CLI revocation.
+  const decisionPromise =
+    store.getSettings().experimentalBunAotRuntimeOptOut === true
+      ? Promise.resolve(evaluateStoreBunAotRollout(store, null))
+      : policyPromise.then((policy) => evaluateStoreBunAotRollout(store, policy))
   const state: BootState = {
+    decisionPromise,
     manager: null,
     lifecycle: null,
     lifecycleStarted: false,
@@ -75,37 +83,28 @@ function getOrCreateBootState(store: Store): BootState {
     pendingAutoDisabledReason: null,
     unsubscribeEarlyPolicy: null,
     resourcesPath,
-    preparePromise: Promise.resolve({
-      boot: { active: false, bundled: false, disabledAfterFailure: false },
-      decision: { enabled: false, enrollment: 'off', enrolledByRollout: false, killSwitched: false }
-    })
+    preparePromise: Promise.all([decisionPromise, policyPromise]).then(
+      async ([decision, policy]) => {
+        if (policy?.killSwitch === true) {
+          const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
+          void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
+        }
+        const boot = await initializeInstalledBunAotRuntime({
+          enabled: decision.enabled,
+          userDataPath,
+          appVersion,
+          resourcesPath,
+          enrollment: decision.enrollment === 'off' ? undefined : decision.enrollment,
+          trackBoot: false
+        }).catch(() => ({ active: false, bundled: false, disabledAfterFailure: false }))
+        state.disabledAfterFailure = boot.disabledAfterFailure
+        if (boot.active) {
+          installEarlyBunAotSafetyHooks(state, userDataPath, appVersion)
+        }
+        return { boot, decision }
+      }
+    )
   }
-  state.preparePromise = (async (): Promise<PreparedBootOutcome> => {
-    const policy = await readCachedBunAotRolloutPolicy(userDataPath, appVersion).catch(() => null)
-    const decision = evaluateStoreBunAotRollout(store, policy)
-    const enrollment = decision.enrollment === 'off' ? undefined : decision.enrollment
-    const boot = await initializeInstalledBunAotRuntime({
-      enabled: decision.enabled,
-      userDataPath,
-      appVersion,
-      resourcesPath,
-      enrollment,
-      trackBoot: false
-    }).catch((): BunAotBootInitResult => ({
-      active: false,
-      bundled: false,
-      disabledAfterFailure: false
-    }))
-    state.disabledAfterFailure = boot.disabledAfterFailure
-    if (policy?.killSwitch === true) {
-      const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
-      void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
-    }
-    if (boot.active) {
-      installEarlyBunAotSafetyHooks(state, userDataPath, appVersion)
-    }
-    return { boot, decision }
-  })()
   bootState = state
   return state
 }
@@ -141,7 +140,13 @@ function getOrCreateManager(state: BootState, store: Store): BunAotRuntimeManage
 
 /** Resolves the installed Bun AOT binary before any helper process spawns on desktop or serve. */
 export async function prepareBunAotRuntimeForBoot(store: Store): Promise<boolean> {
-  return (await getOrCreateBootState(store).preparePromise).boot.active
+  const state = getOrCreateBootState(store)
+  if (!(await state.decisionPromise).enabled) {
+    // Core can spawn on Electron while the lifecycle reads the recovery marker.
+    disableBunAotForFutureSpawns()
+    return false
+  }
+  return (await state.preparePromise).boot.active
 }
 
 /** Starts pruning, update pre-staging, boot self-heal, and boot telemetry once telemetry is ready. */
