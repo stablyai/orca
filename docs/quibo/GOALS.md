@@ -14,8 +14,7 @@ goal. You link tickets to milestones to see progress and cost.
 Only an owner or admin can create or change goals, and agents cannot. A cloud runner cannot read
 them.
 
-Pending: member database logins cannot access goals yet. A later database migration is meant to
-add that.
+Member database logins can read goals. Only an owner or admin member's login can change them.
 
 ## Create a goal
 

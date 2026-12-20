@@ -46,4 +46,4 @@ limited by these rules.
 
 Unverified: there is no member sign-in screen or documented procedure for using that login. The
 expected use is in the `QUIBO_ENGINE_CENTRAL_DSN` URL on the member's computer, but this has not
-been tried. Member logins cannot access goals yet (pending, see [Goals](./GOALS.md)).
+been tried. Member logins can read [goals](./GOALS.md), and only an owner or admin can change them.
