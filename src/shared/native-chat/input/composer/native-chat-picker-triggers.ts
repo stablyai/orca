@@ -14,6 +14,8 @@ const SKILL_SIGIL_TRIGGER = /(?:^|\s)\$(\S*)$/
 const COMMON_ENV_VARS = new Set(
   'PATH HOME USER SHELL PWD TMPDIR TEMP TMP LANG TERM XDG_CONFIG_HOME'.split(' ')
 )
+// Skill names and localized display names can be non-ASCII; shell forms start with punctuation or digits.
+const LEADING_SKILL_NAME = /^[\p{L}\p{M}\p{N}_:-]*/u
 
 /** Match caret $ skill queries, excluding shell forms ($HOME, $5, $(pwd), $?) as Codex does. */
 export function matchSkillSigil(before: string): string | null {
@@ -22,7 +24,7 @@ export function matchSkillSigil(before: string): string | null {
   if (!query) {
     return query
   }
-  const name = query.match(/^[\w:-]*/)?.[0] ?? ''
+  const name = query.match(LEADING_SKILL_NAME)?.[0] ?? ''
   if (name === '' || name === '_' || /^[-\d]/.test(name)) {
     return null
   }
@@ -45,7 +47,7 @@ export function applyPickerSuggestion(
   const tokenStart = before.length - query.length - 1
   // Absorb the rest of a typed name the picked name or alias contains, plus one space.
   const names = [item.token.slice(1), ...(item.kind === 'command' ? (item.aliases ?? []) : [])]
-  const rest = draft.slice(caret).match(/^[\w:-]*/)?.[0] ?? ''
+  const rest = draft.slice(caret).match(LEADING_SKILL_NAME)?.[0] ?? ''
   const typedName = toComposedSearchQuery(`${query}${rest}`)
   // Composed too, so an item listed for its decomposed (NFD) name still absorbs the typed rest.
   const completesName =
