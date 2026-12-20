@@ -6,7 +6,7 @@ import {
   hasAutomationSchedule,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
-import { onceDueAt } from '../../shared/automation-once'
+import { waitRunsAt } from '../../shared/automation-once'
 import type { AutomationLabelTrigger } from '../../shared/automations/automation-wait-label'
 import {
   botItemPrRefOfUrl,
@@ -91,7 +91,7 @@ export class BotItemLinkJoin {
     }
     let states: Map<string, LinkedWorkerState | null>
     let keep: () => void
-    let stale: () => boolean
+    let stale: () => Promise<boolean>
     try {
       ;({ states, keep, stale } = await this.states.readStates(unique, includeReports))
     } catch (error) {
@@ -125,17 +125,27 @@ export class BotItemLinkJoin {
         reads.set(ref, { ...state, pr: await pr })
       })
     )
-    if (stale() && attempt < MAX_STALE_RETRIES) {
+    if ((await stale()) && attempt < MAX_STALE_RETRIES) {
       return this.readLinkedWorkers(refs, { pullRequests, openPrOnly, includeReports }, attempt + 1)
     }
     setImmediate(keep)
     return reads
   }
 
-  /** Lightweight link views for close-guard checks: skips worker report reads and non-open-PR repo scans. */
-  async readCloseGuardLinkViews(links: readonly BotItemLinkRecord[]): Promise<BotItemLinkView[]> {
+  /** Lightweight link views for close-guard and passive-close checks: skips worker report reads. */
+  async readCloseGuardLinkViews(
+    links: readonly BotItemLinkRecord[],
+    {
+      pullRequests = true,
+      openPrOnly = true
+    }: { pullRequests?: boolean; openPrOnly?: boolean } = {}
+  ): Promise<BotItemLinkView[]> {
     const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
-    const workers = await this.readLinkedWorkers(refs, { openPrOnly: true, includeReports: false })
+    const workers = await this.readLinkedWorkers(refs, {
+      pullRequests,
+      openPrOnly,
+      includeReports: false
+    })
     const automationsById = links.some((link) => link.kind === 'automation')
       ? new Map(this.automations().map((entry) => [entry.id, entry]))
       : undefined
@@ -237,6 +247,9 @@ export class BotItemLinkJoin {
             ? { neverStarted: true as const }
             : {}),
           host: worker?.hostName ?? (worker && worker.host !== 'local' ? worker.host : null),
+          ...(worker && worker.host && worker.host !== 'local'
+            ? { hostEnvironmentId: worker.host }
+            : {}),
           startedAt: worker?.startedAt ?? null,
           settledAt: worker?.settledAt ?? null,
           report: read?.report ?? null,
@@ -301,12 +314,8 @@ function automationWakesAt(
   automation: Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>
 ): number | undefined {
   if (automation.once) {
-    // A bot wait without an explicit deadline runs at expiry. Other waits just expire.
-    const due =
-      automation.bot && automation.createdAt !== undefined
-        ? onceDueAt({ once: automation.once, createdAt: automation.createdAt })
-        : automation.once.by
-    return typeof due === 'number' && Number.isFinite(due) && due > 0 ? due : undefined
+    const due = waitRunsAt(automation)
+    return due !== undefined && Number.isFinite(due) && due > 0 ? due : undefined
   }
   if (
     typeof automation.dtstart === 'number' &&

@@ -10,7 +10,7 @@ import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { useSortableTabRename } from './use-sortable-tab-rename'
@@ -21,7 +21,7 @@ import { useSortableTabDrag } from './use-sortable-tab-drag'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
-import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
+import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import {
@@ -80,12 +80,14 @@ export default function SortableTab({
   fork
 }: SortableTabProps): React.JSX.Element {
   const t = useTranslate()
-  const canClose = closable && !isPinned
+  // Middle-click never closes a pinned tab; its × and menu Close ask first.
+  const middleClickCloses = closable && !isPinned
   const naming = useNativeChatNamingFailure(namingFailure)
   // A chat's status and unread rows name it by its conversation's pane address.
   const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
-  const hasUnreadActivity = useAppStore(
+  const hasUnreadActivity = useAppStoreFields(
+    ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
     (s) =>
       unread ||
       terminalTabHasUnreadActivity({
@@ -160,20 +162,18 @@ export default function SortableTab({
     leadingIcon
   })
 
-  useEffect(() => {
-    const closeMenu = (): void => setMenuOpen(false)
-    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-    return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [setMenuOpen])
-
-  // Why: webview clicks miss the renderer pointerdown Radix uses for outside-click, so dismiss on window blur instead.
+  // Why: webview clicks miss the renderer pointerdown Radix uses for outside-click, so dismiss on blur too.
   useEffect(() => {
     if (!menuOpen) {
       return
     }
     const dismiss = (): void => setMenuOpen(false)
+    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
     window.addEventListener('blur', dismiss)
-    return () => window.removeEventListener('blur', dismiss)
+    return () => {
+      window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
+      window.removeEventListener('blur', dismiss)
+    }
   }, [menuOpen, setMenuOpen])
 
   // Why: while editing, drop drag listeners so typing can't start a drag; attributes stay spread to keep dnd-kit a11y.
@@ -181,8 +181,8 @@ export default function SortableTab({
   const handleActivate = useCallback(() => {
     onActivate(tab.id)
   }, [onActivate, tab.id])
-  // Why: defer activation to pointer-up so a drag doesn't switch tabs or steal focus mid-gesture (tab-strip-pointer-activation).
-  const { onPointerDown, retirePendingActivation } = useTabStripPointerActivation({
+  // Why: defer activation to pointer-up so a drag doesn't switch tabs or steal focus mid-gesture (tab-strip-activation).
+  const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate: handleActivate,
     disabled: isEditing
   })
@@ -196,6 +196,7 @@ export default function SortableTab({
       data-testid="sortable-tab"
       data-tab-id={tab.id}
       data-tab-title={tabTitle}
+      data-closes-on-middle-click={middleClickCloses && !isEditing}
       data-pinned={isPinned ? 'true' : 'false'}
       // Expose rendered selection so E2E catches visual regressions missed by store-only assertions.
       data-active={isActive ? 'true' : 'false'}
@@ -213,6 +214,7 @@ export default function SortableTab({
         e.stopPropagation()
         handleRenameOpen()
       }}
+      onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         onPointerDown(
           e,
@@ -229,7 +231,7 @@ export default function SortableTab({
         if (e.button === 1) {
           e.preventDefault()
           e.stopPropagation()
-          if (!canClose) {
+          if (!middleClickCloses) {
             return
           }
           onClose(tab.id)
@@ -295,10 +297,11 @@ export default function SortableTab({
           <Minimize2 className="w-3 h-3" />
         </button>
       )}
-      {!isEditing && canClose && (
+      {!isEditing && closable && (
         <SortableTabCloseButton
           tabTitle={fork?.markedTitle ?? tabTitle}
           isActive={isActive}
+          isPinned={isPinned}
           onClose={() => onClose(tab.id)}
         />
       )}

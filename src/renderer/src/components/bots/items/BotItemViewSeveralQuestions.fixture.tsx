@@ -61,6 +61,7 @@ const severalItem = makeTestBotItem(231, {
 })
 const severalView = {
   eventsRead: true,
+  refreshed: true,
   hasEarlier: false,
   failed: false,
   deleted: false,

@@ -15,7 +15,7 @@ import {
 } from '../parse-cache/session-parse-cache-store'
 import type { AntigravityWorkspaceResolver } from '../scanners/antigravity/session-scanner-antigravity-history'
 import { parseSessionCandidates } from '../parsing/session-scanner-candidate-parse'
-import { sessionSortTime } from '../parsing/session-scanner-accumulator'
+import { sortSessionsByRecency } from '../parsing/session-scanner-accumulator'
 import { ScannedSessionCollection } from '../parsing/session-root-dedup'
 import { canStopParsingSessions } from '../parsing/session-scan-cutoff'
 import {
@@ -84,7 +84,7 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
   }
   const candidates: SessionFileCandidate[] = []
   const scopeOnly = scopeOnlyScan(args.options)
-  const inScope = scopeOnly ? createAiVaultScopeCwdMatcher(scopePaths) : null
+  const inScope = createAiVaultScopeCwdMatcher(scopePaths)
   const workload = aiVaultScanWorkload(args.options.signal)
   for (const inventory of args.prepared.buckets) {
     const files = await selectCwdBucketFiles(inventory, {
@@ -121,7 +121,8 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
       ? []
       : await parseSessionCandidates({
           candidates,
-          limit: args.limit,
+          // Each bucket agent was already bounded in selectCwdBucketFiles; don't let one bucket agent starve another.
+          limit: candidates.length,
           platform: args.platform,
           executionHostId: args.executionHostId,
           issues: args.issues,
@@ -129,32 +130,25 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
           signal: args.options.signal,
           settled: (candidate, parsed) => workload?.settle(candidate, 'bucket', parsed),
           // Unverified bucket files are placed by their parsed cwd.
-          admitSession: inScope ? (session) => aiVaultSessionInScope(inScope, session) : undefined,
+          admitSession: (session) =>
+            (!scopeOnly && session.agent !== 'claude') || aiVaultSessionInScope(inScope, session),
           onSessionFound: args.onSessionFound
         })
-  const walked = await walkInScopeSessions(
-    { ...args, alreadyParsedFilePaths },
-    scopePaths,
-    scopeOnly ? bucketed : undefined
-  ).finally(() => clearSessionScopeCwdKnowledge({ clearReadCache: true }))
-  return scopeOnly || bucketed.length === 0 ? walked : [...bucketed, ...walked]
+  const walked = await walkInScopeSessions({ ...args, alreadyParsedFilePaths }, scopePaths).finally(
+    () => clearSessionScopeCwdKnowledge({ clearReadCache: true })
+  )
+  return bucketed.length === 0 ? walked : [...bucketed, ...walked]
 }
 
 /** Walk non-bucket agents newest first in bounded batches, skipping known out-of-scope versions before parsing. */
 async function walkInScopeSessions(
   args: ScopeScanArgs,
-  scopePaths: readonly string[],
-  seededSessions?: readonly AiVaultSession[]
+  scopePaths: readonly string[]
 ): Promise<AiVaultSession[]> {
   const signal = args.options.signal
   const inScope = createAiVaultScopeCwdMatcher(scopePaths)
   const candidates = await walkCandidates(args)
   const sessions = new ScannedSessionCollection()
-  if (seededSessions) {
-    for (const session of seededSessions) {
-      sessions.add(session)
-    }
-  }
   const workload = aiVaultScanWorkload(signal)
   let stoppedAt = candidates.length
   for (let start = 0; start < candidates.length; start += SCOPE_LOOKUP_BATCH) {
@@ -190,9 +184,7 @@ async function walkInScopeSessions(
     }
     noteAiVaultScanWorkChanged(signal)
   }
-  return [...sessions.values()]
-    .sort((left, right) => sessionSortTime(right) - sessionSortTime(left))
-    .slice(0, args.limit)
+  return sortSessionsByRecency(sessions.values()).slice(0, args.limit)
 }
 
 /** Pure membership enumeration; pruning and ranking remain execution decisions. */

@@ -66,8 +66,10 @@ export type ResolveSessionFileOptions = {
   strictErrors?: boolean
   assertCurrent?: () => void
   claudeProjectsDir?: string
-  /** Claude only: probe this cwd's project bucket first in each root. */
+  /** Claude and Grok: probe this cwd's project bucket or session group first in each host root. */
   cwd?: string
+  /** Claude only: probe just the cwd's own buckets, as given and resolved, never every bucket. */
+  cwdBucketOnly?: boolean
   /** Defaults to managed Codex then CODEX_HOME/~/.codex, in order. */
   codexSessionsDirs?: string[]
   /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
@@ -79,6 +81,8 @@ export type ResolveSessionFileOptions = {
   transcriptPath?: string
   /** Restrict exact-path resolution to this attested guest. */
   wslDistro?: string
+  /** Search only this machine's stores, never running WSL distros. */
+  hostOnly?: boolean
 }
 
 /** Prefer hook paths, then provider-specific ID lookup; null means no matching transcript. */
@@ -139,7 +143,7 @@ export async function resolveSessionFilePath(
   }
 
   // Host hook paths prove a host-launched agent, so its transcript cannot be in a guest.
-  const wslTier = !jsonlHookPath
+  const wslTier = !jsonlHookPath && !options.hostOnly
   const resolved = await resolveSessionFileById(
     transcriptAgent,
     sessionId,
@@ -174,6 +178,7 @@ async function resolveSessionFileById(
     return resolveTiered('claude', trimmedId, override ? [override] : claudeProjectsDirs(), {
       wslTier: wslTier && !override,
       cwd: options.cwd,
+      cwdBucketOnly: options.cwdBucketOnly,
       signal,
       assertCurrent: options.assertCurrent,
       strictErrors: options.strictErrors
@@ -205,7 +210,7 @@ async function resolveSessionFileById(
     })
   }
   if (transcriptAgent === 'grok') {
-    const lookupOptions = { signal, strictErrors: options.strictErrors }
+    const lookupOptions = { cwd: options.cwd, signal, strictErrors: options.strictErrors }
     return resolveGrokSessionTiers(
       (agent, hostDirs, includeWsl) =>
         resolveTiered(agent, trimmedId, hostDirs, { ...lookupOptions, wslTier: includeWsl }),

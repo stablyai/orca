@@ -12,6 +12,10 @@ import type { MigrationUnsupportedPtyEntry } from '../../../../../../shared/agen
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 import type {
   WorkspaceSpaceItem,
   WorkspaceSpaceWorktree
@@ -225,15 +229,15 @@ export function filterWorkspaceSpaceRows(
     return []
   }
   const trimmedQuery = query.trim()
-  const normalizedQuery = trimmedQuery.toLowerCase()
+  const composedQuery = toComposedSearchQuery(trimmedQuery)
   return rows.filter((row) => {
     if (onlyDeletable && !row.canDelete) {
       return false
     }
-    if (!normalizedQuery) {
+    if (!composedQuery.lower) {
       return true
     }
-    return getWorkspaceSpaceSearchText(row).includes(normalizedQuery)
+    return includesComposedSearchText(getWorkspaceSpaceSearchText(row), composedQuery)
   })
 }
 

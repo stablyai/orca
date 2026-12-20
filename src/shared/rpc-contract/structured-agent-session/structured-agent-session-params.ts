@@ -14,6 +14,7 @@ import { isTextSearchQueryTooLarge } from '../../text-search/text-match-ranges'
 import {
   CreateIntentParams,
   OptionsParams,
+  PickedAgent,
   StructuredAgent
 } from './structured-agent-session-core-params'
 
@@ -33,11 +34,16 @@ export {
   QueuedMessagesResumeParams,
   RespondParams,
   SetOptionParams,
+  SetTargetSelectionParams,
   OptionsParams
 } from './structured-agent-session-core-params'
 
 /** One relaunch cannot offer more chats than a profile plausibly holds. */
 export const MAX_RESTART_RESUME_SESSIONS = 512
+
+export const CommandsParams = lazyZodSchema(() =>
+  OptionsParams.extend({ pickedAgent: PickedAgent.optional() }).strict()
+)
 
 export const RevealParams = lazyZodSchema(() =>
   OptionsParams.extend({
@@ -200,7 +206,7 @@ export const RestartResumeParams = lazyZodSchema(() =>
 /** Waits for this start's own continuation of what the last run cut off; `taken` answers once it
  *  has reserved its chats, before any agent starts. */
 export const RestartLaunchSettledParams = lazyZodSchema(() =>
-  z.object({ until: z.literal('taken').optional() }).strict()
+  z.object({ until: z.enum(['taken', 'settled']).optional() }).strict()
 )
 
 export const HistoryParams = lazyZodSchema(() =>

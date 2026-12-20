@@ -30,6 +30,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'orchestration-reader-entry.js',
   'port-scan-command-worker-entry.js',
   'session-scanner-service-entry.js',
+  'wsl-transcript-fs-process-entry.js',
   'session-search-worker-entry.js',
   'worker-thread-child-process-entry.js',
   'claude-profile-setup-worker-entry.js',
@@ -38,6 +39,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'workspace-space-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
+  'browser-cookie-source-sites-worker-entry.js',
   'computer-sidecar.js',
   'computer-use-linux/runtime.py',
   'computer-use-windows/runtime.ps1',
@@ -106,6 +108,7 @@ export function orcadStandaloneArtifactFilenames(
     ...commonFiles,
     '.server-target',
     '.build-hash',
+    '.aot',
     ...orcadStandaloneTargetNativeArtifacts(target),
     ...(mobileWebAssets ?? [])
   ]
@@ -120,5 +123,5 @@ export function orcadStandaloneTemplateCommonFilenames(
 
 /** Files stored under a standalone Bun template's `targets/<target>/`. */
 export function orcadStandaloneTemplateTargetFilenames(target: string): string[] {
-  return ['.server-target', '.build-hash', ...orcadStandaloneTargetNativeArtifacts(target)]
+  return ['.server-target', '.build-hash', '.aot', ...orcadStandaloneTargetNativeArtifacts(target)]
 }

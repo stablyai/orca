@@ -171,8 +171,9 @@ describe('a WSL host row with projects still opened from Windows', () => {
     expect(
       await screen.findByText("1 project opens this distro's files from Windows.")
     ).toBeTruthy()
-    // One ask per letter, from the store's own refresh; a re-render asks nothing more.
-    expect(mappedDrives.mock.calls.flat(2).sort()).toEqual(['V', 'W'])
+    // STA-25539: every cold letter in one ask, so main classifies them in one run.
+    expect(mappedDrives).toHaveBeenCalledTimes(1)
+    expect([...mappedDrives.mock.calls[0][0]].sort()).toEqual(['V', 'W'])
   })
 
   it("leaves the footer to a running move's status line", () => {

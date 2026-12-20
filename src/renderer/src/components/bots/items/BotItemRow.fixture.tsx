@@ -27,7 +27,7 @@ function inProgress(number: number, title: string, live: boolean, age: number): 
   })
 }
 
-function Row({ item }: { item: BotItem }): React.JSX.Element {
+function Row({ item, at = now }: { item: BotItem; at?: number }): React.JSX.Element {
   return (
     <BotItemRow
       item={item}
@@ -36,7 +36,7 @@ function Row({ item }: { item: BotItem }): React.JSX.Element {
       unseen={false}
       selected={false}
       selecting={false}
-      now={now}
+      now={at}
       onSelect={() => {}}
       onAction={() => {}}
     />
@@ -124,14 +124,11 @@ export const actionsNarrow = defineFixture({
   }
 })
 
-// Linked Waiting row hover card: opens beside the panel with "Waiting on ..." above the note,
-// while row corners keep their idle age unchanged.
 export const waitingHoverCard = defineFixture({
   width: 640,
   render: () => {
-    const at424 = new Date(now)
-    at424.setHours(4, 24, 0, 0)
-    const wakeAt = at424.getTime()
+    const at = new Date(2026, 11, 8, 4).getTime()
+    const wakeAt = at + 24 * min
     return (
       <div className="flex justify-end bg-background p-4">
         <div
@@ -140,11 +137,12 @@ export const waitingHoverCard = defineFixture({
           className="@container w-[340px] rounded-md border bg-sidebar p-1"
         >
           <Row
+            at={at}
             item={makeTestBotItem(748, {
               title: 'Fix flaky checkout test',
               status: 'waiting',
-              lastActivityAt: now - 15 * min,
-              wait: { text: 'Checks rerunning on PR #48061.', at: now - 15 * min },
+              lastActivityAt: at - 15 * min,
+              wait: { text: 'Checks rerunning on PR #48061.', at: at - 15 * min },
               links: [
                 {
                   kind: 'automation',
@@ -158,11 +156,12 @@ export const waitingHoverCard = defineFixture({
             })}
           />
           <Row
+            at={at}
             item={makeTestBotItem(736, {
               title: 'Re-check usage limit',
               status: 'waiting',
-              lastActivityAt: now - 22 * min,
-              wait: { text: 'Usage resets at 4:20 AM.', at: now - 22 * min },
+              lastActivityAt: at - 22 * min,
+              wait: { text: 'Usage resets at 4:20 AM.', at: at - 22 * min },
               links: [
                 {
                   kind: 'automation',
@@ -175,11 +174,12 @@ export const waitingHoverCard = defineFixture({
             })}
           />
           <Row
+            at={at}
             item={makeTestBotItem(733, {
               title: 'Get final icon set',
               status: 'waiting',
-              lastActivityAt: now - 60 * min,
-              wait: { text: 'Asked Priya by email.', at: now - 60 * min },
+              lastActivityAt: at - 60 * min,
+              wait: { text: 'Asked Priya by email.', at: at - 60 * min },
               links: []
             })}
           />

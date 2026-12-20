@@ -76,6 +76,7 @@ type ClaudeHookServiceOptions = {
 
 type ClaudeHookInstallOptions = {
   claudeVersion?: string
+  spoolClaudeToolEvents?: boolean
 }
 
 type ClaudeHookTargetOptions = ClaudeHookInstallOptions & {
@@ -99,13 +100,13 @@ export class ClaudeHookService {
     return process.platform === 'win32' && this.options.agent === 'claude'
   }
 
-  private managedScript(target: 'local' | 'posix' = 'local'): string {
+  private managedScript(target: 'local' | 'posix' = 'local', spoolTools = false): string {
+    const isClaude = this.options.agent === 'claude'
     return getManagedScript(target, {
       source: this.options.source,
-      skipWhenDevinImportsClaude: this.options.agent === 'claude',
-      skipWhenGrokImportsClaude: this.options.agent === 'claude',
-      skipWhenCursorImportsClaude: this.options.agent === 'claude',
-      decidesPreToolUse: this.options.agent === 'claude'
+      skipExternalClaudeHooks: isClaude,
+      decidesPreToolUse: isClaude,
+      spoolToolEvents: isClaude && spoolTools
     })
   }
 
@@ -145,20 +146,17 @@ export class ClaudeHookService {
       getInstalledManagedEventHookForms(eventName, scriptPath, this.options.settings, exePath)
     )
     const presentCount = matchedForms.length
-    const managedHooksPresent = presentCount > 0
-    let state: AgentHookInstallState
-    let detail: string | null
-    if (missing.length === 0) {
-      state = 'installed'
-      detail = null
-    } else if (presentCount === 0) {
-      state = 'not_installed'
-      detail = null
-    } else {
-      state = 'partial'
-      detail = `Managed hook missing for events: ${missing.join(', ')}`
+    const state: AgentHookInstallState =
+      missing.length === 0 ? 'installed' : presentCount === 0 ? 'not_installed' : 'partial'
+    const detail =
+      state === 'partial' ? `Managed hook missing for events: ${missing.join(', ')}` : null
+    const status = {
+      agent: this.options.agent,
+      state,
+      configPath,
+      managedHooksPresent: presentCount > 0,
+      detail
     }
-    const status = { agent: this.options.agent, state, configPath, managedHooksPresent, detail }
     const exeRegistered = matchedForms.some((form) => form > 0)
     return this.usesWindowsEntry
       ? getWindowsClaudeHookFileStatus(status, scriptPath, exeRegistered)
@@ -267,7 +265,8 @@ export class ClaudeHookService {
       )
 
       // Publish scripts before settings can reference them.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, this.managedScript('posix'))
+      const script = this.managedScript('posix', options.spoolClaudeToolEvents)
+      await writeManagedScriptRemote(sftp, remoteScriptPath, script)
       // Remote relays lack the statusline route, and remote account usage cannot be attributed locally.
       await writeHooksJsonRemote(sftp, remoteConfigPath, nextConfig)
       if (this.options.agent === 'claude') {

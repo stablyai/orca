@@ -59,6 +59,15 @@ export function assessProcessHostImports(
   ])
   for (const [file, contents] of sources) {
     const ownSource = file.startsWith(PACKAGE_SOURCE)
+    if (
+      !ownSource &&
+      !file.startsWith('src/packages/') &&
+      !contents.includes('process-host') &&
+      !contents.includes('child_process') &&
+      !/\\[ux]/.test(contents)
+    ) {
+      continue
+    }
     let runtimeSpecifiers
     for (const sourceSpecifier of specifiersFor(file, contents)) {
       const specifier = normalized(sourceSpecifier)

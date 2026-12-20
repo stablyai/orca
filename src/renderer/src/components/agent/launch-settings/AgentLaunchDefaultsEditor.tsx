@@ -48,13 +48,14 @@ export function AgentCommandOverrideInput({
     }
   }
 
+  const commandLabel = t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')
+
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
-        {t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')}
-      </span>
+      <span className="text-xs text-muted-foreground">{commandLabel}</span>
       <div className="flex items-center gap-2">
         <Input
+          aria-label={commandLabel}
           value={cmdDraft}
           disabled={disabled}
           readOnly={pending}
@@ -216,6 +217,7 @@ export function AgentDefaultArgsInput({
           ) : null}
           <Textarea
             variant="composite"
+            dir="ltr"
             ref={inputRef}
             rows={1}
             value={argsDraft}
@@ -329,13 +331,14 @@ export function AgentDefaultEnvInput({
     }
   }
 
+  const environmentLabel = t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')
+
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
-        {t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')}
-      </span>
+      <span className="text-xs text-muted-foreground">{environmentLabel}</span>
       <div className="flex items-center gap-2">
         <Input
+          aria-label={environmentLabel}
           value={envDraft}
           readOnly={pending}
           onChange={(event) => {
