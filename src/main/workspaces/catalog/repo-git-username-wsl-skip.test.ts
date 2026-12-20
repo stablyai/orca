@@ -38,9 +38,18 @@ describe('git username enrichment when WSL refuses its Git', () => {
       throw new Error(`unexpected git ${args.join(' ')}`)
     })
     const writes: string[] = []
+    let thirdPassStarted: () => void = () => {}
     const store = {
-      getRepos: () => {
+      getRepos: (): Repo[] => {
         pass++
+        if (pass === 2) {
+          // Once pass 2 is in flight, queues pass 3, whose start proves pass 2 finished.
+          queueMicrotask(() => enrichRepoGitUsernames(store))
+        }
+        if (pass === 3) {
+          thirdPassStarted()
+          return []
+        }
         return [repo]
       },
       setResolvedRepoGitUsername: (_repo: unknown, username: string) => {
@@ -49,7 +58,8 @@ describe('git username enrichment when WSL refuses its Git', () => {
       }
     }
     await new Promise<void>((resolve) => {
-      enrichRepoGitUsernames(store, { onChanged: resolve })
+      thirdPassStarted = resolve
+      enrichRepoGitUsernames(store)
       // Asked again while the first pass runs: the next pass starts when it ends.
       enrichRepoGitUsernames(store)
     })
