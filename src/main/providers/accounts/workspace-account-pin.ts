@@ -155,7 +155,7 @@ export function assertNoSshAccountPin(
   }
 }
 
-/** A project update's pin check: SSH refuses, this computer judges its own, another host its own. */
+/** A pin write's check by host: SSH refuses, this computer judges its own, another host its own. */
 export function assertRepoAccountPinUpdates(
   hostId: ExecutionHostId,
   updates: { claudeAccountId?: string | null; codexAccountId?: string | null }

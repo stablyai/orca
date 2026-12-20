@@ -29,7 +29,8 @@ import {
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-scope'
-import { assertNoSshAccountPin } from '../../../providers/accounts/workspace-account-pin'
+import { assertRepoAccountPinUpdates } from '../../../providers/accounts/workspace-account-pin'
+import { hasAgentAccountPinUpdate } from '../../../../shared/agent-accounts/agent-account-pin'
 
 export function registerWorktreeMetadataHandlers(
   context: WorktreeIpcContext,
@@ -85,11 +86,11 @@ export function registerWorktreeMetadataHandlers(
       if (!target) {
         return null
       }
-      assertNoSshAccountPin(target.hostId, sanitizedUpdates)
+      assertRepoAccountPinUpdates(target.hostId, sanitizedUpdates)
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
-      if (args.updates.displayName !== undefined) {
-        // Remote clients need rename pushes; per-click unread changes must remain event-free.
+      if (args.updates.displayName !== undefined || hasAgentAccountPinUpdate(args.updates)) {
+        // Remote clients need rename and pin pushes; per-click unread changes must remain event-free.
         runtime.notifyWorktreesChangedForRemoteClients(getRepoIdFromWorktreeId(args.worktreeId))
       }
       return meta
