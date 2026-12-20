@@ -18,6 +18,11 @@ on:
         required: false
         default: false
         type: boolean
+      prepare_attempt:
+        description: Parent release attempt to wait for when preparing before JavaScript is ready
+        required: false
+        default: ''
+        type: string
       javascript_source_sha:
         description: Commit of the shared JavaScript artifact; empty keeps the legacy build
         required: false
@@ -183,25 +188,32 @@ jobs:
           key: orca-node-runtime-mac-${{ matrix.arch }}-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
 
       - name: Wait for the parent JavaScript build
-        if: ${{ !inputs.qualification_only }}
+        if: inputs.prepare_attempt != ''
         uses: actions/github-script@v8
-        timeout-minutes: 25
+        timeout-minutes: 48
         env:
           PARENT_RUN_ID: ${{ inputs.release_run_id }}
+          PARENT_ATTEMPT: ${{ inputs.prepare_attempt }}
         with:
           retries: 3
           script: |
-            const run_id = Number(process.env.PARENT_RUN_ID)
-            const deadline = Date.now() + 24 * 60_000
-            while (Date.now() < deadline) {
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...context.repo, run_id, filter: 'latest', per_page: 100
-              })
+            const query = {
+              ...context.repo, run_id: Number(process.env.PARENT_RUN_ID),
+              attempt_number: Number(process.env.PARENT_ATTEMPT), per_page: 100
+            }
+            const queueDeadline = Date.now() + 24 * 60_000
+            let buildDeadline
+            while (Date.now() < (buildDeadline ?? queueDeadline)) {
+              const jobs = await github.paginate(
+                'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs', query
+              )
               const bundle = jobs.find(job => job.name === 'release-javascript / bundle')
               if (bundle?.status === 'completed') {
                 if (bundle.conclusion === 'success') return
                 throw new Error(`Parent JavaScript build ended with ${bundle.conclusion}`)
               }
+              // The bundle's 20-minute execution budget starts after the runner queue.
+              if (bundle?.status === 'in_progress') buildDeadline ??= Date.now() + 22 * 60_000
               await new Promise(resolve => setTimeout(resolve, 10_000))
             }
             throw new Error('Timed out waiting for the parent JavaScript build.')

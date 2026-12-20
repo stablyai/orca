@@ -3565,12 +3565,12 @@ jobs:
         run: node config/scripts/release/publication/assert-github-release-is-draft.mjs "${{ needs.cut.outputs.tag }}"
 
   # The isolated build waits for the parent bundle before download or signing.
-  build-mac:
+  prepare-mac:
     needs:
       - cut
       - create-release
     if: >-
-      !cancelled() &&
+      !cancelled() && github.run_attempt == 1 &&
       needs.cut.result == 'success' &&
       needs.cut.outputs.should_release == 'true' &&
       needs.create-release.result == 'success'
@@ -3579,13 +3579,23 @@ jobs:
     permissions:
       actions: write
       contents: read
+    env:
+      RELEASE_MAC_BUILD_PREPARE_ATTEMPT: ${{ github.run_attempt }}
+      RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.create-release.outputs.javascript_source_sha }}
     outputs:
       run_id: ${{ steps.dispatch.outputs.run_id }}
       workflow_sha: ${{ steps.dispatch.outputs.workflow_sha }}
       run_attempt: ${{ steps.dispatch.outputs.run_attempt }}
       wait_deadline_ms: ${{ steps.dispatch.outputs.wait_deadline_ms }}
-    steps:
+    steps: &dispatch_mac
+      - name: Confirm the prepared Mac build matches the JavaScript producer
+        if: env.REUSE_MAC_BUILD == 'true'
+        env:
+          PREPARED_SHA: ${{ needs.create-release.outputs.javascript_source_sha }}
+        run: test "$PREPARED_SHA" = "$RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA"
+
       - name: Checkout
+        if: env.REUSE_MAC_BUILD != 'true'
         uses: actions/checkout@v6
         with:
           filter: blob:none
@@ -3596,6 +3606,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
+        if: env.REUSE_MAC_BUILD != 'true'
         id: setup-node
         uses: actions/setup-node@v6
         with:
@@ -3603,15 +3614,43 @@ jobs:
           package-manager-cache: false
 
       - name: Run isolated macOS release build
+        if: env.REUSE_MAC_BUILD != 'true'
         id: dispatch
         run: node config/scripts/release/operations/run-release-mac-build-workflow.mjs dispatch
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_MAC_BUILD_REF: ${{ github.ref_name }}
           RELEASE_MAC_BUILD_RELEASE_RUN_ID: ${{ github.run_id }}
-          RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.create-release.outputs.javascript_source_sha }}
           RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
           RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
+
+  # On a failed-jobs retry, the original child may already have stopped on a failed bundle.
+  build-mac:
+    needs:
+      - cut
+      - create-release
+      - prepare-mac
+      - release-javascript
+    if: >-
+      !cancelled() &&
+      needs.cut.result == 'success' &&
+      needs.cut.outputs.should_release == 'true' &&
+      needs.create-release.result == 'success' &&
+      needs.release-javascript.result == 'success' &&
+      (github.run_attempt != 1 || needs.prepare-mac.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    env:
+      REUSE_MAC_BUILD: ${{ github.run_attempt == 1 }}
+      RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+    outputs:
+      run_id: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.run_id || steps.dispatch.outputs.run_id }}
+      workflow_sha: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.workflow_sha || steps.dispatch.outputs.workflow_sha }}
+      run_attempt: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.run_attempt || steps.dispatch.outputs.run_attempt }}
+      wait_deadline_ms: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.wait_deadline_ms || steps.dispatch.outputs.wait_deadline_ms }}
+    steps: *dispatch_mac
 
   verify-mac-build:
     needs:
