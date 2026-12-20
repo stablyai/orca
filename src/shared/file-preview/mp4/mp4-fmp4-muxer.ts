@@ -165,7 +165,12 @@ export function segmentByteSpans(
       const size = track.sampleSizes[i]!
       if (size > 0) {
         const start = track.sampleOffsets[i]!
-        raw.push({ start, end: start + size })
+        const last = raw.at(-1)
+        if (last && start >= last.start && start <= last.end + mergeGapBytes) {
+          last.end = Math.max(last.end, start + size)
+        } else {
+          raw.push({ start, end: start + size })
+        }
       }
     }
   }
