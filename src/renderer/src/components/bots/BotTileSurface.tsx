@@ -144,12 +144,24 @@ function SplitPicker({
   const label = right ? 'Split right' : 'Split below'
   const canSplit = botTileCanSplit(paneId, direction)
   const state = useBotTileState()
+  const ownership = useWindowOwnershipIndex()
+  const elsewhere = (item: Bot): boolean =>
+    Boolean(
+      getWorkspaceMarkerWindowKey(
+        folderWorkspaceKey(item.folderWorkspaceId),
+        item.hostId,
+        ownership
+      )
+    )
   const tiled = botTileLeaves(state.root)
   const existing = (item: Bot): boolean =>
     tiled.some((leaf) => leaf.botId === item.id && leaf.hostId === item.hostId)
   const enabled =
     canSplit ||
-    bots.some((item) => existing(item) && (item.id !== bot.id || item.hostId !== bot.hostId))
+    bots.some(
+      (item) =>
+        !elsewhere(item) && existing(item) && (item.id !== bot.id || item.hostId !== bot.hostId)
+    )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -169,7 +181,8 @@ function SplitPicker({
           .map((item) => (
             <DropdownMenuItem
               key={`${item.hostId}:${item.id}`}
-              disabled={!canSplit && !existing(item)}
+              disabled={elsewhere(item) || (!canSplit && !existing(item))}
+              title={elsewhere(item) ? 'Open in another window' : undefined}
               onSelect={() => openBotTile(bot, item, direction)}
             >
               {item.name}

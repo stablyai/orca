@@ -86,3 +86,22 @@ export function sameNativeChatTileTargets(
     })
   )
 }
+
+export function mergeTileHandoffEntries(
+  entries: ShownNativeChatSurfaceEntry[],
+  handoffs: readonly ShownNativeChatSurfaceEntry[]
+): void {
+  for (const handoff of handoffs) {
+    const index = entries.findIndex(
+      (entry) =>
+        entry.worktreeId === handoff.worktreeId &&
+        entry.tab.id === handoff.tab.id &&
+        entry.owner === handoff.owner
+    )
+    if (index === -1) {
+      entries.push(handoff)
+    } else {
+      entries[index] = { ...entries[index]!, preparingHandoff: true, handoffId: handoff.handoffId }
+    }
+  }
+}

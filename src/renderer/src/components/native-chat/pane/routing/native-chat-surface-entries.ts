@@ -1,5 +1,6 @@
 import {
   resolveTileEntries,
+  mergeTileHandoffEntries,
   sameNativeChatTileTargets,
   type NativeChatTileTarget
 } from './native-chat-tile-targets'
@@ -206,13 +207,14 @@ export function createNativeChatSurfaceEntriesSelector(): (
     const handoffWorktreeId =
       pending?.chatInputHandedOff && pending.worktreeId ? pending.worktreeId : null
     const hasDistinctHandoff = Boolean(handoffWorktreeId && handoffWorktreeId !== activeWorktreeId)
-    const handoffTabs = hasDistinctHandoff
+    const needsHandoffEntries = Boolean(handoffWorktreeId && (tileMode || hasDistinctHandoff))
+    const handoffTabs = needsHandoffEntries
       ? (state.unifiedTabsByWorktree[handoffWorktreeId!] ?? EMPTY_UNIFIED_TABS)
       : EMPTY_UNIFIED_TABS
-    const handoffGroups = hasDistinctHandoff
+    const handoffGroups = needsHandoffEntries
       ? (state.groupsByWorktree[handoffWorktreeId!] ?? EMPTY_GROUPS)
       : EMPTY_GROUPS
-    const handoffActiveGroupId = hasDistinctHandoff
+    const handoffActiveGroupId = needsHandoffEntries
       ? state.activeGroupIdByWorktree[handoffWorktreeId!]
       : undefined
 
@@ -266,7 +268,10 @@ export function createNativeChatSurfaceEntriesSelector(): (
       needsOwnerInputs ||= resolved.needsOwnerInputs
       activeTabIndexes = resolved.tabIndexes
     }
-    if (!tileMode && hasDistinctHandoff && handoffWorktreeId) {
+    const tiled = resolveTileEntries(state, tileTargets, tileTabs, focusedPaneId)
+    nextEntries.push(...tiled.entries)
+    needsOwnerInputs ||= tiled.needsOwnerInputs
+    if (needsHandoffEntries && handoffWorktreeId) {
       const resolved = resolveShownEntries(
         state,
         handoffWorktreeId,
@@ -280,14 +285,10 @@ export function createNativeChatSurfaceEntriesSelector(): (
         },
         cached?.handoffWorktreeId === handoffWorktreeId ? cached.handoffTabIndexes : undefined
       )
-      nextEntries.push(...resolved.entries)
+      mergeTileHandoffEntries(nextEntries, resolved.entries)
       needsOwnerInputs ||= resolved.needsOwnerInputs
       handoffTabIndexes = resolved.tabIndexes
     }
-
-    const tiled = resolveTileEntries(state, tileTargets, tileTabs, focusedPaneId)
-    nextEntries.push(...tiled.entries)
-    needsOwnerInputs ||= tiled.needsOwnerInputs
 
     const entries =
       cached && sameEntries(cached.entries, nextEntries) ? cached.entries : nextEntries

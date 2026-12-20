@@ -269,6 +269,49 @@ describe('NativeChatSurfaceHost selector perf contract', () => {
       ['tab-b', false, null],
       ['tab-handoff', true, 'pending-1']
     ])
+
+    const tiled = select(
+      handoffState,
+      worktreeId,
+      true,
+      [{ worktreeId, homeTabId: tabA.id, paneId: 'pane-a', hostId: LOCAL_EXECUTION_HOST_ID }],
+      'pane-a'
+    )
+    expect(
+      tiled.map((entry) => [
+        entry.tab.id,
+        entry.isActive,
+        entry.isFocusedGroup,
+        entry.preparingHandoff,
+        entry.handoffId
+      ])
+    ).toEqual([
+      ['tab-a', true, true, false, null],
+      ['tab-handoff', false, false, true, 'pending-1']
+    ])
+    const overlapping = select(
+      handoffState,
+      handoffWorktreeId,
+      true,
+      [
+        {
+          worktreeId: handoffWorktreeId,
+          homeTabId: handoffTab.id,
+          paneId: 'pane-h',
+          hostId: LOCAL_EXECUTION_HOST_ID
+        }
+      ],
+      'pane-h'
+    )
+    expect(
+      overlapping.map((entry) => [
+        entry.tab.id,
+        entry.isActive,
+        entry.isFocusedGroup,
+        entry.preparingHandoff,
+        entry.handoffId
+      ])
+    ).toEqual([['tab-handoff', true, true, true, 'pending-1']])
   })
 
   it('recomputes host changes for stamped tabs and legacy unstamped tabs when only activeWorkspaceExecutionHostId changes', () => {
