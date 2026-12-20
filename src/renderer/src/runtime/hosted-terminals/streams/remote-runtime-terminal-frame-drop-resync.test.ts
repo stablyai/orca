@@ -11,6 +11,10 @@ import {
   getRemoteRuntimeTerminalMultiplexer,
   resetRemoteRuntimeTerminalMultiplexersForTests
 } from './registry/remote-runtime-terminal-multiplexer-registry'
+import {
+  REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS,
+  createRemoteTerminalStreamWatchdog
+} from './recovery/remote-terminal-stream-watchdog'
 import type { RemoteRuntimeMultiplexedTerminal } from './remote-terminal-stream-contracts'
 import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { stubRuntimeEnvironmentBridge } from '../../rpc/testing/runtime-environment-bridge-fixture'
@@ -35,6 +39,7 @@ class FakeMultiplexServer {
   dropNextOutput = false
   droppedFrames = 0
   holdNextManualSnapshot = false
+  unavailableNextManualSnapshot = false
   truncateNextRecoverySnapshot = false
   unavailableNextRecoverySnapshot = false
   dropNextRecoverySnapshotEnd = false
@@ -69,6 +74,11 @@ class FakeMultiplexServer {
       )
       this.snapshotRequests.push(payload?.requestId)
       this.snapshotRequestRows.push(payload?.scrollbackRows)
+      if (typeof payload?.requestId === 'number' && this.unavailableNextManualSnapshot) {
+        this.unavailableNextManualSnapshot = false
+        this.sendSnapshot(payload.requestId, { unavailable: 'no-serializable-buffer' })
+        return
+      }
       if (typeof payload?.requestId === 'number' && this.holdNextManualSnapshot) {
         this.holdNextManualSnapshot = false
         this.heldManualRequestId = payload.requestId
@@ -345,6 +355,59 @@ describe('remote terminal frame-drop resync', () => {
       expect(snapshots).toEqual(['INITIAL', '\x1b[?2026l\x1b[2J\x1b[3J\x1b[HSLOW-RECOVERY'])
       server.output('ddd')
       expect(data).toEqual(['aaa', 'ddd'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('returns snapshot: null when a requested snapshot reports no-serializable-buffer', async () => {
+    const { stream } = await subscribeClient()
+    try {
+      server.unavailableNextManualSnapshot = true
+      const outcome = await stream.serializeBufferOutcome?.({ scrollbackRows: 100 })
+      expect(outcome).toEqual({
+        availability: { kind: 'retry-worthy', cause: 'host-no-serializable-buffer' },
+        snapshot: null
+      })
+    } finally {
+      stream.close()
+    }
+  })
+
+  it('flushes pending acks before tripping, rebaselines hidden/late timers, and still trips genuine stalls', async () => {
+    vi.useFakeTimers()
+    try {
+      const stalls: string[] = []
+      let visible = true
+      const flushedWatchdog = createRemoteTerminalStreamWatchdog(
+        (stall) => stalls.push(stall.reason),
+        {
+          beforeDeliveryTimeout: () => flushedWatchdog.recordOutputAcknowledged(10),
+          isDocumentVisible: () => visible
+        }
+      )
+      flushedWatchdog.beginOutputDelivery(10)()
+      await vi.advanceTimersByTimeAsync(REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS)
+      expect(stalls).toEqual([])
+      flushedWatchdog.dispose()
+
+      visible = false
+      const hiddenWatchdog = createRemoteTerminalStreamWatchdog(
+        (stall) => stalls.push(stall.reason),
+        { isDocumentVisible: () => visible }
+      )
+      hiddenWatchdog.beginOutputDelivery(10)()
+      await vi.advanceTimersByTimeAsync(REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS)
+      expect(stalls).toEqual([])
+
+      visible = true
+      vi.setSystemTime(Date.now() + REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS + 10_000)
+      await vi.advanceTimersByTimeAsync(REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS)
+      expect(stalls).toEqual([])
+
+      await vi.advanceTimersByTimeAsync(REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS)
+      expect(stalls).toEqual(['delivery-credit-timeout'])
+      hiddenWatchdog.dispose()
     } finally {
       vi.useRealTimers()
     }

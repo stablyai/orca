@@ -221,6 +221,27 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       }
       sentSnapshotOutputSeq = serialized?.seq
       sentSnapshotEscapeTail = serialized?.pendingEscapeTailAnsi
+      // Flush live chunks already covered by the tagged snapshot before SnapshotStart so the renderer parses them in sequence order.
+      if (
+        typeof requestId === 'number' &&
+        typeof sentSnapshotOutputSeq === 'number' &&
+        !stream.pendingOutputOverflowed &&
+        stream.pendingOutput.length > 0
+      ) {
+        let flushedCount = 0
+        for (const chunk of stream.pendingOutput) {
+          if (typeof chunk.meta?.seq !== 'number' || chunk.meta.seq > sentSnapshotOutputSeq) {
+            break
+          }
+          stream.pendingOutputBytes = Math.max(0, stream.pendingOutputBytes - chunk.bytes)
+          stream.outputBatcher.push(chunk.data, chunk.meta)
+          flushedCount += 1
+        }
+        if (flushedCount > 0) {
+          stream.pendingOutput.splice(0, flushedCount)
+          stream.outputBatcher.flush()
+        }
+      }
       sendSnapshotFrames((opcode, payload) => state.sendFrame(stream.streamId, opcode, payload), {
         kind: 'scrollback',
         cols: serialized?.cols ?? size?.cols ?? 80,

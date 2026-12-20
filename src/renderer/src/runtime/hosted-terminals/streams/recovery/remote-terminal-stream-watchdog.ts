@@ -1,5 +1,11 @@
 export const REMOTE_TERMINAL_COMMAND_RESPONSE_TIMEOUT_MS = 10_000
 export const REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS = 30_000
+const LATE_TIMER_THRESHOLD_MS = 5_000
+
+export type RemoteTerminalStreamWatchdogOptions = {
+  beforeDeliveryTimeout?: () => void
+  isDocumentVisible?: () => boolean
+}
 
 export type RemoteTerminalStreamStall = {
   inactiveForMs: number
@@ -19,8 +25,12 @@ export type RemoteTerminalStreamWatchdog = {
 }
 
 export function createRemoteTerminalStreamWatchdog(
-  onStall: (stall: RemoteTerminalStreamStall) => void
+  onStall: (stall: RemoteTerminalStreamStall) => void,
+  options?: RemoteTerminalStreamWatchdogOptions
 ): RemoteTerminalStreamWatchdog {
+  const isDocumentVisible =
+    options?.isDocumentVisible ??
+    (() => typeof document === 'undefined' || document.visibilityState !== 'hidden')
   let responseTimer: ReturnType<typeof setTimeout> | null = null
   let deliveryTimer: ReturnType<typeof setTimeout> | null = null
   let outstandingDeliveryBytes = 0
@@ -70,20 +80,40 @@ export function createRemoteTerminalStreamWatchdog(
       unacknowledgedChunks[unacknowledgedHead]?.startedAtMs ?? Infinity
     )
   }
+  const rebaselinePendingAnchors = (nowMs: number): void => {
+    for (const delivery of unsettledDeliveries) {
+      delivery.startedAtMs = nowMs
+    }
+    for (let index = unacknowledgedHead; index < unacknowledgedChunks.length; index += 1) {
+      unacknowledgedChunks[index].startedAtMs = nowMs
+    }
+  }
   // Why oldest pending: flowing output always has bytes in flight; only the oldest byte not moving is a stall.
   // Why arm once and recheck on fire: the anchor only moves later, so re-arming per frame would churn timers on the output hot path.
   const armDeliveryTimer = (anchorMs: number): void => {
+    const armedAtMs = Date.now()
     const remainingMs = Math.max(
       0,
-      REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS - (Date.now() - anchorMs)
+      REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS - (armedAtMs - anchorMs)
     )
     deliveryTimer = setTimeout(() => {
       deliveryTimer = null
+      if (disposed) {
+        return
+      }
+      options?.beforeDeliveryTimeout?.()
       const currentAnchorMs = oldestPendingAtMs()
       if (disposed || currentAnchorMs === Infinity) {
         return
       }
-      if (Date.now() - currentAnchorMs >= REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS) {
+      const nowMs = Date.now()
+      // Hidden tabs and sleep-thaw wakeups throttle timers, so stale wall time does not prove a live stall.
+      if (!isDocumentVisible() || nowMs - armedAtMs > remainingMs + LATE_TIMER_THRESHOLD_MS) {
+        rebaselinePendingAnchors(nowMs)
+        armDeliveryTimer(nowMs)
+        return
+      }
+      if (nowMs - currentAnchorMs >= REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS) {
         trip('delivery-credit-timeout')
         return
       }

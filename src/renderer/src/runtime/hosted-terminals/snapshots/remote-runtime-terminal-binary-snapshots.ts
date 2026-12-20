@@ -72,11 +72,11 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         recordE2eRemoteTerminalInitialSnapshotTruncated()
       }
       // Initial truncation drops retained history, but the latest-screen image remains authoritative.
-      // Why: a recovery the host marks unavailable carries '' that is not the buffer; applying it erases the pane.
+      // Why: a recovery or request the host marks unavailable carries '' that is not the buffer; applying it erases the pane.
       const snapshotApplied =
-        target === 'recovery'
-          ? classifySnapshotAvailability(stream.snapshotOverflowed, info).kind === 'snapshot'
-          : !stream.snapshotOverflowed && (target === 'initial' || info?.truncated !== true)
+        target === 'initial'
+          ? !stream.snapshotOverflowed
+          : classifySnapshotAvailability(stream.snapshotOverflowed, info).kind === 'snapshot'
       const matchesPendingRequest =
         target === 'request' &&
         pendingRequest &&

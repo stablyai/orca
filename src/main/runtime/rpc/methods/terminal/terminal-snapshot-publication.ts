@@ -1,21 +1,9 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import {
-  TerminalStreamOpcode,
-  encodeTerminalStreamJson
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import {
-  MOBILE_SNAPSHOT_BYTE_BUDGET,
-  MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
-} from '../../../terminal/output/mobile-scrollback-limits'
+import * as terminalStreamProtocol from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import * as mobileScrollbackLimits from '../../../terminal/output/mobile-scrollback-limits'
 import { terminalStreamByteLengthExceeds } from '../../terminal/terminal-stream-byte-length'
-import {
-  iterateTerminalStreamTextPayloads,
-  requestedSnapshotScrollbackCandidates
-} from './terminal-stream-replay'
-import {
-  buildSnapshotFrameMeta,
-  terminalSnapshotPayloadJsonBytes
-} from './terminal-snapshot-payload'
+import * as terminalStreamReplay from './terminal-stream-replay'
+import * as terminalSnapshotPayload from './terminal-snapshot-payload'
 import type { SerializedSnapshot, SnapshotFrameOptions } from './terminal-stream-types'
 
 const REQUESTED_SNAPSHOT_BYTE_BUDGET = 2 * 1024 * 1024
@@ -23,6 +11,15 @@ const REQUESTED_SNAPSHOT_BYTE_BUDGET = 2 * 1024 * 1024
 /** E2E-only: simulate unavailable retained state, which a parked client cannot distinguish from slow hydration. */
 export function isTerminalSnapshotForcedUnavailable(): boolean {
   return process.env.ORCA_E2E_FORCE_REMOTE_TERMINAL_SNAPSHOT_UNAVAILABLE === '1'
+}
+
+function dropAltScrollback(
+  s: { alternateScreen?: boolean },
+  rows: number,
+  over: boolean,
+  sb: string
+) {
+  return over && rows === 0 && s.alternateScreen === true && sb !== ''
 }
 
 export async function serializeBudgetedRequestedSnapshot(
@@ -34,7 +31,7 @@ export async function serializeBudgetedRequestedSnapshot(
     return null
   }
   const requestedRows = scrollbackRows ?? 0
-  for (const rows of requestedSnapshotScrollbackCandidates(scrollbackRows)) {
+  for (const rows of terminalStreamReplay.requestedSnapshotScrollbackCandidates(scrollbackRows)) {
     const serialized = await runtime.serializeAuthoritativeTerminalBuffer(ptyId, {
       scrollbackRows: rows
     })
@@ -48,9 +45,10 @@ export async function serializeBudgetedRequestedSnapshot(
     const data = scrollbackAnsi + serialized.data
     const overByteBudget = terminalStreamByteLengthExceeds(data, REQUESTED_SNAPSHOT_BYTE_BUDGET)
     if (!overByteBudget || rows === 0) {
+      const drop = dropAltScrollback(serialized, rows, overByteBudget, scrollbackAnsi)
       return {
         ...serialized,
-        data,
+        data: drop ? serialized.data : data,
         scrollbackRows: rows,
         truncatedByByteBudget: rows < requestedRows || overByteBudget
       }
@@ -61,29 +59,31 @@ export async function serializeBudgetedRequestedSnapshot(
 
 export function sendSnapshotFrames(
   sendFrame: (
-    opcode: TerminalStreamOpcode,
+    opcode: terminalStreamProtocol.TerminalStreamOpcode,
     payload?: Uint8Array<ArrayBufferLike>
   ) => boolean | void,
   options: SnapshotFrameOptions
 ): { bytes: number; chunks: number; published: boolean } {
   if (
     sendFrame(
-      TerminalStreamOpcode.SnapshotStart,
-      encodeTerminalStreamJson(buildSnapshotFrameMeta(options))
+      terminalStreamProtocol.TerminalStreamOpcode.SnapshotStart,
+      terminalStreamProtocol.encodeTerminalStreamJson(
+        terminalSnapshotPayload.buildSnapshotFrameMeta(options)
+      )
     ) === false
   ) {
     return { bytes: 0, chunks: 0, published: false }
   }
   let chunks = 0
   let bytes = 0
-  for (const chunk of iterateTerminalStreamTextPayloads(options.data)) {
-    if (sendFrame(TerminalStreamOpcode.SnapshotChunk, chunk) === false) {
+  for (const chunk of terminalStreamReplay.iterateTerminalStreamTextPayloads(options.data)) {
+    if (sendFrame(terminalStreamProtocol.TerminalStreamOpcode.SnapshotChunk, chunk) === false) {
       return { bytes, chunks, published: false }
     }
     chunks++
     bytes += chunk.byteLength
   }
-  const published = sendFrame(TerminalStreamOpcode.SnapshotEnd) !== false
+  const published = sendFrame(terminalStreamProtocol.TerminalStreamOpcode.SnapshotEnd) !== false
   return { bytes, chunks, published }
 }
 
@@ -149,7 +149,7 @@ function budgetedPublication(
     seq: budget.frame.seq ?? serialized.seq ?? Number.MAX_SAFE_INTEGER,
     truncated: WIDEST_BOOLEAN,
     truncatedByByteBudget: WIDEST_BOOLEAN,
-    scrollbackRows: MOBILE_SUBSCRIBE_SCROLLBACK_ROWS,
+    scrollbackRows: mobileScrollbackLimits.MOBILE_SUBSCRIBE_SCROLLBACK_ROWS,
     cols: serialized.cols,
     rows: serialized.rows,
     cwd: serialized.cwd,
@@ -171,8 +171,8 @@ function overMobileSnapshotBudget(
   budget: MobileSnapshotByteBudget | undefined
 ): boolean {
   return budget === undefined
-    ? terminalStreamByteLengthExceeds(data, MOBILE_SNAPSHOT_BYTE_BUDGET)
-    : terminalSnapshotPayloadJsonBytes(
+    ? terminalStreamByteLengthExceeds(data, mobileScrollbackLimits.MOBILE_SNAPSHOT_BYTE_BUDGET)
+    : terminalSnapshotPayload.terminalSnapshotPayloadJsonBytes(
         budgetedPublication(data, serialized, budget),
         budget.streamId
       ) > budget.bytes
@@ -191,39 +191,43 @@ function publishedCandidate<T extends SnapshotVariableMeta & { cols: number; row
     ...serialized,
     data: overByteBudget && budget !== undefined ? '' : data,
     scrollbackRows: rows,
-    truncatedByByteBudget: rows < MOBILE_SUBSCRIBE_SCROLLBACK_ROWS || overByteBudget
+    truncatedByByteBudget:
+      rows < mobileScrollbackLimits.MOBILE_SUBSCRIBE_SCROLLBACK_ROWS || overByteBudget
   }
 }
+
+const MOBILE_ROWS = mobileScrollbackLimits.MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
+const MOBILE_CANDIDATES = [MOBILE_ROWS, 500, 250, 100, 25, 0]
 
 export async function serializeBudgetedMobileSnapshot(
   runtime: TerminalBufferSource,
   ptyId: string,
   snapshotByteBudget?: MobileSnapshotByteBudget,
   /** Rows to try first; only a WSL-moved pane asks for more than the default. */
-  firstRows = MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
+  firstRows = MOBILE_ROWS
 ): Promise<SerializedSnapshot> {
   if (isTerminalSnapshotForcedUnavailable()) {
     return null
   }
   // Include history for desktop too; screen-only snapshots lost it on remount/reconnect (#20158).
-  const candidates = [
-    ...(firstRows > MOBILE_SUBSCRIBE_SCROLLBACK_ROWS ? [firstRows, 2000] : []),
-    MOBILE_SUBSCRIBE_SCROLLBACK_ROWS,
-    500,
-    250,
-    100,
-    25,
-    0
-  ]
+  const candidates =
+    firstRows > MOBILE_ROWS ? [firstRows, 2000, ...MOBILE_CANDIDATES] : MOBILE_CANDIDATES
   for (const rows of candidates) {
     const serialized = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows: rows })
     if (!serialized) {
       return null
     }
-    const data = (serialized.scrollbackAnsi ?? '') + serialized.data
+    const scrollbackAnsi = serialized.scrollbackAnsi ?? ''
+    const data = scrollbackAnsi + serialized.data
     const overByteBudget = overMobileSnapshotBudget(data, serialized, snapshotByteBudget)
     if (!overByteBudget || rows === 0) {
-      return publishedCandidate(serialized, data, rows, overByteBudget, snapshotByteBudget)
+      const drop = dropAltScrollback(serialized, rows, overByteBudget, scrollbackAnsi)
+      const nextData = drop ? serialized.data : data
+      const nextOver = drop
+        ? overMobileSnapshotBudget(nextData, serialized, snapshotByteBudget)
+        : overByteBudget
+      const result = publishedCandidate(serialized, nextData, rows, nextOver, snapshotByteBudget)
+      return drop ? { ...result, truncatedByByteBudget: true } : result
     }
   }
   return null
@@ -239,7 +243,7 @@ export async function serializeStableMobileRendererSnapshot(
   ptyId: string,
   snapshotByteBudget?: MobileSnapshotByteBudget
 ): Promise<SerializedSnapshot> {
-  const candidates = [MOBILE_SUBSCRIBE_SCROLLBACK_ROWS, 500, 250, 100, 25, 0]
+  const candidates = MOBILE_CANDIDATES
   let candidateIndex = 0
   for (let attempt = 0; attempt < candidates.length; attempt += 1) {
     // Advance toward zero scrollback even on retries so the final attempt reaches the smallest candidate.
@@ -275,7 +279,10 @@ export async function serializeStableMobileRendererSnapshot(
 export async function sendMobileResizeRestream(
   runtime: OrcaRuntimeService,
   ptyId: string,
-  sendFrame: (opcode: TerminalStreamOpcode, payload?: Uint8Array<ArrayBufferLike>) => void,
+  sendFrame: (
+    opcode: terminalStreamProtocol.TerminalStreamOpcode,
+    payload?: Uint8Array<ArrayBufferLike>
+  ) => void,
   event: { cols: number; rows: number; displayMode: string; reason: string; seq?: number },
   shouldSend?: () => boolean,
   snapshotByteBudget?: MobileSnapshotByteBudget,

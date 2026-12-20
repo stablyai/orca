@@ -172,8 +172,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
               readProposedTerminalCols(session.pane)
             )
           // Why: an imageless success is not proof the pane is empty; normal replay clears screen and scrollback.
-          const snapshotCarriesNoImage =
-            snapshot.alternateScreen !== true && snapshot.data === '' && !snapshot.scrollbackAnsi
+          const snapshotCarriesNoImage = !restoredSnapshotPaintsPrintableContent(snapshot)
           if (snapshotCarriesNoImage) {
             // An imageless result still follows a byte gap; ground its pen with the live profile because no repaint resets it.
             session.writeReplayData(RESET_AFTER_BYTE_GAP)

@@ -3314,7 +3314,15 @@ export function createRemoteRuntimePtyTransport(
           // Why: an empty snapshot can still carry a pending mid-escape tail that must replay so the next live chunk completes it.
           if ((data || meta?.pendingEscapeTailAnsi) && isCurrentSubscription()) {
             // Why printable: a host model holding only mode/cursor bytes paints a cursor-only pane.
-            subscriptionSnapshotHadContent ||= restoredSnapshotPaintsPrintableContent({ data })
+            const paintsPrintable = restoredSnapshotPaintsPrintableContent({ data })
+            subscriptionSnapshotHadContent ||= paintsPrintable
+            if (
+              expectedRecoveryEpoch !== undefined &&
+              !paintsPrintable &&
+              !meta?.pendingEscapeTailAnsi
+            ) {
+              return
+            }
             if (subscribedPtyId && bufferPtyShutdownReplayData(subscribedPtyId, data)) {
               return
             }
