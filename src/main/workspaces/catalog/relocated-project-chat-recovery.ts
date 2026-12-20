@@ -18,6 +18,7 @@ import { getResolvedFolderWorkspacePathStatus } from '../../project-groups/folde
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   commitWorkspaceSessionRekeys,
+  assertFolderWorkspaceSessionPathRebaseReady,
   peekActiveAgentSessionRecordStore
 } from '../../runtime/session-tabs/chat/migrated-folder-workspace-rekey'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
@@ -64,6 +65,10 @@ async function rekeyRelocatedProjectChats(
   movedPairs: readonly RelocatedWorktreePair[],
   persistDiscoveredPairs: (pairs: RelocatedWorktreePair[]) => Promise<void>
 ): Promise<readonly RelocatedWorktreePair[]> {
+  // Do not let a project relocation look successful when persisted chats cannot
+  // adopt the new workspace path yet. The pending catalog marker is only useful
+  // if the caller receives a failure and retries after the store is available.
+  assertFolderWorkspaceSessionPathRebaseReady()
   const chatStore = peekActiveAgentSessionRecordStore()
   if (!chatStore) {
     return movedPairs
