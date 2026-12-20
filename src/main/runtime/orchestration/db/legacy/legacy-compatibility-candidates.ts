@@ -178,7 +178,9 @@ export function isLegacyCoordinatorDeliveryTarget(
   const activeOwnerSql = isCurrentBoundCoordinator
     ? activeDelegatedDispatchOwnsAddressSql('?', '?')
     : activeDispatchOwnsAddressSql('?', '?')
-  if (this.db.prepare(`SELECT 1 WHERE ${activeOwnerSql}`).get(runId, terminalHandle)) {
+  if (
+    this.db.prepare(`SELECT 1 WHERE ${activeOwnerSql}`).get(runId, terminalHandle, terminalHandle)
+  ) {
     return false
   }
   if (this.isLegacyCoordinatorHandle(runId, terminalHandle)) {

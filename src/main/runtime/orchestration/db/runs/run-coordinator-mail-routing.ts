@@ -29,8 +29,8 @@ export function activeDelegatedDispatchOwnsAddressSql(
       AND NOT (
         dispatch_contexts.creator_handle IS NOT NULL
         AND (
-          dispatch_contexts.creator_handle = dispatch_contexts.assignee_handle
-          OR dispatch_contexts.creator_handle = ${orcaSessionAddressSql('dispatch_contexts.assignee_orca_session_id')}
+          dispatch_contexts.creator_handle IS dispatch_contexts.assignee_handle
+          OR dispatch_contexts.creator_handle IS ${orcaSessionAddressSql('dispatch_contexts.assignee_orca_session_id')}
         )
       )
   )`

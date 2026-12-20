@@ -7,6 +7,8 @@ import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration
 import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import {
+  ADDRESS_X,
+  ADDRESS_Y,
   createSessionCallerHarness,
   orchestrationRequest,
   SESSION_X,
@@ -618,5 +620,84 @@ describe('legacy takeover mail reconciliation (#29997)', () => {
       )
     )
     expect(toDelegated).toMatchObject({ ok: false, error: { code: 'request_mismatch' } })
+  })
+
+  it('blocks legacy coordinator delivery to a native-chat session address owned by an active delegated Dispatch', async () => {
+    const adoptedRunId = seedAdoptedRun(h.db)
+    const takeover = await h.dispatch(
+      orchestrationRequest(
+        'orchestration.runUse',
+        { id: adoptedRunId, takeoverLegacy: true },
+        { sessionId: SESSION_X, evidence: sessionProof(SESSION_X) }
+      )
+    )
+    expect(takeover).toMatchObject({ ok: true })
+    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_X)).toBe(true)
+
+    h.db.db
+      .prepare(
+        `INSERT INTO tasks (id, run_id, created_by_terminal_handle, spec, status, created_at)
+         VALUES ('task_native_self', ?, ?, 'Native self task', 'dispatched', '2026-10-18T12:05:00.000Z'),
+                ('task_native_delegated', ?, ?, 'Native delegated task', 'dispatched', '2026-10-18T12:06:00.000Z'),
+                ('task_native_worker', ?, ?, 'Native worker task', 'dispatched', '2026-10-18T12:07:00.000Z')`
+      )
+      .run(adoptedRunId, ADDRESS_X, adoptedRunId, LEGACY_COORD_HANDLE, adoptedRunId, ADDRESS_X)
+    h.db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (
+           id, run_id, task_id, contract_version, assignee_handle, assignee_orca_session_id,
+           creator_handle, process_incarnation, status, created_at
+         ) VALUES ('dispatch_native_self', ?, 'task_native_self', ?, NULL, ?, ?, 'inc_native_self_1', 'dispatched', '2026-10-18T12:05:00.000Z')`
+      )
+      .run(adoptedRunId, LEGACY_CONTRACT_VERSION, SESSION_X, ADDRESS_X)
+    h.db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (
+           id, run_id, task_id, contract_version, assignee_handle, assignee_orca_session_id,
+           creator_handle, process_incarnation, status, created_at
+         ) VALUES ('dispatch_native_worker', ?, 'task_native_worker', ?, NULL, ?, ?, 'inc_native_worker_1', 'dispatched', '2026-10-18T12:07:00.000Z')`
+      )
+      .run(adoptedRunId, LEGACY_CONTRACT_VERSION, SESSION_Y, ADDRESS_X)
+
+    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_X)).toBe(true)
+    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_Y)).toBe(false)
+
+    h.db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (
+           id, run_id, task_id, contract_version, assignee_handle, assignee_orca_session_id,
+           creator_handle, process_incarnation, status, created_at
+         ) VALUES ('dispatch_native_delegated', ?, 'task_native_delegated', ?, NULL, ?, ?, 'inc_native_del_1', 'dispatched', '2026-10-18T12:06:00.000Z')`
+      )
+      .run(adoptedRunId, LEGACY_CONTRACT_VERSION, SESSION_X, LEGACY_COORD_HANDLE)
+
+    expect(h.db.isLegacyCoordinatorDeliveryTarget(adoptedRunId, ADDRESS_X)).toBe(false)
+
+    vi.spyOn(h.runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue({
+      hostScope: { kind: 'local', hostId: 'local' },
+      terminalHandle: WORKER_HANDLE,
+      paneKey: WORKER_PANE,
+      launchTokenHash: 'worker-token',
+      processIncarnation: 'inc_worker_1'
+    })
+    const toDelegatedChat = await h.dispatch(
+      orchestrationRequest(
+        'orchestration.send',
+        {
+          from: WORKER_HANDLE,
+          to: ADDRESS_X,
+          type: 'worker_done',
+          subject: 'Done',
+          body: 'Must not route to active delegated native-chat worker',
+          payload: JSON.stringify({
+            dispatchId: LEGACY_DISPATCH_ID,
+            taskId: LEGACY_TASK_ID,
+            outcome: 'succeeded'
+          })
+        },
+        { evidence: { terminalHandle: WORKER_HANDLE, paneKey: WORKER_PANE } }
+      )
+    )
+    expect(toDelegatedChat).toMatchObject({ ok: false, error: { code: 'request_mismatch' } })
   })
 })
