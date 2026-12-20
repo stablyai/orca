@@ -1,9 +1,12 @@
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useRequiredField } from '@/components/ui/field-error'
 import { useCallback, useMemo, useState } from 'react'
-import { ArrowUpRight, Plus, Save, Settings } from 'lucide-react'
+import { ArrowUpRight, Check, Plus, Save, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { getDefaultRepoHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
@@ -17,6 +20,7 @@ import {
 } from '../../contextual-tours/request-contextual-tour-when-ready'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function setupGuideProjectPrompt(): string {
   return translate(
@@ -42,7 +46,7 @@ export function getSetupGuideGitRepo(
 
 export function AddReposAction(): React.JSX.Element {
   const t = useTranslate()
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
   return (
     <Button type="button" size="sm" className="w-fit gap-2" onClick={() => openModal('add-repo')}>
       <Plus className="size-3.5" />
@@ -53,9 +57,9 @@ export function AddReposAction(): React.JSX.Element {
 
 export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | null {
   const t = useTranslate()
-  const openModal = useAppStore((s) => s.openModal)
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const repos = useAppStore((s) => s.repos)
+  const openModal = appStoreActions.openModal
+  const activeRepoId = useAppStoreKey('activeRepoId')
+  const repos = useAppStoreKey('repos')
   const repo = getSetupGuideGitRepo(repos, activeRepoId)
   if (props.done) {
     return null
@@ -95,17 +99,20 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
 
 export function SetupScriptAction(): React.JSX.Element {
   const t = useTranslate()
-  const repos = useAppStore((s) => s.repos)
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const setSettingsSearchQuery = useAppStore((s) => s.setSettingsSearchQuery)
-  const updateRepo = useAppStore((s) => s.updateRepo)
+  const repos = useAppStoreKey('repos')
+  const activeRepoId = useAppStoreKey('activeRepoId')
+  const closeModal = appStoreActions.closeModal
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
+  const updateRepo = appStoreActions.updateRepo
   const repo = getSetupGuideGitRepo(repos, activeRepoId)
   const canConfigure = repo !== null
   const [setupScript, setSetupScript] = useState('pnpm install')
 
+  const { announce, message, clear, statusRegion } = useStatusAnnouncement(1800)
+  const [saving, setSaving] = useState(false)
+  const scriptField = useRequiredField(setupScript)
   const [seededFromRepo, setSeededFromRepo] = useState<typeof repo | undefined>(undefined)
   if (seededFromRepo !== repo) {
     setSeededFromRepo(repo)
@@ -136,17 +143,19 @@ export function SetupScriptAction(): React.JSX.Element {
       ...defaults,
       ...current,
       setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-      // Why: setup guide edits are local repo commands and must run after save.
-      commandSourcePolicy: current?.commandSourcePolicy ?? 'local-only',
       scripts: {
         ...defaults.scripts,
         ...current?.scripts,
         setup: setupScript.trim()
       }
     }
-    const updated = await updateRepo(repo.id, { hookSettings: nextHookSettings })
+    clear()
+    setSaving(true)
+    const updated = await updateRepo(repo.id, { hookSettings: nextHookSettings }).finally(() =>
+      setSaving(false)
+    )
     if (updated) {
-      toast.success(
+      announce(
         translate(
           'auto.components.feature.wall.FeatureWallSetupWorkflowActions.6299297dac',
           'Setup script saved'
@@ -160,7 +169,7 @@ export function SetupScriptAction(): React.JSX.Element {
         )
       )
     }
-  }, [repo, setupScript, updateRepo])
+  }, [announce, clear, repo, setupScript, updateRepo])
 
   // Why: disabled inputs with the prerequisite in fine print read as broken; lead with the fix.
   if (!canConfigure) {
@@ -181,8 +190,13 @@ export function SetupScriptAction(): React.JSX.Element {
     <div className="space-y-4">
       <div className="grid max-w-2xl gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <Input
+          {...scriptField.props}
           value={setupScript}
-          onChange={(event) => setSetupScript(event.target.value)}
+          disabled={saving}
+          onChange={(event) => {
+            clear()
+            setSetupScript(event.target.value)
+          }}
           placeholder={t(
             'auto.components.feature.wall.FeatureWallSetupWorkflowActions.5c5b65044e',
             'pnpm install'
@@ -197,12 +211,20 @@ export function SetupScriptAction(): React.JSX.Element {
           type="button"
           size="sm"
           className="gap-2"
-          disabled={setupScript.trim().length === 0}
-          onClick={() => void handleSaveSetupScript()}
+          disabled={saving}
+          onClick={() => {
+            if (scriptField.validate()) {
+              void handleSaveSetupScript()
+            }
+          }}
         >
-          <Save className="size-3.5" />
-          {t('auto.components.feature.wall.FeatureWallSetupWorkflowActions.14327073cc', 'Save')}
+          {message ? <Check className="size-3.5" /> : <Save className="size-3.5" />}
+          {message
+            ? t('agentCliUpdate.saved', 'Saved')
+            : t('auto.components.feature.wall.FeatureWallSetupWorkflowActions.14327073cc', 'Save')}
         </Button>
+        {statusRegion}
+        {scriptField.hint}
       </div>
       <Button
         type="button"
@@ -223,7 +245,7 @@ export function SetupScriptAction(): React.JSX.Element {
 
 export function useSetupTargetWorktree(): Worktree | null {
   const allWorktrees = useAllWorktrees()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   return useMemo(
     () =>
       allWorktrees.find((worktree) => worktree.id === activeWorktreeId) ?? allWorktrees[0] ?? null,

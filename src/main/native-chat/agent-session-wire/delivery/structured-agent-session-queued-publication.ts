@@ -3,14 +3,17 @@ import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
   type AgentSessionQueueBatchBlock,
   type AgentSessionQueuedMessage,
-  type AgentSessionQueuedMessagePausedReason,
   type AgentSessionQueuePause
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  journalDomainAdmittedPersonal,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
   queueBatchRevision,
+  queuePauseHolding,
   queuePauseLiftOnItsWay,
   visibleResumableQueuePause,
   type DerivedQueuePause
@@ -87,10 +90,11 @@ export function structuredQueueSendGate(
   }
 }
 
-/** Waiting and returned rows only. `paused` is a per-card hold (a failed conversion); a person's
- *  Stop pauses the queue, published once beside it. */
+/** Conversion holds are separate from queue pauses, which may cover only older cards. */
 function computePublishedQueuedMessages(
-  rows: readonly QueuedMessageRow[]
+  rows: readonly QueuedMessageRow[],
+  pauses: readonly DerivedQueuePause[],
+  publishTargetAgent: boolean
 ): AgentSessionQueuedMessage[] {
   const published: AgentSessionQueuedMessage[] = []
   for (const row of rows) {
@@ -104,11 +108,11 @@ function computePublishedQueuedMessages(
       row.deliveryMode === 'steer' &&
       row.unattended === false &&
       row.body.command === undefined
+    const { itemOwner } = row.body
+    const returnedRejection = row.state === 'returned' ? row.returnedRejection : null
     let body = row.body
-    let itemOwner = row.body.itemOwner
     if (itemOwner !== undefined) {
-      const { itemOwner: extracted, ...wireBody } = row.body
-      itemOwner = extracted
+      const { itemOwner: _owner, ...wireBody } = body
       body = wireBody
     }
     published.push({
@@ -116,24 +120,23 @@ function computePublishedQueuedMessages(
       position: row.position,
       body,
       state: row.state,
+      queuePaused: queuePauseHolding(pauses, row) !== undefined,
+      ...(!journalDomainAdmittedPersonal(row) ? { unattended: true as const } : {}),
       ...(itemOwner ? { itemOwner } : {}),
       ...(held ? { paused: true as const } : {}),
       // Unknown stored reasons remain plain holds.
-      ...(held && isPublishedPausedReason(row.holdReason) ? { pausedReason: row.holdReason } : {}),
-      ...(row.state === 'returned' ? { returnedReason: row.returnedReason } : {}),
-      ...(row.state === 'returned' && row.returnedRejection
-        ? { returnedRejection: row.returnedRejection }
+      ...(held && row.holdReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED
+        ? { pausedReason: row.holdReason }
         : {}),
-      ...(steers ? { steers: true as const } : {})
+      ...(row.state === 'returned' ? { returnedReason: row.returnedReason } : {}),
+      ...(returnedRejection ? { returnedRejection } : {}),
+      ...(steers ? { steers: true as const } : {}),
+      ...(publishTargetAgent && row.targetSelection
+        ? { targetAgent: row.targetSelection.agent }
+        : {})
     })
   }
   return published
-}
-
-function isPublishedPausedReason(
-  reason: string | null
-): reason is AgentSessionQueuedMessagePausedReason {
-  return reason === QUEUED_MESSAGE_PAUSED_SEND_FAILED
 }
 
 type ListMemo = {
@@ -212,7 +215,8 @@ function publishBatchBlock(
 }
 
 async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMemo> {
-  const key = journal.queuedMessages.revision()
+  const picksApply = isAgentSessionProviderSwitchReleased()
+  const key = `${journal.queuedMessages.revision()}:${Number(picksApply)}`
   const floor = JSON.stringify(journal.reopenFloor())
   const memo = listMemos.get(journal)
   if (memo && memo.key === key && memo.floor === floor) {
@@ -220,7 +224,7 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   }
   const rows = await journal.queuedMessages.list()
   const pauses = await structuredQueuePauses(journal)
-  const list = computePublishedQueuedMessages(rows)
+  const list = computePublishedQueuedMessages(rows, pauses, picksApply)
   if (list.length >= 2) {
     list[0]!.batchRevision = queueBatchRevision(journal.physicalCursor().epoch, rows, pauses)
   }
@@ -269,14 +273,15 @@ export async function readQueuePublication(
       !queuePauseLiftOnItsWay(
         resumable,
         sending,
+        // Only the person's send lifts a Stop or restart hold; pending mail cannot hide the bar.
         (submission) =>
-          resumable.reason !== 'stopped' || journalSubmissionIsPersonal(personal, submission)
+          resumable.reason === 'failed' || journalSubmissionIsPersonal(personal, submission)
       )
         ? resumable
         : null
     const working = input.work.activeTurnId() !== null || state.owedEnteredSubmissions.length > 0
     const queuePause =
-      pause?.reason === 'stopped' || (pause?.reason === 'failed' && !working)
+      pause && pause.reason !== 'cleared' && (pause.reason !== 'failed' || !working)
         ? { reason: pause.reason }
         : null
     const nextQueuedMessageId = input.selected?.messageId ?? null

@@ -20,8 +20,7 @@ import {
 const NO_SERVERS: readonly PairedServerListItem[] = []
 
 /** "Messages from other computers" for a bot host this app is paired to (WSL, a headless server):
- *  the servers it is paired to in turn, each switch set on that host. The same switch as this
- *  computer's, so a "Not now" given in an agent's chat on that host can be undone here. */
+ *  the servers it is paired to in turn, each switch toggling always-allow on that host. */
 export function PairedHostServerAccessSwitches({
   hostId
 }: {

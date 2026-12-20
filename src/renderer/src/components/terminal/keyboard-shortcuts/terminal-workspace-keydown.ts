@@ -17,6 +17,7 @@ import {
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getKeybindingContext } from '../workbench/terminal-workspace-model'
 import { isAgentTerminalPreviewTarget } from '../../dashboard/terminal-preview/agent-terminal-preview-target'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { resolveTerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import {
@@ -54,6 +55,11 @@ export function handleTerminalWorkspaceKeyDown(
       context,
       terminalShortcutPolicy
     })
+  // Why: tab commands would act on tabs hidden behind a modal, which owns the keyboard. Read the DOM
+  // once and only after a tab chord matched, so ordinary keystrokes pay nothing.
+  let modalCoversWorkspace: boolean | undefined
+  const matchTabShortcut = (actionId: KeybindingActionId): boolean =>
+    matchShortcut(actionId) && !(modalCoversWorkspace ??= isModalBackdropShown())
   const notifyTerminalCapture = (actionId: KeybindingActionId): void => {
     if (context !== 'terminal' || terminalShortcutPolicy !== 'orca-first') {
       return
@@ -68,7 +74,7 @@ export function handleTerminalWorkspaceKeyDown(
     const agentShortcut = resolveTerminalAgentTabShortcut({
       activeWorktreeId: floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId,
       keybindings,
-      matchShortcut,
+      matchShortcut: matchTabShortcut,
       includeTerminal: true
     })
     if (agentShortcut.actionId) {
@@ -102,7 +108,7 @@ export function handleTerminalWorkspaceKeyDown(
     }
   }
 
-  if (!event.repeat && matchShortcut('tab.reopenClosed')) {
+  if (!event.repeat && matchTabShortcut('tab.reopenClosed')) {
     event.preventDefault()
     notifyTerminalCapture('tab.reopenClosed')
     try {
@@ -117,7 +123,7 @@ export function handleTerminalWorkspaceKeyDown(
   if (!activeWorktreeId) {
     return
   }
-  if (!event.repeat && matchShortcut('tab.newBrowser')) {
+  if (!event.repeat && matchTabShortcut('tab.newBrowser')) {
     event.preventDefault()
     notifyTerminalCapture('tab.newBrowser')
     const browserWorkspaceId = floatingWorkspaceFocused
@@ -133,7 +139,7 @@ export function handleTerminalWorkspaceKeyDown(
     handleNewBrowserTab()
     return
   }
-  if (!event.repeat && matchShortcut('tab.newBrowserSplitRight')) {
+  if (!event.repeat && matchTabShortcut('tab.newBrowserSplitRight')) {
     event.preventDefault()
     notifyTerminalCapture('tab.newBrowserSplitRight')
     if (
@@ -144,7 +150,7 @@ export function handleTerminalWorkspaceKeyDown(
     }
     return
   }
-  if (!event.repeat && mobileEmulatorEnabled && matchShortcut('tab.newSimulator')) {
+  if (!event.repeat && mobileEmulatorEnabled && matchTabShortcut('tab.newSimulator')) {
     event.preventDefault()
     notifyTerminalCapture('tab.newSimulator')
     if (!ensureClientCreationActionAllowed(activeWorktreeId, 'mobile-emulator')) {
@@ -165,7 +171,7 @@ export function handleTerminalWorkspaceKeyDown(
   ) {
     return
   }
-  if (!event.repeat && matchShortcut('tab.newMarkdown')) {
+  if (!event.repeat && matchTabShortcut('tab.newMarkdown')) {
     event.preventDefault()
     notifyTerminalCapture('tab.newMarkdown')
     if (floatingWorkspaceFocused) {
@@ -187,7 +193,7 @@ export function handleTerminalWorkspaceKeyDown(
   ) {
     return
   }
-  if (!event.repeat && matchShortcut('tab.close')) {
+  if (!event.repeat && matchTabShortcut('tab.close')) {
     if (previewOwnsClose || floatingWorkspaceFocused) {
       return
     }
@@ -197,7 +203,7 @@ export function handleTerminalWorkspaceKeyDown(
     }
     return
   }
-  if (!event.repeat && matchShortcut('tab.closeAll')) {
+  if (!event.repeat && matchTabShortcut('tab.closeAll')) {
     event.preventDefault()
     notifyTerminalCapture('tab.closeAll')
     handleCloseAllFiles()
@@ -211,12 +217,12 @@ export function handleTerminalWorkspaceKeyDown(
   ) {
     return
   }
-  // Claim held repeats without switching again, or the newly active terminal receives the shortcut’s byte fallback.
+  // Claim held repeats, and chords under a modal, without switching, or a terminal receives the shortcut’s byte fallback.
   const claimTabSwitch = (): boolean => {
     event.preventDefault()
     event.stopPropagation()
     event.stopImmediatePropagation()
-    return !event.repeat
+    return !event.repeat && !(modalCoversWorkspace ??= isModalBackdropShown())
   }
   if (matchShortcut('tab.previousRecent')) {
     if (claimTabSwitch()) {

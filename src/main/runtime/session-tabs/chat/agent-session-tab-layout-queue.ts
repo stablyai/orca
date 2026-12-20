@@ -30,6 +30,8 @@ export function createChatTabLayoutQueue(deps: {
     command: ChatTabLayoutCommand,
     run?: { admit: (partitions?: readonly WorkspaceSessionState[]) => boolean }
   ) => Promise<LayoutApplyReply>
+  /** Optional batched commit for multi-change restoration; returning false falls back to `apply`. */
+  applyBatch?: (changes: readonly QueuedChatTabChange[]) => Promise<boolean>
 }) {
   let queue: Promise<void> = Promise.resolve()
   const pending = new Set<QueuedChatTabChange>()
@@ -70,7 +72,49 @@ export function createChatTabLayoutQueue(deps: {
         console.warn('[agent-session-tabs] reading chat tab changes failed:', error)
         return
       }
-      for (const queued of changes) {
+      let runChanges = changes
+      if (deps.applyBatch && changes.length > 1) {
+        const actionable: QueuedChatTabChange[] = []
+        const mutatedWorktrees = new Set<string>()
+        for (const queued of changes) {
+          try {
+            if (queued.eligible && !queued.eligible()) {
+              pending.delete(queued)
+              continue
+            }
+            if (commandNow(queued) !== null) {
+              actionable.push(queued)
+              mutatedWorktrees.add(queued.worktreeId)
+            } else if (mutatedWorktrees.has(queued.worktreeId)) {
+              actionable.push(queued)
+            } else {
+              pending.delete(queued)
+            }
+          } catch (error) {
+            pending.delete(queued)
+            console.warn('[agent-session-tabs] a chat tab change failed:', error)
+          }
+        }
+        if (actionable.length === 0) {
+          return
+        }
+        if (actionable.length > 1) {
+          let handled = false
+          try {
+            handled = await deps.applyBatch(actionable)
+          } catch (error) {
+            console.warn('[agent-session-tabs] a chat tab batch failed:', error)
+          }
+          if (handled) {
+            for (const queued of actionable) {
+              pending.delete(queued)
+            }
+            return
+          }
+        }
+        runChanges = actionable
+      }
+      for (const queued of runChanges) {
         try {
           let placementRetries = 0
           for (let step = 0; step < 2;) {

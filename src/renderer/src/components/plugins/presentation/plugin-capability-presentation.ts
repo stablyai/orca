@@ -1,3 +1,4 @@
+// @protected-copy: the capability lines a person consents to.
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { PLUGIN_CAPABILITY_DESCRIPTIONS } from '../../../../../shared/plugins/capabilities/plugin-capabilities'

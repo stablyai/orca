@@ -1,18 +1,28 @@
 // A window's view record must store what merging the window's whole save into main's layout stored, so dropping the
 // window's layout fields loses no focus, selection, title, draft or scrollback.
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import {
+  getDefaultSettings,
+  getDefaultWorkspaceSession
+} from '../../shared/orca-profiles/constants'
+import { createLayoutFallbackWindowTracker } from '../../shared/workspace-layout/layout-fallback-counters'
+import {
+  advanceSavedPartitionForViewWrite,
+  readSavedPartition
+} from '../runtime/terminal/surface/saved-partition-layout-cache'
+import { MainSurfacePublisher } from '../runtime/terminal/surface/main-terminal-surface-publisher'
+import { WorkspaceLayoutStream } from '../runtime/terminal/surface/workspace-layout-stream'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
-vi.mock('../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { patchStoredSession } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
 import { windowViewRecordOf } from '../../shared/workspace-layout/persistence/window-view-record'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionWriteListener } from './loading-store/workspace-sessions/workspace-session-write-listeners'
 import {
   addTerminal,
   fleet,
@@ -133,5 +143,198 @@ describe('a window view record on a main-owned layout', () => {
     const all = windowViewRecordOf(host, window, null)
     const saved = windowViewSaveForMain(stored, withoutLayout(window), host, all)
     expect(layoutOf(saved)).toEqual(expected)
+  })
+
+  it('reuses the already-loaded partition on large (>64 workspace) view patches and keeps row refreshes dirty-scoped', () => {
+    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
+    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
+    try {
+      // Build a 100-workspace fleet (> MAX_SLICED_WORKSPACES = 64) with non-terminal chat tabs.
+      const stored: WorkspaceSessionState = {
+        ...getDefaultWorkspaceSession(),
+        unifiedTabs: {},
+        tabGroups: {},
+        tabGroupLayouts: {}
+      }
+      for (let i = 0; i < 100; i += 1) {
+        const ws = key(i)
+        addTerminal(stored, ws, `term-${i}`, [leaf(1000 + i)], { groupId: `group-${i}` })
+        stored.unifiedTabs![ws]!.push({
+          id: `chat-${i}`,
+          entityId: `session-${i}`,
+          groupId: `group-${i}`,
+          worktreeId: ws,
+          executionHostId: host,
+          contentType: 'agent-session',
+          agentSessionAgent: 'codex',
+          label: `Old ${i}`,
+          customLabel: null,
+          color: null,
+          sortOrder: 1,
+          createdAt: 1
+        })
+        stored.tabGroups![ws]![0]!.tabOrder.push(`chat-${i}`)
+      }
+
+      let currentSession = stored
+      const sessionListeners = new Set<WorkspaceSessionWriteListener>()
+      const storeOwner = {
+        getAllWorkspaceSessionPartitionIds: (): (typeof host)[] => [host],
+        getWorkspaceSessionHostIds: (): (typeof host)[] => [host],
+        getWorkspaceSession: () => currentSession,
+        getPtyBindingGenerationVersion: () => 0,
+        getSettings: () => ({ ...getDefaultSettings('/tmp'), tabAutoGenerateTitle: false }),
+        getWorktreeMeta: () => undefined,
+        onWorkspaceSessionWritten: (listener: WorkspaceSessionWriteListener) => {
+          sessionListeners.add(listener)
+          return () => {
+            sessionListeners.delete(listener)
+          }
+        },
+        onStateWritten: () => () => {}
+      }
+      const stream = new WorkspaceLayoutStream({
+        store: () => storeOwner,
+        homeHostId: () => host,
+        liveTitle: () => null
+      })
+      const heldRows = new Map<string, RuntimeMobileSessionTabsSnapshot>()
+      const replacedWorktrees: string[] = []
+      const publisher = new MainSurfacePublisher({
+        store: () => storeOwner,
+        reads: () => stream,
+        homeHostId: () => host,
+        registered: () => null,
+        exited: () => false,
+        paneStartFact: () => null,
+        readyGraphPublisher: () => 1,
+        publish: () => {},
+        heldRows: () => heldRows,
+        replaceHeldRows: (worktreeId, next) => {
+          replacedWorktrees.push(worktreeId)
+          heldRows.set(worktreeId, next)
+          return true
+        },
+        fenceRows: (rows) => rows,
+        fenceRowsReadOnly: (rows) => rows,
+        viewOf: () => null,
+        publicationEpoch: () => 'epoch-1',
+        worktreeInstanceId: () => undefined,
+        keepsRuntimePage: () => false,
+        runtimePageIds: () => new Set(),
+        livePage: () => ({ certificateFailure: null }),
+        externalRowChanges: () => ({ cursor: 1, dirty: new Set<string>() })
+      })
+
+      // Warm the saved-partition cache and seed owned rows once.
+      readSavedPartition(host, currentSession, storeOwner)
+      publisher.withMainSurfaces(1, { tabs: [], leaves: [] })
+      publisher.refreshOwnedRows()
+      replacedWorktrees.length = 0
+      const fallbackTracker = createLayoutFallbackWindowTracker()
+
+      // Send a large tabLabels patch touching 70 workspaces (> MAX_SLICED_WORKSPACES) plus 10 unchanged.
+      const window = structuredClone(currentSession)
+      const sentWorkspaces: string[] = []
+      const tabLabels: Record<string, Record<string, string>> = {}
+      for (let i = 0; i < 80; i += 1) {
+        const ws = key(i)
+        sentWorkspaces.push(ws)
+        const nextLabel = i < 70 ? `New ${i}` : `Old ${i}`
+        window.unifiedTabs![ws]![1]!.label = nextLabel
+        tabLabels[ws] = { [`chat-${i}`]: nextLabel }
+      }
+      const record = { workspaces: sentWorkspaces, tabLabels }
+
+      const { patch, partitionAdvance } = windowViewPatchForMain(
+        currentSession,
+        {},
+        host,
+        record,
+        undefined,
+        storeOwner
+      )
+      expect(partitionAdvance).toBeDefined()
+      expect(partitionAdvance!.changedWorkspaces).toHaveLength(70)
+      const patchFallbacks = fallbackTracker.read()?.fallbacks ?? {}
+      expect(patchFallbacks['window_view_save.whole_partition_load']).toBeUndefined()
+      expect(patchFallbacks['saved_partition.whole_load']).toBeUndefined()
+
+      const prevSession = currentSession
+      currentSession = { ...currentSession, ...patch }
+      expect(
+        advanceSavedPartitionForViewWrite({
+          hostId: host,
+          previousSession: prevSession,
+          nextSession: currentSession,
+          owner: storeOwner,
+          desktopViewMaps: partitionAdvance!.desktopViewMaps,
+          facts: partitionAdvance!.facts,
+          changedWorkspaces: partitionAdvance!.changedWorkspaces
+        })
+      ).toBe(true)
+      for (const listener of sessionListeners) {
+        listener(host, new Set(partitionAdvance!.changedWorkspaces), new Set())
+      }
+
+      // Subsequent reads hit the owner cache without loadWholePartition, and row refresh stays dirty-scoped.
+      const cachedAfterAdvance = readSavedPartition(host, currentSession, storeOwner)
+      expect(cachedAfterAdvance.source).toBe('owner-cache')
+      expect(publisher.refreshOwnedRows(undefined, true)).toBe(true)
+      expect(fallbackTracker.read()).toBeNull()
+      expect(replacedWorktrees).toHaveLength(70)
+      expect(new Set(replacedWorktrees)).toEqual(
+        new Set(Array.from({ length: 70 }, (_, i) => key(i)))
+      )
+
+      // Exact cache-content parity with a fresh load of the persisted session, and exact layout parity with a full merge.
+      const freshLoaded = loadWorkspaceLayoutWithoutReport(
+        host,
+        currentSession,
+        nameBasedLoadContext()
+      )
+      expect(cachedAfterAdvance.load.loaded.layout.workspaces).toEqual(
+        freshLoaded.layout.workspaces
+      )
+      expect(cachedAfterAdvance.load.loaded.desktopView).toEqual(freshLoaded.desktopView)
+      expect({
+        tabLabels: cachedAfterAdvance.load.loaded.facts.tabLabels,
+        terminalRows: cachedAfterAdvance.load.loaded.facts.terminalRows,
+        scrollback: cachedAfterAdvance.load.loaded.facts.scrollback,
+        browserTabs: cachedAfterAdvance.load.loaded.facts.browserTabs
+      }).toEqual({
+        tabLabels: freshLoaded.facts.tabLabels,
+        terminalRows: freshLoaded.facts.terminalRows,
+        scrollback: freshLoaded.facts.scrollback,
+        browserTabs: freshLoaded.facts.browserTabs
+      })
+      expect(layoutOf(currentSession)).toEqual(layoutOf(mergedWindowSave(stored, window)))
+
+      // The oracle must verify large-partition (> 64 workspaces) advances and throw on cache drift.
+      const driftedFacts = {
+        ...partitionAdvance!.facts,
+        tabLabels: {
+          ...partitionAdvance!.facts.tabLabels,
+          [key(0)]: { 'chat-0': 'CORRUPTED' }
+        }
+      }
+      expect(() =>
+        advanceSavedPartitionForViewWrite({
+          hostId: host,
+          previousSession: currentSession,
+          nextSession: { ...currentSession },
+          owner: storeOwner,
+          desktopViewMaps: partitionAdvance!.desktopViewMaps,
+          facts: driftedFacts,
+          changedWorkspaces: [key(0)]
+        })
+      ).toThrow(/saved-partition-layout-cache/)
+    } finally {
+      if (prevOracle === undefined) {
+        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
+      } else {
+        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
+      }
+    }
   })
 })

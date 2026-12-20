@@ -5,7 +5,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { isMobileMethodUnavailableError } from '../../../../transport/rpc/mobile-method-unavailable'
 import { githubPrRequestParams } from '../../github-operations/github-pr-repo-slug'
 import { githubPrCommentsRead } from '../../github-operations/github-pr-read-operations'
-import { prRepoSlug, type PrDetailsInput } from '../mobile-pr-queries'
+import { prRepoSlug, type GitLabMrSidebarDetails, type PrDetailsInput } from '../mobile-pr-queries'
 
 export class PrCommentsUnavailableError extends Error {}
 
@@ -37,13 +37,26 @@ export function acceptPrComments(
   comments: PRComment[] | null,
   updatedAt?: number
 ): void {
-  const current = queryClient.getQueryData<GitHubWorkItemDetails>(detailsKey)
+  const current = queryClient.getQueryData<GitHubWorkItemDetails | GitLabMrSidebarDetails>(
+    detailsKey
+  )
   if (!current) {
     return
   }
+  const existingComments = 'details' in current ? current.details.comments : current.comments
   // The host also returns [] when all comment sources fail; verify before clearing the conversation.
-  if (comments === null || (comments.length === 0 && current.comments.length > 0)) {
+  if (comments === null || (comments.length === 0 && existingComments.length > 0)) {
     void queryClient.invalidateQueries({ queryKey: detailsKey, exact: true })
+    return
+  }
+  if ('details' in current) {
+    // Preserve existing dataUpdatedAt on the GitLab wrapper so comments-only reads do not revert fresher polled checks.
+    const previousUpdatedAt = queryClient.getQueryState(detailsKey)?.dataUpdatedAt
+    queryClient.setQueryData<GitLabMrSidebarDetails>(
+      detailsKey,
+      { ...current, details: { ...current.details, comments } },
+      previousUpdatedAt ? { updatedAt: previousUpdatedAt } : undefined
+    )
     return
   }
   queryClient.setQueryData<GitHubWorkItemDetails>(

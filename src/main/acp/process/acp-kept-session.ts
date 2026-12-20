@@ -1,8 +1,6 @@
 import type { z } from 'zod'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
-
-export type { AcpRelayedProcess }
 import { settleAcpSessionCall } from '../protocol/acp-session-call'
 import type { AcpPendingCalls } from '../transport/acp-pending-calls'
 import {
@@ -10,12 +8,8 @@ import {
   type InitializeResponse,
   type PromptResponse
 } from '../generated/acp-protocol.generated'
-import {
-  acpKeptAgent,
-  restorableAcpSession,
-  type AcpKeptAgent,
-  type AcpRelayedProcess
-} from './acp-kept-agent'
+import { acpKeptAgent, restorableAcpSession, type AcpKeptAgent } from './acp-kept-agent-state'
+import type { AcpRelayedProcess } from './acp-kept-agent'
 import type { AcpRelayTurns } from './acp-relay-turns'
 import type { KeptAcpAdoptedPrompt } from './acp-structured-connection'
 
@@ -29,6 +23,7 @@ type AdoptedEntry = {
   onReceived?: (response: PromptResponse) => void
   onRejected?: (error: unknown) => void
   fail: (error: unknown) => void
+  whole: boolean
 }
 
 /**
@@ -78,7 +73,12 @@ export class AcpKeptSession {
           reject(outcome.error)
         }
       }
-      const entry: AdoptedEntry = { id, promise, fail: (error) => finish({ ok: false, error }) }
+      const entry: AdoptedEntry = {
+        id,
+        promise,
+        fail: (error) => finish({ ok: false, error }),
+        whole: this.kept.wholePromptIds.includes(id)
+      }
       let sent = false
       const send = (outcome: NonNullable<AdoptedEntry['settled']>): void => {
         if (sent) {
@@ -217,7 +217,7 @@ export class AcpKeptSession {
     return `${this.child.relayId}:${this.child.attachResult?.truncatedThrough ?? this.child.attachedFrom}`
   }
 
-  /** The replay holds that prompt's every line, so its messages are numbered as the live run did. */
+  /** The replay holds every kept prompt's every line, so messages can keep live numbering. */
   get promptReplayedWhole(): boolean {
     return this.kept.earlierPromptWhole
   }
@@ -225,6 +225,7 @@ export class AcpKeptSession {
   earlierPrompts(count?: number): readonly KeptAcpAdoptedPrompt[] {
     const entries = count === undefined ? this.adopted : this.adopted.slice(-count)
     return entries.map((entry) => ({
+      whole: entry.whole,
       answered: (received, rejected) => {
         if (entry.settled) {
           if (entry.settled.ok) {

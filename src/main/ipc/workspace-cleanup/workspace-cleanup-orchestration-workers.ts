@@ -5,6 +5,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import type { WorkerCreatedWorktree } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
+import { throwIfWorkspaceCleanupScanAborted } from './workspace-cleanup-scan-primitives'
 
 /** A workspace a worker start created whose worker has been released. */
 export type WorkspaceCleanupReleasedWorker = {
@@ -21,25 +22,29 @@ export type WorkspaceCleanupReleasedWorkerLookup = (
 export function createWorkspaceCleanupReleasedWorkerLookup(
   store: RuntimeStore,
   getOrchestrationDb: (() => OrchestrationDb | null) | undefined,
-  worktreeIds?: readonly string[]
+  worktreeIds?: readonly string[],
+  signal?: AbortSignal
 ): WorkspaceCleanupReleasedWorkerLookup {
   let workerCreatedWorktrees: Promise<ReadonlyMap<string, WorkerCreatedWorktree>> | undefined
   return async (worktree, repoWorktrees) => {
-    workerCreatedWorktrees ??= readWorkerCreatedWorktrees(getOrchestrationDb, worktreeIds)
+    workerCreatedWorktrees ??= readWorkerCreatedWorktrees(getOrchestrationDb, worktreeIds, signal)
     return resolveReleasedWorker(worktree, repoWorktrees, await workerCreatedWorktrees, store)
   }
 }
 
 async function readWorkerCreatedWorktrees(
   getOrchestrationDb: (() => OrchestrationDb | null) | undefined,
-  worktreeIds?: readonly string[]
+  worktreeIds?: readonly string[],
+  signal?: AbortSignal
 ): Promise<ReadonlyMap<string, WorkerCreatedWorktree>> {
+  throwIfWorkspaceCleanupScanAborted(signal)
   try {
     const db = getOrchestrationDb?.()
     return db
-      ? await orchestrationReader().read(db, 'workerCreatedWorktrees', { worktreeIds })
+      ? await orchestrationReader().read(db, 'workerCreatedWorktrees', { worktreeIds }, signal)
       : new Map()
   } catch (error) {
+    throwIfWorkspaceCleanupScanAborted(signal)
     console.warn('Workspace cleanup could not read orchestration workers', error)
     return new Map()
   }

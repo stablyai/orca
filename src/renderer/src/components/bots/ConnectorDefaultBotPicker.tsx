@@ -31,7 +31,11 @@ export function ConnectorDefaultBotPicker(p: {
       value={p.defaultBotId ?? ASK_EACH_TIME}
       onValueChange={(v) => void p.onChoose(v === ASK_EACH_TIME ? null : v)}
     >
-      <SelectTrigger size="sm" aria-label={p.ariaLabel} className="min-w-40">
+      <SelectTrigger
+        size="sm"
+        aria-label={p.ariaLabel}
+        className="min-w-[min(10rem,100%)] max-w-full"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

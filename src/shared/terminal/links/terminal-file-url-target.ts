@@ -18,6 +18,8 @@ export type TerminalFileUrlTargetOptions = {
   allowUncHost?: boolean
   /** Permit only this specific non-WSL UNC server (the workspace's own SMB host). */
   allowedUncHost?: string | null
+  /** This machine's hostname; a file URL naming it is local, like `localhost` (RFC 8089). */
+  localHostname?: string | null
 }
 
 // Why: taken whole or not at all, so `#L10n-guide` and `#L1/x` end at `#` as before.
@@ -57,22 +59,23 @@ export function resolveTerminalFileUrlTarget(
     const permitted =
       options.allowUncHost === true || isSameUncHost(targetHost, options.allowedUncHost)
     if (!permitted) {
-      return null
+      if (!isSameUncHost(parsed.hostname, options.localHostname)) {
+        return null
+      }
+      const local = new URL(parsed)
+      local.hostname = ''
+      return resolveTerminalFileUrlTarget(local, options)
     }
-  }
-
-  const hashTarget = parseLineHashFragment(parsed.hash)
-  if (hashTarget) {
-    return { filePath, line: hashTarget.line, column: hashTarget.column }
   }
 
   // Encoded colons belong to the filename; only a literal URL suffix denotes a location.
   const suffix = parseUrlPathLineSuffix(parsed.pathname)
-  if (suffix) {
-    const targetPath = filePath.slice(0, -suffix.suffixLength)
-    if (!targetPath.endsWith('/') && !targetPath.endsWith('\\')) {
-      return { filePath: targetPath, line: suffix.line, column: suffix.column }
-    }
-  }
-  return { filePath, line: null, column: null }
+  const suffixPath = suffix ? filePath.slice(0, -suffix.suffixLength) : ''
+  const pathTarget =
+    suffix && !suffixPath.endsWith('/') && !suffixPath.endsWith('\\')
+      ? { filePath: suffixPath, line: suffix.line, column: suffix.column }
+      : { filePath, line: null, column: null }
+  const hashTarget = parseLineHashFragment(parsed.hash)
+  // Why: a line-less fragment (`#L0`, overflow) must not hide a valid `:line(:col)` suffix.
+  return hashTarget?.line == null ? pathTarget : { filePath: pathTarget.filePath, ...hashTarget }
 }

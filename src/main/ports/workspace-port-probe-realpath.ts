@@ -179,7 +179,7 @@ export async function refreshMissingTrackedWorktreeAliasesWithRealpath(
   const stalePaths: string[] = []
   const seen = new Set<string>()
   for (const worktreeId of trackedWorktreeIds) {
-    const workspacePath = snapshot.getPathForWorktreeId(worktreeId)
+    const workspacePath = snapshot.getWorktree(worktreeId)?.path
     if (!workspacePath || freshlyResolvedPaths.has(workspacePath) || seen.has(workspacePath)) {
       continue
     }

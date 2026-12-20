@@ -4,7 +4,19 @@ import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
 import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
 import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
-import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
+import {
+  getBaseVersionManagerDirectories,
+  getSystemCliInstallDirectories
+} from './system-cli-install-dirs'
+import { firstCodexAppFallback } from './codex-app-launcher'
+import {
+  absoluteOverrideCandidates,
+  getExecutableNames,
+  isSpawnableCommand,
+  isWindowsExtensionlessPath
+} from './executable-names'
+
+export { getExecutableNames, isSpawnableCommand, isWindowsExtensionlessPath }
 
 export type ResolveCommandOptions = {
   pathEnv?: string | null
@@ -16,14 +28,6 @@ export type ResolveCommandOptions = {
   installDirAllowed?: (dir: string) => boolean
   /** Cancel an async walk before admitting further filesystem reads. */
   signal?: AbortSignal
-}
-
-export function getExecutableNames(platform: NodeJS.Platform, commandName: string): string[] {
-  if (platform === 'win32') {
-    return [`${commandName}.cmd`, `${commandName}.exe`, `${commandName}.bat`, commandName]
-  }
-
-  return [commandName]
 }
 
 // Windows installers often quote PATH entries; cmd strips only double quotes, so match the terminal.
@@ -126,45 +130,6 @@ function findFirstExecutable(
   return runCliFsReadsSync(firstRunnable(platform, directories, executableNames))
 }
 
-function getBaseVersionManagerDirectories(
-  platform: NodeJS.Platform,
-  homePath: string,
-  fnmDirectories: string[]
-): string[] {
-  const directories = [
-    join(homePath, '.volta', 'bin'),
-    join(homePath, '.asdf', 'shims'),
-    ...fnmDirectories,
-    join(homePath, '.local', 'share', 'mise', 'shims')
-  ]
-
-  if (platform === 'win32') {
-    // Native Windows Claude installs here; GUI launches may lack the user PATH entry.
-    directories.push(join(homePath, '.local', 'bin'))
-    // Codex's official Windows installer; also absent from a GUI launch's PATH until restart.
-    directories.push(join(homePath, 'AppData', 'Local', 'Programs', 'OpenAI', 'Codex', 'bin'))
-    // Antigravity's official Windows installer; also absent from a GUI launch's PATH until restart.
-    directories.push(join(homePath, 'AppData', 'Local', 'agy', 'bin'))
-    // Qwen Code's standalone Windows installer places its qwen.cmd shim here.
-    directories.push(join(homePath, 'AppData', 'Local', 'qwen-code', 'bin'))
-    directories.push(join(homePath, 'AppData', 'Roaming', 'npm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'pnpm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'Yarn', 'bin'))
-  } else {
-    directories.push(join(homePath, '.local', 'bin'))
-    // pnpm global bins vary by platform, unlike npm’s ~/.local/bin.
-    if (platform === 'darwin') {
-      directories.push(join(homePath, 'Library', 'pnpm'))
-    } else {
-      directories.push(join(homePath, '.local', 'share', 'pnpm'))
-    }
-    directories.push(join(homePath, '.yarn', 'bin'))
-  }
-
-  directories.push(join(homePath, '.bun', 'bin'))
-  return directories
-}
-
 function getVersionManagerDirectories(
   platform: NodeJS.Platform,
   homePath: string,
@@ -201,15 +166,16 @@ export function* cliCommandLookup(
   const platform = options.platform ?? process.platform
   const names = getExecutableNames(platform, commandName)
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
+  const home = options.homePath ?? homedir()
+  const allow = options.installDirAllowed
   return (
     (yield* firstRunnable(platform, splitPath(pathEnv, platform), names)) ??
     (yield* firstRunnable(
       platform,
-      (yield* cliInstallDirectories(platform, options.homePath ?? homedir())).filter(
-        options.installDirAllowed ?? (() => true)
-      ),
+      (yield* cliInstallDirectories(platform, home)).filter(allow ?? (() => true)),
       names
     )) ??
+    (yield* firstCodexAppFallback(commandName, platform, home, names, allow)) ??
     commandName
   )
 }
@@ -227,20 +193,30 @@ export function* executableCommandLookup(
   options: ResolveCommandOptions = {}
 ): CliFsReads<string | null> {
   const platform = options.platform ?? process.platform
+  const pathModule = platform === 'win32' ? win32 : posix
   const expanded =
     command.startsWith('~/') || command.startsWith('~\\')
-      ? join(options.homePath ?? homedir(), command.slice(2))
+      ? pathModule.join(options.homePath ?? homedir(), command.slice(2))
       : command
-  if (isAbsolute(expanded)) {
-    return (yield { kind: 'runnable', platform, path: expanded }) === true ? expanded : null
+  if (pathModule.isAbsolute(expanded)) {
+    for (const candidate of absoluteOverrideCandidates(platform, command, expanded)) {
+      if ((yield { kind: 'runnable', platform, path: candidate }) === true) {
+        return candidate
+      }
+    }
+    return null
   }
   // Relative paths depend on the workspace, which a session-less catalog cannot name.
-  if (expanded.includes('/') || expanded.includes('\\')) {
+  if (
+    expanded.includes('/') ||
+    expanded.includes('\\') ||
+    (platform === 'win32' && /^[A-Za-z]:/.test(expanded))
+  ) {
     return null
   }
   // The lookup returns an absolute path only after a runnable check.
   const resolved = yield* cliCommandLookup(expanded, options)
-  return isAbsolute(resolved) ? resolved : null
+  return pathModule.isAbsolute(resolved) ? resolved : null
 }
 
 export function resolveExecutableCommand(
@@ -255,11 +231,6 @@ export function expandHomeArgs(args: readonly string[], homePath?: string): stri
   return args.map((token) =>
     token.startsWith('~/') ? resolve(homePath ?? homedir(), token.slice(2)) : token
   )
-}
-
-// Extensionless commands cannot spawn on Windows; .cmd/.bat use Orca's shim handling.
-export function isSpawnableCommand(platform: NodeJS.Platform, command: string): boolean {
-  return platform !== 'win32' || /\.(exe|com|cmd|bat)$/i.test(command)
 }
 
 /** `resolveCliCommands`' walk: each command's path, or its name when none is found. Run with
@@ -283,7 +254,15 @@ export function* cliCommandsLookup(
       ? null
       : yield* firstRunnable(platform, pathDirectories, executableNames)
     const installCandidate =
-      pathCandidate ?? (yield* firstRunnable(platform, installDirectories, executableNames))
+      pathCandidate ??
+      (yield* firstRunnable(platform, installDirectories, executableNames)) ??
+      (yield* firstCodexAppFallback(
+        commandName,
+        platform,
+        homePath,
+        executableNames,
+        options.installDirAllowed
+      ))
     resolved.set(commandName, installCandidate ?? commandName)
   }
 

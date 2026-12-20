@@ -76,6 +76,11 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
       translate('components.native-chat.writeNotice.startNewChat', COPY.startNewChat),
     notSignedIn: (values) =>
       translate('components.native-chat.failureWords.notSignedIn', COPY.notSignedIn, values),
+    antigravityAuthUnreachable: () =>
+      translate(
+        'components.native-chat.failureWords.antigravityAuthUnreachable',
+        COPY.antigravityAuthUnreachable
+      ),
     ...AVAILABILITY_PIECES,
     signInFirst: () =>
       translate('components.native-chat.failureWords.signInFirst', COPY.signInFirst),

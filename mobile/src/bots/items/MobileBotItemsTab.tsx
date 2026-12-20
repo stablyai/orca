@@ -4,7 +4,7 @@
 // Select there starts multi-select, where taps check rows and a floating bar moves them all at once.
 import { useMemo, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { Inbox } from 'lucide-react-native'
+import { MobileBotItemsEmpty } from './MobileBotItemsEmpty'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
@@ -33,9 +33,10 @@ import {
   LIST_LEADING_INSET
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { stylesSheet } from './MobileBotItemsTab.styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotSettingsOffline } from '../MobileBotSettingsOffline'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
@@ -67,12 +68,14 @@ export function MobileBotItemsTab({
   selected,
   onSelected,
   onOpen,
+  onOpenHome,
   setSheet,
   after,
   asks,
   askOpeners,
   client,
-  showToast
+  showToast,
+  listVisible = true
 }: {
   bot: PhoneBot
   items: PhoneBotItems
@@ -90,6 +93,7 @@ export function MobileBotItemsTab({
   /** `walk`: the item's section as it shows now, which the item page steps through. */
   onOpen: (item: BotItem, walk: BotItemWalk | null) => void
   setSheet: (sheet: BotItemSheet) => void
+  onOpenHome?: () => void
   /** Automations and Up next, below the groups as on the desktop; hidden while filtered. */
   after: ReactNode
   /** Orca's asks the phone reads; they lead Needs you whatever the items say. */
@@ -97,6 +101,8 @@ export function MobileBotItemsTab({
   askOpeners: PhoneAskOpeners
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
+  /** False while covered by a detail page or hidden route: releases row thumbnails. */
+  listVisible?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -178,14 +184,9 @@ export function MobileBotItemsTab({
     body = (
       <>
         {asks.length > 0 ? asksOnly : null}
-        <MobileStateView
-          icon={Inbox}
-          title={t('bots.items.empty.title', 'No items yet')}
-          message={t(
-            'bots.items.empty.body',
-            'When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.',
-            { bot: botName }
-          )}
+        <MobileBotItemsEmpty
+          botName={botName}
+          onOpenHome={online && !failed && !bot.paused ? onOpenHome : undefined}
         />
       </>
     )
@@ -223,6 +224,8 @@ export function MobileBotItemsTab({
           selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
         }
         answers={selecting ? undefined : answers}
+        client={client}
+        listVisible={listVisible && !failed}
       />
     )
     // Paused and offline say so elsewhere, as on the desktop.
@@ -275,8 +278,23 @@ export function MobileBotItemsTab({
   return (
     <>
       {heldStreams}
-      {failed ? <ReadFailed onRetry={items.retry} /> : null}
-      <View style={failed ? styles.dimmed : undefined}>{body}</View>
+      {/* A kept list while the host is out: its rows are off, and this says why. */}
+      {!online ? (
+        <MobileBotSettingsOffline hostName={hostName} client={client} online={online} />
+      ) : failed ? (
+        <ReadFailed onRetry={items.retry} />
+      ) : null}
+      <View
+        style={
+          failed || !online
+            ? styles.dimmed
+            : all.length === 0 && !filtered && !asks.length
+              ? styles.fill
+              : undefined
+        }
+      >
+        {body}
+      </View>
       {below}
     </>
   )
@@ -347,6 +365,7 @@ export function ItemGroup({
         title={botItemGroupName(id, t)}
         count={total}
         accessibilityLabel={`${botItemGroupName(id, t)} ${total}`}
+        variant="prominent"
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
         action={
@@ -389,16 +408,3 @@ export function ItemGroup({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  unseen: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
-  },
-  fresh: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  freshText: { fontSize: typography.metaSize, color: colors.textPrimary },
-  dimmed: { opacity: feedback.disabledOpacity },
-  failed: { marginBottom: spacing.sm }
-}))
