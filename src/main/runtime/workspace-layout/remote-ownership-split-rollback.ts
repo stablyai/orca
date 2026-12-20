@@ -18,6 +18,7 @@ export type RemoteSplitRollback = {
   readonly workspace: string
   readonly toGroupId: string
   readonly tabId: string
+  readonly desktopTabId: string
   readonly index: number
 }
 
@@ -32,15 +33,16 @@ export function captureRemoteSplitRollback(
     return null
   }
   const preLayout = cache.desktopLayout(workspaceKey)?.layout
-  const origin = preLayout?.groups.find((group) => group.id === serverCommand.besideGroupId)
+  const origin = preLayout?.groups.find((group) => group.tabOrder.includes(desktopCommand.tabId))
   const index = origin?.tabOrder.indexOf(desktopCommand.tabId) ?? -1
   if (!origin || index < 0) {
     return null
   }
   return {
     workspace: serverCommand.workspace,
-    toGroupId: serverCommand.besideGroupId,
+    toGroupId: origin.id,
     tabId: serverCommand.tabId,
+    desktopTabId: desktopCommand.tabId,
     index
   }
 }
@@ -49,9 +51,19 @@ export async function rollbackRemoteSplitGroup(
   environmentId: string,
   transport: RemoteServerLayoutTransport,
   rollback: RemoteSplitRollback | null,
-  createdGroupId: string | undefined
+  createdGroupId: string | undefined,
+  currentLayout?: WorkspaceLayout
 ): Promise<void> {
   if (!rollback || !createdGroupId || createdGroupId === rollback.toGroupId) {
+    return
+  }
+  // Skip rollback if another client already moved/closed the tab; waitForSeq-timeout lacks a wire source-group guard (follow-up).
+  if (
+    currentLayout &&
+    !currentLayout.groups
+      .find((group) => group.id === createdGroupId)
+      ?.tabOrder.includes(rollback.desktopTabId)
+  ) {
     return
   }
   try {
@@ -128,7 +140,8 @@ export async function executeRemoteOwnershipCommand(args: {
       session.environmentId,
       transport,
       splitRollback,
-      reply.result.groupId
+      reply.result.groupId,
+      reply.frameSeq !== undefined ? updatedLayout : undefined
     )
     return { ok: false, code: 'group_set_changed' }
   } finally {

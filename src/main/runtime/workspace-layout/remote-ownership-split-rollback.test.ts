@@ -82,7 +82,36 @@ function splitLayout(newGroupId: string): PublishedWorkspaceLayout {
   }
 }
 
-function makeHarness(applyLayout: RemoteServerLayoutTransport['applyLayout']) {
+const LEAF_3 = '33333333-3333-4333-8333-333333333333'
+
+function crossGroupLayout(): PublishedWorkspaceLayout {
+  const base = initialLayout()
+  return {
+    ...base,
+    groups: [
+      { id: 'g-1', tabIds: ['tab-1', 'tab-2'] },
+      { id: 'g-2', tabIds: ['tab-3'] }
+    ],
+    tabs: [
+      ...base.tabs,
+      {
+        id: 'tab-3',
+        kind: 'terminal',
+        entityId: 'tab-3',
+        executionHostId: 'local',
+        createdAt: 1,
+        customTitle: 'Three',
+        color: null,
+        terminal: { root: { type: 'leaf', leafId: LEAF_3 }, panes: [{ leafId: LEAF_3 }] }
+      }
+    ]
+  }
+}
+
+function makeHarness(
+  applyLayout: RemoteServerLayoutTransport['applyLayout'],
+  layout: PublishedWorkspaceLayout = initialLayout()
+) {
   const upstreamOpens: RemoteLayoutUpstreamCallbacks[] = []
   const transport: RemoteServerLayoutTransport = {
     getInitialStatuses: () => [statusSnapshot()],
@@ -103,7 +132,7 @@ function makeHarness(applyLayout: RemoteServerLayoutTransport['applyLayout']) {
       type: 'snapshot',
       epoch: 'ep-1',
       seq: 1,
-      workspaces: [{ key: WS_A, layout: initialLayout() }]
+      workspaces: [{ key: WS_A, layout }]
     },
     _meta: { runtimeId: 'rt-1' }
   })
@@ -215,6 +244,80 @@ describe('applyRemoteOwnershipCommand splitGroup rollback (#71016)', () => {
       harness.upstream.onClose()
       expect(await replyPromise).toEqual({ ok: false, code: 'group_set_changed' })
       expect(calls).toBe(2)
+    } finally {
+      harness.cleanup()
+    }
+  })
+
+  it('rolls back a cross-group split-edge drop to the tab source group instead of besideGroupId', async () => {
+    const sent: { command: unknown; opts: unknown }[] = []
+    const harness = makeHarness(async (_envId, command, opts) => {
+      sent.push({ command, opts })
+      return { ok: true, result: { groupId: 'g-6' }, frameSeq: 3 }
+    }, crossGroupLayout())
+    try {
+      const replyPromise = harness.manager.applyInCommit(
+        workspaceIdentityOf(HOST_ID, WS_A),
+        { ...SPLIT_COMMAND, besideGroupId: 'g-2' },
+        () => true
+      )
+      await Promise.resolve()
+      harness.upstream.onClose()
+      expect(await replyPromise).toEqual({ ok: false, code: 'group_set_changed' })
+      expect(sent.at(-1)).toEqual({
+        command: {
+          type: 'moveTabs',
+          workspace: WS_A,
+          toGroupId: 'g-1',
+          moves: [{ tabId: 'tab-2', index: 1 }]
+        },
+        opts: { durable: true }
+      })
+    } finally {
+      harness.cleanup()
+    }
+  })
+
+  it('skips rollback on commit() veto when another client already moved the tab out of createdGroupId', async () => {
+    let calls = 0
+    const harness = makeHarness(async () => {
+      calls += 1
+      return { ok: true, result: { groupId: 'g-4' }, frameSeq: 2 }
+    }, crossGroupLayout())
+    try {
+      const replyPromise = harness.manager.applyInCommit(
+        workspaceIdentityOf(HOST_ID, WS_A),
+        SPLIT_COMMAND,
+        () => false
+      )
+      await Promise.resolve()
+      const base = crossGroupLayout()
+      harness.upstream.onResponse({
+        id: 'sub',
+        ok: true,
+        result: {
+          type: 'records',
+          epoch: 'ep-1',
+          seq: 2,
+          workspaces: [
+            {
+              key: WS_A,
+              change: 'layout',
+              layout: {
+                ...base,
+                groups: [
+                  { id: 'g-1', tabIds: ['tab-1'] },
+                  { id: 'g-2', tabIds: ['tab-3', 'tab-2'] },
+                  { id: 'g-4', tabIds: [] }
+                ]
+              }
+            }
+          ]
+        },
+        _meta: { runtimeId: 'rt-1' }
+      })
+      expect(await replyPromise).toEqual({ ok: false, code: 'group_set_changed' })
+      expect(calls).toBe(1)
     } finally {
       harness.cleanup()
     }
