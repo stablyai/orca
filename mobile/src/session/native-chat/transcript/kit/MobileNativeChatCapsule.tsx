@@ -8,7 +8,8 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 export type MobileNativeChatCapsuleProps = {
-  icon: LucideIcon
+  /** Left out for a plain-text pill. */
+  icon?: LucideIcon
   label: string
   /** Opens the full story, e.g. a sheet with what changed. */
   onPress?: () => void
@@ -29,7 +30,7 @@ export function MobileNativeChatCapsule({
   const colors = useMobileColors()
   const body = (
     <>
-      <Icon size={13 * fontScale} strokeWidth={2} color={colors.textSecondary} />
+      {Icon ? <Icon size={13 * fontScale} strokeWidth={2} color={colors.textSecondary} /> : null}
       <Text
         numberOfLines={1}
         style={[styles.label, { fontSize: 13 * fontScale, lineHeight: 18 * fontScale }]}
@@ -44,7 +45,7 @@ export function MobileNativeChatCapsule({
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
       hitSlop={{ top: 8, bottom: 8 }}
-      style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.pill, !Icon && styles.plain, pressed && styles.pressed]}
       testID={testID}
     >
       {body}
@@ -53,7 +54,7 @@ export function MobileNativeChatCapsule({
     <View
       accessible
       accessibilityLabel={accessibilityLabel ?? label}
-      style={styles.pill}
+      style={[styles.pill, !Icon && styles.plain]}
       testID={testID}
     >
       {body}
@@ -94,6 +95,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.translucentFill
   },
+  plain: { paddingLeft: 11 },
   pressed: { opacity: feedback.pressedOpacity },
   label: { color: colors.textSecondary, fontWeight: '500', flexShrink: 1 },
   stack: { alignItems: 'center', gap: spacing.xsm },

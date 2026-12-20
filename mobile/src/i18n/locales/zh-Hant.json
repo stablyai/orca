@@ -394,10 +394,6 @@
     }
   },
   "chat": {
-    "botContext": {
-      "memory": "記憶已在此聊天之外被編輯",
-      "soul": "已套用更新後的靈魂"
-    },
     "tidyUp": {
       "tidiedMemory": "已整理記憶",
       "changes_one": "{{count}} 項變更",

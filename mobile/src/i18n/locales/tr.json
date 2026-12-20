@@ -394,10 +394,6 @@
     }
   },
   "chat": {
-    "botContext": {
-      "memory": "Hafıza bu sohbetin dışında değiştirildi",
-      "soul": "Botun güncellenen kişilik tanımı uygulandı"
-    },
     "tidyUp": {
       "tidiedMemory": "Hafıza toparlandı",
       "changes_one": "{{count}} değişiklik",

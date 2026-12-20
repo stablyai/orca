@@ -1,23 +1,17 @@
-// A bot's own notes in its chat: soul and memory changes as capsules apart from its words, and a
+// A bot's own notes in its chat: soul and memory changes as one plain capsule apart from its words, and a
 // look or tidy-up that switched itself off as a card that opens the setting.
-import { Brain, EyeOff, Sparkles } from 'lucide-react-native'
+import { Brain, EyeOff } from 'lucide-react-native'
 import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useBotPanelOpener } from '../../../../bots/bot-item-open'
 import type { SettingsRootPage } from '../../../../bots/MobileBotSettingsRoot'
-import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatCapsule, MobileNativeChatCapsules } from '../kit/MobileNativeChatCapsule'
 import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
+import { botContextWords } from './native-chat-notice-line-text'
 
 /** The bot note this row draws, or null when the notice is something else. */
 export function mobileNativeChatIsBotNotice(notice: NativeChatTextBlock): boolean {
   return Boolean(notice.botContext || notice.tidyUp || notice.lookAroundOff || notice.tidyUpOff)
-}
-
-function contextWords(change: 'soul' | 'memory', t: Translate): string {
-  return change === 'soul'
-    ? t('chat.botContext.soul', 'Updated soul applied')
-    : t('chat.botContext.memory', 'Memory edited outside this chat')
 }
 
 export function MobileNativeChatBotNotice({
@@ -37,17 +31,14 @@ export function MobileNativeChatBotNotice({
   const openSettings = (page: SettingsRootPage) =>
     opener ? () => opener.open({ settings: page, only: true }) : undefined
   if (notice.botContext) {
+    const { changed } = notice.botContext
     return (
       <MobileNativeChatCapsules>
-        {notice.botContext.changed.map((change) => (
-          <MobileNativeChatCapsule
-            key={change}
-            icon={change === 'soul' ? Sparkles : Brain}
-            label={contextWords(change, t)}
-            onPress={openSettings(change)}
-            fontScale={fontScale}
-          />
-        ))}
+        <MobileNativeChatCapsule
+          label={botContextWords(changed, t)}
+          onPress={openSettings(changed.includes('soul') ? 'soul' : 'memory')}
+          fontScale={fontScale}
+        />
       </MobileNativeChatCapsules>
     )
   }
@@ -55,7 +46,6 @@ export function MobileNativeChatBotNotice({
     return (
       <MobileNativeChatCapsules>
         <MobileNativeChatCapsule
-          icon={Brain}
           label={`${t('chat.tidyUp.tidiedMemory', 'Tidied memory')} · ${t('chat.tidyUp.changes', '{{count}} changes', { count: notice.tidyUp.changes, defaultValue_one: '{{count}} change' })}`}
           onPress={openSettings('tidy-up')}
           fontScale={fontScale}

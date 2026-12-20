@@ -394,10 +394,6 @@
     }
   },
   "chat": {
-    "botContext": {
-      "memory": "Gedächtnis außerhalb dieses Chats bearbeitet",
-      "soul": "Aktualisierte Seele angewendet"
-    },
     "tidyUp": {
       "tidiedMemory": "Gedächtnis aufgeräumt",
       "changes_one": "{{count}} Änderung",

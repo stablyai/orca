@@ -401,10 +401,6 @@
     }
   },
   "chat": {
-    "botContext": {
-      "memory": "Memoria editada fuera de este chat",
-      "soul": "Se aplicó el alma actualizada"
-    },
     "tidyUp": {
       "tidiedMemory": "Memoria ordenada",
       "changes_one": "{{count}} cambio",
