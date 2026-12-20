@@ -50,6 +50,7 @@ type PointerSelection = {
   newestFirst?: boolean
   /** Only these types, by the typed inbox index. */
   types?: MessageType[]
+  fromHandle?: string
 }
 
 function pointerExclusions(input: PointerSelection, excludeIds?: readonly string[]) {
@@ -62,7 +63,8 @@ function pointerExclusions(input: PointerSelection, excludeIds?: readonly string
   return {
     excludeTypes: [...excludedTypes],
     excludeIds,
-    excludeRunOwnedDirect: input.excludeRunOwnedDirect
+    excludeRunOwnedDirect: input.excludeRunOwnedDirect,
+    ...(input.fromHandle !== undefined ? { fromHandle: input.fromHandle } : {})
   }
 }
 

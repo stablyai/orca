@@ -17,16 +17,11 @@ import { failureHoldsMail } from './queued-messages/queued-message-pause'
 import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
-import {
-  journalDomainCarriedCards,
-  settleJournalDomainCarriedCards
-} from './journal-domain-carried-cards'
+import { isOwnerSourcedBotItemMail } from '../../../shared/bots/bot-item-owner'
+import * as carriedCards from './journal-domain-carried-cards'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import { journalDomainPublicCursor } from './journal-domain-context-replacement'
-import {
-  queuedMessagePublishedBytesRefusal,
-  publishedQueuedBodyBytes
-} from './queued-messages/queued-message-published-bytes'
+import * as queueBytes from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalSendAdmissionResult } from './journal-send-admission'
 
@@ -149,12 +144,15 @@ export function applyJournalSqlSendAdmission(
     )
   }
   // A connector message's carried cards: read again here, so a Retry or edit since never sends twice.
-  const carried = journalDomainCarriedCards(db, scope, input.body, savedAt)
+  const carried = carriedCards.journalDomainCarriedCards(db, scope, input.body, savedAt)
   if (!carried) {
     return superseded()
   }
   const settleCarried = () =>
-    settleJournalDomainCarriedCards(db, scope, id, carried, { fence: input.fence, savedAt })
+    carriedCards.settleJournalDomainCarriedCards(db, scope, id, carried, {
+      fence: input.fence,
+      savedAt
+    })
   const failedTurn =
     operation.continuationOfTurnItemId !== undefined && operation.continuationMode === 'failed-turn'
   if (failedTurn) {
@@ -170,7 +168,7 @@ export function applyJournalSqlSendAdmission(
   let staleMail = false
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
-    if (!queue && operation.fromAgent) {
+    if (!queue && operation.fromAgent && !isOwnerSourcedBotItemMail(input.body.from)) {
       queue = readJournalDomainQueuePauseContext(
         db,
         scope,
@@ -225,8 +223,8 @@ export function applyJournalSqlSendAdmission(
         AND message_id NOT IN (SELECT value FROM json_each(?))`)
         .get(...scope.prefix, JSON.stringify(carriedIds))!.bytes
     )
-    const refusal = queuedMessagePublishedBytesRefusal(
-      queuedBytes + publishedQueuedBodyBytes(input.body),
+    const refusal = queueBytes.queuedMessagePublishedBytesRefusal(
+      queuedBytes + queueBytes.publishedQueuedBodyBytes(input.body),
       operation.fromPerson
     )
     if (refusal) {

@@ -19,7 +19,13 @@ import { createTestParams } from './structured-agent-session-create.test-fixture
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
 import { messageWords } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW,
@@ -87,16 +93,38 @@ async function personQueued(): Promise<{ working: string; followUp: string }> {
 }
 
 /** Another agent's mail; the card id when it queued, or the send id when it ran at once. */
-async function mail(): Promise<{ queued?: string; sent?: string }> {
+async function mail(
+  from: AgentMessageSource = MAIL,
+  fence = 1
+): Promise<{ queued?: string; sent?: string }> {
   const send = rig.send('update the install docs', 'queue-if-active', {
     internal: true,
-    from: MAIL
+    from,
+    fence
   })
   const result = await send.result
   if (!result.ok) {
     throw new Error(`mail refused: ${JSON.stringify(result)}`)
   }
   return 'queued' in result.value ? { queued: result.value.queued.messageId } : { sent: send.id }
+}
+
+function itemMailSource(ownerFlags: readonly (true | undefined)[]): AgentMessageSource {
+  return {
+    kind: 'agent',
+    senders: [],
+    orchestration: {
+      message: 'mail-notice',
+      mailbox: 'orca_session_id:test',
+      dispatchId: null,
+      messages: ownerFlags.map((ownerSourced, index) => ({
+        messageId: `msg_item_${index}`,
+        runId: 'run-1',
+        from: BOT_ITEM_MAIL_SENDER,
+        ...(ownerSourced ? { ownerSourced } : {})
+      }))
+    }
+  }
 }
 
 describe("another agent's mail after a failed turn", () => {
@@ -157,6 +185,77 @@ describe("another agent's mail after a failed turn", () => {
     expect(await rig.stop()).toMatchObject({ ok: true })
     await providerTurn(working, 'interrupted')
     await eventually(async () => expect(await rig.queuePause()).toEqual({ reason: 'stopped' }))
+    expect(await rig.handoff(followUp)).toBeUndefined()
+  })
+
+  it('delivers owner-sourced item mail past a usage limit on an evicted background chat', async () => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    await eventually(() =>
+      expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await rig.host.setSessionTabVisibility(SESSION, false, undefined, { background: true })
+    await appendUsageLimitedTurn(journal(), {
+      fence: rig.store.requireWritableRecord(SESSION).lease.runtimeFence,
+      resetsAt: HOST_TEST_NOW + 60_000
+    })
+    await rig.host.close(SESSION, 'evict')
+    expect(rig.host.hasSession(SESSION)).toBe(false)
+
+    const fence = rig.store.getRecord(SESSION)!.lease.runtimeFence
+    const nonOwner = await mail(itemMailSource([undefined]), fence)
+    const mixed = await mail(itemMailSource([true, undefined]), fence)
+    expect(nonOwner.queued).toBeDefined()
+    expect(mixed.queued).toBeDefined()
+
+    const owner = await mail(itemMailSource([true]), fence)
+    expect(owner.queued).toBeUndefined()
+    await eventually(async () => {
+      if (rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+        rig.proveOpen()
+      }
+      expect((await rig.submission(owner.sent!))?.handedOverAt).toBeDefined()
+    })
+    expect(await rig.handoff(nonOwner.queued!)).toBeUndefined()
+    expect(await rig.handoff(mixed.queued!)).toBeUndefined()
+  })
+
+  it('drains queued owner-sourced item mail when the running turn hits a usage limit', async () => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    const { working, followUp } = await personQueued()
+    const fence = rig.store.requireWritableRecord(SESSION).lease.runtimeFence
+    const owner = await mail(itemMailSource([true]), fence)
+    expect(owner.queued).toBeDefined()
+
+    await providerTurn(working, 'completed', 'failure')
+    await journal().appendItem(
+      { provider: 'orca', clientMessageId: 'working-usage-limit' },
+      {
+        kind: 'status',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('usageLimitReached', {
+            usageLimit: { resetsAt: HOST_TEST_NOW + 60_000 }
+          }),
+          { surface: 'row' }
+        )
+      },
+      {
+        fence,
+        turnScope: {
+          kind: 'turn',
+          turnItemId: agentJournalItemKey({
+            provider: 'codex',
+            threadId: THREAD,
+            turnId: `turn-of-${working}`,
+            ordinal: 0
+          })
+        }
+      }
+    )
+
+    expect(await journal().queuedMessages.failureHolds()).toBe(true)
+    await eventually(async () =>
+      expect((await rig.handoff(owner.queued!))?.handedOverAt).toBeDefined()
+    )
     expect(await rig.handoff(followUp)).toBeUndefined()
   })
 })

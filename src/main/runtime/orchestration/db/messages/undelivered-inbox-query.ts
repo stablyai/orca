@@ -3,6 +3,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 
 export type UndeliveredInboxOptions = {
+  fromHandle?: string
   excludeTypes?: readonly string[]
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
@@ -28,6 +29,10 @@ export function undeliveredInboxQuery(
     ...(options?.excludeRunOwnedDirect ? [`NOT ${runOwnsDirectMessageSql('messages')}`] : [])
   ]
   const params: (string | number)[] = [toHandle]
+  if (options?.fromHandle !== undefined) {
+    conditions.push('from_handle = ?')
+    params.push(options.fromHandle)
+  }
   if (types?.length) {
     conditions.push(`type IN (${types.map(() => '?').join(',')})`)
     params.push(...types)

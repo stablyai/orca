@@ -3,7 +3,10 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
-import { parseBotItemMailOwner } from '../../../../../shared/bots/bot-item-owner'
+import {
+  parseBotItemMailOwner,
+  parseBotItemMailOwnerSourced
+} from '../../../../../shared/bots/bot-item-owner'
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import { foldsWhileWorking, isFyi } from '../structured-mail/structured-mail-coalesce'
 import type { StructuredMailAdmissionCache } from './structured-mail-admission-cache'
@@ -37,7 +40,8 @@ function sameFoldGroup(a: MessageRow, b: MessageRow): boolean {
   }
   return (
     (parseBotItemMailOwner(a.payload)?.botId ?? null) ===
-    (parseBotItemMailOwner(b.payload)?.botId ?? null)
+      (parseBotItemMailOwner(b.payload)?.botId ?? null) &&
+    parseBotItemMailOwnerSourced(a.payload) === parseBotItemMailOwnerSourced(b.payload)
   )
 }
 
