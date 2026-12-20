@@ -109,6 +109,10 @@ export async function refreshGoogle(
   return view
 }
 
+/** The host's Google as last read, without reading it again. */
+export const lastGoogleHostView = (target: RuntimeClientTarget): GoogleHostView | undefined =>
+  views.get(keyOf(target))?.view
+
 /** The host's Google, read again each time something starts showing it (the host answers from memory). */
 export function useGoogleHost(target: RuntimeClientTarget, shown = true): GoogleHostView {
   return useGoogleHostEntry(target, shown)?.view ?? { status: 'loading' }

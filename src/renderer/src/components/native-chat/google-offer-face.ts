@@ -42,14 +42,17 @@ export function googleOfferFace(
 }
 
 /**
- * How the card tells the chat about an account it just signed in: a first answer (`send`), a new
+ * How the card tells the chat about an account it signed in or granted: a first answer (`send`), a new
  * answer on a card that already named one (`again`; its one-time claim is spent), or nothing when the
- * account is the one the card already reads.
+ * bot could already use it and the card already reads it.
  */
 export function googleOfferSignedInAnswer(
   email: string,
-  card: { added: string | null; defaultAccount: string | null }
+  card: { added: string | null; defaultAccount: string | null; grant: 'widened' | 'had' }
 ): 'send' | 'again' | null {
+  if (card.grant === 'widened') {
+    return card.added ? 'again' : 'send'
+  }
   if (card.added) {
     return email === card.added ? null : 'again'
   }

@@ -1018,6 +1018,8 @@
     "bots.github.whoCanAsk.outsiders",
     "bots.github.whoCanAsk.search",
     "bots.github.whoCanAsk.typeUsername",
+    "bots.google.addAccount.confirm",
+    "bots.google.addAccount.title",
     "bots.google.adminRequest",
     "bots.google.bot.account",
     "bots.google.bot.accounts",

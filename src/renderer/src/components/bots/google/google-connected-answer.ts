@@ -18,7 +18,7 @@ export async function googleConnectedAnswerIsHidden(target: RuntimeClientTarget)
  *  card's sign-in runs unawaited. */
 export async function tellGoogleConnected(
   target: RuntimeClientTarget,
-  ways: { hidden: () => void; typed: () => void; failed: (error: unknown) => void }
+  ways: { hidden: () => unknown; typed: () => void; failed: (error: unknown) => void }
 ): Promise<void> {
   let hidden: boolean
   try {
@@ -28,7 +28,7 @@ export async function tellGoogleConnected(
     return
   }
   if (hidden) {
-    ways.hidden()
+    await ways.hidden()
   } else {
     ways.typed()
   }

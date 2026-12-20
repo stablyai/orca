@@ -17,7 +17,15 @@ const { host, sends, state } = vi.hoisted(() => {
     /** Why the chat record refuses before any send, or why the send itself fails. */
     record: Error | null
     send: Error | null
-  } = { defaultAccount: 'main@example.com', google: 'ready', record: null, send: null }
+    /** The accounts b1 may use; undefined is every account. */
+    botAccounts: string[] | undefined
+  } = {
+    defaultAccount: 'main@example.com',
+    google: 'ready',
+    record: null,
+    send: null,
+    botAccounts: undefined
+  }
   const host = {
     deps: {
       store: {
@@ -98,7 +106,14 @@ const bots = {
   enabled: () => true,
   assertEnabled: () => {},
   list: () => [
-    { id: 'b1', agent: 'claude', chatSessionId: 'chat-1', folderWorkspaceId: 'home-1' },
+    {
+      id: 'b1',
+      agent: 'claude',
+      chatSessionId: 'chat-1',
+      folderWorkspaceId: 'home-1',
+      google: true,
+      googleAccounts: state.botAccounts
+    },
     { id: 'b2', agent: 'claude', chatSessionId: 'other-bot-chat', folderWorkspaceId: 'home-2' }
   ],
   setHome: async () => {}
@@ -128,6 +143,13 @@ describe('google.bot.connected', () => {
     state.google = 'ready'
     state.record = null
     state.send = null
+    state.botAccounts = undefined
+  })
+
+  it("names the default only when the bot can use it, matching the owner's card", async () => {
+    state.botAccounts = ['work@example.com']
+    await connected('work@example.com')
+    expect(sends.map(text)).toEqual(['Connected Google account work@example.com.'])
   })
 
   it("tells the bot the account as a hidden card answer, never as the owner's message", async () => {

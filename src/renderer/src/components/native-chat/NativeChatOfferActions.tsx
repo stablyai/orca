@@ -87,7 +87,11 @@ export type NativeChatOffer = {
   sendAgain: (text: string, chosen: readonly string[]) => void
   /** Like `send` (`again`: `sendAgain`), told by `tell` instead of a typed message, such as a hidden
    *  card answer; `tell` resolves false when it was refused. */
-  answer: (tell: () => Promise<boolean>, chosen: readonly string[], again?: boolean) => void
+  answer: (
+    tell: () => Promise<boolean>,
+    chosen: readonly string[],
+    again?: boolean
+  ) => Promise<void>
 }
 
 export function useNativeChatOffer(botId: string, cardId: string): NativeChatOffer {
@@ -154,7 +158,7 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
     sendAgain: (text, chosen) =>
       void answerOffer({ cardId, sent: { chosen: [...chosen] } }, told(text), true),
     answer: (tell, chosen, again) =>
-      void answerOffer({ cardId, sent: { chosen: [...chosen] } }, tell, again)
+      answerOffer({ cardId, sent: { chosen: [...chosen] } }, tell, again)
   }
 }
 
@@ -163,9 +167,11 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
 export function NativeChatOfferActions({
   offer,
   start,
+  disabled,
   children
 }: {
   offer: Pick<NativeChatOffer, 'dismissed' | 'dismiss'>
+  disabled?: boolean
   /** Quiet controls on the left, such as Edit. */
   start?: ReactNode
   children?: ReactNode
@@ -174,7 +180,13 @@ export function NativeChatOfferActions({
   return (
     <NativeChatCardActions start={start}>
       {offer.dismissed ? null : (
-        <Button type="button" variant="outline" size="sm" onClick={offer.dismiss}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          onClick={offer.dismiss}
+        >
           {t('components.native-chat.offerCard.notNow', 'Not now')}
         </Button>
       )}

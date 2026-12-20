@@ -76,7 +76,7 @@ describe('the Google Connect card', () => {
 })
 
 describe('telling the chat which account the card signed in', () => {
-  const card = { added: null, defaultAccount: 'work@x.com' }
+  const card = { added: null, defaultAccount: 'work@x.com', grant: 'had' as const }
 
   it('answers once for another account, and not for the default', () => {
     expect(googleOfferSignedInAnswer('me@x.com', card)).toBe('send')
@@ -88,5 +88,11 @@ describe('telling the chat which account the card signed in', () => {
     expect(googleOfferSignedInAnswer('side@x.com', answered)).toBe('again')
     expect(googleOfferSignedInAnswer('work@x.com', answered)).toBe('again')
     expect(googleOfferSignedInAnswer('me@x.com', answered)).toBeNull()
+  })
+
+  it('answers whenever the bot can now use an account it couldn’t, default or already named', () => {
+    const widened = { ...card, grant: 'widened' as const }
+    expect(googleOfferSignedInAnswer('work@x.com', widened)).toBe('send')
+    expect(googleOfferSignedInAnswer('me@x.com', { ...widened, added: 'me@x.com' })).toBe('again')
   })
 })

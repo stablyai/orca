@@ -13,34 +13,50 @@ function Choice({ title, detail }: { title: string; detail: string }): React.JSX
   return (
     <span className="flex flex-col items-start gap-0.5 py-0.5">
       <span className="text-xs font-medium text-foreground">{title}</span>
-      <span className="text-[11px] whitespace-nowrap text-muted-foreground">{detail}</span>
+      <span className="text-[11px] text-muted-foreground">{detail}</span>
     </span>
   )
 }
 
-/** Use another account: sign in through the current Google app, or set up a new app first. */
+/** Use another account: one already signed in here, a sign-in through the current Google app, or a new app first. */
 export function GoogleUseAnotherAccountMenu({
+  accounts,
+  onUse,
   onSignIn,
   onNewApp,
   variant = 'outline',
-  disabled
+  disabled,
+  triggerRef
 }: {
+  /** Accounts signed in here that the bot can't use yet. */
+  accounts?: readonly string[]
+  onUse?: (email: string) => void
   /** Absent when no sign-in can finish from here: only a new app is offered. */
   onSignIn?: () => void
   onNewApp: () => void
   variant?: 'outline' | 'ghost'
   disabled?: boolean
+  triggerRef?: React.Ref<HTMLButtonElement>
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size="sm" variant={variant} disabled={disabled}>
+        <Button ref={triggerRef} type="button" size="sm" variant={variant} disabled={disabled}>
           {t('bots.google.useAnother', 'Use another account')}
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="start" className="max-w-[calc(100vw-2rem)]">
+        {accounts?.map((email) => (
+          <DropdownMenuItem
+            key={email}
+            className="[overflow-wrap:anywhere]"
+            onSelect={() => onUse?.(email)}
+          >
+            {email}
+          </DropdownMenuItem>
+        ))}
         {onSignIn ? (
           <DropdownMenuItem onSelect={onSignIn}>
             <Choice
