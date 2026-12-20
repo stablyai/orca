@@ -204,11 +204,31 @@ describe('formatAgentSessionHandoffState', () => {
             text: 'NO_REPLY output rules: only NO_REPLY is allowed when idle.NO_REPLY'
           }
         ]
+      },
+      {
+        id: 'a-6',
+        role: 'assistant',
+        timestamp: 8,
+        source: 'transcript',
+        blocks: [
+          {
+            type: 'text',
+            text: 'NO_REPLY Wait for a status change; never emit NO_REPLY while a user is waiting.NO_REPLY'
+          }
+        ]
+      },
+      {
+        id: 'a-7',
+        role: 'assistant',
+        timestamp: 9,
+        source: 'transcript',
+        blocks: [{ type: 'text', text: 'NO_REPLY Oops, let me output NO_REPLY.NO_REPLY' }]
       }
     ]
     const excerpt = buildAgentSessionHandoffContext(messages)
     expect(excerpt).toContain('[assistant] NO_REPLY')
     expect(excerpt).not.toContain('минимал')
+    expect(excerpt).not.toContain('Oops, let me output')
     expect(excerpt).toContain('[assistant] Build results are recorded.\n\nNO_REPLY')
     expect(excerpt).toContain(
       '[assistant] NO_REPLY output rules:\n1) Emit NO_REPLY when nothing changed.\nNO_REPLY'
@@ -218,6 +238,9 @@ describe('formatAgentSessionHandoffState', () => {
     )
     expect(excerpt).toContain(
       '[assistant] NO_REPLY output rules: only NO_REPLY is allowed when idle.NO_REPLY'
+    )
+    expect(excerpt).toContain(
+      '[assistant] NO_REPLY Wait for a status change; never emit NO_REPLY while a user is waiting.NO_REPLY'
     )
   })
 })

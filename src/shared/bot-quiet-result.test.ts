@@ -82,6 +82,7 @@ it('reads NO_REPLY-sandwiched self-correction leaks as quiet without catching re
     "NO_REPLY — STOP!! ONLY `NO_REPLY`!NO_REPLYを進めないで！ Let's output literally ONLY `NO_REPLY`!NO_REPLYを進めます ← wait, my thought already ended before the visible message — let's make sure the visible response is literally ONLY `NO_REPLY`!NO_REPLYを進めます — oops! No, that's still in thought? Wait, check my delimiter: I'm inside thought right now. Everything after the thought tag is the visible output. Let me output literally ONLY `NO_REPLY` with zero extra characters.NO_REPLY",
     'NO_REPLY минимал Wait — output strictly NO_REPLY.\nNO_REPLY',
     'NO_REPLY минимал Wait — output strictly NO_REPLY.\r\nNO_REPLY',
+    'NO_REPLY Oops, let me output NO_REPLY.NO_REPLY',
     'NO_REPLYを進めないで！ あっ、NO_REPLYだけ出力しないと。NO_REPLY'
   ]
   for (const text of leaks) {
@@ -162,6 +163,10 @@ it('reads NO_REPLY-sandwiched self-correction leaks as quiet without catching re
     [
       'NO_REPLY means stay silent; never emit NO_REPLY when a user is waiting.NO_REPLY',
       'means stay silent; never emit NO_REPLY when a user is waiting.'
+    ],
+    [
+      'NO_REPLY Wait for a status change; never emit NO_REPLY while a user is waiting.NO_REPLY',
+      'Wait for a status change; never emit NO_REPLY while a user is waiting.'
     ],
     [
       'Example:\n\n    NO_REPLY Wait — output strictly `NO_REPLY`.NO_REPLY',
