@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { cloudBudgetRefusal } from '../budget'
 import { TEST_DSN_ENV } from '../contracts'
 import { createDatabase } from '../db'
 import {
@@ -97,5 +98,45 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('what a cloud runner can push', () =
     ]) {
       await expect(member.query(sql)).rejects.toMatchObject({ code: '42501' })
     }
+  })
+
+  it('counts run spend once on central, whether or not the claim survived', async () => {
+    const spend = (uid: string, amount: number) =>
+      local.query(
+        `INSERT INTO spend (uid, ticket_id, machine_id, amount) VALUES ($1, 't', 'box', $2)`,
+        [uid, amount]
+      )
+    await spend('during', 2)
+    await local.query(`INSERT INTO events (id, ticket_id, author, type, data)
+      VALUES ('s1', 't', '{"memberId":"r"}', 'spend.recorded', '{"machineId":"box","amount":2}')`)
+    expect((await sync()).conflicts).toEqual([])
+
+    await central.query(
+      `INSERT INTO events (id, ticket_id, author, type, data)
+      VALUES ('c', 't', '{"type":"system","name":"engine"}', 'claim.claimed', '{"machineId":"box"}')`
+    )
+    await central.query(`DELETE FROM claims`)
+    await spend('after', 3)
+    await local.query(`INSERT INTO events (id, ticket_id, author, type, data)
+      VALUES ('s2', 't', '{"memberId":"r"}', 'spend.recorded', '{"machineId":"box","amount":3}')`)
+    expect((await sync()).conflicts).toEqual([])
+    await sync()
+
+    const total = `SELECT sum(amount)::float AS total FROM spend`
+    expect(await central.query(total)).toEqual([{ total: 5 }])
+    expect(await local.query(total)).toEqual([{ total: 5 }])
+    expect(
+      await central.query(`SELECT id FROM events WHERE type = 'spend.recorded' ORDER BY id`)
+    ).toEqual([{ id: 's1' }, { id: 's2' }])
+  })
+
+  it('holds a cloud runner to a budget it cannot read', async () => {
+    await central.query(`INSERT INTO budgets (scope_kind, tiers, limit_amount)
+      VALUES ('global', '[]', 1)`)
+    await central.query(`INSERT INTO spend (ticket_id, machine_id, amount) VALUES ('t', 'box', 2)`)
+
+    expect(await cloudBudgetRefusal(member, 't', 'box')).toBe(
+      'The overall budget is used up: 2 spent of 1'
+    )
   })
 })
