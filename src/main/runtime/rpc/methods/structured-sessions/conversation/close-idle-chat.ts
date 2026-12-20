@@ -100,8 +100,8 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
     throw refusal('This chat is working or cannot be confirmed idle.')
   }
   const itemWrites = runtime.botItems.itemWrites.value
+  const { lineage } = resolveLineageRunningSession(store, root)
   if (bot) {
-    const { lineage } = resolveLineageRunningSession(store, root)
     const items = await runtime.botItems
       .existingStore()
       .then((db) => db?.openInChats(bot.id, lineage, 1))
@@ -118,22 +118,40 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
   let admitted = false
   let stopped = false
   let cleanupFailed = false
-  const partial = () => {
+  const partial = (items?: 'open' | 'unchecked') => {
     const tabRetired = !open()
     return new OrchestrationError(
       'invalid_argument',
-      tabRetired
-        ? `Chat ${sessionId} stopped and its tab retired, but cleanup or history could not be confirmed.`
-        : `Chat ${sessionId} stopped but its tab is still open. Check the tab before retrying.`,
+      items === 'open'
+        ? `Chat ${sessionId} stopped, but a to-do item was added to it during the stop. Finish, cancel or move its open items.`
+        : items === 'unchecked'
+          ? `Chat ${sessionId} stopped, but its to-do items changed during the stop and could not be checked.`
+          : tabRetired
+            ? `Chat ${sessionId} stopped and its tab retired, but cleanup or history could not be confirmed.`
+            : `Chat ${sessionId} stopped but its tab is still open. Check the tab before retrying.`,
       {
         sessionId: requestedId,
         liveSessionId: sessionId,
         outcome: 'partial',
         effectsApplied: true,
         stopped: true,
-        tabRetired
+        tabRetired,
+        ...(items ? { items } : {})
       }
     )
+  }
+  // Admission saw no new item writes, but an item can still land on this chat before the stop
+  // finishes. A closed receipt must not hide it: reread only when a write happened.
+  const itemsAfterStop = async (botId: string): Promise<'open' | 'unchecked' | null> => {
+    if (runtime.botItems.itemWrites.value === itemWrites) {
+      return null
+    }
+    try {
+      const db = await runtime.botItems.existingStore()
+      return (await db?.openInChats(botId, lineage, 1))?.total ? 'open' : null
+    } catch {
+      return 'unchecked'
+    }
   }
   try {
     await closeStructuredAgentSessionChild(sessionId, {
@@ -167,6 +185,10 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
       `Stop of chat ${sessionId} was not confirmed. Check its state before retrying.`,
       { sessionId: requestedId, liveSessionId: sessionId, outcome: 'unknown' }
     )
+  }
+  const items = bot ? await itemsAfterStop(bot.id) : null
+  if (items) {
+    throw partial(items)
   }
   if (cleanupFailed || open() || !host.deps.store.getConversation(sessionId)) {
     throw partial()

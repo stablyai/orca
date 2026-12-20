@@ -423,3 +423,70 @@ it('keeps a side chat whose items cannot be read', async () => {
   await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/could not be checked/)
   expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(true)
 })
+
+async function setupItems() {
+  const s = await setup()
+  const items = BotItemsStore.open(':memory:')
+  onTestFinished(() => items.dispose())
+  const remote = asyncItemsRemote(items)
+  let readFails = false
+  s.runtime.botItems.existingStore = async () =>
+    asStub<BotItemsRemote>({
+      openInChats: async (...args: Parameters<BotItemsRemote['openInChats']>) => {
+        if (readFails) {
+          throw new Error('items offline')
+        }
+        return remote.openInChats(...args)
+      }
+    })
+  // Runs after the stop is proven, before the close returns its receipt.
+  const duringStop = (write: () => void) => {
+    const closeTabs = s.runtime.closeChatTabs
+    s.runtime.closeChatTabs = async () => {
+      write()
+      return closeTabs()
+    }
+  }
+  return { ...s, items, duringStop, failReads: () => (readFails = true) }
+}
+
+it('reports a partial close when an item lands on the chat during the stop', async () => {
+  const { ctx, runtime, r, items, duringStop } = await setupItems()
+  duringStop(() => {
+    addOpenItem(items, makeBot().id, TASK_CHAT)
+    runtime.botItems.itemWrites.bump()
+  })
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toMatchObject({
+    message: expect.stringMatching(/to-do item was added/),
+    data: {
+      liveSessionId: TASK_CHAT,
+      outcome: 'partial',
+      effectsApplied: true,
+      stopped: true,
+      tabRetired: true,
+      items: 'open'
+    }
+  })
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(false)
+})
+
+it('still closes when an item write during the stop belongs to another chat', async () => {
+  const { ctx, runtime, items, duringStop } = await setupItems()
+  duringStop(() => {
+    addOpenItem(items, makeBot().id, NO_TASK_CHAT)
+    runtime.botItems.itemWrites.bump()
+  })
+  await expect(closeIdleChat(TASK_CHAT, ctx)).resolves.toMatchObject({ closed: true })
+})
+
+it('reports a partial close when items change during the stop and cannot be reread', async () => {
+  const { ctx, runtime, duringStop, failReads } = await setupItems()
+  duringStop(() => {
+    failReads()
+    runtime.botItems.itemWrites.bump()
+  })
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toMatchObject({
+    message: expect.stringMatching(/could not be checked/),
+    data: { outcome: 'partial', stopped: true, items: 'unchecked' }
+  })
+})
