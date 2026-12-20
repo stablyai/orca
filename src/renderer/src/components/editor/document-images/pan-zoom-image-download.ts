@@ -59,13 +59,12 @@ function sniffedImageType(bytes: Uint8Array): string {
   return type || (startsWithSvgRoot(bytes, bytes.byteLength) ? 'image/svg+xml' : '')
 }
 
-const TOO_LARGE_MESSAGE = 'Image is too large to save.'
-
-// Counted as it streams, since a missing or wrong Content-Length must not let it fill memory.
-async function readBoundedBlob(response: Response): Promise<Blob> {
+// Counted as it streams, since a missing or wrong Content-Length must not let it fill memory; null
+// once past the limit, read no further.
+async function readBoundedBlob(response: Response): Promise<Blob | null> {
   if (Number(response.headers.get('content-length')) > PREVIEW_IMAGE_MAX_BYTES) {
     void response.body?.cancel()
-    throw new Error(TOO_LARGE_MESSAGE)
+    return null
   }
   const reader = response.body?.getReader()
   const pieces: Uint8Array<ArrayBuffer>[] = []
@@ -74,7 +73,7 @@ async function readBoundedBlob(response: Response): Promise<Blob> {
     total += read.value.byteLength
     if (total > PREVIEW_IMAGE_MAX_BYTES) {
       void reader?.cancel()
-      throw new Error(TOO_LARGE_MESSAGE)
+      return null
     }
     pieces.push(read.value)
   }
@@ -99,7 +98,7 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
     pieces.push(new Uint8Array(piece.bytes))
     offset += piece.bytes.byteLength
     if (offset > PREVIEW_IMAGE_MAX_BYTES) {
-      throw new Error(TOO_LARGE_MESSAGE)
+      throw new Error('Image is too large to save.')
     }
     if (piece.bytes.byteLength < length) {
       // The grant's type comes from the file name; the name's extension follows the bytes instead.
@@ -128,6 +127,10 @@ async function fetchImageBlob(src: string): Promise<Blob | 'unreadable' | null> 
     throw new Error(`${response.status} ${response.statusText}`.trim())
   }
   const blob = await readBoundedBlob(response)
+  // Too large to keep whole: save the PNG of what is shown instead.
+  if (!blob) {
+    return null
+  }
   const type = sniffedImageType(
     new Uint8Array(await blob.slice(0, PREVIEW_RANGE_READ_MAX_BYTES).arrayBuffer())
   )
