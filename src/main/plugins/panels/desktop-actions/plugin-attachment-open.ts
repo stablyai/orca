@@ -1,8 +1,8 @@
 // `attachment.open`: a chat attachment store file, on this computer or a paired server, opened from a
 // private copy. The store's own read checks the path, so this never reads anything else.
-import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { extname, join, posix, win32 } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, extname, join, posix, win32 } from 'node:path'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   AGENT_SESSION_ATTACHMENTS_DIR_NAME,
@@ -29,6 +29,8 @@ export type PluginAttachmentOpenDeps = {
   readerFor: (
     host: Extract<ParsedExecutionHost, { kind: 'local' | 'runtime' }>
   ) => Promise<AttachmentRangeRead>
+  /** Throws once the plugin lost its approval. */
+  assertActive: () => void
   /** '' once opened, else why not. */
   open: (path: string) => Promise<string>
   markDownloaded: (path: string) => Promise<void>
@@ -82,6 +84,8 @@ export async function openPluginAttachment(
     throw new Error('the file is larger than 50 MB')
   }
   const bytes = Buffer.from(content, 'base64')
+  // The read may have taken a while: nothing is kept for a plugin that lost its approval.
+  deps.assertActive()
   // Why per host and upload: two files of one name, or one id on two hosts, never share a copy.
   const hostDir = createHash('sha256').update(host.id).digest('hex').slice(0, 16)
   const dir = join(deps.copiesDir, hostDir, file.uploadId)
@@ -90,9 +94,31 @@ export async function openPluginAttachment(
   // An app may still hold the earlier copy open; the same bytes need no new write.
   const earlier = await readFile(target).catch(() => null)
   if (!earlier?.equals(bytes)) {
-    await writeFile(target, bytes, { mode: 0o600 })
-    await deps.markDownloaded(target)
+    await publish(target, bytes, deps.markDownloaded)
+  }
+  try {
+    deps.assertActive()
+  } catch (error) {
+    await rm(target, { force: true })
+    throw error
   }
   const failure = await deps.open(target)
   return failure ? { opened: false, reason: failure.slice(0, 500) } : { opened: true }
+}
+
+/** Written and marked under a private name, then renamed: an opener never sees a partial or
+ *  unmarked copy, and one that holds the earlier copy keeps it. */
+async function publish(
+  target: string,
+  bytes: Buffer,
+  markDownloaded: (path: string) => Promise<void>
+): Promise<void> {
+  const staged = join(dirname(target), `.${randomUUID()}.part`)
+  try {
+    await writeFile(staged, bytes, { mode: 0o600, flag: 'wx' })
+    await markDownloaded(staged)
+    await rename(staged, target)
+  } finally {
+    await rm(staged, { force: true })
+  }
 }

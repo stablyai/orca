@@ -29,6 +29,7 @@ const budgets = new Map<string, PanelMessageBudget>()
 let services: PluginDesktopFrameServices | null = null
 /** `attachment.open` copies; emptied once per launch, before the first open. */
 const attachmentCopiesDir = (): string => join(app.getPath('userData'), 'plugin-attachment-open')
+let copiesCleared: Promise<void> = Promise.resolve()
 const getAskOnce = memoizeSuccessfulLoad(() =>
   import('../../consent/plugin-confirmation-gate').then(({ createPluginConfirmationGate }) =>
     createPluginConfirmationGate()
@@ -109,7 +110,10 @@ export function installPluginDesktopFrameServices(
   if (services) {
     return
   }
-  void rm(attachmentCopiesDir(), { recursive: true, force: true }).catch(() => {})
+  // Copies of the last run go before this run's first open.
+  copiesCleared = rm(attachmentCopiesDir(), { recursive: true, force: true }).catch((error) =>
+    console.warn('[plugins] earlier attachment.open copies could not be removed:', error)
+  )
   services = {
     async confirm(pluginId, subject, scope) {
       const [{ canConfirmInWindow, confirmPluginAction }, { pluginConfirmationCopy }, askOnce] =
@@ -213,6 +217,7 @@ export function installPluginDesktopFrameServices(
         import('./plugin-save-as-download-mark')
       ])
       await admit(callingWindow(scope), pluginId)
+      await copiesCleared
       return openPluginAttachment(file, {
         copiesDir: attachmentCopiesDir(),
         readerFor: async (host) => {
@@ -229,11 +234,8 @@ export function installPluginDesktopFrameServices(
           }
           return (request) => store.readTextChunk(request)
         },
-        open: async (path) => {
-          // The read may have taken a while; the plugin may be off by now.
-          scope.assertActive()
-          return openPathWithSystemDefault(path)
-        },
+        assertActive: () => scope.assertActive(),
+        open: (path) => openPathWithSystemDefault(path),
         markDownloaded: markPluginSavedFileAsDownloaded
       })
     },

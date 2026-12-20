@@ -1,4 +1,14 @@
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, truncate, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  truncate,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -13,6 +23,7 @@ let base: string
 let stores: { local: string; server: string }
 let opened: string[]
 let reads: string[]
+let revoked: boolean
 
 function deps(): PluginAttachmentOpenDeps {
   return {
@@ -23,6 +34,11 @@ function deps(): PluginAttachmentOpenDeps {
       return (request) => {
         reads.push(request.path)
         return readAttachmentTextChunk(root, request)
+      }
+    },
+    assertActive: () => {
+      if (revoked) {
+        throw new Error('plugin is no longer approved')
       }
     },
     open: async (path) => {
@@ -53,6 +69,7 @@ beforeEach(async () => {
   }
   opened = []
   reads = []
+  revoked = false
 })
 
 afterEach(async () => {
@@ -72,6 +89,20 @@ describe('attachment.open', () => {
       expect((await stat(opened[0]!)).mode & 0o777).toBe(0o600)
       expect((await stat(join(opened[0]!, '..'))).mode & 0o777).toBe(0o700)
     }
+  })
+
+  it('leaves only the finished copy, and none for a plugin that lost its approval', async () => {
+    const path = await stored(stores.local, 'report.pdf')
+    await openPluginAttachment({ hostId: 'local', path }, deps())
+    const dir = join(opened[0]!, '..')
+    expect(await readdir(dir)).toEqual(['report.pdf'])
+    await rm(dir, { recursive: true })
+    revoked = true
+    await expect(openPluginAttachment({ hostId: 'local', path }, deps())).rejects.toThrow(
+      'plugin is no longer approved'
+    )
+    expect(opened).toHaveLength(1)
+    expect(await readdir(dir).catch(() => [])).toEqual([])
   })
 
   it("reads a paired server's file through that server's store, in ranges", async () => {
