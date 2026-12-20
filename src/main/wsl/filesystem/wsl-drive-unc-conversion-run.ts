@@ -89,7 +89,8 @@ export async function startWslDriveUncConversion(
   const linkedWorktrees = git.links.map((link) =>
     link.record.to.replace(/\/\.git$/, '').replace(/\//g, '\\')
   )
-  if (linkedWorktrees.length > 0 && !request.acceptWorktreeLinks) {
+  // Consent covers only the list the user saw; a worktree added since asks again.
+  if (linkedWorktrees.length > 0 && !samePaths(request.acceptWorktreeLinks, linkedWorktrees)) {
     return { outcome: 'confirm-worktree-links', paths: linkedWorktrees }
   }
   const workspaceKeys = [
@@ -218,6 +219,11 @@ async function windowsGitPlan(
     }
   }
   return { blockers, links }
+}
+
+function samePaths(accepted: string[] | undefined, planned: string[]): boolean {
+  const seen = new Set(accepted)
+  return accepted?.length === planned.length && planned.every((path) => seen.has(path))
 }
 
 function refused(blockers: WslDriveUncConversionBlocker[]): WslDriveUncConversionResult {

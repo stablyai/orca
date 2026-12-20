@@ -29725,7 +29725,6 @@
     },
     "worktreeLinks": "これらのワークスペースは WSL Git が作成しました: {{paths}}。変換するとこれらは Windows のパスを指すようになるため、Git for Windows が作成したワークスペースと同様に WSL ターミナルの git では使えなくなり、削除される場合があります。",
     "worktrees": {
-      "missing": "これらのワークスペースフォルダーはもう存在しません: {{paths}}。Windows から {{drivePath}} で git worktree prune を実行してから、もう一度お試しください。",
       "unreadable": "これらのワークスペースフォルダーを読み取れませんでした: {{paths}}。ドライブが利用可能か確認してから、もう一度お試しください。",
       "otherRepo": "これらのワークスペースフォルダーは現在別のリポジトリに属しています: {{paths}}。Git for Windows で修正または削除してから、もう一度お試しください。"
     },

@@ -7,8 +7,8 @@ export type WslDriveUncConversionRequest = {
   /** The repos to convert; each must be a local UNC project on one of the distro's drives. */
   repoIds: string[]
   folderWorkspaceIds?: string[]
-  /** The user saw which WSL Git worktrees the conversion points at Windows paths, and agreed. */
-  acceptWorktreeLinks?: boolean
+  /** The WSL Git worktrees the user saw and agreed to point at Windows paths; must match the plan. */
+  acceptWorktreeLinks?: string[]
 }
 
 /** One side of a WSL Git worktree link D1c rewrites: `file` holds `from`, rewritten to `to`. */

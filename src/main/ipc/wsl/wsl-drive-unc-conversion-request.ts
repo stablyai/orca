@@ -14,12 +14,17 @@ export function parseWslDriveUncConversionRequest(value: unknown): WslDriveUncCo
   ) {
     throw new Error('wsl_drive_unc_invalid_args')
   }
+  const accepted = 'acceptWorktreeLinks' in record ? record.acceptWorktreeLinks : undefined
   return {
     distro,
     repoIds,
     folderWorkspaceIds,
-    acceptWorktreeLinks: 'acceptWorktreeLinks' in record && record.acceptWorktreeLinks === true
+    ...(isPathList(accepted) ? { acceptWorktreeLinks: accepted } : {})
   }
+}
+
+function isPathList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((path) => typeof path === 'string')
 }
 
 function isIdList(value: unknown): value is string[] {

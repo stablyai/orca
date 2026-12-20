@@ -46,7 +46,7 @@ export function useWslDriveUncConversion(
     try {
       result = await window.api.wslDriveUnc.convert({
         ...request,
-        acceptWorktreeLinks: worktrees !== undefined
+        ...(worktrees ? { acceptWorktreeLinks: worktrees } : {})
       })
     } catch {
       setStep({ kind: 'idle' })

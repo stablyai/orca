@@ -79,16 +79,6 @@ function refusalMessages(
       .filter((record) => record.reason === reason)
       .map((record) => record.path)
   const messages: string[] = []
-  const missing = pathsFor('missing').join(', ')
-  if (missing) {
-    messages.push(
-      translate(
-        'wslDriveUnc.worktrees.missing',
-        'These workspace folders no longer exist: {{paths}}. Run git worktree prune from Windows in {{drivePath}}, then try again.',
-        { paths: missing, drivePath }
-      )
-    )
-  }
   const unreadable = pathsFor('unreadable').join(', ')
   if (unreadable) {
     messages.push(

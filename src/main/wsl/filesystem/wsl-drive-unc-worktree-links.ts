@@ -27,7 +27,9 @@ const isDriveLetterPath = (path: string): boolean => /^[A-Za-z]:[\\/]/.test(path
 
 /** `blocked`: WSL-written worktrees Git for Windows can't take over, each with why. */
 export async function planWslDriveUncWorktreeLinks(
-  deps: Pick<WslDriveProjectRepairDeps, 'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder'>,
+  deps: Pick<WslDriveProjectRepairDeps, 'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder'> & {
+    driveRootExists?: WorktreeLinkIo['driveRootExists']
+  },
   repoPath: string
 ): Promise<{ links: WslDriveUncWorktreeLink[]; blocked: WslWorktreeRepairBlockedRecord[] }> {
   const commonDir = win32.resolve(
@@ -38,7 +40,12 @@ export async function planWslDriveUncWorktreeLinks(
   if (!isDriveLetterPath(commonDir)) {
     return { links: [], blocked: [{ path: commonDir, reason: 'out-of-reach' }] }
   }
-  const { reachable, blocked } = await checkWslAuthoredWorktreeRecords(deps, commonDir)
+  const checked = await checkWslAuthoredWorktreeRecords(deps, commonDir)
+  const { reachable } = checked
+  const blocked = await withoutInertRecords(
+    checked.blocked,
+    deps.driveRootExists ?? nodeWorktreeLinkIo.driveRootExists
+  )
   const links: WslDriveUncWorktreeLink[] = []
   for (const { entry, link, drivePath, backlink } of reachable) {
     if (!isDriveLetterPath(entry) || !isDriveLetterPath(drivePath)) {
@@ -58,6 +65,26 @@ export async function planWslDriveUncWorktreeLinks(
     })
   }
   return { links, blocked }
+}
+
+/**
+ * A record whose folder is gone from a drive that is there is inert: left as is, never planned.
+ * Pruning it from Windows would also prune live WSL worktrees Git for Windows can't resolve.
+ */
+async function withoutInertRecords(
+  blocked: WslWorktreeRepairBlockedRecord[],
+  driveRootExists: WorktreeLinkIo['driveRootExists']
+): Promise<WslWorktreeRepairBlockedRecord[]> {
+  const kept: WslWorktreeRepairBlockedRecord[] = []
+  for (const record of blocked) {
+    const drivePath = record.reason === 'missing' ? toWindowsWslDrivePath(record.path) : null
+    if (!drivePath) {
+      kept.push(record)
+    } else if (!(await driveRootExists(drivePath))) {
+      kept.push({ ...record, reason: 'unreadable' })
+    }
+  }
+  return kept
 }
 
 /** File access for applying links; tests swap in drive paths this computer lacks. */

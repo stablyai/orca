@@ -81,7 +81,13 @@ describe('starting a D1c conversion', () => {
     expect(pause).not.toHaveBeenCalled()
     expect(listWslDriveUncConversions(dir)).toEqual([])
 
-    await startWslDriveUncConversion(deps([]), { ...request, acceptWorktreeLinks: true })
+    // Agreeing to a list the plan no longer matches asks again with the new list.
+    await expect(
+      startWslDriveUncConversion(deps([]), { ...request, acceptWorktreeLinks: ['C:\\src\\old'] })
+    ).resolves.toEqual({ outcome: 'confirm-worktree-links', paths: ['C:\\src\\wt'] })
+    expect(pause).not.toHaveBeenCalled()
+
+    await startWslDriveUncConversion(deps([]), { ...request, acceptWorktreeLinks: ['C:\\src\\wt'] })
     expect(restart).toHaveBeenCalled()
     expect(listWslDriveUncConversions(dir)[0]?.worktreeLinks).toEqual([
       {

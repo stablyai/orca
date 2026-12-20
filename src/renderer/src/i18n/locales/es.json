@@ -30306,7 +30306,6 @@
     },
     "worktreeLinks": "WSL Git creó estos espacios de trabajo: {{paths}}. Al convertir, apuntan a rutas de Windows, así que git en las terminales de WSL ya no podrá usarlos, como ocurre con los espacios de trabajo que crea Git para Windows, y puede eliminarlos.",
     "worktrees": {
-      "missing": "Estas carpetas de espacio de trabajo ya no existen: {{paths}}. Ejecuta git worktree prune desde Windows en {{drivePath}} y vuelve a intentarlo.",
       "unreadable": "Orca no pudo leer estas carpetas de espacio de trabajo: {{paths}}. Comprueba que su unidad esté disponible y vuelve a intentarlo.",
       "otherRepo": "Estas carpetas de espacio de trabajo ahora pertenecen a otro repositorio: {{paths}}. Corrígelas o quítalas con Git para Windows y vuelve a intentarlo."
     },

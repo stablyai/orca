@@ -30142,7 +30142,6 @@
     },
     "worktreeLinks": "WSL Git created these workspaces: {{paths}}. Converting points them at Windows paths, so git in WSL terminals then can’t use them, as with workspaces Git for Windows creates, and may prune them.",
     "worktrees": {
-      "missing": "These workspace folders no longer exist: {{paths}}. Run git worktree prune from Windows in {{drivePath}}, then try again.",
       "unreadable": "Orca couldn’t read these workspace folders: {{paths}}. Check that their drive is available, then try again.",
       "otherRepo": "These workspace folders now belong to another repository: {{paths}}. Fix or remove them with Git for Windows, then try again."
     },

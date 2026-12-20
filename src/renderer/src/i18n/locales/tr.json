@@ -35538,7 +35538,6 @@
     },
     "worktreeLinks": "Bu çalışma alanlarını WSL Git oluşturdu: {{paths}}. Dönüştürme bunları Windows yollarına yönlendirir; bu yüzden Git for Windows'un oluşturduğu çalışma alanlarında olduğu gibi WSL terminallerindeki git bunları kullanamaz ve temizleyebilir.",
     "worktrees": {
-      "missing": "Bu çalışma alanı klasörleri artık yok: {{paths}}. Windows'ta {{drivePath}} içinde git worktree prune çalıştırın, sonra yeniden deneyin.",
       "unreadable": "Orca bu çalışma alanı klasörlerini okuyamadı: {{paths}}. Sürücülerinin kullanılabilir olduğunu kontrol edin, sonra yeniden deneyin.",
       "otherRepo": "Bu çalışma alanı klasörleri artık başka bir depoya ait: {{paths}}. Bunları Git for Windows ile düzeltin veya kaldırın, sonra yeniden deneyin."
     },
