@@ -9,6 +9,7 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   type ExecutionHostId,
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { normalizeRepoBadgeColor } from '../../../shared/repository/appearance/repo-badge-color'
@@ -27,6 +28,7 @@ import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/workt
 import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { normalizeDictationTerms } from '../../../shared/speech/dictation/dictation-dictionary'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
+import { assertHostAccountPinUpdates } from '../../providers/accounts/workspace-account-pin'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
   assertWslMoveProjectWritable,
@@ -273,6 +275,10 @@ export function registerRepoUpdateHandler(
         : store.getRepo(args.repoId)
       if (!target) {
         return null
+      }
+      // Only this computer's own accounts can be judged here; another host checks its pins itself.
+      if (getRepoExecutionHostId(target) === LOCAL_EXECUTION_HOST_ID) {
+        assertHostAccountPinUpdates(updates)
       }
       const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
         if (isWslMoveSourceHost(args.hostId)) {
