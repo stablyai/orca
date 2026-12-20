@@ -96,7 +96,7 @@ export function createGitHubApi(): WebGitHubApi {
       route<WebGitHubResult<'prCheckDetails'>>(GITHUB_WEB_RPC_METHODS.prCheckDetails, args),
     rerunPRChecks: (args) =>
       route<WebGitHubResult<'rerunPRChecks'>>(GITHUB_WEB_RPC_METHODS.rerunPRChecks, args),
-    prComments: ({ wakeWslDistro: _wake, ...args }) =>
+    prComments: (args) =>
       route<WebGitHubResult<'prComments'>>(GITHUB_WEB_RPC_METHODS.prComments, args),
     setPRCommentReaction: (args) =>
       route<WebGitHubResult<'setPRCommentReaction'>>(
