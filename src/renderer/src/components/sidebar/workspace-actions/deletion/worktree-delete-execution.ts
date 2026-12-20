@@ -138,7 +138,13 @@ function planDeleteOrder(
 
 export async function runWorktreeDeletesInParallel(
   targets: readonly WorktreeDeleteTarget[],
-  options: WorktreeDeleteWithToastOptions = {},
+  {
+    forceChangedTargets,
+    ...options
+  }: WorktreeDeleteWithToastOptions & {
+    /** The delete dialog's change counts by its target key; only targets listed here are forced. */
+    forceChangedTargets?: ReadonlyMap<string, number>
+  } = {},
   /** Delete with Descendants: each child's lineage parent, which must wait for the child and stay if it stays. */
   lineageParentIdentityByIdentity?: ReadonlyMap<HostScopedWorktreeKey, HostScopedWorktreeKey>
 ): Promise<WorktreeRemovalTarget[]> {
@@ -250,6 +256,14 @@ export async function runWorktreeDeletesInParallel(
           target.displayName,
           {
             ...options,
+            // Forcing a clean checkout would skip the check that keeps unpushed submodule commits.
+            ...(forceChangedTargets
+              ? {
+                  force: forceChangedTargets.has(
+                    target.hostId ? getWorktreeHostIdentity(target) : target.id
+                  )
+                }
+              : {}),
             // A normal confirmation never waives fresh dirty checks for a multi-repo task.
             ...(currentTarget.taskFolderRoot ? { force: false } : {}),
             suppressPreservedBranchToast: aggregatePreservedBranches,

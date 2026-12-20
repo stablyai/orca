@@ -15,7 +15,7 @@ export function runLineageDeleteAll(args: {
     identities: readonly WorktreeDeleteIdentity[],
     expectedCount: number
   ) => Worktree[] | null
-  forceOnConfirm: boolean
+  forceChangedTargets: ReadonlyMap<string, number> | undefined
   onForceDeleted: (target: WorktreeRemovalTarget) => void
   closeModal: () => void
   onDeleted: ((deleted: WorktreeRemovalTarget[]) => void) | null | undefined
@@ -34,7 +34,7 @@ export function runLineageDeleteAll(args: {
   const deletePromise = runWorktreeDeletesInParallel(
     currentTargets,
     {
-      force: args.forceOnConfirm,
+      forceChangedTargets: args.forceChangedTargets,
       onForceDeleted: args.onForceDeleted,
       confirmedDiscards: args.confirmedDiscards
     },

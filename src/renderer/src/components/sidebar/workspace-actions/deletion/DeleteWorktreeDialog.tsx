@@ -92,7 +92,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     typeof modalData.onDeleted === 'function'
       ? (modalData.onDeleted as (targets: WorktreeRemovalTarget[]) => void)
       : null
-  const forceOnConfirm = modalData.forceOnConfirm !== false
   const { worktree, worktrees } = useDeleteWorktreeDialogTargets({
     allWorktrees,
     worktreeDeleteIdentities,
@@ -211,6 +210,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     deleteStateByWorktreeId,
     repoMap
   })
+  const forceChangedTargets = modalData.forceOnConfirm === false ? undefined : dirtyChanges.counts
 
   const { taskWarning, taskBlocked } = getTaskDeletionReview(deleteTargets, statuses, t)
 
@@ -263,7 +263,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       } else {
         // This modal already confirms destructive removal; dirty files must not require a second Force Delete confirmation.
         const deletePromise = runWorktreeDeletesInParallel(currentWorktrees, {
-          force: forceOnConfirm,
+          forceChangedTargets,
           onForceDeleted: handleForceDeletedFromToast,
           confirmedDiscards
         })
@@ -279,7 +279,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     [
       closeModal,
       handleForceDeletedFromToast,
-      forceOnConfirm,
+      forceChangedTargets,
       onDeleted,
       removeWorktree,
       worktreeIds.length,
@@ -296,7 +296,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       lineageDeleteIdentities,
       lineageParentIdentityByIdentity: lineageDelete.lineageParentIdentityByIdentity,
       resolveConfirmedTargets,
-      forceOnConfirm,
+      forceChangedTargets,
       onForceDeleted: handleForceDeletedFromToast,
       closeModal,
       onDeleted,
