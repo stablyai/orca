@@ -9,6 +9,8 @@ import {
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
+  DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+  desktopBrowserBridgeUnroutedMessage,
   isDesktopBrowserBridgeMethod
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser/client-hosting/browser-expected-url'
@@ -58,6 +60,13 @@ export async function routeDesktopBrowserBridgeRpc(options: {
         : options.localBrowserAvailable
     if (localBrowserAvailable) {
       return { handled: false }
+    }
+    const unroutedReason = options.registry.unroutedReason()
+    if (unroutedReason) {
+      throw new BrowserError(
+        DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+        desktopBrowserBridgeUnroutedMessage(unroutedReason)
+      )
     }
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,

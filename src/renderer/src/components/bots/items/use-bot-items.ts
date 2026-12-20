@@ -140,6 +140,11 @@ export function botItemLastRead(bot: BotRef, uid: string): BotItem | null {
   return itemsRead.snapshot(botRefKey(bot))?.items.find((item) => item.uid === uid) ?? null
 }
 
+/** Whether an open Items tab has landed a full items read for this bot, without subscribing. */
+export function isBotItemsReadLanded(bot: BotRef): boolean {
+  return itemsRead.landed(botRefKey(bot))
+}
+
 /** The read's chat scope: one chat as `chatId`, which every host takes; several as `chatIds`, which a host
  *  before it ignores. Only a group's panel names several, and groups live on this computer's host. */
 function chatScope(chatIds: readonly string[] | null): { chatId?: string; chatIds?: string[] } {

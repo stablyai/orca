@@ -1,7 +1,9 @@
-import { stripHtmlComments } from './html-comments'
+import { htmlStartTagEnd } from './html-start-tag-end'
 
 // Why these: after them a `/` starts a regex literal, not a division.
 const REGEX_PRECEDERS = new Set('(,=:[!&|?{};+-*%<>~^')
+const HTML_SCRIPT_CLOSE = /<\/script(?=[\t\n\f\r />])[^>]*>?/gi
+const HTML_SCRIPT_NAME = /script[\t\n\f\r />]/iy
 
 function skipRegexLiteral(text: string, start: number): number {
   let inClass = false
@@ -38,12 +40,7 @@ function skipString(text: string, start: number): number {
   return text.length
 }
 
-/**
- * Blanks `//` and `/* *\/` comments (and `<!-- -->` in HTML) so commented-out calls do not count,
- * while keeping strings and regex literals, so a URL's `//` does not end the line.
- */
-export function stripScriptComments(text: string, html: boolean): string {
-  const source = html ? stripHtmlComments(text) : text
+function stripJsComments(source: string): string {
   const kept: string[] = []
   let from = 0
   let last = ''
@@ -74,5 +71,64 @@ export function stripScriptComments(text: string, html: boolean): string {
     i++
   }
   kept.push(source.slice(from))
+  return kept.join('')
+}
+
+/**
+ * Blanks `//` and `/* *\/` comments so commented-out calls do not count, while keeping strings and
+ * regex literals, so a URL's `//` does not end the line. In HTML only `<script>` bodies get this;
+ * `<!-- -->` is blanked outside them.
+ */
+export function stripScriptComments(text: string, html: boolean): string {
+  if (!html) {
+    return stripJsComments(text)
+  }
+  const kept: string[] = []
+  let from = 0
+  let i = 0
+  while (i < text.length) {
+    const lt = text.indexOf('<', i)
+    if (lt === -1) {
+      break
+    }
+    if (text.startsWith('<!--', lt)) {
+      kept.push(text.slice(from, lt), ' ')
+      const close = text.indexOf('-->', lt + 4)
+      if (close === -1) {
+        return kept.join('')
+      }
+      i = close + 3
+      from = i
+      continue
+    }
+    const next = text[lt + 1]
+    if (next && /[a-z]/i.test(next)) {
+      const end = htmlStartTagEnd(text, lt + 1)
+      if (end === -1) {
+        break
+      }
+      HTML_SCRIPT_NAME.lastIndex = lt + 1
+      if (HTML_SCRIPT_NAME.test(text)) {
+        const bodyStart = end + 1
+        kept.push(text.slice(from, bodyStart))
+        HTML_SCRIPT_CLOSE.lastIndex = bodyStart
+        const close = HTML_SCRIPT_CLOSE.exec(text)
+        const bodyEnd = close ? close.index : text.length
+        kept.push(stripJsComments(text.slice(bodyStart, bodyEnd)))
+        if (!close) {
+          return kept.join('')
+        }
+        const afterClose = close.index + close[0].length
+        kept.push(text.slice(bodyEnd, afterClose))
+        i = afterClose
+        from = afterClose
+        continue
+      }
+      i = end + 1
+      continue
+    }
+    i = lt + 1
+  }
+  kept.push(text.slice(from))
   return kept.join('')
 }

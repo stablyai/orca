@@ -35,6 +35,10 @@ import { clearExpectedRendererReload } from '../main-window/main-window-lifecycl
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
+import {
+  freezeWindowOwnershipForQuit,
+  resumeWindowOwnershipAfterQuitAborted
+} from '../../window/ownership/window-ownership-quit'
 import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { stopQuitService } from './quit-service-stop'
@@ -49,8 +53,7 @@ export function abortMainProcessQuit(): void {
   quitAttemptCoordinator.abortAttempt()
   clearExpectedRendererReload()
   appWindowList.resumeAfterQuitAborted()
-  state.core.runtime?.windowOwnership?.resumeAfterQuitAborted()
-  state.store?.resumeAfterQuitAborted?.()
+  resumeWindowOwnershipAfterQuitAborted()
   // A vetoed replaced-bundle restart held back renderer recovery; hand it back.
   installedBundleRestart.onQuitAborted()
 }
@@ -74,8 +77,7 @@ function installBeforeQuitHandler(): void {
       quitAttemptCoordinator.beginAttempt()
     }
     appWindowList.freezeAndFlushForQuit()
-    state.core.runtime?.windowOwnership?.freezeForQuit()
-    state.store?.markQuitPending?.()
+    freezeWindowOwnershipForQuit()
     fenceDesktopCore(state.core)
   })
 }
