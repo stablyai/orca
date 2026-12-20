@@ -20,6 +20,8 @@ export type GitHubWorkItemDetailsArgs = {
     itemKey: { id: string; repoId: string },
     reviewRequests: GitHubAssignableUser[]
   ) => void
+  /** Opened by a click, so its first read may start a stopped WSL distro (E9). */
+  wakeOnOpen?: boolean
 }
 
 export type GitHubItemDialogProps = {

@@ -16,7 +16,9 @@ import {
 } from './work-item-details-fetch-settle'
 import type * as FetchSettle from './work-item-details-fetch-settle'
 
-const loadDetails = vi.hoisted(() => vi.fn<() => Promise<GitHubWorkItemDetails | null>>())
+const loadDetails = vi.hoisted(() =>
+  vi.fn<(args: { wakeWslDistro?: boolean }) => Promise<GitHubWorkItemDetails | null>>()
+)
 
 vi.mock('./work-item-details-fetch-settle', async (importOriginal) => ({
   ...(await importOriginal<typeof FetchSettle>()),
@@ -64,14 +66,20 @@ type Commit = {
 let container: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 let commits: Commit[]
+let rereads: { retryStartingWsl: () => void; invalidate: () => void }
 
-function Harness(): null {
+function Harness({ wakeOnOpen = false }: { wakeOnOpen?: boolean }): null {
   const state = useGitHubWorkItemDetails({
     workItem: item,
     repoPath: '/fixture/sample-repo',
     effectiveRepoId: 'fixture-repo',
-    sourceContext: null
+    sourceContext: null,
+    wakeOnOpen
   })
+  rereads = {
+    retryStartingWsl: state.retryStartingWsl,
+    invalidate: state.invalidateCurrentDetailsCache
+  }
   // Why: layout effects run on every commit before paint and before the passive effect that starts the read.
   useLayoutEffect(() => {
     commits.push({
@@ -85,9 +93,11 @@ function Harness(): null {
   return null
 }
 
-async function mount(): Promise<void> {
-  await act(async () => root.render(<Harness />))
+async function mount(wakeOnOpen = false): Promise<void> {
+  await act(async () => root.render(<Harness wakeOnOpen={wakeOnOpen} />))
 }
+
+const wakes = () => loadDetails.mock.calls.map(([args]) => args.wakeWslDistro)
 
 beforeEach(() => {
   commits = []
@@ -176,5 +186,22 @@ describe('useGitHubWorkItemDetails detailsPending', () => {
     expect(resolveWorkItemDetailsError(true, null, null, undefined, translate)).toBe(
       '無法識別此 GitHub 項目。請從「任務」重新開啟。'
     )
+  })
+})
+
+describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
+  it('reads a restored page passively and wakes only on Retry', async () => {
+    loadDetails.mockRejectedValue(new Error("WSL distro 'Ubuntu' is not running."))
+    await mount()
+    await act(async () => rereads.retryStartingWsl())
+    await act(async () => rereads.invalidate())
+    expect(wakes()).toEqual([false, true, false])
+  })
+
+  it("wakes an opened item's first read only", async () => {
+    loadDetails.mockResolvedValue(details('Sample description'))
+    await mount(true)
+    await act(async () => rereads.invalidate())
+    expect(wakes()).toEqual([true, false])
   })
 })
