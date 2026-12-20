@@ -472,6 +472,47 @@ describe('where memories came from', () => {
     }
   )
 
+  it('keeps a peer’s proven addition without claiming a concurrent save or the whole batch', async () => {
+    const s = await pair('- retained · from: prior\n', 'reader', 'writer')
+    const other = s.conversation('unrelated')
+    other.running([turn('other', 'running'), edits('- no longer present')])
+    s.b.running([said('remember X', asker('Dana')), turn('w', 'running'), edits('- X')])
+    s.write('- retained\n- X\n- Y\n')
+    await s.a.ended(said('inspect'), turn('r', 'completed'))
+
+    expect(sources(s.read())).toEqual([
+      ['retained', 'prior'],
+      ['X', DANA],
+      ['Y', 'unknown']
+    ])
+    expect(await authors(s.history)).toEqual([{ kind: 'chat', sessionId: '', source: DANA }])
+  })
+
+  it('does not give one chat the whole batch when another also proves part of it', async () => {
+    const s = await pair('', 'first', 'second')
+    s.a.running([said('remember X', asker('Dana')), turn('a', 'running'), edits('- X')])
+    s.write('- X\n- Y\n')
+    await s.b.ended(said('both', asker('Dana')), turn('b', 'completed'), edits('- X\n- Y'))
+
+    expect(sources(s.read())).toEqual([
+      ['X', 'unknown'],
+      ['Y', 'unknown']
+    ])
+    expect(await authors(s.history)).toEqual([{ kind: 'chat', sessionId: '', source: DANA }])
+  })
+
+  it('keeps an owner’s verified addition unmarked without extending that trust to other lines', async () => {
+    const s = await pair('', 'reader', 'writer')
+    s.b.running([said('save X'), turn('w', 'running'), edits('- X')])
+    s.write('- X\n- Y\n')
+    await s.a.ended(said('inspect'), turn('r', 'completed'))
+    expect(sources(s.read())).toEqual([
+      ['X', null],
+      ['Y', 'unknown']
+    ])
+    expect(await authors(s.history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
+  })
+
   it('leaves mixed edits unnamed and tells both chats about the other fact', async () => {
     const s = await pair('')
     s.a.running([turn('t2', 'running'), edits('- first')])

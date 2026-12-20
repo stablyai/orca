@@ -113,7 +113,7 @@ function factParts(raw: string): FactParts | null {
   }
 }
 
-export type BotMemoryMark = string | null | ((key: string) => string)
+export type BotMemoryMark = string | null | ((key: string) => string | null)
 
 /**
  * Orca's marks on the lines `after` has that `before` didn't. A fact `before` already had, however

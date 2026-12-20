@@ -16,6 +16,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from './bot-turn-rows'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import type { JournalSqlReaderPool } from '../native-chat/agent-session-journal/journal-sql-reader-pool'
+import { isJournalReaderReplyLimitFailure } from '../native-chat/agent-session-journal/journal-sql-reader-reply-limit'
 import { gatherBotMemorySources } from '../../shared/bots/bot-memory-source'
 
 export type BotChatReads = {
@@ -125,16 +126,30 @@ export function botChatJournal(
       if (!journal) {
         return null
       }
-      const { snapshot } = await journal.operationWindow({
-        latestTurns: 1,
-        anchorsOnly: true,
-        indexedOnly: true,
-        withoutSends: true,
-        withoutTurnAhead: !includePrompt,
-        withoutToolOutput: true,
-        withoutReasoning: true
-      })
-      return snapshot.items
+      const read = (withPrompt: boolean) =>
+        journal.operationWindow({
+          latestTurns: 1,
+          anchorsOnly: true,
+          indexedOnly: true,
+          withoutSends: true,
+          withoutTurnAhead: !withPrompt,
+          withoutToolOutput: true,
+          withoutReasoning: true
+        })
+      try {
+        return (await read(includePrompt)).snapshot.items
+      } catch (error) {
+        // A large preceding turn may cost us the prompt, but the edit itself can still fit.
+        const overLimit =
+          error instanceof Error &&
+          (error.name === 'JournalWindowNotIndexed' ||
+            error.message.startsWith('journal operation window (') ||
+            isJournalReaderReplyLimitFailure(error))
+        if (!includePrompt || !overLimit) {
+          throw error
+        }
+        return (await read(false)).snapshot.items
+      }
     },
     turnsRanSince: async (sessionIds, opened, limit) => {
       if (sessionIds.length === 0 || limit <= 0) {

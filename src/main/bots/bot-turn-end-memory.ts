@@ -82,7 +82,7 @@ async function memoryWriter(
     return null
   }
   const peers = await alongside()
-  const own = { sessionId, rows: ownRows }
+  const own = { sessionId, rows: ownRows, partial: null }
   if (peers.length === 0 && window.history === null) {
     return windowEdited && hasOwnerEdit(ownRows, folder) ? own : null
   }
@@ -90,16 +90,14 @@ async function memoryWriter(
     return null
   }
   const ownProof = windowEdited ? memoryFactProof(ownRows, folder, change, before) : 'none'
-  if (peers.length === 0 && typeof ownProof === 'object') {
-    return { sessionId: '', rows: ownRows, partial: ownProof.partial }
-  }
   if (ownProof === 'truncated') {
     // A matching full save identifies the chat without proving which facts came from the sender.
     return peers.length === 0 && writtenHomeFileText(ownRows, folder, 'MEMORY.md')?.text === after
-      ? { sessionId, rows: [] }
+      ? { sessionId, rows: [], partial: null }
       : null
   }
   let writer = ownProof === 'wrote' ? own : null
+  let partial = typeof ownProof === 'object' ? { rows: ownRows, ...ownProof } : null
   const peerRowsList = await Promise.all(
     peers.map((peer) => chats.latestTurn(peer.sessionId, window.checkPeerSource).catch(() => null))
   )
@@ -110,14 +108,16 @@ async function memoryWriter(
   for (const [index, peer] of peers.entries()) {
     const rows = peerTurnRows(peerRowsList[index] ?? [], peer, opened)
     const proof = memoryFactProof(rows, folder, change, before)
-    if (proof === 'truncated' || (proof === 'wrote' && writer)) {
+    if (proof === 'truncated' || (proof !== 'none' && (writer || partial))) {
       return null
     }
     if (proof === 'wrote') {
-      writer = { sessionId: peer.sessionId, rows }
+      writer = { sessionId: peer.sessionId, rows, partial: null }
+    } else if (typeof proof === 'object') {
+      partial = { rows, ...proof }
     }
   }
-  return writer
+  return partial ? { sessionId: '', ...partial } : writer
 }
 
 // The bot's own SOUL.md or MEMORY.md edit is what its next turn already knows; any other change
@@ -206,8 +206,7 @@ export function endBotTurnMemory(
               ? undefined
               : writer?.rows
           const label = window.inline(evidence)
-          const partial = writer && 'partial' in writer ? writer.partial : null
-          return { writer: writer?.sessionId ?? '', label, partial }
+          return { writer: writer?.sessionId ?? '', label, partial: writer?.partial ?? null }
         }
         const tagged = await tagBotMemoryFile(fs, entry.folder, before, attribute, keepOut)
         await writeBotTurnMemoryReceipt(

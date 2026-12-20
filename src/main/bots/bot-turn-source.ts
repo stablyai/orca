@@ -5,7 +5,8 @@ import { journalItemHasSideEffects } from '../../shared/agent-session/requests/t
 import {
   botMemoryFactKeys,
   botMemoryLineKey,
-  type BotMemoryChange
+  type BotMemoryChange,
+  type BotMemoryLine
 } from '../../shared/bot-memory-lines'
 import type {
   AgentJournalItemBody,
@@ -268,10 +269,8 @@ export function memoryFactProof(
       }
     }
   }
-  if (change.added.every((line) => added.has(botMemoryLineKey(line) ?? ''))) {
-    return 'wrote'
-  }
-  return added.size ? { partial: added } : 'none'
+  const has = (line: BotMemoryLine) => added.has(botMemoryLineKey(line) ?? '')
+  return change.added.every(has) ? 'wrote' : change.added.some(has) ? { partial: added } : 'none'
 }
 
 /** An overlapping turn can claim only facts its completed edits actually added to this bot's file. */

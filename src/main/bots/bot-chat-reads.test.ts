@@ -184,6 +184,27 @@ it('reads a real SQLite peer latest turn without hitting submissions or returnin
     expect(submissionQueries).toBe(0)
     expect(items?.map((item) => item.body.kind)).toEqual(['turn', 'tool-call'])
     expect(items?.[0]?.body.kind === 'turn' && items[0].body.turnId).toBe('t2')
+
+    const withPrompt = await journal.latestTurn('chat', true)
+    expect(withPrompt?.map((row) => row.itemId)).toContain(agentJournalSubmissionKey('m2'))
+
+    // Optional attribution context can exceed the indexed window even for a tiny latest edit.
+    runJournalTransaction(peerDb, () => {
+      for (let i = 0; i < 4100; i++) {
+        writeItem(`history-${i}`, message('assistant', 'earlier output'))
+      }
+      writeItem('ask-3', message('user', 'save'))
+      writeItem('turn-3', { kind: 'turn', turnId: 't3', state: 'running', userItemId: 'ask-3' })
+      writeItem('edit-3', {
+        kind: 'tool-call',
+        name: 'Edit',
+        input: { file_path: 'MEMORY.md', new_string: '- kept' },
+        state: 'completed'
+      })
+      peerDb.prepare('UPDATE journal_chat_state SET last_sequence=?').run(seq)
+    })
+    const compact = await journal.latestTurn('chat', true)
+    expect(compact?.map((row) => row.itemId)).toEqual(['turn-3', 'edit-3'])
   } finally {
     peerDb.close()
   }

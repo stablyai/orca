@@ -331,8 +331,7 @@ export async function tagBotMemoryFile(
         : null
     const label = attribution?.label ?? null
     const partial = attribution?.partial
-    const mark: BotMemoryMark =
-      label && partial ? (key) => (partial.has(key) ? label : 'unknown') : label
+    const mark: BotMemoryMark = partial ? (key) => (partial.has(key) ? label : 'unknown') : label
     const tagged = tagBotMemoryChanges(before, kept, mark)
     if (tagged === current || (await fs.replaceText(path, current, tagged))) {
       return { text: tagged, kept: botMemoryChange(current, kept), writer: attribution?.writer }
