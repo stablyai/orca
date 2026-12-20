@@ -3,6 +3,7 @@
 import type { TabGroupLayoutNode } from './tab-types'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { SPLIT_RATIO_TOLERANCE } from '../terminal-topology/terminal-pane-tree'
+import type { BrowserTabVisibility } from '../../browser/client-hosting/browser-tab-visibility'
 
 /** A split by its direction and the first pane (or group) on each side. */
 export type SplitIdentity = { direction: string; first: string; second: string }
@@ -12,7 +13,7 @@ export type SplitRatioIntent = {
   ratio: number
   split?: SplitIdentity
   /** Visible anchors before projection; they must still belong to their original sides. */
-  drawn?: Pick<SplitIdentity, 'first' | 'second'>
+  drawn?: Pick<SplitIdentity, 'first' | 'second'> & { browserView?: BrowserTabVisibility }
 }
 
 type SplitTree =

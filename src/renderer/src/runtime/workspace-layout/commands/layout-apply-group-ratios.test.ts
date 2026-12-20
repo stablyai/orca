@@ -61,7 +61,11 @@ it.each(['outer', 'leading'] as const)(
             first: placement === 'outer' ? 'g1' : 'hidden',
             second: 'g2'
           },
-          ...(placement === 'leading' ? { drawn: { first: 'g1', second: 'g2' } } : {})
+          drawn: {
+            first: 'g1',
+            second: 'g2',
+            browserView: { ownHostClientId: null, hides: 'desktopOnly' }
+          }
         }
       ]
     })
@@ -166,7 +170,11 @@ it('refuses a resize when the original visible anchor closes before owner commit
     drawn.groups
   )
   const wire = SetGroupRatiosCommand.parse({ ...command, workspace: WS })
-  expect(wire.ratios?.[0]?.drawn).toEqual({ first: 'A', second: 'B' })
+  expect(wire.ratios?.[0]?.drawn).toEqual({
+    first: 'A',
+    second: 'B',
+    browserView: { ownHostClientId: null, hides: 'desktopOnly' }
+  })
   const owner = {
     ...ctx,
     visibility: { tab: (tab: { kind: string }) => tab.kind !== 'pull-request' }
@@ -190,3 +198,85 @@ it('refuses a resize when the original visible anchor closes before owner commit
     code: 'group_set_changed'
   })
 })
+
+it.each([
+  ['foreign own tab', 'desktopOnly', 'other', true, true, false],
+  ['own tab', 'desktopOnly', 'sender', true, true, true],
+  ['shared browser tab', 'desktopOnly', 'other', false, true, true],
+  ['local hosted tab', 'everyHosted', 'other', false, true, false],
+  ['local own tab', 'everyHosted', 'sender', false, true, true],
+  ['unpruned tree', 'desktopOnly', 'other', true, false, false]
+] as const)(
+  'validates anchor visibility after an empty group receives a %s',
+  (_, hides, host, desktopOnly, hiddenLead, accepted) => {
+    const ctx = testContext()
+    let { model } = build(ctx, [
+      { type: 'openBrowserTab', workspace: WS, groupId: 'B', pageId: 'b' },
+      {
+        type: 'createEmptyGroup',
+        workspace: WS,
+        groupId: 'A',
+        split: { besideGroupId: 'B', direction: 'left' }
+      }
+    ])
+    if (hiddenLead) {
+      model = build(
+        ctx,
+        [
+          {
+            type: 'openBrowserTab',
+            workspace: WS,
+            groupId: 'H',
+            pageId: 'h',
+            split: { besideGroupId: 'A', direction: 'left' },
+            clientHost: { browserHostClientId: 'other', desktopOnly: true, savedAt: 1 }
+          }
+        ],
+        model
+      ).model
+    }
+    const published = publishWorkspaceLayout(model.workspaces[WS]!, LOCAL_EXECUTION_HOST_ID)
+    const drawn = withoutOtherDesktopsOwnTabs(published, 'sender', hides)
+    const raw = {
+      type: 'setGroupRatios' as const,
+      ratios: [splitRatioIntentAt(drawn.groupLayout!, '', 0.3)!]
+    }
+    const command = translateDrawnGroupRatios(raw, published, drawn.groups, {
+      ownHostClientId: 'sender',
+      hides
+    })
+    const wire = SetGroupRatiosCommand.parse({ ...command, workspace: WS })
+    expect(applyLayoutCommand(model, wire, ctx).ok).toBe(true)
+    const changed = build(
+      ctx,
+      [
+        {
+          type: 'openBrowserTab',
+          workspace: WS,
+          groupId: 'A',
+          pageId: 'new-page',
+          clientHost: {
+            browserHostClientId: host,
+            ...(desktopOnly ? { desktopOnly: true } : {}),
+            savedAt: 1
+          }
+        }
+      ],
+      model
+    ).model
+    const result = applyLayoutCommand(changed, wire, ctx)
+    expect(result.ok).toBe(accepted)
+    if (!accepted) {
+      expect(result).toEqual({ ok: false, code: 'group_set_changed' })
+      const current = publishWorkspaceLayout(changed.workspaces[WS]!, LOCAL_EXECUTION_HOST_ID)
+      const currentDrawn = withoutOtherDesktopsOwnTabs(current, 'sender', hides)
+      const late = translateDrawnGroupRatios(raw, current, currentDrawn.groups, {
+        ownHostClientId: 'sender',
+        hides
+      })
+      expect(
+        applyLayoutCommand(changed, SetGroupRatiosCommand.parse({ ...late, workspace: WS }), ctx)
+      ).toEqual({ ok: false, code: 'group_set_changed' })
+    }
+  }
+)
