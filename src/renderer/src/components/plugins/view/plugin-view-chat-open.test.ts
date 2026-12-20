@@ -1,12 +1,24 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { openReviewedBotChat } from '@/components/bots/bot-session-open'
+import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { resolveWorkspaceAction } from '@/components/bots/workspace-agent-target'
+import {
+  activateAiVaultStructuredSession,
+  openDesktopStructuredSession
+} from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { readBotsEnabled } from '@/lib/bot-catalog'
+import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { useBotLinkItemTarget } from '@/lib/agent-session/open/bot-link-item-target'
 import { focusTerminal } from '@/lib/agent-session/open/open-located-agent-message-sender'
+import { PLUGIN_OPEN_CHAT_TIMEOUT_MS } from '../../../../../shared/plugins/view/plugin-view-protocol'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { openPluginChat } from './plugin-view-chat-open'
 
 vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => ({
+  activateAiVaultStructuredSession: vi.fn(),
   openDesktopStructuredSession: vi.fn()
 }))
 vi.mock('@/lib/agent-session/open/open-located-agent-message-sender', () => ({
@@ -14,6 +26,10 @@ vi.mock('@/lib/agent-session/open/open-located-agent-message-sender', () => ({
   showLookupFailure: vi.fn()
 }))
 vi.mock('@/components/bots/bot-session-open', () => ({ openReviewedBotChat: vi.fn() }))
+vi.mock('@/components/bots/bot-workspace', () => ({ findBotByWorkspace: vi.fn() }))
+vi.mock('@/components/bots/workspace-agent-target', () => ({ resolveWorkspaceAction: vi.fn() }))
+vi.mock('@/lib/bot-catalog', () => ({ readBots: () => [], readBotsEnabled: vi.fn(() => false) }))
+vi.mock('@/lib/workspace/ownership/route-bot-open', () => ({ routeBotOpen: vi.fn(() => false) }))
 
 const LOCAL = 'repo-1::/work/a'
 const PAIRED = 'repo-2::/work/b'
@@ -81,4 +97,110 @@ it('fails a chat that did not open, and jumps nowhere', async () => {
   expect(await open(LOCAL, 'm-1')).toMatchObject({ ok: false })
   expect(await open('repo-9::/gone', 'm-1')).toMatchObject({ ok: false })
   expect(useBotLinkItemTarget.getState().target).toBeNull()
+})
+
+it("keeps the message for the desktop's Retry of a failed open", async () => {
+  vi.mocked(openDesktopStructuredSession).mockResolvedValueOnce({ kind: 'superseded' })
+  expect(await open(LOCAL, 'm-1')).toMatchObject({ ok: false })
+  const { retry } = vi.mocked(openDesktopStructuredSession).mock.lastCall![1]!
+  if (typeof retry !== 'function') {
+    throw new Error('Retry opens the chat alone')
+  }
+  void retry()
+  await vi.waitFor(() =>
+    expect(useBotLinkItemTarget.getState().target).toMatchObject({ itemId: 'm-1' })
+  )
+})
+
+it('answers while main still waits, however long the open took', async () => {
+  vi.useFakeTimers()
+  const opening = Promise.withResolvers<Awaited<ReturnType<typeof openDesktopStructuredSession>>>()
+  vi.mocked(openDesktopStructuredSession).mockReturnValueOnce(opening.promise)
+  const answered = vi.fn()
+  void open(LOCAL, 'm-1').then(answered)
+  await vi.advanceTimersByTimeAsync(40_000)
+  opening.resolve({
+    kind: 'opened',
+    target: { sessionId: 'current', worktreeId: LOCAL },
+    tab: { id: 'tab', sessionId: 'current' }
+  })
+  await vi.advanceTimersByTimeAsync(PLUGIN_OPEN_CHAT_TIMEOUT_MS - 40_000 - 1)
+  expect(answered).toHaveBeenCalledWith({ requestId: 'r', ok: true, message: 'unknown' })
+})
+
+describe("an agent's chat", () => {
+  const bot = makeTestBot({ id: 'bot-1' })
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const inWorkspace = (view: Partial<ReturnType<typeof resolveWorkspaceAction>>) =>
+    vi.mocked(resolveWorkspaceAction).mockReturnValue({
+      agent: bot,
+      workspaceId: home,
+      homeSessionId: null,
+      person: 'owner',
+      isOwnWorkspace: true,
+      catalogHostId: 'local',
+      target: { kind: 'local' },
+      activationTarget: undefined,
+      ...view
+    })
+  beforeEach(() => {
+    vi.mocked(readBotsEnabled).mockReturnValue(true)
+    vi.mocked(findBotByWorkspace).mockReturnValue(bot)
+    inWorkspace({ isOwnWorkspace: true })
+  })
+  afterEach(() => void vi.mocked(readBotsEnabled).mockReturnValue(false))
+
+  it("stays in a viewed teammate's workspace, and opens nothing without its target", async () => {
+    const target = { kind: 'environment', environmentId: 'view' } as const
+    inWorkspace({
+      isOwnWorkspace: false,
+      workspaceId: 'person:1',
+      target,
+      activationTarget: target
+    })
+    vi.mocked(activateAiVaultStructuredSession).mockResolvedValue(true)
+    expect(await open(home)).toEqual({ requestId: 'r', ok: true })
+    expect(vi.mocked(activateAiVaultStructuredSession).mock.lastCall).toEqual([
+      { structuredSession: { sessionId: 'root', workspaceId: 'person:1' } },
+      expect.anything(),
+      target
+    ])
+
+    inWorkspace({ isOwnWorkspace: false, workspaceId: 'person:1', target: null })
+    expect(await open(home)).toMatchObject({ ok: false })
+    expect(openReviewedBotChat).not.toHaveBeenCalled()
+  })
+
+  it('leaves the message for the Retry that opens only the chat', async () => {
+    vi.mocked(openReviewedBotChat).mockResolvedValue(false)
+    expect(await open(home, 'm-1')).toMatchObject({ ok: false })
+    expect(useBotLinkItemTarget.getState().target).toEqual({ sessionId: 'root', itemId: 'm-1' })
+  })
+
+  it('sends the message along to the window that holds the chat, and waits for its answer', async () => {
+    let answer = (_ok: boolean): void => {}
+    vi.mocked(routeBotOpen).mockImplementation((_bot, _target, onResult) => {
+      answer = onResult!
+      return true
+    })
+    const replied = vi.fn()
+    const reply = open(home, 'm-1').then((value) => (replied(), value))
+    await vi.waitFor(() => expect(routeBotOpen).toHaveBeenCalledOnce())
+    expect(vi.mocked(routeBotOpen).mock.lastCall![1]).toEqual({
+      kind: 'chat',
+      sessionId: 'root',
+      itemId: 'm-1'
+    })
+    expect(replied).not.toHaveBeenCalled()
+    answer(true)
+    expect(await reply).toEqual({ requestId: 'r', ok: true, message: 'unknown' })
+
+    const refused = open(home, 'm-1')
+    await vi.waitFor(() => expect(routeBotOpen).toHaveBeenCalledTimes(2))
+    answer(false)
+    expect(await refused).toMatchObject({ ok: false })
+    expect(openReviewedBotChat).not.toHaveBeenCalled()
+    expect(useBotLinkItemTarget.getState().target).toBeNull()
+    vi.mocked(routeBotOpen).mockReturnValue(false)
+  })
 })

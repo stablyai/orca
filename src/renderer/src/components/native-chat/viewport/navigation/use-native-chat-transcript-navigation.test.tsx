@@ -249,6 +249,24 @@ it('tells who linked an item that the history ended without it', async () => {
   await waitFor(() => expect(settled).toHaveBeenCalledExactlyOnceWith('not_found'))
 })
 
+it('says a folded item is shown once it has mounted, and never when the jump is cancelled', async () => {
+  const chat = mountNavigation()
+  const settled = vi.fn()
+  await act(async () => targetBotLinkItem('bot-home', member.id, settled))
+  expect(settled).not.toHaveBeenCalled()
+  await act(async () => chat.showMember())
+  await waitFor(() => expect(settled).toHaveBeenCalledExactlyOnceWith('shown'))
+
+  cleanup()
+  const left = mountNavigation()
+  const cancelled = vi.fn()
+  await act(async () => targetBotLinkItem('bot-home', member.id, cancelled))
+  fireEvent.click(left.view.getByRole('button', { name: 'Jump to Latest' }))
+  await act(async () => left.showMember())
+  expect(left.land).not.toHaveBeenCalled()
+  expect(cancelled).not.toHaveBeenCalled()
+})
+
 it('keeps the folded jump when the visual consumes the wheel', async () => {
   const chat = mountNavigation(true)
   fireEvent.click(chat.view.getByRole('button', { name: 'Folded update' }))

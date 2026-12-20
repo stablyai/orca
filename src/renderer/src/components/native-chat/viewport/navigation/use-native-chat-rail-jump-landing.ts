@@ -9,6 +9,8 @@ export type NativeChatRailJump = {
   messageId: string
   requestId: number
   offset?: number
+  /** Told once, when the message is in view; a jump that is cancelled first never tells. */
+  onLanded?: () => void
   signal: AbortSignal
 }
 
@@ -101,6 +103,7 @@ export function useNativeChatRailJumpLanding({
     servicedRef.current = jump.requestId
     if (landed) {
       onActivate(jump.messageId)
+      jump.onLanded?.()
     }
     if (!jump.signal.aborted) {
       release(null)

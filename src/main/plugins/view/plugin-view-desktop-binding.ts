@@ -14,11 +14,10 @@ import {
 } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
+import { PLUGIN_OPEN_CHAT_TIMEOUT_MS } from '../../../shared/plugins/view/plugin-view-protocol'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 
 const HOST_ACTION_TIMEOUT_MS = 10_000
-// Why longer: a closed chat on a paired host is found, revealed and listed first, 5 s each at most.
-const OPEN_CHAT_TIMEOUT_MS = 30_000
 
 /** Guest console lines into plugin logs, and `plugins.open` / `plugins.shot` for the desktop
  *  app; a headless serve leaves open and shot refusing. */
@@ -53,8 +52,17 @@ export function bindPluginDesktopViews(
           runtime.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
         )
       } else if (body.kind === 'open-chat') {
+        // A listed id (`identity:...`) and a folder on a paired host name their window's workspace only
+        // through the catalog; one it doesn't list keeps its plain id.
+        const listed = runtime.peekPublishedWorkspaceFileTarget({
+          workspaceId: body.workspaceId,
+          relativePath: ''
+        })
         key = ownership.groups.ownerOfTab(
-          runtime.resolveWorkspaceIdentity(body.workspaceId),
+          runtime.resolveWorkspaceIdentity(
+            listed?.worktree.id ?? body.workspaceId,
+            listed?.executionHostId
+          ),
           structuredAgentSessionTabId(body.sessionId)
         )
       } else if (body.kind === 'open-file') {
@@ -75,7 +83,7 @@ export function bindPluginDesktopViews(
     return requestPluginViewFromRenderer(
       contents(key, body.kind === 'open-folder-workspace' || body.kind === 'open-chat'),
       body,
-      body.kind === 'open-chat' ? OPEN_CHAT_TIMEOUT_MS : HOST_ACTION_TIMEOUT_MS
+      body.kind === 'open-chat' ? PLUGIN_OPEN_CHAT_TIMEOUT_MS : HOST_ACTION_TIMEOUT_MS
     )
   })
   setPluginViewForRpc(async () => {

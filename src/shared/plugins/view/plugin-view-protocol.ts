@@ -122,6 +122,10 @@ export type PluginViewDrawnPanel = {
   guestContentsId?: number
 }
 
+/** How long main waits for an `open-chat`. Opening a closed chat on a paired host is up to five steps
+ *  of 5 s; the window keeps its last step, the wait for the message, inside what is left. */
+export const PLUGIN_OPEN_CHAT_TIMEOUT_MS = 45_000
+
 /** What became of the message an `open-chat` named. */
 export const PLUGIN_CHAT_MESSAGE_OUTCOMES = ['shown', 'not_found', 'unknown'] as const
 export type PluginChatMessageOutcome = (typeof PLUGIN_CHAT_MESSAGE_OUTCOMES)[number]

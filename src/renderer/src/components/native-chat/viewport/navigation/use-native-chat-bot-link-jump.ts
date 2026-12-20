@@ -49,10 +49,12 @@ export function useNativeChatBotLinkJump({
         scrollToBottom()
         return
       }
-      startHistoryJump({ kind: 'item', id: itemId }, (result) => {
-        linkTarget.settled?.(
-          result === 'landed' ? 'shown' : result === 'missing' ? 'not_found' : 'unknown'
-        )
+      const onShown = () => linkTarget.settled?.('shown')
+      startHistoryJump({ kind: 'item', id: itemId, onShown }, (result) => {
+        // Found is not shown yet: a folded row still has to mount, and the person may scroll away first.
+        if (result !== 'landed') {
+          linkTarget.settled?.(result === 'missing' ? 'not_found' : 'unknown')
+        }
         if (useBotLinkItemTarget.getState().target !== linkTarget) {
           return
         }
