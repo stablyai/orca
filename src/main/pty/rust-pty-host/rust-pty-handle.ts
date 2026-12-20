@@ -133,7 +133,9 @@ export class RustPtyHandle implements pty.IPty {
     }
   }
 
-  async writeToForeground(expectedFgPgid: number, data: string): Promise<boolean> {
+  writeToForeground?: (group: number, data: string) => Promise<boolean>
+
+  private submitToForeground = async (expectedFgPgid: number, data: string): Promise<boolean> => {
     if (!this._writable || this.exited || this.disposed) {
       return false
     }
@@ -222,10 +224,7 @@ export class RustPtyHandle implements pty.IPty {
       return null
     }
     const info = await this.inspectProcess()
-    if (!info || !info.alive) {
-      return null
-    }
-    return typeof info.fgPgid === 'number' && info.fgPgid > 0 ? info.fgPgid : null
+    return info?.alive && info.fgPgid && info.fgPgid > 0 ? info.fgPgid : null
   }
 
   terminateOwnedTree(): Promise<JobTerminationOutcome> {
@@ -260,6 +259,7 @@ export class RustPtyHandle implements pty.IPty {
       disposed: this.disposed,
       transport: this.transport
     })
+    this.writeToForeground = result?.supportsGuardedWrite ? this.submitToForeground : undefined
     if (!result) {
       return null
     }

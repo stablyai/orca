@@ -82,6 +82,7 @@ pub struct SpawnResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InspectResponse {
+    pub supports_guarded_write: bool,
     pub pty_id: u32,
     pub pid: Option<u32>,
     pub alive: bool,
@@ -1251,6 +1252,7 @@ impl PtySession {
         let job_pids = if alive { self.list_job_pids() } else { None };
 
         InspectResponse {
+            supports_guarded_write: cfg!(unix),
             pty_id: self.pty_id,
             pid: self.pid,
             alive,

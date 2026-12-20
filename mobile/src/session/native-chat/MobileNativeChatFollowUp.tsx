@@ -219,7 +219,7 @@ function FollowUpField({
               )
             : t(
                 'session.nativeChatToggleAction.unknown',
-                'Delivery unknown. Your message may still arrive. Check the terminal before resending.'
+                'Your message may still arrive or be partially entered. Check the conversation and input on your Mac before resending.'
               )
       })
     }

@@ -3330,7 +3330,7 @@
       "output": "Terminal output",
       "unavailable": "Read only. Cannot confirm the active Codex or Claude Code session or input access. Check the terminal.",
       "refused": "Not sent. Check the active session and input on your Mac.",
-      "unknown": "Delivery unknown. Your message may still arrive. Check the terminal before resending.",
+      "unknown": "Your message may still arrive or be partially entered. Check the conversation and input on your Mac before resending.",
       "draft": "Read only while there is a draft or someone is typing on the Mac.",
       "blocked": "Read only. Check the terminal for a prompt or another device using input.",
       "invalid": "Use one line of plain text up to 2,000 characters. Commands are unavailable.",

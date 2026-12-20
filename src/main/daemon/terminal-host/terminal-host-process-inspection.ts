@@ -97,7 +97,7 @@ export async function inspectTerminalHostProcess(args: {
   const incarnationMatches = !expected || expected === session.incarnationId
   if (args.foregroundOnly === true) {
     const requestedAt = Date.now()
-    const guardedInput = session.guardedInputRevision
+    const guardedInput = session.inputWrites
     const sample = incarnationMatches
       ? await session.observeForeground()
       : { verdict: 'unverifiable' as const, reason: 'incarnation_mismatch' }
@@ -109,7 +109,7 @@ export async function inspectTerminalHostProcess(args: {
       foregroundObservation: {
         ptyId: sessionId,
         ptyIncarnationId: session.incarnationId,
-        ...(session.inputWrites === guardedInput ? { guardedInput } : {}),
+        ...(session.guardedInputRevision === guardedInput ? { guardedInput } : {}),
         authorityGeneration: args.authorityGeneration,
         observationEpoch: args.nextObservationEpoch(),
         capturedAgeMs: Math.max(0, Date.now() - requestedAt),
