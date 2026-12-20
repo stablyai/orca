@@ -140,8 +140,11 @@ export function NewWorkspaceComposerAdvancedSection({
     setPrevHasMoreValues(false)
   }
 
-  const [pasteTooLarge, setPasteTooLarge] = useState(false)
-  const pasteAttempt = React.useRef(0)
+  const [paste, setPaste] = useState<{ note: string; tooLarge: boolean } | null>(null)
+  if (paste && paste.note !== note) {
+    setPaste(null)
+  }
+  const pasteTooLarge = paste?.note === note && paste.tooLarge
   const noteError = useFieldError(
     pasteTooLarge &&
       t(
@@ -149,38 +152,37 @@ export function NewWorkspaceComposerAdvancedSection({
         'Paste is too large for the note field.'
       )
   )
-  const handleNotePaste = React.useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const attempt = ++pasteAttempt.current
-    setPasteTooLarge(false)
+  const handleNotePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>): void => {
     const text = event.clipboardData.getData('text/plain')
-    const byteLengthMeasurement = measureTextControlPasteByteLength(text, {
+    const measurement = measureTextControlPasteByteLength(text, {
       stopAfterBytes: TEXT_CONTROL_PASTE_DIRECT_MAX_BYTES
     })
     if (
-      !byteLengthMeasurement.exceededLimit &&
-      !shouldHandleTextControlPaste(text, { measuredByteLength: byteLengthMeasurement.byteLength })
+      !measurement.exceededLimit &&
+      !shouldHandleTextControlPaste(text, {
+        measuredByteLength: measurement.byteLength
+      })
     ) {
+      setPaste(null)
       return
     }
 
     event.preventDefault()
     event.stopPropagation()
     const textarea = event.currentTarget
+    const attempt = { note, tooLarge: false }
+    setPaste(attempt)
     void pasteTextIntoTextControl(textarea, text, {
       source: 'clipboard',
       canContinue: (target) => target.ownerDocument.activeElement === target
     })
       .then((result) => {
-        if (
-          attempt === pasteAttempt.current &&
-          result.status === 'rejected' &&
-          result.reason === 'too-large'
-        ) {
-          setPasteTooLarge(true)
-        }
+        const tooLarge = result.status === 'rejected' && result.reason === 'too-large'
+        const resultState = tooLarge ? { note, tooLarge } : null
+        setPaste((current) => (current === attempt ? resultState : current))
       })
-      .catch(() => {})
-  }, [])
+      .catch(() => setPaste((current) => (current === attempt ? null : current)))
+  }
 
   const sparseEditorActive = sparseDraftState !== 'idle'
   const showBranchRow =
@@ -325,11 +327,7 @@ export function NewWorkspaceComposerAdvancedSection({
                           {...noteError.props}
                           id={noteInputId}
                           value={note}
-                          onChange={(event) => {
-                            pasteAttempt.current++
-                            setPasteTooLarge(false)
-                            onNoteChange(event.target.value)
-                          }}
+                          onChange={(event) => onNoteChange(event.target.value)}
                           onPaste={handleNotePaste}
                           placeholder={t(
                             'auto.components.NewWorkspaceComposerCard.addNote',

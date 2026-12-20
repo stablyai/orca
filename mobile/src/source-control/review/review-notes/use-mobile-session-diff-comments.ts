@@ -150,7 +150,12 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
   }, [loadDiffComments])
 
   const addDiffCommentForFile = useCallback(
-    async (filePath: string, lineNumber: number, body: string): Promise<boolean> => {
+    async (
+      filePath: string,
+      lineNumber: number,
+      body: string,
+      onUnspoken: (message: string) => void
+    ): Promise<boolean> => {
       if (diffCommentBusy) {
         return false
       }
@@ -175,7 +180,11 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
         if (sourceTab !== activeSessionTabIdRef.current) {
           showToast(message)
         } else {
-          void announce(message)
+          void announce(message).then((spoken) => {
+            if (!spoken && activeSessionTabIdRef.current === sourceTab) {
+              onUnspoken(message)
+            }
+          })
         }
         return true
       } catch (err) {

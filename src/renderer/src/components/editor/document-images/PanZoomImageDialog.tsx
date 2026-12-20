@@ -371,7 +371,7 @@ function PanZoomImageCanvas({
             >
               {message ? <Check className="text-status-success" /> : <Copy />}
             </ToolbarButton>
-            {statusRegion}
+            {canCopy && imageSrc && content ? statusRegion : null}
             {toolbarActions}
             <ToolbarButton
               label={t('auto.components.editor.PanZoomImageDialog.close', 'Close')}
