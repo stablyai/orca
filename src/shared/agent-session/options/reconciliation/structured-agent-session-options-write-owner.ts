@@ -90,10 +90,8 @@ export function structuredAgentSessionOptionAvailability(
           ...descriptor,
           settable:
             descriptor.settable &&
-            admitsStructuredAgentSessionOption(
-              context,
-              descriptor.id,
-              descriptor.kind.currentValue ?? descriptor.kind.choices[0]?.value ?? 'default'
+            descriptor.kind.choices.some((choice) =>
+              admitsStructuredAgentSessionOption(context, descriptor.id, choice.value)
             )
         }
       : descriptor
