@@ -238,15 +238,17 @@ export function keybindingConflictIdentities(
   binding: string,
   platform: NodeJS.Platform
 ): readonly string[] {
-  const exact = getKeybindingConflictIdentity(binding, platform)
   if (!isDigitIndexActionId(actionId)) {
-    return [exact]
+    return [getKeybindingConflictIdentity(binding, platform)]
   }
   const parsed = parseKeybinding(binding)
-  if (!parsed || parsed.doubleTapModifier || !DIGIT_INDEX_KEY_PATTERN.test(parsed.key)) {
-    return [exact]
+  if (!parsed) {
+    return [binding]
   }
-  return Array.from({ length: 9 }, (_, index) =>
-    keybindingConflictIdentityForParsed({ ...parsed, key: String(index + 1) }, platform)
-  )
+  if (parsed.doubleTapModifier || !DIGIT_INDEX_KEY_PATTERN.test(parsed.key)) {
+    return [keybindingConflictIdentityForParsed(parsed, platform)]
+  }
+  // Keys 1 through 9 use the same platform modifiers and are all shift-sensitive.
+  const prefix = keybindingConflictIdentityForParsed(parsed, platform).slice(0, -1)
+  return Array.from({ length: 9 }, (_, index) => prefix + String(index + 1))
 }
