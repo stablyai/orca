@@ -1,6 +1,7 @@
 // Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported (H5c). Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs (H5d).
 
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { translateDrawnGroupRatios } from '../commands/layout-apply-group-ratios'
 
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '@/store/types'
@@ -141,7 +142,14 @@ export function serverLayoutApplyFor(
     command.type === 'openRoomTab'
   ) {
     // Group ids are the server's own: frames carry them unchanged; the mark names no tab; a browser tab keeps its ids.
-    return { route, command }
+    return {
+      route,
+      command: translateDrawnGroupRatios(
+        command,
+        route.serverLayout?.(),
+        drawn.groupsByWorktree?.[worktreeId]
+      )
+    }
   }
   if (command.type === 'openEditorTab') {
     // A new tab has no server id yet: editor tab ids are kept, so the proposed one is the server's.
