@@ -62,12 +62,14 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
     from: saved.promptTemplate,
     text: saved.promptTemplate ?? ''
   })
-  const [unsaved, setUnsaved] = useState<string | null>(null)
+  // A fresh object per keystroke, so a finished save clears only the edit it submitted.
+  const [unsaved, setUnsaved] = useState<{ text: string } | null>(null)
   if (synced.from !== saved.promptTemplate) {
     setSynced({ from: saved.promptTemplate, text: saved.promptTemplate ?? '' })
   }
-  const template = unsaved ?? synced.text
+  const template = unsaved?.text ?? synced.text
   const [draft, setDraft] = useState({ label: '', command: '' })
+  const [adding, setAdding] = useState(false)
   const custom = saved.customReviewers ?? []
   // Saves run one at a time, each built from the settings the previous one left, so quick edits
   // never undo each other. Only a prompt edit writes the prompt; a failed save is reported and the
@@ -118,17 +120,18 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
           placeholder={DEFAULT_AI_REVIEW_PROMPT_TEMPLATE}
           rows={6}
           variant="code"
-          onChange={(event) => setUnsaved(event.target.value)}
+          onChange={(event) => setUnsaved({ text: event.target.value })}
           onBlur={() => {
             if (unsaved === null) {
               return
             }
-            const text = unsaved
+            const submitted = unsaved
+            const text = submitted.text
             const promptTemplate = text.trim() ? text : undefined
             void write(() => ({ promptTemplate })).then((ok) => {
               if (ok) {
                 setSynced((current) => ({ ...current, text }))
-                setUnsaved((current) => (current === text ? null : current))
+                setUnsaved((current) => (current === submitted ? null : current))
               }
             })
           }}
@@ -191,9 +194,10 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
           <Button
             variant="outline"
             size="xs"
-            disabled={!draft.label.trim() || !draft.command.trim()}
+            disabled={adding || !draft.label.trim() || !draft.command.trim()}
             onClick={() => {
               const submitted = draft
+              setAdding(true)
               const label = submitted.label.trim()
               // The typed reviewer stays in the fields until it is saved; a newer draft is never cleared.
               void write((latest) => {
@@ -205,6 +209,7 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
                   ]
                 }
               }).then((ok) => {
+                setAdding(false)
                 if (ok) {
                   setDraft((current) =>
                     current === submitted ? { label: '', command: '' } : current

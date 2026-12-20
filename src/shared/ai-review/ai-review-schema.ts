@@ -30,6 +30,10 @@ export const AiReviewNoteTagSchema = lazyZodSchema(() =>
           lineNumber: z.number().int().nonnegative().optional()
         })
       )
+      .optional(),
+    handedOver: z
+      .array(z.object({ from: z.string().min(1), reviewerId: z.string().min(1) }))
+      .max(64)
       .optional()
   })
 )

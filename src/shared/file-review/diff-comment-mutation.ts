@@ -114,8 +114,8 @@ function copyField<K extends keyof DiffComment>(to: DiffComment, from: DiffComme
   to[key] = from[key]
 }
 
-// A joined reviewer promoted to its own note (`${id}:${reviewerId}`, nested once per hand-over) has left
-// a kept old note: every reviewer in a descendant's id, and its primary, no longer belongs there.
+// A reviewer whose contribution a tagged note took over, by a recorded hand-over from a kept old note
+// or a later one in that chain, no longer belongs to the old note.
 function withoutMovedContributions(notes: DiffComment[]): DiffComment[] {
   return notes.map((note) => {
     const tag = note.aiReview
@@ -123,16 +123,11 @@ function withoutMovedContributions(notes: DiffComment[]): DiffComment[] {
       return note
     }
     const moved = new Set<string>()
-    const prefix = `${note.id}:`
     for (const other of notes) {
-      if (other.id.startsWith(prefix)) {
-        other.id
-          .slice(prefix.length)
-          .split(':')
-          .forEach((id) => moved.add(id))
-        if (other.aiReview) {
-          moved.add(other.aiReview.reviewerId)
-        }
+      const chain = other.aiReview?.handedOver ?? []
+      const start = chain.findIndex((step) => step.from === note.id)
+      if (other !== note && start !== -1) {
+        chain.slice(start).forEach((step) => moved.add(step.reviewerId))
       }
     }
     const also = tag.also.filter((entry) => !moved.has(entry.reviewerId))

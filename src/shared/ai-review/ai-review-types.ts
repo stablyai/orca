@@ -85,7 +85,11 @@ export type AiReviewNoteTag = {
   /** The primary reviewer's own severity when `severity` was raised by another reviewer's finding. */
   ownSeverity?: AiReviewSeverity
   also?: AiReviewAlsoFlagged[]
+  /** Each hand-over that led to this note: the note it left and the reviewer that took it over. */
+  handedOver?: AiReviewHandOver[]
 }
+
+export type AiReviewHandOver = { from: string; reviewerId: string }
 
 export type AiReviewFinding = {
   filePath: string

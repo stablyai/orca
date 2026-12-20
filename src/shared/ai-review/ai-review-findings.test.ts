@@ -125,3 +125,35 @@ describe('user edits to a finding', () => {
     expect(written.some((entry) => entry.body === 'codex body')).toBe(true)
   })
 })
+
+describe('a person’s stale edit of a note whose joined findings were handed over', () => {
+  it('drops only contributions a tagged note took over, through nested hand-overs and ids with colons', () => {
+    const x = note('x', { severity: 'nit' })
+    const joined = applyReviewerFindings(
+      applyReviewerFindings(
+        [x],
+        'custom:y',
+        [note('custom:y', { severity: 'blocker' })],
+        'uncommitted'
+      ),
+      'codex',
+      [note('codex')],
+      'uncommitted'
+    )
+    const handedOver = applyReviewerFindings(
+      applyReviewerFindings(joined, 'x', [], 'uncommitted'),
+      'custom:y',
+      [],
+      'uncommitted'
+    )
+    expect(handedOver.map((n) => n.aiReview?.reviewerId)).toEqual(['codex'])
+    const edited = { ...joined[0], body: 'my words', updatedAt: 5 }
+    const [, restored] = mergeDiffCommentMutation(joined, handedOver, [edited])
+    expect(restored.body).toBe('my words')
+    expect(restored.aiReview).toMatchObject({ reviewerId: 'x', severity: 'nit', also: undefined })
+    // An untagged note whose id only looks like a hand-over proves nothing.
+    const lookalike = { ...x, id: `${x.id}:codex`, aiReview: undefined }
+    const [kept] = mergeDiffCommentMutation(joined, [joined[0], lookalike], [edited])
+    expect(kept.aiReview?.also).toHaveLength(2)
+  })
+})
