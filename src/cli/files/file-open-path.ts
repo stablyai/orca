@@ -78,7 +78,7 @@ export async function resolveFilePath(
     worktree
   })
 
-  const rootPath = result.result.worktree.path
+  const rootPath = result.result.worktree.taskFolderRoot ?? result.result.worktree.path
   const relativePath =
     relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)) ??
     (cwdRelative ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath) : null)

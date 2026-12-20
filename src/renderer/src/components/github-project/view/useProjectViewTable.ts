@@ -5,6 +5,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { projectViewCacheKey, projectViewSourceScope } from '@/store/github/cache/cache-identity'
 import type {
   GitHubProjectSettings,
@@ -34,8 +35,8 @@ export function useProjectViewTable(
   selectedRepoIds: ReadonlySet<string>,
   sourceTarget: RuntimeClientTarget
 ) {
-  const settings = useAppStore((state) => state.settings)
-  const projectViewCache = useAppStore((state) => state.projectViewCache)
+  const settings = useAppStoreKey('settings')
+  const projectViewCache = useAppStoreKey('projectViewCache')
   const fetchProjectViewTable = appStoreActions.fetchProjectViewTable
   const activeProject = settings?.githubProjects?.activeProject ?? null
   const lastViewByProject = settings?.githubProjects?.lastViewByProject ?? {}

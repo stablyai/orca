@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { BotItemNeedsYouTag } from '@/components/bots/items/BotItemCommentCard'
 import { BotItemMarkdown } from '@/components/bots/items/BotItemMarkdown'
 import { botItemOtherDraftsScope } from '@/components/bots/items/bot-item-other-drafts'
 import { BotItemPendingNotice } from '@/components/bots/items/BotItemPendingNotice'
@@ -30,7 +31,6 @@ import {
 import { botItemPendingCommentNotice } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { startBotItemReplyDraft } from '../../../../../shared/bots/bot-item-reply-target'
 import { NativeChatCardFrame } from '../NativeChatCardFrame'
-import { NativeChatNeedsYouTag } from './NativeChatBotNeedsYouCard'
 
 /** One item's open question in the pinned dock: the item view's own question lines, answered the same
  *  way. Words that need the comment box (a question with no replies, or an edited reply) go to the
@@ -91,7 +91,7 @@ export function NativeChatPinnedBotQuestion({
       label={item.title}
       heading={
         <>
-          <NativeChatNeedsYouTag className="mr-1.5" />
+          <BotItemNeedsYouTag className="mr-1.5" />
           {item.title}
         </>
       }

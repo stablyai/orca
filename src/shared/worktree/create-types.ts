@@ -105,6 +105,7 @@ export type CreateWorktreeArgs = {
   baseBranch?: string
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
   memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   /** Source Control compare target when it differs from the checkout start point. */
   compareBaseRef?: string
   /** Existing local branches may contain slashes that the filesystem-safe worktree name cannot. */
@@ -200,6 +201,8 @@ export type CreateWorktreeResult = {
     startupPolicy: 'start-immediately' | 'wait-for-setup'
     state: 'running' | 'skipped' | 'not_configured' | 'spawn_failed'
     terminalHandle?: string
+    /** True when unapproved shared setup or default-tab commands were skipped for lack of host trust. */
+    unapprovedSharedSetupSkipped?: true
   }
   defaultTabs?: WorktreeDefaultTabsLaunch
   /** Setup and default-tab commands were skipped because the created branch's differ from the approved ones. */

@@ -10,6 +10,11 @@ import type {
   WorktreeSetupLaunch
 } from '../worktree/creation/launch-types'
 import type { WindowWorkspaceRef } from './window-claims'
+import {
+  adoptsCliConversations,
+  type CliConversationRowAgent
+} from '../agent-session/view/structured-agent-cli-conversation-adoption'
+import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
 
 export const OWNERSHIP_LAUNCH_AGENT_CHANNEL = 'ownership:launchAgent'
 export const OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL = 'ownership:launchAgentResult'
@@ -94,24 +99,30 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly heldChatSkills?: readonly AgentJournalSkillRef[]
   readonly hasPendingChatInput?: boolean
   readonly stagedAttachmentPaths?: readonly string[]
+  readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
+  readonly queuedChatMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
+  readonly inputStagedAttachmentPaths?: readonly string[]
   readonly ephemeralVmRecipe?: boolean
   readonly isPairedHost?: boolean
 }
 
-export type OwnershipWorktreeCreationInputSyncPayload = {
-  readonly kind: 'worktree-creation-input-sync'
+export type OwnershipWorktreeCreationPreparePayload = {
+  readonly kind: 'worktree-creation-prepare'
   readonly creationId: string
   readonly repoId: string
-  readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
-  readonly newMessages?: readonly OwnershipWorktreeCreationQueuedChatMessage[]
-  readonly stagedAttachmentPaths?: readonly string[]
 }
 
+export type ForegroundAgentAction =
+  | { action: 'fix-checks'; repoId: string; basePrompt: string }
+  | { action: 'resume'; agent: CliConversationRowAgent; sessionId: string }
+  | { action: 'view-run'; sessionId: string; environmentId: string | null }
+
 export type OwnershipAgentLaunchPayload =
+  | ({ kind: 'foreground' } & ForegroundAgentAction)
   | OwnershipWorkItemDirectLaunchPayload
   | OwnershipSessionForkLaunchPayload
+  | OwnershipWorktreeCreationPreparePayload
   | OwnershipWorktreeCreationLaunchPayload
-  | OwnershipWorktreeCreationInputSyncPayload
 
 export type OwnershipAgentLaunchRequest = {
   readonly requestId: string
@@ -174,19 +185,36 @@ function isOwnershipAgentLaunchRequest(raw: unknown): raw is OwnershipAgentLaunc
   ) {
     return false
   }
-  if (
-    !isPlainRecord(payload) ||
-    typeof payload.repoId !== 'string' ||
-    payload.repoId.length === 0
-  ) {
+  if (!isPlainRecord(payload)) {
+    return false
+  }
+  if (payload.kind === 'foreground') {
+    if (!parseExactHostId(workspace.hostId)) {
+      return false
+    }
+    switch (payload.action) {
+      case 'fix-checks':
+        return isNonEmptyString(payload.repoId) && isNonEmptyString(payload.basePrompt)
+      case 'resume':
+        return adoptsCliConversations(payload.agent) && isNonEmptyString(payload.sessionId)
+      case 'view-run':
+        return (
+          isNonEmptyString(payload.sessionId) &&
+          (payload.environmentId === null || isNonEmptyString(payload.environmentId))
+        )
+      default:
+        return false
+    }
+  }
+  if (!isNonEmptyString(payload.repoId)) {
     return false
   }
   const kind = payload.kind
   return (
     kind === 'work-item-direct' ||
     kind === 'session-fork' ||
-    kind === 'worktree-creation' ||
-    kind === 'worktree-creation-input-sync'
+    kind === 'worktree-creation-prepare' ||
+    kind === 'worktree-creation'
   )
 }
 

@@ -87,6 +87,8 @@ vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', asyn
 const { registerFilesystemMutationHandlers } =
   await import('../filesystem/mutations/filesystem-mutations')
 const { sweepAbandonedRuntimeUploadTempPath } = await import('./runtime-upload-temp-sweep')
+const { noteRelayedWslHostsListed, clearRelayedWslHostIdleMarksForTests } =
+  await import('../runtime-environments/relayed-wsl/relayed-wsl-host-idle-marks')
 
 const environmentId = toRelayedWslHostEnvironmentId({
   pairedEnvironmentId: 'windows',
@@ -125,6 +127,7 @@ beforeEach(() => {
   disconnected.clear()
   relayed.length = 0
   ownSocket.length = 0
+  clearRelayedWslHostIdleMarksForTests()
   snapshots.set('windows', {
     verification: 'verified',
     status: { capabilities: [RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY] }
@@ -148,6 +151,28 @@ describe('an upload to a WSL host relayed through a paired machine', () => {
       }
     ])
     expect(ownSocket).toEqual([])
+  })
+
+  it('still wakes a host its machine listed idle: the upload is the person’s own act', async () => {
+    noteRelayedWslHostsListed('windows', [
+      {
+        environmentId,
+        pairedEnvironmentId: 'windows',
+        pairedName: 'Windows',
+        label: 'Ubuntu',
+        distro: 'Ubuntu',
+        relay: 'ready',
+        idle: true
+      }
+    ])
+    await expect(upload()).resolves.toEqual({ byteLength: 9 })
+    expect(relayed).toEqual([
+      expect.objectContaining({
+        method: 'files.writeBase64Chunk',
+        // Tagged wake, so the idle mark doesn't make it passive.
+        send: expect.objectContaining({ idlePassive: false })
+      })
+    ])
   })
 
   it.each([

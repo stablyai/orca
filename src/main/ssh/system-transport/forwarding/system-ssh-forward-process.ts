@@ -30,14 +30,14 @@ export function spawnSystemSshPortForward(
   remotePort: number,
   options?: SystemSshBuildArgsOptions
 ): ChildProcess {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use system SSH port forwarding.'
     )
   }
   const args = buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
-  // No Orca credential prompts are wired here; forward authentication belongs to OpenSSH.
+  // Keep standalone forwards non-interactive so restoring saved forwards fails fast to the exec bridge instead of spamming PIN prompts.
   return spawnProcess({
     program: sshPath,
     args,

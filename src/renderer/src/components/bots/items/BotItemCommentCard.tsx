@@ -9,13 +9,14 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
 import type { BotItemPendingCommentNotice } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -36,10 +37,15 @@ import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
-function NeedsYouTag(): React.JSX.Element {
+export function BotItemNeedsYouTag({ className }: { className?: string }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text',
+        className
+      )}
+    >
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent-question" />
       {t('bots.items.status.needsYou', 'Needs you')}
     </span>
@@ -133,7 +139,10 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
-  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  const viewerAccountId = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
+  )
   const showSender = showsBotItemSenderHeader(event.actor)
   const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
   const fullTime = useNativeChatMessageTimeLabel(event.at)
@@ -149,7 +158,7 @@ export function BotItemCommentCard({
       }
       name={name}
       at={event.at}
-      tag={waiting ? <NeedsYouTag /> : null}
+      tag={waiting ? <BotItemNeedsYouTag /> : null}
       quiet={done || !showSender}
       {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
       tabIndex={-1}
@@ -234,8 +243,23 @@ export function BotItemCommentCard({
             />
           )
         ) : null}
-        <BotItemCommentImages images={images} />
-        <BotItemCommentFiles paths={files} />
+        <BotItemCommentImages
+          images={images}
+          stagedScope={notice ? botItemCommentDraftScope(bot, item.uid) : undefined}
+        />
+        {notice ? (
+          <NativeChatTextAttachmentScope
+            enabled
+            draftScopeKey={botItemCommentDraftScope(bot, item.uid)}
+          >
+            <BotItemCommentFiles
+              paths={files}
+              stagedScope={botItemCommentDraftScope(bot, item.uid)}
+            />
+          </NativeChatTextAttachmentScope>
+        ) : (
+          <BotItemCommentFiles paths={files} />
+        )}
         {shape.decisions.length > 0 ? (
           <BotItemQuestionLines
             shape={shape}
