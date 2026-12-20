@@ -15,6 +15,7 @@ import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-envi
 import { readSavedRuntimeEnvironmentIds } from '../../ipc/runtime-environments/catalog/runtime-environment-saved-ids'
 import type { RuntimeHostStatusOwner } from '../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import { findRelayableEnvironment } from '../../ipc/runtime-environments/mobile-relay/relayable-runtime-environments'
+import { withExactEnvironmentLookups } from '../../../shared/remote-runtime/host-store/runtime-environment-exact-lookups'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
 const FIRST_RETRY_MS = 1_000
@@ -53,11 +54,7 @@ export function createOrcadRelayHosts(userDataPath: string): {
     },
     added: (environment) => {
       if (isRelayableServer(environment)) {
-        void activateStatusOwner(
-          environment.id,
-          () => getRuntimeEnvironmentStatusOwner(userDataPath, environment.id),
-          () => live
-        )
+        void activateRelayStatusOwner(userDataPath, environment.id, () => live)
       }
     },
     // Its status owner and sockets would otherwise keep the removed pairing verified and connected.
@@ -248,6 +245,21 @@ export function watchSavedServers(deps: {
       stopWatch?.()
     }
   }
+}
+
+/** The owner's lookup and its probes, retries included, never take a server named like the id. */
+export function activateRelayStatusOwner(
+  userDataPath: string,
+  environmentId: string,
+  live: () => boolean
+): Promise<void> {
+  return withExactEnvironmentLookups(() =>
+    activateStatusOwner(
+      environmentId,
+      () => getRuntimeEnvironmentStatusOwner(userDataPath, environmentId),
+      live
+    )
+  )
 }
 
 /** `live` is read after the owner resolves: a relay stopped meanwhile starts no status work. */

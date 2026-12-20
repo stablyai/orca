@@ -13,7 +13,11 @@ import {
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
 import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { closeRemoteRuntimeRequestConnection } from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import {
+  closeRemoteRuntimeRequestConnection,
+  getRuntimeEnvironmentStatusSnapshot
+} from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import { activateRelayStatusOwner } from './orcad-relay-hosts'
 import { createPairedServerRelayHosts } from '../../ipc/runtime-environments/mobile-relay/paired-server-relay-hosts'
 import { prepareRecipeVm } from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
 import type * as RecipeVmWake from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
@@ -133,5 +137,12 @@ describe('a relayed request whose server is removed while it is prepared', () =>
       .catch(() => null)
     expect(tunnelled).not.toContain(namesake.id)
     expect(preparedIds()).not.toContain(namesake.id)
+  })
+
+  it('never watches the status of a server named like a removed one', async () => {
+    const { registry, saved, namesake } = await savedWithNamesake()
+    await removeEnvironment(registry, saved.id)
+    await activateRelayStatusOwner(registry, saved.id, () => true)
+    expect(getRuntimeEnvironmentStatusSnapshot(namesake.id)).toBeNull()
   })
 })
