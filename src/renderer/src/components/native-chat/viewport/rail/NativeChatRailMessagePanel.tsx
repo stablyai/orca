@@ -1,5 +1,3 @@
-// The long-chat list beside the rail: inline (no portal, no global Escape) so hover mode never owns focus or keys.
-
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -15,7 +13,6 @@ import {
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
 import { filterNativeChatRailItems, nativeChatRailRowDisplay } from './native-chat-rail-filter'
 import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
-import type { NativeChatRailListMode } from './use-native-chat-rail-list-open'
 
 const DEFAULT_ROW_HEIGHT = 28
 const TIME_CLASS = 'text-xs whitespace-nowrap tabular-nums'
@@ -23,44 +20,34 @@ const TIME_CLASS = 'text-xs whitespace-nowrap tabular-nums'
 const MARK_CLASS = 'bg-transparent p-0 font-semibold text-theme-accent'
 
 export function NativeChatRailMessagePanel({
-  panelRef,
+  listRef,
   panelId,
   items,
   positions,
   activeId,
-  mode,
-  focusRequest,
+  initialId,
   onPick,
   onEscape,
-  onPromote,
-  onFocusLeave,
-  onPointerEnter,
-  onPointerLeave
+  onFocusLeave
 }: {
-  panelRef: React.RefObject<HTMLDivElement | null>
+  listRef: React.RefObject<HTMLDivElement | null>
   panelId: string
   /** Every prompt, loaded or outline-only, oldest first. */
   items: readonly NativeChatRailItem[]
   /** Each message's place in the whole conversation, as its tick numbers it. */
   positions: ReadonlyMap<string, number>
   activeId: string | null
-  mode: NativeChatRailListMode
-  focusRequest: number
+  initialId: string
   onPick: (id: string) => void
   onEscape: () => void
-  onPromote: () => void
   onFocusLeave: () => void
-  onPointerEnter: (event: React.PointerEvent) => void
-  onPointerLeave: (event: React.PointerEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const today = useNowSnapshot(30_000, getNativeChatMessageDay)
-  const focused = mode === 'focus'
   const [query, setQuery] = useState('')
-  const [highlightId, setHighlightId] = useState<string | null>(null)
+  const [highlightId, setHighlightId] = useState<string | null>(initialId)
   const filterRef = useRef<HTMLInputElement | null>(null)
-  const listRef = useRef<HTMLDivElement | null>(null)
   const sizerRef = useRef<HTMLDivElement | null>(null)
   const [timeWidth, setTimeWidth] = useState(0)
   const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT)
@@ -131,12 +118,9 @@ export function NativeChatRailMessagePanel({
     alignRef.current = 'auto'
   }, [highlightIndex, results, rowHeight, viewportHeight, scrollToIndex])
 
-  // A keyboard open moves focus to the filter, also when hover had already mounted the panel.
   useLayoutEffect(() => {
-    if (focused && focusRequest > 0) {
-      filterRef.current?.focus()
-    }
-  }, [focusRequest, focused])
+    filterRef.current?.focus({ preventScroll: true })
+  }, [])
 
   const highlighted = highlightIndex < 0 ? undefined : results[highlightIndex]
   const highlightMounted = virtualItems.some((item) => item.index === highlightIndex)
@@ -181,23 +165,14 @@ export function NativeChatRailMessagePanel({
 
   return (
     <div
-      ref={panelRef}
       id={panelId}
-      role={focused ? 'dialog' : undefined}
-      aria-label={focused ? t('components.native-chat.railLabel', 'Your messages') : undefined}
+      role="dialog"
+      aria-label={t('components.native-chat.railLabel', 'Your messages')}
       data-native-chat-rail-panel
       data-native-chat-typing-redirect-ignore="true"
-      onPointerEnter={onPointerEnter}
-      onPointerLeave={onPointerLeave}
-      // A hover-opened list leaves focus where it was: only the filter takes it.
       onPointerDown={(event) => {
         if (event.target !== filterRef.current) {
           event.preventDefault()
-        }
-      }}
-      onFocus={() => {
-        if (!focused) {
-          onPromote()
         }
       }}
       onBlur={(event) => {
@@ -241,12 +216,12 @@ export function NativeChatRailMessagePanel({
           value={query}
           placeholder={filterLabel}
           aria-label={filterLabel}
-          role={focused ? 'combobox' : undefined}
-          aria-controls={focused ? listId : undefined}
-          aria-expanded={focused ? true : undefined}
-          aria-autocomplete={focused ? 'list' : undefined}
+          role="combobox"
+          aria-controls={listId}
+          aria-expanded={true}
+          aria-autocomplete="list"
           aria-activedescendant={
-            focused && highlighted && highlightMounted ? optionId(highlighted.item.id) : undefined
+            highlighted && highlightMounted ? optionId(highlighted.item.id) : undefined
           }
           onChange={(event) => {
             const next = event.target.value
@@ -270,11 +245,18 @@ export function NativeChatRailMessagePanel({
           </span>
         )}
       </div>
-      <div role="status" aria-hidden={!focused} className="sr-only">
+      <div role="status" className="sr-only">
         {noMatches ?? matchCount}
       </div>
       <div
         ref={listRef}
+        data-scrollbar-on-scroll
+        onScroll={(event) => {
+          event.currentTarget.dataset.scrolling = 'true'
+        }}
+        onScrollEnd={(event) => {
+          delete event.currentTarget.dataset.scrolling
+        }}
         className="scrollbar-sleek relative min-h-0 shrink overflow-y-auto overscroll-contain px-2"
         style={{ height: listHeight }}
       >
@@ -285,8 +267,8 @@ export function NativeChatRailMessagePanel({
         )}
         <div
           id={listId}
-          role={focused ? 'listbox' : undefined}
-          aria-label={focused ? t('components.native-chat.railLabel', 'Your messages') : undefined}
+          role="listbox"
+          aria-label={t('components.native-chat.railLabel', 'Your messages')}
           className="relative w-full"
           style={{ height: totalSize }}
         >
@@ -304,16 +286,15 @@ export function NativeChatRailMessagePanel({
               <div
                 key={virtualItem.key}
                 id={optionId(item.id)}
-                role={focused ? 'option' : undefined}
-                aria-selected={focused ? selected : undefined}
-                aria-setsize={focused ? results.length : undefined}
-                aria-posinset={focused ? virtualItem.index + 1 : undefined}
+                role="option"
+                aria-selected={selected}
+                aria-setsize={results.length}
+                aria-posinset={virtualItem.index + 1}
                 tabIndex={-1}
-                // Only a keyboard cursor fills the row; the pointer's row shows by hover.
-                data-selected={focused && selected}
+                data-selected={selected}
                 data-current={current || undefined}
                 onPointerMove={() => {
-                  if (focused && highlightId !== item.id) {
+                  if (highlightId !== item.id) {
                     setHighlightId(item.id)
                   }
                 }}
