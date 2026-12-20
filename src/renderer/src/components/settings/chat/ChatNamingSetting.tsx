@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
@@ -183,10 +184,12 @@ export function ChatNamingSetting({
     environmentId !== null &&
     !followsThisComputer &&
     settings.remoteHostChatNamingPushState?.[environmentId]?.uncertain === true
+  const [resyncing, setResyncing] = useState(false)
   const resyncChatNaming = async (): Promise<void> => {
-    if (!environmentId || pausedRevision === undefined) {
+    if (resyncing || !environmentId || pausedRevision === undefined) {
       return
     }
+    setResyncing(true)
     try {
       await window.api.runtimeEnvironments.reconcileChatNamingPush?.({
         environmentId,
@@ -197,6 +200,7 @@ export function ChatNamingSetting({
       console.error('Failed to resync chat naming', error)
       toast.error(t('settings.chat.names.resyncFailed', 'Could not resync chat naming.'))
     }
+    setResyncing(false)
   }
   // Skip the whole group, not just its row, so a filtered-out row leaves no titled empty card.
   if (!forceVisible && !dirty && !matchesSettingsSearch(query, [searchEntry])) {
@@ -282,6 +286,7 @@ export function ChatNamingSetting({
               variant="outline"
               size="sm"
               disabled={
+                resyncing ||
                 pausedRevision === undefined ||
                 !window.api.runtimeEnvironments.reconcileChatNamingPush
               }

@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -100,8 +107,12 @@ export function useServerSettingValue<T>(args: {
           : { state: 'error' }
     }))
   }, [])
+  const selectedOwner = useRef(ownerKey)
+  useLayoutEffect(() => {
+    selectedOwner.current = ownerKey
+  }, [ownerKey])
   const retry = useCallback(() => {
-    if (!ownerKey) {
+    if (!ownerKey || selectedOwner.current !== ownerKey) {
       return
     }
     setRemote((prev) =>

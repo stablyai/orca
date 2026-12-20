@@ -113,13 +113,17 @@ async function readKnownHostValue(push: RemoteRuntimeHostChatNamingPush): Promis
 function createPushAttempt(
   push: RemoteRuntimeHostChatNamingPush,
   readNaming: () => RemoteRuntimeHostChatNaming,
-  state: RemoteRuntimeHostChatNamingPushState
+  state: RemoteRuntimeHostChatNamingPushState,
+  resuming = false
 ): () => Promise<void> {
   return async () => {
     if (state.isCurrent?.() === false) {
       return
     }
     if (push.isReadyPairing && !(await push.isReadyPairing())) {
+      if (resuming) {
+        throw new Error('The remote host disconnected during resync.')
+      }
       return
     }
     bindPushStateToPairing(state, push.environmentId, push.pairingRevision)
@@ -296,7 +300,14 @@ export function reconcileRemoteRuntimeHostChatNamingPush(
       hostValue !== agreed && hostValue !== pending
     )
     if (hostValue === agreed) {
-      return createPushAttempt(push, readNaming, state)()
+      try {
+        await createPushAttempt(push, readNaming, state, true)()
+      } catch (error) {
+        if (state.isCurrent?.() !== false && !state.pendingIntents.has(environmentId)) {
+          markUncertain(state, environmentId)
+        }
+        throw error
+      }
     }
   })
 }

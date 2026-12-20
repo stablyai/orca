@@ -507,4 +507,39 @@ describe('chat naming push recovery and pairing binding', () => {
     await expect(reconcileRemoteRuntimeHostChatNamingPush(push, read, state)).rejects.toThrow()
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual(journal)
   })
+  it('rebuilds a settlement when another host publishes during the write', async () => {
+    const { state, reconcile } = failingResync(
+      'a',
+      { snapshot: false, pending: true, uncertain: true },
+      true
+    )
+    let durable
+    state.persist = async (next) => {
+      if (!state.snapshots.has('b')) {
+        state.snapshots.set('b', true)
+        durable = serializeRemoteRuntimeHostChatNamingPushState(state)
+      } else {
+        durable = next
+      }
+    }
+    await reconcile()
+    expect(durable).toEqual({ a: { snapshot: true }, b: { snapshot: true } })
+  })
+
+  it('retains a retry action when the resumed push cannot save its intent', async () => {
+    const { state, reconcile } = failingResync(
+      'a',
+      { snapshot: false, pending: true, uncertain: true },
+      false
+    )
+    state.persist = async (next) => {
+      if (!next) {
+        throw new Error('intent refused')
+      }
+    }
+    await expect(reconcile()).rejects.toThrow('intent refused')
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      a: { snapshot: false, uncertain: true }
+    })
+  })
 })

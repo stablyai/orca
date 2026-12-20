@@ -202,15 +202,24 @@ export async function settleHostState(
   divergent: boolean
 ): Promise<void> {
   const before = captureHostState(state, environmentId)
-  const next = serializeRemoteRuntimeHostChatNamingPushState(state)
-  next[environmentId] = {
-    ...(snapshot !== undefined ? { snapshot } : {}),
-    ...(divergent ? { divergent: true } : {}),
-    ...(before.pairingRevision !== undefined ? { pairingRevision: before.pairingRevision } : {})
-  }
-  await state.persist?.(next)
-  if (state.isCurrent?.() === false || !hostStateMatches(state, environmentId, before)) {
-    throw new Error('Chat naming settlement was superseded.')
+  for (let attempt = 0; ; attempt++) {
+    const next = serializeRemoteRuntimeHostChatNamingPushState(state)
+    const captured = JSON.stringify(next)
+    next[environmentId] = {
+      ...(snapshot !== undefined ? { snapshot } : {}),
+      ...(divergent ? { divergent: true } : {}),
+      ...(before.pairingRevision !== undefined ? { pairingRevision: before.pairingRevision } : {})
+    }
+    await state.persist?.(next)
+    if (state.isCurrent?.() === false || !hostStateMatches(state, environmentId, before)) {
+      throw new Error('Chat naming settlement was superseded.')
+    }
+    if (JSON.stringify(serializeRemoteRuntimeHostChatNamingPushState(state)) === captured) {
+      break
+    }
+    if (attempt >= 2) {
+      throw new Error('Chat naming journal changed during settlement.')
+    }
   }
   restoreHostState(state, environmentId, {
     ...before,
