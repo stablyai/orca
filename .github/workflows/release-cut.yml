@@ -3022,15 +3022,6 @@ jobs:
           }
           Add-Content -Path $env:GITHUB_OUTPUT -Value ("r2_upload_ok=" + ($(if ($uploadOk) { 'true' } else { 'false' })))
 
-      # Preserve today's GitHub Actions cache behavior if R2 upload was skipped or failed.
-      - name: Save SignPath-signed Windows PE cache (GitHub Actions fallback)
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success' && steps.stage-inner.outputs.needs_inner_signing == 'true' && steps.upload-r2-pe-cache.outputs.r2_upload_ok != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v5
-        with:
-          path: ~\AppData\Local\orca-signpath-pe-cache
-          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
-
       # SignPath's windows-inner-binaries-zip requires **/*.node (min-matches="1"), so installer-only zips
       # cannot use it. Submit each arch's orca-windows-setup.exe to github-actions-windows-installer in parallel
       # with one combined Slack notification (3 total approvals).
@@ -3189,6 +3180,20 @@ jobs:
           } | ConvertTo-Json -Depth 5
 
           Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
+
+      # Save during installer approval and keep the fallback even if a submission failed.
+      - name: Save SignPath-signed Windows PE cache (GitHub Actions fallback)
+        if: >-
+          ${{ !cancelled() &&
+          steps.rerun-gate.outputs.run_signing == 'true' &&
+          steps.rebuild-nsis-signed.outcome == 'success' &&
+          steps.stage-inner.outputs.needs_inner_signing == 'true' &&
+          steps.upload-r2-pe-cache.outputs.r2_upload_ok != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: ~\AppData\Local\orca-signpath-pe-cache
+          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Download signed Windows installers from SignPath
         if: steps.rerun-gate.outputs.run_signing == 'true' && (steps.rerun-gate.outputs.sign_x64 != 'true' || steps.submit-signing-request.outcome == 'success') && (steps.rerun-gate.outputs.sign_arm64 != 'true' || steps.submit-signing-request-arm64.outcome == 'success')
