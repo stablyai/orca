@@ -19,7 +19,6 @@ import {
   botMemorySourceLink,
   countBotMemoryLines,
   dropBotMemoryFact,
-  editBotMemoryFact,
   findBotMemoryFact,
   parseBotMemoryFacts
 } from '../../../../../shared/bot-memory-lines'
@@ -33,7 +32,7 @@ import {
   useBotSettingsLeaveNotice
 } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import type { BotHomeFile } from './use-bot-home-file'
-import { type MemoryChange, useMemoryDraft } from './use-memory-draft'
+import { type MemoryChange, useInlineMemoryDraft, useMemoryDraft } from './use-memory-draft'
 import { useSaveOnClose } from './use-save-on-close'
 
 function shortDate(date: string): string {
@@ -86,8 +85,6 @@ export function BotMemoryList({
   const { text: quickAdd, update: setQuickAdd } = quick
   // An edit names its fact by content: the bot may move or remove lines while the owner types.
   const [editing, setEditing] = useState<BotMemoryFact | null>(null)
-  const inline = useMemoryDraft()
-  const { text: draft, update: setDraft } = inline
   const [writes, setWrites] = useState(0)
   const saving = writes > 0
   const facts = parseBotMemoryFacts(file.disk)
@@ -95,6 +92,8 @@ export function BotMemoryList({
   const pct = Math.min(100, (lines / BOT_MEMORY_INDEX_LINE_CAP) * 100)
   // An edited fact the bot removed is saved as a new one, shown at the top of the list.
   const edited = editing ? findBotMemoryFact(file.disk, editing) : undefined
+  const inline = useInlineMemoryDraft(file.disk, facts, edited, () => setEditing(null))
+  const { text: draft, update: setDraft } = inline
   const editorOnTop = editing !== null && edited === undefined
 
   // Applied by fact on the host, so a line the bot moved meanwhile is still the one edited; a
@@ -188,6 +187,8 @@ export function BotMemoryList({
       try {
         if (!(await edits.forget(fact.text))) {
           release()
+        } else if (inline.forgetting.current.has(change)) {
+          inline.forgetting.current.set(change, { fact: fact.text, retained: false })
         }
       } catch (error) {
         release()
@@ -200,24 +201,18 @@ export function BotMemoryList({
     if (matches(lines[fact.line])) {
       const added = (text: string) => addBotMemoryFact('', text, botMemoryDate(new Date()))
       if (unsavedQuickAdd && matches(added(quickAdd))) {
-        quick.forgetting.current.add(change)
+        quick.forgetting.current.set(change, null)
       }
-      if (unsavedEdit) {
-        const source = edited && facts.find((entry) => entry.text === edited.text)
-        const line = source
-          ? editBotMemoryFact(lines[source.line], { ...source, line: 0 }, draft)
-          : added(draft)
-        if (matches(line)) {
-          inline.forgetting.current.add(change)
-        }
+      if (unsavedEdit && inline.matches(fact.text)) {
+        inline.forgetting.current.set(change, null)
       }
     }
     await run(change)
     if (quick.forgetting.current.has(change)) {
       setQuickAdd('')
     }
-    if (inline.forgetting.current.has(change)) {
-      setEditing(null)
+    if (inline.forgetting.current.get(change)) {
+      inline.refreshed()
     }
   }
 
@@ -229,8 +224,10 @@ export function BotMemoryList({
   useSaveOnClose(
     unsavedEdit || unsavedQuickAdd
       ? () => {
-          if (unsavedEdit && inline.canSaveOnClose()) {
-            saveOnClose(() => (edited ? edits.reword(edited.text, draft) : edits.add(draft)))
+          const edit = unsavedEdit && inline.editOnClose()
+          if (edit) {
+            const { fact, text } = edit
+            saveOnClose(() => (fact === undefined ? edits.add(text) : edits.reword(fact, text)))
           }
           if (unsavedQuickAdd && quick.canSaveOnClose()) {
             saveOnClose(() => edits.add(quickAdd.trim()))

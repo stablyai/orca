@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, expect, it } from 'vitest'
 import { beginBotSuggestionsRequest } from '@/components/bots/items/bot-item-open'
 import {
@@ -30,10 +31,17 @@ function renderFacts(refresh = async (): Promise<void> => {}, initial = '- Amber
   let memory = initial
   const disk = () => parseBotMemoryFacts(memory).map((fact) => fact.text)
   let pending = Promise.resolve()
-  const { unmount } = render(
-    <BotSettingsLeaveGuardContext.Provider value={guards}>
+  function Facts() {
+    const [contents, setContents] = useState(initial)
+    return (
       <BotMemoryList
-        file={{ disk: initial, refresh }}
+        file={{
+          disk: contents,
+          refresh: async () => {
+            await refresh()
+            setContents(memory)
+          }
+        }}
         edits={{
           add: async (text) => {
             await pending
@@ -56,10 +64,18 @@ function renderFacts(refresh = async (): Promise<void> => {}, initial = '- Amber
           }
         }}
       />
+    )
+  }
+  const { unmount } = render(
+    <BotSettingsLeaveGuardContext.Provider value={guards}>
+      <Facts />
     </BotSettingsLeaveGuardContext.Provider>
   )
   const forget = screen.getAllByRole('button', { name: 'Forget' })
-  return { guards, first, second, forget, disk, unmount }
+  const replaceOnDisk = (text: string) => {
+    memory = text
+  }
+  return { guards, first, second, forget, disk, replaceOnDisk, unmount }
 }
 
 it('does not restore a forgotten fact from a Quick Add draft on close', async () => {
@@ -79,6 +95,56 @@ it('keeps the source fact when closing during Forget of a matching reword draft'
   unmount()
   await act(async () => second.resolve())
   expect(disk()).toEqual(['Amber'])
+})
+
+it('saves a distinct draft when a concurrent date change turns a reword into an addition', async () => {
+  const { second, disk, replaceOnDisk, unmount } = renderFacts()
+  fireEvent.click(screen.getByText('Amber'))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Memory' }), {
+    target: { value: '2025-02-03 Blue' }
+  })
+  replaceOnDisk('- 2024-04-01 Amber\n- Blue')
+  fireEvent.click(screen.getByRole('button', { name: 'Forget' }))
+  await act(async () => second.resolve())
+  await act(async () => unmount())
+  expect(disk()).toEqual(['2025-02-03 Blue', 'Amber'])
+})
+
+it.each([
+  ['- Amber', '- 2024-04-01 Amber\n- Amber', '2025-02-03 Blue'],
+  ['Amber', '- Amber', '- Blue']
+])(
+  'keeps %s and the distinct draft when the source changes back without a refresh',
+  async (original, changed, draft) => {
+    const { second, disk, replaceOnDisk, unmount } = renderFacts(undefined, `${original}\n- Blue`)
+    fireEvent.click(screen.getByText('Amber'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Memory' }), { target: { value: draft } })
+    replaceOnDisk(`${changed}\n- Blue`)
+    fireEvent.click(screen.getByRole('button', { name: 'Forget' }))
+    await act(async () => second.resolve())
+    replaceOnDisk(original)
+    await act(async () => unmount())
+    expect(disk()).toEqual([draft, 'Amber'])
+  }
+)
+
+it('does not restore a forgotten fact when a later refresh reattaches the same draft', async () => {
+  const { second, disk, replaceOnDisk, unmount } = renderFacts()
+  const quick = screen.getByRole('textbox')
+  fireEvent.click(screen.getByText('Amber'))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Memory' }), {
+    target: { value: '2025-02-03 Blue' }
+  })
+  replaceOnDisk('- 2024-04-01 Amber\n- Blue')
+  fireEvent.click(screen.getByRole('button', { name: 'Forget' }))
+  await act(async () => second.resolve())
+  replaceOnDisk('- Amber')
+  fireEvent.change(quick, { target: { value: 'Green' } })
+  await act(async () => {
+    fireEvent.keyDown(quick, { key: 'Enter' })
+  })
+  await act(async () => unmount())
+  expect(disk()).toEqual(['Green', 'Amber'])
 })
 
 it('keeps a distinct draft when Forget finds no match for a literal prefix', async () => {
