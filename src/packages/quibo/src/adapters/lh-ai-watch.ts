@@ -20,6 +20,7 @@ const WatchItem = z.object({
   prs: z.array(z.object({ number: z.number().int(), status: z.string() })).default([]),
   updatedAt: z.string()
 })
+const IdOnly = z.object({ id: CanaryId })
 const WatchExport = z.object({ items: z.array(z.unknown()) })
 
 export type AiWatchItem = z.infer<typeof WatchItem>
@@ -27,8 +28,7 @@ export type AiWatchItem = z.infer<typeof WatchItem>
 /** Fails closed: one non-canary item rejects the whole export. */
 export function parseAiWatchExport(raw: string): AiWatchItem[] {
   const { items } = WatchExport.parse(JSON.parse(raw))
-  const ids = items.map((item) => (item as { id?: unknown } | null)?.id)
-  if (ids.some((id) => typeof id !== 'string' || !CANARY_ID.test(id))) {
+  if (!items.every((item) => IdOnly.safeParse(item).success)) {
     throw new NonCanaryItemError()
   }
   return items.map((item) => WatchItem.parse(item))
