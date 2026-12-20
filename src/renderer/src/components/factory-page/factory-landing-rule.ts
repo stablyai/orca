@@ -19,17 +19,19 @@ export type FactoryLandingState = {
   activeView: string
   activeModal: string
   activeWorktreeId: string | null
+  landedBefore: boolean
 }
 
 /**
- * 'terminal' is the unchosen default, so only it gives way to the Factory. A changed
- * worktree or an open modal means a deep link or activation got there first.
+ * Lands once per profile; afterwards the restored view wins. A changed worktree or an
+ * open modal means a deep link or activation got there first.
  */
 export function shouldLandOnFactory(
   atStartup: FactoryLandingState,
   now: FactoryLandingState
 ): boolean {
   return (
+    !atStartup.landedBefore &&
     now.activeView === 'terminal' &&
     now.activeModal === 'none' &&
     now.activeWorktreeId === atStartup.activeWorktreeId
