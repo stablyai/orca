@@ -4,6 +4,9 @@ import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
+import { isPluginPlainLine } from './plugin-plain-line'
+
+export { isPluginPlainLine } from './plugin-plain-line'
 
 /**
  * Orca state and actions a full-access worker cannot reach from Node: its workspaces, terminals
@@ -130,37 +133,6 @@ const workspaceOpenParams = lazyZodSchema(() => z.strictObject({ workspaceId }))
 const workspaceOpenResult = lazyZodSchema(() => z.object({ opened: z.literal(true) }))
 
 export const PLUGIN_WORKSPACE_NAME_MAX = 200
-// Characters that are invisible or reorder text: controls, bidi controls, zero-width and
-// filler characters, variation selectors, tags and interlinear annotation marks.
-const HIDDEN_OR_CONTROL_RANGES: readonly (readonly [number, number])[] = [
-  [0x00, 0x1f],
-  [0x7f, 0x9f],
-  [0xad, 0xad],
-  [0x34f, 0x34f],
-  [0x61c, 0x61c],
-  [0x115f, 0x1160],
-  [0x17b4, 0x17b5],
-  [0x180b, 0x180f],
-  [0x200b, 0x200f],
-  [0x2028, 0x202e],
-  [0x2060, 0x206f],
-  [0x2800, 0x2800],
-  [0x3164, 0x3164],
-  [0xfe00, 0xfe0f],
-  [0xfeff, 0xfeff],
-  [0xffa0, 0xffa0],
-  [0xfff0, 0xfffb],
-  [0x1d173, 0x1d17a],
-  [0xe0000, 0xe0fff]
-]
-const isHiddenOrControl = (char: string): boolean => {
-  const code = char.codePointAt(0) ?? 0
-  return HIDDEN_OR_CONTROL_RANGES.some(([low, high]) => code >= low && code <= high)
-}
-/** One line of plain text: no control, bidi or invisible characters. */
-export function isPluginPlainLine(text: string): boolean {
-  return ![...text].some(isHiddenOrControl)
-}
 /** A name Orca shows as a label: it could otherwise read as another item's name. */
 export const pluginLabelNameSchema = lazyZodSchema(() =>
   z
@@ -247,6 +219,21 @@ const editorOpenParams = lazyZodSchema(() =>
   })
 )
 const editorOpenResult = lazyZodSchema(() => z.object({ opened: z.literal(true) }))
+
+const editorCloseParams = lazyZodSchema(() =>
+  z.strictObject({
+    workspaceId,
+    /** Relative to the workspace, `/`-separated; it must stay inside it. */
+    path: z
+      .string()
+      .min(1)
+      .max(ID_MAX)
+      .refine(isPluginWorkspaceRelativePath, 'path must be relative and inside the workspace'),
+    /** Optional tab kind filter: `'diff'` closes only diff tabs; `'edit'` closes only non-diff file/markdown tabs; omitted closes any matching tab. */
+    mode: z.enum(['edit', 'diff']).optional()
+  })
+)
+const editorCloseResult = lazyZodSchema(() => z.object({ closed: z.boolean() }))
 
 const commandsRunParams = lazyZodSchema(() =>
   z.strictObject({
@@ -342,6 +329,17 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
     surfaces: WORKER_ONLY,
     params: editorOpenParams,
     result: editorOpenResult
+  }),
+  'editor.close': spec({
+    summary:
+      "Closes open editor or diff tabs for a workspace file in Orca's window; refuses tabs with unsaved changes or pinned tabs; desktop app only.",
+    since: 11,
+    scope: 'any-workspace',
+    capability: 'workspace:write',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: editorCloseParams,
+    result: editorCloseResult
   }),
   'commands.run': spec({
     summary:

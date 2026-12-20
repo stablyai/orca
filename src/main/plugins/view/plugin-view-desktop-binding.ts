@@ -49,7 +49,7 @@ export function bindPluginDesktopViews(
         key = ownership.ownerOf(
           runtime.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
         )
-      } else if (body.kind === 'open-file') {
+      } else if (body.kind === 'open-file' || body.kind === 'close-file') {
         const target = runtime.peekPublishedWorkspaceFileTarget({
           workspaceId: body.worktreeId,
           relativePath: body.relativePath

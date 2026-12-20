@@ -6,9 +6,10 @@ import {
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
-/** What a worker's `editor.open` and `commands.run` ask of Orca's window. */
+/** What a worker's `editor.open`, `editor.close` and `commands.run` ask of Orca's window. */
 export type PluginHostRendererActions = {
   openFile(worktreeId: string, relativePath: string): Promise<void>
+  closeFile(worktreeId: string, relativePath: string, mode?: 'edit' | 'diff'): Promise<boolean>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string): Promise<void>
 }
@@ -25,7 +26,9 @@ export function setPluginHostRendererRequest(next: PluginHostRendererRequest | n
   request = next
 }
 
-async function ask(body: PluginViewRequestBody): Promise<void> {
+async function askReply(
+  body: PluginViewRequestBody
+): Promise<Extract<PluginViewReply, { ok: true }>> {
   const pending = request?.(body) ?? null
   if (!pending) {
     throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
@@ -41,6 +44,11 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
       reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE || reply.code === 'action_unavailable'
     throw new PluginHostCallError(unavailable ? 'unavailable' : 'action_failed', reply.message)
   }
+  return reply
+}
+
+async function ask(body: PluginViewRequestBody): Promise<void> {
+  await askReply(body)
 }
 
 export function getPluginHostRendererActions(): PluginHostRendererActions | null {
@@ -48,6 +56,17 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
     ? {
         openFile: (worktreeId, relativePath) =>
           ask({ kind: 'open-file', worktreeId, relativePath }),
+        closeFile: async (worktreeId, relativePath, mode) =>
+          Boolean(
+            (
+              await askReply({
+                kind: 'close-file',
+                worktreeId,
+                relativePath,
+                ...(mode ? { mode } : {})
+              })
+            ).closed
+          ),
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId })

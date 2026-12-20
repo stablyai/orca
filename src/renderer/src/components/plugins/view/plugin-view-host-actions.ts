@@ -86,6 +86,87 @@ export async function openWorkspaceFile(
     : fail(requestId, 'editor_unavailable', 'The editor did not open.')
 }
 
+const WINDOWS_ROOT_RE = /^[a-zA-Z]:\\|^\\\\/
+
+function normalizeRelativePath(value: string): string {
+  return value
+    .replace(/\\/g, '/')
+    .replace(/^(?:\.\/)+/, '')
+    .replace(/\/+$/, '')
+}
+
+function normalizeFilePath(value: string): string {
+  return value.replace(/\\/g, '/').replace(/\/+$/, '')
+}
+
+function isWindowsRoot(root: string): boolean {
+  return WINDOWS_ROOT_RE.test(root) || (root.includes('\\') && !root.includes('/'))
+}
+
+function pathsMatch(left: string, right: string, caseInsensitive: boolean): boolean {
+  return caseInsensitive ? left.toLowerCase() === right.toLowerCase() : left === right
+}
+
+function matchesCloseMode(fileMode: string, requested?: 'edit' | 'diff'): boolean {
+  if (requested === 'diff') {
+    return fileMode === 'diff'
+  }
+  if (requested === 'edit') {
+    return fileMode === 'edit' || fileMode === 'markdown-preview'
+  }
+  return fileMode === 'edit' || fileMode === 'diff' || fileMode === 'markdown-preview'
+}
+
+export function closeWorkspaceFile(
+  request: Extract<PluginViewRequest, { kind: 'close-file' }>
+): PluginViewReply {
+  const { requestId, worktreeId, relativePath, mode } = request
+  const workspace = resolveWorkspace(worktreeId)
+  if (!workspace) {
+    return fail(requestId, 'workspace_not_found', `This window does not list ${worktreeId}.`)
+  }
+  const state = useAppStore.getState()
+  const targetRelative = normalizeRelativePath(relativePath)
+  const targetFilePath = normalizeFilePath(workspaceFilePath(workspace.root, targetRelative))
+  const caseInsensitive = isWindowsRoot(workspace.root)
+  const workspaceTabs = state.unifiedTabsByWorktree[workspace.id] ?? []
+  const placedIds = new Set(workspaceTabs.map((tab) => tab.entityId))
+
+  const matched = state.openFiles.filter((file) => {
+    if (file.worktreeId !== workspace.id && !placedIds.has(file.id)) {
+      return false
+    }
+    if (!matchesCloseMode(file.mode, mode)) {
+      return false
+    }
+    return (
+      pathsMatch(normalizeRelativePath(file.relativePath), targetRelative, caseInsensitive) ||
+      pathsMatch(normalizeFilePath(file.filePath), targetFilePath, caseInsensitive)
+    )
+  })
+  if (matched.length === 0) {
+    return { requestId, ok: true, closed: false }
+  }
+  for (const file of matched) {
+    if (
+      file.isDirty ||
+      file.id in state.editorDrafts ||
+      file.id in state.frameEditorDraftsByFileId
+    ) {
+      return fail(requestId, 'unsaved_changes', 'Cannot close an editor tab with unsaved changes.')
+    }
+  }
+  for (const file of matched) {
+    if (workspaceTabs.some((tab) => tab.entityId === file.id && tab.isPinned)) {
+      return fail(requestId, 'tab_pinned', 'Cannot close a pinned editor tab.')
+    }
+  }
+  for (const file of matched) {
+    useAppStore.getState().closeFile(file.id, { placementWorkspaceId: workspace.id })
+  }
+  return { requestId, ok: true, closed: true }
+}
+
 /** `workspace.open` of a folder workspace: the runtime activates Git worktrees only. */
 export function openFolderWorkspace(
   request: Extract<PluginViewRequest, { kind: 'open-folder-workspace' }>
