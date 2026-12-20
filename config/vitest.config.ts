@@ -19,6 +19,7 @@ import { readRunFilters } from './scripts/test-runtime/execution-policy/vitest-r
 import { createWorkspaceSourceResolver } from './scripts/workspace/source-exports/workspace-source-exports.mjs'
 import { moduleCacheResolutionKey } from './scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'
 import { vitestReactCompiler } from './build-plugins/vitest-react-compiler.ts'
+import { transformPluginSource } from '../src/main/plugins/source-loading/plugin-source-sucrase-transform.ts'
 
 const nodeRuntimeInclude = process.versions.bun
   ? getNodeRuntimeInclude({ filters: readRunFilters() })
@@ -39,6 +40,15 @@ const transforms = {
   tsconfig: resolve(import.meta.dirname, 'tsconfig.vitest-transform.json'),
   oxc: { exclude: [/\.js$/, phoneContractPattern] },
   plugins: [
+    // Bundled plugin panels compile as the app compiles them, so tests can run their handlers.
+    {
+      name: 'quibo-bundled-plugin-sources',
+      enforce: 'pre',
+      transform: (code: string, id: string) =>
+        id.includes('/resources/plugins/launch/') && id.endsWith('.tsx')
+          ? { code: transformPluginSource(id, code), map: null }
+          : null
+    },
     {
       // Summarize per-file worker routing arrays so filter misses do not dump ~1 MB of paths.
       name: 'compact-no-test-found-output',
@@ -143,6 +153,10 @@ const transforms = {
         ? [{ find: /^zod$/, replacement: process.env.ORCA_UNIT_ZOD_BUNDLE }]
         : []),
       ...createWorkspaceSourceResolver().aliases,
+      {
+        find: /^orca(\/jsx-runtime)?$/,
+        replacement: resolve('src/shared/plugins/declarative/runtime/orca-module.ts')
+      },
       { find: '@renderer', replacement: resolve('src/renderer/src') },
       { find: '@', replacement: resolve('src/renderer/src') },
       { find: 'fs/promises', replacement: 'node:fs/promises' },
