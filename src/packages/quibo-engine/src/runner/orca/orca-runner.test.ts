@@ -159,6 +159,53 @@ describe('orca runner', () => {
     expect(orcaCalls).toContainEqual(['worktree', 'rm', '--worktree=id:w1', '--json'])
   })
 
+  it.each([
+    {
+      name: 'an edit hidden from git status',
+      reason: 'it has files hidden from git status',
+      arrange: async () => {
+        await writeFile(join(checkout, 'config'), 'a')
+        git(checkout, 'add', 'config')
+        git(checkout, 'commit', '-m', 'config')
+        git(checkout, 'push', 'origin', 'work')
+        git(checkout, 'update-index', '--assume-unchanged', 'config')
+        await writeFile(join(checkout, 'config'), 'local only')
+      }
+    },
+    {
+      name: 'unpushed commits on the ticket branch that HEAD has left',
+      reason: 'it has unpushed commits',
+      arrange: async () => {
+        git(checkout, 'checkout', '--detach', 'origin/main')
+      }
+    },
+    {
+      name: 'a checkout git cannot read',
+      reason: 'git could not check it',
+      arrange: async () => {
+        git(checkout, 'push', 'origin', 'work')
+        await rm(join(checkout, '.git'))
+      }
+    }
+  ])('keeps and explains $name', async ({ reason, arrange }) => {
+    const session = await runner().start(request())
+    await runner().stop(session)
+    await arrange()
+    expect(await runner().cleanup(session)).toBe(reason)
+    expect(ran('worktree rm')).toBe(false)
+  })
+
+  it('settles every session that shared a removed worktree', async () => {
+    const first = await runner().start(request())
+    await runner().stop(first)
+    const second = await runner().start(request({ claimNumber: 2 }))
+    await runner().stop(second)
+    git(checkout, 'push', 'origin', 'work')
+    expect(await runner().cleanup(first)).toBeNull()
+    expect(ran('worktree rm')).toBe(true)
+    expect(await runner().sessions()).toEqual([])
+  })
+
   it('never removes a folder workspace and passes ticket text as one argument', async () => {
     const session = await runner().start(
       request({ project: { id: 'p2', name: 'f', repo: null, folder: root } })

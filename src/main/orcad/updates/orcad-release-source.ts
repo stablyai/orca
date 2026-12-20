@@ -1,4 +1,8 @@
 import {
+  isUpstreamUpdateFeedEnabled,
+  QUIBO_REPOSITORY_URL
+} from '../../../shared/upstream-services'
+import {
   isPrereleaseAppVersion,
   isValidAppVersion
 } from '../../../shared/app-lifecycle/identity/app-version'
@@ -99,7 +103,11 @@ export function resolveOrcadReleaseBaseUrl(override?: string): {
       fixtureOrigin: parsed.origin
     }
   }
-  return { baseUrl: DEFAULT_RELEASES_BASE_URL }
+  return {
+    baseUrl: isUpstreamUpdateFeedEnabled()
+      ? DEFAULT_RELEASES_BASE_URL
+      : `${QUIBO_REPOSITORY_URL}/releases`
+  }
 }
 
 export async function fetchWithVerifiedRedirects(

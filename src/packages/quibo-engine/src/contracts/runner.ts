@@ -29,6 +29,8 @@ export type RunOutcome =
 
 export type RunnerHost = {
   start: (request: RunRequest) => Promise<RunSession>
+  /** Takes back the agent an earlier engine run started for this request, or null. */
+  adopt?: (request: RunRequest) => Promise<RunSession | null>
   /** Stays pending while the run hangs. */
   outcome: (session: RunSession) => Promise<RunOutcome>
   state: (session: RunSession) => Promise<SessionState>
@@ -36,6 +38,6 @@ export type RunnerHost = {
   /** Sessions this host still knows about, for recovery after a restart. */
   sessions: () => Promise<RunSession[]>
   stop: (session: RunSession) => Promise<void>
-  /** Keeps uncommitted and unpushed work; never deletes a folder workspace. */
-  cleanup: (session: RunSession) => Promise<void>
+  /** Keeps uncommitted and unpushed work and says why; never deletes a folder workspace. */
+  cleanup: (session: RunSession) => Promise<string | null>
 }

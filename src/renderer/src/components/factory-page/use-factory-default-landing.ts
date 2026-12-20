@@ -3,6 +3,7 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { FACTORY_LANDING_SEEN_ID } from '../../../../shared/feature-education/feature-tips'
 import {
   isFactoryEngineConfigured,
   shouldLandOnFactory,
@@ -15,11 +16,12 @@ import { useFactoryAvailable } from './use-factory-available'
 const LANDING_DEADLINE_MS = 5000
 
 function readLandingState(): FactoryLandingState {
-  const { activeView, activeModal, activeWorktreeId } = useAppStore.getState()
-  return { activeView, activeModal, activeWorktreeId }
+  const { activeView, activeModal, activeWorktreeId, featureTipsSeenIds } = useAppStore.getState()
+  const landedBefore = featureTipsSeenIds.includes(FACTORY_LANDING_SEEN_ID)
+  return { activeView, activeModal, activeWorktreeId, landedBefore }
 }
 
-/** Once per launch, lands on the Factory when an engine is configured. Reads settings only, never the engine. */
+/** Lands on the Factory on the first launch with an engine configured. Reads settings only, never the engine. */
 export function useFactoryDefaultLanding(): void {
   const restored = useAppStoreKey('hydrationSucceeded')
   const available = useFactoryAvailable()
@@ -50,22 +52,19 @@ export function useFactoryDefaultLanding(): void {
   }, [restored])
 
   useEffect(() => {
-    if (!atStartup || !available || settledRef.current || !isMainWindow()) {
+    if (!atStartup || !available || !isMainWindow()) {
       return
     }
     let cancelled = false
     void window.api.plugins
       ?.getSettings?.({ pluginKey: QUIBO_FACTORY_PLUGIN_KEY })
       .then((snapshot) => {
-        if (cancelled || settledRef.current) {
+        if (cancelled || !snapshot || !isFactoryEngineConfigured(snapshot.values)) {
           return
         }
-        settledRef.current = true
-        if (
-          snapshot &&
-          isFactoryEngineConfigured(snapshot.values) &&
-          shouldLandOnFactory(atStartup, readLandingState())
-        ) {
+        // Spent even when input or a deep link wins, so a later launch keeps the user's view.
+        appStoreActions.markFeatureTipsSeen([FACTORY_LANDING_SEEN_ID])
+        if (!settledRef.current && shouldLandOnFactory(atStartup, readLandingState())) {
           appStoreActions.openFactoryPage()
         }
       })

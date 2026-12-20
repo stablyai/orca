@@ -58,6 +58,7 @@ function toDetail(row, rows) {
     phase: row.phase ?? '',
     workflow: text(row.flow),
     worker: text(body.worker) || text(body.assignee) || text(body.owner),
+    reason: clip(text(body.reason), LABEL_LIMIT),
     spec: clip(specSummary(body), SPEC_LIMIT),
     prs: uniqueByLink(prs.map(toPr).filter(Boolean)).slice(0, PR_LIMIT),
     events: rows

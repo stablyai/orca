@@ -14,6 +14,8 @@ export type TicketCard = {
   usage: string
   needsHuman: boolean
   canary: boolean
+  /** Why the engine holds the ticket where it is; empty when it gives none. */
+  reason: string
 }
 
 export type Board = {

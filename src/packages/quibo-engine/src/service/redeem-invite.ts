@@ -24,11 +24,18 @@ export async function redeemInvite(dsn: string, save: (dsn: string) => void): Pr
     }
     const code = decodeURIComponent(url.password)
     url.password = randomBytes(24).toString('base64url')
-    await central.transaction(async (tx) => {
-      await tx.query('SELECT quibo_redeem_invite($1, $2)', [code, decodeURIComponent(url.password)])
-      // Saved before the commit: a failed write must not spend the code.
-      save(url.toString())
-    })
+    await central.transaction(
+      async (tx) => {
+        await tx.query('SELECT quibo_redeem_invite($1, $2)', [
+          code,
+          decodeURIComponent(url.password)
+        ])
+        // Saved before the commit: a failed write must not spend the code.
+        save(url.toString())
+      },
+      // The file write does not roll back.
+      { rerun: false }
+    )
     return url.toString()
   } finally {
     await central.close()

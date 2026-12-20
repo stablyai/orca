@@ -171,4 +171,15 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
     expect(await context.claims.expired()).toEqual([])
     expect(await statusOf(ticket)).toBe('running')
   })
+
+  it('flags the kept worktree of a done ticket once, without reopening it', async () => {
+    const { ticket, claim } = await running(true)
+    await context.claims.release(engine, claim)
+    await context.tickets.update(engine, ticket.id, ticket.version, { status: 'done' })
+    context.runner.cleanup = async () => 'it has uncommitted changes'
+
+    expect(await kinds()).toEqual(['worktree-kept:unclear'])
+    expect(await kinds()).toEqual([])
+    expect(await statusOf(ticket)).toBe('done')
+  })
 })
