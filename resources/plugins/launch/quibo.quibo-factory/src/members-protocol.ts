@@ -6,6 +6,7 @@ export type MembersView = {
   organisation: string | null
   members: MemberSummary[]
   error: string | null
+  sample?: boolean
 }
 
 export type MemberChange =

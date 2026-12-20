@@ -1,4 +1,6 @@
 import { isEngineError } from './engine.mjs'
+import { SAMPLE_MACHINES, SAMPLE_REFUSAL } from './sample-factory.mjs'
+import { sampleMode } from './sample-mode.mjs'
 
 // Mirrors the engine's MACHINE_OFFLINE_AFTER_MS: three missed heartbeats.
 const OFFLINE_AFTER_MS = 90_000
@@ -27,6 +29,9 @@ const describe = (error) => (isEngineError(error) ? error.message : 'The engine 
 export function registerMachines(orca, engine) {
   orca.panels.handle('machines', async () => {
     try {
+      if (await sampleMode(orca)) {
+        return SAMPLE_MACHINES
+      }
       const client = await engine.client()
       if (!client) {
         return { configured: false, person: true, machines: [], error: null }
@@ -53,6 +58,9 @@ export function registerMachines(orca, engine) {
 
   orca.panels.handle('machine-run-agents', async ({ machineId, runAgents }) => {
     try {
+      if (await sampleMode(orca)) {
+        return { ok: false, error: SAMPLE_REFUSAL }
+      }
       const client = await engine.client()
       if (!client) {
         return { ok: false, error: 'The engine is not configured' }
