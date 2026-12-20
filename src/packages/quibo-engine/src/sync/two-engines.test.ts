@@ -290,16 +290,17 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
     await vi.waitFor(() => expect(a.runs.length + b.runs.length).toBe(2), WAIT)
     return [...a.runs, ...b.runs][1]!
   }
-  const settlesAs = async (id: string, status: string) => {
+  const settlesAs = async (id: string, status: Ticket['status']) => {
     await vi.waitFor(async () => {
       expect((await centralTicket(id))?.status).toBe(status)
       expect(await holders(id)).toEqual([])
     }, WAIT)
-    await sees(a, id, { status: status as Ticket['status'] })
-    await sees(b, id, { status: status as Ticket['status'] })
+    await sees(a, id, { status })
+    await sees(b, id, { status })
   }
   const conflicts = () => central.db.query(`SELECT data FROM events WHERE type = 'ticket.conflict'`)
 
+  // Several real dispatch, lease and sync rounds against Postgres.
   it.each(['cancel', 'remove'] as const)(
     'stops the run on one machine when the other does %s',
     async (action) => {
@@ -312,6 +313,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
     90_000
   )
 
+  // Several real dispatch, lease and sync rounds against Postgres.
   it('stops the run and runs the ticket afresh when the other machine reopens it', async () => {
     const id = await runningOnA()
     const ticket = await b.engine.tickets.get(owner, id)
@@ -323,6 +325,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
     expect(await conflicts()).toEqual([])
   }, 90_000)
 
+  // Several real dispatch, lease and sync rounds against Postgres.
   it('keeps a reopen that reaches the machine just as its run finishes', async () => {
     const id = await runningOnA()
     const ticket = await b.engine.tickets.get(owner, id)
@@ -333,13 +336,13 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
     expect((await centralTicket(id))?.status).not.toBe('done')
   }, 90_000)
 
+  // Several real dispatch, lease and sync rounds against Postgres.
   it('keeps a cancel made offline after the other machine finished the ticket', async () => {
     const id = await runningOnA()
     b.link.cut()
     a.runs[0]!.finish()
     await vi.waitFor(async () => expect((await centralTicket(id))?.status).toBe('done'), WAIT)
-    const cancelling = b.engine.recovery.cancel(owner, id)
-    await cancelling
+    await b.engine.recovery.cancel(owner, id)
     b.link.restore()
     await sees(b, id, { status: 'done' })
     expect((await centralTicket(id))?.status).toBe('done')
