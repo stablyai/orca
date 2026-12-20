@@ -72,7 +72,8 @@ function buildSkillRecordEmitter(names: readonly string[] | undefined): string {
       '  return 0',
       '}',
       'matches_requested_name() {',
-      "  normalized_name=$(printf '%s' \"$1\" | tr 'A-Z' 'a-z')",
+      // Under LC_ALL=C only A-Z changes; skip the subshell when there is none.
+      "  case $1 in *[A-Z]*) normalized_name=$(printf '%s' \"$1\" | tr 'A-Z' 'a-z') ;; *) normalized_name=$1 ;; esac",
       "  while :; do case $normalized_name in ' '*) normalized_name=${normalized_name#?} ;; *) break ;; esac; done",
       "  while :; do case $normalized_name in *' ') normalized_name=${normalized_name%?} ;; *) break ;; esac; done",
       ...matchBody,
@@ -111,9 +112,10 @@ function buildSkillRecordEmitter(names: readonly string[] | undefined): string {
     '}',
     ...nameFilterHelpers,
     'for skill_file do',
-    `  canonical_path=$(realpath -- "$skill_file" 2>/dev/null || printf '%s' "$skill_file")`,
     '  directory_path=${skill_file%/*}',
     ...nameFilterBody,
+    // No `--`: busybox realpath takes no options, and find paths always start with the absolute root.
+    `  canonical_path=$(realpath "$skill_file" 2>/dev/null || printf '%s' "$skill_file")`,
     `  updated_at=$(stat -c '%Y' -- "$skill_file" 2>/dev/null || true)`,
     // Roots often link one library: send each file's text once, and empty text for repeats.
     '  if sent_before "$canonical_path"; then',
