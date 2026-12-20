@@ -175,7 +175,10 @@ export class DesktopReceiptInbox {
           const outcome = reply && typeof reply === 'object' && 'outcome' in reply && reply.outcome
           if (outcome && outcome !== 'pending') {
             m.retry = undefined
-            m.denied = seen.includes(retry.requestId) ? undefined : retry.retryOfRequestId
+            // A deferred retry was not attempted, so it never spends the parent's retry.
+            if (outcome !== 'deferred') {
+              m.denied = seen.includes(retry.requestId) ? undefined : retry.retryOfRequestId
+            }
           }
         }
         for (const r of new Map(terminal.map((r) => [r.agent, r])).values()) {

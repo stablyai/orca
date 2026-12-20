@@ -230,6 +230,35 @@ it('clears a retry rejected before dispatch even across a restart', async () => 
   expect((await inbox.read()).rows[0].disabled).toBeNull()
 })
 
+it('keeps a retry available when the host defers it behind another update', async () => {
+  const failed = row('failed', 'failed')
+  const requests: NonNullable<Parameters<ReceiptTarget['call']>[0]>[] = []
+  const call: ReceiptTarget['call'] = async (retry, check) => {
+    if (!retry) {
+      const deferred = requests.at(-1)
+      return {
+        token: deferred ? 'deferred' : 'failed',
+        receipts: deferred
+          ? [failed, { ...row(deferred.requestId, 'deferred'), retryOfRequestId: 'failed' }]
+          : [failed]
+      }
+    }
+    if (check) {
+      return requests.includes(retry) ? row(retry.requestId, 'deferred') : null
+    }
+    requests.push(retry)
+    return row(retry.requestId, 'deferred')
+  }
+  await inbox.connect('one', host(call))
+  await flush()
+  await inbox.retry('machine', 'failed')
+  await flush()
+  expect((await inbox.read()).rows[0].disabled).toBeNull()
+  await vi.advanceTimersByTimeAsync(1000)
+  await inbox.retry('machine', 'failed')
+  expect(requests).toHaveLength(2)
+})
+
 it('reuses the original persisted retry when the reconnected host has no record', async () => {
   const failed = row('a', 'failed')
   const call = vi
