@@ -66,6 +66,29 @@ export function clearWindowsPathExecutableCache(): void {
   clearAsyncExecutableResolutionState()
 }
 
+/**
+ * Drop a warm positive cache entry if its cached path matches `failedBinary` (for example after
+ * a spawn fails with ENOENT because an upgraded/removed binary disappeared within the 5 s TTL).
+ */
+export function invalidateWindowsPathExecutableIfMatch(
+  program: string,
+  failedBinary: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (platform !== 'win32' || !isBareWindowsExecutable(program)) {
+    return false
+  }
+  const { pathValue, systemRoot } = resolveWindowsPathEnv(env)
+  const cacheKey = `${program}\0${pathValue}\0${systemRoot}`
+  const cached = executableCache.get(cacheKey)
+  if (cached?.resolved && cached.resolved.toLowerCase() === failedBinary.toLowerCase()) {
+    executableCache.delete(cacheKey)
+    return true
+  }
+  return false
+}
+
 function firstEnvKey(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const lower = name.toLowerCase()
   return Object.keys(env).find((key) => key.toLowerCase() === lower && env[key] !== undefined)

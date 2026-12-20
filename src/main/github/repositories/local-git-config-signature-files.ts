@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { access, readFile, realpath, stat } from 'node:fs/promises'
-import { delimiter, dirname, isAbsolute, join, normalize } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, normalize, win32 } from 'node:path'
 import { resolveWindowsPathExecutableIfPresentAsync } from '@orca/process-host/windows-path-executable'
 import { findEnclosingGitDir, hasRelocatingGitEnv } from '../../git/source-control/resolve-git-dir'
 import {
@@ -62,23 +62,28 @@ function isGitConfigNoSystemEnabled(raw: string | undefined): boolean {
   return false
 }
 
-async function windowsGitSystemConfigPaths(): Promise<string[] | null> {
+async function windowsGitSystemConfigPaths(gitExecutablePath?: string): Promise<string[] | null> {
   let gitExe: string | null
-  try {
-    gitExe = await resolveWindowsPathExecutableIfPresentAsync('git')
-  } catch {
+  if (gitExecutablePath !== undefined) {
+    gitExe = gitExecutablePath
+  } else {
+    try {
+      gitExe = await resolveWindowsPathExecutableIfPresentAsync('git')
+    } catch {
+      return null
+    }
+  }
+  if (!gitExe || !(isAbsolute(gitExe) || win32.isAbsolute(gitExe))) {
     return null
   }
-  if (!gitExe || !isAbsolute(gitExe)) {
-    return null
-  }
-  const binDir = dirname(gitExe)
-  const parentDir = dirname(binDir)
-  const grandParentDir = dirname(parentDir)
+  const pathOps = isAbsolute(gitExe) ? { dirname, join } : win32
+  const binDir = pathOps.dirname(gitExe)
+  const parentDir = pathOps.dirname(binDir)
+  const grandParentDir = pathOps.dirname(parentDir)
   return [
-    join(parentDir, 'etc', 'gitconfig'),
-    join(parentDir, 'mingw64', 'etc', 'gitconfig'),
-    join(grandParentDir, 'etc', 'gitconfig')
+    pathOps.join(parentDir, 'etc', 'gitconfig'),
+    pathOps.join(parentDir, 'mingw64', 'etc', 'gitconfig'),
+    pathOps.join(grandParentDir, 'etc', 'gitconfig')
   ]
 }
 
@@ -197,7 +202,8 @@ export async function resolveRepoLocalGitConfigRoots(
  */
 export async function resolveGlobalAndSystemGitConfigRoots(
   repoPath: string,
-  knownLocation?: { gitDir: string }
+  knownLocation?: { gitDir: string },
+  gitExecutablePath?: string
 ): Promise<LocalGitConfigRoots | null> {
   if (hasUnsignableGitConfigEnv()) {
     return null
@@ -225,7 +231,7 @@ export async function resolveGlobalAndSystemGitConfigRoots(
         systemPaths.push(process.env.GIT_CONFIG_SYSTEM)
       }
     } else if (process.platform === 'win32') {
-      const winSystem = await windowsGitSystemConfigPaths()
+      const winSystem = await windowsGitSystemConfigPaths(gitExecutablePath)
       if (!winSystem) {
         return null
       }

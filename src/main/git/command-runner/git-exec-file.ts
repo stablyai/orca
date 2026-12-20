@@ -16,6 +16,7 @@ import {
   isQuietGitControlFlowExit,
   disableDirectWslGitAfterSuccessfulFallback,
   invalidateMissingDirectWslGit,
+  invalidateMissingWindowsHostGit,
   resolveGitCommand,
   resolveWindowsHostGitAsync
 } from './host-routing/git-command-resolution'
@@ -157,6 +158,7 @@ async function gitExecFileAsyncUnlocked(
       ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> => {
         throwIfWslStopTripped()
         options.observeGitRuntime?.(gitRunsIn(command).toLowerCase())
+        options.observeResolvedBinary?.(command.wsl ? undefined : command.binary)
         let reportTerminated: () => void = () => {}
         terminationState.current = new Promise<void>((resolve) => {
           reportTerminated = resolve
@@ -212,6 +214,7 @@ async function gitExecFileAsyncUnlocked(
           : execFileCapture(command.binary, command.args, captureOptions)
         // Add a cause when a dead WSL distro returns empty stderr.
         return captured.catch((error: unknown) => {
+          invalidateMissingWindowsHostGit(error, command, effectiveOptions.env)
           throw withCapturedErrorStdout(annotateWslHostFailure(error, command), command)
         })
       }
@@ -237,10 +240,9 @@ async function gitExecFileAsyncUnlocked(
             result = await capture(fallback)
             // Why: matching failures can be normal Git control flow; only a successful login retry proves the direct environment was insufficient.
             disableDirectWslGitAfterSuccessfulFallback(wasMissing, resolved)
-            const { stdout, stderr } = result
             return {
-              stdout: readCapturedGitString(stdout as string, fallback),
-              stderr: stderr as string
+              stdout: readCapturedGitString(result.stdout as string, fallback),
+              stderr: result.stderr as string
             }
           }
           if (options.useConfiguredSshCommandForNetwork && error && typeof error === 'object') {
@@ -248,10 +250,9 @@ async function gitExecFileAsyncUnlocked(
           }
           throw error
         }
-        const { stdout, stderr } = result
         return {
-          stdout: readCapturedGitString(stdout as string, resolved),
-          stderr: stderr as string
+          stdout: readCapturedGitString(result.stdout as string, resolved),
+          stderr: result.stderr as string
         }
       }
       try {

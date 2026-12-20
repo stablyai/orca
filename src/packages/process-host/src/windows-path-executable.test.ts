@@ -1,13 +1,19 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   clearWindowsPathExecutableCache,
+  invalidateWindowsPathExecutableIfMatch,
   resolveWindowsPathExecutable,
   resolveWindowsPathExecutableAsync,
   resolveWindowsPathExecutableIfPresentAsync,
   type WindowsPathSlowProbeEvent
 } from './windows-path-executable'
+import { probeFileInWorker } from './windows-path-probe-worker'
 
 afterEach(() => {
+  vi.useRealTimers()
   clearWindowsPathExecutableCache()
 })
 
@@ -352,5 +358,222 @@ describe('resolveWindowsPathExecutableAsync', () => {
         onSlowProbe: () => {}
       })
     ).toBe('Z:\\HungShare\\git.exe')
+  })
+
+  it('probes files in an isolated worker thread without touching the shared libuv pool', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-probe-worker-'))
+    const filePath = join(dir, 'git.exe')
+    const subDir = join(dir, 'subdir')
+    try {
+      writeFileSync(filePath, '')
+      mkdirSync(subDir)
+
+      expect(await probeFileInWorker(filePath).promise).toBe(true)
+      expect(await probeFileInWorker(join(dir, 'missing.exe')).promise).toBe(false)
+      expect(await probeFileInWorker(subDir).promise).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('does not starve a healthy 5th Git directory after 4 distinct stalled PATH directories', async () => {
+    vi.useFakeTimers()
+    const env = {
+      PATH: 'Z:\\Hung1;Z:\\Hung2;Z:\\Hung3;Z:\\Hung4;C:\\Git\\cmd',
+      SystemRoot: 'C:\\Windows'
+    }
+    let now = 1_000
+    const hungStarted: string[] = []
+    const isFile = vi.fn(async (p: string) => {
+      if (p.startsWith('Z:\\Hung')) {
+        hungStarted.push(p)
+        return new Promise<boolean>(() => {})
+      }
+      return p === 'C:\\Git\\cmd\\git.exe'
+    })
+
+    const lookup = resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+      cache: true,
+      now: () => now,
+      probeTimeoutMs: 2_000,
+      stalledDirTtlMs: 60_000,
+      onSlowProbe: () => {}
+    })
+    for (let step = 0; step < 4; step += 1) {
+      await vi.advanceTimersByTimeAsync(2_000)
+    }
+    expect(await lookup).toBe('C:\\Git\\cmd\\git.exe')
+    expect(hungStarted).toEqual([
+      'Z:\\Hung1\\git.com',
+      'Z:\\Hung2\\git.com',
+      'Z:\\Hung3\\git.com',
+      'Z:\\Hung4\\git.com'
+    ])
+
+    // Next TTL cycle skips all 4 stalled directories immediately and resolves the healthy 5th dir.
+    now += 6_000
+    expect(
+      await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+        cache: true,
+        now: () => now,
+        probeTimeoutMs: 2_000,
+        stalledDirTtlMs: 60_000,
+        onSlowProbe: () => {}
+      })
+    ).toBe('C:\\Git\\cmd\\git.exe')
+    expect(hungStarted).toHaveLength(4)
+  })
+
+  it('retains global probe slots until underlying probes settle instead of releasing on timeout', async () => {
+    vi.useFakeTimers()
+    const env = { PATH: 'Z:\\Hung1;Z:\\Hung2;C:\\Git\\cmd', SystemRoot: 'C:\\Windows' }
+    let now = 1_000
+    const started: string[] = []
+    const releases = new Map<string, (exists: boolean) => void>()
+    const isFile = vi.fn((p: string) => {
+      started.push(p)
+      if (p.startsWith('Z:\\Hung')) {
+        return new Promise<boolean>((resolve) => {
+          releases.set(p, resolve)
+        })
+      }
+      return Promise.resolve(p === 'C:\\Git\\cmd\\git.exe')
+    })
+
+    const first = resolveWindowsPathExecutableIfPresentAsync('git', env, 'win32', isFile, {
+      cache: true,
+      now: () => now,
+      probeTimeoutMs: 2_000,
+      stalledDirTtlMs: 60_000,
+      maxConcurrentProbes: 2,
+      onSlowProbe: () => {}
+    })
+    // Both slots are occupied by Hung1 and Hung2; C:\Git\cmd and System32 time out waiting for a slot.
+    for (let step = 0; step < 4; step += 1) {
+      await vi.advanceTimersByTimeAsync(2_000)
+    }
+    expect(await first).toBeNull()
+    expect(started).toEqual(['Z:\\Hung1\\git.com', 'Z:\\Hung2\\git.com'])
+
+    // Once Hung1 settles, its slot frees and healthy C:\Git\cmd was never poisoned with cooldown.
+    releases.get('Z:\\Hung1\\git.com')?.(false)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    now += 1_000
+    expect(
+      await resolveWindowsPathExecutableIfPresentAsync('git', env, 'win32', isFile, {
+        cache: true,
+        now: () => now,
+        probeTimeoutMs: 2_000,
+        stalledDirTtlMs: 60_000,
+        maxConcurrentProbes: 2,
+        onSlowProbe: () => {}
+      })
+    ).toBe('C:\\Git\\cmd\\git.exe')
+    expect(started).toEqual([
+      'Z:\\Hung1\\git.com',
+      'Z:\\Hung2\\git.com',
+      'C:\\Git\\cmd\\git.com',
+      'C:\\Git\\cmd\\git.exe'
+    ])
+  })
+
+  it('canonicalizes equivalent directory spellings, drive roots, and UNC roots for probe keys', async () => {
+    vi.useFakeTimers()
+    const slowEvents: WindowsPathSlowProbeEvent[] = []
+    const probed: string[] = []
+    const isFile = vi.fn((p: string) => {
+      probed.push(p)
+      if (
+        p.startsWith('Z:\\HungShare\\') ||
+        p.startsWith('C:\\git.') ||
+        p.startsWith('\\\\server\\share\\')
+      ) {
+        return new Promise<boolean>(() => {})
+      }
+      return Promise.resolve(p === 'C:\\Git\\cmd\\git.exe')
+    })
+
+    // Relative entries remain filtered; equivalent spellings of Z:\HungShare stall only once.
+    const spellingsLookup = resolveWindowsPathExecutableAsync(
+      'git',
+      {
+        PATH: '.;relative\\bin;Z:\\HungShare;Z:/HungShare;Z:\\HungShare\\.;Z:\\HungShare\\sub\\..;C:\\Git\\cmd',
+        SystemRoot: 'C:\\Windows'
+      },
+      'win32',
+      isFile,
+      { cache: true, probeTimeoutMs: 2_000, onSlowProbe: (event) => slowEvents.push(event) }
+    )
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await spellingsLookup).toBe('C:\\Git\\cmd\\git.exe')
+    expect(probed.filter((p) => p.includes('HungShare'))).toEqual(['Z:\\HungShare\\git.com'])
+    expect(probed.some((p) => p.includes('relative'))).toBe(false)
+    expect(slowEvents).toHaveLength(1)
+
+    // Drive roots (C:\, C:/, C:\.) and UNC roots (\\server\share, \\server\share\, //server/share/sub/..)
+    // each canonicalize to a single probe/cooldown key.
+    clearWindowsPathExecutableCache()
+    probed.length = 0
+    slowEvents.length = 0
+    const rootsLookup = resolveWindowsPathExecutableAsync(
+      'git',
+      {
+        PATH: 'C:\\;C:/;C:\\.;\\\\server\\share;\\\\server\\share\\;//server/share/sub/..;C:\\Git\\cmd',
+        SystemRoot: 'C:\\Windows'
+      },
+      'win32',
+      isFile,
+      { cache: true, probeTimeoutMs: 2_000, onSlowProbe: (event) => slowEvents.push(event) }
+    )
+    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await rootsLookup).toBe('C:\\Git\\cmd\\git.exe')
+    expect(probed.filter((p) => p === 'C:\\git.com')).toHaveLength(1)
+    expect(probed.filter((p) => p === '\\\\server\\share\\git.com')).toHaveLength(1)
+    expect(slowEvents).toHaveLength(2)
+  })
+
+  it('invalidates only a matching warm cache entry on ENOENT without re-statting warm hits', async () => {
+    const existing = new Set(['C:\\First\\git.exe', 'C:\\Second\\git.exe'])
+    const isFile = vi.fn(async (p: string) => existing.has(p))
+    const env = { PATH: 'C:\\First;C:\\Second', SystemRoot: 'C:\\Windows' }
+    let now = 1_000
+
+    expect(
+      await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+        cache: true,
+        now: () => now
+      })
+    ).toBe('C:\\First\\git.exe')
+    const afterFirst = isFile.mock.calls.length
+
+    // Non-matching path leaves the warm cache intact (0 stat calls).
+    expect(invalidateWindowsPathExecutableIfMatch('git', 'C:\\Other\\git.exe', env, 'win32')).toBe(
+      false
+    )
+    now += 1_000
+    expect(
+      await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+        cache: true,
+        now: () => now
+      })
+    ).toBe('C:\\First\\git.exe')
+    expect(isFile.mock.calls.length).toBe(afterFirst)
+
+    // After the cached binary disappears and spawn reports ENOENT, invalidation drops the stale
+    // entry so the next lookup immediately discovers the surviving installation within the 5 s TTL.
+    existing.delete('C:\\First\\git.exe')
+    expect(invalidateWindowsPathExecutableIfMatch('git', 'c:\\first\\git.exe', env, 'win32')).toBe(
+      true
+    )
+    now += 1_000
+    expect(
+      await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+        cache: true,
+        now: () => now
+      })
+    ).toBe('C:\\Second\\git.exe')
   })
 })

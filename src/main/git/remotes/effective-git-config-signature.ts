@@ -22,12 +22,13 @@ const cachedGlobalIncludes = new BoundedMap<string, CachedGlobalIncludes>({ maxE
 /** Sign global/XDG/system protected Git config (for safe.directory policy revalidation and effective config). */
 export async function readGlobalAndSystemGitConfigSignature(
   repoPath: string,
-  knownLocation?: { gitDir: string }
+  knownLocation?: { gitDir: string },
+  gitExecutablePath?: string
 ): Promise<string | undefined> {
-  const inFlightKey = `${repoPath}\0${knownLocation?.gitDir ?? ''}\0${gitConfigEnvSignatureKey()}`
+  const inFlightKey = `${repoPath}\0${knownLocation?.gitDir ?? ''}\0${gitExecutablePath ?? ''}\0${gitConfigEnvSignatureKey()}`
   return withDeadline(
     runCoalescedProbe(globalGitConfigSignatureInFlight, inFlightKey, () =>
-      readUncachedGlobalAndSystemSignature(repoPath, knownLocation)
+      readUncachedGlobalAndSystemSignature(repoPath, knownLocation, gitExecutablePath)
     )
   )
 }
@@ -37,13 +38,18 @@ export async function readGlobalAndSystemGitConfigSignature(
  * Delegates repo-local signing to `readLocalGitConfigSignature` so existing repo-local-only callers keep their TTL contract.
  */
 export async function readEffectiveLocalGitConfigSignature(
-  context: GitHubRepoContext
+  context: GitHubRepoContext,
+  options?: { gitExecutablePath?: string }
 ): Promise<string | undefined> {
   const localSig = await readLocalGitConfigSignature(context)
   if (localSig === undefined) {
     return undefined
   }
-  const globalSig = await readGlobalAndSystemGitConfigSignature(context.repoPath)
+  const globalSig = await readGlobalAndSystemGitConfigSignature(
+    context.repoPath,
+    undefined,
+    options?.gitExecutablePath
+  )
   if (globalSig === undefined) {
     return undefined
   }
@@ -69,9 +75,14 @@ function withDeadline(read: Promise<string | undefined>): Promise<string | undef
 
 async function readUncachedGlobalAndSystemSignature(
   repoPath: string,
-  knownLocation: { gitDir: string } | undefined
+  knownLocation: { gitDir: string } | undefined,
+  gitExecutablePath: string | undefined
 ): Promise<string | undefined> {
-  const roots = await resolveGlobalAndSystemGitConfigRoots(repoPath, knownLocation)
+  const roots = await resolveGlobalAndSystemGitConfigRoots(
+    repoPath,
+    knownLocation,
+    gitExecutablePath
+  )
   if (!roots) {
     return undefined
   }

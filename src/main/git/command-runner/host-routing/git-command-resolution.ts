@@ -1,4 +1,5 @@
 import {
+  invalidateWindowsPathExecutableIfMatch,
   resolveWindowsPathExecutable,
   resolveWindowsPathExecutableAsync
 } from '@orca/process-host/windows-path-executable'
@@ -212,6 +213,23 @@ export function invalidateMissingDirectWslGit(error: unknown, resolved: Resolved
     invalidateWslGitReadEnvironment(resolved.wsl.distro)
   }
   return isMissing
+}
+
+export function invalidateMissingWindowsHostGit(
+  error: unknown,
+  resolved: ResolvedCommand,
+  env?: NodeJS.ProcessEnv
+): boolean {
+  if (
+    process.platform !== 'win32' ||
+    resolved.wsl !== null ||
+    !error ||
+    typeof error !== 'object' ||
+    (error as { code?: unknown }).code !== 'ENOENT'
+  ) {
+    return false
+  }
+  return invalidateWindowsPathExecutableIfMatch('git', resolved.binary, env)
 }
 
 export function disableDirectWslGitAfterSuccessfulFallback(

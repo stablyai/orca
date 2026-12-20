@@ -4,6 +4,7 @@ import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe
 import { startGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
 import {
+  invalidateMissingWindowsHostGit,
   resolveGitCommand,
   resolveWindowsHostGitAsync,
   type ResolvedWindowsHostGit
@@ -178,6 +179,9 @@ export async function withGitAdmission(
     }
     const handleError = (error: Error): void => {
       if (!child.pid) {
+        if (resolved) {
+          invalidateMissingWindowsHostGit(error, resolved, options.env)
+        }
         finalize(error)
       } else {
         liveError = error

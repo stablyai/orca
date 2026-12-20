@@ -108,3 +108,50 @@ describe.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+describe('Windows system config roots pinned to an explicit git executable', () => {
+  const originalPlatform = process.platform
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: originalPlatform })
+    vi.unstubAllEnvs()
+  })
+
+  it('derives distinct system config roots for preferred vs fallback Windows Git executables', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    for (const name of [
+      'GIT_DIR',
+      'GIT_COMMON_DIR',
+      'GIT_WORK_TREE',
+      'GIT_INDEX_FILE',
+      'GIT_CEILING_DIRECTORIES',
+      'GIT_OBJECT_DIRECTORY',
+      'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+      'GIT_REPLACE_REF_BASE',
+      'GIT_CONFIG_COUNT',
+      'GIT_CONFIG_PARAMETERS',
+      'GIT_CONFIG_GLOBAL',
+      'GIT_CONFIG_SYSTEM',
+      'GIT_CONFIG_NOSYSTEM',
+      'PROGRAMDATA'
+    ]) {
+      vi.stubEnv(name, undefined)
+    }
+    const knownLocation = { gitDir: 'C:\\repo\\.git' }
+    const preferred = await resolveGlobalAndSystemGitConfigRoots(
+      'C:\\repo',
+      knownLocation,
+      'C:\\PreferredGit\\cmd\\git.exe'
+    )
+    const fallback = await resolveGlobalAndSystemGitConfigRoots(
+      'C:\\repo',
+      knownLocation,
+      'C:\\FallbackGit\\cmd\\git.exe'
+    )
+
+    expect(preferred?.configPaths).toContain('C:\\PreferredGit\\etc\\gitconfig')
+    expect(preferred?.configPaths).not.toContain('C:\\FallbackGit\\etc\\gitconfig')
+    expect(fallback?.configPaths).toContain('C:\\FallbackGit\\etc\\gitconfig')
+    expect(fallback?.configPaths).not.toContain('C:\\PreferredGit\\etc\\gitconfig')
+  })
+})

@@ -111,7 +111,8 @@ export async function readCachedRemoteVerbose(
   }
 
   const effectiveTimeoutMs = options.timeoutMs ?? REMOTE_URL_PROBE_TIMEOUT_MS
-  const runRead = async (): Promise<string> => {
+  const runRead = async (): Promise<{ stdout: string; executedBinary: string | undefined }> => {
+    let executedBinary: string | undefined
     const { stdout } = await withRepositoryGitCause(
       repoPath,
       {
@@ -124,19 +125,27 @@ export async function readCachedRemoteVerbose(
         gitExecFileAsync(['remote', '-v'], {
           cwd: repoPath,
           timeout: effectiveTimeoutMs,
+          observeResolvedBinary: (binary) => {
+            executedBinary = binary
+          },
           ...(options.signal ? { signal: options.signal } : {}),
           ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {}),
           ...(hostGit ? { hostGit: true as const } : {}),
           ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
         })
     )
-    return stdout
+    return { stdout, executedBinary }
   }
 
   if (options.signal) {
-    const stdout = await runRead()
+    const { stdout, executedBinary } = await runRead()
     if (configSignatureBefore !== undefined) {
-      const configSignatureAfter = await readEffectiveLocalGitConfigSignature(configContext)
+      // Pin after-signature to the host Git binary that actually produced stdout so an async
+      // directory cooldown cannot label preferred-Git output with fallback-Git config.
+      const configSignatureAfter = await readEffectiveLocalGitConfigSignature(
+        configContext,
+        executedBinary ? { gitExecutablePath: executedBinary } : undefined
+      )
       if (configSignatureAfter === configSignatureBefore) {
         remoteVerboseCache.set(cacheKey, {
           stdout,
@@ -151,9 +160,12 @@ export async function readCachedRemoteVerbose(
 
   const inFlightKey = `${cacheKey}\0${configSignatureBefore ?? ''}\0${options.admissionTier ?? ''}\0${effectiveTimeoutMs}`
   return runCoalescedProbe(remoteVerboseInFlight, inFlightKey, async (ownsKey) => {
-    const stdout = await runRead()
+    const { stdout, executedBinary } = await runRead()
     if (ownsKey() && configSignatureBefore !== undefined) {
-      const configSignatureAfter = await readEffectiveLocalGitConfigSignature(configContext)
+      const configSignatureAfter = await readEffectiveLocalGitConfigSignature(
+        configContext,
+        executedBinary ? { gitExecutablePath: executedBinary } : undefined
+      )
       if (configSignatureAfter === configSignatureBefore) {
         const cachedAt = Date.now()
         remoteVerboseCache.set(cacheKey, {

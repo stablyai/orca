@@ -3,6 +3,7 @@ import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-chec
 import type { GitBufferExecOptions } from './git-exec-options'
 import { execFileCapture } from './process-capture/exec-file-capture'
 import {
+  invalidateMissingWindowsHostGit,
   pendingWslDirectGitReadEnvironment,
   resolveGitCommand,
   resolveWindowsHostGitAsync
@@ -97,6 +98,9 @@ async function gitExecFileAsyncBufferInSpan(
         ...(timeoutMs === undefined
           ? {}
           : { createTimeoutError: () => new GitCommandTimeoutError(timeoutMs) })
+      }).catch((error: unknown) => {
+        invalidateMissingWindowsHostGit(error, resolved, options.env)
+        throw error
       })
       if (!Buffer.isBuffer(stdout)) {
         throw new Error('Git buffer capture returned text instead of bytes')

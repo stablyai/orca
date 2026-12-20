@@ -3,8 +3,16 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  clearWindowsPathExecutableCache,
+  resolveWindowsPathExecutableAsync
+} from '@orca/process-host/windows-path-executable'
 import { offlineGitEnv } from '../git-environment/git-process-env'
-import { resolveGitCommand, resolveWindowsHostGitAsync } from './git-command-resolution'
+import {
+  invalidateMissingWindowsHostGit,
+  resolveGitCommand,
+  resolveWindowsHostGitAsync
+} from './git-command-resolution'
 import {
   invalidateWslLinkedWorktreeGitRouting,
   prepareWslLinkedWorktreeGitRouting
@@ -377,5 +385,66 @@ describe('pre-resolved host binary', () => {
     })
     expect(resolved.wsl).not.toBeNull()
     invalidateWslLinkedWorktreeGitRouting(cwd)
+  })
+
+  it('invalidates the warm host Git cache on Windows host ENOENT while ignoring non-ENOENT and WSL errors', async () => {
+    stubWin32Wsl()
+    clearWindowsPathExecutableCache()
+    const existing = new Set(['C:\\FirstGit\\cmd\\git.exe', 'C:\\SecondGit\\cmd\\git.exe'])
+    const isFile = vi.fn(async (p: string) => existing.has(p))
+    const env = { PATH: 'C:\\FirstGit\\cmd;C:\\SecondGit\\cmd', SystemRoot: 'C:\\Windows' }
+    let now = 1_000
+
+    const first = await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+      cache: true,
+      now: () => now
+    })
+    expect(first).toBe('C:\\FirstGit\\cmd\\git.exe')
+
+    const hostResolved = resolveGitCommand(['status'], {
+      cwd: 'C:\\work\\repo',
+      env,
+      resolvedBinary: first
+    })
+    const wslResolved = resolveGitCommand(['status'], {
+      cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+      wslDistro: 'Ubuntu',
+      env
+    })
+
+    // Non-ENOENT and WSL errors leave the warm host cache entry untouched.
+    expect(
+      invalidateMissingWindowsHostGit(
+        Object.assign(new Error('permission denied'), { code: 'EACCES' }),
+        hostResolved,
+        env
+      )
+    ).toBe(false)
+    expect(
+      invalidateMissingWindowsHostGit(
+        Object.assign(new Error('missing'), { code: 'ENOENT' }),
+        wslResolved,
+        env
+      )
+    ).toBe(false)
+
+    // Host spawn ENOENT invalidates the stale warm entry so the next lookup immediately recovers.
+    existing.delete('C:\\FirstGit\\cmd\\git.exe')
+    expect(
+      invalidateMissingWindowsHostGit(
+        Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }),
+        hostResolved,
+        env
+      )
+    ).toBe(true)
+
+    now += 1_000
+    expect(
+      await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+        cache: true,
+        now: () => now
+      })
+    ).toBe('C:\\SecondGit\\cmd\\git.exe')
+    clearWindowsPathExecutableCache()
   })
 })
