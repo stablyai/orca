@@ -32,7 +32,7 @@ function parseGitDecorationRefs(
 
   const refs: GitHistoryItemRef[] = []
   // Why passed in: a lone decoration carries no separator, so sniffing `raw` split `feat,one`.
-  const parts = raw.split(separator)
+  const parts = raw.includes(separator) ? raw.split(separator) : [raw]
 
   for (const part of parts) {
     const ref = part.trim()
@@ -80,7 +80,7 @@ function parseGitDecorationRefs(
     }
   }
 
-  return refs.sort(compareGitHistoryItemRefsByCategory)
+  return refs.length > 1 ? refs.sort(compareGitHistoryItemRefsByCategory) : refs
 }
 
 export function compareGitHistoryItemRefsByCategory(
