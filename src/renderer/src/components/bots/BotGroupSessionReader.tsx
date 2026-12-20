@@ -1,5 +1,7 @@
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useNativeChatHarnessSwitch } from '../native-chat/session/options/structured/use-native-chat-harness-switch'
+import { useStructuredAgentSessionHostExecution } from '../native-chat/session/status/structured-agent-session-status-hooks'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
   createBotGroupJournalIndexer,
@@ -11,6 +13,9 @@ import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/trans
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
+  /** The agent the session runs now, which a switch leaves apart from the bot's default. */
+  agent: string
+  harnessSwitch: ReturnType<typeof useNativeChatHarnessSwitch>
   groupTurnItems: BotGroupLiveReader
 }
 
@@ -86,9 +91,14 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): null {
+  const hostExecution = useStructuredAgentSessionHostExecution(turn.sessionId, target)
+  const agent = hostExecution.agent ?? turn.agent
   const controller = useStructuredAgentSession({
     sessionId: turn.sessionId,
-    agent: turn.agent,
+    agent,
+    hostOptionStamp: hostExecution.optionStamp,
+    providerStarting: hostExecution.phase === 'starting',
+    providerRunning: hostExecution.phase === 'ready',
     target,
     isVisible: visible,
     readRailOutline: false,
@@ -139,7 +149,19 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     retainHistory: controller.retainHistory,
     trimHistory: controller.trimHistory
   })
-  const session = useMemo(() => ({ ...controller, groupTurnItems: journal }), [controller, journal])
+  const harnessSwitch = useNativeChatHarnessSwitch({
+    sessionId: turn.sessionId,
+    target,
+    activeAgent: agent,
+    fence: controller.fence,
+    stagedTargetSelection: hostExecution.stagedTargetSelection,
+    transportEnabled: controller.fence !== null,
+    queuedCards: controller.queuedMessages.cards
+  })
+  const session = useMemo(
+    () => ({ ...controller, agent, harnessSwitch, groupTurnItems: journal }),
+    [controller, agent, harnessSwitch, journal]
+  )
   useEffect(() => {
     report(turn.sessionId, session)
   }, [turn.sessionId, report, session])

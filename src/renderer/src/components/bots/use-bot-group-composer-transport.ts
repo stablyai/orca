@@ -24,6 +24,7 @@ import { useNativeChatHostOutageTexts } from '../native-chat/host-access/use-nat
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
+import { useBotGroupAgentPick } from './use-bot-group-agent-pick'
 import { useBotHostLabel } from './use-bot-host-label'
 import {
   type BotGroupPendingPost,
@@ -101,6 +102,10 @@ export function useBotGroupComposerTransport(props: {
     return false
   }
 
+  const target = group ? botTarget(group) : null
+  const worktreeId = group && folderWorkspaceKey(group.folderWorkspaceId)
+  const { harnessSwitch, settlePick } = useBotGroupAgentPick(target, worktreeId, chosen)
+
   const postToGroup = async (
     sendGroup: BotGroup,
     sendThreadId: string | undefined,
@@ -109,6 +114,7 @@ export function useBotGroupComposerTransport(props: {
     images: readonly string[]
   ): Promise<boolean> => {
     try {
+      await settlePick()
       const { message } = await callBotRpc<{ message: BotGroupMessage }>(
         sendGroup,
         'bots.groups.send',
@@ -131,7 +137,6 @@ export function useBotGroupComposerTransport(props: {
     }
   }
 
-  const target = group ? botTarget(group) : null
   const runtimeEnvironmentId = target ? runtimeTargetEnvironmentId(target) : null
   const hostLabel = useBotHostLabel(group?.hostId ?? 'local')
   const remoteCapability = useStructuredAgentSessionHostCapabilityState(
@@ -185,7 +190,8 @@ export function useBotGroupComposerTransport(props: {
         : { text: sent }
     },
     acceptsImages,
-    worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
+    worktreeId,
+    harnessSwitch,
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
     sendOut,
