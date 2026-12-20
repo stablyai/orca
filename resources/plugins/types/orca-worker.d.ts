@@ -33,6 +33,22 @@ declare module 'orca/worker' {
     PluginHooks
   } from 'orca/host'
 
+  /** Host-verified, read-only scope of the bot chat. `personalMemoryAllowed` is true only for the owner's private Home Chat. */
+  export type BotMemoryChatScope = {
+    chatVisibility?: 'private-home' | 'shared-channel' | 'non-owner' | 'unknown'
+    isSharedChannel?: boolean
+    externalWorkspaceId?: string
+    externalChannelId?: string
+    requesterId?: string
+    isOwnerRequester?: boolean
+    personalMemoryAllowed?: boolean
+  }
+  /** Redacted, bounded opening text from a bot chat plus its host-verified read-only scope. */
+  export type BotMemoryInput = { botId: string; text: string } & BotMemoryChatScope
+  export type BotMemoryProvider = {
+    beforeTurn(input: BotMemoryInput, signal: AbortSignal): Promise<string | null>
+    afterTurn?(input: BotMemoryInput, signal: AbortSignal): Promise<void>
+  }
   /** `signal` aborts when Orca stops waiting for the command. */
   export type CommandContext = { signal: AbortSignal }
   /** The open panel or editor that asked; `id` stays the same while it stays open. */
@@ -94,6 +110,8 @@ declare module 'orca/worker' {
         handler: (payload: PluginEvents[E]) => void | Promise<void>
       ): Disposable
     }
+    /** Declare `botMemoryProvider: true` in manifest v2 and register once. Shared-channel and non-owner chats call it only when the manifest also sets `sharedChannelIsolation: true`; private Home Chat calls it only when the bot's owner selected it. */
+    readonly memoryProviders: { register(provider: BotMemoryProvider): Disposable }
     readonly hooks: {
       /** Only hooks listed in `contributes.hooks` run. Return `next(event)` to go on (with the
        *  fields the hook allows changed), a result such as `{ deny: reason }` to stop, or nothing

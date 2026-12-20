@@ -177,6 +177,24 @@ export const pluginManifestV2Object = z
         ['data']
       )
     ),
+    botMemoryProvider: z
+      .literal(true)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'Offer a trusted worker as a memory provider for private Home Chat text. Requires separate selection in each bot’s settings.',
+          '1.4.311'
+        )
+      ),
+    sharedChannelIsolation: z
+      .boolean()
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'Allow the memory provider to be called for shared-channel and non-owner bot chats. It receives host-verified chat scope context and never owner personal memory. Requires `botMemoryProvider: true`.',
+          '1.4.311'
+        )
+      ),
     ...pluginManifestFields,
     // Why optional: Orca derives the publisher (plugin-publisher-derivation.ts), so a value is ignored.
     publisher: pluginIdSchema.optional().meta({

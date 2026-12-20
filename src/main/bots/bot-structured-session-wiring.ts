@@ -22,6 +22,7 @@ import {
   sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
+import { withBotPluginMemory, type BotMemoryChatScopeLookup } from './bot-plugin-memory'
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
@@ -92,6 +93,8 @@ export function botStructuredSessionWiring(
     clientName?: (installationId: string) => string | null
     /** Moves saved values an older Orca left behind out of reach; a launch waits for it. */
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
+    /** The host-verified read-only scope of a bot chat; unknown when it cannot be verified. */
+    botMemoryChatScope?: BotMemoryChatScopeLookup
   }
 ): Required<
   Pick<
@@ -115,7 +118,6 @@ export function botStructuredSessionWiring(
   >
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
-  const botById = (botId: string) => lookup.byId(botId)
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
   const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
@@ -125,7 +127,7 @@ export function botStructuredSessionWiring(
         ? 'reply-only'
         : null
   const ownSkills = createBotOwnSkillsTurnSync({
-    botById,
+    botById: lookup.byId,
     botOfRecord,
     isReadOnlySession: (id) => readOnlySession(id) !== null,
     scrubToolSecrets: deps.scrubToolSecrets,
@@ -138,30 +140,30 @@ export function botStructuredSessionWiring(
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
   const botKey = (id: string) => {
-    const bot = botById(launchedBotIds.get(id) ?? '')
+    const bot = lookup.byId(launchedBotIds.get(id) ?? '')
     return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
   const liveSkills = new Set<string>()
   const disabledOf = (bot: Bot | undefined, store = deps.store()) =>
     bot ? getBotProjectDisabledSkills(bot, store) : undefined
-  const turnContext = createBotTurnContext(
+  const baseContext = createBotTurnContext(
     localBotHomeFilesystem,
-    botFirstRun(botById, (botId) => deps.bots.endFirstRun(botId)),
+    botFirstRun(lookup.byId, (botId) => deps.bots.endFirstRun(botId)),
     deps.chats,
     (sessionId, message) => deps.work.turnNote(sessionId, message),
     deps.bots.memory,
     {
       projects: (botId) => {
-        const bot = botById(botId)
+        const bot = lookup.byId(botId)
         const ids = bot ? mergeBotEffectiveSkillRepoIds(bot, deps.store()) : []
         return ids.length > 0 ? ids : null
       },
       launchScanned: (sessionId) => launchScans.get(sessionId)?.ids ?? null,
-      disabledSkills: (id) => disabledOf(botById(id)),
+      disabledSkills: (id) => disabledOf(lookup.byId(id)),
       launchDisabledSkills: (sessionId) => launchScans.get(sessionId)?.disabled,
       listed: async (botId, projects, sessionId) => {
         const store = deps.store()
-        const disabled = disabledOf(botById(botId), store)
+        const disabled = disabledOf(lookup.byId(botId), store)
         if (!liveSkills.has(sessionId)) {
           const linked = await linkedSkillListing(projects, store.getRepos(), disabled)
           return linkedSkillsSection(linked, linked)
@@ -178,7 +180,7 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId) ?? null
+    (botId) => lookup.byId(botId) ?? null
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -202,7 +204,8 @@ export function botStructuredSessionWiring(
       disabled
     }
   }
-  const mentions = createBotSessionMentions({ botById, ...deps })
+  const turnContext = withBotPluginMemory(baseContext, lookup.byId, deps.botMemoryChatScope)
+  const mentions = createBotSessionMentions({ botById: lookup.byId, ...deps })
   return {
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = ownSkills.noteSession(record)
@@ -310,12 +313,12 @@ export function botStructuredSessionWiring(
         deps.requestTurnEnded?.(sessionId, turnId, ended)
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote, ended, recordKeys)
       },
-      turnReplied: (sessionId, turnId, readItems) => {
+      turnReplied: (sessionId, turnId, readItems, ended) => {
         ownSkills.turnReplied(sessionId)
-        turnContext.turnReplied?.(sessionId, turnId, readItems)
+        turnContext.turnReplied?.(sessionId, turnId, readItems, ended)
         deps.turnReplied(sessionId, turnId)
       },
-      dispose: ownSkills.dispose
+      dispose: () => (ownSkills.dispose(), Promise.resolve(turnContext.dispose?.()))
     },
     readOnlySession,
     quietTurnEnd: (id, outcome, usageLimited) =>

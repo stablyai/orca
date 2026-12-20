@@ -9,6 +9,7 @@ import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
 import { pluginWorkerPanelPostSchema } from './plugin-panel-bridge-protocol'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { BOT_MEMORY_CHAT_VISIBILITIES } from '../../bots/bot-memory-chat-scope'
 
 /**
  * The worker fork channel, on the shared envelope (plugin-protocol.ts). Validate both sides:
@@ -39,8 +40,35 @@ export const WORKER_METHODS = {
   /** A panel's `plugin.request`, answered by the handler from `orca.panels.handle`. */
   panelRequest: 'panel.request',
   /** One hook, answered with a decision (plugin-worker-hooks.ts). */
-  runHook: 'hook.run'
+  runHook: 'hook.run',
+  memoryTurn: 'memory.turn'
 } as const
+
+export const pluginMemoryTurnSchema = lazyZodSchema(() =>
+  z.strictObject({
+    phase: z.enum(['beforeTurn', 'afterTurn']),
+    botId: z.string().min(1).max(256),
+    text: z.string().min(1).max(8000),
+    chatVisibility: z.enum(BOT_MEMORY_CHAT_VISIBILITIES).optional(),
+    isSharedChannel: z.boolean().optional(),
+    externalWorkspaceId: z.string().min(1).max(256).optional(),
+    externalChannelId: z.string().min(1).max(256).optional(),
+    requesterId: z.string().min(1).max(256).optional(),
+    isOwnerRequester: z.boolean().optional(),
+    personalMemoryAllowed: z.boolean().optional()
+  })
+)
+
+export const pluginMemoryTurnResultSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('status', [
+    z.strictObject({ status: z.literal('unhandled') }),
+    z.strictObject({ status: z.literal('handled'), note: z.string().max(4000).nullable() })
+  ])
+)
+
+export type PluginMemoryTurnResult =
+  | { status: 'unhandled' }
+  | { status: 'handled'; note: string | null }
 
 export const pluginWorkerInitSchema = lazyZodSchema(() =>
   z.object({

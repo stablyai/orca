@@ -50,6 +50,7 @@ import { useBotTools } from '../bot-tool-checks'
 import { useDeleteBot } from '../use-delete-bot'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
+import { BotMemoryPluginRow } from './BotMemoryPluginRow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
@@ -132,9 +133,13 @@ function ScheduleGroup({
 }
 
 function SoulAndMemoryGroup({
+  bot,
+  update,
   home,
   open
 }: {
+  bot: Bot
+  update: Update
   home: BotHome
   open: (page: BotSettingsPage) => void
 }): React.JSX.Element {
@@ -155,6 +160,7 @@ function SoulAndMemoryGroup({
         page="memory"
         onOpen={() => open('memory')}
       />
+      <BotMemoryPluginRow bot={bot} update={update} />
     </SettingsInsetGroup>
   )
 }
@@ -377,7 +383,7 @@ export function BotSettingsRoot({
       <SettingsInsetGroup>
         <BotItemsSettingsGroup bot={bot} update={update} />
       </SettingsInsetGroup>
-      {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
+      {home ? <SoulAndMemoryGroup bot={bot} update={update} home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />
       <BotSharingGroup bot={bot} open={open} />
       <NotificationsGroup bot={bot} update={update} />
