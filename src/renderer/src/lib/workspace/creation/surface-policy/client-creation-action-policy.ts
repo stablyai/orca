@@ -35,6 +35,13 @@ export function getRuntimeBrowserUnavailableMessage(): string {
   )
 }
 
+function getOwnerConflictBrowserUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.ownerConflictBrowserUnavailable',
+    'Managed browser tabs are unavailable because this worktree is owned by another runtime.'
+  )
+}
+
 function getFloatingBrowserUnavailableMessage(): string {
   return translate(
     'auto.lib.clientCreationActionPolicy.floatingBrowserUnavailable',
@@ -116,7 +123,12 @@ export function resolveClientCreationActionPolicy(args: {
       ? { state: 'hidden', reason: getFloatingBrowserUnavailableMessage() }
       : browserStreamingAvailable
         ? { state: 'enabled', provider: 'paired-runtime' }
-        : { state: 'hidden', reason: getManagedBrowserUnavailableMessage() },
+        : {
+            state: 'hidden',
+            reason: canProjectPairedRuntimeBrowser
+              ? getManagedBrowserUnavailableMessage()
+              : getOwnerConflictBrowserUnavailableMessage()
+          },
     // The web preload cannot stream emulator frames, even when the host can run emulator tasks.
     'mobile-emulator': { state: 'hidden', reason: getMobileEmulatorUnavailableMessage() }
   }
@@ -244,7 +256,7 @@ export function assertRuntimeManagedBrowserCreationAvailable(
     worktreeId &&
     resolveSessionTabsFrameOwnerConflict(state, runtimeEnvironmentId, worktreeId) !== null
   ) {
-    throw Object.assign(new Error(getRuntimeBrowserUnavailableMessage()), {
+    throw Object.assign(new Error(getOwnerConflictBrowserUnavailableMessage()), {
       code: 'browser_owner_unavailable'
     })
   }

@@ -4745,7 +4745,8 @@
         "managedBrowserUnavailable": "Managed browser tabs are unavailable because this web client's paired runtime does not support browser streaming.",
         "mobileEmulatorUnavailable": "Mobile Emulator is unavailable in the web client.",
         "runtimeBrowserUnavailable": "Managed browser tabs are unavailable because the paired runtime does not support browser streaming.",
-        "sharedHostEmulatorUnavailable": "Mobile Emulator needs a newer Orca on this shared workspace's computer."
+        "sharedHostEmulatorUnavailable": "Mobile Emulator needs a newer Orca on this shared workspace's computer.",
+        "ownerConflictBrowserUnavailable": "Managed browser tabs are unavailable because this worktree is owned by another runtime."
       },
       "editor": {
         "fileOperations": {

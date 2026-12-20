@@ -9,7 +9,8 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   assertRuntimeManagedBrowserCreationAvailable,
-  getWorkspaceClientCreationActionPolicy
+  getWorkspaceClientCreationActionPolicy,
+  resolveClientCreationActionPolicy
 } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -271,7 +272,20 @@ describe('session tab frames from a workspace’s non-owner', () => {
       provider: 'local-client'
     })
     expect(() => assertRuntimeManagedBrowserCreationAvailable(state, MACHINE, twinWt)).toThrow(
-      expect.objectContaining({ code: 'browser_owner_unavailable' })
+      expect.objectContaining({
+        code: 'browser_owner_unavailable',
+        message: expect.stringMatching(/owned by another runtime/i)
+      })
     )
+    expect(
+      resolveClientCreationActionPolicy({
+        surface: 'paired-web',
+        runtimeStatus: status,
+        canProjectPairedRuntimeBrowser: false
+      })['managed-browser']
+    ).toEqual({
+      state: 'hidden',
+      reason: expect.stringMatching(/owned by another runtime/i)
+    })
   })
 })
