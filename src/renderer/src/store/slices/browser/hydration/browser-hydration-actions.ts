@@ -10,6 +10,7 @@ import { mergeScopedBrowserHydration } from './browser-hydration-scoped-merge'
 import { ensureBrowserClientHostsForRestoredPages } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
+import { noteDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 
@@ -117,8 +118,15 @@ export function createBrowserHydrationActions(
             })
           }
         }
-        if (redraw) {
-          route?.redraw()
+        if (redraw && route) {
+          // Keep restored desktop-only pages until the paired layout publishes their tab.
+          const published = new Set(route.serverLayout?.()?.browserTabs.map((tab) => tab.id))
+          for (const tab of browserTabs) {
+            if (tab.clientHost?.desktopOnly && !published.has(tab.id)) {
+              noteDesktopCreatedServerTab(environmentId, worktreeId, tab.id)
+            }
+          }
+          route.redraw()
         }
       }
     }
