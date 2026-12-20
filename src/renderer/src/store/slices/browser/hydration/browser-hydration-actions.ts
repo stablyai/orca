@@ -10,7 +10,7 @@ import { mergeScopedBrowserHydration } from './browser-hydration-scoped-merge'
 import { ensureBrowserClientHostsForRestoredPages } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
-import { frameDrawnServerWorkspaceIds } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 
 export function createBrowserHydrationActions(
@@ -40,8 +40,7 @@ export function createBrowserHydrationActions(
       if (replaceKeys) {
         for (const worktreeId of replaceKeys) {
           const environmentId = runtimeEnvironmentIdUnlessTwin(currentState, worktreeId)
-          const frameDrawn =
-            environmentId && frameDrawnServerWorkspaceIds(environmentId)?.has(worktreeId)
+          const frameDrawn = environmentId && serverLayoutApplyRoute(environmentId, worktreeId)
           const nextTabIds = new Set((persistedTabsByWorktree[worktreeId] ?? []).map((t) => t.id))
           for (const existingTab of currentState.browserTabsByWorktree[worktreeId] ?? []) {
             // The session skips hosted tabs. Keep the ones already drawn by the paired server.
@@ -96,20 +95,30 @@ export function createBrowserHydrationActions(
           continue
         }
         // Main's layout load gives a tabless record its tab; its frame draws it.
-        if (!runtimeEnvironmentIdUnlessTwin(state, worktreeId)) {
+        const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+        if (!environmentId) {
           continue
         }
+        const route = serverLayoutApplyRoute(environmentId, worktreeId)
+        let redraw = false
         for (const bt of browserTabs) {
-          const exists = (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
+          const entry = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
             (t) => t.contentType === 'browser' && t.entityId === bt.id
           )
-          if (!exists) {
+          if (route && liveHostedTabIds.has(bt.id)) {
+            // A stale session can omit the server's row. A new local id cannot route tab moves.
+            redraw ||= !entry || !route.serverTabId(entry.id)
+          } else if (!entry) {
             state.createUnifiedTab(worktreeId, 'browser', {
               entityId: bt.id,
               label: bt.title,
+              activate: false,
               recordInteraction: false
             })
           }
+        }
+        if (redraw) {
+          route?.redraw()
         }
       }
     }
