@@ -91,15 +91,6 @@ export async function installLocalWatcher(
   // through its drive (`C:\x`) with events reported in the requested spelling, unless the policy
   // has taken that project offline too (Convert or Remove).
   const watchPath = windowsFsPathAnyDriveCase(rootPath)
-  if (
-    process.platform === 'win32' &&
-    (wslBridgeDistroOfPath(worktreePath) ||
-      wslBridgeOfflineDistroOfPath(worktreePath) ||
-      parseWslPath(watchPath))
-  ) {
-    rememberUnwatchableRoot(rootKey)
-    return 'unavailable'
-  }
   const waitForRoot: WaitForLocalWatcherRetry = (retry) =>
     watchForPathAvailability(
       watchPath,
@@ -108,6 +99,16 @@ export async function installLocalWatcher(
     )
   let root: WatchedRoot
   try {
+    // Inside the try: the finally clears the in-flight install, so the renderer hears 'unavailable'.
+    if (
+      process.platform === 'win32' &&
+      (wslBridgeDistroOfPath(worktreePath) ||
+        wslBridgeOfflineDistroOfPath(worktreePath) ||
+        parseWslPath(watchPath))
+    ) {
+      rememberUnwatchableRoot(rootKey)
+      return 'unavailable'
+    }
     // Judge the watched path: a distro's drive mount `\mnt\c` is watched through `C:\`.
     if (isFilesystemDriveRoot(watchPath)) {
       console.warn(`[filesystem-watcher] refusing recursive watch on filesystem root: ${rootKey}`)
