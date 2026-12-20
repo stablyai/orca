@@ -2905,7 +2905,6 @@
       "add": "Adicionar"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} indisponível no celular",
       "loadFolderFailed": "Não foi possível carregar a pasta",
       "loadedOfTotal": "{{loaded}} de {{total}}",
       "loading": "Carregando…",

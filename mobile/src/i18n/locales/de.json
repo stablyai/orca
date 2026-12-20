@@ -2834,7 +2834,6 @@
       "add": "Hinzufügen"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} auf Mobilgeräten nicht verfügbar",
       "loadFolderFailed": "Ordner konnte nicht geladen werden",
       "loadedOfTotal": "{{loaded}} von {{total}}",
       "loading": "Wird geladen…",
