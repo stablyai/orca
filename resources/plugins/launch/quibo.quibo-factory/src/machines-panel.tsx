@@ -71,11 +71,8 @@ function MachineCard({ machine, person }: { machine: MachineRow; person: boolean
     <Card>
       <Stack gap="xs">
         <Row justify="between">
-          <Row gap="xs">
-            <Text tone={status.tone}>●</Text>
-            <Text truncate>{machine.name}</Text>
-          </Row>
-          <Badge>{status.label}</Badge>
+          <Text truncate>{machine.name}</Text>
+          <Badge tone={status.tone}>{status.label}</Badge>
         </Row>
         <Text muted size="sm">
           {[agents, machine.reason].filter(Boolean).join(' · ')}

@@ -164,7 +164,9 @@ function goalSection(goal: GoalSummary) {
     <Stack key={goal.id} gap="xs">
       <Row justify="between">
         <Heading>{goal.title}</Heading>
-        <Badge>{goal.offTrack ? 'Off track' : 'On track'}</Badge>
+        <Badge tone={goal.offTrack ? 'warning' : 'success'}>
+          {goal.offTrack ? 'Off track' : 'On track'}
+        </Badge>
       </Row>
       <Text>{`${goal.metric}: ${goal.current} of ${goal.target}`}</Text>
       <Text muted size="xs">
