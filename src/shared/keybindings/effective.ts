@@ -177,9 +177,8 @@ export function getEffectiveKeybindingsForDefinition(
   overrides: KeybindingOverrides = emptyOverrides,
   definitions: readonly KeybindingDefinition[] = KEYBINDING_DEFINITIONS
 ): string[] {
-  const configured = getConfiguredBindings(definition.id, platform, overrides, definition)
   if (!definition.implicitDefaultYields || Object.hasOwn(overrides, definition.id)) {
-    return configured
+    return getConfiguredBindings(definition.id, platform, overrides, definition)
   }
   const cacheable =
     definition === DEFINITIONS_BY_ID.get('terminal.toggleNativeChat') &&
@@ -188,6 +187,7 @@ export function getEffectiveKeybindingsForDefinition(
   if (cached) {
     return cached
   }
+  const configured = getConfiguredBindings(definition.id, platform, overrides, definition)
   // Why: main routes its chords from the static registry, so plugin claims can't make them yield there.
   const claimants = isKeybindingInterceptedByMainProcess(definition)
     ? KEYBINDING_DEFINITIONS
