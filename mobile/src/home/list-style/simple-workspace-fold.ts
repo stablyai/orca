@@ -15,7 +15,14 @@ export const INACTIVE_AFTER_MS = 48 * 60 * 60 * 1000
 
 /** Nothing running, nothing unread, not pinned, and quiet for two days. Bots never fold. */
 export function isInactiveWorkspace(row: Worktree, view: WorktreeRowView, now: number): boolean {
-  if (view.botFacts || view.botWorkspace || view.botChatLine || view.botGroupFacts) {
+  if (
+    view.botFacts ||
+    view.botWorkspace ||
+    view.botChatLine ||
+    view.botGroupFacts ||
+    row.botHome === true ||
+    row.botOwner
+  ) {
     return false
   }
   if (row.isPinned || row.unread || row.liveTerminalCount > 0 || (row.agents?.length ?? 0) > 0) {
@@ -38,6 +45,14 @@ export function splitInactiveWorkspaces(
       folding = isInactiveWorkspace(item.row, item.view, now)
     }
     ;(folding ? folded : shown).push(item)
+  }
+  // A project never folds away everything: its most recent workspace stays in view.
+  if (shown.length === 0 && folded.length > 0) {
+    let first = 1
+    while (first < folded.length && (folded[first]!.view.lineageDepth ?? 0) > 0) {
+      first += 1
+    }
+    shown.push(...folded.splice(0, first))
   }
   return { shown, folded }
 }

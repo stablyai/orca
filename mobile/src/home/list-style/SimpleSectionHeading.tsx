@@ -1,6 +1,9 @@
 import { ChevronDown, ChevronUp } from 'lucide-react-native'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { SectionHeader } from '../../components/list/ListGroup'
+import { HostPendingCreationRow } from '../../host-screen/workspace-list/host-pending-creation-row'
+import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
+import type { Section } from '../../worktree/workspace-list/workspace-list-types'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -65,3 +68,31 @@ const stylesSheet = themedStyleSheet((colors) => ({
   lane: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
   moreText: { ...type.rowSubtitle, color: colors.textSecondary }
 }))
+
+/** A section's Simple heading and any workspaces still being created under it. */
+export function SimpleSectionBlock(props: {
+  section: Section
+  first: boolean
+  collapsed: boolean
+  pending?: boolean
+  onToggle?: () => void
+}) {
+  const { section } = props
+  return (
+    <>
+      {section.title ? (
+        <SimpleSectionHeading
+          title={section.title}
+          first={props.first}
+          collapsed={props.collapsed}
+          pending={props.pending}
+          indent={projectGroupHeaderIndent(section.projectGroupDepth)}
+          onToggle={props.onToggle}
+        />
+      ) : null}
+      {section.pendingCreations?.map((creation) => (
+        <HostPendingCreationRow key={creation.key} creation={creation} />
+      ))}
+    </>
+  )
+}

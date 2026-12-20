@@ -1,6 +1,7 @@
 import { useCallback, type ReactElement } from 'react'
-import { HostPendingCreationRow } from '../../host-screen/workspace-list/host-pending-creation-row'
-import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
+import { FoldRow } from '../../host-screen/workspace-list/host-list-fold'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import {
   getWorktreeDotStatus,
   hasWorktreeAgentState
@@ -10,9 +11,10 @@ import type {
   WorkspaceListItem,
   Worktree
 } from '../../worktree/workspace-list/workspace-list-types'
-import { SimpleSectionHeading } from './SimpleSectionHeading'
+import { SimpleSectionBlock } from './SimpleSectionHeading'
 import { SimpleWorkspaceRow } from './SimpleWorkspaceRow'
 import { isLastLineageChild } from './simple-workspace-fold'
+import { useLineageFolds } from './use-lineage-folds'
 import { useChildrenNeedingYou, useInactiveFolds } from './use-simple-workspace-parts'
 
 const childKey = (computer: string | undefined, worktreeId: string) =>
@@ -40,6 +42,18 @@ export function useSimpleWorkspaceList(props: {
 }) {
   const { searching, collapsedGroups, onToggleCollapsed, computerOf } = props
   const folds = useInactiveFolds(props.sections, !searching)
+  const reduced = useReduceMotion()
+  const keyOf = useCallback(
+    (item: WorkspaceListItem) =>
+      childKey(computerOf(item.row), item.view.sectionListKey ?? getWorktreeRowIdentity(item.row)),
+    [computerOf]
+  )
+  const lineage = useLineageFolds({
+    sections: folds.sections,
+    onToggle: props.onToggleLineage,
+    keyOf,
+    reduced
+  })
   const parentKeyOf = useCallback(
     (child: Worktree) => {
       const computer = computerOf(child)
@@ -50,26 +64,18 @@ export function useSimpleWorkspaceList(props: {
     [computerOf]
   )
   const childrenNeedingYou = useChildrenNeedingYou(props.allRows, parentKeyOf)
-  const firstKey = folds.sections[0]?.key
+  const firstKey = lineage.sections[0]?.key
 
   const renderSectionHeader = useCallback(
     ({ section }: { section: Section }) => {
       const collapseKey = section.collapseKey ?? section.key
       return (
-        <>
-          {section.title ? (
-            <SimpleSectionHeading
-              title={section.title}
-              first={section.key === firstKey}
-              collapsed={searching ? false : collapsedGroups.has(collapseKey)}
-              indent={projectGroupHeaderIndent(section.projectGroupDepth)}
-              onToggle={searching ? undefined : () => onToggleCollapsed(collapseKey)}
-            />
-          ) : null}
-          {section.pendingCreations?.map((creation) => (
-            <HostPendingCreationRow key={creation.key} creation={creation} />
-          ))}
-        </>
+        <SimpleSectionBlock
+          section={section}
+          first={section.key === firstKey}
+          collapsed={searching ? false : collapsedGroups.has(collapseKey)}
+          onToggle={searching ? undefined : () => onToggleCollapsed(collapseKey)}
+        />
       )
     },
     [collapsedGroups, searching, onToggleCollapsed, firstKey]
@@ -81,7 +87,8 @@ export function useSimpleWorkspaceList(props: {
     [renderFooter]
   )
 
-  const { computerTitle, onOpen, onToggleLineage, renderBotItem } = props
+  const { computerTitle, onOpen, renderBotItem } = props
+  const { phaseOf, toggle: toggleLineage } = lineage
   const renderItem = useCallback(
     (info: { item: WorkspaceListItem; index: number; section: Section }) => {
       const { row, view } = info.item
@@ -89,18 +96,20 @@ export function useSimpleWorkspaceList(props: {
         return renderBotItem(info)
       }
       return (
-        <SimpleWorkspaceRow
-          item={row}
-          view={view}
-          status={hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
-          computer={computerTitle(row)}
-          childrenNeedingYou={
-            childrenNeedingYou.get(childKey(computerOf(row), row.worktreeId)) ?? 0
-          }
-          lastChild={isLastLineageChild(info.section.data, info.index)}
-          onPress={onOpen}
-          onToggleLineage={searching ? undefined : onToggleLineage}
-        />
+        <FoldRow phase={phaseOf(info.section, info.index)} reduced={reduced}>
+          <SimpleWorkspaceRow
+            item={row}
+            view={view}
+            status={hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
+            computer={computerTitle(row)}
+            childrenNeedingYou={
+              childrenNeedingYou.get(childKey(computerOf(row), row.worktreeId)) ?? 0
+            }
+            lastChild={isLastLineageChild(info.section.data, info.index)}
+            onPress={onOpen}
+            onToggleLineage={searching ? undefined : toggleLineage}
+          />
+        </FoldRow>
       )
     },
     [
@@ -110,9 +119,11 @@ export function useSimpleWorkspaceList(props: {
       computerOf,
       onOpen,
       searching,
-      onToggleLineage
+      toggleLineage,
+      phaseOf,
+      reduced
     ]
   )
 
-  return { sections: folds.sections, renderItem, renderSectionHeader, renderSectionFooter }
+  return { sections: lineage.sections, renderItem, renderSectionHeader, renderSectionFooter }
 }

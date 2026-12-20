@@ -28,8 +28,6 @@ import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostSectionHeader } from './host-section-header'
 import { HostListHeader } from './host-list-header'
-import { HostPendingCreationRow } from './host-pending-creation-row'
-import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldRow, useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -40,13 +38,14 @@ import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-s
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useHomeListSimple } from '../../home/list-style/home-list-style'
-import { SimpleSectionHeading } from '../../home/list-style/SimpleSectionHeading'
+import { SimpleSectionBlock } from '../../home/list-style/SimpleSectionHeading'
 import { SimpleWorkspaceRow } from '../../home/list-style/SimpleWorkspaceRow'
 import { isLastLineageChild } from '../../home/list-style/simple-workspace-fold'
 import {
   useChildrenNeedingYou,
   useInactiveFolds
 } from '../../home/list-style/use-simple-workspace-parts'
+import { useLineageFolds } from '../../home/list-style/use-lineage-folds'
 
 export function HostWorkspaceList({
   controller,
@@ -121,6 +120,12 @@ export function HostWorkspaceList({
     reduced
   })
   const toggleCollapsed = folds.toggle
+  const lineage = useLineageFolds({
+    sections: folds.sections,
+    onToggle: toggleWorktreeLineage,
+    keyOf: rowKeyOf,
+    reduced
+  })
   const { setActionTarget } = state
   const { openWorktreeSession, setWorktreeUnread, togglePin } = actions
   const canCreate = connState === 'connected' && !isReadOnly
@@ -142,21 +147,13 @@ export function HostWorkspaceList({
     ({ section }: { section: Section }) => {
       const collapseKey = section.collapseKey ?? section.key
       const simpleHeader = simple ? (
-        <>
-          {section.title ? (
-            <SimpleSectionHeading
-              title={section.title}
-              first={section.key === folds.sections[0]?.key}
-              collapsed={isSearching ? false : collapsedGroups.has(collapseKey)}
-              pending={pendingCollapseKeys.has(collapseKey)}
-              indent={projectGroupHeaderIndent(section.projectGroupDepth)}
-              onToggle={isSearching ? undefined : () => toggleCollapsed(collapseKey)}
-            />
-          ) : null}
-          {section.pendingCreations?.map((creation) => (
-            <HostPendingCreationRow key={creation.key} creation={creation} />
-          ))}
-        </>
+        <SimpleSectionBlock
+          section={section}
+          first={section.key === folds.sections[0]?.key}
+          collapsed={isSearching ? false : collapsedGroups.has(collapseKey)}
+          pending={pendingCollapseKeys.has(collapseKey)}
+          onToggle={isSearching ? undefined : () => toggleCollapsed(collapseKey)}
+        />
       ) : null
       return (
         bots.header(section, collapsedGroups, pendingCollapseKeys, toggleCollapsed) ??
@@ -212,29 +209,31 @@ export function HostWorkspaceList({
         <View style={offline && rowStyles.worktreeRowDimmed}>
           {bots.groupRow(item, view, isReadOnly) ??
             (simple && !view.botFacts && !view.botChatLine && !view.botWorkspace ? (
-              <SimpleWorkspaceRow
-                item={item}
-                view={view}
-                status={hasWorktreeAgentState(item) ? getWorktreeDotStatus(item) : null}
-                computer={null}
-                onBase
-                childrenNeedingYou={childrenNeedingYou.get(item.worktreeId) ?? 0}
-                lastChild={isLastLineageChild(section.data, index)}
-                isReadOnly={isReadOnly}
-                unsavedName={unsavedRename(renameDrafts, hostId, item)}
-                onPress={openWorktreeSession}
-                onLongPress={item.botHome === true ? undefined : setActionTarget}
-                onToggleLineage={isSearching ? undefined : toggleWorktreeLineage}
-                swipe={
-                  swipeable(item, view)
-                    ? {
-                        onToggleRead: toggleRead,
-                        onTogglePin: toggleRowPin,
-                        pinned: isWorktreePinned(item, pinnedIds)
-                      }
-                    : undefined
-                }
-              />
+              <FoldRow phase={lineage.phaseOf(section, index)} reduced={reduced}>
+                <SimpleWorkspaceRow
+                  item={item}
+                  view={view}
+                  status={hasWorktreeAgentState(item) ? getWorktreeDotStatus(item) : null}
+                  computer={null}
+                  onBase
+                  childrenNeedingYou={childrenNeedingYou.get(item.worktreeId) ?? 0}
+                  lastChild={isLastLineageChild(section.data, index)}
+                  isReadOnly={isReadOnly}
+                  unsavedName={unsavedRename(renameDrafts, hostId, item)}
+                  onPress={openWorktreeSession}
+                  onLongPress={item.botHome === true ? undefined : setActionTarget}
+                  onToggleLineage={isSearching ? undefined : lineage.toggle}
+                  swipe={
+                    swipeable(item, view)
+                      ? {
+                          onToggleRead: toggleRead,
+                          onTogglePin: toggleRowPin,
+                          pinned: isWorktreePinned(item, pinnedIds)
+                        }
+                      : undefined
+                  }
+                />
+              </FoldRow>
             ) : null) ?? (
               <WorktreeListRow
                 item={item}
@@ -297,7 +296,8 @@ export function HostWorkspaceList({
       toggleWorktreeLineage,
       offline,
       simple,
-      childrenNeedingYou
+      childrenNeedingYou,
+      lineage
     ]
   )
 
@@ -355,7 +355,7 @@ export function HostWorkspaceList({
           ref={activeWorktreeScroll.sectionListRef}
           ListHeaderComponent={listHeader}
           ListFooterComponent={listState ?? undefined}
-          sections={folds.sections}
+          sections={lineage.sections}
           extraData={colorScheme}
           initialNumToRender={16}
           maxToRenderPerBatch={12}
@@ -405,6 +405,9 @@ function swipeable(row: Worktree, view: WorkspaceListItem['view']): boolean {
 }
 
 const ignoreSearchToggle = (): void => {}
+
+const rowKeyOf = ({ row, view }: WorkspaceListItem): string =>
+  view.sectionListKey ?? getWorktreeRowIdentity(row)
 
 // A desktop's own list carries wire ids, so a child names its parent directly.
 const parentIdOf = (child: Worktree): string | null => child.parentWorktreeId ?? null
