@@ -22,7 +22,10 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getStructuredAgentSessionTurnCompletionFeed } from '@/runtime/native-chat/status/structured-agent-session-turn-completion-feed'
-import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import {
+  getStructuredAgentSessionStatusFeed,
+  type StructuredAgentSessionStatusFeedOwner
+} from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { acknowledgeStructuredAgentSessionAttention } from '@/runtime/native-chat/attention/structured-agent-session-attention-acknowledgment'
 import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionExecutionLocation } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -194,18 +197,34 @@ function StructuredAgentSessionOwnedAttention({
                 ...(journalCursor ? { journalCursor: { ...journalCursor } } : {})
               }
             }
-            if (alertsOnViewedPrompts(useAppStore.getState().settings?.notifications)) {
-              mayKeepPromptBanner.current = true
-            }
-            const ownRead = (read: StructuredSubjectRead | undefined) =>
-              read?.sessionId === tab.entityId && sameStructuredReadTarget(read.target, target)
-                ? read
+            const owed = relayedPrompt.current
+            const status =
+              target.kind === 'environment'
+                ? getStructuredAgentSessionStatusFeed(target)
                 : undefined
-            dispatchStructuredPromptAttention(tab, edge.prompt, target, () => ({
-              latest: ownRead(readFrontier.current),
-              explicit: ownRead(explicitFrontier.current)
-            }))
-            // Its own resolution may already be mirrored; the relay above is already in main.
+            const alreadyResolved =
+              status !== undefined &&
+              owed !== undefined &&
+              promptStatusResolved(
+                status,
+                tab.entityId,
+                status.getSnapshot().get(tab.entityId),
+                owed.raisedAt
+              )
+            if (!alreadyResolved) {
+              if (alertsOnViewedPrompts(useAppStore.getState().settings?.notifications)) {
+                mayKeepPromptBanner.current = true
+              }
+              const ownRead = (read: StructuredSubjectRead | undefined) =>
+                read?.sessionId === tab.entityId && sameStructuredReadTarget(read.target, target)
+                  ? read
+                  : undefined
+              dispatchStructuredPromptAttention(tab, edge.prompt, target, () => ({
+                latest: ownRead(readFrontier.current),
+                explicit: ownRead(explicitFrontier.current)
+              }))
+            }
+            // Settle after any dispatch so main can reconcile the relay it just recorded.
             settleRelayedPrompt.current()
           }
         } else if (edge.completion.sessionId === tab.entityId) {
@@ -229,11 +248,8 @@ function StructuredAgentSessionOwnedAttention({
       if (
         settling ||
         !owed ||
-        !summary ||
         summary === rejectedRow ||
-        summary.status === 'attention' ||
-        summary.updatedAt <= owed.raisedAt ||
-        status.getSessionObservation(tab.entityId) !== 'live'
+        !promptStatusResolved(status, tab.entityId, summary, owed.raisedAt)
       ) {
         return
       }
@@ -285,6 +301,20 @@ function advanceReadFrontier(
   if (!previous || isLaterCursor(read.observedCursor, previous)) {
     frontier.current = { ...read, observedCursor: { ...read.observedCursor } }
   }
+}
+
+function promptStatusResolved(
+  status: StructuredAgentSessionStatusFeedOwner,
+  sessionId: string,
+  summary: AgentSessionStatusSummary | undefined,
+  raisedAt: number
+): boolean {
+  return (
+    summary !== undefined &&
+    summary.status !== 'attention' &&
+    summary.updatedAt > raisedAt &&
+    status.getSessionObservation(sessionId) === 'live'
+  )
 }
 
 /** Another epoch counts as later: rewinds re-mint the journal, and only edges are live news. */

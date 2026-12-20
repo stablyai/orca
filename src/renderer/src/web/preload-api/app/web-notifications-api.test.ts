@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { notificationDeliveryId } from '../../../../../shared/notifications/notification-delivery-id'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type {
   NotificationDispatchRequest,
@@ -289,19 +290,36 @@ describe('web notification settings and suppression', () => {
     await expect(api.dispatch({ source: 'test' })).resolves.toEqual({ delivered: true })
   })
 
-  it('does not consume cooldown when notification construction fails', async () => {
+  it('does not consume cooldown when notification construction fails or display errors', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
     setNotificationPreferences({ terminalBell: true, suppressWhenFocused: false })
     const api = createNotificationsApi()
+    const dispatchBell = () =>
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-fail', terminalTitle: 'shell' })
     StubNotification.constructorError = new Error('blocked')
-    await expect(
-      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-construct', terminalTitle: 'shell' })
-    ).resolves.toEqual({ delivered: false, reason: 'not-displayed' })
+    await expect(dispatchBell()).resolves.toEqual({ delivered: false, reason: 'not-displayed' })
     StubNotification.constructorError = null
-    await expect(
-      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-construct', terminalTitle: 'shell' })
-    ).resolves.toEqual({ delivered: true })
+    await expect(dispatchBell()).resolves.toEqual({ delivered: true })
+    StubNotification.instances[0]!.onerror?.()
+    await expect(dispatchBell()).resolves.toEqual({ delivered: true })
+    vi.setSystemTime(new Date('2026-01-01T00:00:05Z'))
+    await expect(dispatchBell()).resolves.toEqual({ delivered: true })
+    StubNotification.instances[1]!.onerror?.()
+    await expect(dispatchBell()).resolves.toEqual({ delivered: false, reason: 'cooldown' })
+  })
+
+  it('scopes browser notification tags by execution host', async () => {
+    const api = createNotificationsApi()
+    const dispatch = (executionHost: NotificationDispatchRequest['executionHost']) =>
+      api.dispatch({ source: 'test', notificationId: 'shared', executionHost })
+    await expect(dispatch('runtime:env-1')).resolves.toEqual({ delivered: true })
+    await expect(dispatch('runtime:env-2')).resolves.toEqual({ delivered: true })
+    expect(StubNotification.instances[0]!.close).not.toHaveBeenCalled()
+    const env1 = notificationDeliveryId('shared', 'runtime:env-1')
+    await expect(api.dismiss([env1])).resolves.toEqual({ dismissed: 1 })
+    expect(StubNotification.instances[0]!.close).toHaveBeenCalledOnce()
+    expect(StubNotification.instances[1]!.close).not.toHaveBeenCalled()
   })
 
   it('does not consume cooldown for rejected permission or insecure contexts', async () => {

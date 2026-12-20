@@ -40,3 +40,13 @@ export function reserveNotificationCooldown(
   pruneRecentNotifications(recentNotifications, now)
   return true
 }
+
+export function releaseNotificationCooldown(
+  recentNotifications: Map<string, number>,
+  dedupeKey: string | null,
+  reservedAt: number
+): void {
+  if (dedupeKey !== null && recentNotifications.get(dedupeKey) === reservedAt) {
+    recentNotifications.delete(dedupeKey)
+  }
+}
