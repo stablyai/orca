@@ -1,6 +1,7 @@
 import type { LinearCreateRequest } from '../../shared/linear/agent-access'
 import {
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankRepeatedStringFlag,
   getPresentNonBlankStringFlag,
   getPresentStringFlag,
@@ -51,7 +52,7 @@ export async function buildLinearCreateRequest(
     priority: flags.has('priority') ? getPriorityFlag(flags, 'priority') : undefined,
     estimate: getNullableNonNegativeIntegerFlag(flags, 'estimate'),
     dueDate: getNullableDueDateFlag(flags, 'due-date'),
-    labels: getPresentNonBlankRepeatedStringFlag(flags, 'label'),
+    labels: getLinearCreateLabels(flags),
     parentInput,
     parentCurrent,
     templateId,
@@ -60,4 +61,15 @@ export async function buildLinearCreateRequest(
     writeId: getOptionalWriteId(flags),
     context: buildLinearCurrentContext(cwd, remote)
   }
+}
+
+// `--label=` replays an explicitly empty set; absent --label stays undefined so retries carry no exact-empty constraint.
+function getLinearCreateLabels(flags: Map<string, string | boolean>): string[] | undefined {
+  if (!flags.has('label')) {
+    return undefined
+  }
+  if (getOptionalStringFlagAllowingEmpty(flags, 'label') === '') {
+    return []
+  }
+  return getPresentNonBlankRepeatedStringFlag(flags, 'label')
 }

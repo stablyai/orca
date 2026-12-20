@@ -151,9 +151,12 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
         : fields.projectId
           ? [`--project=${this.commandToken(fields.projectId, 'PROJECT_ID')}`]
           : []),
-      ...(fields.labelIds ?? []).map(
-        (labelId) => `--label=${this.commandToken(labelId, 'LABEL_ID')}`
-      )
+      // `--label=` replays an explicitly empty set; no token leaves labels omitted.
+      ...(fields.labelIds === undefined
+        ? []
+        : fields.labelIds.length === 0
+          ? ['--label=']
+          : fields.labelIds.map((labelId) => `--label=${this.commandToken(labelId, 'LABEL_ID')}`))
     ]
   }
   public linearPriorityRetryToken(priority: number): string {

@@ -19,6 +19,8 @@ vi.mock('../../../linear/issues/linear-issue-lookups', async (importOriginal) =>
   getIssueByUuidForAgent: getIssueByUuidForAgentMock
 }))
 
+import { parseArgs } from '../../../../cli/arguments/args'
+import { buildLinearCreateRequest } from '../../../../cli/linear/linear-create-request'
 import { linearCreateTemplateApplied } from './linear-create-field-intent'
 import { RuntimeLinearCreateCommands } from './runtime-linear-create-commands'
 
@@ -204,6 +206,69 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
       })
     ).rejects.toMatchObject({ code: 'linear_invalid_write_id' })
     expect(createIssueForAgentMock).not.toHaveBeenCalled()
+  })
+
+  it('accepts a same-write-ID CLI retry that gained a label when labels were omitted with templates opted out', async () => {
+    const commands = createCommands()
+    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+      id: 'team-1',
+      key: 'ENG',
+      name: 'Engineering',
+      workspaceId: 'workspace-1'
+    })
+    getIssueByUuidForAgentMock.mockResolvedValue(createdIssue(['added-later'], 'existing-1'))
+    const parsed = parseArgs([
+      'linear',
+      'create',
+      '--title',
+      'Title',
+      '--no-default-template',
+      '--write-id',
+      WRITE_ID
+    ])
+    const request = await buildLinearCreateRequest(parsed.flags, '/repo', false)
+
+    const result = await commands.linearIssueCreate(request)
+
+    expect(result.issue.id).toBe('existing-1')
+    expect(result.meta.deduplicated).toBe(true)
+    expect(createIssueForAgentMock).not.toHaveBeenCalled()
+  })
+
+  it('pins --label= for an explicit empty label set and no label token when labels are omitted', async () => {
+    const commands = createCommands()
+    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+      id: 'team-1',
+      key: 'ENG',
+      name: 'Engineering',
+      workspaceId: 'workspace-1'
+    })
+    failUnconfirmedCreate()
+
+    const capture = async (labels: string[] | undefined) => {
+      let error: unknown
+      try {
+        await commands.linearIssueCreate({
+          title: 'Title',
+          teamInput: 'ENG',
+          ...(labels !== undefined ? { labels } : {}),
+          useDefaultTemplate: false,
+          writeId: WRITE_ID
+        })
+      } catch (caught) {
+        error = caught
+      }
+      expect(error).toMatchObject({ code: 'linear_write_unconfirmed' })
+      return (error as { data?: { nextSteps?: string[] } }).data?.nextSteps?.[0] ?? ''
+    }
+
+    const omittedRetry = await capture(undefined)
+    expect(omittedRetry).toContain('--no-default-template')
+    expect(omittedRetry).not.toContain('--label')
+
+    const emptyRetry = await capture([])
+    expect(emptyRetry).toContain('--no-default-template')
+    expect(emptyRetry).toMatch(/--label=(?=[\s`]|$)/)
   })
 
   it('pins an explicit template ID into the unconfirmed retry command', async () => {

@@ -106,6 +106,25 @@ describe('linear create null clears', () => {
     expect(omittedRequest).not.toHaveProperty('body')
   })
 
+  it('leaves labels undefined when --label is omitted', async () => {
+    const omitted = createHarness([['title', 'Title']])
+
+    await omitted.run()
+
+    const request = omitted.call.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(request.labels).toBeUndefined()
+  })
+
+  it('sends an explicit empty label set from --label=', async () => {
+    const parsed = parseArgs(['linear', 'create', '--title', 'Title', '--label='])
+    const empty = createHarness(parsed.flags)
+
+    await empty.run()
+
+    const request = empty.call.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(request.labels).toEqual([])
+  })
+
   it('rejects a blank project instead of reading it as omitted or cleared', async () => {
     const { run } = createHarness([
       ['title', 'Title'],
