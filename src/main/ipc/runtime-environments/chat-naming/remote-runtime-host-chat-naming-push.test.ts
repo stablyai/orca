@@ -10,6 +10,18 @@ import {
 
 const advertised: readonly string[] = RUNTIME_CAPABILITIES
 
+function namingTarget(params: unknown): boolean {
+  if (
+    typeof params !== 'object' ||
+    params === null ||
+    !('antigravityChatNaming' in params) ||
+    typeof params.antigravityChatNaming !== 'boolean'
+  ) {
+    throw new Error('Expected a boolean chat naming setting')
+  }
+  return params.antigravityChatNaming
+}
+
 describe('pushRemoteRuntimeHostChatNaming', () => {
   it('copies the desktop Antigravity naming switch to a current remote host', async () => {
     const call = vi.fn(async () => ({
@@ -268,7 +280,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     let hostValue = initial
     let desktop = false
     const call = vi.fn(async (_method: string, params: unknown) => {
-      hostValue = (params as { antigravityChatNaming: boolean }).antigravityChatNaming
+      hostValue = namingTarget(params)
       return { id: 'push', ok: true as const, result: {}, _meta: { runtimeId: environmentId } }
     })
     const pushWith = (state: RemoteRuntimeHostChatNamingPushState) => () =>
@@ -377,7 +389,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     let desktop = false
     let failNextUpdate = true
     const call = vi.fn(async (_method: string, params: unknown) => {
-      const target = (params as { antigravityChatNaming: boolean }).antigravityChatNaming
+      const target = namingTarget(params)
       if (failNextUpdate) {
         failNextUpdate = false
         if (applyBeforeThrow) {
@@ -584,7 +596,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     const call = vi.fn(async (_method: string, params: unknown) => {
       events.push('rpc-start')
       await updateGate
-      hostValue = (params as { antigravityChatNaming: boolean }).antigravityChatNaming
+      hostValue = namingTarget(params)
       events.push('rpc-end')
       return {
         id: 'push',
@@ -655,7 +667,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     let hostValue = false
     const call = vi.fn(async (_method: string, params: unknown) => {
-      hostValue = (params as { antigravityChatNaming: boolean }).antigravityChatNaming
+      hostValue = namingTarget(params)
       return {
         id: 'push',
         ok: true as const,

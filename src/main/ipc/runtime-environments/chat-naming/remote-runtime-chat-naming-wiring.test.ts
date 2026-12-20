@@ -1,3 +1,7 @@
+import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { Store } from '../../../persistence/loading-store/store'
 import { createRegisteredChatNamingPushState } from './remote-runtime-chat-naming-registration-state'
 import { describe, expect, it, vi } from 'vitest'
 import {
@@ -61,7 +65,9 @@ describe('readHostNaming', () => {
 describe('createChatNamingPushPersist', () => {
   it('fails visibly when the store has no durable flush', async () => {
     const state = createRemoteRuntimeHostChatNamingPushState({ 'remote-x': { pending: true } })
-    const persist = createChatNamingPushPersist({} as never, state)
+    const missing: Pick<Store, 'updateSettingsAndFlush'> = { updateSettingsAndFlush: vi.fn() }
+    Reflect.deleteProperty(missing, 'updateSettingsAndFlush')
+    const persist = createChatNamingPushPersist(missing, state)
     await expect(persist()).rejects.toThrow('cannot durably save')
   })
 
@@ -69,20 +75,12 @@ describe('createChatNamingPushPersist', () => {
     const state = createRemoteRuntimeHostChatNamingPushState({
       'remote-x': { snapshot: false, pending: true }
     })
-    let applied: Record<string, unknown> = {}
-    const updateSettingsAndFlush = vi.fn(
-      async (updates: Record<string, unknown>, _options?: { notifyListeners?: boolean }) => {
-        applied = updates
-        return applied
-      }
-    )
-    const persist = createChatNamingPushPersist(
-      {
-        updateSettingsAndFlush,
-        getSettings: () => applied
-      } as never,
-      state
-    )
+    let applied = createGlobalSettingsFixture()
+    const updateSettingsAndFlush = vi.fn<Store['updateSettingsAndFlush']>(async (updates) => {
+      applied = { ...applied, ...updates }
+      return applied
+    })
+    const persist = createChatNamingPushPersist({ updateSettingsAndFlush }, state)
     await persist()
     expect(updateSettingsAndFlush).toHaveBeenCalledWith(
       {
@@ -92,11 +90,9 @@ describe('createChatNamingPushPersist', () => {
       },
       expect.objectContaining({ notifyListeners: true })
     )
-    const options = updateSettingsAndFlush.mock.calls[0]?.[1] as {
-      shouldUpdate?: (current: unknown) => boolean
-    }
-    expect(typeof options.shouldUpdate).toBe('function')
-    expect(options.shouldUpdate?.({})).toBe(true)
+    const options = updateSettingsAndFlush.mock.calls[0]?.[1]
+    expect(typeof options?.shouldUpdate).toBe('function')
+    expect(options?.shouldUpdate?.(applied)).toBe(true)
   })
 
   it('propagates flush failures instead of scheduling silently', async () => {
@@ -104,7 +100,7 @@ describe('createChatNamingPushPersist', () => {
     const updateSettingsAndFlush = vi.fn(async () => {
       throw new Error('flush failed')
     })
-    const persist = createChatNamingPushPersist({ updateSettingsAndFlush } as never, state)
+    const persist = createChatNamingPushPersist({ updateSettingsAndFlush }, state)
     await expect(persist()).rejects.toThrow('flush failed')
   })
 
@@ -112,16 +108,13 @@ describe('createChatNamingPushPersist', () => {
   // shouldUpdate is evaluated when the gated write actually lands, one gate per call so
   // tests can assert the store between the stale and fresh writes settling.
   function gatedStore() {
-    let stored: Record<string, unknown> = { remoteHostChatNamingPushState: {} }
+    let stored = createGlobalSettingsFixture({ remoteHostChatNamingPushState: {} })
     let live = stored
     const gates: (() => void)[] = []
     const updateSettingsAndFlush = vi.fn(
       async (
-        updates: Record<string, unknown>,
-        options?: {
-          shouldUpdate?: (current: Record<string, unknown>) => boolean
-          rejectIfSkipped?: boolean
-        }
+        updates: Partial<GlobalSettings>,
+        options?: Parameters<Store['updateSettingsAndFlush']>[1]
       ) => {
         await new Promise<void>((resolve) => gates.push(resolve))
         if (options?.shouldUpdate && !options.shouldUpdate(live)) {
@@ -138,13 +131,13 @@ describe('createChatNamingPushPersist', () => {
     return {
       updateSettingsAndFlush,
       getSettings: () => live,
-      updateSettings: vi.fn((updates: Record<string, unknown>) => {
+      updateSettings: vi.fn((updates: Partial<GlobalSettings>) => {
         live = { ...live, ...updates }
         return live
       }),
       releaseNext: () => gates.shift()?.(),
       get stored() {
-        return stored
+        return { remoteHostChatNamingPushState: stored.remoteHostChatNamingPushState }
       }
     }
   }
@@ -152,10 +145,10 @@ describe('createChatNamingPushPersist', () => {
   it('rejects a skipped flush even when synchronous live bytes match its capture', async () => {
     const gated = gatedStore()
     let current = true
-    const state = createRegisteredChatNamingPushState(gated as never, () => current)
+    const state = createRegisteredChatNamingPushState(gated, () => current)
     state.pendingIntents.set('remote-x', true)
     state.onChange?.()
-    const pending = createChatNamingPushPersist(gated as never, state, {
+    const pending = createChatNamingPushPersist(gated, state, {
       isCurrent: () => current
     })()
     current = false
@@ -170,7 +163,7 @@ describe('createChatNamingPushPersist', () => {
   it('does not synchronously replace newer live settings after replacement', () => {
     const gated = gatedStore()
     let current = true
-    const old = createRegisteredChatNamingPushState(gated as never, () => current)
+    const old = createRegisteredChatNamingPushState(gated, () => current)
     current = false
     gated.updateSettings({ remoteHostChatNamingPushState: { newer: { snapshot: true } } })
     const before = JSON.stringify(gated.getSettings())
@@ -183,10 +176,10 @@ describe('createChatNamingPushPersist', () => {
     vi.useFakeTimers()
     try {
       const gated = gatedStore()
-      const state = createRegisteredChatNamingPushState(gated as never, () => true)
+      const state = createRegisteredChatNamingPushState(gated, () => true)
       state.pendingIntents.set('remote-x', true)
       let allow = false
-      const persist = createChatNamingPushPersist(gated as never, state, { isCurrent: () => allow })
+      const persist = createChatNamingPushPersist(gated, state, { isCurrent: () => allow })
       const warn = vi.fn()
       const publisher = createRecoveredPausePublisher({
         isCurrent: () => true,
@@ -216,8 +209,8 @@ describe('createChatNamingPushPersist', () => {
     try {
       const gated = gatedStore()
       let current = true
-      const state = createRegisteredChatNamingPushState(gated as never, () => current)
-      state.persist = createChatNamingPushPersist(gated as never, state, {
+      const state = createRegisteredChatNamingPushState(gated, () => current)
+      state.persist = createChatNamingPushPersist(gated, state, {
         isCurrent: () => current
       })
       const call = vi.fn(async () => ({
@@ -261,12 +254,12 @@ describe('createChatNamingPushPersist', () => {
   it('skips an in-flight flush superseded by a reconciliation clearing the pause', async () => {
     const gated = gatedStore()
     const state = createRemoteRuntimeHostChatNamingPushState({ 'remote-x': { pending: true } })
-    const stale = createChatNamingPushPersist(gated as never, state)()
+    const stale = createChatNamingPushPersist(gated, state)()
 
     state.uncertainHosts.delete('remote-x')
     state.pendingIntents.delete('remote-x')
     state.snapshots.set('remote-x', true)
-    const fresh = createChatNamingPushPersist(gated as never, state)()
+    const fresh = createChatNamingPushPersist(gated, state)()
 
     gated.releaseNext()
     await expect(stale).rejects.toThrow('superseded')
@@ -284,7 +277,7 @@ describe('createChatNamingPushPersist', () => {
     const gated = gatedStore()
     let current = true
     const staleState = createRemoteRuntimeHostChatNamingPushState({ 'remote-x': { pending: true } })
-    const stale = createChatNamingPushPersist(gated as never, staleState, {
+    const stale = createChatNamingPushPersist(gated, staleState, {
       isCurrent: () => current
     })()
 
@@ -292,7 +285,7 @@ describe('createChatNamingPushPersist', () => {
     const freshState = createRemoteRuntimeHostChatNamingPushState({
       'remote-x': { snapshot: false }
     })
-    const fresh = createChatNamingPushPersist(gated as never, freshState)()
+    const fresh = createChatNamingPushPersist(gated, freshState)()
 
     gated.releaseNext()
     await expect(stale).rejects.toThrow('superseded')
@@ -311,7 +304,7 @@ describe('createChatNamingPushPersist', () => {
     try {
       const gated = gatedStore()
       const state = createRemoteRuntimeHostChatNamingPushState({ 'remote-x': { pending: true } })
-      const persist = createChatNamingPushPersist(gated as never, state)
+      const persist = createChatNamingPushPersist(gated, state)
       const publisher = createRecoveredPausePublisher({
         isCurrent: () => true,
         persist,
@@ -343,7 +336,7 @@ describe('createChatNamingPushPersist', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const gated = gatedStore()
     const state = createRemoteRuntimeHostChatNamingPushState()
-    state.persist = createChatNamingPushPersist(gated as never, state)
+    state.persist = createChatNamingPushPersist(gated, state)
     const call = vi.fn(async () => ({
       id: 'push',
       ok: true as const,
@@ -372,8 +365,21 @@ describe('createChatNamingPushPersist', () => {
 })
 
 describe('isReadyListedRemoteServer', () => {
-  const listed = { id: 'remote-x' } as never
-  const wslListed = { id: 'wsl-x', orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } } as never
+  const listed: KnownRuntimeEnvironment = {
+    id: 'remote-x',
+    name: 'Remote',
+    createdAt: 0,
+    updatedAt: 0,
+    lastUsedAt: null,
+    runtimeId: null,
+    endpoints: [],
+    preferredEndpointId: 'endpoint'
+  }
+  const wslListed: KnownRuntimeEnvironment = {
+    ...listed,
+    id: 'wsl-x',
+    orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1234, remotePort: 1234 }
+  }
 
   it('allows a listed ready remote server', async () => {
     await expect(
@@ -419,13 +425,15 @@ describe('isReadyListedRemoteServer', () => {
 })
 
 describe('registerRemoteRuntimeChatNamingPush load publish', () => {
-  function fakeStore(remoteHostChatNamingPushState: unknown) {
-    let settings: Record<string, unknown> = { remoteHostChatNamingPushState }
+  function fakeStore(
+    remoteHostChatNamingPushState: GlobalSettings['remoteHostChatNamingPushState']
+  ) {
+    let settings = createGlobalSettingsFixture({ remoteHostChatNamingPushState })
     return {
       getSettings: () => settings,
       onSettingsChanged: () => () => {},
-      updateSettings: vi.fn(),
-      updateSettingsAndFlush: vi.fn(async (updates: Record<string, unknown>) => {
+      updateSettings: vi.fn(() => settings),
+      updateSettingsAndFlush: vi.fn(async (updates: Partial<GlobalSettings>) => {
         settings = { ...settings, ...updates }
         return settings
       })
@@ -435,7 +443,7 @@ describe('registerRemoteRuntimeChatNamingPush load publish', () => {
   it('publishes crash-recovered uncertain state at registration without any host read', async () => {
     const store = fakeStore({ 'remote-x': { pending: true } })
     registerRemoteRuntimeChatNamingPush({
-      store: store as never,
+      store,
       getUserDataPath: () => '/tmp'
     })
     // Served synchronously during registration, before the durable flush lands.
@@ -462,7 +470,7 @@ describe('registerRemoteRuntimeChatNamingPush load publish', () => {
     const store = fakeStore({ 'remote-x': { pending: true } })
     store.updateSettingsAndFlush.mockImplementation(() => new Promise(() => {}))
     registerRemoteRuntimeChatNamingPush({
-      store: store as never,
+      store,
       getUserDataPath: () => '/tmp'
     })
     expect(store.updateSettings).toHaveBeenCalledWith(
@@ -482,9 +490,9 @@ describe('registerRemoteRuntimeChatNamingPush load publish', () => {
       const store = fakeStore({ 'remote-x': { pending: true } })
       store.updateSettingsAndFlush
         .mockRejectedValueOnce(new Error('flush failed'))
-        .mockResolvedValue({})
+        .mockResolvedValue(createGlobalSettingsFixture())
       registerRemoteRuntimeChatNamingPush({
-        store: store as never,
+        store,
         getUserDataPath: () => '/tmp'
       })
       expect(store.updateSettings).toHaveBeenCalled()
@@ -507,7 +515,7 @@ describe('registerRemoteRuntimeChatNamingPush load publish', () => {
   it('publishes nothing at registration when no intent was recovered', async () => {
     const store = fakeStore({ 'remote-x': { snapshot: true } })
     registerRemoteRuntimeChatNamingPush({
-      store: store as never,
+      store,
       getUserDataPath: () => '/tmp'
     })
     await Promise.resolve()
