@@ -136,11 +136,11 @@ export function createCentralClaimService(
       }),
     heartbeat: (actor, ref) => extend('heartbeat', actor, ref),
     renew: (actor, ref) => extend('renew', actor, ref),
-    release: (actor, ref) =>
+    release: (actor, ref, swept) =>
       online(async () => {
         // The ticket's final status must land while the claim still backs it.
         await syncDatabases(context.db, central)
-        await claims.release(actor, ref)
+        await claims.release(actor, ref, swept)
         await context.db.query('DELETE FROM claims WHERE ticket_id = $1 AND lease_id = $2', [
           ref.ticketId,
           ref.leaseId

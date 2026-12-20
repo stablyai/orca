@@ -60,11 +60,30 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
     )
   }
 
-  const releaseExpired = async (ticketId: Id) => {
+  /** Moves a ticket whose lease expired; `drop` also lets go of its claim. */
+  const moveExpired = async (
+    ticket: Ticket,
+    status: Ticket['status'],
+    reason: string,
+    drop: boolean
+  ) => {
     const expired = await context.claims.expired()
-    const claim = expired.find((candidate) => candidate.ticketId === ticketId)
+    const claim = expired.find((candidate) => candidate.ticketId === ticket.id)
     if (claim) {
-      await context.claims.release(engineActor(), claim)
+      // A runner may write on a ticket only under a live claim, so hold it for the move.
+      await context.claims.renew(engineActor(), claim).catch((error: unknown) => {
+        if (!(error instanceof EngineError && error.code === 'claim-lost')) {
+          throw error
+        }
+      })
+    }
+    await move(ticket, status, reason)
+    if (claim && drop) {
+      // Still a sweep, so the run it belonged to may take it back.
+      await context.claims.release(engineActor(), claim, true)
+    } else if (claim) {
+      // Sent now: the runner is refused once the lease lapses again.
+      await context.refresh?.()
     }
   }
 
@@ -87,10 +106,10 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
       await context.dispatcher.adopt(ticket)
     } else if (sessions.some(({ state }) => state === 'cannot-tell')) {
       // Never taken as dead: a person decides, so no second agent starts on the worktree.
-      await move(ticket, 'needs-owner', 'Cannot tell whether the earlier agent is still running')
+      const reason = 'Cannot tell whether the earlier agent is still running'
+      await moveExpired(ticket, 'needs-owner', reason, false)
     } else {
-      await releaseExpired(ticket.id)
-      await move(ticket, 'open', 'Queued again after its lease expired')
+      await moveExpired(ticket, 'open', 'Queued again after its lease expired', true)
     }
   }
 
@@ -118,11 +137,11 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
     if (!current) {
       return
     }
-    await releaseExpired(current.id)
-    await move(
+    await moveExpired(
       current,
       'cancelled',
-      current.reason?.startsWith('Deleted') ? 'Deleted' : 'Cancelled'
+      current.reason?.startsWith('Deleted') ? 'Deleted' : 'Cancelled',
+      true
     )
   }
 
