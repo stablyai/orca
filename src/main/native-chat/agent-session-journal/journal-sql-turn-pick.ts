@@ -1,0 +1,24 @@
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import type { JournalStatusItem } from './journal-status-items'
+
+/** Whether a person chose this turn's model or agent in the message that opened it; Orca's own
+ *  continues and mail never count. */
+export function turnPickedByPerson(
+  state: JournalSqlStatusContext,
+  turn: JournalStatusItem['item']
+): boolean {
+  const userItemId = readAgentJournalTurn(turn.body)?.userItemId
+  if (!userItemId) {
+    return false
+  }
+  const alias = state.scope.db
+    .prepare(`SELECT item_id FROM journal_item_aliases
+      WHERE session_id=? AND epoch=? AND provider_item_id=?`)
+    .get(...state.scope.prefix, userItemId)
+  const input = state.inputForItem(alias ? String(state.scope.examined(alias).item_id) : userItemId)
+  return (
+    input?.origin === 'client' &&
+    (input.options?.model !== undefined || input.targetSelection !== undefined)
+  )
+}

@@ -20,6 +20,7 @@ import {
 } from './structured-agent-session-usage-limit-sweep'
 import * as limitTelemetry from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import { NativeChatResetContinueTracker } from '../../../telemetry/native-chat-reset-continue-telemetry'
+import { UsageLimitProviderFallbackRunner } from './structured-agent-session-usage-limit-fallback'
 import { UsageLimitProviderTracker } from './structured-agent-session-usage-limit-providers'
 import { followMove, timedQuota } from './structured-agent-session-usage-limit-account-cache'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
@@ -61,6 +62,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly schedule: UsageLimitSweepSchedule
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
+  private readonly fallback: UsageLimitProviderFallbackRunner
   private readonly limitReached: limitTelemetry.AutomaticSwitchLimitReachedDeduper
   private readonly startedAt: number
   private readonly reset: NativeChatResetContinueTracker
@@ -90,6 +92,15 @@ export class StructuredAgentSessionUsageLimitContinue {
       switchReset,
       isOpen: (id) => !this.disposed && isUsageLimitChatOpen(deps.host.store, id)
     })
+    this.fallback = new UsageLimitProviderFallbackRunner(
+      deps,
+      this.cold,
+      this.activeCut,
+      (id, cut) => {
+        this.noteLimitReached(id, cut)
+        this.noteLimitedCut(id, cut)
+      }
+    )
     this.limitedProviders = new UsageLimitProviderTracker(
       deps.host.usageLimitAutoContinue?.setUsageLimitedProviders
     )
@@ -121,7 +132,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       warn: this.warn,
       retainShown: (visible) => this.retainShown(visible),
       isSessionCachedOrLoaded: this.isSessionCachedOrLoaded,
-      sweep: (candidates, scopedIds, onSwept) =>
+      sweep: async (candidates, scopedIds, onSwept) =>
         runUsageLimitContinueSweep({
           deps: this.deps,
           holds: this.holds,
@@ -129,7 +140,7 @@ export class StructuredAgentSessionUsageLimitContinue {
           attempts: this.attempts,
           restarts: this.restarts,
           selected: this.selected,
-          candidates,
+          candidates: await this.fallback.remaining(candidates, onSwept),
           scopedIds,
           onSwept,
           activeCut: this.activeCut,
@@ -206,6 +217,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.reset.clear()
     this.cold.clear()
     this.attempts.clear()
+    this.fallback.clear()
     this.restarts.clear()
     this.selected.retain(new Set())
     this.holds.clear()
