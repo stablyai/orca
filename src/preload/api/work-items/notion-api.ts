@@ -5,6 +5,12 @@ import type {
   NotionListTasksResult
 } from '../../../shared/notion/notion-tasks'
 import type {
+  NotionAddTaskCommentArgs,
+  NotionAddTaskCommentResult,
+  NotionUpdateTaskStatusArgs,
+  NotionUpdateTaskStatusResult
+} from '../../../shared/notion/notion-write-back'
+import type {
   NotionConnectArgs,
   NotionConnectionStatus,
   NotionConnectResult
@@ -27,6 +33,8 @@ export type NotionApi = {
   listDataSources: () => Promise<NotionListDataSourcesResult>
   listTasks: (args: NotionListTasksArgs) => Promise<NotionListTasksResult>
   getTask: (args: NotionGetTaskArgs) => Promise<NotionGetTaskResult>
+  updateTaskStatus: (args: NotionUpdateTaskStatusArgs) => Promise<NotionUpdateTaskStatusResult>
+  addTaskComment: (args: NotionAddTaskCommentArgs) => Promise<NotionAddTaskCommentResult>
   getDataSourceSchema: (
     args: NotionGetDataSourceSchemaArgs
   ) => Promise<NotionDataSourceSchemaResult>

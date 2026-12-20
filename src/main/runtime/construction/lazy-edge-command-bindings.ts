@@ -13,6 +13,8 @@ export const NOTION_ASYNC_COMMAND_NAMES = [
   'notionListDataSources',
   'notionListTasks',
   'notionGetTask',
+  'notionUpdateTaskStatus',
+  'notionAddTaskComment',
   'notionGetDataSourceSchema',
   'notionGetTaskMappings',
   'notionSetTaskMapping'

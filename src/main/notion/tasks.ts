@@ -19,6 +19,7 @@ import { readNotionToken } from './credential-store'
 import { NotionApiError } from './notion-api-error'
 import { notionRequest } from './notion-request'
 import { readNotionTaskMappings } from './task-mapping-store'
+import { readStatusControl } from './write-back'
 
 export const NOTION_TASK_PAGE_SIZE = 50
 // Bounds the requests one page detail can spend against Notion's rate limit.
@@ -184,7 +185,8 @@ export async function getTask(args: NotionGetTaskArgs): Promise<NotionGetTaskRes
     if (!source) {
       return { ok: false, error: UNMAPPED }
     }
-    const task = toTask(await notionRequest<NotionPage>(token, `/v1/pages/${args.pageId}`), source)
+    const page = await notionRequest<NotionPage>(token, `/v1/pages/${args.pageId}`)
+    const task = toTask(page, source)
     if (!task) {
       return { ok: false, error: 'Could not load this Notion task.' }
     }
@@ -194,6 +196,7 @@ export async function getTask(args: NotionGetTaskArgs): Promise<NotionGetTaskRes
       ok: true,
       task,
       markdown: notionBlocksToMarkdown(blocks),
+      statusControl: await readStatusControl(token, page, source),
       truncated: budget.truncated
     }
   } catch (error) {

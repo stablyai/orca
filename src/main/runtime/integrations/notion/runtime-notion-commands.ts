@@ -1,3 +1,8 @@
+import { addTaskComment, updateTaskStatus } from '../../../notion/write-back'
+import type {
+  NotionAddTaskCommentArgs,
+  NotionUpdateTaskStatusArgs
+} from '../../../../shared/notion/notion-write-back'
 import type { NotionGetTaskArgs, NotionListTasksArgs } from '../../../../shared/notion/notion-tasks'
 import type { NotionConnectArgs } from '../../../../shared/notion/notion-types'
 import type {
@@ -44,6 +49,16 @@ export class RuntimeNotionCommands {
 
   async notionListTasks(args: NotionListTasksArgs): ReturnType<typeof listTasks> {
     return listTasks(args)
+  }
+
+  async notionUpdateTaskStatus(
+    args: NotionUpdateTaskStatusArgs
+  ): ReturnType<typeof updateTaskStatus> {
+    return updateTaskStatus(args)
+  }
+
+  async notionAddTaskComment(args: NotionAddTaskCommentArgs): ReturnType<typeof addTaskComment> {
+    return addTaskComment(args)
   }
 
   async notionGetTask(args: NotionGetTaskArgs): ReturnType<typeof getTask> {

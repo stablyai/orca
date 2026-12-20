@@ -19,6 +19,8 @@ export function createWebNotionApi(): PreloadApi['notion'] {
     listDataSources: () => notionCall('listDataSources'),
     listTasks: (args) => notionCall('listTasks', args),
     getTask: (args) => notionCall('getTask', args),
+    updateTaskStatus: (args) => notionCall('updateTaskStatus', args),
+    addTaskComment: (args) => notionCall('addTaskComment', args),
     getDataSourceSchema: (args) => notionCall('getDataSourceSchema', args),
     getTaskMappings: () => notionCall('getTaskMappings'),
     setTaskMapping: (args) => notionCall('setTaskMapping', args)

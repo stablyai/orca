@@ -5,6 +5,8 @@ import {
   Connect,
   GetDataSourceSchema,
   GetTask,
+  UpdateTaskStatus,
+  AddTaskComment,
   ListTasks,
   SetTaskMapping
 } from '../../../../../../shared/rpc-contract/notion/notion-params'
@@ -67,6 +69,18 @@ export const NOTION_METHODS = [
     ...notShared('workspace'),
     params: ListTasks,
     handler: async (params, { runtime }) => runtime.notionListTasks(params)
+  }),
+  defineMethod({
+    name: 'notion.updateTaskStatus',
+    ...notShared('workspace'),
+    params: UpdateTaskStatus,
+    handler: async (params, { runtime }) => runtime.notionUpdateTaskStatus(params)
+  }),
+  defineMethod({
+    name: 'notion.addTaskComment',
+    ...notShared('workspace'),
+    params: AddTaskComment,
+    handler: async (params, { runtime }) => runtime.notionAddTaskComment(params)
   }),
   defineMethod({
     name: 'notion.getTask',

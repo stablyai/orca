@@ -6013,7 +6013,13 @@
         "notionSearch": "Search titles",
         "notionRefresh": "Refresh",
         "notionEmpty": "No tasks found",
-        "notionLoadMore": "Load more"
+        "notionLoadMore": "Load more",
+        "notionComment": "Add a comment…",
+        "notionCommentShortcut": "Add a comment… ({{value0}} to send)",
+        "notionSendComment": "Send comment",
+        "notionStatus": "Status",
+        "notionNoStatus": "No status",
+        "notionCommentAdded": "Comment added to Notion."
       },
       "Terminal": {
         "73768427cf": "Close",
