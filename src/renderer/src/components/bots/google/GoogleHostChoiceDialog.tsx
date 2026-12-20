@@ -69,9 +69,7 @@ export function GoogleHostChoiceDialog({
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const start = (
-    begin: () => Promise<unknown> = () => startGoogleSetupInChat(bot, 'add-connector')
-  ): void => {
+  const start = (begin: () => Promise<unknown>): void => {
     onOpenChange(false)
     void begin().catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
@@ -127,7 +125,10 @@ export function GoogleHostChoiceDialog({
             <Button variant="ghost" size="responsive-sm" onClick={() => onOpenChange(false)}>
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button size="responsive-sm" onClick={() => start()}>
+            <Button
+              size="responsive-sm"
+              onClick={() => start(() => startGoogleSetupInChat(bot, 'add-connector'))}
+            >
               {t('bots.google.hostChoice.continue', 'Continue')}
             </Button>
           </div>
