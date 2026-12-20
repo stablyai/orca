@@ -143,17 +143,35 @@ ${envEntries}
 `
 }
 
-/** systemd's own quoting: double quotes, backslash escapes, and `%` doubled against specifiers. */
+function assertNoSystemdLineBreakOrNul(value: string): void {
+  if (/[\r\n\0]/.test(value)) {
+    throw new Error('systemd unit values cannot contain newlines or NUL bytes')
+  }
+}
+
+function quoteSystemdToken(value: string): string {
+  return value.length === 0 || /[\s"'\\;$]/.test(value)
+    ? `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+    : value
+}
+
+/** systemd quoting for ExecStart= arguments: doubles `%` (specifiers) and `$` (env expansion), and quotes empty strings. */
 export function systemdQuote(value: string): string {
+  assertNoSystemdLineBreakOrNul(value)
+  const escaped = value.replace(/%/g, '%%').replace(/\$/g, '$$$$')
+  return quoteSystemdToken(escaped)
+}
+
+/** systemd quoting for Environment= entries: doubles `%` (specifiers) without doubling `$`, which systemd does not expand there. */
+export function systemdQuoteEnvironment(value: string): string {
+  assertNoSystemdLineBreakOrNul(value)
   const escaped = value.replace(/%/g, '%%')
-  return /[\s"'\\;$]/.test(escaped)
-    ? `"${escaped.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
-    : escaped
+  return quoteSystemdToken(escaped)
 }
 
 function renderSystemdUnit(argv: string[], env: Record<string, string>): string {
   const environment = Object.entries(env)
-    .map(([key, value]) => `Environment=${systemdQuote(`${key}=${value}`)}`)
+    .map(([key, value]) => `Environment=${systemdQuoteEnvironment(`${key}=${value}`)}`)
     .join('\n')
   // Kill only the supervisor: it stops its server while the terminal daemon survives.
   return `[Unit]
