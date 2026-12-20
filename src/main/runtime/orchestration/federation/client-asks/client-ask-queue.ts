@@ -76,7 +76,10 @@ export function settleReplacedClientPairing(
   if (params.previousPairing === params.currentFingerprint) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.getExistingOrchestrationDb()
+  if (!db) {
+    return
+  }
   const suffix = `/${params.installationId}`
   const environmentIds = db.db
     .prepare(
@@ -113,7 +116,11 @@ function settleRemovedClientDevice(
   device: { deviceId: string; name: string | null }
 ): void {
   forgetClientAskDevice(runtime, device.deviceId)
-  const db = runtime.getOrchestrationDb()
+  // No database, no asks sent under that pairing.
+  const db = runtime.getExistingOrchestrationDb()
+  if (!db) {
+    return
+  }
   const environmentIds = db.db
     .prepare(
       `SELECT DISTINCT environment_id FROM peer_mail_conversations
@@ -136,9 +143,15 @@ function settleRemovedClientDevice(
 /** A chat that asked agents on paired computers was deleted: asks not taken yet are dropped, and
  *  each one taken is withdrawn there, so a card waiting for a person goes. Its questions are
  *  forgotten, since no one is left to tell. A failure is logged, never thrown: the chat is gone. */
-export function withdrawClientAsksOf(runtime: OrcaRuntimeService, askers: readonly string[]): void {
+export function withdrawClientAsksOf(
+  runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>,
+  askers: readonly string[]
+): void {
   try {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.getExistingOrchestrationDb()
+    if (!db) {
+      return
+    }
     for (const asker of askers) {
       const conversations = db.db
         .prepare(

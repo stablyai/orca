@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildHarnessSwitcherChatEntries } from './native-chat-harness-switcher-options'
+import {
+  buildHarnessSwitcherChatEntries,
+  liveHarnessPick
+} from './native-chat-harness-switcher-options'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerModels } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
@@ -199,5 +202,12 @@ describe('buildHarnessSwitcherChatEntries', () => {
     expect(models.map((item) => item.id)).toEqual(['openai/gpt-6.2-astra', 'openai/gpt-6.3-astra'])
     expect(models[0]?.efforts).toEqual([{ value: 'high', label: 'high' }])
     expect(models[1]?.label).toBe('GPT-6.3 Astra')
+  })
+})
+
+describe('liveHarnessPick', () => {
+  it('ignores an unsettable defaulted model even when explicitly picked', () => {
+    const model: SessionOptionDescriptor = { ...liveModel, valueSource: 'default', settable: false }
+    expect(liveHarnessPick({ model: 'claude-sonnet-4-6' }, [model], undefined, true)).toEqual([])
   })
 })
