@@ -27,6 +27,7 @@ import {
 
 type EditorTabOpen = {
   fixedTabId?: string
+  retainedFromTabId?: string
   fileId: string
   worktreeId: string
   contentType: EditorTabContentType
@@ -116,6 +117,7 @@ export function openEditorTabThroughLayoutOwner(
     contentType: open.contentType,
     ...editorTabContent(file, worktreeId),
     ...(groupId ? { groupId, ...newGroupSplitOf(state, worktreeId, groupId, tabId) } : {}),
+    ...(open.retainedFromTabId ? { retainedFromTabId: open.retainedFromTabId } : {}),
     ...(open.index !== undefined ? { index: open.index } : {}),
     // Main stamps the tab's time (ledger L186); the frame draws it.
     ...(open.isPreview ? { preview: true } : {}),

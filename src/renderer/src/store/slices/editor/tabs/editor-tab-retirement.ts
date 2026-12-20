@@ -51,7 +51,7 @@ export function editorTabsRetirement(
       if (placements.workspaceByTabId.has(view.tab.id)) {
         continue
       }
-      if (!keepNewEditorEdits(before, get(), view.file.id, view.tab.worktreeId)) {
+      if (!keepNewEditorEdits(before, get(), view.tab)) {
         closed.push(view)
       }
     }

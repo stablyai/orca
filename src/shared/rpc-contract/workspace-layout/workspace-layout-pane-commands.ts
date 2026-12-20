@@ -112,6 +112,7 @@ export function buildWorkspaceLayoutPaneCommands() {
   /** Use window-proposed editor IDs, rejecting collisions; placement/preview replacement follows window rules. */
   const OpenEditorTabCommand = z.object({
     type: z.literal('openEditorTab'),
+    retainedFromTabId: z.string().min(1).optional(),
     ...onTab,
     fileId: z.string().min(1),
     contentType: z.enum([

@@ -137,6 +137,8 @@ export type LayoutCommand =
   | (On & { type: 'setChatPane'; tabId: string; leafId: string | null })
   | (On & {
       type: 'openEditorTab'
+      /** A newer edit kept this buffer alive. Retract that view's close only after the open succeeds. */
+      retainedFromTabId?: string
       /** The window's id for a tab it drew first; minted when absent. */
       tabId?: string
       /** Main-only opens may derive file ID; wire commands must still provide it. */

@@ -22,8 +22,7 @@ export function openWorkspaceEditorItem(
   isPreview?: boolean,
   targetGroupId?: string,
   selection: EditorTabSelection = 'focus',
-  /** Where in its group a reopened tab goes back to. */
-  index?: number
+  restore?: { index?: number; retainedFromTabId?: string }
 ): string {
   // A worktree shows one graph or PR tab; another workspace (a folder's repo cards) shows one per worktree.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
@@ -92,7 +91,7 @@ export function openWorkspaceEditorItem(
     isPreview: isPreview === true,
     groupId: resolvedGroupId,
     selection,
-    index,
+    ...restore,
     drawHere
   })
   if (sent) {
