@@ -119,7 +119,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
        VALUES ('c', 'owner', 'C', 'computer', true)`
     )
     const mine = (await a.claims.claim(owner, ticketId, 'c'))!
-    const finish = async (status: 'done' | 'blocked') => {
+    const finish = async (status: 'done' | 'open') => {
       await setTicketStatusWhileClaimed(a, owner, mine, status, '')
       return (await a.tickets.get(owner, ticketId)).status
     }
@@ -127,7 +127,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
     expect(await finish('done')).toBe('done')
 
     await a.claims.release(owner, mine)
-    expect(await finish('blocked')).toBe('done')
+    expect(await finish('open')).toBe('done')
   })
 
   it('grants nothing while central is unreachable, keeping local work', async () => {
