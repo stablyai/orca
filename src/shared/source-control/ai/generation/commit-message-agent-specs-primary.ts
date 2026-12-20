@@ -12,24 +12,7 @@ import {
   CLAUDE_MODEL_LIST_ARGS,
   CLAUDE_MODEL_LIST_STDIN
 } from '../../../agent-session/options/model-catalog/claude-model-list-probe'
-import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
-
-function hasCodexConfigKey(userArgs: readonly string[] | undefined, key: string): boolean {
-  if (!userArgs?.length) {
-    return false
-  }
-  let cursor = 0
-  let match = findOptionOccurrence(userArgs, ['-c', '--config'], true, [], cursor)
-  while (match) {
-    const separator = match.value?.indexOf('=') ?? -1
-    if (separator > 0 && match.value?.slice(0, separator).trim() === key) {
-      return true
-    }
-    cursor = match.index + match.consumed
-    match = findOptionOccurrence(userArgs, ['-c', '--config'], true, [], cursor)
-  }
-  return false
-}
+import { findCodexConfigKeyOccurrence } from './commit-message-recipe-options'
 
 type PrimaryAgentSpecDeps = {
   CLAUDE_THINKING_LEVELS: ThinkingLevel[]
@@ -131,10 +114,10 @@ export function buildPrimaryCommitMessageAgentSpecs({
         '-s',
         'read-only',
         // The default sentinel lets codex exec inherit the execution host's ~/.codex/config.toml model.
-        ...(model && model !== 'default' && !hasCodexConfigKey(userArgs, 'model')
+        ...(model && model !== 'default' && !findCodexConfigKeyOccurrence(userArgs, 'model')
           ? ['--model', model]
           : []),
-        ...(thinkingLevel && !hasCodexConfigKey(userArgs, 'model_reasoning_effort')
+        ...(thinkingLevel && !findCodexConfigKeyOccurrence(userArgs, 'model_reasoning_effort')
           ? ['-c', `model_reasoning_effort=${thinkingLevel}`]
           : [])
       ],

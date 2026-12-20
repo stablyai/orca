@@ -22,12 +22,11 @@ import {
   KIMI_VALUE_OPTIONS,
   findRecipeOption,
   insertAdditionalAgentArgs,
-  planAdditionalAgentArgs,
-  compactRecipeOptions
+  planAdditionalAgentArgs
 } from './commit-message-generation-options'
 import {
   taskPolicyRecipeArgs,
-  codexRecipeConfigArgs,
+  codexGenerationPlanOptions,
   applySingletonOptionOverrides
 } from './commit-message-recipe-options'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
@@ -63,6 +62,8 @@ export type CommitMessagePlan<Argument = string> = {
   /** Task-owned UTF-8 policy artifacts, materialized on the execution host. */
   taskFiles?: { name: string; content: string; argIndex?: number; interpolateDirectory?: boolean }[]
   policyProbeArgs?: string[]
+  /** Argv span of Orca-generated reasoning effort (absent when omitted or supplied by user args). */
+  generatedEffortArgSpan?: { index: number; consumed: number }
   /** True when the run carries zero workspace/tool authority (e.g. dictation cleanup). */
   toolFree?: boolean
   /** Human-readable label used in error prefixes (e.g. "Claude failed: ..."). */
@@ -267,17 +268,7 @@ export function planCommitMessageGeneration(
           }
         : {}),
       label: spec.label,
-      ...(input.agentId === 'codex'
-        ? {
-            policyProbeArgs: [
-              ...compactRecipeOptions(merged.prefixArgs.map(generationArgumentText), [
-                '--model',
-                '-m'
-              ]),
-              ...codexRecipeConfigArgs(merged.recipeArgs.map(generationArgumentText))
-            ]
-          }
-        : {}),
+      ...(input.agentId === 'codex' ? codexGenerationPlanOptions(merged) : {}),
       ...(input.agentId === 'antigravity'
         ? { policyProbeArgs: merged.prefixArgs.map(generationArgumentText) }
         : {}),

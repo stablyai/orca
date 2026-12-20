@@ -21,6 +21,7 @@ describe('planCommitMessageGeneration', () => {
           '-c',
           'model_reasoning_effort=low'
         ],
+        generatedEffortArgSpan: { index: 5, consumed: 2 },
         stdinPayload: prompt
       }
     })
@@ -50,5 +51,6 @@ describe('planCommitMessageGeneration', () => {
         ]
       }
     })
+    expect(withUserConfig.ok && withUserConfig.plan.generatedEffortArgSpan).toBeUndefined()
   })
 })

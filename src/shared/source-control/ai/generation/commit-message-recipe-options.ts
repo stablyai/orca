@@ -1,4 +1,8 @@
-import { generationOptionTokens, type GenerationArgument } from './generation-argument'
+import {
+  generationArgumentText,
+  generationOptionTokens,
+  type GenerationArgument
+} from './generation-argument'
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import { withoutBlockedFullAccessWords } from '../../../agent-launch/permissions/agent-full-access-args'
@@ -64,6 +68,54 @@ export function taskPolicyRecipeArgs(
   return result
 }
 
+const CODEX_CONFIG_SCAN_VALUE_OPTIONS = [
+  '--model',
+  '-m',
+  '-s',
+  '--sandbox',
+  '-p',
+  '--profile',
+  '--profile-v2',
+  '-C',
+  '--cd',
+  '--enable',
+  '--disable',
+  '--local-provider'
+]
+
+export function findCodexConfigKeyOccurrence(
+  args: readonly GenerationArgument[] | undefined,
+  key: string
+): { index: number; consumed: number } | null {
+  if (!args?.length) {
+    return null
+  }
+  const tokens = generationOptionTokens(args)
+  let cursor = 0
+  let match = findOptionOccurrence(
+    tokens,
+    ['-c', '--config'],
+    true,
+    CODEX_CONFIG_SCAN_VALUE_OPTIONS,
+    cursor
+  )
+  while (match) {
+    const separator = match.value?.indexOf('=') ?? -1
+    if (separator > 0 && match.value?.slice(0, separator).trim() === key) {
+      return { index: match.index, consumed: match.consumed }
+    }
+    cursor = match.index + match.consumed
+    match = findOptionOccurrence(
+      tokens,
+      ['-c', '--config'],
+      true,
+      CODEX_CONFIG_SCAN_VALUE_OPTIONS,
+      cursor
+    )
+  }
+  return null
+}
+
 export function codexRecipeConfigArgs(args: string[]): string[] {
   const valueOptions = [
     '-c',
@@ -87,6 +139,31 @@ export function codexRecipeConfigArgs(args: string[]): string[] {
     index = option.index + option.consumed - 1
   }
   return result
+}
+
+export function codexGenerationPlanOptions(args: {
+  prefixArgs: readonly GenerationArgument[]
+  generatedArgs: readonly GenerationArgument[]
+  recipeArgs: readonly GenerationArgument[]
+}): {
+  policyProbeArgs: string[]
+  generatedEffortArgSpan?: { index: number; consumed: number }
+} {
+  const generatedEffort = findCodexConfigKeyOccurrence(args.generatedArgs, 'model_reasoning_effort')
+  return {
+    policyProbeArgs: [
+      ...compactRecipeOptions(args.prefixArgs.map(generationArgumentText), ['--model', '-m']),
+      ...codexRecipeConfigArgs(args.recipeArgs.map(generationArgumentText))
+    ],
+    ...(generatedEffort
+      ? {
+          generatedEffortArgSpan: {
+            index: args.prefixArgs.length + generatedEffort.index,
+            consumed: generatedEffort.consumed
+          }
+        }
+      : {})
+  }
 }
 
 function applyRecipeOptionOverride<T extends GenerationArgument>(args: {
