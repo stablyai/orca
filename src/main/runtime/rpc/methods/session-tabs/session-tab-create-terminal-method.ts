@@ -18,6 +18,10 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
   params: CreateTerminalTab,
   handler: async (params, context) => {
     const { runtime, signal, clientKind, clientCapabilities } = context
+    // A teammate's grant covers the destination, not the host owner's saved terminal transcripts.
+    if (params.sourceChatFork?.throughEntryId && context.callerScope?.kind === 'bot-share') {
+      throw new Error('chat_fork_source_unavailable')
+    }
     const tabTarget = await resolveSessionTabTarget(params, context)
     if (params.command) {
       await assertLegacyAiVaultResumeCommandAllowed(params.command, () =>

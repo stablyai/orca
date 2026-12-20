@@ -65,7 +65,7 @@ export function useNativeChatForkWindowState(
     AI_VAULT_CHAT_FORK_EXPORT_CAPABILITY
   )
   const hosts = useNativeChatForkHosts()
-  const pickedWorktrees = useNativeChatForkHostWorktrees(hostPick, source.worktreeId)
+  const pickedWorktrees = useNativeChatForkHostWorktrees(hostPick, sourceHostId, source.worktreeId)
   // Another workspace defaults to the host's first one by name.
   const pickedExisting =
     workspacePick.kind === 'existing'
@@ -172,7 +172,7 @@ export function useNativeChatForkWindowState(
       base
     },
     task: task.trim(),
-    chatName: chatName.trim() || defaultChatName
+    chatName: chatName.trim()
   })
   return {
     route,

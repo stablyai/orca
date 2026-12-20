@@ -24753,13 +24753,15 @@
           "forkNotStarted": "The worktree was created, but the chat could not be forked into it.",
           "created": "Created {{name}}",
           "nameLabel": "Name",
-          "whereName": "The worktree’s folder and branch are named {{name}} (the branch with your prefix). The exact folder and branch show once it’s created."
+          "whereName": "The worktree’s folder and branch are named {{name}} (the branch with your prefix). The exact folder and branch show once it’s created.",
+          "numberedDisplayName": "Fork {{number}} of {{name}}"
         },
         "subagent": {
           "taskLabel": "Task",
           "taskPlaceholder": "What should the subagent do?",
           "confirm": "Start subagent",
-          "menu": "Fork as Background Subagent…"
+          "menu": "Fork as Background Subagent…",
+          "addressFailed": "Couldn’t read this chat’s address, so the subagent couldn’t be told where to report back. Try again."
         },
         "menuWorktree": "Into a new worktree…",
         "menuSubagent": "As a background subagent…",
@@ -24778,7 +24780,7 @@
           "titleFromMessage": "Fork from here",
           "description": "A copy of this chat, up to this point, opens where you choose. This chat stays as it is.",
           "hostDescription": "{{host}} opens an exact copy of this chat, up to this point, in the workspace you choose. This chat stays as it is.",
-          "recapDescription": "{{agent}} starts with a recap of this chat, up to this point, as its first message. The recap is written here, without asking any model. This chat stays as it is.",
+          "recapDescription": "{{agent}} opens with a recap of this chat, up to this point, as an unsent draft for you to review and send. The recap is written here, without asking any model. This chat stays as it is.",
           "usageLimited": "{{source}} has reached its usage limit, so {{agent}} is suggested.",
           "thisComputer": "This computer",
           "hostLabel": "Host",

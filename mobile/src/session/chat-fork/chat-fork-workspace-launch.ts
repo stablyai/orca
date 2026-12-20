@@ -9,6 +9,7 @@ import { chatForkRelayCallFor } from './chat-fork-transfer-operations'
 import type { ChatForkSurface } from '../../../../src/shared/native-chat/chat-fork-path'
 import { launchAgentInExistingWorkspace } from '../agent-launch/mobile-existing-agent-launch'
 import { nameMobileForkedChat } from './chat-fork-name'
+import { sessionTerminalRename } from '../../terminal/session/mobile-session-terminal-operations'
 
 /** What opens in an existing workspace: a copy cut on this host, a copy placed by a relay, or a recap
  *  sent as the first message of a chat or of a CLI in a terminal. */
@@ -43,7 +44,7 @@ export async function launchChatForkInWorkspace(
     return createForkTerminal(client, worktreeId, launch, name)
   }
   if (launch.kind === 'recap' && launch.surface === 'terminal') {
-    return launchRecapTerminal(client, worktreeId, agent, launch.recap, hostCapabilities)
+    return launchRecapTerminal(client, worktreeId, agent, launch.recap, hostCapabilities, name)
   }
   const result = await createMobileStructuredAgentSession(
     client,
@@ -67,7 +68,8 @@ async function launchRecapTerminal(
   worktreeId: string,
   agent: TuiAgent,
   recap: string,
-  hostCapabilities: readonly string[] | undefined
+  hostCapabilities: readonly string[] | undefined,
+  name: string | undefined
 ): Promise<ChatForkLaunchOutcome> {
   const launched = await launchAgentInExistingWorkspace({
     client,
@@ -81,6 +83,12 @@ async function launchRecapTerminal(
   })
   switch (launched.kind) {
     case 'launched':
+      if (name && launched.result.outcome.kind === 'terminal') {
+        // agent.launch takes no title, so the chosen name follows as a tab rename; the fork is open either way.
+        void sessionTerminalRename
+          .request(client, { terminal: launched.result.outcome.handle, title: name })
+          .catch(() => {})
+      }
       return launched.promptDelivered === false ? { kind: 'unconfirmed' } : { kind: 'opened' }
     case 'unknown':
       return { kind: 'unconfirmed' }

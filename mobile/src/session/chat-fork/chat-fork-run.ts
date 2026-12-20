@@ -4,7 +4,10 @@ import type { StructuredAgentSessionForkSource } from '../../../../src/shared/ag
 import { chatForkTransferErrorCode } from '../../../../src/shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { MobileWorktreeForkMode } from '../mobile-structured-chat-worktree-fork'
+import type {
+  MobileWorktreeForkBase,
+  MobileWorktreeForkMode
+} from '../mobile-structured-chat-worktree-fork'
 import { chatForkCopy } from './chat-fork-copy'
 import type { ChatForkRecapScope } from '../../../../src/shared/agent-session/conversation-context/chat-fork-recap'
 import type {
@@ -43,7 +46,8 @@ export type ChatForkRunDeps = {
     mode: MobileWorktreeForkMode,
     recap?: string,
     openIn?: (client: RpcClient, worktreeId: string) => Promise<ChatForkLaunchOutcome>,
-    name?: string
+    name?: string,
+    base?: MobileWorktreeForkBase
   ) => Promise<void>
   /** Holds a connection to a host for the whole transfer and launch. */
   acquireHost: (hostId: string) => { client: RpcClient | null; release: () => void }
@@ -64,6 +68,8 @@ export type ChatForkRunTarget = {
   recapScope: ChatForkRecapScope
   /** The fork's name; absent, it keeps the name its host gives it. */
   name?: string
+  /** A new worktree's branch start, when it was already asked. */
+  base?: MobileWorktreeForkBase
 }
 
 type Report = (message: string) => void
@@ -151,7 +157,15 @@ export async function runChatFork(
   if (workspace.kind === 'new') {
     const mode = target.runAs === 'subagent' ? 'subagent' : 'worktree'
     if (ownPath) {
-      return deps.createWorktreeFork(target.agent, forkFrom, mode, recap, undefined, target.name)
+      return deps.createWorktreeFork(
+        target.agent,
+        forkFrom,
+        mode,
+        recap,
+        undefined,
+        target.name,
+        target.base
+      )
     }
     return deps.createWorktreeFork(
       target.agent,
@@ -162,7 +176,8 @@ export async function runChatFork(
         openForkIn(source, deps, target, forkFrom, client, worktreeId, recap, report).then(
           (outcome) => outcome ?? { kind: 'reported' }
         ),
-      target.name
+      target.name,
+      target.base
     )
   }
   if (workspace.kind === 'this' && ownPath) {

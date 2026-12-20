@@ -2,10 +2,12 @@ import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-a
 import type { ChatForkRecapScope } from '../../../../src/shared/agent-session/conversation-context/chat-fork-recap'
 import type { StructuredAgentSessionForkSource } from '../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
+  BRIDGE_CHAT_FORK_LABEL_MAX_CHARS,
   BRIDGE_CHAT_FORK_RECAP_MAX_CHARS,
   type BridgeChatForkParams,
   type BridgeChatForkResult
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-chat-fork-verb'
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
 import { chatForkCopy } from './chat-fork-copy'
 import type { ChatForkRunTarget } from './chat-fork-run'
 import type { ChatForkPreset } from './chat-fork-selection'
@@ -29,7 +31,9 @@ export function chatForkShellParams(
     const text = recap(scope, forkFrom.throughItemId)
     return text && text.length <= BRIDGE_CHAT_FORK_RECAP_MAX_CHARS ? text : null
   }
+  const label = sliceAtCodeUnitLimit(source.label?.trim() ?? '', BRIDGE_CHAT_FORK_LABEL_MAX_CHARS)
   return {
+    ...(label ? { label } : {}),
     worktreeId: source.worktreeId,
     agent: source.agent,
     surface: source.surface,

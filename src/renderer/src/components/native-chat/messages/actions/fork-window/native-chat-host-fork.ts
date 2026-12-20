@@ -190,6 +190,11 @@ export async function runNativeChatHostFork(input: HostForkInput): Promise<boole
     toast.error(failedTitle, { id: toastId, description: relayFailureText(error) })
     return false
   }
+  // The copy exists, but a source that left while cleanup finished must not open it.
+  if (input.signal?.aborted) {
+    toast.dismiss(toastId)
+    return true
+  }
   try {
     await launchPlacedCopy(input, placed)
     toast.success(

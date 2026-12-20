@@ -33,7 +33,7 @@ export type NativeChatForkWindowSelection = {
   runAs: NativeChatForkRunAs
   newWorktree: { name: string; displayName: string; base: NativeChatWorktreeForkBase }
   task: string
-  /** The forked chat's name, never empty. */
+  /** The forked chat's name; empty keeps the name the host gives it. */
   chatName: string
 }
 
@@ -67,6 +67,9 @@ async function runSameHostFork(
   const destination = { worktreeId: workspace.worktreeId }
   if (subagent) {
     const question = await nativeChatSubagentFirstMessage(selection.task, report)
+    if (question === null) {
+      return false
+    }
     void source.request(throughItemId, { question }, destination, undefined, chatName)
     return true
   }

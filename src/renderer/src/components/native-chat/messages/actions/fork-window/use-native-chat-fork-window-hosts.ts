@@ -14,6 +14,7 @@ import {
 } from '../../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../../shared/execution-host/execution-host'
@@ -72,29 +73,40 @@ function worktreesOnHost(
   worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>,
   repos: readonly { id: string }[],
   hostId: ExecutionHostId,
-  sourceWorktreeId: string
+  source: { hostId: ExecutionHostId; worktreeId: string }
 ): Worktree[] {
   const state = useAppStore.getState()
+  // The row's own host first: ids repeat across hosts, and focus must not move a row between them.
+  const ownerOf = (worktree: Worktree): ExecutionHostId =>
+    parseExecutionHostId(worktree.hostId)?.id ??
+    getResourceExecutionHostIdForWorktree(state, worktree.id)
   return Object.values(worktreesByRepo)
     .flat()
-    .filter(
-      (worktree) =>
-        worktree.id !== sourceWorktreeId &&
-        repos.some((repo) => repo.id === worktree.repoId) &&
-        getResourceExecutionHostIdForWorktree(state, worktree.id) === hostId
-    )
+    .filter((worktree) => {
+      const owner = ownerOf(worktree)
+      return (
+        owner === hostId &&
+        !(owner === source.hostId && worktree.id === source.worktreeId) &&
+        repos.some((repo) => repo.id === worktree.repoId)
+      )
+    })
     .sort((left, right) => left.displayName.localeCompare(right.displayName))
 }
 
 /** The worktrees that run on `hostId`, by name, leaving out the chat's own. */
 export function useNativeChatForkHostWorktrees(
   hostId: ExecutionHostId,
+  sourceHostId: ExecutionHostId,
   sourceWorktreeId: string
 ): Worktree[] {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const repos = useAppStoreKey('repos')
   return useMemo(
-    () => worktreesOnHost(worktreesByRepo, repos, hostId, sourceWorktreeId),
-    [hostId, repos, sourceWorktreeId, worktreesByRepo]
+    () =>
+      worktreesOnHost(worktreesByRepo, repos, hostId, {
+        hostId: sourceHostId,
+        worktreeId: sourceWorktreeId
+      }),
+    [hostId, repos, sourceHostId, sourceWorktreeId, worktreesByRepo]
   )
 }

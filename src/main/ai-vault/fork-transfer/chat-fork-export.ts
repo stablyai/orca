@@ -115,6 +115,8 @@ async function structuredSource(
   if (!found) {
     throw new ChatForkTransferError('chat_fork_source_unavailable')
   }
+  // A rewind or /clear that landed while the transcript resolved refuses, as an in-host fork does.
+  await admitted.requireCurrent()
   const title = admitted.record.conversationName?.trim()
   return {
     sourcePath: found.sourcePath,

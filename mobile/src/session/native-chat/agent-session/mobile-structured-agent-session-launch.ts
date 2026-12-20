@@ -48,6 +48,8 @@ export type MobileStructuredAgentLaunchResult =
       kind: 'unsupported'
       reason?: StructuredCreateSupport['reason']
       refusal?: AgentSessionRefusalReference
+      /** The probe got no answer: a lost connection, not a host that lacks support. */
+      unanswered?: true
     }
   | { kind: 'failed'; message: string; refusal?: AgentSessionRefusalReference }
   | { kind: 'unknown'; message: string }
@@ -75,6 +77,12 @@ const unconfirmedMessage = (agent: TuiAgent): string =>
     'chat.agentSession.launchUnconfirmed',
     'The {{agent}} chat result could not be confirmed.',
     { agent: TUI_AGENT_DISPLAY_NAMES[agent] }
+  )
+
+const probeUnansweredMessage = (): string =>
+  translate(
+    'chat.agentSession.hostUnanswered',
+    'The host didn’t answer. Reconnect, then try again.'
   )
 
 const failedMessage = (agent: TuiAgent): string =>
@@ -117,10 +125,10 @@ async function createSupportRefusal(
       })
     } catch (error) {
       const retryDelayMs = CREATE_SUPPORT_RETRY_DELAYS_MS[attempt]
-      if (
-        retryDelayMs === undefined ||
-        !hasRuntimeRpcErrorCode(error, SELECTOR_NOT_RESOLVABLE_CODE)
-      ) {
+      if (!hasRuntimeRpcErrorCode(error, SELECTOR_NOT_RESOLVABLE_CODE)) {
+        return { kind: 'unsupported', unanswered: true }
+      }
+      if (retryDelayMs === undefined) {
         return { kind: 'unsupported' }
       }
       await delay(retryDelayMs)
@@ -168,8 +176,13 @@ export async function createMobileStructuredAgentSession(
   resumeFrom?: StructuredAgentSessionResumeSource
 ): Promise<MobileStructuredAgentLaunchResult> {
   const worktree = `id:${worktreeId}`
+  const refusal = forkFrom ? null : await createSupportRefusal(client, worktree, agent)
+  // A fork's recap or placed copy needs a newer host; an unanswered probe must not say it is older.
+  if (refusal?.unanswered && (firstMessageText || resumeFrom)) {
+    return { kind: 'failed', message: probeUnansweredMessage() }
+  }
   return (
-    (forkFrom ? null : await createSupportRefusal(client, worktree, agent)) ??
+    refusal ??
     requestStructuredAgentSessionCreate(
       client,
       worktree,

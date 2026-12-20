@@ -105,6 +105,8 @@ export function MobileChatForkSheet(props: {
     if (!selection.openAs) {
       return
     }
+    // A cleared field keeps the name the host gives the fork.
+    const chosenName = name.trim()
     props.onConfirm({
       hostId: selection.hostId,
       hostLabel: host?.label ?? selection.hostId,
@@ -115,7 +117,7 @@ export function MobileChatForkSheet(props: {
       path: selection.path,
       openAs: selection.openAs,
       recapScope: selection.recapScope,
-      name: name.trim() || defaultName
+      ...(chosenName ? { name: chosenName } : {})
     })
   }
   const usageLimitNote =
