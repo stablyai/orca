@@ -4,7 +4,7 @@ import { noteQuestionEdge } from '../../db/messages/question-edges'
  *  so none is lost. While a pass runs, what it sends isn't in the chat's journal yet. */
 export class StructuredMailPasses {
   private readonly inFlight = new Set<string>()
-  private readonly arrivals = new Set<string>()
+  private readonly arrivals = new Map<string, Set<string>>()
   private readonly idle = new Map<string, PromiseWithResolvers<void>>()
   private readonly tails = new Map<string, Promise<unknown>>()
   private readonly rerun = new Map<
@@ -20,10 +20,19 @@ export class StructuredMailPasses {
     return this.inFlight.has(mailboxHandle)
   }
 
-  noteArrival = (mailbox: string): void => {
-    if (this.inFlight.has(mailbox)) {
-      this.arrivals.add(mailbox)
+  noteArrival(mailbox: string, id?: string): void {
+    if (!this.inFlight.has(mailbox)) {
+      return
     }
+    const arrivals = this.arrivals.get(mailbox) ?? new Set<string>()
+    if (id) {
+      arrivals.add(id)
+    }
+    this.arrivals.set(mailbox, arrivals)
+  }
+
+  arrivalIds(mailbox: string): ReadonlySet<string> | undefined {
+    return this.arrivals.get(mailbox)
   }
 
   hasArrival = (mailbox: string): boolean => this.arrivals.has(mailbox)

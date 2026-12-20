@@ -55,7 +55,7 @@ export class StructuredMailStartRetry {
         this.clearDeadline(row.mailbox_handle)
         return true
       }
-      this.timers.arm(row.mailbox_handle, row.session_id, state.deadline - now, [row.message_id])
+      this.timers.arm(row.mailbox_handle, row.session_id, state.deadline - now)
       return false
     }
     // A spent budget holds nothing: new mail goes, as a natural probe, and its acceptance recovers the rest.
@@ -65,7 +65,7 @@ export class StructuredMailStartRetry {
     state.deadline = now + this.delays[state.attempts]!
     state.attempts += 1
     state.mode = 'rejected'
-    this.timers.arm(row.mailbox_handle, row.session_id, state.deadline - now, [row.message_id])
+    this.timers.arm(row.mailbox_handle, row.session_id, state.deadline - now)
     return false
   }
 
@@ -89,12 +89,7 @@ export class StructuredMailStartRetry {
       return
     }
     if (state.deadline !== null) {
-      this.timers.arm(
-        mailboxHandle,
-        state.sessionId,
-        state.deadline - now,
-        rows.map((row) => row.message_id)
-      )
+      this.timers.arm(mailboxHandle, state.sessionId, state.deadline - now)
     } else {
       this.timers.clear(mailboxHandle)
     }
@@ -106,7 +101,6 @@ export class StructuredMailStartRetry {
     mailboxHandle: string,
     sessionId: string,
     final = false,
-    messages: readonly { id: string }[] = [],
     now = Date.now()
   ): boolean {
     if (final) {
@@ -117,9 +111,8 @@ export class StructuredMailStartRetry {
       return false
     }
     const state = this.stateFor(mailboxHandle, sessionId)
-    const ids = messages.map(({ id }) => id)
     if (state.deadline !== null && now < state.deadline) {
-      this.timers.arm(mailboxHandle, sessionId, state.deadline - now, ids)
+      this.timers.arm(mailboxHandle, sessionId, state.deadline - now)
       return true
     }
     if (state.attempts >= this.delays.length) {
@@ -131,7 +124,7 @@ export class StructuredMailStartRetry {
     state.deadline = now + this.delays[state.attempts]!
     state.attempts += 1
     state.mode = 'refused'
-    this.timers.arm(mailboxHandle, sessionId, state.deadline - now, ids)
+    this.timers.arm(mailboxHandle, sessionId, state.deadline - now)
     return true
   }
 

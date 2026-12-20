@@ -323,7 +323,7 @@ it('keeps a new reply deliverable when startup recovery joins its pass', async (
   expect(db.getMessageById(old.id)?.read).toBe(0)
 
   const reply = db.insertMessage({ ...item, subject: 'Owner answer', body: 'Friday afternoon' })
-  mailbox.notifyMessageArrived(MAILBOX, 'status')
+  mailbox.notifyMessageArrived(MAILBOX, 'status', undefined, reply.id)
   // Let the arrival start its pass before recovery joins it.
   await Promise.resolve()
   await mailbox.deliverRestoredForHandle(MAILBOX)

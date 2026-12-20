@@ -52,7 +52,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     failed: (mailbox) => this.forgetSettled(mailbox)
   })
   readonly afterPass = this.passes.afterPass
-  readonly noteArrival = (mailbox: string): void => this.startRetry.timers.noteArrival(mailbox)
+  readonly noteArrival = (to: string, id?: string): void => this.startRetry.timers.arrived(to, id)
   readonly hasArrival = this.passes.hasArrival
   private readonly hold = new StructuredMailWorkingHold(() => this.admission, this.parking)
 

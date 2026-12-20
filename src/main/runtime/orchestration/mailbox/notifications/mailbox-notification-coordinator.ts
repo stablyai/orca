@@ -113,7 +113,12 @@ export class OrchestrationMailboxNotificationCoordinator<
     )
   }
 
-  notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void {
+  notifyMessageArrived(
+    handle: string,
+    messageType?: string,
+    escalationId?: string,
+    messageId?: string
+  ): void {
     const { mailboxHandle, forwarded, directTypes } = this.resolveArrivedMailboxes(handle)
     this.notifyForwarded(forwarded)
     if (!mailboxHandle) {
@@ -137,7 +142,7 @@ export class OrchestrationMailboxNotificationCoordinator<
       queueMicrotask(() => {
         try {
           this.deps.deliverForHandle(mailboxHandle, reservedTypes)
-          this.deps.structuredPointerDelivery?.noteArrival(mailboxHandle)
+          this.deps.structuredPointerDelivery?.noteArrival(mailboxHandle, messageId)
         } catch (error) {
           this.retryFailedNotification(mailboxHandle, escalationId, error)
         }
@@ -274,10 +279,7 @@ export class OrchestrationMailboxNotificationCoordinator<
     forwarded: RoutedOrchestrationMailbox[]
     directTypes?: string[]
   } {
-    if (handle.startsWith('run:') || handle.startsWith('dispatch:')) {
-      return { mailboxHandle: handle, forwarded: [] }
-    }
-    if (!this.deps.getDb()) {
+    if (handle.startsWith('run:') || handle.startsWith('dispatch:') || !this.deps.getDb()) {
       return { mailboxHandle: handle, forwarded: [] }
     }
     if (!this.deps.hasTerminalHandle(handle)) {
