@@ -2118,7 +2118,9 @@
         "notSetUp": "설정되지 않음",
         "manage": "관리",
         "setUp": "설정",
-        "cloudSandboxesConnect": "클라우드 샌드박스:"
+        "cloudSandboxesConnect": "클라우드 샌드박스:",
+        "saveFailed": "Could not save provider settings. Try again.",
+        "disconnectFailed": "Could not disconnect provider. Try again."
       },
       "env": {
         "keyPlaceholder": "ENV_NAME",
@@ -2295,7 +2297,8 @@
           "downloadTitle": "Bun AOT 런타임 다운로드 중",
           "disableDesc": "다시 시작하면 Orca가 표준 Electron 도우미 런타임으로 전환됩니다.",
           "readyDesc": "컴파일된 Bun AOT 런타임으로 백그라운드 도우미를 실행하려면 Orca를 다시 시작하세요.",
-          "downloadDesc": "이 기기용 네이티브 Bun AOT 도우미 바이너리를 가져오는 중입니다. 언제든지 취소하고 표준 런타임을 계속 사용할 수 있습니다."
+          "downloadDesc": "이 기기용 네이티브 Bun AOT 도우미 바이너리를 가져오는 중입니다. 언제든지 취소하고 표준 런타임을 계속 사용할 수 있습니다.",
+          "pausedTitle": "Bun AOT runtime paused"
         },
         "verifying": "체크섬 확인 중…",
         "stalled": "다운로드가 멈췄습니다 — {{seconds}}초 동안 수신된 데이터가 없습니다.",
@@ -2312,7 +2315,11 @@
           "memory": "메모리",
           "performance": "성능",
           "startup": "시작"
-        }
+        },
+        "bundledCopy": "Run background helpers on the bundled native Bun AOT runtime for faster startup and lower memory use. Restart to apply. Turn off to switch back to Electron.",
+        "killSwitched": "Temporarily paused by a remote safety policy. Orca will use the standard Electron runtime.",
+        "disabledAfterFailure": "Automatically paused for this version after a helper startup failure. Toggle on to retry.",
+        "stayOnStandard": "Stay on standard runtime"
       },
       "slackQuestionCards": {
         "title": "Bots용 Slack 질문 카드",
@@ -4916,7 +4923,8 @@
         "gitlabSearchIssues": "GitLab 이슈 또는 #123 검색",
         "gitlabSearchMrs": "GitLab MR 검색",
         "blockedBadge": "차단됨",
-        "blockedByOpenIssues_other": "열린 이슈 {{count}}개로 인해 차단됨"
+        "blockedByOpenIssues_other": "열린 이슈 {{count}}개로 인해 차단됨",
+        "blockedByOpenIssues_one": "Blocked by {{count}} open issue"
       },
       "Terminal": {
         "73768427cf": "닫기",
@@ -6233,7 +6241,8 @@
             "cannotOpenInCli": "이 세션은 CLI에서 열 수 없습니다.",
             "queuedPromptsTitle": "대기열의 프롬프트는 터미널로 옮겨지지 않습니다",
             "queuedPromptsDescription_other": "이 채팅의 대기열에 프롬프트가 {{count}}개 있습니다. 터미널 세션은 Orca의 프롬프트 대기열을 이어받을 수 없습니다. 프롬프트는 채팅에 남아 있으며 그곳에서 계속 실행될 수 있습니다.",
-            "queuedPromptsUnknownDescription": "Orca가 이 채팅의 대기열에 프롬프트가 있는지 확인하지 못했습니다. 터미널 세션은 Orca의 프롬프트 대기열을 이어받을 수 없습니다. 대기 중인 프롬프트는 채팅에 남아 있으며 그곳에서 계속 실행될 수 있습니다."
+            "queuedPromptsUnknownDescription": "Orca가 이 채팅의 대기열에 프롬프트가 있는지 확인하지 못했습니다. 터미널 세션은 Orca의 프롬프트 대기열을 이어받을 수 없습니다. 대기 중인 프롬프트는 채팅에 남아 있으며 그곳에서 계속 실행될 수 있습니다.",
+            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. Terminal sessions can't carry over Orca's prompt queue — it stays in the chat and may still run there."
           },
           "tabCreateEntry": {
             "fileNotFound": "파일을 찾을 수 없음: {{path}}",
@@ -14424,7 +14433,11 @@
           "middleClickAriaLabel": "가운데 클릭",
           "actionsLabelV2": "동작 메뉴 표시",
           "openLinkLabel": "링크 열기",
-          "defaultBehaviorLabel": "기본 동작 사용"
+          "defaultBehaviorLabel": "기본 동작 사용",
+          "requireCmdClickForFilesLabel": "Require ⌘-click for files",
+          "requireCtrlClickForFilesLabel": "Require Ctrl-click for files",
+          "plainClickNoneWebLinkHintMac": "Terminal web links also need ⌘-click. Web links in chats still open on a plain click.",
+          "plainClickNoneWebLinkHintNonMac": "Terminal web links also need Ctrl-click. Web links in chats still open on a plain click."
         },
         "ReleaseChannelSection": {
           "switchFailed": "해당 버전으로 전환할 수 없습니다.",
@@ -19935,7 +19948,9 @@
             "appearanceLight": "밝게",
             "appearanceDark": "어둡게",
             "fitWidth": "너비에 맞춤",
-            "zoomPercent": "확대/축소 {{value0}}%"
+            "zoomPercent": "확대/축소 {{value0}}%",
+            "c5f0e4d3b2a1_one": "Imported {{value0}} cookie from {{value1}} ({{value2}}).",
+            "d6a1f5e4c3b2_one": "Imported {{value0}} cookie from {{value1}}."
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "AI에 첨부",
@@ -26476,7 +26491,10 @@
         "partitionSkipped": "쿠키 {{count}}개의 사이트 파티션을 읽을 수 없었습니다.",
         "partitionSkipped_other": "쿠키 {{count}}개의 사이트 파티션을 읽을 수 없었습니다.",
         "writeRejected": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다.",
-        "writeRejected_other": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다."
+        "writeRejected_other": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다.",
+        "undecryptable_one": "{{count}} cookie couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "partitionSkipped_one": "{{count}} cookie had an unreadable site partition.",
+        "writeRejected_one": "{{count}} cookie couldn't be written to the session."
       },
       "actionShort": "가져오기",
       "completeSubtitle": "{{browser}} 가져오기 요약",
@@ -26533,7 +26551,13 @@
       "passwordsFailedShort": "비밀번호를 가져오지 못했습니다",
       "passwordsUndecryptableCsvHint": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
       "passwordsUndecryptableCsvHint_other": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
-      "passwordsUnsupportedBrowser": "{{browser}}에서 비밀번호를 직접 가져올 수 없습니다."
+      "passwordsUnsupportedBrowser": "{{browser}}에서 비밀번호를 직접 가져올 수 없습니다.",
+      "fileImported_one": "Imported {{count}} cookie from file.",
+      "cookiesAppBound_one": "{{count}} cookie uses app-bound encryption and couldn't be decrypted.",
+      "cookiesKeyringUnavailable_one": "{{count}} cookie couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesPartitionSkipped_one": "{{count}} cookie had an unreadable site partition and was skipped.",
+      "cookiesUndecryptable_one": "{{count}} cookie couldn't be decrypted. Make sure the browser is fully closed.",
+      "passwordsUndecryptableCsvHint_one": "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it."
     },
     "passkey": {
       "notice": {
@@ -35065,7 +35089,8 @@
       "last": "이 폴더의 마지막 결정",
       "unavailable": "대기 중인 결정이 없습니다.",
       "activity": "활동 보기",
-      "loadFailed": "대기 중인 결정을 불러오지 못했습니다."
+      "loadFailed": "대기 중인 결정을 불러오지 못했습니다.",
+      "size_one": "{{count}} bot"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "이 채팅만",

@@ -4923,7 +4923,8 @@
         "gitlabSearchIssues": "GitLab の Issue または #123 を検索",
         "gitlabSearchMrs": "GitLab のマージリクエストを検索",
         "blockedBadge": "ブロック中",
-        "blockedByOpenIssues_other": "{{count}} 件のオープンな Issue によりブロック中"
+        "blockedByOpenIssues_other": "{{count}} 件のオープンな Issue によりブロック中",
+        "blockedByOpenIssues_one": "Blocked by {{count}} open issue"
       },
       "Terminal": {
         "73768427cf": "閉じる",
@@ -6240,7 +6241,8 @@
             "cannotOpenInCli": "このセッションは CLI で開けません。",
             "queuedPromptsTitle": "キュー内のプロンプトはターミナルに移動しません",
             "queuedPromptsDescription_other": "このチャットのキューには {{count}} 件のプロンプトがあります。ターミナルセッションは Orca のプロンプトキューを引き継げません。プロンプトはチャットに残り、そこで実行される場合があります。",
-            "queuedPromptsUnknownDescription": "このチャットのキューにプロンプトがあるかどうかを確認できませんでした。ターミナルセッションは Orca のプロンプトキューを引き継げません。キュー内のプロンプトはチャットに残り、そこで実行される場合があります。"
+            "queuedPromptsUnknownDescription": "このチャットのキューにプロンプトがあるかどうかを確認できませんでした。ターミナルセッションは Orca のプロンプトキューを引き継げません。キュー内のプロンプトはチャットに残り、そこで実行される場合があります。",
+            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. Terminal sessions can't carry over Orca's prompt queue — it stays in the chat and may still run there."
           },
           "tabCreateEntry": {
             "fileNotFound": "ファイルが見つかりません: {{path}}",
@@ -19946,7 +19948,9 @@
             "appearanceLight": "ライト",
             "appearanceDark": "ダーク",
             "fitWidth": "幅に合わせる",
-            "zoomPercent": "ズーム {{value0}}%"
+            "zoomPercent": "ズーム {{value0}}%",
+            "c5f0e4d3b2a1_one": "Imported {{value0}} cookie from {{value1}} ({{value2}}).",
+            "d6a1f5e4c3b2_one": "Imported {{value0}} cookie from {{value1}}."
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "AIにアタッチする",
@@ -26487,7 +26491,10 @@
         "partitionSkipped": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
         "partitionSkipped_other": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
         "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。",
-        "writeRejected_other": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
+        "writeRejected_other": "{{count}} 件の Cookie をセッションに書き込めませんでした。",
+        "undecryptable_one": "{{count}} cookie couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "partitionSkipped_one": "{{count}} cookie had an unreadable site partition.",
+        "writeRejected_one": "{{count}} cookie couldn't be written to the session."
       },
       "actionShort": "インポート",
       "completeSubtitle": "{{browser}} のインポート概要",
@@ -26544,7 +26551,13 @@
       "passwordsFailedShort": "パスワードをインポートできませんでした",
       "passwordsUndecryptableCsvHint": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
-      "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。"
+      "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。",
+      "fileImported_one": "Imported {{count}} cookie from file.",
+      "cookiesAppBound_one": "{{count}} cookie uses app-bound encryption and couldn't be decrypted.",
+      "cookiesKeyringUnavailable_one": "{{count}} cookie couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesPartitionSkipped_one": "{{count}} cookie had an unreadable site partition and was skipped.",
+      "cookiesUndecryptable_one": "{{count}} cookie couldn't be decrypted. Make sure the browser is fully closed.",
+      "passwordsUndecryptableCsvHint_one": "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it."
     },
     "passkey": {
       "notice": {
@@ -35136,7 +35149,8 @@
       "last": "このフォルダー内の最後の決定です",
       "unavailable": "保留中の決定はありません。",
       "activity": "アクティビティを表示",
-      "loadFailed": "保留中の決定を読み込めませんでした。"
+      "loadFailed": "保留中の決定を読み込めませんでした。",
+      "size_one": "{{count}} bot"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "このチャットのみ",

@@ -886,7 +886,10 @@
         "partitionSkipped": "有 {{count}} 個 Cookie 的網站分割區無法讀取。",
         "partitionSkipped_other": "有 {{count}} 個 Cookie 的網站分割區無法讀取。",
         "writeRejected": "無法將 {{count}} 個 Cookie 寫入工作階段。",
-        "writeRejected_other": "無法將 {{count}} 個 Cookie 寫入工作階段。"
+        "writeRejected_other": "無法將 {{count}} 個 Cookie 寫入工作階段。",
+        "undecryptable_one": "{{count}} cookie couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "partitionSkipped_one": "{{count}} cookie had an unreadable site partition.",
+        "writeRejected_one": "{{count}} cookie couldn't be written to the session."
       },
       "actionShort": "匯入",
       "completeSubtitle": "{{browser}} 匯入摘要",
@@ -943,7 +946,13 @@
         "cookieCount_other": "{{count}} 個 Cookie",
         "count_one": "已選擇 {{count}} 個網站。",
         "cookieCount_one": "{{count}} 個 Cookie"
-      }
+      },
+      "fileImported_one": "Imported {{count}} cookie from file.",
+      "cookiesAppBound_one": "{{count}} cookie uses app-bound encryption and couldn't be decrypted.",
+      "cookiesKeyringUnavailable_one": "{{count}} cookie couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesPartitionSkipped_one": "{{count}} cookie had an unreadable site partition and was skipped.",
+      "cookiesUndecryptable_one": "{{count}} cookie couldn't be decrypted. Make sure the browser is fully closed.",
+      "passwordsUndecryptableCsvHint_one": "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it."
     },
     "passkey": {
       "notice": {
@@ -3187,7 +3196,9 @@
         "notSetUp": "未設定",
         "manage": "管理",
         "setUp": "設定",
-        "cloudSandboxesConnect": "雲端沙箱："
+        "cloudSandboxesConnect": "雲端沙箱：",
+        "saveFailed": "Could not save provider settings. Try again.",
+        "disconnectFailed": "Could not disconnect provider. Try again."
       },
       "env": {
         "keyPlaceholder": "ENV_NAME",
@@ -3364,7 +3375,8 @@
           "downloadTitle": "正在下載 Bun AOT 執行環境",
           "disableDesc": "Orca 會在重新啟動時切回標準 Electron 輔助執行環境。",
           "readyDesc": "重新啟動 Orca，以使用預先編譯的 Bun AOT 執行環境啟動背景輔助程式。",
-          "downloadDesc": "正在為你的電腦擷取原生 Bun AOT 輔助二進位檔。你隨時可以取消以繼續使用標準執行環境。"
+          "downloadDesc": "正在為你的電腦擷取原生 Bun AOT 輔助二進位檔。你隨時可以取消以繼續使用標準執行環境。",
+          "pausedTitle": "Bun AOT runtime paused"
         },
         "verifying": "正在驗證檢查碼…",
         "stalled": "下載停滯：已 {{seconds}} 秒未收到資料。",
@@ -3381,7 +3393,11 @@
           "memory": "記憶體",
           "performance": "效能",
           "startup": "啟動"
-        }
+        },
+        "bundledCopy": "Run background helpers on the bundled native Bun AOT runtime for faster startup and lower memory use. Restart to apply. Turn off to switch back to Electron.",
+        "killSwitched": "Temporarily paused by a remote safety policy. Orca will use the standard Electron runtime.",
+        "disabledAfterFailure": "Automatically paused for this version after a helper startup failure. Toggle on to retry.",
+        "stayOnStandard": "Stay on standard runtime"
       },
       "slackQuestionCards": {
         "title": "Bots 的 Slack 提問卡片",
@@ -6000,7 +6016,8 @@
         "gitlabSearchIssues": "搜尋 GitLab 議題或 #123",
         "gitlabSearchMrs": "搜尋 GitLab 合併請求",
         "blockedBadge": "已阻塞",
-        "blockedByOpenIssues_other": "被 {{count}} 個未關閉的議題阻塞"
+        "blockedByOpenIssues_other": "被 {{count}} 個未關閉的議題阻塞",
+        "blockedByOpenIssues_one": "Blocked by {{count}} open issue"
       },
       "Terminal": {
         "73768427cf": "關閉",
@@ -7317,7 +7334,8 @@
             "cannotOpenInCli": "無法在 CLI 中開啟此工作階段。",
             "queuedPromptsTitle": "佇列中的提示詞不會移至終端機",
             "queuedPromptsDescription_other": "此聊天的佇列中有 {{count}} 則提示詞。終端機工作階段無法帶走 Orca 的提示詞佇列，這些提示詞會留在聊天中，之後仍可能在聊天中執行。",
-            "queuedPromptsUnknownDescription": "Orca 無法確認此聊天的佇列中是否有提示詞。終端機工作階段無法帶走 Orca 的提示詞佇列，佇列中的提示詞會留在聊天中，之後仍可能在聊天中執行。"
+            "queuedPromptsUnknownDescription": "Orca 無法確認此聊天的佇列中是否有提示詞。終端機工作階段無法帶走 Orca 的提示詞佇列，佇列中的提示詞會留在聊天中，之後仍可能在聊天中執行。",
+            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. Terminal sessions can't carry over Orca's prompt queue — it stays in the chat and may still run there."
           },
           "tabCreateEntry": {
             "fileNotFound": "找不到檔案：{{path}}",
@@ -15056,7 +15074,11 @@
           "middleClickAriaLabel": "中鍵點選",
           "actionsLabelV2": "顯示操作",
           "openLinkLabel": "開啟連結",
-          "defaultBehaviorLabel": "使用預設行為"
+          "defaultBehaviorLabel": "使用預設行為",
+          "requireCmdClickForFilesLabel": "Require ⌘-click for files",
+          "requireCtrlClickForFilesLabel": "Require Ctrl-click for files",
+          "plainClickNoneWebLinkHintMac": "Terminal web links also need ⌘-click. Web links in chats still open on a plain click.",
+          "plainClickNoneWebLinkHintNonMac": "Terminal web links also need Ctrl-click. Web links in chats still open on a plain click."
         },
         "PluginConsentDialog": {
           "reconsent": "自你核准後已變更",
@@ -21019,7 +21041,9 @@
             "appearanceLight": "淺色",
             "appearanceDark": "深色",
             "fitWidth": "符合寬度",
-            "zoomPercent": "縮放 {{value0}}%"
+            "zoomPercent": "縮放 {{value0}}%",
+            "c5f0e4d3b2a1_one": "Imported {{value0}} cookie from {{value1}} ({{value2}}).",
+            "d6a1f5e4c3b2_one": "Imported {{value0}} cookie from {{value1}}."
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "附加到 AI",
@@ -34932,7 +34956,8 @@
       "last": "此資料夾中的最後一個待決定項目",
       "unavailable": "目前沒有待決定的項目。",
       "activity": "檢視活動",
-      "loadFailed": "無法載入待決定的項目。"
+      "loadFailed": "無法載入待決定的項目。",
+      "size_one": "{{count}} bot"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
