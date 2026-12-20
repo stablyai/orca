@@ -157,6 +157,7 @@ export function segmentByteSpans(
   mergeGapBytes = 64 * 1024
 ): SegmentByteSpan[] {
   const raw: { start: number; end: number }[] = []
+  let ordered = true
   const addTrack = (track: Mp4Track | null, startIdx: number, endIdx: number): void => {
     if (!track || endIdx <= startIdx) {
       return
@@ -169,6 +170,9 @@ export function segmentByteSpans(
         if (last && start >= last.start && start <= last.end + mergeGapBytes) {
           last.end = Math.max(last.end, start + size)
         } else {
+          if (last && start < last.start) {
+            ordered = false
+          }
           raw.push({ start, end: start + size })
         }
       }
@@ -179,7 +183,9 @@ export function segmentByteSpans(
   if (raw.length === 0) {
     return []
   }
-  raw.sort((a, b) => a.start - b.start)
+  if (!ordered) {
+    raw.sort((a, b) => a.start - b.start)
+  }
   const merged: SegmentByteSpan[] = []
   let curStart = raw[0]!.start
   let curEnd = raw[0]!.end
