@@ -287,7 +287,10 @@
                 {
                   "el": "TitlePrSlot",
                   "when": "vars.metaRowTrailing && vars.titlePr",
-                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                  "props": {
+                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming",
+                    "flushEnd": true
+                  }
                 }
               ]
             }

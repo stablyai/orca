@@ -1,8 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { useTranslate } from '@/i18n/use-translate'
-import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
+import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import {
+  getRuntimeEnvironmentRevision,
+  onRuntimeEnvironmentRevisionsPublished,
+  runtimeEnvironmentLifetime
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
@@ -19,6 +26,10 @@ import {
   WorktreeCardDetailSection,
   WorktreeCardDetailSectionContent
 } from './WorktreeCardDetailSection'
+
+function subscribeWithoutPairing(): () => void {
+  return () => {}
+}
 
 export function WorktreeCardFolderDetails({
   workspace,
@@ -38,43 +49,65 @@ export function WorktreeCardFolderDetails({
     workspace.hostId ??
     (runtimeOwnerEnvironmentId ? toRuntimeExecutionHostId(runtimeOwnerEnvironmentId) : repoHostId)
   const isGit = repo !== undefined && repo.kind !== 'folder'
-  const connectionId = repo?.connectionId ?? undefined
   const target = useAppStoreFieldsWhen(
     isGit && open && hostId !== undefined,
     workspaceOwnerKeys,
-    useShallow((state) =>
-      hostId ? runtimeTargetForWorkspaceOwner(state, { workspaceId: id, hostId }) : null
-    ),
+    useShallow((state) => {
+      if (!hostId) {
+        return null
+      }
+      const owner = resolveOwner(state, { workspaceId: id, hostId })
+      // Git status only runs on the serving endpoint, never at its SSH location.
+      return owner.kind === 'resolved' && owner.owner.at === 'local'
+        ? hostRouteForAuthority(owner.owner).target
+        : null
+    }),
     null
   )
-  const key = JSON.stringify([id, hostId, path, connectionId, target])
-  const [result, setResult] = useState<{ key: string; count: number | null } | null>(null)
+  const key = JSON.stringify([id, hostId, path, target])
+  const pairingId =
+    target?.kind === 'environment' ? runtimeEnvironmentPairingId(target.environmentId) : null
+  // The lifetime survives same-host rotations, not replacement of the machine behind the ID.
+  const pairing = useSyncExternalStore(
+    pairingId === null ? subscribeWithoutPairing : onRuntimeEnvironmentRevisionsPublished,
+    () =>
+      pairingId !== null && getRuntimeEnvironmentRevision(pairingId) !== undefined
+        ? runtimeEnvironmentLifetime(pairingId).signal
+        : null,
+    () => null
+  )
+  const [result, setResult] = useState<{
+    key: string
+    pairing: AbortSignal | null
+    count: number | null
+  } | null>(null)
 
   useEffect(() => {
-    if (!target) {
+    if (!target || (pairingId !== null && !pairing)) {
       return
     }
     const controller = new AbortController()
+    const signal = pairing ? AbortSignal.any([controller.signal, pairing]) : controller.signal
     void getRuntimeGitStatus(
-      { target, worktreeId: id, worktreePath: path, connectionId },
-      { admissionTier: 'background', includeLineStats: false, signal: controller.signal }
+      { target, worktreeId: id, worktreePath: path },
+      { admissionTier: 'background', includeLineStats: false, signal }
     )
       .then((status) => {
-        if (!controller.signal.aborted) {
+        if (!signal.aborted) {
           const count =
             !status.didHitLimit && status.readError === undefined
               ? countWorkspaceChangedFiles(status.entries)
               : null
-          setResult({ key, count })
+          setResult({ key, pairing, count })
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) {
-          setResult({ key, count: null })
+        if (!signal.aborted) {
+          setResult({ key, pairing, count: null })
         }
       })
     return () => controller.abort()
-  }, [connectionId, id, key, path, target])
+  }, [id, key, pairing, pairingId, path, target])
 
   return (
     <WorktreeCardDetailSection>
@@ -84,7 +117,11 @@ export function WorktreeCardFolderDetails({
       />
       <WorktreeCardDetailSectionContent className="space-y-1">
         <div className="break-all font-mono text-2xs text-foreground">{path}</div>
-        {target && result?.key === key && result.count !== null ? (
+        {target &&
+        result?.key === key &&
+        result.pairing === pairing &&
+        !pairing?.aborted &&
+        result.count !== null ? (
           <div className="text-2xs text-muted-foreground">
             {t(
               'auto.components.editor.CombinedDiffViewer.changedFiles',
