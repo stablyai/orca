@@ -55,7 +55,7 @@ describe('saveOpenAiSpeechApiKey OS-backed requirement', () => {
   it('saves sealed when required and OS-keychain sealing is active', async () => {
     installStore(true, { kind: 'os-keychain' })
     setRequireOsBackedCredentialProtectionResolver(() => true)
-    await saveOpenAiSpeechApiKey('sk-speech-sealed-001')
+    await saveOpenAiSpeechApiKey('fixture-key-speech-sealed-001')
     expect(await getOpenAiSpeechApiKeyProtection()).toBe('sealed')
   })
 
@@ -64,13 +64,13 @@ describe('saveOpenAiSpeechApiKey OS-backed requirement', () => {
     setRequireOsBackedCredentialProtectionResolver(() => true)
 
     installStore(false, { kind: 'none', reason: 'no OS keyring' })
-    await expect(saveOpenAiSpeechApiKey('sk-speech-new-001')).rejects.toThrow(
+    await expect(saveOpenAiSpeechApiKey('fixture-key-speech-new-001')).rejects.toThrow(
       'OS-backed protection is required'
     )
     expect(existsSync(getOpenAiKeyPath())).toBe(false)
 
     installStore(true, { kind: 'host-key', warning: 'host-held key' })
-    await expect(saveOpenAiSpeechApiKey('sk-speech-new-001')).rejects.toThrow('host-key')
+    await expect(saveOpenAiSpeechApiKey('fixture-key-speech-new-001')).rejects.toThrow('host-key')
     expect(existsSync(getOpenAiKeyPath())).toBe(false)
     warnSpy.mockRestore()
   })
@@ -78,18 +78,18 @@ describe('saveOpenAiSpeechApiKey OS-backed requirement', () => {
   it('leaves an existing key intact on refusal and keeps plaintext fallback when not required', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     installStore(true, { kind: 'os-keychain' })
-    await saveOpenAiSpeechApiKey('sk-speech-existing-001')
+    await saveOpenAiSpeechApiKey('fixture-key-speech-existing-001')
     const before = readFileSync(getOpenAiKeyPath())
 
     installStore(false, { kind: 'none', reason: 'no OS keyring' })
     setRequireOsBackedCredentialProtectionResolver(() => true)
-    await expect(saveOpenAiSpeechApiKey('sk-speech-replacement-002')).rejects.toThrow(
+    await expect(saveOpenAiSpeechApiKey('fixture-key-speech-replacement-002')).rejects.toThrow(
       'OS-backed protection is required'
     )
     expect(readFileSync(getOpenAiKeyPath())).toEqual(before)
 
     setRequireOsBackedCredentialProtectionResolver(() => false)
-    await saveOpenAiSpeechApiKey('sk-speech-plain-001')
+    await saveOpenAiSpeechApiKey('fixture-key-speech-plain-001')
     expect(await getOpenAiSpeechApiKeyProtection()).toBe('plaintext')
     warnSpy.mockRestore()
   })

@@ -77,7 +77,7 @@ describe('encrypted API key status single-read snapshot', () => {
 
   it('derives every status field from one read even when another process clears the file mid-status', async () => {
     const store = createStoreInstance()
-    await store.save('sk-snapshot-001')
+    await store.save('fixture-key-snapshot-001')
     const path = store.envelopeFile().path
 
     readState.keyReads = 0
@@ -95,7 +95,7 @@ describe('encrypted API key status single-read snapshot', () => {
 
   it('keeps the snapshot when another process replaces the key with plaintext mid-status', async () => {
     const store = createStoreInstance()
-    await store.save('sk-snapshot-002')
+    await store.save('fixture-key-snapshot-002')
     const path = store.envelopeFile().path
 
     readState.keyReads = 0
@@ -116,7 +116,7 @@ describe('encrypted API key status single-read snapshot', () => {
 
   it('rejects status on an indeterminate read instead of reporting a saved key', async () => {
     const store = createStoreInstance()
-    await store.save('sk-unreadable-001')
+    await store.save('fixture-key-unreadable-001')
     readState.failReadsWithEacces = true
     await expect(store.status()).rejects.toBeInstanceOf(ApiKeyFileUnreadableError)
   })
