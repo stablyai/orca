@@ -15,6 +15,7 @@ export type RemoteRuntimeHostChatNamingPushState = {
   pairingRevisions: Map<string, number>
   /** Hosts whose loaded pending intent was promoted to uncertain here; not yet published to settings. */
   promotedUncertainHosts: readonly string[]
+  readonly changeVersion: number
   onChange?: () => void
   isCurrent?: () => boolean
   /** Durably flushes the persisted state; awaited before an RPC may rely on a recorded intent. */
@@ -55,6 +56,7 @@ export function createRemoteRuntimeHostChatNamingPushState(
       promotedUncertainHosts.push(environmentId)
     }
   }
+  let changeVersion = 0
   return {
     snapshots,
     divergentHosts,
@@ -62,7 +64,13 @@ export function createRemoteRuntimeHostChatNamingPushState(
     uncertainHosts,
     pairingRevisions,
     promotedUncertainHosts,
-    onChange
+    get changeVersion() {
+      return changeVersion
+    },
+    onChange: () => {
+      changeVersion++
+      onChange?.()
+    }
   }
 }
 
@@ -166,12 +174,6 @@ export function restoreHostState(
   state.onChange?.()
 }
 
-/**
- * Bind the journal to the pairing this attempt read from. A different revision means the catalog
- * entry was re-paired: the predecessor's snapshot, divergence and pending intent describe another
- * host, so they are dropped before any decision uses them. A legacy entry with no revision is
- * adopted by the first pairing-bound attempt instead of discarding its recovery pause.
- */
 export function bindPushStateToPairing(
   state: RemoteRuntimeHostChatNamingPushState,
   environmentId: string,
@@ -184,10 +186,16 @@ export function bindPushStateToPairing(
   if (stored === pairingRevision) {
     return
   }
-  if (stored !== undefined) {
-    state.snapshots.delete(environmentId)
-    state.divergentHosts.delete(environmentId)
-    state.pendingIntents.delete(environmentId)
+  // An unversioned row cannot identify the host. Preserve only the need for explicit recovery.
+  const recover =
+    stored === undefined &&
+    (state.pendingIntents.has(environmentId) || state.uncertainHosts.has(environmentId))
+  state.snapshots.delete(environmentId)
+  state.divergentHosts.delete(environmentId)
+  state.pendingIntents.delete(environmentId)
+  if (recover) {
+    state.uncertainHosts.add(environmentId)
+  } else {
     state.uncertainHosts.delete(environmentId)
   }
   state.pairingRevisions.set(environmentId, pairingRevision)
@@ -199,14 +207,17 @@ export async function settleHostState(
   state: RemoteRuntimeHostChatNamingPushState,
   environmentId: string,
   snapshot: boolean | undefined,
-  divergent: boolean
+  divergent: boolean,
+  keepPaused = false
 ): Promise<void> {
   const before = captureHostState(state, environmentId)
   for (let attempt = 0; ; attempt++) {
     const next = serializeRemoteRuntimeHostChatNamingPushState(state)
+    const version = state.changeVersion
     const captured = JSON.stringify(next)
     next[environmentId] = {
       ...(snapshot !== undefined ? { snapshot } : {}),
+      ...(keepPaused ? { uncertain: true } : {}),
       ...(divergent ? { divergent: true } : {}),
       ...(before.pairingRevision !== undefined ? { pairingRevision: before.pairingRevision } : {})
     }
@@ -214,7 +225,10 @@ export async function settleHostState(
     if (state.isCurrent?.() === false || !hostStateMatches(state, environmentId, before)) {
       throw new Error('Chat naming settlement was superseded.')
     }
-    if (JSON.stringify(serializeRemoteRuntimeHostChatNamingPushState(state)) === captured) {
+    if (
+      version === state.changeVersion &&
+      JSON.stringify(serializeRemoteRuntimeHostChatNamingPushState(state)) === captured
+    ) {
       break
     }
     if (attempt >= 2) {
@@ -226,6 +240,6 @@ export async function settleHostState(
     snapshot,
     divergent,
     pending: undefined,
-    uncertain: false
+    uncertain: keepPaused
   })
 }

@@ -127,6 +127,13 @@ function createPushAttempt(
       return
     }
     bindPushStateToPairing(state, push.environmentId, push.pairingRevision)
+    if (
+      !resuming &&
+      state.uncertainHosts.has(push.environmentId) &&
+      !state.pendingIntents.has(push.environmentId)
+    ) {
+      return
+    }
     // A host edited in its own Settings keeps its value; divergence is sticky, also across restarts.
     if (state.divergentHosts.has(push.environmentId)) {
       return
@@ -297,17 +304,11 @@ export function reconcileRemoteRuntimeHostChatNamingPush(
       state,
       environmentId,
       hostValue === agreed ? state.snapshots.get(environmentId) : hostValue,
-      hostValue !== agreed && hostValue !== pending
+      hostValue !== agreed && hostValue !== pending,
+      hostValue === agreed
     )
     if (hostValue === agreed) {
-      try {
-        await createPushAttempt(push, readNaming, state, true)()
-      } catch (error) {
-        if (state.isCurrent?.() !== false && !state.pendingIntents.has(environmentId)) {
-          markUncertain(state, environmentId)
-        }
-        throw error
-      }
+      await createPushAttempt(push, readNaming, state, true)()
     }
   })
 }

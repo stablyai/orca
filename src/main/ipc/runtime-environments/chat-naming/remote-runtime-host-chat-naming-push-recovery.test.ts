@@ -199,59 +199,46 @@ describe('chat naming push recovery and pairing binding', () => {
     })
   })
 
-  it('adopts a legacy unbound pending entry under the first pairing-bound attempt', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    let hostValue = false
-    const call = vi.fn(async (_method: string, params: unknown) => {
-      hostValue = namingTarget(params)
-      return {
-        id: 'push',
-        ok: true as const,
-        result: {},
-        _meta: { runtimeId: 'remote-legacy-pending' }
-      }
-    })
+  it('keeps a legacy pause across restart without accepting the previous host’s target', async () => {
     const state = createRemoteRuntimeHostChatNamingPushState({
-      'remote-legacy-pending': { snapshot: false, pending: true }
+      host: { snapshot: false, pending: true }
     })
-    expect(state.uncertainHosts.has('remote-legacy-pending')).toBe(true)
-
-    await pushRemoteRuntimeHostChatNaming(
-      {
-        environmentId: 'remote-legacy-pending',
-        pairingRevision: 3,
-        call,
-        readHostNaming: async () => hostValue,
-        hostSupports: async () => 'supported'
+    const push = {
+      environmentId: 'host',
+      pairingRevision: 3,
+      call: async (): Promise<never> => {
+        throw new Error('unexpected write')
       },
-      () => ({ antigravityChatNaming: true }),
-      [],
-      state
-    )
-
-    expect(call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
-    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
-      'remote-legacy-pending': { snapshot: true, pairingRevision: 3 }
+      readHostNaming: async () => true,
+      hostSupports: async () => 'supported' as const
+    }
+    const read = () => ({ antigravityChatNaming: false })
+    await pushRemoteRuntimeHostChatNaming(push, read, [], state)
+    const persisted = serializeRemoteRuntimeHostChatNamingPushState(state)
+    expect(persisted).toEqual({ host: { uncertain: true, pairingRevision: 3 } })
+    const restarted = createRemoteRuntimeHostChatNamingPushState(persisted)
+    await pushRemoteRuntimeHostChatNaming(push, read, [], restarted)
+    expect(serializeRemoteRuntimeHostChatNamingPushState(restarted)).toEqual(persisted)
+    await reconcileRemoteRuntimeHostChatNamingPush(push, read, restarted)
+    expect(serializeRemoteRuntimeHostChatNamingPushState(restarted)).toEqual({
+      host: { snapshot: true, divergent: true, pairingRevision: 3 }
     })
-    warn.mockRestore()
   })
 
-  it('adopts a legacy unbound divergence instead of discarding the recovery journal', async () => {
-    const call = vi.fn(async () => ({
-      id: 'push',
-      ok: true as const,
-      result: {},
-      _meta: { runtimeId: 'remote-legacy-divergent' }
-    }))
+  it('starts fresh instead of carrying an unversioned divergence to the current pairing', async () => {
     const state = createRemoteRuntimeHostChatNamingPushState({
-      'remote-legacy-divergent': { snapshot: true, divergent: true }
+      host: { snapshot: true, divergent: true }
     })
-
     await pushRemoteRuntimeHostChatNaming(
       {
-        environmentId: 'remote-legacy-divergent',
+        environmentId: 'host',
         pairingRevision: 3,
-        call,
+        call: async () => ({
+          id: 'push',
+          ok: true as const,
+          result: {},
+          _meta: { runtimeId: 'host' }
+        }),
         readHostNaming: async () => false,
         hostSupports: async () => 'supported'
       },
@@ -259,10 +246,8 @@ describe('chat naming push recovery and pairing binding', () => {
       [],
       state
     )
-
-    expect(call).not.toHaveBeenCalled()
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
-      'remote-legacy-divergent': { snapshot: true, divergent: true, pairingRevision: 3 }
+      host: { snapshot: false, pairingRevision: 3 }
     })
   })
 
@@ -526,18 +511,43 @@ describe('chat naming push recovery and pairing binding', () => {
     expect(durable).toEqual({ a: { snapshot: true }, b: { snapshot: true } })
   })
 
+  it('retries when another host publishes and rolls back during settlement', async () => {
+    const { state, reconcile } = failingResync(
+      'a',
+      { snapshot: false, pending: true, uncertain: true },
+      true
+    )
+    let durable
+    state.persist = async (next) => {
+      if (!durable) {
+        state.snapshots.set('b', true)
+        state.onChange?.()
+        state.snapshots.delete('b')
+        state.onChange?.()
+        durable = serializeRemoteRuntimeHostChatNamingPushState(state)
+      } else {
+        durable = next
+      }
+    }
+    await reconcile()
+    expect(durable).toEqual({ a: { snapshot: true } })
+  })
+
   it('retains a retry action when the resumed push cannot save its intent', async () => {
     const { state, reconcile } = failingResync(
       'a',
       { snapshot: false, pending: true, uncertain: true },
       false
     )
+    let durable
     state.persist = async (next) => {
+      durable = next ?? durable
       if (!next) {
         throw new Error('intent refused')
       }
     }
     await expect(reconcile()).rejects.toThrow('intent refused')
+    expect(durable).toEqual({ a: { snapshot: false, uncertain: true } })
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
       a: { snapshot: false, uncertain: true }
     })
