@@ -74,13 +74,12 @@ function refusalMessages(
   if (blocker.kind !== 'wsl-authored-worktrees' || !blocker.records?.length) {
     return [singleMessage(blocker, drivePath, context)]
   }
-  const pathsFor = (reason: WslWorktreeRepairBlockedRecord['reason']): string =>
+  const pathsFor = (reason: WslWorktreeRepairBlockedRecord['reason']): string[] =>
     (blocker.records ?? [])
       .filter((record) => record.reason === reason)
       .map((record) => record.path)
-      .join(', ')
   const messages: string[] = []
-  const missing = pathsFor('missing')
+  const missing = pathsFor('missing').join(', ')
   if (missing) {
     messages.push(
       translate(
@@ -90,7 +89,7 @@ function refusalMessages(
       )
     )
   }
-  const unreadable = pathsFor('unreadable')
+  const unreadable = pathsFor('unreadable').join(', ')
   if (unreadable) {
     messages.push(
       translate(
@@ -100,7 +99,7 @@ function refusalMessages(
       )
     )
   }
-  const otherRepo = pathsFor('other-repo')
+  const otherRepo = pathsFor('other-repo').join(', ')
   if (otherRepo) {
     messages.push(
       translate(
@@ -111,11 +110,8 @@ function refusalMessages(
     )
   }
   const outOfReach = pathsFor('out-of-reach')
-  return outOfReach
-    ? [
-        ...messages,
-        singleMessage({ ...blocker, paths: outOfReach.split(', ') }, drivePath, context)
-      ]
+  return outOfReach.length > 0
+    ? [...messages, singleMessage({ ...blocker, paths: outOfReach }, drivePath, context)]
     : messages
 }
 

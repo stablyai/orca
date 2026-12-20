@@ -33,7 +33,7 @@ import { orchestrationDbFile } from '../../runtime/orchestration/db/orchestratio
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { rewriteWslDriveUncState } from './wsl-drive-unc-state-rewrite'
 import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
-import { applyWslDriveUncWorktreeLinks } from './wsl-drive-unc-worktree-links'
+import { applyWslDriveUncWorktreeLinks, type WorktreeLinkIo } from './wsl-drive-unc-worktree-links'
 
 export type WslDriveUncConversionStartupDeps = {
   /** Where the journal lives. */
@@ -45,7 +45,11 @@ export type WslDriveUncConversionStartupDeps = {
   now?: () => Date
   /** Before each step that may take a while: a supervised backend core reports it is not stuck. */
   onProgress?: () => void
+  worktreeLinkIo?: WorktreeLinkIo
 }
+
+// A drive still missing after a week isn't coming back for this conversion.
+const WORKTREE_LINKS_PENDING_LIMIT_MS = 7 * 24 * 60 * 60 * 1000
 
 export type WslDriveUncConversionOutcome =
   | { migrationId: string; outcome: 'converted'; repoIds: string[]; folderWorkspaceIds: string[] }
@@ -94,10 +98,22 @@ async function runOne(
     !record.rewrittenStores.includes(WSL_DRIVE_UNC_WORKTREE_LINKS_STEP)
   ) {
     deps.onProgress?.()
-    if (await applyWslDriveUncWorktreeLinks(record.worktreeLinks)) {
+    const done = await applyWslDriveUncWorktreeLinks(record.worktreeLinks, deps.worktreeLinkIo)
+    const now = deps.now?.() ?? new Date()
+    const since = record.worktreeLinksPendingSince
+    const expired =
+      !done &&
+      since !== undefined &&
+      now.getTime() - Date.parse(since) > WORKTREE_LINKS_PENDING_LIMIT_MS
+    if (expired) {
+      console.warn('[wsl-drive-unc] Dropped worktree links pending since', since)
+    }
+    if (done || expired) {
       record = update(deps, record, {
         rewrittenStores: [...record.rewrittenStores, WSL_DRIVE_UNC_WORKTREE_LINKS_STEP]
       })
+    } else if (since === undefined) {
+      record = update(deps, record, { worktreeLinksPendingSince: now.toISOString() })
     }
   }
   const worktreeIds = new Map(record.worktreeIds)
@@ -175,7 +191,12 @@ function isStateKey<T extends object>(field: string, state: T): field is Extract
 function update(
   deps: WslDriveUncConversionStartupDeps,
   record: WslDriveUncConversion,
-  changes: Partial<Pick<WslDriveUncConversion, 'phase' | 'worktreeIds' | 'rewrittenStores'>>
+  changes: Partial<
+    Pick<
+      WslDriveUncConversion,
+      'phase' | 'worktreeIds' | 'rewrittenStores' | 'worktreeLinksPendingSince'
+    >
+  >
 ): WslDriveUncConversion {
   const next = { ...record, ...changes, updatedAt: (deps.now?.() ?? new Date()).toISOString() }
   writeWslDriveUncConversion(deps.userDataPath, next)

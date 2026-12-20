@@ -1,17 +1,26 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WorktreeLinkIo } from './wsl-drive-unc-worktree-links'
 
-const commits = vi.hoisted(() => {
-  const state: { seen: string[]; linkFile: string } = { seen: [], linkFile: '' }
+// The link files sit on C:, which this computer may lack: an in-memory drive stands in.
+const drive = vi.hoisted(() => {
+  const state: { files: Map<string, string>; rootThere: boolean; atCommit: string[] } = {
+    files: new Map(),
+    rootThere: true,
+    atCommit: []
+  }
   return state
 })
+const RECORD = 'C:\\src\\app\\.git\\worktrees\\wt\\gitdir'
+const WORKTREE = 'C:\\src\\wt\\.git'
+
 vi.mock('../../orca-profiles/project-transfer/profile-project-domain-state', () => ({
   readProfileProjectTransferState: () => ({ revision: 1, documents: [], state: {} }),
   writeProfileProjectDomainChanges: () => {
-    // What the link holds at the commit: the conversion's commit point comes first.
-    commits.seen.push(readFileSync(commits.linkFile, 'utf8'))
+    // What the record holds at the commit: the conversion's commit point comes first.
+    drive.atCommit.push(drive.files.get('C:\\src\\app\\.git\\worktrees\\wt\\gitdir') ?? '')
   }
 }))
 vi.mock('../../orca-profiles/project-transfer/profile-project-domain-changes', () => ({
@@ -25,15 +34,47 @@ const { runWslDriveUncConversionsAtStartup } = await import('./wsl-drive-unc-con
 const { listWslDriveUncConversions, writeWslDriveUncConversion } =
   await import('./wsl-drive-unc-conversion-journal')
 
-let dir = ''
-let recordFile = ''
-let worktreeFile = ''
+const io: WorktreeLinkIo = {
+  read: async (file) => {
+    const text = drive.files.get(file)
+    if (text === undefined) {
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+    }
+    return text
+  },
+  write: async (file, text) => void drive.files.set(file, text),
+  driveRootExists: async () => drive.rootThere
+}
+
 const RECORD_FROM = '/mnt/c/src/wt/.git'
 const RECORD_TO = 'C:/src/wt/.git'
 const WORKTREE_FROM = '/mnt/c/src/app/.git/worktrees/wt'
 const WORKTREE_TO = '../app/.git/worktrees/wt'
+const DAY_MS = 24 * 60 * 60 * 1000
 
-function journal(): void {
+let dir = ''
+
+const run = (storeRuns: string[] = [], at = new Date(0)) =>
+  runWslDriveUncConversionsAtStartup({
+    userDataPath: dir,
+    profileUserDataPath: dir,
+    profileId: 'p1',
+    stores: [{ id: 'history', run: () => void storeRuns.push('history') }],
+    worktreeLinkIo: io,
+    now: () => at
+  })
+
+const journal = () => listWslDriveUncConversions(dir)[0]
+const linksDone = () => journal()?.rewrittenStores.includes('worktree-links')
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'wsl-drive-unc-startup-'))
+  drive.files = new Map([
+    [RECORD, `${RECORD_FROM}\n`],
+    [WORKTREE, `gitdir: ${WORKTREE_FROM}\n`]
+  ])
+  drive.rootThere = true
+  drive.atCommit = []
   writeWslDriveUncConversion(dir, {
     version: 1,
     migrationId: 'conv-1',
@@ -46,35 +87,14 @@ function journal(): void {
     worktreeIds: [],
     worktreeLinks: [
       {
-        record: { file: recordFile, from: RECORD_FROM, to: RECORD_TO },
-        worktree: { file: worktreeFile, from: WORKTREE_FROM, to: WORKTREE_TO }
+        record: { file: RECORD, from: RECORD_FROM, to: RECORD_TO },
+        worktree: { file: WORKTREE, from: WORKTREE_FROM, to: WORKTREE_TO }
       }
     ],
     rewrittenStores: [],
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z'
+    createdAt: '1970-01-01T00:00:00.000Z',
+    updatedAt: '1970-01-01T00:00:00.000Z'
   })
-}
-
-const run = (storeRuns: string[]) =>
-  runWslDriveUncConversionsAtStartup({
-    userDataPath: dir,
-    profileUserDataPath: dir,
-    profileId: 'p1',
-    stores: [{ id: 'history', run: () => void storeRuns.push('history') }]
-  })
-
-const stepsDone = () => listWslDriveUncConversions(dir)[0]?.rewrittenStores
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'wsl-drive-unc-startup-'))
-  recordFile = join(dir, 'gitdir')
-  worktreeFile = join(dir, 'dot-git')
-  commits.seen = []
-  commits.linkFile = recordFile
-  writeFileSync(recordFile, `${RECORD_FROM}\n`)
-  writeFileSync(worktreeFile, `gitdir: ${WORKTREE_FROM}\n`)
-  journal()
 })
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
@@ -82,33 +102,59 @@ afterEach(() => {
 
 describe("a D1c conversion's worktree links at startup", () => {
   it('rewrites both links of a pair, only after the profile commit', async () => {
-    await run([])
-    expect(commits.seen).toEqual([`${RECORD_FROM}\n`])
-    expect(readFileSync(recordFile, 'utf8')).toBe(`${RECORD_TO}\n`)
-    expect(readFileSync(worktreeFile, 'utf8')).toBe(`gitdir: ${WORKTREE_TO}\n`)
-    expect(stepsDone()).toContain('worktree-links')
+    await run()
+    expect(drive.atCommit).toEqual([`${RECORD_FROM}\n`])
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_TO}\n`)
+    expect(drive.files.get(WORKTREE)).toBe(`gitdir: ${WORKTREE_TO}\n`)
+    expect(linksDone()).toBe(true)
   })
 
-  it('rewrites neither side while one is missing, keeps the step pending and runs the stores', async () => {
-    rmSync(worktreeFile)
+  it('waits for a drive that is not there yet, without holding back the stores', async () => {
+    drive.files.delete(WORKTREE)
+    drive.rootThere = false
     const storeRuns: string[] = []
     await run(storeRuns)
-    expect(readFileSync(recordFile, 'utf8')).toBe(`${RECORD_FROM}\n`)
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
     expect(storeRuns).toEqual(['history'])
-    expect(stepsDone()).toEqual(['history'])
+    expect(linksDone()).toBe(false)
 
-    // The drive is back at the next startup.
-    writeFileSync(worktreeFile, `gitdir: ${WORKTREE_FROM}\n`)
+    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
+    drive.rootThere = true
     await run(storeRuns)
-    expect(readFileSync(recordFile, 'utf8')).toBe(`${RECORD_TO}\n`)
-    expect(readFileSync(worktreeFile, 'utf8')).toBe(`gitdir: ${WORKTREE_TO}\n`)
-    expect(stepsDone()).toEqual(['history', 'worktree-links'])
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_TO}\n`)
+    expect(drive.files.get(WORKTREE)).toBe(`gitdir: ${WORKTREE_TO}\n`)
+    expect(linksDone()).toBe(true)
   })
 
-  it('rewrites neither side when one changed since the check', async () => {
-    writeFileSync(worktreeFile, 'gitdir: /mnt/c/elsewhere/.git/worktrees/wt\n')
-    await run([])
-    expect(readFileSync(recordFile, 'utf8')).toBe(`${RECORD_FROM}\n`)
-    expect(stepsDone()).not.toContain('worktree-links')
+  it('gives up on a drive still missing a week later', async () => {
+    drive.files.delete(WORKTREE)
+    drive.rootThere = false
+    await run([], new Date(0))
+    await run([], new Date(8 * DAY_MS))
+    expect(linksDone()).toBe(true)
+    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
+    await run([], new Date(9 * DAY_MS))
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
+  })
+
+  it('leaves a pair alone for good once the user deleted a side on a drive that is there', async () => {
+    drive.files.delete(WORKTREE)
+    await run()
+    expect(linksDone()).toBe(true)
+    // Later, `git worktree repair` in WSL brings the old link back: Orca never rewrites it now.
+    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
+    await run()
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
+    expect(drive.files.get(WORKTREE)).toBe(`gitdir: ${WORKTREE_FROM}\n`)
+  })
+
+  it('leaves a pair alone for good once the user changed a side', async () => {
+    drive.files.set(WORKTREE, 'gitdir: /mnt/c/elsewhere/.git/worktrees/wt\n')
+    await run()
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
+    expect(linksDone()).toBe(true)
+    drive.files.set(WORKTREE, `gitdir: ${WORKTREE_FROM}\n`)
+    await run()
+    expect(drive.files.get(RECORD)).toBe(`${RECORD_FROM}\n`)
   })
 })

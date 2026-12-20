@@ -44,7 +44,8 @@ export function WslDriveUncConversionRow({
         control={
           step.kind === 'review' ||
           step.kind === 'converting' ||
-          step.kind === 'worktrees' ? null : (
+          step.kind === 'worktrees' ||
+          (step.kind === 'problem' && !step.retry) ? null : (
             <Button
               type="button"
               variant="outline"

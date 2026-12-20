@@ -3,11 +3,11 @@
  * Windows (Orca's Git once converted) can't follow. The run plans each pair, only for a live drive
  * folder whose `.git` points back at its record: the worktree's `.git` becomes relative, which both
  * Gits follow, and the record names the drive path, as Git for Windows writes it. The startup
- * applies them after the profile commit, a pair at a time, never over a link that changed since.
+ * applies them after the profile commit, a pair at a time, never over a link the user changed since.
  * Only drive-letter files are ever read or written here, never a distro share (E9).
  */
-import { readFile } from 'node:fs/promises'
-import { isAbsolute, join, win32 } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
+import { join, win32 } from 'node:path'
 import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
 import type {
   WslDriveUncWorktreeLink,
@@ -60,54 +60,83 @@ export async function planWslDriveUncWorktreeLinks(
   return { links, blocked }
 }
 
-type SideState = 'from' | 'to' | 'unusable'
+/** File access for applying links; tests swap in drive paths this computer lacks. */
+export type WorktreeLinkIo = {
+  read: (file: string) => Promise<string>
+  write: (file: string, text: string) => Promise<void>
+  /** Whether the drive holding `path` is there (say, D: mounted), never a share. */
+  driveRootExists: (path: string) => Promise<boolean>
+}
 
-async function sideState(side: WslDriveUncWorktreeLinkSide, gitFile: boolean): Promise<SideState> {
-  // A share path or a relative one never reaches the disk here (E9).
-  if (!isAbsolute(side.file) || /^[\\/]{2}/.test(side.file)) {
-    return 'unusable'
+export const nodeWorktreeLinkIo: WorktreeLinkIo = {
+  read: (file) => readFile(file, 'utf8'),
+  write: (file, text) => writeFileDurable(durableWriteTempPath(file), file, text),
+  driveRootExists: (path) =>
+    stat(win32.parse(path).root).then(
+      () => true,
+      () => false
+    )
+}
+
+/**
+ * `changed`/`gone`: the user's newer state (edited, or deleted on a drive that is there), which
+ * Orca never overwrites. `pending`: a drive not there yet or a transient error; tried again later.
+ */
+type SideState = 'from' | 'to' | 'changed' | 'gone' | 'pending'
+
+async function sideState(
+  io: WorktreeLinkIo,
+  side: WslDriveUncWorktreeLinkSide,
+  gitFile: boolean
+): Promise<SideState> {
+  // Only drive-letter files, never a distro share (E9).
+  if (!isDriveLetterPath(side.file)) {
+    return 'gone'
   }
   let text: string
   try {
-    text = await readFile(side.file, 'utf8')
-  } catch {
-    // Missing (say, a D: drive not mounted yet) or unreadable: retried at the next startup.
-    return 'unusable'
+    text = await io.read(side.file)
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return (await io.driveRootExists(side.file)) ? 'gone' : 'pending'
+    }
+    return 'pending'
   }
   const link = gitFile ? /^gitdir:\s*(.+)$/m.exec(text)?.[1]?.trim() : text.trim()
-  return link === side.to ? 'to' : link === side.from ? 'from' : 'unusable'
+  return link === side.to ? 'to' : link === side.from ? 'from' : 'changed'
 }
 
-/** One pair: both sides rewritten, or neither. True when the pair is done. */
-async function applyPair(link: WslDriveUncWorktreeLink): Promise<boolean> {
-  const record = await sideState(link.record, false)
-  const worktree = link.worktree ? await sideState(link.worktree, true) : 'to'
-  if (record === 'unusable' || worktree === 'unusable') {
-    console.warn('[wsl-drive-unc] Left a worktree link pair for a later startup:', link.record.file)
+/** One pair: both sides rewritten, or neither. True once the pair needs nothing more. */
+async function applyPair(io: WorktreeLinkIo, link: WslDriveUncWorktreeLink): Promise<boolean> {
+  const record = await sideState(io, link.record, false)
+  const worktree = link.worktree ? await sideState(io, link.worktree, true) : 'to'
+  if (record === 'pending' || worktree === 'pending') {
     return false
+  }
+  if ([record, worktree].some((state) => state === 'changed' || state === 'gone')) {
+    console.warn('[wsl-drive-unc] Left a worktree link pair the user changed:', link.record.file)
+    return true
   }
   // The `.git` first: a crash between the writes leaves a relative link both Gits follow.
   if (link.worktree && worktree === 'from') {
-    await writeLink(link.worktree.file, `gitdir: ${link.worktree.to}\n`)
+    await io.write(link.worktree.file, `gitdir: ${link.worktree.to}\n`)
   }
   if (record === 'from') {
-    await writeLink(link.record.file, `${link.record.to}\n`)
+    await io.write(link.record.file, `${link.record.to}\n`)
   }
   return true
 }
 
-async function writeLink(file: string, text: string): Promise<void> {
-  await writeFileDurable(durableWriteTempPath(file), file, text)
-}
-
-/** Idempotent. False while any pair is still pending, so the next startup tries it again. */
+/** Idempotent. False while any pair is still pending, so a later startup tries it again. */
 export async function applyWslDriveUncWorktreeLinks(
-  links: readonly WslDriveUncWorktreeLink[]
+  links: readonly WslDriveUncWorktreeLink[],
+  io: WorktreeLinkIo = nodeWorktreeLinkIo
 ): Promise<boolean> {
   let done = true
   for (const link of links) {
     try {
-      done = (await applyPair(link)) && done
+      done = (await applyPair(io, link)) && done
     } catch (error) {
       console.warn('[wsl-drive-unc] Could not rewrite a worktree link:', link.record.file, error)
       done = false

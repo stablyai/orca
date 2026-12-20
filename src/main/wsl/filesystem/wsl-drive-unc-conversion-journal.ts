@@ -29,6 +29,8 @@ export type WslDriveUncConversion = {
   worktreeIds: [string, string][]
   /** WSL Git worktree links to rewrite to drive paths after the profile commit; absent in older journals. */
   worktreeLinks?: WslDriveUncWorktreeLink[]
+  /** When a startup first left a link pair pending; the step is dropped a week later. */
+  worktreeLinksPendingSince?: string
   /** The stores outside the profile already converted, so a resumed run skips them. */
   rewrittenStores: string[]
   createdAt: string
@@ -133,6 +135,9 @@ function parseWslDriveUncConversion(value: unknown): WslDriveUncConversion {
     worktreeIds: value.worktreeIds.map((pair: [string, string]) => [pair[0], pair[1]]),
     ...(isWorktreeLinkList(value.worktreeLinks)
       ? { worktreeLinks: structuredClone(value.worktreeLinks) }
+      : {}),
+    ...(isText(value.worktreeLinksPendingSince)
+      ? { worktreeLinksPendingSince: value.worktreeLinksPendingSince }
       : {}),
     rewrittenStores: [...value.rewrittenStores],
     createdAt: value.createdAt,
