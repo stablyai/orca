@@ -92,7 +92,11 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
 
   // Shows `next` at once, then the host's merged list; on failure drops only this change.
   const saveDiffComments = useCallback(
-    async (next: DiffComment[], options: SendRequestOptions = NOTES_REQUEST_OPTIONS) => {
+    async (
+      next: DiffComment[],
+      options: SendRequestOptions = NOTES_REQUEST_OPTIONS,
+      delivered?: readonly DiffComment[]
+    ) => {
       const sync = notesSync
       const save = { base: diffCommentsRef.current, next }
       sync.pending = [...sync.pending, save]
@@ -110,7 +114,9 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
             {
               worktree: `id:${worktreeId}`,
               diffComments: [...rebased],
-              diffCommentsBase: [...base]
+              diffCommentsBase: [...base],
+              // Lets the host also clear a delivered finding handed over to a new id; older hosts ignore it.
+              ...(delivered ? { deliveredDiffCommentSnapshots: [...delivered] } : {})
             },
             options
           )
@@ -270,12 +276,13 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
     async (delivered: readonly DiffComment[]): Promise<void> => {
       const previous = diffCommentsRef.current
       const next = removeDeliveredMobileDiffComments(previous, delivered)
-      if (next.length === previous.length) {
+      // Nothing here may match when a rerun handed the note over; the host still clears it then.
+      if (delivered.length === 0) {
         return
       }
       setDiffCommentBusy(true)
       try {
-        await saveDiffComments(next, DELIVERED_CLEANUP_REQUEST_OPTIONS)
+        await saveDiffComments(next, DELIVERED_CLEANUP_REQUEST_OPTIONS, delivered)
       } catch {
         // saveDiffComments already restored the delivered notes.
       } finally {
