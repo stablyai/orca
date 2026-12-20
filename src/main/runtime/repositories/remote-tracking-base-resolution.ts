@@ -46,17 +46,30 @@ export async function resolveRemoteTrackingBase(
       if (gitOptions.canStart && !gitOptions.canStart()) {
         return null
       }
+      let executedBinary: string | undefined
       const { stdout } = await withRepositoryGitCause(
         repoPath,
         gitOptions,
         { family: 'refs', reason: 'remote-probe', cache: 'miss' },
-        () => gitExecFileAsync(['remote'], gitExecOptions(repoPath, gitOptions))
+        () =>
+          gitExecFileAsync(['remote'], {
+            ...gitExecOptions(repoPath, gitOptions),
+            observeResolvedBinary: (binary) => {
+              executedBinary = binary
+            }
+          })
       )
       remotes = stdout
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter(Boolean)
-      await rememberSignedRemoteNames(repoPath, remotes, configSignature, listingOptions)
+      await rememberSignedRemoteNames(
+        repoPath,
+        remotes,
+        configSignature,
+        listingOptions,
+        executedBinary
+      )
     }
     const remote = remotes
       .filter((candidate) => shortBaseBranch.startsWith(`${candidate}/`))

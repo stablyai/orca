@@ -83,15 +83,19 @@ export async function readBranchRemoteNames(
   if (cached !== null) {
     return cached
   }
+  let executedBinary: string | undefined
   const { stdout } = await gitExecFileAsync(['remote'], {
     ...gitExecOptions(path, git),
-    maxBuffer: 1024 * 1024
+    maxBuffer: 1024 * 1024,
+    observeResolvedBinary: (binary) => {
+      executedBinary = binary
+    }
   })
   const remotes = stdout
     .split(/\r?\n/)
     .map((name) => name.trim())
     .filter(Boolean)
-  await rememberSignedRemoteNames(path, remotes, configSignature, listingOptions)
+  await rememberSignedRemoteNames(path, remotes, configSignature, listingOptions, executedBinary)
   return remotes
 }
 

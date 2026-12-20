@@ -36,7 +36,13 @@ vi.mock('../command-runner/host-routing/windows-host-git-environment', () => ({
   prepareWindowsHostGitEnvironment: () => null
 }))
 
-import { _resetRemoteNameListingCache } from './remote-name-listing'
+import {
+  _resetRemoteNameListingCache,
+  isRemoteListingKnownEmpty,
+  listCachedRemoteNames,
+  readSignedCachedRemoteNames,
+  rememberSignedRemoteNames
+} from './remote-name-listing'
 import { _resetRemoteVerboseCache, readCachedRemoteVerbose } from './remote-verbose-cache'
 
 const originalPlatform = process.platform
@@ -108,10 +114,15 @@ describe('readCachedRemoteVerbose Windows Git selection consistency', () => {
       .mockResolvedValueOnce(preferredGit)
       .mockResolvedValueOnce(fallbackGit)
 
-    execFileCaptureMock.mockImplementation(async (binary: string) => ({
-      stdout: binary === preferredGit ? preferredOutput : fallbackOutput,
-      stderr: ''
-    }))
+    execFileCaptureMock.mockImplementation(
+      async (binary: string, _args: string[], options?: { onChildTerminated?: () => void }) => {
+        options?.onChildTerminated?.()
+        return {
+          stdout: binary === preferredGit ? preferredOutput : fallbackOutput,
+          stderr: ''
+        }
+      }
+    )
 
     const first = await readCachedRemoteVerbose(repoDir)
     expect(first).toBe(preferredOutput)
@@ -149,10 +160,15 @@ describe('readCachedRemoteVerbose Windows Git selection consistency', () => {
     resolveWindowsPathExecutableAsyncMock
       .mockResolvedValueOnce(preferredGit)
       .mockResolvedValueOnce(fallbackGit)
-    execFileCaptureMock.mockImplementation(async (binary: string) => ({
-      stdout: binary === preferredGit ? preferredOutput : fallbackOutput,
-      stderr: ''
-    }))
+    execFileCaptureMock.mockImplementation(
+      async (binary: string, _args: string[], options?: { onChildTerminated?: () => void }) => {
+        options?.onChildTerminated?.()
+        return {
+          stdout: binary === preferredGit ? preferredOutput : fallbackOutput,
+          stderr: ''
+        }
+      }
+    )
 
     const controller = new AbortController()
     expect(await readCachedRemoteVerbose(repoDir, { signal: controller.signal })).toBe(
@@ -162,5 +178,35 @@ describe('readCachedRemoteVerbose Windows Git selection consistency', () => {
       fallbackOutput
     )
     expect(execFileCaptureMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('binds remote-name listing signatures to the executed Windows Git binary', async () => {
+    const preferredGit = 'C:\\PreferredGit\\cmd\\git.exe'
+    const fallbackGit = 'C:\\FallbackGit\\cmd\\git.exe'
+    resolveWindowsPathExecutableIfPresentAsyncMock.mockResolvedValue(fallbackGit)
+    resolveWindowsPathExecutableAsyncMock.mockResolvedValueOnce(preferredGit)
+    execFileCaptureMock.mockImplementation(
+      async (_binary: string, _args: string[], options?: { onChildTerminated?: () => void }) => {
+        options?.onChildTerminated?.()
+        return { stdout: '', stderr: '' }
+      }
+    )
+
+    expect(await listCachedRemoteNames(repoDir)).toEqual([])
+    expect(await isRemoteListingKnownEmpty(repoDir)).toBe(false)
+    expect((await readSignedCachedRemoteNames(repoDir)).remotes).toBeNull()
+
+    _resetRemoteNameListingCache()
+    resolveWindowsPathExecutableAsyncMock.mockResolvedValueOnce(fallbackGit)
+    expect(await listCachedRemoteNames(repoDir)).toEqual([])
+    expect(await isRemoteListingKnownEmpty(repoDir)).toBe(true)
+
+    _resetRemoteNameListingCache()
+    const { configSignature: fallbackSig } = await readSignedCachedRemoteNames(repoDir)
+    expect(fallbackSig).toBeDefined()
+    await rememberSignedRemoteNames(repoDir, [], fallbackSig, {}, preferredGit)
+    expect(await isRemoteListingKnownEmpty(repoDir)).toBe(false)
+    await rememberSignedRemoteNames(repoDir, [], fallbackSig, {}, fallbackGit)
+    expect(await isRemoteListingKnownEmpty(repoDir)).toBe(true)
   })
 })

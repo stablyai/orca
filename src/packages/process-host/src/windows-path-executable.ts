@@ -2,6 +2,7 @@ import { lstatSync, statSync } from 'node:fs'
 import { win32 } from 'node:path'
 import {
   clearAsyncExecutableResolutionState,
+  deleteInFlightExecutableLookup,
   resolveWindowsPathExecutableAsync,
   resolveWindowsPathExecutableIfPresentAsync,
   type ResolveWindowsPathExecutableAsyncOptions,
@@ -84,6 +85,8 @@ export function invalidateWindowsPathExecutableIfMatch(
   const cached = executableCache.get(cacheKey)
   if (cached?.resolved && cached.resolved.toLowerCase() === failedBinary.toLowerCase()) {
     executableCache.delete(cacheKey)
+    cacheEpoch += 1
+    deleteInFlightExecutableLookup(cacheKey)
     return true
   }
   return false

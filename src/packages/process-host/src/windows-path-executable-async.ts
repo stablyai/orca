@@ -57,6 +57,10 @@ export function clearAsyncExecutableResolutionState(): void {
   clearStalledDirProbeState()
 }
 
+export function deleteInFlightExecutableLookup(cacheKey: string): void {
+  inFlightLookups.delete(cacheKey)
+}
+
 function defaultLogSlowProbe(event: WindowsPathSlowProbeEvent): void {
   console.warn(
     `[process-host] slow Windows PATH probe: program=${event.program} entryIndex=${event.pathEntryIndex} ext=${event.extension || 'exact'} durationMs=${Math.round(event.durationMs)} timedOut=${event.timedOut}`

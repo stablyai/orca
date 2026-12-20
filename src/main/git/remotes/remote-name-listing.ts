@@ -133,15 +133,19 @@ export async function listCachedRemoteNames(
     const configSignatureBefore = await readEffectiveLocalGitConfigSignature(configContext)
     // Ordered when Git starts, after admission: a read queued behind a newer one runs later and sees more.
     let readOrder = 0
-    const remotes = await listUncachedRemoteNames(repoPath, effectiveOptions, () => {
+    const listed = await listUncachedRemoteNames(repoPath, effectiveOptions, () => {
       readOrder = nextReadOrder()
     })
-    if (remotes === null) {
+    if (listed === null) {
       return null
     }
+    const { remotes, executedBinary } = listed
     readOrder ||= nextReadOrder()
     if (ownsKey()) {
-      const configSignatureAfter = await readEffectiveLocalGitConfigSignature(configContext)
+      const configSignatureAfter = await readEffectiveLocalGitConfigSignature(
+        configContext,
+        executedBinary ? { gitExecutablePath: executedBinary } : undefined
+      )
       const configSignature =
         configSignatureBefore !== undefined && configSignatureBefore === configSignatureAfter
           ? configSignatureAfter
@@ -194,7 +198,8 @@ export async function rememberSignedRemoteNames(
   repoPath: string,
   remotes: string[],
   configSignatureBefore: string | undefined,
-  localGitOptions: RemoteNameListingGitOptions = {}
+  localGitOptions: RemoteNameListingGitOptions = {},
+  gitExecutablePath?: string
 ): Promise<void> {
   if (configSignatureBefore === undefined) {
     return
@@ -203,7 +208,8 @@ export async function rememberSignedRemoteNames(
   const readOrder = nextReadOrder()
   const effectiveOptions = effectiveRemoteListingOptions(repoPath, localGitOptions)
   const configSignatureAfter = await readEffectiveLocalGitConfigSignature(
-    listingGitConfigContext(repoPath, effectiveOptions)
+    listingGitConfigContext(repoPath, effectiveOptions),
+    gitExecutablePath ? { gitExecutablePath } : undefined
   )
   if (configSignatureAfter !== configSignatureBefore) {
     return
@@ -223,7 +229,8 @@ async function listUncachedRemoteNames(
   repoPath: string,
   localGitOptions: RemoteNameListingGitOptions = {},
   onGitStart?: () => void
-): Promise<string[] | null> {
+): Promise<{ remotes: string[]; executedBinary: string | undefined } | null> {
+  let executedBinary: string | undefined
   try {
     const { stdout } = await withRepositoryGitCause(
       repoPath,
@@ -233,6 +240,9 @@ async function listUncachedRemoteNames(
         gitExecFileAsync(['remote'], {
           cwd: repoPath,
           timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
+          observeResolvedBinary: (binary) => {
+            executedBinary = binary
+          },
           ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
           ...(localGitOptions.admissionTier
             ? { admissionTier: localGitOptions.admissionTier }
@@ -240,7 +250,7 @@ async function listUncachedRemoteNames(
           ...(onGitStart ? { observeGitRuntime: onGitStart } : {})
         })
     )
-    return parseRemoteNames(stdout)
+    return { remotes: parseRemoteNames(stdout), executedBinary }
   } catch {
     return null
   }

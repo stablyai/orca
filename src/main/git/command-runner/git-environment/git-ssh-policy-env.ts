@@ -8,6 +8,7 @@ import {
 import { findGitSubcommandIndex } from '../../../../shared/git/commands/git-command-classification'
 import { execFileCapture } from '../process-capture/exec-file-capture'
 import {
+  invalidateMissingWindowsHostGit,
   resolveGitCommand,
   resolveWindowsHostGitAsync,
   type ResolvedWindowsHostGit
@@ -80,6 +81,7 @@ export async function buildNetworkSshPolicyEnv(
     configured = parseGitSshConfig(payload)
   } catch (error) {
     if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 1) {
+      invalidateMissingWindowsHostGit(error, resolved, options.env)
       throw error
     }
   } finally {

@@ -8,6 +8,7 @@ import {
   resolveWindowsPathExecutableAsync
 } from '@orca/process-host/windows-path-executable'
 import { offlineGitEnv } from '../git-environment/git-process-env'
+import { buildNetworkSshPolicyEnv } from '../git-environment/git-ssh-policy-env'
 import {
   invalidateMissingWindowsHostGit,
   resolveGitCommand,
@@ -446,5 +447,66 @@ describe('pre-resolved host binary', () => {
       })
     ).toBe('C:\\SecondGit\\cmd\\git.exe')
     clearWindowsPathExecutableCache()
+  })
+
+  it('invalidates the warm Windows host Git cache when buildNetworkSshPolicyEnv hits ENOENT', async () => {
+    stubWin32Wsl()
+    clearWindowsPathExecutableCache()
+    const execCapture = await import('../process-capture/exec-file-capture')
+    const captureSpy = vi.spyOn(execCapture, 'execFileCapture')
+    try {
+      const existing = new Set(['C:\\FirstGit\\cmd\\git.exe', 'C:\\SecondGit\\cmd\\git.exe'])
+      const isFile = vi.fn(async (p: string) => existing.has(p))
+      const env = { PATH: 'C:\\FirstGit\\cmd;C:\\SecondGit\\cmd', SystemRoot: 'C:\\Windows' }
+      let now = 1_000
+      const first = await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+        cache: true,
+        now: () => now
+      })
+      expect(first).toBe('C:\\FirstGit\\cmd\\git.exe')
+      const afterWarm = isFile.mock.calls.length
+
+      // Exit code 1 means core.sshCommand is unset and must keep the warm cache intact.
+      captureSpy.mockImplementationOnce(async (_binary, _args, captureOptions) => {
+        captureOptions?.onChildTerminated?.()
+        throw Object.assign(new Error('not found'), { code: 1 })
+      })
+      await buildNetworkSshPolicyEnv({ cwd: 'C:\\work\\repo', env }, ['fetch'], {
+        resolvedBinary: first,
+        usesHostGitForWslLinkedWorktree: false
+      })
+      expect(
+        await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+          cache: true,
+          now: () => now
+        })
+      ).toBe('C:\\FirstGit\\cmd\\git.exe')
+      expect(isFile.mock.calls.length).toBe(afterWarm)
+
+      // ENOENT must invalidate the stale binary before rethrowing so the next lookup recovers.
+      existing.delete('C:\\FirstGit\\cmd\\git.exe')
+      const enoentError = Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })
+      captureSpy.mockImplementationOnce(async (_binary, _args, captureOptions) => {
+        captureOptions?.onChildTerminated?.()
+        throw enoentError
+      })
+      await expect(
+        buildNetworkSshPolicyEnv({ cwd: 'C:\\work\\repo', env }, ['fetch'], {
+          resolvedBinary: first,
+          usesHostGitForWslLinkedWorktree: false
+        })
+      ).rejects.toBe(enoentError)
+
+      now += 1_000
+      expect(
+        await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+          cache: true,
+          now: () => now
+        })
+      ).toBe('C:\\SecondGit\\cmd\\git.exe')
+    } finally {
+      captureSpy.mockRestore()
+      clearWindowsPathExecutableCache()
+    }
   })
 })

@@ -576,4 +576,78 @@ describe('resolveWindowsPathExecutableAsync', () => {
       })
     ).toBe('C:\\Second\\git.exe')
   })
+
+  it('prevents a pre-invalidation in-flight lookup from being joined or repopulating the cache', async () => {
+    vi.useFakeTimers()
+    const existing = new Set(['C:\\First\\git.exe', 'C:\\Second\\git.exe'])
+    let holdFirstProbe = false
+    let markStaleProbeStarted: (() => void) | undefined
+    let releaseStaleProbe: ((exists: boolean) => void) | undefined
+    const staleProbeStarted = new Promise<void>((resolve) => {
+      markStaleProbeStarted = resolve
+    })
+    const isFile = vi.fn(async (p: string) => {
+      if (holdFirstProbe && p === 'C:\\First\\git.exe') {
+        holdFirstProbe = false
+        markStaleProbeStarted?.()
+        return new Promise<boolean>((resolve) => {
+          releaseStaleProbe = resolve
+        })
+      }
+      return existing.has(p)
+    })
+    const env = { PATH: 'C:\\First;C:\\Second', SystemRoot: 'C:\\Windows' }
+    let now = 1_000
+
+    expect(
+      await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+        cache: true,
+        now: () => now
+      })
+    ).toBe('C:\\First\\git.exe')
+
+    // Expire TTL while leaving the old entry in the map, then hold a re-probe in flight.
+    now += 6_000
+    holdFirstProbe = true
+    const staleInFlight = resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+      cache: true,
+      now: () => now,
+      probeTimeoutMs: 5_000,
+      onSlowProbe: () => {}
+    })
+    await staleProbeStarted
+    try {
+      existing.delete('C:\\First\\git.exe')
+      expect(
+        invalidateWindowsPathExecutableIfMatch('git', 'C:\\First\\git.exe', env, 'win32')
+      ).toBe(true)
+
+      // Post-invalidation lookup must not join staleInFlight; once it falls past the blocked dir
+      // wait, it discovers and caches the surviving binary while staleInFlight is still pending.
+      const recovery = resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+        cache: true,
+        now: () => now,
+        probeTimeoutMs: 25,
+        onSlowProbe: () => {}
+      })
+      await vi.advanceTimersByTimeAsync(25)
+      expect(await recovery).toBe('C:\\Second\\git.exe')
+
+      // Settling the pre-invalidation lookup must not overwrite the recovered entry.
+      releaseStaleProbe?.(true)
+      expect(await staleInFlight).toBe('C:\\First\\git.exe')
+
+      now += 1_000
+      const callsBeforeWarmHit = isFile.mock.calls.length
+      expect(
+        await resolveWindowsPathExecutableAsync('git', env, 'win32', isFile, {
+          cache: true,
+          now: () => now
+        })
+      ).toBe('C:\\Second\\git.exe')
+      expect(isFile.mock.calls.length).toBe(callsBeforeWarmHit)
+    } finally {
+      releaseStaleProbe?.(false)
+    }
+  })
 })
