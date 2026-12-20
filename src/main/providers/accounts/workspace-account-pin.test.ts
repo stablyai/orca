@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  assertHostAccountPinUpdates,
   pinnedAccountIdForLaunch,
   workspaceRunsOwnAccount,
   workspaceSavedHostAccountId,
@@ -95,5 +96,15 @@ describe('pinnedAccountIdForLaunch', () => {
     expect(() => launch('codex-removed')).toThrow(
       expect.objectContaining({ reason: 'pinnedAccountUnavailable' })
     )
+  })
+})
+
+describe('assertHostAccountPinUpdates', () => {
+  it('refuses a pin on a host without account services, and still allows a clear', () => {
+    const noAccounts = { getRepoForHost: () => undefined, peekWorktreeMetaForHost: () => undefined }
+    expect(() =>
+      assertHostAccountPinUpdates({ claudeAccountId: 'claude-ci-pool' }, noAccounts)
+    ).toThrow()
+    expect(() => assertHostAccountPinUpdates({ codexAccountId: null }, noAccounts)).not.toThrow()
   })
 })

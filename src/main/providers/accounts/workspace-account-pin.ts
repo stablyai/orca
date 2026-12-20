@@ -125,6 +125,10 @@ export function assertHostAccountPinUpdates(
   store: WorkspaceAccountPinStore | undefined = installed
 ): void {
   const settings = store?.getSettings?.()
+  // A host without account services (a WSL host) never reads pins, so saving one would be ignored.
+  if (!settings && (updates.claudeAccountId || updates.codexAccountId)) {
+    throw new InvalidArgumentError('Account pins need account services on this host.')
+  }
   for (const agent of ['claude', 'codex'] as const) {
     const accountId = updates[agent === 'claude' ? 'claudeAccountId' : 'codexAccountId']
     if (settings && accountId && pinnedAccountRuntime(agent, accountId, settings) === 'wsl') {

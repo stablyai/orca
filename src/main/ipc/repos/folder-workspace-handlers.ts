@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { assertHostAccountPinUpdates } from '../../providers/accounts/workspace-account-pin'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
   FolderWorkspaceCreateArgs,
@@ -76,6 +77,8 @@ export function registerFolderWorkspaceHandlers(
         rawArgs,
         'invalid_folder_workspace_update_args'
       )
+      // Same write contract as the runtime's: a pin host launches would ignore is refused.
+      assertHostAccountPinUpdates(args.updates)
       const existing = store.getFolderWorkspace(args.folderWorkspaceId)
       const ref = { folderWorkspaceId: args.folderWorkspaceId }
       if (
