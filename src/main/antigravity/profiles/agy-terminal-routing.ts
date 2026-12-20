@@ -1,3 +1,6 @@
+import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import { requireAntigravityProfile } from './antigravity-profile-paths'
+import { homedir } from 'node:os'
 import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-command-setup-prefix'
 import { stripAgyHostEnvironment } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { startupProgramTokenIndex } from '../../../shared/agent-launch/startup/powershell-call-operator'
@@ -18,12 +21,17 @@ export function installAgyLauncher(
     stripAgyHostEnvironment(env)
     return
   }
+  delete env.ORCA_AGY_RESOLVING
+  delete env.ORCA_AGY_BINARY
+  delete env.ORCA_AGY_UNAVAILABLE
   delete env.ORCA_AGY_PIN
   delete env.ORCA_AGY_LAUNCHER
   delete env.ORCA_AGY_USER_DATA
   if (agyProfileRoutingEnabled() && launcher && !/\.(cmd|bat)$/i.test(launcher)) {
     env.ORCA_AGY_LAUNCHER = launcher
     env.ORCA_AGY_USER_DATA = data
+  } else if (agyProfileRoutingEnabled()) {
+    env.ORCA_AGY_UNAVAILABLE = '1'
   }
 }
 
@@ -31,7 +39,8 @@ export function routeAgyTerminal(
   command: string | undefined,
   shell: AgentStartupShell,
   local: boolean,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  config?: SleepingAgentLaunchConfig
 ) {
   if (!local) {
     stripAgyHostEnvironment(env)
@@ -40,10 +49,16 @@ export function routeAgyTerminal(
   if (!command || !agyProfileRoutingEnabled()) {
     return command
   }
-  return pinAgyCommand(command, shell, getProfileUserDataPath())
+  return pinAgyCommand(command, shell, getProfileUserDataPath(), config, env)
 }
 
-export async function pinAgyCommand(command: string, shell: AgentStartupShell, data: string) {
+export async function pinAgyCommand(
+  command: string,
+  shell: AgentStartupShell,
+  data: string,
+  config?: SleepingAgentLaunchConfig,
+  env?: NodeJS.ProcessEnv
+) {
   const { start, end } = unwrapAgentCommandSlice(command, shell)
   const parsed = tokenizeStartupCommand(command.slice(start, end), shell)
   if (!parsed.ok) {
@@ -57,15 +72,29 @@ export async function pinAgyCommand(command: string, shell: AgentStartupShell, d
   if (!span || span.divergesFromShell || !/^agy(?:\.exe)?$/i.test(parsed.tokens[head])) {
     return command
   }
-  const profile = await selectedAgyProfile(data)
+  let pin = config?.agentEnv.ORCA_AGY_PIN
+  if (pin === undefined) {
+    const profile = await selectedAgyProfile(data)
+    pin = profile ? `id:${profile.accountId}` : 'default'
+  } else if (pin !== 'default') {
+    if (!pin.startsWith('id:')) {
+      throw new Error('Invalid saved agy account.')
+    }
+    await requireAntigravityProfile(data, pin.slice(3), homedir())
+  }
+  if (config) {
+    config.agentEnv = { ...config.agentEnv, ORCA_AGY_PIN: pin }
+  }
+  if (env?.ORCA_AGY_UNAVAILABLE && pin !== 'default') {
+    throw new Error('Managed agy requires a native Orca launcher.')
+  }
   if (shell === 'cmd') {
-    if (profile) {
+    if (pin !== 'default') {
       throw new Error('Use PowerShell for managed agy launches.')
     }
     return command
   }
-  const launcher = shell === 'powershell' ? '& $env:ORCA_AGY_LAUNCHER' : '"$ORCA_AGY_LAUNCHER"'
-  const pin = profile ? `id:${profile.accountId}` : 'default'
+  const launcher = shell === 'powershell' ? '__OrcaRunAgy' : '"$ORCA_AGY_LAUNCHER" __agy-profile'
   const prefix = command.slice(0, start + (shell === 'powershell' ? 0 : span.start))
-  return `${prefix}${launcher} __agy-profile ${pin}${command.slice(start + span.end)}`
+  return `${prefix}${launcher} ${pin}${command.slice(start + span.end)}`
 }

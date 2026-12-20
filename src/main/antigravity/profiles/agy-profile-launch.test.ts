@@ -1,3 +1,8 @@
+import { buildAgentResumeStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import { resolveAcpLaunchInvocation } from '../../acp/launch/acp-structured-launch-resolution'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../antigravity-acp-launch-spec'
+import * as routing from './agy-profile-launch'
+import * as paths from '../../orca-profiles/profile-storage-paths'
 import { runProcess } from '@orca/process-host'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -97,7 +102,10 @@ it.skipIf(process.platform === 'win32')(
       PATH: data
     })
     expect(result.args).toEqual(['-p', 'hello'])
-    expect(result.env).toEqual({ PATH: data, ORCA_AGY_PIN: 'default' })
+    expect(result.env.ORCA_AGY_PIN).toBe('default')
+    await expect(resolveAgyProfileLaunch(data, 'current', [], result.env)).rejects.toThrow(
+      'Recursive'
+    )
   }
 )
 
@@ -138,9 +146,18 @@ it('keeps desktop credentials and paths out of SSH and WSL', async () => {
     GEMINI_API_KEY: 'secret',
     TERM: 'xterm'
   }
-  const guest = { GEMINI_HOME: '/home/guest/.gemini', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }
-  installAgyLauncher(guest, data, null, true)
-  expect(guest).toEqual({ GEMINI_HOME: '/home/guest/.gemini', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' })
+  const markerless = {
+    GemIni_Dir: 'desktop',
+    JETSKI_OAUTH_TOKEN: 'secret',
+    GOOGLE_OAUTH_ACCESS_TOKEN: 'secret',
+    GEMINI_API_KEY: 'key',
+    GOOGLE_APPLICATION_CREDENTIALS: 'desktop',
+    AGY_ADC_AUTH: 'true',
+    WSLENV: 'GEMINI_API_KEY/u:TERM:gemini_dir/p:Orca_Agy_Pin',
+    AGY_CLI_DISABLE_AUTO_UPDATE: 'true'
+  }
+  installAgyLauncher(markerless, data, null, true)
+  expect(markerless).toEqual({ WSLENV: 'TERM', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' })
   const wsl = { ...host }
   installAgyLauncher(wsl, data, 'C:\\orca.exe', true)
   expect(wsl).toEqual({ TERM: 'xterm' })
@@ -171,9 +188,12 @@ printf '<%s>' "$@"
       )
       await writeFile(join(data, 'agy'), '#!/bin/sh\nexit 42\n', { mode: 0o700 })
       const payload = 'a "quote" ; $(touch injected) `id` $HOME'
+      const direct =
+        program === 'pwsh' ? await pinAgyCommand(`agy -p '${payload}' ''`, 'powershell', data) : ''
+      const legacy = direct ? `\n$PSNativeCommandArgumentPassing='Legacy'\n${direct}` : ''
       const result = await runProcess({
         program,
-        args: [...options, `${init}\nagy acp '${payload}' ''`],
+        args: [...options, `${init}\nagy -p '${payload}' ''${legacy}`],
         cwd: data,
         env: { HOME: data, PATH: `${data}:${process.env.PATH}`, ORCA_AGY_LAUNCHER: launcher },
         timeoutMs: 10000
@@ -184,8 +204,88 @@ printf '<%s>' "$@"
         throw error
       })
       expect(result.stdout.trim(), result.stderr).toBe(
-        `<__agy-profile><current><acp><${payload}><>`
+        `<__agy-profile><current><-p><${payload}><>${direct ? `<__agy-profile><default><-p><${payload}><>` : ''}`
       )
     }
   )
 }
+
+it.each(['A', 'default'])('rebuilds a saved %s resume after switching to B', async (id) => {
+  vi.spyOn(routing, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(paths, 'getProfileUserDataPath').mockReturnValue(data)
+  const a = id === 'A' ? await select('A') : null
+  const config = { agentArgs: '', agentEnv: {} }
+  await routeAgyTerminal('agy', 'posix', true, {}, config)
+  await select('B')
+  const rebuild = async () => {
+    const plan = buildAgentResumeStartupPlan({
+      ...config,
+      agent: 'antigravity',
+      providerSession: { key: 'conversation_id', id: 'old' },
+      platform: 'linux',
+      cmdOverrides: {}
+    })!
+    return routeAgyTerminal(plan.launchCommand, 'posix', true, {}, plan.launchConfig)
+  }
+  expect(await rebuild()).toContain(
+    `__agy-profile ${a ? 'id:A' : 'default'} '--conversation' 'old'`
+  )
+  if (a) {
+    await rm(a, { recursive: true })
+    await expect(rebuild()).rejects.toThrow('Missing profile')
+  }
+})
+
+it('preserves literal prompts and rejects ambiguous ACP invocations', async () => {
+  await select('A')
+  const run = (...args: string[]) => resolveAgyProfileLaunch(data, 'current', args, {})
+  expect((await run('-p', '--gemini-dir')).args.slice(-2)).toEqual(['-p', '--gemini-dir'])
+  expect((await run('--', '--gemini-dir')).args.slice(-2)).toEqual(['--', '--gemini-dir'])
+  await expect(run('--flag', 'acp')).rejects.toThrow('first argument')
+  await expect(run('-p', 'prompt', '--gemini-dir')).rejects.toThrow('override')
+})
+
+it('refuses a batch-only launcher for a managed PowerShell command', async () => {
+  await select('A')
+  vi.spyOn(routing, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  const env = {}
+  installAgyLauncher(env, data, 'orca.cmd')
+  await expect(pinAgyCommand('agy -p hello', 'powershell', data, undefined, env)).rejects.toThrow(
+    'native Orca launcher'
+  )
+})
+
+it('checks the executable and login slot of a bound structured launch', async () => {
+  const path = await select('A')
+  await select('B')
+  const file = join(data, process.platform === 'win32' ? 'agy.exe' : 'agy')
+  await writeFile(file, 'fixture', { mode: 0o700 })
+  const launch = (command = 'agy') =>
+    resolveAcpLaunchInvocation(
+      ANTIGRAVITY_LAUNCH_SPEC,
+      { variable: 'GEMINI_HOME', path },
+      {
+        dataDirectory: data,
+        resolveEnvironment: async () => ({ PATH: data }),
+        inheritedEnv: {},
+        resolveCommandSettings: () => ({ agentCmdOverrides: { antigravity: command } })
+      }
+    )
+  await expect(launch('agy --')).rejects.toThrow('prefix')
+  vi.mocked(capabilities.probeAgyIsolationCapability).mockResolvedValueOnce({
+    status: 'unsupported-version',
+    version: '1.5.15'
+  })
+  await expect(launch()).rejects.toThrow('unsupported-version')
+  const worker = await launch()
+  expect(worker.command).toBe('/bin/agy')
+  expect(worker.env).toMatchObject({
+    ORCA_AGY_PIN: 'id:A',
+    AGY_UNIFIED_LOGIN: 'false',
+    GEMINI_HOME: path
+  })
+  const token = join(path, 'antigravity-cli', 'antigravity-oauth-token-unified')
+  await writeFile(token, '{}')
+  await writeFile(`${token}-session`, '')
+  await expect(launch()).rejects.toThrow('Update agy')
+})

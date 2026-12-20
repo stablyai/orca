@@ -1,9 +1,10 @@
+import { pinAgyWorkerPath } from './agy-worker-path'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
 import { homedir } from 'node:os'
 import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
-import { resolveAgyBinary } from './agy-isolation-binary'
+import { isNativeExecutable, resolveAgyBinary } from './agy-isolation-binary'
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import {
   ANTIGRAVITY_UNIFIED_SESSION_FILE,
@@ -29,57 +30,49 @@ export async function selectedAgyProfile(data: string, userHome = homedir()) {
 }
 
 export function rejectAgyDirectoryOverrides(args: readonly string[]) {
-  if (args.some((arg) => /^--?(?:gemini[-_]dir|app[-_]data[-_]dir)(?:=|$)/i.test(arg))) {
-    throw new Error('Cannot override directories for a managed agy account.')
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--') {
+      break
+    }
+    if (/^--?(?:gemini[-_]dir|app[-_]data[-_]dir)(?:=|$)/i.test(arg)) {
+      throw new Error('Cannot override directories for a managed agy account.')
+    }
+    if (args[0] !== 'acp' && i > 0 && arg === 'acp') {
+      throw new Error('Managed agy requires acp as the first argument.')
+    }
+    if (args[0] !== 'acp' && ['-p', '--print', '-print'].includes(arg)) {
+      i++
+    }
   }
 }
 
-export async function managedAgyBinary(command: string, pathEnv: string, userHome: string) {
-  const result = await probeAgyIsolationCapability({ command, pathEnv, userHome })
+export async function managedAgyAcpCommand<T extends { command: string }>(
+  launch: T,
+  path: string,
+  home: string,
+  profile: string
+) {
+  const { binaryPath, version, unified } = await managedAgyBinary(
+    launch.command,
+    path,
+    home,
+    profile
+  )
+  return { ...launch, command: binaryPath, version, unified }
+}
+
+async function managedAgyBinary(
+  command: string,
+  pathEnv: string,
+  userHome: string,
+  profile: string,
+  signal?: AbortSignal
+) {
+  const result = await probeAgyIsolationCapability({ command, pathEnv, userHome, signal })
   if (result.status !== 'supported') {
     throw new Error(`Cannot isolate this agy installation (${result.status}).`)
   }
-  return result
-}
-
-export async function resolveAgyProfileLaunch(
-  data: string,
-  pin: string,
-  args: string[],
-  inherited: NodeJS.ProcessEnv
-) {
-  const user = antigravityUserHome(inherited)
-  const account = pin === 'current' ? (inherited.ORCA_AGY_PIN ?? pin) : pin
-  const path = inherited.PATH ?? inherited.Path ?? ''
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(inherited)) {
-    if (value !== undefined) {
-      env[key] = value
-    }
-  }
-  if (account !== 'current') {
-    env.ORCA_AGY_PIN = account
-  }
-  const profile =
-    account === 'current'
-      ? (await selectedAgyProfile(data, user))?.profileDir
-      : account === 'default'
-        ? undefined
-        : account.startsWith('id:')
-          ? await requireAntigravityProfile(data, account.slice(3), user)
-          : null
-  if (profile === null) {
-    throw new Error('Invalid agy launch account.')
-  }
-  if (!profile) {
-    const binary = await resolveAgyBinary('agy', path)
-    if (!binary) {
-      throw new Error('Could not find agy on PATH.')
-    }
-    return { program: binary.binaryPath, args, env }
-  }
-  rejectAgyDirectoryOverrides(args)
-  const capability = await managedAgyBinary('agy', path, user)
   const app = ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
   const entry = async (name: string) => {
     const file = await lstatIfPresent(join(profile, app, name))
@@ -97,9 +90,57 @@ export async function resolveAgyProfileLaunch(
   if (!(await entry(antigravityTokenFileForSlot(unified ? 'unified' : 'legacy')))?.size) {
     throw new Error('Missing private agy login.')
   }
-  if (unified && !capability.supportsUnified) {
+  if (unified && !result.supportsUnified) {
     throw new Error('Update agy to use this login.')
   }
+  return { ...result, unified }
+}
+
+export async function resolveAgyProfileLaunch(
+  data: string,
+  pin: string,
+  args: string[],
+  inherited: NodeJS.ProcessEnv,
+  command = inherited.ORCA_AGY_BINARY ?? 'agy',
+  signal?: AbortSignal
+) {
+  if (inherited.ORCA_AGY_RESOLVING) {
+    throw new Error('Recursive agy launcher on PATH.')
+  }
+  const user = antigravityUserHome(inherited)
+  const account = pin === 'current' ? (inherited.ORCA_AGY_PIN ?? pin) : pin
+  const path = inherited.PATH ?? inherited.Path ?? ''
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(inherited)) {
+    if (value !== undefined) {
+      env[key] = value
+    }
+  }
+  const profile =
+    account === 'current'
+      ? (await selectedAgyProfile(data, user))?.profileDir
+      : account === 'default'
+        ? undefined
+        : account.startsWith('id:')
+          ? await requireAntigravityProfile(data, account.slice(3), user)
+          : null
+  if (profile === null) {
+    throw new Error('Invalid agy launch account.')
+  }
+  if (!profile) {
+    const binary = await resolveAgyBinary(command, path, signal)
+    if (!binary) {
+      throw new Error('Could not find agy on PATH.')
+    }
+    if (!(await isNativeExecutable(binary.binaryPath))) {
+      env.ORCA_AGY_RESOLVING = '1'
+    }
+    env.ORCA_AGY_PIN = 'default'
+    return { program: binary.binaryPath, args, env }
+  }
+  rejectAgyDirectoryOverrides(args)
+  const capability = await managedAgyBinary(command, path, user, profile, signal)
+  const app = ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
   scrubAgyOrcaHomeEnvironment(env, inherited)
   for (const key of Object.keys(env)) {
     if (/^(?:AGY_CLI_FORCE_FILE_TOKEN_STORAGE|AGY_UNIFIED_LOGIN|GEMINI_HOME)$/i.test(key)) {
@@ -108,8 +149,13 @@ export async function resolveAgyProfileLaunch(
   }
   env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'
   env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
-  env.AGY_UNIFIED_LOGIN = String(unified)
+  env.AGY_UNIFIED_LOGIN = String(capability.unified)
+  env.ORCA_AGY_PIN = `id:${basename(profile)}`
+  env.ORCA_AGY_USER_DATA = data
   env.GEMINI_HOME = profile
+  if (env.ORCA_AGY_LAUNCHER || env.ORCA_CLI_COMMAND) {
+    await pinAgyWorkerPath(env, capability.binaryPath)
+  }
   return {
     program: capability.binaryPath,
     args:

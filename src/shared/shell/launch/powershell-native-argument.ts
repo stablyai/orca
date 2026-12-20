@@ -49,6 +49,7 @@ export function getPowerShellEscapeNativeArgsFunction(): string {
     if ($mode -eq 'Standard' -or ($mode -eq 'Windows' -and -not $cmd)) { return $Arguments }
     $selfQuote = $cmd -or $PSVersionTable.PSVersion.Major -lt 6
     foreach ($arg in $Arguments) {
+        if ($arg -is [string] -and $arg.Length -eq 0) { '""'; continue }
         if ($arg -isnot [string] -or $arg -notmatch '["\\\\]') { $arg; continue }
         if ($selfQuote) { ${selfQuotePowerShellNativeArgExpression('$arg')} }
         else { ${escapePowerShellNativeArgQuotesExpression('$arg')} }

@@ -1,3 +1,4 @@
+import { stripAgyHostEnvironment } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { isAbsolute } from 'node:path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { spawnProcess } from '@orca/process-host'
@@ -51,6 +52,7 @@ function buildWslLauncherEnv(explicitEnv: NodeJS.ProcessEnv | undefined): NodeJS
       env[key] = value
     }
   }
+  stripAgyHostEnvironment(env)
   return env
 }
 

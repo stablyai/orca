@@ -172,11 +172,12 @@ function makeSnapshot(
 
 /** Snapshots existing conversation IDs and root identities before spawning `agy`; fails closed on error or symlinked roots. */
 export async function snapshotAntigravityPreRun(
-  env: NodeJS.ProcessEnv | undefined
+  env: NodeJS.ProcessEnv | undefined,
+  profile?: string
 ): Promise<AntigravityPreRunSnapshot> {
   const startedAtMs = Date.now()
   const userHome = antigravityUserHome(env ?? process.env)
-  const geminiDir = join(userHome, '.gemini')
+  const geminiDir = profile ?? join(userHome, '.gemini')
   const preExistingIds = new Set<string>()
   const base = { startedAtMs, userHome, geminiDir, preExistingIds }
 

@@ -11,35 +11,42 @@ if test -n "$ORCA_AGY_LAUNCHER"; and not functions -q agy; and not abbr -q agy
 end
 `
 
-export const POWERSHELL_AGY_FUNCTION = `if ($env:ORCA_AGY_LAUNCHER -and (Get-Command agy -ErrorAction SilentlyContinue | Select-Object -First 1).CommandType -eq 'Application') {
+export const POWERSHELL_AGY_FUNCTION = `if ($env:ORCA_AGY_LAUNCHER -or $env:ORCA_AGY_UNAVAILABLE) {
+if ((Get-Command agy -ErrorAction SilentlyContinue | Select-Object -First 1).CommandType -eq 'Application') {
   function Global:agy {
-    $argv = @(__OrcaEscapeNativeArgs $env:ORCA_AGY_LAUNCHER $args)
-    if ($MyInvocation.ExpectingInput) { $input | & $env:ORCA_AGY_LAUNCHER __agy-profile current @argv }
-    else { & $env:ORCA_AGY_LAUNCHER __agy-profile current @argv }
-    $global:LASTEXITCODE = $LASTEXITCODE
+    if ($MyInvocation.ExpectingInput) { $input | __OrcaRunAgy current @args }
+    else { __OrcaRunAgy current @args }
   }
+}
+function Global:__OrcaRunAgy {
+    if (-not $env:ORCA_AGY_LAUNCHER) {
+      if ($args[0] -ne 'default') { throw 'Managed agy requires a native Orca launcher.' }
+      $binary = (Get-Command agy -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+      $argv = @(__OrcaEscapeNativeArgs $binary @($args | Select-Object -Skip 1))
+      & $binary @argv
+      $global:LASTEXITCODE = $LASTEXITCODE
+      return
+    }
+    $argv = @(__OrcaEscapeNativeArgs $env:ORCA_AGY_LAUNCHER $args)
+    if ($MyInvocation.ExpectingInput) { $input | & $env:ORCA_AGY_LAUNCHER __agy-profile @argv }
+    else { & $env:ORCA_AGY_LAUNCHER __agy-profile @argv }
+    $global:LASTEXITCODE = $LASTEXITCODE
+}
 }
 `
 
+const desktopAgyKey =
+  /^(?:ORCA_AGY_.*|AGY_ADC_AUTH|AGY_ACCOUNT|AGY_LLM_GATEWAY_.*|AGY_CLI_FORCE_FILE_TOKEN_STORAGE|AGY_UNIFIED_LOGIN|GEMINI_(?:HOME|DIR|API_KEY)|ANTIGRAVITY_(?:GEMINI_DIR|APP_DATA_DIR|CONFIG_REL_DIR)|JETSKI_(?:APP_DATA_DIR|OAUTH_TOKEN)|GOOGLE_(?:API_KEY|OAUTH_ACCESS_TOKEN|APPLICATION_CREDENTIALS))$/i
+
 export function stripAgyHostEnvironment(env: NodeJS.ProcessEnv) {
-  const keys = Object.keys(env)
-  // A guest's own launch settings stay intact when no desktop account was injected.
-  if (
-    !keys.some(
-      (key) =>
-        /^ORCA_AGY_/i.test(key) ||
-        (/^GEMINI_HOME$/i.test(key) && /[\\/]antigravity-profiles[\\/]/i.test(env[key] ?? ''))
-    )
-  ) {
-    return
-  }
-  for (const key of keys) {
-    if (
-      /^(?:ORCA_AGY_.*|AGY_.*|GEMINI_HOME|GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS)$/i.test(
-        key
-      )
-    ) {
+  for (const key of Object.keys(env)) {
+    if (desktopAgyKey.test(key)) {
       delete env[key]
+    } else if (key.toUpperCase() === 'WSLENV' && env[key]) {
+      env[key] = env[key]
+        .split(':')
+        .filter((entry) => !desktopAgyKey.test(entry.split('/')[0]))
+        .join(':')
     }
   }
 }

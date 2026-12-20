@@ -1,3 +1,4 @@
+import { stripAgyHostEnvironment } from '../../../shared/shell/launch/agents/agy-shell-function'
 import {
   ORCA_SCRUB_SAFE_PANE_ENV,
   ORCA_SCRUB_SAFE_LAUNCH_ENV
@@ -71,6 +72,7 @@ function worktreeSetupWslenvEntries(env: Record<string, string | undefined>): st
 
 /** Adds the host environment values required by a WSL PTY and its guest relay. */
 export function addOrcaWslInteropEnv(env: Record<string, string>): void {
+  stripAgyHostEnvironment(env)
   // Local and daemon WSL spawns resolve the same content-addressed host wrapper tree.
   env.ORCA_SHELL_READY_ROOT = getShellReadyWrapperRoot()
   // The hook endpoint starts as a host path; guest relay discovery can replace it with an already-Linux path.

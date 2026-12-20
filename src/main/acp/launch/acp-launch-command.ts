@@ -1,6 +1,6 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
-import { managedAgyBinary } from '../../antigravity/profiles/agy-profile-launch'
+import { managedAgyAcpCommand } from '../../antigravity/profiles/agy-profile-launch'
 import { delimiter, isAbsolute } from 'node:path'
 import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
@@ -94,7 +94,7 @@ export async function resolveAcpLaunchCommandAsync(
     homePath?: string
     dataDirectory: string | null
   }
-): Promise<StructuredAgentCommand & { version?: string }> {
+): Promise<StructuredAgentCommand & { version?: string; unified?: boolean }> {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
     .filter((entry): entry is string => Boolean(entry))
@@ -116,9 +116,8 @@ export async function resolveAcpLaunchCommandAsync(
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
     const launch = await resolve(pathEnv)
-    if (spec.agent === 'antigravity' && spec.env?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE === '1') {
-      const binary = await managedAgyBinary(launch.command, pathEnv, homePath)
-      return { ...launch, command: binary.binaryPath, version: binary.version }
+    if (spec.agent === 'antigravity' && spec.env?.ORCA_AGY_PIN) {
+      return managedAgyAcpCommand(launch, pathEnv, homePath, spec.env.GEMINI_HOME)
     }
     return launch
   }

@@ -144,14 +144,22 @@ export function profileAcpSpec(
       return [acp, ...args(namingFolder ?? app), ...rest]
     },
     commandSettingArgs: (tokens) => {
-      rejectAgyDirectoryOverrides(tokens)
-      return [...tokens]
+      if (tokens.length) {
+        throw new Error('Managed agy requires a command without prefix arguments.')
+      }
+      return []
     },
     userLaunchArgs: (tokens, env, cwd) => {
-      rejectAgyDirectoryOverrides(tokens)
+      rejectAgyDirectoryOverrides(['acp', ...tokens])
       return base.userLaunchArgs!(tokens, env, cwd)
     },
-    env: { ...base.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', AGY_UNIFIED_LOGIN: 'true' },
+    env: {
+      ...base.env,
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+      GEMINI_HOME: profile,
+      ORCA_AGY_PIN: `id:${id}`,
+      ORCA_AGY_USER_DATA: dirname(dirname(profile))
+    },
     readsAntigravityChatAuth: false,
     scrubEnvironment: (env, inherited) => scrubAgyOrcaHomeEnvironment(env, inherited),
     captureAuthSnapshot: undefined,

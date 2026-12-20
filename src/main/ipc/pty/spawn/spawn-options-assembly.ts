@@ -83,7 +83,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   /** What the host's MCP server list gave the pane; null when it was left as main leaves it. */
   terminalMcp: TerminalMcpPaneLaunch | null
 }> {
-  const { args } = input
+  const { args, store } = input
+  const { launchConfig } = args
   const connectionId = args.connectionId ?? undefined
   const launchAgent = isTuiAgent(args.launchAgent) ? args.launchAgent : undefined
   const isLocalHostShell = !connectionId && input.codexRuntime !== 'wsl'
@@ -151,7 +152,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     env: [env, process.env]
   })
   const initial = rootLaunch?.command ?? viewedCommand
-  const launchCommand = await routeAgyTerminal(initial, shell, isLocalHostShell, env)
+  const launchCommand = await routeAgyTerminal(initial, shell, isLocalHostShell, env, launchConfig)
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,
@@ -212,7 +213,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     worktreeId: args.worktreeId,
     trustWorktreeId: args.trustWorktreeId,
     cwd: input.cwd,
-    store: input.store,
+    store,
     isFreshLaunch: !input.preAdoptedStablePane && launchCommand !== undefined,
     settings: input.getSettings?.(),
     env,
@@ -235,9 +236,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
-    const { store } = input
-    const { worktreeId } = args
-    await injectTerminalProjectEnv({ store, worktreeId, spawnOptions, env })
+    await injectTerminalProjectEnv({ store, worktreeId: args.worktreeId, spawnOptions, env })
     // Daemon spawns must honor saved Windows shell preference too.
     if (effectiveShellOverride !== undefined) {
       spawnOptions.shellOverride = effectiveShellOverride

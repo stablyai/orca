@@ -1,3 +1,4 @@
+import { pinAgyAcpWorker } from '../../antigravity/profiles/agy-worker-path'
 import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
@@ -23,7 +24,7 @@ import { agentSessionProviderHandleChainHead } from '../../../shared/agent-sessi
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
-import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
+import * as commands from './acp-launch-command'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-failure'
@@ -74,7 +75,7 @@ async function readAcpLaunchInvocation(
   accountHome: AgentSessionAccountHome,
   deps: AcpLaunchInvocationDeps
 ): Promise<AcpLaunchInvocation> {
-  const baseSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
+  const baseSpec = commands.acpLaunchSpecForAccount(agentSpec, accountHome)
   assertStructuredAgentResolutionCurrent(deps.operation)
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)
@@ -103,15 +104,22 @@ async function readAcpLaunchInvocation(
     authEnv,
     spec.env
   )
+  const { chat } = deps
   const kept =
-    deps.chat !== undefined &&
-    acpSpecRelays(spec) &&
-    keptRunningProviderRelayPid(deps.chat) !== null
+    chat !== undefined && acpSpecRelays(spec) && keptRunningProviderRelayPid(chat) !== null
   let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {
-    invocation = {
-      ...resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings }),
-      ...(kept ? { kept: 'running' } : {})
+    const options = { ...deps, commandSettings }
+    if (spec.agent === 'antigravity' && spec.env?.ORCA_AGY_PIN) {
+      const asyncOptions = { ...options, resolveCommand: undefined }
+      const launch = await commands.resolveAcpLaunchCommandAsync(spec, resolved.env, asyncOptions)
+      await pinAgyAcpWorker(resolved.env, launch, deps.dataDirectory)
+      invocation = launch
+    } else {
+      invocation = commands.resolveAcpLaunchCommand(spec, resolved.env, options)
+    }
+    if (kept) {
+      invocation.kept = 'running'
     }
   } catch (error) {
     if (!kept) {
@@ -150,16 +158,8 @@ export function acpStructuredLaunchPart(
       ...(deps.inheritedEnv ? { inheritedEnv: deps.inheritedEnv } : {}),
       dataDirectory: deps.dataDirectory
     })
-    const {
-      env,
-      envToDelete,
-      command,
-      prefixArgs,
-      defaultEnv,
-      spec,
-      antigravityChatAuth,
-      version
-    } = invocation
+    const { env, envToDelete, command, prefixArgs, defaultEnv, spec } = invocation
+    const { antigravityChatAuth, version } = invocation
     noteManagedServerUse(spec.agent, spec.managedRuntime, version)
     const cwd = await basis.launchDirectory()
     const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null

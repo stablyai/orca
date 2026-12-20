@@ -1,3 +1,5 @@
+import { managedAgyHeadlessLaunch } from '../../antigravity/profiles/agy-headless-launch'
+import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
 import type { GenerationArgument } from '../../../shared/source-control/ai/generation/generation-argument'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
@@ -89,8 +91,29 @@ export function runLocalPlanForAgent(input: {
           canceled.abort()
         }
         signal.throwIfAborted()
-        preparation = prepareSourceControlReadOnlyPlan({ ...input, target, signal })
-        const plan = await preparation.result
+        let plan = input.plan
+        if (input.agentId === 'antigravity' && !wslDistro) {
+          const managed = await managedAgyHeadlessLaunch(
+            plan.binary,
+            plan.args.map(generationArgumentText),
+            target.env,
+            signal
+          )
+          signal.throwIfAborted()
+          if (managed) {
+            target.env = managed.env
+            const prefix = managed.args.slice(0, managed.args.length - plan.args.length)
+            plan = {
+              ...plan,
+              binary: managed.program,
+              env: undefined,
+              policyProbeArgs: [...prefix, ...(plan.policyProbeArgs ?? [])],
+              args: [...prefix, ...plan.args]
+            }
+          }
+        }
+        preparation = prepareSourceControlReadOnlyPlan({ ...input, plan, target, signal })
+        plan = await preparation.result
         await preparation.processClosed
         signal.throwIfAborted()
         if (input.shouldExecute?.() === false) {
