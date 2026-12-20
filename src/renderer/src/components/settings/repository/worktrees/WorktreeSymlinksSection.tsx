@@ -31,6 +31,19 @@ type DirectorySuggestionState = {
 
 const EMPTY_WORKTREE_SYMLINK_PATHS: readonly string[] = []
 
+async function persistWorktreeSymlinkPaths(
+  updateRepo: WorktreeSymlinksSectionProps['updateRepo'],
+  repoId: string,
+  nextPaths: string[]
+): Promise<boolean> {
+  try {
+    const saved = await Promise.resolve(updateRepo(repoId, { symlinkPaths: nextPaths }))
+    return saved !== false
+  } catch {
+    return false
+  }
+}
+
 export function WorktreeSymlinksSection({
   repo,
   updateRepo
@@ -92,15 +105,10 @@ export function WorktreeSymlinksSection({
   const savePaths = async (nextPaths: string[]): Promise<boolean> => {
     // Why: paths update only when the host answers, so an edit before then would build on stale paths.
     setSaving(true)
-    try {
-      const saved = await Promise.resolve(updateRepo(repo.id, { symlinkPaths: nextPaths })).catch(
-        () => false
-      )
-      setSaveFailed(saved === false)
-      return saved !== false
-    } finally {
-      setSaving(false)
-    }
+    const saved = await persistWorktreeSymlinkPaths(updateRepo, repo.id, nextPaths)
+    setSaving(false)
+    setSaveFailed(!saved)
+    return saved
   }
   const commit = (rawName: string): void => {
     const trimmed = rawName.trim().replace(/^\/+/, '')
