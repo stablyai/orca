@@ -12,7 +12,7 @@ import {
   resolveEffectiveGitUpstream
 } from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
-import { resolveFirstPublishRemote } from '../../../shared/git/remotes/preferred-git-remote'
+import { resolveGitDefaultPushRemote } from '../../../shared/git/remotes/preferred-git-remote'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 
 import {
@@ -88,7 +88,7 @@ export async function gitPush(
       '--end-of-options',
       ...(resolution.kind === 'target'
         ? [resolution.remote, resolution.refspec]
-        : [resolution.remote ?? (await resolveFirstPublishRemote(runGit)), 'HEAD'])
+        : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
     ]
     await runGit(args)
   } catch (error) {

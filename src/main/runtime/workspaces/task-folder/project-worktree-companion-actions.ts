@@ -9,6 +9,7 @@ import { gitReportedPath, literalPathspec } from '../../../git/source-control/gi
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
+import { resolveGitDefaultPushRemote } from '../../../../shared/git/remotes/preferred-git-remote'
 import { buildComparePrUrl } from './companion-compare-url'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
@@ -80,17 +81,9 @@ async function resolveFirstPublishRemote(checkoutPath: string, branch: string): 
       'Branch remote is configured to the local repository ("."); configure a remote to publish.'
     )
   }
-  const remotes = (await runTaskFolderGit(checkoutPath, ['remote']).catch(() => ''))
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-  if (remotes.includes('origin')) {
-    return 'origin'
-  }
-  if (remotes.length === 1) {
-    return remotes[0]
-  }
-  throw new Error('No configured push remote found for this repository')
+  return resolveGitDefaultPushRemote(async (args) => ({
+    stdout: await runTaskFolderGit(checkoutPath, args)
+  }))
 }
 
 async function hasConfiguredUpstream(checkoutPath: string, branch: string): Promise<boolean> {

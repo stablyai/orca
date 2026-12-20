@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { gitPush } from './remote'
-import { persistWorktreeCreationBase } from '../worktrees/creation/worktree-add-base-config'
 
 describe('first publish without a configured push remote (real Git)', () => {
   const roots: string[] = []
@@ -45,26 +44,13 @@ describe('first publish without a configured push remote (real Git)', () => {
     return { worktreePath, remoteBranches }
   }
 
-  it.each([
-    { remotes: ['gitee'], publishedTo: 'gitee' },
-    { remotes: ['upstream', 'origin'], publishedTo: 'origin' }
-  ])('publishes $remotes to $publishedTo', async ({ remotes, publishedTo }) => {
-    const { worktreePath, remoteBranches } = createUntrackedWorktree(remotes)
+  it('publishes to the sole remote when it is not named origin', async () => {
+    const { worktreePath, remoteBranches } = createUntrackedWorktree(['gitee'])
     await gitPush(worktreePath, true, undefined, { forceWithLease: true })
-    for (const name of remotes) {
-      expect(remoteBranches(name).includes('feature')).toBe(name === publishedTo)
-    }
-  })
-
-  it('publishes to the recorded base remote when several remotes have no origin', async () => {
-    const { worktreePath, remoteBranches } = createUntrackedWorktree(['github', 'gitee'])
-    await persistWorktreeCreationBase(worktreePath, 'feature', 'gitee/master')
-    await gitPush(worktreePath, true)
     expect(remoteBranches('gitee')).toContain('feature')
-    expect(remoteBranches('github')).toBe('')
   })
 
-  it('refuses to guess between several remotes without origin or a remote base', async () => {
+  it('refuses to guess between several remotes without origin', async () => {
     const { worktreePath, remoteBranches } = createUntrackedWorktree(['github', 'gitee'])
     await expect(gitPush(worktreePath, true)).rejects.toThrow(
       'Repo has multiple remotes (gitee, github) and no default is configured. Run `git config remote.pushDefault <remote>` to choose one.'
