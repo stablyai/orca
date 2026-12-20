@@ -17,6 +17,8 @@ import type {
   CodexRateLimitResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
+type ReadingStamp = { at: number; source: { home: string; provenance: string } | undefined }
+
 export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCursorRefresh {
   /** Unselected accounts on the selected login's home (System default, legacy accounts) reuse its reading. */
   protected claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>> {
@@ -79,12 +81,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
 
   /** When an automatic read of each provider was last admitted, and which account's reading
    *  source the service held then; it counts only for that account. */
-  private readonly automaticReadingAt: Partial<
-    Record<
-      'claude' | 'codex',
-      { at: number; source: { home: string; provenance: string } | undefined }
-    >
-  > = {}
+  private readonly automaticReadingAt: Partial<Record<'claude' | 'codex', ReadingStamp>> = {}
 
   /** An automatic, non-forced read of one provider's selected account. It waits out Retry-After
    *  and the failure backoff the poller keeps; with `notWithinMs` it also waits while a reading
