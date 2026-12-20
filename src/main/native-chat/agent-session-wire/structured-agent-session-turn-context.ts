@@ -85,6 +85,8 @@ export type StructuredAgentSessionTurnContext = {
     turnId: string,
     readItems: (since: number | null) => Promise<TurnEndedRows>
   ) => void
+  /** A completed turn was restored from disk on session open (no live completion fires). */
+  turnRestored?: (sessionId: string, turnId: string) => void
 }
 
 export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome' | 'awaitingUser'>

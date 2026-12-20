@@ -1,4 +1,5 @@
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { link, mkdir, readdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -12,6 +13,7 @@ import { attachmentTextChunkSchema } from '../../shared/attachment-text/attachme
 import { formatNativeChatFileReference } from '../../shared/native-chat/input/composer/agent-image-paste'
 import { nativeChatAttachmentPaths } from '../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { openLocalRegularFile } from '../filesystem/local-file-io/local-regular-file-read'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
@@ -37,25 +39,33 @@ const ZIP = Buffer.from(
   'base64'
 )
 
-it('delivers the final Home ZIP by its original name and bytes only to a caller with chat access', async () => {
+async function createBotHomeZipHarness(options?: {
+  registeredHome?: (root: string, realHome: string) => Promise<string>
+  subscribe?: boolean
+}) {
   const bot = makeTestBot({ chatSessionId: CHAT, agent: 'claude' })
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   const rig = await createQueuedMessageTestRig({
     agent: 'claude',
     location: { workspaceId, workspaceKind: 'folder', executionHostId: 'local', wslDistro: null }
   })
-  const home = join(rig.root, 'bot-home')
-  const archive = join(home, 'release notes.zip')
-  await mkdir(home)
-  await writeFile(archive, ZIP)
+  const realHome = join(rig.root, 'bot-home')
+  await mkdir(realHome)
+  const registeredHome = options?.registeredHome
+    ? await options.registeredHome(rig.root, realHome)
+    : realHome
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: synthetic bot and workspace routing; the journal, guards and read methods are real.
   const runtime = {
     bots: { list: () => [bot], enabled: () => true },
-    resolveRuntimeFileTarget: async () => ({ worktree: { path: home }, executionHostId: 'local' }),
+    resolveRuntimeFileTarget: async () => ({
+      worktree: { path: registeredHome },
+      executionHostId: 'local'
+    }),
     getRuntimeId: () => 'zip-test-host',
     ensureStructuredAgentSessionHost: async () => rig.host
   } as unknown as OrcaRuntimeService
-  const install = async () => {
+  const hooks = botSessionHooks(runtime)
+  const install = async (subscribe = options?.subscribe !== false) => {
     setStructuredAgentSessionHost(rig.host)
     installAgentSessionAttachments({
       stateDirectory: rig.root,
@@ -63,29 +73,35 @@ it('delivers the final Home ZIP by its original name and bytes only to a caller 
       journalDatabase: await openTestAgentSessionDatabase(rig.root),
       logger: rig.host.deps.logger
     })
+    if (subscribe) {
+      subscribeTurnContextFeeds(
+        rig.host,
+        { turnReplied: hooks.turnReplied, turnRestored: hooks.turnRestored },
+        async () => {}
+      )
+    }
   }
-  try {
-    await install()
-    subscribeTurnContextFeeds(
-      rig.host,
-      { turnReplied: botSessionHooks(runtime).turnReplied },
-      async () => {}
-    )
-    await rig.host.setSessionTabVisibility(CHAT, true)
+  let turnSeq = 0
+  const completeTurnWithPath = async (zipPath: string) => {
+    turnSeq += 1
+    const turnId = `zip-turn-${turnSeq}`
     const requestId = await rig.workingSend({ personsMessage: true })
     await rig.host.settleLateDispatch({
       sessionId: CHAT,
       clientMessageId: requestId,
-      providerIdentity: { provider: 'claude', sessionId: HOST_TEST_THREAD, uuid: 'zip-prompt' }
+      providerIdentity: {
+        provider: 'claude',
+        sessionId: HOST_TEST_THREAD,
+        uuid: `zip-prompt-${turnSeq}`
+      }
     })
-    const turnId = 'zip-turn'
     const turn = { provider: 'claude' as const, sessionId: HOST_TEST_THREAD, uuid: turnId }
-    const reply = { ...turn, uuid: 'zip-reply' }
+    const reply = { ...turn, uuid: `zip-reply-${turnSeq}` }
     const turnBody = {
       kind: 'turn' as const,
       turnId,
       userItemId: agentJournalSubmissionKey(requestId),
-      startedAt: HOST_TEST_NOW
+      startedAt: HOST_TEST_NOW + turnSeq * 10
     }
     const events = rig.providerEvents()
     events.appendItem(
@@ -102,45 +118,54 @@ it('delivers the final Home ZIP by its original name and bytes only to a caller 
         kind: 'message',
         role: 'assistant',
         blocks: [
-          { type: 'text', text: `Here is the ZIP.\n\n${formatNativeChatFileReference(archive)}` }
+          { type: 'text', text: `Here is the ZIP.\n\n${formatNativeChatFileReference(zipPath)}` }
         ]
       },
       { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) } }
     )
     events.appendItem(
       turn,
-      { ...turnBody, state: 'completed', outcome: 'success', completedAt: HOST_TEST_NOW + 1 },
+      {
+        ...turnBody,
+        state: 'completed',
+        outcome: 'success',
+        completedAt: HOST_TEST_NOW + turnSeq * 10 + 1
+      },
       { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true }
     )
     events.publish()
     await rig.host.flushStreamedEvents(CHAT)
-
-    const attachmentPath = async () => {
-      const row = await (await rig.host.journalReads(CHAT)).item(agentJournalItemKey(reply))
-      return row?.body.kind === 'message'
-        ? nativeChatAttachmentPaths(
-            row.body.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
-          )[0]
-        : undefined
-    }
-    await eventually(async () =>
-      expect(await attachmentPath()).toContain('agent-session-attachments')
+    return { replyItemId: agentJournalItemKey(reply) }
+  }
+  const attachmentPath = async (replyItemId: string) => {
+    const row = await (await rig.host.journalReads(CHAT)).item(replyItemId)
+    return row?.body.kind === 'message'
+      ? nativeChatAttachmentPaths(
+          row.body.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
+        )[0]
+      : undefined
+  }
+  const failureNotice = async (replyItemId: string) => {
+    const row = await (
+      await rig.host.journalReads(CHAT)
+    ).item(
+      agentJournalItemKey({
+        provider: 'orca',
+        clientMessageId: `bot-home-zip-failed:${replyItemId}`
+      })
     )
-    await unlink(archive)
-    await rig.crashRestartHostFromDisk()
-    await install()
-    const path = (await attachmentPath())!
-    expect(basename(path)).toBe('release notes.zip')
-
+    return row?.body.kind === 'status' ? row.body.text : undefined
+  }
+  const downloadBytes = async (botId: string, path: string) => {
     const dispatcher = new RpcDispatcher({
       runtime,
       methods: STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS
     })
-    const read = (botId: string, params: unknown) =>
+    const read = (callerBotId: string, params: unknown) =>
       dispatcher.dispatch(
         { id: 'zip-read', authToken: '', method: 'agentSessionAttachment.readTextChunk', params },
         {
-          callerScope: { kind: 'bot-share', accountId: 'fixture-account', botId },
+          callerScope: { kind: 'bot-share', accountId: 'fixture-account', botId: callerBotId },
           pairedDeviceId: 'fixture-phone',
           clientKind: 'mobile',
           clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
@@ -149,7 +174,7 @@ it('delivers the final Home ZIP by its original name and bytes only to a caller 
     const downloaded: Buffer[] = []
     for await (const range of attachmentBase64Ranges(
       async (request) => {
-        const response = await read(bot.id, request)
+        const response = await read(botId, request)
         expect(response.ok).toBe(true)
         return attachmentTextChunkSchema.parse(response.ok ? response.result : undefined)
       },
@@ -158,14 +183,178 @@ it('delivers the final Home ZIP by its original name and bytes only to a caller 
     )) {
       downloaded.push(Buffer.from(range.base64, 'base64'))
     }
-    expect(Buffer.concat(downloaded).equals(ZIP)).toBe(true)
+    return { bytes: Buffer.concat(downloaded), read }
+  }
+  const dispose = async () => {
+    stopAgentSessionAttachments()
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  }
+  return {
+    bot,
+    rig,
+    realHome,
+    registeredHome,
+    install,
+    completeTurnWithPath,
+    attachmentPath,
+    failureNotice,
+    downloadBytes,
+    dispose
+  }
+}
+
+it('delivers the final Home ZIP by its original name and bytes only to a caller with chat access', async () => {
+  const harness = await createBotHomeZipHarness()
+  const archive = join(harness.realHome, 'release notes.zip')
+  await writeFile(archive, ZIP)
+  try {
+    await harness.install()
+    await harness.rig.host.setSessionTabVisibility(CHAT, true)
+    const { replyItemId } = await harness.completeTurnWithPath(archive)
+
+    await eventually(async () =>
+      expect(await harness.attachmentPath(replyItemId)).toContain('agent-session-attachments')
+    )
+    await unlink(archive)
+    await harness.rig.crashRestartHostFromDisk()
+    await harness.install()
+    const path = (await harness.attachmentPath(replyItemId))!
+    expect(basename(path)).toBe('release notes.zip')
+
+    const { bytes, read } = await harness.downloadBytes(harness.bot.id, path)
+    expect(bytes.equals(ZIP)).toBe(true)
     expect(await read('unrelated-bot', { path, offset: 0, length: ZIP.length })).toMatchObject({
       ok: false,
       error: { code: 'not_found' }
     })
   } finally {
-    stopAgentSessionAttachments()
-    setStructuredAgentSessionHost(null)
-    await rig.dispose()
+    await harness.dispose()
+  }
+})
+
+it('rejects hard-linked outside ZIPs and no-follow symlink opens before storing bytes', async () => {
+  const harness = await createBotHomeZipHarness()
+  const outside = join(harness.rig.root, 'outside-secret.zip')
+  const hardlink = join(harness.realHome, 'leak.zip')
+  const symlinkPath = join(harness.realHome, 'link.zip')
+  await writeFile(outside, ZIP)
+  await link(outside, hardlink)
+  await symlink(outside, symlinkPath)
+  try {
+    if (typeof constants.O_NOFOLLOW === 'number') {
+      await expect(openLocalRegularFile(symlinkPath, { noFollow: true })).rejects.toMatchObject({
+        code: 'ELOOP'
+      })
+    }
+    await harness.install()
+    await harness.rig.host.setSessionTabVisibility(CHAT, true)
+    const { replyItemId } = await harness.completeTurnWithPath(hardlink)
+
+    await eventually(async () =>
+      expect(await harness.failureNotice(replyItemId)).toBe(
+        'Could not attach leak.zip to this chat.'
+      )
+    )
+    expect(await harness.attachmentPath(replyItemId)).toBe(hardlink)
+    const storedEntries = await readdir(join(harness.rig.root, 'agent-session-attachments')).catch(
+      () => []
+    )
+    expect(storedEntries).toEqual([])
+  } finally {
+    await harness.dispose()
+  }
+})
+
+it('attaches a ZIP by canonical workspace path when the workspace root is a symlink without accepting outside aliases', async () => {
+  const harness = await createBotHomeZipHarness({
+    registeredHome: async (root, realHome) => {
+      const alias = join(root, 'bot-home-alias')
+      await symlink(realHome, alias, 'dir')
+      return alias
+    }
+  })
+  const archive = join(harness.realHome, 'release notes.zip')
+  const outsideAlias = join(harness.rig.root, 'unrelated-alias')
+  await writeFile(archive, ZIP)
+  await symlink(harness.realHome, outsideAlias, 'dir')
+  try {
+    await harness.install()
+    await harness.rig.host.setSessionTabVisibility(CHAT, true)
+
+    const outsideArchive = join(outsideAlias, 'release notes.zip')
+    const outsideTurn = await harness.completeTurnWithPath(outsideArchive)
+    await eventually(async () =>
+      expect(await harness.failureNotice(outsideTurn.replyItemId)).toBe(
+        'Could not attach release notes.zip to this chat.'
+      )
+    )
+    expect(await harness.attachmentPath(outsideTurn.replyItemId)).toBe(outsideArchive)
+
+    const canonicalTurn = await harness.completeTurnWithPath(archive)
+    await eventually(async () =>
+      expect(await harness.attachmentPath(canonicalTurn.replyItemId)).toContain(
+        'agent-session-attachments'
+      )
+    )
+    const path = (await harness.attachmentPath(canonicalTurn.replyItemId))!
+    const { bytes } = await harness.downloadBytes(harness.bot.id, path)
+    expect(bytes.equals(ZIP)).toBe(true)
+  } finally {
+    await harness.dispose()
+  }
+})
+
+it('recovers an interrupted ZIP capture after host restart when the session reopens', async () => {
+  const harness = await createBotHomeZipHarness({ subscribe: false })
+  const archive = join(harness.realHome, 'release notes.zip')
+  await writeFile(archive, ZIP)
+  try {
+    // Turn completes and persists, then the host stops before capture runs.
+    await harness.install(false)
+    await harness.rig.host.setSessionTabVisibility(CHAT, true)
+    const { replyItemId } = await harness.completeTurnWithPath(archive)
+    expect(await harness.attachmentPath(replyItemId)).toBe(archive)
+
+    await harness.rig.crashRestartHostFromDisk()
+    await harness.install(true)
+    const reopened = await harness.rig.host.history({ sessionId: CHAT, direction: 'tail' })
+    expect(reopened.ok).toBe(true)
+
+    await eventually(async () =>
+      expect(await harness.attachmentPath(replyItemId)).toContain('agent-session-attachments')
+    )
+    await unlink(archive)
+    const path = (await harness.attachmentPath(replyItemId))!
+    const { bytes } = await harness.downloadBytes(harness.bot.id, path)
+    expect(bytes.equals(ZIP)).toBe(true)
+  } finally {
+    await harness.dispose()
+  }
+})
+
+it('records an explicit failure notice when an interrupted ZIP source is missing on restart', async () => {
+  const harness = await createBotHomeZipHarness({ subscribe: false })
+  const archive = join(harness.realHome, 'release notes.zip')
+  await writeFile(archive, ZIP)
+  try {
+    await harness.install(false)
+    await harness.rig.host.setSessionTabVisibility(CHAT, true)
+    const { replyItemId } = await harness.completeTurnWithPath(archive)
+    await unlink(archive)
+
+    await harness.rig.crashRestartHostFromDisk()
+    await harness.install(true)
+    const reopened = await harness.rig.host.history({ sessionId: CHAT, direction: 'tail' })
+    expect(reopened.ok).toBe(true)
+
+    await eventually(async () =>
+      expect(await harness.failureNotice(replyItemId)).toBe(
+        'Could not attach release notes.zip to this chat.'
+      )
+    )
+    expect(await harness.attachmentPath(replyItemId)).toBe(archive)
+  } finally {
+    await harness.dispose()
   }
 })

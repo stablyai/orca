@@ -6,6 +6,8 @@ export type FileShareTarget =
 export type FileSharer = {
   share: (file: FileShareTarget) => Promise<void>
   cancel: () => void
+  /** True only when the installed shell supports sharing chat attachment paths. */
+  canShareAttachments?: boolean
 }
 
 // A refusal retrying cannot fix (too large, outdated host), with copy the page can show as is.

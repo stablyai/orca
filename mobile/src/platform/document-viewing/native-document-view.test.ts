@@ -113,6 +113,10 @@ import {
   pdfViewParamsSchema,
   readBridgeNativeVerbCall
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import {
+  BRIDGE_ATTACHMENT_FILE_SHARE_GRANT,
+  BRIDGE_SHELL_GRANTS
+} from '../../mobile-web-shell/bridge/protocol/bridge-frame-fields'
 import { createNativeFileSharer } from '../file-sharing/native-file-share'
 import { downloadMobileFileMedia } from '../../files/media/mobile-file-media-download'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
@@ -450,4 +454,48 @@ it('stages the exact ZIP bytes under the attachment basename for the native shar
   const uri = 'file:///cache/orca-file-share/run-1/release notes.zip'
   expect(fsState.shareFile).toHaveBeenLastCalledWith(uri, 'application/zip')
   expect(Buffer.concat(fsState.files.get(uri) ?? []).equals(zip)).toBe(true)
+})
+
+it('gates ZIP attachment sharing on BRIDGE_ATTACHMENT_FILE_SHARE_GRANT while keeping worktree sharing on older shells', () => {
+  const zipAttachment =
+    '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/release notes.zip'
+  expect(BRIDGE_SHELL_GRANTS).toContain(BRIDGE_ATTACHMENT_FILE_SHARE_GRANT)
+
+  // An older shell grants native.file.share for worktree files without the attachment-share capability.
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: ['native.file.share'],
+      params: { action: 'open', worktreeId: 'wt-1', relativePath: 'release notes.zip' }
+    })
+  ).toMatchObject({ ok: true, verb: 'native.file.share' })
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: ['native.file.share'],
+      params: { action: 'open', attachmentPath: zipAttachment }
+    })
+  ).toMatchObject({ ok: false, refusal: 'ungranted' })
+
+  // A current shell grants both and accepts only stored ZIP attachments.
+  const currentGrants = ['native.file.share', BRIDGE_ATTACHMENT_FILE_SHARE_GRANT]
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: currentGrants,
+      params: { action: 'open', attachmentPath: zipAttachment }
+    })
+  ).toMatchObject({ ok: true, verb: 'native.file.share' })
+  for (const badPath of [
+    '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/notes.txt',
+    '/tmp/release notes.zip'
+  ]) {
+    expect(
+      readBridgeNativeVerbCall({
+        method: 'native.file.share',
+        granted: currentGrants,
+        params: { action: 'open', attachmentPath: badPath }
+      })
+    ).toMatchObject({ ok: false, refusal: 'invalid-params' })
+  }
 })

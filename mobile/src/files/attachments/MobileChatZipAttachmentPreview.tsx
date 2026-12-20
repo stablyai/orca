@@ -24,6 +24,7 @@ export function MobileChatZipAttachmentPreview({ hostId, path }: { hostId: strin
   const { client, state } = useWorkspaceClient(hostId)
   const read = useMobileChatAttachmentReader(client, state)
   const name = chatTextAttachmentName(path)
+  const fileType = (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? 'zip').toUpperCase()
   const share = useMobileFilePreviewShare(path, undefined, name, '', path)
   const [size, setSize] = useState<number | null>(null)
   useEffect(() => {
@@ -65,7 +66,9 @@ export function MobileChatZipAttachmentPreview({ hostId, path }: { hostId: strin
             ) : undefined
           }
           title={name}
-          subtitle={size === null ? 'ZIP' : `ZIP · ${formatPreviewByteLength(size, t, locale)}`}
+          subtitle={
+            size === null ? fileType : `${fileType} · ${formatPreviewByteLength(size, t, locale)}`
+          }
         />
       </SafeAreaView>
       {share ? <MobileFilePreviewShareStatus {...share} /> : null}
@@ -74,8 +77,8 @@ export function MobileChatZipAttachmentPreview({ hostId, path }: { hostId: strin
           {share
             ? t('chat.attachmentPreview.zipShare', 'Use Share to save or send this ZIP file.')
             : t(
-                'chat.attachmentPreview.openOnComputer',
-                "This file type can't be previewed on the phone. Open {{name}} on your computer.",
+                'chat.attachmentPreview.zipUpdateRequired',
+                'Update Orca Mobile to share this ZIP file, or open {{name}} on your computer.',
                 { name }
               )}
         </Text>

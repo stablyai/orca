@@ -19,7 +19,7 @@ export function useMobileFileExplorerShare(
   const [failure, setFailure] = useState<{ message: string; retryable: boolean } | null>(null)
   const pending = useRef<{ cancel: () => void } | null>(null)
 
-  const available = Boolean(worktreeId || attachmentPath)
+  const available = Boolean(attachmentPath ? sharer?.canShareAttachments : sharer && worktreeId)
   const share = (node: Pick<TreeNode, 'name' | 'relativePath'>, onShown?: () => void) => {
     if (!sharer || !available || pending.current) {
       return

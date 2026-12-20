@@ -2892,6 +2892,7 @@
       "shareFailed": "Couldn't share {{name}}",
       "shareTooLarge": "Files larger than 256 MB can’t be shared from the phone",
       "shareHostOutdated": "Update Orca where this workspace runs to share files",
+      "shareAttachmentShellOutdated": "Update Orca Mobile to share ZIP attachments",
       "uploadHere": "Upload here",
       "uploadFiles": "Upload files",
       "noFreeCopyName": "No free name for a copy of {{name}}"
@@ -5198,6 +5199,8 @@
     "attachmentPreview": {
       "tooLarge": "This file is too large to preview.",
       "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
+      "zipShare": "Use Share to save or send this ZIP file.",
+      "zipUpdateRequired": "Update Orca Mobile to share this ZIP file, or open {{name}} on your computer.",
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…",
       "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest.",

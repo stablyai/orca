@@ -78,6 +78,8 @@ export function botStructuredSessionWiring(
     requestTurnEnded?: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
     /** A turn's reply is final, before work it started finishes: a group member's goes to its room. */
     turnReplied: (sessionId: string, turnId: string) => void
+    /** A completed turn was restored from disk on session open. */
+    turnRestored?: (sessionId: string, turnId: string) => void
     /** The bots the host holds when this is installed; none when it has no store yet. */
     botsAtInstall?: readonly Bot[]
     /** What the bot's other chats did lately, as a turn of this chat may hear of it. */
@@ -315,6 +317,7 @@ export function botStructuredSessionWiring(
         turnContext.turnReplied?.(sessionId, turnId, readItems)
         deps.turnReplied(sessionId, turnId)
       },
+      ...(deps.turnRestored ? { turnRestored: deps.turnRestored } : {}),
       dispose: ownSkills.dispose
     },
     readOnlySession,

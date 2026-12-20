@@ -18,6 +18,7 @@ import {
   audioStopResultSchema,
   type BridgeAudioChunk
 } from './bridge-audio-verbs'
+import { BRIDGE_ATTACHMENT_FILE_SHARE_GRANT } from '../protocol/bridge-frame-fields'
 import {
   clipboardReadResultSchema,
   a11yAnnounceResultSchema,
@@ -73,6 +74,7 @@ export type NativeVerbs = {
   openDocument: (params: BridgeDocumentOpenParams) => Promise<void>
   cancelDocument: () => Promise<void>
   canShareFiles: boolean
+  canShareAttachmentFiles: boolean
   shareFile: (params: BridgeFileShareParams) => Promise<void>
   cancelFileShare: () => Promise<void>
   canActOnImages: boolean
@@ -219,7 +221,14 @@ export function useNativeVerbs(): NativeVerbs {
         await call('native.document.view', { action: 'cancel' }, documentViewResultSchema)
       },
       canShareFiles: has('native.file.share'),
+      canShareAttachmentFiles: has('native.file.share') && has(BRIDGE_ATTACHMENT_FILE_SHARE_GRANT),
       shareFile: async (params) => {
+        if ('attachmentPath' in params && !has(BRIDGE_ATTACHMENT_FILE_SHARE_GRANT)) {
+          throw new NativeVerbError(
+            'ungranted',
+            'this shell does not support sharing chat attachments'
+          )
+        }
         await call('native.file.share', { action: 'open', ...params }, fileShareResultSchema)
       },
       cancelFileShare: async () => {
