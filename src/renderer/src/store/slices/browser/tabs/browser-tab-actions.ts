@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
@@ -21,6 +22,10 @@ import {
 } from './paired-browser-tab-creator'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
+import {
+  browserOpenSelectionMoved,
+  captureBrowserOpenSelection
+} from './browser-tab-open-selection'
 import { browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
@@ -183,10 +188,13 @@ export function createBrowserTabActions(
       if (!worktreeId) {
         return
       }
+      const selection = captureBrowserOpenSelection(state, worktreeId)
       const refresh = refreshUnknownPairedBrowserStatus(get, worktreeId)
       if (refresh) {
         await refresh
       }
+      const selectionMoved = (): boolean =>
+        Boolean(refresh) && browserOpenSelectionMoved(selection, get(), worktreeId)
       const browserAvailability = getClientCreationActionPolicy(get(), worktreeId)[
         'managed-browser'
       ]
@@ -213,9 +221,7 @@ export function createBrowserTabActions(
               { workspaceId: worktreeId, targetGroupId: target.groupId, split },
               runtimeEnvironmentId
             ),
-            ...(refresh && get().activeWorktreeId !== state.activeWorktreeId
-              ? { selectWorktree: false, focusOnCreate: false }
-              : {})
+            ...(selectionMoved() ? { selectWorktree: false, focusOnCreate: false } : {})
           })
           if (created) {
             get().recordFeatureInteraction('browser-tab-created')
@@ -231,7 +237,7 @@ export function createBrowserTabActions(
         }
         throw new Error('The paired runtime could not create a managed browser tab.')
       }
-      const reveal = !refresh || get().activeWorktreeId === state.activeWorktreeId
+      const reveal = !selectionMoved()
       get().createBrowserTab(worktreeId, defaultUrl, {
         activate: reveal,
         title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
@@ -248,14 +254,23 @@ export function createBrowserTabActions(
       if (!worktreeId) {
         return false
       }
+      const selection = captureBrowserOpenSelection(state, worktreeId)
+      let verified = false
       try {
         const refresh = refreshUnknownPairedBrowserStatus(get, worktreeId)
         if (refresh) {
           await refresh
+          verified = true
         }
-      } catch {
+      } catch (error) {
+        // Why: Settings and the toolbar only see false; the host's own message says why.
+        toast.error(error instanceof Error ? error.message : String(error))
         return false
       }
+      const selectionMoved = (): boolean =>
+        verified
+          ? browserOpenSelectionMoved(selection, get(), worktreeId)
+          : get().activeWorktreeId !== worktreeId
       const browserAvailability = getClientCreationActionPolicy(get(), worktreeId)[
         'managed-browser'
       ]
@@ -275,9 +290,7 @@ export function createBrowserTabActions(
             environmentId: runtimeEnvironmentId,
             url,
             profileId: profileId ?? 'default',
-            ...(get().activeWorktreeId !== worktreeId
-              ? { selectWorktree: false, focusOnCreate: false }
-              : {})
+            ...(selectionMoved() ? { selectWorktree: false, focusOnCreate: false } : {})
           })
         } catch (error) {
           console.warn(
@@ -288,7 +301,7 @@ export function createBrowserTabActions(
         }
       }
       get().createBrowserTab(worktreeId, url, {
-        activate: get().activeWorktreeId === worktreeId,
+        activate: !selectionMoved(),
         sessionProfileId: profileId,
         browserRuntimeEnvironmentId: null
       })
