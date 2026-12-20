@@ -17,6 +17,7 @@ import {
 import { usageHostKey } from '../../store/slices/usage/usage-host'
 import type { StatsHostUsageSupport } from '../../store/slices/process-stats/stats'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
+import { formatStatsWorkedDuration } from './stats-duration'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -29,26 +30,6 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 export { getStatsPaneSearchEntries } from './stats-search'
-
-function formatDuration(ms: number): string {
-  if (ms <= 0) {
-    return '0m'
-  }
-
-  const totalMinutes = Math.floor(ms / 60_000)
-  const totalHours = Math.floor(totalMinutes / 60)
-  const totalDays = Math.floor(totalHours / 24)
-  const remainingHours = totalHours % 24
-  const remainingMinutes = totalMinutes % 60
-
-  if (totalDays > 0) {
-    return `${totalDays}d ${remainingHours}h`
-  }
-  if (totalHours > 0) {
-    return `${totalHours}h ${remainingMinutes}m`
-  }
-  return `${totalMinutes}m`
-}
 
 function formatTrackingSince(
   timestamp: number | null,
@@ -187,7 +168,7 @@ function StatsPaneContent({
                 />
                 <StatCard
                   label={t('auto.components.stats.StatsPane.1c96f433e2', 'Time agents worked')}
-                  value={formatDuration(summary.totalAgentTimeMs)}
+                  value={formatStatsWorkedDuration(summary.totalAgentTimeMs, intlLocale)}
                   icon={<Clock className="size-4" />}
                 />
                 <StatCard

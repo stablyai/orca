@@ -78,7 +78,8 @@ export function NativeChatWorkingStatus({
   const { key, duration } = describeNativeChatTurnStatus({
     workedSeconds,
     elapsedSeconds,
-    verdict
+    verdict,
+    t
   })
   const label = pendingLabel ?? turnStatusLabel(key, duration, t)
   const detailsLabel = t(

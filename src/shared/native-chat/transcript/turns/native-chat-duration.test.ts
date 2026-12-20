@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CopyTranslate } from '../../../i18n/english-translate'
 import { formatNativeChatDuration } from './native-chat-duration'
+import { describeNativeChatTurnStatus } from './native-chat-turn-status'
 
 const zhHant: Record<string, string> = {
   'components.native-chat.duration.seconds': '{{seconds}} 秒',
@@ -27,5 +28,19 @@ describe('formatNativeChatDuration', () => {
     expect(formatNativeChatDuration(12, t)).toBe('12 秒')
     expect(formatNativeChatDuration(125, t)).toBe('2 分 5 秒')
     expect(formatNativeChatDuration(3661, t)).toBe('1 小時 1 分 1 秒')
+  })
+})
+
+describe('describeNativeChatTurnStatus', () => {
+  it('keeps English unit letters when no translator is passed', () => {
+    expect(describeNativeChatTurnStatus({ workedSeconds: null, elapsedSeconds: 65 }).duration).toBe(
+      '1m 5s'
+    )
+  })
+
+  it('formats the turn clock with the caller translator', () => {
+    expect(describeNativeChatTurnStatus({ workedSeconds: 65, elapsedSeconds: 0, t }).duration).toBe(
+      '1 分 5 秒'
+    )
   })
 })
