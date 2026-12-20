@@ -1,15 +1,20 @@
+import { createHash } from 'node:crypto'
+import { homedir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
 } from '../../scan-lifecycle/ai-vault-scan-cancellation'
-import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
-import { createInterface } from 'node:readline'
+import { parseJsonObject } from '../../parsing/session-json-object'
+import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from '../../transcripts/session-transcript-record-budget'
 import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
 import {
   openTranscriptReadStream,
+  readTranscriptSlice,
   wslGatedStat
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { transcriptFileStamp } from '../../../native-chat/transcript-filesystem/transcript-file-open'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
@@ -37,6 +42,13 @@ export function kimiSessionIndexPathFromStatePath(statePath: string): string {
   return join(home, 'session_index.jsonl')
 }
 
+function isKimiAgentId(id: string): boolean {
+  if (!id || id === '.' || id === '..' || id.includes('\0') || basename(id) !== id) {
+    return false
+  }
+  return process.platform !== 'win32' || (!id.includes(':') && !/[. ]$/.test(id))
+}
+
 // Resolve the root main agent from state; use agents/main when no matching agent is recorded.
 export function kimiPrimaryAgentWirePath(
   statePath: string,
@@ -47,13 +59,48 @@ export function kimiPrimaryAgentWirePath(
   if (agents) {
     for (const [id, value] of Object.entries(agents)) {
       const record = asRecord(value)
-      if (record?.type === 'main' && record.parentAgentId == null) {
+      if (record?.type === 'main' && record.parentAgentId == null && isKimiAgentId(id)) {
         primaryId = id
         break
       }
     }
   }
   return join(dirname(statePath), 'agents', primaryId, 'wire.jsonl')
+}
+
+/** Kimi v2 appends turns to its primary wire without necessarily touching state.json. */
+export async function kimiSessionRevision(
+  statePath: string,
+  sizeBytes: number,
+  signal?: AbortSignal
+): Promise<{ manifestDigest: string; contentRevision?: number; wireStamp?: string } | undefined> {
+  // Limit discovery work, leaving unusually large manifests to the normal parser.
+  if (sizeBytes > MAX_SESSION_TRANSCRIPT_RECORD_BYTES) {
+    return undefined
+  }
+  let manifestDigest: string | undefined
+  try {
+    const bytes = await readTranscriptSlice(statePath, 0, sizeBytes + 1, 'scan', signal)
+    if (bytes.length !== sizeBytes) {
+      return undefined
+    }
+    const text = bytes.toString('utf-8')
+    const state = parseJsonObject(text)
+    if (state?.version !== 2) {
+      return undefined
+    }
+    const hash = createHash('sha256').update(text)
+    manifestDigest = hash.copy().digest('hex')
+    const wire = kimiPrimaryAgentWirePath(statePath, state)
+    const stat = await wslGatedStat(wire, 'scan', signal)
+    const wireStamp = transcriptFileStamp(stat)
+    const contentRevision = hash.update(wireStamp).digest().readUIntBE(0, 6)
+    return { manifestDigest, contentRevision, wireStamp }
+  } catch {
+    throwIfAiVaultScanCancelled(signal)
+    // Even when the wire is unavailable a changed manifest invalidates an old preview.
+    return manifestDigest === undefined ? undefined : { manifestDigest }
+  }
 }
 
 /** The session folder a wire transcript belongs to: `<session dir>/agents/<agent>/wire.jsonl`. */

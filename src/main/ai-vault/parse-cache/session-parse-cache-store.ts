@@ -49,6 +49,7 @@ export type SessionParseResumePoint = {
 
 export type SessionParseCacheEntry = {
   contentRevision?: number
+  manifestDigest?: string
   mtimeMs: number
   sizeBytes: number | null
   platform: NodeJS.Platform
@@ -290,6 +291,7 @@ export function storeSessionParseCacheEntry(path: string, entry: SessionParseCac
     previous.mtimeMs !== entry.mtimeMs ||
     previous.sizeBytes !== entry.sizeBytes ||
     previous.contentRevision !== entry.contentRevision ||
+    previous.manifestDigest !== entry.manifestDigest ||
     previous.platform !== entry.platform ||
     previous.session !== entry.session ||
     previous.skippedRecords !== entry.skippedRecords ||
@@ -300,6 +302,7 @@ export function storeSessionParseCacheEntry(path: string, entry: SessionParseCac
       mtimeMs: entry.mtimeMs,
       sizeBytes: entry.sizeBytes,
       contentRevision: entry.contentRevision,
+      manifestDigest: entry.manifestDigest,
       platform: entry.platform,
       session: entry.session,
       skippedRecords: entry.skippedRecords,

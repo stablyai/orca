@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
@@ -7,6 +8,7 @@ import {
   wslGatedReadFile
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
+import { isMissingTranscriptPathError } from '../../discovery/session-path-absence'
 import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
@@ -41,10 +43,19 @@ export async function parseKimiSessionFile(
 ): Promise<AiVaultSession | null> {
   let stateRecord: Record<string, unknown> | null
   try {
-    const parsed: unknown = JSON.parse(
-      await waitForAiVaultScan(wslGatedReadFile(file.path, 'utf-8', 'scan', signal), signal)
+    const text = await waitForAiVaultScan(
+      wslGatedReadFile(file.path, 'utf-8', 'scan', signal),
+      signal
     )
-    stateRecord = asRecord(parsed)
+    // Never publish a different primary transcript under the revision observed at discovery.
+    if (
+      file.manifestDigest !== undefined &&
+      createHash('sha256').update(text).digest('hex') !== file.manifestDigest
+    ) {
+      messages?.markIncomplete?.()
+      return null
+    }
+    stateRecord = asRecord(JSON.parse(text))
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
     // Propagate WSL refusal so an unreachable state file is not cached as no session.
@@ -54,9 +65,13 @@ export async function parseKimiSessionFile(
     ) {
       throw error
     }
-    return null
+    stateRecord = null
   }
   if (!stateRecord) {
+    if (file.contentRevision !== undefined) {
+      // A manifest observed during discovery became unreadable before this refresh.
+      messages?.markIncomplete?.()
+    }
     return null
   }
 
@@ -79,6 +94,7 @@ export async function parseKimiSessionFile(
   await consumeKimiWireTranscript(
     accumulator,
     kimiPrimaryAgentWirePath(file.path, stateRecord),
+    file.wireStamp,
     signal
   )
 
@@ -88,6 +104,7 @@ export async function parseKimiSessionFile(
 async function consumeKimiWireTranscript(
   accumulator: SessionAccumulator,
   wirePath: string,
+  wireStamp: string | undefined,
   signal?: AbortSignal
 ): Promise<void> {
   let pendingAssistantText: string[] = []
@@ -100,7 +117,12 @@ async function consumeKimiWireTranscript(
     }
   }
 
-  const input = openTranscriptReadStream(wirePath, { encoding: 'utf-8' }, 'scan', signal)
+  const input = openTranscriptReadStream(
+    wirePath,
+    { encoding: 'utf-8', expectedStamp: wireStamp },
+    'scan',
+    signal
+  )
   const lines = createInterface({ input, crlfDelay: Infinity })
   try {
     for await (const line of lines) {
@@ -135,6 +157,10 @@ async function consumeKimiWireTranscript(
       (error instanceof Error && error.name === 'AbortError')
     ) {
       throw error
+    }
+    // A refused wire can still supply a metadata preview, but must not replace indexed turns.
+    if (wireStamp !== undefined || !isMissingTranscriptPathError(error)) {
+      accumulator.messages.markIncomplete?.()
     }
   } finally {
     // readline.close() leaves its input open; destroy the gated stream after read failures too.

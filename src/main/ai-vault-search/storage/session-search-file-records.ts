@@ -13,6 +13,21 @@ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/c
 import { bumpIndexGeneration } from './session-search-index-generation'
 import type { SessionSearchFileRow, SessionSearchStateCounts } from './session-search-store-types'
 
+// Older readers need a current cursor for rollback. Current readers must report the refused refresh.
+export const FILE_STATE_SQL = `CASE WHEN f.state = 'current' AND f.content_revision IS NOT NULL
+  AND f.fail_count > 0 THEN 'failed' ELSE f.state END`
+
+export const MARK_FAILED_FILE_SQL = `INSERT INTO files(path, byte_offset, mtime_ms, state, fail_count, failed_mtime_ms, content_revision)
+  VALUES (?, 0, ?, 'failed', 1, ?, ?)
+  ON CONFLICT(path) DO UPDATE SET
+    -- Older builds must still see the committed manifest as current on a wire-only refusal.
+    state = CASE WHEN excluded.content_revision IS NOT NULL AND files.state = 'current'
+      AND files.mtime_ms = excluded.mtime_ms THEN 'current' ELSE 'failed' END,
+    fail_count = CASE WHEN files.content_revision IS excluded.content_revision
+      THEN files.fail_count + 1 ELSE 1 END,
+    failed_mtime_ms = excluded.failed_mtime_ms,
+    content_revision = excluded.content_revision`
+
 /** Use the sidebar’s path normalization so indexed cwd keys join its folder groups. */
 export function cwdKey(cwd: string | null): string | null {
   return cwd ? normalizeRuntimePathForComparison(cwd) : null
@@ -190,8 +205,8 @@ export class SessionSearchFileRecords {
     const identity = fileIdentity(file)
     this.upsertFileStmt ??= this.db.prepare(
       `INSERT INTO files(path, dev, ino, byte_offset, mtime_ms, size_bytes, session_row_id,
-                           prefix_hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                           prefix_hash, content_revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(path) DO UPDATE SET
            -- Partial observations must never create a pair that no stat proved.
            dev = CASE WHEN excluded.dev IS NOT NULL AND excluded.ino IS NOT NULL
@@ -200,7 +215,7 @@ export class SessionSearchFileRecords {
              THEN excluded.ino ELSE files.ino END,
            byte_offset = excluded.byte_offset, mtime_ms = excluded.mtime_ms,
            size_bytes = excluded.size_bytes, session_row_id = excluded.session_row_id,
-           prefix_hash = excluded.prefix_hash`
+           prefix_hash = excluded.prefix_hash, content_revision = excluded.content_revision`
     )
     this.upsertFileStmt.run(
       file.path,
@@ -210,7 +225,8 @@ export class SessionSearchFileRecords {
       file.mtimeMs,
       fileVersionStamp(file) ?? null,
       sessionRowId,
-      prefixHash ?? null
+      prefixHash ?? null,
+      file.contentRevision ?? null
     )
   }
 
@@ -220,8 +236,8 @@ export class SessionSearchFileRecords {
       .prepare(
         // Numeric stat IDs may exceed SQLite's safe INTEGER-to-number read range.
         `SELECT f.path, CAST(f.dev AS REAL) AS dev, CAST(f.ino AS REAL) AS ino,
-                f.mtime_ms AS mtimeMs, f.size_bytes AS sizeBytes,
-                f.state, f.fail_count AS failCount, f.failed_mtime_ms AS failedMtimeMs,
+                f.mtime_ms AS mtimeMs, f.size_bytes AS sizeBytes, f.content_revision,
+                ${FILE_STATE_SQL} AS state, f.fail_count AS failCount, f.failed_mtime_ms AS failedMtimeMs,
                 f.session_row_id AS sessionRowId,
                 (s.id IS NOT NULL AND s.cwd IS NULL) AS cwdMissing
          FROM files f LEFT JOIN sessions s ON s.id = f.session_row_id`
@@ -235,6 +251,9 @@ export class SessionSearchFileRecords {
             : null,
         mtimeMs: Number(row.mtimeMs),
         sizeBytes: row.sizeBytes === null ? null : Number(row.sizeBytes),
+        ...(typeof row.content_revision === 'number'
+          ? { contentRevision: row.content_revision }
+          : {}),
         state: row.state === 'due' ? 'due' : row.state === 'failed' ? 'failed' : 'current',
         failCount: Number(row.failCount),
         failedMtimeMs: row.failedMtimeMs === null ? null : Number(row.failedMtimeMs),
@@ -299,7 +318,7 @@ export class SessionSearchFileRecords {
           : Number(this.db.prepare('SELECT count(*) AS n FROM messages').get()?.n ?? 0)
     }
     for (const row of this.db
-      .prepare('SELECT state, count(*) AS n FROM files GROUP BY state')
+      .prepare(`SELECT ${FILE_STATE_SQL} AS state, count(*) AS n FROM files f GROUP BY 1`)
       .all()) {
       if (row.state === 'current' || row.state === 'due' || row.state === 'failed') {
         counts[row.state] = Number(row.n)

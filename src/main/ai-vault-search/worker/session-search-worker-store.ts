@@ -67,7 +67,12 @@ export class SessionSearchWorkerStore extends SessionSearchWorkerStoreBase {
         .then((response) => {
           if (response.failure === 'write' && !failed) {
             failed = true
-            this.setFileState(candidate.file.path, 'failed', candidate.file.mtimeMs)
+            this.setFileState(
+              candidate.file.path,
+              'failed',
+              candidate.file.mtimeMs,
+              candidate.file.contentRevision
+            )
             for (const [dependent, path] of this.invalidations) {
               if (dependent !== owner && path === candidate.file.path) {
                 dependent.abort()
@@ -177,6 +182,7 @@ export class SessionSearchWorkerStore extends SessionSearchWorkerStoreBase {
               : null,
           mtimeMs: candidate.file.mtimeMs,
           sizeBytes: fileVersionStamp(candidate.file) ?? null,
+          contentRevision: candidate.file.contentRevision,
           state: 'current',
           failCount: 0,
           failedMtimeMs: null,

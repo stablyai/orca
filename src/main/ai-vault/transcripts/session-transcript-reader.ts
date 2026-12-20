@@ -237,6 +237,7 @@ export async function readWholeTranscript(
     platform: NodeJS.Platform
     stats?: TranscriptReadStats
     signal?: AbortSignal
+    onIncomplete?: () => void
     onSkippedRecords?: (records: SkippedTranscriptRecord[]) => void
   }
 ): Promise<AiVaultSession | null> {
@@ -246,7 +247,7 @@ export async function readWholeTranscript(
     args.stats.bytesRead += file.sizeBytes ?? 0
   }
   noteAiVaultScanContentRead(args.signal, file.sizeBytes ?? 0)
-  const channel = new TranscriptMessageChannel()
+  const channel = new TranscriptMessageChannel(args.onIncomplete)
   channel.beginRead({
     candidate: args.candidate,
     mode: 'replace',

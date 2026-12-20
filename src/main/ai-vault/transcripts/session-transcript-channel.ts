@@ -20,6 +20,8 @@ export class TranscriptMessageChannel implements TranscriptMessageSink {
 
   private muted = false
 
+  constructor(private readonly onIncomplete?: () => void) {}
+
   get active(): boolean {
     return this.readers.length > 0
   }
@@ -103,6 +105,7 @@ export class TranscriptMessageChannel implements TranscriptMessageSink {
   }
 
   markIncomplete(): void {
+    this.onIncomplete?.()
     this.finishRead({ session: null, byteOffset: 0, incomplete: true })
   }
 

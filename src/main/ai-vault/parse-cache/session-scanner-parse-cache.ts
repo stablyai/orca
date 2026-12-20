@@ -22,6 +22,7 @@ import {
   storeSessionParseCacheEntry,
   type SessionParseCacheEntry
 } from './session-parse-cache-store'
+import { cachedKimiPreview } from './kimi-session-preview'
 import { sidecarUnchanged } from './session-sidecar-stat'
 import {
   mergeSkippedTranscriptRecords,
@@ -110,6 +111,10 @@ function sessionParseCacheCoversTranscript(
     entry !== undefined &&
     entry.platform === platform &&
     entry.mtimeMs === file.mtimeMs &&
+    (file.contentRevision === undefined || entry.contentRevision === file.contentRevision) &&
+    (file.manifestDigest === undefined ||
+      entry.manifestDigest === undefined ||
+      file.manifestDigest === entry.manifestDigest) &&
     (entry.sizeBytes === null || stamp === undefined || entry.sizeBytes === stamp)
   )
 }
@@ -131,13 +136,19 @@ async function parseCachedInLane(
   const forceWholeRead =
     requireRead === 'whole' ||
     (requireRead === 'any' && sessionParseCacheCoversTranscript(candidate, key, platform))
-  if (forceWholeRead) {
+  // Kimi has no append cursor to discard. Keep the last preview until its wire read succeeds.
+  const discard = forceWholeRead && candidate.agent !== 'kimi'
+  if (discard) {
     requestWholeTranscriptRead(file.path)
   }
   // Not looked up again after a forced read: a failed database delete would hand the row back.
-  const entry = forceWholeRead ? undefined : getSessionParseCacheEntry(key)
+  const entry = discard ? undefined : getSessionParseCacheEntry(key)
 
-  if (entry !== undefined && sessionParseCacheCoversTranscript(candidate, key, platform)) {
+  if (
+    !forceWholeRead &&
+    entry !== undefined &&
+    sessionParseCacheCoversTranscript(candidate, key, platform)
+  ) {
     if (sidecarUnchanged(entry.sidecar, file.sidecar)) {
       return { key, session: await reuseCachedSession(candidate, key, entry, stats, signal) }
     }
@@ -225,6 +236,7 @@ async function parseCachedInLane(
     return { key, session: enriched.session }
   }
 
+  let incomplete = false
   let skippedRecords: SkippedTranscriptRecord[] = []
   const session = isOrcaJournalSessionPath(file.path)
     ? await readOrcaJournalTranscript({
@@ -243,12 +255,20 @@ async function parseCachedInLane(
         signal,
         sessionForConsumers,
         indexing,
+        onIncomplete: () => {
+          incomplete = true
+        },
         onSkippedRecords: (records) => {
           skippedRecords = mergeSkippedTranscriptRecords([], records)
         }
       })
+  if (incomplete && candidate.agent === 'kimi') {
+    return { key, session: cachedKimiPreview(candidate, platform) ?? enriched.session }
+  }
   storeSessionParseCacheEntry(key, {
     agent: candidate.agent,
+    contentRevision: file.contentRevision,
+    manifestDigest: file.manifestDigest,
     mtimeMs: file.mtimeMs,
     sizeBytes: fileVersionStamp(file) ?? null,
     platform,

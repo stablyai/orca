@@ -99,6 +99,10 @@ export type FileWithMtime = {
   sizeBytes?: number
   // Synthetic change stamp for database-backed rows whose mutations can preserve mtimeMs.
   revision?: number
+  // A separate transcript can change independently of its manifest and byte offsets.
+  contentRevision?: number
+  manifestDigest?: string
+  wireStamp?: string
   sidecar?: SessionSidecarObservation
   // Codex dual-root scans use filesystem identity to deduplicate hardlink aliases.
   dev?: number
@@ -232,7 +236,7 @@ export type SessionFileWalkOptions = {
   extensions: Set<string>
   filePredicate?: (path: string) => boolean
   // Return false to prune a subtree; depth 0 denotes a child of rootDir.
-  directoryPredicate?: (name: string, depth: number) => boolean
+  directoryPredicate?: (name: string, depth: number, parentName?: string) => boolean
   strictErrors?: boolean
   readDirectory?: (dirPath: string) => Promise<Dirent[]>
   signal?: AbortSignal

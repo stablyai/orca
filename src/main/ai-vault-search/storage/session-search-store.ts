@@ -25,7 +25,7 @@ import {
   SessionSearchOrphanCleanup
 } from './session-search-retention-delete'
 import { openSessionSearchDatabase } from './session-search-schema'
-import { SessionSearchFileRecords } from './session-search-file-records'
+import { MARK_FAILED_FILE_SQL, SessionSearchFileRecords } from './session-search-file-records'
 import { seedSessionSearchDeletedRows } from './session-search-index-compaction'
 
 export class SessionSearchStore {
@@ -213,19 +213,22 @@ export class SessionSearchStore {
     return this.records.files()
   }
 
-  setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {
+  setFileState(
+    path: string,
+    state: SessionSearchFileState,
+    atMtimeMs?: number,
+    contentRevision?: number
+  ): void {
     try {
       if (state === 'failed') {
         // Persist initial failures too, or unreadable new files retry forever.
-        this.markFailedFileStmt ??= this.db.prepare(
-          `INSERT INTO files(path, byte_offset, mtime_ms, state, fail_count, failed_mtime_ms)
-             VALUES (?, 0, ?, 'failed', 1, ?)
-             ON CONFLICT(path) DO UPDATE SET
-               state = 'failed',
-               fail_count = files.fail_count + 1,
-               failed_mtime_ms = excluded.failed_mtime_ms`
+        this.markFailedFileStmt ??= this.db.prepare(MARK_FAILED_FILE_SQL)
+        this.markFailedFileStmt.run(
+          path,
+          atMtimeMs ?? 0,
+          atMtimeMs ?? null,
+          contentRevision ?? null
         )
-        this.markFailedFileStmt.run(path, atMtimeMs ?? 0, atMtimeMs ?? null)
         return
       }
       this.updateFileStateStmt ??= this.db.prepare(
