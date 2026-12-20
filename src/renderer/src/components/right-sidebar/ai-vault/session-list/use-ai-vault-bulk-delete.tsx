@@ -59,7 +59,7 @@ export function useAiVaultBulkDelete({
 }) {
   const { requestDelete, deleteConfirmedSession } = useAiVaultSessionDeleteAction({
     refresh,
-    onDeleted
+    onDeleted: useLatestHandler(onDeleted)
   })
   const vaultRows = useMemo(
     () => buildVaultRows(groups, collapsedGroups),
@@ -99,7 +99,7 @@ export function useAiVaultBulkDelete({
       )
   )
   const capabilitiesByHost = useSyncExternalStore(subscribe, () => capabilitiesFor(hosts))
-  const { isStructuredSessionOpen, getOriginalPaneTarget, getSessionLiveState } = paneActions
+  const { isOpenForBulkDelete } = paneActions
   const candidates = useMemo(() => {
     if (!active || pending) {
       return new Map<string, AiVaultSession>()
@@ -111,21 +111,10 @@ export function useAiVaultBulkDelete({
       const host = { label: '', deleteSupported: aiVaultDeleteSupported(session, capabilities) }
       return (
         !aiVaultRowDeleteReason(session, host, !hit || hasAiVaultSearchHitPath(hit)) &&
-        !isStructuredSessionOpen(session) &&
-        !getOriginalPaneTarget(session) &&
-        !getSessionLiveState(session)
+        !isOpenForBulkDelete(session)
       )
     })
-  }, [
-    vaultRows,
-    pending,
-    active,
-    capabilitiesByHost,
-    searchHits,
-    isStructuredSessionOpen,
-    getOriginalPaneTarget,
-    getSessionLiveState
-  ])
+  }, [vaultRows, pending, active, capabilitiesByHost, searchHits, isOpenForBulkDelete])
 
   const selected = picked && retainVaultSelection(picked, candidates)
   if (picked !== selected) {
@@ -142,7 +131,7 @@ export function useAiVaultBulkDelete({
     }
     setPicked(next)
   })
-  const stillSelected = useLatestHandler((id: string) => selected?.has(id))
+  const stillSelected = useLatestHandler((id: string) => selected?.has(id) ?? false)
   const refreshList = useLatestHandler(refresh)
   const remove = async (): Promise<void> => {
     if (busy || !selected?.size) {
@@ -203,10 +192,11 @@ export function useAiVaultBulkDelete({
             { id: progress }
           )
         }
+        const canDelete = () => stillSelected(session.id)
         if (
           pinned &&
-          stillSelected(session.id) &&
-          (await deleteConfirmedSession(session).catch(() => false))
+          canDelete() &&
+          (await deleteConfirmedSession(session, canDelete).catch(() => false))
         ) {
           deleted.add(session.id)
         }

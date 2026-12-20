@@ -30,6 +30,7 @@ export type OrcaChatDeleteTarget = {
   sessionId: string
   /** The pairing that listed the chat (Session History's row); else the current one when asked. */
   pairingRevision?: number
+  confirmedBatch?: { stillSelected: () => boolean }
 }
 
 const SETTINGS_SECTION_ID = 'general-skip-delete-chat-confirm'
@@ -60,13 +61,11 @@ export function useOrcaChatDeleteHostReason(hostId: ExecutionHostId): string | n
 }
 
 /** The batch caller owns both the confirmation and the result summary. */
-export function useDeleteOrcaChat(
-  mode: 'single' | 'confirmed-batch' = 'single'
-): (target: OrcaChatDeleteTarget) => Promise<boolean> {
+export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   return useCallback(
     async (target) => {
-      const single = mode === 'single'
+      const single = !target.confirmedBatch
       const state = useAppStore.getState()
       const environmentId = runtimeEnvironmentOf(target.hostId)
       const hostLabel = environmentId ? selectExecutionHostDisplayLabel(state, target.hostId) : null
@@ -129,6 +128,9 @@ export function useDeleteOrcaChat(
           return false
         }
       }
+      if (target.confirmedBatch && !target.confirmedBatch.stillSelected()) {
+        return false
+      }
       try {
         const result = await callStructuredAgentSession<OrcaChatDeleteResult>(
           callTarget,
@@ -152,6 +154,6 @@ export function useDeleteOrcaChat(
       }
       return false
     },
-    [confirm, mode]
+    [confirm]
   )
 }

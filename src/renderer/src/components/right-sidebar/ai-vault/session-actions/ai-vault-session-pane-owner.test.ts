@@ -3,12 +3,14 @@ import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts
 import { createAiVaultSessionWorktreeResolver } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makeAgentStatusEntry } from '@/runtime/sync-runtime-graph/testing/sync-runtime-graph-test-harness'
 import type { OriginalPaneState } from './ai-vault-original-pane'
 import {
   buildAiVaultOriginalPaneIndex,
-  findAiVaultSessionPaneOwnerWorkspaceIdInIndex
+  findAiVaultSessionPaneOwnerWorkspaceIdInIndex,
+  isAiVaultSessionOpenForBulkDelete
 } from './ai-vault-original-pane-index'
 
 const PATH = '/work/shared'
@@ -108,6 +110,41 @@ function workspace(id: string) {
 }
 
 describe('AI Vault shared-path workspace attribution', () => {
+  it('protects open copies from bulk deletion only where the session may be open', () => {
+    const state = paneState(true)
+    const index = buildAiVaultOriginalPaneIndex({
+      ...state,
+      folderWorkspaces: [
+        { id: 'a', projectGroupId: 'group', executionHostId: 'local' },
+        { id: 'b', projectGroupId: 'group', executionHostId: 'local' }
+      ]
+    })
+    const remote: AiVaultSession = { ...session, executionHostId: 'runtime:other' }
+    expect(isAiVaultSessionOpenForBulkDelete(index, {}, session)).toBe(true)
+    expect(isAiVaultSessionOpenForBulkDelete(index, {}, remote)).toBe(false)
+    expect(
+      isAiVaultSessionOpenForBulkDelete(buildAiVaultOriginalPaneIndex(state), {}, remote)
+    ).toBe(true)
+
+    const chat = {
+      ...remote,
+      title: '',
+      sessionId: 'other-provider',
+      structuredSession: { workspaceId: A, sessionId: 'chat' }
+    }
+    const localTab = makeStructuredChatTab({
+      id: 'one',
+      worktreeId: A,
+      entityId: 'chat',
+      executionHostId: 'local'
+    })
+    const remoteTab = { ...localTab, id: 'two', executionHostId: remote.executionHostId }
+    expect(isAiVaultSessionOpenForBulkDelete(index, { [A]: [localTab] }, chat)).toBe(false)
+    expect(isAiVaultSessionOpenForBulkDelete(index, { [A]: [localTab, remoteTab] }, chat)).toBe(
+      true
+    )
+  })
+
   it('owns a CLI session by its live exact provider pane regardless of workspace order, never by prompt', () => {
     for (const order of [
       [workspace(A), workspace(B)],

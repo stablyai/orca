@@ -231,9 +231,8 @@ export function useAiVaultSessionDeleteAction({
     [runDelete]
   )
 
-  const deleteConfirmedChat = useDeleteOrcaChat('confirmed-batch')
   const deleteConfirmedSession = useCallback(
-    async (session: AiVaultSession): Promise<boolean> => {
+    async (session: AiVaultSession, stillSelected: () => boolean): Promise<boolean> => {
       if (pendingSessionIds.current.has(session.id)) {
         return false
       }
@@ -253,14 +252,16 @@ export function useAiVaultSessionDeleteAction({
         ) {
           return false
         }
-        // Never close a running terminal to release a lock during bulk cleanup.
+        // A session can reopen while its host is being checked.
         const deleted = session.structuredSession
-          ? await deleteConfirmedChat({
+          ? await deleteChat({
               hostId: session.executionHostId,
               sessionId: session.structuredSession.sessionId,
-              pairingRevision
+              pairingRevision,
+              confirmedBatch: { stillSelected }
             })
-          : (await requestTranscriptDelete(session, pairingRevision)).outcome === 'deleted'
+          : stillSelected() &&
+            (await requestTranscriptDelete(session, pairingRevision)).outcome === 'deleted'
         if (deleted) {
           forgetAiVaultSessionResult(session.id)
           onDeleted?.(session)
@@ -269,7 +270,7 @@ export function useAiVaultSessionDeleteAction({
       }
       return remove().finally(() => pendingSessionIds.current.delete(session.id))
     },
-    [deleteConfirmedChat, onDeleted]
+    [deleteChat, onDeleted]
   )
 
   return { requestDelete, deleteConfirmedSession }
