@@ -341,8 +341,13 @@ jobs:
             exit 1
           fi
           GIT_NO_LAZY_FETCH=1 git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
+          # A blobless fetch can leave checkout unable to read changed helpers on Windows.
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
           git checkout "$WORKFLOW_SHA" -- config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
           if [[ ! -f .github/actions/build-bun-aot-runtime-asset/action.yml ]]; then
+            git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- .github/actions/build-bun-aot-runtime-asset/action.yml |
+              git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
             git checkout "$WORKFLOW_SHA" -- .github/actions/build-bun-aot-runtime-asset/action.yml
           fi
 
@@ -884,13 +889,17 @@ jobs:
             exit 1
           fi
           GIT_NO_LAZY_FETCH=1 git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- \
-            config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs \
-            config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs \
+          helpers=(
+            config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs
+            config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs
             config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs
+          )
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
