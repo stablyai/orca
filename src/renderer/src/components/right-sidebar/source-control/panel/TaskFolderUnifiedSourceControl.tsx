@@ -9,12 +9,16 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { TaskFolderSelectionSummary } from './TaskFolderSelectionSummary'
+import { TaskFolderRecoveryNotice } from './TaskFolderRecoveryNotice'
 import { TaskFolderPrStatusBadge } from './TaskFolderPrStatusBadge'
 import { TaskFolderRepoCard } from './TaskFolderRepoCard'
 import { TaskFolderRepoFilterBar } from './TaskFolderRepoFilterBar'
 import { TaskFolderStatusError } from './TaskFolderStatusError'
 import { useTaskFolderStatus } from './use-task-folder-status'
 import {
+  type TaskFolderError,
+  recordTaskFolderResult,
   canPublishMember,
   taskFolderReviewSession,
   taskFolderReviewPlan
@@ -33,6 +37,7 @@ type TaskFolderUnifiedSourceControlProps = {
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
   anchorContent: React.ReactNode
+  anchorRetry?: 'commit' | 'push' | null
 }
 
 export function TaskFolderUnifiedSourceControl({
@@ -41,7 +46,8 @@ export function TaskFolderUnifiedSourceControl({
   taskFolderRoot,
   members,
   anchorCheckoutPath,
-  anchorContent
+  anchorContent,
+  anchorRetry
 }: TaskFolderUnifiedSourceControlProps): React.JSX.Element {
   const t = useTranslate()
   const session = useMemo(
@@ -56,7 +62,7 @@ export function TaskFolderUnifiedSourceControl({
     : 'all'
   const [diffRefresh, setDiffRefresh] = useState(0)
   const active = useSourceControlSectionActive()
-  const { snapshot, failure, loadStatus, refreshing } = useTaskFolderStatus(
+  const { snapshot, stale, failure, loadStatus, refreshing } = useTaskFolderStatus(
     route,
     taskFolderRoot,
     members,
@@ -76,7 +82,8 @@ export function TaskFolderUnifiedSourceControl({
     () => taskFolderReviewPlan(members, snapshot, { scope, excluded, omitted }, t),
     [members, snapshot, scope, excluded, omitted, t]
   )
-  const blocked = Boolean(running || failure || !snapshot || refreshing || legacy)
+  // A background refresh leaves the shown snapshot valid; only the panel's own actions make it stale.
+  const blocked = Boolean(running || failure || !snapshot || stale || legacy)
   const draft = drafts[scope]
   const message = draft?.message ?? ''
   const needsReview = Boolean(snapshot && message && draft.reviewed !== fingerprint)
@@ -127,9 +134,11 @@ export function TaskFolderUnifiedSourceControl({
     const jobs = committing
       ? plan
       : (single ? [single] : pushTargets).map((repo) => ({ repo, paths: [] }))
+    const attempted = jobs.map(({ repo }) => repo.rootPath)
     session.setState({ running: action })
+    recordTaskFolderResult(session, action, attempted, [])
     const succeeded: string[] = []
-    const errors: string[] = []
+    const errors: TaskFolderError[] = []
     const execute = async (): Promise<void> => {
       for (const { repo, paths } of jobs) {
         try {
@@ -150,7 +159,12 @@ export function TaskFolderUnifiedSourceControl({
             }
           }
         } catch (error) {
-          errors.push(`${repo.displayName}: ${readIpcErrorDetail(error) ?? String(error)}`)
+          errors.push({
+            root: repo.rootPath,
+            name: repo.displayName,
+            action,
+            message: readIpcErrorDetail(error) ?? String(error)
+          })
         }
       }
       if (succeeded.length) {
@@ -168,7 +182,7 @@ export function TaskFolderUnifiedSourceControl({
         )
       }
       if (errors.length) {
-        toast.error(errors.join('\n'))
+        recordTaskFolderResult(session, action, attempted, errors)
       }
     }
     await execute().finally(() => {
@@ -176,6 +190,16 @@ export function TaskFolderUnifiedSourceControl({
       session.setState({ running: null })
     })
   }
+
+  const notice = (
+    <TaskFolderRecoveryNotice
+      session={session}
+      scope={scope}
+      members={members}
+      anchor={anchorCheckoutPath}
+      anchorRetry={anchorRetry}
+    />
+  )
 
   if (anchorContent && failure && snapshot === null) {
     return (
@@ -227,7 +251,10 @@ export function TaskFolderUnifiedSourceControl({
       />
       {failure ? <TaskFolderStatusError route={route} failure={failure} /> : null}
       {scope === anchorCheckoutPath && targets.length > 0 && !targets[0]?.error ? (
-        anchorContent
+        <>
+          <div className="px-3">{notice}</div>
+          {anchorContent}
+        </>
       ) : (
         <>
           <div className="space-y-2 border-b border-border/60 px-3 py-2.5">
@@ -295,6 +322,7 @@ export function TaskFolderUnifiedSourceControl({
                 </span>
               </Button>
             </div>
+            {notice}
             {warning ? (
               <div
                 role="status"
@@ -327,38 +355,14 @@ export function TaskFolderUnifiedSourceControl({
               </div>
             )}
             {snapshot && (
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-2xs text-muted-foreground tabular-nums">
-                <span>
-                  {stagedOnly
-                    ? t('sourceControl.multiRepo.stagedCount', '{{count}} staged only', {
-                        count: fileCount
-                      })
-                    : t('sourceControl.multiRepo.selectedCount', '{{count}} files selected', {
-                        count: fileCount,
-                        defaultValue_one: '1 file selected'
-                      })}
-                </span>
-                {batch && (
-                  <span className="flex items-center gap-1.5">
-                    {t(
-                      'sourceControl.multiRepo.includedSummary',
-                      '{{included}} of {{total}} repos included',
-                      { included: targets.length, total: repositories.length }
-                    )}
-                    {targets.length < repositories.length && (
-                      <Button
-                        variant="link"
-                        size="xs-tight"
-                        className="h-auto"
-                        disabled={!!running}
-                        onClick={() => session.setState({ excluded: {} })}
-                      >
-                        {t('sourceControl.multiRepo.includeAll', 'Include all')}
-                      </Button>
-                    )}
-                  </span>
-                )}
-              </div>
+              <TaskFolderSelectionSummary
+                stagedOnly={stagedOnly}
+                fileCount={fileCount}
+                included={batch ? targets.length : null}
+                total={repositories.length}
+                disabled={!!running}
+                onIncludeAll={() => session.setState({ excluded: {} })}
+              />
             )}
           </div>
           <div className="divide-y divide-border/60">
@@ -375,7 +379,7 @@ export function TaskFolderUnifiedSourceControl({
                   }))
                 }
                 defaultExpanded={!batch || repo.changes.length > 0 || !!repo.error}
-                pushDisabled={blocked || !canPublishMember(repo)}
+                pushDisabled={blocked}
                 onDiffPending={onDiffPending}
                 onPushAndPr={() => void run('push', repo)}
                 diffRefresh={diffRefresh}

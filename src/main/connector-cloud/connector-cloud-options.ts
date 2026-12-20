@@ -22,6 +22,8 @@ export type ConnectorCloudOptions = {
   fetchImpl?: typeof globalThis.fetch
   /** The journal's reply outbox (design item 125); null while no journal is open. */
   replyJournal?: () => ConnectorReplyJournal | null
+  /** A Slack reply or turn-end settled (accepted after journal.sent, or dropped). */
+  onRepliesSettled?: (externalId?: string) => void
   /** The sign-in's own way to the share list and the invite wake; without it shares are read as a
    *  connector. */
   signIn?: InviteWakeSignIn

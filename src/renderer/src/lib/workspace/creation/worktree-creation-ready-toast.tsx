@@ -6,7 +6,6 @@ import { workspaceNavigationToastAction } from '@/lib/workspace/activation/works
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { resolveIndexedWorktreeOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { withRepoHostOwnership } from '@/store/slices/worktrees/listing/worktree-host-ownership'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
@@ -44,13 +43,10 @@ function createWorktreeCreationReadyToast(
     worktree.id
   )
   const ownerHostId = creationHostId ?? (owner.kind === 'resolved' ? owner.owner.hostId : undefined)
-  // Paired create responses name the server's host; use the renderer's ownership projection.
   const executionHostId =
     owner.kind === 'ambiguous' && creationHostId === undefined
       ? null
-      : ownerHostId
-        ? (withRepoHostOwnership(worktree, ownerHostId).hostId ?? ownerHostId)
-        : worktree.hostId
+      : (worktree.hostId ?? ownerHostId)
   const isViewingWorktree = (state: ReturnType<typeof useAppStore.getState>): boolean =>
     state.activeView === 'terminal' &&
     state.activePendingCreationId === null &&

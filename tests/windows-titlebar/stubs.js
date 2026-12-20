@@ -41,7 +41,8 @@ export {
   empty as useBotNeedsYouCount,
   empty as useBotNow,
   passthrough as ConfirmationDialogProvider,
-  passthrough as LinkRoutingPreferenceDialogProvider
+  passthrough as LinkRoutingPreferenceDialogProvider,
+  passthrough as LazyBackgroundService
 }
 export function startNativeChatDraftLoad() {}
 export function installActiveWorktreeRemovalSuccessor() {}
@@ -52,6 +53,7 @@ export const useAppStore = (select) => select(state)
 export const useAppStoreKey = (key, select = (value) => value) => select(state[key])
 export const appStoreActions = {}
 export const useTranslate = () => (_, fallback) => fallback
+export const isMainWindow = () => true
 export const useAppChromeLayout = () => ({
   leftTitlebarChromeLayout: {},
   collapsedSidebarHeaderWidth: 0,

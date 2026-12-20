@@ -12,6 +12,7 @@ import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
+import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
 export type BotItemBotActor = Extract<BotItemActor, { kind: 'bot' }>
@@ -107,6 +108,8 @@ export type BotItemAddInput = {
   links: BotItemLinkInput[]
   /** The thread, issue or pull request the adding turn's work started in, kept on its `made` event. */
   startedIn?: string
+  /** Immutable Slack binding recorded on `made` only for verified direct human Slack openers. */
+  slackOrigin?: BotItemSlackOrigin
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
 }
@@ -149,6 +152,9 @@ export type BotItemSetInput = {
   /** Set by the host, never a client: the asking chat's open async question, which the owner's
    *  answer to this ask (or to a later ask replacing it) settles in that chat. */
   chatQuestion?: BotItemChatQuestion
+  /** Set by the host, never a client: suppresses opening a Slack origin card for this ask (and
+   *  retires any prior open controls) when the asking turn is private, automated, or differently sourced. */
+  suppressSlackOriginCard?: true
   /** Set by the host, never a client: whom the chat that closes the item acts for, kept on the
    *  close so the journal says whose work it was. */
   closedFor?: readonly BotRequestAsker[]

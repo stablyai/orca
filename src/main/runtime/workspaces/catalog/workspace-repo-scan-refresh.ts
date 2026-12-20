@@ -2,10 +2,8 @@ import { RuntimeWorkspaceCatalog } from './workspace-catalog'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import {
-  adaptiveWorktreeScanTtlMs,
-  MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS,
   MAX_RUNTIME_SCAN_FAILURE_REUSE_MS,
-  resolveWorktreeScanCacheTtlMs,
+  runtimeWorktreeScanTtlMs,
   resolveWorktreeScanRuntime
 } from './runtime-worktree-scan-cache'
 import { getLocalProjectWorktreeGitOptionsForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -22,6 +20,7 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
   invalidateWorktreeCatalogForRepo,
+  markWorktreeCatalogRefreshAnnounced,
   peekWorktreeCatalog,
   readWorktreeCatalog
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
@@ -104,15 +103,11 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       }
     }
     // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
-    const ttlMs = adaptiveWorktreeScanTtlMs(
-      resolveWorktreeScanCacheTtlMs(repo),
-      known?.observation,
-      MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS
-    )
+    const ttlMs = runtimeWorktreeScanTtlMs(repo, known?.observation)
     // WSL execution cannot be described by local admin reads; a TTL at the ceiling could never reuse a probe.
     const adminVerifier = gitOptions.wslDistro
       ? undefined
-      : createLocalAdminFingerprintVerifier(repo)
+      : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
     const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
     const store = this.store
     const { observation, superseded } = await readWorktreeCatalog(
@@ -270,7 +265,9 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     this.clientSessionTabSelections.migrateWorktree(oldWorktreeId, newWorktreeId)
     this.invalidateResolvedWorktreeCache()
     this.invalidateWorktreeScanCacheForRepo(repoId)
-    this.notifier?.worktreesChanged(repoId, { oldWorktreeId, newWorktreeId })
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.worktreesChanged(repoId, { oldWorktreeId, newWorktreeId })
+    markWorktreeCatalogRefreshAnnounced(repoId)
     // Mirror notifyBranchRenamed so in-process onClientEvent listeners also see the rename.
     this.emitClientEvent({ type: 'worktreesChanged', repoId })
   }
