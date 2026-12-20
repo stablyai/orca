@@ -57,6 +57,9 @@ it('refuses bytes that are not the labelled picture, which the host cannot alway
   await expect(readAvatar({ ...UPLOADED, avatar: OTHER }, { png: PNG })).rejects.toMatchObject({
     code: 'bot_avatar_changed'
   })
+  await expect(
+    readAvatar({ ...UPLOADED, avatar: 'mascot:D1' }, { png: PNG })
+  ).rejects.toMatchObject({ code: 'bot_avatar_changed' })
   // A failed upload wrote its bytes and kept the old label.
   await expect(
     readAvatar({ ...UPLOADED, avatar: OTHER }, { png: PNG, avatar: OTHER })
