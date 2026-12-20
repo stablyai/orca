@@ -3,6 +3,12 @@ import { Client } from 'pg'
 import { TEST_DSN_ENV, type Database } from '../../contracts'
 import { createDatabase } from '..'
 
+export const TEST_RUN_ENV = 'QUIBO_ENGINE_TEST_RUN_ID'
+
+export function testDatabasePrefix(runId: string | undefined): string {
+  return runId ? `quibo_test_${runId}_` : 'quibo_test_'
+}
+
 export type TemporaryDatabase = {
   dsn: string
   db: Database
@@ -27,7 +33,7 @@ export async function createTemporaryDatabase(): Promise<TemporaryDatabase> {
   if (!adminDsn) {
     throw new Error(`Set ${TEST_DSN_ENV} to an admin postgres:// URL`)
   }
-  const name = `quibo_test_${randomBytes(8).toString('hex')}`
+  const name = `${testDatabasePrefix(process.env[TEST_RUN_ENV])}${randomBytes(8).toString('hex')}`
   await admin(adminDsn, `CREATE DATABASE ${name}`)
   const url = new URL(adminDsn)
   url.pathname = `/${name}`

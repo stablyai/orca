@@ -105,6 +105,21 @@ describe('herdr runner', () => {
     expect(launches).toBe(1)
   })
 
+  it('returns the settled result after a restart without launching or pushing again', async () => {
+    await runner().start(request())
+    git(cwd, 'commit', '--allow-empty', '-m', 'agent work')
+    agent!.agent_status = 'done'
+    const first = await runner().outcome((await runner().adopt!(request()))!)
+    const pushed = pushedHead()
+    const again = await runner().adopt!(request())
+    expect(await runner().outcome(again!)).toEqual(first)
+    expect(pushedHead()).toBe(pushed)
+    expect(launches).toBe(1)
+    expect(
+      await runner().adopt!({ ...request(), step: { name: 'next', needsApproval: false } })
+    ).toBeNull()
+  })
+
   it('reports dead only when its own pane is empty', async () => {
     const session = await runner().start(request())
     agent = null
