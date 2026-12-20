@@ -234,6 +234,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
+  refresh?: () => void
   update: (value: HostOwnedSettings[K]) => Promise<void>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
@@ -274,6 +275,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   return {
     setting:
       reported.state === 'ready' ? { state: 'ready', value: reported.value.value } : reported,
+    refresh: remote.retry,
     readOnly: reported.state === 'ready' && !reported.value.writable,
     update: (value) => remote.update({ [settingKey]: value }, { value, writable: true })
   }

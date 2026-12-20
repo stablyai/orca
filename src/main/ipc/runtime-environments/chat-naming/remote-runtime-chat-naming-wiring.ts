@@ -23,11 +23,24 @@ import {
   type RemoteRuntimeHostCapabilityVerdict,
   type RemoteRuntimeHostChatNamingPushState
 } from './remote-runtime-host-chat-naming-push'
+import { withChatNamingCallDeadline } from './remote-runtime-chat-naming-call-deadline'
+import {
+  createRecoveredPausePublisher,
+  type RecoveredPausePublisher
+} from './remote-runtime-chat-naming-recovered-pause'
 
-// A hung call must not hold that host's push queue.
+export { withChatNamingCallDeadline } from './remote-runtime-chat-naming-call-deadline'
+export { createRecoveredPausePublisher } from './remote-runtime-chat-naming-recovered-pause'
+export type { RecoveredPausePublisher } from './remote-runtime-chat-naming-recovered-pause'
+
+// A hung call must not hold that host's push queue; the deadline covers admission,
+// preparation and the send, which keeps its own timeout of the same length.
 const CHAT_NAMING_PUSH_TIMEOUT_MS = 15_000
 
-const STARTUP_PUBLISH_RETRY_DELAYS_MS = [5_000, 30_000] as const
+/** The pairing revision a push is bound to, matching the transport revision guard. */
+function pairingRevisionOf(environment: KnownRuntimeEnvironment): number {
+  return environment.pairingRevision ?? environment.createdAt
+}
 
 function capabilitiesOf(result: unknown): readonly string[] | null {
   return isRecord(result) && 'capabilities' in result && Array.isArray(result.capabilities)
@@ -90,15 +103,15 @@ export function createChatNamingPushPersist(
   store: Pick<ChatNamingPushStore, 'updateSettingsAndFlush'>,
   state: RemoteRuntimeHostChatNamingPushState,
   options: { isCurrent?: () => boolean } = {}
-): () => Promise<void> {
-  return async () => {
+): NonNullable<RemoteRuntimeHostChatNamingPushState['persist']> {
+  return async (next) => {
     if (typeof store.updateSettingsAndFlush !== 'function') {
       throw new Error('This device cannot durably save chat naming push state.')
     }
     const persisted = serializeRemoteRuntimeHostChatNamingPushState(state)
     const captured = JSON.stringify(persisted)
     await store.updateSettingsAndFlush(
-      { remoteHostChatNamingPushState: persisted },
+      { remoteHostChatNamingPushState: next ?? persisted },
       {
         notifyListeners: true,
         rejectIfSkipped: true,
@@ -121,95 +134,27 @@ function isReadyListedEnvironment(environment: KnownRuntimeEnvironment): boolean
   }
 }
 
-/** The same listed-and-ready gate the push triggers use, applied to one environment id. */
-export async function isReadyListedRemoteServer(
+/**
+ * Pairing revision of a listed, ready server evaluated when the environment resolves;
+ * undefined when it is unlisted, no longer ready, or cannot be resolved. Push triggers
+ * and resync capture it here so their whole RPC sequence fences to that one pairing.
+ */
+export async function listedReadyPairingRevision(
   environmentId: string,
   resolve: (environmentId: string) => Promise<KnownRuntimeEnvironment>,
   isReady: (environment: KnownRuntimeEnvironment) => boolean
-): Promise<boolean> {
+): Promise<number | undefined> {
   return resolve(environmentId)
-    .then((environment) => isListedRemoteServer(environment) && isReady(environment))
-    .catch(() => false)
+    .then((environment) =>
+      environment.id === environmentId && isListedRemoteServer(environment) && isReady(environment)
+        ? pairingRevisionOf(environment)
+        : undefined
+    )
+    .catch(() => undefined)
 }
 
 let stopPrevious: (() => void) | null = null
-let activeReconcile: ((environmentId: string) => Promise<void>) | null = null
 let recoveredPublishGeneration = 0
-
-export type RecoveredPausePublisher = {
-  publish: () => void
-  /** A flush landed through some other path (push, reconcile, piggyback): stop retrying. */
-  markFlushed: () => void
-  cancel: () => void
-}
-
-/**
- * Serves crash-recovered pause rows synchronously, then flushes them durably with bounded
- * retries. Timers are cancelled on success or replacement, and every attempt revalidates
- * that this publisher is still current and still needed before flushing live state.
- */
-export function createRecoveredPausePublisher(args: {
-  isCurrent: () => boolean
-  persist: () => Promise<void>
-  serve: () => void
-  warn: (error: unknown) => void
-  delaysMs?: readonly number[]
-}): RecoveredPausePublisher {
-  const delays = args.delaysMs ?? STARTUP_PUBLISH_RETRY_DELAYS_MS
-  let pending = true
-  let disposed = false
-  let timers: ReturnType<typeof setTimeout>[] = []
-  const cancelTimers = (): void => {
-    timers.forEach(clearTimeout)
-    timers = []
-  }
-  const isStale = (): boolean => disposed || !pending || !args.isCurrent()
-  const settle = (): void => {
-    pending = false
-    cancelTimers()
-  }
-  const attempt = (index: number): void => {
-    if (isStale()) {
-      return
-    }
-    void args
-      .persist()
-      .then(() => {
-        if (!isStale()) {
-          settle()
-        }
-      })
-      .catch((error) => {
-        args.warn(error)
-        const delay = isStale() ? undefined : delays[index]
-        if (delay !== undefined) {
-          timers.push(setTimeout(() => attempt(index + 1), delay))
-        }
-      })
-  }
-  return {
-    publish: () => {
-      if (isStale()) {
-        return
-      }
-      args.serve()
-      attempt(0)
-    },
-    markFlushed: settle,
-    cancel: () => {
-      disposed = true
-      cancelTimers()
-    }
-  }
-}
-
-/** User-initiated resync for one host paused by an uncertain push; see the core reconcile doc. */
-export async function reconcileRemoteRuntimeChatNamingPush(environmentId: string): Promise<void> {
-  if (!activeReconcile) {
-    throw new Error('Chat naming push state is not ready yet.')
-  }
-  await activeReconcile(environmentId)
-}
 
 export function registerRemoteRuntimeChatNamingPush(args: RegisterChatNamingPushArgs): void {
   stopPrevious?.()
@@ -222,8 +167,8 @@ export function registerRemoteRuntimeChatNamingPush(args: RegisterChatNamingPush
     isCurrent: () => generation === recoveredPublishGeneration
   })
   let recoveredPublisher: RecoveredPausePublisher | null = null
-  state.persist = async () => {
-    await flushState()
+  state.persist = async (next) => {
+    await flushState(next)
     if (generation === recoveredPublishGeneration) {
       recoveredPublisher?.markFlushed()
     }
@@ -256,18 +201,36 @@ export function registerRemoteRuntimeChatNamingPush(args: RegisterChatNamingPush
     })
     recoveredPublisher.publish()
   }
-  const depsFor = (environmentId: string) => {
+  const depsFor = (environmentId: string, pairingRevision: number) => {
+    // Every RPC is fenced to the pairing captured for this push: a re-pair after the
+    // final read refuses the write instead of delivering it to the replacement host.
     const call = (method: string, params: unknown) =>
-      callRuntimeEnvironment(
-        args.getUserDataPath(),
-        environmentId,
-        method,
-        params,
+      withChatNamingCallDeadline(
+        (signal) =>
+          callRuntimeEnvironment(
+            args.getUserDataPath(),
+            environmentId,
+            method,
+            params,
+            CHAT_NAMING_PUSH_TIMEOUT_MS,
+            pairingRevision,
+            undefined,
+            { signal }
+          ),
         CHAT_NAMING_PUSH_TIMEOUT_MS
       )
     return {
       push: {
         environmentId,
+        pairingRevision,
+        isReadyPairing: async () => {
+          const live = await listedReadyPairingRevision(
+            environmentId,
+            (id) => resolveEnvironment(args.getUserDataPath(), id),
+            isReadyListedEnvironment
+          )
+          return isCurrent() && live !== undefined && live === pairingRevision
+        },
         call,
         readHostNaming: () => readHostNaming(call),
         hostSupports: (capability: string) => remoteRuntimeHostSupports(capability, call)
@@ -277,37 +240,26 @@ export function registerRemoteRuntimeChatNamingPush(args: RegisterChatNamingPush
       })
     }
   }
-  const pushTo = (environmentId: string): void => {
+  const pushTo = (environmentId: string, pairingRevision: number): void => {
     if (!isCurrent()) {
       return
     }
-    const { push, readNaming } = depsFor(environmentId)
+    const { push, readNaming } = depsFor(environmentId, pairingRevision)
     void pushRemoteRuntimeHostChatNaming(push, readNaming, undefined, state)
-  }
-  activeReconcile = async (environmentId: string) => {
-    const { push, readNaming } = depsFor(environmentId)
-    await reconcileRemoteRuntimeHostChatNamingPush(push, readNaming, state)
   }
   ipcMain.removeHandler('runtimeEnvironments:reconcileChatNamingPush')
   ipcMain.handle(
     'runtimeEnvironments:reconcileChatNamingPush',
-    async (_event, request: { environmentId: string }) => {
-      const ready = await isReadyListedRemoteServer(
-        request.environmentId,
-        (environmentId) => resolveEnvironment(args.getUserDataPath(), environmentId),
-        isReadyListedEnvironment
-      )
-      if (!ready) {
-        throw new Error('Select a connected remote host to resync chat naming.')
-      }
-      await reconcileRemoteRuntimeChatNamingPush(request.environmentId)
+    async (_event, request: { environmentId: string; pairingRevision: number }) => {
+      const { push, readNaming } = depsFor(request.environmentId, request.pairingRevision)
+      await reconcileRemoteRuntimeHostChatNamingPush(push, readNaming, state)
     }
   )
   const pushToReadyListed = async (): Promise<void> => {
     const environments = await listEnvironments(args.getUserDataPath()).catch(() => [])
     for (const environment of environments) {
       if (isListedRemoteServer(environment) && isReadyListedEnvironment(environment)) {
-        pushTo(environment.id)
+        pushTo(environment.id, pairingRevisionOf(environment))
       }
     }
   }
@@ -318,14 +270,17 @@ export function registerRemoteRuntimeChatNamingPush(args: RegisterChatNamingPush
       }
     }) ?? (() => {})
   const offReady = onRemoteRuntimeConnectionReady((environmentId) => {
-    void resolveEnvironment(args.getUserDataPath(), environmentId)
-      .then((environment) => {
-        if (isListedRemoteServer(environment)) {
-          pushTo(environment.id)
-        }
-      })
-      .catch(() => {})
+    void listedReadyPairingRevision(
+      environmentId,
+      (id) => resolveEnvironment(args.getUserDataPath(), id),
+      isReadyListedEnvironment
+    ).then((pairingRevision) => {
+      if (pairingRevision !== undefined) {
+        pushTo(environmentId, pairingRevision)
+      }
+    })
   })
+  void pushToReadyListed()
   stopPrevious = () => {
     recoveredPublisher?.cancel()
     offSettings()

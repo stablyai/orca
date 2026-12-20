@@ -551,6 +551,8 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     )
 
     expect(call).not.toHaveBeenCalled()
+    // No update was sent, so no intent may linger for a later retry to mistake for one.
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({})
     expect(warn).toHaveBeenCalledWith(
       '[remote-hosts] Could not copy chat naming to remote-unpersisted:',
       expect.any(Error)
@@ -663,7 +665,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     expect(already.uncertainHosts.has('remote-clean')).toBe(false)
   })
 
-  it('keeps the intent uncertain when the post-ack flush fails, then resumes on retry', async () => {
+  it('keeps the intent uncertain when the post-ack flush fails, and a retry does not auto-clear the pause', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     let hostValue = false
     const call = vi.fn(async (_method: string, params: unknown) => {
@@ -683,7 +685,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
         throw new Error('flush failed')
       }
     }
-    const push = () =>
+    const pushWith = (forState: RemoteRuntimeHostChatNamingPushState) =>
       pushRemoteRuntimeHostChatNaming(
         {
           environmentId: 'remote-ack-flush',
@@ -693,16 +695,46 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
         },
         () => ({ antigravityChatNaming: true }),
         [],
-        state
+        forState
       )
+    const push = () => pushWith(state)
 
     await push()
     expect(hostValue).toBe(true)
+    // The tentative snapshot is restored, so the pause matches a restart from the durable
+    // pending record instead of the acknowledged value looking already agreed.
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
-      'remote-ack-flush': { snapshot: true, pending: true, uncertain: true }
+      'remote-ack-flush': { pending: true, uncertain: true }
+    })
+
+    const revived = createRemoteRuntimeHostChatNamingPushState(
+      serializeRemoteRuntimeHostChatNamingPushState(state)
+    )
+    revived.persist = state.persist
+    call.mockClear()
+    await pushWith(revived)
+    expect(call).not.toHaveBeenCalled()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(revived)).toEqual({
+      'remote-ack-flush': { pending: true, uncertain: true }
     })
 
     await push()
+    expect(call).not.toHaveBeenCalled()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-ack-flush': { pending: true, uncertain: true }
+    })
+
+    await reconcileRemoteRuntimeHostChatNamingPush(
+      {
+        environmentId: 'remote-ack-flush',
+        call,
+        readHostNaming: async () => hostValue,
+        hostSupports: async () => 'supported'
+      },
+      () => ({ antigravityChatNaming: true }),
+      state
+    )
+    expect(call).not.toHaveBeenCalled()
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
       'remote-ack-flush': { snapshot: true }
     })

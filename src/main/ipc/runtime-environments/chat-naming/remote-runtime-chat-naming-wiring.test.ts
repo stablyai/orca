@@ -7,9 +7,10 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createChatNamingPushPersist,
   createRecoveredPausePublisher,
-  isReadyListedRemoteServer,
+  listedReadyPairingRevision,
   readHostNaming,
-  registerRemoteRuntimeChatNamingPush
+  registerRemoteRuntimeChatNamingPush,
+  withChatNamingCallDeadline
 } from './remote-runtime-chat-naming-wiring'
 import {
   createRemoteRuntimeHostChatNamingPushState,
@@ -364,11 +365,22 @@ describe('createChatNamingPushPersist', () => {
   })
 })
 
-describe('isReadyListedRemoteServer', () => {
+describe('listedReadyPairingRevision', () => {
   const listed: KnownRuntimeEnvironment = {
     id: 'remote-x',
     name: 'Remote',
-    createdAt: 0,
+    createdAt: 100,
+    updatedAt: 0,
+    lastUsedAt: null,
+    runtimeId: null,
+    endpoints: [],
+    preferredEndpointId: 'endpoint',
+    pairingRevision: 42
+  }
+  const legacyListed: KnownRuntimeEnvironment = {
+    id: 'remote-x',
+    name: 'Remote',
+    createdAt: 100,
     updatedAt: 0,
     lastUsedAt: null,
     runtimeId: null,
@@ -381,46 +393,98 @@ describe('isReadyListedRemoteServer', () => {
     orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1234, remotePort: 1234 }
   }
 
-  it('allows a listed ready remote server', async () => {
+  it('rejects a name selector that resolves to a different journal key', async () => {
     await expect(
-      isReadyListedRemoteServer(
+      listedReadyPairingRevision(
+        'Remote',
+        async () => listed,
+        () => true
+      )
+    ).resolves.toBeUndefined()
+  })
+
+  it('returns the pairing revision for a listed ready server', async () => {
+    await expect(
+      listedReadyPairingRevision(
         'remote-x',
         async () => listed,
         () => true
       )
-    ).resolves.toBe(true)
+    ).resolves.toBe(42)
   })
 
-  it('refuses an unlisted environment even when ready', async () => {
+  it('falls back to createdAt when the pairing revision is absent', async () => {
     await expect(
-      isReadyListedRemoteServer(
-        'wsl-x',
-        async () => wslListed,
+      listedReadyPairingRevision(
+        'remote-x',
+        async () => legacyListed,
         () => true
       )
-    ).resolves.toBe(false)
+    ).resolves.toBe(100)
   })
 
-  it('refuses a listed server that is not ready', async () => {
+  it('returns undefined when the resolved environment is no longer ready', async () => {
     await expect(
-      isReadyListedRemoteServer(
+      listedReadyPairingRevision(
         'remote-x',
         async () => listed,
         () => false
       )
-    ).resolves.toBe(false)
+    ).resolves.toBeUndefined()
   })
 
-  it('refuses when the environment cannot be resolved', async () => {
+  it('returns undefined for an unlisted environment', async () => {
     await expect(
-      isReadyListedRemoteServer(
+      listedReadyPairingRevision(
+        'wsl-x',
+        async () => wslListed,
+        () => true
+      )
+    ).resolves.toBeUndefined()
+  })
+
+  it('returns undefined when the environment cannot be resolved', async () => {
+    await expect(
+      listedReadyPairingRevision(
         'gone',
         async () => {
           throw new Error('unknown environment')
         },
         () => true
       )
-    ).resolves.toBe(false)
+    ).resolves.toBeUndefined()
+  })
+})
+
+describe('withChatNamingCallDeadline', () => {
+  it('returns the call result and passes an unaborted signal', async () => {
+    let seenSignal: AbortSignal | undefined
+    await expect(
+      withChatNamingCallDeadline(async (signal) => {
+        seenSignal = signal
+        return 'done'
+      }, 1_000)
+    ).resolves.toBe('done')
+    expect(seenSignal?.aborted).toBe(false)
+  })
+
+  it('propagates the call rejection before the deadline', async () => {
+    await expect(
+      withChatNamingCallDeadline(async () => {
+        throw new Error('host unreachable')
+      }, 1_000)
+    ).rejects.toThrow('host unreachable')
+  })
+
+  it('rejects a call that never settles and aborts its signal at the deadline', async () => {
+    let seenSignal: AbortSignal | undefined
+    await expect(
+      withChatNamingCallDeadline((signal) => {
+        seenSignal = signal
+        return new Promise<never>(() => {})
+      }, 10)
+    ).rejects.toThrow()
+    expect(seenSignal?.aborted).toBe(true)
   })
 })
 

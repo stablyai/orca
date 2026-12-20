@@ -1,7 +1,6 @@
 /** Chat naming runs on the host, so a paired remote host follows this desktop's Antigravity naming switch. */
 import { HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { resolveHostOwnedSetting } from '../../../../shared/settings/host-owned-settings'
 import {
@@ -9,93 +8,28 @@ import {
   pushToWslOrcadHostWithRetry,
   WSL_HOST_PUSH_RETRY_DELAYS_MS
 } from '../../../wsl/orcad/wsl-orcad-host-push-retry'
+import {
+  bindPushStateToPairing,
+  captureHostState,
+  createRemoteRuntimeHostChatNamingPushState,
+  hostStateMatches,
+  restoreHostState,
+  settleHostState,
+  type RemoteRuntimeHostChatNamingPushState
+} from './remote-runtime-host-chat-naming-journal'
+
+export {
+  createRemoteRuntimeHostChatNamingPushState,
+  serializeRemoteRuntimeHostChatNamingPushState
+} from './remote-runtime-host-chat-naming-journal'
+export type {
+  PersistedRemoteRuntimeHostChatNamingPushState,
+  RemoteRuntimeHostChatNamingPushState
+} from './remote-runtime-host-chat-naming-journal'
 
 const queue = createWslOrcadHostPushQueue()
 
 const HOST_FALLBACK = resolveHostOwnedSetting({}, 'antigravityChatNaming')
-
-export type PersistedRemoteRuntimeHostChatNamingPushState = NonNullable<
-  GlobalSettings['remoteHostChatNamingPushState']
->
-
-/** Per-host last agreed value, divergence flag, unresolved push intent, and its uncertainty; persisted so restarts keep all of them. */
-export type RemoteRuntimeHostChatNamingPushState = {
-  snapshots: Map<string, boolean>
-  divergentHosts: Set<string>
-  pendingIntents: Map<string, boolean>
-  uncertainHosts: Set<string>
-  /** Hosts whose loaded pending intent was promoted to uncertain here; not yet published to settings. */
-  promotedUncertainHosts: readonly string[]
-  onChange?: () => void
-  isCurrent?: () => boolean
-  /** Durably flushes the persisted state; awaited before an RPC may rely on a recorded intent. */
-  persist?: () => Promise<void>
-}
-
-export function createRemoteRuntimeHostChatNamingPushState(
-  persisted: PersistedRemoteRuntimeHostChatNamingPushState = {},
-  onChange?: () => void
-): RemoteRuntimeHostChatNamingPushState {
-  const snapshots = new Map<string, boolean>()
-  const divergentHosts = new Set<string>()
-  const pendingIntents = new Map<string, boolean>()
-  const uncertainHosts = new Set<string>()
-  for (const [environmentId, entry] of Object.entries(persisted)) {
-    if (typeof entry?.snapshot === 'boolean') {
-      snapshots.set(environmentId, entry.snapshot)
-    }
-    if (entry?.divergent === true) {
-      divergentHosts.add(environmentId)
-    }
-    if (typeof entry?.pending === 'boolean') {
-      pendingIntents.set(environmentId, entry.pending)
-    }
-    if (entry?.uncertain === true) {
-      uncertainHosts.add(environmentId)
-    }
-  }
-  // A pending intent with no recorded outcome may already have been applied before a crash.
-  const promotedUncertainHosts: string[] = []
-  for (const environmentId of pendingIntents.keys()) {
-    if (!divergentHosts.has(environmentId) && !uncertainHosts.has(environmentId)) {
-      uncertainHosts.add(environmentId)
-      promotedUncertainHosts.push(environmentId)
-    }
-  }
-  return {
-    snapshots,
-    divergentHosts,
-    pendingIntents,
-    uncertainHosts,
-    promotedUncertainHosts,
-    onChange
-  }
-}
-
-export function serializeRemoteRuntimeHostChatNamingPushState(
-  state: RemoteRuntimeHostChatNamingPushState
-): PersistedRemoteRuntimeHostChatNamingPushState {
-  const persisted: PersistedRemoteRuntimeHostChatNamingPushState = {}
-  const ids = new Set([
-    ...state.snapshots.keys(),
-    ...state.divergentHosts,
-    ...state.pendingIntents.keys(),
-    ...state.uncertainHosts
-  ])
-  for (const environmentId of ids) {
-    persisted[environmentId] = {
-      ...(state.snapshots.has(environmentId)
-        ? { snapshot: state.snapshots.get(environmentId) }
-        : {}),
-      ...(state.divergentHosts.has(environmentId) ? { divergent: true } : {}),
-      ...(state.pendingIntents.has(environmentId)
-        ? { pending: state.pendingIntents.get(environmentId) }
-        : {}),
-      ...(state.uncertainHosts.has(environmentId) ? { uncertain: true } : {})
-    }
-  }
-  return persisted
-}
 
 const defaultState = createRemoteRuntimeHostChatNamingPushState()
 
@@ -103,6 +37,9 @@ export type RemoteRuntimeHostCapabilityVerdict = 'supported' | 'unsupported' | '
 
 export type RemoteRuntimeHostChatNamingPush = {
   environmentId: string
+  /** Pairing this attempt is bound to; the wiring fences every RPC to it and the journal is reset when it changes. */
+  pairingRevision?: number
+  isReadyPairing?: () => Promise<boolean>
   hostSupports: (capability: string) => Promise<RemoteRuntimeHostCapabilityVerdict>
   /** The host's reported switch; undefined when the host does not report one. */
   readHostNaming: () => Promise<boolean | undefined>
@@ -182,6 +119,10 @@ function createPushAttempt(
     if (state.isCurrent?.() === false) {
       return
     }
+    if (push.isReadyPairing && !(await push.isReadyPairing())) {
+      return
+    }
+    bindPushStateToPairing(state, push.environmentId, push.pairingRevision)
     // A host edited in its own Settings keeps its value; divergence is sticky, also across restarts.
     if (state.divergentHosts.has(push.environmentId)) {
       return
@@ -237,10 +178,26 @@ function createPushAttempt(
       return
     }
     const antigravityChatNaming = readNaming().antigravityChatNaming
+    const beforePending = captureHostState(state, push.environmentId)
     recordPending(state, push.environmentId, antigravityChatNaming)
+    const stagedPending = captureHostState(state, push.environmentId)
     // The intent must be durable before the host can apply the update; a failed save aborts
     // the push here, before any RPC, so a crash cannot lose track of an applied update.
-    await state.persist?.()
+    // No update was sent, so this attempt's intent is dropped again - but only while the
+    // entry still matches this attempt exactly, so a concurrent newer write is never rewound.
+    // (If the save landed despite the error, the durable record still holds the intent and a
+    // restart re-promotes it to uncertain: fail-safe pause, never a silent settle.)
+    try {
+      await state.persist?.()
+    } catch (error) {
+      if (
+        state.isCurrent?.() !== false &&
+        hostStateMatches(state, push.environmentId, stagedPending)
+      ) {
+        restoreHostState(state, push.environmentId, beforePending)
+      }
+      throw error
+    }
     if (state.isCurrent?.() === false) {
       return
     }
@@ -256,17 +213,18 @@ function createPushAttempt(
       markUncertain(state, push.environmentId)
       throw new Error(response.error.message)
     }
-    recordSnapshot(state, push.environmentId, antigravityChatNaming)
-    // The confirmed snapshot must be durable before this push counts as synced; a failed
-    // flush keeps the intent uncertain instead of silently scheduling the save.
+    const beforeSettlement = captureHostState(state, push.environmentId)
     try {
-      await state.persist?.()
+      await settleHostState(state, push.environmentId, antigravityChatNaming, false)
     } catch (error) {
-      markUncertain(state, push.environmentId)
+      if (
+        state.isCurrent?.() !== false &&
+        hostStateMatches(state, push.environmentId, beforeSettlement)
+      ) {
+        markUncertain(state, push.environmentId)
+      }
       throw error
     }
-    clearPending(state, push.environmentId)
-    clearUncertain(state, push.environmentId)
     const after = await push.readHostNaming().catch(() => undefined)
     if (after !== undefined && after !== antigravityChatNaming) {
       console.warn(
@@ -310,6 +268,10 @@ export function reconcileRemoteRuntimeHostChatNamingPush(
   const { environmentId } = push
   // Same per-host queue as pushes, so a resync never races an in-flight update to this host.
   return runKeyedSerializedOperation(queue.pending, environmentId, async () => {
+    if (state.isCurrent?.() === false || (push.isReadyPairing && !(await push.isReadyPairing()))) {
+      throw new Error('Select a connected remote host to resync chat naming.')
+    }
+    bindPushStateToPairing(state, environmentId, push.pairingRevision)
     if (state.divergentHosts.has(environmentId)) {
       return
     }
@@ -327,22 +289,14 @@ export function reconcileRemoteRuntimeHostChatNamingPush(
     }
     const hostValue = await readKnownHostValue(push)
     const agreed = state.snapshots.get(environmentId) ?? HOST_FALLBACK
+    await settleHostState(
+      state,
+      environmentId,
+      hostValue === agreed ? state.snapshots.get(environmentId) : hostValue,
+      hostValue !== agreed && hostValue !== pending
+    )
     if (hostValue === agreed) {
-      clearPending(state, environmentId)
-      clearUncertain(state, environmentId)
-      await state.persist?.()
       return createPushAttempt(push, readNaming, state)()
     }
-    if (pending !== undefined && hostValue === pending) {
-      recordSnapshot(state, environmentId, hostValue)
-      clearPending(state, environmentId)
-      clearUncertain(state, environmentId)
-      await state.persist?.()
-      return
-    }
-    adoptDivergent(state, environmentId, hostValue)
-    clearPending(state, environmentId)
-    clearUncertain(state, environmentId)
-    await state.persist?.()
   })
 }

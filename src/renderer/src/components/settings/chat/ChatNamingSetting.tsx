@@ -175,16 +175,24 @@ export function ChatNamingSetting({
     '{{host}} uses this computer’s setting. Select this computer in the Host menu to edit it.',
     { host: hostLabel }
   )
+  const pausedRevision = environmentId
+    ? (settings.remoteHostChatNamingPushState?.[environmentId]?.pairingRevision ??
+      remoteNaming.pairingRevision)
+    : undefined
   const namingPushPaused =
     environmentId !== null &&
     !followsThisComputer &&
     settings.remoteHostChatNamingPushState?.[environmentId]?.uncertain === true
   const resyncChatNaming = async (): Promise<void> => {
-    if (!environmentId) {
+    if (!environmentId || pausedRevision === undefined) {
       return
     }
     try {
-      await window.api.runtimeEnvironments.reconcileChatNamingPush?.({ environmentId })
+      await window.api.runtimeEnvironments.reconcileChatNamingPush?.({
+        environmentId,
+        pairingRevision: pausedRevision
+      })
+      antigravityNaming.refresh?.()
     } catch (error) {
       console.error('Failed to resync chat naming', error)
       toast.error(t('settings.chat.names.resyncFailed', 'Could not resync chat naming.'))
@@ -273,7 +281,10 @@ export function ChatNamingSetting({
               type="button"
               variant="outline"
               size="sm"
-              disabled={!window.api.runtimeEnvironments.reconcileChatNamingPush}
+              disabled={
+                pausedRevision === undefined ||
+                !window.api.runtimeEnvironments.reconcileChatNamingPush
+              }
               onClick={() => void resyncChatNaming()}
             >
               {t('settings.chat.names.resync', 'Resync now')}
