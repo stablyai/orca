@@ -194,6 +194,10 @@ export function registerBackendIntegrationIpcHandlers(
       ipc
     )
   })
+  registerLazyBackendIpcGroup(registrar, channelsByPrefix('notion:'), async (ipc) => {
+    const { registerNotionHandlers } = await import('../ipc/notion/register-handlers')
+    registerNotionHandlers(ipc)
+  })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('linear:'), async (ipc) => {
     const { registerLinearHandlers } = await import('../ipc/linear/register-handlers')
     registerLinearHandlers(ipc)

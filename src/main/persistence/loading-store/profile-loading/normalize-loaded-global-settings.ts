@@ -223,6 +223,7 @@ export function normalizeLoadedGlobalSettings(
       : defaults.settings.defaultTaskViewPreset,
     visibleTaskProviders: taskProviderSettings.visibleTaskProviders,
     visibleTaskProvidersDefaultedForJira: true,
+    visibleTaskProvidersDefaultedForNotion: true,
     terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
       parsed.settings?.terminalShortcutPolicy
     ),

@@ -162,9 +162,18 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
     await markStopping(actor, ticketId, intent)
     if (intent === 'Deleted') {
       // Events and messages are append-only, so a deleted ticket keeps its row.
-      await context.db.transaction((tx) =>
-        context.events.append(tx, { ticketId, author: actor, type: 'ticket.deleted', data: {} })
-      )
+      await context.db.transaction(async (tx) => {
+        // A repeated remove must not record the deletion twice; the row lock orders two at once.
+        await tx.query('SELECT 1 FROM tickets WHERE id = $1 FOR UPDATE', [ticketId])
+        const recorded = await tx.query(
+          `SELECT 1 FROM events WHERE ticket_id = $1 AND type = 'ticket.deleted'`,
+          [ticketId]
+        )
+        if (recorded.length === 0) {
+          const event = { ticketId, author: actor, type: 'ticket.deleted', data: {} }
+          await context.events.append(tx, event)
+        }
+      })
     }
     await exclusively(async () => settle(await context.tickets.get(engineActor(), ticketId)))
   }

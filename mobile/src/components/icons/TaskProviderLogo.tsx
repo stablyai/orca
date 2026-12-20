@@ -1,6 +1,6 @@
 import Svg, { Path } from 'react-native-svg'
 
-export type TaskProviderLogoKind = 'github' | 'gitlab' | 'linear' | 'jira'
+export type TaskProviderLogoKind = 'github' | 'gitlab' | 'linear' | 'jira' | 'notion'
 
 type Props = {
   provider: TaskProviderLogoKind
@@ -42,6 +42,18 @@ export function TaskProviderLogo({ provider, size = 16, color }: Props) {
       >
         {/* Why: lucide-react-native omits deprecated brand icons; keep parity with desktop lucide paths. */}
         <Path d="m22 13.29-3.33-10a.42.42 0 0 0-.14-.18.38.38 0 0 0-.22-.11.39.39 0 0 0-.23.07.42.42 0 0 0-.14.18l-2.26 6.67H8.32L6.1 3.26A.42.42 0 0 0 6 3.08.38.38 0 0 0 5.74 3a.39.39 0 0 0-.23.07.42.42 0 0 0-.14.18L2 13.29a.74.74 0 0 0 .27.83L12 21l9.69-6.88a.71.71 0 0 0 .31-.83Z" />
+      </Svg>
+    )
+  }
+
+  if (provider === 'notion') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+        {/* Matches the desktop NotionIcon glyph. */}
+        <Path
+          fillRule="evenodd"
+          d="M4 2h16a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h16V4H4zm3 3h2.6l4.9 7V7H17v10h-2.6l-4.9-7v7H7V7z"
+        />
       </Svg>
     )
   }

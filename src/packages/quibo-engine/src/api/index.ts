@@ -37,6 +37,10 @@ function describe(error: unknown): { status: number; code: string; message: stri
   if (error instanceof NotImplementedError) {
     return { status: 501, code: 'invalid', message: error.message }
   }
+  // Postgres refuses a value that is not of the column's type, such as a text version number.
+  if (error instanceof Error && 'code' in error && error.code === '22P02') {
+    return { status: 400, code: 'invalid', message: 'An argument has the wrong type' }
+  }
   // Details of unexpected failures stay in the engine's log.
   console.error('Engine API request failed', error)
   return { status: 500, code: 'invalid', message: 'The engine failed to handle the request' }
@@ -142,7 +146,8 @@ export function createApiServer(context: EngineContext): ApiServer {
         await requireSameSchema()
         const asked = url.searchParams.get('since')
         const since = asked === null ? await lastSequence(context) : Number(asked)
-        if (!Number.isSafeInteger(since) || since < 0) {
+        // Number('') is 0, which would replay the whole history.
+        if (asked === '' || !Number.isSafeInteger(since) || since < 0) {
           throw new EngineError('invalid', 'since must be a sequence number')
         }
         sockets.handleUpgrade(request, socket, head, (client) =>

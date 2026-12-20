@@ -30,6 +30,7 @@ function mobileTasksSearchable(model: ConnectionPresentationModel): boolean {
   const { gitlabView, jiraConnection, linearConnected, provider } = model
   return !(
     (provider === 'gitlab' && gitlabView === 'todos') ||
+    provider === 'notion' ||
     (provider === 'linear' && !linearConnected) ||
     (provider === 'jira' && !jiraConnection.connected)
   )

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  CLAIM_HEARTBEAT_MS,
   TEST_DSN_ENV,
   type Actor,
   type Approval,
@@ -95,6 +96,36 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     expect
       .poll(async () => (await context.tickets.get(owner, ticketId)).status, { timeout: 5_000 })
       .toBe(status)
+
+  it('stops an agent whose claim was lost while it was launching', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { start } = context.runner
+    const { heartbeat } = context.claims
+    let beat: Promise<unknown> | undefined
+    context.claims.heartbeat = (actor, claim) => {
+      const sent = heartbeat(actor, claim)
+      beat = sent.catch(() => {})
+      return sent
+    }
+    let launched: Awaited<ReturnType<typeof start>> | undefined
+    context.runner.start = async (request) => {
+      await temp.db.query('DELETE FROM claims')
+      await vi.advanceTimersByTimeAsync(CLAIM_HEARTBEAT_MS)
+      await beat
+      launched = await start(request)
+      return launched
+    }
+    try {
+      await createTicket()
+      await dispatcher.start()
+      await vi.waitFor(async () => {
+        expect(launched && (await context.runner.state(launched))).toBe('dead')
+      })
+    } finally {
+      await dispatcher.stop()
+      vi.useRealTimers()
+    }
+  })
 
   it.each([
     ['a result', 'done' as const],
