@@ -45,6 +45,7 @@ export const GIT_STATUS_METHODS = [
       const options =
         params.includeIgnored === undefined &&
         params.includeLineStats === undefined &&
+        params.includeUpstreamStatus === undefined &&
         params.bypassEffectiveUpstreamNegativeCache === undefined &&
         params.reuseLineStats === undefined &&
         params.branchLineTotalMergeBase === undefined &&
@@ -58,6 +59,9 @@ export const GIT_STATUS_METHODS = [
               ...(params.includeLineStats === undefined
                 ? {}
                 : { includeLineStats: params.includeLineStats }),
+              ...(params.includeUpstreamStatus === undefined
+                ? {}
+                : { includeUpstreamStatus: params.includeUpstreamStatus }),
               ...(params.bypassEffectiveUpstreamNegativeCache === true
                 ? { bypassEffectiveUpstreamNegativeCache: true }
                 : {}),

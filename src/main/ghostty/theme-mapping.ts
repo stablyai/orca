@@ -121,6 +121,16 @@ type ResolvedTheme = {
   dividerColor?: string
 }
 
+function availableGhosttyThemeId(name: string, themes: TerminalCustomTheme[]): string {
+  const base = `ghostty:${normalizeTerminalThemeId(name)}`
+  const used = new Set(themes.map((theme) => theme.id))
+  let id = base
+  for (let suffix = 2; used.has(id); suffix++) {
+    id = `${base}-${suffix}`
+  }
+  return id
+}
+
 async function resolveTheme(
   themeName: string,
   slot: TerminalThemeSlot,
@@ -144,14 +154,26 @@ async function resolveTheme(
   const fileName = normalizeTerminalThemeName(ghosttyThemeFileName(themeName))
   // Ghostty's palette differs from Orca's same-named built-in, so the label tells the two apart.
   let name = builtIn ? `${fileName} (Ghostty)` : fileName
-  let id = `ghostty:${normalizeTerminalThemeId(name)}`
-  const claimed = claimedThemes.get(id)
-  // Two different files with one basename (light:/a/x,dark:/b/x) must not overwrite each other.
-  if (claimed && JSON.stringify(claimed.terminal) !== JSON.stringify(terminal)) {
-    name = `${name} (${slot === 'dark' ? 'Dark' : 'Light'})`
-    id = `ghostty:${normalizeTerminalThemeId(name)}`
+  // The ASCII slug can be identical for unrelated names. Match the saved name before allocating an id.
+  const themes = [...claimedThemes.values(), ...existingThemes]
+  const findTheme = (label: string): TerminalCustomTheme | undefined => {
+    const key = label.normalize().toLowerCase()
+    return themes.find(
+      (theme) => theme.source === 'ghostty' && theme.name.normalize().toLowerCase() === key
+    )
   }
-  const existing = existingThemes.find((theme) => theme.id === id)
+  let existing = findTheme(name)
+  const claimed = claimedThemes.get(existing?.id ?? `ghostty:${normalizeTerminalThemeId(name)}`)
+  if (claimed && JSON.stringify(claimed.terminal) !== JSON.stringify(terminal)) {
+    const slotName = `${name} (${slot === 'dark' ? 'Dark' : 'Light'})`
+    const slotTheme = findTheme(slotName)
+    // Keep separate files with one basename distinct, and honor slot labels saved by older imports.
+    if (existing || (slotTheme && existingThemes.some((theme) => theme.id === claimed.id))) {
+      name = slotName
+      existing = slotTheme
+    }
+  }
+  const id = existing?.id ?? availableGhosttyThemeId(name, themes)
   // Re-importing an unchanged theme keeps its record so the preview does not report a no-op change.
   const custom: TerminalCustomTheme =
     existing && JSON.stringify(existing.terminal) === JSON.stringify(terminal)
