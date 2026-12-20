@@ -75,6 +75,7 @@ export function createBunAotRuntimeLifecycleController(options: {
   prestageForUpdate: (nextVersion: string) => Promise<void>
   scheduleSelfHealIfNeeded: () => void
   resetCircuitBreaker: () => void
+  tripCircuitBreaker: () => void
   cancelPendingWork: (options?: { autoOnly?: boolean }) => void
   revokeCliMarkers: (channel?: ReleaseAssetPolicyChannel) => void
   handleKillSwitch: () => void
@@ -302,6 +303,11 @@ export function createBunAotRuntimeLifecycleController(options: {
     fallbackCount = 0
   }
 
+  const tripCircuitBreaker = (): void => {
+    circuitBreakerTripped = true
+    clearSelfHeal()
+  }
+
   const dispose = (): void => {
     disposed = true
     setBunAotFallbackObserver(null)
@@ -313,6 +319,7 @@ export function createBunAotRuntimeLifecycleController(options: {
     prestageForUpdate,
     scheduleSelfHealIfNeeded,
     resetCircuitBreaker,
+    tripCircuitBreaker,
     cancelPendingWork,
     revokeCliMarkers,
     handleKillSwitch,

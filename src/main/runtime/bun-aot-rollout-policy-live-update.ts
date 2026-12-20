@@ -126,6 +126,7 @@ export function startBunAotPolicyLiveUpdates(): void {
   if (scopeKey) {
     primaryScopeKey = scopeKey
   }
+  let hydratedOfflineCache = false
   const updater = new ReleaseAssetPolicyLiveUpdater(BUN_AOT_ROLLOUT_POLICY_SPEC, {
     userDataPath,
     appVersion,
@@ -133,6 +134,22 @@ export function startBunAotPolicyLiveUpdates(): void {
     fetch: (url, init) => getMainHttpClient().fetch(url, init),
     onFetched: (policy) => {
       publishPolicy(scopeKey, policy)
+    },
+    onFailed: (reason) => {
+      if (reason !== 'unavailable' || hydratedOfflineCache || !scopeKey) {
+        return
+      }
+      if (activePolicyByScope.has(scopeKey)) {
+        return
+      }
+      hydratedOfflineCache = true
+      void readCachedBunAotRolloutPolicy(userDataPath, appVersion)
+        .then((cached) => {
+          if (cached) {
+            publishPolicy(scopeKey, cached)
+          }
+        })
+        .catch(() => {})
     }
   })
   void updater.start()

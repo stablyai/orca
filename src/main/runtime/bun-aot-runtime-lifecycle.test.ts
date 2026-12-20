@@ -250,14 +250,14 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     await writeFile(markerPath, 'daemon_launch_failed\n')
     await writeFile(join(staleDir, 'orca-runtime'), 'stale')
 
-    // Booting under a kill-switch/0% rollout still reports disabledAfterFailure so pruning preserves it.
+    // Booting with Bun disabled skips failure-marker disk I/O while pruning still preserves the marker.
     const pausedBoot = await initializeInstalledBunAotRuntime({
       enabled: false,
       userDataPath,
       appVersion,
       trackBoot: false
     })
-    expect(pausedBoot).toEqual({ active: false, bundled: false, disabledAfterFailure: true })
+    expect(pausedBoot).toEqual({ active: false, bundled: false, disabledAfterFailure: false })
 
     const manager = new BunAotRuntimeManager(userDataPath, appVersion)
     const trips: string[] = []

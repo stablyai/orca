@@ -216,9 +216,16 @@ export async function initializeReadyFoundation(): Promise<void> {
   )
   installElectronProxyRequestGuard(session.defaultSession)
   void state.initialProxyApplicationReady.then(async () => {
-    const { startBunAotPolicyLiveUpdates } =
-      await import('../runtime/bun-aot-rollout-policy-live-update')
-    startBunAotPolicyLiveUpdates()
+    if (app.isPackaged) {
+      // Defer policy fetch past initial startup/paint so cold boot stays free of policy network/disk work.
+      const bunAotPolicyTimer = setTimeout(() => {
+        void import('../runtime/bun-aot-rollout-policy-live-update')
+          .then(({ startBunAotPolicyLiveUpdates }) => startBunAotPolicyLiveUpdates())
+          .catch(() => {})
+      }, 15_000)
+      bunAotPolicyTimer.unref?.()
+      app.once('will-quit', () => clearTimeout(bunAotPolicyTimer))
+    }
     if (!state.isServeMode && process.platform === 'win32') {
       const { startWslHostsPolicyLiveUpdates } =
         await import('../wsl/host-lifecycle/wsl-hosts-policy-live-update')
