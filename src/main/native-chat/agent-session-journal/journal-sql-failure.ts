@@ -22,6 +22,8 @@ export type JournalSqlFailure = {
   message: string
   code?: string
   errcode?: number
+  errstr?: string
+  workerStack?: string
   sourceContent?: JournalSourceContent
   receipt?: CommandReceiptExistsError['result']
   refusal?: AgentSessionWireRefusal
@@ -65,6 +67,48 @@ export function journalSqlSourceFailure(error: unknown): JournalSqlFailure {
   return failure
 }
 
+const MAX_WORKER_STACK_LINES = 16
+const MAX_WORKER_STACK_CHARS = 2_000
+
+function sqliteErrstr(error: unknown): string | undefined {
+  if (!(error instanceof Error)) {
+    return undefined
+  }
+  if ('errstr' in error && typeof error.errstr === 'string' && error.errstr.length > 0) {
+    return error.errstr
+  }
+  const cause = error.cause
+  if (
+    cause instanceof Error &&
+    'errstr' in cause &&
+    typeof cause.errstr === 'string' &&
+    cause.errstr.length > 0
+  ) {
+    return cause.errstr
+  }
+  return undefined
+}
+
+function boundedWorkerStack(error: unknown): string | undefined {
+  if (!(error instanceof Error)) {
+    return undefined
+  }
+  const raw =
+    error.cause instanceof Error && typeof error.cause.stack === 'string' && error.cause.stack
+      ? error.cause.stack
+      : typeof error.stack === 'string' && error.stack
+        ? error.stack
+        : undefined
+  if (!raw) {
+    return undefined
+  }
+  return raw
+    .split('\n')
+    .slice(0, MAX_WORKER_STACK_LINES)
+    .join('\n')
+    .slice(0, MAX_WORKER_STACK_CHARS)
+}
+
 export function journalSqlFailure(error: unknown): JournalSqlFailure {
   return {
     name: error instanceof Error ? error.name : 'Error',
@@ -78,6 +122,8 @@ export function journalSqlFailure(error: unknown): JournalSqlFailure {
       error instanceof Error && 'errcode' in error && typeof error.errcode === 'number'
         ? error.errcode
         : undefined,
+    errstr: sqliteErrstr(error),
+    workerStack: boundedWorkerStack(error),
     sourceContent: journalSqlSourceContent(error),
     receipt: error instanceof CommandReceiptExistsError ? error.result : undefined,
     refusal: error instanceof AgentSessionRefusalError ? error.refusal : undefined,
@@ -95,6 +141,10 @@ export function journalSqlFailure(error: unknown): JournalSqlFailure {
 /** Error identity is part of the host's existing retry/refusal contract. */
 export function restoreJournalSqlFailure(error: JournalSqlFailure): Error {
   const restored = restoreFailure(error)
+  if (error.workerStack) {
+    const hostStack = restored.stack ?? `${restored.name}: ${restored.message}`
+    restored.stack = `${hostStack}\n--- journal worker stack ---\n${error.workerStack}`
+  }
   if (error.sourceContent) {
     Object.defineProperty(restored, SOURCE_CONTENT, { value: error.sourceContent })
   }
@@ -140,7 +190,8 @@ function restoreFailure(error: JournalSqlFailure): Error {
       }
     }
   }
-  return Object.assign(new Error(error.message), error)
+  const { workerStack: _workerStack, ...rest } = error
+  return Object.assign(new Error(error.message), rest)
 }
 
 export type JournalWriterSettled<T = unknown> = { value: T } | { failure: JournalSqlFailure }

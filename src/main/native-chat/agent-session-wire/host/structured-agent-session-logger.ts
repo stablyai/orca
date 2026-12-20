@@ -130,8 +130,12 @@ function errorAttributes(error: unknown): Record<string, unknown> {
     }
   }
   const code = errorCode(error)
-  // node:sqlite code is generic; errcode distinguishes SQLite failure kinds.
+  // node:sqlite code is generic; errcode/errstr distinguish SQLite failure kinds.
   const sqliteCode = codeValue('errcode' in error ? error.errcode : undefined)
+  const sqliteErrstr =
+    'errstr' in error && typeof error.errstr === 'string' && error.errstr.length > 0
+      ? error.errstr
+      : undefined
   // Refusal messages contain only the code; wire-safe reason distinguishes them.
   const details = isAgentSessionRefusalError(error) ? error.refusal.details : undefined
   const reason = details && 'reason' in details ? details.reason : undefined
@@ -142,6 +146,7 @@ function errorAttributes(error: unknown): Record<string, unknown> {
     ...(detail ? { providerDetail: detail.text } : {}),
     ...(code !== undefined ? { errorCode: code } : {}),
     ...(sqliteCode !== undefined ? { errorErrcode: sqliteCode } : {}),
+    ...(sqliteErrstr !== undefined ? { errorErrstr: sqliteErrstr } : {}),
     ...(typeof reason === 'string' ? { refusalReason: reason } : {}),
     ...(causes.length > 0 ? { errorCause: causes } : {})
   }
