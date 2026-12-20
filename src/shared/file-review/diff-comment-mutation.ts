@@ -1,5 +1,6 @@
 import type { DiffComment } from './diff-comment-types'
 import { withAlso, withoutPrimaryFinding } from '../ai-review/ai-review-note-merge'
+import { withoutDeliveredContributions } from './diff-comment-delivered-hand-over'
 
 export type DiffCommentDeliverySnapshot = Pick<
   DiffComment,
@@ -243,44 +244,6 @@ function withStoredReviewTags(
     const { aiReview: _claimed, ...rest } = note
     return tag ? { ...rest, aiReview: tag } : rest
   })
-}
-
-// A reviewer's finding as the sent text showed it.
-function contributionKey(entry: { reviewerId: string; title: string; body: string }): string {
-  return JSON.stringify([entry.reviewerId, entry.title, entry.body])
-}
-
-/**
- * A note handed over after a delivered note was captured still holds findings that were sent with it;
- * those leave as the delivered note would have. Only tagged snapshots of the same chain count.
- */
-function withoutDeliveredContributions(
-  note: DiffComment,
-  snapshots: readonly DiffCommentDeliverySnapshot[],
-  takenIds: ReadonlySet<string>
-): DiffComment | null {
-  const tag = note.aiReview
-  if (!tag?.handOver || note.updatedAt !== undefined || note.sentAt !== undefined) {
-    return note
-  }
-  const delivered = new Set<string>()
-  for (const snapshot of snapshots) {
-    const sent = snapshot.aiReview
-    if (
-      sent &&
-      (sent.handOver?.root ?? snapshot.id) === tag.handOver.root &&
-      (sent.handOver?.count ?? 0) < tag.handOver.count
-    ) {
-      delivered.add(contributionKey({ ...sent, body: snapshot.body }))
-      sent.also?.forEach((entry) => delivered.add(contributionKey(entry)))
-    }
-  }
-  const also = (tag.also ?? []).filter((entry) => !delivered.has(contributionKey(entry)))
-  const left =
-    also.length === (tag.also ?? []).length ? note : { ...note, aiReview: withAlso(tag, also) }
-  return delivered.has(contributionKey({ ...tag, body: note.body }))
-    ? withoutPrimaryFinding(left, takenIds)
-    : left
 }
 
 /** The list a write leaves; with a base, only the writer's edit applies, so a stale writer keeps others' notes. */

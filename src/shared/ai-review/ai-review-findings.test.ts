@@ -231,6 +231,16 @@ describe('a joined finding around delivery', () => {
     const [left] = applyDiffCommentWrite([joinedLater], write)!
     expect(left.aiReview?.reviewerId).toBe('z')
   })
+
+  it('keeps a newer finding with the same text that the agent never received', () => {
+    const [sent] = shared()
+    const [handedOver] = applyReviewerFindings([sent], 'x', [], 'uncommitted')
+    const write = { deliveredDiffCommentSnapshots: [sent] }
+    const laterRun = { ...handedOver, aiReview: { ...handedOver.aiReview!, runId: 'r2' } }
+    expect(applyDiffCommentWrite([laterRun], write)).toEqual([laterRun])
+    const otherLine = { ...handedOver, lineNumber: 40 }
+    expect(applyDiffCommentWrite([otherLine], write)).toEqual([otherLine])
+  })
 })
 
 function alsoFrom(finding: DiffComment) {
