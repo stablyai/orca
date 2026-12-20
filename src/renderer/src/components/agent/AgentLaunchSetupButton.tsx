@@ -67,10 +67,11 @@ export function AgentLaunchSetupButton({
     }
     onOpenChange?.(next)
   }
-  const panel = (
+  const panel = (autoFocus: boolean) => (
     <div className="flex min-h-0 flex-col overflow-y-auto scrollbar-sleek">
       {setup.ready ? (
         <AgentLaunchCard
+          autoFocus={autoFocus}
           entry={entry}
           draft={setup.draft}
           getDraft={setup.getDraft}

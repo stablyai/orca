@@ -44,7 +44,7 @@ function AgentLaunchSurfaceButtons({
   const t = useTranslate()
   const platform = getShortcutPlatform()
   return (
-    <div className="ml-auto flex shrink-0 gap-1">
+    <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1">
       {agentPickerButtonOrder(entry).map((surface) => {
         const primary = surface === entry.defaultSurface
         const name =
@@ -88,6 +88,7 @@ export function AgentLaunchCard({
   entry,
   draft,
   getDraft,
+  autoFocus,
   disabled,
   terminalBlocked,
   onDraftChange,
@@ -95,6 +96,7 @@ export function AgentLaunchCard({
 }: {
   entry: AgentPickerEntry
   draft: AgentPickerDraft
+  autoFocus: boolean
   getDraft: () => AgentPickerDraft | undefined
   disabled?: boolean
   terminalBlocked?: boolean
@@ -108,17 +110,22 @@ export function AgentLaunchCard({
   const attachComposer: Ref<NativeChatComposerHandle> = useCallback(
     (handle: NativeChatComposerHandle | null): void => {
       composer.current = handle
-      if (handle && focusPending.current) {
+      if (handle && autoFocus && focusPending.current) {
         focusPending.current = false
         // Why a frame later: the editor's element is not in the page yet, so focusing it now is lost.
-        requestAnimationFrame(() => composer.current?.focus({ caretAtEnd: true }))
+        const active = document.activeElement
+        requestAnimationFrame(() => {
+          if (document.activeElement === active) {
+            composer.current?.focus({ caretAtEnd: true })
+          }
+        })
       }
       if (handle?.submit && pendingLaunch.current) {
         pendingLaunch.current = false
         handle.submit()
       }
     },
-    []
+    [autoFocus]
   )
   // Enter launches the default way; a Launch button names its own before it submits the prompt.
   const surface = useRef(entry.defaultSurface)
@@ -141,7 +148,7 @@ export function AgentLaunchCard({
       data-agent-launch-card=""
       className="flex w-full shrink-0 flex-col"
       onKeyDownCapture={(event) => {
-        if (isScreenSubmitShortcut(event)) {
+        if (event.currentTarget.contains(event.target as Node) && isScreenSubmitShortcut(event)) {
           event.preventDefault()
           event.stopPropagation()
           const alternate = entry.surfaces.find((next) => next !== entry.defaultSurface)
@@ -178,7 +185,7 @@ export function AgentLaunchCard({
           />
         </Suspense>
       </div>
-      <div className="flex items-center gap-1 px-2 pb-2">
+      <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
         <AgentLaunchModelButton
           {...{ entry, draft, getDraft, disabled, onDraftChange }}
           onClosed={() => composer.current?.focus()}

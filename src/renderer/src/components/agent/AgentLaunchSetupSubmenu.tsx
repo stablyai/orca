@@ -42,7 +42,7 @@ export function AgentLaunchSetupSubmenu({
   returnFocus?: () => void
   /** The pointer reached the arrow; the panel opens if it stays. */
   onHoverIntent?: () => void
-  children: ReactNode
+  children: (autoFocus: boolean) => ReactNode
 }) {
   const trigger = useRef<HTMLDivElement>(null)
   const segment = useRef<HTMLButtonElement>(null)
@@ -59,7 +59,9 @@ export function AgentLaunchSetupSubmenu({
     const measure = () => {
       const rect = anchor.getBoundingClientRect()
       const space = Math.max(rect.left - 8, document.documentElement.clientWidth - rect.right - 8)
-      setSideOffset(Math.min(4, space - 448))
+      const width =
+        content.current?.offsetWidth || Math.min(448, document.documentElement.clientWidth - 16)
+      setSideOffset(Math.min(4, space - width))
     }
     const stop = autoUpdate(anchor, null, measure, { animationFrame: false })
     const observer = new ResizeObserver(measure)
@@ -84,7 +86,7 @@ export function AgentLaunchSetupSubmenu({
     clearTimeout(hoverTimer.current)
     hoverTimer.current = undefined
   }
-  useEffect(() => cancelHover, [])
+  useEffect(() => cancelHover, [disabled, open])
   const wasOpen = useRef(open)
   useLayoutEffect(() => {
     const closed = wasOpen.current && !open
@@ -99,6 +101,7 @@ export function AgentLaunchSetupSubmenu({
       returnFocus()
     }
   }, [open, returnFocus])
+  const [focusPanel, setFocusPanel] = useState(true)
   const segmentRelease = useRef(false)
   const focusPrompt = () =>
     content.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus({
@@ -106,6 +109,7 @@ export function AgentLaunchSetupSubmenu({
     })
   const openExplicitly = () => {
     cancelHover()
+    setFocusPanel(true)
     onOpenChange(true)
     focusPrompt()
   }
@@ -185,6 +189,7 @@ export function AgentLaunchSetupSubmenu({
                 onHoverIntent?.()
                 hoverTimer.current = setTimeout(() => {
                   hoverTimer.current = undefined
+                  setFocusPanel(!returnFocus)
                   onOpenChange(true)
                 }, HOVER_OPEN_MS)
               }
@@ -231,13 +236,18 @@ export function AgentLaunchSetupSubmenu({
           if (event.target !== event.currentTarget) {
             return
           }
-          focusPrompt()
+          if (!focusPanel && returnFocus) {
+            returnFocus()
+          } else {
+            focusPrompt()
+          }
         }}
         // Crossing the row on the way here hands focus to the menu; take it back for the prompt.
         onPointerEnter={() => {
           const active = document.activeElement
           const menu = trigger.current?.closest('[data-slot="dropdown-menu-content"]')
-          if (!active || active === document.body || menu?.contains(active)) {
+          if (!focusPanel || !active || active === document.body || menu?.contains(active)) {
+            setFocusPanel(true)
             focusPrompt()
           }
         }}
@@ -289,7 +299,7 @@ export function AgentLaunchSetupSubmenu({
           }
         }}
       >
-        {children}
+        {children(focusPanel)}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )

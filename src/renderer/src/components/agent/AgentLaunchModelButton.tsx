@@ -36,7 +36,7 @@ export function AgentLaunchModelButton({
   const [open, setOpen] = useState(false)
   const state = useAgentLaunchSetupState(entry, draft, disabled, true)
   useDemandSetupModelEfforts(entry, state.currentModel)
-  const { model, level, fast } = agentLaunchSetupSummaryParts(entry, draft)
+  const { model, level, fast } = agentLaunchSetupSummaryParts(entry, state)
   const label =
     model ??
     (state.modelInArguments
@@ -53,7 +53,7 @@ export function AgentLaunchModelButton({
           aria-label={[entry.label, label, level, fast ? say('fast') : undefined]
             .filter(Boolean)
             .join(', ')}
-          className="min-w-0 shrink gap-1 px-1.5 text-xs font-normal text-muted-foreground has-[>svg]:px-1.5 aria-expanded:bg-accent"
+          className="min-w-24 max-w-full shrink gap-1 px-1.5 text-xs font-normal text-muted-foreground has-[>svg]:px-1.5 aria-expanded:bg-accent"
         >
           <AgentIcon agent={entry.agent} size={14} />
           <span className="truncate font-medium text-foreground">{label}</span>

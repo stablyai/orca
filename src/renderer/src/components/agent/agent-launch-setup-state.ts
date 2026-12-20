@@ -194,13 +194,13 @@ export function usePickedAgentModel(
 }
 
 /** The model, level and speed a launch with this draft uses. */
-export function agentLaunchSetupSummaryParts(
+export function agentLaunchSetupSummary(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   /** The row the user picked this model from, for an entry whose own listing lacks it. */
   picked?: AgentPickerModel,
   defaultModelLabel?: string
-): { model?: string; level?: string; fast: boolean } {
+): string[] {
   const modelId = draft.choices.model
   const listed =
     entry.catalog.origin !== 'unknown' && entry.catalog.models.some((model) => model.id === modelId)
@@ -217,6 +217,17 @@ export function agentLaunchSetupSummaryParts(
       : entry,
     draft
   )
+  const { model, level, fast } = agentLaunchSetupSummaryParts(entry, state, defaultModelLabel)
+  return [model, level, fast ? say('fast') : undefined].filter((part): part is string =>
+    Boolean(part)
+  )
+}
+
+export function agentLaunchSetupSummaryParts(
+  entry: AgentPickerEntry,
+  state: ReturnType<typeof agentLaunchSetupState>,
+  defaultModelLabel?: string
+): { model?: string; level?: string; fast: boolean } {
   const model = state.modelInArguments
     ? undefined
     : !state.currentModel
@@ -251,16 +262,6 @@ export function agentLaunchSetupSummaryParts(
         : undefined,
     fast: Boolean(fast)
   }
-}
-
-/** "Opus 5.5 · Med · Fast", in parts. */
-export function agentLaunchSetupSummary(
-  ...args: Parameters<typeof agentLaunchSetupSummaryParts>
-): string[] {
-  const { model, level, fast } = agentLaunchSetupSummaryParts(...args)
-  return [model, level, fast ? say('fast') : undefined].filter((part): part is string =>
-    Boolean(part)
-  )
 }
 
 /** A model's name without its host's listing loaded: the cached listing, the release's catalog, then the id. */

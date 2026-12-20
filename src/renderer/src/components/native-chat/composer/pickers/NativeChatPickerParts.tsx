@@ -58,19 +58,19 @@ export function PickerListbox({
     if (!anchor || !floating) {
       return
     }
+    const launch = anchor.closest('[data-agent-launch-card]')
     let disposed = false
     let seq = 0
     // autoUpdate also follows moves with no resize or scroll, like dragging the floating panel.
     const stopAutoUpdate = autoUpdate(anchor, floating, () => {
       seq = seq + 1
       const currentSeq = seq
-      const room = anchor.getBoundingClientRect()
-      const below = document.documentElement.clientHeight - room.bottom
+      const room = launch && anchor.getBoundingClientRect()
       void computePosition(anchor, floating, {
         strategy: 'fixed',
         // Why: a launch card opens near the window's top, so its prompt has little room above.
         placement:
-          anchor.closest('[data-agent-launch-card]') && below > room.top
+          room && document.documentElement.clientHeight - room.bottom > room.top
             ? 'bottom-start'
             : 'top-start',
         middleware: [
