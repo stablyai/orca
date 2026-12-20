@@ -18,7 +18,7 @@ import {
 } from './use-mobile-native-chat-agent-presence'
 
 const AGENT_RESTART_READ_MS = 2_000
-// Why: past this the agent never reported back; the notice keeps its buttons for another try.
+// Why: past this, a presence read asked afterwards that still finds the agent gone means it did not start.
 const AGENT_RESTART_SETTLE_MS = 60_000
 // Longer than the host's own waits: 15 s on its window, then its in-place restart.
 const AGENT_RESTART_REQUEST_TIMEOUT_MS = 30_000
@@ -67,7 +67,7 @@ export function useMobileNativeChatAgentRestart(args: {
   tracked: MobileNativeChatAgentPresence
 }): MobileNativeChatAgentRestart {
   const { client, terminal, agent, shownSessionId, tracked } = args
-  const { presence, readNow, dismissRestart } = tracked
+  const { presence, readNow, lastReadAt, dismissRestart } = tracked
   const exited = presence.exit !== null
   // After Orca restarts the chat knows no session; the host's watchdog saved the one its agent ran.
   const sessionId =
@@ -170,7 +170,7 @@ export function useMobileNativeChatAgentRestart(args: {
         })
         .catch((error: unknown) => {
           // A lost reply may still have restarted the agent: the prompt stays for it, and no retry is offered
-          // until the chat shows it running or the settle wait runs out.
+          // until the chat shows it running or a read asked after the settle wait finds it still gone.
           if (isRpcDeliveryUnknown(error)) {
             if (operationRef.current === operation) {
               setPhase((current) =>
@@ -189,22 +189,22 @@ export function useMobileNativeChatAgentRestart(args: {
     if (phase.kind !== 'restarting') {
       return
     }
-    const reads = setInterval(readNow, AGENT_RESTART_READ_MS)
-    const settle = setTimeout(
-      () =>
-        setPhase({
-          kind: 'failed',
-          mode: phase.mode,
-          reason: 'failed',
-          ...(phase.sessionId ? { sessionId: phase.sessionId } : {})
-        }),
-      AGENT_RESTART_SETTLE_MS
-    )
-    return () => {
-      clearInterval(reads)
-      clearTimeout(settle)
-    }
-  }, [phase, readNow])
+    const deadline = Date.now() + AGENT_RESTART_SETTLE_MS
+    const reads = setInterval(() => {
+      // An unanswered read proves nothing: until one asked after the wait finds the agent gone, no retry is offered.
+      if (lastReadAt() < deadline) {
+        readNow()
+        return
+      }
+      setPhase({
+        kind: 'failed',
+        mode: phase.mode,
+        reason: 'failed',
+        ...(phase.sessionId ? { sessionId: phase.sessionId } : {})
+      })
+    }, AGENT_RESTART_READ_MS)
+    return () => clearInterval(reads)
+  }, [phase, readNow, lastReadAt])
   const canResume = sessionId !== null && agent !== null && isResumableTuiAgent(agent)
   const stopRetrying = useCallback(() => {
     if (client && terminal) {
