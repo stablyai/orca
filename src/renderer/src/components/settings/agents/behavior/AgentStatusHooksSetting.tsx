@@ -17,17 +17,64 @@ import {
 import { isAgentStatusHooksEnabledForAgent } from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import * as hostSetting from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
 
-export function AgentStatusHooksSetting({
-  settings,
-  updateSettings
-}: {
+type LocalProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+}
+
+export function AgentStatusHooksSetting({
+  settings,
+  updateSettings,
+  hostScope
+}: LocalProps & { hostScope: SettingsHostScope }): React.JSX.Element {
+  return hostScope.target.kind === 'environment' ? (
+    <RemoteAgentStatusHooksSetting
+      hostScope={hostScope}
+      environmentId={hostScope.target.environmentId}
+    />
+  ) : (
+    <LocalAgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
+  )
+}
+
+const read = (reply: hostSetting.HostSettingsReply): boolean | undefined =>
+  typeof reply.agentStatusHooksEnabled === 'boolean' ? reply.agentStatusHooksEnabled : undefined
+
+function RemoteAgentStatusHooksSetting({
+  hostScope,
+  environmentId
+}: {
+  hostScope: SettingsHostScope
+  environmentId: string
 }): React.JSX.Element {
+  const t = useTranslate()
+  const hostLabel = hostSetting.useSettingsHostLabel(hostScope.target)
+  const remote = hostSetting.useServerSettingValue({
+    environmentId: hostScope.available ? environmentId : null,
+    read,
+    updateFailedMessage: hostSetting.getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const enabled = remote.setting.state === 'ready' ? remote.setting.value : true
+  const title = getAgentStatusHooksTitle(t)
+  return (
+    <SettingsSwitchRow
+      label={title}
+      description={getAgentStatusHooksDescription(t)}
+      checked={enabled}
+      disabled={!hostScope.available || remote.setting.state !== 'ready'}
+      onChange={() => void remote.update({ agentStatusHooksEnabled: !enabled }, !enabled)}
+      ariaLabel={title}
+    />
+  )
+}
+
+function LocalAgentStatusHooksSetting({ settings, updateSettings }: LocalProps): React.JSX.Element {
   const t = useTranslate()
   const enabled = settings.agentStatusHooksEnabled !== false
   // Only a profile born on this desktop edits hooks per agent; every other profile keeps main's one switch.
