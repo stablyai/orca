@@ -8,12 +8,13 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   removeAgentHooksForUninstall,
   runAgentHooksUninstallPreflight
 } from '../startup/uninstall/agent-hooks-uninstall-preflight'
+import { pathExistsStrict, resolveOrcaInstallIdentity } from './orca-install-identity'
 import { removeOrcaOwnedAgentHookDirs } from './orca-uninstall-agent-hook-dirs'
 
 vi.mock('electron', () => ({ app: { exit: vi.fn() } }))
@@ -200,6 +201,62 @@ describe('Orca-owned agent-hook dir removal', () => {
     expect(existsSync(scriptDir)).toBe(true)
     expect(existsSync(runtimeDir)).toBe(true)
   })
+
+  // The preflight passes pathExistsStrict: only proven absence (ENOENT/ENOTDIR) may read as
+  // "no other install"; an inconclusive probe must throw so the gate keeps the owned dirs.
+  it('keeps owned dirs when the other-install probe is inconclusive', async () => {
+    const { homeDir, userDataPath, scriptDir, runtimeDir } = setup()
+    const removeOwnedDirs = vi.fn(() => removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath }))
+    const denied = Object.assign(new Error('access denied'), { code: 'EACCES' })
+    const findOtherInstall = async () =>
+      (
+        await resolveOrcaInstallIdentity({
+          platform: 'win32',
+          isPackaged: true,
+          exePath: win32.join('C:\\Users\\u\\AppData\\Local\\Programs\\Orca\\Orca.exe'),
+          homeDir,
+          env: {
+            LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local',
+            ProgramFiles: 'C:\\Program Files'
+          },
+          linuxPackageType: null,
+          exists: async () => {
+            throw denied
+          }
+        })
+      ).otherOrcaBuildName
+
+    const code = await removeAgentHooksForUninstall(
+      async () => [{ agent: 'codex', state: 'not_installed', detail: null, stillPresent: false }],
+      removeOwnedDirs,
+      findOtherInstall
+    )
+
+    expect(code).toBe(1)
+    expect(removeOwnedDirs).not.toHaveBeenCalled()
+    expect(existsSync(scriptDir)).toBe(true)
+    expect(existsSync(runtimeDir)).toBe(true)
+  })
+
+  it('strict probe proves absence only on missing-path errors', async () => {
+    const { root, scriptDir } = setup()
+
+    await expect(pathExistsStrict(scriptDir)).resolves.toBe(true)
+    await expect(pathExistsStrict(join(root, 'missing'))).resolves.toBe(false)
+    // ENOTDIR: a path through a regular file is proven absent, not inconclusive.
+    await expect(pathExistsStrict(join(scriptDir, 'codex-hook.cmd', 'child'))).resolves.toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'strict probe throws on inconclusive FS errors',
+    async () => {
+      const { root } = setup()
+      const loop = join(root, 'loop')
+      symlinkSync(loop, loop)
+
+      await expect(pathExistsStrict(loop)).rejects.toThrow()
+    }
+  )
 
   it('removes owned dirs when no other install remains', async () => {
     const { homeDir, userDataPath, scriptDir, runtimeDir } = setup()

@@ -66,8 +66,10 @@ export async function removeAgentHooksForUninstall(
     return 1
   }
   // NSIS gates last-install before launching this, but direct invocation of the flag bypasses
-  // it, so re-check before deleting dirs another install still uses; a failed check keeps
-  // them. Registration stripping above stays as-is (base behavior, recoverable on startup).
+  // it, so re-check before deleting dirs another install still uses; a failed or inconclusive
+  // check keeps them. Registration stripping above stays as-is (base behavior, recoverable).
+  // Residual: the identity probe only covers the default install dirs, so a registration at a
+  // custom location is not seen here; the NSIS path's registry gate remains authoritative.
   if (findOtherInstall) {
     let otherInstall: string | null
     try {
@@ -127,8 +129,10 @@ export function runAgentHooksUninstallPreflight(argv: readonly string[] = proces
         import('../../agent-hooks/installation/opencode-pi-plugin-hook-files')
       ])
       // No launch settings: this runs before the store loads, and no pre-store reader exposes
-      // launch settings, so a Hermes home pinned only there (not env/default) is not visited;
-      // its plugin stays enabled but endpoint-less after the owned dirs go, so it no-ops.
+      // launch settings, so a Hermes home pinned only there (not env/default) is not visited.
+      // Documented residual (removal NOT proven complete for that home): its plugin stays
+      // enabled but never reaches a live endpoint once the endpoint file in the deleted
+      // runtime dir is gone (hermes-managed-plugin-source's _post_to_orca no-ops/swallows).
       return [
         ...managedRemovalStatuses(await removeManagedAgentHooks()),
         ...pluginRemovalStatuses(await removePluginHookFiles())
@@ -142,14 +146,18 @@ export function runAgentHooksUninstallPreflight(argv: readonly string[] = proces
       await removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath })
     },
     async () => {
-      const { resolveOrcaInstallIdentity } = await import('../../uninstall/orca-install-identity')
+      const { pathExistsStrict, resolveOrcaInstallIdentity } =
+        await import('../../uninstall/orca-install-identity')
+      // Strict probe: an inconclusive FS error throws instead of reading as "no other
+      // install", so the gate above keeps the owned dirs (fail closed).
       const identity = await resolveOrcaInstallIdentity({
         platform: process.platform,
         isPackaged: app.isPackaged,
         exePath: app.getPath('exe'),
         homeDir,
         env: process.env,
-        linuxPackageType: null
+        linuxPackageType: null,
+        exists: pathExistsStrict
       })
       return identity.otherOrcaBuildName
     }

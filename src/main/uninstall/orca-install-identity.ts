@@ -1,6 +1,7 @@
 import { access, readdir, readFile } from 'node:fs/promises'
 import { basename, dirname, join, posix, win32 } from 'node:path'
 import type { OrcaUninstallInstallKind } from '../../shared/uninstall/orca-uninstall-types'
+import { isMissingPathError } from './orca-uninstall-agent-hook-dirs'
 
 export type OrcaInstallIdentity = {
   installKind: OrcaUninstallInstallKind
@@ -36,6 +37,19 @@ function pathExists(path: string): Promise<boolean> {
     () => true,
     () => false
   )
+}
+
+/** Fail-closed probe for deletion gates: only ENOENT/ENOTDIR prove absence; any other error throws. */
+export async function pathExistsStrict(path: string): Promise<boolean> {
+  try {
+    await access(path)
+    return true
+  } catch (error) {
+    if (isMissingPathError(error)) {
+      return false
+    }
+    throw error
+  }
 }
 
 function readTextOrNull(path: string): Promise<string | null> {
