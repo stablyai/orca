@@ -48,6 +48,25 @@ test('every declared page route, grants included, passes the manifest contract',
   }
 })
 
+test('chat ZIP attachment sharing is scoped to the preview route, not Files or session routes', () => {
+  const byPath = new Map(MOBILE_WEB_PAGE_ROUTES.map((route) => [route.pathname, route]))
+  expect(byPath.get('/h/[hostId]/files/[worktreeId]')?.optionalGrants).toContain(
+    'native.file.share'
+  )
+  expect(byPath.get('/h/[hostId]/files/[worktreeId]')?.optionalGrants).not.toContain(
+    'fileShareAttachment'
+  )
+  expect(byPath.get('/h/[hostId]/session/[worktreeId]')?.optionalGrants).toContain(
+    'native.file.share'
+  )
+  expect(byPath.get('/h/[hostId]/session/[worktreeId]')?.optionalGrants).not.toContain(
+    'fileShareAttachment'
+  )
+  expect(byPath.get('/h/[hostId]/files/preview/[worktreeId]')?.optionalGrants).toContain(
+    'fileShareAttachment'
+  )
+})
+
 test('the build refuses to write a manifest the desktop would reject', async () => {
   const routes = MOBILE_WEB_PAGE_ROUTES.map(({ pathname, grants }) => ({ pathname, grants }))
   await expect(writeTree(routes)).resolves.toMatchObject({ manifest: { routes } })

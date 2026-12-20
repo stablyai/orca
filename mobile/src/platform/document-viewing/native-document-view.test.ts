@@ -21,9 +21,14 @@ const fsState = vi.hoisted(() => {
       return `${prefix}run-${runSeq}`
     },
     files,
-    deleted
+    deleted,
+    shareFile: vi.fn(async (_uri: string, _mime: string) => {})
   }
 })
+
+vi.mock('../../../modules/orca-mobile-web-shell/src/index', () => ({
+  shareFile: fsState.shareFile
+}))
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
@@ -108,8 +113,21 @@ import {
   pdfViewParamsSchema,
   readBridgeNativeVerbCall
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import {
+  BRIDGE_ATTACHMENT_FILE_SHARE_GRANT,
+  BRIDGE_SHELL_GRANTS
+} from '../../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import {
+  bridgeSessionGrants,
+  grantsForRoute,
+  MOBILE_WEB_SHELL_GRANTS,
+  routeViewOf
+} from '../../mobile-web-shell/routing/page-route-policy'
+import { servedHere } from '../../navigation/route-handoff.web'
+import { createNativeFileSharer } from '../file-sharing/native-file-share'
 import { downloadMobileFileMedia } from '../../files/media/mobile-file-media-download'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
+import { createNativeVerbServer } from '../../mobile-web-shell/native-capabilities/bridge-host-native-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import type { MobileFilePreviewRpcSender } from '../../files/preview/mobile-file-preview-operations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -403,4 +421,331 @@ describe('createNativeHostFileHandoff cache reuse, invalidation and failure hand
     await expect(promise).rejects.toThrow('Media download cancelled')
     expect(disposed).toBe(1)
   })
+})
+
+it('stages the exact ZIP bytes under the attachment basename for the native share sheet', async () => {
+  fsState.reset()
+  // A valid empty ZIP with an end-of-central-directory record.
+  const zip = Buffer.from('504b0506000000000000000000000000000000000000', 'hex')
+  const client = makeFakeRpcClient(async (method) => {
+    if (method === 'status.get') {
+      return {
+        id: 'status',
+        ok: true,
+        result: { capabilities: ['native-chat.text-attachment-read.v1'] }
+      }
+    }
+    if (method !== 'agentSessionAttachment.readTextChunk') {
+      throw new Error(`Unexpected RPC: ${method}`)
+    }
+    return {
+      id: 'range',
+      ok: true,
+      result: {
+        bytesRead: zip.length,
+        contentBase64: zip.toString('base64'),
+        snapshot: '0'.repeat(64),
+        size: zip.length,
+        eof: true
+      }
+    }
+  })
+  const share = createNativeFileSharer(
+    () => client,
+    () => true
+  )
+  await share.serve({
+    action: 'open',
+    attachmentPath:
+      '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/release notes.zip'
+  })
+  const uri = 'file:///cache/orca-file-share/run-1/release notes.zip'
+  expect(fsState.shareFile).toHaveBeenLastCalledWith(uri, 'application/zip')
+  expect(Buffer.concat(fsState.files.get(uri) ?? []).equals(zip)).toBe(true)
+})
+
+it('separates route authorization from shell compatibility across host-area navigation and preview contexts', async () => {
+  const zipAttachment =
+    '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/release notes.zip'
+  // Shell compatibility is per-route via MOBILE_WEB_SHELL_GRANTS, never globally granted to every page.
+  expect(BRIDGE_SHELL_GRANTS).not.toContain(BRIDGE_ATTACHMENT_FILE_SHARE_GRANT)
+  expect(MOBILE_WEB_SHELL_GRANTS).toContain(BRIDGE_ATTACHMENT_FILE_SHARE_GRANT)
+
+  const routes = [
+    {
+      pathname: '/h/[hostId]',
+      grants: ['navigate'],
+      canOwnHostArea: true as const,
+      canOwnHostAreaAcrossLayouts: true as const
+    },
+    {
+      pathname: '/h/[hostId]/files/[worktreeId]',
+      grants: ['navigate'],
+      optionalGrants: ['native.file.share']
+    },
+    {
+      pathname: '/h/[hostId]/files/preview/[worktreeId]',
+      grants: ['navigate'],
+      optionalGrants: ['native.file.share', BRIDGE_ATTACHMENT_FILE_SHARE_GRANT]
+    },
+    {
+      pathname: '/h/[hostId]/session/[worktreeId]',
+      grants: ['navigate'],
+      optionalGrants: ['native.file.share']
+    }
+  ]
+
+  // Host-root documents keep Home Chat and Files in-document without widening them to chat ZIP export,
+  // and hand off attachment previews to their dedicated route session.
+  const hostArea = routeViewOf(routes, '/h/host-1', true)
+  expect(hostArea.ownsHostArea).toBe(true)
+  expect(hostArea.routeGrants).toContain('native.file.share')
+  expect(hostArea.routeGrants).not.toContain(BRIDGE_ATTACHMENT_FILE_SHARE_GRANT)
+  const hostAreaGranted = bridgeSessionGrants({ params: undefined }, hostArea.routeGrants, true)
+  const fakeHostAreaClient = {
+    getShellSession: () => ({
+      pageRoutes: hostArea.pageRoutes,
+      pageRouteGrants: hostArea.pageRouteGrants,
+      grants: { native: hostAreaGranted }
+    })
+  } as unknown as Parameters<typeof servedHere>[0]
+  expect(servedHere(fakeHostAreaClient, '/h/host-1/session/wt-1')).toBe(true)
+  expect(servedHere(fakeHostAreaClient, '/h/host-1/files/wt-1')).toBe(true)
+  // Ordinary workspace previews remain in-document while chat-attachment previews hand off to their dedicated route session.
+  expect(
+    servedHere(
+      fakeHostAreaClient,
+      '/h/host-1/files/preview/wt-1?source=worktree&relativePath=README.md'
+    )
+  ).toBe(true)
+  expect(
+    servedHere(fakeHostAreaClient, '/h/host-1/files/preview/wt-1?relativePath=README.md')
+  ).toBe(true)
+  expect(
+    servedHere(
+      fakeHostAreaClient,
+      `/h/host-1/files/preview/wt-1?source=chatAttachment&absolutePath=${encodeURIComponent(zipAttachment)}`
+    )
+  ).toBe(false)
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: hostAreaGranted,
+      params: { action: 'open', worktreeId: 'wt-1', relativePath: 'release notes.zip' }
+    })
+  ).toMatchObject({ ok: true, verb: 'native.file.share' })
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: hostAreaGranted,
+      params: { action: 'open', attachmentPath: zipAttachment }
+    })
+  ).toMatchObject({ ok: false, refusal: 'ungranted' })
+
+  // A standalone Files-only route retains workspace sharing and cannot invoke chat ZIP export.
+  const filesOnlyGranted = bridgeSessionGrants(
+    { params: undefined },
+    grantsForRoute(routes, '/h/host-1/files/wt-1'),
+    false
+  )
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: filesOnlyGranted,
+      params: { action: 'open', worktreeId: 'wt-1', relativePath: 'release notes.zip' }
+    })
+  ).toMatchObject({ ok: true, verb: 'native.file.share' })
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: filesOnlyGranted,
+      params: { action: 'open', attachmentPath: zipAttachment }
+    })
+  ).toMatchObject({ ok: false, refusal: 'ungranted' })
+
+  // An older shell grants native.file.share for worktree files without the attachment-share capability.
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: ['native.file.share'],
+      params: { action: 'open', worktreeId: 'wt-1', relativePath: 'release notes.zip' }
+    })
+  ).toMatchObject({ ok: true, verb: 'native.file.share' })
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: ['native.file.share'],
+      params: { action: 'open', attachmentPath: zipAttachment }
+    })
+  ).toMatchObject({ ok: false, refusal: 'ungranted' })
+
+  // A dedicated preview route grants attachment export only for chatAttachment opens, not worktree previews.
+  const previewView = routeViewOf(routes, '/h/host-1/files/preview/wt-1', false)
+  const worktreePreviewGranted = bridgeSessionGrants(
+    { params: { source: 'worktree', relativePath: 'release notes.zip' } },
+    previewView.routeGrants,
+    previewView.ownsHostArea
+  )
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: worktreePreviewGranted,
+      params: { action: 'open', worktreeId: 'wt-1', relativePath: 'release notes.zip' }
+    })
+  ).toMatchObject({ ok: true, verb: 'native.file.share' })
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: worktreePreviewGranted,
+      params: { action: 'open', attachmentPath: zipAttachment }
+    })
+  ).toMatchObject({ ok: false, refusal: 'ungranted' })
+
+  const chatAttachmentPreviewGranted = bridgeSessionGrants(
+    { params: { source: 'chatAttachment', absolutePath: zipAttachment } },
+    previewView.routeGrants,
+    previewView.ownsHostArea
+  )
+  expect(
+    readBridgeNativeVerbCall({
+      method: 'native.file.share',
+      granted: chatAttachmentPreviewGranted,
+      params: { action: 'open', attachmentPath: zipAttachment }
+    })
+  ).toMatchObject({ ok: true, verb: 'native.file.share' })
+  for (const badPath of [
+    '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/notes.txt',
+    '/tmp/release notes.zip'
+  ]) {
+    expect(
+      readBridgeNativeVerbCall({
+        method: 'native.file.share',
+        granted: chatAttachmentPreviewGranted,
+        params: { action: 'open', attachmentPath: badPath }
+      })
+    ).toMatchObject({ ok: false, refusal: 'invalid-params' })
+  }
+
+  // Native server binds attachmentPath to the exact chatAttachment route opened by the shell.
+  let activeRoute: { params?: Readonly<Record<string, string>> } | null = {
+    params: { source: 'chatAttachment', absolutePath: zipAttachment }
+  }
+  const serveVerb = vi.fn(async () => ({}))
+  const serveNative = createNativeVerbServer({
+    granted: chatAttachmentPreviewGranted,
+    route: () => activeRoute,
+    serveVerb
+  })
+  await expect(
+    serveNative('req-1', 'native.file.share', { action: 'open', attachmentPath: zipAttachment })
+  ).resolves.toEqual({ id: 'req-1', ok: true, result: {} })
+  expect(serveVerb).toHaveBeenCalledTimes(1)
+
+  const otherZipAttachment =
+    '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/other.zip'
+  const fakeChatAttachmentClient = {
+    getShellSession: () => ({
+      pageRoutes: previewView.pageRoutes,
+      pageRouteGrants: previewView.pageRouteGrants,
+      grants: { native: chatAttachmentPreviewGranted }
+    })
+  } as unknown as Parameters<typeof servedHere>[0]
+  expect(
+    servedHere(
+      fakeChatAttachmentClient,
+      `/h/host-1/files/preview/wt-1?source=chatAttachment&absolutePath=${encodeURIComponent(otherZipAttachment)}`
+    )
+  ).toBe(false)
+  await expect(
+    serveNative('req-2', 'native.file.share', {
+      action: 'open',
+      attachmentPath: otherZipAttachment
+    })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+
+  activeRoute = { params: { source: 'worktree', relativePath: 'release notes.zip' } }
+  await expect(
+    serveNative('req-3', 'native.file.share', { action: 'open', attachmentPath: zipAttachment })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+  expect(serveVerb).toHaveBeenCalledTimes(1)
+
+  // Paired-host route rejects runtime executionHost overrides.
+  activeRoute = { params: { source: 'chatAttachment', absolutePath: zipAttachment } }
+  await expect(
+    serveNative('req-host-1', 'native.file.share', {
+      action: 'open',
+      attachmentPath: zipAttachment,
+      executionHost: 'runtime:srv-2'
+    })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+
+  // Runtime-scoped route requires the exact matching canonical executionHost and forwards it.
+  activeRoute = {
+    params: {
+      source: 'chatAttachment',
+      absolutePath: zipAttachment,
+      executionHost: 'runtime:srv-1'
+    }
+  }
+  await expect(
+    serveNative('req-host-2', 'native.file.share', {
+      action: 'open',
+      attachmentPath: zipAttachment
+    })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+  await expect(
+    serveNative('req-host-3', 'native.file.share', {
+      action: 'open',
+      attachmentPath: zipAttachment,
+      executionHost: 'runtime:srv-2'
+    })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+  await expect(
+    serveNative('req-host-4', 'native.file.share', {
+      action: 'open',
+      attachmentPath: zipAttachment,
+      executionHost: 'runtime:srv-1'
+    })
+  ).resolves.toEqual({ id: 'req-host-4', ok: true, result: {} })
+  expect(serveVerb).toHaveBeenLastCalledWith('native.file.share', {
+    action: 'open',
+    attachmentPath: zipAttachment,
+    executionHost: 'runtime:srv-1'
+  })
+
+  // Unroutable route executionHost fails closed.
+  activeRoute = {
+    params: {
+      source: 'chatAttachment',
+      absolutePath: zipAttachment,
+      executionHost: 'runtime:unresolved-owner'
+    }
+  }
+  await expect(
+    serveNative('req-host-5', 'native.file.share', {
+      action: 'open',
+      attachmentPath: zipAttachment,
+      executionHost: 'runtime:unresolved-owner'
+    })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+
+  // Local and SSH routes omit executionHost on share; runtime overrides are rejected.
+  for (const host of ['local', 'ssh:box-1']) {
+    activeRoute = {
+      params: { source: 'chatAttachment', absolutePath: zipAttachment, executionHost: host }
+    }
+    await expect(
+      serveNative(`req-host-${host}-ok`, 'native.file.share', {
+        action: 'open',
+        attachmentPath: zipAttachment
+      })
+    ).resolves.toEqual({ id: `req-host-${host}-ok`, ok: true, result: {} })
+    await expect(
+      serveNative(`req-host-${host}-bad`, 'native.file.share', {
+        action: 'open',
+        attachmentPath: zipAttachment,
+        executionHost: 'runtime:srv-1'
+      })
+    ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+  }
 })

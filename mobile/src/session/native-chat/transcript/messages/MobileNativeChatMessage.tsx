@@ -272,6 +272,7 @@ function MobileNativeChatMessageImpl({
           fontScale={fontScale}
           onLongPress={onLongPress}
           renderVisual={message.role === 'assistant' ? renderVisual : undefined}
+          zipAttachments={message.role === 'assistant' && structuredActivityUi}
           text={text}
           growing={block === growingBlock}
           revealing={revealing}

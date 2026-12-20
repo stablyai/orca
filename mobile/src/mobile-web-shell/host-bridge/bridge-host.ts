@@ -6,10 +6,8 @@ import { createNativeVerbServer } from '../native-capabilities/bridge-host-nativ
 import { BridgeHostRequests } from './bridge-host-requests'
 import { BridgeHostSubscriptions } from '../host-streams/bridge-host-subscriptions'
 import { createBridgeHostStreamFrames } from '../host-streams/bridge-host-stream-frames'
-import {
-  BRIDGE_PROTOCOL_VERSION,
-  BRIDGE_SHELL_GRANTS
-} from '../bridge/protocol/bridge-frame-fields'
+import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
+import { bridgeSessionGrants } from '../routing/page-route-policy'
 import {
   readBridgeClientMessage,
   type BridgeClientMessage
@@ -30,7 +28,11 @@ import type { BridgeHost, BridgeHostOptions } from './bridge-host-contract'
 // Bind the host structurally to one RPC client; the protocol lets pages name no other host. Native origin checks reject expired sessions, and init caps are enforced here.
 export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const { client, buildId, sessionId, pageRoutes, host, readHostStatus, bypassesVerdict } = options
-  const granted: readonly string[] = [...BRIDGE_SHELL_GRANTS, ...options.routeGrants]
+  const granted: readonly string[] = bridgeSessionGrants(
+    options.route,
+    options.routeGrants,
+    options.ownsHostArea === true
+  )
   // Validate manifest pairs like the route: a pair refused by the page would invalidate the entire init.
   const parsedRouteGrants =
     options.pageRouteGrants === undefined
@@ -43,9 +45,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const routes = createBridgeHostRoute({
     opened: options.route,
     refused: routeGrantsIssue !== null,
-    sendInit: () => {
-      sendInit()
-    },
+    sendInit: () => sendInit(),
     onRefused: (issue) => options.onDiagnostic?.({ kind: 'route-update-refused', issue }),
     ...(options.safeAreaInsets === undefined ? {} : { safeAreaInsets: options.safeAreaInsets }),
     ...(options.keyboardInset === undefined ? {} : { keyboardInset: options.keyboardInset }),
@@ -160,6 +160,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     readClientIdentity: () => options.readClientIdentity(),
     serveNative: createNativeVerbServer({
       granted,
+      route: () => routes.current(),
       serveVerb: (verb, params) => options.serveNativeVerb(verb, params)
     })
   })

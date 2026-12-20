@@ -18,14 +18,26 @@ export function useFileSharer(): FileSharer | null {
       return null
     }
     return {
-      share: async ({ worktreeId, relativePath }) => {
+      canShareAttachments: verbs.canShareAttachmentFiles,
+      share: async (file) => {
         try {
           await verbs.shareFile({
-            worktreeId,
-            relativePath,
+            ...file,
             ...(executionHost ? { executionHost } : {})
           })
         } catch (error) {
+          if (
+            error instanceof NativeVerbError &&
+            'attachmentPath' in file &&
+            (error.reason === 'ungranted' || error.reason === 'native_verb_params')
+          ) {
+            throw new FileShareRefusedError(
+              translate(
+                'files.fileExplorerRowActions.shareAttachmentShellOutdated',
+                'Update Orca Mobile to share ZIP attachments'
+              )
+            )
+          }
           if (error instanceof NativeVerbError && error.reason === 'native_media_too_large') {
             throw new FileShareRefusedError(
               translate(

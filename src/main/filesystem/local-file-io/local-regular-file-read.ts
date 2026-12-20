@@ -26,11 +26,15 @@ export function fileTooLargeError(size: number, limit: number): Error {
 }
 
 export async function openLocalRegularFile(
-  filePath: string
+  filePath: string,
+  options?: { noFollow?: boolean }
 ): Promise<{ handle: FileHandle; stats: Stats }> {
   // A UNC drive-mount file opens only through its drive path. Reading a *.asar must not pin it
   // open on Windows, or deleting it fails with EBUSY until Orca exits.
-  const handle = await openWithoutArchiveLock(windowsFsPath(filePath), LOCAL_READ_OPEN_FLAGS)
+  const flags =
+    LOCAL_READ_OPEN_FLAGS |
+    (options?.noFollow && typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0)
+  const handle = await openWithoutArchiveLock(windowsFsPath(filePath), flags)
   try {
     const stats = await handle.stat()
     if (!stats.isFile()) {
