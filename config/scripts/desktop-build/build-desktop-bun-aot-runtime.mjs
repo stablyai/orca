@@ -204,7 +204,9 @@ try {
   const fullSha256 = createHash('sha256').update(binaryBytes).digest('hex')
   const buildHash = fullSha256.slice(0, 16)
   const rawMb = (statSync(buildBinPath).size / (1024 * 1024)).toFixed(1)
-  const gzipMb = (gzipSync(binaryBytes, { level: 6 }).length / (1024 * 1024)).toFixed(1)
+  const gzipInfo = isReleaseAsset
+    ? ''
+    : `, gzip=${(gzipSync(binaryBytes, { level: 6 }).length / (1024 * 1024)).toFixed(1)}MB`
 
   if (shouldSmoke || recordOrder) {
     const isolatedCwd = mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-smoke-'))
@@ -608,7 +610,7 @@ try {
       writeFileSync(sha256Path, `${fullSha256}  ${binaryFileName}\n`)
     }
     console.log(
-      `[build-desktop-bun-aot] Built ${runtimeBinPath} in ${(compileMs / 1000).toFixed(1)}s (raw=${rawMb}MB, gzip=${gzipMb}MB, trim=${disableTrim ? 'off' : 'on'}, aotOrder=${useAotOrder ? 'on' : 'off'}, buildHash=${buildHash})`
+      `[build-desktop-bun-aot] Built ${runtimeBinPath} in ${(compileMs / 1000).toFixed(1)}s (raw=${rawMb}MB${gzipInfo}, trim=${disableTrim ? 'off' : 'on'}, aotOrder=${useAotOrder ? 'on' : 'off'}, buildHash=${buildHash})`
     )
   }
 } finally {
