@@ -138,10 +138,10 @@ export function bindingsOverlap(
   b: string,
   platform: NodeJS.Platform
 ): boolean {
+  const rightGroups = keybindingConflictGroups(right)
   return (
-    keybindingConflictGroups(left).some((group) =>
-      keybindingConflictGroups(right).includes(group)
-    ) && bindingIdentitiesOverlap(left, a, right, b, platform)
+    keybindingConflictGroups(left).some((group) => rightGroups.includes(group)) &&
+    bindingIdentitiesOverlap(left, a, right, b, platform)
   )
 }
 
