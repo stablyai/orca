@@ -22,9 +22,11 @@ import type {
   UsageScanWorkerValue
 } from './usage-scan-worker-protocol'
 import {
+  loadUsageSourceCache,
   readUsageSourceCache,
   splitUsageCacheFile,
   writeUsageSourceCache,
+  type SavedUsageSources,
   type UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
@@ -102,13 +104,18 @@ async function runScan(
       }
     }
     case 'codex': {
+      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache)
       const result = await scanCodexUsageFiles(
         request.worktrees,
-        await readUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache),
+        previous.sources,
         onFilesScanned,
         (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      await persistSourceCache(
+        request.sourceCache,
+        result.processedFiles,
+        previous.unchangedSourceCache
+      )
       return {
         operation: 'scan',
         providerId: 'codex',
@@ -164,10 +171,11 @@ async function checkpointSourceCache(write: () => Promise<void>): Promise<void> 
 // Cache persistence failure must not fail a successful scan; next time it starts colder.
 async function persistSourceCache(
   sourceCache: UsageSourceCacheRef,
-  sources: readonly unknown[]
+  sources: readonly unknown[],
+  unchanged?: SavedUsageSources
 ): Promise<void> {
   try {
-    await writeUsageSourceCache(sourceCache, sources)
+    await writeUsageSourceCache(sourceCache, sources, unchanged)
   } catch (error) {
     console.warn('[usage-scan] Could not persist the per-source usage cache:', error)
   }

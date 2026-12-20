@@ -119,14 +119,16 @@ export async function scanCodexUsageFiles(
     }
   }
 
-  // Forks copy usage records; retained claims and sorted-path parsing prevent double-counting.
+  // Only parsing and reclaiming copied records need the per-event ownership map.
   const eventOwnerByKey = new Map<string, string>()
-  for (const filePath of files) {
-    const retained = previousByPath.get(filePath)
-    for (const eventKey of retained?.ownedEventKeys ?? []) {
-      // First retained claim wins so conflicting projections stay deterministic.
-      if (!eventOwnerByKey.has(eventKey)) {
-        eventOwnerByKey.set(eventKey, filePath)
+  if (pathsToParse.length > 0 || lostOwnerPath) {
+    for (const filePath of files) {
+      const retained = previousByPath.get(filePath)
+      for (const eventKey of retained?.ownedEventKeys ?? []) {
+        // First retained claim wins so conflicting projections stay deterministic.
+        if (!eventOwnerByKey.has(eventKey)) {
+          eventOwnerByKey.set(eventKey, filePath)
+        }
       }
     }
   }

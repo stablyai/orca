@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import { createGzip, createGunzip } from 'node:zlib'
+import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import {
   durableWriteTempPath,
   renameDurable,
@@ -38,15 +39,22 @@ async function readExact(
 }
 
 /** Plain or gzip cache text; keep magic, declared length and body on the same opened generation. */
-export async function* decodedUsageCacheText(path: string): AsyncGenerator<string> {
+export async function* decodedUsageCacheText(
+  path: string,
+  snapshot?: { signature?: string }
+): AsyncGenerator<string> {
   const handle = await open(path, 'r')
   try {
+    const opened = snapshot && (await handle.stat({ bigint: true }))
+    if (snapshot && opened) {
+      snapshot.signature = fileStatSignature(opened)
+    }
     const magic = Buffer.alloc(2)
     const magicRead = await readExact(handle, magic, 0)
     const gzip = magicRead === 2 && magic[0] === 0x1f && magic[1] === 0x8b
     let expected = 0
     if (gzip) {
-      const { size } = await handle.stat()
+      const size = opened ? Number(opened.size) : (await handle.stat()).size
       if (size < 18) {
         throw new Error('Saved usage cache gzip stream is truncated.')
       }

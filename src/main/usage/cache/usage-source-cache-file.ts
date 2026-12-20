@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { lstat, mkdir } from 'node:fs/promises'
 import { dirname, join, parse } from 'node:path'
 import { threadId } from 'node:worker_threads'
 import {
@@ -7,6 +7,7 @@ import {
   writeFileDurable,
   type DurableFilePayload
 } from '../../filesystem/durable-file-write'
+import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from './usage-cache-json'
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
 import { reattributeUsageSourcesForWorktrees } from '../worktree-attribution/usage-attribution-invalidation'
@@ -34,23 +35,52 @@ export function usageSourceCachePath(cacheFile: string): string {
 
 /** The last scan's records still attributed correctly; none when unreadable or from another schema. */
 export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise<T[]> {
+  return (await loadUsageSourceCache<T>(ref, false)).sources
+}
+
+export type SavedUsageSources = {
+  ref: UsageSourceCacheRef
+  signature: string
+  sources: readonly unknown[]
+}
+
+/** Only scanners that keep reused source records immutable can skip a final cache write. */
+export async function loadUsageSourceCache<T>(
+  cache: UsageSourceCacheRef,
+  trackReuse = true
+): Promise<{ sources: T[]; unchangedSourceCache?: SavedUsageSources }> {
+  const ref = { ...cache }
   try {
+    const snapshot: { signature?: string } = {}
     const parsed = await parseUsageCacheJson<{
       schemaVersion: number
       worktreeFingerprint: string | null
       sources: T[]
-    }>(decodedUsageCacheText(ref.path))
+    }>(decodedUsageCacheText(ref.path, trackReuse ? snapshot : undefined))
     if (parsed?.schemaVersion !== ref.schemaVersion || !Array.isArray(parsed.sources)) {
-      return []
+      return { sources: [] }
+    }
+    const records = parsed.sources.filter(isSourceRecord)
+    if (parsed.worktreeFingerprint === ref.worktreeFingerprint) {
+      return {
+        sources: records,
+        // A filtered cache still needs repair even if every surviving record is reused.
+        unchangedSourceCache:
+          snapshot.signature && records.length === parsed.sources.length
+            ? { ref, signature: snapshot.signature, sources: parsed.sources }
+            : undefined
+      }
     }
     // The sidecar can commit before its report, so validate attribution against its own fingerprint.
-    return await reattributeUsageSourcesForWorktrees(
-      parsed.sources.filter(isSourceRecord),
-      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
-      ref.worktreeFingerprint
-    )
+    return {
+      sources: await reattributeUsageSourcesForWorktrees(
+        records,
+        typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
+        ref.worktreeFingerprint
+      )
+    }
   } catch {
-    return []
+    return { sources: [] }
   }
 }
 
@@ -61,8 +91,28 @@ function isSourceRecord(source: unknown): boolean {
 
 export async function writeUsageSourceCache(
   ref: UsageSourceCacheRef,
-  sources: readonly unknown[]
+  sources: readonly unknown[],
+  unchanged?: SavedUsageSources
 ): Promise<void> {
+  if (
+    unchanged &&
+    ref.path === unchanged.ref.path &&
+    ref.schemaVersion === unchanged.ref.schemaVersion &&
+    ref.worktreeFingerprint === unchanged.ref.worktreeFingerprint &&
+    sources.length === unchanged.sources.length &&
+    sources.every((file, index) => file === unchanged.sources[index])
+  ) {
+    // Preserve missing-file recovery, private permissions and cleanup of crashed writers.
+    const file = await lstat(ref.path, { bigint: true }).catch(() => null)
+    if (
+      file?.isFile() &&
+      (process.platform === 'win32' || (file.mode & 0o077n) === 0n) &&
+      fileStatSignature(file) === unchanged.signature
+    ) {
+      await removeStaleDurableWriteTempFiles(ref.path)
+      return
+    }
+  }
   const encode = () =>
     encodeUsageCacheJson({
       schemaVersion: ref.schemaVersion,
