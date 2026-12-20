@@ -47,7 +47,7 @@ const GROUP_ORDER: readonly MobileSessionTabGroup[] = ['needs-you', 'working', '
 
 type Entry = MobileSessionTabEntry<MobileSessionTabRow>
 
-/** Every tab in the workspace, what needs you first; tap one to go there, × to close it. */
+/** Every tab in the workspace, what needs you first; tap one to go there, × to close it (a bot's Home has none). */
 // Memoized: a session update that leaves the tabs alone redraws the sidebar's shell, not every row.
 export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   activeSessionTabId,
@@ -177,9 +177,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
           .filter(Boolean)
           .join(', ')}
         current={row.tab.id === activeSessionTabId}
-        closeLabel={closeLabel(row.title)}
+        closeLabel={row.botAvatar ? undefined : closeLabel(row.title)}
         onPress={() => onPick(row.tab)}
-        onClose={() => closeRows(row.tab.id, [row])}
+        onClose={row.botAvatar ? undefined : () => closeRows(row.tab.id, [row])}
         onCurrentLayout={onCurrentLayout}
       >
         <SidebarRowMark
