@@ -43,10 +43,30 @@ It prints `Engine listening on http://127.0.0.1:7741`. Leave it running and use 
 
 ### Or run it as a service
 
-These two options use the same settings. They have **not been tested** for this guide.
+Both options use the same settings.
 
-- macOS: `QUIBO_ENGINE_DSN=... node src/packages/quibo-engine/dist/service/main.js install`. Settings are in `~/Library/Application Support/Quibo Engine/engine.env`, the log in `~/Library/Logs/Quibo Engine/engine.log`. `uninstall` keeps the database, settings and log.
-- Linux container: see [docker/quibo-engine](../../docker/quibo-engine/README.md).
+#### macOS (launchd)
+
+Stop the engine from step 2 first. With the build from step 1 and your database URL:
+
+```sh
+QUIBO_ENGINE_DSN=postgres://quibo:PASSWORD@127.0.0.1:5432/quibo node src/packages/quibo-engine/dist/service/main.js install
+node src/packages/quibo-engine/dist/service/main.js status
+node src/packages/quibo-engine/dist/service/main.js uninstall
+```
+
+- `install` also saves `QUIBO_ENGINE_CENTRAL_DSN`, `_HOST`, `_PORT` and `_RUNNER` if they are set. Later installs keep what the settings file already has.
+- `Installed` means launchd accepted the job, not that the engine started. Run `status` a few seconds later; if it says `Installed but not running`, read the log it names.
+- Settings are in `~/Library/Application Support/Quibo Engine/engine.env` and the log in `~/Library/Logs/Quibo Engine/engine.log`. Use that settings file in step 3 instead of `~/quibo-engine/engine.env`.
+- To use other files or a second service, pass `--env-file`, `--log-file` and `--label` to `install`, and the same `--log-file` and `--label` to `status` and `uninstall`. A second service needs its own label, settings file, database and port.
+- `uninstall` keeps the database, settings and log.
+- The job runs this checkout with the Node that installed it. Run `install` again after moving the folder or changing Node versions.
+
+Verified on macOS 15 with a temporary home folder, label, database and port, and the `fake` runner: `install`, `status`, reinstall, restart after the process is killed (about 30 seconds), `uninstall`, `--env-file` with `--log-file`, and a database that does not exist. **Not tested:** the default label in a real home folder, start after logout or reboot, the `orca` runner under launchd (including finding your agents on `PATH`), log rotation over time, a central database, and upgrading.
+
+#### Linux container
+
+See [docker/quibo-engine](../../docker/quibo-engine/README.md). **Not tested** for this guide.
 
 ## 3. Use it
 

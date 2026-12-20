@@ -5,7 +5,8 @@ import { ENV_KEYS } from './env-file'
 import { servicePaths } from './paths'
 import { runService } from './run-service'
 
-const USAGE = 'usage: quibo-engine-service [run|install|uninstall|status] [--env-file <path>]'
+const USAGE = `usage: quibo-engine-service [run|install|uninstall|status]
+  [--env-file <path>] [--log-file <path>] [--label <launchd label>]`
 const STOP_GRACE_MS = 10_000
 
 async function main(): Promise<void> {
@@ -13,6 +14,7 @@ async function main(): Promise<void> {
     options: {
       'env-file': { type: 'string' },
       'log-file': { type: 'string' },
+      label: { type: 'string' },
       help: { type: 'boolean', short: 'h' }
     },
     allowPositionals: true
@@ -25,7 +27,15 @@ async function main(): Promise<void> {
   // DSNs come from the environment, so they never show in the process list.
   const manager = createServiceManager({
     dsn: process.env[ENV_KEYS.dsn],
-    centralDsn: process.env[ENV_KEYS.centralDsn]
+    centralDsn: process.env[ENV_KEYS.centralDsn],
+    settings: Object.fromEntries(
+      [ENV_KEYS.host, ENV_KEYS.port, ENV_KEYS.runner].flatMap((key) =>
+        process.env[key] ? [[key, process.env[key]]] : []
+      )
+    ),
+    label: values.label,
+    envFile: values['env-file'],
+    logFile: values['log-file']
   })
   if (command === 'install') {
     await manager.install()

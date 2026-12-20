@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { EngineError, type ServiceManager } from '../contracts'
 import { ENV_KEYS, engineConfigFromEnv, readEnvFile, writeEnvFile } from './env-file'
 import { launchAgentPlist, runLaunchctl, type Launchctl } from './launchd'
@@ -12,13 +13,45 @@ export type ServiceManagerOptions = {
   dsn?: string
   /** Same rule as `dsn`; an empty string turns central claims off. */
   centralDsn?: string
+  /** Other env file keys to set on install. */
+  settings?: Record<string, string>
   home?: string
+  /** A second install needs its own label, and its own env file. */
+  label?: string
+  envFile?: string
+  logFile?: string
   launchctl?: Launchctl
   entryPoint?: string
 }
 
+const UNLOAD_TIMEOUT_MS = 30_000
+
+/** Version managers put per-shell symlinks on PATH that are gone by the next login. */
+function durableSearchPath(searchPath: string): string {
+  const entries = searchPath.split(path.delimiter).map((entry) => {
+    try {
+      return fs.realpathSync(entry)
+    } catch {
+      return entry
+    }
+  })
+  return [...new Set(entries)].join(path.delimiter)
+}
+
 export function createServiceManager(options: ServiceManagerOptions = {}): ServiceManager {
-  const paths = servicePaths(options.home)
+  const label = options.label ?? SERVICE_LABEL
+  // The label names the plist file, so it must not be able to leave the agents folder.
+  if (!/^[\w.-]+$/.test(label)) {
+    throw new EngineError('invalid', `Invalid service label: ${label}`)
+  }
+  const paths = servicePaths(options.home, label)
+  // launchd starts jobs in /, so relative paths would break.
+  if (options.envFile) {
+    paths.envFile = path.resolve(options.envFile)
+  }
+  if (options.logFile) {
+    paths.logFile = path.resolve(options.logFile)
+  }
   const launchctl = options.launchctl ?? runLaunchctl
   const entryPoint = options.entryPoint ?? path.join(__dirname, 'main.js')
 
@@ -30,9 +63,18 @@ export function createServiceManager(options: ServiceManagerOptions = {}): Servi
     return `gui/${uid}`
   }
 
-  /** Fails when nothing is loaded, which is what both callers want to ignore. */
   const unload = async (target: string): Promise<void> => {
-    await launchctl(['bootout', `${target}/${SERVICE_LABEL}`])
+    const service = `${target}/${label}`
+    // Fails when nothing is loaded, so the result is checked with print instead.
+    const bootout = await launchctl(['bootout', service])
+    // bootout can return while the job is still stopping, and bootstrap fails until it is gone.
+    const deadline = Date.now() + UNLOAD_TIMEOUT_MS
+    while ((await launchctl(['print', service])).code === 0) {
+      if (Date.now() > deadline) {
+        throw new EngineError('invalid', `launchctl bootout failed: ${bootout.output}`)
+      }
+      await delay(200)
+    }
   }
 
   return {
@@ -48,6 +90,7 @@ export function createServiceManager(options: ServiceManagerOptions = {}): Servi
       if (options.centralDsn !== undefined) {
         env[ENV_KEYS.centralDsn] = options.centralDsn
       }
+      Object.assign(env, options.settings)
       engineConfigFromEnv(env, path.dirname(paths.envFile))
       writeEnvFile(paths.envFile, env)
 
@@ -62,7 +105,7 @@ export function createServiceManager(options: ServiceManagerOptions = {}): Servi
       fs.writeFileSync(
         paths.plistFile,
         launchAgentPlist({
-          label: SERVICE_LABEL,
+          label,
           programArguments: [
             process.execPath,
             entryPoint,
@@ -73,7 +116,7 @@ export function createServiceManager(options: ServiceManagerOptions = {}): Servi
             paths.logFile
           ],
           logFile: paths.logFile,
-          searchPath: process.env.PATH ?? '/usr/bin:/bin'
+          searchPath: durableSearchPath(process.env.PATH ?? '/usr/bin:/bin')
         }),
         { mode: 0o644 }
       )
@@ -92,7 +135,7 @@ export function createServiceManager(options: ServiceManagerOptions = {}): Servi
     async status() {
       const target = domain()
       const installed = fs.existsSync(paths.plistFile)
-      const printed = await launchctl(['print', `${target}/${SERVICE_LABEL}`])
+      const printed = await launchctl(['print', `${target}/${label}`])
       const running = printed.code === 0 && /^\s*state = running$/m.test(printed.output)
       let detail = running ? `Running, logs in ${paths.logFile}` : 'Not installed'
       if (!running && installed) {

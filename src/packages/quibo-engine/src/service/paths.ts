@@ -11,7 +11,10 @@ export type ServicePaths = {
   plistFile: string
 }
 
-export function servicePaths(home: string = os.homedir()): ServicePaths {
+export function servicePaths(
+  home: string = os.homedir(),
+  label: string = SERVICE_LABEL
+): ServicePaths {
   const dataDir = path.join(home, 'Library', 'Application Support', 'Quibo Engine')
   const agentsDir = path.join(home, 'Library', 'LaunchAgents')
   return {
@@ -19,7 +22,7 @@ export function servicePaths(home: string = os.homedir()): ServicePaths {
     stateFile: path.join(dataDir, 'state.json'),
     logFile: path.join(home, 'Library', 'Logs', 'Quibo Engine', 'engine.log'),
     agentsDir,
-    plistFile: path.join(agentsDir, `${SERVICE_LABEL}.plist`)
+    plistFile: path.join(agentsDir, `${label}.plist`)
   }
 }
 
