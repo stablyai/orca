@@ -215,13 +215,11 @@ export function waitForOffscreenNativeCaptureLaneFree(
 export async function captureScreencastNativePageImage(args: {
   webContents: WebContents
   holdPaint: CapturePaintHold
-  viewportWidth: number
-  viewportHeight: number
   captureSignal: AbortSignal
   timeoutMs: number
   isStale: () => boolean
 }): Promise<Electron.NativeImage | null> {
-  const { webContents, holdPaint, viewportWidth, viewportHeight, captureSignal, timeoutMs } = args
+  const { webContents, holdPaint, captureSignal, timeoutMs } = args
   const offscreen = webContents.isOffscreen?.() === true
   const deadlineAt = Date.now() + timeoutMs
   while (true) {
@@ -261,14 +259,8 @@ export async function captureScreencastNativePageImage(args: {
       if (offscreen && laneRemainingMs <= 0) {
         return Promise.resolve(null)
       }
-      const nativeCapture = holdPaintUntilSettled(holdPaint, () =>
-        webContents.capturePage({
-          x: 0,
-          y: 0,
-          width: viewportWidth,
-          height: viewportHeight
-        })
-      )
+      // The emulated surface already fits the viewport; CSS-sized crops lose pixels on a 1x host.
+      const nativeCapture = holdPaintUntilSettled(holdPaint, () => webContents.capturePage())
       if (offscreen) {
         captureState.abandon = registerOffscreenNativeCapture(
           webContents,

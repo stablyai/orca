@@ -5,6 +5,8 @@ import {
   clampScreencastViewportToGuestView,
   isEmbedderSizedScreencastGuest,
   readScreencastGuestViewSize,
+  screencastHostViewportScale,
+  screencastHostViewportSize,
   type BrowserScreencastGuestViewSize
 } from './browser-screencast-guest-view-limit'
 import type {
@@ -61,14 +63,6 @@ function viewportsEqual(a: BrowserScreencastViewport, b: BrowserScreencastViewpo
   )
 }
 
-function hostViewportSizeFor(
-  viewport: BrowserScreencastViewport
-): { width: number; height: number } | null {
-  return viewport.viewportWidth !== undefined && viewport.viewportHeight !== undefined
-    ? { width: viewport.viewportWidth, height: viewport.viewportHeight }
-    : null
-}
-
 function sameHostViewportSize(
   a: { width: number; height: number } | null,
   b: { width: number; height: number } | null
@@ -85,6 +79,11 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   reemulate: (source?: BrowserScreencastReemulateSource) => Promise<void>
 }): BrowserScreencastEmulatedViewport {
   const { options, deviceMetrics } = deps
+  const hostScale = (): number => options.readHostDeviceScaleFactor?.() ?? 1
+  let appliedHostViewportScale = screencastHostViewportScale(options, hostScale())
+  const hostViewportSizeFor = (
+    viewport: BrowserScreencastViewport
+  ): BrowserScreencastGuestViewSize | null => screencastHostViewportSize(viewport, hostScale())
   // Preserve the client request so the viewport can grow back after the guest view limit shrinks it.
   const embedderSizedGuest = isEmbedderSizedScreencastGuest(deps.webContents)
   const initialViewport: BrowserScreencastViewport = {
@@ -239,6 +238,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
             syncReleasedOrRolledBackHostViewport(null)
           }
           rollbackViewport = target
+          appliedHostViewportScale = screencastHostViewportScale(target, hostScale())
           if (!viewportsEqual(appliedViewport, target)) {
             appliedViewport = target
             deps.onViewport(target)
@@ -295,7 +295,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       if (resizingHostViewportCount > 0) {
         return true
       }
-      const size = readScreencastGuestViewSize(metadata)
+      const size = readScreencastGuestViewSize(metadata, appliedHostViewportScale)
       if (size && (guestViewSize?.width !== size.width || guestViewSize.height !== size.height)) {
         guestViewSize = size
         if (applyEffectiveViewport()) {

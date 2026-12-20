@@ -1,3 +1,5 @@
+import type { BrowserScreencastOptions } from '../../../browser/cdp/screencast/browser-screencast-stream-types'
+import { readScreencastHostDeviceScaleFactor } from '../../../browser/cdp/screencast/browser-screencast-host-scale'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
@@ -8,20 +10,19 @@ const HOST_DISPLAY_ASLEEP_MESSAGE =
 
 export type ScreencastWindowHostHold = {
   release: () => void
-  /** Why no first frame came, when the host's screen explains it. */
-  noFrameMessage: () => string | undefined
+  captureOptions: Pick<BrowserScreencastOptions, 'noFrameMessage' | 'readHostDeviceScaleFactor'>
 }
 
 /** A window host's pages are webviews that draw only while its window is drawn and its screen is on and unlocked. */
 export function holdScreencastWindowHost(
-  guest: { getType(): string },
+  guest: Parameters<typeof readScreencastHostDeviceScaleFactor>[0],
   host: Pick<RuntimeBrowserCommandHost, 'getAvailableAuthoritativeWindowId'>,
   onScreenLocked: (message: string) => void
 ): ScreencastWindowHostHold {
   // Offscreen pages, including those a serve host keeps after a desktop attaches, keep their own frame clock.
   const windowId = guest.getType() === 'webview' ? host.getAvailableAuthoritativeWindowId() : null
   if (windowId === null) {
-    return { release: () => {}, noFrameMessage: () => undefined }
+    return { release: () => {}, captureOptions: {} }
   }
   const desktop = getRuntimeDesktopSurface()
   // Hidden host compositors stop producing guest frames when throttled.
@@ -34,13 +35,16 @@ export function holdScreencastWindowHost(
       releaseDisplay?.()
       stopLockWatch?.()
     },
-    noFrameMessage: () => {
-      const state = desktop.readScreenState?.()
-      return state === 'locked'
-        ? HOST_SCREEN_LOCKED_MESSAGE
-        : state === 'idle'
-          ? HOST_DISPLAY_ASLEEP_MESSAGE
-          : undefined
+    captureOptions: {
+      readHostDeviceScaleFactor: () => readScreencastHostDeviceScaleFactor(guest),
+      noFrameMessage: () => {
+        const state = desktop.readScreenState?.()
+        return state === 'locked'
+          ? HOST_SCREEN_LOCKED_MESSAGE
+          : state === 'idle'
+            ? HOST_DISPLAY_ASLEEP_MESSAGE
+            : undefined
+      }
     }
   }
 }

@@ -16,6 +16,7 @@ import type {
 import {
   positiveInteger,
   scaleSnapshotToFit,
+  canCaptureNativeScreencastViewport,
   screencastScreenshotClip
 } from './browser-screencast-viewport-fit'
 import {
@@ -192,7 +193,12 @@ export function createBrowserScreencastSnapshotCapture(
       const viewportWidth = positiveInteger(options.viewportWidth)
       const viewportHeight = positiveInteger(options.viewportHeight)
       const offscreen = webContents.isOffscreen?.() === true
-      if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
+      if (
+        viewportWidth &&
+        viewportHeight &&
+        canCaptureNativeScreencastViewport(options) &&
+        typeof webContents.capturePage === 'function'
+      ) {
         const remainingMs =
           cleanOptions?.deadlineAt !== undefined
             ? cleanOptions.deadlineAt - Date.now()
@@ -214,8 +220,6 @@ export function createBrowserScreencastSnapshotCapture(
           const nativeImage = await captureScreencastNativePageImage({
             webContents,
             holdPaint,
-            viewportWidth,
-            viewportHeight,
             captureSignal,
             timeoutMs: nativeTimeoutMs,
             isStale

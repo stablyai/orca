@@ -14,7 +14,12 @@ import type {
   BrowserScreencastOptions,
   BrowserScreencastViewport
 } from './browser-screencast-stream-types'
-import { positiveInteger, positiveNumber } from './browser-screencast-viewport-fit'
+import {
+  positiveInteger,
+  positiveNumber,
+  screencastViewportScale
+} from './browser-screencast-viewport-fit'
+import { screencastHostViewportSize } from './browser-screencast-guest-view-limit'
 
 export type BrowserScreencastDeviceMetricsApplyOptions = {
   deadlineAt?: number
@@ -39,6 +44,7 @@ export type BrowserScreencastDeviceMetrics = {
 }
 
 type AppliedDeviceMetrics = {
+  hostDeviceScaleFactor: number
   width: number
   height: number
   deviceScaleFactor: number
@@ -170,6 +176,7 @@ export function createBrowserScreencastDeviceMetrics(
       appliedEpoch === readGuestDeviceMetricsEpoch(webContents) &&
       appliedMetrics.width === viewportWidth &&
       appliedMetrics.height === viewportHeight &&
+      appliedMetrics.hostDeviceScaleFactor === (options.readHostDeviceScaleFactor?.() ?? 1) &&
       appliedMetrics.deviceScaleFactor === deviceScaleFactor &&
       appliedMetrics.mobile === mobile
     )
@@ -205,6 +212,7 @@ export function createBrowserScreencastDeviceMetrics(
     if (commandTimeoutMs !== undefined && commandTimeoutMs <= 0) {
       throw new Error('Timed out while running Emulation.setDeviceMetricsOverride.')
     }
+    const hostDeviceScaleFactor = options.readHostDeviceScaleFactor?.() ?? 1
     const localNavigationEpoch = navigationInvalidationEpoch
     const localGeneration = metricsGeneration
     const epochBefore = readGuestDeviceMetricsEpoch(webContents)
@@ -218,12 +226,17 @@ export function createBrowserScreencastDeviceMetrics(
             width: viewportWidth,
             height: viewportHeight,
             deviceScaleFactor,
-            mobile
+            mobile,
+            // DPR changes CSS metrics; the viewport also sizes the compositor at that density.
+            viewport: {
+              x: 0,
+              y: 0,
+              width: viewportWidth,
+              height: viewportHeight,
+              scale: screencastViewportScale(options)
+            }
           },
-          {
-            width: viewportWidth,
-            height: viewportHeight
-          },
+          screencastHostViewportSize(options, hostDeviceScaleFactor)!,
           opts?.deadlineAt
         ),
       commandTimeoutMs
@@ -242,6 +255,7 @@ export function createBrowserScreencastDeviceMetrics(
     if (localGeneration === metricsGeneration && confirmed) {
       appliedEpoch = epochAfter
       appliedMetrics = {
+        hostDeviceScaleFactor,
         width: viewportWidth,
         height: viewportHeight,
         deviceScaleFactor,
