@@ -142,6 +142,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync between central and local', ()
           ]
         }
       ])
+      const saved = await side.db.query(`SELECT data FROM events WHERE type = 'goal.conflict'`)
+      expect(saved.map((event) => event.data)).toEqual([
+        { goalId: id, field: 'current', kept: 4, rejected: 7 }
+      ])
     }
     expect(await local.db.query('SELECT * FROM outbox')).toEqual([])
   })
