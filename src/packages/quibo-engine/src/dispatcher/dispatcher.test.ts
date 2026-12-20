@@ -284,6 +284,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     await context.tickets.update(owner, ticket.id, version, { status: 'open' })
     const [approval] = await approvals.list(owner, ticket.id)
     await approvals.decide(owner, approval.id, 'approved')
+    // The frozen clock would tie this approval with the next run's.
+    context.clock = { now: () => new Date(NOW.getTime() + 1_000) }
     look()
 
     // A stale run would launch `ship` and finish; a fresh one builds and asks again.

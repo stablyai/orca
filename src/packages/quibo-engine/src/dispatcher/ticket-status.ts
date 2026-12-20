@@ -81,10 +81,15 @@ export async function countPersonReopens(
   ticketId: string
 ): Promise<number> {
   const history = await context.tickets.history(actor, ticketId)
-  return history.filter(
-    (event) =>
-      event.type === 'ticket.updated' &&
-      event.author.kind === 'person' &&
-      (event.data as { changes?: { status?: string } }).changes?.status === 'open'
-  ).length
+  return history.filter(({ type, author, data }) => {
+    const { changes } = data
+    return (
+      type === 'ticket.updated' &&
+      author.kind === 'person' &&
+      typeof changes === 'object' &&
+      changes !== null &&
+      'status' in changes &&
+      changes.status === 'open'
+    )
+  }).length
 }
