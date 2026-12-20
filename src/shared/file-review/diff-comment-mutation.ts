@@ -87,16 +87,19 @@ function mergeNoteFields(
   current: DiffComment,
   after: DiffComment
 ): DiffComment {
-  const merged: Record<string, unknown> = { ...current }
-  const keys = new Set([...Object.keys(before), ...Object.keys(after)])
+  const merged: DiffComment = { ...current }
+  const isNoteKey = (key: string): key is keyof DiffComment => key in before || key in after
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)].filter(isNoteKey))
   for (const key of keys) {
-    const was = (before as Record<string, unknown>)[key]
-    const next = (after as Record<string, unknown>)[key]
-    if (JSON.stringify(was) !== JSON.stringify(next)) {
-      merged[key] = next
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
+      copyField(merged, after, key)
     }
   }
-  return merged as DiffComment
+  return merged
+}
+
+function copyField<K extends keyof DiffComment>(to: DiffComment, from: DiffComment, key: K): void {
+  to[key] = from[key]
 }
 
 // Why: a writer's list can predate another device's edits, so apply only what it changed since its base.

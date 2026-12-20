@@ -54,8 +54,12 @@ export function findingToNote(finding: AiReviewFinding, ctx: AiReviewNoteContext
 }
 
 // A sent note, or one the user edited (`updatedAt`), is no longer the reviewer's to replace.
+function hasAiReviewTag(note: DiffComment): note is ReviewNote {
+  return note.aiReview !== undefined
+}
+
 function isOpenReviewNote(note: DiffComment): note is ReviewNote {
-  return note.aiReview !== undefined && note.sentAt === undefined && note.updatedAt === undefined
+  return hasAiReviewTag(note) && note.sentAt === undefined && note.updatedAt === undefined
 }
 
 export function aiReviewNoteKind(note: ReviewNote): AiReviewNoteKind {
@@ -220,7 +224,7 @@ export function aiReviewNoteForFilter(
   note: DiffComment,
   filter: AiReviewFindingFilter
 ): DiffComment | null {
-  if (!note.aiReview) {
+  if (!hasAiReviewTag(note)) {
     return null
   }
   const tag = note.aiReview
@@ -241,10 +245,9 @@ export function aiReviewNoteForFilter(
   if (index === -1) {
     return null
   }
-  const reviewNote = note as ReviewNote
-  const primary = { ...alsoEntry(reviewNote), severity: tag.ownSeverity ?? tag.severity }
+  const primary = { ...alsoEntry(note), severity: tag.ownSeverity ?? tag.severity }
   const rest = [primary, ...also.filter((_, i) => i !== index)]
-  return promote(reviewNote, also[index], rest)
+  return promote(note, also[index], rest)
 }
 
 export function aiReviewSeverityRank(severity: AiReviewSeverity): number {
