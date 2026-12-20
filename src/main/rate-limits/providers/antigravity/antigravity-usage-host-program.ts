@@ -22,14 +22,7 @@ import {
 import { shouldRetrySystemProxyConnectionFailure } from '../../../network/system-proxy-pac-rules'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
-import {
-  ANTIGRAVITY_MIN_USAGE_VERSION,
-  ANTIGRAVITY_PROBE_ENV,
-  ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
-  ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
-  ANTIGRAVITY_VERSION_ARGS,
-  ANTIGRAVITY_VERSION_TIMEOUT_MS
-} from './antigravity-usage-command'
+import * as usage from './antigravity-usage-command'
 import {
   ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON,
   ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON,
@@ -101,13 +94,11 @@ function envWithInstallDirectoriesOnPath(
   const missingDirs = installDirs.filter(
     (dir) => !existingKeys.has(isWin ? dir.toLowerCase() : dir)
   )
-  if (missingDirs.length === 0) {
+  if (!missingDirs.length) {
     return env
   }
-  const nextEnv: NodeJS.ProcessEnv = {
-    ...env,
-    [pathKey]: [...existingEntries, ...missingDirs].join(pathDelimiter)
-  }
+  const path = [...existingEntries, ...missingDirs].join(pathDelimiter)
+  const nextEnv = { ...env, [pathKey]: path }
   if (isWin) {
     deleteAlternateCaseKeys(nextEnv, pathKey)
   }
@@ -119,11 +110,11 @@ export function buildAntigravityHostProbeEnv(
   baseEnv: NodeJS.ProcessEnv,
   platform: NodeJS.Platform
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...baseEnv }
+  const env = { ...baseEnv }
   if (platform === 'win32') {
     deleteAlternateCaseKeys(env, 'AGY_CLI_DISABLE_AUTO_UPDATE')
   }
-  return { ...env, ...ANTIGRAVITY_PROBE_ENV }
+  return { ...env, ...usage.ANTIGRAVITY_PROBE_ENV }
 }
 
 /** Resolve host `agy` on PATH first, then in its native Windows/POSIX installer folders. */
@@ -189,7 +180,7 @@ export async function verifyHostAntigravityVersion(
     versionRun.code === 0 && !versionRun.timedOut && !versionRun.signal
       ? parseCliVersion(versionRun.stdout.trim() ? versionRun.stdout : versionRun.stderr)
       : null
-  if (!version || !hasReachedAppVersion(version, ANTIGRAVITY_MIN_USAGE_VERSION)) {
+  if (!version || !hasReachedAppVersion(version, usage.ANTIGRAVITY_MIN_USAGE_VERSION)) {
     return { supported: false, version }
   }
   if (fingerprint !== null) {
@@ -208,13 +199,15 @@ export async function verifyHostAntigravityVersion(
 export type HostAntigravityRunOptions = { env?: NodeJS.ProcessEnv; cwd?: string }
 
 export type HostAntigravityRunner = {
+  program?: string
   homePath: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   run: (
     args: readonly string[],
     timeoutMs: number,
-    options?: HostAntigravityRunOptions
+    options?: HostAntigravityRunOptions,
+    signal?: AbortSignal
   ) => Promise<AntigravityVersionProbeResult>
   verifyVersion: () => Promise<AntigravityVersionCheck>
 }
@@ -231,8 +224,7 @@ export async function prepareHostAntigravityRunner(
     now?: () => number
   }
 ): Promise<HostAntigravityRunner | null> {
-  const platform = options.platform ?? process.platform
-  const now = options.now ?? Date.now
+  const { platform = process.platform, now = Date.now } = options
   // Why the env agent launches use: agy lives on the login-shell or saved Windows PATH, not Electron's.
   const env = buildAntigravityHostProbeEnv(
     await (options.resolveEnvironment ?? hostShellEnvironment)(),
@@ -256,34 +248,35 @@ export async function prepareHostAntigravityRunner(
   if (options.signal?.aborted) {
     return null
   }
-  const runWithEnv = (args: readonly string[], timeoutMs: number, runEnv = env, cwd = initialCwd) =>
+  type Run = HostAntigravityRunner['run']
+  const runWithEnv: Run = (args, timeoutMs, params, signal = options.signal) =>
     withHiddenProbeCwdRecovery(
-      cwd,
-      (nextCwd) =>
+      params?.cwd ?? initialCwd,
+      (cwd) =>
         runCommand({
           program,
           args,
-          cwd: (cwd = nextCwd ?? cwd),
-          env: runEnv,
+          cwd,
+          env: params?.env ?? env,
           timeoutMs,
-          maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
+          maxOutputBytes: usage.ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
           terminationBarrier: true,
-          signal: options.signal
+          signal
         }),
-      { signal: options.signal }
+      { signal }
     )
   // agy is a Go CLI that reads only proxy env vars; resolve Settings or OS system proxy only for /usage.
-  const run: HostAntigravityRunner['run'] = async (args, timeoutMs, runOptions) => {
+  const run: Run = async (args, timeoutMs, runOptions, signal = options.signal) => {
     const baseRunEnv = runOptions?.env ?? env
     const deadline = now() + timeoutMs
     const resolved = await resolveConfiguredOrSystemProxyEnv(baseRunEnv, {
       settings: options.networkProxySettings,
-      targetUrls: ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
+      targetUrls: usage.ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
       platform,
-      signal: options.signal,
+      signal,
       resolveTimeoutMs: Math.min(DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS, Math.max(0, timeoutMs))
     })
-    if (options.signal?.aborted) {
+    if (signal?.aborted) {
       return emptyProbeResult()
     }
     if (resolved.source === 'unsupported-system-proxy') {
@@ -300,11 +293,11 @@ export async function prepareHostAntigravityRunner(
       if (i === 0 ? remainingMs <= 0 : remainingMs < MIN_PROXY_FAILOVER_REMAINING_MS) {
         break
       }
-      result = await runWithEnv(args, remainingMs, attempts[i]!, runOptions?.cwd)
+      result = await runWithEnv(args, remainingMs, { ...runOptions, env: attempts[i] }, signal)
       sawModelTurn ||= stdoutShowsModelTurn(result.stdout)
       const done =
         i + 1 === attempts.length ||
-        options.signal?.aborted ||
+        signal?.aborted ||
         result.timedOut ||
         result.code === 0 ||
         sawModelTurn ||
@@ -319,7 +312,8 @@ export async function prepareHostAntigravityRunner(
   }
   const verifyVersion = () =>
     verifyHostAntigravityVersion(program, runCommand, () =>
-      runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, env)
+      runWithEnv(usage.ANTIGRAVITY_VERSION_ARGS, usage.ANTIGRAVITY_VERSION_TIMEOUT_MS)
     )
-  return { homePath: resolveAntigravityHostHome(env, platform), env, platform, run, verifyVersion }
+  const homePath = resolveAntigravityHostHome(env, platform)
+  return { program, homePath, env, platform, run, verifyVersion }
 }

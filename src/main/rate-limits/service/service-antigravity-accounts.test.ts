@@ -1,3 +1,4 @@
+// @orca-isolated-worker The billed-turn hold intentionally lasts until process exit.
 import type * as FsPromises from 'node:fs/promises'
 import {
   fakeCredential,
