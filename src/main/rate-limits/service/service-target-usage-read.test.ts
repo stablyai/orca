@@ -286,7 +286,13 @@ it('reads WSL Antigravity usage without switching desktop target, respects polic
 })
 
 it('stamps a deferred host target read for the unsaved current login via the direct recorder', async () => {
-  const login = { kind: 'credential', key: 'k1', accountId: null, email: 'personal@example.com' }
+  const login = {
+    kind: 'credential',
+    key: 'k1',
+    accountId: null,
+    email: 'personal@example.com',
+    credential: { unified: false }
+  }
   const directFinish = vi.fn().mockResolvedValue({
     switched: false,
     account: { id: null, email: 'personal@example.com' },
