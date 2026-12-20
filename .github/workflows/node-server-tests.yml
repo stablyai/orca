@@ -106,10 +106,15 @@ jobs:
       qualification: ${{ steps.scope.outputs.qualification || steps.graph.outputs.qualification }}
       native_compatibility: ${{ steps.scope.outputs.native_compatibility || steps.graph.outputs.native_compatibility }}
       runners: ${{ steps.scope.outputs.runners || steps.graph.outputs.runners }}
+    env:
+      ORCA_SCOPE_PATHS: |
+        .github/actions/install-node-dependencies
+        config/scripts/node-server/qualification
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 2
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_SCOPE_PATHS || '' }}
           persist-credentials: false
       - name: Detect headless-server build and test inputs
         id: scope
@@ -143,6 +148,10 @@ jobs:
             echo 'should_run=true' >> "$GITHUB_OUTPUT"
           fi
 
+      # The first pass only needs the two trees. Tracing imports needs the full working copy.
+      - name: Complete checkout for the headless import graph
+        if: steps.scope.outputs.graph_required == 'true' && github.event_name == 'pull_request' && !github.event.repository.private
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
       - uses: ./.github/actions/prepare-headless-compiler
         id: compiler
         if: steps.scope.outputs.graph_required == 'true'
