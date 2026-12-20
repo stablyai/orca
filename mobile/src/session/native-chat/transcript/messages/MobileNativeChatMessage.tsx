@@ -50,6 +50,7 @@ import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChat
 import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
 import * as Marks from './MobileNativeChatUserMessageMarks'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { slackMirrorPostMarked } from '../../slack-mirror/MobileSlackMirrorPost'
 
 const ASK_PROMPT_TARGET = { kind: 'ask' } as const
 
@@ -289,7 +290,11 @@ function MobileNativeChatMessageImpl({
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
         <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
-        <Content onLongPress={onLongPress} style={bubbleStyle}>
+        <Content
+          onLongPress={onLongPress}
+          style={bubbleStyle}
+          around={isUser ? slackMirrorPostMarked(message) : undefined}
+        >
           <View style={parts.lead ? (isUser ? styles.leadUser : styles.lead) : undefined}>
             {agentFrom ? (
               <MobileNativeChatAgentMessageCard
