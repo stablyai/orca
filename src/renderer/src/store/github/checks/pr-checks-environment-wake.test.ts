@@ -29,8 +29,9 @@ it('carries wakeWslDistro on the environment prChecks call for Refresh and not f
     wakeWslDistro: true
   })
 
-  const params = callRuntimeRpc.mock.calls
-    .filter(([, method]) => method === 'github.prChecks')
-    .map(([, , p]) => p.wakeWslDistro)
-  expect(params).toEqual([undefined, true])
+  const [poll, refresh] = callRuntimeRpc.mock.calls.filter(
+    ([, method]) => method === 'github.prChecks'
+  )
+  expect(poll?.[2]).not.toHaveProperty('wakeWslDistro')
+  expect(refresh?.[2]).toEqual(expect.objectContaining({ wakeWslDistro: true }))
 })
