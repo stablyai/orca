@@ -2,6 +2,9 @@ import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-
 
 export const WSL_SESSION_BRIDGE_TIMEOUT_MS = 30_000
 
+// Plain and compressed rollouts, as the native bridge lists them (isCodexSessionRolloutFileName).
+const ROLLOUT_NAME_TEST = "\\( -name '*.jsonl' -o -name '*.jsonl.zst' \\)"
+
 const WSL_CODEX_SESSION_BRIDGE_BODY = [
   'set -u',
   'rollback_manifest=${3-}',
@@ -35,12 +38,12 @@ const WSL_CODEX_SESSION_BRIDGE_BODY = [
   'fi',
   'case "$scan_scope" in',
   '  none) : > "$file_list" || exit 1 ;;',
-  `  full) find "$source_sessions_root" -type f -name '*.jsonl' -print0 > "$file_list" || exit 1 ;;`,
+  `  full) find "$source_sessions_root" -type f ${ROLLOUT_NAME_TEST} -print0 > "$file_list" || exit 1 ;;`,
   '  recent)',
   '    case "$scan_start" in ????/??/??) ;; *) exit 1 ;; esac',
   '    case "$scan_end" in ????/??/??) ;; *) exit 1 ;; esac',
   '    if [[ "$scan_start" > "$scan_end" ]]; then',
-  `      find "$source_sessions_root" -type f -name '*.jsonl' -print0 > "$file_list" || exit 1`,
+  `      find "$source_sessions_root" -type f ${ROLLOUT_NAME_TEST} -print0 > "$file_list" || exit 1`,
   '    else',
   '      : > "$file_list" || exit 1',
   '      find "$source_sessions_root" -mindepth 3 -maxdepth 3 -type d -print0 > "$day_list" || exit 1',
@@ -48,7 +51,7 @@ const WSL_CODEX_SESSION_BRIDGE_BODY = [
   '        session_day=${session_day_root#"$source_sessions_root"/}',
   '        case "$session_day" in ????/??/??) ;; *) continue ;; esac',
   '        [[ "$session_day" < "$scan_start" ]] && continue',
-  '        find "$session_day_root" -maxdepth 1 -type f -name \'*.jsonl\' -print0 >> "$file_list" || exit 1',
+  `        find "$session_day_root" -maxdepth 1 -type f ${ROLLOUT_NAME_TEST} -print0 >> "$file_list" || exit 1`,
   '      done < "$day_list"',
   '    fi',
   '    ;;',
@@ -96,7 +99,7 @@ const WSL_CODEX_SESSION_BRIDGE_BODY = [
   // The marker durably records that Codex still has to index this rollout.
   '  pending_marker=',
   '  case "${index_pending_root:+on}:${source_file##*/}" in',
-  '    on:rollout-*.jsonl)',
+  '    on:rollout-*.jsonl | on:rollout-*.jsonl.zst)',
   '      pending_marker="$index_pending_root/${source_file##*/}"',
   '      if ! : > "$pending_marker"; then',
   '        bridge_failed=1',
