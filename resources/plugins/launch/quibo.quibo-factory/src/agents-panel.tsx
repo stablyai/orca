@@ -7,6 +7,7 @@ import {
   editor,
   newDefinition
 } from './definition-editor'
+import { loadOrgDefinitions, orgEditor, OrgDefinitionEditor, OrgSection } from './org-definitions'
 
 const overview = atom<AgentOverview | null>(null)
 const detail = atom<AgentDetail | null>(null)
@@ -14,6 +15,7 @@ const error = atom('')
 const loading = atom(false)
 
 async function load(): Promise<void> {
+  void loadOrgDefinitions()
   if (read(loading)) {
     return
   }
@@ -208,6 +210,9 @@ function Overview({ data }: { data: AgentOverview }) {
 }
 
 export default function Panel() {
+  if (read(orgEditor)) {
+    return <OrgDefinitionEditor />
+  }
   const data = read(overview)
   const agent = read(detail)
   return (
@@ -231,6 +236,7 @@ export default function Panel() {
       {read(editor) ? <DefinitionEditor onDone={reload} /> : null}
       {!read(editor) && agent ? <Detail agent={agent} /> : null}
       {!read(editor) && !agent && data?.project ? <Overview data={data} /> : null}
+      {!read(editor) && !agent ? <OrgSection /> : null}
     </Stack>
   )
 }
