@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { readAcpPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { journalPayload } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
 import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/journal-domain-schema'
@@ -11,6 +11,7 @@ import { JournalSqlScope } from '../../native-chat/agent-session-journal/journal
 import { readJournalDomainLatestTaskList } from '../../native-chat/agent-session-journal/journal-domain-latest-task-list'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
+import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
 const dbs: Database.Database[] = []
@@ -19,6 +20,30 @@ afterEach(() => dbs.splice(0).forEach((db) => db.close()))
 const send = (t: AcpTimelineTranslator, update: Record<string, unknown>, at = 1) =>
   t.notification('session/update', { sessionId: t.providerSessionId, update }, at)
 const entry = (content: string, status: string) => ({ content, priority: 'high', status })
+
+function openJournal() {
+  const db = new Database(':memory:')
+  dbs.push(db)
+  migrateJournalDomainSchema(db)
+  const target = { sessionId: 'chat', epoch: 'epoch' }
+  db.prepare(
+    `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence) VALUES('chat','workspace','epoch',20,1)`
+  ).run()
+  const write = (itemId: string, seq: number, body: AgentJournalRenderItem['body']) =>
+    writeJournalDomainCurrentItem(db, target, {
+      item: {
+        itemId,
+        revision: 1,
+        sequence: seq,
+        observedAt: seq,
+        body,
+        turnScope: { kind: 'turn', turnItemId: 't2' }
+      },
+      hidden: false,
+      ownerFence: 1
+    })
+  return { db, write, scope: new JournalSqlScope(db, target.sessionId, target.epoch) }
+}
 
 it('translates Antigravity ACP plans with replay-safe keys and minimal non-truncating clears', () => {
   const replay = () => {
@@ -81,7 +106,7 @@ it('translates Antigravity ACP plans with replay-safe keys and minimal non-trunc
         ? unhandledProviderFrameJournalItem('antigravity', frame.frameKind, frame.payload)
         : null
     expect(bounded?.body.providerFrame?.payload.truncated).toBe(false)
-    expect(readAntigravityPlanFrame(bounded?.body.providerFrame)).toEqual({
+    expect(readAcpPlanFrame(bounded?.body.providerFrame)).toEqual({
       kind: 'removed',
       planId
     })
@@ -100,26 +125,7 @@ it('translates Antigravity ACP plans with replay-safe keys and minimal non-trunc
 })
 
 it('keeps SQLite plan removals effective past >128 unrelated status rows', () => {
-  const db = new Database(':memory:')
-  dbs.push(db)
-  migrateJournalDomainSchema(db)
-  const target = { sessionId: 'chat', epoch: 'epoch' }
-  db.prepare(
-    `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence) VALUES('chat','workspace','epoch',20,1)`
-  ).run()
-  const write = (itemId: string, seq: number, body: AgentJournalRenderItem['body']) =>
-    writeJournalDomainCurrentItem(db, target, {
-      item: {
-        itemId,
-        revision: 1,
-        sequence: seq,
-        observedAt: seq,
-        body,
-        turnScope: { kind: 'turn', turnItemId: 't2' }
-      },
-      hidden: false,
-      ownerFence: 1
-    })
+  const { db, write, scope } = openJournal()
   const plan = (id: string, status: string): AgentJournalRenderItem['body'] => ({
     kind: 'tool-call',
     name: 'update_steps',
@@ -145,7 +151,6 @@ it('keeps SQLite plan removals effective past >128 unrelated status rows', () =>
       write(`n-${i}`, 13 + i, { kind: 'status', text: 'noise' })
     }
   })
-  const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
   expect(readJournalDomainLatestTaskList(scope)).toEqual({
     planId: 'acp-plan:A',
     tasks: [{ content: 'A', status: 'in_progress' }]
@@ -157,4 +162,39 @@ it('keeps SQLite plan removals effective past >128 unrelated status rows', () =>
     planId: 'acp-plan:A',
     tasks: [{ content: 'A', status: 'completed' }]
   })
+})
+
+it("keeps OMP's todo plan as the chat's task list until OMP clears it", () => {
+  const t = new AcpTimelineTranslator({ sessionId: 's3', dialect: OMP_ACP_DIALECT })
+  t.openPrompt('m1', 100)
+  const listed = send(t, { sessionUpdate: 'plan', entries: [entry('Build', 'in_progress')] }).find(
+    (e) => e.type === 'item.update'
+  )
+  const plan = listed && 'body' in listed ? listed.body : undefined
+  expect(plan).toEqual({
+    kind: 'tool-call',
+    name: 'update_steps',
+    state: 'completed',
+    input: { planId: 'acp-plan-default', steps: [{ title: 'Build', status: 'in_progress' }] }
+  })
+  const cleared = send(t, { sessionUpdate: 'plan', entries: [] }, 2).find(
+    (e) => e.type === 'provider.frame'
+  )
+  const clear =
+    cleared?.type === 'provider.frame'
+      ? unhandledProviderFrameJournalItem('omp', cleared.frameKind, cleared.payload)
+      : null
+  expect(readAcpPlanFrame(clear?.body.providerFrame)).toEqual({
+    kind: 'removed',
+    planId: 'acp-plan-default'
+  })
+
+  const { db, write, scope } = openJournal()
+  runJournalTransaction(db, () => write('plan', 10, plan!))
+  expect(readJournalDomainLatestTaskList(scope)).toEqual({
+    planId: 'acp-plan-default',
+    tasks: [{ content: 'Build', status: 'in_progress' }]
+  })
+  runJournalTransaction(db, () => write('clear', 11, clear!.body))
+  expect(readJournalDomainLatestTaskList(scope)).toEqual({ tasks: [] })
 })

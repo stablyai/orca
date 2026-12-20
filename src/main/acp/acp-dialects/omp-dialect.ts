@@ -163,6 +163,8 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
   planEndsReply: true,
+  // OMP's ACP plan is its todo list, sent whole on each change and emptied on auto-clear.
+  structuredPlanTasks: true,
   normalizeToolUpdate,
   toolIdleWork: ompToolIdleWork,
   toolBackgroundState: ompToolBackgroundState,

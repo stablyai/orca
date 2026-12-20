@@ -3,7 +3,10 @@ import {
   normalizeNativeChatTaskList,
   type NativeChatTaskList
 } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
-import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import {
+  ACP_TASK_LIST_PLAN_PROVIDERS,
+  readAcpPlanFrame
+} from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import type { JournalSqlScope } from './journal-sql-scope'
 
 // A turn rarely runs more tools than this after it last wrote its plan; past it the plan reads as none.
@@ -27,14 +30,14 @@ function loadRemovedPlanPositions(
     .prepare(`SELECT payload_json,sequence,sequence_index,ordinal FROM journal_items
     WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND sequence>=?
       AND json_valid(payload_json)
-      AND json_extract(payload_json,'$.body.providerFrame.provider')='antigravity'
+      AND json_extract(payload_json,'$.body.providerFrame.provider') IN (${ACP_TASK_LIST_PLAN_PROVIDERS.map(() => '?').join(',')})
       AND json_extract(payload_json,'$.body.providerFrame.kind') IN ('plan','plan_update','plan_removed')
     ORDER BY sequence DESC,sequence_index DESC,ordinal DESC`)
-    .all(...scope.prefix, minSequence)
+    .all(...scope.prefix, minSequence, ...ACP_TASK_LIST_PLAN_PROVIDERS)
   const newestClear = new Map<string, RowPos>()
   for (const row of statusRows) {
     const { body } = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
-    const frame = body.kind === 'status' ? readAntigravityPlanFrame(body.providerFrame) : null
+    const frame = body.kind === 'status' ? readAcpPlanFrame(body.providerFrame) : null
     if (frame?.kind === 'removed' && !newestClear.has(frame.planId)) {
       newestClear.set(frame.planId, posOf(row))
     }
