@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
@@ -42,6 +50,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import { ApiKeyFileUnreadableError } from './api-key-file-unreadable-error'
 import { createEncryptedApiKeyFileStore } from './encrypted-api-key-file-store'
+import { lock as acquireFileLock } from '../../shared/filesystem/file-lock'
 
 function createStoreInstance() {
   return createEncryptedApiKeyFileStore({
@@ -133,6 +142,71 @@ describe('encrypted API key status single-read snapshot', () => {
       osSealed: false,
       currentBackendOsSealed: true
     })
+  })
+
+  it('does not bind saved provenance to an envelope another process replaced mid-save', async () => {
+    const store = createStoreInstance()
+    await store.save('fixture-key-first-001')
+    const path = store.envelopeFile().path
+    const successor = `orca-deepseek-api-key:v1:encrypted:${Buffer.from('sealed:fixture-key-other-001', 'utf8').toString('base64')}`
+    // The first envelope read during the next save is the provenance pre-check: a
+    // concurrent writer replaces the envelope right after it, before the sidecar lands.
+    readState.afterRead = () => {
+      readState.afterRead = null
+      writeFileSync(path, successor, 'utf8')
+    }
+    await store.save('fixture-key-second-001')
+    expect(readFileSync(path, 'utf8')).toBe(successor)
+    // The surviving envelope never recorded OS-sealed provenance, so status must not
+    // claim the first save's provenance for it.
+    await expect(store.status()).resolves.toEqual({
+      configured: true,
+      protection: 'sealed',
+      osSealed: false,
+      currentBackendOsSealed: true
+    })
+  })
+
+  it('holds the envelope write behind the cross-process lock until the holder releases it', async () => {
+    const store = createStoreInstance()
+    await store.save('fixture-key-before-lock-001')
+    const path = store.envelopeFile().path
+    const before = readFileSync(path, 'utf8')
+    const release = await acquireFileLock(path)
+    let settled = false
+    const saving = store.save('fixture-key-during-lock-001').then(() => {
+      settled = true
+    })
+    // Give the save every chance to (incorrectly) stage while the lock is held.
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(settled).toBe(false)
+    expect(readFileSync(path, 'utf8')).toBe(before)
+    await release()
+    await saving
+    expect(settled).toBe(true)
+    await expect(store.read()).resolves.toBe('fixture-key-during-lock-001')
+    expect((await store.status()).osSealed).toBe(true)
+  })
+
+  it('hardens an owned mode-000 file before reading status instead of reporting unavailable', async () => {
+    if (process.platform === 'win32') {
+      return
+    }
+    const store = createStoreInstance()
+    await store.save('fixture-key-mode000-001')
+    const path = store.envelopeFile().path
+    chmodSync(path, 0o000)
+    try {
+      await expect(store.status()).resolves.toEqual({
+        configured: true,
+        protection: 'sealed',
+        osSealed: true,
+        currentBackendOsSealed: true
+      })
+    } finally {
+      chmodSync(path, 0o600)
+    }
+    expect(statSync(path).mode & 0o777).toBe(0o600)
   })
 
   it('reports an absent key from the single failed read', async () => {

@@ -14,10 +14,10 @@ import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-
 import { ApiKeyFileUnreadableError } from './api-key-file-unreadable-error'
 import { createApiKeyEnvelopeCodec, type ApiKeyEnvelope } from './api-key-envelope-codec'
 import {
+  createSavedProvenanceRecorder,
   envelopeHash,
   readSavedProvenance,
-  writeSavedProvenance,
-  type SavedProvenance
+  withCrossProcessSaveLock
 } from './api-key-save-provenance'
 
 type EncryptedApiKeyFileStore = {
@@ -83,17 +83,12 @@ export function createEncryptedApiKeyFileStore({
     return `${getApiKeyPath()}.provenance.json`
   }
 
-  async function recordProvenance(
-    envelopeText: string,
-    provenance: SavedProvenance
-  ): Promise<void> {
-    try {
-      await writeSavedProvenance(getProvenancePath(), envelopeText, provenance)
-    } catch (error) {
-      // The envelope is saved; without provenance its protection honestly reads as unknown.
-      console.warn(`[${logScope}] Failed to record ${providerLabel} API key provenance`, error)
-    }
-  }
+  const recordProvenance = createSavedProvenanceRecorder({
+    envelopePath: getApiKeyPath,
+    provenancePath: getProvenancePath,
+    providerLabel,
+    logScope
+  })
 
   async function readEnvelopeSnapshot(): Promise<{
     missing: boolean
@@ -161,22 +156,26 @@ export function createEncryptedApiKeyFileStore({
     cachedApiKey = null
     if (decision.seal) {
       const envelopeText = codec.encode('encrypted', getSecretStore().encryptString(trimmed)) // Legacy kind: pre-PR readers/guards accept only it.
-      await stageCredentialFile(getApiKeyPath(), envelopeText, {
-        durable: true,
-        createDirectory: true
+      await withCrossProcessSaveLock(getApiKeyPath(), getOrcaDir(), async () => {
+        await stageCredentialFile(getApiKeyPath(), envelopeText, {
+          durable: true,
+          createDirectory: true
+        })
+        await recordProvenance(envelopeText, decision.osSealed ? 'os-sealed' : 'sealed')
       })
-      await recordProvenance(envelopeText, decision.osSealed ? 'os-sealed' : 'sealed')
       return
     }
     console.warn(
       `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
     )
     const plaintextText = codec.encode('plaintext', Buffer.from(trimmed, 'utf8'))
-    await stageCredentialFile(getApiKeyPath(), plaintextText, {
-      durable: true,
-      createDirectory: true
+    await withCrossProcessSaveLock(getApiKeyPath(), getOrcaDir(), async () => {
+      await stageCredentialFile(getApiKeyPath(), plaintextText, {
+        durable: true,
+        createDirectory: true
+      })
+      await recordProvenance(plaintextText, 'plaintext')
     })
-    await recordProvenance(plaintextText, 'plaintext')
   }
 
   async function read(): Promise<string | null> {
@@ -280,6 +279,9 @@ export function createEncryptedApiKeyFileStore({
   // One read parsed once: presence, protection, and provenance cannot mix across an
   // external clear/replace from another process sharing this file.
   async function status() {
+    // Harden first: an owned mode-000 file is recoverable by chmod, and only a read that
+    // still fails afterwards is genuinely unreadable.
+    await hardenForStatus(getApiKeyPath())
     const { missing, unreadable, envelope, rawHash } = await readEnvelopeSnapshot()
     // An indeterminate read must not report a saved key; callers show status unavailable.
     if (unreadable) {
@@ -289,7 +291,6 @@ export function createEncryptedApiKeyFileStore({
     if (missing) {
       return { configured: false, protection: null, osSealed: false, currentBackendOsSealed }
     }
-    await hardenForStatus(getApiKeyPath())
     const protection: SecretAtRestProtection | null =
       envelope?.kind === 'plaintext' ? 'plaintext' : envelope ? 'sealed' : null
     return {

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { stageCredentialFile } from './credential-file-io'
+import { lock as acquireFileLock } from '../../shared/filesystem/file-lock'
 
 export type SavedProvenance = 'os-sealed' | 'sealed' | 'plaintext'
 
@@ -32,6 +33,66 @@ export async function readSavedProvenance(
       : null
   } catch {
     return null
+  }
+}
+
+/**
+ * Binds provenance to the surviving envelope: verifies the staged bytes are still current
+ * before writing the sidecar and again after, dropping only our own stale sidecar if a
+ * non-compliant writer replaced the envelope mid-sequence.
+ */
+export function createSavedProvenanceRecorder({
+  envelopePath,
+  provenancePath,
+  providerLabel,
+  logScope
+}: {
+  envelopePath: () => string
+  provenancePath: () => string
+  providerLabel: string
+  logScope: string
+}): (envelopeText: string, provenance: SavedProvenance) => Promise<void> {
+  async function currentEnvelopeHash(): Promise<string | null> {
+    try {
+      return envelopeHash(await readFile(envelopePath()))
+    } catch {
+      return null
+    }
+  }
+  return async (envelopeText, provenance) => {
+    try {
+      const expectedHash = envelopeHash(Buffer.from(envelopeText, 'utf8'))
+      if ((await currentEnvelopeHash()) !== expectedHash) {
+        return
+      }
+      await writeSavedProvenance(provenancePath(), envelopeText, provenance)
+      if ((await currentEnvelopeHash()) !== expectedHash) {
+        if ((await readSavedProvenance(provenancePath(), expectedHash)) !== null) {
+          await rm(provenancePath(), { force: true })
+        }
+      }
+    } catch (error) {
+      // The envelope is saved; without provenance its protection honestly reads as unknown.
+      console.warn(`[${logScope}] Failed to record ${providerLabel} API key provenance`, error)
+    }
+  }
+}
+
+/** Envelope and its provenance sidecar must land as one cross-process unit. */
+export async function withCrossProcessSaveLock<T>(
+  envelopePath: string,
+  lockDirectory: string,
+  run: () => Promise<T>
+): Promise<T> {
+  await mkdir(lockDirectory, { recursive: true, mode: 0o700 })
+  const release = await acquireFileLock(envelopePath, {
+    stale: 30_000,
+    retries: { retries: 40, minTimeout: 25, maxTimeout: 250, maxRetryTime: 10_000 }
+  })
+  try {
+    return await run()
+  } finally {
+    await release()
   }
 }
 
