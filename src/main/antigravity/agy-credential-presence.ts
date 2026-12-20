@@ -1,7 +1,6 @@
 // Whether agy may hold a login here, read without a prompt, so Orca never starts agy where its
 // keyring lookup could raise an unlock dialog.
 
-import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { lstat, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -60,9 +59,6 @@ const strandedLoginPublished = async (
   keychainItem: 'absent' | 'present',
   env: NodeJS.ProcessEnv
 ): Promise<boolean> => {
-  if (agyProfileRoutingEnabled()) {
-    return false
-  }
   try {
     return await publishStrandedAgyLoginFromSlots(
       getProfileUserDataPath(),
@@ -206,7 +202,7 @@ export async function agyCredentialPresence(
     if (await exists(tokenPath)) {
       return 'present'
     }
-    if (agyProfileRoutingEnabled() || process.platform === 'win32') {
+    if (process.platform === 'win32') {
       return 'absent'
     }
     const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenPath, signal)

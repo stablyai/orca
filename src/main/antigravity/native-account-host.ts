@@ -173,7 +173,9 @@ export function repairAgyHostPointer() {
   }
   return (repair ??= import('./profiles/antigravity-profile-accounts')
     .then(async ({ profileAccounts }) => {
-      await profileAccounts().rebuildPointer()
+      const state = await profileAccounts().rebuildPointer()
+      const { recoverRetirements } = await import('./profiles/agy-profile-retirement')
+      await recoverRetirements(state)
     })
     .catch((error: unknown) =>
       console.warn('[antigravity] Could not restore the account pointer', error)

@@ -168,7 +168,8 @@ export async function restoreSelectedAntigravityAccount(
   }
 ): Promise<AgyPreparedLogin | { foreign: true }> {
   if (agyProfileRoutingEnabled()) {
-    const key = await AGY_HOST_SELECTION.atLaunch()
+    const { profileAccounts } = await import('./profiles/antigravity-profile-accounts')
+    const key = (await profileAccounts().rebuildPointer()).selectedAccountId ?? ''
     return { key, target: key }
   }
   if (!options?.authorityVerified) {
@@ -244,7 +245,8 @@ export async function prepareAntigravityAccountForTerminalLaunch(args: {
     return { foreign: true }
   }
   if (agyProfileRoutingEnabled()) {
-    const key = await AGY_HOST_SELECTION.atLaunch()
+    const { profileAccounts } = await import('./profiles/antigravity-profile-accounts')
+    const key = (await profileAccounts().rebuildPointer()).selectedAccountId ?? ''
     return { key, target: key }
   }
   // Skip waiting on foreign-authority probes and vault selection when no saved vault exists.

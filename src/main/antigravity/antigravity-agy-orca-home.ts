@@ -1,7 +1,6 @@
 // Chats on any method but a Google account run agy in a home Orca owns (`--gemini-dir`), whose
 // settings.json picks the method, so the person's own ~/.gemini login and settings stay untouched.
 
-import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { basename, join } from 'node:path'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
@@ -33,7 +32,7 @@ import {
   classifyAgySettingsBytes
 } from './agy-non-google-auth'
 import {
-  openPinnedSubdirectory,
+  clearContainedStaleOverrideAuthState,
   readBoundedUserFile,
   removeContainedSubdirectoryFile,
   syncBoundedUserFile,
@@ -255,24 +254,5 @@ export function antigravityAgyNamingAccount(
       await shareAntigravityInstallationId(chatAppDataDir, join(home, ANTIGRAVITY_ACP_HOME))
       return prepared
     }
-  }
-}
-
-/** Clears stale `acp-auth-state.json` inside `<home>/<appDataDir>/cache` without traversing symlinks. */
-async function clearContainedStaleOverrideAuthState(
-  home: string,
-  appDataDir: string
-): Promise<void> {
-  const pinnedCache = await openPinnedSubdirectory(home, [appDataDir, 'cache'], {
-    create: false
-  }).catch(() => null)
-  if (!pinnedCache) {
-    return
-  }
-  try {
-    await pinnedCache.assertStillContained()
-    await clearStaleAgyOverrideAuthStateAt(join(pinnedCache.dirPath, 'acp-auth-state.json'))
-  } finally {
-    await pinnedCache.close()
   }
 }

@@ -5,7 +5,6 @@
 // Orca's homes too. Not a link: agy rewrites the file in place on refresh, and through a link a
 // running chat would write its login back into `~/.gemini`, undoing a logout or an account switch.
 
-import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -64,9 +63,7 @@ export async function removeAgyLoginFromAppDataDir(
   folder: string,
   userHome: string
 ): Promise<void> {
-  if (!agyProfileRoutingEnabled()) {
-    await publishStrandedAgyLogin([folder], userHome)
-  }
+  await publishStrandedAgyLogin([folder], userHome)
   const names = new Set([...ANTIGRAVITY_LOGIN_FILES, ...(await readdir(folder).catch(() => []))])
   await Promise.all(
     [...names]
@@ -128,10 +125,6 @@ export async function copyAgyLoginIntoAppDataDir(
   google: boolean,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<boolean | 'pending'> {
-  if (agyProfileRoutingEnabled()) {
-    await removeAgyLoginFromAppDataDir(folder, userHome)
-    return true
-  }
   let recoveredFromSwitch = false
   let staleCopyNeedsReplacement = false
   try {

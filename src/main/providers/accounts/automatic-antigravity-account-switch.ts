@@ -102,7 +102,9 @@ export async function switchAntigravityAfterLimit(
       )
     const paused = readPausedAccountIds(settings, 'antigravity')
     const managed = agyProfileRoutingEnabled()
-    const profile = managed ? await bound(profileBackups(paused, now)) : undefined
+    const profile = managed
+      ? await bound(profileBackups(paused, now, () => deps.now() < deadlineAt && stillValid()))
+      : undefined
     const snapshot = managed
       ? profile
       : await bound(
@@ -122,7 +124,7 @@ export async function switchAntigravityAfterLimit(
       automaticAccountSwitchAfter(settings, 'antigravity'),
       now,
       snapshot.accountIds,
-      hostHome,
+      profile?.sourceHome ?? hostHome,
       input.isCurrent,
       deps
     )

@@ -13,10 +13,7 @@ import { reserveAntigravityAutomaticLoginWrite } from '../../antigravity/antigra
 import * as profiles from '../../antigravity/profiles/agy-profile-service'
 import type { AntigravityAccountService } from '../../antigravity/native-account-service'
 import type { AntigravityNativeCredential } from '../../antigravity/native-credential-codec'
-import {
-  AntigravitySelectionSuperseded,
-  isDefinitePrePublishFailure
-} from '../../antigravity/native-account-selection-commit'
+import { AntigravitySelectionSuperseded } from '../../antigravity/native-account-selection-commit'
 import type { StoredAntigravityAccount } from '../../antigravity/native-account-store'
 import type { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
@@ -274,13 +271,13 @@ export function commitAgySwitchSelection(args: {
           selectP,
           candidate.accountId,
           () => ({ beforeState, recorded, releaseWrite }),
-          isDefinitePrePublishFailure,
+          profiles.unpublished,
           deps
         )
         return undefined
       }
       settled = true
-      definiteUnpublished = isDefinitePrePublishFailure(error)
+      definiteUnpublished = profiles.unpublished(error)
       if (!args.swallows(error, definiteUnpublished && !releaseWrite)) {
         throw error
       }

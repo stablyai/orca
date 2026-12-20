@@ -1,7 +1,6 @@
 // Every Antigravity chat runs `agy acp`: on agy's own home and login for a Google account, or on a
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
 
-import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { agySessionHome, profileAcpSpec, profileHome } from './profiles/antigravity-profile-session'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
@@ -60,7 +59,12 @@ import { agySessionModelDiscovery } from './agy-session-model-discovery'
 import { antigravityChatNamingHome } from './antigravity-chat-naming-home'
 import { observeAntigravityChildSessions } from './antigravity-child-session-observer'
 import { AGY_CONVERSATION_BACKEND } from './agy-conversation-backend'
-import * as host from './antigravity-host-acp'
+import {
+  AGY_SKIP_PERMISSIONS_FLAG,
+  ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION,
+  antigravityHostAccountHome,
+  isAntigravityHostAccountHome
+} from './antigravity-host-acp'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import {
   antigravityOwnPermissionGrantsFullAccess,
@@ -111,7 +115,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   command: 'agy',
   args: ({ fullAccess, additionalDirs = [] }) => [
     'acp',
-    ...(fullAccess ? [host.AGY_SKIP_PERMISSIONS_FLAG] : []),
+    ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : []),
     ...additionalDirs.flatMap((dir) => ['--add-dir', dir])
   ],
   userLaunchArgs: (tokens, env, cwd) =>
@@ -157,10 +161,9 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     agyHomeAuthFilePaths(antigravityUserHome(env) || homePath, env),
   account: {
     pin: { accountHomeVariable: 'GEMINI_HOME' },
-    resolve: async ({ launchEnv }) =>
-      host.antigravityHostAccountHome(antigravityUserHome(launchEnv)),
+    resolve: async ({ launchEnv }) => antigravityHostAccountHome(antigravityUserHome(launchEnv)),
     environment: (home, env) => {
-      if (!host.isAntigravityHostAccountHome(home)) {
+      if (!isAntigravityHostAccountHome(home)) {
         throw new Error("this chat runs on the host's agy")
       }
       return env
@@ -171,16 +174,13 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       if (savedChatAuthOverridesAgyHost(config)) {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
-      if (agyProfileRoutingEnabled()) {
-        return
-      }
       if (purpose !== 'listing') {
         await clearStaleAgyOverrideAuthState(env, config, envToDelete)
       }
       return restoreSelectedAntigravityAccount(env, envToDelete, invocation)
     }
   },
-  minimumVersions: [host.ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
+  minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
   installDirectories: ({ env, homePath }) => [
     ...(process.platform === 'win32'
       ? windowsLocalAppDataBinDirectories(env, homePath, 'agy')
@@ -312,9 +312,9 @@ export const ANTIGRAVITY_LAUNCH_SPEC = {
     spec: ANTIGRAVITY_AGY_LAUNCH_SPEC,
     pins: (home) =>
       !!profileHome(home) ||
-      host.isAntigravityHostAccountHome(home) ||
+      isAntigravityHostAccountHome(home) ||
       antigravityOrcaHomeFolder(home) !== null,
-    ownLogin: host.isAntigravityHostAccountHome,
+    ownLogin: isAntigravityHostAccountHome,
     followsSelectionBeforeFirstTurn: true,
     specFor: agyOrcaHomeSpec,
     otherSpecs: [ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC],

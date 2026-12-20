@@ -253,7 +253,7 @@ it('recovers a committed switch after pointer readback fails and keeps repeats s
       )
     )
   await msgErr(store.select('b'), 'pointer publication')
-  expect(sel.current()).toBe('a')
+  expect(sel.current()).toBe('b')
   fail.mockRestore()
   const writes = vi.spyOn(durable, 'writeFileDurable')
   expect((await store.select('b')).changed).toBe(false)

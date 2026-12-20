@@ -10,6 +10,7 @@ import {
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
+import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
 
 const PINNED_DIR_FLAGS =
@@ -293,4 +294,23 @@ export async function syncBoundedUserFile(
     return false
   }
   return writeBoundedUserBytes(home, subDir, fileName, content, assertCurrent)
+}
+
+/** Clears stale `acp-auth-state.json` inside `<home>/<appDataDir>/cache` without traversing symlinks. */
+export async function clearContainedStaleOverrideAuthState(
+  home: string,
+  appDataDir: string
+): Promise<void> {
+  const pinnedCache = await openPinnedSubdirectory(home, [appDataDir, 'cache'], {
+    create: false
+  }).catch(() => null)
+  if (!pinnedCache) {
+    return
+  }
+  try {
+    await pinnedCache.assertStillContained()
+    await clearStaleAgyOverrideAuthStateAt(join(pinnedCache.dirPath, 'acp-auth-state.json'))
+  } finally {
+    await pinnedCache.close()
+  }
 }

@@ -1,4 +1,3 @@
-import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { chmod, copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
@@ -111,9 +110,6 @@ export async function agyDiscoveryHomeArgs(
     userHome?: string
   }
 ): Promise<string[]> {
-  if (agyProfileRoutingEnabled() && sourceHome && basename(sourceHome) === '.gemini') {
-    return ['--gemini-dir', sourceHome, '--app-data-dir', 'antigravity-cli']
-  }
   const home = join(folder, 'agy-home')
   const appData =
     !sourceHome || basename(sourceHome) === '.gemini' ? 'antigravity-cli' : ANTIGRAVITY_ACP_HOME

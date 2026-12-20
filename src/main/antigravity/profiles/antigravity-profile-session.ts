@@ -1,7 +1,14 @@
+import { profileIndex } from './agy-profile-index'
+import { antigravitySessionSlotsRoot } from '../agy-stranded-login'
+import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { AGY_HOST_SELECTION } from '../agy-account-selection'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { antigravityHostAccountHome } from '../antigravity-host-acp'
-import { selectedAgyProfile, rejectAgyDirectoryOverrides } from './agy-profile-launch'
+import {
+  pinnedProfile,
+  selectedAgyProfile,
+  rejectAgyDirectoryOverrides
+} from './agy-profile-launch'
 import { AcpListingRefused } from '../../acp/discovery/acp-listing-refused'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -54,7 +61,7 @@ export function profileHome(home?: AgentSessionAccountHome) {
 }
 
 export async function checkProfile(path: string, data: string, user: string) {
-  if ((await profiles.requireAntigravityProfile(data, basename(path), user)) !== path) {
+  if ((await pinnedProfile(data, basename(path), user)) !== path) {
     throw new Error('Unexpected Antigravity account home')
   }
 }
@@ -99,7 +106,39 @@ export async function profileHistorySource(
   }
   const find = (root: string) =>
     slots.findAntigravitySlotForConversation(root, id, { userHome: user, assertCurrent })
-  return (await find(profile)) ?? (await find(data)) ?? canonical
+  const existing = (await find(profile)) ?? (await find(data))
+  const chat = basename(previousSlot)
+  if (existing || !agyProfileRoutingEnabled() || !isNativeChatScratchFolderName(chat)) {
+    return existing ?? canonical
+  }
+  // A removed login leaves its private chat slots available for copy-only resume.
+  const { root, load } = profileIndex(data)
+  const live = await load()
+  if (live) {
+    for await (const entry of await openDirectory(root)) {
+      assertCurrent?.()
+      if (
+        !entry.isDirectory() ||
+        !profiles.isValidAntigravityAccountId(entry.name) ||
+        live.byId.has(entry.name)
+      ) {
+        continue
+      }
+      const retired = join(root, entry.name)
+      const parent = antigravitySessionSlotsRoot(retired)
+      const slot = join(parent, chat)
+      const safe = async () => {
+        for (const dir of [retired, parent, slot, join(slot, 'conversations')]) {
+          await profiles.privateDirectory(dir, false)
+        }
+        return slots.hasCommittedAntigravityConversationDb(slot, id)
+      }
+      if (await safe().catch(() => false)) {
+        return slot
+      }
+    }
+  }
+  return canonical
 }
 
 export function profileAcpSpec(

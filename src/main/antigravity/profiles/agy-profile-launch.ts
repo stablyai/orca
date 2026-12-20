@@ -1,3 +1,5 @@
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import { profileIndex, launchSelection } from './agy-profile-index'
 import { pinAgyWorkerPath } from './agy-worker-path'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
 import { homedir } from 'node:os'
@@ -17,7 +19,29 @@ import {
   requireAntigravityProfile
 } from './antigravity-profile-paths'
 
+export async function pinnedProfile(data: string, id: string, home: string) {
+  const dir = await requireAntigravityProfile(data, id, home)
+  if (agyProfileRoutingEnabled()) {
+    const row = (await profileIndex(data).load())?.byId.get(id)
+    if (!row || row.needsReauth || row.retiring) {
+      throw new Error('Antigravity profile is unavailable.')
+    }
+    await assertCommitted(dir)
+  }
+  return dir
+}
+
 export async function selectedAgyProfile(data: string, userHome = homedir()) {
+  if (agyProfileRoutingEnabled()) {
+    const accountId = await launchSelection(data, userHome)
+    return accountId
+      ? {
+          kind: 'managed' as const,
+          accountId,
+          profileDir: await pinnedProfile(data, accountId, userHome)
+        }
+      : null
+  }
   const selection = await readAntigravityHostPointer(data, { userHome })
   if (selection.kind === 'invalid') {
     throw new Error(`Cannot launch agy: ${selection.reason}`)
@@ -123,7 +147,7 @@ export async function resolveAgyProfileLaunch(
       : account === 'default'
         ? undefined
         : account.startsWith('id:')
-          ? await requireAntigravityProfile(data, account.slice(3), user)
+          ? await pinnedProfile(data, account.slice(3), user)
           : null
   if (profile === null) {
     throw new Error('Invalid agy launch account.')
@@ -155,6 +179,7 @@ export async function resolveAgyProfileLaunch(
   env.ORCA_AGY_USER_DATA = data
   env.GEMINI_HOME = profile
   await pinAgyWorkerPath(env, capability.binaryPath)
+  await pinnedProfile(data, basename(profile), user)
   return {
     program: capability.binaryPath,
     args:

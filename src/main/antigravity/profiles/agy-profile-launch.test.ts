@@ -1,5 +1,6 @@
 import { addOrcaWslInteropEnv } from '../../pty/shell-startup/wsl-orca-env'
 import * as headless from './agy-headless-launch'
+import { profileAccounts } from './antigravity-profile-accounts'
 import { pinAgyWorkerPath } from './agy-worker-path'
 import { buildAgentResumeStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { resolveAcpLaunchInvocation } from '../../acp/launch/acp-structured-launch-resolution'
@@ -31,6 +32,21 @@ let data: string
 async function select(id: string) {
   const { profileDir, appDataDir } = await ensureAntigravityProfileDir(data, id)
   await writeFile(join(appDataDir, 'antigravity-oauth-token'), '{}')
+  await profileAccounts(data).edit((state) => ({
+    accounts: [
+      ...state.accounts.filter((a) => a.id !== id),
+      {
+        id,
+        email: null,
+        subject: id,
+        authMethod: 'consumer',
+        createdAt: 1,
+        updatedAt: 1,
+        needsReauth: false
+      }
+    ],
+    selectedAccountId: id
+  }))
   await writeAntigravityHostPointer(data, profileDir)
   return profileDir
 }
@@ -311,7 +327,7 @@ it('refuses a batch-only launcher for a managed PowerShell command', async () =>
   const env = {}
   await installAgyLauncher(env, data, 'orca.cmd')
   expect(env).toHaveProperty('ORCA_AGY_UNAVAILABLE', '1')
-  await writeAntigravityHostPointer(data, null)
+  await profileAccounts(data).select(null)
   const normal = {}
   await installAgyLauncher(normal, data, 'orca.cmd')
   expect(normal).not.toHaveProperty('ORCA_AGY_UNAVAILABLE')

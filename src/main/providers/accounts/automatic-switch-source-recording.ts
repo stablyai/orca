@@ -190,7 +190,7 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
   after: number,
   now: number,
   accountIds: ReadonlySet<string>,
-  hostHome: AgentSessionAccountHome,
+  hostHome: AgentSessionAccountHome | ((id: string) => AgentSessionAccountHome),
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
   deps: {
     settings: () => T
@@ -208,7 +208,10 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
       trigger.cut.turnEndedAt <= after ||
       trigger.cut.turnEndedAt > now ||
       !accountIds.has(source) ||
-      !sameAccountHome(trigger.home, hostHome) ||
+      !sameAccountHome(
+        trigger.home,
+        typeof hostHome === 'function' ? hostHome(source) : hostHome
+      ) ||
       !isCurrent(trigger)
     ) {
       continue
