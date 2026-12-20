@@ -7,6 +7,7 @@ import {
   mobileDiffReviewCommentMatchesItem,
   type MobileDiffReviewQueueItem
 } from '../diff-state/mobile-diff-review-queue'
+import { isMobileDiffReviewCommentStale } from '../diff-state/mobile-diff-review-state'
 
 export type CreateMobileDiffCommentInput = {
   worktreeId: string
@@ -20,6 +21,7 @@ export type CreateMobileDiffCommentInput = {
   createdAt: number
   scope?: DiffReviewScope
   diffIdentity?: string
+  unstagedDiffContentId?: string
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -61,6 +63,10 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       scope: normalizeScope(candidate.scope),
       oldPath: typeof candidate.oldPath === 'string' ? candidate.oldPath : undefined,
       diffIdentity: typeof candidate.diffIdentity === 'string' ? candidate.diffIdentity : undefined,
+      unstagedDiffContentId:
+        typeof candidate.unstagedDiffContentId === 'string'
+          ? candidate.unstagedDiffContentId
+          : undefined,
       side: 'modified'
     })
   })
@@ -90,6 +96,7 @@ export function createMobileDiffComment(input: CreateMobileDiffCommentInput): Di
     createdAt: input.createdAt,
     scope: input.scope,
     diffIdentity: input.diffIdentity,
+    unstagedDiffContentId: input.unstagedDiffContentId,
     side: 'modified'
   })
   return comment ?? null
@@ -162,7 +169,8 @@ export function sendableMobileDiffComments(
 /** The open file's notes by line, and which were written against an older version of its diff. */
 export function mobileDiffReviewNotesForItem(
   comments: readonly DiffComment[],
-  item: MobileDiffReviewQueueItem | null
+  item: MobileDiffReviewQueueItem | null,
+  readUnstagedDiffContentId?: () => string
 ): { commentsByLine: Map<number, DiffComment[]>; staleCommentIds: Set<string> } {
   const commentsByLine = new Map<number, DiffComment[]>()
   const staleCommentIds = new Set<string>()
@@ -177,7 +185,7 @@ export function mobileDiffReviewNotesForItem(
       ...(commentsByLine.get(comment.lineNumber) ?? []),
       comment
     ])
-    if (comment.diffIdentity !== undefined && comment.diffIdentity !== item.diffIdentity) {
+    if (isMobileDiffReviewCommentStale(comment, item.diffIdentity, readUnstagedDiffContentId)) {
       staleCommentIds.add(comment.id)
     }
   }
