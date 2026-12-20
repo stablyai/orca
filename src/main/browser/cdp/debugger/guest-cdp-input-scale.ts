@@ -1,4 +1,8 @@
 import type { WebContents } from 'electron'
+import {
+  DEBUGGER_COMMAND_TIMEOUT_MS,
+  runDebuggerCommandWithTimeout
+} from '../screencast/browser-screencast-debugger-command'
 
 const wheelFits = new WeakMap<WebContents, number>()
 
@@ -10,13 +14,55 @@ export function setGuestCdpWheelFitScale(guest: WebContents, scale: number): voi
   }
 }
 
-const scales = new WeakMap<WebContents, { scale: number; epoch: number; detach: () => void }>()
+const scales = new WeakMap<WebContents, { scale: number; detach: () => void }>()
+const writes = new WeakMap<WebContents, Promise<void>>()
 
-export function setGuestCdpInputScale(guest: WebContents, scale: number, epoch: number): void {
+export function runGuestCdpViewportOperation<T>(
+  guest: WebContents,
+  write: () => Promise<T>
+): Promise<T> {
+  const previous = writes.get(guest) ?? Promise.resolve()
+  const pending = previous.then(write)
+  const forget = (): void => {
+    if (writes.get(guest) === settled) {
+      writes.delete(guest)
+    }
+  }
+  const settled = pending.then(forget, forget)
+  writes.set(guest, settled)
+  return pending
+}
+
+export function afterGuestCdpViewportWrites(
+  guest: WebContents,
+  send: () => Promise<unknown>,
+  deadlineAt = Date.now() + DEBUGGER_COMMAND_TIMEOUT_MS
+): Promise<unknown> {
+  const waiting = writes.has(guest)
+  const pending = runGuestCdpViewportOperation(guest, () => {
+    if (Date.now() >= deadlineAt) {
+      throw new Error('Timed out waiting for the browser viewport before input.')
+    }
+    return send()
+  })
+  return waiting
+    ? runDebuggerCommandWithTimeout(
+        'Input waiting for viewport',
+        () => pending,
+        deadlineAt - Date.now()
+      )
+    : pending
+}
+
+export function readGuestCdpInputScale(guest: WebContents): number {
+  return scales.get(guest)?.scale ?? 1
+}
+
+export function setGuestCdpInputScale(guest: WebContents, scale: number): void {
   clearGuestCdpInputScale(guest)
   if (scale !== 1) {
     const detach = (): void => clearGuestCdpInputScale(guest)
-    scales.set(guest, { scale, epoch, detach })
+    scales.set(guest, { scale, detach })
     guest.debugger.once('detach', detach)
   }
 }
@@ -33,14 +79,12 @@ export function scaleGuestCdpInput(
   guest: WebContents,
   method: string,
   params: Record<string, unknown> | undefined,
-  sessionId: string | undefined,
-  epoch: number
+  sessionId: string | undefined
 ): Record<string, unknown> | undefined {
   if (!params || !method.startsWith('Input.')) {
     return params
   }
-  const current = scales.get(guest)
-  const scale = !sessionId && current?.epoch === epoch ? current.scale : 1
+  const scale = !sessionId ? readGuestCdpInputScale(guest) : 1
   const wheelFit =
     method === 'Input.dispatchMouseEvent' && params.type === 'mouseWheel'
       ? (wheelFits.get(guest) ?? 1)

@@ -1,9 +1,14 @@
+const appliedFits = new WeakMap<HTMLElement, number>()
 const reported = new WeakMap<HTMLElement, { guestId: number; scale: number }>()
 
-export function reportBrowserPageFitScale(content: HTMLElement, scale: number): void {
+export function reportBrowserPageFitScale(
+  content: HTMLElement,
+  scale = appliedFits.get(content) ?? 1
+): void {
   if (!window.api?.browser.reportScreencastFitScale) {
     return
   }
+  appliedFits.set(content, scale)
   try {
     const guest = content.querySelector<Electron.WebviewTag>('webview')
     if (!guest) {

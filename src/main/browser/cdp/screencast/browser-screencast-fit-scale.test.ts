@@ -42,8 +42,7 @@ it('accepts fit feedback only from the guest owner main frame', () => {
       guest,
       'Input.dispatchMouseEvent',
       { type: 'mouseWheel', x: 10, y: 20, deltaY: 200 },
-      undefined,
-      0
+      undefined
     )
   ).toEqual({ type: 'mouseWheel', x: 10, y: 20, deltaY: 100 })
 })
