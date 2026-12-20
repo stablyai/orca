@@ -18,7 +18,10 @@ import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../bot-presentation'
 import { importGoogleApp } from './google-connect-client'
-import { answerGoogleSetup, startGoogleSetupInChat } from './setup-cards/google-setup-run-store'
+import {
+  startGoogleSetupInChat,
+  startImportedGoogleSetupInChat
+} from './setup-cards/google-setup-run-store'
 import { useGoogleClientFile } from './use-google-client-file'
 
 type GoogleHostChoiceBot = Pick<Bot, 'id' | 'name'> & Parameters<typeof startGoogleSetupInChat>[0]
@@ -66,16 +69,16 @@ export function GoogleHostChoiceDialog({
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const start = (then?: () => Promise<void>): void => {
+  const start = (
+    begin: () => Promise<unknown> = () => startGoogleSetupInChat(bot, 'add-connector')
+  ): void => {
     onOpenChange(false)
-    void startGoogleSetupInChat(bot, 'add-connector')
-      .then(then)
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
+    void begin().catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   // A team's file skips making the app: the chat's setup carries on from it, as its own Import does.
   const file = useGoogleClientFile(async (text) => {
     await importGoogleApp(botTarget(bot), text)
-    start(() => answerGoogleSetup(bot, 'path', ['import']))
+    start(() => startImportedGoogleSetupInChat(bot))
   })
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
