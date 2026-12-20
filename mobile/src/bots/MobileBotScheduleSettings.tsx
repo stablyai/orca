@@ -74,11 +74,13 @@ export function useBotScheduleSettings(
   if (!tidyUpSupported(bot.agent)) {
     return { rows: [], page: null }
   }
-  // The hours are read in the zone of the device that set them; an older host has no field for it.
+  // A schedule with no zone takes this device's and a saved one stays; an older host has no field.
   const saveLookAround = (change: Partial<BotLookAround>) =>
     void save({
       lookAround:
-        supportsLookAroundZone && (change.every !== undefined || change.weekdaysOnly !== undefined)
+        supportsLookAroundZone &&
+        !botLookAround(bot).timeZone &&
+        (change.every !== undefined || change.weekdaysOnly !== undefined)
           ? { ...change, timeZone: deviceTimeZone() }
           : change
     })

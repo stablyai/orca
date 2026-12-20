@@ -49,6 +49,14 @@ describe('orca bot look-around set custom hours', () => {
     expect(() => parseLookAroundInterval(value)).toThrow('Invalid --interval')
   })
 
+  it.each(['interval', 'from', 'to'])('refuses an empty --%s instead of dropping it', (name) => {
+    expect(() => getLookAroundCustomFlags(new Map([[name, '']]))).toThrow(`Invalid --${name}`)
+  })
+
+  it('refuses an empty --tz instead of dropping it', () => {
+    expect(() => getLookAroundTimeZoneFlag(new Map([['tz', '']]))).toThrow('Unknown time zone')
+  })
+
   it('names only the parts it was given, and no zone unless asked', () => {
     const flags = new Map<string, string | boolean>([['to', '17:30']])
     expect(getLookAroundCustomFlags(flags)).toEqual({ custom: { to: '17:30' } })

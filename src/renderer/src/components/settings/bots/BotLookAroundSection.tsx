@@ -104,9 +104,10 @@ export function BotLookAroundSection({
   const change = (next: LookAroundUpdate): void => {
     void update({ lookAround: next })
   }
-  // The hours are read in the zone of the computer they were set from; an older host has no field for it.
+  // A schedule with no zone takes this computer's; a saved one moves only through "Use <zone>".
+  // An older host has no field for it.
   const changeSchedule = (next: LookAroundUpdate): void =>
-    change(supportsCustom ? { ...next, timeZone: deviceTimeZone() } : next)
+    change(supportsCustom && !setting.timeZone ? { ...next, timeZone: deviceTimeZone() } : next)
   const typedFocus = focus.trim()
   useSaveOnClose(typedFocus !== setting.focus ? () => change({ focus: typedFocus }) : null)
 

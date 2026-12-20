@@ -1,4 +1,4 @@
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   isKnownTimeZone,
@@ -22,7 +22,7 @@ export function parseLookAroundInterval(value: string): number {
 }
 
 function clockFlag(flags: Flags, name: 'from' | 'to'): string | undefined {
-  const value = getOptionalStringFlag(flags, name)?.trim()
+  const value = getOptionalStringFlagAllowingEmpty(flags, name)?.trim()
   if (value !== undefined && !TIDY_UP_TIME_PATTERN.test(value)) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -37,7 +37,8 @@ function clockFlag(flags: Flags, name: 'from' | 'to'): string | undefined {
 export function getLookAroundCustomFlags(flags: Flags): {
   custom?: { intervalMinutes?: number; from?: string; to?: string }
 } {
-  const interval = getOptionalStringFlag(flags, 'interval')
+  // An empty value is refused by its parser, not read as the flag being absent.
+  const interval = getOptionalStringFlagAllowingEmpty(flags, 'interval')
   const from = clockFlag(flags, 'from')
   const to = clockFlag(flags, 'to')
   if (interval === undefined && from === undefined && to === undefined) {
@@ -55,7 +56,7 @@ export function getLookAroundCustomFlags(flags: Flags): {
 /** The zone the hours are read in. Never defaulted here: a bot's chat runs on its host, whose clock
  *  is not the owner's, so only a named zone is saved. */
 export function getLookAroundTimeZoneFlag(flags: Flags): { timeZone?: string } {
-  const timeZone = getOptionalStringFlag(flags, 'tz')?.trim()
+  const timeZone = getOptionalStringFlagAllowingEmpty(flags, 'tz')?.trim()
   if (timeZone === undefined) {
     return {}
   }
