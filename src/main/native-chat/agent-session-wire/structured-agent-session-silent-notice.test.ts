@@ -41,7 +41,7 @@ function createInMemoryJournalHost(sessionId: string) {
         revision,
         body,
         sequence: ++sequence,
-        observedAt: Date.now()
+        observedAt: 1_700_000_000_100
       })
     }
   }

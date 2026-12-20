@@ -215,12 +215,16 @@ export function createBotAutomationDispatcher(
           : saved === 'thread'
             ? threadResults(threads, run, target, send.sessionId)
             : saved
+      const ownsConversation = route.kind === 'take' && isNewBotAutomationConversation(runsIn)
+      const deleteChatAfterRun = ownsConversation && automation.bot?.deleteChatAfterRun === true
       launch = {
         sessionKind: 'chat',
         workspaceId: target.workspaceId,
         workspaceDisplayName: target.bot.name,
         terminalSessionId: null,
         chatSessionId: send.sessionId,
+        ownsRunChat: ownsConversation,
+        deleteChatAfterRun,
         // Started once the run takes it, so a send refused after admission ends the run one way.
         get completion() {
           handedOff = true
@@ -240,7 +244,8 @@ export function createBotAutomationDispatcher(
           runsIn,
           resultsTo,
           ...(route.kind === 'take' ? {} : { threadPost: route.conversation }),
-          ownsConversation: route.kind === 'take' && isNewBotAutomationConversation(runsIn),
+          ownsConversation,
+          deleteChatAfterRun,
           isOpen: gate.open
         })
       return launch

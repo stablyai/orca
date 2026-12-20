@@ -10,7 +10,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 export function hiddenBotAutomationSessionIds(
   automations: readonly Pick<Automation, 'id' | 'bot'>[],
-  runs: readonly Pick<AutomationRun, 'automationId' | 'chatSessionId'>[],
+  runs: readonly Pick<AutomationRun, 'automationId' | 'chatSessionId' | 'ownsRunChat'>[],
   rootOf: (sessionId: string) => string = (id) => id
 ): Set<string> {
   const hiddenIds = new Set(
@@ -21,7 +21,8 @@ export function hiddenBotAutomationSessionIds(
     return sessions
   }
   for (const run of runs) {
-    if (run.chatSessionId && hiddenIds.has(run.automationId)) {
+    // Never hide a pre-existing or reused thread-owner conversation that the run did not create.
+    if (run.chatSessionId && run.ownsRunChat !== false && hiddenIds.has(run.automationId)) {
       sessions.add(run.chatSessionId)
       sessions.add(rootOf(run.chatSessionId))
     }

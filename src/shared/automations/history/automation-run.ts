@@ -196,6 +196,10 @@ export type AutomationRun = {
   deliverOnlyHash?: string
   /** Set when a deliver-only run was suppressed as a duplicate; excluded from hourly delivery quota (#70732). */
   deliverOnlyDeduped?: true
+  /** Launch-time ownership of `chatSessionId`, preserved across edits and restart recovery (#46357). */
+  ownsRunChat?: boolean
+  /** Launch-time ephemeral deletion flag, preserved across edits and restart recovery (#46357). */
+  deleteChatAfterRun?: boolean
 }
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
@@ -247,6 +251,8 @@ export type AutomationDispatchResult = Pick<
   setupSkippedContent?: SetupTrustMismatch
   deliverOnlyHash?: string
   deliverOnlyDeduped?: true
+  ownsRunChat?: boolean
+  deleteChatAfterRun?: boolean
 }
 
 /** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */

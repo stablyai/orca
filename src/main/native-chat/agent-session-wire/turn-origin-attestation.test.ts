@@ -129,6 +129,12 @@ describe('verifiable turn origin attestation', () => {
       sender: { kind: 'connector', verified: false, name: 'Nora', source: 'slack' }
     })
 
+    // Host-generated card-answer lines (e.g. tellSetupHome) without a person send fail closed to automation.
+    expect(classifyTurnOrigin(baseMessage({ origin: 'card-answer' }), { origin: 'host' })).toEqual({
+      origin: 'automation',
+      sender: { kind: 'orca', verified: false }
+    })
+
     // Missing person submission fails closed to automation.
     expect(classifyTurnOrigin(baseMessage(), undefined)).toEqual({
       origin: 'automation',

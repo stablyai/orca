@@ -52,7 +52,7 @@ function createFakeGroupRuntime(group: BotGroup) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal BotGroupRuntime test double
     groups: runtime as unknown as BotGroupRuntime,
     setLocalNotices: (enabled: boolean) => {
-      storedGroup = { ...storedGroup, localNotices: { enabled, updatedAt: Date.now() } }
+      storedGroup = { ...storedGroup, localNotices: { enabled, updatedAt: 1_700_000_000_100 } }
     },
     messages,
     getChangedCalls: () => changedCalls

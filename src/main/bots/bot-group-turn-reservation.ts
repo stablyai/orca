@@ -27,7 +27,21 @@ export async function reserveGroupTurns(
   history: BotGroupMessage[]
   completed: Awaited<ReturnType<typeof completedGroupReplies>>
 }> {
-  const page = groups.store.roomMessages(group.id, threadId, 40)
+  // Skip display-only notices before applying the 40-message context cap so notices never push out real turns.
+  const collected: BotGroupMessage[] = []
+  let beforeSequence = Number.MAX_SAFE_INTEGER
+  for (let pages = 0; pages < 20 && collected.length < 40; pages += 1) {
+    const batch = groups.store.roomMessages(group.id, threadId, 40, beforeSequence)
+    if (batch.length === 0) {
+      break
+    }
+    collected.unshift(...batch.filter((message) => message.author.kind !== 'notice'))
+    if (batch.length < 40) {
+      break
+    }
+    beforeSequence = batch[0]!.sequence
+  }
+  const page = collected.slice(-40)
   const neverReached = new Set<string>()
   const completed = await completedGroupReplies(
     groups,

@@ -11,7 +11,7 @@ import {
 } from '../../../../../native-chat/agent-session-wire/structured-agent-session-silent-notice'
 import {
   getHostTurnOriginPublicKey,
-  getSessionTurnOrigin
+  readSessionTurnOrigin
 } from '../../../../../native-chat/agent-session-wire/turn-origin-attestation'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
@@ -61,7 +61,7 @@ export const STRUCTURED_AGENT_SESSION_NOTICE_METHODS = [
       return {
         sessionId: params.sessionId,
         publicKey: getHostTurnOriginPublicKey(),
-        attestation: getSessionTurnOrigin(params.sessionId)
+        attestation: await readSessionTurnOrigin(params.sessionId)
       }
     }
   })

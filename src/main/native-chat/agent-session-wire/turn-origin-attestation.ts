@@ -9,7 +9,7 @@ import {
   verify,
   type KeyObject
 } from 'node:crypto'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
   AgentJournalMessageItem,
@@ -132,12 +132,6 @@ export function classifyTurnOrigin(
         verified: false,
         ...(body.typedBy.deviceId ? { deviceId: body.typedBy.deviceId } : {})
       }
-    }
-  }
-  if (body.origin === 'card-answer') {
-    return {
-      origin: 'human',
-      sender: { kind: 'owner', verified: true }
     }
   }
   if (body.memorySource) {
@@ -268,6 +262,8 @@ export async function recordSessionTurnOrigin(input: {
       await rename(tmpPath, targetPath)
     } catch {
       await rm(tmpPath, { force: true }).catch(() => undefined)
+      // Invalidate any prior turn's file so hooks never read a stale origin as active.
+      await rm(targetPath, { force: true }).catch(() => undefined)
     }
   }
   return attestation
@@ -275,6 +271,27 @@ export async function recordSessionTurnOrigin(input: {
 
 export function getSessionTurnOrigin(sessionId: string): SignedTurnOriginAttestation | null {
   return activeTurnOriginBySession.get(sessionId) ?? null
+}
+
+/** Reads the active turn origin, falling back to the verified on-disk file if evicted from memory. */
+export async function readSessionTurnOrigin(
+  sessionId: string,
+  userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : undefined
+): Promise<SignedTurnOriginAttestation | null> {
+  const cached = activeTurnOriginBySession.get(sessionId)
+  if (cached) {
+    return cached
+  }
+  if (!userDataPath) {
+    return null
+  }
+  try {
+    const parsed = JSON.parse(await readFile(turnOriginFilePath(userDataPath, sessionId), 'utf8'))
+    const checked = verifyTurnOriginAttestation(parsed, getHostTurnOriginPublicKey())
+    return checked.valid && checked.payload.sessionId === sessionId ? parsed : null
+  } catch {
+    return null
+  }
 }
 
 export function clearSessionTurnOrigin(sessionId: string, userDataPath?: string): void {

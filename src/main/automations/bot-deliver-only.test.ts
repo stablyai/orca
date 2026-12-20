@@ -8,8 +8,11 @@ import type { Bot } from '../../shared/bot-types'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import { hiddenBotAutomationSessionIds } from '../bots/bot-hidden-automation-runs'
 import { assertDeliverOnlyAutomationPolicy } from '../runtime/rpc/methods/automations/runs-in-caller-chat'
-import { executeDeliverOnlyAutomation, type BotDeliverOnlyDependencies } from './bot-deliver-only'
-import { deliverOnlyContentHash } from './bot-deliver-only'
+import {
+  deliverOnlyContentHash,
+  executeDeliverOnlyAutomation,
+  type BotDeliverOnlyDependencies
+} from './bot-deliver-only'
 import { sanitizeDeliverOnlyText } from '../../shared/automations/deliver-only'
 import { runAutomationLaunch } from './dispatch/automation-launch-runner'
 import { buildPrecheckEnv } from './dispatch/precheck-env'
@@ -460,11 +463,13 @@ describe('deliver-only bot automations (#70732) and hidden runs (#46357)', () =>
     const sessions = hiddenBotAutomationSessionIds(
       [hidden, visible],
       [
-        { automationId: 'auto-hidden', chatSessionId: 'sess-hidden-1' },
-        { automationId: 'auto-visible', chatSessionId: 'sess-visible-1' }
+        { automationId: 'auto-hidden', chatSessionId: 'sess-hidden-1', ownsRunChat: true },
+        { automationId: 'auto-hidden', chatSessionId: 'sess-reused-owner', ownsRunChat: false },
+        { automationId: 'auto-visible', chatSessionId: 'sess-visible-1', ownsRunChat: true }
       ]
     )
     expect(sessions.has('sess-hidden-1')).toBe(true)
+    expect(sessions.has('sess-reused-owner')).toBe(false)
     expect(sessions.has('sess-visible-1')).toBe(false)
   })
 })

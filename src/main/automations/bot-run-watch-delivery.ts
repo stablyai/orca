@@ -23,6 +23,7 @@ export type WatchBotRunDelivery = {
   resultsTo: AutomationBotResultsTo
   threadPost?: ConversationKey
   ownsConversation: boolean
+  deleteChatAfterRun?: boolean
   isOpen?: () => boolean
   signal?: AbortSignal
 }
@@ -40,6 +41,7 @@ export async function watchAndDeliverBotRun({
   resultsTo,
   threadPost,
   ownsConversation,
+  deleteChatAfterRun,
   isOpen,
   signal
 }: WatchBotRunDelivery): Promise<BotRunCompletion> {
@@ -78,12 +80,9 @@ export async function watchAndDeliverBotRun({
   } finally {
     signal?.removeEventListener('abort', onAbort)
     // Only a conversation the run started is its own to release or delete, and only delete once delivery succeeded.
+    const shouldDelete = deleteChatAfterRun ?? automation.bot?.deleteChatAfterRun === true
     if (ownsConversation && !signal?.aborted) {
-      if (
-        automation.bot?.deleteChatAfterRun &&
-        completionSucceeded === true &&
-        sessions.deleteRunChat
-      ) {
+      if (shouldDelete && completionSucceeded === true && sessions.deleteRunChat) {
         void sessions.deleteRunChat(send.sessionId)
       } else {
         const reconcile =
