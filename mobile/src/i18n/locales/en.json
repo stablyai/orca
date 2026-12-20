@@ -5356,6 +5356,13 @@
     },
     "botNotice": {
       "settings": "Settings"
+    },
+    "automation": {
+      "waitingUntil": "Waiting until {{time}}",
+      "updated": "Updated",
+      "created": "Created",
+      "ran": "Ran",
+      "didNotStart": "{{name}} didn’t start"
     }
   },
   "sourceControl": {
