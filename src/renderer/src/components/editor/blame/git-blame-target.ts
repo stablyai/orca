@@ -9,11 +9,21 @@ import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-
 
 export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
 
+export type GitFileOwner = Pick<
+  OpenFile,
+  | 'worktreeId'
+  | 'filePath'
+  | 'relativePath'
+  | 'runtimeEnvironmentId'
+  | 'externalSshTargetId'
+  | 'operationProvenance'
+>
+
 /**
  * The repo that owns the file. Folder workspaces resolve the child repo, so git runs against a
  * registered repo root and its HEAD signal is the child's worktree id.
  */
-export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlameTarget | null {
+export function resolveGitBlameTarget(state: AppState, file: GitFileOwner): GitBlameTarget | null {
   const scope = parseWorkspaceKey(file.worktreeId)
   try {
     if (scope?.type !== 'folder') {

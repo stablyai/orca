@@ -1,16 +1,19 @@
 import type { AppState } from '@/store/types'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { resolveGitBlameTarget, type GitBlameTarget } from '../blame/git-blame-target'
+import {
+  resolveGitBlameTarget,
+  type GitBlameTarget,
+  type GitFileOwner
+} from '../blame/git-blame-target'
 
 /** Which repo, path and host a file's remote URL comes from; null when none can be named. */
 export function resolveRemoteFileUrlTarget(
   state: AppState,
-  file: OpenFile,
+  file: GitFileOwner,
   // Why: a conflict overview borrows a tab but shows Git's own path for the file.
   shownRelativePath: string
 ): GitBlameTarget | null {
