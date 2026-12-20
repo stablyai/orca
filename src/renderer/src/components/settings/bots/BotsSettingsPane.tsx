@@ -86,6 +86,17 @@ export function BotsSettingsPane({
             }
           />
         ) : null}
+        {enabled || settings.allowCliBotCreate === true ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.allowCliCreate', 'Allow local CLI to create bots')}
+            description={t(
+              'settings.bots.allowCliCreateDescription',
+              'Lets `orca bot create` on this computer create bots directly without a confirmation card. Off by default; any terminal or agent running on this computer can then create bots.'
+            )}
+            checked={settings.allowCliBotCreate === true}
+            onChange={() => updateSettings({ allowCliBotCreate: !settings.allowCliBotCreate })}
+          />
+        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}

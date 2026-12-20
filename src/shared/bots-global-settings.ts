@@ -7,6 +7,8 @@ export type BotsGlobalSettings = {
    * The first-bot card's Skip turns this off too, so Enable bots is the one switch that brings them back.
    */
   botsEnabled?: boolean
+  /** Local desktop opt-in (Settings › Bots), off by default: lets this computer's `orca bot create` create bots directly without a card. Never writable over RPC. */
+  allowCliBotCreate?: boolean
   /** Legacy preference kept optional for backwards compatibility with existing settings files. */
   skipNewHomeChatConfirm?: boolean
   /** Switching the agent in a bot's own Home Chat switches without asking, once Don't ask again was ticked. */
