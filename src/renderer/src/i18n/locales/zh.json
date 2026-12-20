@@ -18533,7 +18533,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "智能体控制已就绪",
                       "c94ff11e91": "无法重新检查设置状态",
                       "skillNotInstalled": "Orca CLI 技能尚未安装"
                     }

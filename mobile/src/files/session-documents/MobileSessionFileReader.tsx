@@ -208,7 +208,10 @@ function FileReaderDocument({
             {copyAnnouncement}
             <View style={styles.diffNotesTitleRow}>
               <MessageSquare size={14} color={colors.textSecondary} strokeWidth={2.2} />
-              <Text style={styles.diffNotesTitle}>
+              <Text
+                aria-live={Platform.OS === 'web' ? 'polite' : undefined}
+                style={styles.diffNotesTitle}
+              >
                 {count === 0
                   ? t('session.fileReader.noReviewNotes', 'No review notes')
                   : count === 1

@@ -19622,7 +19622,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "Die Agentensteuerung ist bereit.",
                       "skillNotInstalled": "Der Skill für die Orca CLI ist noch nicht installiert.",
                       "c94ff11e91": "Einrichtungsstatus konnte nicht erneut geprüft werden."
                     }
