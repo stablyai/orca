@@ -17,12 +17,15 @@ export type PersistedRemoteRuntimeHostChatNamingPushState = NonNullable<
   GlobalSettings['remoteHostChatNamingPushState']
 >
 
-/** Per-host last agreed value, divergence flag, and unresolved push intent; persisted so restarts keep all three. */
+/** Per-host last agreed value, divergence flag, unresolved push intent, and its uncertainty; persisted so restarts keep all of them. */
 export type RemoteRuntimeHostChatNamingPushState = {
   snapshots: Map<string, boolean>
   divergentHosts: Set<string>
   pendingIntents: Map<string, boolean>
+  uncertainHosts: Set<string>
   onChange?: () => void
+  /** Durably flushes the persisted state; awaited before an RPC may rely on a recorded intent. */
+  persist?: () => Promise<void>
 }
 
 export function createRemoteRuntimeHostChatNamingPushState(
@@ -32,6 +35,7 @@ export function createRemoteRuntimeHostChatNamingPushState(
   const snapshots = new Map<string, boolean>()
   const divergentHosts = new Set<string>()
   const pendingIntents = new Map<string, boolean>()
+  const uncertainHosts = new Set<string>()
   for (const [environmentId, entry] of Object.entries(persisted)) {
     if (typeof entry?.snapshot === 'boolean') {
       snapshots.set(environmentId, entry.snapshot)
@@ -42,8 +46,17 @@ export function createRemoteRuntimeHostChatNamingPushState(
     if (typeof entry?.pending === 'boolean') {
       pendingIntents.set(environmentId, entry.pending)
     }
+    if (entry?.uncertain === true) {
+      uncertainHosts.add(environmentId)
+    }
   }
-  return { snapshots, divergentHosts, pendingIntents, onChange }
+  // A pending intent with no recorded outcome may already have been applied before a crash.
+  for (const environmentId of pendingIntents.keys()) {
+    if (!divergentHosts.has(environmentId)) {
+      uncertainHosts.add(environmentId)
+    }
+  }
+  return { snapshots, divergentHosts, pendingIntents, uncertainHosts, onChange }
 }
 
 export function serializeRemoteRuntimeHostChatNamingPushState(
@@ -53,7 +66,8 @@ export function serializeRemoteRuntimeHostChatNamingPushState(
   const ids = new Set([
     ...state.snapshots.keys(),
     ...state.divergentHosts,
-    ...state.pendingIntents.keys()
+    ...state.pendingIntents.keys(),
+    ...state.uncertainHosts
   ])
   for (const environmentId of ids) {
     persisted[environmentId] = {
@@ -63,7 +77,8 @@ export function serializeRemoteRuntimeHostChatNamingPushState(
       ...(state.divergentHosts.has(environmentId) ? { divergent: true } : {}),
       ...(state.pendingIntents.has(environmentId)
         ? { pending: state.pendingIntents.get(environmentId) }
-        : {})
+        : {}),
+      ...(state.uncertainHosts.has(environmentId) ? { uncertain: true } : {})
     }
   }
   return persisted
@@ -125,6 +140,17 @@ function clearPending(state: RemoteRuntimeHostChatNamingPushState, environmentId
   }
 }
 
+function markUncertain(state: RemoteRuntimeHostChatNamingPushState, environmentId: string): void {
+  state.uncertainHosts.add(environmentId)
+  state.onChange?.()
+}
+
+function clearUncertain(state: RemoteRuntimeHostChatNamingPushState, environmentId: string): void {
+  if (state.uncertainHosts.delete(environmentId)) {
+    state.onChange?.()
+  }
+}
+
 async function readKnownHostValue(push: RemoteRuntimeHostChatNamingPush): Promise<boolean> {
   const hostValue = await push.readHostNaming()
   if (hostValue === undefined) {
@@ -161,15 +187,29 @@ export function pushRemoteRuntimeHostChatNaming(
         return
       }
       const hostValue = await readKnownHostValue(push)
-      // An earlier update may have been applied by the host after its response was lost.
       const pending = state.pendingIntents.get(push.environmentId)
-      if (pending !== undefined && hostValue === pending) {
-        recordSnapshot(state, push.environmentId, pending)
-        clearPending(state, push.environmentId)
+      if (pending !== undefined) {
+        const agreed = state.snapshots.get(push.environmentId) ?? HOST_FALLBACK
+        if (hostValue === agreed) {
+          // The earlier push never landed, or the host returned to the agreed value: resume.
+          clearPending(state, push.environmentId)
+          clearUncertain(state, push.environmentId)
+        } else if (hostValue === pending) {
+          // Ambiguous: our uncertain update applied, or the host was edited to the same value.
+          // The boolean setting offers no third value to tell them apart, so pause sync here.
+          markUncertain(state, push.environmentId)
+          return
+        } else {
+          adoptDivergent(state, push.environmentId, hostValue)
+          clearPending(state, push.environmentId)
+          clearUncertain(state, push.environmentId)
+          return
+        }
       }
       if (isDivergent(state, push.environmentId, hostValue)) {
         adoptDivergent(state, push.environmentId, hostValue)
         clearPending(state, push.environmentId)
+        clearUncertain(state, push.environmentId)
         return
       }
       // settings.update has no conditional/revision write, so re-read right before sending and
@@ -184,17 +224,29 @@ export function pushRemoteRuntimeHostChatNaming(
           recordSnapshot(state, push.environmentId, recheck)
         }
         clearPending(state, push.environmentId)
+        clearUncertain(state, push.environmentId)
         return
       }
       const antigravityChatNaming = readNaming().antigravityChatNaming
       recordPending(state, push.environmentId, antigravityChatNaming)
-      const response = await push.call('settings.update', { antigravityChatNaming })
+      // The intent must be durable before the host can apply the update; a failed save aborts
+      // the push here, before any RPC, so a crash cannot lose track of an applied update.
+      await state.persist?.()
+      let response: RuntimeRpcResponse<unknown>
+      try {
+        response = await push.call('settings.update', { antigravityChatNaming })
+      } catch (error) {
+        // Uncertain outcome: keep the intent and pause until the host returns to the agreed value.
+        markUncertain(state, push.environmentId)
+        throw error
+      }
       if (!response.ok) {
-        // Keep the pending intent: the host may still have applied the update.
+        markUncertain(state, push.environmentId)
         throw new Error(response.error.message)
       }
       recordSnapshot(state, push.environmentId, antigravityChatNaming)
       clearPending(state, push.environmentId)
+      clearUncertain(state, push.environmentId)
       const after = await push.readHostNaming().catch(() => undefined)
       if (after !== undefined && after !== antigravityChatNaming) {
         console.warn(

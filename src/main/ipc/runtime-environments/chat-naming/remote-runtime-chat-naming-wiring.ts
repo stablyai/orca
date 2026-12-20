@@ -75,7 +75,10 @@ export async function readHostNaming(
 let stopPrevious: (() => void) | null = null
 
 export function registerRemoteRuntimeChatNamingPush(args: {
-  store: Pick<Store, 'getSettings' | 'onSettingsChanged' | 'updateSettings'>
+  store: Pick<
+    Store,
+    'getSettings' | 'onSettingsChanged' | 'updateSettings' | 'updateSettingsAndFlush'
+  >
   getUserDataPath: () => string
 }): void {
   stopPrevious?.()
@@ -91,6 +94,15 @@ export function registerRemoteRuntimeChatNamingPush(args: {
       }
     }
   )
+  // Awaited before the update RPC: a crash after the host applies must not lose the intent.
+  state.persist = async () => {
+    const persisted = serializeRemoteRuntimeHostChatNamingPushState(state)
+    if (typeof args.store.updateSettingsAndFlush === 'function') {
+      await args.store.updateSettingsAndFlush({ remoteHostChatNamingPushState: persisted })
+    } else {
+      args.store.updateSettings?.({ remoteHostChatNamingPushState: persisted })
+    }
+  }
   const pushTo = (environmentId: string): void => {
     const call = (method: string, params: unknown) =>
       callRuntimeEnvironment(

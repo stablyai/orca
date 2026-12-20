@@ -414,28 +414,32 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     }
   }
 
-  it('confirms an applied update whose response timed out, then keeps syncing', async () => {
+  it('pauses an applied update whose response timed out until the host returns to the agreed value', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const host = timeoutHost('remote-timeout-applied', false, true)
     host.setDesktop(true)
     const before = createRemoteRuntimeHostChatNamingPushState()
     await host.pushWith(before)()
     expect(serializeRemoteRuntimeHostChatNamingPushState(before)).toEqual({
-      'remote-timeout-applied': { pending: true }
+      'remote-timeout-applied': { pending: true, uncertain: true }
     })
 
     const after = createRemoteRuntimeHostChatNamingPushState(
       serializeRemoteRuntimeHostChatNamingPushState(before)
     )
+    host.call.mockClear()
     await host.pushWith(after)()
+    expect(host.call).not.toHaveBeenCalled()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(after)).toEqual({
+      'remote-timeout-applied': { pending: true, uncertain: true }
+    })
+
+    host.setHostValue(false) // host returns to the agreed fallback value
+    await host.pushWith(after)()
+    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
     expect(serializeRemoteRuntimeHostChatNamingPushState(after)).toEqual({
       'remote-timeout-applied': { snapshot: true }
     })
-
-    host.call.mockClear()
-    host.setDesktop(false)
-    await host.pushWith(after)()
-    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: false })
     warn.mockRestore()
   })
 
@@ -446,7 +450,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     const state = createRemoteRuntimeHostChatNamingPushState()
     await host.pushWith(state)()
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
-      'remote-timeout-not-applied': { pending: true }
+      'remote-timeout-not-applied': { pending: true, uncertain: true }
     })
 
     await host.pushWith(state)()
@@ -466,7 +470,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     const state = createRemoteRuntimeHostChatNamingPushState()
     await host.pushWith(state)()
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
-      'remote-timeout-divergent': { pending: false }
+      'remote-timeout-divergent': { pending: false, uncertain: true }
     })
 
     host.setHostValue(true) // edited on the host before the retry reconciles
@@ -477,5 +481,94 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
       'remote-timeout-divergent': { snapshot: true, divergent: true }
     })
     warn.mockRestore()
+  })
+
+  it('does not confirm an uncertain push when the host was independently edited to the pending value', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const host = timeoutHost('remote-timeout-ambiguous', false, false)
+    host.setDesktop(true)
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    await host.pushWith(state)()
+
+    host.setHostValue(true) // independent per-host edit to the pending target
+    host.call.mockClear()
+    await host.pushWith(state)()
+    expect(host.call).not.toHaveBeenCalled()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-timeout-ambiguous': { pending: true, uncertain: true }
+    })
+
+    host.setDesktop(false) // a later desktop toggle must not overwrite the possible edit
+    await host.pushWith(state)()
+    expect(host.call).not.toHaveBeenCalled()
+
+    host.setHostValue(false) // host returns to the agreed fallback value: sync resumes
+    await host.pushWith(state)()
+    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: false })
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-timeout-ambiguous': { snapshot: false }
+    })
+    warn.mockRestore()
+  })
+
+  it('does not issue the update when the pending intent cannot be persisted', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const call = vi.fn(async () => ({
+      id: 'push',
+      ok: true as const,
+      result: {},
+      _meta: { runtimeId: 'remote-unpersisted' }
+    }))
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    state.persist = async () => {
+      throw new Error('disk full')
+    }
+
+    await pushRemoteRuntimeHostChatNaming(
+      {
+        environmentId: 'remote-unpersisted',
+        call,
+        readHostNaming: async () => false,
+        hostSupports: async () => 'supported'
+      },
+      () => ({ antigravityChatNaming: true }),
+      [],
+      state
+    )
+
+    expect(call).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(
+      '[remote-hosts] Could not copy chat naming to remote-unpersisted:',
+      expect.any(Error)
+    )
+    warn.mockRestore()
+  })
+
+  it('awaits the durable persist before issuing the update', async () => {
+    const order: string[] = []
+    const call = vi.fn(async () => {
+      order.push('rpc')
+      return { id: 'push', ok: true as const, result: {}, _meta: { runtimeId: 'remote-durable' } }
+    })
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    state.persist = async () => {
+      order.push('persist-start')
+      await Promise.resolve()
+      order.push('persist-end')
+    }
+
+    await pushRemoteRuntimeHostChatNaming(
+      {
+        environmentId: 'remote-durable',
+        call,
+        readHostNaming: async () => false,
+        hostSupports: async () => 'supported'
+      },
+      () => ({ antigravityChatNaming: true }),
+      [],
+      state
+    )
+
+    expect(order).toEqual(['persist-start', 'persist-end', 'rpc'])
   })
 })

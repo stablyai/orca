@@ -154,7 +154,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** This desktop's last agreed Antigravity naming value per remote host, plus hosts edited on the host itself. Desktop-only bookkeeping; never projected to hosts. */
     remoteHostChatNamingPushState?: Record<
       string,
-      { snapshot?: boolean; divergent?: boolean; pending?: boolean }
+      { snapshot?: boolean; divergent?: boolean; pending?: boolean; uncertain?: boolean }
     >
     /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */
     skipClaudeRateLimitResetConfirm: boolean
