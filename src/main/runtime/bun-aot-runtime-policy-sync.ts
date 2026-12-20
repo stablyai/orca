@@ -19,6 +19,37 @@ import type { BunAotRuntimeManager } from './bun-aot-runtime-manager'
 
 type LifecycleController = ReturnType<typeof createBunAotRuntimeLifecycleController>
 
+function ensureFailureMarkerChecked(
+  state: EarlyBunAotSafetyState,
+  userDataPath: string,
+  appVersion: string,
+  isAlive: () => boolean
+): Promise<void> {
+  if (state.failureMarkerChecked) {
+    return Promise.resolve()
+  }
+  if (!state.pendingFailureMarkerCheck) {
+    const check = hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion)
+      .then((hasMarker) => {
+        if (!isAlive() || state.failureMarkerChecked) {
+          return
+        }
+        state.failureMarkerChecked = true
+        if (hasMarker) {
+          state.disabledAfterFailure = true
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (state.pendingFailureMarkerCheck === check) {
+          state.pendingFailureMarkerCheck = null
+        }
+      })
+    state.pendingFailureMarkerCheck = check
+  }
+  return state.pendingFailureMarkerCheck
+}
+
 /** Lazily checks a per-version failure marker when live rollout flips on mid-session after a zero-I/O boot. */
 export function verifyFailureMarkerBeforeLiveEnable(options: {
   state: EarlyBunAotSafetyState
@@ -35,31 +66,16 @@ export function verifyFailureMarkerBeforeLiveEnable(options: {
     onClearToEnable()
     return
   }
-  if (state.pendingFailureMarkerCheck) {
-    return
-  }
-  const check = hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion)
-    .then((hasMarker) => {
-      if (!isAlive() || state.failureMarkerChecked) {
-        return
-      }
-      state.failureMarkerChecked = true
-      if (hasMarker) {
-        state.disabledAfterFailure = true
-        onMarkerFound()
-        return
-      }
-      if (isEnabled()) {
-        onClearToEnable()
-      }
-    })
-    .catch(() => {})
-    .finally(() => {
-      if (state.pendingFailureMarkerCheck === check) {
-        state.pendingFailureMarkerCheck = null
-      }
-    })
-  state.pendingFailureMarkerCheck = check
+  void ensureFailureMarkerChecked(state, userDataPath, appVersion, isAlive).then(() => {
+    if (!isAlive() || !state.failureMarkerChecked) {
+      return
+    }
+    if (state.disabledAfterFailure) {
+      onMarkerFound()
+    } else if (isEnabled()) {
+      onClearToEnable()
+    }
+  })
 }
 
 export function applyBunAotLivePolicyUpdate(options: {
@@ -209,13 +225,12 @@ export function bindBunAotSettingsAndManagerSync(options: {
         options.state.failureMarkerChecked = true
         options.state.earlyFallbackCount = 0
         lifecycle.resetCircuitBreaker()
-        void options
-          .hydrateCachedPolicy()
-          .then(() => manager.clearFailureCircuitBreaker())
-          .finally(() => {
-            void options.syncMarker()
-            manager.notifyRolloutStateChanged()
-          })
+        // Queue the durable clear immediately so it orders before any later failure write.
+        const clearPromise = manager.clearFailureCircuitBreaker()
+        void Promise.allSettled([clearPromise, options.hydrateCachedPolicy()]).finally(() => {
+          void options.syncMarker()
+          manager.notifyRolloutStateChanged()
+        })
         return
       }
       if (!options.isEnabled()) {
@@ -257,30 +272,15 @@ export function createBunAotIpcActions(options: {
   const hydrateForUi = async (): Promise<void> => {
     await options.ensureLifecycleStarted()
     await state.hydrateCachedPolicy?.()
-    if (!state.failureMarkerChecked && !state.pendingFailureMarkerCheck) {
-      const check = hasBunAotDisabledAfterFailureMarker(
-        options.getUserDataPath(),
-        options.getAppVersion()
-      )
-        .then((hasMarker) => {
-          if (!state.lifecycle || state.failureMarkerChecked) {
-            return
-          }
-          state.failureMarkerChecked = true
-          if (hasMarker) {
-            state.disabledAfterFailure = true
-            state.lifecycle.tripCircuitBreaker()
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (state.pendingFailureMarkerCheck === check) {
-            state.pendingFailureMarkerCheck = null
-          }
-        })
-      state.pendingFailureMarkerCheck = check
+    await ensureFailureMarkerChecked(
+      state,
+      options.getUserDataPath(),
+      options.getAppVersion(),
+      () => state.lifecycle !== null
+    )
+    if (state.disabledAfterFailure) {
+      state.lifecycle?.tripCircuitBreaker()
     }
-    await state.pendingFailureMarkerCheck
   }
   return {
     getStatus: () => hydrateForUi().then(() => manager.getStatus()),
