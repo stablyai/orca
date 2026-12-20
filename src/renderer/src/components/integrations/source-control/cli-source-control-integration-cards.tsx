@@ -22,7 +22,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 
-function integrationStatusLabel(
+export function integrationStatusLabel(
   status: 'connected' | 'unavailable' | 'not-installed' | 'not-authenticated' | 'checking',
   t: Translate = translate
 ): string {
@@ -70,7 +70,7 @@ export function RecheckButton({
   )
 }
 
-function ProviderAccountScopeDetails({
+export function ProviderAccountScopeDetails({
   host,
   hostScope,
   children

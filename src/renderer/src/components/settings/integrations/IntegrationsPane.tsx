@@ -7,6 +7,7 @@ import {
   GiteaIntegrationCard
 } from '../../integrations/source-control/token-source-control-integration-cards'
 import { BitbucketIntegrationCard } from '../../integrations/source-control/bitbucket-integration-card'
+import { GitCodeIntegrationCard } from '../../integrations/source-control/GitCodeIntegrationCard'
 import {
   GitHubIntegrationCard,
   GitLabIntegrationCard
@@ -121,6 +122,9 @@ export function IntegrationsPane({
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.azuredevops}>
             <AzureDevOpsIntegrationCard {...reviewCardProps} />
+          </ProviderRow>
+          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.gitcode}>
+            <GitCodeIntegrationCard host={reviewHostScope} />
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.gitea}>
             <GiteaIntegrationCard {...reviewCardProps} />

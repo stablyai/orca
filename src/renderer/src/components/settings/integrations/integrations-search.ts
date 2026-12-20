@@ -12,6 +12,7 @@ export const INTEGRATION_SETTING_TARGET_IDS = {
   gitlab: 'integrations-gitlab',
   bitbucket: 'integrations-bitbucket',
   azuredevops: 'integrations-azure-devops',
+  gitcode: 'integrations-gitcode',
   gitea: 'integrations-gitea',
   jira: JIRA_INTEGRATION_SECTION_ID,
   linear: LINEAR_INTEGRATION_SECTION_ID

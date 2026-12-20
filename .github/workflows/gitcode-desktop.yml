@@ -1,0 +1,74 @@
+name: GitCode desktop build
+
+on:
+  push:
+    branches: [build/gitcode-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    defaults:
+      run:
+        shell: bash
+    if: github.event.repository.fork && github.ref == 'refs/heads/build/gitcode-release'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            artifact: dmg
+          - runner: ubuntu-24.04
+            artifact: rpm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+      - name: Install Linux packaging dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/install-mobile-dependencies
+      - uses: ./.github/actions/prepare-wayland-clipboard
+        if: runner.os == 'Linux'
+      - run: pnpm run build:desktop:assets
+      - run: pnpm run build:native
+      - run: pnpm run ensure:electron-runtime
+      - name: Package desktop application
+        run: |
+          export ORCA_BUILD_COMMIT="$(git rev-parse --short=12 HEAD)"
+          export ORCA_LOCAL_BUILD_VERSION="$(node -p "require('./package.json').version")-gitcode.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            target=(--mac dmg --arm64 -c.mac.identity=-)
+          else
+            target=(--linux rpm --x64)
+          fi
+          pnpm exec electron-builder --config config/electron-builder.config.cjs "${target[@]}" --publish never
+      - name: Verify application signature inside DMG
+        if: runner.os == 'macOS'
+        run: |
+          mount_dir="$(mktemp -d)"
+          hdiutil attach dist/*.dmg -readonly -nobrowse -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          codesign --verify --deep --strict --verbose=2 "$mount_dir/Orca.app"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.${{ matrix.artifact }}
+          archive: false
+          if-no-files-found: error
