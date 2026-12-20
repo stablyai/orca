@@ -166,8 +166,8 @@ describe('deleteSkills', () => {
     expect(await exists(otherStaging)).toBe(true)
   })
 
-  // POSIX file modes; Windows has no chmod-denied read.
-  it.skipIf(process.platform === 'win32')(
+  // POSIX file modes; Windows has no chmod-denied read, and root reads past them.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'never sets aside a kept journal it could not read',
     async () => {
       const { home, stateDirectory, canonicalDirectory, file } = await fixture()
