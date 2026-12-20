@@ -25,6 +25,25 @@ describe('createWebClientUrl', () => {
     expect(createWebClientUrl('gopher://192.168.1.20', PAIRING_URL)).toBeNull()
   })
 
+  it('rejects userinfo, port zero, fragments, and raw controls without throwing', () => {
+    expect(createWebClientUrl('ws://user@127.0.0.1:6768', PAIRING_URL)).toBeNull()
+    expect(createWebClientUrl('wss://user:pass@orca.example.com', PAIRING_URL)).toBeNull()
+    expect(createWebClientUrl('ws://127.0.0.1:0', PAIRING_URL)).toBeNull()
+    expect(createWebClientUrl('ws://127.0.0.1:00', PAIRING_URL)).toBeNull()
+    expect(createWebClientUrl('ws://127.0.0.1:6768/#fragment', PAIRING_URL)).toBeNull()
+    expect(createWebClientUrl('ws://ho\tst:6768', PAIRING_URL)).toBeNull()
+    expect(createWebClientUrl('ws://127.0.0.1:6768/\npath', PAIRING_URL)).toBeNull()
+    expect(createWebClientUrl(' ws://127.0.0.1:6768', PAIRING_URL)).toBeNull()
+  })
+
+  it('rejects lone surrogates in endpoint and pairing URL without throwing', () => {
+    expect(() => createWebClientUrl('ws://127.0.0.1:6768/\ud800', PAIRING_URL)).not.toThrow()
+    expect(createWebClientUrl('ws://127.0.0.1:6768/\ud800', PAIRING_URL)).toBeNull()
+    expect(() => createWebClientUrl('ws://127.0.0.1:6768', 'orca://pair?code=\ud800')).not.toThrow()
+    expect(createWebClientUrl('ws://127.0.0.1:6768', 'orca://pair?code=\ud800')).toBeNull()
+    expect(createWebClientUrl('ws://127.0.0.1:6768', 'orca://pair?code=\udc00')).toBeNull()
+  })
+
   it('rejects malformed endpoints without throwing', () => {
     expect(createWebClientUrl('not a url', PAIRING_URL)).toBeNull()
     expect(createWebClientUrl('', PAIRING_URL)).toBeNull()
@@ -49,6 +68,10 @@ describe('resolveRuntimeBrowserLink', () => {
     expect(resolve('custom://host', true)).toEqual({ webClientUrl: null })
     expect(resolve('not a url', false)).toEqual({ webClientUrl: null })
     expect(resolve('', true)).toEqual({ webClientUrl: null })
+    expect(resolve('ws://user@127.0.0.1:6768', false)).toEqual({ webClientUrl: null })
+    expect(resolve('ws://127.0.0.1:0', true)).toEqual({ webClientUrl: null })
+    expect(resolve('ws://127.0.0.1:6768/#fragment', false)).toEqual({ webClientUrl: null })
+    expect(resolve('ws://127.0.0.1:6768/\ud800', true)).toEqual({ webClientUrl: null })
   })
 
   it('keeps verified mint behavior for supported endpoints', () => {

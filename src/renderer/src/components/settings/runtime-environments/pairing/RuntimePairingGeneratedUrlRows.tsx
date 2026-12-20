@@ -4,6 +4,7 @@ import { Label } from '../../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   classifyBrowserLinkUrl,
+  stripBrowserLinkPairingFragment,
   type BrowserLinkUnavailableReason
 } from '../../../../../../shared/remote-runtime/pairing/browser-link-https-policy'
 
@@ -63,7 +64,9 @@ export function BrowserLinkRow({
   onCopy: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const scheme = webClientUrl ? classifyBrowserLinkUrl(webClientUrl)?.scheme : null
+  const scheme = webClientUrl
+    ? classifyBrowserLinkUrl(stripBrowserLinkPairingFragment(webClientUrl))?.scheme
+    : null
   const label = webClientUrl
     ? scheme === 'https'
       ? t(

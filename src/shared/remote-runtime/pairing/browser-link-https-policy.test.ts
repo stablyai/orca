@@ -17,6 +17,20 @@ describe('classifyBrowserLinkUrl', () => {
     })
   })
 
+  it('rejects userinfo, port zero, fragments, raw controls, and lone surrogates', () => {
+    expect(classifyBrowserLinkUrl('http://user@127.0.0.1/web-index.html')).toBeNull()
+    expect(classifyBrowserLinkUrl('http://user:pass@127.0.0.1/web-index.html')).toBeNull()
+    expect(classifyBrowserLinkUrl('http://127.0.0.1:0/web-index.html')).toBeNull()
+    expect(classifyBrowserLinkUrl('http://127.0.0.1:00/web-index.html')).toBeNull()
+    expect(classifyBrowserLinkUrl('http://127.0.0.1/web-index.html#fragment')).toBeNull()
+    expect(classifyBrowserLinkUrl('http://127.0.0.1/web-index.html#pairing=synthetic')).toBeNull()
+    expect(classifyBrowserLinkUrl('http://ho\tst/web-index.html')).toBeNull()
+    expect(classifyBrowserLinkUrl('http://127.0.0.1/\npath')).toBeNull()
+    expect(classifyBrowserLinkUrl(' http://127.0.0.1/web-index.html')).toBeNull()
+    expect(classifyBrowserLinkUrl('http://127.0.0.1/web-index.html\u007f')).toBeNull()
+    expect(classifyBrowserLinkUrl('http://127.0.0.1/\ud800')).toBeNull()
+  })
+
   it('rejects ws, wss, unknown schemes, and garbage as browser links', () => {
     expect(classifyBrowserLinkUrl('ws://127.0.0.1:6768')).toBeNull()
     expect(classifyBrowserLinkUrl('wss://orca.example.com')).toBeNull()
@@ -31,6 +45,23 @@ describe('isBrowserLinkAllowedForUrl', () => {
     expect(isBrowserLinkAllowedForUrl('http://192.168.1.20:6768/web-index.html', false)).toBe(true)
     expect(isBrowserLinkAllowedForUrl('http://orca.example.com/web-index.html', false)).toBe(true)
     expect(isBrowserLinkAllowedForUrl('https://orca.example.com/web-index.html', false)).toBe(true)
+  })
+
+  it('tolerates only the generated pairing fragment, rejecting other direct-call shapes', () => {
+    const generated = 'http://127.0.0.1:6768/web-index.html#pairing=synthetic'
+    expect(isBrowserLinkAllowedForUrl(generated, true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl(`${generated}#extra`, true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://127.0.0.1/web-index.html#evil', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://user@127.0.0.1:6768/web-index.html', true)).toBe(
+      false
+    )
+    expect(isBrowserLinkAllowedForUrl('http://user@127.0.0.1:6768/web-index.html', false)).toBe(
+      false
+    )
+    expect(isBrowserLinkAllowedForUrl('http://127.0.0.1:0/web-index.html', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://127.0.0.1:00/web-index.html', false)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://ho\tst/web-index.html', false)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://127.0.0.1/\ud800', true)).toBe(false)
   })
 
   it('rejects non-browser-link schemes even when HTTPS-only is off', () => {

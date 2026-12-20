@@ -21,8 +21,10 @@ import type {
 } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { PairingOfferUnavailableReason } from '../../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
 import {
+  hasRawControlCharacters,
   isBrowserLinkAllowedForUrl,
   isRuntimePairingHttpsOnlyEnabled,
+  isWellFormedText,
   type BrowserLinkUnavailableReason
 } from '../../../../shared/remote-runtime/pairing/browser-link-https-policy'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -175,13 +177,20 @@ export type MobilePairingConnectionContext = Readonly<{
 // Total by design: unsupported schemes and malformed endpoints reject as null instead
 // of throwing or being coerced to http, so direct callers cannot mint a downgraded link.
 export function createWebClientUrl(endpoint: string, pairingUrl: string): string | null {
+  if (
+    hasRawControlCharacters(endpoint) ||
+    !isWellFormedText(endpoint) ||
+    !isWellFormedText(pairingUrl)
+  ) {
+    return null
+  }
   let url: URL
   try {
     url = new URL(endpoint)
   } catch {
     return null
   }
-  if (!url.hostname) {
+  if (!url.hostname || url.username || url.password || url.hash || url.port === '0') {
     return null
   }
   if (url.protocol === 'wss:' || url.protocol === 'https:') {
@@ -194,7 +203,11 @@ export function createWebClientUrl(endpoint: string, pairingUrl: string): string
   url.pathname = webClientPathForEndpoint(url.pathname)
   url.search = ''
   // Credential-bearing pairing fragments stay out of proxy logs and Referer headers.
-  url.hash = `pairing=${encodeURIComponent(pairingUrl)}`
+  try {
+    url.hash = `pairing=${encodeURIComponent(pairingUrl)}`
+  } catch {
+    return null
+  }
   return url.toString()
 }
 

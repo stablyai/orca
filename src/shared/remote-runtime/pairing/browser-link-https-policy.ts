@@ -53,28 +53,69 @@ function isLiteralLoopbackHostname(hostname: string): boolean {
   return octets !== null && isLoopbackIpv4Octets(octets)
 }
 
+// Raw C0 controls, space, and DEL are checked before parsing because the URL parser
+// silently strips or normalizes tab/newline/carriage-return sequences.
+export function hasRawControlCharacters(value: string): boolean {
+  for (const character of value) {
+    const code = character.charCodeAt(0)
+    if (code <= 0x20 || code === 0x7f) {
+      return true
+    }
+  }
+  return false
+}
+
+export function isWellFormedText(value: string): boolean {
+  const candidate = value as string & { isWellFormed?: () => boolean }
+  if (typeof candidate.isWellFormed === 'function') {
+    return candidate.isWellFormed()
+  }
+  try {
+    encodeURIComponent(value)
+    return true
+  } catch {
+    return false
+  }
+}
+
 // Only http/https URLs are browser links; ws/wss endpoints must be converted first.
 export function classifyBrowserLinkUrl(
   urlString: string
 ): { scheme: BrowserLinkScheme; hostname: string } | null {
+  if (hasRawControlCharacters(urlString) || !isWellFormedText(urlString)) {
+    return null
+  }
   let url: URL
   try {
     url = new URL(urlString)
   } catch {
     return null
   }
-  if (url.protocol === 'http:') {
-    return { scheme: 'http', hostname: url.hostname }
+  if (
+    !url.hostname ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    url.port === '0' ||
+    (url.protocol !== 'http:' && url.protocol !== 'https:')
+  ) {
+    return null
   }
-  if (url.protocol === 'https:') {
-    return { scheme: 'https', hostname: url.hostname }
-  }
-  return null
+  return { scheme: url.protocol === 'https:' ? 'https' : 'http', hostname: url.hostname }
+}
+
+// Generated browser links carry exactly one pairing fragment; other fragments classify-reject.
+export function stripBrowserLinkPairingFragment(browserLinkUrl: string): string {
+  const hashIndex = browserLinkUrl.indexOf('#')
+  const fragment = hashIndex !== -1 ? browserLinkUrl.slice(hashIndex + 1) : ''
+  return fragment.startsWith('pairing=') && !fragment.includes('#')
+    ? browserLinkUrl.slice(0, hashIndex)
+    : browserLinkUrl
 }
 
 // Loopback stays allowed over HTTP so local browser use and loopback-terminating tunnels keep working.
 export function isBrowserLinkAllowedForUrl(browserLinkUrl: string, httpsOnly: boolean): boolean {
-  const classified = classifyBrowserLinkUrl(browserLinkUrl)
+  const classified = classifyBrowserLinkUrl(stripBrowserLinkPairingFragment(browserLinkUrl))
   if (!classified) {
     return false
   }
