@@ -139,4 +139,20 @@ describe('mergeDiffCommentMutation', () => {
       ['n:1', ['z']]
     ])
   })
+
+  it('hands over the joined findings of a note an older phone removed with a tagless base', () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't',
+      also: [{ reviewerId: 'y', reviewerLabel: 'Y', severity: 'nit', title: 'u', body: 'b' }]
+    }
+    const [left, ...rest] = mergeDiffCommentMutation([note()], [note({ aiReview: tag })], [])
+    expect([rest, left.id, left.body, left.aiReview?.reviewerId]).toEqual([[], 'n:1', 'b', 'y'])
+    expect(
+      mergeDiffCommentMutation([note()], [note({ aiReview: { ...tag, also: [] } })], [])
+    ).toEqual([])
+  })
 })

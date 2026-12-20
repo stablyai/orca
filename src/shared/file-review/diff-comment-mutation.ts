@@ -1,5 +1,5 @@
 import type { DiffComment } from './diff-comment-types'
-import { withAlso } from '../ai-review/ai-review-note-merge'
+import { withAlso, withoutPrimaryFinding } from '../ai-review/ai-review-note-merge'
 import {
   applyDeliveredSnapshots,
   contributionKey,
@@ -183,6 +183,7 @@ export function mergeDiffCommentMutation(
   const baseById = new Map(base.map((comment) => [comment.id, comment]))
   const requestedById = new Map(requested.map((comment) => [comment.id, comment]))
   const currentIds = new Set(current.map((comment) => comment.id))
+  const takenIds = new Set([...currentIds, ...requestedById.keys()])
   // A successor whose id another writer took meanwhile is not stored, so the note it replaces stays.
   const keptSources = new Set(
     requested.flatMap((comment) => {
@@ -207,14 +208,18 @@ export function mergeDiffCommentMutation(
         sentSources.add(comment.id)
         return [comment]
       }
-      // A reviewer that joined meanwhile added a finding this writer never saw; a base without
-      // tags (an older phone) cannot tell, and removes as before.
-      return editedSinceBase ||
+      // A reviewer that joined meanwhile added a finding this writer never saw.
+      if (
+        editedSinceBase ||
         keptSources.has(comment.id) ||
         (before.aiReview !== undefined &&
           stableJson(comment.aiReview) !== stableJson(before.aiReview))
-        ? [comment]
-        : []
+      ) {
+        return [comment]
+      }
+      // A base without tags (an older phone) showed only the note's own finding: joined ones are handed over.
+      const left = before.aiReview === undefined ? withoutPrimaryFinding(comment, takenIds) : null
+      return left ? [left] : []
     }
     if (editedSinceBase && after.updatedAt === before.updatedAt && !sameNoteText(after, before)) {
       return [comment]
