@@ -81,7 +81,12 @@ function sameReview(
       .filter((reviewer) => reviewer.state !== 'failed' && reviewer.state !== 'canceled')
       .map((reviewer) => reviewer.reviewerId)
   )
-  return reviewerIds.every((id) => reviewed.has(id))
+  // The same set: a run with more reviewers would show findings the caller did not ask for.
+  const asked = new Set(reviewerIds)
+  return (
+    new Set(latest.reviewers.map((reviewer) => reviewer.reviewerId)).size === asked.size &&
+    [...asked].every((id) => reviewed.has(id))
+  )
 }
 
 // The checkout instance each workspace's latest run was started for; none before the first metadata write.
