@@ -12,6 +12,7 @@ import {
   Switch,
   Text
 } from 'orca'
+import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
 import { SampleNotice } from './sample-notice'
 import type { MachineRow, Machines } from './machines-protocol'
@@ -62,6 +63,7 @@ async function setRunAgents(machineId: string, runAgents: boolean): Promise<void
 
 // Hidden component panels are closed, which ends the polling.
 export function setup(): void {
+  watchOrgSwitcher()
   watchOrganisation(() => {
     set(machines, null)
     set(confirming, false)
@@ -133,6 +135,7 @@ export default function MachinesPanel() {
   const error = read(switchError) ?? current?.error
   return (
     <Stack gap="md">
+      <OrgSwitcher />
       <Heading>Machines</Heading>
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
       {error ? <Text tone="danger">{error}</Text> : null}

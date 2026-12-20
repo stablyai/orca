@@ -1,4 +1,5 @@
 import { atom, Badge, Button, Callout, Card, CodeView, EmptyState, Heading, Link, plugin, read, Row, set, Stack, Text } from 'orca'
+import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
 import type { AgentDetail, AgentFile, AgentMcpServer, AgentOverview } from './agents-protocol'
 import {
@@ -58,6 +59,7 @@ function reload(): void {
 }
 
 export function setup(): void {
+  watchOrgSwitcher()
   watchOrganisation(() => {
     set(overview, null)
     set(detail, null)
@@ -157,7 +159,7 @@ function Overview({ data }: { data: AgentOverview }) {
             <FileRef file={agent} />
             <Row justify="between" gap="sm" wrap>
               <Text muted size="sm">{`Model: ${agent.model ?? 'inherited'}`}</Text>
-              <Row gap="sm">
+              <Row gap="sm" wrap>
                 <Button size="sm" variant="outline" onPress={() => void show(agent.path)}>
                   View
                 </Button>
@@ -230,6 +232,7 @@ export default function Panel() {
   const agent = read(detail)
   return (
     <Stack gap="md">
+      <OrgSwitcher />
       <Row justify="between" gap="sm" wrap>
         <Heading>{data?.project ?? 'Agents'}</Heading>
         <Button size="sm" variant="outline" disabled={read(loading)} onPress={() => void load()}>

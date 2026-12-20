@@ -13,6 +13,7 @@ import {
   Stack,
   Text
 } from 'orca'
+import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
 import { SampleNotice } from './sample-notice'
 import type { MemberChange, MemberRole, MembersView, MemberSummary } from './members-protocol'
@@ -69,6 +70,7 @@ function save(change: MemberChange, done?: () => void): void {
 }
 
 export function setup(): void {
+  watchOrgSwitcher()
   watchOrganisation(() => {
     set(view, null)
     set(name, '')
@@ -118,6 +120,7 @@ export default function Panel() {
   const current = read(view)
   return (
     <Stack gap="md">
+      <OrgSwitcher />
       <Row justify="between">
         <Heading>Members</Heading>
         <Button variant="ghost" onPress={refresh}>

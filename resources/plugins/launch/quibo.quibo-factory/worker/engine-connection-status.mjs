@@ -88,6 +88,16 @@ export function startEngineConnectionStatus(orca, engine) {
     repaint()
   }
 
+  // The previous org's answer must not show for the next one.
+  engine.onSwitch?.(() => {
+    state = null
+    problem = ''
+    void orca.host
+      .call('statusBar.update', { id: 'engine-connection', visible: false })
+      .catch(() => {})
+      .then(check)
+  })
+
   setInterval(() => void check(), CHECK_MS).unref?.()
   void check()
 }
