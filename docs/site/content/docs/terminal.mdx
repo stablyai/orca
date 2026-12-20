@@ -138,11 +138,11 @@ On macOS and Linux, Orca can start an interactive login shell in the background 
 
 Orca sets `ORCA_SHELL_PATH_PROBE` for these checks. When it’s set, skip just the command that starts the multiplexer. Keep exports and version managers outside the check.
 
-In `~/.config/fish/config.fish`, add the probe check to your interactive shell condition. Keep your existing Zellij command and its arguments.
+In `~/.config/fish/config.fish`, put the check inside the interactive block, alongside the check for an existing Zellij session. Keep your existing Zellij command and its arguments.
 
 ```fish
-if status is-interactive; and not set -q ORCA_SHELL_PATH_PROBE
-    if not set -q ZELLIJ
+if status is-interactive
+    if not set -q ORCA_SHELL_PATH_PROBE; and not set -q ZELLIJ
         zellij
     end
 end
