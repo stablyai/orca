@@ -205,10 +205,10 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      # Intel Mac spends up to a minute on checkout. Keep server locales and use the mobile artifact.
+      # Server builds use the mobile artifact and only need locales from the renderer.
       - uses: actions/checkout@v6
         if: matrix.os == 'macos-15-intel'
-        with:
+        with: &server-checkout
           ref: ${{ inputs.ref }}
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -302,7 +302,7 @@ jobs:
       - name: Wait for mobile web bundle
         if: needs.changes.outputs.qualification != 'false'
         uses: actions/github-script@v8
-        with:
+        with: &wait-for-mobile-web
           retries: 3
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
@@ -608,9 +608,10 @@ jobs:
       - wait: mobile-maps
 
   linux_glibc_floor:
-    needs: [changes, mobile_web_bundle]
+    needs: [changes]
     permissions:
       contents: read
+      actions: read
     concurrency:
       group: node-server-linux_glibc_floor-${{ matrix.os }}-${{ github.event_name == 'push' && !inputs.build_template && inputs.ref == '' && github.ref || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'push' && !inputs.build_template && inputs.ref == '' }}
@@ -619,7 +620,6 @@ jobs:
       ${{ !cancelled() &&
       needs.changes.outputs.should_run != 'false' &&
       needs.changes.outputs.qualification != 'false' &&
-      needs.mobile_web_bundle.result == 'success' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     strategy:
       fail-fast: false
@@ -656,9 +656,7 @@ jobs:
             dnf --disablerepo='epel*' install -y git procps-ng unzip which xz
           fi
       - uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
+        with: *server-checkout
       - name: Trust the checked-out workspace
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # A direct install (6-9s) beats restoring the 417 MB store plus a linking install.
@@ -679,6 +677,10 @@ jobs:
           pnpm build:orcad-prebuilds
           pnpm build:orcad-prebuilds --require-slots "$(node "$(if [ -f config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs; else printf %s config/scripts/build-orcad-prebuilds.mjs; fi)" --print-slot)"
           pnpm build:orcad-prebuilds --smoke
+      # Pull the image and build node-pty during the mobile build. The template still gates on both.
+      - name: Wait for mobile web bundle
+        uses: actions/github-script@v8
+        with: *wait-for-mobile-web
       - uses: actions/download-artifact@v8
         with:
           name: orcad-mobile-web-bundle
@@ -956,9 +958,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
+        with: *server-checkout
       - uses: ./.github/actions/install-node-dependencies
       - name: Collect every lane's slot
         uses: actions/download-artifact@v8
