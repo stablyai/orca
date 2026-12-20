@@ -111,7 +111,8 @@ function mountHostSectionedDrag(args: {
       onMoveWorktreesToStatusAtIndex: fail,
       onReorderWorktrees: (reorderArgs) =>
         reorderWorktrees({ workspaceStatuses: STATUSES, sortBy: 'manual' }, reorderArgs),
-      onPinWorktrees: fail
+      onPinWorktrees: fail,
+      onTagWorktrees: fail
     })
     return useWorktreePointerDrag({
       ctx,

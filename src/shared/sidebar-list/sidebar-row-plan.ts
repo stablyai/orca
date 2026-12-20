@@ -1,4 +1,3 @@
-import { groupedBy } from '../collections/grouped-by'
 import type { TagSectionOrder } from './sections/tag-section-order'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'

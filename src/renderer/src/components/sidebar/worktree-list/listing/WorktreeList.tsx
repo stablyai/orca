@@ -388,7 +388,9 @@ const WorktreeList = React.memo(function WorktreeList({
         onWorktreeCardClick={onWorktreeCardClick}
         onWorkspaceBoardDragPreviewCommit={onWorkspaceBoardDragPreviewCommit}
         onWorkspaceBoardDragPreviewCancel={onWorkspaceBoardDragPreviewCancel}
-        shouldShowWorkspaceBoardDropIndicator={shouldShowWorkspaceBoardDropIndicator}
+        shouldShowWorkspaceBoardDropIndicator={
+          statusMutations.shouldShowWorkspaceBoardDropIndicator
+        }
         onReorderWorktrees={statusMutations.reorderWorktrees}
         scrollOffsetRef={scrollOffsetRef}
         scrollAnchorRef={scrollAnchorRef}

@@ -156,12 +156,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     }
     return { orderedHostIds: hosts, nonHostRows: nonHosts }
   }, [rows])
-  const { canReorderTagHeaders, tagDrag } = useTagHeaderDrag({
-    rows,
-    groupBy,
-    scrollRef,
-    onScrollIntent
-  })
+  const tagHeaders = useTagHeaderDrag({ rows, groupBy, scrollRef, onScrollIntent })
   const hostDrag = useHostHeaderDrag({
     orderedHostIds,
     onCommit: onReorderHostSections,
@@ -292,8 +287,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     rootProjectHeaderCountByOccurrenceKey,
     rootProjectHeaderSectionEndByKey,
     canReorderRepoHeaders,
-    canReorderTagHeaders,
-    tagDrag,
+    ...tagHeaders,
     canReorderProjectGroupHeaders,
     rootProjectHeaderKeys,
     orderedHostIds,

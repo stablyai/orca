@@ -219,7 +219,10 @@ export function WorktreeContextMenuPopup({
               disabled={deletingContext}
             />
           )}
-          <WorktreeTagsMenuItems contextWorktrees={activeContextWorktrees} disabled={deletingContext} />
+          <WorktreeTagsMenuItems
+            contextWorktrees={activeContextWorktrees}
+            disabled={deletingContext}
+          />
           {!isMultiContext && (
             <WorktreeHandToBotMenuItem worktree={worktree} disabled={isDeleting} />
           )}

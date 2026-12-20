@@ -106,8 +106,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         submitBaseBranch,
         createDisplayName,
         pendingFirstAgentMessageRename,
-        trimmedNote,
-        tags
+        trimmedNote
       } = prepared
 
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
@@ -193,7 +192,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         quickStartup.creationStartup.onLegacyPreparationFailure =
           options?.onLegacyPreparationFailure
       }
-      const request = buildQuickCreationRequest({
+      const request = buildQuickCreationRequest(prepared.tags, {
         repoId,
         ephemeralVmRecipe,
         indeterminateProgress:
@@ -255,7 +254,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           : hookPreparation,
         pendingFirstAgentMessageRename,
         note: trimmedNote,
-        tags,
         startupPlan: quickStartup.startupPlan,
         quickPrompt,
         launchDraftPrompt: quickDraftPrompt,

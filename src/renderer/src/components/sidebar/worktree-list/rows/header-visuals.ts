@@ -81,6 +81,8 @@ const OTHER_WINDOWS_GROUP_META = {
   },
   tone: 'text-muted-foreground',
   icon: AppWindow
+} as const
+
 const TAG_GROUP_META = {
   tone: 'text-foreground',
   icon: Tag

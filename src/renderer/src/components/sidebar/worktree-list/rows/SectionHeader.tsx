@@ -216,7 +216,7 @@ export function renderWorktreeSectionHeaderRow(
                 : undefined
             }
             data-project-group-header-drag-handle={isDraggableProjectGroupHeader ? '' : undefined}
-          data-tag-header-drag-id={tagLabel}
+            data-tag-header-drag-id={tagLabel}
             data-workspace-status-drop-target={headerWorkspaceStatus ? '' : undefined}
             data-workspace-status={headerWorkspaceStatus ?? undefined}
             {...getTagDropTargetProps(ctx.groupBy === 'tag' ? row.key : undefined)}
@@ -231,16 +231,16 @@ export function renderWorktreeSectionHeaderRow(
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
               (isDraggingThis || isDraggingThisProjectGroup) &&
                 'bg-accent/80 ring-1 ring-ring/40 shadow-md rounded-md scale-[1.01]',
-            isDraggingThisTag && 'pointer-events-none opacity-0',
-            isDraggableTagHeader && 'cursor-grab active:cursor-grabbing',
+              isDraggingThisTag && 'pointer-events-none opacity-0',
+              isDraggableTagHeader && 'cursor-grab active:cursor-grabbing',
               headerWorkspaceStatus &&
                 ctx.dragOverStatus === headerWorkspaceStatus &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
               isPinnedHeader &&
                 ctx.pinDragOver &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
-            ctx.dragOverTagSection === row.key &&
-              'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
+              ctx.dragOverTagSection === row.key &&
+                'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
               row.repo && 'overflow-hidden'
             )}
             style={{
@@ -278,9 +278,9 @@ export function renderWorktreeSectionHeaderRow(
                         event,
                         projectGroupDragIdForHeader
                       )
-                : isDraggableTagHeader && tagLabel
-                  ? (event) => headerDrag.tagDrag.onHandlePointerDown(event, tagLabel)
-                  : undefined
+                  : isDraggableTagHeader && tagLabel
+                    ? (event) => headerDrag.tagDrag.onHandlePointerDown(event, tagLabel)
+                    : undefined
             }
             onClick={(event) => {
               if (!shouldIgnoreRepoHeaderToggle(event)) {

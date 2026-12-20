@@ -36,6 +36,7 @@ import { getSshStatusLabel } from './new-workspace-composer-ssh-status'
 import { useNewWorkspaceComposerFileDrop } from './use-new-workspace-composer-file-drop'
 import { useComposerFileDragOver } from './use-composer-file-drag-over'
 import { appStoreActions } from '@/store/actions'
+import { ComposerTagsField } from './ComposerTagsField'
 
 // Lazy-load the project-location browser outside boot; warming shares this module entry with the click.
 const loadSetProjectLocationDialog = (): Promise<typeof SetProjectLocationDialogModule> =>
@@ -338,6 +339,15 @@ export default function NewWorkspaceComposerCard(
           selectedRepoExecutionHostId={selectedRepoExecutionHostId}
           selectedRepoProjectId={selectedRepoProjectId}
           activeFolderWorkspaceId={activeFolderWorkspaceId}
+          tagsField={
+            <ComposerTagsField
+              tags={props.tags}
+              onTagsChange={props.onTagsChange}
+              draft={props.tagDraft}
+              onDraftChange={props.onTagDraftChange}
+              disabled={!props.advancedOpen}
+            />
+          }
         />
       </div>
       <div className="shrink-0 space-y-1 pt-2.5">
