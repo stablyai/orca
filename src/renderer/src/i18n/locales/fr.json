@@ -33794,7 +33794,7 @@
       "pickLocalBot": "Choisissez un bot sur cet ordinateur",
       "claimWindowFailed": "Impossible d’ajouter ce groupe à cette fenêtre.",
       "attachmentsHostUnreachable": "Impossible de joindre {{host}}. Vérifiez qu’il est en ligne et connecté, puis réessayez.",
-      "needsTwo": "Créez au moins deux bots pour former un groupe."
+      "needsTwoBots": "Un groupe nécessite au moins deux bots."
     },
     "import": {
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",

@@ -34243,7 +34243,7 @@
       "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
       "claimWindowFailed": "No se pudo añadir este grupo a esta ventana.",
       "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo.",
-      "needsTwo": "Crea al menos dos bots para formar un grupo."
+      "needsTwoBots": "Un grupo necesita al menos dos bots."
     },
     "import": {
       "nudgeOne": "Hemos encontrado un bot en {{app}}.",
