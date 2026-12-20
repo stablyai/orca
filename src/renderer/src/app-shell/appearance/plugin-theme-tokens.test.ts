@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { hexToRgb, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { parsePluginAppThemeArtifact } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
+import { nativeChatAppearanceStyle } from '../../components/native-chat/appearance/native-chat-appearance-style'
+import { applyPluginAppTheme } from './document-theme'
 import { safePluginThemeTokens } from './plugin-theme-tokens'
 
 // Why only white: the test needs one paintable color; every other value stays unresolved.
@@ -54,5 +57,83 @@ describe('safePluginThemeTokens', () => {
     expect(bandHover).toContain('var(--split-divider-hover-band-mix)')
     expect(lineHover).toContain('var(--split-divider-hover)')
     expect(lineHover).toContain('var(--split-divider-hover-line-mix)')
+  })
+
+  it('routes a plugin theme --chat-canvas through --chat-canvas-override and preserves fallback', () => {
+    const parsed = parsePluginAppThemeArtifact(
+      JSON.stringify({
+        base: 'dark',
+        tokens: {
+          '--background': '#1c1b22',
+          '--foreground': '#edecee',
+          '--chat-canvas': '#15141b'
+        }
+      }),
+      'strict'
+    )
+    expect(parsed.tokens['--chat-canvas']).toBe('#15141b')
+
+    const props = new Map<string, string>()
+    const root = {
+      style: {
+        setProperty: (key: string, value: string) => {
+          props.set(key, value)
+        },
+        removeProperty: (key: string) => {
+          props.delete(key)
+          return ''
+        }
+      }
+    }
+
+    const applied = applyPluginAppTheme(
+      { id: 'aura-dark', revision: '1', base: 'dark', tokens: parsed.tokens },
+      { root, probe: hexProbe, builtIns: () => ({}), storage: null }
+    )
+    expect(applied['--chat-canvas']).toBe('#15141b')
+    expect(props.get('--chat-canvas-override')).toBe('#15141b')
+    expect(props.has('--chat-canvas')).toBe(false)
+
+    // Omitting --chat-canvas leaves --chat-canvas-override unset so main.css keeps its color-mix.
+    applyPluginAppTheme(
+      {
+        id: 'aura-dark-no-canvas',
+        revision: '2',
+        base: 'dark',
+        tokens: { '--background': '#1c1b22', '--foreground': '#edecee' }
+      },
+      { root, probe: hexProbe, builtIns: () => ({}), storage: null }
+    )
+    expect(props.has('--chat-canvas-override')).toBe(false)
+    expect(props.has('--chat-canvas')).toBe(false)
+
+    // Unreadable --chat-canvas is dropped by the contrast check.
+    expect(
+      safePluginThemeTokens(
+        { '--background': '#1c1b22', '--foreground': '#edecee', '--chat-canvas': '#edecee' },
+        'dark',
+        {},
+        hexProbe
+      )['--chat-canvas']
+    ).toBeUndefined()
+
+    const normalizedMainCss = mainCss.replace(/\r\n/g, '\n')
+    const chatCanvasRule = ruleBody(normalizedMainCss, ':root,\n.dark,\n.native-chat-appearance {')
+    expect(chatCanvasRule).toContain('--chat-canvas: var(\n    --chat-canvas-override,')
+    expect(chatCanvasRule).toContain('color-mix(')
+
+    const matchingStyle = nativeChatAppearanceStyle(
+      {
+        theme: 'dark',
+        terminalThemeDark: 'Aura Dark',
+        terminalCustomThemes: [
+          { id: 'aura', name: 'Aura Dark', theme: { background: '#0e0d12', foreground: '#ffffff' } }
+        ],
+        nativeChatAppearance: { matchTerminalInterface: true }
+      },
+      null,
+      true
+    )
+    expect(matchingStyle['--chat-canvas-override']).toBe('initial')
   })
 })

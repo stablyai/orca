@@ -67,6 +67,7 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
   '--tab-inactive-foreground': 'Inactive tab text',
   '--split-divider': 'Divider between split tab groups',
   '--split-divider-hover': 'Split divider while hovered or dragged',
+  '--chat-canvas': 'Chat background canvas',
   '--chat-user-message': 'Your messages in chat; may be translucent, it paints over the chat',
   '--chat-bold-foreground': 'Bold text in chat messages',
   '--chat-muted-foreground':

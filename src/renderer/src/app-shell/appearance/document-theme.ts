@@ -184,6 +184,19 @@ function withFloatingSurfaces(tokens: Record<string, string>): Record<string, st
     : tokens
 }
 
+// Why: .native-chat-appearance recomputes --chat-canvas locally, so inline --chat-canvas on :root
+// would be shadowed. Painting it to an inherited override token avoids a CSS cycle.
+function withChatCanvasOverride(tokens: Record<string, string>): Record<string, string> {
+  const chatCanvas = tokens['--chat-canvas']
+  if (!chatCanvas) {
+    return tokens
+  }
+  const next = { ...tokens }
+  delete next['--chat-canvas']
+  next['--chat-canvas-override'] = chatCanvas
+  return next
+}
+
 const MAX_WARNED_TOKENS = 8
 let lastUnpaintableWarning = ''
 
@@ -226,7 +239,7 @@ function paintPluginTokens(
     '--app-canvas': 'var(--tab-bar, var(--card))',
     // Why: the theme contrast check judges tab text over --card, so the pill keeps mixing into it, not the frame.
     '--tab-active-base': 'var(--tab-bar, var(--card))',
-    ...withFloatingSurfaces(safe),
+    ...withChatCanvasOverride(withFloatingSurfaces(safe)),
     [HOST_PILL_OUTLINE_MIX_TOKEN]: `${hostPillOutlineMix(safe, base, builtIns, probe)}%`,
     [CHAT_SELECTION_MIX_TOKEN]: `${chatSelectionMix(safe, base, builtIns, probe)}%`,
     [CHAT_HINT_MIX_TOKEN]: `${chatHintMix(safe, base, builtIns, probe)}%`,
