@@ -134,30 +134,27 @@ export function parseGitHistoryLog(stdout: string): GitHistoryItem[] {
       continue
     }
 
-    const lines: string[] = []
     let messageStart = 0
-    for (let field = 0; field < 8; field += 1) {
-      const newline = record.indexOf('\n', messageStart)
-      if (newline === -1) {
-        lines.push(record.slice(messageStart))
-        messageStart = record.length
-        break
-      }
-      lines.push(record.slice(messageStart, newline))
-      messageStart = newline + 1
+    const field = (): string => {
+      const start = messageStart
+      const newline = record.indexOf('\n', start)
+      messageStart = newline === -1 ? record.length : newline + 1
+      return record.slice(start, newline === -1 ? record.length : newline)
     }
-    const hash = lines[0]?.trim() ?? ''
+    const hash = field().trim()
     if (!/^[0-9a-fA-F]{40,64}$/.test(hash)) {
       continue
     }
 
-    const authorName = lines[1] ?? ''
-    const authorEmail = lines[2] ?? ''
-    const authorDateSeconds = Number.parseInt(lines[3] ?? '', 10)
-    const parents = (lines[5] ?? '').trim()
-    const decorateField = lines[6] ?? ''
+    const authorName = field()
+    const authorEmail = field()
+    const authorDateSeconds = Number.parseInt(field(), 10)
+    field() // committer timestamp
+    const parents = field().trim()
+    const decorateField = field()
     const isLegacyGit = decorateField === UNEXPANDED_DECORATE_PLACEHOLDER
-    const decorations = isLegacyGit ? (lines[7] ?? '') : decorateField
+    const legacyDecorations = field()
+    const decorations = isLegacyGit ? legacyDecorations : decorateField
     const message = record.slice(messageStart).replace(/\n$/, '')
 
     items.push({
