@@ -78,6 +78,24 @@ file as `QUIBO_ENGINE_TOKEN`. Run agents is off after an install or upgrade.
 The Kanban and ticket views then read engine tickets. The status bar shows whether the engine is
 connected. Its computer name and "0 to sync" count are fixed placeholder text for now.
 
+## Approvals and Run agents
+
+Only a person can approve, reject or change machines. A computer's token counts as a person while
+Run agents is off for it. Turning Run agents on lets agents run there, and those agents can read the
+token, so the engine treats it as a runner's token from then on.
+
+Before you turn it on for the computer you approve from, set up another computer to approve from:
+
+```sh
+quibo-engine machine add laptop
+quibo-engine token issue laptop
+```
+
+Keep that token on the other computer only, with Run agents off, and never on a computer that runs
+agents. It must be able to reach the engine (`QUIBO_ENGINE_HOST`, or a tunnel). If you have already
+turned Run agents on and have no other person token, install or upgrade the engine service again:
+that turns Run agents off.
+
 ## Use the CLI
 
 The CLI is `src/packages/quibo-engine/dist/cli/main.js`.

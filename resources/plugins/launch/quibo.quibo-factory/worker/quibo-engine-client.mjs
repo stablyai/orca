@@ -4103,6 +4103,9 @@ function createEngineClient(options) {
       setState("offline");
     },
     state: () => state,
+    async actor() {
+      return (await request(options, CONNECT_PATH, CONNECT_TIMEOUT_MS)).actor;
+    },
     onState: (listener) => subscribe(stateListeners, listener),
     onEvent: (listener) => subscribe(eventListeners, listener)
   };

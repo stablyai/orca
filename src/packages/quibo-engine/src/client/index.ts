@@ -251,6 +251,9 @@ export function createEngineClient(options: ClientOptions): EngineClient {
       setState('offline')
     },
     state: () => state,
+    async actor() {
+      return (await request(options, CONNECT_PATH, CONNECT_TIMEOUT_MS)).actor as Actor
+    },
     onState: (listener) => subscribe(stateListeners, listener),
     onEvent: (listener) => subscribe(eventListeners, listener)
   }

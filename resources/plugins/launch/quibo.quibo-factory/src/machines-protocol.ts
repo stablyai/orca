@@ -5,9 +5,17 @@ export type MachineRow = {
   reason: string | null
   runAgents: boolean
   agentCount: number
+  /** The computer whose token this app signs in with. */
+  self: boolean
 }
 
-export type Machines = { configured: boolean; machines: MachineRow[]; error: string | null }
+export type Machines = {
+  configured: boolean
+  /** False when the app's token counts as a runner, which cannot change machines or approve. */
+  person: boolean
+  machines: MachineRow[]
+  error: string | null
+}
 
 export type MachineActionResult = { ok: boolean; error: string | null }
 

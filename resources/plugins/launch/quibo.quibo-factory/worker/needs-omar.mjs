@@ -13,7 +13,23 @@ import { createStatusRules, isRecord, text, toTicketCard } from './ticket-card.m
 import { humanNames, isFor, isUnread } from './unread.mjs'
 
 const MAX_ITEMS = 50
-const PRIORITY = ['escalation', 'spec', 'blocked']
+const PRIORITY = ['escalation', 'approval', 'spec', 'blocked']
+
+
+// The engine's gates are its ticket statuses; its phase for them does not say what is needed.
+function ticketWait(card, target, gates) {
+  if (gates.includes('needs-approval')) {
+    return { reason: 'approval', detail: 'A step is waiting for your approval' }
+  }
+  if (gates.includes('needs-owner')) {
+    return { reason: 'blocked', detail: 'The ticket stopped and needs you' }
+  }
+  const spec = target === 'spec' || gates.some((gate) => /spec/i.test(gate))
+  return {
+    reason: spec ? 'spec' : 'blocked',
+    detail: `Ticket waiting on you${card.phase ? ` in ${card.phase}` : ''}`
+  }
+}
 
 /** Everything waiting on the human, most pressing first. */
 export function buildQueue({ tickets, messages, agents, names, rules, column }) {
@@ -38,12 +54,12 @@ export function buildQueue({ tickets, messages, agents, names, rules, column }) 
     }
     const body = isRecord(row.body) ? row.body : {}
     const gates = Array.isArray(body.humanGates) ? body.humanGates : []
-    const spec = target === 'spec' || gates.some((gate) => /spec/i.test(text(gate)))
+    const waiting = ticketWait(card, target, gates.map(text))
     items.push({
       key: `ticket:${card.id}`,
-      reason: spec ? 'spec' : 'blocked',
+      reason: waiting.reason,
       title: `${card.id} · ${card.title}`,
-      detail: `Ticket waiting on you${card.phase ? ` in ${card.phase}` : ''}`,
+      detail: waiting.detail,
       ticket: card.id
     })
   }

@@ -43,6 +43,8 @@ export type EngineClient = EngineOperations & {
   connect: () => Promise<void>
   close: () => void
   state: () => ConnectionState
+  /** Asked each time: turning Run agents on changes what a token may do. */
+  actor: () => Promise<Actor>
   onState: (listener: (state: ConnectionState) => void) => () => void
   onEvent: (listener: (event: TicketEvent) => void) => () => void
 }
