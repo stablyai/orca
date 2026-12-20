@@ -140,6 +140,7 @@ export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
     if (
       !args.isCurrentRequest() ||
       now.activeWorktreeId !== before.activeWorktreeId ||
+      now.activeWorkspaceExecutionHostId !== before.activeWorkspaceExecutionHostId ||
       now.rightSidebarRouteRequestId !== before.rightSidebarRouteRequestId
     ) {
       return

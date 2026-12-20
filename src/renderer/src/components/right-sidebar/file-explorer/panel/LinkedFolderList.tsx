@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
-import { basename, dirname, joinPath } from '@/lib/path'
+import { basename, dirname, getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
@@ -112,7 +112,7 @@ export default function LinkedFolderList({
     listing.folder.runtimeEnvironmentId === folder.runtimeEnvironmentId
       ? listing
       : null
-  const atLinkedRoot = folder.folderPath === folder.linkedRoot
+  const atLinkedRoot = getRelativePathInsideRoot(folder.folderPath, folder.linkedRoot) === ''
   const entries = loaded?.entries ?? []
 
   const showFolder = (folderPath: string): void => {
