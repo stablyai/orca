@@ -1,7 +1,16 @@
+import type { RuntimeNotionCommands } from '../integrations/notion/runtime-notion-commands'
 import type { RuntimeJiraCommands } from '../integrations/jira/runtime-jira-commands'
 import type { RuntimeEmulatorCommands } from '../emulator/runtime-emulator-commands'
 
 type PublicMethods<T> = Pick<T, keyof T>
+
+export const NOTION_ASYNC_COMMAND_NAMES = [
+  'notionConnect',
+  'notionDisconnect',
+  'notionStatus',
+  'notionReadStatus',
+  'notionTestConnection'
+] as const satisfies readonly (keyof RuntimeNotionCommands)[]
 
 export const JIRA_ASYNC_COMMAND_NAMES = [
   'jiraGenerateIssueSummary',
