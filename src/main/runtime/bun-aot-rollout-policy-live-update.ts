@@ -135,11 +135,8 @@ export function startBunAotPolicyLiveUpdates(): void {
     onFetched: (policy) => {
       publishPolicy(scopeKey, policy)
     },
-    onFailed: (reason) => {
-      if (reason !== 'unavailable' || hydratedOfflineCache || !scopeKey) {
-        return
-      }
-      if (activePolicyByScope.has(scopeKey)) {
+    onFailed: () => {
+      if (hydratedOfflineCache || !scopeKey || activePolicyByScope.has(scopeKey)) {
         return
       }
       hydratedOfflineCache = true

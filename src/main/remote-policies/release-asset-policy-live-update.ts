@@ -168,6 +168,7 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
   // The downloaded text of `newest` while a cache write is still needed; null once disk is current.
   private newestText: string | null = null
   private etag: string | null = null
+  private etagDownloaded: P | null = null
   // One refresh at a time, so the cache is never published out of order.
   private refreshing: Promise<void> = Promise.resolve()
 
@@ -193,6 +194,7 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
   stop(): void {
     this.channel = null
     this.etag = null
+    this.etagDownloaded = null
     if (this.timer) {
       clearInterval(this.timer)
       this.timer = null
@@ -236,9 +238,13 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
       return
     }
     if (fetched.kind === 'not-modified') {
-      if (this.newest !== null) {
-        this.fetched = { policy: this.newest, downloaded: this.newest, at: Date.now() }
-        this.deps.onFetched?.(this.newest, this.newest)
+      if (this.newest !== null && this.etagDownloaded !== null) {
+        this.fetched = {
+          policy: this.newest,
+          downloaded: this.etagDownloaded,
+          at: Date.now()
+        }
+        this.deps.onFetched?.(this.newest, this.etagDownloaded)
       }
       return
     }
@@ -268,7 +274,8 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
       this.newestText = policy === parsed.policy ? text : null
     }
     this.newest = policy
-    this.etag = known === null || parsed.policy.revision >= known.revision ? fetched.etag : null
+    this.etag = fetched.etag
+    this.etagDownloaded = fetched.etag !== null ? parsed.policy : null
     this.fetched = { policy, downloaded: parsed.policy, at: Date.now() }
     // Before the write, so the policy applies this run even if caching it fails.
     this.deps.onFetched?.(policy, parsed.policy)
@@ -298,7 +305,11 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
 
   private async fetchText(channel: ReleaseAssetPolicyChannel): Promise<FetchPolicyResult> {
     try {
-      const canUseEtag = this.etag !== null && this.newest !== null && this.newestText === null
+      const canUseEtag =
+        this.etag !== null &&
+        this.newest !== null &&
+        this.etagDownloaded !== null &&
+        this.newestText === null
       const response = await this.deps.fetch(releaseAssetPolicyDownloadUrl(this.spec, channel), {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         ...(canUseEtag ? { headers: { 'If-None-Match': this.etag! } } : {})

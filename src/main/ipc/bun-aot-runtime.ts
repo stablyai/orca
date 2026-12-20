@@ -14,17 +14,23 @@ import {
 import { createBunAotCliMarkerSync, resolveBunAotTarget } from '../runtime/bun-aot-runtime-download'
 import { writeBunAotDisabledAfterFailureMarker } from '../runtime/bun-aot-runtime-boot'
 import {
-  applyBunAotLivePolicyUpdate,
+  createInitialEarlyBunAotSafetyState,
   disableBunAotForFutureSpawns,
+  EMPTY_BUN_AOT_BOOT_OUTCOME,
   evaluateStoreBunAotRollout,
   resolveBunAotCliRevokeScope,
   runBunAotBootPreparation,
   shouldReadBunAotAtBoot,
-  startBunAotBootHousekeeping,
   syncStoreBunAotRolloutEnrolled,
   type EarlyBunAotSafetyState,
   type PreparedBunAotBootOutcome
 } from '../runtime/bun-aot-runtime-early-safety'
+import {
+  applyBunAotLivePolicyUpdate,
+  bindBunAotSettingsAndManagerSync,
+  createBunAotPolicyCacheHydrator,
+  startBunAotBootHousekeeping
+} from '../runtime/bun-aot-runtime-policy-sync'
 import {
   createBunAotRuntimeLifecycleController,
   setBunAotRuntimePrestageHandler
@@ -46,6 +52,7 @@ type BootState = EarlyBunAotSafetyState & {
   handlersRegistered: boolean
   bootTracked: boolean
   checkedAtBoot: boolean
+  hydrateCachedPolicy: (() => Promise<void>) | null
   resourcesPath: string | undefined
   preparePromise: Promise<PreparedBunAotBootOutcome>
 }
@@ -65,36 +72,29 @@ function getOrCreateBootState(store: Store): BootState {
     isPackaged: app.isPackaged
   })
   const state: BootState = {
+    ...createInitialEarlyBunAotSafetyState(),
     manager: null,
     lifecycle: null,
     lifecycleStarted: false,
     handlersRegistered: false,
     bootTracked: false,
     checkedAtBoot,
-    failureMarkerChecked: false,
-    disabledAfterFailure: false,
-    earlyFallbackCount: 0,
-    pendingAutoDisabledReason: null,
-    unsubscribeEarlyPolicy: null,
+    hydrateCachedPolicy: null,
     resourcesPath,
-    preparePromise: Promise.resolve({
-      boot: { active: false, bundled: false, disabledAfterFailure: false },
-      decision: { enabled: false, enrollment: 'off', enrolledByRollout: false, killSwitched: false }
-    })
+    preparePromise: Promise.resolve(EMPTY_BUN_AOT_BOOT_OUTCOME)
   }
   if (!checkedAtBoot) {
     disableBunAotForFutureSpawns()
-    bootState = state
-    return state
+  } else {
+    state.preparePromise = runBunAotBootPreparation({
+      state,
+      store,
+      userDataPath,
+      appVersion,
+      resourcesPath,
+      isPackaged: app.isPackaged
+    })
   }
-  state.preparePromise = runBunAotBootPreparation({
-    state,
-    store,
-    userDataPath,
-    appVersion,
-    resourcesPath,
-    isPackaged: app.isPackaged
-  })
   bootState = state
   return state
 }
@@ -163,7 +163,8 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] !== '1' &&
       evaluateStoreBunAotRollout(store, getActiveBunAotRolloutPolicy(userDataPath, appVersion))
         .enabled
-    const isEnabled = (): boolean => !state.disabledAfterFailure && isRolloutEnabled()
+    const isEnabled = (): boolean =>
+      !state.disabledAfterFailure && state.failureMarkerChecked && isRolloutEnabled()
     const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
     const isExplicitOptOut = (): boolean =>
       store.getSettings().experimentalBunAotRuntimeOptOut === true
@@ -207,73 +208,62 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       void syncMarker(false)
       manager.notifyRolloutStateChanged()
     }
-    const unsubscribeSettings = store.onSettingsChanged((updates) => {
-      if ('experimentalBunAotRuntime' in updates || 'experimentalBunAotRuntimeOptOut' in updates) {
-        if (updates.experimentalBunAotRuntime === true) {
-          state.disabledAfterFailure = false
-          state.failureMarkerChecked = true
-          state.earlyFallbackCount = 0
-          lifecycle.resetCircuitBreaker()
-          void manager.clearFailureCircuitBreaker().finally(() => {
-            void syncMarker()
-            manager.notifyRolloutStateChanged()
-          })
-          return
-        }
-        if (!isEnabled()) {
-          lifecycle.cancelPendingWork()
-          lifecycle.revokeCliMarkers(isExplicitOptOut() ? undefined : policyChannel)
-        }
-        void syncMarker()
-        manager.notifyRolloutStateChanged()
-      }
-    })
-    let lastManagerState: BunAotRuntimeStatus['state'] | null = null
-    const unsubscribeManager = manager.subscribe((status) => {
-      const prev = lastManagerState
-      lastManagerState = status.state
-      if (status.state === 'ready') {
-        void syncMarker(true)
-      } else if (status.state === 'not-installed' && prev !== null && prev !== 'not-installed') {
-        void syncMarker(false)
-      }
-    })
     const applyPolicyUpdate = (policy: BunAotRolloutPolicy): void =>
       applyBunAotLivePolicyUpdate({
         policy,
         store,
         state,
+        lifecycle,
+        manager,
         userDataPath,
         appVersion,
         policyChannel,
         isAlive: () => state.lifecycle === lifecycle,
+        isRolloutEnabled,
         isEnabled,
-        syncMarker,
-        handleKillSwitch: () => lifecycle.handleKillSwitch(),
-        tripCircuitBreaker: () => lifecycle.tripCircuitBreaker(),
-        scheduleSelfHealIfNeeded: () => lifecycle.scheduleSelfHealIfNeeded(),
-        cancelAutoWork: () => lifecycle.cancelPendingWork({ autoOnly: true }),
-        revokeCliMarkers: (channel) => lifecycle.revokeCliMarkers(channel),
-        notifyRolloutStateChanged: () => manager.notifyRolloutStateChanged()
+        syncMarker
       })
+    const hydrateCachedPolicy = createBunAotPolicyCacheHydrator({
+      isPackaged: app.isPackaged,
+      userDataPath,
+      appVersion,
+      isAlive: () => state.lifecycle === lifecycle,
+      onPolicy: applyPolicyUpdate
+    })
+    state.hydrateCachedPolicy = hydrateCachedPolicy
+    const unbindSettingsAndManager = bindBunAotSettingsAndManagerSync({
+      store,
+      state,
+      lifecycle,
+      manager,
+      policyChannel,
+      isEnabled,
+      isExplicitOptOut,
+      hydrateCachedPolicy,
+      syncMarker
+    })
     const unsubscribePolicy = onBunAotRolloutPolicyUpdated(applyPolicyUpdate)
     setBunAotRuntimePrestageHandler((nextVersion) => lifecycle.prestageForUpdate(nextVersion))
     const cancelHousekeeping = startBunAotBootHousekeeping({
       immediate: boot.active || state.checkedAtBoot,
+      explicitOptOut: isExplicitOptOut(),
       bootActive: boot.active,
       disabledAfterFailure: state.disabledAfterFailure,
+      isAlive: () => state.lifecycle === lifecycle,
       isEnabled,
+      isRolloutEnabled,
+      hydrateCachedPolicy,
       syncMarker,
       onBootInitialized: (binaryPresent) => lifecycle.onBootInitialized(binaryPresent)
     })
     app.once('will-quit', () => {
       cancelHousekeeping()
-      unsubscribeSettings()
-      unsubscribeManager()
+      unbindSettingsAndManager()
       unsubscribePolicy()
       setBunAotRuntimePrestageHandler(null)
       lifecycle.dispose()
       state.lifecycle = null
+      state.hydrateCachedPolicy = null
     })
     const latestPolicy = getActiveBunAotRolloutPolicy(userDataPath, appVersion)
     if (latestPolicy) {
@@ -291,7 +281,6 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
   }
   state.handlersRegistered = true
   const manager = getOrCreateManager(state, store)
-
   manager.subscribe((status: BunAotRuntimeStatus) => {
     sendToAllFullWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
   })
@@ -303,8 +292,15 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
       return fn()
     })
   }
-  handleTrusted('app:bunAotRuntime:getStatus', () => manager.getStatus())
-  handleTrusted('app:bunAotRuntime:install', () => manager.install({ clearCircuitBreaker: true }))
+  const hydrate = (): Promise<void> =>
+    startBunAotRuntimeLifecycle(store).then(() => state.hydrateCachedPolicy?.())
+  handleTrusted('app:bunAotRuntime:getStatus', () => hydrate().then(() => manager.getStatus()))
+  handleTrusted('app:bunAotRuntime:install', async () => {
+    await hydrate()
+    return getActiveBunAotRolloutPolicy(app.getPath('userData'), app.getVersion())?.killSwitch
+      ? manager.getStatus()
+      : manager.install({ clearCircuitBreaker: true })
+  })
   handleTrusted('app:bunAotRuntime:cancel', () => manager.cancel())
   handleTrusted('app:bunAotRuntime:remove', () => manager.remove())
 }

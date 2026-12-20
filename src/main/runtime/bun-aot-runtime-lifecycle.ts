@@ -32,14 +32,11 @@ const BOOT_SELF_HEAL_BASE_DELAY_MS = 15_000
 const BOOT_SELF_HEAL_JITTER_MS = 45_000
 export const FALLBACK_CIRCUIT_BREAKER_THRESHOLD = 2
 
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await access(path)
-    return true
-  } catch {
-    return false
-  }
-}
+const pathExists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false
+  )
 
 type PrestageHandler = (nextVersion: string) => Promise<void>
 
@@ -246,17 +243,23 @@ export function createBunAotRuntimeLifecycleController(options: {
     }
     const enabled = options.isEnabled()
     const rolloutEnabled = isRolloutEnabled()
+    const downloadActive = options.manager.isDownloadActive() || inFlightPrestageVersion !== null
     const normalizedAppVersion = normalizeTagToVersion(options.appVersion)
-    // Preserve the active session's binary; failure markers live in a separate directory so opt-out reclaims binaries.
-    const keepActiveDir = enabled || binaryPresent
+    // Preserve the active session's binary and any in-flight download; failure markers live in a separate directory.
+    const keepVersions = new Set<string>([
+      ...(enabled || rolloutEnabled || binaryPresent || options.manager.isDownloadActive()
+        ? [normalizedAppVersion]
+        : []),
+      ...(inFlightPrestageVersion ? [inFlightPrestageVersion] : [])
+    ])
     const pruneChannel = options.isExplicitOptOut?.()
       ? undefined
       : (releaseAssetPolicyChannelForAppVersion(options.appVersion) ?? undefined)
     void pruneBunAotRuntimes({
       userDataPath: options.userDataPath,
-      keepVersions: keepActiveDir ? new Set([normalizedAppVersion]) : new Set(),
+      keepVersions,
       keepNewerThanVersion: rolloutEnabled && !options.bundled ? normalizedAppVersion : undefined,
-      pruneTempFiles: true,
+      pruneTempFiles: !downloadActive,
       pruneChannel
     })
 

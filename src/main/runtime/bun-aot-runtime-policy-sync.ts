@@ -1,0 +1,229 @@
+import type { BunAotRolloutPolicy } from '../../shared/runtime/bun-aot-rollout-policy'
+import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
+import { unrefTimer } from '../../shared/timers/unref-timer'
+import type { Store } from '../persistence/loading-store/store'
+import type { ReleaseAssetPolicyChannel } from '../remote-policies/release-asset-policy-live-update'
+import {
+  getActiveBunAotRolloutPolicy,
+  readCachedBunAotRolloutPolicy
+} from './bun-aot-rollout-policy-live-update'
+import { hasBunAotDisabledAfterFailureMarker } from './bun-aot-runtime-boot'
+import {
+  disableBunAotForFutureSpawns,
+  evaluateStoreBunAotRollout,
+  syncStoreBunAotRolloutEnrolled,
+  type EarlyBunAotSafetyState
+} from './bun-aot-runtime-early-safety'
+import type { createBunAotRuntimeLifecycleController } from './bun-aot-runtime-lifecycle'
+import type { BunAotRuntimeManager } from './bun-aot-runtime-manager'
+
+type LifecycleController = ReturnType<typeof createBunAotRuntimeLifecycleController>
+
+const IDLE_HOUSEKEEPING_DELAY_MS = 15_000
+
+/** Lazily checks a per-version failure marker when live rollout flips on mid-session after a zero-I/O boot. */
+export function verifyFailureMarkerBeforeLiveEnable(options: {
+  state: EarlyBunAotSafetyState
+  userDataPath: string
+  appVersion: string
+  isAlive: () => boolean
+  isEnabled: () => boolean
+  onMarkerFound: () => void
+  onClearToEnable: () => void
+}): void {
+  const { state, userDataPath, appVersion, isAlive, isEnabled, onMarkerFound, onClearToEnable } =
+    options
+  if (state.failureMarkerChecked) {
+    onClearToEnable()
+    return
+  }
+  void hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion)
+    .then((hasMarker) => {
+      if (!isAlive() || state.failureMarkerChecked) {
+        return
+      }
+      state.failureMarkerChecked = true
+      if (hasMarker) {
+        state.disabledAfterFailure = true
+        onMarkerFound()
+        return
+      }
+      if (isEnabled()) {
+        onClearToEnable()
+      }
+    })
+    .catch(() => {})
+}
+
+export function applyBunAotLivePolicyUpdate(options: {
+  policy: BunAotRolloutPolicy
+  store: Store
+  state: EarlyBunAotSafetyState
+  lifecycle: LifecycleController
+  manager: BunAotRuntimeManager
+  userDataPath: string
+  appVersion: string
+  policyChannel: ReleaseAssetPolicyChannel | undefined
+  isAlive: () => boolean
+  isRolloutEnabled: () => boolean
+  isEnabled: () => boolean
+  syncMarker: (knownBinaryPresent?: boolean) => Promise<void>
+}): void {
+  const { lifecycle, manager } = options
+  const nextDecision = evaluateStoreBunAotRollout(options.store, options.policy)
+  syncStoreBunAotRolloutEnrolled(options.store, options.appVersion, nextDecision.enrolledByRollout)
+  if (options.policy.killSwitch === true) {
+    disableBunAotForFutureSpawns()
+    lifecycle.handleKillSwitch()
+    void options.syncMarker(false)
+    manager.notifyRolloutStateChanged()
+    return
+  }
+  if (!options.state.disabledAfterFailure && options.isRolloutEnabled()) {
+    verifyFailureMarkerBeforeLiveEnable({
+      state: options.state,
+      userDataPath: options.userDataPath,
+      appVersion: options.appVersion,
+      isAlive: options.isAlive,
+      isEnabled: options.isEnabled,
+      onMarkerFound: () => {
+        lifecycle.tripCircuitBreaker()
+        void options.syncMarker(false)
+        manager.notifyRolloutStateChanged()
+      },
+      onClearToEnable: () => {
+        void options.syncMarker()
+        lifecycle.scheduleSelfHealIfNeeded()
+        manager.notifyRolloutStateChanged()
+      }
+    })
+    return
+  }
+  lifecycle.cancelPendingWork({ autoOnly: true })
+  if (!nextDecision.enabled) {
+    lifecycle.revokeCliMarkers(options.policyChannel)
+  }
+  void options.syncMarker(false)
+  manager.notifyRolloutStateChanged()
+}
+
+export function createBunAotPolicyCacheHydrator(options: {
+  isPackaged: boolean
+  userDataPath: string
+  appVersion: string
+  isAlive: () => boolean
+  onPolicy: (policy: BunAotRolloutPolicy) => void
+}): () => Promise<void> {
+  let inFlight: Promise<void> | null = null
+  return () => {
+    if (
+      !options.isPackaged ||
+      getActiveBunAotRolloutPolicy(options.userDataPath, options.appVersion) !== null
+    ) {
+      return Promise.resolve()
+    }
+    inFlight ??= readCachedBunAotRolloutPolicy(options.userDataPath, options.appVersion)
+      .then((cached) => {
+        if (cached && options.isAlive()) {
+          options.onPolicy(cached)
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        inFlight = null
+      })
+    return inFlight
+  }
+}
+
+/** Runs boot housekeeping immediately when Bun was checked/active, or defers past startup when off. */
+export function startBunAotBootHousekeeping(options: {
+  immediate: boolean
+  explicitOptOut: boolean
+  bootActive: boolean
+  disabledAfterFailure: boolean
+  isAlive: () => boolean
+  isEnabled: () => boolean
+  isRolloutEnabled: () => boolean
+  hydrateCachedPolicy: () => Promise<void>
+  syncMarker: (knownBinaryPresent?: boolean) => Promise<void>
+  onBootInitialized: (binaryPresent: boolean) => void
+}): () => void {
+  if (options.immediate) {
+    void options.syncMarker(options.bootActive && !options.disabledAfterFailure)
+    options.onBootInitialized(options.bootActive)
+    return () => {}
+  }
+  // Explicit opt-outs revoke shared CLI markers immediately without blocking boot, while pruning stays deferred.
+  if (options.explicitOptOut) {
+    void options.syncMarker(false)
+  }
+  const timer = setTimeout(() => {
+    void options
+      .hydrateCachedPolicy()
+      .catch(() => {})
+      .finally(() => {
+        if (!options.isAlive()) {
+          return
+        }
+        if (!options.isEnabled() && !options.isRolloutEnabled()) {
+          void options.syncMarker(false)
+        }
+        options.onBootInitialized(false)
+      })
+  }, IDLE_HOUSEKEEPING_DELAY_MS)
+  unrefTimer(timer)
+  return () => clearTimeout(timer)
+}
+
+export function bindBunAotSettingsAndManagerSync(options: {
+  store: Store
+  state: EarlyBunAotSafetyState
+  lifecycle: LifecycleController
+  manager: BunAotRuntimeManager
+  policyChannel: ReleaseAssetPolicyChannel | undefined
+  isEnabled: () => boolean
+  isExplicitOptOut: () => boolean
+  hydrateCachedPolicy: () => Promise<void>
+  syncMarker: (knownBinaryPresent?: boolean) => Promise<void>
+}): () => void {
+  const { lifecycle, manager } = options
+  const unsubscribeSettings = options.store.onSettingsChanged((updates) => {
+    if ('experimentalBunAotRuntime' in updates || 'experimentalBunAotRuntimeOptOut' in updates) {
+      if (updates.experimentalBunAotRuntime === true) {
+        options.state.disabledAfterFailure = false
+        options.state.failureMarkerChecked = true
+        options.state.earlyFallbackCount = 0
+        lifecycle.resetCircuitBreaker()
+        void options
+          .hydrateCachedPolicy()
+          .then(() => manager.clearFailureCircuitBreaker())
+          .finally(() => {
+            void options.syncMarker()
+            manager.notifyRolloutStateChanged()
+          })
+        return
+      }
+      if (!options.isEnabled()) {
+        lifecycle.cancelPendingWork()
+        lifecycle.revokeCliMarkers(options.isExplicitOptOut() ? undefined : options.policyChannel)
+      }
+      void options.syncMarker()
+      manager.notifyRolloutStateChanged()
+    }
+  })
+  let lastManagerState: BunAotRuntimeStatus['state'] | null = null
+  const unsubscribeManager = manager.subscribe((status) => {
+    const prev = lastManagerState
+    lastManagerState = status.state
+    if (status.state === 'ready') {
+      void options.syncMarker(true)
+    } else if (status.state === 'not-installed' && prev !== null && prev !== 'not-installed') {
+      void options.syncMarker(false)
+    }
+  })
+  return () => {
+    unsubscribeSettings()
+    unsubscribeManager()
+  }
+}
