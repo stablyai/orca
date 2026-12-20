@@ -118,17 +118,14 @@ export async function startAiReview(
     target.agentCmdOverrides ?? null
   ])
   // A request for a checkout replaced during its awaits is stale: it neither reuses nor cancels a run.
-  const assertLiveCheckout = async (): Promise<void> => {
-    if (
-      target.instanceId !== undefined &&
-      host.readInstanceId(target.worktreeId) !== target.instanceId
-    ) {
-      await snapshot?.dispose()
-      throw new Error('The workspace was replaced while this review was starting.')
-    }
+  // The check itself is synchronous, so nothing runs between it and the code that relies on it.
+  const checkoutReplaced = (): boolean =>
+    target.instanceId !== undefined && host.readInstanceId(target.worktreeId) !== target.instanceId
+  const replacedError = (): Error =>
+    new Error('The workspace was replaced while this review was starting.')
+  if (checkoutReplaced()) {
+    throw replacedError()
   }
-  let snapshot: Awaited<ReturnType<typeof checkoutAiReviewSnapshot>> | null = null
-  await assertLiveCheckout()
   const latest = getLatestAiReviewRun(target.worktreeId)
   if (
     request.skipIfSameDiff &&
@@ -138,10 +135,13 @@ export async function startAiReview(
     return { run: latest, skipped: true }
   }
   // Reviewers of a snapshot read its own files, never the live working tree.
-  snapshot = diff.treeOid
+  const snapshot = diff.treeOid
     ? await checkoutAiReviewSnapshot(target.cwd, diff.treeOid, target.gitOptions)
     : null
-  await assertLiveCheckout()
+  if (checkoutReplaced()) {
+    await snapshot?.dispose()
+    throw replacedError()
+  }
   // No await from this check to the start below, so two callers cannot both pass it.
   const active = getLatestAiReviewRun(target.worktreeId)
   if (isAiReviewRunActive(target.worktreeId)) {
