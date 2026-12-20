@@ -28,7 +28,7 @@ import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders } from './bot-own-skills'
-import { botSessionInstructions } from './bot-session-instructions'
+import { botTurnChatApps, createBotSessionInstructionsResolver } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -90,6 +90,8 @@ export function botStructuredSessionWiring(
     clientName?: (installationId: string) => string | null
     /** Moves saved values an older Orca left behind out of reach; a launch waits for it. */
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
+    /** Connected iMessage bot id on this host, if paired. */
+    imessageBotId?: () => string | null
   }
 ): Required<
   Pick<
@@ -175,7 +177,9 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => botById(botId)?.name ?? null,
+    undefined,
+    botTurnChatApps(botById, deps.imessageBotId)
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -200,16 +204,11 @@ export function botStructuredSessionWiring(
     }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
+  const baseInstructions = createBotSessionInstructionsResolver(turnContext, deps.imessageBotId)
   return {
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = ownSkills.noteSession(record)
-      const base = await botSessionInstructions(
-        turnContext,
-        bot ? [bot] : [],
-        { ...record, instructionsEachStart: eachStart },
-        launchDirectory,
-        linkedSkills
-      )
+      const base = await baseInstructions(bot, record, launchDirectory, linkedSkills, eachStart)
       return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
     resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),

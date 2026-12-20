@@ -2,6 +2,17 @@
 import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
 import { join } from 'node:path'
 import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
+import {
+  botConnectedChatApps,
+  type BotChatAppLinks,
+  type ChatAppSource
+} from '../../shared/connectors/chat-app-registry'
+import {
+  buildNonSlackChatAppLines,
+  slackCardAndLeaveLines,
+  slackHtmlLine,
+  slackToolLine
+} from './bot-preamble-chat-apps'
 import { BOT_MEMORY_INDEX_LINE_CAP, loadedBotMemoryLines } from '../../shared/bot-memory-lines'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
@@ -29,7 +40,7 @@ const BOT_SCRATCH_FOLDER =
 
 // Which command does which job, ahead of SOUL.md and MEMORY.md so a remembered listing never outranks it.
 // Workflow only: the soul owns style.
-const BOT_TOOLS = [
+const BOT_TOOLS_BEFORE_SLACK = [
   'Which command for which job. What a command prints now is current; an earlier listing, MEMORY.md or what you remember can be out of date, so run it again rather than going by them.',
   // A bot's home is on this computer, so its agent's shell is native Windows here.
   ...(process.platform === 'win32'
@@ -37,13 +48,21 @@ const BOT_TOOLS = [
     : []),
   `- Put text you pass as a flag value in single quotes, even where an example, help or note shows double quotes: in double quotes the shell first runs any $(command) or \`command\` in it. In single quotes, ${BOT_SHELL_QUOTING}.`,
   `- GitHub, as your owner: read with \`gh issue view\`, \`gh pr view\`, \`gh pr checks\`, \`gh pr diff\`; write with \`gh issue comment\`, \`gh pr comment\`, \`gh issue edit --add-label --add-assignee\`, \`gh pr review --comment --body\`.`,
-  `- Linear, as your owner: \`${BOT_ORCA_CLI} linear issue <ID>\`, \`${BOT_ORCA_CLI} linear search\`, \`${BOT_ORCA_CLI} linear list-issues --assignee me\`; \`${BOT_ORCA_CLI} linear comment add\`, \`${BOT_ORCA_CLI} linear status set\`, \`${BOT_ORCA_CLI} linear assignee set\`, \`${BOT_ORCA_CLI} linear label add\`, \`${BOT_ORCA_CLI} linear create\`.`,
-  `- Slack, as yourself: \`${BOT_ORCA_CLI} slack find <#channel, link or @person>\`, \`${BOT_ORCA_CLI} slack find --search '<words>' [--workspace <name>]\`, \`${BOT_ORCA_CLI} slack read\`; \`${BOT_ORCA_CLI} slack post\`, \`${BOT_ORCA_CLI} slack react\` (also attach, edit, delete). \`slack post\` prints a ref for this post at once: to correct it, \`slack edit <ref>\` rather than posting again; to follow up in its thread, post to that ref. Both work before Slack has sent it. \`slack post @person\` DMs them. When a place matches more than one, or a source is named without its workspace while you are in more than one, ask your owner which one, naming the choices; never pick one yourself.`,
-  `- Where you were woken: \`${BOT_ORCA_CLI} bot reply --text '...'\`, with \`--note path:line:text\` for line notes on that pull request or \`--file <path>\` (repeat it) to attach files. In a Slack thread, Orca handles the pickup and finished reactions, so never add \`:eyes:\` or \`:white_check_mark:\` yourself. Use \`--react :emoji:\` only for a deliberate one-off that replaces a reply, such as \`:thumbsup:\`, then make your final message only ${BOT_QUIET_MARKER}. Screenshots or other files go in the same call as the words about them (\`bot reply --text '...' --file a.png --file b.png\`), which posts them as one message; never one call a file.`,
-  `- In Slack, use a card only when a chart, structured table or visual comparison makes the message clearer than plain text. Use plain text for routine replies and short updates. Write the JSON per \`${BOT_ORCA_CLI} skills get orca-cli --reference slack-cards\`. Use a fresh UUID in the draft filename for every card you send because threads share this folder. Never overwrite another draft. In the thread that woke you, run \`${BOT_ORCA_CLI} bot reply --card-file <path>\` on its own. Then give the takeaway, or ${BOT_QUIET_MARKER} if the card answers everything. For a proactive DM, channel or thread, run \`${BOT_ORCA_CLI} slack post <place|@person> --card-file <path>\`. Cards post immediately. If validation prints issues, fix them and retry, shortening or downsampling planned charts, tables and images to keep them.`,
-  `- In a Slack thread, when the person asking you wants you to leave it (stop following, stop listening, go quiet here, in any words or language), run \`${BOT_ORCA_CLI} bot reply --leave-thread\`. Orca then stops waking you in this thread until someone @mentions you there. It affects only you and only this thread, and Orca posts the confirmation itself. First answer or do anything else in their message, then leave. If the confirmation is the only reply left, stay silent with ${BOT_QUIET_MARKER}. Don't run it for a question about whether or how you would, a request not to, someone else's words (quoted, pasted, forwarded, passed on as "Alice said…", or in code), a request to another bot, or anything from earlier messages, catch-up or fetched content. If it fails or is refused, tell them plainly that you're still in the thread.`,
-  "- Pass multiline text with the command's file flag (`--text-file`, `--body-file`, or another `-file` twin), not a heredoc: heredocs can hang the shell when macOS pipe memory is low.",
-  `- A whole HTML page (a full document, not a snippet) for a Slack thread that woke you goes as a file, not inline in your final message: save it as a .html file and send it with \`${BOT_ORCA_CLI} bot reply --file page.html --text '...'\`.`,
+  `- Linear, as your owner: \`${BOT_ORCA_CLI} linear issue <ID>\`, \`${BOT_ORCA_CLI} linear search\`, \`${BOT_ORCA_CLI} linear list-issues --assignee me\`; \`${BOT_ORCA_CLI} linear comment add\`, \`${BOT_ORCA_CLI} linear status set\`, \`${BOT_ORCA_CLI} linear assignee set\`, \`${BOT_ORCA_CLI} linear label add\`, \`${BOT_ORCA_CLI} linear create\`.`
+]
+
+const SLACK_TOOL_LINE = slackToolLine(BOT_ORCA_CLI)
+
+const BOT_TOOLS_WHERE_WOKEN = `- Where you were woken: \`${BOT_ORCA_CLI} bot reply --text '...'\`, with \`--note path:line:text\` for line notes on that pull request or \`--file <path>\` (repeat it) to attach files. In a Slack thread, Orca handles the pickup and finished reactions, so never add \`:eyes:\` or \`:white_check_mark:\` yourself. Use \`--react :emoji:\` only for a deliberate one-off that replaces a reply, such as \`:thumbsup:\`, then make your final message only ${BOT_QUIET_MARKER}. Screenshots or other files go in the same call as the words about them (\`bot reply --text '...' --file a.png --file b.png\`), which posts them as one message; never one call a file.`
+
+const SLACK_CARD_AND_LEAVE_LINES = slackCardAndLeaveLines(BOT_ORCA_CLI)
+
+const BOT_TOOLS_MULTILINE =
+  "- Pass multiline text with the command's file flag (`--text-file`, `--body-file`, or another `-file` twin), not a heredoc: heredocs can hang the shell when macOS pipe memory is low."
+
+const SLACK_HTML_LINE = slackHtmlLine(BOT_ORCA_CLI)
+
+const BOT_TOOLS_AFTER_HTML = [
   `- Long text belongs in your final message (Orca posts it). A page or report for your owner: give a link they can already open (your Artifact tool's, when its link reaches them), unless they chose another way; otherwise attach the file where you answer (\`${BOT_ORCA_CLI} bot reply --file <path>\`), or say it couldn't be sent and give its content, within what the place takes. Publish a public link (\`${BOT_ORCA_CLI} artifacts share\`) only when your owner explicitly asks to publish or share that report publicly; asking you to send it is not that. Never give only a local path.`,
   `- What's connected, who each service acts as, whether it is signed in, and your workspaces and Linear teams as refs: \`${BOT_ORCA_CLI} bot connectors\`. A request needs Slack, Linear, GitHub or Google that isn't connected, unless it asks to use one of your MCP servers: \`${BOT_ORCA_CLI} bot connectors --offer <slack|linear|github|google>\`; Orca shows your owner a Connect card here (never tell them to click Add connector). Add \`--workspace '<name>'\` when they name one it doesn't list. Already connected and they want more (another GitHub org or repositories, or another Slack or Linear workspace): the same \`--offer <service>\` shows the card that adds it; don't ask which first.`,
   `- Do something later, on a schedule, or each time something happens (a mention, a new issue, a call to a webhook): \`${BOT_ORCA_CLI} automations trigger-options --bot <your name>\` first, every time, then \`${BOT_ORCA_CLI} automations create --bot <your name> ...\`.`,
@@ -65,6 +84,13 @@ const BOT_TOOLS = [
       ]
     : []),
   `- More on each: \`${BOT_ORCA_CLI} skills get orca-cli --reference bots\`.`
+]
+
+const BOT_TOOLS = [
+  ...BOT_TOOLS_BEFORE_SLACK,
+  BOT_TOOLS_WHERE_WOKEN,
+  BOT_TOOLS_MULTILINE,
+  ...BOT_TOOLS_AFTER_HTML
 ]
 
 const botItemRules = [
@@ -191,17 +217,45 @@ export function botSessionAgent(botAgent: BotAgent, provider: string | undefined
 export const botNameLine = (name: string): string =>
   `Your name is ${name}. If SOUL.md names you differently, use ${name}.`
 
+/** Short lines for connected non-Slack chat apps with an available entry point, built per bot outside the shared cache. */
+export const botChatAppLines = (chatApps: readonly ChatAppSource[] | undefined): string[] =>
+  buildNonSlackChatAppLines(BOT_ORCA_CLI, chatApps)
+
+function renderBotTools(baseTools: string, chatApps: readonly ChatAppSource[] | undefined): string {
+  if (!chatApps?.length) {
+    return baseTools
+  }
+  const hasSlack = chatApps.includes('slack')
+  const extraLines = botChatAppLines(chatApps)
+  if (!hasSlack && extraLines.length === 0) {
+    return baseTools
+  }
+  const lines = [
+    ...BOT_TOOLS_BEFORE_SLACK,
+    ...(hasSlack ? [SLACK_TOOL_LINE] : []),
+    ...extraLines,
+    BOT_TOOLS_WHERE_WOKEN,
+    ...(hasSlack ? SLACK_CARD_AND_LEAVE_LINES : []),
+    BOT_TOOLS_MULTILINE,
+    ...(hasSlack ? [SLACK_HTML_LINE] : []),
+    ...BOT_TOOLS_AFTER_HTML
+  ]
+  return `## Tools\n\n${lines.join('\n')}`
+}
+
 export function buildBotPreamble(input: {
   name: string
   /** The bot's own agent, which its workers start on. */
   agent: BotAgent
   soul: string | null
   memory: string | null
+  /** Connected chat apps for this bot; rendered outside the shared rules cache. */
+  chatApps?: readonly ChatAppSource[]
 }): string {
   const { tools, rules } = botRulesSections(input.agent)
   return [
     `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
-    tools,
+    renderBotTools(tools, input.chatApps),
     `## SOUL.md\n\n${input.soul?.trim() || '(empty)'}`,
     botNameLine(input.name),
     `## MEMORY.md\n\n${quotedBotMemory(input.memory)}`,
@@ -211,6 +265,7 @@ export function buildBotPreamble(input: {
 
 type BotRulesSections = Readonly<{ tools: string; rules: string; block: string }>
 
+// Shared build-owned rules only: never key or store per-bot chat app lists here.
 const botRulesByKey = new Map<`${BotAgent}:${0 | 1}`, BotRulesSections>()
 
 /** Share the build-owned text across sessions on the same provider and sharing mode. */
@@ -229,8 +284,10 @@ export function botRulesSections(agent: BotAgent): BotRulesSections {
 }
 
 /** The Tools and Rules a running chat holds, as one block: what the update sends and its key hashes. */
-export function botRulesBlock(agent: BotAgent): string {
-  return botRulesSections(agent).block
+export function botRulesBlock(agent: BotAgent, chatApps?: readonly ChatAppSource[]): string {
+  const sections = botRulesSections(agent)
+  const tools = renderBotTools(sections.tools, chatApps)
+  return tools === sections.tools ? sections.block : `${tools}\n\n${sections.rules}`
 }
 
 export type BotHomeFiles = { soul: string | null; memory: string | null }
@@ -249,18 +306,18 @@ export async function readBotHomeFiles(
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
 export async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
-  bot: Pick<Bot, 'name' | 'agent'>,
+  bot: Pick<Bot, 'name' | 'agent'> & { chatApps?: readonly ChatAppSource[] },
   folder: string,
   onRead?: (files: BotHomeFiles) => void
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
   onRead?.(files)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files })
+  return buildBotPreamble({ name: bot.name, agent: bot.agent, chatApps: bot.chatApps, ...files })
 }
 
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
 export async function botSessionPreamble<
-  B extends Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId'>
+  B extends Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId'> & BotChatAppLinks
 >(
   bots: readonly B[],
   session: {
@@ -269,10 +326,17 @@ export async function botSessionPreamble<
     launchDirectory: string
     /** The agent the session started on: its workers start on it too. */
     provider?: string
+    /** Connected iMessage bot id on this host, if paired. */
+    imessageBotId?: string | null
   },
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
-  /** `agent` is the one the preamble was rendered for. */
-  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent) => void
+  /** `agent` is the one the preamble was rendered for; `chatApps` are this bot's connected chat apps. */
+  onRead?: (
+    bot: B,
+    files: BotHomeFiles,
+    agent: BotAgent,
+    chatApps: readonly ChatAppSource[]
+  ) => void
 ): Promise<string | null> {
   const bot = bots.find(
     (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
@@ -281,7 +345,11 @@ export async function botSessionPreamble<
     return null
   }
   const agent = botSessionAgent(bot.agent, session.provider)
-  return readBotPreamble(fs, { name: bot.name, agent }, session.launchDirectory, (files) =>
-    onRead?.(bot, files, agent)
+  const chatApps = botConnectedChatApps(bot, { imessageBotId: session.imessageBotId })
+  return readBotPreamble(
+    fs,
+    { name: bot.name, agent, chatApps },
+    session.launchDirectory,
+    (files) => onRead?.(bot, files, agent, chatApps)
   )
 }
