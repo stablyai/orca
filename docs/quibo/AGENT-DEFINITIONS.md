@@ -128,5 +128,5 @@ engine URL is set.
   machines cannot change them. There is no delete.
 - The same limits as project files apply: slug name, 16 KiB, YAML frontmatter, no secrets.
 - Saving needs the version you opened, so two editors cannot overwrite each other.
-- Local copies receive them through sync and refuse local changes.
-- Runners do not yet write them into a project checkout.
+- With a central database, a save through a linked local engine goes to the central database. The local copy receives it through sync and refuses direct changes. Workflows behave the same way; ticket runner overrides stay local.
+- Before each step, the Orca runner writes enabled definitions into the workspace (`.claude/skills/`, `.claude/agents/quibo-org/`). Project files win.
