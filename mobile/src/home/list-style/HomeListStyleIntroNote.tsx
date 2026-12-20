@@ -1,7 +1,6 @@
 import { X } from 'lucide-react-native'
 import { useEffect } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -9,7 +8,6 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
   finishHomeListStyleIntro,
   setHomeListStyle,
-  useHomeListSimple,
   useHomeListStyleState
 } from './home-list-style'
 import { reportHomeListStyleEvent } from './home-list-style-telemetry'
@@ -78,20 +76,6 @@ function IntroNoteCard() {
         <X size={18} color={colors.textMuted} />
       </Pressable>
     </View>
-  )
-}
-
-/** The lasting switch, in the Sessions filter sheet and Workspace options. */
-export function HomeListStyleSwitchRow() {
-  const t = useMobileTranslation()
-  const simple = useHomeListSimple()
-  return (
-    <SwitchRow
-      label={t('homeListStyle.switch', 'Simple list')}
-      detail={t('homeListStyle.switchDetail', 'One line per session and workspace')}
-      value={simple}
-      onChange={(value) => setHomeListStyle(value ? 'simple' : 'classic', 'options')}
-    />
   )
 }
 
