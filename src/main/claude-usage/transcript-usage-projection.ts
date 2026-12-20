@@ -24,12 +24,27 @@ import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferre
 /** Bump when a change to projected rows needs saved files reparsed. */
 const CLAUDE_USAGE_PROJECTION_VERSION = 4
 
-export function canReuseClaudeUsageProjection(file: ClaudeUsagePersistedFile): boolean {
+export function claudeUsageProjectionMode(
+  file: ClaudeUsagePersistedFile
+): 'reuse' | 'upgrade' | 'rebuild' {
   // v3 already has exact per-session totals when every turn in this file used the same model.
   if (CLAUDE_USAGE_PROJECTION_VERSION === 4 && file.projectionVersion === 3) {
-    return file.dailyAggregates.every((row) => row.model === file.dailyAggregates[0].model)
+    return file.dailyAggregates.some((row) => row.model !== file.dailyAggregates[0].model)
+      ? 'upgrade'
+      : 'reuse'
   }
-  return file.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION
+  return file.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION ? 'reuse' : 'rebuild'
+}
+
+export function projectedClaudeSessions(file: ClaudeUsagePersistedFile): ClaudeUsageSession[] {
+  if (claudeUsageProjectionMode(file) !== 'upgrade') {
+    return file.sessions
+  }
+  // Until the transcript can be read, keep the validated token counts without guessing their prices.
+  return file.sessions.map((session) => ({
+    ...session,
+    locationModelBreakdown: session.locationBreakdown.map((row) => ({ ...row, model: null }))
+  }))
 }
 
 function retainEncounterOrder(

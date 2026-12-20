@@ -4,6 +4,7 @@ import type {
   ClaudeUsagePersistedState,
   ClaudeUsageSession
 } from './types'
+import { projectedClaudeSessions } from './transcript-usage-projection'
 import { iterateClaudeUsageResumeProjection } from './transcript-resume-projection'
 import { decodeClaudeUsagePersistedFile } from './persisted-token-columns'
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
@@ -148,7 +149,7 @@ function* validateSavedProjections(
   const sessions = new Map<string, ClaudeUsageSession>()
   const daily = new Map<string, ClaudeUsageDailyAggregate>()
   for (const [index, file] of processedFiles.entries()) {
-    mergeClaudeSessions(sessions, file.sessions)
+    mergeClaudeSessions(sessions, projectedClaudeSessions(file))
     mergeClaudeDailyAggregates(daily, file.dailyAggregates)
     if ((index + 1) % 4 === 0) {
       yield

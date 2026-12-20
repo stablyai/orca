@@ -17,7 +17,8 @@ import {
   mergeClaudeSessions
 } from './usage-aggregation'
 import {
-  canReuseClaudeUsageProjection,
+  claudeUsageProjectionMode,
+  projectedClaudeSessions,
   projectClaudeUsageScanFile
 } from './transcript-usage-projection'
 import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
@@ -36,7 +37,7 @@ const FILE_SCAN_BATCH_SIZE = 4
 
 type ClaudeUsageFilePlan = {
   previous: ClaudeUsagePersistedFile | undefined
-  reusable: boolean
+  mode: ReturnType<typeof claudeUsageProjectionMode>
   resume: ClaudeUsageParseResumeState | null
   /** Bytes a changed file's read covers: its unread suffix when resumed. */
   readBytes: number
@@ -48,33 +49,28 @@ async function planClaudeUsageFile(
   resumable: ReadonlySet<ClaudeUsagePersistedFile>
 ): Promise<ClaudeUsageFilePlan> {
   const fileInfo = await getClaudeUsageProcessedFileStat(filePath)
-  const validProjection =
-    previous &&
-    Array.isArray(previous.sessions) &&
-    Array.isArray(previous.dailyAggregates) &&
-    Array.isArray(previous.ownedDedupeKeys) &&
-    typeof previous.hasDeferredClaims === 'boolean' &&
-    canReuseClaudeUsageProjection(previous)
+  const projection = previous ? claudeUsageProjectionMode(previous) : 'rebuild'
   const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
   const reusable = Boolean(
-    validProjection &&
+    previous &&
+    projection !== 'rebuild' &&
     previous.physicalFileId !== undefined &&
     typeof previous.ctimeMs === 'number' &&
     previous.mtimeMs === fileInfo.mtimeMs &&
     previous.size === fileInfo.size &&
-    (previous.ctimeMs === undefined || previous.ctimeMs === fileInfo.ctimeMs) &&
+    previous.ctimeMs === fileInfo.ctimeMs &&
     (!previousId || !fileInfo.physicalFileId || previousId === fileInfo.physicalFileId)
   )
-  const resume =
-    !reusable && validProjection && fileInfo.size > previous.size && resumable.has(previous)
-      ? previous.parseResumeState
+  const mode = reusable ? projection : 'rebuild'
+  const resumeState =
+    previous && projection === 'reuse' && fileInfo.size > previous.size && resumable.has(previous)
+      ? (previous.parseResumeState ?? null)
       : null
-  const resumeState = resume && previous?.parseResumeState ? previous.parseResumeState : null
   return {
     previous,
-    reusable,
+    mode,
     resume: resumeState,
-    readBytes: reusable ? 0 : fileInfo.size - (resumeState?.parsedBytes ?? 0)
+    readBytes: mode === 'reuse' ? 0 : fileInfo.size - (resumeState?.parsedBytes ?? 0)
   }
 }
 
@@ -128,7 +124,7 @@ export async function scanClaudeUsageFiles(
         ownerByKey.set(key, path)
       }
     }
-    if (plan.reusable && plan.previous) {
+    if (plan.mode !== 'rebuild' && plan.previous) {
       projections.set(path, plan.previous)
       if (plan.previous.deferredReconcilePending) {
         dirtyPaths.add(path)
@@ -178,16 +174,33 @@ export async function scanClaudeUsageFiles(
       dirtyFullReadOwners.add(path)
     }
   }
-  const changed = files.filter((path) => !plans.get(path)?.reusable)
+  const changed = files.filter((path) => plans.get(path)?.mode !== 'reuse')
   const readBudget = new UsageScanReadBudget()
   const checkpointDue = createUsageScanCheckpointClock()
   for (let index = 0; index < changed.length; index += FILE_SCAN_BATCH_SIZE) {
     const batch = changed.slice(index, index + FILE_SCAN_BATCH_SIZE)
     const reads = await Promise.all(
-      batch.map((path) => readClaudeUsageScanFile(path, plans.get(path)?.resume))
+      batch.map(async (path) => {
+        const plan = plans.get(path)!
+        try {
+          return await readClaudeUsageScanFile(path, plan.resume)
+        } catch (error) {
+          // An optional upgrade may retain the old projection only while the file is unchanged.
+          if (plan.mode === 'upgrade') {
+            const current = await planClaudeUsageFile(path, plan.previous, normalized.resumable)
+            if (current.mode === 'upgrade') {
+              return null
+            }
+          }
+          throw error
+        }
+      })
     )
     for (const [offset, path] of batch.entries()) {
-      await publishRead(path, reads[offset], plans.get(path)?.previous)
+      const read = reads[offset]
+      if (read) {
+        await publishRead(path, read, plans.get(path)?.previous)
+      }
     }
     onFilesScanned?.(batch.length)
     await readBudget.consume(
@@ -285,7 +298,7 @@ export async function scanClaudeUsageFiles(
     const processed = projections.get(path)
     if (processed) {
       processedFiles.push(processed)
-      mergeClaudeSessions(sessionsById, processed.sessions)
+      mergeClaudeSessions(sessionsById, projectedClaudeSessions(processed))
       mergeClaudeDailyAggregates(dailyByKey, processed.dailyAggregates)
     }
   }
