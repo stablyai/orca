@@ -170,14 +170,19 @@ export function createMemberService(context: EngineContext): MemberService {
         })
       )
     },
-    async createLogin(actor, memberId) {
+    async createLogin(actor, memberId, options) {
       requireManager(actor)
+      // Strict: this arrives over RPC, so only a real boolean may replace a password.
+      const reset = options?.reset === true
       const password = randomBytes(24).toString('base64url')
       return refusable(
         context.db.transaction(async (tx) => {
           const current = await findMember(tx, memberId)
           if (current.role === 'owner' && actor.role !== 'owner') {
             forbid('Only an owner can change owners')
+          }
+          if (reset) {
+            await tx.query('SELECT quibo_revoke_login($1)', [memberId])
           }
           const [row] = await tx.query<{ login: string }>(
             'SELECT quibo_create_login($1, $2) AS login',
@@ -187,11 +192,19 @@ export function createMemberService(context: EngineContext): MemberService {
             ticketId: null,
             author: actor,
             type: 'member.login-created',
-            data: { memberId }
+            data: { memberId, reset }
           })
           return { login: row.login, password }
         })
-      )
+      ).catch((error: unknown) => {
+        if (error instanceof Error && 'code' in error && error.code === '23505') {
+          throw new EngineError(
+            'invalid',
+            'This member already has a database login; pass reset to replace it'
+          )
+        }
+        throw error
+      })
     },
     async projects(actor) {
       const params: unknown[] = []
