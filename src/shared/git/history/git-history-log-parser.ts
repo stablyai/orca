@@ -126,7 +126,10 @@ function takeLeadingShortstat(record: string, previous: GitHistoryItem | undefin
 export function parseGitHistoryLog(stdout: string): GitHistoryItem[] {
   const items: GitHistoryItem[] = []
   for (const rawRecord of iterateNulDelimitedFields(stdout)) {
-    const record = takeLeadingShortstat(rawRecord.replace(/^\n+/, ''), items.at(-1))
+    if (!rawRecord) continue
+    const line = rawRecord.startsWith('\n') ? rawRecord.replace(/^\n+/, '') : rawRecord
+    const record =
+      line.startsWith(' ') || /^[0-9]/.test(line) ? takeLeadingShortstat(line, items.at(-1)) : line
     if (!record.trim()) {
       continue
     }
