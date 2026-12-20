@@ -6,8 +6,23 @@ type Organisations = { names: string[]; active: string; sample: boolean }
 
 const orgs = atom<Organisations | null>(null)
 
+let hosted = false
+
+/** The hub draws one pill for every tab; returns it and leaves the tabs' own empty. */
+export function hostOrgSwitcher(): typeof OrgPill {
+  poll()
+  hosted = true
+  return OrgPill
+}
+
 /** Call from `setup`. */
 export function watchOrgSwitcher(): void {
+  if (!hosted) {
+    poll()
+  }
+}
+
+function poll(): void {
   async function check(): Promise<void> {
     // A silent worker changes nothing; the panel's own requests report it.
     set(orgs, await plugin.request('organisations', null).catch(() => read(orgs)))
@@ -21,6 +36,10 @@ async function switchTo(name: string): Promise<void> {
 }
 
 export function OrgSwitcher() {
+  return hosted ? null : <OrgPill />
+}
+
+function OrgPill() {
   const current = read(orgs)
   if (current?.sample) {
     return (

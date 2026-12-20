@@ -1,11 +1,13 @@
 # Quibo Factory
 
-Bundled plugin for the factory UI. It contributes the Kanban panel (`src/panel.tsx`), the Inbox
-panel (`src/inbox-panel.tsx`) and the Workers panel (`src/workers-panel.tsx`), all declarative components.
+Bundled plugin for the factory UI. It contributes one declarative panel, Factory
+(`src/factory-panel.tsx`), with tabs Board, Inbox, Workers, Goals, Org (Members, Workflows, Machines,
+Budgets, Agents) and More (Health, Costs, Projects, Panels). The sections below call each tab a panel;
+a tab starts loading and polling the first time it is opened, and the org switcher sits above the tabs.
 The Inbox groups messages into threads by ticket ID, or by agent pair when there is none
 (`src/thread-grouping.ts`); ack state is the message's `read_at`, and viewing never sets it.
 Unread mail addressed to the human (the needs-a-human names, else `human`) gets a **Mark read** button that
-acks it through the factory MCP server. The panel header, its sidebar tab and a status bar item count that
+acks it through the factory MCP server. The Inbox tab header, the Factory sidebar tab and a status bar item count that
 mail within the latest 100 messages. In sample data the ack stays in memory.
 The Inbox and the status bar count reload every 5 seconds, and within a second when the database sends
 `NOTIFY messages`; as for tickets below, Quibo only listens.

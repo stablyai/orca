@@ -80,7 +80,7 @@ export default function Panel() {
       {current === null ? <Text muted>Checking health</Text> : null}
       {current?.error ? <Text tone="danger">{current.error}</Text> : null}
       {current && !current.error && !current.project ? (
-        <Text muted>No local hub selected. Pick one in the Local hubs panel.</Text>
+        <Text muted>No local hub selected. Pick one under More, Local hubs.</Text>
       ) : null}
       {current?.project && components.length === 0 ? (
         <Text muted>This project configures no Postgres, MCP server or heartbeats</Text>
