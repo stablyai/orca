@@ -32,30 +32,31 @@ export async function loadGitHistoryRefs(
   const search = query?.toLowerCase()
   // Only NUL followed by LF ends a row. Worktree paths can contain LF.
   const rows: string[][] = []
-  const nested: string[][] = []
+  const nested = new Set<string>()
   for (let start = 0; start < stdout.length;) {
     const end = stdout.indexOf('\0\n', start)
     const row = stdout.slice(start, end === -1 ? stdout.length : end).split('\0')
     start = end === -1 ? stdout.length : end + 2
     if (row[4] || !row[5] || (search && !row[5].toLowerCase().includes(search))) continue
     rows.push(row)
-    if (row[3] === 'tag') nested.push(row)
+    if (row[3] === 'tag') nested.add(row[0]!)
   }
   const peeled = new Map<string, string>()
-  if (nested.length) {
+  if (nested.size) {
+    const objects = [...nested]
     const result = await git(
       ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
       cwd,
-      nested.map((row) => `${row[0]}^{commit}\n`).join('')
+      objects.map((oid) => `${oid}^{commit}\n`).join('')
     )
     result.stdout
       .trimEnd()
       .split('\n')
       .forEach((line, index) => {
         const [oid, type] = line.split(' ')
-        const name = nested[index]?.[5]
-        if (name && oid && type === 'commit') {
-          peeled.set(name, oid)
+        const object = objects[index]
+        if (object && oid && type === 'commit') {
+          peeled.set(object, oid)
         }
       })
   }
@@ -65,7 +66,7 @@ export async function loadGitHistoryRefs(
       continue
     }
     const revision =
-      type === 'commit' ? oid : peeledType === 'commit' ? peeledOid : peeled.get(name)
+      type === 'commit' ? oid : peeledType === 'commit' ? peeledOid : peeled.get(oid!)
     if (!revision || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)) {
       continue
     }
