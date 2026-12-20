@@ -1,0 +1,269 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as WorktreeListingModule from '../../../git/worktrees/catalog/worktree-listing'
+import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE } from '../../../../shared/worktree/catalog/worktree-scan-failure'
+
+const { readTranslatedWorktreeGraph, createLocalAdminFingerprintVerifier } = vi.hoisted(() => ({
+  readTranslatedWorktreeGraph: vi.fn(),
+  createLocalAdminFingerprintVerifier: vi.fn(() => undefined)
+}))
+
+vi.mock('../../../git/worktrees/catalog/worktree-list-reader', () => ({
+  readTranslatedWorktreeGraph
+}))
+vi.mock('../../../git/worktrees/catalog/worktree-listing', async (importOriginal) => ({
+  ...(await importOriginal<typeof WorktreeListingModule>()),
+  annotateSparseCheckoutStatus: async (_repoPath: string, worktrees: GitWorktreeInfo[]) => worktrees
+}))
+vi.mock('./repo-worktree-admin-fingerprint', () => ({
+  createLocalAdminFingerprintVerifier
+}))
+
+import { _resetWorktreeScanCacheForTests } from '../../../git/worktrees/catalog/worktree-scan-cache'
+import { forgetWorktreeCatalogForRepo } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import type { RpcRequest } from '../../rpc/core'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { TERMINAL_METHODS } from '../../rpc/methods/terminal/terminal'
+import { WORKTREE_CATALOG_METHODS } from '../../rpc/methods/workspaces/worktree-catalog-methods'
+import { WORKTREE_SHOW_METHOD } from '../../rpc/methods/workspaces/worktree-show-method'
+
+let nextRepoId = 0
+const createdRepoIds: string[] = []
+
+function makeGitRepo(overrides: Partial<Repo> = {}): Repo {
+  nextRepoId += 1
+  const id = overrides.id ?? `missing-git-repo-${nextRepoId}`
+  createdRepoIds.push(id)
+  return {
+    id,
+    path: overrides.path ?? `/repos/missing-git-${nextRepoId}`,
+    displayName: overrides.displayName ?? `missing-git-${nextRepoId}`,
+    badgeColor: 'blue',
+    addedAt: 0,
+    kind: 'git',
+    ...overrides
+  }
+}
+
+function spawnGitEnoent(binary = 'git'): NodeJS.ErrnoException {
+  const syscall = `spawn ${binary}`
+  return Object.assign(new Error(`${syscall} ENOENT`), {
+    code: 'ENOENT',
+    syscall,
+    path: binary,
+    stdout: '',
+    stderr: ''
+  })
+}
+
+function missingRepoFolderError(cwd: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(`Repository folder not found: ${cwd}`), {
+    code: 'ENOENT',
+    syscall: 'spawn git',
+    path: 'git',
+    stdout: '',
+    stderr: ''
+  })
+}
+
+function createHarness(repos: Repo[]) {
+  const store = partialRuntimeStore({
+    getRepos: () => repos,
+    getRepo: (id) => repos.find((repo) => repo.id === id),
+    setWorktreeMeta: () => ({
+      displayName: '',
+      comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0
+    })
+  })
+  const runtime = new OrcaRuntimeService(store)
+  runtime.setPtyController({
+    spawn: async () => ({ id: 'stub-pty' }),
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null
+  })
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [...TERMINAL_METHODS, ...WORKTREE_CATALOG_METHODS, WORKTREE_SHOW_METHOD]
+  })
+  const call = (method: string, params: RpcRequest['params']) =>
+    dispatcher.dispatch({ id: 'req-1', authToken: 'test', method, params })
+  return { runtime, call }
+}
+
+describe('missing-Git worktree selector diagnostics', () => {
+  beforeEach(() => {
+    _resetWorktreeScanCacheForTests()
+    readTranslatedWorktreeGraph.mockReset()
+  })
+
+  afterEach(() => {
+    for (const id of createdRepoIds.splice(0)) {
+      forgetWorktreeCatalogForRepo(id)
+    }
+    _resetWorktreeScanCacheForTests()
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['git', (repo: Repo) => `path:${repo.path}`],
+    ['git.exe', (repo: Repo) => `id:${repo.id}::${repo.path}`],
+    ['git', (repo: Repo) => `id:${repo.id}::/worktrees/linked`],
+    ['git', (repo: Repo) => `name:${repo.displayName}`],
+    ['git', (repo: Repo) => repo.path]
+  ])(
+    'explains missing Git on PATH (%s) for matching selector across terminal and worktree RPCs',
+    async (binary, buildSelector) => {
+      const repo = makeGitRepo({ displayName: 'DemoApp', path: '/repos/demo-app' })
+      readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent(binary))
+      const { call } = createHarness([repo])
+      const selector = buildSelector(repo)
+
+      const rpcCalls: readonly (readonly [string, RpcRequest['params']])[] = [
+        ['worktree.show', { worktree: selector, matchFolderWorkspaces: true }],
+        ['terminal.create', { worktree: selector }],
+        ...(selector.startsWith('id:')
+          ? []
+          : ([['terminal.list', { worktree: selector }]] as const))
+      ]
+      for (const [method, params] of rpcCalls) {
+        const response = await call(method, params)
+        expect(response).toMatchObject({
+          ok: false,
+          error: {
+            code: 'selector_not_found',
+            data: {
+              cause: WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE,
+              repoId: repo.id,
+              repoPath: repo.path
+            }
+          }
+        })
+        if (!response.ok) {
+          expect(response.error.message).toMatch(/cannot find Git on PATH/i)
+          expect(response.error.message).toMatch(/install Git|existing Git executable/i)
+          expect(response.error.message).toMatch(/restart Orca/i)
+        }
+      }
+    }
+  )
+
+  it('does not trigger missing-Git advice for a missing repository folder', async () => {
+    const repo = makeGitRepo({ path: '/repos/deleted-folder' })
+    readTranslatedWorktreeGraph.mockRejectedValue(missingRepoFolderError(repo.path))
+    const { call } = createHarness([repo])
+
+    const response = await call('terminal.list', { worktree: `path:${repo.path}` })
+    expect(response).toMatchObject({
+      ok: false,
+      error: {
+        code: 'selector_not_found',
+        message: 'selector_not_found'
+      }
+    })
+    if (!response.ok) {
+      expect(response.error.data).toBeUndefined()
+    }
+  })
+
+  it('does not trigger missing-Git advice for unrelated selector typos', async () => {
+    const repo = makeGitRepo({ displayName: 'RealRepo', path: '/repos/real-repo' })
+    readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent('git'))
+    const { call } = createHarness([repo])
+
+    for (const typo of [
+      'path:/repos/other-typo',
+      'id:other-repo::/repos/real-repo',
+      'name:WrongRepo',
+      'branch:main',
+      'unrelated-typo'
+    ]) {
+      const response = await call('worktree.show', { worktree: typo, matchFolderWorkspaces: true })
+      expect(response).toMatchObject({
+        ok: false,
+        error: {
+          code: 'selector_not_found',
+          message: 'selector_not_found'
+        }
+      })
+      if (!response.ok) {
+        expect(response.error.data).toBeUndefined()
+      }
+    }
+  })
+
+  it('does not trigger missing-Git advice for non-Git spawn errors or normal git failures', async () => {
+    const wslRepo = makeGitRepo({ path: '/repos/wsl-err' })
+    const badRepo = makeGitRepo({ path: '/repos/not-a-repo' })
+    readTranslatedWorktreeGraph.mockImplementation(async (repoPath: string) => {
+      if (repoPath === wslRepo.path) {
+        throw spawnGitEnoent('wsl.exe')
+      }
+      throw Object.assign(new Error('fatal: not a git repository'), {
+        code: 128,
+        stderr: 'fatal: not a git repository'
+      })
+    })
+    const { call } = createHarness([wslRepo, badRepo])
+
+    for (const repo of [wslRepo, badRepo]) {
+      const response = await call('terminal.list', { worktree: `path:${repo.path}` })
+      expect(response).toMatchObject({
+        ok: false,
+        error: {
+          code: 'selector_not_found',
+          message: 'selector_not_found'
+        }
+      })
+    }
+  })
+
+  it('clears the missing-Git diagnostic once a later scan succeeds', async () => {
+    const repo = makeGitRepo({ path: '/repos/recovered-repo' })
+    readTranslatedWorktreeGraph.mockRejectedValueOnce(spawnGitEnoent('git'))
+    const { runtime, call } = createHarness([repo])
+
+    const failed = await call('terminal.list', { worktree: `path:${repo.path}` })
+    expect(failed).toMatchObject({
+      ok: false,
+      error: {
+        code: 'selector_not_found',
+        data: { cause: WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE }
+      }
+    })
+
+    readTranslatedWorktreeGraph.mockResolvedValue([
+      {
+        path: repo.path,
+        head: 'abc123',
+        branch: 'refs/heads/main',
+        isBare: false,
+        isMainWorktree: true
+      }
+    ])
+    runtime.invalidateWorktreeCatalog(repo.id)
+
+    const missingLinked = await call('worktree.show', {
+      worktree: `id:${repo.id}::/repos/recovered-repo-gone`,
+      matchFolderWorkspaces: true
+    })
+    expect(missingLinked).toMatchObject({
+      ok: false,
+      error: {
+        code: 'selector_not_found',
+        message: 'selector_not_found'
+      }
+    })
+  })
+})
