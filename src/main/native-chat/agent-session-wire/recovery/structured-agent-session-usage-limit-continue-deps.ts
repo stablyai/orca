@@ -11,6 +11,7 @@ import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structu
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { sendStructuredAgentSessionTurn } from '../operations/structured-agent-session-host-mutations'
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export type ContinueStartReport = (
   result: 'turn_started' | 'not_continued' | 'failed_other' | 'start_unconfirmed'
@@ -32,6 +33,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   host: Pick<
     HostDeps,
     | 'usageLimitAutoContinue'
+    | 'usageLimitProviderFallback'
     | 'logger'
     | 'launchAccountHome'
     | 'ephemeralSession'
@@ -58,6 +60,8 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
     params: Parameters<typeof sendStructuredAgentSessionTurn>[2]
   ) => ReturnType<typeof sendStructuredAgentSessionTurn>
   publish: (id: string) => void
+  /** Whether the host can move the chat to `agent`; absent counts every agent as one it can. */
+  canSwitchTo?: (record: AgentSessionRecord, agent: StructuredAgentId) => boolean
   /** Runs after the automatic continue `continueId` was accepted; never rejects. */
   resumeStoppedGoal?: (
     id: string,

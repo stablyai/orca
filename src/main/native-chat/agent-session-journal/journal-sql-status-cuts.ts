@@ -25,6 +25,7 @@ import {
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { turnPickedByPerson } from './journal-sql-turn-pick'
 import {
   consumeJournalCutRow,
   hasPendingJournalSubmission,
@@ -203,6 +204,7 @@ function usageLimitCutForTurn(
       ...(latest.retryUnsent && { retryUnsent: true }),
       ...(retry && matchesLimit(retry, turnItemId, limit) && { retryStoppedCommands: true }),
       ...chainResult,
+      ...(turnPickedByPerson(state, latest.item) ? { explicitPick: true as const } : {}),
       ...(fence === undefined ? {} : { fence }),
       ...(model !== undefined ? { model } : {}),
       ...(startedAt === undefined ? {} : { turnStartedAt: startedAt }),

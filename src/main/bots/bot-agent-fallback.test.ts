@@ -1,0 +1,164 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { BotController } from './bot-controller'
+import { localBotHomeFilesystem, writeBotHome } from './bot-home'
+import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
+import { makeTestBot } from './bot.test-fixture'
+import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { HOST_TEST_LOCATION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+
+const tempDirs: string[] = []
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+async function createBotHarness(initial: Bot) {
+  const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-switch-'))
+  tempDirs.push(botsRoot)
+  let savedBot: Bot = { ...initial, folder: initial.id }
+  await writeBotHome(localBotHomeFilesystem, join(botsRoot, savedBot.id), savedBot)
+  const agentChangedCalls: Bot[] = []
+  const store = {
+    getBots: () => [savedBot],
+    saveBot: (next: Bot) => {
+      savedBot = next
+    },
+    removeBot: () => {},
+    getProjectGroups: () => [],
+    createProjectGroup: () => ({ id: 'pg', name: 'Bots', hidden: true, createdAt: 0 }),
+    getFolderWorkspaces: () => [],
+    updateFolderWorkspace: () => {},
+    getRepos: () => [],
+    getSettings: () => ({}),
+    flushPendingOrThrowAsync: async () => undefined
+  }
+  const bots = new BotController({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RuntimeStore subset for BotController tests.
+    getStore: () => store as never,
+    notifyBotsWritten: () => {},
+    createFolderWorkspace: async () => {
+      throw new Error('unused')
+    },
+    deleteFolderWorkspace: async () => {},
+    deleteBotAutomations: async () => {},
+    botAgentChanged: (next) => agentChangedCalls.push(next),
+    botsRoot: () => botsRoot,
+    slackIconsRoot: () => join(botsRoot, 'icons'),
+    filesystem: localBotHomeFilesystem
+  })
+  const rootBySession = new Map<string, string>()
+  const wiring = botStructuredSessionWiring({
+    store: () => store,
+    bots,
+    chats: NO_BOT_CHAT_JOURNAL,
+    work: {
+      turnNote: async () => null,
+      handedOver: () => {},
+      turnEnded: () => {}
+    },
+    lookAround: {
+      botOfLook: () => null,
+      botOfTidyUp: () => null,
+      lookTurnIsQuiet: () => false
+    },
+    turnReplied: () => {},
+    rootOfSession: (id) => rootBySession.get(id) ?? id
+  })
+  return {
+    botsRoot,
+    bots,
+    wiring,
+    rootBySession,
+    agentChangedCalls,
+    bot: () => savedBot
+  }
+}
+
+describe('bot agent fallback on a usage limit', () => {
+  const botOf = (extra: Partial<Bot> = {}) =>
+    makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'owner-home',
+      chatAgent: 'claude',
+      fallbackAgents: ['codex', 'gemini'],
+      ...extra
+    })
+  const homeRecord = (provider: 'claude' | 'codex' | 'gemini') =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only these record fields.
+    ({
+      sessionId: 'owner-home',
+      provider,
+      location: { workspaceId: folderWorkspaceKey('home-bot-1') }
+    }) as AgentSessionRecord
+
+  it('offers only the agents after the current one, and none to a paused or read-only chat', async () => {
+    const env = await createBotHarness(botOf())
+    const { candidates } = env.wiring.usageLimitProviderFallback!
+    expect(candidates(homeRecord('claude'))).toEqual(['codex', 'gemini'])
+    expect(candidates(homeRecord('codex'))).toEqual(['gemini'])
+    expect(candidates(homeRecord('gemini'))).toEqual([])
+    const paused = await createBotHarness(botOf({ paused: true }))
+    expect(paused.wiring.usageLimitProviderFallback!.candidates(homeRecord('claude'))).toEqual([])
+    const none = await createBotHarness(botOf({ fallbackAgents: undefined }))
+    expect(none.wiring.usageLimitProviderFallback!.candidates(homeRecord('claude'))).toEqual([])
+  })
+
+  it('continues the same chat on the next agent, records it, and keeps the primary agent', async () => {
+    const env = await createBotHarness(botOf())
+    const location = {
+      ...HOST_TEST_LOCATION,
+      workspaceId: folderWorkspaceKey('home-bot-1'),
+      workspaceKind: 'folder' as const
+    }
+    const claudeHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' } as const
+    const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
+    const rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      sessionId: 'owner-home',
+      restartable: true,
+      location,
+      hostDeps: {
+        resolveSwitchAccountHome: async (target) => (target === 'codex' ? codexHome : claudeHome),
+        onProviderSwitched: env.wiring.onProviderSwitched
+      }
+    })
+    try {
+      env.wiring.usageLimitProviderFallback!.begin('owner-home', 'codex')
+      const sent = await rig.send('Continue where you left off.', undefined, {
+        targetSelection: { agent: 'codex' }
+      }).result
+      expect(sent.ok).toBe(true)
+      await eventually(() => {
+        expect(rig.store.getRecord('owner-home')?.provider).toBe('codex')
+        expect(env.bot().lastFallback).toMatchObject({
+          from: 'claude',
+          to: 'codex',
+          sessionId: 'owner-home'
+        })
+      })
+      expect(rig.store.getRecord('owner-home')?.sessionId).toBe('owner-home')
+      expect(env.bot().agent).toBe('claude')
+      expect(env.bot().chatAgent).toBe('claude')
+      expect(env.bot().fallbackAgents).toEqual(['codex', 'gemini'])
+      expect(env.agentChangedCalls).toHaveLength(0)
+    } finally {
+      await rig.dispose()
+    }
+  })
+})
