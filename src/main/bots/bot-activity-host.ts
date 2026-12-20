@@ -22,7 +22,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { latestLiveAgentStatusRowsByPaneKey } from '../../shared/agent-status/live-agent-status-rows'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotUpNext } from '../../shared/bots/bot-look-around'
-import { lookAroundUpNext } from './bot-look-around-state'
+import { lookAroundUpNext } from './bot-look-around-up-next'
 import { lookAroundDueAt, lookAroundNextAt } from './bot-look-around-schedule'
 import { botLookAround } from '../../shared/bots/bot-look-around'
 import { createSharedBotBuilds } from './shared-bot-builds'

@@ -84,6 +84,8 @@ export function SettingsSegmentedControl<T extends string | number>({
   return (
     <div
       role="radiogroup"
+      data-slot="segmented-control"
+      data-size={size}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       aria-describedby={ariaDescribedBy}
