@@ -42,12 +42,13 @@ export function settlePendingDecision(
 }
 
 /** Holds a post while the agent picks for the bots it addresses are saved, with Dismiss on its row;
- *  false once the owner dismisses it or leaves the room. */
+ *  false once the owner dismisses it or leaves the room. `onHeld` runs once its held row shows. */
 export async function holdPostForPicks(
   active: PendingUploadControl | null,
   saving: Promise<void> | null,
   post: BotGroupPendingPost,
-  show: (post: BotGroupPendingPost) => void
+  show: (post: BotGroupPendingPost) => void,
+  onHeld?: () => void
 ): Promise<boolean> {
   if (!active || !saving) {
     return true
@@ -56,10 +57,14 @@ export async function holdPostForPicks(
     active.decide = () => resolve(false)
   })
   show({ ...post, savingPick: true })
-  const held = await Promise.race([saving.then(() => true), dismissed])
-  active.decide = null
-  if (held) {
-    show(post)
+  onHeld?.()
+  try {
+    const held = await Promise.race([saving.then(() => true), dismissed])
+    if (held) {
+      show(post)
+    }
+    return held
+  } finally {
+    active.decide = null
   }
-  return held
 }

@@ -73,11 +73,12 @@ function useMember(sessionId: string) {
 
 /** The room's composer over both members' real switchers. */
 function openRoom() {
+  let props: { to: 'scout' | 'sage'; roomId: string } = { to: 'scout', roomId: ROOM.id }
   const { result, rerender } = renderHook(
-    ({ to }: { to: 'scout' | 'sage' }) => {
+    ({ to, roomId }: typeof props) => {
       const members = { scout: useMember('scout-chat'), sage: useMember('sage-chat') }
       return useBotGroupComposerTransport({
-        roomId: ROOM.id,
+        roomId,
         threadId: undefined,
         group: ROOM,
         bots: BOTS,
@@ -86,11 +87,16 @@ function openRoom() {
         onError: () => {}
       })
     },
-    { initialProps: { to: 'scout' } }
+    { initialProps: props }
   )
+  const show = (next: Partial<typeof props>): void => {
+    props = { ...props, ...next }
+    rerender(props)
+  }
   return {
     result,
-    address: (to: 'scout' | 'sage') => rerender({ to }),
+    address: (to: 'scout' | 'sage') => show({ to }),
+    leave: () => show({ roomId: 'other-room' }),
     pick: (agent: string) =>
       act(async () => void result.current.transport.harnessSwitch?.switchTo(agent)),
     /** Starts a post; `sent` is its outcome once it has one. */
@@ -181,4 +187,22 @@ describe('useBotGroupAgentPick', () => {
     expect(post.sent).toBe(false)
     expect(host.posts).toEqual([])
   })
+
+  // The owner can leave the room on any tick between a pick being saved and its post going out.
+  it.each(Array.from({ length: 12 }, (_, ticks) => ticks))(
+    'leaves no held post behind in the next room when the owner leaves %i ticks after its pick is saved',
+    async (ticks) => {
+      const room = openRoom()
+      await room.pick('codex')
+      await room.post('@Scout hello')
+      host.answers[0](true)
+      for (let tick = 0; tick < ticks; tick++) {
+        await Promise.resolve()
+      }
+      room.leave()
+      await act(async () => {})
+      expect(room.result.current.pendingPost).toBeNull()
+      expect(room.result.current.transport.sendOut).toBe(false)
+    }
+  )
 })

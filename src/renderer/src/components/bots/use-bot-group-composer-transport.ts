@@ -111,10 +111,14 @@ export function useBotGroupComposerTransport(props: {
     sendGroup: BotGroup,
     sendThreadId: string | undefined,
     post: BotGroupPendingPost,
-    picksSaved: BotGroupPicksSaved
+    picksSaved: BotGroupPicksSaved,
+    onHeld?: () => void
   ): Promise<boolean> => {
     try {
-      if (!(await holdPostForPicks(activeRef.current, picksSaved(), post, setPendingPost))) {
+      const show = (next: BotGroupPendingPost): void => setPendingIfActive(post.id, next)
+      const held = await holdPostForPicks(activeRef.current, picksSaved(), post, show, onHeld)
+      // Leaving the room or dismissing can land between the save and this send.
+      if (!held || activeRef.current?.id !== post.id) {
         return false
       }
       const { message } = await callBotRpc<{ message: BotGroupMessage }>(
@@ -218,7 +222,7 @@ export function useBotGroupComposerTransport(props: {
         activeRef.current = { id: messageId, decide: null }
         const post = { id: messageId, text, images }
         setPendingPost(post)
-        const ok = await postToGroup(group, threadId, post, picksSaved)
+        const ok = await postToGroup(group, threadId, post, picksSaved, onSubmitted)
         clearPending(messageId)
         if (!ok) {
           suppressNextSyntheticErrorRef.current = true
