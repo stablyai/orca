@@ -91,7 +91,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     openComposer,
     openEditComposer,
     openNewNoteSheet,
-    saveCommentsAndReviewState,
+    saveReviewNotes,
     saveComposer,
     toggleItemViewed
   } = useMobileDiffReviewCommentActions({
@@ -119,7 +119,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     screenState,
     currentItem,
     composerBody,
-    saveCommentsAndReviewState
+    saveReviewNotes
   })
 
   const { runGitMutation } = useMobileDiffReviewGitActions({
@@ -147,7 +147,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     screenState,
     setActionError,
     sheets,
-    saveCommentsAndReviewState
+    saveReviewNotes
   })
 
   return {
@@ -188,7 +188,9 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
         const response = await sourceFileDiffOpenRun.request(client, {
           worktree: `id:${worktreeId}`,
           relativePath: target.relativePath,
-          staged: target.staged
+          staged: target.staged,
+          // A windowless desktop has no held git status to find a staged rename's source.
+          ...(target.staged && currentItem.oldPath ? { oldPath: currentItem.oldPath } : {})
         })
         try {
           sourceFileDiffOpenRun.interpret(response)

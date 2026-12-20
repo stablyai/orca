@@ -217,11 +217,6 @@ describe('settings:set proxy transition barrier', () => {
     vi.doMock('../../claude/agent-view/agent-view-service', () => ({
       getClaudeAgentViewService: () => ({ reconcile: vi.fn(async () => {}) })
     }))
-    vi.doMock('../../browser/sessions/profiles/browser-session-registry', () => ({
-      browserSessionRegistry: {
-        listProfiles: () => [{ id: 'profile-1', partition: 'persist:browser-profile-1' }]
-      }
-    }))
     vi.doMock('../../telemetry/client', () => ({ track: vi.fn() }))
     vi.doMock('../../i18n/main-i18n', () => ({ setMainUiLanguage: vi.fn(async () => {}) }))
     vi.doMock('../../menu/register-app-menu', () => ({ rebuildAppMenu: vi.fn() }))
@@ -251,10 +246,23 @@ describe('settings:set proxy transition barrier', () => {
       await import('../../network/electron-proxy-request-guard')
     const { installBrowserSessionRequestGate } =
       await import('../../browser/sessions/requests/browser-session-request-gate')
+    const { setLoadedBrowserSessionRegistry } =
+      await import('../../browser/loaded-browser-singletons')
     const { registerSettingsHandlers } = await import('./settings')
 
     setDefaultProxySessionResolver(() => defaultSession)
     installElectronProxyRequestGuard(defaultSession)
+    const profile = {
+      id: 'profile-1',
+      partition: 'persist:browser-profile-1',
+      label: 'Default',
+      scope: 'default' as const,
+      source: null
+    }
+    setLoadedBrowserSessionRegistry({
+      getProfile: (id) => (id === profile.id ? profile : null),
+      listMaterializedProfiles: () => [profile]
+    })
     installBrowserSessionRequestGate(browserSession)
     await applyProxyToElectronUpdaterSession(storeHarness.store.getSettings())
     if (activeUpdater) {

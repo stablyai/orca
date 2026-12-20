@@ -19,6 +19,7 @@ import {
   exchangeOrcaCloudAuthCode,
   revokeOrcaCloudSession
 } from './profile-cloud-client'
+import { cloudSignInFailure } from './profile-cloud-request-error'
 import { beginOrcaCloudPkceFlow, type OrcaCloudBrowserReturn } from './profile-cloud-pkce'
 import { orcaCloudCallbackOutcomeOf } from './profile-cloud-callback-page'
 import {
@@ -151,7 +152,7 @@ export async function connectCurrentOrcaProfile(
     return finish({
       status: 'failed',
       auth: getCurrentOrcaProfileAuthStatus(userDataPath),
-      error: message
+      ...cloudSignInFailure(error, message)
     })
   } finally {
     endOrcaCloudSignInProgress(attempt)
@@ -197,35 +198,35 @@ export async function signOutCurrentOrcaProfile(
 
 export async function createCloudLinkedOrcaProfile(
   userDataPath: string,
-  args: CreateCloudLinkedOrcaProfileArgs
+  args: CreateCloudLinkedOrcaProfileArgs,
+  initialize?: (profileId: string) => void | Promise<void>
 ): Promise<CreateCloudLinkedOrcaProfileResult> {
   const active = ensureActiveOrcaProfile(userDataPath)
   const currentAuth = () => getCurrentOrcaProfileAuthStatus(userDataPath)
-  if (isOrcaCloudDevAuthEnabled()) {
-    const result = createDevCloudLinkedOrcaProfile(active, userDataPath, args)
-    if (result.status !== 'created') {
+  try {
+    if (isOrcaCloudDevAuthEnabled()) {
+      const result = await createDevCloudLinkedOrcaProfile(active, userDataPath, args, initialize)
+      if (result.status !== 'created') {
+        return {
+          status: 'reconnect-required',
+          auth: getOrcaProfileAuthStatusFromProfile(active, userDataPath)
+        }
+      }
       return {
-        status: 'reconnect-required',
+        status: 'created',
+        auth: currentAuth(),
+        ...result.list
+      }
+    }
+
+    const configState = getOrcaCloudAuthConfig()
+    if (!configState.configured) {
+      return {
+        status: 'unconfigured',
         auth: getOrcaProfileAuthStatusFromProfile(active, userDataPath)
       }
     }
-    return {
-      status: 'created',
-      auth: currentAuth(),
-      activeProfileId: result.list.activeProfileId,
-      profiles: result.list.profiles,
-      profile: result.list.profile
-    }
-  }
 
-  const configState = getOrcaCloudAuthConfig()
-  if (!configState.configured) {
-    return {
-      status: 'unconfigured',
-      auth: getOrcaProfileAuthStatusFromProfile(active, userDataPath)
-    }
-  }
-  try {
     const operation = await runWithFreshOrcaCloudSession(
       configState.config,
       active,
@@ -236,18 +237,17 @@ export async function createCloudLinkedOrcaProfile(
       return { status: 'reconnect-required', auth: currentAuth() }
     }
     const created = operation.value
-    const list = createCloudLinkedOrcaProfileRecord(
+    const list = await createCloudLinkedOrcaProfileRecord(
       created.cloud,
       { name: args.name, capabilities: created.capabilities },
-      userDataPath
+      userDataPath,
+      (profileId) => signInCloudSession(profileId, userDataPath, created),
+      initialize
     )
-    signInCloudSession(list.profile.id, userDataPath, created)
     return {
       status: 'created',
       auth: currentAuth(),
-      activeProfileId: list.activeProfileId,
-      profiles: list.profiles,
-      profile: list.profile
+      ...list
     }
   } catch (error) {
     return {

@@ -176,7 +176,8 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
           {
             url: page.url,
             worktree: `id:${worktreeId}`,
-            ...(page.profileId ? { profileId: page.profileId } : {}),
+            // Closed tabs saved with no profile belong to built-in 'default', not a newer default pick.
+            profileId: page.profileId ?? 'default',
             ...(page.groupId ? { targetGroupId: page.groupId } : {}),
             activate: true,
             ...(navigation ? { navigation } : {})

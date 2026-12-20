@@ -2,8 +2,9 @@ import {
   createRawMarkdownCodeSpanScanner,
   type MarkdownCodeSpanScanner
 } from '../../../../../src/shared/markdown/markdown-code-span-runs'
-import { encodeStars, isBareUrl } from './html-emphasis-delimiter'
+import { encodeStars, isBareUrl, oddBsAt } from './html-emphasis-delimiter'
 import { createParenCloseLookup, scanLink } from './markdown-inline-scanners'
+import { recordBacktickRuns } from './markdown-code-span-boundaries'
 import { codeFenceFor } from './markdown-code-fence'
 import {
   encodeImageAltText,
@@ -97,17 +98,26 @@ export function readsAsLinkLabel(label: string, address = 'x'): boolean {
   return link?.[0] === label.length + 1 && link[1] === text.length - 1
 }
 
-// A label is written as it is, or with its brackets spelled out when the reader would not take it back whole.
+const EMPH_DELIM_ATTR = / data-emphasis-delimiter="__?"/g
+
+function stripDelimAttr(html: string): string {
+  return html.includes('data-emphasis-delimiter=') ? html.replace(EMPH_DELIM_ATTR, '') : html
+}
+
+// A label is written as it is, or with brackets / literal emphasis spelled out only when the reader would change it.
+// `label` flags: bit 1 = emphasis, bit 2 = brackets/backticks, bit 4 = encode all unmatched plain backticks.
 export function anchorMd(
   el: Element,
-  label: (spell: boolean) => string,
+  label: (flags: number, extraRuns: ReadonlySet<number> | null) => string,
+  allowLineBreaks: boolean,
+  followingRuns: () => ReadonlySet<number> | null,
   parts: string[],
   kinds: number[],
   canTouchPrev: boolean,
   hasOddBs: () => boolean
 ): [string, number] {
   if (isBareUrl(el)) {
-    return [label(false), -1]
+    return [label(0, null), -1]
   }
   let resetBsAt = -1
   if (canTouchPrev) {
@@ -122,13 +132,50 @@ export function anchorMd(
       }
     }
   }
-  const href = encodeLiteralEntities(el.getAttribute('href') ?? '')
-  let text = label(false)
+  const target = `${encodeLiteralEntities(el.getAttribute('href') ?? '')}${titleMarkdown(el)}`
+  let mode = 0
+  let runs: ReadonlySet<number> | null = null
+  let text = label(0, null)
+  // Isolate matching-length backticks before bracket and emphasis checks so newly exposed marks are caught too.
+  if (text.includes('`')) {
+    const after = followingRuns()
+    runs = after
+    if (target.includes('`')) {
+      const merged = new Set<number>(after ?? undefined)
+      recordBacktickRuns(target, merged)
+      runs = merged
+    }
+    if (runs) {
+      text = label(0, runs)
+    }
+  }
   // A link inside a link reads back as neither, however it is written.
   if (/[[\]]/.test(text) && !el.querySelector('a') && !readsAsLinkLabel(text)) {
-    text = label(true)
+    mode = 2
+    text = label(2, runs)
   }
-  return [`[${text}](${href}${titleMarkdown(el)})`, resetBsAt]
+  if (/[*_]|~~/.test(text)) {
+    const rendered = renderInline(text, allowLineBreaks, true)
+    if (/<(?:em|strong|s)[ >]/.test(rendered)) {
+      const escaped = label(mode | 5, runs)
+      if (
+        escaped !== text &&
+        stripDelimAttr(rendered) !== stripDelimAttr(renderInline(escaped, allowLineBreaks, true))
+      ) {
+        text =
+          mode === 0 &&
+          /[[\]]/.test(escaped) &&
+          !el.querySelector('a') &&
+          !readsAsLinkLabel(escaped)
+            ? label(7, runs)
+            : escaped
+      }
+    }
+  }
+  if (oddBsAt(text, text.length)) {
+    text = `${text.slice(0, -1)}&#92;`
+  }
+  return [`[${text}](${target})`, resetBsAt]
 }
 
 // Each bare URL with a `*`, `_` or `~` tail in the write in progress, as the reader must show it again.
