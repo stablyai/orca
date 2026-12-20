@@ -36,16 +36,10 @@ export async function readMacOSKeychainLock(options: {
       maxOutputBytes: 4 * 1024,
       signal
     })
-    if (signal?.aborted) {
+    if (signal?.aborted || result.timedOut || result.signal) {
       return { state: 'timeout', delayed: false }
     }
     const output = result.stdout.trim()
-    if (result.timedOut || result.signal) {
-      return {
-        state: output === 'locked' ? 'locked' : 'timeout',
-        delayed: true
-      }
-    }
     const delayed = Date.now() - startedAt >= delayedThresholdMs
     return { state: result.code === 0 && output === 'unlocked' ? 'unlocked' : 'locked', delayed }
   } catch {
