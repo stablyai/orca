@@ -11,15 +11,16 @@ let preview: ReturnType<typeof vi.fn>
 let repairWorktrees: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
-  preview = vi.fn(async () => ({
+  const first = {
     projectId: 'p',
     distro: 'Ubuntu',
     repos: [],
-    blockers: [
-      { kind: 'wsl-authored-worktrees', repoId: 'r', paths: ['/mnt/d/wt'] },
-      { kind: 'not-windows-drive', repoId: 'other' }
-    ]
-  }))
+    blockers: [{ kind: 'wsl-authored-worktrees', repoId: 'r', paths: ['/mnt/d/wt'] }]
+  }
+  preview = vi
+    .fn()
+    .mockResolvedValueOnce(first)
+    .mockResolvedValue({ ...first, blockers: [] })
   repairWorktrees = vi.fn(async () => ({ outcome: 'repaired', repaired: 1 }))
   vi.stubGlobal('api', { ...window.api, wslDriveProject: { preview, repairWorktrees } })
   useAppStore.setState({ settings: getDefaultSettings('/home/test') })
@@ -49,7 +50,8 @@ it('offers Repair for WSL Git worktree links on a project already on Git for Win
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Repair' }))
   expect(preview).toHaveBeenCalledWith('p', 'windows')
-  expect(screen.queryByText(/not on a Windows drive/)).toBeNull()
-  await waitFor(() => expect(preview).toHaveBeenCalledTimes(2))
+  // The re-check finds nothing left, so the list (not just a busy button) goes away.
+  await waitFor(() => expect(screen.queryByText(/\/mnt\/d\/wt/)).toBeNull())
+  expect(screen.queryByRole('button', { name: /Repair/ })).toBeNull()
   expect(repairWorktrees).toHaveBeenCalledWith({ projectId: 'p', repoId: 'r', target: 'windows' })
 })
