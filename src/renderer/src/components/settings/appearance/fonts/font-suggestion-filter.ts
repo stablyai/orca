@@ -1,6 +1,5 @@
 import {
   composeQuickOpenText,
-  includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../../shared/quick-open/quick-open-path-search'
 import { normalizeSettingsFormOptionQuery } from '../../form-controls/settings-form-option-filter'
@@ -25,18 +24,26 @@ export function filterFontSuggestions(
     return [...suggestions]
   }
 
-  const composedQuery = toComposedSearchQuery(normalizedQuery)
+  const { lower, composed } = toComposedSearchQuery(normalizedQuery)
   const startsWith: string[] = []
   const includes: string[] = []
   for (const font of suggestions) {
     const normalizedFont = (font || defaultOptionLabel).toLowerCase()
-    if (
-      normalizedFont.startsWith(composedQuery.lower) ||
-      (composedQuery.composed !== null &&
-        composeQuickOpenText(normalizedFont).startsWith(composedQuery.composed))
-    ) {
+    if (normalizedFont.startsWith(lower)) {
       startsWith.push(font)
-    } else if (includesComposedSearchText(normalizedFont, composedQuery)) {
+      continue
+    }
+    if (composed === null) {
+      if (normalizedFont.includes(lower)) {
+        includes.push(font)
+      }
+      continue
+    }
+    // One composition serves both the prefix and the contains check.
+    const composedFont = composeQuickOpenText(normalizedFont)
+    if (composedFont.startsWith(composed)) {
+      startsWith.push(font)
+    } else if (normalizedFont.includes(lower) || composedFont.includes(composed)) {
       includes.push(font)
     }
   }

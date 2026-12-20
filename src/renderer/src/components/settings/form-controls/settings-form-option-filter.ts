@@ -1,6 +1,6 @@
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import {
-  includesComposedSearchText,
+  composeQuickOpenText,
   toComposedSearchQuery
 } from '../../../../../shared/quick-open/quick-open-path-search'
 
@@ -38,7 +38,18 @@ export function filterSearchableSelectGroups<
     const options = group.options.filter((option) => {
       const text =
         `${option.label} ${option.keywords?.join(' ') ?? ''} ${group.heading ?? ''}`.toLowerCase()
-      return terms.every((term) => includesComposedSearchText(text, term))
+      // Compose the row at most once, and only when a non-ASCII term misses the plain text.
+      let composedText: string | undefined
+      return terms.every(({ lower, composed }) => {
+        if (text.includes(lower)) {
+          return true
+        }
+        if (composed === null) {
+          return false
+        }
+        composedText ??= composeQuickOpenText(text)
+        return composedText.includes(composed)
+      })
     })
     return options.length > 0 ? [{ ...group, options }] : []
   })
