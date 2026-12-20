@@ -22,7 +22,7 @@ import { useBotGroupRailOutline } from './use-bot-group-rail-outline'
 type TimelineMessage = BotGroupMessage & { detached?: true }
 
 /** Bound older-history paging for one rail pick, as the native chat history jump does. */
-const BOT_GROUP_RAIL_MAX_EARLIER_PAGES = 200
+const BOT_GROUP_RAIL_MAX_EARLIER_PAGES = 500
 
 /** The earliest sequence among loaded rows, which the timeline may not list first. */
 function oldestLoadedSequence(messages: readonly TimelineMessage[]): number | undefined {
@@ -134,6 +134,7 @@ export function BotGroupMessageRail({
     return () => {
       jumpRef.current?.abort()
       jumpRef.current = null
+      setPendingId(null)
       for (const resolve of waiters) {
         resolve()
       }
@@ -181,8 +182,9 @@ export function BotGroupMessageRail({
       // The page may already have committed, or added nothing; never wait on a commit forever.
       await commitOrTimeout(waitersRef.current, BOT_GROUP_RAIL_COMMIT_WAIT_MS)
       const oldestAfter = oldestLoadedSequence(committedRef.current.messages)
-      stalls = oldestAfter === oldestBefore && !page ? stalls + 1 : 0
-      if (stalls >= 5) {
+      stalls = oldestAfter === oldestBefore ? stalls + 1 : 0
+      // Two older pages in a row that loaded nothing: the read failed or history stalled.
+      if (stalls >= 2) {
         return committedRef.current.messages.some((message) => message.id === id)
       }
     }

@@ -1,6 +1,6 @@
 // Older owner posts the room has not loaded yet, read page by page without moving the transcript.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import type { BotGroupTranscript } from '../../../../shared/bots/bot-group-transcript'
@@ -50,7 +50,12 @@ export function useBotGroupRailOutline({
   const groupId = group?.id
   const hostId = group?.hostId
   const room = `${hostId ?? ''}:${groupId ?? ''}:${threadId ?? ''}`
-  const [cache, setCache] = useState<OutlineCache | null>(null)
+  const [cache, setCacheState] = useState<OutlineCache | null>(null)
+  const cacheRef = useRef<OutlineCache | null>(null)
+  const setCache = (next: OutlineCache): void => {
+    cacheRef.current = next
+    setCacheState(next)
+  }
   const [pass, setPass] = useState(0)
 
   useEffect(() => {
@@ -61,8 +66,8 @@ export function useBotGroupRailOutline({
     const read = async (): Promise<void> => {
       // Start from what this room already read, or from the oldest loaded post.
       let current: OutlineCache =
-        cache !== null && cache.room === room
-          ? { ...cache, entries: [...cache.entries] }
+        cacheRef.current !== null && cacheRef.current.room === room
+          ? { ...cacheRef.current, entries: [...cacheRef.current.entries] }
           : { room, entries: [], nextBefore: oldestSequence, pagesRead: 0 }
       // Earlier pages loaded into the transcript: continue above them only if not read yet.
       if (current.nextBefore !== null && current.nextBefore > oldestSequence) {
@@ -113,7 +118,7 @@ export function useBotGroupRailOutline({
     return () => {
       closed = true
     }
-  }, [groupId, hostId, threadId, oldestSequence, hasEarlier, isVisible, room, pass, cache])
+  }, [groupId, hostId, threadId, oldestSequence, hasEarlier, isVisible, room, pass])
 
   if (!hasEarlier || cache === null || cache.room !== room) {
     return null

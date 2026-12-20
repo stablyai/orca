@@ -224,6 +224,7 @@ export function BotGroupChat({
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
+      messageRailRef.current?.cancelJump()
       jumpToLatest()
     },
     [apply, jumpToLatest]
@@ -237,7 +238,10 @@ export function BotGroupChat({
       chosen,
       onSent,
       onError: setError,
-      onSubmitted: jumpToLatest
+      onSubmitted: () => {
+        messageRailRef.current?.cancelJump()
+        jumpToLatest()
+      }
     })
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
   return (
