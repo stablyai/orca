@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PluginDeclarativeNode } from '../../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import { PLUGIN_DECLARATIVE_MESSAGES } from '../../../../../../shared/plugins/declarative/plugin-declarative-message-names'
 import {
@@ -96,6 +96,17 @@ export function usePluginDeclarativeTree(
     []
   )
 
+  // Why after commit: the guest drops older handlers on ack, and events name them until then.
+  useLayoutEffect(() => {
+    if (rendered) {
+      sendRef.current(PLUGIN_DECLARATIVE_MESSAGES.ack, {
+        document: rendered.document,
+        revision: rendered.revision,
+        accepted: true
+      } satisfies PluginDeclarativeAckPayload)
+    }
+  }, [rendered])
+
   const channel = useMemo<PluginFrameDeclarativeChannel>(() => {
     const ack = (payload: PluginDeclarativeAckPayload): void =>
       sendRef.current(PLUGIN_DECLARATIVE_MESSAGES.ack, payload)
@@ -140,7 +151,6 @@ export function usePluginDeclarativeTree(
       controls.observe(parsed.tree, now())
       setRendered({ document: parsed.document, revision: parsed.revision, tree: parsed.tree })
       setIssue(null)
-      ack({ document: parsed.document, revision: parsed.revision, accepted: true })
     }
     return {
       onRender: (payload) => {
