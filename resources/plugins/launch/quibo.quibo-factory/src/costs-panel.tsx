@@ -48,12 +48,12 @@ export function setup(): void {
 
 const COLUMNS = [
   { key: 'name', label: 'Name' },
-  { key: 'input', label: 'Input' },
-  { key: 'output', label: 'Output' },
-  { key: 'cached', label: 'Cached' },
+  { key: 'input', label: 'Input', hideBelow: 'md' },
+  { key: 'output', label: 'Output', hideBelow: 'md' },
+  { key: 'cached', label: 'Cached', hideBelow: 'md' },
   { key: 'total', label: 'Total' },
   { key: 'usd', label: 'USD' },
-  { key: 'eur', label: 'EUR' }
+  { key: 'eur', label: 'EUR', hideBelow: 'sm' }
 ]
 
 const count = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
