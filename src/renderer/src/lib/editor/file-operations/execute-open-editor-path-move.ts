@@ -10,7 +10,7 @@ import {
   followsWorkingFileMove,
   remapOpenEditorTabsForPathChange
 } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
-import { remapClosedEditorTabsForPathChange } from './remap-closed-editor-tabs-for-path-change'
+import { prepareClosedEditorMove } from './remap-closed-editor-tabs-for-path-change'
 import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
 import { verifyLatchedMoveDestinations } from '@/hooks/useEditorExternalWatch'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
@@ -108,6 +108,8 @@ export async function executeOpenEditorPathMove(args: {
       ...move,
       moveOperationId: operationId
     })
+    // Follow successful disk moves in order, even if a sibling's layout reply comes later.
+    const finishHistory = prepareClosedEditorMove(move, mirrorState, affected)
     if (rekeyResult.ok && !(await contentRekeyOutcome(affected.map((file) => file.id)))) {
       rekeyResult = { ok: false, reason: 'stale' }
     }
@@ -124,6 +126,7 @@ export async function executeOpenEditorPathMove(args: {
       } catch (err) {
         rollbackError = err
       }
+      finishHistory(Boolean(rollbackError))
       const base = translate(
         'auto.lib.editor.fileOperations.retargetOpenEditorsFailed',
         'Could not retarget open editors for the move ({{reason}}).',
@@ -144,8 +147,7 @@ export async function executeOpenEditorPathMove(args: {
       )
     }
 
-    // Only a committed move changes where a closed tab reopens.
-    remapClosedEditorTabsForPathChange(move)
+    finishHistory(true)
 
     // Close old mirrored host tabs after local rekey; close intent prevents snapshots resurrecting the old path.
     for (const file of mirroredAffected) {

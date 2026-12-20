@@ -219,7 +219,7 @@ export function movedEditorPaths(
       initiatingWorktreeId: worktreeId,
       initiatingWorktreePath: worktreePath
     })
-  return { followsMove, updatedPathOf, relativeOf }
+  return { fromPath, followsMove, updatedPathOf, relativeOf }
 }
 
 export function remapOpenEditorTabsForPathChange(
