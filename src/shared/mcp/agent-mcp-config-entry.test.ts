@@ -58,4 +58,32 @@ describe('agentMcpConfigEntry', () => {
     const entry = { type: 'http', url: 'https://b.example.com', httpUrl: url }
     expect(agentMcpConfigEntry('docs', entry, 'gemini')).toEqual(docsEntry)
   })
+
+  it.each(['mcp-json', 'pasted-json', 'pi-json'] as const)(
+    'leaves %s entries with a bare $VAR in the agent, matching the command-line paste path (#72546)',
+    (dialect) => {
+      for (const entry of [
+        { command: 'npx', args: ['-y', 'srv', '--token', '$API_TOKEN'] },
+        { command: 'npx', args: ['srv'], env: { API_URL: 'https://api/$HOST' } },
+        { url, headers: { Authorization: 'Bearer $TOKEN' } },
+        { url: 'https://$HOST/mcp' },
+        { command: 'sh', args: ['-c', 'echo "$API_TOKEN"'] }
+      ]) {
+        expect(agentMcpConfigEntry('docs', entry, dialect)).toBeNull()
+      }
+    }
+  )
+
+  it('still reads entries whose $ is escaped, single-quoted, or not followed by a name', () => {
+    for (const args of [
+      ['srv', '--limit', '5$'],
+      ['-c', "echo '$TOKEN'"],
+      ['-c', 'echo \\$TOKEN']
+    ]) {
+      expect(agentMcpConfigEntry('docs', { command: 'sh', args }, 'pasted-json')).not.toBeNull()
+    }
+    expect(
+      agentMcpConfigEntry('docs', { command: 'npx', args: ['srv'], env: { A: '1' } }, 'pasted-json')
+    ).not.toBeNull()
+  })
 })

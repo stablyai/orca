@@ -166,12 +166,22 @@ function carriesEveryKey(entry: Record<string, unknown>, dialect: AgentMcpConfig
   )
 }
 
+// Bare `$VAR` (Gemini's spelling, but also what shells and other docs paste): read the way the agent's
+// own expansion reads it — `\$` escapes and single-quoted segments are literal, double quotes are not.
+function bareShellVariable(value: string): boolean {
+  return /\$[A-Za-z_]/.test(value.replace(/\\\$/g, '').replace(/'[^']*'/g, ''))
+}
+
 // Values the agent fills in from its environment or a command when it starts: `${VAR}` (Claude,
 // Cursor's `${env:VAR}`, Pi), OpenCode's `{env:VAR}` / `{file:path}`, Gemini's `$VAR`, Pi's `!command`.
 function substitutes(value: string, dialect: AgentMcpConfigDialect): boolean {
   return (
     /\$\{[^}]*\}|\{(env|file):[^}]*\}/.test(value) ||
-    (dialect === 'gemini' && /\$[A-Za-z_]/.test(value)) ||
+    ((dialect === 'gemini' ||
+      dialect === 'mcp-json' ||
+      dialect === 'pasted-json' ||
+      dialect === 'pi-json') &&
+      bareShellVariable(value)) ||
     (dialect === 'pi-json' && value.startsWith('!'))
   )
 }
