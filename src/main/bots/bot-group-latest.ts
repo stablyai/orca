@@ -21,6 +21,7 @@ import {
 } from './bot-group-write-retry'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
+import { groupTurnRanOn } from './bot-group-turn-reservation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
@@ -256,6 +257,7 @@ async function settleReply(
     }
     const nextTurn = {
       ...currentTurn,
+      agent: groupTurnRanOn(ended.itemId, currentTurn.agent),
       reply: nextReply,
       ...(ended.outcome !== undefined ? { outcome: ended.outcome } : {}),
       ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {})
@@ -270,6 +272,7 @@ async function settleReply(
       return
     }
     if (
+      currentTurn.agent !== nextTurn.agent ||
       currentTurn.reply !== nextTurn.reply ||
       currentTurn.outcome !== nextTurn.outcome ||
       currentTurn.durationMs !== nextTurn.durationMs

@@ -4,6 +4,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
+import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -16,6 +17,13 @@ import { collectRemoteAnswers } from './bot-group-remote-answers'
 export function groupMemberTurnAgent(sessionId: string, botAgent: BotAgent): BotAgent {
   const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
   return botSessionAgent(botAgent, record?.stagedTargetSelection?.agent ?? record?.provider)
+}
+
+/** The agent whose turn row ended a room turn, which a pick taken back or a cold host can make
+ *  another than the one it was stamped with. */
+export function groupTurnRanOn(turnItemId: string, stamped: BotAgent): BotAgent {
+  const row = parseAgentJournalItemKey(turnItemId)
+  return botSessionAgent(stamped, row?.provider === 'legacy' ? row.agent : undefined)
 }
 
 /** One turn per bot in `botIds` that is a member, each with the room history its session has not
