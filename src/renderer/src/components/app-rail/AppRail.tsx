@@ -239,7 +239,7 @@ export function AppRail({
   const destinationLabel = (id: AppRailDestinationId): string => {
     switch (id) {
       case 'tasks':
-        return t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')
+        return t('auto.components.sidebar.SidebarNav.fee535205b', 'External tasks')
       case 'automations':
         return t('auto.components.sidebar.SidebarNav.f323383e9a', 'Automations')
       case 'artifacts':

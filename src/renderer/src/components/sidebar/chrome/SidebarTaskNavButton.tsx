@@ -191,7 +191,7 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
               strokeWidth={tasksActive ? 2.25 : 1.75}
             />
             <span className="flex-1">
-              {t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')}
+              {t('auto.components.sidebar.SidebarNav.fee535205b', 'External tasks')}
             </span>
           </button>
           <span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover:pointer-events-auto can-hover:group-hover:opacity-100 can-hover:group-focus-within:pointer-events-auto can-hover:group-focus-within:opacity-100">
