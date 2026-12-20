@@ -16,8 +16,14 @@ export function createEngineSource(orca) {
   }
 
   function close() {
-    current?.client.close()
+    if (!current) {
+      return
+    }
+    // Detached first: closing reports `offline`, which would be read as the next org's state.
+    current.detach.forEach((off) => off())
+    current.client.close()
     current = null
+    revision += 1
   }
 
   /** Which org is open; card ids like T-1 repeat across orgs. Empty without an engine. */
@@ -43,9 +49,11 @@ export function createEngineSource(orca) {
     if (current?.key !== key) {
       close()
       const next = createEngineClient({ url, token, version: 'factory-plugin' })
-      next.onEvent(() => (revision += 1))
-      next.onState((state) => listeners.forEach((listener) => listener(state)))
-      current = { key, client: next }
+      const detach = [
+        next.onEvent(() => (revision += 1)),
+        next.onState((state) => listeners.forEach((listener) => listener(state)))
+      ]
+      current = { key, client: next, detach }
     }
     const { client: used } = current
     await used.connect().catch(() => {})
@@ -63,7 +71,7 @@ export function createEngineSource(orca) {
       const engine = sample ? null : await client()
       return engine ? createEngineReader(engine) : openReader(envFile, sample)
     },
-    /** Grows with every engine event, so panels reload without polling the list. */
+    /** Grows with every engine event and org switch, so panels reload without polling the list. */
     revision: () => revision,
     onState(listener) {
       listeners.add(listener)

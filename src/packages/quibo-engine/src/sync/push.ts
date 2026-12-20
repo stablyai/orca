@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto'
 import type { Actor, Database, Id, Queryable } from '../contracts'
 import { pushRecord, unlessRefused, type RecordTable } from './push-records'
 import { discard, missingOnCentral } from './discard-refused'
+import { addMilestone, linkTicket, saveGoal } from './push-goals'
+import { lockable } from './locked-row'
+import type { Row } from './sync-row'
 import { signedAuthor } from './signed-author'
 
 /** Two edits reached the same field; `kept` arrived first. */
@@ -16,7 +19,6 @@ export type SyncConflict = {
   claimLost?: true
 }
 
-type Row = Record<string, unknown>
 type Change = {
   id: number
   change_id: string
@@ -44,13 +46,11 @@ const EDITABLE = [
 
 const ENGINE: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'member' }
 
-/** Row security hides a row from `FOR UPDATE` instead of raising. */
-function lockable<T>(found: T | undefined): T {
-  if (!found) {
-    throw Object.assign(new Error('refused by row security'), { code: '42501' })
-  }
-  return found
-}
+// What connecting a computer writes about itself; a person's "run agents" toggle is not among them.
+const CONNECT_EVENTS = new Set(['machine.registered', 'machine.token-issued', 'machine.blocked'])
+
+const isMachineUpkeep = ({ table_name: table, new_row: row }: Change): boolean =>
+  table === 'machines' || (table === 'events' && CONNECT_EVENTS.has(String(row.type)))
 
 async function createTicket(tx: Queryable, ticket: Row): Promise<void> {
   const columns = `id, project_id, title, body, status, priority, version,
@@ -101,77 +101,6 @@ async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<Syn
   return conflicts
 }
 
-/** Only `current` and `closed_at` change after creation. */
-async function saveGoal(tx: Queryable, before: Row | null, after: Row): Promise<SyncConflict[]> {
-  const goal = JSON.stringify(after)
-  if (!before) {
-    await tx.query(
-      `INSERT INTO goals SELECT * FROM jsonb_populate_record(NULL::goals, $1)
-       ON CONFLICT (id) DO NOTHING`,
-      [goal]
-    )
-    return []
-  }
-  const goalId = String(after.id)
-  const [found] = await tx.query<{ row: Row }>(
-    'SELECT to_jsonb(g) AS row FROM goals g WHERE id = $1 FOR UPDATE',
-    [goalId]
-  )
-  const { row } = lockable(found)
-  // Open or closed, not the timestamp: its text depends on each database's time zone.
-  const closed = (side: Row): boolean => Boolean(side.closed_at)
-  if (closed(before) !== closed(after) && closed(row) !== closed(after)) {
-    await tx.query('UPDATE goals SET closed_at = $2 WHERE id = $1', [goalId, after.closed_at])
-  }
-  const [kept, rejected] = [row.current, after.current]
-  if (before.current === rejected || kept === rejected) {
-    return []
-  }
-  if (kept !== before.current) {
-    return [{ ticketId: null, goalId, field: 'current', kept, rejected }]
-  }
-  await tx.query('UPDATE goals SET current = $2 WHERE id = $1', [goalId, rejected])
-  return []
-}
-
-async function addMilestone(tx: Queryable, milestone: Row): Promise<void> {
-  // `position` is left out so the central database assigns it.
-  await tx.query(
-    `INSERT INTO milestones (id, goal_id, title)
-     SELECT id, goal_id, title FROM jsonb_populate_record(NULL::milestones, $1)
-     ON CONFLICT (id) DO NOTHING`,
-    [JSON.stringify(milestone)]
-  )
-}
-
-async function linkTicket(tx: Queryable, before: Row | null, after: Row): Promise<SyncConflict[]> {
-  const ticketId = String(after.ticket_id)
-  const added = await tx.query(
-    `INSERT INTO milestone_tickets (ticket_id, milestone_id) VALUES ($1, $2)
-     ON CONFLICT (ticket_id) DO NOTHING RETURNING ticket_id`,
-    [ticketId, after.milestone_id]
-  )
-  if (added.length > 0) {
-    return []
-  }
-  const [current] = await tx.query<{ milestone_id: string }>(
-    'SELECT milestone_id FROM milestone_tickets WHERE ticket_id = $1 FOR UPDATE',
-    [ticketId]
-  )
-  const [kept, rejected] = [lockable(current).milestone_id, after.milestone_id]
-  if (before?.milestone_id === rejected || kept === rejected) {
-    return []
-  }
-  if (kept !== before?.milestone_id) {
-    return [{ ticketId, field: 'milestone_id', kept, rejected }]
-  }
-  await tx.query('UPDATE milestone_tickets SET milestone_id = $2 WHERE ticket_id = $1', [
-    ticketId,
-    rejected
-  ])
-  return []
-}
-
 /** Events keep their ids, but carry the number and version the central database holds. */
 async function addEvent(tx: Queryable, event: Row): Promise<void> {
   const [added] = await tx.query<{ type: string; data: Row }>(
@@ -209,7 +138,8 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[] |
   const [{ role }] = await tx.query<{ role: string | null }>('SELECT quibo_role() AS role')
   // A viewer may still heartbeat its own machine; everything else is refused as one change.
   if (role === 'viewer' && changes.some((change) => change.table_name !== 'machines')) {
-    return record(tx, ENGINE, await refusals(tx, changes))
+    // Central has no machine for a viewer, so dropping its upkeep loses nothing worth reporting.
+    return changes.every(isMachineUpkeep) ? [] : record(tx, ENGINE, await refusals(tx, changes))
   }
   return unlessRefused(
     tx,

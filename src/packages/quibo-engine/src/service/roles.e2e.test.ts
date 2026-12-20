@@ -104,6 +104,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('invite, login and roles', () => {
     for (const role of roles) {
       logins[role] = await invite(role)
       const joined = await join(role, logins[role].centralDsn)
+      expect([
+        role,
+        await central.db.query(`SELECT type, data FROM events WHERE type LIKE '%.conflict'`)
+      ]).toEqual([role, []])
       expect(joined.memberId).toBe(logins[role].member.id)
       // A viewer may not run a machine; every other role's computer reaches central.
       const shared = await central.db.query('SELECT 1 FROM machines WHERE id = $1', [
