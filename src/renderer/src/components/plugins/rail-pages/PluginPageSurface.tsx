@@ -4,7 +4,6 @@ import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
 import { RetainedPluginPanels } from '@/components/right-sidebar/plugin-panels/RetainedPluginPanels'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import {
   usePluginPanels,
   usePluginPanelsStore
@@ -38,24 +37,16 @@ export default function PluginPageSurface({
   }, [gone])
   useMobilePageEscape(tabKey === null ? null : closePluginPage)
   const title = panel?.title ?? ''
+  // Without naming Esc: a press inside the page stays in the page.
+  const closeLabel = t('auto.components.plugins.railPages.close', 'Close page')
   return (
-    <div
-      inert={tabKey === null}
-      data-plugin-page={tabKey ?? undefined}
-      className={cn('min-h-0 min-w-0 flex-1 flex-col', tabKey === null ? 'hidden' : 'flex')}
-    >
-      <RailPage as="main" aria-label={title}>
-        <RailPageHeader
-          title={title}
-          meta={panel && panel.pluginName !== title ? panel.pluginName : undefined}
-          close={{
-            label: t('auto.components.plugins.railPages.close', 'Close page'),
-            tooltip: t('auto.components.skills.SkillsPage.closeTooltip', 'Close · Esc'),
-            onClose: closePluginPage
-          }}
-        />
-        <RetainedPluginPanels shownTabKey={gone ? null : tabKey} />
-      </RailPage>
-    </div>
+    <RailPage as="main" aria-label={title}>
+      <RailPageHeader
+        title={title}
+        meta={panel && panel.pluginName !== title ? panel.pluginName : undefined}
+        close={{ label: closeLabel, tooltip: closeLabel, onClose: closePluginPage }}
+      />
+      <RetainedPluginPanels shownTabKey={gone ? null : tabKey} />
+    </RailPage>
   )
 }

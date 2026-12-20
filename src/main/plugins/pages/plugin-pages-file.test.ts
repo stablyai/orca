@@ -61,13 +61,10 @@ it('adds a declared page after the panels, marked as a page', async () => {
 })
 
 it('leaves out only the pages that break a panel rule, and never the plugin', async () => {
-  await writeFile(join(root, 'secret.html'), 'outside')
-  await symlink(join(root, 'secret.html'), join(dir, 'link.html'))
   await declare({
     pages: [
       { id: 'side', title: 'Takes a panel id', entry: 'page.html' },
       { id: 'up', title: 'Up', entry: '../secret.html' },
-      { id: 'linked', title: 'Linked', entry: 'link.html' },
       { id: 'absent', title: 'Absent', entry: 'absent.html' },
       { id: 'more', title: 'More', entry: 'page.html', capabilities: ['secrets:own'] },
       { id: 'good', title: 'Good', entry: 'page.html' }
@@ -79,6 +76,32 @@ it('leaves out only the pages that break a panel rule, and never the plugin', as
   ])
   await declare('{ "pages": [')
   expect(await loadedPanels()).toEqual([SIDE])
+})
+
+it.skipIf(process.platform === 'win32')(
+  'refuses a page a symlink takes outside the plugin',
+  async () => {
+    await writeFile(join(root, 'secret.html'), 'outside')
+    await symlink(join(root, 'secret.html'), join(dir, 'link.html'))
+    await declare({ pages: [{ id: 'linked', title: 'Linked', entry: 'link.html' }] })
+    expect(await loadedPanels()).toEqual([SIDE])
+  }
+)
+
+it('gives no page to a plugin whose approval may not cover its code', async () => {
+  // Format 1 binds the files to the approval only when the manifest lists a panel, editor or worker.
+  await writeFile(
+    join(dir, 'orca-plugin.json'),
+    JSON.stringify({
+      ...manifest,
+      manifestVersion: 1,
+      execution: undefined,
+      pluginApi: 1,
+      contributes: {}
+    })
+  )
+  await declare({ pages: [{ id: 'home', title: 'Home', entry: 'page.html' }] })
+  expect(await loadedPanels()).toEqual([])
 })
 
 it('gives no page to a plugin that may not show a panel', async () => {

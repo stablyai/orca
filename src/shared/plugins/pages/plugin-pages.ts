@@ -35,6 +35,11 @@ export function mergePluginPages<Manifest extends PluginManifest>(
     manifest,
     warnings: [`${PLUGIN_PAGES_FILENAME} isn't used: ${reason}`]
   })
+  // Approval of a format 1 plugin with no panel or worker does not cover its files, so a page
+  // could add or change code unasked. Format 2 declares a profile, and approval follows that.
+  if (manifest.manifestVersion !== 2) {
+    return refuse('pages need manifest format 2')
+  }
   let raw: unknown
   try {
     raw = JSON.parse(text)

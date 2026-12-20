@@ -16,7 +16,16 @@ type PluginRail<Id> = {
   currentDestination: Id | null
   /** Counted after Orca's own pages, so a short rail folds plugin pages first. */
   count: number
-  buttons: (partition: AppRailPartition, builtIns: readonly unknown[]) => React.ReactNode
+  /** What the rail shows of both, in order, for its arrow keys and focus. */
+  items: <Item>(
+    partition: AppRailPartition,
+    builtIns: readonly Item[]
+  ) => (Item | `plugin:${string}`)[]
+  buttons: (
+    partition: AppRailPartition,
+    builtIns: readonly unknown[],
+    tabStop: string | undefined
+  ) => React.ReactNode
   /** The pages that did not fit, as rows of the rail's More menu. */
   folded: (partition: AppRailPartition, builtIns: readonly unknown[]) => AppRailMoreDestination[]
 }
@@ -44,7 +53,15 @@ export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
       }))
     return {
       count: pages.length,
-      buttons: (partition: AppRailPartition, builtIns: readonly unknown[]) =>
+      items: <Item,>(partition: AppRailPartition, builtIns: readonly Item[]) => [
+        ...builtIns.slice(0, partition.shownDestinations),
+        ...pages.slice(0, pagesShown(partition, builtIns)).map(({ tabKey }) => tabKey)
+      ],
+      buttons: (
+        partition: AppRailPartition,
+        builtIns: readonly unknown[],
+        tabStop: string | undefined
+      ) =>
         pages.slice(0, pagesShown(partition, builtIns)).map(({ tabKey, label, Icon, current }) => (
           <RailItem key={tabKey} tooltip={label}>
             <AppRailButton
@@ -52,7 +69,7 @@ export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
               icon={<Icon size={APP_RAIL_ICON_SIZE} className="stroke-[1.75]" />}
               label={label}
               active={current}
-              tabStop={false}
+              tabStop={tabStop === tabKey}
               onClick={() => openPluginPage(tabKey)}
             />
           </RailItem>

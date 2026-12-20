@@ -26,15 +26,19 @@ export function openPluginPageView(
     return null
   }
   const { requestId, capture } = request
-  if (capture?.ifShown) {
-    const shown =
-      useAppStore.getState().activeView === 'plugins' &&
-      usePluginPageRoute.getState().tabKey === tabKey
-    const message = shown ? null : 'Orca is not showing this page'
-    if (message) {
-      return Promise.resolve({ requestId, ok: false, code: PLUGIN_VIEW_NOT_SHOWN_CODE, message })
-    }
-  } else {
+  const { activeView } = useAppStore.getState()
+  const shown = activeView === 'plugins' && usePluginPageRoute.getState().tabKey === tabKey
+  // A capture never leaves Settings: its unsaved edits would be lost without asking.
+  const message =
+    capture && activeView === 'settings'
+      ? 'Orca is showing Settings; close it, then run this again'
+      : capture?.ifShown && !shown
+        ? 'Orca is not showing this page'
+        : null
+  if (message) {
+    return Promise.resolve({ requestId, ok: false, code: PLUGIN_VIEW_NOT_SHOWN_CODE, message })
+  }
+  if (!shown) {
     showPluginPage(tabKey)
   }
   return capture

@@ -147,7 +147,7 @@ export function AppRail({
   const renderedItems: AppRailItemId[] = [
     'workspaces',
     ...(activityInbox ? (['activity'] as const) : []),
-    ...railDestinations,
+    ...pages.items(partition, shownDestinations),
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
@@ -399,7 +399,7 @@ export function AppRail({
               />
             </RailItem>
           ))}
-          {pages.buttons(partition, shownDestinations)}
+          {pages.buttons(partition, shownDestinations, tabStopItem)}
           {partition.more ? (
             <AppRailMoreMenu
               pluginPages={pages.folded(partition, shownDestinations)}
