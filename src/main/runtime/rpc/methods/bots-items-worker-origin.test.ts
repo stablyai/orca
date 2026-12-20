@@ -63,4 +63,48 @@ describe('worker-start --item', () => {
     )
     store.dispose()
   })
+
+  it('names a Needs-you ask that keeps the item in Needs you', async () => {
+    const store = BotItemsStore.open(':memory:')
+    const actor = { kind: 'bot', botId: 'owner', chatId: 'owner-chat' } as const
+    const add = (title: string) =>
+      store.add(
+        {
+          ownerBotId: 'owner',
+          chatId: 'owner-chat',
+          source: { kind: 'home', title: null },
+          title,
+          status: 'working',
+          links: []
+        },
+        actor
+      ).uid
+    const asking = add('Waiting on an answer')
+    const plain = add('Needs you without a question')
+    const asked = { questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }] }] }
+    store.set(asking, { status: 'needs_you', ask: asked }, actor)
+    store.set(plain, { status: 'needs_you', comment: 'Have a look.' }, actor)
+    const remote = {
+      byNumber: async (n: number) => store.byNumber(n),
+      get: async (uid: string) => store.get(uid),
+      links: async (uid: string) => store.links(uid),
+      viewRows: async (uids: readonly string[], withWaitingAsks = false) =>
+        store.viewRows(uids, withWaitingAsks)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields of the context.
+    const context = {
+      orchestrationCaller: { sessionId: 'owner' },
+      runtime: {
+        bots: { assertEnabled: () => {} },
+        getOrchestrationDb: () => ({ getDispatchContextById: () => null }),
+        botItems: { store: () => remote, owningChat: () => ({ title: null }) }
+      }
+    } as unknown as Parameters<typeof checkedWorkerOrigin>[1]
+    const withAsk = await checkedWorkerOrigin(`bot-item:${asking}`, context)
+    expect(withAsk.linkedItem.openQuestion).toMatch(/stays Needs you/)
+    expect(withAsk.linkedItem.openQuestion).toContain('--status in-progress')
+    const withoutAsk = await checkedWorkerOrigin(`bot-item:${plain}`, context)
+    expect(withoutAsk.linkedItem.openQuestion).toBeUndefined()
+    store.dispose()
+  })
 })
