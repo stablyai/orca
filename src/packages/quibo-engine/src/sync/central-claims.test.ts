@@ -9,6 +9,7 @@ import {
 } from '../db/__fixtures__/temporary-database'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { createCentralClaimService, linkLocalDatabase, syncDatabases } from '.'
+import { pullRunAgents } from './pull'
 
 const owner: Actor = { kind: 'person', memberId: 'owner', machineId: null, role: 'owner' }
 
@@ -83,7 +84,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
     expect(await copy()).toEqual([])
   })
 
-  it('keeps "run agents" off when central turned it off, until the machine sets it again', async () => {
+  it('brings "run agents" off down from central, keeping a toggle not yet pushed', async () => {
     await a.db.query(
       `INSERT INTO machines (id, owner_id, name, kind, run_agents)
        VALUES ('c', 'owner', 'C', 'computer', true)`
@@ -94,8 +95,11 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
     await expect(asC()).rejects.toMatchObject({ code: 'forbidden' })
 
     const machines = createMachineService(a)
-    await machines.setRunAgents(owner, 'c', false)
+    expect((await machines.get(owner, 'c')).runAgents).toBe(false)
+
     await machines.setRunAgents(owner, 'c', true)
+    await pullRunAgents(a.db, central.db)
+    expect((await machines.get(owner, 'c')).runAgents).toBe(true)
     expect(await asC()).not.toBeNull()
   })
 

@@ -1,4 +1,5 @@
-import type { Database, Queryable } from '../contracts'
+import { randomUUID } from 'node:crypto'
+import type { Actor, Database, Queryable } from '../contracts'
 
 const BATCH = 500
 
@@ -132,6 +133,52 @@ async function write(local: Database, position: number, batch: Batch): Promise<b
       await tx.query('UPDATE sync_state SET position = $1', [last.sequence])
     }
     return true
+  })
+}
+
+/** Central may change "run agents" without this computer. A toggle still to be pushed wins. */
+export async function pullRunAgents(local: Database, central: Database): Promise<void> {
+  const flags = await central.query<{ id: string; run_agents: boolean }>(
+    'SELECT id, run_agents FROM machines'
+  )
+  // No table locks here: a claim holds its machine row while it waits for tickets.
+  await local.transaction(async (tx) => {
+    await tx.query(`SELECT set_config('quibo.applying', 'on', true)`)
+    for (const { id, run_agents: runAgents } of flags) {
+      // The row lock waits out a toggle in flight, so its outbox row is visible below.
+      const [machine] = await tx.query<{ owner_id: string }>(
+        'SELECT owner_id FROM machines WHERE id = $1 AND run_agents <> $2 FOR UPDATE',
+        [id, runAgents]
+      )
+      if (!machine) {
+        continue
+      }
+      const unsent = await tx.query(
+        `SELECT 1 FROM outbox WHERE table_name = 'events'
+         AND new_row->>'type' = 'machine.run-agents' AND new_row->'data'->>'machineId' = $1`,
+        [id]
+      )
+      if (unsent.length > 0) {
+        continue
+      }
+      await tx.query('UPDATE machines SET run_agents = $2 WHERE id = $1', [id, runAgents])
+      if (runAgents) {
+        continue
+      }
+      // As in setRunAgents: agents could read the token. The local event gets a new one written.
+      await tx.query('DELETE FROM machine_tokens WHERE machine_id = $1', [id])
+      const author: Actor = {
+        kind: 'engine',
+        memberId: machine.owner_id,
+        machineId: null,
+        role: 'owner'
+      }
+      await tx.query(
+        `INSERT INTO events (id, author, type, data, created_at)
+         VALUES ($1, $2, 'machine.run-agents', $3, now())`,
+        [randomUUID(), JSON.stringify(author), JSON.stringify({ machineId: id, runAgents })]
+      )
+    }
   })
 }
 
