@@ -325,9 +325,12 @@ orca bot chats open <chat-id> --bot <name> --json
 ```bash
 orca chat rename --session <sessionId> --name "Release notes" --json
 orca chat rename --name "Migrate auth"
+orca chat switch --session <sessionId> --json
 ```
 
-Renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
+`orca chat rename` renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
+
+`orca chat switch` asks Orca to show a chat tab, reopening it if it was closed. It is the chat counterpart of `orca terminal switch`; with `--environment` it asks that server's window.
 
 ## Files
 

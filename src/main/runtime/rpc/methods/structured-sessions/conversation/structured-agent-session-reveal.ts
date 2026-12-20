@@ -42,6 +42,10 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
       if (params.navigation === 'caller' && caller?.kind !== 'paired-device') {
         throw new Error('forbidden')
       }
+      // Focus moves the host's window; a caller-only open never does.
+      if (params.focus && params.navigation === 'caller') {
+        throw new Error('forbidden')
+      }
       requireStructuredCapability(ctx)
       await ensureStructuredHostInstalled(ctx)
       if (params.botLinkTarget) {
@@ -177,9 +181,19 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         for (const id of new Set([params.sessionId, revealed.sessionId])) {
           ctx.runtime.markBotThreadSeen(id, ctx.callerScope)
         }
+        const navigated =
+          params.focus &&
+          ctx.runtime.focusLaunchedChatInHostWindow(revealed.workspaceId, revealed.sessionId)
         // Return named fields only; private journal-open reasons stay on the host.
         const { sessionId, workspaceId, agent, readable } = revealed
-        return { ok: true as const, sessionId, workspaceId, agent, readable }
+        return {
+          ok: true as const,
+          sessionId,
+          workspaceId,
+          agent,
+          readable,
+          ...(navigated !== undefined ? { navigated } : {})
+        }
       } catch (error) {
         if (!effects && !(error instanceof StructuredWorkspaceUnavailable)) {
           throw error
