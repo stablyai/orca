@@ -45,6 +45,7 @@ import {
   publishPendingVmCheckoutRepoChanges
 } from '../../../ephemeral-vm/pending-vm-checkouts'
 import { readRelayHostBotCounts } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
+import { createRecipeVmRelayLookups } from '../../mobile-desktop-relay/asleep-recipe-worktree-rows'
 
 export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   getDeviceRegistry(): DeviceRegistry | null {
@@ -185,6 +186,9 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
           getWorkspaceSession: (hostId) => this.runtime.getWorkspaceSessionForHost(hostId),
           recipeEnvironmentsFor: (hostId) =>
             this.runtime.describeRecipeWorkspaceEnvironments(hostId),
+          ...createRecipeVmRelayLookups(this.userDataPath, () =>
+            this.runtime.peekStore()?.getRepos()
+          ),
           pendingVmCheckouts: () => pendingVmCheckouts.current(),
           hostBotCounts: () => readRelayHostBotCounts(this.runtime)
         })
