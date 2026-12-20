@@ -1,6 +1,6 @@
 // Index project owner/repo slugs to path-backed Repo rows lazily via owner-routed gh.repoSlug. Exclude unresolved repos and retain unknown-repo fallback; rebuild on catalog changes, with cached main-process remote resolution.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -22,6 +22,18 @@ import {
 import { createBoundedGenerationMap } from '../../bounded-generation-map'
 
 const slugResolutionInFlight = new Map<string, Promise<string | null>>()
+
+export async function waitForPendingRepoSlugs(keys: ReadonlyMap<string, unknown>): Promise<void> {
+  // A child preview loads before the workspace provider starts its own slug lookup.
+  await Promise.resolve()
+  const pending: Promise<string | null>[] = []
+  for (const [key, resolution] of slugResolutionInFlight) {
+    if (keys.has(key)) {
+      pending.push(resolution)
+    }
+  }
+  await Promise.all(pending)
+}
 
 // Invalidation cannot cancel in-flight writes; gate cache commits by key generation so removed/changed slugs cannot repopulate.
 const slugResolutionGenerations = createBoundedGenerationMap(1024)
@@ -153,7 +165,7 @@ export type RepoSlugIndexState = {
 
 /** Return slug lookup/readiness for the current repo snapshot; preserve lookup identity until repos change. */
 export function useRepoSlugIndex(): RepoSlugIndexState {
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const [index, setIndex] = useState<SlugIndex>(() => new Map())
   const [upstreamIndex, setUpstreamIndex] = useState<SlugIndex>(() => new Map())
   const [ready, setReady] = useState(false)

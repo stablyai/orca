@@ -31,6 +31,8 @@ export type RuntimeStatusSlice = {
     options?: { force?: true }
   ) => Promise<boolean>
   hydrateRuntimeEnvironmentStatuses: () => Promise<void>
+  /** Probes listed hosts that have no status yet, once per pairing. */
+  probeUnprobedRuntimeEnvironments: () => void
 }
 
 export type RuntimeStatusStoreState = RuntimeStatusSlice &
@@ -52,7 +54,14 @@ export type RuntimeStatusStoreState = RuntimeStatusSlice &
       | 'purgeStaleRuntimeHostState'
       | 'forgetAgentCliUpdateHosts'
       | 'forgetRemoteServerUpdates'
+      | 'invalidateWorkspaceSpaceForEnvironments'
       | 'clearHostWorkspaceStatuses'
+      | 'visibleWorkspaceHostIds'
+      | 'workspaceHostScope'
+      | 'agentsVisibleHostIds'
+      | 'setAgentsVisibleHostIds'
+      | 'botsVisibleHostIds'
+      | 'setBotsVisibleHostIds'
       | 'pairedTerminalTabCloseIntentsByEnvironment'
       | 'recordPairedTerminalTabCloseIntent'
       | 'clearPairedTerminalTabCloseIntents'

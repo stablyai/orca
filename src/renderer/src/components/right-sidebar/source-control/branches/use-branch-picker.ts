@@ -12,26 +12,17 @@ import type {
   RuntimeGitLocalBranches,
   RuntimeRepoSearchRefs
 } from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  branchPickerRows,
-  indexBranchWorkspaces,
-  indexLocalBranchRows,
-  type BranchWorkspace,
-  type BranchPickerRow
-} from './branch-picker-rows'
+import { branchPickerRows, indexLocalBranchRows, type BranchPickerRow } from './branch-picker-rows'
 import { branchPickerReadError } from './branch-picker-read-error'
 
 const EMPTY_LOCAL: RuntimeGitLocalBranches = { current: null, branches: [] }
 export type BranchPickerOptions = {
+  branch: string
   context: RuntimeGitContext
   repoId: string
-  hostId: ExecutionHostId
   hostLabel: string
   /** Names the workspace in a result that arrives after the user moved on. */
   workspaceLabel: string
-  workspaces: ReadonlyMap<string, BranchWorkspace>
-  onOpenWorkspace: (workspace: BranchWorkspace) => void
   onSwitched: (warning?: string) => void
   /** Every open change, including the picker closing itself after a switch. */
   onOpenChange?: (open: boolean) => void
@@ -58,12 +49,17 @@ export function useBranchPicker(options: BranchPickerOptions) {
   const [pending, setPending] = useState(false)
   const inFlight = useRef(false)
   const generation = useRef(0)
-  const { context, repoId, hostId, workspaces } = options
+  const { branch, context, repoId } = options
   const { target, worktreeId, worktreePath } = context
   const route = useMemo(
     () => ({ target, worktreeId, worktreePath }),
     [target, worktreeId, worktreePath]
   )
+  useEffect(() => {
+    if (open) {
+      setQuery('')
+    }
+  }, [open, route])
   useEffect(() => {
     if (!open) {
       setLocal(EMPTY_LOCAL)
@@ -72,7 +68,6 @@ export function useBranchPicker(options: BranchPickerOptions) {
     }
     let stale = false
     setError(null)
-    setQuery('')
     void listRuntimeGitBranches(route)
       .then((result) => {
         if (!stale) {
@@ -95,7 +90,7 @@ export function useBranchPicker(options: BranchPickerOptions) {
     return () => {
       stale = true
     }
-  }, [open, route])
+  }, [branch, open, route])
   useEffect(() => {
     if (!open) {
       return
@@ -134,13 +129,9 @@ export function useBranchPicker(options: BranchPickerOptions) {
     },
     [context.worktreeId, context.target]
   )
-  const workspaceIndex = useMemo(
-    () => indexBranchWorkspaces(open, workspaces.values(), repoId, hostId),
-    [open, workspaces, repoId, hostId]
-  )
   const localRows = useMemo(
-    () => (open ? indexLocalBranchRows(local, context.worktreePath, workspaceIndex) : []),
-    [open, local, context.worktreePath, workspaceIndex]
+    () => (open ? indexLocalBranchRows(local, context.worktreePath) : []),
+    [open, local, context.worktreePath]
   )
   const localNames = useMemo(() => new Set(local.branches), [local])
   const currentRemote = remote?.query === query ? remote.page : null
@@ -148,16 +139,11 @@ export function useBranchPicker(options: BranchPickerOptions) {
     () => branchPickerRows(localRows, localNames, currentRemote, query),
     [localRows, localNames, currentRemote, query]
   )
-  const { onOpenWorkspace, onSwitched, hostLabel, workspaceLabel } = options
+  const { onSwitched, hostLabel, workspaceLabel } = options
   const selectRef = useRef<(row: BranchPickerRow) => Promise<void>>(async () => {})
   const select = useCallback(
     async (row: BranchPickerRow) => {
-      if (row.workspace) {
-        onOpenWorkspace(row.workspace)
-        setOpen(false)
-        return
-      }
-      if (row.current || row.occupiedPath || inFlight.current) {
+      if (row.current || inFlight.current) {
         return
       }
       inFlight.current = true
@@ -218,7 +204,7 @@ export function useBranchPicker(options: BranchPickerOptions) {
         setPending(false)
       }
     },
-    [route, hostLabel, workspaceLabel, onOpenWorkspace, onSwitched, setOpen]
+    [route, hostLabel, workspaceLabel, onSwitched, setOpen]
   )
   useEffect(() => {
     selectRef.current = select

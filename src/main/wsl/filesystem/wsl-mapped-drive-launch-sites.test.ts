@@ -68,18 +68,19 @@ afterEach(() => {
 
 describe('launch-time sites for a project on a WSL-mapped drive letter', () => {
   it('stale-metadata GC does not stat the drive', async () => {
-    const { gcStaleWorktreeMeta } =
-      await import('../../persistence/tracking-repos/worktree-metadata-normalization')
+    const { findDeletedStaleWorktreeMeta, WORKTREE_META_GC_GRACE_MS } =
+      await import('../../persistence/tracking-repos/stale-worktree-meta-gc')
     const key = 'repo-1::L:\\src\\app-wt'
     const state = {
       repos: [repo()],
-      worktreeMeta: { [key]: { createdAt: OLD, lastActivityAt: OLD } },
-      worktreeLineageById: {},
-      workspaceLineageByChildKey: {}
+      worktreeMeta: { [key]: { createdAt: OLD, lastActivityAt: OLD } }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: GC reads only these fields.
-    expect(gcStaleWorktreeMeta(state as never)).toBe(0)
-    expect(existsSync).not.toHaveBeenCalled()
+    expect(
+      await findDeletedStaleWorktreeMeta(state as never, OLD + WORKTREE_META_GC_GRACE_MS)
+    ).toEqual([])
+    expect(stat).not.toHaveBeenCalled()
+    expect(lstat).not.toHaveBeenCalled()
   })
 
   it('the folder-to-Git upgrade does not probe it', async () => {

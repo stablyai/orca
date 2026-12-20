@@ -18,8 +18,7 @@ import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import { nativeChatShowsCiResultLines } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { projectChatPreferences } from '../../agent-session/launch/runtime-native-chat-preference-events'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
@@ -40,18 +39,20 @@ import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-
 import {
   buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
+  projectRuntimeClientSettingsDefaults,
   projectRuntimeClientSettingsUpdateReply,
+  runtimeClientSettingsUpdateMovesWorktreeRoots,
   type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
   type RuntimeHostDisplayLabelOverrides
 } from './runtime-client-settings-shape'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
-import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
+import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
-/** Which Orca cloud services this host registered; headless hosts register none. */
+/** Which Orca cloud services this host registered; hosts that predate them register none. */
 export type RuntimeSharingServicePresence = {
   artifacts(): boolean
   skills(): boolean
@@ -97,6 +98,8 @@ export class RuntimeClientSettingsController {
       claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled !== false,
       // Mobile honors this Copy option; absence from older hosts means on (#19770).
       terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
+      // Mobile honors Scroll to Bottom on Input; absence from older hosts means on.
+      terminalScrollOnUserInput: settings.terminalScrollOnUserInput !== false,
       // Phones size their terminal scrollback and word selection the way this desktop's terminals do.
       terminalScrollbackRows: normalizeDesktopTerminalScrollbackRows(
         settings.terminalScrollbackRows
@@ -116,6 +119,7 @@ export class RuntimeClientSettingsController {
       worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
       compactWorktreeCards: settings.compactWorktreeCards === true,
+      showPinnedWorktreesInGroups: settings.showPinnedWorktreesInGroups === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',
       minimaxUsageModels: settings.minimaxUsageModels ?? 'general',
       minimaxEndpoint: settings.minimaxEndpoint ?? 'overseas',
@@ -147,16 +151,13 @@ export class RuntimeClientSettingsController {
         sttModel: settings.voice?.sttModel ?? ''
       },
       nativeChatPermissionMode: publishedLegacyChatPermissionMode(settings),
-      // Mirror the host preference; delivery still depends on queue capability.
-      nativeChatQueueFollowUps: nativeChatQueueFollowUps(settings),
-      // Resolved, so a phone can tell a reported value from an older host's absence.
-      nativeChatCiResultLines: nativeChatShowsCiResultLines(settings),
+      ...projectChatPreferences(settings),
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.
       sourceControlAi: projectSourceControlLaunchRecipes(settings),
-      nativeChatDefaults: hostNativeChatDefaults(settings, this.isHeadless()),
+      ...projectRuntimeClientSettingsDefaults(settings, this.isHeadless()),
       hostSettingOverrides: Object.fromEntries(
         [
           ...getHostDisplayLabelOverrides({ hostSettingOverrides: settings.hostSettingOverrides })
@@ -173,11 +174,11 @@ export class RuntimeClientSettingsController {
       updates.agentSkillSharingEnabled !== undefined &&
       this.sharingServices?.skills() === false
     ) {
-      throw new SharingUnavailableOnHostError()
+      throw new SharingUnavailableOnHostError('skills')
     }
     if (updates.artifactSharingEnabled !== undefined) {
       if (this.sharingServices?.artifacts() === false) {
-        throw new SharingUnavailableOnHostError()
+        throw new SharingUnavailableOnHostError('artifacts')
       }
       if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
         throw new Error('Artifact sharing is turned off by your team.')
@@ -190,9 +191,10 @@ export class RuntimeClientSettingsController {
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
+    trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
     await getClaudeAgentViewService().reconcile(settings)
-    // Nesting moves the worktree roots the base-directory watcher follows.
-    if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
+    // Nesting or workspaceDir changes move the worktree roots the base-directory watcher follows.
+    if (runtimeClientSettingsUpdateMovesWorktreeRoots(updates)) {
       this.notifyReposChanged?.()
     }
     const reconcile = settingsUpdateHookReconcile(beforeSettings, settings, updates)
@@ -235,6 +237,7 @@ export class RuntimeClientSettingsController {
             !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
           reconcileHermesHooks: hermesLaunchNeedsPlugin(before, applied)
         },
+        writtenHostIds: [],
         rollback: () => {
           const rollback = agentLaunchSettingsRollbackUpdates(
             before,

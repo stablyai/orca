@@ -16,7 +16,10 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('../../../store/index', () => ({
-  useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
+  useAppStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state),
+    { getState: () => mocks.state, subscribe: () => () => {} }
+  )
 }))
 vi.mock('../../../store/workspaces/floating/floating-workspace-unread-selector', () => ({
   selectFloatingWorkspaceHasUnread: () => false
@@ -26,6 +29,9 @@ vi.mock('@/lib/keyboard/with-shortcut-hint', () => ({
 }))
 vi.mock('@/lib/keyboard/useShortcutLabel', () => ({
   useShortcutKeyComboDetails: () => []
+}))
+vi.mock('../usage/use-usage-host-options', () => ({
+  useUsageMachine: () => ({ pickedHostId: null })
 }))
 vi.mock('../usage/use-owner-usage-rate-limits', () => ({
   getUsageOwnerHostScope: () => null,

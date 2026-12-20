@@ -14,6 +14,7 @@ import {
   addMobilePairingCustomAddress,
   removeMobilePairingCustomAddress
 } from '../../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
+import { appStoreActions } from '@/store/actions'
 
 function haveSameAddresses(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((address, index) => address === right[index])
@@ -37,7 +38,7 @@ export function useMobilePairingAddressPreference(args: {
   selectAddressAfterRefresh: (interfaces: readonly PairingNetworkInterface[]) => void
 } {
   const { networkInterfaces, onSelectionInvalidated } = args
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const savedCustomAddress = useMobilePairingCustomAddress()
   const savedCustomAddresses = useMobilePairingCustomAddresses()
   const [selectedAddress, setSelectedAddress] = useState<string | undefined>(savedCustomAddress)

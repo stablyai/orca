@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getTaskSourceCacheScope,
   getTaskSourceRuntimeSettings,
@@ -11,6 +11,7 @@ import {
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
+import { appStoreActions } from '@/store/actions'
 
 export type JiraSourceConnection = {
   status: JiraConnectionStatus | null
@@ -50,7 +51,7 @@ export function useJiraSourceConnection(args: {
   enabled: boolean
   sourceContext: TaskSourceContext | null
 }): JiraSourceConnection {
-  const readJiraStatus = useAppStore((state) => state.readJiraStatus)
+  const readJiraStatus = appStoreActions.readJiraStatus
   const contextKey = useMemo(
     () => (args.sourceContext ? getTaskSourceCacheScope(args.sourceContext) : null),
     [args.sourceContext]
@@ -63,8 +64,8 @@ export function useJiraSourceConnection(args: {
       ),
     [args.sourceContext, providerRuntimeSessionGeneration]
   )
-  const connectionRevision = useAppStore((state) =>
-    revisionKey ? (state.jiraConnectionRevisions[revisionKey] ?? 0) : 0
+  const connectionRevision = useAppStoreKey('jiraConnectionRevisions', (jiraConnectionRevisions) =>
+    revisionKey ? (jiraConnectionRevisions[revisionKey] ?? 0) : 0
   )
   // Revisions count per runtime session, so the session key keeps equal counts from aliasing across a reconnect.
   const loadKey = contextKey ? `${contextKey}::${revisionKey}::${connectionRevision}` : null

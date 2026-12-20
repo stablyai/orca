@@ -21,6 +21,7 @@ import type {
   JournalStaleSettlementInput,
   JournalDeadGenerationSettlementInput,
   JournalPromptMutationInput,
+  JournalPromptDeliveredInput,
   JournalUnheldTurnsSettlementInput,
   JournalStartFailureSettlementInput,
   JournalSubmissionConsume,
@@ -156,6 +157,10 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'prompt-mutate', input }, receipted(receipt)))
   }
 
+  markPromptsDelivered(input: JournalPromptDeliveredInput): Promise<unknown> {
+    return this.answerOf(this.write({ kind: 'prompt-mutate', input }))
+  }
+
   /** Capture the external handover decision on this chat's lane before writer admission. */
   appendSubmission(
     input: JournalSubmissionInput,
@@ -242,10 +247,12 @@ export abstract class SqlJournalAppends {
     await this.write({ kind: 'shutdown-cut', input })
   }
 
-  async prepareHandover(input: JournalHandoverInput): Promise<StoppedHistoryDelivery | null> {
+  async prepareHandover(
+    input: JournalHandoverInput
+  ): Promise<{ carried: StoppedHistoryDelivery | null; personal: boolean }> {
     const { value } = await this.write({ kind: 'handover', input })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handover returns only its stopped-history delivery result.
-    return value as StoppedHistoryDelivery | null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handover returns the delivery and admission from the same dispatch read.
+    return value as { carried: StoppedHistoryDelivery | null; personal: boolean }
   }
 
   async openCommand(input: JournalCommandOpenInput): Promise<JournalCommandOpenResult> {

@@ -1,3 +1,4 @@
+import { clientOnboardingUI } from './client-onboarding-ui'
 import type { RuntimeBrowserClientPage } from '../browser/client-pages/runtime-browser-client-page'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { toWireWorkspaceId } from '../session-tabs/person/person-workspace-target'
@@ -41,7 +42,8 @@ import type { NativeChatSessionOptionSettingsMutation } from '../../../shared/na
 import type { WorktreeTerminalStopOptions } from '../terminal/stop/worktree-terminal-stop-options'
 import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import type { RemoveManagedWorktreeOptions } from '../workspaces/catalog/runtime-worktree-selection'
+import type { RemovalPtyStopOptions } from '../workspaces/catalog/runtime-worktree-selection'
+import { bindCallerStop, type RemovalPtyStop } from '../workspaces/removal/reply-before-caller-stop'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
 
@@ -179,18 +181,14 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     return this.getLocalProviderFn ? this.getLocalProviderFn() : null
   }
 
-  /** One removal's PTY stop; `beforePtyStop` runs last before the teardown. */
-  protected removalPtyStop(
-    targetId: string,
-    {
-      allowUnverifiedPtyStop = false,
-      beforePtyStop
-    }: Pick<RemoveManagedWorktreeOptions, 'allowUnverifiedPtyStop' | 'beforePtyStop'>
-  ) {
-    return (worktreeId = targetId, allow = allowUnverifiedPtyStop): Promise<void> =>
+  /** One removal's PTY stop; `beforePtyStop`, then `beforeCallerStop`, run last before the teardown. */
+  protected removalPtyStop(targetId: string, options: RemovalPtyStopOptions): RemovalPtyStop {
+    const { allowUnverifiedPtyStop = false, beforePtyStop, beforeCallerStop } = options
+    return (worktreeId = targetId, allow = allowUnverifiedPtyStop, accepted) =>
       this.stopPtysForDestructiveWorktreeRemoval(worktreeId, {
         allowUnverifiedStop: allow,
-        beforePtyStop
+        beforePtyStop,
+        beforeCallerStop: bindCallerStop(beforeCallerStop, accepted)
       })
   }
 
@@ -200,9 +198,10 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
       connectionId?: string
       allowUnverifiedStop?: boolean
       beforePtyStop?: () => Promise<void>
+      beforeCallerStop?: () => Promise<void>
     } = {}
   ): Promise<void> {
-    const { connectionId, allowUnverifiedStop, beforePtyStop } = options
+    const { connectionId, allowUnverifiedStop, beforePtyStop, beforeCallerStop } = options
     // This process has no SSH PTY provider and cannot stop that host's terminals.
     const provider = connectionId ? null : this.getLocalProvider()
     if (!provider) {
@@ -210,6 +209,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     }
     // Last before the teardown, so the veto reads what the teardown would stop.
     await beforePtyStop?.()
+    await beforeCallerStop?.() // after the veto, so the caller hears only an accepted removal
     const teardownResult = await killAllProcessesForWorktree(worktreeId, {
       runtime: this,
       // Host-fence path-derived ids so same-id workspaces on other connections survive.
@@ -249,7 +249,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     if (!this.store?.getUI) {
       throw new Error('runtime_unavailable')
     }
-    return this.store.getUI()
+    return clientOnboardingUI(this.store.getUI(), this.authoritativeWindowId)
   }
 
   getWorkspaceSessionForHost(hostId: ExecutionHostId): WorkspaceSessionState | null {
@@ -261,11 +261,11 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
       throw new Error('runtime_unavailable')
     }
     this.store.updateUI(updates)
-    return this.store.getUI()
+    return this.getUIState()
   }
 
-  /** The live desktop window's Agents-list verdicts; null with no window, so worktree.ps claims none. */
-  private readonly agentList = new AgentListVerdictMirror(() =>
+  /** The live desktop window's Agents-list verdicts; null with no window, so worktree.ps falls back to host marks. */
+  protected readonly agentList = new AgentListVerdictMirror(() =>
     this.emitClientEvent({ type: 'agentListChanged' })
   )
 
@@ -316,7 +316,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     if (!this.store?.recordFeatureInteraction) {
       throw new Error('runtime_unavailable')
     }
-    return this.store.recordFeatureInteraction(id)
+    return clientOnboardingUI(this.store.recordFeatureInteraction(id), this.authoritativeWindowId)
   }
 
   getClientSettings() {

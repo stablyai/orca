@@ -242,14 +242,18 @@ const FIELDS: {
   terminalPtyIncarnationsByPaneKey: (ws) => by(ws, pane, (w) => `${w.n}-incarnation`),
   terminalTopologyRevisionByRepoId: () => undefined,
   terminalSurfaceTombstonesByPaneKey: (ws) =>
-    by(ws, pane, (w) => ({
-      worktreeId: w.id,
-      parentTabId: tab(w),
-      leafId: leaf(w),
-      ptyId: `${w.n}-pty`,
-      incarnationId: `${w.n}-incarnation`,
-      retiredAt: NOW
-    })),
+    by(
+      ws,
+      (w) => `${w.n}-closed:${leaf(w)}`,
+      (w) => ({
+        worktreeId: w.id,
+        parentTabId: `${w.n}-closed`,
+        leafId: leaf(w),
+        ptyId: `${w.n}-pty`,
+        incarnationId: `${w.n}-incarnation`,
+        retiredAt: NOW
+      })
+    ),
   closedTerminalTabTombstonesByTabId: (ws) =>
     by(
       ws,

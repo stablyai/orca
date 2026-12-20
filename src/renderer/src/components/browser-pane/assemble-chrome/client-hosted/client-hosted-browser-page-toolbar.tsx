@@ -18,6 +18,7 @@ import { BrowserPageStateChips } from '../address-bar/browser-address-chips'
 import { BrowserPasswordSaveButton } from '../../passwords/BrowserPasswordSaveButton'
 import { RemoteRuntimeEgressIndicator } from '../feedback/browser-egress-indicator'
 import { BrowserPagePasskeyBanner } from '../feedback/BrowserPasskeyRequestBanner'
+import { BrowserPageSignInImportBanner } from '../feedback/BrowserPageSignInImportBanner'
 import { BrowserChromeToolbar } from '../toolbar/browser-chrome-toolbar'
 import { BrowserReloadControl } from '../toolbar/browser-reload-control'
 import { BrowserToolbarMenu } from '../toolbar/BrowserToolbarMenu'
@@ -216,6 +217,13 @@ export function ClientHostedBrowserPageToolbar({
         browserPageId={browserPageId}
         pageUrl={browserTab.url}
         resolveOpenExternal={resolveOpenExternal}
+      />
+      <BrowserPageSignInImportBanner
+        browserPageId={browserPageId}
+        worktreeId={worktreeId}
+        profileId={browserProfileId}
+        clientHostEnvironmentId={runtimeEnvironmentId}
+        onReloadPage={() => reload.reloadWebviewOrRecoverGuest(false)}
       />
     </div>
   )

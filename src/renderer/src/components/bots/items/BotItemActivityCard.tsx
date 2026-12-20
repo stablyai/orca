@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemActor } from '../../../../../shared/bots/bot-items'
 import { botFallback, botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
+import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotAvatar, BotAvatarTile } from '../BotAvatar'
 import { useBotAvatarLook } from '../bot-avatar-image'
@@ -51,8 +52,11 @@ export function BotItemActorAvatar({
   bot: Bot
   actor: Pick<BotItemActor, 'kind'> & { botId?: string }
   name: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const face = useContext(OwnFace)
+  if (!showsBotItemSenderHeader(actor)) {
+    return null
+  }
   if (actor.kind === 'bot' && actor.botId === bot.id) {
     return <>{face ?? <BotAvatar bot={bot} className={AVATAR} />}</>
   }
@@ -67,8 +71,8 @@ export function BotItemActorAvatar({
 
 type CardProps = {
   /** The 20 px slot: an actor's avatar, or a tile for a row no one is known to have written. */
-  avatar: React.ReactNode
-  name: string
+  avatar?: React.ReactNode
+  name?: string
   /** An event's whole sentence, its actor first, in place of the name: translations are written around it. */
   heading?: React.ReactNode
   at: number
@@ -84,6 +88,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
     { avatar, name, heading, at, tag, quiet = false, children, className, ...surface },
     ref
   ) {
+    const hasHeader = Boolean(avatar || name || heading || tag)
     return (
       // Opaque under the surface's tint so the Activity rail never shows through.
       <div className="relative my-1.5 rounded-[12px] bg-sidebar">
@@ -100,45 +105,60 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
             className
           )}
         >
-          {/* A narrow card moves the time under the name rather than cut the name short. */}
-          <div
-            className={cn(
-              'flex min-w-0 flex-wrap items-start gap-x-2 gap-y-0.5 text-xs text-muted-foreground',
-              children && 'mb-1'
-            )}
-          >
-            <div
-              className={cn(
-                'flex min-w-0 gap-2',
-                heading
-                  ? 'flex-1 basis-0 items-center @max-[320px]/item-activity:basis-auto'
-                  : 'flex-auto items-start'
-              )}
-            >
-              {avatar}
-              {heading ? (
-                // Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways.
-                <div className="min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere]">
-                  {heading}
+          {hasHeader ? (
+            <>
+              {/* A narrow card moves the time under the name rather than cut the name short. */}
+              <div
+                className={cn(
+                  'flex min-w-0 flex-wrap items-start gap-x-2 gap-y-0.5 text-xs text-muted-foreground',
+                  children && 'mb-1'
+                )}
+              >
+                <div
+                  className={cn(
+                    'flex min-w-0 gap-2',
+                    heading
+                      ? 'flex-1 basis-0 items-center @max-[320px]/item-activity:basis-auto'
+                      : 'flex-auto items-start'
+                  )}
+                >
+                  {avatar}
+                  {heading ? (
+                    // Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways.
+                    <div className="min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere]">
+                      {heading}
+                    </div>
+                  ) : (
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <b
+                        title={name}
+                        className="min-w-0 truncate text-[13px] leading-5 font-medium text-foreground"
+                      >
+                        {name}
+                      </b>
+                      {tag}
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <b
-                    title={name}
-                    className="min-w-0 truncate text-[13px] leading-5 font-medium text-foreground"
-                  >
-                    {name}
-                  </b>
-                  {tag}
-                </div>
-              )}
+                <NativeChatMessageTimestamp
+                  timestamp={at}
+                  className="ml-auto shrink-0 text-2xs leading-5 text-muted-foreground"
+                />
+              </div>
+              {children}
+            </>
+          ) : (
+            <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-0.5">
+              <div className="min-w-0 flex-1">{children}</div>
+              {/* A narrow list puts the time under the body, matching OrcaEventRow. */}
+              <span className="ml-auto flex shrink-0 @max-[380px]/item-activity:ml-0 @max-[380px]/item-activity:basis-full">
+                <NativeChatMessageTimestamp
+                  timestamp={at}
+                  className="text-2xs leading-[19px] text-muted-foreground"
+                />
+              </span>
             </div>
-            <NativeChatMessageTimestamp
-              timestamp={at}
-              className="ml-auto shrink-0 text-2xs leading-5 text-muted-foreground"
-            />
-          </div>
-          {children}
+          )}
         </div>
       </div>
     )
