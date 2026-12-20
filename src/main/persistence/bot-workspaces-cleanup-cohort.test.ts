@@ -335,13 +335,11 @@ describe('bot workspaces cleanup existing-profile cohort', () => {
         ['local', false],
         ['ssh:ssh-1', sshEnabled]
       ])
-      if (!sshEnabled) {
-        expect(
-          [...listEnabledWorkspaceCleanupRules(store)].filter((rule) =>
-            rule.endsWith(':botWorkspaces')
-          )
-        ).toEqual([])
-      }
+      expect(
+        [...listEnabledWorkspaceCleanupRules(store)].filter((rule) =>
+          rule.includes(':botWorkspaces:')
+        )
+      ).toEqual([])
       await store.flushAsync()
       await closeTestStores()
 
@@ -408,6 +406,11 @@ describe('bot workspaces cleanup existing-profile cohort', () => {
       ['local', true],
       ['ssh:ssh-1', false]
     ])
+    expect(
+      [...listEnabledWorkspaceCleanupRules(store)].filter((rule) =>
+        rule.includes(':botWorkspaces:')
+      )
+    ).toEqual(['repo-1:botWorkspaces:{"enabled":true}:any-local-files'])
     await store.flushAsync()
     await closeTestStores()
 
