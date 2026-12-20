@@ -37,6 +37,8 @@ const createAgentAttentionSelector = () =>
       // Closing a tab can drop a pane's row without a status write.
       _rowOwnersRevision: number,
       ptyIdsByTabId: AppState['ptyIdsByTabId'],
+      _unifiedTabsByWorktree: AppState['unifiedTabsByWorktree'],
+      _terminalLayoutsByTabId: AppState['terminalLayoutsByTabId'],
       // Empty without bots. Only changes when the set of bot-owned workspaces changes.
       botWorkspaceKey: string,
       _hostFilterKey: string
@@ -136,6 +138,8 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
       state.runtimeAgentOrchestrationByPaneKey,
       state.agentStatusByPaneKey.projection.rowOwnersRevision(),
       state.ptyIdsByTabId,
+      state.unifiedTabsByWorktree,
+      state.terminalLayoutsByTabId,
       botWorkspaceKey,
       hostFilterKey
     )

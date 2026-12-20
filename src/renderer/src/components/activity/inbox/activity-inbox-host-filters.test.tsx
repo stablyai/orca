@@ -378,4 +378,74 @@ describe('Activity inbox sidebar Hosts filters', () => {
       false
     )
   })
+
+  it('recomputes agent attention when unifiedTabsByWorktree changes tab executionHostId without an epoch bump', () => {
+    const initial = useAppStore.getState()
+    const now = Date.now()
+    const leafId = '11111111-1111-4111-8111-111111111111'
+    const paneKey = `tab-1:${leafId}`
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test provides the minimal AgentStatusEntry fields read by paneAttention and projection.
+    const waitingEntry = {
+      paneKey,
+      worktreeId: 'wt-route',
+      tabId: 'tab-1',
+      state: 'waiting',
+      prompt: 'approve?',
+      updatedAt: now,
+      stateStartedAt: now,
+      stateHistory: [],
+      connectionId: null
+    } as unknown as NonNullable<ReturnType<typeof initial.agentStatusByPaneKey.get>>
+    const makeUnifiedTabs = (executionHostId: ExecutionHostId) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: routing reads only contentType, entityId, id, and executionHostId.
+      ({
+        'wt-route': [
+          {
+            id: 'utab-1',
+            contentType: 'terminal',
+            entityId: 'tab-1',
+            executionHostId
+          }
+        ]
+      }) as unknown as typeof initial.unifiedTabsByWorktree
+
+    useAppStore.setState({
+      visibleWorkspaceHostIds: [HOST_A],
+      botsVisibleHostIds: [HOST_A],
+      tabsByWorktree: {
+        'wt-route': [
+          {
+            id: 'tab-1',
+            ptyId: 'pty-1',
+            worktreeId: 'wt-route',
+            title: 'Terminal',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      },
+      ptyIdsByTabId: { 'tab-1': ['pty-1'] },
+      terminalLayoutsByTabId: {
+        'tab-1': {
+          root: { type: 'leaf', leafId },
+          activeLeafId: leafId,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [leafId]: 'pty-1' }
+        }
+      },
+      agentStatusByPaneKey: initial.agentStatusByPaneKey.replace([[paneKey, waitingEntry]]),
+      unifiedTabsByWorktree: makeUnifiedTabs(HOST_B)
+    })
+    const epochBefore = useAppStore.getState().agentStatusEpoch
+    const { result } = renderHook(() => useActivityInboxAttention())
+    expect(result.current.agents).toBe(false)
+
+    act(() => {
+      useAppStore.setState({ unifiedTabsByWorktree: makeUnifiedTabs(HOST_A) })
+    })
+    expect(useAppStore.getState().agentStatusEpoch).toBe(epochBefore)
+    expect(result.current.agents).toBe(true)
+  })
 })
