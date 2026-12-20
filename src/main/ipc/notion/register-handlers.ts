@@ -6,6 +6,11 @@ import type {
 import { connect, disconnect, getStatus, testConnection } from '../../notion/client'
 import { getDataSourceSchema, listDataSources } from '../../notion/data-sources'
 import { getTask, listTasks } from '../../notion/tasks'
+import { addTaskComment, updateTaskStatus } from '../../notion/write-back'
+import type {
+  NotionAddTaskCommentArgs,
+  NotionUpdateTaskStatusArgs
+} from '../../../shared/notion/notion-write-back'
 import type { NotionGetTaskArgs, NotionListTasksArgs } from '../../../shared/notion/notion-tasks'
 import { readNotionTaskMappings, setNotionTaskMapping } from '../../notion/task-mapping-store'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -25,6 +30,12 @@ export function registerNotionHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle('notion:listDataSources', () => listDataSources())
   ipc.handle('notion:listTasks', (_event, args: NotionListTasksArgs) => listTasks(args))
   ipc.handle('notion:getTask', (_event, args: NotionGetTaskArgs) => getTask(args))
+  ipc.handle('notion:updateTaskStatus', (_event, args: NotionUpdateTaskStatusArgs) =>
+    updateTaskStatus(args)
+  )
+  ipc.handle('notion:addTaskComment', (_event, args: NotionAddTaskCommentArgs) =>
+    addTaskComment(args)
+  )
   ipc.handle('notion:getDataSourceSchema', (_event, args: NotionGetDataSourceSchemaArgs) =>
     getDataSourceSchema(String(args?.dataSourceId))
   )

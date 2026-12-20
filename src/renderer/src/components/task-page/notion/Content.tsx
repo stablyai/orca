@@ -5,6 +5,7 @@ import type { TaskPageComposerActionsModel } from '../use-task-page-composer-act
 import { NotionTaskDetail } from './NotionTaskDetail'
 import { NotionTaskList } from './NotionTaskList'
 import { useNotionTaskDetail, useNotionTaskList } from './use-notion-tasks'
+import { useNotionWriteBack } from './use-notion-write-back'
 import { useNotionConnection } from '@/components/settings/notion/use-notion-connection'
 import { NotionIcon } from '@/components/icons/NotionIcon'
 import { Button } from '@/components/ui/button'
@@ -146,6 +147,7 @@ function ConnectedNotionTasks({
         repoId={repoId}
         pageId={openPageId}
         onBack={() => setOpenPageId(null)}
+        onStatusSaved={list.reload}
       />
     )
   }
@@ -165,20 +167,29 @@ function OpenNotionTask({
   target,
   repoId,
   pageId,
-  onBack
+  onBack,
+  onStatusSaved
 }: {
   target: RuntimeClientTarget
   repoId: string | null
   pageId: string
   onBack: () => void
+  onStatusSaved: () => void
 }): React.JSX.Element {
-  const { result, reload } = useNotionTaskDetail(target, repoId, pageId)
+  const { result, reload, applyStatus } = useNotionTaskDetail(target, repoId, pageId)
+  const writeBack = useNotionWriteBack(target, repoId, pageId, (status) => {
+    applyStatus(status)
+    onStatusSaved()
+  })
   return (
     <NotionTaskDetail
       result={result}
       onBack={onBack}
       onReload={reload}
       onOpenExternal={(url) => void openAppHttpLink(url)}
+      statusPending={writeBack.statusPending}
+      onStatusChange={(optionId) => void writeBack.updateStatus(optionId)}
+      onComment={writeBack.addComment}
     />
   )
 }

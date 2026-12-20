@@ -1,4 +1,8 @@
 import type { NotionGetTaskArgs, NotionListTasksArgs } from '../../../shared/notion/notion-tasks'
+import type {
+  NotionAddTaskCommentArgs,
+  NotionUpdateTaskStatusArgs
+} from '../../../shared/notion/notion-write-back'
 import { ipcRenderer } from 'electron'
 import type { PreloadApi } from '../../api-types'
 import type { NotionConnectArgs } from '../../../shared/notion/notion-types'
@@ -16,6 +20,10 @@ export const notionApi = {
   listDataSources: () => ipcRenderer.invoke('notion:listDataSources'),
   listTasks: (args: NotionListTasksArgs) => ipcRenderer.invoke('notion:listTasks', args),
   getTask: (args: NotionGetTaskArgs) => ipcRenderer.invoke('notion:getTask', args),
+  updateTaskStatus: (args: NotionUpdateTaskStatusArgs) =>
+    ipcRenderer.invoke('notion:updateTaskStatus', args),
+  addTaskComment: (args: NotionAddTaskCommentArgs) =>
+    ipcRenderer.invoke('notion:addTaskComment', args),
   getDataSourceSchema: (args: NotionGetDataSourceSchemaArgs) =>
     ipcRenderer.invoke('notion:getDataSourceSchema', args),
   getTaskMappings: () => ipcRenderer.invoke('notion:getTaskMappings'),
