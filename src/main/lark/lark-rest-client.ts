@@ -106,7 +106,9 @@ export class LarkRestClient {
   lastErrors = (): LarkApiErrorRecord[] => this.transport.lastErrors()
   getTenantAccessToken = (forceRefresh = false): Promise<string> =>
     this.transport.getTenantAccessToken(forceRefresh)
-  authedGet = (path: string): Promise<LarkRawRecord> => this.transport.authedJson('GET', path)
+  authedGet(path: string): Promise<LarkRawRecord> {
+    return this.transport.authedJson('GET', path)
+  }
 
   async getBotInfo(): Promise<LarkBotInfo> {
     const raw = await this.transport.authedJson('GET', '/open-apis/bot/v3/info')
@@ -191,36 +193,32 @@ export class LarkRestClient {
     )
     return mapPageItems(asLarkRecord(res.data), (rec) => {
       const messageId = asLarkString(rec.message_id)
-      if (!messageId) {
-        return null
-      }
       const sender = asLarkRecord(rec.sender)
       const mentions = decodeLarkMentions(rec.mentions)
-      return {
-        messageId,
-        rootId: asLarkString(rec.root_id),
-        parentId: asLarkString(rec.parent_id),
-        threadId: asLarkString(rec.thread_id),
-        chatId: asLarkString(rec.chat_id),
-        msgType: asLarkString(rec.msg_type) ?? 'text',
-        createTime: asLarkString(rec.create_time),
-        ...(rec.deleted === true ? { deleted: true } : {}),
-        senderId: asLarkString(sender?.id),
-        senderType: asLarkString(sender?.sender_type),
-        bodyContent: asLarkString(asLarkRecord(rec.body)?.content),
-        ...(mentions.length > 0 ? { mentions } : {})
-      }
+      return messageId
+        ? {
+            messageId,
+            rootId: asLarkString(rec.root_id),
+            parentId: asLarkString(rec.parent_id),
+            threadId: asLarkString(rec.thread_id),
+            chatId: asLarkString(rec.chat_id),
+            msgType: asLarkString(rec.msg_type) ?? 'text',
+            createTime: asLarkString(rec.create_time),
+            ...(rec.deleted === true ? { deleted: true } : {}),
+            senderId: asLarkString(sender?.id),
+            senderType: asLarkString(sender?.sender_type),
+            bodyContent: asLarkString(asLarkRecord(rec.body)?.content),
+            ...(mentions.length > 0 ? { mentions } : {})
+          }
+        : null
     })
   }
 
   async addReaction(messageId: string, emojiType: string): Promise<{ reactionId: string }> {
-    const res = await this.transport.authedJson(
-      'POST',
-      `/open-apis/im/v1/messages/${enc(messageId)}/reactions`,
-      {
-        reaction_type: { emoji_type: emojiType }
-      }
-    )
+    const path = `/open-apis/im/v1/messages/${enc(messageId)}/reactions`
+    const res = await this.transport.authedJson('POST', path, {
+      reaction_type: { emoji_type: emojiType }
+    })
     return { reactionId: asLarkString(asLarkRecord(res.data)?.reaction_id) ?? '' }
   }
 
@@ -321,5 +319,7 @@ export class LarkRestClient {
     }
   }
 
-  probeAccess = (): Promise<LarkAccessProbeResult> => probeLarkAccess(this)
+  probeAccess(): Promise<LarkAccessProbeResult> {
+    return probeLarkAccess(this)
+  }
 }
