@@ -28,7 +28,7 @@ export function useAutomationsPageSetupState({
   list: AutomationsPageListState
   draftRepos?: AutomationsPageStoreState['repos']
 }) {
-  const { repos, projectHostSetups, worktreesByRepo, pendingAutomationRunNavigation } = store
+  const { projectHostSetups, worktreesByRepo, pendingAutomationRunNavigation } = store
   const {
     automationYamlHooksByRepoKey,
     automationHookCheckPromisesRef,
@@ -69,10 +69,10 @@ export function useAutomationsPageSetupState({
       if (hostId) {
         return `${hostId}:${repoId}`
       }
-      const owner = findAutomationRepo(repos, repoId)
+      const owner = findAutomationRepo(draftRepos, repoId)
       return `${owner ? getRepoExecutionHostId(owner) : 'unresolved'}:${repoId}`
     },
-    [repos]
+    [draftRepos]
   )
   const loadAutomationYamlHooksForRepo = useCallback(
     async (
@@ -91,9 +91,8 @@ export function useAutomationsPageSetupState({
         return (await existingPromise).hooks
       }
       // Why: a repo id on two hosts has no single owner to inspect; never let focus pick one.
-      const ownerRows = hostId ? [] : repos.filter((repo) => repo.id === repoId)
-      const ownerHostId =
-        hostId ?? (ownerRows.length === 1 ? getRepoExecutionHostId(ownerRows[0]) : null)
+      const owner = hostId ? undefined : findAutomationRepo(draftRepos, repoId)
+      const ownerHostId = hostId ?? (owner && getRepoExecutionHostId(owner))
       const promise = (
         ownerHostId
           ? checkRuntimeHooks(ownerHostId, repoId, options)
@@ -119,7 +118,7 @@ export function useAutomationsPageSetupState({
       automationHookCheckPromisesRef,
       automationYamlHooksByRepoKey,
       getAutomationHooksCacheKey,
-      repos,
+      draftRepos,
       setAutomationYamlHooksByRepoKey
     ]
   )
@@ -127,10 +126,10 @@ export function useAutomationsPageSetupState({
     (candidate: Pick<AutomationDraft, 'projectId' | 'workspaceMode'>): string =>
       [
         candidate.workspaceMode,
-        candidate.projectId,
+        getAutomationHooksCacheKey(candidate.projectId),
         getDraftSetupDecisionDefault(candidate) ?? 'none'
       ].join(':'),
-    [getDraftSetupDecisionDefault]
+    [getDraftSetupDecisionDefault, getAutomationHooksCacheKey]
   )
   const markSetupDecisionTouched = useCallback((): void => {
     setupDecisionTouchedRef.current = true

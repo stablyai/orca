@@ -1,12 +1,14 @@
 import { resolveAutomationEditDestination } from './automation-orca-save-operations'
 import { AUTOMATION_ORPHAN_ISSUES } from '../../../../../shared/automations/ownership/automation-list-scope'
+import { findAutomationRepo } from '../../../../../shared/automations/ownership/automation-repo-target'
 import {
   recordedAutomationRunContext,
   isSameAutomationWorkspace
 } from './automation-recorded-target'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
+import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import { automationWorktreesForRepo } from '../listing/automation-list-row-identity'
 import { getAutomationCreateRepos } from './automation-create-projects'
 import {
@@ -120,14 +122,7 @@ export function useAutomationsPageDestinationForm({
   )
   const editHostProjects =
     editHostResolution.status === 'ready'
-      ? automationCreateEligibleProjects(
-          repoTables,
-          editHostResolution,
-          getAutomationCreateRepos(
-            repos,
-            getAutomationAuthorityTarget(editHostResolution.authority)
-          )
-        )
+      ? automationCreateEligibleProjects(repoTables, editHostResolution, repos)
       : dialogAuthorityRepos
   const editMoveTargetEntry =
     editHostResolution.status === 'ready' &&
@@ -229,23 +224,28 @@ export function useAutomationsPageDestinationForm({
   }
   const dialogRepos = editingAutomationId !== null ? editHostProjects : editorProjects
 
-  // Clear projects stranded by destination changes so defaults can select one the chosen host owns.
+  const dialogProject = findAutomationRepo(dialogRepos, draft.projectId)
+  const project = dialogProject ?? dialogRepos.find((repo) => repo.id === draft.projectId)
+  const previousProject = useRef(project)
   useEffect(() => {
-    if (!createOpen || editingAutomationId !== null) {
+    const previous = previousProject.current
+    previousProject.current = project
+    if (!createOpen || editingAutomationId !== null || !draft.projectId) {
       return
     }
-    setDraft((current) =>
-      !current.projectId || editorProjects.some((project) => project.id === current.projectId)
-        ? current
-        : { ...current, projectId: '', workspaceId: '', baseBranch: '' }
-    )
-  }, [createOpen, editingAutomationId, editorProjects, setDraft])
+    // A repo id on a different host has its own branches and workspaces.
+    const changedOwner =
+      previous && project && previous.id === project.id && !isSameRepoRow(previous, project)
+    if (!project || changedOwner) {
+      const projectId = project?.id ?? ''
+      setDraft((current) => ({ ...current, projectId, workspaceId: '', baseBranch: '' }))
+    }
+  }, [createOpen, editingAutomationId, draft.projectId, project, setDraft])
 
   const dialogWorktrees = useMemo(() => {
     const candidates = worktreesByRepo[draft.projectId] ?? []
-    const project = dialogRepos.find((repo) => repo.id === draft.projectId)
     return project ? automationWorktreesForRepo(candidates, project, repos) : []
-  }, [dialogRepos, draft.projectId, repos, worktreesByRepo])
+  }, [project, draft.projectId, repos, worktreesByRepo])
   const destinationForProject = useCallback(
     (projectId: string, hostStableKey?: string | null): AutomationCreateDestination | null => {
       const selectedEntry = hostStableKey
@@ -295,6 +295,7 @@ export function useAutomationsPageDestinationForm({
     handleEditHostChange,
     editDestinationControl,
     dialogRepos,
+    dialogProject,
     dialogWorktrees,
     destinationForProject,
     projectHostSetups,

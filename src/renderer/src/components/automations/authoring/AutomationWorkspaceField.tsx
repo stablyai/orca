@@ -3,6 +3,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CreateFromPicker } from '@/components/repo/CreateFromPicker'
 import { useTranslate } from '@/i18n/use-translate'
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { AutomationWorkspaceMode } from '../../../../../shared/automations/automation-definition'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
@@ -98,7 +99,7 @@ export function AutomationWorkspaceField({
         ) : showCreateFromPicker ? (
           <CreateFromPicker
             // Reset project-specific branch search before paint when the project changes.
-            key={draft.projectId}
+            key={repo ? getRepoRowIdentity(repo) : draft.projectId}
             repoId={draft.projectId}
             repoMap={repoMap}
             worktrees={worktrees}

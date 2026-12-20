@@ -23,7 +23,12 @@ export function AutomationsPageEditorDialog({
     editorActions,
     saveAutomation
   } = controller
-  const { projectHostSetups, repoMap, settings } = store
+  const { projectHostSetups, settings } = store
+  const { dialogProject } = destinationForm
+  const repoMap = useMemo(
+    () => new Map(dialogProject ? [[dialogProject.id, dialogProject] as const] : []),
+    [dialogProject]
+  )
   const {
     createOpen,
     editingAutomationId,

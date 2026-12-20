@@ -1,8 +1,8 @@
-import { useCallback } from 'react'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { useAppStore } from '@/store/index'
+import { useCallback, useEffect } from 'react'
+import { findAutomationRepo } from '../../../../../shared/automations/ownership/automation-repo-target'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { buildAutomationEditDraft } from './automation-edit-draft'
-import { AUTOMATION_DEFAULT_TIME, getDefaultWorktree } from './automation-draft-model'
+import { AUTOMATION_DEFAULT_TIME } from './automation-draft-model'
 import type { AutomationTemplate } from './automation-templates'
 import { dispatchAutomationReread } from '../hosts/automation-row-action-dispatch'
 import { listAutomationsForTarget } from '../hosts/automation-host-client'
@@ -14,7 +14,6 @@ import type { AutomationsPageDestinationState } from './use-automations-page-des
 import type { AutomationsPageDestinationFormState } from './use-automations-page-destination-form'
 import type { AutomationsPageLocalState } from '../use-automations-page-local-state'
 import type { AutomationsPageStoreState } from '../use-automations-page-store-state'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 /** Dialog open/edit actions, including host-captured re-reads and project changes. */
 export function useAutomationEditorActions({
@@ -28,7 +27,7 @@ export function useAutomationEditorActions({
   destination: AutomationsPageDestinationState
   destinationForm: AutomationsPageDestinationFormState
 }) {
-  const { defaultAgent, worktreesByRepo, fetchWorktrees } = store
+  const { defaultAgent, fetchWorktrees } = store
   const {
     editRequestRef,
     setEditingAutomationId,
@@ -43,14 +42,35 @@ export function useAutomationEditorActions({
     editingAutomationId,
     editingHostStableKey
   } = local
-  const { getDefaultTarget, automationDispatchContext, rowRecoveryHost } = destination
-  const { destinationForProject, editHostResolution, editDestinationControl, editHostEntries } =
-    destinationForm
+  const { automationDispatchContext, rowRecoveryHost } = destination
+  const {
+    destinationForProject,
+    dialogRepos,
+    dialogProject,
+    dialogWorktrees,
+    editDestinationControl,
+    editHostEntries
+  } = destinationForm
+
+  // Automatic selections and late project catalogs do not pass through handleProjectChange.
+  const missingWorktrees =
+    local.createOpen &&
+    editingAutomationId === null &&
+    !local.draft.bot &&
+    local.draft.workspaceMode === 'existing' &&
+    dialogWorktrees.length === 0
+  const projectIdToLoad = missingWorktrees ? dialogProject?.id : undefined
+  const hostIdToLoad =
+    missingWorktrees && dialogProject ? getRepoExecutionHostId(dialogProject) : undefined
+  useEffect(() => {
+    if (projectIdToLoad && hostIdToLoad) {
+      void fetchWorktrees(projectIdToLoad, { executionHostId: hostIdToLoad })
+    }
+  }, [fetchWorktrees, hostIdToLoad, projectIdToLoad])
 
   const openCreateDialog = (template?: AutomationTemplate): void => {
     preloadAutomationsEditorDialog()
     editRequestRef.current += 1
-    const target = getDefaultTarget()
     setEditingAutomationId(null)
     setEditingDestination(null)
     setEditingHostStableKey(null)
@@ -60,9 +80,10 @@ export function useAutomationEditorActions({
       agentId: defaultAgent,
       extraAgentArgs: '',
       bot: null,
-      projectId: target.projectId,
+      // The draft effect picks defaults once opening the dialog has resolved its host.
+      projectId: '',
       workspaceMode: 'existing',
-      workspaceId: target.workspaceId,
+      workspaceId: '',
       baseBranch: '',
       setupDecision: undefined,
       reuseSession: false,
@@ -153,48 +174,19 @@ export function useAutomationEditorActions({
       ) {
         return
       }
-      const currentWorktrees = worktreesByRepo[projectId] ?? []
-      const currentDefaultWorktree = getDefaultWorktree(currentWorktrees)
-      const selectedEditDestination =
-        editingAutomationId !== null && editingHostStableKey
-          ? editHostResolution.status === 'ready'
-            ? editHostResolution
-            : null
-          : null
-      const worktreeFetchOptions =
-        selectedEditDestination?.status === 'ready' &&
-        selectedEditDestination.authority.kind === 'runtime'
-          ? {
-              executionHostId: toRuntimeExecutionHostId(
-                selectedEditDestination.authority.environmentId
-              )
-            }
-          : undefined
       if (editingAutomationId !== null) {
         const target = destinationForProject(projectId, editingHostStableKey)
         setEditingDestination(target ? { projectId, destination: target } : null)
         if (target) {
           setEditingHostStableKey(target.entry.stableKey)
         }
-      }
-      setDraft((current) => ({
-        ...current,
-        projectId,
-        workspaceId: currentDefaultWorktree?.id ?? '',
-        baseBranch: ''
-      }))
-      void fetchWorktrees(projectId, worktreeFetchOptions).then(() => {
-        const latestWorktrees = selectWorktreesByRepo(useAppStore.getState())[projectId] ?? []
-        const latestWorktree = getDefaultWorktree(latestWorktrees)
-        if (!latestWorktree) {
-          return
+        const project = findAutomationRepo(dialogRepos, projectId)
+        if (project) {
+          void fetchWorktrees(projectId, { executionHostId: getRepoExecutionHostId(project) })
         }
-        setDraft((current) =>
-          current.projectId === projectId && !current.workspaceId
-            ? { ...current, workspaceId: latestWorktree.id }
-            : current
-        )
-      })
+      }
+      // Let the draft effect choose from the current host's worktrees, including late listings.
+      setDraft((current) => ({ ...current, projectId, workspaceId: '', baseBranch: '' }))
     },
     [
       destinationForProject,
@@ -202,13 +194,12 @@ export function useAutomationEditorActions({
       draftRef,
       editingAutomationId,
       editingHostStableKey,
-      editHostResolution,
+      dialogRepos,
       fetchWorktrees,
       setEditingHostStableKey,
       setEditingDestination,
       setDraft,
-      setTargetEdited,
-      worktreesByRepo
+      setTargetEdited
     ]
   )
   const handleDraftChange = useCallback(
