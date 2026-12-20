@@ -9,6 +9,12 @@ import {
   usePanelLeaveGuards
 } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { setBotSettingsPlace } from '@/components/bots/settings-view/bot-settings-place'
+import {
+  addBotMemoryFact,
+  dropBotMemoryFact,
+  editBotMemoryFact,
+  parseBotMemoryFacts
+} from '../../../../../shared/bot-memory-lines'
 import { BotMemoryHistory } from './BotMemoryHistory'
 import { BotMemoryList } from './BotMemoryList'
 
@@ -17,23 +23,36 @@ afterEach(() => {
   setBotSettingsPlace('panel', null)
 })
 
-function renderFacts(refresh = async (): Promise<void> => {}) {
+function renderFacts(refresh = async (): Promise<void> => {}, initial = '- Amber\n- Blue') {
   const guards = createBotSettingsLeaveGuards()
   const first = Promise.withResolvers<void>()
   const second = Promise.withResolvers<void>()
-  const disk = ['Amber', 'Blue']
+  let memory = initial
+  const disk = () => parseBotMemoryFacts(memory).map((fact) => fact.text)
+  let pending = Promise.resolve()
   const { unmount } = render(
     <BotSettingsLeaveGuardContext.Provider value={guards}>
       <BotMemoryList
-        file={{ disk: '- Amber\n- Blue', refresh }}
+        file={{ disk: initial, refresh }}
         edits={{
           add: async (text) => {
-            disk.push(text)
+            await pending
+            // Keep duplicate writes observable even when the host would deduplicate them.
+            memory = addBotMemoryFact('', text, '2025-01-01') + memory
           },
-          reword: async () => {},
+          reword: async (fact, text) => {
+            await pending
+            const source = parseBotMemoryFacts(memory).find((entry) => entry.text === fact)
+            if (source) {
+              memory = editBotMemoryFact(memory, source, text)
+            }
+          },
           forget: async (fact) => {
-            await (fact === 'Amber' ? first : second).promise
-            disk.splice(disk.indexOf(fact), 1)
+            pending = (fact === 'Amber' ? first : second).promise
+            await pending
+            const { text, dropped } = dropBotMemoryFact(memory, fact)
+            memory = text
+            return dropped > 0
           }
         }}
       />
@@ -49,7 +68,26 @@ it('does not restore a forgotten fact from a Quick Add draft on close', async ()
   fireEvent.click(forget[0])
   unmount()
   await act(async () => first.resolve())
-  expect(disk).toEqual(['Blue'])
+  expect(disk()).toEqual(['Blue'])
+})
+
+it('keeps the source fact when closing during Forget of a matching reword draft', async () => {
+  const { second, disk, unmount } = renderFacts()
+  fireEvent.click(screen.getByText('Amber'))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Memory' }), { target: { value: 'Blue' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Forget' }))
+  unmount()
+  await act(async () => second.resolve())
+  expect(disk()).toEqual(['Amber'])
+})
+
+it('keeps a distinct draft when Forget finds no match for a literal prefix', async () => {
+  const { second, forget, disk, unmount } = renderFacts(undefined, '- * Blue')
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Blue' } })
+  fireEvent.click(forget[0])
+  await act(async () => second.resolve())
+  await act(async () => unmount())
+  expect(disk()).toEqual(['Blue', '* Blue'])
 })
 
 it('saves an unrelated draft on close while the last Forget is pending', async () => {
@@ -60,7 +98,7 @@ it('saves an unrelated draft on close while the last Forget is pending', async (
   await act(async () => first.resolve())
   unmount()
   await act(async () => second.resolve())
-  expect(disk).toEqual(['Keep this'])
+  expect(disk()).toEqual(['Keep this'])
 })
 
 it('does not write an accepted draft twice when closing before the refresh returns', async () => {
@@ -72,7 +110,7 @@ it('does not write an accepted draft twice when closing before the refresh retur
   await act(async () => {})
   unmount()
   await act(async () => refresh.resolve())
-  expect(disk).toEqual(['Amber', 'Blue', 'Only once'])
+  expect(disk()).toEqual(['Only once', 'Amber', 'Blue'])
 })
 
 it('keeps both close-time writes protected after Facts unmounts, even if one fails', async () => {
@@ -83,7 +121,7 @@ it('keeps both close-time writes protected after Facts unmounts, even if one fai
     <BotSettingsLeaveGuardContext.Provider value={guards}>
       <BotMemoryList
         file={{ disk: '- Amber', refresh: async () => {} }}
-        edits={{ add: () => add.promise, reword: () => reword.promise, forget: async () => {} }}
+        edits={{ add: () => add.promise, reword: () => reword.promise, forget: async () => false }}
       />
     </BotSettingsLeaveGuardContext.Provider>
   )
@@ -189,7 +227,7 @@ it('keeps a second memory draft protected across a successful fact write', async
           add: async (text) => {
             disk.push(text)
           },
-          forget: async () => {}
+          forget: async () => false
         }}
       />
     </BotSettingsLeaveGuardContext.Provider>

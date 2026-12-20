@@ -1,5 +1,5 @@
 import { useFieldError } from '@/components/ui/field-error'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { ArrowUpRight, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -19,6 +19,7 @@ import {
   botMemorySourceLink,
   countBotMemoryLines,
   dropBotMemoryFact,
+  editBotMemoryFact,
   findBotMemoryFact,
   parseBotMemoryFacts
 } from '../../../../../shared/bot-memory-lines'
@@ -32,6 +33,7 @@ import {
   useBotSettingsLeaveNotice
 } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import type { BotHomeFile } from './use-bot-home-file'
+import { type MemoryChange, useMemoryDraft } from './use-memory-draft'
 import { useSaveOnClose } from './use-save-on-close'
 
 function shortDate(date: string): string {
@@ -66,25 +68,7 @@ function FactSource({ source }: { source: string }): React.JSX.Element {
 export type BotMemoryEdits = {
   add: (text: string) => Promise<void>
   reword: (fact: string, text: string) => Promise<void>
-  forget: (fact: string) => Promise<void>
-}
-
-type MemoryChange = () => Promise<void>
-
-function useMemoryDraft() {
-  const [text, setText] = useState('')
-  // Keep the submitted change through refresh, until the user starts another draft.
-  const submitted = useRef<MemoryChange | null>(null)
-  return {
-    text,
-    submitted,
-    update: (next: string) => {
-      if (next !== '') {
-        submitted.current = null
-      }
-      setText(next)
-    }
-  }
+  forget: (fact: string) => Promise<boolean>
 }
 
 /** MEMORY.md one fact per row inside an inset card, with an always-ready Quick-Add composer on top. */
@@ -98,11 +82,12 @@ export function BotMemoryList({
   onOpenAsFile?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { text: quickAdd, update: setQuickAdd, submitted: adding } = useMemoryDraft()
-  const forgetting = useRef(new Set<MemoryChange>())
+  const quick = useMemoryDraft()
+  const { text: quickAdd, update: setQuickAdd } = quick
   // An edit names its fact by content: the bot may move or remove lines while the owner types.
   const [editing, setEditing] = useState<BotMemoryFact | null>(null)
-  const { text: draft, update: setDraft, submitted: rewording } = useMemoryDraft()
+  const inline = useMemoryDraft()
+  const { text: draft, update: setDraft } = inline
   const [writes, setWrites] = useState(0)
   const saving = writes > 0
   const facts = parseBotMemoryFacts(file.disk)
@@ -156,8 +141,8 @@ export function BotMemoryList({
     if (saving || !botMemoryFactHasWords(quickAdd)) {
       return
     }
-    forgetting.current.clear()
-    if (await run(() => edits.add(quickAdd.trim()), adding)) {
+    quick.forgetting.current.clear()
+    if (await run(() => edits.add(quickAdd.trim()), quick.submitted)) {
       setQuickAdd('')
     }
   }
@@ -167,9 +152,10 @@ export function BotMemoryList({
     if (!editing || saving || !botMemoryFactHasWords(draft)) {
       return
     }
+    inline.forgetting.current.clear()
     const saved = await run(
       () => (edited ? edits.reword(edited.text, draft) : edits.add(draft)),
-      rewording
+      inline.submitted
     )
     if (saved) {
       setEditing(null)
@@ -193,19 +179,45 @@ export function BotMemoryList({
     return false
   })
 
-  const forget = async (fact: string): Promise<void> => {
-    const change = () => edits.forget(fact)
-    // Match the line Quick Add would write, using the host's Forget rules.
-    if (unsavedQuickAdd) {
-      const line = addBotMemoryFact('', quickAdd, botMemoryDate(new Date()))
-      if (dropBotMemoryFact(line, fact).dropped > 0) {
-        forgetting.current.add(change)
+  const forget = async (fact: BotMemoryFact): Promise<void> => {
+    const change = async () => {
+      const release = () => {
+        quick.forgetting.current.delete(change)
+        inline.forgetting.current.delete(change)
+      }
+      try {
+        if (!(await edits.forget(fact.text))) {
+          release()
+        }
+      } catch (error) {
+        release()
+        throw error
       }
     }
-    if (!(await run(change))) {
-      forgetting.current.delete(change)
-    } else if (forgetting.current.has(change)) {
+    const lines = file.disk.split(/\r?\n/)
+    const matches = (line: string) => dropBotMemoryFact(line, fact.text).dropped > 0
+    // Forget can interpret a literal bullet or date in the displayed words as markup.
+    if (matches(lines[fact.line])) {
+      const added = (text: string) => addBotMemoryFact('', text, botMemoryDate(new Date()))
+      if (unsavedQuickAdd && matches(added(quickAdd))) {
+        quick.forgetting.current.add(change)
+      }
+      if (unsavedEdit) {
+        const source = edited && facts.find((entry) => entry.text === edited.text)
+        const line = source
+          ? editBotMemoryFact(lines[source.line], { ...source, line: 0 }, draft)
+          : added(draft)
+        if (matches(line)) {
+          inline.forgetting.current.add(change)
+        }
+      }
+    }
+    await run(change)
+    if (quick.forgetting.current.has(change)) {
       setQuickAdd('')
+    }
+    if (inline.forgetting.current.has(change)) {
+      setEditing(null)
     }
   }
 
@@ -217,10 +229,10 @@ export function BotMemoryList({
   useSaveOnClose(
     unsavedEdit || unsavedQuickAdd
       ? () => {
-          if (unsavedEdit && !rewording.current) {
+          if (unsavedEdit && inline.canSaveOnClose()) {
             saveOnClose(() => (edited ? edits.reword(edited.text, draft) : edits.add(draft)))
           }
-          if (unsavedQuickAdd && !adding.current && forgetting.current.size === 0) {
+          if (unsavedQuickAdd && quick.canSaveOnClose()) {
             saveOnClose(() => edits.add(quickAdd.trim()))
           }
         }
@@ -274,10 +286,7 @@ export function BotMemoryList({
           {...addError.props}
           value={quickAdd}
           readOnly={saving}
-          onChange={(event) => {
-            forgetting.current.clear()
-            setQuickAdd(event.target.value)
-          }}
+          onChange={(event) => setQuickAdd(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault()
@@ -398,7 +407,7 @@ export function BotMemoryList({
                     size="icon-xs"
                     aria-label={forgetLabel}
                     title={forgetLabel}
-                    onClick={() => void forget(fact.text)}
+                    onClick={() => void forget(fact)}
                   >
                     <Trash2 className="size-3" />
                   </Button>

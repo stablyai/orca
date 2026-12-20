@@ -254,8 +254,12 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
 }
 
 /** Takes a fact out of the bot's MEMORY.md on its host, so no turn end puts it back. */
-export async function forgetBotMemory(bot: BotRef, fact: string): Promise<void> {
-  await callBotRpc(bot, 'bots.memory.forget', { botId: bot.id, fact })
+export async function forgetBotMemory(bot: BotRef, fact: string): Promise<boolean> {
+  const { forgot } = await callBotRpc<{ forgot: boolean }>(bot, 'bots.memory.forget', {
+    botId: bot.id,
+    fact
+  })
+  return forgot
 }
 
 /** A new fact in the bot's MEMORY.md, or `fact` (its words as shown) reworded. */
