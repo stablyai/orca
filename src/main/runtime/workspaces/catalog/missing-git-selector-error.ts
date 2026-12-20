@@ -60,6 +60,7 @@ function selectorTargetsRepo(selector: string, repo: Repo): boolean {
     return false
   }
   return (
+    selector === repo.id ||
     splitWorktreeIdForFilesystem(selector)?.repoId === repo.id ||
     runtimePathsEqual(repo.path, selector)
   )

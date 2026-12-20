@@ -36,18 +36,20 @@ describe('missing-Git worktree selector refusal', () => {
   })
 
   it('does not attach generic selector recovery in withWorktreeSelectorRecovery', async () => {
+    const original = missingGitFailure()
     const error = await withWorktreeSelectorRecovery(
-      Promise.reject(missingGitFailure()),
+      Promise.reject(original),
       ['Generic recovery'],
       'path:/repos/demo-app'
     ).catch((caught: unknown) => caught)
+    expect(error).toBe(original)
     expect(error).toBeInstanceOf(RuntimeRpcFailureError)
-    expect(error).toMatchObject({
-      data: {
+    if (error instanceof RuntimeRpcFailureError) {
+      expect(error.data).toEqual({
         cause: WORKTREE_SELECTOR_GIT_NOT_FOUND_CAUSE,
         repoId: 'repo-1',
         repoPath: '/repos/demo-app'
-      }
-    })
+      })
+    }
   })
 })

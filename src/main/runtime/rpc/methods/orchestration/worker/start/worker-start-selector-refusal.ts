@@ -1,4 +1,6 @@
+import { isWorktreeSelectorGitNotFoundData } from '../../../../../../../shared/worktree/catalog/worktree-scan-failure'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import { WorkspaceSelectorGitNotFoundError } from '../../../../../workspaces/catalog/missing-git-selector-error'
 
 /** The worker-start flag whose value named nothing. */
 export type WorkerStartFlag = '--worktree' | '--repo' | '--terminal' | '--from'
@@ -74,6 +76,26 @@ export function translateRemoteRetryWorkspaceError(
     return error
   }
   const data = 'data' in error && error.data && typeof error.data === 'object' ? error.data : null
+  if (data && isWorktreeSelectorGitNotFoundData(data)) {
+    // A failed Git scan does not prove the retried workspace is gone; preserve Git guidance with retry context.
+    const effectsApplied = params.effectsApplied ?? false
+    const baseMessage = error.message.replace(
+      / Nothing was started; no effects were applied\.$/,
+      ''
+    )
+    const retryContext = baseMessage.includes(`Dispatch ${params.retryOf}`)
+      ? ''
+      : params.worktree
+        ? ` Cannot resolve Dispatch ${params.retryOf}'s workspace (${params.worktree}).`
+        : ` Cannot resolve Dispatch ${params.retryOf}'s workspace.`
+    const suffix = effectsApplied ? '' : ' Nothing was started; no effects were applied.'
+    return new OrchestrationError('selector_not_found', `${baseMessage}${retryContext}${suffix}`, {
+      ...data,
+      effectsApplied,
+      retryOf: params.retryOf,
+      ...(params.worktree ? { flag: '--worktree', value: params.worktree } : {})
+    })
+  }
   const flag = data && 'flag' in data ? data.flag : undefined
   if (
     flag === '--worktree' ||
@@ -94,6 +116,23 @@ export async function refuseUnmatchedWorkerSelector<T>(
   try {
     return await resolve()
   } catch (error) {
+    if (error instanceof WorkspaceSelectorGitNotFoundError) {
+      const { flag, value, retryOf } = label
+      const retryContext = retryOf
+        ? ` Cannot resolve Dispatch ${retryOf}'s workspace (${value}).`
+        : ''
+      throw new OrchestrationError(
+        error.code,
+        `${error.message}${retryContext} Nothing was started; no effects were applied.`,
+        {
+          ...error.data,
+          effectsApplied: false,
+          flag,
+          value,
+          ...(retryOf ? { retryOf } : {})
+        }
+      )
+    }
     if (!(error instanceof Error) || error.message !== 'selector_not_found') {
       throw error
     }

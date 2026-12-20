@@ -121,6 +121,7 @@ describe('missing-Git worktree selector diagnostics', () => {
     ['git.exe', (repo: Repo) => `id:${repo.id}::${repo.path}`],
     ['git', (repo: Repo) => `id:${repo.id}::/worktrees/linked`],
     ['git', (repo: Repo) => `name:${repo.displayName}`],
+    ['git', (repo: Repo) => repo.id],
     ['git', (repo: Repo) => repo.path]
   ])(
     'explains missing Git on PATH (%s) for matching selector across terminal and worktree RPCs',
