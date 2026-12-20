@@ -11,20 +11,15 @@ permissions:
 jobs:
   measure:
     if: github.head_ref == 'nwparker/ci-android-release-native' && github.event.pull_request.head.repo.full_name == github.repository
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [baseline, candidate]
     runs-on: ubuntu-latest
-    timeout-minutes: 95
+    timeout-minutes: 140
     defaults:
       run:
         working-directory: mobile
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       CCACHE_COMPILERCHECK: content
-      CCACHE_MAXSIZE: 1Gi
-      MODE: ${{ matrix.mode }}
+      CCACHE_MAXSIZE: 96Mi
     steps:
       - uses: actions/checkout@v6
         with:
@@ -50,8 +45,19 @@ jobs:
           pnpm install --frozen-lockfile
           npx expo prebuild --platform android --no-install
           grep org.gradle.jvmargs android/gradle.properties
+      - name: Baseline on this runner
+        run: |
+          set -euo pipefail
+          cd android
+          time ./gradlew bundleRelease --parallel --build-cache --profile
+          unzip -p app/build/outputs/bundle/release/app-release.aab 'base/lib/*/*.so' | sha256sum | tee "$RUNNER_TEMP/control.sha256"
+          ./gradlew --stop
+          mv "$GRADLE_USER_HOME" "$RUNNER_TEMP/gradle-old-baseline"
+          df -h .
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Measure temporary compiler storage on the candidate only
-        if: matrix.mode == 'candidate'
         run: |
           if ! command -v ccache; then
             bash ../.github/scripts/prepare-ubuntu-apt.sh
@@ -59,37 +65,27 @@ jobs:
             sudo apt-get install -y --no-install-recommends ccache
           fi
           ccache --version
-      - name: Cold build with the local debug key
+      - name: Cold run on the same runner
         run: |
           set -euo pipefail
+          test ! -d android
+          pnpm install --frozen-lockfile
+          npx expo prebuild --platform android --no-install
           cd android
-          args=()
-          if [[ "$MODE" == candidate ]]; then
-            args+=("-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8")
-          fi
-          time ./gradlew bundleRelease --parallel --build-cache --profile "${args[@]}"
-          test -s app/build/outputs/bundle/release/app-release.aab
-          unzip -Z1 app/build/outputs/bundle/release/app-release.aab | awk -F/ '/^base\/lib\/.*\.so$/ { print $3 }' | sort | uniq -c
-          unzip -p app/build/outputs/bundle/release/app-release.aab 'base/lib/*/*.so' | sha256sum
-          df -h .
-      - name: Report and trim runner-local compiler outputs
-        if: matrix.mode == 'candidate'
-        run: |
+          time ./gradlew bundleRelease --parallel --build-cache --profile -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          unzip -p app/build/outputs/bundle/release/app-release.aab 'base/lib/*/*.so' | sha256sum | tee "$RUNNER_TEMP/candidate.sha256"
           ccache --show-stats -v
           ccache --show-compression
-          du -sh "$CCACHE_DIR" android/app/.cxx || true
-          echo 'CCACHE_MAXSIZE=128Mi' >> "$GITHUB_ENV"
-          CCACHE_MAXSIZE=128Mi ccache --cleanup
+          ccache --cleanup
           ccache --zero-stats
           du -sh "$CCACHE_DIR"
-          (cd android && ./gradlew --stop)
-          rm -rf -- "$RUNNER_TEMP/android-gradle"
+          ./gradlew --stop
+          mv "$GRADLE_USER_HOME" "$RUNNER_TEMP/gradle-old-candidate"
+          df -h .
       - uses: actions/checkout@v6
-        if: matrix.mode == 'candidate'
         with:
           persist-credentials: false
       - name: Repeat the candidate from a clean checkout with bounded read-only compiler outputs
-        if: matrix.mode == 'candidate'
         env:
           CCACHE_READONLY: 'true'
         run: |
@@ -101,7 +97,11 @@ jobs:
           time ./gradlew bundleRelease --parallel --build-cache --profile -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           test -s app/build/outputs/bundle/release/app-release.aab
           unzip -Z1 app/build/outputs/bundle/release/app-release.aab | awk -F/ '/^base\/lib\/.*\.so$/ { print $3 }' | sort | uniq -c
-          unzip -p app/build/outputs/bundle/release/app-release.aab 'base/lib/*/*.so' | sha256sum
+          unzip -p app/build/outputs/bundle/release/app-release.aab 'base/lib/*/*.so' | sha256sum | tee "$RUNNER_TEMP/warm.sha256"
           ccache --show-stats -v
           du -sh "$CCACHE_DIR"
           df -h .
+          test -s app/build/generated/sourcemaps/react/release/index.android.bundle.map
+          test -s app/build/outputs/mapping/release/mapping.txt
+          diff "$RUNNER_TEMP/control.sha256" "$RUNNER_TEMP/candidate.sha256"
+          diff "$RUNNER_TEMP/candidate.sha256" "$RUNNER_TEMP/warm.sha256"
