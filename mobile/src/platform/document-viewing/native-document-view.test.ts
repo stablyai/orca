@@ -668,4 +668,84 @@ it('separates route authorization from shell compatibility across host-area navi
     serveNative('req-3', 'native.file.share', { action: 'open', attachmentPath: zipAttachment })
   ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
   expect(serveVerb).toHaveBeenCalledTimes(1)
+
+  // Paired-host route rejects runtime executionHost overrides.
+  activeRoute = { params: { source: 'chatAttachment', absolutePath: zipAttachment } }
+  await expect(
+    serveNative('req-host-1', 'native.file.share', {
+      action: 'open',
+      attachmentPath: zipAttachment,
+      executionHost: 'runtime:srv-2'
+    })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+
+  // Runtime-scoped route requires the exact matching canonical executionHost and forwards it.
+  activeRoute = {
+    params: {
+      source: 'chatAttachment',
+      absolutePath: zipAttachment,
+      executionHost: 'runtime:srv-1'
+    }
+  }
+  await expect(
+    serveNative('req-host-2', 'native.file.share', {
+      action: 'open',
+      attachmentPath: zipAttachment
+    })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+  await expect(
+    serveNative('req-host-3', 'native.file.share', {
+      action: 'open',
+      attachmentPath: zipAttachment,
+      executionHost: 'runtime:srv-2'
+    })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+  await expect(
+    serveNative('req-host-4', 'native.file.share', {
+      action: 'open',
+      attachmentPath: zipAttachment,
+      executionHost: 'runtime:srv-1'
+    })
+  ).resolves.toEqual({ id: 'req-host-4', ok: true, result: {} })
+  expect(serveVerb).toHaveBeenLastCalledWith('native.file.share', {
+    action: 'open',
+    attachmentPath: zipAttachment,
+    executionHost: 'runtime:srv-1'
+  })
+
+  // Unroutable route executionHost fails closed.
+  activeRoute = {
+    params: {
+      source: 'chatAttachment',
+      absolutePath: zipAttachment,
+      executionHost: 'runtime:unresolved-owner'
+    }
+  }
+  await expect(
+    serveNative('req-host-5', 'native.file.share', {
+      action: 'open',
+      attachmentPath: zipAttachment,
+      executionHost: 'runtime:unresolved-owner'
+    })
+  ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+
+  // Local and SSH routes omit executionHost on share; runtime overrides are rejected.
+  for (const host of ['local', 'ssh:box-1']) {
+    activeRoute = {
+      params: { source: 'chatAttachment', absolutePath: zipAttachment, executionHost: host }
+    }
+    await expect(
+      serveNative(`req-host-${host}-ok`, 'native.file.share', {
+        action: 'open',
+        attachmentPath: zipAttachment
+      })
+    ).resolves.toEqual({ id: `req-host-${host}-ok`, ok: true, result: {} })
+    await expect(
+      serveNative(`req-host-${host}-bad`, 'native.file.share', {
+        action: 'open',
+        attachmentPath: zipAttachment,
+        executionHost: 'runtime:srv-1'
+      })
+    ).rejects.toMatchObject({ code: 'native_verb_ungranted' })
+  }
 })
