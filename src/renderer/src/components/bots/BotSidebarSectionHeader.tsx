@@ -109,7 +109,6 @@ export function BotSidebarSectionHeader({
               open={newMenuOpen}
               onOpenChange={onNewMenuOpenChange}
               canCreateGroup={canCreateGroup}
-              hideNewGroupWhenUnavailable={windowScoped}
               onNewBot={onNewBot}
               onImport={onImport}
               onNewGroup={onNewGroup}

@@ -33605,8 +33605,7 @@
       "continuedInNextMessage": "다음 메시지에서 이어서 답변함",
       "renameThreadNeedsHostUpdate": "스레드 이름을 바꾸려면 {{host}}의 Orca를 업데이트하세요.",
       "claimWindowFailed": "이 그룹을 이 창에 추가할 수 없습니다.",
-      "attachmentsHostUnreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요.",
-      "needsTwo": "그룹을 만들려면 봇을 두 개 이상 만드세요."
+      "attachmentsHostUnreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요."
     },
     "import": {
       "nudgeOne": "{{app}}에서 봇을 찾았습니다.",

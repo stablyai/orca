@@ -33593,8 +33593,7 @@
         "noMembers": "Nenhum bot neste grupo"
       },
       "claimWindowFailed": "Não foi possível adicionar este grupo a esta janela.",
-      "attachmentsHostUnreachable": "Não é possível alcançar {{host}}. Verifique se ele está online e conectado e tente novamente.",
-      "needsTwo": "Crie pelo menos dois bots para formar um grupo."
+      "attachmentsHostUnreachable": "Não é possível alcançar {{host}}. Verifique se ele está online e conectado e tente novamente."
     },
     "host": {
       "botWorkspaceUnavailable": "O espaço de trabalho deste agente não está disponível aqui agora, então a página não pode ser aberta nele.",

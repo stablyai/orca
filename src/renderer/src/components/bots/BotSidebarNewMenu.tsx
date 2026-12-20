@@ -13,7 +13,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
@@ -26,7 +25,6 @@ export function BotSidebarNewMenu({
   open,
   onOpenChange,
   canCreateGroup,
-  hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
   onNewGroup,
@@ -35,7 +33,6 @@ export function BotSidebarNewMenu({
   open: boolean
   onOpenChange: (open: boolean) => void
   canCreateGroup: boolean
-  hideNewGroupWhenUnavailable?: boolean
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
@@ -46,10 +43,13 @@ export function BotSidebarNewMenu({
   const groupLabel = onNewFolder
     ? t('bots.folders.newChat', 'New group chat')
     : t('bots.groups.newGroup', 'New group')
-  const groupReasonId = React.useId()
-  const newLabel = onNewFolder
-    ? t('bots.folders.createMenu', 'New bot, group chat or folder')
-    : t('bots.section.new', 'New bot or group')
+  const newLabel = canCreateGroup
+    ? onNewFolder
+      ? t('bots.folders.createMenu', 'New bot, group chat or folder')
+      : t('bots.section.new', 'New bot or group')
+    : onNewFolder
+      ? t('bots.folders.createBotMenu', 'New bot or folder')
+      : newBotLabel
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -76,29 +76,11 @@ export function BotSidebarNewMenu({
           <BotIcon />
           {newBotLabel}
         </DropdownMenuItem>
-        {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
-          <>
-            <DropdownMenuItem
-              disabled={!canCreateGroup}
-              aria-describedby={canCreateGroup ? undefined : groupReasonId}
-              onSelect={onNewGroup}
-            >
-              <Users />
-              {groupLabel}
-            </DropdownMenuItem>
-            {!canCreateGroup ? (
-              <DropdownMenuLabel
-                id={groupReasonId}
-                variant="create"
-                inset
-                className="-mt-1.5 max-w-56"
-              >
-                <span className="text-balance">
-                  {t('bots.groups.needsTwo', 'Create at least two bots to start a group.')}
-                </span>
-              </DropdownMenuLabel>
-            ) : null}
-          </>
+        {canCreateGroup && (
+          <DropdownMenuItem onSelect={onNewGroup}>
+            <Users />
+            {groupLabel}
+          </DropdownMenuItem>
         )}
         {onNewFolder && (
           <DropdownMenuItem onSelect={onNewFolder}>
