@@ -141,6 +141,10 @@ export type JournalLateDispatchInput =
 export type JournalItemAppendOptions = AgentJournalRowAttribution & {
   /** Resolve the provider's stopped turn at the write position, falling back to turnScope. */
   onlyBetweenTurns?: true
+  /** Skip the write atomically if the chat's public context epoch has moved (e.g. epoch-replace or rewind). */
+  expectedEpoch?: string
+  /** Skip the write atomically if a `/clear` divider exists at or after this sequence. */
+  noContextClearAfterSequence?: number
   stoppedTurnId?: string
   echoOf?: JournalItemEcho['echoOf']
   fence: number

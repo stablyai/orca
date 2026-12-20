@@ -31,6 +31,8 @@ import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from '../runtime/rpc/methods/structured-sessions/attachments/structured-agent-session-attachments'
+import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/host/structured-agent-session-provider-child'
+import { recordBotHomeZipFailure } from './bot-home-turn-zip-notice'
 import { readConfinedBotHomeZip } from './bot-home-turn-zip-read'
 import { botSessionHooks } from './bot-turn-ended'
 import { makeTestBot } from './bot.test-fixture'
@@ -632,3 +634,122 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('skips recording a ZIP failure notice if /clear or epoch-replace lands between lookup and journal write', async () => {
+  // 1. /clear divider lands between lookup and appendItem (cursor epoch stays unchanged, context floor advances).
+  const clearHarness = await createBotHomeZipHarness({ subscribe: false })
+  const clearArchive = join(clearHarness.realHome, 'cleared.zip')
+  await writeFile(clearArchive, ZIP)
+  try {
+    await clearHarness.install(false)
+    await clearHarness.rig.host.setSessionTabVisibility(CHAT, true)
+    const { turnItemId, replyItemId } = await clearHarness.completeTurnWithPath(clearArchive)
+    const { journal } = await clearHarness.rig.host.conversation(CHAT)
+    const reply = await journal.reads.item(replyItemId)
+    expect(reply).not.toBeNull()
+    const epoch = journal.cursor().epoch
+    const fence = structuredAgentSessionConversationFence(clearHarness.rig.host.deps.store, CHAT)
+
+    const realItem = journal.reads.item.bind(journal.reads)
+    let clearPromise: Promise<unknown> | undefined
+    const itemSpy = vi.spyOn(journal.reads, 'item').mockImplementationOnce(async (itemId) => {
+      const row = await realItem(itemId)
+      clearPromise = journal.write({
+        kind: 'context-clear',
+        boundary: {
+          operationId: 'clear-epoch-race',
+          afterFence: fence,
+          clearedAt: HOST_TEST_NOW + 1000
+        }
+      })
+      return row
+    })
+    try {
+      await recordBotHomeZipFailure(
+        clearHarness.rig.host,
+        journal,
+        epoch,
+        CHAT,
+        replyItemId,
+        { kind: 'turn', turnItemId },
+        clearArchive,
+        'failed',
+        reply!.sequence
+      )
+      await clearPromise
+    } finally {
+      itemSpy.mockRestore()
+    }
+
+    const floor = await journal.reads.contextFloor()
+    expect(floor).not.toBeNull()
+    expect(floor!.sequence).toBeGreaterThan(reply!.sequence)
+    expect(await clearHarness.failureNotice(replyItemId)).toBeUndefined()
+    const history = await clearHarness.rig.host.history({
+      sessionId: CHAT,
+      direction: 'tail',
+      limit: 50
+    })
+    expect(history.ok).toBe(true)
+    const notices = (history.ok ? history.page.items : []).filter(
+      (item) => item.body.kind === 'status' && item.body.text.includes('cleared.zip')
+    )
+    expect(notices).toEqual([])
+  } finally {
+    await clearHarness.dispose()
+  }
+
+  // 2. epoch-replace lands between lookup and appendItem (public context epoch advances).
+  const replaceHarness = await createBotHomeZipHarness({ subscribe: false })
+  const replaceArchive = join(replaceHarness.realHome, 'replaced.zip')
+  await writeFile(replaceArchive, ZIP)
+  try {
+    await replaceHarness.install(false)
+    await replaceHarness.rig.host.setSessionTabVisibility(CHAT, true)
+    const { turnItemId, replyItemId } = await replaceHarness.completeTurnWithPath(replaceArchive)
+    const { journal } = await replaceHarness.rig.host.conversation(CHAT)
+    const reply = await journal.reads.item(replyItemId)
+    expect(reply).not.toBeNull()
+    const epoch = journal.cursor().epoch
+    const fence = structuredAgentSessionConversationFence(replaceHarness.rig.host.deps.store, CHAT)
+
+    const realItem = journal.reads.item.bind(journal.reads)
+    let replacePromise: Promise<unknown> | undefined
+    const itemSpy = vi.spyOn(journal.reads, 'item').mockImplementationOnce(async (itemId) => {
+      const row = await realItem(itemId)
+      replacePromise = journal.write({
+        kind: 'epoch-replace',
+        reason: 'session_created',
+        fence,
+        items: [],
+        providerHandle: {
+          kind: 'claude',
+          sessionId: `${HOST_TEST_THREAD}-replaced`,
+          leafUuid: null
+        }
+      })
+      return row
+    })
+    try {
+      await recordBotHomeZipFailure(
+        replaceHarness.rig.host,
+        journal,
+        epoch,
+        CHAT,
+        replyItemId,
+        { kind: 'turn', turnItemId },
+        replaceArchive,
+        'failed',
+        reply!.sequence
+      )
+      await replacePromise
+    } finally {
+      itemSpy.mockRestore()
+    }
+
+    expect(journal.cursor().epoch).not.toBe(epoch)
+    expect(await replaceHarness.failureNotice(replyItemId)).toBeUndefined()
+  } finally {
+    await replaceHarness.dispose()
+  }
+})

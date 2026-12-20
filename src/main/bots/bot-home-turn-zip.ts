@@ -100,7 +100,8 @@ async function attachBotHomeTurnZipOnce(
       reply.itemId,
       reply.turnScope!,
       zipPath,
-      reason
+      reason,
+      reply.sequence
     ).then(
       () => true,
       (error: unknown) => {
@@ -245,7 +246,8 @@ async function reportInterruptedBotHomeTurnZipsOnce(
       found.reply.itemId,
       found.reply.turnScope,
       found.zip.path,
-      'interrupted'
+      'interrupted',
+      found.reply.sequence
     ).then(
       () => true,
       (error: unknown) => {

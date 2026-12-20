@@ -45,7 +45,8 @@ export async function recordBotHomeZipFailure(
   replyItemId: string,
   turnScope: AgentJournalTurnScope,
   zipPath: string,
-  reason: ZipFailureReason = 'failed'
+  reason: ZipFailureReason = 'failed',
+  replySequence?: number
 ): Promise<void> {
   if (journal.cursor().epoch !== epoch) {
     return
@@ -75,7 +76,9 @@ export async function recordBotHomeZipFailure(
     },
     {
       fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
-      turnScope
+      turnScope,
+      expectedEpoch: epoch,
+      ...(replySequence !== undefined ? { noContextClearAfterSequence: replySequence } : {})
     }
   )
 }
