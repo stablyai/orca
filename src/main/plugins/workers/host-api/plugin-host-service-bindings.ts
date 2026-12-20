@@ -72,6 +72,10 @@ export function bindPluginHostServices(input: {
   statusBarRevision?: string
 }): PluginHostServices {
   const declared = new Map((input.declaredSettings ?? []).map((setting) => [setting.key, setting]))
+  const secretKeys = new Set([
+    ...[...declared.values()].filter((setting) => setting.secret).map((setting) => setting.key),
+    ...(input.providedSecretKeys ?? [])
+  ])
   const { delegate, pluginsDataDir } = input
   return {
     appearance: input.appearance ?? null,
@@ -141,17 +145,15 @@ export function bindPluginHostServices(input: {
           ...input.providedSettingDefaults,
           ...new PluginKvStore(pluginsDataDir, key, 'settings.json').getAll()
         }
-        for (const setting of declared.values()) {
-          if (setting.secret) {
-            delete values[setting.key]
-          }
-        }
-        for (const key of input.providedSecretKeys ?? []) {
-          delete values[key]
+        for (const secretKey of secretKeys) {
+          delete values[secretKey]
         }
         return values
       },
       set: (key, itemKey, value) => {
+        if (secretKeys.has(itemKey)) {
+          return { ok: false, error: `${itemKey} belongs in the secret store` }
+        }
         const setting = declared.get(itemKey)
         const issue = setting ? pluginSettingValueIssue(setting, value) : null
         return issue

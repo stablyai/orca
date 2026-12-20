@@ -41,6 +41,21 @@ function pluginAt(
   }
 }
 
+function hostServices(directory: string, plugin: ValidDiscoveredPlugin) {
+  return bindPluginHostServices({
+    delegate: {
+      resolveActiveWorktreeContext: async () => null,
+      listTerminals: async () => ({ terminals: [] }),
+      sendTerminal: async () => ({ accepted: true }),
+      dispatchPluginNotification: async () => ({ delivered: true })
+    },
+    pluginsDataDir: directory,
+    declaredSettings: plugin.manifest.contributes.settings,
+    providedSettingDefaults: readRuntimeSettingDefaults(plugin),
+    providedSecretKeys: readRuntimeSettingSecretKeys(plugin)
+  })
+}
+
 const directories: string[] = []
 
 afterEach(async () => {
@@ -79,24 +94,18 @@ describe('runtime plugin setting defaults', () => {
     expect(readRuntimeSettingDefaults(plugin)).toEqual({ base: 'manifest', region: 'us' })
     expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['token'])
 
-    const services = bindPluginHostServices({
-      delegate: {
-        resolveActiveWorktreeContext: async () => null,
-        listTerminals: async () => ({ terminals: [] }),
-        sendTerminal: async () => ({ accepted: true }),
-        dispatchPluginNotification: async () => ({ delivered: true })
-      },
-      pluginsDataDir: directory,
-      declaredSettings: plugin.manifest.contributes.settings,
-      providedSettingDefaults: readRuntimeSettingDefaults(plugin),
-      providedSecretKeys: readRuntimeSettingSecretKeys(plugin)
-    })
+    const services = hostServices(directory, plugin)
     expect(services.settings.getAll(pluginKey)).toEqual({ base: 'manifest', region: 'us' })
+    expect(services.settings.set(pluginKey, 'token', 'new')).toEqual({
+      ok: false,
+      error: 'token belongs in the secret store'
+    })
 
     const store = new PluginKvStore(directory, pluginKey, 'settings.json')
     await store.set('region', 'eu')
     await store.set('token', 'plain')
     expect(services.settings.getAll(pluginKey)).toEqual({ base: 'manifest', region: 'eu' })
+    expect(store.getAll()).toEqual({ region: 'eu', token: 'plain' })
     expect(ensureWorker).toHaveBeenCalledTimes(1)
 
     expect(readRuntimeSettingDefaults(pluginAt('/plugins/notes-v2'))).toEqual({})
@@ -262,6 +271,57 @@ describe('runtime plugin setting defaults', () => {
     await resolvePluginSettings(service, key)
     expect(readRuntimeSettingDefaults(plugin)).toEqual({ base: 'manifest' })
     expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['manifestSecret', 'workerSecret'])
+  })
+
+  it('rejects ordinary settings writes to remembered worker secret keys', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'orca-settings-'))
+    directories.push(directory)
+    const key = 'acme.remembered-secret-write'
+    const plugin = pluginAt('/plugins/remembered-write', key, [base])
+    const region: PluginSettingContribution = {
+      key: 'region',
+      title: 'Region',
+      type: 'string',
+      default: 'us'
+    }
+    const workerSecret: PluginSettingContribution = {
+      key: 'workerSecret',
+      title: 'Worker secret',
+      type: 'string',
+      secret: true
+    }
+    const requestSettings = vi
+      .fn()
+      .mockResolvedValueOnce({ fields: [region, workerSecret], actions: [] })
+      .mockRejectedValueOnce(new Error('worker form failed'))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only what resolvePluginSettings reads.
+    const service = {
+      findValidPlugin: () => plugin,
+      findApprovedPlugin: () => plugin,
+      getGrantedCapabilities: () => ['settings:own', 'secrets:own'],
+      eventDelivery: { ensureWorker: vi.fn(async () => ({ requestSettings })) },
+      options: { userDataPath: directory }
+    } as unknown as PluginService
+    const store = new PluginKvStore(directory, key, 'settings.json')
+
+    await resolvePluginSettings(service, key)
+    const accepted = hostServices(directory, plugin)
+    expect(accepted.settings.set(key, 'workerSecret', 'plain')).toEqual({
+      ok: false,
+      error: 'workerSecret belongs in the secret store'
+    })
+    expect(accepted.settings.set(key, 'region', 'eu')).toEqual({ ok: true })
+    expect(store.getAll()).toEqual({ region: 'eu' })
+
+    await resolvePluginSettings(service, key)
+    expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['workerSecret'])
+    const remembered = hostServices(directory, plugin)
+    expect(remembered.settings.set(key, 'workerSecret', 'plain')).toEqual({
+      ok: false,
+      error: 'workerSecret belongs in the secret store'
+    })
+    expect(store.getAll()).toEqual({ region: 'eu' })
+    expect(remembered.settings.getAll(key)).toEqual({ base: 'manifest', region: 'eu' })
   })
 
   it('keeps remembered worker secret keys when the form request times out', async () => {
