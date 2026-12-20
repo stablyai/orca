@@ -19,6 +19,7 @@ const optionsSchema = z.strictObject({
   machineId: z.string().optional(),
   secretNames: z.array(z.string()).optional(),
   intervalMs: z.number().int().positive().default(2000),
+  unsentDir: z.string().optional(),
   maxConcurrent: z.number().int().positive().default(1)
 })
 

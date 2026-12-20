@@ -13,6 +13,7 @@ import {
   syncDatabases
 } from './sync'
 import { createDispatcher } from './dispatcher'
+import { replayUnsent } from './dispatcher/unsent'
 import { createDoctor } from './doctor'
 import { createDoctorAgent } from './doctor/agents'
 import { createDoctorSettings } from './doctor/settings'
@@ -84,6 +85,8 @@ export function createEngine(
         stopSync = await startPeriodicSync(context.db, central)
       }
       await doctor.start()
+      // Before recovery, which would requeue a ticket whose result is still only on disk.
+      await replayUnsent(context)
       await context.recovery.reconcile()
       // Why: a taken port must fail before any run is claimed, or stop() waits on that run.
       const url = await context.api.listen()
