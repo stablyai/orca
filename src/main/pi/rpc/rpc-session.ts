@@ -83,8 +83,7 @@ export class PiRpcSession {
     private readonly resolvedLaunch: PiRpcResolvedLaunch,
     readonly resolvesConfig = false,
     readonly relayed?: PiRelayedProcess,
-    private readonly isCurrentSession: () => boolean = () => true,
-    onReloaded?: () => void
+    private readonly isCurrentSession: () => boolean = () => true
   ) {
     void this.startupFailure.promise.catch(() => {})
     const sink = input.events && providerTimelineSink(input.events)
@@ -148,8 +147,7 @@ export class PiRpcSession {
     this.reloadCoordinator = createPiSessionReloadCoordinator(
       this,
       deps.logger,
-      this.isCurrentSession,
-      onReloaded
+      this.isCurrentSession
     )
     this.dialogs = new PiRpcDialogCallbacks(
       this.lane,

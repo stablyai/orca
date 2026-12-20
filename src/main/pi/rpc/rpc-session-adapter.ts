@@ -101,8 +101,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
         launch,
         fresh,
         relayed ?? undefined,
-        () => this.sessions.get(id)?.generation === generation,
-        () => this.atRestCommands?.retireContext?.(input.identity.workspaceId)
+        () => this.sessions.get(id)?.generation === generation
       )
       this.sessions.set(id, session)
       void (session.endedBeforeAcquire ? this.ended.set(id, generation) : this.ended.delete(id))

@@ -39,7 +39,6 @@ export type PiRpcReloadSessionDeps = {
   hasInFlightTurn: () => boolean
   emitStatus: (event: ProviderTimelineEvent) => void
   refreshAfterReload: (generation: string) => Promise<boolean>
-  onReloaded?: () => void
   logger: StructuredAgentSessionLogger
 }
 
@@ -96,7 +95,6 @@ export class PiRpcReloadCoordinator {
   }
 
   private runRefresh(): void {
-    this.deps.onReloaded?.()
     void this.deps.refreshAfterReload(this.deps.generation).then(
       (refreshed) => {
         // Say so when the chat still runs on its pre-reload controls instead of reporting success alone.
@@ -137,8 +135,7 @@ export async function refreshPiSessionCommands(session: PiRpcSession | undefined
 export function createPiSessionReloadCoordinator(
   session: PiRpcSession,
   logger: StructuredAgentSessionLogger,
-  isCurrent: () => boolean,
-  onReloaded?: () => void
+  isCurrent: () => boolean
 ): PiRpcReloadCoordinator {
   return new PiRpcReloadCoordinator({
     generation: session.generation,
@@ -162,7 +159,6 @@ export function createPiSessionReloadCoordinator(
       }
     },
     refreshAfterReload: (generation) => session.startup.refreshAfterReload(generation),
-    onReloaded,
     logger
   })
 }

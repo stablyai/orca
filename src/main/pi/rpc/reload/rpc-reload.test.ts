@@ -32,7 +32,6 @@ type ReloadSessionRig = {
   failCommands: (fail: boolean) => void
   setModels: (models: ReloadModel[]) => void
   setStreaming: (streaming: boolean) => void
-  reloadedCalls: () => number
   publishCalls: () => number
   transitions: unknown[]
   lifecycleEvents: unknown[]
@@ -46,7 +45,6 @@ async function openReloadSession(commands: ReloadCommand[]): Promise<ReloadSessi
   let streaming = false
   const transitions: unknown[] = []
   let publishCalls = 0
-  let reloadedCalls = 0
   const lifecycleEvents: unknown[] = []
 
   const connection: PiRpcConnection = {
@@ -134,10 +132,7 @@ async function openReloadSession(commands: ReloadCommand[]): Promise<ReloadSessi
     },
     true,
     undefined,
-    () => true,
-    () => {
-      reloadedCalls += 1
-    }
+    () => true
   )
 
   await session.open(new AbortController().signal)
@@ -157,7 +152,6 @@ async function openReloadSession(commands: ReloadCommand[]): Promise<ReloadSessi
     setStreaming: (next) => {
       streaming = next
     },
-    reloadedCalls: () => reloadedCalls,
     publishCalls: () => publishCalls,
     transitions,
     lifecycleEvents
@@ -230,7 +224,7 @@ describe('PiRpcSession reload lifecycle', () => {
       statusText: 'reloaded'
     } satisfies JsonlRpcRecord)
     // Refresh waits for the prompt reply so Pi finishes post-session_start resource discovery first.
-    expect(rig.reloadedCalls()).toBe(0)
+    expect(session.startup.commands?.map((c) => c.name)).toEqual(['reload'])
 
     rig.handlers().onRecord?.({
       type: 'response',
@@ -240,7 +234,6 @@ describe('PiRpcSession reload lifecycle', () => {
     })
     await settle()
 
-    expect(rig.reloadedCalls()).toBe(1)
     expect(session.startup.commands?.map((c) => c.name)).toEqual(['reload', 'fresh-prompt'])
     expect(rig.publishCalls()).toBeGreaterThan(initialPublishes)
     expect(JSON.stringify(transitions)).toContain(PI_RELOAD_SUCCESS_TEXT)
