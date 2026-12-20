@@ -10,10 +10,8 @@ import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { MobileDiffReviewMutation } from '../../../shared/file-review/diff-comment-types'
 import type { GitPushTarget, WorkspaceBotOwner } from '../../../shared/worktree/types'
-import {
-  persistRuntimeManagedWorktreeSortOrder,
-  updateRuntimeManagedWorktreeMetadata
-} from './metadata/runtime-managed-worktree-metadata'
+import { updateRuntimeManagedWorktreeMetadata } from './metadata/runtime-managed-worktree-metadata'
+import { persistRuntimeManagedWorktreeSortOrder } from './metadata/runtime-managed-worktree-sort-order'
 import { releaseBotHomeOwners } from './metadata/release-bot-home-owners'
 import type { CrossStoreParentRef } from '../../../shared/worktree/lineage-types'
 import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
@@ -33,7 +31,6 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../../git/command-runner/git-runtime-options'
 import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-wsl-background-read-gate'
-import { assertRepoAccountPinUpdates } from '../../providers/accounts/workspace-account-pin'
 
 function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean {
   return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
@@ -120,11 +117,6 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       throw new Error('runtime_unavailable')
     }
     const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
-    if (requested.claudeAccountId || requested.codexAccountId) {
-      const pinned = await this.resolveGitWorktreeSelector(worktreeSelector)
-      const hostId = pinned.identity?.executionHostId ?? pinned.hostId ?? LOCAL_EXECUTION_HOST_ID
-      assertRepoAccountPinUpdates(hostId, requested, pinned)
-    }
     // A folder workspace's only lineage is its workspace link; other fields stay git-only as before.
     const { lineage, handedOverBotOwner, ...rest } = updates
     const folder =

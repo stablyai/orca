@@ -271,7 +271,8 @@ export type RepoSlice = {
   updateFolderWorkspace: (
     folderWorkspaceId: string,
     updates: FolderWorkspaceUpdates,
-    options?: { executionHostId?: ExecutionHostId }
+    /** `rethrow` passes the host's refusal on after reconciling, for callers that show it. */
+    options?: { executionHostId?: ExecutionHostId; rethrow?: boolean }
   ) => Promise<boolean>
   deleteFolderWorkspace: (
     folderWorkspaceId: string,

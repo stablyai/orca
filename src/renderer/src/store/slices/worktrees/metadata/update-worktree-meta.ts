@@ -82,7 +82,7 @@ export function createUpdateWorktreeMeta(
         const updated = await get().updateFolderWorkspace(
           workspaceScope.folderWorkspaceId,
           folderUpdates,
-          { executionHostId }
+          { executionHostId, rethrow: true }
         )
         return updated
           ? { ok: true }

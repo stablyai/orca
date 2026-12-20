@@ -276,8 +276,9 @@ export function registerRepoUpdateHandler(
         return null
       }
       const host = getRepoExecutionHostId(target)
-      assertRepoAccountPinUpdates(host, updates, store.getRepoForHost(target.id, host))
       const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
+        // Judged at the write, after the kind change's await, so a removal meanwhile is caught.
+        assertRepoAccountPinUpdates(host, updates, store.getRepoForHost(target.id, host))
         if (isWslMoveSourceHost(args.hostId)) {
           assertWslMoveProjectWritable(store, { repoId: args.repoId })
         }

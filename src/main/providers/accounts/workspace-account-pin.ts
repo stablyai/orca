@@ -16,6 +16,9 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
+import type { FolderHostWorkspace } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
+import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
+import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import { AGENT_SESSION_FAILURE_COPY } from '../../../shared/agent-session/failures/agent-session-failure-copy'
@@ -179,6 +182,16 @@ export function assertRepoAccountPinUpdates(
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
     assertHostAccountPinUpdates(updates, stored ?? {})
   }
+}
+
+/** A folder workspace's pin write, judged against its row as read just before the write. */
+export function assertFolderWorkspacePinUpdates(
+  workspace: (AgentAccountPins & FolderHostWorkspace) | undefined,
+  projectGroups: readonly ProjectGroup[],
+  updates: PinUpdates
+): void {
+  assertNoSshAccountPin(workspace && getFolderWorkspaceHostId(workspace, projectGroups), updates)
+  assertHostAccountPinUpdates(updates, workspace ?? {})
 }
 
 /** The saved host account (or System default) a workspace runs `agent` on, or null when it follows

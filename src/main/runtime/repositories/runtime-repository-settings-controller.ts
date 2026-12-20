@@ -131,7 +131,6 @@ export class RuntimeRepositorySettingsController {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
-    assertRepoAccountPinUpdates(getRepoExecutionHostId(repo), updates, repo)
     const { setupAgentStartupPolicy, ...rowUpdates } = updates
     const sanitizedUpdates = omitUndefined(rowUpdates)
     if ('worktreeBasePath' in updates && updates.worktreeBasePath === undefined) {
@@ -157,6 +156,8 @@ export class RuntimeRepositorySettingsController {
       assertWslMoveRepoWritable(store, repo)
       // Why read here: the caller's copy of the row may predate a script another device just saved.
       const saved = store.getRepoForHost?.(repo.id, getRepoExecutionHostId(repo)) ?? repo
+      // Judged at the write, after every await, so an account removed meanwhile is not saved.
+      assertRepoAccountPinUpdates(getRepoExecutionHostId(repo), updates, saved)
       const hookSettings =
         setupAgentStartupPolicy && buildSetupHookSettings
           ? {
