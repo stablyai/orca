@@ -2,13 +2,28 @@
 // button. The tile carries the colour; the sentence, the raw error and other choices open on tap.
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight, type LucideIcon } from 'lucide-react-native'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import { feedback, radii, spacing } from '../../../../theme/mobile-theme'
+import { feedback, radii, spacing, type MobilePalette } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import {
+  MobileNativeChatCardButton,
+  type MobileNativeChatCardAction
+} from './MobileNativeChatCardButton'
 
 /** Red: it failed and needs you. Amber: it waits on something outside you. Neutral: neither. */
 export type MobileNativeChatStatusTone = 'red' | 'amber' | 'neutral'
+
+/** The tile's fill and the icon's ink for a tone; nothing else on a card is coloured. */
+export function mobileNativeChatToneTile(
+  colors: MobilePalette,
+  tone: MobileNativeChatStatusTone
+): { ink: string; tile: string } {
+  return tone === 'red'
+    ? { ink: colors.statusRed, tile: colors.statusRedTint }
+    : tone === 'amber'
+      ? { ink: colors.statusAmberText, tile: colors.statusAmberTint }
+      : { ink: colors.textSecondary, tile: colors.translucentFill }
+}
 
 export type MobileNativeChatStatusCardProps = {
   icon: LucideIcon
@@ -16,7 +31,7 @@ export type MobileNativeChatStatusCardProps = {
   title: string
   /** Two or three words under the title, e.g. "Quill is paused". */
   meta?: string | null
-  action?: { label: string; icon?: LucideIcon; onPress: () => void; pending?: boolean } | null
+  action?: MobileNativeChatCardAction | null
   /** Opens the details: the full sentence, the error, more choices. */
   onPress?: () => void
   fontScale: number
@@ -35,19 +50,7 @@ export function MobileNativeChatStatusCard({
 }: MobileNativeChatStatusCardProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const ink =
-    tone === 'red'
-      ? colors.statusRed
-      : tone === 'amber'
-        ? colors.statusAmberText
-        : colors.textSecondary
-  const tile =
-    tone === 'red'
-      ? colors.statusRedTint
-      : tone === 'amber'
-        ? colors.statusAmberTint
-        : colors.translucentFill
-  const ActionIcon = action?.icon
+  const { ink, tile } = mobileNativeChatToneTile(colors, tone)
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
@@ -77,19 +80,7 @@ export function MobileNativeChatStatusCard({
         ) : null}
       </View>
       {action ? (
-        <MobilePendingButton
-          label={action.label}
-          pending={action.pending}
-          onPress={action.onPress}
-          icon={
-            ActionIcon ? (
-              <ActionIcon size={14} strokeWidth={2.4} color={colors.textPrimary} />
-            ) : undefined
-          }
-          style={styles.button}
-          labelStyle={styles.buttonLabel}
-          spinnerColor={colors.textPrimary}
-        />
+        <MobileNativeChatCardButton action={action} />
       ) : onPress ? (
         <ChevronRight size={16} strokeWidth={2} color={colors.textMuted} />
       ) : null}
@@ -121,16 +112,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   words: { flex: 1, minWidth: 0 },
   title: { color: colors.textPrimary, fontWeight: '500' },
-  meta: { color: colors.textMuted },
-  button: {
-    height: 32,
-    paddingHorizontal: 14,
-    borderRadius: radii.control,
-    backgroundColor: colors.translucentFill,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xsm
-  },
-  buttonLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' }
+  meta: { color: colors.textMuted }
 }))
