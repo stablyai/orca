@@ -9,7 +9,10 @@ export const CODEX_USER_MESSAGE_ORDINAL = 0
 export const MAX_CODEX_TURN_ORDINAL_ENTRIES = 256
 export const MAX_CODEX_TURN_ORDINAL_BYTES = 512 * 1024
 
-type MessagePosition = { ordinal: number; source: 'seeded' | 'replayed' | 'live' | 'resumed' }
+type MessagePosition = {
+  ordinal: number
+  source: 'seeded' | 'replayed' | 'live' | 'resumed' | 'relay'
+}
 
 /** Assigns stable message ordinals while retaining a bounded late-frame window. */
 export class CodexTurnOrdinals {
@@ -169,7 +172,7 @@ export class CodexTurnOrdinals {
     threadId: string,
     turnId: string,
     codexItemId: string,
-    source: 'live' | 'seeded' | 'reply' = 'live'
+    source: 'live' | 'seeded' | 'reply' | 'relay' = 'live'
   ): number {
     const turnKey = this.turnKey(threadId, turnId)
     let turn = this.turns.get(turnKey)
@@ -191,17 +194,19 @@ export class CodexTurnOrdinals {
     if (existing !== undefined) {
       if (source !== 'seeded' && existing.source === 'seeded') {
         existing.source = 'replayed'
+      } else if (source === 'reply' && existing.source === 'relay') {
+        existing.source = 'resumed'
       }
       return existing.ordinal
     }
-    const pending = source === 'reply' ? turn.pendingReply : undefined
+    const pending = source === 'reply' || source === 'relay' ? turn.pendingReply : undefined
     const ordinal = pending ?? turn.next++
     if (pending !== undefined) {
       delete turn.pendingReply
     }
     turn.assigned.set(itemKey, {
       ordinal,
-      source: pending !== undefined ? 'resumed' : source === 'seeded' ? 'seeded' : 'live'
+      source: source === 'reply' ? (pending !== undefined ? 'resumed' : 'live') : source
     })
     this.retainedBytes += Buffer.byteLength(itemKey, 'utf8')
     this.trimBytes(turnKey)
@@ -224,7 +229,7 @@ export class CodexTurnOrdinals {
     turn.assigned.delete(itemKey)
     this.retainedBytes = Math.max(0, this.retainedBytes - Buffer.byteLength(itemKey, 'utf8'))
     if (replacementId === undefined && ordinal !== turn.next - 1) {
-      if (position.source === 'resumed') {
+      if (position.source === 'resumed' || position.source === 'relay') {
         turn.pendingReply = ordinal
       }
       turn.reassigned?.delete(ordinal)

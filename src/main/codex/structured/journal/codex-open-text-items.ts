@@ -271,7 +271,15 @@ export class CodexOpenTextItems {
       this.store.identities.delete(key)
       this.delete(entry.threadId, entry.itemId)
       if (entry.turnId !== null) {
-        this.store.ordinals.release(entry.threadId, entry.turnId, entry.itemId)
+        const { threadId, turnId, itemId } = entry
+        const original = entry.type === 'agentMessage' ? codexRelayContinuedItemId(itemId) : null
+        // A renamed end replaces a cut stream's reservation, never a known snapshot row.
+        if (
+          !original ||
+          this.store.ordinals.position(threadId, turnId, original)?.source === 'relay'
+        ) {
+          this.store.ordinals.release(threadId, turnId, original ?? itemId)
+        }
       }
     }
     return tombstoned ? publishCodexLifecycle(this.sink) : CODEX_JOURNAL_ADMITTED

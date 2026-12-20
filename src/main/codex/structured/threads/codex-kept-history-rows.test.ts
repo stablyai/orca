@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { RelayedProviderContinuation } from '../../../provider-relay/relayed-provider-continuation'
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
+import { CODEX_RELAY_ITEM_CONTINUATION } from '../../app-server/codex-relay-item-continuation'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { healLegacyKeptCodexMcpElicitations, reopenKeptCodexState } from './codex-kept-reopen'
 import { openKeptCodexState } from './codex-kept-snapshot'
@@ -89,15 +91,17 @@ async function reopenKept(c: Chat, turns: unknown[]) {
       throw error
     }
   })
-  const complete = (turnId: string, item: unknown) =>
+  const notify = (method: string, params: unknown) =>
     translator.handle({
       type: 'notification',
       sessionId: SESSION,
       threadId: THREAD,
-      method: 'item/completed',
-      params: { threadId: THREAD, turnId, item }
+      method,
+      params
     })
-  return { translator, complete }
+  const complete = (turnId: string, item: unknown) =>
+    notify('item/completed', { threadId: THREAD, turnId, item })
+  return { translator, complete, notify }
 }
 
 it.each(['inProgress', 'completed'])(
@@ -178,6 +182,65 @@ it.each(['inProgress', 'completed'])(
         'assistant:Later'
       ])
     }
+  }
+)
+
+it.each(['stream', 'renamed'])(
+  'preserves both answers across two reattaches when a cut stream finishes as %s',
+  async (id) => {
+    const c = await chat({ now: 1_700_000_000_000 })
+    const turnId = 'turn-a'
+    const user = { type: 'userMessage', id: 'u', content: [] }
+    const note = { type: 'agentMessage', id: 'note', text: 'Update', delivery: 'async' }
+    const answer = { type: 'agentMessage', id, text: 'First answer' }
+    const next = { type: 'agentMessage', id: 'next', text: 'Second answer' }
+    const running = { id: turnId, status: 'inProgress' }
+    const live = await reopenKept(c, [{ ...running, items: [user] }])
+    const drain = async ({ translator }: typeof live) => {
+      translator.flush()
+      expect((await c.deferred.drained()).ok).toBe(true)
+      translator.dispose()
+    }
+    const at = { threadId: THREAD, turnId }
+    const item = { type: 'agentMessage', id: 'stream', text: '' }
+    const delta = (text: string) => ({ ...at, itemId: item.id, delta: text })
+    expect(live.notify('item/started', { ...at, item }).accepted).toBe(true)
+    expect(live.notify('item/agentMessage/delta', delta('Draft')).accepted).toBe(true)
+    expect(live.complete(turnId, note).accepted).toBe(true)
+    await drain(live)
+    expect(await c.texts()).toEqual(['assistant:Draft', 'assistant:Update'])
+
+    // The snapshot omits the stream. The relay only kept its tail and completion.
+    await c.reopen()
+    const resumed = await reopenKept(c, [{ ...running, items: [user, note] }])
+    const relay = new RelayedProviderContinuation(
+      CODEX_RELAY_ITEM_CONTINUATION,
+      'r',
+      10,
+      12,
+      null,
+      new Set([JSON.stringify([THREAD, 'stream'])])
+    )
+    const replay = (seq: number, method: string, params: unknown) => {
+      for (const line of relay.lines(seq, JSON.stringify({ method, params }), undefined)) {
+        const frame: { method: string; params: unknown } = JSON.parse(line)
+        expect(resumed.notify(frame.method, frame.params).accepted).toBe(true)
+      }
+    }
+    replay(11, 'item/agentMessage/delta', delta(' tail'))
+    resumed.translator.flush()
+    replay(12, 'item/completed', { ...at, item: answer })
+    expect(resumed.complete(turnId, next).accepted).toBe(true)
+    await drain(resumed)
+    const expected = ['assistant:First answer', 'assistant:Update', 'assistant:Second answer']
+    expect(await c.texts()).toEqual(expected)
+
+    await c.reopen()
+    const items = [user, note, answer, next]
+    const again = await reopenKept(c, [{ id: turnId, status: 'completed', items }])
+    expect(again.complete(turnId, next).accepted).toBe(true)
+    await drain(again)
+    expect(await c.texts()).toEqual(expected)
   }
 )
 
