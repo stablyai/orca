@@ -66,10 +66,11 @@ async function createTicket(tx: Queryable, ticket: Row): Promise<void> {
 
 async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<SyncConflict[]> {
   const ticketId = String(after.id)
-  const [current] = await tx.query<{ row: Row }>(
+  const [found] = await tx.query<{ row: Row }>(
     'SELECT to_jsonb(t) AS row FROM tickets t WHERE id = $1 FOR UPDATE',
     [ticketId]
   )
+  const current = lockable(found)
   const conflicts: SyncConflict[] = []
   const staleClaim = Number(after.claim_number) < Number(current.row.claim_number)
   const params: unknown[] = [ticketId]
