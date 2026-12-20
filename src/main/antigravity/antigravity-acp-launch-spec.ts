@@ -1,6 +1,7 @@
 // Every Antigravity chat runs `agy acp`: on agy's own home and login for a Google account, or on a
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
 
+import { fileStorage } from './agy-discovery-home'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { agySessionHome, profileAcpSpec, profileHome } from './profiles/antigravity-profile-session'
 import { join } from 'node:path'
@@ -143,11 +144,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   captureAuthSnapshot: (launch) => captureAntigravityAgyAuthSnapshot(launch),
   onAuthObserved: (signedIn, launch) => {
     if (!launch.antigravityChatAuth || savedChatAuthIsPersonal(launch.antigravityChatAuth)) {
-      if (signedIn) {
-        noteAntigravityAgySignedIn(launch)
-      } else {
-        clearAntigravityAgySignedInProof(launch)
-      }
+      const observe = signedIn ? noteAntigravityAgySignedIn : clearAntigravityAgySignedInProof
+      observe(launch)
     }
   },
   classifyAuthError: classifyAntigravityAuthError,
@@ -168,6 +166,9 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     // An agy still on a previous account may have written its login back over the selected one
     // (#50100); API-key and Agent Platform overrides verify their credentials without touching it.
     prepare: async (env, config, _assertCurrent, purpose, envToDelete, invocation) => {
+      if (purpose === 'listing') {
+        Object.assign(env, fileStorage())
+      }
       if (savedChatAuthOverridesAgyHost(config)) {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
@@ -249,17 +250,14 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
 // settings. agy's Google login still serves it (shared keyring, or a copy of its login file).
 const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
   ...ANTIGRAVITY_AGY_LAUNCH_SPEC,
-  readsAntigravityChatAuth: true,
+
   dialectForAuth: undefined,
   authMethod: undefined,
   authMethodBeforeSession: undefined,
   onAuthObserved: (signedIn, launch) => {
     if (!launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth)) {
-      if (signedIn) {
-        noteAntigravityAgySignedIn(launch)
-      } else {
-        clearAntigravityAgySignedInProof(launch)
-      }
+      const observe = signedIn ? noteAntigravityAgySignedIn : clearAntigravityAgySignedInProof
+      observe(launch)
     }
   },
   launchAccount: {
@@ -279,7 +277,10 @@ const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
 function agyOrcaHomeSpec(home: AgentSessionAccountHome): AcpLaunchSpec | null {
   const profile = profileHome(home)
   if (profile) {
-    return profileAcpSpec(ANTIGRAVITY_AGY_LAUNCH_SPEC, profile)
+    const spec = profileAcpSpec(ANTIGRAVITY_AGY_LAUNCH_SPEC, profile)
+    return agyProfileRoutingEnabled()
+      ? { ...spec, modelDiscovery: agySessionModelDiscovery(profile) }
+      : spec
   }
   const folder = antigravityOrcaHomeFolder(home)
   if (!folder) {

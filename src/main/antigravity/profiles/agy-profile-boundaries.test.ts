@@ -1,3 +1,5 @@
+import { resolveAgyProfileLaunch } from './agy-profile-launch'
+import { stripAntigravitySessionSlotDir } from '../antigravity-session-slot-cleanup'
 import * as sync from '../antigravity-orca-home-config-sync'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import * as fs from 'node:fs/promises'
@@ -9,16 +11,19 @@ import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from '../agy-discovery-home'
 import { agyCredentialPresence } from '../agy-credential-presence'
 import { antigravityAgyOrcaAccount } from '../antigravity-agy-orca-home'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../antigravity-acp-launch-spec'
-import { antigravitySessionSlotRoots } from '../antigravity-session-slot-lookup'
+import {
+  prepareAntigravitySlotResumeForTerminal,
+  antigravitySessionSlotRoots
+} from '../antigravity-session-slot-lookup'
 import { antigravitySessionSlotDir } from '../antigravity-session-store'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS as stores } from '../antigravity-session-store-hooks'
 import { credential } from '../native-account-test-fixtures'
-import { AntigravityHookService } from '../hook-service'
+import { AntigravityHookService, readAntigravityHookStatus } from '../hook-service'
 import { profileAccounts } from './antigravity-profile-accounts'
 import { runProfileLogin } from './antigravity-profile-login'
 import { removeProfile } from './agy-profile-service'
 import { antigravityProfileDir } from './antigravity-profile-paths'
-import { forgetProfileHooks } from './agy-profile-hooks'
+import { verified } from './agy-profile-hooks'
 
 vi.mock('./agy-isolation-capability', () => ({
   probeAgyIsolationCapability: async () => ({
@@ -172,7 +177,7 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
   await fs.writeFile(join(external, hooks), '{"user":true}')
   expect((await service.install()).state).toBe('not_installed')
   const a = await login('first')
-  expect(service.getStatus().state).toBe('installed')
+  expect((await readAntigravityHookStatus()).state).toBe('installed')
   const installation = await read(a.dir, cli, 'installation_id')
   expect(installation).toMatch(/^[a-f0-9-]{36}$/)
   expect(await fs.readdir(app)).toEqual([])
@@ -180,19 +185,17 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
   const b = await login('second')
   expect(await read(b.dir, cli, 'installation_id')).toBe(installation)
   expect(await read(app, 'installation_id')).toBe('invalid')
-  forgetProfileHooks(a.dir)
-  forgetProfileHooks(b.dir)
-  await service.refreshManagedScripts()
-  expect(service.getStatus().state).toBe('installed')
+  verified.delete(a.dir)
+  verified.delete(b.dir)
+  expect((await readAntigravityHookStatus()).state).toBe('installed')
   expect((await service.installRemote(Object.create(null), '/home/remote')).state).toBe('error')
   await fs.writeFile(join(a.dir, hooks), '{"new":1}')
   expect((await service.install()).state).toBe('installed')
   expect(JSON.parse(await read(a.dir, hooks)).new).toBe(1)
   await fs.rm(join(b.dir, hooks))
-  await service.refreshManagedScripts()
-  expect(service.getStatus().state).toBe('partial')
+  expect((await readAntigravityHookStatus()).state).toBe('partial')
   await removeProfile(b.id)
-  expect(service.getStatus().state).toBe('installed')
+  expect((await readAntigravityHookStatus()).state).toBe('installed')
   expect((await service.remove()).state).toBe('not_installed')
   expect(JSON.parse(await read(a.dir, hooks))).toEqual({ new: 1 })
   await fs.rename(join(a.dir, 'config'), join(a.dir, 'prior'))
@@ -210,13 +213,175 @@ it('rejects a profile swapped between validation and opening its config', async 
   const before = join(data, 'before')
   const hooks = join(external, 'config', 'hooks.json')
   await fs.writeFile(hooks, '{"external":true}')
-  vi.spyOn(sync, 'openPinnedSubdirectory').mockImplementation(async (home, parts, options) => {
-    if (home === dir && parts[0] === 'config') {
-      await fs.rename(dir, before)
-      await fs.symlink(external, dir, 'junction')
+  vi.spyOn(sync, 'openPinnedSubdirectory').mockImplementation(
+    async (home, parts, options, verify) => {
+      if (home === dir && parts[0] === 'config') {
+        await fs.rename(dir, before)
+        await fs.symlink(external, dir, 'junction')
+      }
+      return open(home, parts, options, verify)
     }
-    return open(home, parts, options)
-  })
+  )
   await expect(service.install()).rejects.toThrow()
   expect(await read(hooks)).toBe('{"external":true}')
+})
+
+it('hands slot-only history to the actual default terminal launcher', async () => {
+  const slot = antigravitySessionSlotDir(data, 'old')
+  await fs.mkdir(join(slot, 'conversations'), { recursive: true })
+  await fs.writeFile(join(slot, 'conversations', 'parent.db'), 'private')
+  await fs.writeFile(join(app, token), credential('native'))
+  const filePath = join(slot, 'brain', 'parent', '.system_generated', 'logs', 'transcript.jsonl')
+  expect(
+    await prepareAntigravitySlotResumeForTerminal({
+      dataDirectory: data,
+      filePath,
+      isConversationOwned: () => false
+    })
+  ).toBe(true)
+  const launch = await resolveAgyProfileLaunch(
+    data,
+    'default',
+    ['--conversation', 'parent'],
+    env(),
+    process.execPath
+  )
+  expect(launch.args.slice(4)).toEqual(['--conversation', 'parent'])
+  expect(await read(launch.args[1], launch.args[3], 'conversations', 'parent.db')).toBe('private')
+  expect(await fs.readdir(app)).toEqual([token])
+})
+
+it('rejects mismatched host pins before resume and copy', async () => {
+  const setup = {
+    dataDirectory: data,
+    accountHome: account(),
+    env: { HOME: data, USERPROFILE: data },
+    assertCurrent: () => {}
+  }
+  await expect(
+    stores.prepareSessionStore!({ ...setup, sessionId: 'old', resumeNativeId: 'parent' })
+  ).rejects.toThrow()
+  await expect(
+    stores.prepareCopyStore!({ ...setup, sourceSessionId: 'old', providerSessionId: 'parent' })
+  ).rejects.toThrow()
+  expect(await fs.readdir(app)).toEqual([])
+})
+
+it('stages both managed discovery directories and excludes gateway settings', async () => {
+  const { dir } = await login('managed')
+  const config = join(dir, 'config', 'config.json')
+  await fs.mkdir(join(dir, 'config'), { recursive: true })
+  await fs.writeFile(config, '{"gateway":true}')
+  const spec = ANTIGRAVITY_LAUNCH_SPEC.hostBackend.specFor({ ...account(), path: dir })!
+  const listing = spec.modelDiscovery
+  if (listing?.kind !== 'session') {
+    throw new Error('Missing discovery')
+  }
+  const run = await agyDiscoveryFolder(data)
+  const args = await listing.argsInSessionFolder!(
+    run.path,
+    spec.args({ fullAccess: false, pluginDirs: [] }),
+    env(),
+    { antigravityChatAuth: { method: 'gemini-api-key' } }
+  )
+  const probe = join(run.path, 'agy-home')
+  expect(args).toEqual(['acp', '--gemini-dir', probe, '--app-data-dir', cli])
+  expect(await fs.readdir(join(probe, 'config'))).toEqual([])
+  expect(await read(probe, cli, token)).toBe(credential('managed'))
+  await fs.writeFile(join(probe, 'config', 'config.json'), '{}')
+  expect(await read(config)).toBe('{"gateway":true}')
+  await run.remove()
+})
+
+it('rejects linked Business destinations and clears invalid stale logins', async () => {
+  const managed = join((await login('managed')).dir, cli)
+  const business = join(data, 'antigravity-agy-chat')
+  const dest = join(business, 'antigravity-acp')
+  const launch = {
+    HOME: home,
+    USERPROFILE: home,
+    GEMINI_HOME: business,
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '0'
+  }
+  const prepare = () =>
+    antigravityAgyOrcaAccount.prepare!(launch, {
+      method: 'oauth-business',
+      gcpProject: 'p',
+      gcpLocation: 'l'
+    })
+  await fs.symlink(external, business, 'junction')
+  await expect(prepare()).rejects.toThrow()
+  expect(await fs.readdir(external)).not.toContain('antigravity-acp')
+  await fs.unlink(business)
+  await fs.mkdir(business)
+  for (const target of [app, managed]) {
+    const snapshot = async () =>
+      Promise.all(
+        (await fs.readdir(target))
+          .sort()
+          .map(async (name) => [
+            name,
+            (await fs.stat(join(target, name))).mode,
+            await read(target, name)
+          ])
+      )
+    await fs.writeFile(join(target, token), credential('native'))
+    await fs.writeFile(join(target, `${token}-unified`), 'other')
+    const before = await snapshot()
+    const mode = (await fs.stat(target)).mode
+    await fs.symlink(target, dest, 'junction')
+    await expect(prepare()).rejects.toThrow()
+    expect(await snapshot()).toEqual(before)
+    expect((await fs.stat(target)).mode).toBe(mode)
+    await fs.unlink(dest)
+  }
+  await prepare()
+  expect(launch.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
+  await fs.writeFile(join(app, token), '{')
+  await expect(prepare()).rejects.toThrow()
+  expect(await fs.readdir(dest)).not.toContain(token)
+})
+
+it('detaches shared directories, preserves marker time and strips only copied MCP secrets', async () => {
+  const slot = antigravitySessionSlotDir(data, 'old')
+  const launch = () =>
+    stores.prepareSessionStore!({
+      dataDirectory: data,
+      sessionId: 'old',
+      resumeNativeId: 'parent',
+      env: env(),
+      accountHome: account(),
+      assertCurrent: () => {}
+    })
+  const marker = join('cache', 'antigravity-keyring-unavailable')
+  const mcp = 'mcp_oauth_tokens.json'
+  await fs.mkdir(join(slot, 'conversations'), { recursive: true })
+  await fs.writeFile(join(slot, 'conversations', 'parent.db'), 'private')
+  await fs.mkdir(join(app, 'cache'))
+  await fs.writeFile(join(app, marker), '')
+  await fs.writeFile(join(app, mcp), 'private')
+  await fs.writeFile(join(app, token), credential('native'))
+  const names = ['plugin_data', 'plugin_bin', 'skills', 'mcp']
+  for (const name of names) {
+    await fs.symlink(app, join(slot, name), 'junction')
+  }
+  await launch()
+  expect((await fs.readdir(slot)).filter((n) => names.includes(n))).toEqual([])
+  expect(
+    Math.abs(
+      (await fs.stat(join(slot, marker))).mtimeMs - (await fs.stat(join(app, marker))).mtimeMs
+    )
+  ).toBeLessThan(2)
+  expect(await read(slot, mcp)).toBe('private')
+  await stripAntigravitySessionSlotDir(slot, home)
+  expect(await fs.readdir(slot)).not.toContain(mcp)
+  await launch()
+  await fs.rm(join(app, token))
+  await expect(launch()).rejects.toThrow()
+  expect(await fs.readdir(slot)).not.toContain(mcp)
+  await fs.writeFile(join(app, token), credential('native'))
+  await fs.writeFile(join(slot, mcp), 'local')
+  await launch()
+  await stripAntigravitySessionSlotDir(slot, home)
+  expect(await read(slot, mcp)).toBe('local')
 })

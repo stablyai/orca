@@ -5,10 +5,39 @@ import {
   activeEntryField,
   activeHooksArray,
   hasNoCustomArgs,
-  indexRawAntigravityBundleFields,
+  type indexRawAntigravityBundleFields,
   isManagedCommandEntry,
   type RawEntryActiveFields
 } from './hook-raw-json-fields'
+
+import type {
+  AgentHookInstallState,
+  AgentHookInstallStatus
+} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+export function hookStatus(
+  configPath: string,
+  missing: string[],
+  presentCount: number,
+  staleManagedPresent: boolean
+): AgentHookInstallStatus {
+  const managedHooksPresent = presentCount > 0 || staleManagedPresent
+  let state: AgentHookInstallState
+  let detail: string | null
+  if (missing.length === 0 && !staleManagedPresent) {
+    state = 'installed'
+    detail = null
+  } else if (presentCount === 0 && !staleManagedPresent) {
+    state = 'not_installed'
+    detail = null
+  } else {
+    state = 'partial'
+    detail =
+      missing.length > 0
+        ? `Managed hook missing for events: ${missing.join(', ')}`
+        : 'Stale managed hook entries need cleanup'
+  }
+  return { agent: 'antigravity', state, configPath, managedHooksPresent, detail }
+}
 
 export function hasManagedCommand(
   definitions: HookDefinition[],
@@ -53,9 +82,8 @@ export function bundleHasStaleManagedCommand(
   bundle: Record<string, unknown>,
   isManagedCommand: ManagedCommandPredicate,
   currentCommands: ReadonlySet<string>,
-  raw?: string | null
+  rawIndex?: ReturnType<typeof indexRawAntigravityBundleFields>
 ): boolean {
-  const rawIndex = indexRawAntigravityBundleFields(raw)
   for (const [eventName, definitions] of Object.entries(bundle)) {
     if (!Array.isArray(definitions)) {
       continue

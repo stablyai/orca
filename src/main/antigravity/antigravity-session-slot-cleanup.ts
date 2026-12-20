@@ -63,10 +63,11 @@ export function stripAntigravitySessionSlotDir(
       return false
     }
     const hasLoginToken = names.some(isAgyLoginArtifactFileName)
-    // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.
+    // Keep standalone slot-local files unless Orca staged the copy.
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
-    const stripMcp = Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
+    const copied = names.includes('.orca-mcp-copy')
+    const stripMcp = copied || Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
     const hasBin = names.includes('bin')
     const pluginBinPath = join(slotDir, ANTIGRAVITY_PLUGIN_BIN_DIR)
     const pluginBinStat = names.includes(ANTIGRAVITY_PLUGIN_BIN_DIR)
@@ -105,6 +106,9 @@ export function stripAntigravitySessionSlotDir(
     }
     if (stripMcp) {
       await fs.rm(mcpPath, { force: true, maxRetries: 3 })
+      if (copied) {
+        await fs.rm(join(slotDir, '.orca-mcp-copy'), { force: true })
+      }
     }
     if (hasBin) {
       await fs.rm(join(slotDir, 'bin'), { recursive: true, force: true, maxRetries: 3 })

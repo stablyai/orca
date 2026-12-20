@@ -1,4 +1,3 @@
-import { forgetProfileHooks } from './agy-profile-hooks'
 import assert from 'node:assert/strict'
 import { homedir } from 'node:os'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
@@ -200,7 +199,6 @@ async function retire(state: profiles.ProfileAccounts, rows: Row[], explicit = f
       void (retiring && fenced.set(id, retiring))
       await paths.withAntigravityProfileLock(dir, () => withProfileLock(dirname(dir), dir, clean))
       usage.forgetChallenge(dir)
-      forgetProfileHooks(dir)
       done.add(id)
     } catch (error) {
       assert(!explicit, error instanceof Error ? error : String(error))

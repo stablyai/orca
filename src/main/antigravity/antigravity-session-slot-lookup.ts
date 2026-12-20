@@ -1,5 +1,6 @@
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
-import { selectedAgyProfile } from './profiles/agy-profile-launch'
+import { preparePrivateLogin } from './antigravity-default-store'
+import { selectedAgyProfile, terminalStore } from './profiles/agy-profile-launch'
 import * as profiles from './profiles/antigravity-profile-paths'
 import * as fs from 'node:fs/promises'
 import { win32, basename, dirname, join, resolve } from 'node:path'
@@ -183,9 +184,7 @@ export async function prepareAntigravitySlotResumeForTerminal(
     (agyProfileRoutingEnabled()
       ? (await selectedAgyProfile(dataDirectory, userHome))?.profileDir
       : undefined)
-  if (agyProfileRoutingEnabled() && !profile) {
-    return false
-  }
+  const terminal = agyProfileRoutingEnabled() && !profile
   if (
     profile &&
     (await profiles.requireAntigravityProfile(dataDirectory, basename(profile), userHome)) !==
@@ -202,7 +201,11 @@ export async function prepareAntigravitySlotResumeForTerminal(
     stat && !stat.isSymbolicLink() && stat.isDirectory()
       ? await statSafe(fs.realpath(dirname(slot)))
       : null
-  const canonical = profile ? profiles.antigravityProfileAppDataDir(profile) : external
+  const canonical = terminal
+    ? terminalStore(dataDirectory, convId)
+    : profile
+      ? profiles.antigravityProfileAppDataDir(profile)
+      : external
   const norm = parent ? normPath(parent) : null
   const roots = norm ? antigravitySessionSlotRoots(dataDirectory, { userHome, platform: plat }) : []
   if (profile) {
@@ -211,7 +214,7 @@ export async function prepareAntigravitySlotResumeForTerminal(
   const realRoots = await Promise.all(roots.map((r) => statSafe(fs.realpath(r))))
   if (
     !norm ||
-    lockKey(canonical) === lockKey(slot) ||
+    (!terminal && lockKey(canonical) === lockKey(slot)) ||
     (!fromCli && !realRoots.some((r) => r && normPath(r) === norm))
   ) {
     return false
@@ -219,10 +222,21 @@ export async function prepareAntigravitySlotResumeForTerminal(
   return withAntigravitySlotTurns([slot, canonical], async () => {
     if (
       (await isOwned(convId)) ||
-      (await hasCommittedAntigravityConversationDb(canonical, convId)) ||
+      (await hasCommittedAntigravityConversationDb(terminal ? external : canonical, convId)) ||
       !(await hasCommittedAntigravityConversationDb(slot, convId))
     ) {
       return false
+    }
+    if (terminal) {
+      await stageAntigravitySessionMigration(slot, canonical, convId, false, plat)
+      if (!(await hasCommittedAntigravityConversationDb(canonical, convId))) {
+        return false
+      }
+      await preparePrivateLogin(
+        { userHome, canonicalAppDataDir: external, isGoogleLogin: true },
+        canonical
+      )
+      return true
     }
     const staged = await stageAntigravitySessionMigration(slot, canonical, convId, !profile, plat)
     if (profile) {

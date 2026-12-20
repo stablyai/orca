@@ -2,7 +2,7 @@ import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-s
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { readBoundedUserFile } from './antigravity-orca-home-config-sync'
-import { privateEntry } from './antigravity-private-file'
+import { privateEntry, readPrivateBytes } from './antigravity-private-file'
 import { randomUUID } from 'node:crypto'
 import { copyFile, lstat, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -75,6 +75,17 @@ export async function shareAntigravityInstallationId(
   if (agyProfileRoutingEnabled()) {
     const target = join(targetAppDataDir, INSTALLATION_ID)
     const bytes = await installationBytes(source, getProfileUserDataPath())
+    const e = await privateEntry(target)
+    if (
+      e?.isFile() &&
+      e.nlink === 1n &&
+      e.size === BigInt(bytes.length) &&
+      (process.platform === 'win32' ||
+        (Number(e.uid) === process.getuid?.() && (e.mode & 0o777n) === 0o600n)) &&
+      (await readPrivateBytes(target, e, 128)).equals(bytes)
+    ) {
+      return
+    }
     return writeFileDurable(durableWriteTempPath(target), target, bytes, 0o600)
   }
   // A failed seed must not keep an id that already exists from being placed.

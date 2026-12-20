@@ -1,5 +1,6 @@
 // Initialize agy from a disposable folder, to ask what it can serve without starting a chat.
 
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import {
   createAcpAgentConnection,
@@ -51,6 +52,9 @@ async function initializeFromDisposableFolder(
   let connection: AcpAgentConnection | undefined
   const outcome: InitializeOutcome = { initialized: null, failed: false, failure: null }
   try {
+    if (agyProfileRoutingEnabled()) {
+      launch = { ...launch, env: { ...launch.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } }
+    }
     const args = [
       ...launch.args,
       ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome, {

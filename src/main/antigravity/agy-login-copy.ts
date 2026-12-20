@@ -7,8 +7,10 @@ import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-s
 // running chat would write its login back into `~/.gemini`, undoing a logout or an account switch.
 
 import { randomUUID } from 'node:crypto'
-import { chmod, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { stat, chmod, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { parseAntigravityNativeCredential } from './native-credential-codec'
+import { openPinnedSubdirectory } from './antigravity-orca-home-config-sync'
+import { basename, dirname, join } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
   hasCrossProcessAntigravityCredentialSwitch,
@@ -41,7 +43,8 @@ function wholeLogin(login: Buffer | null): Buffer | null | 'unreadable' {
     return null
   }
   try {
-    JSON.parse(login.toString('utf8'))
+    const parse = agyProfileRoutingEnabled() ? parseAntigravityNativeCredential : JSON.parse
+    parse(login.toString('utf8'))
     return login
   } catch {
     return 'unreadable'
@@ -141,13 +144,16 @@ export async function copyAgyLoginIntoAppDataDir(
       ? await resolveActiveAntigravitySlot({ userHome, keyringBypassed, env })
       : null
     if (slot === 'unreadable') {
+      if (agyProfileRoutingEnabled()) {
+        await settleCopiedSlot(folder, null, false)
+      }
       return 'pending'
     }
     const name = antigravityTokenFileForSlot(slot ?? 'legacy')
     const file = join(folder, name)
     const target = join(userHome, '.gemini', 'antigravity-cli', name)
     const entry = await lstat(file).catch(() => null)
-    const needsFlag = slot === 'unified' && keyringBypassed
+    const needsFlag = slot === 'unified' && (keyringBypassed || agyProfileRoutingEnabled())
     // A flag or another slot's login left from before may select a stale login.
     const own = needsFlag ? [name, ANTIGRAVITY_UNIFIED_SESSION_FILE] : [name]
     staleCopyNeedsReplacement = (await readdir(folder).catch(() => []))
@@ -184,6 +190,10 @@ export async function copyAgyLoginIntoAppDataDir(
       }
     }
     const login = wholeLogin(source)
+    if (agyProfileRoutingEnabled() && google && (!login || login === 'unreadable')) {
+      await settleCopiedSlot(folder, null, false)
+      return 'pending'
+    }
     if (login === 'unreadable') {
       return staleCopyNeedsReplacement ? 'pending' : false
     }
@@ -223,6 +233,44 @@ export async function copyAgyLoginIntoAppDataDir(
     return true
   } catch (error) {
     console.warn("[antigravity] agy's login not copied into the chat home:", error)
+    if (agyProfileRoutingEnabled()) {
+      await settleCopiedSlot(folder, null, false)
+      return 'pending'
+    }
     return recoveredFromSwitch || staleCopyNeedsReplacement ? 'pending' : false
+  }
+}
+
+export async function withPrivateDestination<T>(
+  path: string,
+  run: (dir: string, check: () => Promise<void>) => Promise<T>
+) {
+  const pin = await openPinnedSubdirectory(dirname(path), [basename(path)], {
+    create: true,
+    rejectLinks: true
+  })
+  if (!pin) {
+    throw new Error('Missing Antigravity directory')
+  }
+  try {
+    const entry = await stat(pin.dirPath)
+    const check = async () => {
+      await pin.assertStillContained()
+      const current = await lstat(path)
+      if (
+        !current.isDirectory() ||
+        current.dev !== entry.dev ||
+        current.ino !== entry.ino ||
+        (process.getuid && entry.uid !== process.getuid())
+      ) {
+        throw new Error('Unsafe Antigravity directory')
+      }
+    }
+    await check()
+    const result = await run(pin.dirPath, check)
+    await check()
+    return result
+  } finally {
+    await pin.close()
   }
 }

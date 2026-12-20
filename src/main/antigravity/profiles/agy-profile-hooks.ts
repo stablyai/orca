@@ -1,28 +1,24 @@
+import assert from 'node:assert/strict'
 import type { BigIntStats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { AgentHookInstallStatus as Status } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { parseHooksJsonText } from '../../agent-hooks/installation/configuration/hooks-json-read'
-import {
-  durableWriteTempPath,
-  writeFileDurableIfCurrent
-} from '../../filesystem/durable-file-write'
+import * as durable from '../../filesystem/durable-file-write'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { openPinnedSubdirectory } from '../antigravity-orca-home-config-sync'
 import { privateEntry, readPrivateBytes } from '../antigravity-private-file'
 import { getAntigravityManagedCommand, getAntigravityManagedScriptPath } from '../hook-command'
-import { hookConfigStatus } from '../hook-config-status'
+import { AntigravityHookService as Hooks } from '../hook-service'
+import { parseTree } from 'jsonc-parser'
 import { refreshAntigravityHookEntries } from '../hook-entry-refresh'
 import * as bundle from '../hooks-json-bundle'
 import * as paths from './antigravity-profile-paths'
 
-type Mode = 'install' | 'remove' | 'refresh'
-type Verified = { status: Status; key?: string; install?: string }
-const verified = new Map<string, Verified>()
-export function forgetProfileHooks(dir: string) {
-  verified.delete(dir)
-}
+type Mode = 'status' | 'install' | 'remove' | 'refresh'
+type Verified = { status: Status; key?: string }
+export const verified = new Map<string, Verified>()
 let desired: Mode = 'refresh'
 const configPath = (dir: string) => join(dir, 'config', 'hooks.json')
 const missing = (dir: string): Status => ({
@@ -33,7 +29,7 @@ const missing = (dir: string): Status => ({
   detail: null
 })
 
-export function profileHookStatus(): Status {
+function profileHookStatus(): Status {
   const statuses = Array.from(verified.values(), (v) => v.status)
   const first = statuses[0] ?? missing('')
   const error = statuses.find((s) => s.state === 'error')
@@ -56,7 +52,8 @@ function plan(dir: string, raw: string, mode: Mode) {
   if (!config) {
     throw new Error('Could not parse Antigravity profile hooks.')
   }
-  const status = hookConfigStatus(configPath(dir), { config, raw })
+  const tree = parseTree(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw)
+  const status = Hooks.configStatus(configPath(dir), { config, raw }, tree)
   const timeout = bundle.getAntigravityDefaultTimeoutSeconds()
   if (mode === 'remove') {
     return {
@@ -65,23 +62,14 @@ function plan(dir: string, raw: string, mode: Mode) {
     }
   }
   if (mode === 'refresh') {
-    const next = refreshAntigravityHookEntries(raw, command, timeout)
-    if (next !== raw) {
-      return { status, next }
-    }
+    return { status, next: refreshAntigravityHookEntries(raw, command, timeout, tree) }
   }
-  if (status.state === 'installed') {
+  if (mode === 'status' || status.state === 'installed') {
     return { status, next: raw }
   }
-  bundle.buildInstalledConfig(
-    config,
-    command,
-    bundle.createAntigravityManagedCommandMatcher(),
-    timeout,
-    raw
-  )
-  const install = JSON.stringify(config, null, 2)
-  return { status, next: mode === 'install' ? install : raw, install }
+  const matcher = bundle.createAntigravityManagedCommandMatcher()
+  bundle.buildInstalledConfig(config, command, matcher, timeout, raw)
+  return { status, next: JSON.stringify(config, null, 2) }
 }
 
 async function update(
@@ -92,19 +80,13 @@ async function update(
 ): Promise<Verified> {
   const identity = await paths.profileDirectoryIdentity(dir)
   await paths.requireAntigravityProfile(data, basename(dir), homedir())
-  const pinned = await openPinnedSubdirectory(dir, ['config'], {
-    create: mode === 'install',
-    rejectLinks: true,
-    verifyHome: async (path) => {
-      const { dev, ino, birthtimeNs } = await stat(path, { bigint: true })
-      if (
-        [dev, ino, birthtimeNs].join('-') !== identity ||
-        (await paths.profileDirectoryIdentity(dir)) !== identity
-      ) {
-        throw new Error('Antigravity profile changed.')
-      }
-    }
-  })
+  const verifyHome = async (path: string) => {
+    const { dev, ino, birthtimeNs } = await stat(path, { bigint: true })
+    assert.equal([dev, ino, birthtimeNs].join('-'), identity)
+    assert.equal(await paths.profileDirectoryIdentity(dir), identity)
+  }
+  const options = { create: mode === 'install', rejectLinks: true }
+  const pinned = await openPinnedSubdirectory(dir, ['config'], options, verifyHome)
   if (!pinned) {
     return { status: missing(dir) }
   }
@@ -114,14 +96,8 @@ async function update(
     const verify = async () => {
       await pinned.assertStillContained()
       const actual = await privateEntry(join(dir, 'config'))
-      if (
-        !actual?.isDirectory() ||
-        actual.dev !== parent.dev ||
-        actual.ino !== parent.ino ||
-        (await paths.profileDirectoryIdentity(dir)) !== identity
-      ) {
-        throw new Error('Antigravity profile changed.')
-      }
+      assert(actual?.isDirectory() && actual.dev === parent.dev && actual.ino === parent.ino)
+      assert.equal(await paths.profileDirectoryIdentity(dir), identity)
     }
     await verify()
     const entry = await privateEntry(file)
@@ -130,40 +106,27 @@ async function update(
     }
     const profileStamp = stamp(await privateEntry(dir))
     const key = [profileStamp, stamp(parent), stamp(entry)].join(':')
-    const cached = mode === 'install' && verified.get(dir)
-    let next: string
-    if (cached && cached.key === key) {
-      if (!cached.install) {
-        return { status: cached.status }
-      }
-      next = cached.install
-    } else {
-      const raw = entry ? (await readPrivateBytes(file, entry, 4 * 1024 * 1024)).toString() : '{}'
-      const edit = plan(dir, raw, mode)
-      if (edit.next === raw) {
-        return mode === 'refresh'
-          ? { key, status: edit.status, install: edit.install }
-          : { status: edit.status }
-      }
-      next = edit.next
+    const cached = verified.get(dir)
+    if (
+      cached?.key === key &&
+      (mode === 'status' || (mode === 'install' && cached.status.state === 'installed'))
+    ) {
+      return cached
+    }
+    const raw = entry ? (await readPrivateBytes(file, entry, 4 * 1024 * 1024)).toString() : '{}'
+    const { next, status: before } = plan(dir, raw, mode)
+    if (next === raw) {
+      return { key, status: before }
     }
     await verify()
-    const published = await writeFileDurableIfCurrent(
-      durableWriteTempPath(file),
-      file,
-      next,
-      async () => {
-        await verify()
-        if (
-          stamp(await privateEntry(dir)) !== profileStamp ||
-          stamp(await privateEntry(file)) !== stamp(entry)
-        ) {
-          throw new Error('Antigravity hooks changed during reconciliation.')
-        }
-        return current()
-      },
-      0o600
-    )
+    const valid = async () => {
+      await verify()
+      assert.equal(stamp(await privateEntry(dir)), profileStamp)
+      assert.equal(stamp(await privateEntry(file)), stamp(entry))
+      return current()
+    }
+    const temp = durable.durableWriteTempPath(file)
+    const published = await durable.writeFileDurableIfCurrent(temp, file, next, valid, 0o600)
     if (!published) {
       return { status: missing(dir) }
     }
@@ -172,11 +135,7 @@ async function update(
     if (!after || (await readPrivateBytes(file, after, 4 * 1024 * 1024)).toString() !== next) {
       throw new Error('Antigravity hook publication changed.')
     }
-    const status = hookConfigStatus(configPath(dir), {
-      config: parseHooksJsonText(next),
-      raw: next
-    })
-    return { status }
+    return { status: plan(dir, next, 'status').status }
   } finally {
     await pinned.close()
   }
@@ -189,27 +148,24 @@ async function reconcileOne(data: string, dir: string, mode: Mode, current: () =
       verified.set(dir, result)
     }
   } catch (error) {
-    verified.set(dir, {
-      status: {
-        ...missing(dir),
-        state: 'error',
-        detail: 'Could not verify Antigravity profile hooks.'
-      }
-    })
+    const detail = 'Could not verify Antigravity profile hooks.'
+    verified.set(dir, { status: { ...missing(dir), state: 'error', detail } })
     throw error
   }
 }
 
 export async function reconcileProfileHooks(mode: Mode, shouldContinue = () => true) {
-  if (mode !== 'refresh') {
+  if (mode === 'install' || mode === 'remove') {
     desired = mode
   }
-  const current = () => shouldContinue() && (mode === 'refresh' || mode === desired)
+  const current = () =>
+    shouldContinue() && (mode === 'status' || mode === 'refresh' || mode === desired)
   const { profileAccounts } = await import('./antigravity-profile-accounts.js')
   const data = getProfileUserDataPath()
-  const state = await profileAccounts(data).read()
+  const store = profileAccounts(data)
+  const state = mode === 'status' ? await store.load() : await store.read()
   const live = new Set(
-    state.accounts
+    (state?.accounts ?? [])
       .filter((row) => !row.needsReauth && !row.retiring)
       .map((row) => paths.antigravityProfileDir(data, row.id))
   )
@@ -224,12 +180,13 @@ export async function reconcileProfileHooks(mode: Mode, shouldContinue = () => t
       break
     }
     try {
-      await paths.withAntigravityProfileLock(dir, () => reconcileOne(data, dir, mode, current))
+      const run = () => reconcileOne(data, dir, mode, current)
+      await (mode === 'status' ? run() : paths.withAntigravityProfileLock(dir, run))
     } catch (error) {
       errors.push(error)
     }
   }
-  if (errors.length) {
+  if (mode !== 'status' && errors.length) {
     throw new AggregateError(errors, 'Could not reconcile Antigravity profile hooks.')
   }
   return profileHookStatus()

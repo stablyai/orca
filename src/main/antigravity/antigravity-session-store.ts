@@ -1,4 +1,5 @@
-import { isSystemStore, prepareDefaultStore } from './antigravity-default-store'
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
+import * as system from './antigravity-default-store'
 // Per-chat `--app-data-dir` slots for `agy acp`: isolated conversation stores with shared auth,
 // settings, plugin data, MCP credentials and installation identity, plus recoverable lazy migration
 // from canonical stores.
@@ -22,7 +23,7 @@ import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import { linkAntigravitySlotPluginBin } from './antigravity-plugin-bin'
 import {
   removeStagedMigrationFiles,
-  stageAntigravitySessionMigration
+  stageAntigravitySessionMigration as stage
 } from './antigravity-session-migration'
 import {
   findAntigravitySlotForConversation,
@@ -98,7 +99,7 @@ async function linkSharedFile(
     .catch(fb(() => fs.symlink(src, dst, 'file').catch(fb(() => fs.copyFile(src, dst)))))
 }
 
-async function syncCopy(
+export async function syncCopy(
   src: string,
   dst: string,
   plat: NodeJS.Platform,
@@ -205,8 +206,8 @@ export async function prepareAntigravitySessionStore(input: {
   const plat = input.platform ?? process.platform
   const { geminiDir, resumeNativeId, assertCurrent } = input
   const { slotDir } = resolveAntigravitySessionSlot(input.dataDirectory, input.sessionId, geminiDir)
-  if (isSystemStore(input)) {
-    const prepare = () => prepareDefaultStore(input, slotDir)
+  if (system.isSystemStore(input)) {
+    const prepare = () => system.prepareDefaultStore(input, slotDir)
     return input.forkSlotReserved ? prepare() : withAntigravitySlotTurn(slotDir, prepare)
   }
   const isOwnedElsewhere =
@@ -218,26 +219,20 @@ export async function prepareAntigravitySessionStore(input: {
     !(await hasCommittedAntigravityConversationDb(slotDir, id)) &&
     !(await hasCommittedAntigravityConversationDb(input.canonicalAppDataDir, id))
   const preSlotSource =
-    input.resumeNativeId && !input.sourceSlotDir && (await canAdoptFromSlot(input.resumeNativeId))
-      ? await findAntigravitySlotForConversation(input.dataDirectory, input.resumeNativeId, {
+    resumeNativeId && !input.sourceSlotDir && (await canAdoptFromSlot(resumeNativeId))
+      ? await findAntigravitySlotForConversation(input.dataDirectory, resumeNativeId, {
           userHome: input.userHome,
           platform: plat,
           excludeSlotDir: slotDir,
           assertCurrent: input.assertCurrent
         })
       : null
-  const run = async () => {
-    input.assertCurrent?.()
-    const managed = isProfilePath(geminiDir)
-    if (managed && input.canonicalAppDataDir !== antigravityCanonicalAppDataDir(geminiDir, false)) {
-      throw new Error('Unexpected Antigravity profile store')
-    }
-    const identity = managed ? await ensurePrivateSlot(slotDir) : undefined
+  const canon = input.canonicalAppDataDir
+  const prepare = async (managed: boolean) => {
     await fs.mkdir(join(slotDir, 'conversations'), { recursive: true, mode: 0o700 })
     if (plat !== 'win32') {
       await fs.chmod(slotDir, 0o700)
     }
-    const canon = input.canonicalAppDataDir
     const canonExists = (await statSafe(fs.stat(canon)))?.isDirectory() === true
     if (input.isOrcaOwnedHome) {
       await fs.mkdir(join(canon, 'plugin_data'), { recursive: true, mode: 0o700 })
@@ -284,6 +279,17 @@ export async function prepareAntigravitySessionStore(input: {
     if (input.clearOverrideAuthState) {
       await clearStaleAgyOverrideAuthStateAt(join(slotDir, 'cache', 'acp-auth-state.json'))
     }
+  }
+  const run = async () => {
+    input.assertCurrent?.()
+    const managed = isProfilePath(geminiDir)
+    if (managed && input.canonicalAppDataDir !== antigravityCanonicalAppDataDir(geminiDir, false)) {
+      throw new Error('Unexpected Antigravity profile store')
+    }
+    const identity = managed ? await ensurePrivateSlot(slotDir) : undefined
+    await (input.isOrcaOwnedHome && agyProfileRoutingEnabled()
+      ? system.preparePrivateLogin(input, slotDir)
+      : prepare(managed))
     const usePreSlot = Boolean(
       preSlotSource &&
       input.resumeNativeId &&
@@ -297,15 +303,8 @@ export async function prepareAntigravitySessionStore(input: {
     if (move) {
       await sweepStaleAntigravityMigrations(srcDir, slotDir, resumeNativeId, assertCurrent)
     }
-    const migration = input.resumeNativeId
-      ? await stageAntigravitySessionMigration(
-          srcDir,
-          slotDir,
-          input.resumeNativeId,
-          move,
-          plat,
-          input.assertCurrent
-        )
+    const migration = resumeNativeId
+      ? await stage(srcDir, slotDir, resumeNativeId, move, plat, assertCurrent)
       : undefined
     if (managed) {
       await copyProfileLogin(geminiDir, slotDir, assertCurrent, identity)
