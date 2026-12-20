@@ -1,5 +1,9 @@
 // @protected-copy scope=file
 // The pill names the policy the agent runs under: a language pack must not reword what it says.
+import {
+  switchedChatPermissionMode,
+  type ConfiguredChatPermission
+} from '../../../../../../../shared/agent-launch/permissions/agent-chat-switch-permission'
 import { memo } from 'react'
 import { ChevronDown, PencilRuler, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -15,14 +19,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  isAgentChatPermissionChoice,
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { agentChatPermissionModes } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
 import { nativeChatPermissionSettingsHint } from './native-chat-permission-settings-hint'
 import type {
@@ -297,12 +297,14 @@ export function NativeChatComposerPermissionPicker({
   surface,
   snapshot,
   agent,
-  switchAgent
+  switchAgent,
+  switchPermission
 }: {
   surface: SessionOptionsSurface | null
   snapshot: readonly SessionOptionDescriptor[]
   agent?: string
   switchAgent?: string
+  switchPermission?: ConfiguredChatPermission
 }): React.JSX.Element | null {
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
@@ -320,15 +322,20 @@ export function NativeChatComposerPermissionPicker({
   return (
     <NativeChatPermissionModePicker
       current={
-        switchSupport && isAgentChatPermissionChoice(current)
-          ? savedChatPermissionMode(switchSupport, current)
+        switchSupport && switchAgent
+          ? switchedChatPermissionMode(
+              switchAgent,
+              undefined,
+              { provider: agent ?? descriptor.kind.settingsAgent ?? '', permissionMode: current },
+              switchPermission
+            )
           : current
       }
       reported={switchSupport ? undefined : descriptor.kind.reportedValue}
       appearance="icon"
       modes={modes}
       activeValue={descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined}
-      agent={agent ?? descriptor.kind.settingsAgent ?? null}
+      agent={switchAgent ?? agent ?? descriptor.kind.settingsAgent ?? null}
       disabled={!descriptor.settable}
       onSelect={(mode) => {
         // The report can match a new explicit pick while the chat still follows agent settings.

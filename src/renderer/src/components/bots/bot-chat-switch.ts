@@ -45,12 +45,16 @@ export function useBotChatHarnessSwitch(
     [place, botName, defaultAgent]
   )
   const harnessSwitch = useMemo(() => {
-    if (!control || control.unavailable || place !== 'home' || !botName) {
-      return control
+    const configuredControl =
+      control && bot?.permissionMode
+        ? { ...control, pinnedPermissionMode: bot.permissionMode }
+        : control
+    if (!configuredControl || configuredControl.unavailable || place !== 'home' || !botName) {
+      return configuredControl
     }
-    const { switchTo, activeAgent, selectedAgent } = control
+    const { switchTo, activeAgent, selectedAgent } = configuredControl
     return {
-      ...control,
+      ...configuredControl,
       switchTo: async (
         agent: string,
         options?: Readonly<Record<string, string>>,
@@ -65,6 +69,6 @@ export function useBotChatHarnessSwitch(
           : false
       }
     }
-  }, [control, place, botName, confirmHomeSwitch])
+  }, [control, place, botName, confirmHomeSwitch, bot?.permissionMode])
   return { harnessSwitch, switchScope }
 }

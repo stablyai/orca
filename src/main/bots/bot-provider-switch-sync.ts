@@ -1,3 +1,7 @@
+import {
+  configuredChatPermissionForSettings,
+  type ConfiguredChatPermission
+} from '../../shared/agent-launch/permissions/agent-chat-switch-permission'
 // Syncs a bot's default agent and launch options when the owner's Home Chat switches harness.
 import { isBotAgent, type Bot } from '../../shared/bot-types'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
@@ -12,7 +16,6 @@ import { linkBotOwnSkills } from './bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import {
   newChatPermissionMode,
-  newChatPermissionModeForSettings,
   type NewChatPermissionSettings
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
@@ -120,11 +123,11 @@ export function createConfiguredPermissionMode(deps: {
   botOfRecord: (record: AgentSessionRecord) => Bot | null
   getSettings: () => NewChatPermissionSettings
 }) {
-  return (agent: string, record: AgentSessionRecord): string | null => {
+  return (agent: string, record: AgentSessionRecord): ConfiguredChatPermission => {
     const pinned = deps.botOfRecord(record)?.permissionMode
     return pinned
-      ? newChatPermissionMode(agent, pinned)
-      : newChatPermissionModeForSettings(agent, deps.getSettings())
+      ? { mode: newChatPermissionMode(agent, pinned), agentOverride: false }
+      : configuredChatPermissionForSettings(agent, deps.getSettings())
   }
 }
 
