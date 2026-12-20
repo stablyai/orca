@@ -139,7 +139,7 @@ async function reviewCreatedWorktreeSetup(
       if (desktop) {
         // Keep the launch pending until the user decides about the new content.
         unsubscribe?.()
-        return reviewCreatedWorktreeSetup(review, outcome.setupTrustMismatch.scriptContent)
+        return await reviewCreatedWorktreeSetup(review, outcome.setupTrustMismatch.scriptContent)
       }
       // The file changed again after the review; offer the new content rather than run the old.
       showSetupSkippedToast(review, outcome.setupTrustMismatch.scriptContent, 'changed-again')
