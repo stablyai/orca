@@ -12,11 +12,9 @@ import { resolveLoginShellEnvironment } from '../../startup/shell-environment/lo
 import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-router'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import {
-  decodeKeychainPasswordText,
   deleteActiveClaudeKeychainCredentials,
-  deleteClaudeKeychainCredentials,
-  readActiveClaudeKeychainCredentialsStrict,
   readClaudeKeychainCredentialsAllSpellings,
+  snapshotClaudeKeychainCredentials,
   writeActiveClaudeKeychainCredentials
 } from '../runtime-auth/keychain'
 
@@ -31,7 +29,8 @@ export const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
 function mergeCredentials(
   existingSources: readonly (string | null)[],
   freshRaw: string,
-  preserve: boolean
+  preserve: boolean,
+  aliases: readonly string[] = []
 ): string {
   if (!preserve) {
     return freshRaw
@@ -42,18 +41,29 @@ function mergeCredentials(
       return freshRaw
     }
     const merged: Record<string, unknown> = {}
-    for (const source of existingSources) {
+    let mcpOAuth: Record<string, unknown> | undefined
+    const sources = [...aliases, ...existingSources]
+    for (const [index, source] of sources.entries()) {
       if (!source) {
         continue
       }
       try {
         const parsed: unknown = parseJsonWithoutByteOrderMark(source)
         if (isPlainRecord(parsed)) {
-          Object.assign(merged, parsed)
+          // A stale alias may supply a missing MCP token but must never select the Claude login.
+          if (index >= aliases.length) {
+            Object.assign(merged, parsed)
+          }
+          if (aliases.length && isPlainRecord(parsed.mcpOAuth)) {
+            mcpOAuth = { ...mcpOAuth, ...parsed.mcpOAuth }
+          }
         }
       } catch {
         // Ignore unparseable prior store entries and keep the remaining valid keys.
       }
+    }
+    if (mcpOAuth && (fresh.mcpOAuth === undefined || isPlainRecord(fresh.mcpOAuth))) {
+      return JSON.stringify({ ...merged, ...fresh, mcpOAuth: { ...mcpOAuth, ...fresh.mcpOAuth } })
     }
     return Object.keys(merged).length > 0 ? JSON.stringify({ ...merged, ...fresh }) : freshRaw
   } catch {
@@ -105,11 +115,6 @@ export const writeGuestSecretFile = (distro: string, linuxPath: string, contents
     contents
   )
 
-type CredentialTransfer = {
-  rollback: () => Promise<void>
-  cleanupAliases?: () => Promise<void>
-}
-
 async function transferDarwinCredentials(
   stagingDir: string,
   realDir: string,
@@ -117,27 +122,31 @@ async function transferDarwinCredentials(
   stagingFileRaw: string | null,
   prevCreds: Buffer | null,
   preserveExisting: boolean
-): Promise<CredentialTransfer | null> {
+): Promise<(() => Promise<void>) | null> {
   const stagingKc = await readClaudeKeychainCredentialsAllSpellings(stagingDir)
   if (!stagingKc && !stagingFileRaw) {
     return null
   }
-  const prevKc = await readActiveClaudeKeychainCredentialsStrict(realDir)
-    .then((v) => ({ ok: true as const, value: v ? decodeKeychainPasswordText(v) : null }))
-    .catch(() => ({ ok: false as const, value: null }))
-  if (!prevKc.ok) {
+  const { entries: previous, active: prevKc } = await snapshotClaudeKeychainCredentials(
+    realDir
+  ).catch(() => {
     throw new Error('Could not read the existing macOS Keychain login before updating it.')
-  }
+  })
+  const aliases = [...previous]
+    .filter(([dir]) => dir !== realDir)
+    .map(([, value]) => value)
+    .toReversed()
   const prevFileRaw = prevCreds?.toString('utf8') ?? null
-  let kcTouched = false
+  const touched = new Set<string>()
   let fileTouched = false
   const restoreBoth = async (): Promise<void> => {
     const ops: Promise<unknown>[] = []
-    if (kcTouched) {
+    for (const dir of touched) {
+      const value = previous.get(dir)
       ops.push(
-        prevKc.value
-          ? writeActiveClaudeKeychainCredentials(realDir, prevKc.value)
-          : deleteActiveClaudeKeychainCredentials(realDir)
+        value
+          ? writeActiveClaudeKeychainCredentials(dir, value)
+          : deleteActiveClaudeKeychainCredentials(dir)
       )
     }
     if (fileTouched) {
@@ -151,44 +160,35 @@ async function transferDarwinCredentials(
   }
   try {
     if (stagingKc) {
-      const mergedKc = mergeCredentials([prevFileRaw, prevKc.value], stagingKc, preserveExisting)
-      const mergedFile = stagingFileRaw
-        ? mergeCredentials([prevKc.value, prevFileRaw], stagingFileRaw, preserveExisting)
-        : null
-      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () => {
-        kcTouched = true
-      })
-      fileTouched = true
-      await restoreSecretFile(realCredsPath, mergedFile ? Buffer.from(mergedFile, 'utf8') : null)
-    } else {
-      const mergedFile = mergeCredentials(
-        [prevKc.value, prevFileRaw],
-        stagingFileRaw!,
-        preserveExisting
-      )
-      fileTouched = true
-      await writeSecretFileAtomically(realCredsPath, Buffer.from(mergedFile, 'utf8'))
-      kcTouched = true
-      await deleteClaudeKeychainCredentials(realDir)
+      const mergedKc = mergeCredentials([prevFileRaw, prevKc], stagingKc, preserveExisting, aliases)
+      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () => touched.add(realDir))
+    }
+    const mergedFile = stagingFileRaw
+      ? mergeCredentials([prevKc, prevFileRaw], stagingFileRaw, preserveExisting, aliases)
+      : null
+    fileTouched = true
+    await restoreSecretFile(realCredsPath, mergedFile ? Buffer.from(mergedFile, 'utf8') : null)
+    for (const dir of previous.keys()) {
+      if (stagingKc && dir === realDir) {
+        continue
+      }
+      touched.add(dir)
+      await deleteActiveClaudeKeychainCredentials(dir)
     }
   } catch (error) {
     await restoreBoth()
     throw error
   }
-  return {
-    rollback: restoreBoth,
-    cleanupAliases: stagingKc
-      ? () => deleteClaudeKeychainCredentials(realDir, undefined, true)
-      : undefined
-  }
+  return restoreBoth
 }
 
+/** Copy staged OAuth credentials to `realFolder` and return a rollback closure. */
 export async function transferStagedClaudeCredentials(
   stagingFolder: ClaudeAccountFolder,
   realFolder: ClaudeAccountFolder,
   wslDistro: string | null,
   preserveExisting: boolean
-): Promise<CredentialTransfer> {
+): Promise<() => Promise<void>> {
   const realCredsPath = join(realFolder.readPath, CREDENTIALS_FILE)
   const [stagingCreds, prevCreds] = await Promise.all([
     readFileIfPresent(join(stagingFolder.readPath, CREDENTIALS_FILE)),
@@ -207,15 +207,13 @@ export async function transferStagedClaudeCredentials(
     )
     const guestCreds = posix.join(realFolder.configDir, CREDENTIALS_FILE)
     await writeGuestSecretFile(wslDistro, guestCreds, mergedFile)
-    return {
-      rollback: () =>
-        prevCreds
-          ? writeGuestSecretFile(wslDistro, guestCreds, prevCreds.toString('utf8'))
-          : runWslClaudeStagingScript(wslDistro, 'rm -f -- "$1"', [guestCreds])
-    }
+    return () =>
+      prevCreds
+        ? writeGuestSecretFile(wslDistro, guestCreds, prevCreds.toString('utf8'))
+        : runWslClaudeStagingScript(wslDistro, 'rm -f -- "$1"', [guestCreds])
   }
   if (process.platform === 'darwin') {
-    const transfer = await transferDarwinCredentials(
+    const rollback = await transferDarwinCredentials(
       stagingFolder.configDir,
       realFolder.configDir,
       realCredsPath,
@@ -223,8 +221,8 @@ export async function transferStagedClaudeCredentials(
       prevCreds,
       preserveExisting
     )
-    if (transfer) {
-      return transfer
+    if (rollback) {
+      return rollback
     }
   } else if (stagingFileRaw) {
     const mergedFile = mergeCredentials(
@@ -233,10 +231,10 @@ export async function transferStagedClaudeCredentials(
       preserveExisting
     )
     await writeSecretFileAtomically(realCredsPath, Buffer.from(mergedFile, 'utf8'))
-    return { rollback: () => restoreSecretFile(realCredsPath, prevCreds) }
+    return () => restoreSecretFile(realCredsPath, prevCreds)
   }
   if (await hasSecureStorageOverride()) {
-    return { rollback: async () => {} }
+    return async () => {}
   }
   throw new Error(MISSING_CREDENTIALS_ERROR)
 }

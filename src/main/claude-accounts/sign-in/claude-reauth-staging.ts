@@ -156,7 +156,7 @@ export async function commitClaudeReauthStagingFolder(
   }
   const nextOAuth = stagingState.value.oauthAccount
   const realStateFile = await claudeStateFileAsync(realFolder.readPath)
-  const { rollback, cleanupAliases } = await transferStagedClaudeCredentials(
+  const rollback = await transferStagedClaudeCredentials(
     stagingFolder,
     realFolder,
     wslDistro,
@@ -197,8 +197,4 @@ export async function commitClaudeReauthStagingFolder(
     invalidateClaudeFolderLoginCache(realStateFile)
     invalidateClaudeFolderLoginCache(stagingStateFile)
   }
-  // Alias logins are outside the rollback snapshot. Retire them only after account promotion.
-  await cleanupAliases?.().catch((error: unknown) =>
-    console.warn('[claude-accounts] Could not retire old Keychain aliases:', error)
-  )
 }

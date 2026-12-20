@@ -148,8 +148,12 @@ export async function claudeConfigDirSpellings(
   configDir: string,
   userHome: string
 ): Promise<string[]> {
+  return expandConfigDirSpellings(await claudeConfigDirKeychainAliases(configDir), userHome)
+}
+
+function expandConfigDirSpellings(dirs: string[], userHome: string): string[] {
   const spellings = new Set<string>()
-  for (const dir of await claudeConfigDirKeychainAliases(configDir)) {
+  for (const dir of dirs) {
     const trimmed = dir.replace(/[\\/]+$/, '')
     const rest = trimmed.startsWith(`${userHome}/`) ? trimmed.slice(userHome.length) : null
     for (const spelling of [trimmed, ...(rest ? [`~${rest}`, `$HOME${rest}`] : [])]) {
@@ -178,7 +182,7 @@ async function deleteKeychainService(service: string, account?: string): Promise
   }
 }
 
-// Rollback owns only the new item, never another account or a folder alias.
+// Re-auth owns only the current account at this exact spelling.
 export async function deleteActiveClaudeKeychainCredentials(configDir: string): Promise<void> {
   if (process.platform !== 'darwin') {
     return
@@ -188,8 +192,7 @@ export async function deleteActiveClaudeKeychainCredentials(configDir: string): 
 
 export async function deleteClaudeKeychainCredentials(
   configDir: string,
-  userHome = homedir(),
-  keepPrimary = false
+  userHome = homedir()
 ): Promise<void> {
   if (process.platform !== 'darwin') {
     return
@@ -197,9 +200,6 @@ export async function deleteClaudeKeychainCredentials(
   const services = new Set(
     (await claudeConfigDirSpellings(configDir, userHome)).map(claudeKeychainService)
   )
-  if (keepPrimary) {
-    services.delete(claudeKeychainService(configDir))
-  }
   for (const service of services) {
     await deleteKeychainService(service)
   }
@@ -235,6 +235,29 @@ export async function readClaudeKeychainCredentialsAllSpellings(
     }
   }
   return null
+}
+
+/** Preserve each item's exact location so a rejected promotion restores even inactive aliases. */
+export async function snapshotClaudeKeychainCredentials(configDir: string): Promise<{
+  entries: Map<string, string>
+  active: string | null
+}> {
+  const dirs = await claudeConfigDirKeychainAliases(configDir)
+  const entries = new Map<string, string>()
+  const account = getKeychainUser()
+  const services = new Set<string>()
+  for (const dir of [...dirs, ...expandConfigDirSpellings(dirs, homedir())]) {
+    const service = claudeKeychainService(dir)
+    if (services.has(service)) {
+      continue
+    }
+    services.add(service)
+    const value = await readKeychainPassword(service, account)
+    if (value) {
+      entries.set(dir, decodeKeychainPasswordText(value))
+    }
+  }
+  return { entries, active: entries.get(configDir) ?? entries.get(dirs[1]) ?? null }
 }
 
 function compactKeychainCredentials(credentials: string): string {
