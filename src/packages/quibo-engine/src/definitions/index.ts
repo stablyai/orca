@@ -18,7 +18,7 @@ const MAX_CONTENT_BYTES = 16 * 1024
 const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d)$/
 
 const kindSchema = z.enum(['agent', 'skill'])
-const nameSchema = z
+export const nameSchema = z
   .string()
   .max(64)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single dashes')
@@ -141,6 +141,13 @@ export function createDefinitionService(context: EngineContext): DefinitionServi
         'SELECT * FROM definitions ORDER BY kind, name'
       )
       return rows.map(toSummary)
+    },
+
+    enabled: async () => {
+      const rows = await context.db.query<DefinitionRow>(
+        'SELECT * FROM definitions WHERE NOT disabled ORDER BY kind, name'
+      )
+      return rows.map(toDefinition)
     },
 
     get: async (_actor, kind, name) => {

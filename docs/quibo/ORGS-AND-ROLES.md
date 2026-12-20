@@ -48,6 +48,6 @@ that member can read and change (PostgreSQL row level security). The engine's da
 the `CREATEROLE` permission to create logins. A connection as the database table owner is not
 limited by these rules.
 
-Unverified: there is no member sign-in screen or documented procedure for using that login. The
-expected use is in the `QUIBO_ENGINE_CENTRAL_DSN` URL on the member's computer, but this has not
-been tried. Member logins can read [goals](./GOALS.md), and only an owner or admin can change them.
+There is no member sign-in screen: the member puts the login in the `QUIBO_ENGINE_CENTRAL_DSN` URL
+on their computer, as in [engine setup](./ENGINE-SETUP.md#5-members-and-logins). Member logins can
+read [goals](./GOALS.md), and only an owner or admin can change them.

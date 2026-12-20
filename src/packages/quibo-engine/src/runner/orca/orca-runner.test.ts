@@ -30,11 +30,11 @@ const exec: Exec = async (program, args, cwd) => {
   const results: Record<string, unknown> = {
     'repo add': {},
     'worktree list': { worktrees: [] },
-    'worktree create': {
-      worktree,
-      launch: { outcome: { kind: 'terminal', handle: 'h1', paneKey: 't:l' }, worktreeId: 'w1' }
+    'worktree create': { worktree },
+    'agent launch': {
+      outcome: { kind: 'terminal', handle: 'h1', paneKey: 't:l' },
+      worktreeId: 'w1'
     },
-    'agent launch': { outcome: { kind: 'terminal', handle: 'h1' }, worktreeId: 'w1' },
     'terminal list': { terminals: terminal ? [terminal] : [], truncated: false },
     'terminal close': {},
     'worktree rm': {},
@@ -53,7 +53,7 @@ const exec: Exec = async (program, args, cwd) => {
 const runner = () => {
   const options = { orcaRunner: { stateDir: join(root, 'state'), pollMs: 5 } }
   const config = { dsn: '', host: '127.0.0.1', port: 0, runner: 'orca' as const, options }
-  return createOrcaRunnerWith({ config }, exec)
+  return createOrcaRunnerWith({ config, definitions: { enabled: async () => [] } }, exec)
 }
 
 function request(overrides: Partial<RunRequest> = {}): RunRequest {

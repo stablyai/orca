@@ -25,6 +25,8 @@ export type DefinitionInput = {
 /** Changes are for people who own or administer the organisation. */
 export type DefinitionService = {
   list(actor: Actor): Promise<DefinitionSummary[]>
+  /** With content, for runners to put into checkouts. */
+  enabled(): Promise<Definition[]>
   get(actor: Actor, kind: DefinitionKind, name: string): Promise<Definition>
   save(actor: Actor, input: DefinitionInput): Promise<Definition>
   setDisabled(

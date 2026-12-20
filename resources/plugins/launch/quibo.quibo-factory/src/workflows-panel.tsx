@@ -186,7 +186,11 @@ function Editor({ data }: { data: WorkflowsView }) {
       <Row gap="sm">
         <Button
           size="sm"
-          disabled={read(busy) || !current.name.trim()}
+          disabled={
+            read(busy) ||
+            !current.name.trim() ||
+            (current.runner.kind === 'machine' && !current.runner.machineId)
+          }
           onPress={() => void save(organisation)}
         >
           Save
