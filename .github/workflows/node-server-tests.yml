@@ -572,12 +572,32 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+        id: mobile-source
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+          # Same inputs as the PR mobile gate.
+          sparse-checkout: |
+            .github
+            config
+            mobile
+            native
+            src/packages
+            src/shared
       # Uncached: mobile/** and src/shared/** change several times an hour, so a keyed bundle never hits (#67606).
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
+      # Only the matching release bundle needs maps. Server artifacts never include them.
+      - uses: actions/upload-artifact@v7
+        id: mobile-maps
+        if: inputs.build_template && github.run_attempt == 1
+        background: true
+        continue-on-error: true
+        with:
+          name: orcad-mobile-web-sourcemaps-${{ steps.mobile-source.outputs.commit }}
+          path: out/mobile-web-sourcemaps/
+          if-no-files-found: ignore
+          retention-days: 1
       - uses: actions/upload-artifact@v7
         with:
           name: orcad-mobile-web-bundle
@@ -585,6 +605,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      - wait: mobile-maps
 
   linux_glibc_floor:
     needs: [changes, mobile_web_bundle]
