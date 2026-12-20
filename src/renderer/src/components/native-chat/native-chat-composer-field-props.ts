@@ -80,6 +80,8 @@ export type NativeChatComposerFieldProps = {
   /** macOS desktop only: native region capture whose PNG enters the ordinary image paste intake. */
   onScreenshot?: () => void
   screenshotDisabled?: boolean
+  /** Remote attachment intake can upload the selected pixels before the message is sent. */
+  screenshotUploadsBeforeSend?: boolean
   isCapturingScreenshot?: boolean
   onDictationToggle: () => void
   onDictationHoldStart: () => void
