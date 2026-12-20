@@ -227,7 +227,7 @@ export class BotItemsEdits extends BotItemsReads {
     ask: BotItemAsk,
     changes: BotItemSetInput
   ): boolean {
-    if (item.status !== 'needs_you' || Boolean(changes.images?.length)) {
+    if (item.status !== 'needs_you') {
       return false
     }
     const openAskId = this.waitingAsk(item)

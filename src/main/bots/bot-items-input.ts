@@ -1,6 +1,7 @@
 // What item writes take and give back, and the bounds every write is held to.
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import {
   BOT_ITEM_LIMITS,
   botItemCommentImages,
@@ -240,43 +241,16 @@ export function botItemEventMatchesOpenAsk(
   ask: BotItemAsk,
   changes: Pick<BotItemSetInput, 'images' | 'askedInConversation' | 'chatQuestion'>
 ): boolean {
-  if (Boolean(changes.images?.length) || botItemCommentImages(data).length > 0) {
-    return false
-  }
-  if (changes.askedInConversation && data.askedInConversation !== changes.askedInConversation) {
-    return false
-  }
-  if (changes.chatQuestion) {
-    const kept = isBotItemChatQuestion(data.chatQuestion) ? data.chatQuestion : null
-    if (
-      kept?.sessionId !== changes.chatQuestion.sessionId ||
-      kept?.itemId !== changes.chatQuestion.itemId
-    ) {
-      return false
-    }
-  }
-  const existing = botItemAskOf(data)
-  return existing !== null && botItemAsksEqual(existing, ask)
-}
-
-/** True when two parsed asks have identical context, question prompts, options, and flags. */
-export function botItemAsksEqual(a: BotItemAsk, b: BotItemAsk): boolean {
-  if ((a.context ?? '') !== (b.context ?? '') || a.questions.length !== b.questions.length) {
-    return false
-  }
-  return a.questions.every((qa, index) => {
-    const qb = b.questions[index]!
-    return (
-      qa.prompt === qb.prompt &&
-      qa.recommended === qb.recommended &&
-      Boolean(qa.multi) === Boolean(qb.multi) &&
-      qa.options.length === qb.options.length &&
-      qa.options.every((oa, at) => {
-        const ob = qb.options[at]!
-        return oa.label === ob.label && (oa.detail ?? '') === (ob.detail ?? '')
-      })
-    )
-  })
+  return (
+    !changes.images?.length &&
+    botItemCommentImages(data).length === 0 &&
+    data.askedInConversation === changes.askedInConversation &&
+    isDeepStrictEqual(
+      isBotItemChatQuestion(data.chatQuestion) ? data.chatQuestion : undefined,
+      changes.chatQuestion
+    ) &&
+    isDeepStrictEqual(botItemAskOf(data), ask)
+  )
 }
 
 /** Each link once, first spelling kept: what an add checks and then stores. */

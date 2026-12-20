@@ -84,9 +84,7 @@ export async function writeResult(
     throw new BotItemError('not_found', 'The item is gone.')
   }
   runtime.botItems.numbers.saw(record.number)
-  if (!outcome.unchanged) {
-    runtime.botItems.changed([record])
-  }
+  runtime.botItems.changed([record])
   const [view] = await runtime.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
   if (outcome.eventId !== null) {
@@ -107,9 +105,7 @@ export async function writeResult(
     )
   }
   // A write from another chat of the bot owes the item's chat a mail.
-  if (!outcome.unchanged) {
-    await runtime.botItems.sendOwedMail()
-  }
+  await runtime.botItems.sendOwedMail()
   const { uid: _uid, eventId, ...rest } = outcome
   return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
 }
