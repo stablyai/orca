@@ -31,7 +31,15 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
   let started: number
   let finishRun: (outcome: RunOutcome) => void
 
+  let hostOptions: Record<string, string | number>
+
   beforeEach(async () => {
+    hostOptions = {
+      machineId: 'host',
+      intervalMs: 20,
+      minFreeDiskBytes: 0,
+      minFreeMemoryBytes: 0
+    }
     temp = await createTemporaryDatabase()
     await temp.db.migrate()
     await temp.db.query(`INSERT INTO members (id, name, role) VALUES ('owner', 'Owner', 'owner')`)
@@ -47,7 +55,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
       host: '127.0.0.1',
       port: 0,
       runner: 'fake' as const,
-      options: { dispatcher: { machineId: 'host', intervalMs: 20 } }
+      options: { dispatcher: hostOptions }
     }
     // Approvals and budget are stubbed: these cases only need them to stay out of the way.
     const partial = {
@@ -97,6 +105,22 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     expect
       .poll(async () => (await context.tickets.get(owner, ticketId)).status, { timeout: 5_000 })
       .toBe(status)
+
+  it('claims nothing while the machine is out of room, and resumes after', async () => {
+    hostOptions.minFreeDiskBytes = Number.MAX_SAFE_INTEGER
+    const ticket = await createTicket()
+    await dispatcher.start()
+    await expect
+      .poll(async () => (await context.tickets.get(owner, ticket.id)).reason, {
+        timeout: 5_000
+      })
+      .toBe('Host is blocked: low disk space')
+    expect(started).toBe(0)
+
+    hostOptions.minFreeDiskBytes = 0
+    await reaches(ticket.id, 'running')
+    expect(started).toBe(1)
+  })
 
   it('stops an agent whose claim was lost while it was launching', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
