@@ -59,7 +59,7 @@ async function enrichRepoGitUsernamesInBackground(
       continue
     }
     // A local project's runtime may run its Git in a distro, whatever its path.
-    const git = runtimeGit?.get(repo.id) ?? {}
+    const git = runtimeGit?.get(repo) ?? {}
     // E9: git on a stopped distro's repo boots it; leave it unattempted so a later pass retries.
     if (
       wslDistroForPath(repo.path, git.wslDistro) &&

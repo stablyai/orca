@@ -1,4 +1,8 @@
 import type { Repo } from '../../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   resolveLocalProjectRuntimeForRepo,
@@ -114,13 +118,13 @@ export function getProjectRuntimeReadGitOptions(
 }
 
 /**
- * `getProjectRuntimeReadGitOptions` for many repos in O(projects + repos): only repos whose reads
- * run in a distro are keyed. Null, with no work, off Windows or when no project runs in WSL.
+ * `getProjectRuntimeReadGitOptions` for many repos in O(projects + repos): only local repo rows whose
+ * reads run in a distro are keyed. Null, with no work, off Windows or when no project runs in WSL.
  */
 export function indexProjectRuntimeReadGitOptions(
   store: ProjectRuntimeResolutionStore,
   repos: readonly Repo[]
-): ReadonlyMap<string, LocalProjectWorktreeGitOptions> | null {
+): ReadonlyMap<Repo, LocalProjectWorktreeGitOptions> | null {
   if (process.platform !== 'win32') {
     return null
   }
@@ -138,15 +142,19 @@ export function indexProjectRuntimeReadGitOptions(
   }
   const legacyRepoIds = new Set(settings?.wslDriveLegacyGitRepoIds ?? [])
   const runtimes = resolveLocalProjectRuntimesForRepos(store, repos)
-  const index = new Map<string, LocalProjectWorktreeGitOptions>()
+  // Keyed by row: a same-id twin on another host is its own row, never the local one's.
+  const index = new Map<Repo, LocalProjectWorktreeGitOptions>()
   for (const repo of repos) {
+    if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
+      continue
+    }
     const runtime = runtimes.get(repo.id)
     if (isFolderRepo(repo) || legacyRepoIds.has(repo.id) || runtime?.status !== 'resolved') {
       continue
     }
     const options = getLocalProjectWorktreeGitOptionsForRuntime(repo, runtime)
     if (options.wslDistro) {
-      index.set(repo.id, options)
+      index.set(repo, options)
     }
   }
   return index
