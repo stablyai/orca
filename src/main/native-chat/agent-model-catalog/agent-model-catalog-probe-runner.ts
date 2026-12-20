@@ -1,3 +1,4 @@
+import { AgentModelCatalogRestart } from './agent-model-catalog-attempts'
 import type { ClaudeBackgroundFailedExit } from '../../../shared/text-generation/launch/claude-background-run-isolation'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import { StringDecoder } from 'node:string_decoder'
@@ -5,7 +6,10 @@ import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallbac
 
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
-import type { ProviderProcessClosePolicy } from '../../provider-process/provider-process-close'
+import type {
+  ProviderProcessClosePolicy,
+  ProviderProcessCloseResult
+} from '../../provider-process/provider-process-close'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../provider-process/provider-process-supervisor'
 import { providerLaunchFailed } from '../../provider-process/provider-executable-missing'
@@ -218,7 +222,7 @@ async function runAgentModelCatalogListingOnce(
     clearTimeout(timer)
     clearTimeout(partialTimer)
     options.signal?.removeEventListener('abort', onAbort)
-    await managed.close()
+    await closeProbe(managed, options.signal)
   }
 }
 
@@ -238,7 +242,22 @@ export function isAgentModelCatalogWorkTimeout(signal?: AbortSignal): boolean {
 
 export type AgentModelCatalogReady<T> = (cleanup: () => Promise<unknown>, partial?: () => T) => void
 
-export type AgentModelCatalogProbeConnection = { close(): Promise<unknown> }
+export type AgentModelCatalogProbeConnection = {
+  readonly lastCloseResult?: ProviderProcessCloseResult | null
+  close(): Promise<unknown>
+}
+
+async function closeProbe(
+  connection: AgentModelCatalogProbeConnection,
+  signal?: AbortSignal
+): Promise<void> {
+  let closed: unknown
+  try {
+    closed = await connection.close()
+  } finally {
+    AgentModelCatalogRestart.checkClose(signal, connection.lastCloseResult ?? closed)
+  }
+}
 
 export async function runAgentModelCatalogSession<C extends AgentModelCatalogProbeConnection, T>(
   open: () => C,
@@ -285,9 +304,12 @@ export async function runAgentModelCatalogSession<C extends AgentModelCatalogPro
     settled = true
     clearTimeout(timer)
     options.signal?.removeEventListener('abort', onAbort)
-    if (cleanup) {
-      await withTimeout(cleanup(), 1_000, undefined)
+    try {
+      if (cleanup) {
+        await withTimeout(cleanup(), 1_000, undefined)
+      }
+    } finally {
+      await closeProbe(connection, options.signal).catch(() => undefined)
     }
-    await connection.close().catch(() => undefined)
   }
 }

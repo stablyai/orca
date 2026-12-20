@@ -1,3 +1,4 @@
+import { AgentModelCatalogRestart } from '../../native-chat/agent-model-catalog/agent-model-catalog-attempts'
 import { access, constants } from 'node:fs/promises'
 import {
   assertStructuredAgentResolutionCurrent,
@@ -90,11 +91,15 @@ export async function readAgentCliVersion(
     return { version: null, started: false }
   }
   let result
+  let terminated = false
   try {
     result = await (windowsDiscovery?.runVersion ?? runProcess)({
       ...launch,
       args: [...prefixArgs, '--version'],
       terminationBarrier: true,
+      onChildTerminated: () => {
+        terminated = true
+      },
       signal: operation?.signal,
       timeoutMs:
         timeoutMs === null
@@ -126,6 +131,10 @@ export async function readAgentCliVersion(
     }
     warnRefused(input.program, `did not start (${String(error)})`)
     return { version: null, started: false }
+  } finally {
+    if (!terminated) {
+      AgentModelCatalogRestart.prevent(operation?.signal)
+    }
   }
   assertStructuredAgentResolutionCurrent(operation)
   const output = `${result.stdout}\n${result.stderr}`

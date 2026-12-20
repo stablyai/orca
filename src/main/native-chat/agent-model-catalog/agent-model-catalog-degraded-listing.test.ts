@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { runAgentModelCatalogSession } from './agent-model-catalog-probe-runner'
 import { AgentModelCatalogStore } from './agent-model-catalog-store'
 import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
 
@@ -165,6 +166,38 @@ it('a retry drops unpublished rows of the stopped probe and keeps both readers',
     for (const entry of await Promise.all([first, second])) {
       expect(entry?.models.map((model) => model.id)).toContain('gemini-4-neon')
     }
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('does not replace a listing when its agent received a kill but never confirmed exit', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const { store } = catalog()
+    const opened = Promise.withResolvers<void>()
+    let retrying = false
+    const listing = store.refresh('fp', 'antigravity', async (_models, owner) => {
+      if (retrying) {
+        return { models: FULL, origin: 'probe' }
+      }
+      return runAgentModelCatalogSession(
+        () => ({
+          lastCloseResult: { root: 'unverifiable', tree: null, killDelivered: true },
+          close: async () => true
+        }),
+        async () => {
+          opened.resolve()
+          return new Promise<never>(() => {})
+        },
+        { label: 'antigravity', signal: owner.signal, timeoutMs: null }
+      )
+    })
+    await opened.promise
+    vi.setSystemTime(Date.now() + MINUTE)
+    retrying = true
+    store.relistScope('fp')
+    expect(await listing).toBeNull()
   } finally {
     vi.useRealTimers()
   }

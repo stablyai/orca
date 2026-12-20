@@ -67,9 +67,9 @@ class AgentPickerAcquisition {
         this.jobs = this.jobs.map(resetAgentPickerJob)
       }
       this.demand = new AbortController()
-      this.outstanding = { catalog: 0, refresh: 0, relist: 0, support: this.outstanding.support }
+      this.outstanding = { ...this.outstanding, catalog: 0, refresh: 0 }
       this.stopInvalidation = this.reads.subscribeInvalidation?.(() => {
-        this.outstanding = { catalog: 0, refresh: 0, relist: 0, support: this.outstanding.support }
+        this.outstanding = { ...this.outstanding, catalog: 0, refresh: 0 }
         this.requeueCatalogs((v) => this.reads.refreshOnInvalidation?.(v) !== false, 'invalidate')
         this.publish()
         this.admit('catalog')
@@ -263,10 +263,10 @@ class AgentPickerAcquisition {
       void read
         .catch(() => undefined)
         .then(() => {
-          if (kind === 'support') {
-            this.outstanding.support--
-          } else {
-            outstanding[slot]--
+          // Support and explicit relists stay counted across invalidation and reopen.
+          const counts = slot === 'support' || slot === 'relist' ? this.outstanding : outstanding
+          counts[slot]--
+          if (kind !== 'support') {
             this.physicalCatalogs--
           }
           this.publish()
