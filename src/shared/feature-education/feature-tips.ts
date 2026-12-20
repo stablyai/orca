@@ -15,7 +15,13 @@ export type FeatureTipId =
 
 const CHAT_UI_HERE_EXTRA_SEEN_IDS = ['chat-ui-here-rollout-v1', 'chat-ui-here-v2'] as const
 
-export type FeatureTipSeenId = FeatureTipId | (typeof CHAT_UI_HERE_EXTRA_SEEN_IDS)[number]
+// Not a tip, and left out of FEATURE_TIP_SEEN_IDS so dev education suppression keeps the landing.
+export const FACTORY_LANDING_SEEN_ID = 'factory-default-landing'
+
+export type FeatureTipSeenId =
+  | FeatureTipId
+  | (typeof CHAT_UI_HERE_EXTRA_SEEN_IDS)[number]
+  | typeof FACTORY_LANDING_SEEN_ID
 
 type ChatUiLaunchTipSavedSettings = Pick<
   TelemetrySettings,
@@ -47,7 +53,7 @@ function wasChatUiLaunchTipHeldBackOffChatUi(
 }
 
 export function getFeatureTipSeenId(
-  id: FeatureTipId,
+  id: FeatureTipSeenId,
   telemetry: ChatUiLaunchTipSavedSettings | undefined
 ): FeatureTipSeenId {
   if (id !== 'chat-ui-here') {
@@ -166,7 +172,7 @@ export function isFeatureTipId(value: unknown): value is FeatureTipId {
 }
 
 export function isFeatureTipSeenId(value: unknown): value is FeatureTipSeenId {
-  return FEATURE_TIP_SEEN_IDS.some((id) => id === value)
+  return value === FACTORY_LANDING_SEEN_ID || FEATURE_TIP_SEEN_IDS.some((id) => id === value)
 }
 
 export function normalizeFeatureTipIds(value: unknown): FeatureTipSeenId[] {
