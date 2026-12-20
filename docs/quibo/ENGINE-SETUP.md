@@ -98,21 +98,25 @@ Good to know:
 
 ## 5. Members and logins
 
-This needs the central database. On the owner's computer, add a member, then create their login:
+This needs the central database. On the owner's computer, add a member, then invite them:
 
 ```sh
 quibo-engine member add Sam member
-quibo-engine member login Sam
+quibo-engine member invite Sam
 quibo-engine members
 ```
 
-Roles are in [organizations and roles](./ORGS-AND-ROLES.md). `member login` prints a `login` and `password` once: send them to the member privately. To replace a lost password, run `quibo-engine member login Sam --reset`.
+Roles are in [organizations and roles](./ORGS-AND-ROLES.md). An owner or admin can invite; only an owner can invite an owner. `member invite` prints a `login` and `code` once: send them to the member privately. The code works once and expires after 72 hours (`--hours`, up to 168). The database stores only its hash, and the login can see nothing until the code is redeemed. To replace an expired or lost invite, or a lost password, run `quibo-engine member invite Sam --reset`.
+
+`quibo-engine member login Sam` still creates a permanent password directly, for your own computers or a cloud runner.
 
 The member follows steps 1 to 3 on their computer, with a new local database and this central URL:
 
 ```sh
-QUIBO_ENGINE_CENTRAL_DSN=postgres://LOGIN:PASSWORD@HOST:5432/quibo
+QUIBO_ENGINE_CENTRAL_DSN=postgres://LOGIN:CODE@HOST:5432/quibo
 ```
+
+On its first start the engine redeems the code, chooses a new password and saves it in the settings file. Do not put the code back: if `QUIBO_ENGINE_CENTRAL_DSN` is still exported in your shell, unset it before reinstalling the service, or the used code overwrites the saved password.
 
 Members can use the shared projects, but only an owner or admin can add projects or members.
 

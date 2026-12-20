@@ -6,10 +6,11 @@ import { EngineError } from '../contracts/errors'
 import { nameFailedDatabase } from '../db/name-failed-database'
 import { createEngine } from '../engine'
 import { prepareCentralCopy } from './central-copy'
-import { engineConfigFromEnv, readEnvFile } from './env-file'
+import { ENV_KEYS, engineConfigFromEnv, readEnvFile, writeEnvFile } from './env-file'
 import { followRunAgentsOff, prepareHostMachine } from './host-machine'
 import { rotateLog } from './log-rotation'
 import { stateFileFor } from './paths'
+import { redeemInvite } from './redeem-invite'
 
 const ROTATE_CHECK_MS = 60 * 60 * 1000
 
@@ -33,6 +34,11 @@ export async function runService(files: {
   )
   const dispatcher = z.record(z.string(), z.unknown()).parse(config.options.dispatcher ?? {})
   config.options.dispatcher = dispatcher
+  if (config.centralDsn) {
+    config.centralDsn = await redeemInvite(config.centralDsn, (dsn) => {
+      writeEnvFile(files.envFile, { ...readEnvFile(files.envFile), [ENV_KEYS.centralDsn]: dsn })
+    })
+  }
   const engine = createEngine(config)
   let unfollow: (() => void) | undefined
   try {

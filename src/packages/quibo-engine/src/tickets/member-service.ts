@@ -174,6 +174,10 @@ export function createMemberService(context: EngineContext): MemberService {
       requireManager(actor)
       // Strict: this arrives over RPC, so only a real boolean may replace a password.
       const reset = options?.reset === true
+      const hours = options?.inviteHours
+      if (hours !== undefined && !(Number.isInteger(hours) && hours >= 1 && hours <= 168)) {
+        throw new EngineError('invalid', 'An invite lasts between 1 and 168 whole hours')
+      }
       const password = randomBytes(24).toString('base64url')
       return refusable(
         context.db.transaction(async (tx) => {
@@ -185,14 +189,16 @@ export function createMemberService(context: EngineContext): MemberService {
             await tx.query('SELECT quibo_revoke_login($1)', [memberId])
           }
           const [row] = await tx.query<{ login: string }>(
-            'SELECT quibo_create_login($1, $2) AS login',
-            [memberId, password]
+            hours === undefined
+              ? 'SELECT quibo_create_login($1, $2) AS login'
+              : 'SELECT quibo_create_invite($1, $2, make_interval(hours => $3::int)) AS login',
+            hours === undefined ? [memberId, password] : [memberId, password, hours]
           )
           await context.events.append(tx, {
             ticketId: null,
             author: actor,
             type: 'member.login-created',
-            data: { memberId, reset }
+            data: { memberId, reset, invite: hours !== undefined }
           })
           return { login: row.login, password }
         })
