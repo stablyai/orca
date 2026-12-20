@@ -34,15 +34,9 @@ import {
   getStoredNotificationSettings,
   isBrowserPageFocused,
   isQuietBotReply,
-  isValidDispatchRequest
+  isValidDispatchRequest,
+  type ActiveBrowserNotification
 } from './web-notification-dispatch-guards'
-
-type ActiveBrowserNotification = {
-  notification: Notification
-  request: NotificationDispatchRequest
-  id: string | undefined
-  paneKey: string | undefined
-}
 
 const BROWSER_NOTIFICATION_DISPLAY_CONFIRMATION_TIMEOUT_MS = 2500
 
@@ -79,9 +73,6 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
     if (!isValidDispatchRequest(raw)) {
       return { delivered: false, reason: 'invalid-request' }
     }
-    if (structuredSettlement.promptWasSettled(raw)) {
-      return { delivered: false, reason: 'already-read' }
-    }
     let args = raw
     const settings: NotificationSettings = getStoredNotificationSettings()
 
@@ -90,6 +81,9 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
       (!alertsOnViewedPrompts(settings) || args.structuredOrigin?.cause.kind !== 'prompt')
     ) {
       args = { ...args, viewedPrompt: undefined }
+    }
+    if (structuredSettlement.wasAddressed(raw, args)) {
+      return { delivered: false, reason: 'already-read' }
     }
 
     if (!settings.enabled) {
@@ -222,6 +216,7 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
       if (!isNotificationAttentionAcknowledgement(acknowledgement)) {
         return Promise.resolve({ dismissed: 0 })
       }
+      structuredSettlement.recordAcknowledgement(acknowledgement, executionHost)
       return Promise.resolve(
         dismissMatching((entry) => {
           if (entry.request.viewedPrompt && acknowledgement.worktree === undefined) {
@@ -238,6 +233,7 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
           }
           return (
             entry.request.structuredOrigin === undefined &&
+            entry.request.executionHost === executionHost &&
             entry.paneKey !== undefined &&
             acknowledgement.reads.some((read) => read.paneKey === entry.paneKey)
           )
@@ -259,6 +255,7 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
           ...structuredReads.map((read) => read.paneKey)
         ].filter((paneKey): paneKey is string => typeof paneKey === 'string')
       )
+      structuredSettlement.recordDismissReads(structuredReads)
       return Promise.resolve(
         dismissMatching((entry) => {
           if (entry.id !== undefined && idSet.has(entry.id)) {

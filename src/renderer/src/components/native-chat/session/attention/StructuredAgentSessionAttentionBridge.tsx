@@ -211,19 +211,21 @@ function StructuredAgentSessionOwnedAttention({
                 status.getSnapshot().get(tab.entityId),
                 owed.raisedAt
               )
-            if (!alreadyResolved) {
-              if (alertsOnViewedPrompts(useAppStore.getState().settings?.notifications)) {
-                mayKeepPromptBanner.current = true
-              }
-              const ownRead = (read: StructuredSubjectRead | undefined) =>
-                read?.sessionId === tab.entityId && sameStructuredReadTarget(read.target, target)
-                  ? read
-                  : undefined
-              dispatchStructuredPromptAttention(tab, edge.prompt, target, () => ({
-                latest: ownRead(readFrontier.current),
-                explicit: ownRead(explicitFrontier.current)
-              }))
+            if (
+              !alreadyResolved &&
+              alertsOnViewedPrompts(useAppStore.getState().settings?.notifications)
+            ) {
+              mayKeepPromptBanner.current = true
             }
+            const ownRead = (read: StructuredSubjectRead | undefined) =>
+              read?.sessionId === tab.entityId && sameStructuredReadTarget(read.target, target)
+                ? read
+                : undefined
+            dispatchStructuredPromptAttention(tab, edge.prompt, target, () => ({
+              latest: ownRead(readFrontier.current),
+              explicit: ownRead(explicitFrontier.current),
+              suppressDelivery: alreadyResolved
+            }))
             // Settle after any dispatch so main can reconcile the relay it just recorded.
             settleRelayedPrompt.current()
           }

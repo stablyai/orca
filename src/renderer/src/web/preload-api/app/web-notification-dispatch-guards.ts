@@ -5,17 +5,28 @@ import {
 import {
   isAttentionCursor,
   isStructuredAttentionOrigin,
+  isStructuredAttentionRead,
   structuredPromptWasSettled,
   type StructuredAttentionState
 } from '../../../../../shared/agent-session/view/agent-session-attention'
 import type {
+  NotificationAttentionAcknowledgement,
   NotificationDispatchRequest,
   NotificationDismissResult,
-  NotificationSettings
+  NotificationSettings,
+  StructuredNotificationRead
 } from '../../../../../shared/notifications/notification-settings-types'
+import { NotificationAttentionReadFrontiers } from '../../../../../shared/notifications/notification-attention-acknowledgement'
 import { isQuietBotResult } from '../../../../../shared/bot-quiet-result'
 import { getDefaultNotificationSettings } from '../../../../../shared/notifications/notification-settings-defaults'
 import { SETTINGS_STORAGE_KEY, readJson } from '../web-storage'
+
+export type ActiveBrowserNotification = {
+  notification: Notification
+  request: NotificationDispatchRequest
+  id: string | undefined
+  paneKey: string | undefined
+}
 
 const VALID_SOURCES: ReadonlySet<string> = new Set(['agent-task-complete', 'terminal-bell', 'test'])
 
@@ -90,6 +101,7 @@ export function createStructuredNotificationSettlement(
   ) => NotificationDismissResult
 ) {
   const settledBySession = new Map<string, StructuredAttentionState>()
+  const readFrontiers = new NotificationAttentionReadFrontiers()
   const sessionKey = (
     scope: StructuredAttentionState['scope'],
     sessionId: string,
@@ -114,6 +126,22 @@ export function createStructuredNotificationSettlement(
       }
     }
   }
+  const promptWasSettled = (
+    request: Pick<NotificationDispatchRequest, 'structuredOrigin' | 'executionHost'>
+  ): boolean => {
+    const origin = request.structuredOrigin
+    if (!isStructuredAttentionOrigin(origin) || origin.cause.kind !== 'prompt') {
+      return false
+    }
+    const state = settledBySession.get(
+      sessionKey(origin.scope, origin.sessionId, request.executionHost)
+    )
+    return (
+      state !== undefined &&
+      state.journalCursor?.epoch === origin.journalCursor.epoch &&
+      structuredPromptWasSettled(origin, request.executionHost, state)
+    )
+  }
   return {
     settleStructuredPrompts: (
       scope: unknown,
@@ -137,21 +165,23 @@ export function createStructuredNotificationSettlement(
       )
       return Promise.resolve()
     },
-    promptWasSettled: (
-      request: Pick<NotificationDispatchRequest, 'structuredOrigin' | 'executionHost'>
-    ): boolean => {
-      const origin = request.structuredOrigin
-      if (!isStructuredAttentionOrigin(origin) || origin.cause.kind !== 'prompt') {
-        return false
+    wasAddressed: (
+      request: NotificationDispatchRequest,
+      normalized: NotificationDispatchRequest
+    ): boolean =>
+      promptWasSettled(request) ||
+      (!normalized.viewedPrompt &&
+        readFrontiers.covers({ ...normalized, origin: normalized.structuredOrigin })),
+    recordAcknowledgement: (
+      acknowledgement: NotificationAttentionAcknowledgement,
+      executionHost?: NotificationDispatchRequest['executionHost']
+    ): void => readFrontiers.accept(acknowledgement, executionHost),
+    recordDismissReads: (reads: readonly StructuredNotificationRead[]): void => {
+      for (const read of reads) {
+        if (isStructuredAttentionRead(read)) {
+          readFrontiers.accept({ reads: [read] }, read.executionHost)
+        }
       }
-      const state = settledBySession.get(
-        sessionKey(origin.scope, origin.sessionId, request.executionHost)
-      )
-      return (
-        state !== undefined &&
-        state.journalCursor?.epoch === origin.journalCursor.epoch &&
-        structuredPromptWasSettled(origin, request.executionHost, state)
-      )
     },
     structuredChatClosed: (paneKey: string): Promise<void> => {
       if (typeof paneKey === 'string' && paneKey) {

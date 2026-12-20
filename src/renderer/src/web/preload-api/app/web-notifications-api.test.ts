@@ -817,7 +817,7 @@ describe('web notification clicks and lifecycle', () => {
           scope,
           sessionId: 'session-3',
           cause: { kind: 'prompt', promptId: 'prompt-2' },
-          journalCursor: { epoch: 'e1', sequence: 5 }
+          journalCursor: { epoch: 'e1', sequence: 7 }
         }
       })
     ).resolves.toEqual({ delivered: true })
@@ -830,7 +830,7 @@ describe('web notification clicks and lifecycle', () => {
             paneKey,
             sessionId: 'session-3',
             scope,
-            observedCursor: { epoch: 'e1', sequence: 6 }
+            observedCursor: { epoch: 'e1', sequence: 8 }
           }
         ]
       )
