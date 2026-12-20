@@ -115,6 +115,7 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
         [JSON.stringify(after)]
       )
     } else if (table === 'events') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: events.author is a NOT NULL Actor
       author = await signedAuthor(tx, after.author as Actor)
       await addEvent(tx, { ...after, author })
     } else if (before) {
