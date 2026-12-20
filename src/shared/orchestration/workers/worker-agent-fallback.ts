@@ -51,14 +51,8 @@ export function workerFallbackTrigger(stop: WorkerStopFacts): WorkerFallbackTrig
   if (stop.reason === 'start-blocked') {
     return stop.blockedStart?.signIn === true ? 'sign-in' : null
   }
-  switch (stop.requestError?.kind) {
-    case 'usageLimitReached':
-      return 'usage-limit'
-    case 'notSignedIn':
-      return 'sign-in'
-    default:
-      return null
-  }
+  const kind = stop.requestError?.kind
+  return kind === 'usageLimitReached' ? 'usage-limit' : kind === 'notSignedIn' ? 'sign-in' : null
 }
 
 export type WorkerFallbackDecision =
