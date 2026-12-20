@@ -1,7 +1,6 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
 import {
   CONNECTOR_ITEM_ASK_LIMITS,
-  type ConnectorItemAskContent,
   type ConnectorItemAskSyncRequest,
   type ConnectorItemAskTerminalReason
 } from '../../shared/connector-item-ask-contract'
@@ -21,37 +20,18 @@ import {
   type DrainPassCtx,
   type DrainRuntime
 } from './bot-item-slack-drain-confirm'
-import { isValidOpenEvent, isValidOpenItem } from './bot-item-slack-drain-refresh'
+import {
+  baseReq,
+  isValidOpenEvent,
+  isValidOpenItem,
+  openSyncRequest
+} from './bot-item-slack-drain-refresh'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const
 const PERMANENT_HTTP = new Set([400, 403, 404, 413, 422])
 type Intent = BotItemSlackIntentRecord
 
-const baseReq = (i: Intent) => ({
-  v: 1 as const,
-  botId: i.botId,
-  itemUid: i.itemUid,
-  cycle: i.cycle,
-  revision: i.revision,
-  conversation: { source: 'slack' as const, externalId: i.externalId }
-})
-
-export const openSyncRequest = (
-  i: Intent,
-  itemNumber: number,
-  title: string,
-  content: ConnectorItemAskContent,
-  refresh?: true
-): Extract<ConnectorItemAskSyncRequest, { state: 'open' }> => ({
-  ...baseReq(i),
-  state: 'open',
-  askEventId: i.desiredEvent,
-  itemNumber,
-  title,
-  content,
-  ...(refresh ? { refresh: true as const } : {})
-})
 const recordRetry = (rt: DrainRuntime, rKey: string, after: number | null, exhaust = false) => {
   const d = rt.deps.retryDelaysMs ?? RETRY_MS
   const n = exhaust ? d.length + 1 : (rt.retries.get(rKey)?.attempts ?? 0) + 1

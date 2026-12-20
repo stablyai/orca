@@ -1,13 +1,41 @@
 // Periodic and refill-triggered refresh for already-acked open Slack question cards.
+import type {
+  ConnectorItemAskContent,
+  ConnectorItemAskSyncRequest
+} from '../../shared/connector-item-ask-contract'
 import { sanitizeSlackItemAskPayload } from '../connector-cloud/connector-slack-text'
 import type { DrainPassCtx, DrainRuntime } from './bot-item-slack-drain-confirm'
-import { openSyncRequest } from './bot-item-slack-drain-step'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
 export const SLACK_ITEM_ASK_REFRESH_INTERVAL_MS = 20 * 60_000
 
 type Intent = BotItemSlackIntentRecord
+
+export const baseReq = (i: Intent) => ({
+  v: 1 as const,
+  botId: i.botId,
+  itemUid: i.itemUid,
+  cycle: i.cycle,
+  revision: i.revision,
+  conversation: { source: 'slack' as const, externalId: i.externalId }
+})
+
+export const openSyncRequest = (
+  i: Intent,
+  itemNumber: number,
+  title: string,
+  content: ConnectorItemAskContent,
+  refresh?: true
+): Extract<ConnectorItemAskSyncRequest, { state: 'open' }> => ({
+  ...baseReq(i),
+  state: 'open',
+  askEventId: i.desiredEvent,
+  itemNumber,
+  title,
+  content,
+  ...(refresh ? { refresh: true as const } : {})
+})
 
 export const isValidOpenItem = (item: BotItemRecord, i: Intent): boolean =>
   item.status === 'needs_you' &&
