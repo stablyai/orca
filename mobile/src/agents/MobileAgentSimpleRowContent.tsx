@@ -133,7 +133,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '400',
     color: colors.textPrimary
   },
-  titleUnread: { fontWeight: '600' },
+  titleUnread: { fontWeight: '500' },
   where: { ...type.rowSubtitle, color: colors.textMuted },
   workers: {
     flexDirection: 'row',

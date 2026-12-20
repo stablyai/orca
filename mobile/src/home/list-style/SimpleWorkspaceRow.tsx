@@ -351,7 +351,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '400',
     color: colors.textPrimary
   },
-  titleUnread: { fontWeight: '600' },
+  titleUnread: { fontWeight: '500' },
   spacer: { flex: 1, minWidth: spacing.sm },
   faces: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   face: {
