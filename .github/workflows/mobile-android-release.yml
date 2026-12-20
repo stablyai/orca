@@ -47,6 +47,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            config
+            mobile
+            src/packages
+            src/shared
 
       # Play only accepts bundles signed with the upload key, and re-signs them with Google's app signing key.
       - name: Check upload key configuration
@@ -171,6 +177,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: mobile/fastlane
 
       - name: Download AAB artifact
         uses: actions/download-artifact@v8
@@ -231,6 +239,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            mobile/fastlane
+            config/scripts/release/publication
 
       - name: Setup Ruby and fastlane
         uses: ruby/setup-ruby@v1
