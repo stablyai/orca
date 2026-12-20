@@ -4,10 +4,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { useNativeChatPickerCommandDispatch } from './use-native-chat-picker-command-dispatch'
+import type { NativeChatSendHandle } from '../../session/terminal/send/native-chat-runtime-send'
 
 const runtimeSend = vi.hoisted(() => ({
-  sendNativeChatMessage: vi.fn(() => ({ cancel: () => {}, settleAfterMs: 0 })),
-  sendNativeChatTypedCommand: vi.fn(() => ({ cancel: () => {}, settleAfterMs: 0 }))
+  sendNativeChatMessage: vi.fn((): NativeChatSendHandle => ({
+    cancel: () => {},
+    settleAfterMs: 0
+  })),
+  sendNativeChatTypedCommand: vi.fn((): NativeChatSendHandle => ({
+    cancel: () => {},
+    settleAfterMs: 0
+  }))
 }))
 vi.mock('../../session/terminal/send/native-chat-runtime-send', () => ({
   sendNativeChatMessage: runtimeSend.sendNativeChatMessage,
@@ -37,6 +44,8 @@ describe('useNativeChatPickerCommandDispatch terminal line guard', () => {
     const setNotice = vi.fn()
     const setDraft = vi.fn()
     const trackPendingSend = vi.fn()
+    const onSlashCommand = vi.fn()
+    const onCommandSent = vi.fn()
     const hook = renderHook(() =>
       useNativeChatPickerCommandDispatch({
         agent,
@@ -44,6 +53,8 @@ describe('useNativeChatPickerCommandDispatch terminal line guard', () => {
         isDispatchingSessionOption: false,
         resolveTarget: () => ({ ptyId: 'pty-1' }),
         readTerminalDraft,
+        onSlashCommand,
+        onCommandSent,
         sessionOptionsSurface: null,
         trackPendingSend,
         setDraft,
@@ -54,7 +65,14 @@ describe('useNativeChatPickerCommandDispatch terminal line guard', () => {
         setNotice
       })
     )
-    return { dispatch: hook.result.current, setDraft, setNotice, trackPendingSend }
+    return {
+      dispatch: hook.result.current,
+      setDraft,
+      setNotice,
+      trackPendingSend,
+      onSlashCommand,
+      onCommandSent
+    }
   }
 
   it('refuses the Codex typed command while the terminal line holds unsent text', () => {
@@ -141,5 +159,48 @@ describe('useNativeChatPickerCommandDispatch terminal line guard', () => {
       readInputLine: readTerminalDraft,
       requireEmptyInputLine: true
     })
+  })
+
+  const flushOutcome = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('records no marker when the queued writer refuses a preserved mouse command', async () => {
+    runtimeSend.sendNativeChatTypedCommand.mockReturnValueOnce({
+      cancel: () => {},
+      settleAfterMs: 0,
+      outcome: Promise.resolve('not-submitted')
+    })
+    const { dispatch, onSlashCommand, onCommandSent } = dispatchFor('codex', () => '')
+
+    dispatch(clearItem, { preserveTerminalInput: true })
+    await flushOutcome()
+
+    expect(onSlashCommand).not.toHaveBeenCalled()
+    expect(onCommandSent).not.toHaveBeenCalled()
+  })
+
+  it('records the marker only after a preserved mouse command is submitted', async () => {
+    const handle: NativeChatSendHandle = {
+      cancel: () => {},
+      settleAfterMs: 0,
+      outcome: Promise.resolve('submitted')
+    }
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce(handle)
+    const { dispatch, onSlashCommand, onCommandSent } = dispatchFor('claude', () => '')
+
+    dispatch(clearItem, { preserveTerminalInput: true })
+    expect(onSlashCommand).not.toHaveBeenCalled()
+    await flushOutcome()
+
+    expect(onSlashCommand).toHaveBeenCalledWith('/clear')
+    expect(onCommandSent).toHaveBeenCalledWith('/clear', handle)
+  })
+
+  it('records the keyboard marker immediately', () => {
+    const { dispatch, onSlashCommand, onCommandSent } = dispatchFor('codex', () => '')
+
+    dispatch(clearItem)
+
+    expect(onSlashCommand).toHaveBeenCalledWith('/clear')
+    expect(onCommandSent).toHaveBeenCalledWith('/clear', expect.anything())
   })
 })

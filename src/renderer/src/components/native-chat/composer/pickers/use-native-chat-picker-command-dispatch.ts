@@ -122,9 +122,21 @@ export function useNativeChatPickerCommandDispatch(args: {
       trackPendingSend(delivery)
       emitNativeChatPickerItemAccepted({ agent, itemKind: 'command' })
       // Match typed-command composer cleanup; stale attachments must not ride the next prompt.
-      onSlashCommand?.(text)
+      const recordCommandMarker = (): void => {
+        onSlashCommand?.(text)
+        onCommandSent?.(text, delivery)
+      }
+      if (preserveTerminalInput) {
+        // The queued writer may still refuse if the terminal line gained text after dispatch; a marker recorded now would outlive a command the agent never received.
+        void delivery.outcome?.then((outcome) => {
+          if (outcome === 'submitted') {
+            recordCommandMarker()
+          }
+        })
+      } else {
+        recordCommandMarker()
+      }
       sessionOptionsSurface?.recordOutgoingCommand(text)
-      onCommandSent?.(text, delivery)
       emitNativeChatMessageSent({
         agent,
         runtime: nativeChatComposerTargetIsRemote(target.ptyId) ? 'remote' : 'local'
