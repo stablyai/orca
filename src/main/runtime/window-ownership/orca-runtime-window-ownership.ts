@@ -19,6 +19,7 @@ import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-str
 import { resumeQuitAbortedRuntimeProjection } from '../terminal/surface/main-terminal-surfaces'
 import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
+import { WindowMembershipScan } from './runtime-window-ownership-catalog-rows'
 import {
   prunePendingWorktreesForItemGone,
   prunePendingWorktreesFromScan,
@@ -92,6 +93,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       this.getOwnershipLayoutStream().invalidatePartitionExclusion(hostId)
     )
     this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
+    const membershipScan = new WindowMembershipScan()
     this.windowOwnership.setPorts({
       layout: {
         publishOwnerChange: (workspaces) => {
@@ -103,6 +105,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         ...this.splitWorkspaces.layoutPort()
       },
       catalog: createRuntimeWindowOwnershipCatalog({
+        membershipScan,
         getStore: () => this.store,
         getWorkspaceRows: () => this.getOwnershipWorkspaceRows(),
         getPairedServerRows: () => this.getOwnershipPairedServerRows(),
@@ -127,6 +130,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       stopMembershipWatches?.()
       stopMembershipWatches = null
       if (!hasClaims) {
+        membershipScan.clear()
         this.pendingCreatedWorktrees.clear()
         return
       }
@@ -152,6 +156,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         this.windowOwnership.scheduleMembershipReconcile()
       )
       const unsubGone = onOwnershipItemGone((event) => {
+        membershipScan.remove(event, this.resolvedWorktrees.peek()?.worktrees)
         prunePendingWorktreesForItemGone(this.pendingCreatedWorktrees, event)
         this.windowOwnership.itemGone(event)
       })

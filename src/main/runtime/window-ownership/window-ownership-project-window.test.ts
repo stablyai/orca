@@ -10,6 +10,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import { notifyWorkspaceOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
@@ -294,7 +295,7 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(h.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
   })
 
-  it('runtime-level: a late initial scan landing after the 300 ms bound reconciles a committed project claim', async () => {
+  it('keeps project ownership from the late initial scan until the next scan replaces it', async () => {
     const repo = {
       id: REPO_A,
       path: '/repos/repo-a',
@@ -382,6 +383,21 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
       expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(projWin)
       expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(projWin)
     })
+
+    cachedWorktrees = undefined
+    await runtime.windowOwnership.reconcileMembershipNow()
+    expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(projWin)
+
+    cachedWorktrees = { worktrees: [...scannedRows] }
+    notifyWorkspaceOwnershipGone(HOST, WS_2)
+    await runtime.windowOwnership.reconcileMembershipNow()
+    expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+    expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(projWin)
+
+    cachedWorktrees = { worktrees: [] }
+    await runtime.windowOwnership.reconcileMembershipNow()
+    expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    await runtime.windowOwnership.release(projWin)
   })
 
   it('R1: post-scan restore membership refresh serializes behind queued releases and in-flight claim transfers without overwriting applied owners mid-transfer', async () => {

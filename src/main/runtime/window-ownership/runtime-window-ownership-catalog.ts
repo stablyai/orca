@@ -37,10 +37,12 @@ import {
   findCatalogWorkspaceRow,
   indexCatalogRowsByIdentity,
   lookupCatalogWorkspaceRow,
-  rowHostOf
+  rowHostOf,
+  type WindowMembershipScan
 } from './runtime-window-ownership-catalog-rows'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
+  readonly membershipScan?: WindowMembershipScan
   readonly getStore: () => RuntimeStore | null
   readonly getWorkspaceRows: () => WorkspaceRowsProducer | null
   readonly getPairedServerRows: () => PairedServerRowsProducer | null
@@ -68,7 +70,7 @@ export function createRuntimeWindowOwnershipCatalog(
   return {
     getMembershipInput() {
       const { store, rows, installationIdByStoreKey, pairedMetaByIdentity } =
-        collectUnfilteredCatalogRows(deps)
+        collectUnfilteredCatalogRows(deps, deps.membershipScan)
       const lineageById = store?.getAllWorktreeLineage?.() ?? {}
       const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
       const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}

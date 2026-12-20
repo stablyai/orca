@@ -19,14 +19,46 @@ import {
 } from '../../../shared/workspace/identity/workspace-scope'
 import { OWN_LINEAGE_STORE_KEY } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import type { WorkspaceLineageEdge } from '../../../shared/worktree/lineage-types'
+import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
 import type { Worktree } from '../../../shared/worktree/types'
+import { prunePendingWorktreesForItemGone } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeWindowOwnershipCatalogDeps } from './runtime-window-ownership-catalog'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
 
 export const rowHostOf = (hostId?: string | null): ExecutionHostId =>
   normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
 
-export function collectUnfilteredCatalogRows(deps: RuntimeWindowOwnershipCatalogDeps) {
+// The fallback catalog is absent during a Git scan. Only membership can reuse its last rows.
+export class WindowMembershipScan {
+  private source?: readonly Worktree[]
+  private remaining?: Map<WorkspaceIdentity, Worktree>
+
+  read(scan: readonly Worktree[] | undefined): Iterable<Worktree> {
+    if (scan && scan !== this.source) {
+      this.source = scan
+      this.remaining = undefined
+    }
+    return this.remaining?.values() ?? this.source ?? []
+  }
+
+  remove(event: ItemGoneEvent, scan: readonly Worktree[] | undefined): void {
+    this.read(scan)
+    if (this.source) {
+      this.remaining ??= indexCatalogRowsByIdentity(this.source)
+      prunePendingWorktreesForItemGone(this.remaining, event)
+    }
+  }
+
+  clear(): void {
+    this.source = undefined
+    this.remaining = undefined
+  }
+}
+
+export function collectUnfilteredCatalogRows(
+  deps: RuntimeWindowOwnershipCatalogDeps,
+  membershipScan?: WindowMembershipScan
+) {
   const store = deps.getStore()
   const rows: Worktree[] = []
   const seen = new Set<WorkspaceIdentity>()
@@ -39,10 +71,14 @@ export function collectUnfilteredCatalogRows(deps: RuntimeWindowOwnershipCatalog
     return true
   }
 
-  const localWorktrees =
-    deps.getWorkspaceRows()?.resolvedWorktrees() ?? deps.getCachedResolvedWorktrees() ?? []
+  const produced = deps.getWorkspaceRows()?.resolvedWorktrees()
+  const current = produced ?? deps.getCachedResolvedWorktrees()
+  const localWorktrees = produced ?? membershipScan?.read(current) ?? current ?? []
   const pendingCreated = deps.getPendingCreatedWorktrees?.()
   for (const wt of localWorktrees) {
+    if (!current && parseWorkspaceKey(wt.id)?.type === 'folder') {
+      continue
+    }
     const hostId = rowHostOf(wt.hostId)
     const identity = workspaceIdentityOf(hostId, wt.id)
     const pending = pendingCreated?.get(identity)
