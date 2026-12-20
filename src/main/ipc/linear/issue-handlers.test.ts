@@ -99,7 +99,7 @@ describe('linear:createIssue argument boundaries', () => {
       'description'
     )
 
-    // The desktop dialog sends whitespace-only text as a description; it stays unset there.
+    // Whitespace-only text stays unset here even if a caller sends it as a description.
     expect(
       await invokeCreating({ teamId: 'team-1', title: 'Title', description: '   ' })
     ).not.toHaveProperty('description')
