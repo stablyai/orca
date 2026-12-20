@@ -22,6 +22,13 @@ describe('terminal file-link line suffix', () => {
   })
 
   it.each([
+    ['  File "C:\\work\\src\\leak.py", lineno 7', 12, 'C:\\work\\src\\leak.py', 7],
+    ['  File "/home/u/my app/leak.py", lineno 12', 20, '/home/u/my app/leak.py', 12]
+  ])('reads the line Python tracemalloc prints in %s', (lineText, hoverColumn, pathText, line) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
     ['C:\\work\\tests\\math.cpp(9)', 4, 'C:\\work\\tests\\math.cpp', 9],
     ['C:\\my work\\math.cpp(9)', 12, 'C:\\my work\\math.cpp', 9],
     ['math.cpp(9)', 2, 'math.cpp', 9],
