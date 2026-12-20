@@ -80,8 +80,8 @@ export function BunAotRuntimeExperimentalSetting({
   const effectiveEnabled =
     !killSwitched &&
     !disabledAfterFailure &&
-    (settings.experimentalBunAotRuntime === true ||
-      (settings.experimentalBunAotRuntimeOptOut !== true && status?.enrolledByRollout === true))
+    settings.experimentalBunAotRuntimeOptOut !== true &&
+    (settings.experimentalBunAotRuntime === true || status?.enrolledByRollout === true)
   const activeInSession = status?.activeInSession ?? runtimeApi.activeInSession === true
   const isBusy =
     status?.state === 'downloading' || status?.state === 'stalled' || status?.state === 'verifying'
@@ -225,6 +225,25 @@ export function BunAotRuntimeExperimentalSetting({
             onCheckedChange={(checked) => void handleToggle(checked)}
           />
         </div>
+
+        {!dialogOpen &&
+        !killSwitched &&
+        effectiveEnabled &&
+        !activeInSession &&
+        status?.state === 'error' &&
+        status.error ? (
+          <div className="flex items-center justify-between gap-3 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2">
+            <p className="text-xs text-destructive">{status.error}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0"
+              onClick={() => void startDownloadAndEnable()}
+            >
+              {t('settings.experimental.bunAotRuntime.retry', 'Retry download')}
+            </Button>
+          </div>
+        ) : null}
 
         {restartPending && !dialogOpen ? (
           <div className="flex items-center justify-between gap-3 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2">

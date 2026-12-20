@@ -73,7 +73,7 @@ export function createBunAotRuntimeLifecycleController(options: {
   prestageForUpdate: (nextVersion: string) => Promise<void>
   scheduleSelfHealIfNeeded: () => void
   resetCircuitBreaker: () => void
-  cancelPendingWork: () => void
+  cancelPendingWork: (options?: { autoOnly?: boolean }) => void
   revokeCliMarkers: (channel?: ReleaseAssetPolicyChannel) => void
   handleKillSwitch: () => void
   dispose: () => void
@@ -130,7 +130,7 @@ export function createBunAotRuntimeLifecycleController(options: {
           if (available || disposed || circuitBreakerTripped || !options.isEnabled()) {
             return
           }
-          return options.manager.install({ clearCircuitBreaker: false })
+          return options.manager.install({ clearCircuitBreaker: false, source: 'auto' })
         })
         .catch(() => {})
     }, delayMs)
@@ -276,12 +276,12 @@ export function createBunAotRuntimeLifecycleController(options: {
     }
   }
 
-  const cancelPendingWork = (): void => {
+  const cancelPendingWork = (cancelOptions?: { autoOnly?: boolean }): void => {
     clearSelfHeal()
     prestageController?.abort()
     prestageController = null
     inFlightPrestageVersion = null
-    options.manager.cancel()
+    options.manager.cancel(cancelOptions)
   }
 
   const revokeCliMarkers = (channel?: ReleaseAssetPolicyChannel): void => {

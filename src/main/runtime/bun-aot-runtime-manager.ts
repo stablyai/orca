@@ -59,6 +59,7 @@ const DEFAULT_ROLLOUT_UI_STATE: BunAotRolloutUiState = {
 export class BunAotRuntimeManager {
   private readonly listeners = new Set<(status: BunAotRuntimeStatus) => void>()
   private abortController: AbortController | null = null
+  private currentInstallSource: 'manual' | 'auto' | null = null
   private current: BunAotRuntimeStatus
   private lastPublished: BunAotRuntimeStatus
 
@@ -69,6 +70,7 @@ export class BunAotRuntimeManager {
       resourcesPath?: string
       getRolloutState?: () => BunAotRolloutUiState
       onCircuitBreakerCleared?: () => void
+      onNoExecInstallFailure?: () => void
     }
   ) {
     const supported = resolveBunAotTarget() !== null
@@ -147,6 +149,14 @@ export class BunAotRuntimeManager {
       return this.current
     }
     const available = await this.resolveBinary()
+    if (!available && this.current.state === 'error') {
+      // Preserve a failed automatic/manual install error so Settings can display recovery UI.
+      const updatedError = this.nextStatus({})
+      if (!isSameBunAotRuntimeStatus(this.current, updatedError)) {
+        this.current = updatedError
+      }
+      return this.current
+    }
     // Why not publish: a read-only status check must not broadcast progress or rewrite the CLI marker.
     const updated = this.nextStatus({
       state: available ? 'ready' : 'not-installed',
@@ -166,7 +176,10 @@ export class BunAotRuntimeManager {
     this.options?.onCircuitBreakerCleared?.()
   }
 
-  async install(options?: { clearCircuitBreaker?: boolean }): Promise<BunAotRuntimeStatus> {
+  async install(options?: {
+    clearCircuitBreaker?: boolean
+    source?: 'manual' | 'auto'
+  }): Promise<BunAotRuntimeStatus> {
     const target = resolveBunAotTarget()
     if (!target) {
       return this.publish({ state: 'unsupported', error: 'Unsupported platform or architecture.' })
@@ -193,6 +206,7 @@ export class BunAotRuntimeManager {
     // Reserve the cancellable attempt BEFORE the first await so kill-switch/cancel aborts prep too.
     const controller = new AbortController()
     this.abortController = controller
+    this.currentInstallSource = options?.source ?? 'manual'
     const isCurrentAttempt = (): boolean =>
       this.abortController === controller && !controller.signal.aborted
 
@@ -225,23 +239,31 @@ export class BunAotRuntimeManager {
         getDownloadedBytes: () => this.current.downloadedBytes,
         onState: (next) => {
           this.publish(next.state === 'downloading' ? { ...NOT_INSTALLED_RESET, ...next } : next)
+        },
+        onNoExecError: () => {
+          void this.options?.onNoExecInstallFailure?.()
         }
       })
       return this.current
     } finally {
       if (this.abortController === controller) {
         this.abortController = null
+        this.currentInstallSource = null
       }
     }
   }
 
-  cancel(): BunAotRuntimeStatus {
+  cancel(options?: { autoOnly?: boolean }): BunAotRuntimeStatus {
+    if (options?.autoOnly && this.currentInstallSource !== 'auto') {
+      return this.current
+    }
     const downloading = this.isDownloadInFlight()
     const controller = this.abortController
     if (controller === null && !downloading) {
       return this.current
     }
     this.abortController = null
+    this.currentInstallSource = null
     controller?.abort()
     return downloading ? this.publish(NOT_INSTALLED_RESET) : this.current
   }

@@ -18,12 +18,14 @@ import {
 import {
   createBunAotCliMarkerSync,
   resolveBunAotTarget,
-  type BunAotCliRevokeScope
+  revokeAllBunAotCliMarkers
 } from '../runtime/bun-aot-runtime-download'
+import { writeBunAotDisabledAfterFailureMarker } from '../runtime/bun-aot-runtime-boot'
 import {
   disableBunAotForFutureSpawns,
   evaluateStoreBunAotRollout,
   installEarlyBunAotSafetyHooks,
+  resolveBunAotCliRevokeScope,
   type EarlyBunAotSafetyState
 } from '../runtime/bun-aot-runtime-early-safety'
 import {
@@ -95,6 +97,10 @@ function getOrCreateBootState(store: Store): BootState {
       disabledAfterFailure: false
     }))
     state.disabledAfterFailure = boot.disabledAfterFailure
+    if (policy?.killSwitch === true) {
+      const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
+      void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
+    }
     if (boot.active) {
       installEarlyBunAotSafetyHooks(state, userDataPath, appVersion)
     }
@@ -122,6 +128,12 @@ function getOrCreateManager(state: BootState, store: Store): BunAotRuntimeManage
       state.disabledAfterFailure = false
       state.earlyFallbackCount = 0
       state.lifecycle?.resetCircuitBreaker()
+    },
+    onNoExecInstallFailure: () => {
+      const userDataPath = app.getPath('userData')
+      const appVersion = app.getVersion()
+      state.disabledAfterFailure = true
+      void writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, 'noexec_filesystem')
     }
   })
   return state.manager
@@ -165,15 +177,8 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
     const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
     const isExplicitOptOut = (): boolean =>
       store.getSettings().experimentalBunAotRuntimeOptOut === true
-    const getRevokeScope = (): BunAotCliRevokeScope => {
-      if (isExplicitOptOut()) {
-        return 'all'
-      }
-      if (state.disabledAfterFailure || process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
-        return 'version'
-      }
-      return policyChannel ?? 'version'
-    }
+    const getRevokeScope = () =>
+      resolveBunAotCliRevokeScope({ store, userDataPath, appVersion, policyChannel })
     const syncMarker = createBunAotCliMarkerSync({
       userDataPath,
       appVersion,
@@ -247,7 +252,10 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
         void syncMarker()
         lifecycle.scheduleSelfHealIfNeeded()
       } else {
-        lifecycle.cancelPendingWork()
+        lifecycle.cancelPendingWork({ autoOnly: true })
+        if (!evaluateStoreBunAotRollout(store, policy).enabled) {
+          lifecycle.revokeCliMarkers(policyChannel)
+        }
         void syncMarker(false)
       }
       manager.notifyRolloutStateChanged()
@@ -283,25 +291,16 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
   manager.subscribe((status: BunAotRuntimeStatus) => {
     sendToAllFullWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
   })
-  const assertTrusted = (sender: Electron.WebContents): void => {
-    if (!isFullTrustUIRenderer(sender)) {
-      throw new Error('Unauthorized renderer')
-    }
+  const handleTrusted = <T>(channel: string, fn: () => T): void => {
+    ipcMain.handle(channel, (event) => {
+      if (!isFullTrustUIRenderer(event.sender)) {
+        throw new Error('Unauthorized renderer')
+      }
+      return fn()
+    })
   }
-  ipcMain.handle('app:bunAotRuntime:getStatus', (e) => {
-    assertTrusted(e.sender)
-    return manager.getStatus()
-  })
-  ipcMain.handle('app:bunAotRuntime:install', (e) => {
-    assertTrusted(e.sender)
-    return manager.install({ clearCircuitBreaker: true })
-  })
-  ipcMain.handle('app:bunAotRuntime:cancel', (e) => {
-    assertTrusted(e.sender)
-    return manager.cancel()
-  })
-  ipcMain.handle('app:bunAotRuntime:remove', (e) => {
-    assertTrusted(e.sender)
-    return manager.remove()
-  })
+  handleTrusted('app:bunAotRuntime:getStatus', () => manager.getStatus())
+  handleTrusted('app:bunAotRuntime:install', () => manager.install({ clearCircuitBreaker: true }))
+  handleTrusted('app:bunAotRuntime:cancel', () => manager.cancel())
+  handleTrusted('app:bunAotRuntime:remove', () => manager.remove())
 }

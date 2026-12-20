@@ -192,7 +192,12 @@ function inspectPublishedPolicy(gh, repo, tag) {
   const asset = assets.find((entry) => entry?.name === BUN_AOT_POLICY_ASSET)
   // Missing asset or incomplete `starter` upload: fall back to the saved revision marker in notes.
   if (!asset || (asset.state !== undefined && asset.state !== 'uploaded')) {
-    return { releaseExists: true, publishedRevision: parseBodyRevision(release.body) }
+    return {
+      releaseExists: true,
+      hasUploadedAsset: false,
+      publishedRevision: parseBodyRevision(release.body),
+      previousPayload: null
+    }
   }
   const downloadArgs = [
     'release',
@@ -216,7 +221,12 @@ function inspectPublishedPolicy(gh, repo, tag) {
     assetRevision !== null && noteRevision !== null
       ? Math.max(assetRevision, noteRevision)
       : (assetRevision ?? noteRevision)
-  return { releaseExists: true, publishedRevision, previousPayload: download.stdout }
+  return {
+    releaseExists: true,
+    hasUploadedAsset: true,
+    publishedRevision,
+    previousPayload: download.stdout
+  }
 }
 
 export function publishBunAotPolicy({
@@ -283,11 +293,49 @@ export function publishBunAotPolicy({
       try {
         ghOrThrow(gh, ['release', 'upload', tag, filePath, '--repo', repo, '--clobber'])
       } catch (uploadError) {
-        // Restore the previous policy asset if `--clobber` deleted it and replacement upload failed.
-        if (typeof previousPayload === 'string' && previousPayload.length > 0) {
+        // Re-inspect remote state before deciding recovery: an ambiguous disconnect after GitHub
+        // accepted the upload must NOT overwrite the newly published policy with the old payload.
+        const rechecked = (() => {
+          try {
+            return inspectPublishedPolicy(gh, repo, tag)
+          } catch {
+            return null
+          }
+        })()
+        if (rechecked?.hasUploadedAsset && rechecked.publishedRevision === policy.revision) {
+          ghOrThrow(gh, [
+            'release',
+            'edit',
+            tag,
+            '--repo',
+            repo,
+            '--draft=false',
+            '--prerelease',
+            '--latest=false',
+            '--notes',
+            buildReleaseNotes(policy.revision)
+          ])
+          return { tag, revision: policy.revision }
+        }
+        if (
+          rechecked &&
+          !rechecked.hasUploadedAsset &&
+          typeof previousPayload === 'string' &&
+          previousPayload.length > 0
+        ) {
           const backupPath = join(workDir, BUN_AOT_POLICY_ASSET)
           writeFileSync(backupPath, previousPayload, 'utf8')
           gh(['release', 'upload', tag, backupPath, '--repo', repo, '--clobber'])
+          // Reserve the attempted revision in notes so a leaked partial upload can never be reused.
+          gh([
+            'release',
+            'edit',
+            tag,
+            '--repo',
+            repo,
+            '--notes',
+            buildReleaseNotes(Math.max(publishedRevision, policy.revision))
+          ])
         }
         throw uploadError
       }

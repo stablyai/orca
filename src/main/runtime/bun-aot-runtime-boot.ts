@@ -141,6 +141,7 @@ export async function runManagedBunAotDownload(options: {
     error?: string | null
     stalledSeconds?: number
   }) => void
+  onNoExecError?: () => void
 }): Promise<void> {
   const startedAt = Date.now()
   let lastProgressBroadcastAt = 0
@@ -227,9 +228,13 @@ export async function runManagedBunAotDownload(options: {
       return
     }
     const message = error instanceof Error ? error.message : String(error)
+    const errorCode = sanitizeBunAotTelemetryErrorCode(error)
+    if (errorCode === 'noexec_filesystem') {
+      options.onNoExecError?.()
+    }
     trackBunAotLifecycle('download_failed', {
       ...elapsed,
-      error_code: sanitizeBunAotTelemetryErrorCode(error)
+      error_code: errorCode
     })
     options.onState({ state: 'error', error: message, stalledSeconds: 0 })
   } finally {

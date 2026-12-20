@@ -214,6 +214,17 @@ export async function downloadAndVerifyBunAotBinary(options: {
       }
       throwIfAborted(signal)
       await rename(tmpPath, installPath)
+      if (process.platform !== 'win32') {
+        try {
+          await access(installPath, fsConstants.X_OK)
+        } catch {
+          await rm(installPath, { force: true }).catch(() => {})
+          throw new BunAotDownloadError(
+            'noexec_filesystem',
+            'Installed runtime is not executable (userData filesystem may be mounted noexec).'
+          )
+        }
+      }
     } catch (error: unknown) {
       if (error instanceof BunAotDownloadError) {
         throw error
