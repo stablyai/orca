@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import {
   decideWorkerAgentFallback,
   workerFallbackTrigger,
@@ -24,11 +25,13 @@ export type WorkerAgentFallbackMove = {
   report: () => boolean
 }
 
-const RecordedFallback = z.looseObject({
-  terminal: z.string().nullish(),
-  fallbackAgents: z.array(z.string()).nullish(),
-  agentFallback: z.looseObject({ ran: z.array(z.string()) }).nullish()
-})
+const RecordedFallback = lazyZodSchema(() =>
+  z.looseObject({
+    terminal: z.string().nullish(),
+    fallbackAgents: z.array(z.string()).nullish(),
+    agentFallback: z.looseObject({ ran: z.array(z.string()) }).nullish()
+  })
+)
 
 /** The move a stop calls for, or null when it stays with the usual report. */
 export function planWorkerAgentFallback(
