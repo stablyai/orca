@@ -16,6 +16,10 @@ import type { PluginWorkerHandle } from './parent-process/plugin-host-process-ty
 import type { PluginRunState } from './worker-supervision/plugin-supervisor'
 import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 
+/** As long as a worker event may run, so an update never cuts one off unless a plugin is never idle. */
+export const PLUGIN_UPDATE_DRAIN_MS = 5 * 60_000
+const PLUGIN_UPDATE_DRAIN_POLL_MS = 250
+
 export type PluginWorkerControllerOptions = {
   entryPath: string
   maxActive?: number
@@ -156,6 +160,10 @@ export class PluginWorkerController {
       if (next && pluginWorkerSpawnSpecsEqual(spec, next)) {
         continue
       }
+      // Why only for an update: a revoked or disabled plugin stops at once.
+      if (next && resolveUpdated && running.has(pluginKey)) {
+        await this.waitForIdle(pluginKey, generation)
+      }
       this.registeredSpecs.delete(pluginKey)
       this.activationErrors.delete(pluginKey)
       this.bumpStopToken(pluginKey)
@@ -170,6 +178,18 @@ export class PluginWorkerController {
       return
     }
     await Promise.all(restarts.map((plugin) => this.ensure(plugin).catch(() => undefined)))
+  }
+
+  /** Lets the old worker answer what it already took before an update replaces it, for a while. */
+  private async waitForIdle(pluginKey: string, generation: number): Promise<void> {
+    const until = Date.now() + PLUGIN_UPDATE_DRAIN_MS
+    while (
+      generation === this.reconcileGeneration &&
+      (this.manager.runningHandle(pluginKey)?.inFlightCount() ?? 0) > 0 &&
+      Date.now() < until
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, PLUGIN_UPDATE_DRAIN_POLL_MS))
+    }
   }
 
   async deactivate(pluginKey: string): Promise<void> {
