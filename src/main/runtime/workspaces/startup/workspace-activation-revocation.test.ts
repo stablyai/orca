@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
+import { pluginRuntimeRpc } from '../../../plugins/runtime/plugin-runtime-rpc'
+import { pluginHostCallRevoked } from '../../../plugins/workers/host-api/plugin-host-call-scope'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { WORKTREE_ACTIVATE_METHOD } from '../../rpc/methods/workspaces/worktree-activate-method'
 
 const REPO = { id: 'repo', path: '/repo', displayName: 'repo', badgeColor: 'blue', addedAt: 1 }
 const WORKTREE = { id: 'repo::/scan', repoId: REPO.id }
@@ -31,22 +34,23 @@ function pendingActivation() {
 it('refuses a plugin activation whose approval was revoked during workspace resolution', async () => {
   const fixture = pendingActivation()
   let approved = true
-  const activation = fixture.runtime.activateManagedWorktree('id:repo::/scan', {
-    reader: undefined,
-    plugin: {
-      key: 'workspace-opener',
-      name: 'Workspace opener',
-      assertActive() {
+  const rpc = pluginRuntimeRpc(fixture.runtime, [WORKTREE_ACTIVATE_METHOD])
+  const activation = rpc(
+    'worktree.activate',
+    { worktree: 'id:repo::/scan' },
+    {
+      plugin: { key: 'workspace-opener', name: 'Workspace opener' },
+      beforeEffect() {
         if (!approved) {
-          throw new Error('approval revoked')
+          throw pluginHostCallRevoked()
         }
       }
     }
-  })
+  )
   await fixture.resolving
   approved = false
   fixture.resolve()
-  await expect(activation).rejects.toThrow('approval revoked')
+  await expect(activation).rejects.toMatchObject({ code: 'consent_required' })
   expect(fixture.wakes).toEqual([])
 })
 
