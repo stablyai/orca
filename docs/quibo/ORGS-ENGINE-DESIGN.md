@@ -251,6 +251,8 @@ The **claim number** goes up with every new claim. The central database refuses 
 | Approvals             | Only a person can approve. Agents cannot                                                                                                 |
 | Leaving an org        | Access is removed centrally. Data already copied to that computer cannot be taken back, so shared secrets are rotated                    |
 
+An invite (`quibo-engine member invite`) is a single-use, expiring code for one member's database login, stored hashed. Gap: the Tailscale identity is not checked, so whoever holds the code and can reach the database may redeem it.
+
 ## Who may run a ticket
 
 Each workflow has one **runner rule**. The default is the safest one.

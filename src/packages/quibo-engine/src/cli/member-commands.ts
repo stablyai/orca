@@ -59,5 +59,24 @@ export const memberCommands: Command[] = [
       print('login', login)
       print('password', password)
     }
+  },
+  {
+    usage: 'member invite <member>',
+    options: { reset: { type: 'boolean' }, hours: { type: 'string' } },
+    async run([ref], { reset, hours }) {
+      const engine = connectFromEnvironment()
+      const { id } = await findMember(engine, ref)
+      const { login, password } = await engine.call('members', 'createLogin', id, {
+        reset: reset === true,
+        inviteHours: typeof hours === 'string' ? Number(hours) : 72
+      })
+      console.log('Shown once; send it privately. It works once, until it expires.')
+      print('login', login)
+      print('code', password)
+      console.log(
+        'Teammate: set QUIBO_ENGINE_CENTRAL_DSN=postgres://<login>:<code>@<host>:<port>/<database>'
+      )
+      console.log('and start the engine service, which redeems the code on first start.')
+    }
   }
 ]

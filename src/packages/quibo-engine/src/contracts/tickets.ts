@@ -41,8 +41,15 @@ export type MemberService = {
   add: (actor: Actor, name: string, role: Role) => Promise<Member>
   setRole: (actor: Actor, memberId: Id, role: Role) => Promise<Member>
   remove: (actor: Actor, memberId: Id) => Promise<void>
-  /** A new database login for one person; refused if they have one, unless reset replaces it. */
-  createLogin: (actor: Actor, memberId: Id, options?: { reset?: boolean }) => Promise<MemberLogin>
+  /**
+   * A new database login for one person; refused if they have one, unless reset replaces it.
+   * With inviteHours the password is a single-use code that grants nothing until redeemed.
+   */
+  createLogin: (
+    actor: Actor,
+    memberId: Id,
+    options?: { reset?: boolean; inviteHours?: number }
+  ) => Promise<MemberLogin>
   projects: (actor: Actor) => Promise<Project[]>
   addProject: (actor: Actor, project: Omit<Project, 'id'>) => Promise<Project>
 }
