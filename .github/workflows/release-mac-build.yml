@@ -66,10 +66,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-        env:
-          GIT_CONFIG_COUNT: '1'
-          GIT_CONFIG_KEY_0: checkout.workers
-          GIT_CONFIG_VALUE_0: '0'
         with:
           ref: ${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}
 

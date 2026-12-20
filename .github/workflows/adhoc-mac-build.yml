@@ -286,10 +286,6 @@ jobs:
 
       - name: Checkout the requested ref
         uses: actions/checkout@v6
-        env:
-          GIT_CONFIG_COUNT: '1'
-          GIT_CONFIG_KEY_0: checkout.workers
-          GIT_CONFIG_VALUE_0: '0'
         with:
           # Explicit source input lets main’s workflow build an unmerged branch rather than run that branch’s stale workflow.
           ref: ${{ steps.vetted.outputs.sha }}
