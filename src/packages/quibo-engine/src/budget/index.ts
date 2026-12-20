@@ -28,7 +28,7 @@ const budgetSchema = z.object({
   limit: amount
 })
 
-const spendSchema = z.object({ ticketId: id, machineId: id, amount })
+const spendSchema = z.object({ ticketId: id, machineId: id, amount, uid: z.uuid().optional() })
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value)
@@ -96,16 +96,8 @@ export async function cloudBudgetRefusal(
   machineId: Id
 ): Promise<string | null> {
   // Narrowest budget first, so the reason names the most specific one. Tiers never refuse.
-  const [full] = await db.query<BudgetRow>(
-    `${BUDGETS}
-     JOIN machines m ON m.id = $2 AND m.kind = 'cloud'
-     WHERE total.spent >= b.limit_amount AND (
-       b.scope_kind = 'global'
-       OR (b.scope_kind = 'ticket' AND b.scope_id = $1)
-       OR (b.scope_kind = 'machine' AND b.scope_id = $2)
-       OR (b.scope_kind = 'project' AND b.scope_id = (SELECT project_id FROM tickets WHERE id = $1)))
-     ORDER BY array_position(ARRAY['ticket','machine','project','global'], b.scope_kind)
-     LIMIT 1`,
+  const [full] = await db.query<Pick<BudgetRow, 'scope_kind' | 'spent' | 'limit_amount'>>(
+    'SELECT * FROM quibo_full_cloud_budgets($1, $2) LIMIT 1',
     [ticketId, machineId]
   )
   if (!full) {
@@ -159,7 +151,7 @@ export function createBudgetService(context: EngineContext): BudgetService {
     },
 
     async record(actor, spend) {
-      const { ticketId, machineId, amount: cost } = parse(spendSchema, spend)
+      const { ticketId, machineId, amount: cost, uid } = parse(spendSchema, spend)
       // Agents are left out: invented spend would stop every other claim.
       if (actor.kind === 'agent' || !mayActFor(actor, machineId)) {
         forbid('This actor cannot record spend for that machine')
@@ -168,10 +160,15 @@ export function createBudgetService(context: EngineContext): BudgetService {
         await requireExists(tx, 'ticket', ticketId)
         await requireExists(tx, 'machine', machineId)
         // No live claim is required: a run that lost its claim has still cost money.
-        await tx.query(
-          'INSERT INTO spend (ticket_id, machine_id, amount, at) VALUES ($1, $2, $3, $4)',
-          [ticketId, machineId, cost, context.clock.now()]
+        const added = await tx.query(
+          `INSERT INTO spend (ticket_id, machine_id, amount, at, uid)
+           VALUES ($1, $2, $3, $4, COALESCE($5, gen_random_uuid()::text))
+           ON CONFLICT (uid) DO NOTHING RETURNING uid`,
+          [ticketId, machineId, cost, context.clock.now(), uid ?? null]
         )
+        if (added.length === 0) {
+          return
+        }
         await context.events.append(tx, {
           ticketId,
           author: actor,

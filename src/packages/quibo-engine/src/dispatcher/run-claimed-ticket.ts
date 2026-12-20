@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   CLAIM_HEARTBEAT_MS,
   EngineError,
@@ -124,7 +125,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       }
       const outcome = await context.runner.outcome(session)
       stepRunning = false
-      await recordCost(context, run, outcome.cost, online)
+      await recordCost(context, run, outcome.cost)
       if (outcome.kind !== 'done') {
         // An unknown agent may still be alive: keep the claim so nothing starts a second one.
         keepClaim = outcome.kind === 'unknown'
@@ -212,18 +213,17 @@ async function awaitApproval(
   }
 }
 
-async function recordCost(
-  context: EngineContext,
-  run: ClaimedRun,
-  amount: number,
-  online: Outage
-): Promise<void> {
+async function recordCost(context: EngineContext, run: ClaimedRun, amount: number): Promise<void> {
+  // Outlasts a lost claim: the money is already spent.
+  const online = throughOutage(run.pollMs, run.isStopping)
+  const uid = randomUUID()
   try {
     await online(() =>
       context.budget.record(run.actor, {
         ticketId: run.ticket.id,
         machineId: run.claim.machineId,
-        amount
+        amount,
+        uid
       })
     )
   } catch (error) {
