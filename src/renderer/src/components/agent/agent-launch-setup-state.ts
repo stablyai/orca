@@ -193,14 +193,14 @@ export function usePickedAgentModel(
   )
 }
 
-/** "Opus 5.5 · Med · Fast": the model, level and speed a launch with this draft uses. */
-export function agentLaunchSetupSummary(
+/** The model, level and speed a launch with this draft uses. */
+export function agentLaunchSetupSummaryParts(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   /** The row the user picked this model from, for an entry whose own listing lacks it. */
   picked?: AgentPickerModel,
   defaultModelLabel?: string
-): string[] {
+): { model?: string; level?: string; fast: boolean } {
   const modelId = draft.choices.model
   const listed =
     entry.catalog.origin !== 'unknown' && entry.catalog.models.some((model) => model.id === modelId)
@@ -240,16 +240,27 @@ export function agentLaunchSetupSummary(
         speed.choices.some(
           (choice) => choice.value === speed.currentValue && isFastServiceTier(choice)
         )
-  return [
+  return {
     model,
-    levelChoice &&
-    level &&
-    levelChoice.value !== 'arguments' &&
-    levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
-      ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
-      : undefined,
-    fast ? say('fast') : undefined
-  ].filter((part): part is string => Boolean(part))
+    level:
+      levelChoice &&
+      level &&
+      levelChoice.value !== 'arguments' &&
+      levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
+        ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
+        : undefined,
+    fast: Boolean(fast)
+  }
+}
+
+/** "Opus 5.5 · Med · Fast", in parts. */
+export function agentLaunchSetupSummary(
+  ...args: Parameters<typeof agentLaunchSetupSummaryParts>
+): string[] {
+  const { model, level, fast } = agentLaunchSetupSummaryParts(...args)
+  return [model, level, fast ? say('fast') : undefined].filter((part): part is string =>
+    Boolean(part)
+  )
 }
 
 /** A model's name without its host's listing loaded: the cached listing, the release's catalog, then the id. */

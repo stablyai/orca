@@ -64,9 +64,15 @@ export function PickerListbox({
     const stopAutoUpdate = autoUpdate(anchor, floating, () => {
       seq = seq + 1
       const currentSeq = seq
+      const room = anchor.getBoundingClientRect()
+      const below = document.documentElement.clientHeight - room.bottom
       void computePosition(anchor, floating, {
         strategy: 'fixed',
-        placement: 'top-start',
+        // Why: a launch card opens near the window's top, so its prompt has little room above.
+        placement:
+          anchor.closest('[data-agent-launch-card]') && below > room.top
+            ? 'bottom-start'
+            : 'top-start',
         middleware: [
           offset(4),
           size({

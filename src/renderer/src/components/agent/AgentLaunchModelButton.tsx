@@ -1,0 +1,89 @@
+import { useState } from 'react'
+import { ChevronDown, Zap } from 'lucide-react'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useTranslate } from '@/i18n/use-translate'
+import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
+import type {
+  AgentPickerDraft,
+  AgentPickerEntry
+} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
+import {
+  agentLaunchSetupSummaryParts,
+  useAgentLaunchSetupState,
+  useDemandSetupModelEfforts
+} from './agent-launch-setup-state'
+
+/** What a launch runs on, as the chat composer shows it; opens the models, effort and speed. */
+export function AgentLaunchModelButton({
+  entry,
+  draft,
+  getDraft,
+  disabled,
+  onDraftChange,
+  onClosed
+}: {
+  entry: AgentPickerEntry
+  draft: AgentPickerDraft
+  getDraft: () => AgentPickerDraft | undefined
+  disabled?: boolean
+  onDraftChange: (draft: AgentPickerDraft) => void
+  onClosed: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const state = useAgentLaunchSetupState(entry, draft, disabled, true)
+  useDemandSetupModelEfforts(entry, state.currentModel)
+  const { model, level, fast } = agentLaunchSetupSummaryParts(entry, draft)
+  const label =
+    model ??
+    (state.modelInArguments
+      ? entry.label
+      : t('agentPicker.useAgentDefault', '{{agent}} default', { agent: entry.label }))
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          aria-label={[entry.label, label, level, fast ? say('fast') : undefined]
+            .filter(Boolean)
+            .join(', ')}
+          className="min-w-0 shrink gap-1 px-1.5 text-xs font-normal text-muted-foreground has-[>svg]:px-1.5 aria-expanded:bg-accent"
+        >
+          <AgentIcon agent={entry.agent} size={14} />
+          <span className="truncate font-medium text-foreground">{label}</span>
+          {level ? <span className="shrink-0">{level}</span> : null}
+          {fast ? <Zap className="size-3 fill-current text-foreground" /> : null}
+          <ChevronDown className="size-3" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        collisionPadding={8}
+        tone="menu"
+        wheelScroll
+        aria-label={t('agentPicker.configure', 'Configure {{agent}}', { agent: entry.label })}
+        // Above the submenu that holds the card, as the prompt's own menus are.
+        className="z-[70] flex max-h-(--radix-popover-content-available-height) w-104 max-w-[calc(100vw-1rem)] flex-col p-0"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          onClosed()
+        }}
+      >
+        <AgentLaunchSetupPanel
+          {...{ entry, draft, getDraft, disabled, onDraftChange }}
+          onPickModel={(next) => {
+            onDraftChange(next)
+            setOpen(false)
+          }}
+          onUse={() => setOpen(false)}
+        />
+      </PopoverContent>
+    </Popover>
+  )
+}

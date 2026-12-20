@@ -152,7 +152,7 @@ const click = (selector: string) => document.querySelector<HTMLElement>(selector
 const composerLoaded = async () => {
   for (
     let i = 0;
-    i < 50 && !document.querySelector('[data-agent-launch-setup] [contenteditable]');
+    i < 50 && !document.querySelector('[data-agent-launch-card] [contenteditable]');
     i++
   ) {
     await settle()
@@ -314,7 +314,7 @@ export const dropdownBlankTerminalCurrent = defineFixture({
   interact: openDropdown
 })
 
-/** The + menu: hovering an agent row opens the same card, without tabs, over the prompt and Launch. */
+/** The + menu: hovering an agent row opens its launch card. */
 function NewTabMenu({ entries = ENTRIES }: { entries?: AgentPickerEntry[] }): React.JSX.Element {
   return (
     <div className="min-h-[520px] bg-background p-4">
@@ -342,7 +342,7 @@ export const newTabSubmenu = defineFixture({
   render: () => <NewTabMenu />,
   interact: async () => {
     click('[aria-label="Configure Claude"]')
-    await settle()
+    await composerLoaded()
   }
 })
 
@@ -351,30 +351,29 @@ export const newTabSubmenuCodex = defineFixture({
   render: () => <NewTabMenu />,
   interact: async () => {
     click('[aria-label="Configure Codex"]')
-    await settle()
-  }
-})
-
-/** Antigravity's card at full height: models, effort, prompt and both Launch buttons. */
-export const newTabSubmenuAntigravity = defineFixture({
-  width: 760,
-  render: () => <NewTabMenu entries={[...ENTRIES.slice(0, 3), AGY_ENTRIES[1]]} />,
-  interact: async () => {
-    click('[aria-label="Configure Antigravity"]')
     await composerLoaded()
   }
 })
 
-/** A short window caps the card: the model list gives up room, the Launch row keeps its padding. */
-export const newTabSubmenuShortWindow = defineFixture({
+/** The card's model button, opened: models, effort and speed. */
+export const newTabSubmenuCodexModels = defineFixture({
   width: 760,
-  render: () => <NewTabMenu entries={[...ENTRIES.slice(0, 3), AGY_ENTRIES[1]]} />,
+  render: () => <NewTabMenu />,
   interact: async () => {
-    click('[aria-label="Configure Antigravity"]')
+    click('[aria-label="Configure Codex"]')
     await composerLoaded()
-    const card = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-sub-content"]')
-    card?.style.setProperty('max-height', '320px')
+    click('[data-agent-launch-card] [aria-haspopup="dialog"]')
     await settle()
+  }
+})
+
+/** Gemini opens only in a terminal: one Launch button. */
+export const newTabSubmenuGemini = defineFixture({
+  width: 760,
+  render: () => <NewTabMenu />,
+  interact: async () => {
+    click('[aria-label="Configure Gemini"]')
+    await composerLoaded()
   }
 })
 
