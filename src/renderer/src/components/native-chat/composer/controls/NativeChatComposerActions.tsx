@@ -1,4 +1,3 @@
-import { useComposerSwitchPermission } from '../../session/options/controls/use-composer-switch-permission'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
@@ -115,12 +114,6 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
-  const switchAgent = harnessSwitch?.pendingSwitch?.agent
-  const switchPermission = useComposerSwitchPermission(
-    harnessSwitch?.target,
-    launchPrompt ? undefined : switchAgent,
-    harnessSwitch?.pinnedPermissionMode
-  )
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
   const roomReplies = useContext(NativeChatRoomContext)?.replies
@@ -247,8 +240,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
           {...(agent ? { agent } : {})}
-          switchAgent={switchAgent}
-          switchPermission={switchPermission}
+          switchAgent={harnessSwitch?.pendingSwitch?.agent}
         />
       )
     },

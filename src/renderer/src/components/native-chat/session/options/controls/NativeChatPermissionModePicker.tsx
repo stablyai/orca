@@ -1,9 +1,5 @@
 // @protected-copy scope=file
 // The pill names the policy the agent runs under: a language pack must not reword what it says.
-import {
-  switchedChatPermissionMode,
-  type ConfiguredChatPermission
-} from '../../../../../../../shared/agent-launch/permissions/agent-chat-switch-permission'
 import { memo } from 'react'
 import { ChevronDown, PencilRuler, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -297,14 +293,12 @@ export function NativeChatComposerPermissionPicker({
   surface,
   snapshot,
   agent,
-  switchAgent,
-  switchPermission
+  switchAgent
 }: {
   surface: SessionOptionsSurface | null
   snapshot: readonly SessionOptionDescriptor[]
   agent?: string
   switchAgent?: string
-  switchPermission?: ConfiguredChatPermission
 }): React.JSX.Element | null {
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
@@ -321,20 +315,13 @@ export function NativeChatComposerPermissionPicker({
   }
   return (
     <NativeChatPermissionModePicker
-      current={
-        switchSupport && switchAgent
-          ? switchedChatPermissionMode(
-              switchAgent,
-              undefined,
-              { provider: agent ?? descriptor.kind.settingsAgent ?? '', permissionMode: current },
-              switchPermission
-            )
-          : current
-      }
-      reported={switchSupport ? undefined : descriptor.kind.reportedValue}
+      current={switchAgent ? undefined : current}
+      reported={switchAgent ? undefined : descriptor.kind.reportedValue}
       appearance="icon"
       modes={modes}
-      activeValue={descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined}
+      activeValue={
+        !switchAgent && descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined
+      }
       agent={switchSupport ? switchAgent : (agent ?? descriptor.kind.settingsAgent ?? null)}
       disabled={!descriptor.settable}
       onSelect={(mode) => {

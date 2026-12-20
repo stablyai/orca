@@ -40,7 +40,6 @@ import {
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
   activeAgent: string
-  pinnedPermissionMode?: string
   /** The pick of another agent the next send carries, or null; `changedVia` names a stage made outside this chat. */
   pendingSwitch:
     | (NativeChatComposerPickedSwitch & { changedVia?: AgentSessionChangeSurface })
