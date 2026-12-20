@@ -40,7 +40,9 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   runtime,
   signal
 }) => {
-  const settings = runtime.requireStore().getSettings()
+  const store = runtime.requireStore()
+  const settings = store.getSettings()
+  const isOAuthUsageEnabled = () => store.getSettings().claudeOAuthUsageEnabled !== false
   const inherited = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
@@ -109,32 +111,69 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   } else {
     account = { kind: custom ? 'shared' : 'system', email: login?.email }
   }
-  const cache = runtime.getUsageRateLimits()?.cachedAccountUsage('claude')
-  const live =
-    cache && authPreparation.readingAccount
-      ? getObservedAccountUsage(cache, authPreparation.readingAccount)
-      : null
-  let known = live?.status === 'ok' ? live : null
-  // System default is a reusable slot. A newer login file invalidates attribution.
-  if (known && authPreparation.readingAccount?.accountId === null) {
-    const file = await claudeStateFileAsync(router.userConfigDir(), router.userHome)
-    const revision = await stat(file).catch(() => null)
-    if (!login || !revision || Math.max(revision.mtimeMs, revision.ctimeMs) >= known.updatedAt) {
-      known = null
+  const readKnownUsage = async () => {
+    const cache = runtime.getUsageRateLimits()?.cachedAccountUsage('claude')
+    const live =
+      cache && authPreparation.readingAccount
+        ? getObservedAccountUsage(cache, authPreparation.readingAccount)
+        : null
+    let known = live?.status === 'ok' ? live : null
+    // System default is a reusable slot. A newer login file invalidates attribution.
+    if (known && authPreparation.readingAccount?.accountId === null) {
+      const file = await claudeStateFileAsync(router.userConfigDir(), router.userHome)
+      const revision = await stat(file).catch(() => null)
+      if (!login || !revision || Math.max(revision.mtimeMs, revision.ctimeMs) >= known.updatedAt) {
+        known = null
+      }
     }
+    return known
   }
-  if (settings.claudeOAuthUsageEnabled === false) {
-    return { status: 'ok', account, rateLimits: known ?? claudeOAuthUsageDisabledResult() }
-  }
-  const limits = await fetchActiveClaudeRateLimits({
-    authPreparation,
-    includeResetGrants: false,
-    explicit: true,
-    networkProxySettings: settings,
-    signal
+  const disabledFallback = async () => ({
+    status: 'ok' as const,
+    account,
+    rateLimits: (await readKnownUsage()) ?? claudeOAuthUsageDisabledResult()
   })
+  if (!isOAuthUsageEnabled()) {
+    return disabledFallback()
+  }
+  const disableAbort = new AbortController()
+  const unsubscribe = store.onSettingsChanged?.((updates, next) => {
+    if (
+      updates.claudeOAuthUsageEnabled === false ||
+      next?.claudeOAuthUsageEnabled === false ||
+      !isOAuthUsageEnabled()
+    ) {
+      disableAbort.abort()
+    }
+  })
+  let limits
+  try {
+    if (!isOAuthUsageEnabled()) {
+      return await disabledFallback()
+    }
+    limits = await fetchActiveClaudeRateLimits({
+      authPreparation,
+      includeResetGrants: false,
+      explicit: true,
+      networkProxySettings: store.getSettings(),
+      signal: AbortSignal.any([signal, disableAbort.signal])
+    })
+  } catch (error) {
+    if (disableAbort.signal.aborted || !isOAuthUsageEnabled()) {
+      return await disabledFallback()
+    }
+    throw error
+  } finally {
+    unsubscribe?.()
+  }
+  if (disableAbort.signal.aborted || !isOAuthUsageEnabled()) {
+    return disabledFallback()
+  }
   if (authPreparation.provenance === 'system' || custom) {
     const current = await readLogin()
+    if (!isOAuthUsageEnabled()) {
+      return disabledFallback()
+    }
     if (current?.email !== login?.email || current?.organizationUuid !== login?.organizationUuid) {
       return { status: 'failed' }
     }
@@ -149,5 +188,9 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   }
   const fallback =
     failure === 'rate-limited' || failure === 'stale-token' || failure === 'missing-scope'
+  const known = fallback ? await readKnownUsage() : null
+  if (!isOAuthUsageEnabled()) {
+    return disabledFallback()
+  }
   return { status: 'ok', account, rateLimits: fallback && known ? known : limits }
 }

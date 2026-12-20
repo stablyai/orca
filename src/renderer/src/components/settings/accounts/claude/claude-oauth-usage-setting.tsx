@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Info } from 'lucide-react'
 import { Button } from '../../../ui/button'
@@ -14,16 +15,21 @@ import {
 import { getAccountsClaudeSearchEntries } from '../accounts-claude-search'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
+export type ClaudeOAuthUsageFocusState = 'loading' | 'ready' | 'unavailable'
+
 type ClaudeOAuthUsageSettingProps = Pick<
   AccountsPaneSectionModel,
   'settings' | 'updateSettings' | 'accountOwner' | 'recordFeatureInteraction'
->
+> & {
+  onFocusStateChange?: (state: ClaudeOAuthUsageFocusState) => void
+}
 
 export function ClaudeOAuthUsageSetting({
   settings,
   updateSettings,
   accountOwner,
-  recordFeatureInteraction
+  recordFeatureInteraction,
+  onFocusStateChange
 }: ClaudeOAuthUsageSettingProps): React.JSX.Element {
   const t = useTranslate()
   const host = useSettingsHostLabel(accountOwner)
@@ -46,6 +52,11 @@ export function ClaudeOAuthUsageSetting({
             'Use your Claude Code login to check usage, credits and inactive accounts. Turn off for terminal readings only.'
           )
   const disabled = setting.state !== 'ready' || readOnly
+  const focusState: ClaudeOAuthUsageFocusState =
+    setting.state === 'loading' ? 'loading' : disabled ? 'unavailable' : 'ready'
+  useEffect(() => {
+    onFocusStateChange?.(focusState)
+  }, [focusState, onFocusStateChange])
   return (
     <SearchableSetting
       forceVisible
