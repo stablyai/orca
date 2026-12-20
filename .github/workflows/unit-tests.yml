@@ -24,7 +24,7 @@ on:
         type: boolean
 
       module_cache:
-        description: Transform cache policy (off, job only, cold producer, or warm restore).
+        description: Transform cache policy (off, job only, shared, cold producer, or warm restore).
         default: 'off'
         type: string
 
@@ -96,6 +96,13 @@ jobs:
         background: true
         run: node config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
 
+      - name: Restore common Vitest transforms
+        id: shared-transforms
+        if: inputs.module_cache == 'shared' && !inputs.download_selection_plan
+        background: true
+        continue-on-error: true
+        uses: ./.github/actions/prepare-unit-transforms
+
       - name: Find installed Bun
         id: installed-bun
         shell: bash
@@ -158,10 +165,11 @@ jobs:
           writeAssignment("ci-shards/unit-discovery.json", { files: discoverUnitFiles() });
           findSqliteRuntimeTests();'
 
-      - wait: electron-install
+      - wait: [electron-install, shared-transforms]
 
       - name: Test shard
         env:
+          VERIFIED_TRANSFORMS: ${{ steps.shared-transforms.outputs.path }}
           NODE_COMPILE_CACHE: ${{ runner.temp }}/orca-node-compile-cache-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.node }}-${{ matrix.shard.index }}
           ORCA_BALANCE_UNIT_SHARDS: '1'
           ORCA_BACKGROUND_LAUNCH: '1'
@@ -169,9 +177,9 @@ jobs:
         run: |
           ORCA_SHARD_SOURCE_SHA="$(git rev-parse HEAD)"
           export ORCA_SHARD_SOURCE_SHA
-          # Reuse transforms across Vitest projects in this shard only. Never upload them.
-          if [ "${{ inputs.module_cache == 'job' }}" = true ]; then
-            ORCA_UNIT_MODULE_CACHE_PATH="$(mktemp -d "$RUNNER_TEMP/orca-vitest.XXXXXXXX")"
+          # A miss or failed verification still gets fresh job-local reuse.
+          if [ "${{ inputs.module_cache == 'job' || inputs.module_cache == 'shared' }}" = true ]; then
+            ORCA_UNIT_MODULE_CACHE_PATH="${VERIFIED_TRANSFORMS:-$(mktemp -d "$RUNNER_TEMP/orca-vitest.XXXXXXXX")}"
             export ORCA_UNIT_MODULE_CACHE_PATH
           fi
           node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts \

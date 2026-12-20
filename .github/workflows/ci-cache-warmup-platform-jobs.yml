@@ -40,6 +40,13 @@ jobs:
         with:
           save-cache: 'true'
 
+      - name: Seed common Vitest transforms
+        if: matrix.runner == 'ubuntu-24.04-arm' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: ./.github/actions/prepare-unit-transforms
+        with:
+          seed: 'true'
+
   # node-server's hosted macOS lane needs nothing; this serves hosted macOS PR contracts and updater tests.
   warm-macos-runtime:
     if: github.event_name != 'pull_request'
