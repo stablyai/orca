@@ -29,7 +29,7 @@ export function remainingBotFallbackAgents(
   current: string
 ): BotAgentId[] {
   const order = [bot.agent, ...normalizeBotFallbackAgents(bot.agent, bot.fallbackAgents)]
-  const at = order.indexOf(current as BotAgentId)
+  const at = order.map(String).indexOf(current)
   return at === -1 ? [] : order.slice(at + 1)
 }
 
