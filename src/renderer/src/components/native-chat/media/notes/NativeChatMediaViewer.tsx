@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { usePanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { useNativeChatImageFrame, useNotedImage } from '../images/native-chat-image-original'
 import { copyableNativeChatImageSrc } from '../images/native-chat-image-copy'
+import { imageDownloadName } from '../images/native-chat-image-download'
 import { nativeChatMediaViewerFit } from './native-chat-media-viewer-insets'
 import { NativeChatMediaViewerPicture } from './NativeChatMediaViewerPicture'
 import {
@@ -100,6 +101,7 @@ function ViewerBody({
   onRetryImage,
   onImageRejected,
   title,
+  source,
   opener,
   initialNotes: notes,
   offset = 0,
@@ -370,9 +372,7 @@ function ViewerBody({
             annotating={placing}
             onPlace={onPlace}
             onOpenNote={(id) => {
-              if (canAnnotate) {
-                setAnnotating(true)
-              }
+              setAnnotating((wanted) => wanted || canAnnotate)
               setPanelHidden(false)
               editor.open(id)
             }}
@@ -383,7 +383,7 @@ function ViewerBody({
           />
         </div>
         <NativeChatMediaViewerDock
-          title={title}
+          downloadName={imageDownloadName(title, source)}
           src={hasUsableOriginal ? originalSrc : null}
           panZoom={panZoom}
           inVideoTab={!!videoTab}

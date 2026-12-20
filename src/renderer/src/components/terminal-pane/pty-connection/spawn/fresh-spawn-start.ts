@@ -81,6 +81,9 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     const activeStartup = coldRestoreOverride ?? effectiveStartup
     const outputCallbacks = session.captureTransportOutputCallbacks(
       (message, startup) => {
+        if (!isClosedPaneRefusal(message) && options.onPassiveWslHold?.(message)) {
+          return
+        }
         ownerRefused ||= isPaneOwnerRefusal(message)
         paneClosed ||=
           isClosedPaneRefusal(message) ||
@@ -128,6 +131,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           }
         : {}),
       ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
+      ...(options.onPassiveWslHold ? { wslPassiveRestore: true as const } : {}),
       // Why: a restart swaps one live session for one, and main stops the old PTY before admission.
       resumeSpawnIntent:
         visibleAtSpawn || session.userRestart ? 'user-resume' : 'automatic-restore',

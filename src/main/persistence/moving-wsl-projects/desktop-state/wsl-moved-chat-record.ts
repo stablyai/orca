@@ -49,7 +49,7 @@ function parseProject(value: unknown): WslMovedProject | null {
 export type WslMovedChatRecordFailure = 'io' | 'damaged' | 'version' | 'entry'
 
 export type WslMovedChatRecordRead =
-  | { projects: WslMovedProject[] }
+  | { projects: WslMovedProject[]; absent?: true }
   | { failure: WslMovedChatRecordFailure; error: unknown; raw?: string }
 
 /** Reads without touching the lookup; a missing file is an empty record. */
@@ -67,7 +67,7 @@ export async function readWslMovedChatRecordFile(
     )
     raw = read.buffer.toString('utf8')
   } catch (error) {
-    return isDefinitiveAbsence(error) ? { projects: [] } : { failure: 'io', error }
+    return isDefinitiveAbsence(error) ? { projects: [], absent: true } : { failure: 'io', error }
   }
   let parsed: unknown
   try {
