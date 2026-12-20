@@ -24,7 +24,8 @@ import {
   clearedBotTurnFiles,
   createBotTurnEndWait,
   launchedBotTurnGiven,
-  rewoundBotTurnFiles
+  rewoundBotTurnFiles,
+  selectBotTurnSections
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
@@ -40,6 +41,7 @@ export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 const NO_FIRST_RUN: BotFirstRun = { active: () => false, turnReplied: () => null }
 const noteContextKeys = (note: BotTurnNote | null) => ({
   ...(note?.idleKey ? { idleItems: note.idleKey } : {}),
+  ...(note?.needsYouKey ? { needsYou: note.needsYouKey } : {}),
   ...(note?.turns ? { personTurns: note.turns } : {})
 })
 
@@ -257,17 +259,14 @@ export function createBotTurnContext(
       const rules = carriesBotFirstRunRules(message)
         ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
         : null
-      const recentKey = recent ? fingerprint(recent.key) : null
-      const others = recent && recentKey !== entry.recentChats ? recent.text : null
-      const nextRecent =
-        recentKey && recentKey !== entry.recentChats ? { recentChats: recentKey } : undefined
+      const turnSections = selectBotTurnSections(entry, recent)
       const noteKeys = noteContextKeys(unanswered)
       const botContextKeys =
-        home.contextKeys || nextRecent || Object.keys(noteKeys).length > 0
-          ? { ...home.contextKeys, ...nextRecent, ...noteKeys }
+        home.contextKeys || turnSections.contextKeys || Object.keys(noteKeys).length > 0
+          ? { ...home.contextKeys, ...turnSections.contextKeys, ...noteKeys }
           : undefined
       const workNotes = [work, unanswered?.text].filter(Boolean)
-      const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
+      const updates = [...home.updates, skillsNow?.text, ...turnSections.updates].filter(Boolean)
       if (updates.length === 0 && !rules && workNotes.length === 0 && !unanswered) {
         return withOrcaRules(sessionId, entry, held, null)
       }
@@ -282,7 +281,7 @@ export function createBotTurnContext(
           update(sessionId, {
             ...home.given(),
             ...(rules ? { firstRunRulesGiven: true } : {}),
-            ...(recentKey ? { recentChats: recentKey } : {}),
+            ...turnSections.given,
             ...(skillsNow ? { skills: skillsNow.skills } : {}),
             ...noteKeys
           })

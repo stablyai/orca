@@ -364,7 +364,9 @@ it('round-trips botContextKeys, preserves old rows without it, and drops malform
     soul: 'soul-hash',
     memory: 'memory-hash',
     recentChats: 'recent-hash',
+    activeWork: 'active-work-hash',
     idleItems: '[[7,"e10"]]',
+    needsYou: 'needs-you-hash',
     personTurns: '4'
   }
   const withKeys = { ...agentSessionRecordFixture(), botContextKeys: keys }
@@ -374,11 +376,32 @@ it('round-trips botContextKeys, preserves old rows without it, and drops malform
     normalized: false
   })
 
+  const withoutNewKeys = {
+    ...agentSessionRecordFixture(),
+    botContextKeys: {
+      soul: 'soul-hash',
+      memory: 'memory-hash',
+      recentChats: 'recent-hash',
+      idleItems: '[[7,"e10"]]',
+      personTurns: '4'
+    }
+  }
+  expect(decodePersistedAgentSessionRecord(encodeAgentSessionRecord(withoutNewKeys))).toEqual({
+    record: withoutNewKeys,
+    normalized: false
+  })
+
   const legacy = encodeAgentSessionRecord(agentSessionRecordFixture())
   expect(decodePersistedAgentSessionRecord(legacy).record.botContextKeys).toBeUndefined()
   expect(decodePersistedAgentSessionRecord(legacy).normalized).toBe(false)
 
-  for (const malformed of [{ soul: '' }, { idleItems: '' }, { personTurns: '' }]) {
+  for (const malformed of [
+    { soul: '' },
+    { activeWork: '' },
+    { idleItems: '' },
+    { needsYou: '' },
+    { personTurns: '' }
+  ]) {
     const bad = decodePersistedAgentSessionRecord({
       ...legacy,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: malformed stored JSON test input.

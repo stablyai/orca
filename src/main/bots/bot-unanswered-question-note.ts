@@ -5,6 +5,7 @@ import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/sess
 import { BOT_ORCA_CLI } from './bot-preamble'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import type { BotNeedsYouItem, BotTurnNote } from './bot-active-work'
+import { botTurnFingerprint } from './bot-turn-memory-update'
 
 // From transcripts: 91% of the owner's replies come within 2 other turns of a question.
 export const UNANSWERED_QUESTION_NOTE_EVERY_TURNS = 5
@@ -27,7 +28,10 @@ export function botUnansweredQuestionNote(
     return null
   }
   const saved = recordedCount ? Number(recordedCount) : 0
-  const base = counts.get(sessionId) ?? (Number.isSafeInteger(saved) && saved > 0 ? saved : 0)
+  const base =
+    recordedCount === null
+      ? 0
+      : (counts.get(sessionId) ?? (Number.isSafeInteger(saved) && saved > 0 ? saved : 0))
   const next = base + 1
   return {
     text: next % UNANSWERED_QUESTION_NOTE_EVERY_TURNS === 0 ? BOT_UNANSWERED_QUESTION_NOTE : '',
@@ -50,14 +54,16 @@ const NEEDS_YOU_MEMO_MAX = 500
 export function botNeedsYouInChatNote(
   memo: Map<string, string>,
   sessionId: string,
-  needsYou: readonly BotNeedsYouItem[]
+  needsYou: readonly BotNeedsYouItem[],
+  recordedNeedsYou?: string | null
 ): BotTurnNote | null {
   const root = chatRoot(sessionId)
   const own = needsYou
     .filter((item) => item.chatId === root)
     .toSorted((a, b) => a.number - b.number)
-  const key = JSON.stringify(own.map((item) => [item.number, item.key]))
-  if (own.length === 0 || memo.get(sessionId) === key) {
+  const key = botTurnFingerprint(JSON.stringify(own.map((item) => [item.number, item.key])))
+  const said = recordedNeedsYou === null ? undefined : (recordedNeedsYou ?? memo.get(sessionId))
+  if (own.length === 0 || said === key) {
     return null
   }
   const text = [
@@ -72,5 +78,5 @@ export function botNeedsYouInChatNote(
       memo.delete(memo.keys().next().value ?? '')
     }
   }
-  return { text, given }
+  return { text, needsYouKey: key, given }
 }

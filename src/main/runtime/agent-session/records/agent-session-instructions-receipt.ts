@@ -20,7 +20,9 @@ const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys
   a?.soul === b?.soul &&
   a?.memory === b?.memory &&
   a?.recentChats === b?.recentChats &&
+  a?.activeWork === b?.activeWork &&
   a?.idleItems === b?.idleItems &&
+  a?.needsYou === b?.needsYou &&
   a?.personTurns === b?.personTurns
 
 /** Which provider context a record names: a /clear, a rewind or another provider conversation (a
@@ -85,7 +87,9 @@ export function withOpenedAgentSessionInstructionsKey(
   const botContextKeys = launched.botContextKeys
     ? {
         ...(kept?.recentChats ? { recentChats: kept.recentChats } : {}),
+        ...(kept?.activeWork ? { activeWork: kept.activeWork } : {}),
         ...(kept?.idleItems ? { idleItems: kept.idleItems } : {}),
+        ...(kept?.needsYou ? { needsYou: kept.needsYou } : {}),
         ...(kept?.personTurns ? { personTurns: kept.personTurns } : {}),
         ...launched.botContextKeys
       }

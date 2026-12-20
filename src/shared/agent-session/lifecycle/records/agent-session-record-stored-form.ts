@@ -53,7 +53,9 @@ function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | unde
       (k === 'soul' ||
         k === 'memory' ||
         k === 'recentChats' ||
+        k === 'activeWork' ||
         k === 'idleItems' ||
+        k === 'needsYou' ||
         k === 'personTurns') &&
       v !== undefined
     ) {
