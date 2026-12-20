@@ -94,7 +94,7 @@ export async function writeRecords(tx: Queryable, records: Records): Promise<voi
     'approvals',
     { key: ['id'], ticket: true },
     records.approvals.filter(
-      (row) => row.decision !== 'pending' || !steps.has(`${row.ticket_id} ${row.step}`)
+      (row) => row.decision !== 'pending' || !steps.has([row.ticket_id, row.step].join(' '))
     )
   )
   await copy(tx, 'machine_allowances', { key: ['ticket_id'], ticket: true }, records.allowances)
