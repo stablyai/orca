@@ -148,5 +148,10 @@ export const BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS = [
   'linear:teamMembers',
   'bitbucket:connect',
   'bitbucket:disconnect',
-  'bitbucket:status'
+  'bitbucket:status',
+  'notion:connect',
+  'notion:disconnect',
+  'notion:status',
+  'notion:readStatus',
+  'notion:testConnection'
 ] as const

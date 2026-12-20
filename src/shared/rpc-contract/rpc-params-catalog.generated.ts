@@ -783,6 +783,7 @@ import {
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
 } from './notifications/notifications-params'
+import { Connect as ConnectOfNotionParams } from './notion/notion-params'
 import {
   OrcaAccountSelectOrgParams,
   OrcaAccountSignInCompleteParams,
@@ -2251,6 +2252,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'notifications.testPush': null,
   'notifications.unregisterPush': null,
   'notifications.unsubscribe': NotificationUnsubscribeParams,
+  'notion.connect': ConnectOfNotionParams,
+  'notion.disconnect': null,
+  'notion.readStatus': null,
+  'notion.status': null,
+  'notion.testConnection': null,
   'orcaAccount.selectOrg': OrcaAccountSelectOrgParams,
   'orcaAccount.signIn.cancel': OrcaAccountSignInFlowParams,
   'orcaAccount.signIn.complete': OrcaAccountSignInCompleteParams,
