@@ -28,6 +28,7 @@ import { ChildStdioMcpTransport, logChildStderr } from './child-stdio-mcp-transp
 import { prepareLinuxFdClosingLaunch } from '../../daemon/launch/daemon-fd-closing-exec'
 import { answerNoSession, answerSessionGone, cut } from './shared-mcp-http-answers'
 import { SharedMcpResourceSubscriptions } from './shared-mcp-resource-subscriptions'
+import { relayElicitation, type ToolCall } from './shared-mcp-elicitation'
 import { abortAll, initializeChild, McpPeer, minLoggingLevel } from './shared-mcp-peer'
 import {
   closeAgentSession,
@@ -50,8 +51,6 @@ const START_TIMEOUT_MS = 120_000
 // Each agent keeps its own (shorter) limit; this only stops a call nobody is waiting on any more.
 const CALL_TIMEOUT_MS = 30 * 60_000
 const STOP_GRACE_MS = 2_000
-
-type ToolCall = { session: AgentSession; extra: RequestHandlerExtra<Request, Notification> }
 
 /** The child couldn't be started, or didn't answer initialize. */
 export class SharedMcpStartFailed extends Error {
@@ -102,22 +101,11 @@ export class SharedMcpProcess {
         void session.server.notification(notification).catch(() => {})
       }
     }
-    this.client.fallbackRequestHandler = async ({ method, params }, extra) => {
-      if (method !== 'elicitation/create') {
-        throw new McpError(ErrorCode.MethodNotFound, `Orca doesn't relay ${method}`)
+    this.client.fallbackRequestHandler = async (request, extra) => {
+      if (request.method !== 'elicitation/create') {
+        throw new McpError(ErrorCode.MethodNotFound, `Orca doesn't relay ${request.method}`)
       }
-      // The child can't say which call asks, so only a lone waiting call's agent may answer.
-      const [call, ...others] = this.toolCalls
-      if (!call || others.length > 0 || !call.session.capabilities()?.elicitation) {
-        throw new McpError(
-          ErrorCode.InvalidRequest,
-          'No single agent that supports elicitation is waiting on this server'
-        )
-      }
-      return call.extra.sendRequest({ method, ...(params ? { params } : {}) }, ResultSchema, {
-        signal: AbortSignal.any([extra.signal, call.extra.signal]),
-        timeout: CALL_TIMEOUT_MS
-      })
+      return relayElicitation(this.toolCalls, request, extra.signal, CALL_TIMEOUT_MS)
     }
     this.client.onerror = (error) => {
       if (!this.stopped) {
@@ -301,7 +289,8 @@ export class SharedMcpProcess {
     // while it waits on a resource's first subscribe.
     const cancelled = (): void => session.transport.closeSSEStream(extra.requestId)
     signal.addEventListener('abort', cancelled, { once: true })
-    const call: ToolCall | null = request.method === 'tools/call' ? { session, extra } : null
+    const call: ToolCall | null =
+      request.method === 'tools/call' ? { session, extra, signal } : null
     if (call) {
       this.toolCalls.add(call)
     }
@@ -309,39 +298,14 @@ export class SharedMcpProcess {
       this.subscriptions.forward(
         request,
         session.transport.sessionId ?? '',
-        () => this.send(request, extra, undefined),
+        () => this.client.passOn(request, extra, undefined, CALL_TIMEOUT_MS),
         { signal, unsubscribe: (uri) => this.unsubscribeChild(uri) }
-      ) ?? this.send(request, extra, signal)
+      ) ?? this.client.passOn(request, extra, signal, CALL_TIMEOUT_MS)
     return reply.finally(() => {
       signal.removeEventListener('abort', cancelled)
       if (call) {
         this.toolCalls.delete(call)
       }
-    })
-  }
-
-  /** An agent's request, sent on to the child as Orca's own; its progress and cancel go along. */
-  private send(
-    { method, params }: JSONRPCRequest,
-    extra: RequestHandlerExtra<Request, Notification>,
-    signal: AbortSignal | undefined
-  ): Promise<Result> {
-    const token = params?._meta?.progressToken
-    return this.client.request({ method, ...(params ? { params } : {}) }, ResultSchema, {
-      ...(signal ? { signal } : {}),
-      timeout: CALL_TIMEOUT_MS,
-      resetTimeoutOnProgress: true,
-      ...(token === undefined
-        ? {}
-        : {
-            onprogress: (progress) =>
-              void extra
-                .sendNotification({
-                  method: 'notifications/progress',
-                  params: { ...progress, progressToken: token }
-                })
-                .catch(() => {})
-          })
     })
   }
 

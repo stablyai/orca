@@ -1,17 +1,19 @@
 // Both ends of a shared server as bare MCP protocol peers. The SDK's Client and Server build its JSON
 // Schema validator (ajv), which the packaged app doesn't ship; Orca only passes messages on, so it
 // needs the protocol's ids, progress, cancel and timeouts, and the few answers below.
-import { Protocol } from '@modelcontextprotocol/sdk/shared/protocol.js'
+import { Protocol, type RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import {
   InitializeRequestSchema,
   InitializeResultSchema,
   LATEST_PROTOCOL_VERSION,
   LoggingLevelSchema,
+  ResultSchema,
   SetLevelRequestSchema,
   SUPPORTED_PROTOCOL_VERSIONS,
   type ClientCapabilities,
   type InitializeResult,
+  type JSONRPCRequest,
   type LoggingLevel,
   type Notification,
   type Request,
@@ -25,6 +27,32 @@ export class McpPeer extends Protocol<Request, Notification, Result> {
   protected assertRequestHandlerCapability(): void {}
   protected assertTaskCapability(): void {}
   protected assertTaskHandlerCapability(): void {}
+
+  /** An agent's request, sent on as this peer's own; its progress and cancel go along. */
+  passOn(
+    { method, params }: JSONRPCRequest,
+    extra: RequestHandlerExtra<Request, Notification>,
+    signal: AbortSignal | undefined,
+    timeout: number
+  ): Promise<Result> {
+    const token = params?._meta?.progressToken
+    return this.request({ method, ...(params ? { params } : {}) }, ResultSchema, {
+      ...(signal ? { signal } : {}),
+      timeout,
+      resetTimeoutOnProgress: true,
+      ...(token === undefined
+        ? {}
+        : {
+            onprogress: (progress) =>
+              void extra
+                .sendNotification({
+                  method: 'notifications/progress',
+                  params: { ...progress, progressToken: token }
+                })
+                .catch(() => {})
+          })
+    })
+  }
 }
 
 /** Orca as the child's client, declaring only elicitation, which it relays to the calling agent. */

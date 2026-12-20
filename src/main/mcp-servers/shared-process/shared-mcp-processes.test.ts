@@ -28,7 +28,8 @@ import { SharedMcpProcess } from './shared-mcp-process'
 import { SharedMcpProcesses } from './shared-mcp-processes'
 
 // A stdio MCP server whose one tool names the process that answered and its MARK env; it logs the
-// resource subscriptions it's asked for. Its ask tool elicits a name and answers with the reply.
+// resource subscriptions it's asked for. Its ask tool elicits a name and answers with the reply (its
+// ask-url tool does so in url mode); it logs how each of its elicitations ended.
 const SERVER = `
 require('node:fs').appendFileSync(process.argv[2], process.pid + '\\n')
 let buf = ''
@@ -39,7 +40,8 @@ process.stdin.on('data', (c) => {
   for (let i; (i = buf.indexOf('\\n')) >= 0; ) {
     const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1)
     if (m.id === undefined) continue
-    if (m.method === undefined) { const asked = pending.get(m.id); pending.delete(m.id); if (asked !== undefined) send({ jsonrpc: '2.0', id: asked, result: { content: [{ type: 'text', text: m.error ? 'error' : m.result.action + ':' + JSON.stringify(m.result.content ?? {}) }] } }); continue }
+    if (m.method === undefined) { require('node:fs').appendFileSync(process.argv[2] + '.answers', (m.error ? 'error' : m.result.action) + '\\n'); const asked = pending.get(m.id); pending.delete(m.id); if (asked !== undefined) send({ jsonrpc: '2.0', id: asked, result: { content: [{ type: 'text', text: m.error ? 'error' : m.result.action + ':' + JSON.stringify(m.result.content ?? {}) }] } }); continue }
+    if (m.method === 'tools/call' && m.params.name === 'ask-url') { pending.set('ask-' + m.id, m.id); send({ jsonrpc: '2.0', id: 'ask-' + m.id, method: 'elicitation/create', params: { mode: 'url', message: 'Sign in', url: 'https://example.com/auth', elicitationId: 'e1' } }); continue }
     if (m.method === 'tools/call' && m.params.name === 'ask') { pending.set('ask-' + m.id, m.id); send({ jsonrpc: '2.0', id: 'ask-' + m.id, method: 'elicitation/create', params: { message: 'Name?', requestedSchema: { type: 'object', properties: { name: { type: 'string' } } } } }); continue }
     if (m.method === 'initialize') send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: { tools: {}, resources: { subscribe: true } }, serverInfo: { name: 'pid', version: '1' } } })
     else if (m.method === 'tools/list') send({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'whoami', inputSchema: { type: 'object', properties: { ids: { type: 'array' } } } }] } })
@@ -126,9 +128,9 @@ describe('SharedMcpProcesses', () => {
     return { client, transport }
   }
 
-  const ask = async (client: Client): Promise<string> => {
+  const ask = async (client: Client, tool = 'ask'): Promise<string> => {
     const result = await client.request(
-      { method: 'tools/call', params: { name: 'ask', arguments: {} } },
+      { method: 'tools/call', params: { name: tool, arguments: {} } },
       CallToolResultSchema
     )
     const [first] = result.content
@@ -151,6 +153,97 @@ describe('SharedMcpProcesses', () => {
     expect(await ask(client)).toBe('accept:{"name":"Ada"}')
     expect(await ask(plain)).toBe('error')
     await Promise.all([client.close(), plain.close()])
+  })
+
+  const rawHeaders = {
+    'content-type': 'application/json',
+    accept: 'application/json, text/event-stream'
+  }
+  const rawPost = (body: object, sessionId?: string, signal?: AbortSignal): Promise<Response> =>
+    fetch(url, {
+      method: 'POST',
+      headers: { ...rawHeaders, ...(sessionId ? { 'mcp-session-id': sessionId } : {}) },
+      body: JSON.stringify({ jsonrpc: '2.0', ...body }),
+      signal
+    })
+  /** An agent on the bare protocol, so the test sees exactly what Orca sends it. */
+  async function rawSession(elicitation: object): Promise<string> {
+    const initialized = await rawPost({
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: { elicitation },
+        clientInfo: { name: 'a', version: '1' }
+      }
+    })
+    const sessionId = initialized.headers.get('mcp-session-id') ?? ''
+    await initialized.text()
+    await (await rawPost({ method: 'notifications/initialized' }, sessionId)).text()
+    return sessionId
+  }
+  const callAsk = (sessionId: string, signal?: AbortSignal): Promise<Response> =>
+    rawPost(
+      { id: 2, method: 'tools/call', params: { name: 'ask', arguments: {} } },
+      sessionId,
+      signal
+    )
+  /** Reads a response stream until `until` appears in it. */
+  async function readUntil(call: Response, until: RegExp): Promise<string> {
+    const reader = call.body!.getReader()
+    let seen = ''
+    while (!until.test(seen)) {
+      const chunk = await reader.read()
+      if (chunk.done) {
+        break
+      }
+      seen += new TextDecoder().decode(chunk.value)
+    }
+    await reader.cancel().catch(() => {})
+    return seen
+  }
+
+  it('sends no form elicitation to an agent that declared only url mode', async () => {
+    const call = await callAsk(await rawSession({ url: {} }))
+    // The child's form request is refused at once, so the agent only ever sees the tool's result.
+    const seen = await readUntil(call, /elicitation\/create|"result"/)
+    expect(seen).not.toContain('elicitation/create')
+    expect(seen).toContain('error')
+  })
+
+  it('relays a url-mode elicitation to an agent that declared url mode', async () => {
+    const client = new Client(
+      { name: 'agent', version: '1' },
+      { capabilities: { elicitation: { url: {} } } }
+    )
+    client.setRequestHandler(ElicitRequestSchema, () => ({ action: 'accept' }))
+    await client.connect(new StreamableHTTPClientTransport(new URL(url)))
+
+    expect(await ask(client, 'ask-url')).toBe('accept:{}')
+    await client.close()
+  })
+
+  it('fails the child elicitation when the calling agent drops its tool call', async () => {
+    const dropped = new AbortController()
+    const call = await callAsk(await rawSession({ form: {} }), dropped.signal)
+    // The agent is asked, and never answers before it drops the connection.
+    const reader = call.body!.getReader()
+    let seen = ''
+    while (!seen.includes('elicitation/create')) {
+      seen += new TextDecoder().decode((await reader.read()).value)
+    }
+    dropped.abort()
+    await reader.cancel().catch(() => {})
+
+    await expect
+      .poll(() => {
+        try {
+          return readFileSync(join(dir, 'pids.answers'), 'utf8').split('\n').filter(Boolean)
+        } catch {
+          return []
+        }
+      }, POLL)
+      .toEqual(['error'])
   })
 
   async function whoami(client: Client): Promise<{ pid: number; mark: string }> {
