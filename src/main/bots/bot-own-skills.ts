@@ -188,15 +188,15 @@ export async function linkBotOwnSkills(
   if (isBotHomeOwnSkillsSyncSuspended(home, platform)) {
     return
   }
-  // The per-home link queue only sees this pass after realpath resolves.
-  const lookup = realpath(home)
-  const unregister = registerBotOwnSkillsSuspendListener(async (_botId, keys) => {
+  // Before the link queue takes over, deletion can cancel this pass without waiting for disk.
+  const cancelled = Promise.withResolvers<null>()
+  const unregister = registerBotOwnSkillsSuspendListener((_botId, keys) => {
     if (keys.includes(normalizeBotHomeSuspendKey(home, platform))) {
-      await lookup
+      cancelled.resolve(null)
     }
   })
-  const realHome = await lookup.finally(unregister)
-  if (isBotHomeOwnSkillsSyncSuspended(realHome, platform)) {
+  const realHome = await Promise.race([realpath(home), cancelled.promise]).finally(unregister)
+  if (!realHome || isBotHomeOwnSkillsSyncSuspended(realHome, platform)) {
     return
   }
   const lockKey = `${platform}:${platform === 'win32' ? realHome.toLowerCase() : realHome}`
