@@ -1,3 +1,5 @@
+import { parseArgs } from '../../arguments/args'
+
 export function resolveOrchestrationCliExecutable(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
@@ -99,4 +101,29 @@ export function recoverableOrchestrationArgs(args: readonly string[]): string[] 
     result.push(arg)
   }
   return result
+}
+
+/** A timed-out `worker-start --on <server>` stores its durable receipt on that paired server rather
+ *  than locally (unlike `send --on`, which stays peer mail on the caller's Orca). Preserve `--on`
+ *  even when a client-side timeout returns without server error metadata. */
+export function forwardedWorkerStartServer(
+  originalCommand: readonly string[] | undefined,
+  flags?: ReadonlyMap<string, string | boolean>
+): string | undefined {
+  if (!originalCommand || originalCommand.length < 3) {
+    return undefined
+  }
+  const { commandPath } = parseArgs(originalCommand.slice(1))
+  if (commandPath[0] !== 'orchestration' || commandPath[1] !== 'worker-start') {
+    return undefined
+  }
+  const on = flags?.get('on')
+  if (typeof on !== 'string' || on.trim().length === 0) {
+    return undefined
+  }
+  // --item and --terminal are refused on the caller's Orca before forwarding to the paired server.
+  if (flags?.has('item') || flags?.has('terminal')) {
+    return undefined
+  }
+  return on.trim()
 }

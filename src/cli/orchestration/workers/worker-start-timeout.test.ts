@@ -108,3 +108,126 @@ test('a lost worker-start reply returns the original receipt without another sta
     await rm(profile, { recursive: true })
   }
 })
+
+test('a client-timed-out worker-start --on keeps the outcome unconfirmed and preserves --environment local --on in the recovery query', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'orca-worker-on-'))
+  const windows = process.platform === 'win32'
+  const endpoint = windows
+    ? `\\\\.\\pipe\\orca-worker-on-${randomUUID()}`
+    : join(profile, 'runtime.sock')
+  const runtimeId = 'worker-on-test-runtime'
+  let startRequestId: string | undefined
+  const calls: {
+    id: string
+    method: string
+    orchestrationRequestId?: string
+    params?: { request?: string; on?: string }
+  }[] = []
+  const server = createServer((socket) => {
+    socket.setEncoding('utf8')
+    let input = ''
+    socket.on('data', (chunk: string) => {
+      input += chunk
+      if (!input.endsWith('\n')) {
+        return
+      }
+      const request: (typeof calls)[number] = JSON.parse(input)
+      calls.push(request)
+      const reply = (result: unknown) => {
+        const output = JSON.stringify({ id: request.id, ok: true, result, _meta: { runtimeId } })
+        socket.end(`${output}\n`)
+      }
+      switch (request.method) {
+        case 'status.get':
+          reply({ capabilities: [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY] })
+          break
+        case 'orchestration.workerStart':
+          startRequestId = request.orchestrationRequestId
+          // The local Orca forwarded the start to devbox, but the CLI timed out waiting for a reply.
+          vi.advanceTimersByTime(60_000)
+          break
+        case 'orchestration.requestShow':
+          // Local Orca has no receipt for a remote-owned paired start.
+          reply({
+            requestId: request.params?.request,
+            state: 'absent',
+            interpretation: 'absent'
+          })
+          break
+        default:
+          socket.destroy()
+      }
+    })
+  })
+  try {
+    server.listen(endpoint)
+    await once(server, 'listening')
+    await writeFile(
+      getRuntimeMetadataPath(profile),
+      JSON.stringify({
+        runtimeId,
+        pid: process.pid,
+        authToken: 'fixture',
+        startedAt: Date.now(),
+        transports: [{ kind: windows ? 'named-pipe' : 'unix', endpoint }]
+      }),
+      { mode: 0o600 }
+    )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const originalArgs = [
+      'orchestration',
+      'worker-start',
+      '--on',
+      'devbox',
+      '--worktree',
+      'new-child',
+      '--spec',
+      'work',
+      '--from',
+      'term_fixture',
+      '--timeout-ms',
+      '1'
+    ]
+    const client = new RuntimeClient(profile, 1_000, null, null, 'orca', originalArgs)
+    const flags = new Map<string, string | boolean>([
+      ['on', 'devbox'],
+      ['worktree', 'new-child'],
+      ['spec', 'work'],
+      ['from', 'term_fixture'],
+      ['timeout-ms', '1']
+    ])
+    const caught = await ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+      flags,
+      client,
+      cwd: profile,
+      json: true
+    }).catch((error: unknown) => error)
+
+    // Never calls workerRetain on an un-reconciled peer receipt; leaves outcome unknown with pinned --on query.
+    expect(calls.map(({ method }) => method)).not.toContain('orchestration.workerRetain')
+    expect(caught).toMatchObject({
+      code: 'runtime_timeout',
+      data: {
+        recovery: {
+          disposition: 'outcome_unknown',
+          queryCommand: [
+            'orca',
+            'orchestration',
+            'request-show',
+            '--request',
+            startRequestId,
+            '--environment',
+            'local',
+            '--on',
+            'devbox',
+            '--json'
+          ]
+        }
+      }
+    })
+  } finally {
+    vi.useRealTimers()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    await rm(profile, { recursive: true })
+  }
+})
