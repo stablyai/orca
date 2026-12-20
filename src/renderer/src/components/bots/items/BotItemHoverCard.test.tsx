@@ -520,7 +520,7 @@ it('matches item-view answer permissions for offline host, shared-bot teammates,
   )
 })
 
-it('opens the item without discarding an existing composer draft when the final multi-question pick stays held', () => {
+it('opens the item without discarding an existing composer draft when the final multi-question pick stays held', async () => {
   const bot = makeBot()
   const onOpen = vi.fn()
   const onClose = vi.fn()
@@ -572,6 +572,10 @@ it('opens the item without discarding an existing composer draft when the final 
   fireEvent.click(screen.getByRole('button', { name: /^Merge/ }))
   expect(onOpen).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: /^Tag/ }))
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+  })
 
   expect(commentOnBotItem).not.toHaveBeenCalled()
   expect(onClose).toHaveBeenCalledTimes(1)
