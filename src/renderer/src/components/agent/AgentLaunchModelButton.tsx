@@ -34,6 +34,7 @@ export function AgentLaunchModelButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const interactedOutside = useRef(false)
   const state = useAgentLaunchSetupState(entry, draft, disabled, true)
   useDemandSetupModelEfforts(entry, state.currentModel)
@@ -44,9 +45,18 @@ export function AgentLaunchModelButton({
       ? entry.label
       : t('agentPicker.useAgentDefault', '{{agent}} default', { agent: entry.label }))
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          interactedOutside.current = false
+        }
+        setOpen(next)
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
+          ref={trigger}
           type="button"
           variant="ghost-muted-disclosure"
           size="toolbar"
@@ -71,15 +81,16 @@ export function AgentLaunchModelButton({
         aria-label={t('agentPicker.configure', 'Configure {{agent}}', { agent: entry.label })}
         // Above the submenu that holds the card, as the prompt's own menus are.
         className="z-[70] flex max-h-(--radix-popover-content-available-height) w-104 max-w-[calc(100vw-1rem)] flex-col"
-        onInteractOutside={() => {
-          interactedOutside.current = true
+        onInteractOutside={(event) => {
+          if (event.target instanceof Node && !trigger.current?.contains(event.target)) {
+            interactedOutside.current = true
+          }
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           if (!interactedOutside.current) {
             onClosed()
           }
-          interactedOutside.current = false
         }}
       >
         <AgentLaunchSetupPanel
