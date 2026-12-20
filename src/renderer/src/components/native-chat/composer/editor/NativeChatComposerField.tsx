@@ -14,8 +14,7 @@ import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-
 import { useNativeChatComposerGlow } from '../../native-chat-composer-glow'
 import { nativeChatComposerPlaceholder } from '../controls/native-chat-composer-placeholder'
 import { useTranslate } from '@/i18n/use-translate'
-import { chatAsksNoApprovals } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { BOT_ACCESS_COPY } from '../../../../../../shared/bots/bot-access-copy'
+import { nativeChatApprovalWarning } from './native-chat-approval-warning'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
@@ -95,8 +94,9 @@ export function NativeChatComposerField({
   sideChat
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
-  const sendingAgent = harnessSwitch?.pendingSwitch?.agent ?? agent
+  const warning = nativeChatApprovalWarning(harnessSwitch?.pendingSwitch?.agent ?? agent, t)
   // Save is disabled and so never focused: the box names why too, so Enter doing nothing is explained.
+  const approvalWarningId = useId()
   const saveReasonId = useId()
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
@@ -281,9 +281,9 @@ export function NativeChatComposerField({
               glowing && 'native-chat-composer-glow'
             )}
           >
-            {sendingAgent && chatAsksNoApprovals(sendingAgent) ? (
-              <p className="w-full px-1 pt-1 text-xs text-chat-warning">
-                {t('bots.access.confirmNoApprovals', BOT_ACCESS_COPY.confirmNoApprovals)}
+            {warning ? (
+              <p id={approvalWarningId} className="w-full px-1 pt-1 text-xs text-chat-warning">
+                {warning}
               </p>
             ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
@@ -324,7 +324,11 @@ export function NativeChatComposerField({
                 onSelect={editorSelect}
                 aria-expanded={autocomplete.mode !== 'none'}
                 aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
-                aria-describedby={saveReason ? saveReasonId : undefined}
+                aria-describedby={
+                  [warning && approvalWarningId, saveReason && saveReasonId]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
                 aria-activedescendant={
                   optionCount > 0
                     ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
