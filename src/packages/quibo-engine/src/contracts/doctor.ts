@@ -1,4 +1,13 @@
 import type { Finding, UnclearCaseHook } from './reconciler'
+import type { Actor } from './records'
+
+/** How much doctor work the organisation allows: at once, and started per window. */
+export type DoctorLimits = { maxConcurrent: number; maxPerWindow: number; windowMinutes: number }
+
+export type DoctorSettingsService = {
+  limits: (actor: Actor) => Promise<DoctorLimits>
+  setLimits: (actor: Actor, limits: DoctorLimits) => Promise<DoctorLimits>
+}
 
 export type Diagnosis = { diagnosis: string; proposal: string }
 
