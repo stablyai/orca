@@ -225,12 +225,11 @@ export async function persistWorkspaceCleanupScanResult(
           prunePersistedScanTimes()
           return
         }
-        await writeSnapshot(
-          file,
-          await withRefusedRepoRowsKept(filteredResult, () =>
-            readWorkspaceCleanupScanSnapshot(snapshotDirectory)
-          )
+        // Kept rows pass the same prune tombstones, so a workspace removed mid-scan stays gone.
+        const withKeptRows = await withRefusedRepoRowsKept(filteredResult, () =>
+          readWorkspaceCleanupScanSnapshot(snapshotDirectory)
         )
+        await writeSnapshot(file, excludeRowsPrunedDuringScan(file, withKeptRows))
         lastPersistedScannedAtByFile.set(file, filteredResult.scannedAt)
         prunePersistedScanTimes()
         clearSupersededPrunes(file, result, true)

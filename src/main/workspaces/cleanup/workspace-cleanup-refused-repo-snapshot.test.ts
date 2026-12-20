@@ -6,7 +6,8 @@ import type { WorkspaceCleanupCandidate } from '../../../shared/workspace-cleanu
 import { wslDistroStoppedMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   persistWorkspaceCleanupScanResult,
-  readWorkspaceCleanupScanSnapshot
+  readWorkspaceCleanupScanSnapshot,
+  registerWorkspaceCleanupScanSnapshotPruneTombstones
 } from './workspace-cleanup-scan-snapshot'
 
 const directories: string[] = []
@@ -40,29 +41,53 @@ function candidate(repoId: string, worktreeId: string): WorkspaceCleanupCandidat
   }
 }
 
-it('keeps the last snapshot rows of a repo refused for a stopped WSL distro', async () => {
+const refusedWslRepo = {
+  repoId: 'wsl-repo',
+  repoName: 'wsl-repo',
+  executionHostId: 'local' as const,
+  message: wslDistroStoppedMessage('Ubuntu', false)
+}
+
+async function snapshotDirectory(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'orca-cleanup-snapshot-'))
   directories.push(directory)
-  const args = { includeAllWorkspaces: true }
-  await persistWorkspaceCleanupScanResult(directory, args, {
-    scannedAt: 1,
-    candidates: [candidate('wsl-repo', 'wsl-wt'), candidate('gone-repo', 'gone-wt')],
-    errors: []
-  })
+  await persistWorkspaceCleanupScanResult(
+    directory,
+    { includeAllWorkspaces: true },
+    {
+      scannedAt: 1,
+      candidates: [candidate('wsl-repo', 'wsl-wt'), candidate('gone-repo', 'gone-wt')],
+      errors: []
+    }
+  )
+  return directory
+}
 
-  await persistWorkspaceCleanupScanResult(directory, args, {
-    scannedAt: 2,
-    candidates: [],
-    errors: [
-      {
-        repoId: 'wsl-repo',
-        repoName: 'wsl-repo',
-        executionHostId: 'local',
-        message: wslDistroStoppedMessage('Ubuntu', false)
-      }
-    ]
-  })
+it('keeps the last snapshot rows of a repo refused for a stopped WSL distro', async () => {
+  const directory = await snapshotDirectory()
+
+  await persistWorkspaceCleanupScanResult(
+    directory,
+    { includeAllWorkspaces: true },
+    { scannedAt: 2, candidates: [], errors: [refusedWslRepo] }
+  )
 
   const snapshot = await readWorkspaceCleanupScanSnapshot(directory)
   expect(snapshot?.candidates.map((row) => row.worktreeId)).toEqual(['wsl-wt'])
+})
+
+it('does not keep a refused repo row removed during the scan', async () => {
+  const directory = await snapshotDirectory()
+  registerWorkspaceCleanupScanSnapshotPruneTombstones(directory, [
+    { worktreeId: 'wsl-wt', executionHostId: 'local' }
+  ])
+
+  await persistWorkspaceCleanupScanResult(
+    directory,
+    { includeAllWorkspaces: true },
+    { scannedAt: 2, candidates: [], errors: [refusedWslRepo] }
+  )
+
+  const snapshot = await readWorkspaceCleanupScanSnapshot(directory)
+  expect(snapshot?.candidates).toEqual([])
 })

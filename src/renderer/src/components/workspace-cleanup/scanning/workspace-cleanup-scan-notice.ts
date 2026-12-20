@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { WorkspaceCleanupScanError } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 
 function isDisconnectedRemoteScanError(message: string): boolean {
@@ -85,5 +86,6 @@ function formatScanErrorReason(message: string | undefined, t: Translate = trans
   if (!message || message === 'Could not scan workspace cleanup for this repository.') {
     return t('components.workspace.cleanup.scan.gitListFailed', 'Git could not list worktrees')
   }
-  return message.replace(/\.$/, '')
+  // Main's refusal text carries its matching code (e.g. an offline WSL bridge); show the locale's copy.
+  return (unwrapIpcErrorMessage(message, t) ?? message).replace(/\.$/, '')
 }

@@ -11,6 +11,7 @@ import type {
 import { nativeSkillPathSemantics } from '../../../shared/skills/paths/skill-path-containment'
 import { buildSkillDeletePlan, type ResolvedSkillDeletePlan } from './skill-delete-plan'
 import {
+  readSkillDeleteJournalOrSetAsideUnparsable,
   readSkillDeleteRecoveryJournal,
   recoverSkillDeleteTransaction,
   skillDeleteJournalPath,
@@ -135,7 +136,7 @@ async function replayKeptSkillDeleteJournal(
   input: SkillDeleteServiceInput,
   lockKeyPath: string
 ): Promise<boolean> {
-  const kept = await readSkillDeleteRecoveryJournal(input.stateDirectory, lockKeyPath)
+  const kept = await readSkillDeleteJournalOrSetAsideUnparsable(input.stateDirectory, lockKeyPath)
   if (!kept) {
     return true
   }

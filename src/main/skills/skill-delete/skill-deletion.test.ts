@@ -125,6 +125,17 @@ describe('deleteSkills', () => {
     expect(await readdir(skillsRoot)).toEqual([])
   })
 
+  it('sets an unparsable kept delete journal aside instead of failing every delete', async () => {
+    const { home, stateDirectory, canonicalDirectory, file } = await fixture()
+    const journalPath = skillDeleteJournalPath(stateDirectory, canonicalDirectory)
+    await mkdir(join(journalPath, '..'), { recursive: true })
+    await writeFile(journalPath, '{"schemaVersion":')
+
+    const result = await run(home, stateDirectory, await request(file))
+    expect(result.skills[0].status).toBe('deleted')
+    expect(await exists(canonicalDirectory)).toBe(false)
+  })
+
   // File links need the Windows symlink privilege, which stock hosts lack.
   it.skipIf(process.platform === 'win32')(
     'removes a file alias inside another agent folder',

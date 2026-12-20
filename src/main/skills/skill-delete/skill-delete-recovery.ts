@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises'
+import { rename, rm } from 'node:fs/promises'
 import { join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
 import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
 import {
@@ -128,6 +128,26 @@ export async function readSkillDeleteRecoveryJournal(
       return null
     }
     throw error
+  }
+}
+
+/** Moves an unparsable journal aside (out of the `.json` scan) so it can't block every later delete of its skill. */
+export async function readSkillDeleteJournalOrSetAsideUnparsable(
+  stateDirectory: string,
+  canonicalPath: string
+): Promise<SkillDeleteJournalV1 | null> {
+  try {
+    return await readSkillDeleteRecoveryJournal(stateDirectory, canonicalPath)
+  } catch (error) {
+    const unparsable =
+      error instanceof SyntaxError ||
+      (error instanceof Error && error.message === 'skill-delete-journal-invalid')
+    if (!unparsable) {
+      throw error
+    }
+    const path = skillDeleteJournalPath(stateDirectory, canonicalPath)
+    await rename(path, `${path}.unparsable-${Date.now()}`)
+    return null
   }
 }
 
