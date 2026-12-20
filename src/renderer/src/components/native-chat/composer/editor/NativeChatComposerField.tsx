@@ -73,6 +73,9 @@ export function NativeChatComposerField({
   onHoverMentionOption,
   onRemoveImageAttachment,
   onAttach,
+  onScreenshot,
+  screenshotDisabled,
+  isCapturingScreenshot,
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
@@ -188,6 +191,7 @@ export function NativeChatComposerField({
   })
   const editorPaste = useLatestHandler(onPaste)
   const attach = useLatestHandler(onAttach)
+  const screenshot = useLatestHandler(onScreenshot ?? noop)
   const dictationToggle = useLatestHandler(onDictationToggle)
   const dictationHoldStart = useLatestHandler(onDictationHoldStart)
   const dictationHoldEnd = useLatestHandler(onDictationHoldEnd)
@@ -393,6 +397,9 @@ export function NativeChatComposerField({
                 isDictating={isDictating}
                 isDictationHoldMode={isDictationHoldMode}
                 onAttach={attach}
+                onScreenshot={onScreenshot ? screenshot : undefined}
+                screenshotDisabled={screenshotDisabled}
+                isCapturingScreenshot={isCapturingScreenshot}
                 onDictationToggle={dictationToggle}
                 onDictationHoldStart={dictationHoldStart}
                 onDictationHoldEnd={dictationHoldEnd}
