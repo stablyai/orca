@@ -109,10 +109,11 @@ function openServerFrames(
     return added
   }
   /** The banner shows the held panes of the workspaces these frames draw, when the server can reopen them. */
-  const serverCapabilities = (): readonly string[] =>
+  const serverStatus = () =>
     lastVerifiedRuntimeStatus(
       runtimeStatusSubscriptionsFor(store).readStatuses().get(environmentId)
-    )?.capabilities ?? []
+    )
+  const serverCapabilities = (): readonly string[] => serverStatus()?.capabilities ?? []
   const showHeld = (): void => {
     const reopens = serverCapabilities().includes(LAYOUT_REOPEN_HELD_PANES_CAPABILITY)
     showServerLayoutHeldPanes(
@@ -247,17 +248,20 @@ function openServerFrames(
     reportCurrent()
   })
   // Layout intents for a workspace these frames draw go to this server's main (H5c).
-  const stopRoutes = provideServerLayoutApplyRoutes(environmentId, (worktreeId) =>
-    live && gated.has(worktreeId)
-      ? createServerLayoutApplyRoute({
-          environmentId,
-          worktreeId,
-          translator,
-          redraw: () => sync.redraw([worktreeId]),
-          capabilities: serverCapabilities()
-        })
-      : null
-  )
+  const stopRoutes = provideServerLayoutApplyRoutes(environmentId, (worktreeId) => {
+    if (!live || !gated.has(worktreeId)) {
+      return null
+    }
+    const status = serverStatus()
+    return createServerLayoutApplyRoute({
+      environmentId,
+      worktreeId,
+      translator,
+      redraw: () => sync.redraw([worktreeId]),
+      capabilities: status?.capabilities ?? [],
+      runtimeId: status?.runtimeId
+    })
+  })
   releaseShown = sync.release
   sync.start()
   return {

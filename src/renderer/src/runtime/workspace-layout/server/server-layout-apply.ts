@@ -94,6 +94,7 @@ function isServerRouted(
 export type ServerLayoutApply = {
   route: ServerLayoutApplyRoute
   command: WindowLayoutCommand
+  expectedEnvironmentRuntimeId?: string
   /** When true, desktop main runs S6/S7 ownership routing (claim joining/quiesce) before forwarding to the server. */
   viaDesktopMain?: true
 }
@@ -132,11 +133,12 @@ export function serverLayoutApplyFor(
     return translated ? { route, command: translated } : null
   }
   if (command.type === 'setGroupRatios') {
-    if (!route.guardsDrawnGroupRatios) {
+    if (!route.drawnGroupRatiosRuntimeId) {
       return { route, command }
     }
     return {
       route,
+      expectedEnvironmentRuntimeId: route.drawnGroupRatiosRuntimeId,
       command: translateDrawnGroupRatios(command, route.serverLayout?.(), {
         worktreeId,
         browserTabs: drawn.browserTabsByWorktree?.[worktreeId] ?? []

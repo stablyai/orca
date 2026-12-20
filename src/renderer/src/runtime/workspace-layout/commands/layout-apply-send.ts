@@ -268,7 +268,8 @@ export function sendLayoutApply(
     answer,
     onReplied,
     server ? undefined : handlers.call,
-    server?.route.environmentId
+    server?.route.environmentId,
+    server?.expectedEnvironmentRuntimeId
   )
   return true
 }

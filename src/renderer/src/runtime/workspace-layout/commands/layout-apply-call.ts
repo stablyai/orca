@@ -16,13 +16,17 @@ export function callLayoutApply(
   answer: (reply: LayoutApplyReply | null) => void,
   replied?: () => void,
   call?: () => Promise<LayoutApplyReply>,
-  positionKey?: string
+  positionKey?: string,
+  expectedEnvironmentRuntimeId?: string
 ): void {
   void (
     call?.() ??
-    callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
-      command: { ...command, workspace: worktreeId }
-    })
+    callRuntimeRpc<LayoutApplyReply>(
+      target,
+      'layout.apply',
+      { command: { ...command, workspace: worktreeId } },
+      { expectedEnvironmentRuntimeId }
+    )
   )
     .then(
       (reply) => {

@@ -141,15 +141,18 @@ export function createServerLayoutApplyRoute(options: {
   >
   readonly redraw: () => void
   readonly capabilities: readonly string[]
+  readonly runtimeId?: string
 }): ServerLayoutApplyRoute {
-  const { environmentId, worktreeId, translator, redraw, capabilities } = options
+  const { environmentId, worktreeId, translator, redraw, capabilities, runtimeId } = options
   return {
     environmentId,
     serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
     desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
     redraw,
     holdsEmptyGroups: capabilities.includes(LAYOUT_EMPTY_GROUPS_CAPABILITY),
-    guardsDrawnGroupRatios: capabilities.includes(LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY),
+    drawnGroupRatiosRuntimeId: capabilities.includes(LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY)
+      ? runtimeId
+      : undefined,
     serverLayout: () => translator.serverLayout(worktreeId)
   }
 }
