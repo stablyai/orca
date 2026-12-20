@@ -62,7 +62,7 @@ const detail = (ticket: Ticket) => ({
 const INSTRUCTIONS = [
   'Agent tokens cannot change members or budgets, so there are no tools for it.',
   'Ask an owner or admin to run, with their own token (a computer with Run agents off):',
-  '`quibo-engine member add <name> <role>`, `quibo-engine member role <member> <role>`,',
+  '`quibo-engine member add <name> <role>`, `quibo-engine member invite <member>`, `quibo-engine member role <member> <role>`,',
   '`quibo-engine member remove <member>`, or',
   '`quibo-engine budget set global|project <project>|machine <machine>|ticket <ticket>`',
   'with `--limit <amount>`.'
