@@ -112,6 +112,8 @@ export function mobileBotUpdateGroups(
         saved ||
         row.waitEnded ||
         (row.botItemNote && isAgentOwnItemStatusNote(row.botItemNote)) ||
+        // An automation's result note is passive like its run, so an hourly automation folds.
+        notice?.automationResult !== undefined ||
         notice?.botContext !== undefined ||
         notice?.tidyUp !== undefined
       ) ||
