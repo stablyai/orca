@@ -5,6 +5,7 @@ import {
   type LarkWsFailureReason
 } from '../../shared/connector-bot-lark-contract'
 import { larkConnectorOn } from './lark-switch'
+import { resolveLarkWsEndpointBaseUrl } from './lark-endpoint-overrides'
 import type { LarkStateStore } from './lark-state-store'
 import { LarkWsClient } from './lark-ws-client'
 import {
@@ -126,7 +127,9 @@ export class LarkWsManager {
     const history = this.historyByApp.get(config.appId) ?? []
     this.historyByApp.set(config.appId, history)
 
-    const domain = config.domainOverride ?? larkEndpoints(config.region).openApiBaseUrl
+    const domain = resolveLarkWsEndpointBaseUrl(
+      config.domainOverride ?? larkEndpoints(config.region).openApiBaseUrl
+    )
 
     const recordState = (
       next: LarkWsConnectionState,
@@ -177,7 +180,7 @@ export class LarkWsManager {
     }
     this.apps.set(config.appId, managed)
     if (!preserveFailed) {
-      recordState('connecting', larkEndpoints(config.region).openApiBaseUrl)
+      recordState('connecting', domain)
     }
 
     client.start({
