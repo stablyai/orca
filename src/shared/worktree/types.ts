@@ -176,6 +176,7 @@ export type Worktree = {
   mobileDiffReview?: MobileDiffReviewState
   automationProvenance?: AutomationWorkspaceProvenance
   cliProvenance?: CliWorkspaceProvenance
+  orchestrationProvenance?: OrchestrationWorkspaceProvenance
   /** Owning bot stamped by the host at create or Hand to bot; missing means legacy/non-bot. */
   botOwner?: WorkspaceBotOwner
   /** Multi-repo TaskFolder root directory when created from a multi-member Project. */
@@ -198,13 +199,20 @@ export type WorkspaceCreatorProvenance =
   | { kind: 'host' }
   | { kind: 'paired-device'; deviceId: string }
 
+export type OrchestrationWorkspaceProvenance = {
+  taskId: string
+  orchestrationRunId?: string
+}
+
 /** Durable bot ownership stamped on the workspace record by its owning host. */
 export type WorkspaceBotOwner = {
   installationId: string
   botId: string
   how: 'created' | 'handed-over'
+  placement?: 'top-level'
   /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
   released?: true
+  originChatSessionId?: string
 }
 
 export type AutomationWorkspaceProvenance = {
@@ -239,6 +247,7 @@ export type AutomationWorkspaceProvenanceRequest = {
 export type GitPushTarget = {
   remoteName: string
   branchName: string
+  localBranchName?: string
   remoteUrl?: string
   /** True when Orca added this remote while preparing a fork-PR worktree. */
   remoteCreated?: boolean

@@ -14,6 +14,7 @@ export type HostedReviewProvider =
   | 'gitlab'
   | 'bitbucket'
   | 'azure-devops'
+  | 'gitcode'
   | 'gitea'
   | 'unsupported'
 
@@ -67,6 +68,7 @@ export type HostedReviewForBranchArgs = {
   /** Desktop IPC-only owner guard; runtime RPC callers omit this field. */
   repoOwnerExecutionHostId?: string
   branch: string
+  linkedGitCodePRUrl?: string
   linkedGitHubPR?: number | null
   fallbackGitHubPR?: number | null
   linkedGitLabMR?: number | null
@@ -117,7 +119,10 @@ export type HostedReviewSummary = {
   url: string
 }
 
+export type HostedReviewRepositoryRoute = { source: string; target: string }
+
 export type CreateHostedReviewInput = {
+  repositoryRoute?: HostedReviewRepositoryRoute
   provider: HostedReviewProvider
   base: string
   head?: string
@@ -135,6 +140,20 @@ export type CreateHostedReviewArgs = CreateHostedReviewInput & {
 }
 
 export type CreateStackedHostedReviewInput = CreateHostedReviewInput
+
+export type GitCodeConnectionStatus = {
+  host: string
+  account: string | null
+  repository: string | null
+  access:
+    | 'not-installed'
+    | 'no-repository'
+    | 'readable'
+    | 'unauthorized'
+    | 'forbidden'
+    | 'not-found'
+    | 'unavailable'
+}
 
 export type CreateStackedHostedReviewArgs = CreateStackedHostedReviewInput & {
   repoPath: string

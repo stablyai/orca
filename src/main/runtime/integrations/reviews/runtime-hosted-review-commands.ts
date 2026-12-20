@@ -33,7 +33,6 @@ import {
   hostedReviewForBranchReply
 } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-
 import { detectHostedReviewProvider } from '../../../source-control/forge-provider-detection'
 import { readHostedReviewForBranch } from '../../../source-control/hosted-review'
 import { getStoredRepoExecutionHostId } from '../../../workspaces/execution-host/repo-execution-host'
@@ -45,7 +44,6 @@ import {
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import { createStackedHostedReview } from '../../../source-control/stacked-hosted-review-creation'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
-
 type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
 
 type RuntimeHostedReviewCommandsDeps = {
@@ -247,6 +245,7 @@ export class RuntimeHostedReviewCommands {
           hasUpstream: args.hasUpstream,
           ahead: args.ahead,
           behind: args.behind,
+          ...(args.linkedGitCodePRUrl ? { linkedGitCodePRUrl: args.linkedGitCodePRUrl } : {}),
           linkedGitHubPR: args.linkedGitHubPR ?? null,
           fallbackGitHubPR: args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null,
           linkedGitLabMR: args.linkedGitLabMR ?? null,
