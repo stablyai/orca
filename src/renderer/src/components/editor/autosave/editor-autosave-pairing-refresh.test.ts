@@ -4,6 +4,7 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { runtimeOwnedRepoState } from '@/store/repos/repo.test-fixture'
 import { attachEditorBufferIdentityEvents } from '@/store/slices/editor/buffers/editor-buffer-identity-events'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -15,16 +16,33 @@ import {
   type GuardedWriteArgs
 } from '../save/queue/editor-save-guarded-disk-fixture'
 
-async function dirtyRemoteFile(mode: 'edit' | 'diff') {
+async function dirtyRemoteFile(mode: 'edit' | 'diff' | 'shared-edit') {
   vi.useFakeTimers()
-  const filePath = '/repo/file.ts'
-  const disk = stubGuardedDisk({ 'file.ts': 'original' })
+  const nested = mode === 'shared-edit'
+  const filePath = nested ? '/repo/nested/file.ts' : '/repo/file.ts'
+  const disk = stubGuardedDisk({ [filePath]: 'original' })
   const host = publicRuntimeEnvironment({
     id: 'server',
     hostKeyFingerprint: 'host',
     pairingRevision: 1
   })
   const current = { ...host, pairingRevision: 2 }
+  const worktree = makeWorktree({
+    id: 'wt-1',
+    repoId: 'repo',
+    hostId: 'runtime:server',
+    path: '/repo'
+  })
+  const nestedWorktree = makeWorktree({
+    id: 'wt-nested',
+    repoId: 'nested',
+    hostId: 'runtime:server',
+    path: '/repo/nested'
+  })
+  const worktreeRoots = new Map([
+    [toRuntimeWorktreeSelector(worktree.id), worktree.path],
+    [toRuntimeWorktreeSelector(nestedWorktree.id), nestedWorktree.path]
+  ])
   Object.assign(window.api, {
     runtimeEnvironments: {
       async call({
@@ -33,7 +51,7 @@ async function dirtyRemoteFile(mode: 'edit' | 'diff') {
         expectedEnvironmentPairingRevision
       }: {
         method: string
-        params?: Omit<GuardedWriteArgs, 'filePath'> & { relativePath: string }
+        params?: Omit<GuardedWriteArgs, 'filePath'> & { worktree: string; relativePath: string }
         expectedEnvironmentPairingRevision?: number
       }) {
         if (expectedEnvironmentPairingRevision !== current.pairingRevision) {
@@ -51,30 +69,36 @@ async function dirtyRemoteFile(mode: 'edit' | 'diff') {
         if (method !== 'files.writeIfUnchanged' || !params) {
           throw new Error(method)
         }
+        const root = worktreeRoots.get(params.worktree)
+        if (!root) {
+          throw new Error(`Unknown worktree selector: ${params.worktree}`)
+        }
         return {
           ok: true,
-          result: await disk.writeFile({ ...params, filePath: params.relativePath })
+          result: await disk.writeFile({
+            ...params,
+            filePath: `${root}/${params.relativePath}`
+          })
         }
       }
     }
   })
   const store = createTestStore()
-  const worktree = makeWorktree({
-    id: 'wt-1',
-    repoId: 'repo',
-    hostId: 'runtime:server',
-    path: '/repo'
+  const parentRepo = runtimeOwnedRepoState(host.id, worktree.repoId, worktree.path).repos!
+  const nestedRepo = runtimeOwnedRepoState(
+    host.id,
+    nestedWorktree.repoId,
+    nestedWorktree.path
+  ).repos!
+  store.setState({
+    repos: nested ? [...parentRepo, ...nestedRepo] : parentRepo,
+    worktreesByRepo: nested ? { repo: [worktree], nested: [nestedWorktree] } : { repo: [worktree] },
+    settings: {
+      ...getDefaultSettings('/home/test'),
+      editorAutoSave: true,
+      editorAutoSaveDelayMs: 1000
+    }
   })
-  store.setState(
-    runtimeOwnedRepoState(host.id, worktree.repoId, worktree.path, {
-      worktreesByRepo: { repo: [worktree] },
-      settings: {
-        ...getDefaultSettings('/home/test'),
-        editorAutoSave: true,
-        editorAutoSaveDelayMs: 1000
-      }
-    })
-  )
   const { setRuntimeEnvironments, openFile, setEditorDraft, markFileDirty } = store.getState()
   setRuntimeEnvironments([host])
   if (mode === 'diff') {
@@ -84,12 +108,22 @@ async function dirtyRemoteFile(mode: 'edit' | 'diff') {
   } else {
     await openFile({
       filePath,
-      relativePath: 'file.ts',
+      relativePath: nested ? 'nested/file.ts' : 'file.ts',
       worktreeId: worktree.id,
       runtimeEnvironmentId: host.id,
       language: 'typescript',
       mode: 'edit'
     })
+    if (nested) {
+      await openFile({
+        filePath,
+        relativePath: 'file.ts',
+        worktreeId: nestedWorktree.id,
+        runtimeEnvironmentId: host.id,
+        language: 'typescript',
+        mode: 'edit'
+      })
+    }
   }
   const file = store.getState().openFiles[0]
   store.getState().setLastKnownDiskSignature(file.id, getDiskBaselineSignature('original'))
@@ -106,9 +140,10 @@ async function dirtyRemoteFile(mode: 'edit' | 'diff') {
   setEditorDraft(file.id, 'edited')
   markFileDirty(file.id, true)
   return {
-    content: () => disk.files.get('file.ts'),
+    content: () => disk.files.get(filePath),
     dirty: () => store.getState().openFiles[0].isDirty,
-    refresh: () => setRuntimeEnvironments([current])
+    refresh: () => setRuntimeEnvironments([current]),
+    closeFirst: () => store.getState().closeFile(file.id)
   }
 }
 
@@ -129,6 +164,15 @@ it('saves the unchanged draft when the same host re-pairs after refusing the old
   expect(file.content()).toBe('original')
   expect(file.dirty()).toBe(true)
   file.refresh()
+  await vi.runAllTimersAsync()
+  expect(file.content()).toBe('edited')
+  expect(file.dirty()).toBe(false)
+})
+
+it('saves through a surviving shared view when the first view closes before deferred capture', async () => {
+  const file = await dirtyRemoteFile('shared-edit')
+  file.refresh()
+  file.closeFirst()
   await vi.runAllTimersAsync()
   expect(file.content()).toBe('edited')
   expect(file.dirty()).toBe(false)

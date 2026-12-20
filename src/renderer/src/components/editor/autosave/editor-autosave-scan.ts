@@ -58,34 +58,53 @@ export function createEditorAutoSaveScan(
         clearScheduled(key)
       }
     }
+    const schedule = (key: string, file: OpenFile, draft: string, delayMs: number): void => {
+      const request = capture(file, draft, 'autosave')
+      const currentDraft = store.getState().editorDrafts[request.fileId] ?? draft
+      clearScheduled(key)
+      clearScheduled(request.recordId)
+      scheduledContent.set(request.recordId, currentDraft)
+      timers.set(
+        request.recordId,
+        window.setTimeout(() => {
+          timers.delete(request.recordId)
+          scheduledContent.delete(request.recordId)
+          void enqueue(request).catch((error) => console.error('[editor] autosave failed', error))
+        }, delayMs)
+      )
+    }
     const delay = normalizeAutoSaveDelayMs(state.settings?.editorAutoSaveDelayMs)
     for (const [key, { file, draft }] of due) {
       const refresh = refreshed?.has(key)
       if (!refresh && (catalogOnly || (timers.has(key) && scheduledContent.get(key) === draft))) {
         continue
       }
-      const schedule = (): void => {
-        const request = capture(file, draft, 'autosave')
-        const currentDraft = store.getState().editorDrafts[request.fileId] ?? draft
-        clearScheduled(key)
-        clearScheduled(request.recordId)
-        scheduledContent.set(request.recordId, currentDraft)
-        timers.set(
-          request.recordId,
-          window.setTimeout(() => {
-            timers.delete(request.recordId)
-            scheduledContent.delete(request.recordId)
-            void enqueue(request).catch((error) => console.error('[editor] autosave failed', error))
-          }, delay)
-        )
-      }
       if (refresh) {
         // Catalog publication still has to advance the host's SSH generation before capture.
         clearScheduled(key)
         scheduledContent.set(key, draft)
-        timers.set(key, window.setTimeout(schedule, 0))
+        timers.set(
+          key,
+          window.setTimeout(() => {
+            timers.delete(key)
+            scheduledContent.delete(key)
+            holds.flagOverdue(store.getState())
+            const current = store.getState()
+            releaseNonUtf8PausesWithoutDirtyTab(current.openFiles, current)
+            const target = editorAutoSaveDueRecords(current, holds.isHeld).get(key)
+            if (!target) {
+              return
+            }
+            schedule(
+              key,
+              target.file,
+              target.draft,
+              normalizeAutoSaveDelayMs(current.settings?.editorAutoSaveDelayMs)
+            )
+          }, 0)
+        )
       } else {
-        schedule()
+        schedule(key, file, draft, delay)
       }
     }
   }
