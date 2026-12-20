@@ -24,6 +24,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
+import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
@@ -281,6 +282,8 @@ export function BotSettingsRoot({
 }): React.JSX.Element {
   const t = useTranslate()
   const computer = useBotComputerName(bot)
+  const agent = botAgentLabel(bot.agent)
+  const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const permissionValue = useBotPermissionRowValue(bot, computer)
   const deleteBot = useDeleteBot(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
@@ -336,8 +339,8 @@ export function BotSettingsRoot({
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
         <SettingsInsetRow
           icon={<BotIcon />}
-          title={t('settings.bots.agent', 'Agent')}
-          value={botAgentLabel(bot.agent)}
+          title={t('bots.settingsView.agent', 'Agent and model')}
+          value={model ? `${agent} · ${model}` : agent}
           page="agent"
           onOpen={() => open('agent')}
         />
@@ -367,9 +370,13 @@ export function BotSettingsRoot({
           }
         />
       </SettingsInsetGroup>
-      <BotProjectBindingGroup bot={bot} update={update} />
+      <SettingsInsetGroup>
+        <BotProjectBindingGroup bot={bot} update={update} />
+      </SettingsInsetGroup>
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
-      <BotItemsSettingsGroup bot={bot} update={update} />
+      <SettingsInsetGroup>
+        <BotItemsSettingsGroup bot={bot} update={update} />
+      </SettingsInsetGroup>
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />
       <BotSharingGroup bot={bot} open={open} />

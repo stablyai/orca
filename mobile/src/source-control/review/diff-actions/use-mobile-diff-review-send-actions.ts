@@ -1,9 +1,6 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
@@ -38,10 +35,7 @@ type SendActionsInput = {
     ReviewSheetIntents,
     'openSheet' | 'openSheetWhenIdle' | 'closeSheet' | 'updateSendSheet'
   >
-  saveCommentsAndReviewState: (
-    comments: DiffComment[],
-    reviewState: MobileDiffReviewState
-  ) => Promise<void>
+  saveReviewNotes: (comments: DiffComment[]) => Promise<void>
 }
 
 export function useMobileDiffReviewSendActions(input: SendActionsInput) {
@@ -57,7 +51,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
     screenState,
     setActionError,
     sheets,
-    saveCommentsAndReviewState
+    saveReviewNotes
   } = input
   const { openSheet, openSheetWhenIdle, closeSheet, updateSendSheet } = sheets
 
@@ -95,10 +89,10 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       return
     }
     const nextComments = clearSentMobileDiffComments(screenState.comments)
-    await saveCommentsAndReviewState(nextComments, screenState.reviewState)
-  }, [saveCommentsAndReviewState, screenState])
+    await saveReviewNotes(nextComments)
+  }, [saveReviewNotes, screenState])
 
-  const markNotesSent = useMarkReviewNotesSent(screenState, saveCommentsAndReviewState)
+  const markNotesSent = useMarkReviewNotesSent(screenState, saveReviewNotes)
   const { claimNotes, releaseNotes } = useReviewNotesInFlight()
 
   // From the picker, a send closes it; a direct send has no picker and must not close one opened meanwhile.
