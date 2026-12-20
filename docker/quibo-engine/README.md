@@ -11,6 +11,7 @@ docker run --network host -v quibo-engine-data:/data \
 - Configuration is the `QUIBO_ENGINE_*` variables: `DSN` (required), `CENTRAL_DSN`, `HOST`, `PORT`, `RUNNER`, `SECRET_NAMES`, `OPTIONS`.
 - The API only binds loopback or a Tailscale address, so a published port (`-p`) cannot reach it. Use host networking (Linux).
 - `/data` holds the env file, with the DSN and the issued token. Keep it to keep the same machine and token.
+- `CENTRAL_DSN` may carry an [invite code](../../docs/quibo/ENGINE-SETUP.md#5-members-and-logins). The password that replaces it is kept in `/data` until you pass a different URL.
 - A new machine starts with run agents off.
 
 ## Central claims
