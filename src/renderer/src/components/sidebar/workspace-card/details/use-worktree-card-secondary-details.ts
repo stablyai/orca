@@ -175,7 +175,7 @@ export function useWorktreeCardSecondaryDetails({
     (hoverReviewProvider === 'gitea' && linkedGiteaPR !== null)
   const handleUnlinkReview = useCallback(
     async (item?: WorkspaceAttachment) => {
-      let updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation
+      let updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation = {}
       if (item) {
         const initial = getWorkspaceAttachments(worktree)
         const key = getWorkspaceAttachmentKey(item)
@@ -205,6 +205,9 @@ export function useWorktreeCardSecondaryDetails({
             break
           case 'gitea':
             updates = { linkedGiteaPR: null }
+            break
+          case 'gitcode':
+            updates = { linkedItems: [] }
             break
           case 'unsupported':
           case undefined:

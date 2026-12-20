@@ -39,6 +39,8 @@ export function resolveCreatedHostedReviewLink(
       return { worktree: { linkedGiteaPR: number }, lookup: { linkedGiteaPR: number } }
     case 'bitbucket':
       return { worktree: { linkedBitbucketPR: number }, lookup: { linkedBitbucketPR: number } }
+    case 'gitcode':
+      return { worktree: {}, lookup: {} }
     case 'unsupported':
       return { worktree: {}, lookup: {} }
   }
