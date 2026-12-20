@@ -220,3 +220,92 @@ export function extractLarkMessageText(
   const text = replaceLarkMentionPlaceholders(rawText, mentions, botMentionKeys).trim()
   return !text && postRows?.some(postRowHasAttachment) ? null : text
 }
+
+function extractCardNodeText(node: unknown): string {
+  const rec = asLarkRecord(node)
+  if (!rec) {
+    return ''
+  }
+  const text =
+    asLarkString(rec.content) ??
+    asLarkString(rec.text) ??
+    asLarkString(asLarkRecord(rec.text)?.content)
+  if (text) {
+    return text
+  }
+  if (rec.tag === 'at') {
+    const name = asLarkString(rec.user_name) ?? asLarkString(rec.user_id)
+    return name ? `@${name}` : ''
+  }
+  return ''
+}
+
+/** Extracts text from a Feishu interactive card (Card 2.0 body or 2D im/v1/messages read-back). */
+export function extractLarkCardText(content: string | undefined): string {
+  try {
+    const parsed = content ? asLarkRecord(JSON.parse(content)) : null
+    if (!parsed) {
+      return '[card]'
+    }
+    const lines: string[] = []
+    const title =
+      asLarkString(parsed.title) ??
+      asLarkString(asLarkRecord(asLarkRecord(parsed.header)?.title)?.content)
+    if (title?.trim()) {
+      lines.push(title.trim())
+    }
+    const bodyEl = asLarkRecord(parsed.body)?.elements
+    const elements = Array.isArray(bodyEl)
+      ? bodyEl
+      : Array.isArray(parsed.elements)
+        ? parsed.elements
+        : []
+    for (const item of elements) {
+      const row = Array.isArray(item)
+        ? item.map(extractCardNodeText).join('').trim()
+        : extractCardNodeText(item).trim()
+      if (row) {
+        lines.push(row)
+      }
+    }
+    return lines.length > 0 ? lines.join('\n') : '[card]'
+  } catch {
+    return '[card]'
+  }
+}
+
+/** Renders a listed Feishu message for topic history or CLI `read` (cards, mentions, deleted, attachments). */
+export function formatLarkListedMessage(
+  msg: {
+    msgType: string
+    bodyContent?: string
+    deleted?: boolean
+    mentions?: readonly LarkMessageMention[]
+  },
+  options?: { botOpenId?: string; localCardText?: string; placeholder?: boolean }
+): string | null {
+  if (msg.deleted) {
+    return options?.placeholder ? '[deleted message]' : null
+  }
+  if (msg.msgType === 'interactive') {
+    return options?.localCardText || extractLarkCardText(msg.bodyContent)
+  }
+  if (msg.msgType === 'merge_forward') {
+    return '[Merged and forwarded messages]'
+  }
+  if (options?.placeholder && ATTACHMENT_ONLY_MSG_TYPES.has(msg.msgType)) {
+    return `[${msg.msgType}]`
+  }
+  const mentions = msg.mentions ?? []
+  const extracted = extractLarkMessageText(
+    msg.msgType,
+    msg.bodyContent ?? '',
+    mentions,
+    options?.botOpenId
+  )
+  if (!extracted) {
+    return options?.placeholder ? `[${msg.msgType}]` : null
+  }
+  const text = extracted.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
+  return text || (options?.placeholder ? `[${msg.msgType}]` : null)
+}

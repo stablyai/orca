@@ -1,0 +1,124 @@
+// Attach handler for Feishu / Lark local chat actions (reuses shared local validation & upload helpers).
+import { basename } from 'node:path'
+import type {
+  ConnectorActionArgs,
+  ConnectorActionResponse
+} from '../../shared/connector-action-contract'
+import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { prepareLocalOutboundFile } from '../local-connectors/outbound-files'
+import { buildAnswerCard } from './lark-cards'
+import { isLarkDefinite4xx, uploadLarkFileKey } from './lark-outbound-files'
+import type { LarkMessageResult } from './lark-rest-client'
+import { recordLarkSentReply } from './lark-topic-history'
+import { resolveBotLarkClient, type LarkActionHost } from './lark-action-context'
+import {
+  larkActionUuid,
+  mapLarkActionError,
+  normalizeLarkCardMentions,
+  stripNothingSent,
+  type ParsedLarkRef
+} from './lark-action-refs'
+import { checkNotLarkWaking, larkPostedRef, sendLarkToDestination } from './lark-action-writes'
+
+function withCommentAlreadyPosted(
+  failure: Extract<ConnectorActionResponse, { ok: false }>
+): Extract<ConnectorActionResponse, { ok: false }> {
+  const note =
+    failure.refusal === 'post_uncertain'
+      ? 'The comment text was already posted; check the chat before resending the file.'
+      : 'The comment text was already posted; send only the file.'
+  return { ...failure, message: `${stripNothingSent(failure.message)} ${note}` }
+}
+
+export async function handleLarkAttach(
+  host: LarkActionHost,
+  dest: ParsedLarkRef,
+  label: string,
+  args: ConnectorActionArgs,
+  context: LocalActionContext
+): Promise<ConnectorActionResponse> {
+  const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
+  if ('error' in resolved) {
+    return { ok: false, refusal: 'not_connected', message: resolved.error }
+  }
+  const { client } = resolved
+  const wakingRefusal = await checkNotLarkWaking(host, client, dest, context)
+  if (wakingRefusal) {
+    return wakingRefusal
+  }
+  if (!args.filePath) {
+    return {
+      ok: false,
+      refusal: 'invalid_args',
+      message: 'Pass --file <path> to attach. Nothing sent.'
+    }
+  }
+  const fileName = args.upload?.name ?? basename(args.filePath)
+  const prepared = await prepareLocalOutboundFile('lark', { path: args.filePath, name: fileName })
+  if (!prepared.ok) {
+    return {
+      ok: false,
+      refusal: prepared.refusal,
+      message: `${prepared.message} Nothing sent.`
+    }
+  }
+  const file = prepared.item
+  let commentPosted = false
+  let sendAttempted = false
+  try {
+    const comment = args.text?.trim()
+    if (comment) {
+      // Mark attempted before sending the comment so a 5xx/timeout returns post_uncertain, never "Nothing sent".
+      sendAttempted = true
+      const normalized = normalizeLarkCardMentions(comment)
+      const note = await sendLarkToDestination(
+        host,
+        client,
+        dest,
+        'interactive',
+        buildAnswerCard({ markdown: normalized }),
+        larkActionUuid(args.postId, 't')
+      )
+      if ('ok' in note) {
+        return note
+      }
+      recordLarkSentReply(note.messageId, normalized)
+      commentPosted = true
+    }
+    const sendAs = async (
+      asImage: boolean
+    ): Promise<LarkMessageResult | Extract<ConnectorActionResponse, { ok: false }>> => {
+      let phase: 'upload' | 'send' = 'upload'
+      try {
+        const key = await uploadLarkFileKey(client, file, asImage)
+        if (!key) {
+          throw new Error(asImage ? 'empty_image_key' : 'empty_file_key')
+        }
+        phase = 'send'
+        sendAttempted = true
+        return await sendLarkToDestination(
+          host,
+          client,
+          dest,
+          asImage ? 'image' : 'file',
+          asImage ? { image_key: key } : { file_key: key },
+          larkActionUuid(args.postId, asImage ? 'i' : 'f')
+        )
+      } catch (err) {
+        // Fall back from image to file only on upload failure or a definite 4xx; never on 5xx/timeout after send.
+        if (asImage && (phase === 'upload' || isLarkDefinite4xx(err))) {
+          return sendAs(false)
+        }
+        throw err
+      }
+    }
+    const sent = await sendAs(file.isImage)
+    if ('ok' in sent) {
+      return commentPosted ? withCommentAlreadyPosted(sent) : sent
+    }
+    return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
+  } catch (error) {
+    const mapped = mapLarkActionError(error, { verb: 'attach', label, isWrite: sendAttempted })
+    return commentPosted ? withCommentAlreadyPosted(mapped) : mapped
+  }
+}

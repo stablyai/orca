@@ -102,6 +102,7 @@ export class LarkRestClient {
   authedGet(path: string): Promise<LarkRawRecord> {
     return this.transport.authedJson('GET', path)
   }
+  authedPut = (path: string, body: unknown) => this.transport.authedJson('PUT', path, body)
 
   async getBotInfo(): Promise<LarkBotInfo> {
     const raw = await this.transport.authedJson('GET', '/open-apis/bot/v3/info')
