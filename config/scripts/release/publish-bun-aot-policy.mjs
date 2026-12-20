@@ -190,6 +190,17 @@ export function publishBunAotPolicy({
         buildReleaseNotes(policy.revision)
       ])
     } else {
+      // Persist at least the existing asset's revision in notes BEFORE `--clobber` deletes it,
+      // so an interrupted upload cannot lose monotonicity on recovery.
+      ghOrThrow(gh, [
+        'release',
+        'edit',
+        tag,
+        '--repo',
+        repo,
+        '--notes',
+        buildReleaseNotes(publishedRevision)
+      ])
       ghOrThrow(gh, ['release', 'upload', tag, filePath, '--repo', repo, '--clobber'])
       // Also clear any draft state left behind by an interrupted `gh release create`.
       ghOrThrow(gh, [
