@@ -1,5 +1,6 @@
 import { noteRequestWrite } from '../../../persistence/request-write-scope'
 import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
+import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -7,6 +8,7 @@ import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-part
 import {
   chatTabLayoutCommand,
   loadChatTabLayout,
+  resolveVisibleActiveGroupId,
   type ChatTabChange,
   type ChatTabLayoutCommand
 } from './agent-session-tab-layout'
@@ -26,6 +28,9 @@ export function createChatTabLayoutQueue(deps: {
   hostIdOf: (worktreeId: string) => WorkspaceSessionPartitionId
   /** Owning store for incremental saved-partition caching; released with the store. */
   cacheOwner?: () => SavedPartitionCacheOwner | null
+  ownerPlacementVisibilityFor?: (
+    command: ChatTabLayoutCommand
+  ) => LayoutClientVisibility | undefined
   apply: (
     command: ChatTabLayoutCommand,
     run?: { admit: (partitions?: readonly WorkspaceSessionState[]) => boolean }
@@ -49,7 +54,12 @@ export function createChatTabLayoutQueue(deps: {
     )
     return chatTabLayoutCommand(
       loaded.layout.workspaces[worktreeId],
-      activeGroupId,
+      resolveVisibleActiveGroupId(
+        activeGroupId,
+        worktreeId,
+        change,
+        deps.ownerPlacementVisibilityFor
+      ),
       worktreeId,
       change
     )
