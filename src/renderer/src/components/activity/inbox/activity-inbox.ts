@@ -24,6 +24,9 @@ import {
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
+import { botSidebarHostShown } from '../../../../../shared/bots/bot-sidebar-host-filter'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 const ASK_STATUSES: ReadonlySet<string> = new Set(['waiting', 'blocked', 'permission'])
 const OUTCOME_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'unconfirmed'])
@@ -119,6 +122,14 @@ type AgentAttentionSource = Pick<
 > &
   Partial<Pick<AppState, 'ptyIdsByTabId' | 'runtimeAgentOrchestrationByPaneKey'>>
 
+/** Whether the Bots section's Hosts filter shows this bot host; shared hosts stay visible. */
+export function isActivityInboxBotHostVisible(
+  hostId: ExecutionHostId,
+  visibleBotHostIds: readonly ExecutionHostId[] | null = null
+): boolean {
+  return botSidebarHostShown(hostId, visibleBotHostIds, isSharedBotHost)
+}
+
 /**
  * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotWorkspace` says
  * whether a row's workspace is a bot's: a bot's finished turns are not listed, so they don't light the dot.
@@ -126,18 +137,24 @@ type AgentAttentionSource = Pick<
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotWorkspace: ((worktreeId: string) => boolean) | null = null
+  isBotWorkspace: ((worktreeId: string) => boolean) | null = null,
+  isPaneVisible:
+    | ((worktreeId: string, entry: AgentStatusEntry | undefined) => boolean)
+    | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
     const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
+    const worktreeId = paneKey ? projection.rowWorktree(paneKey) : null
+    const entry = paneKey ? source.agentStatusByPaneKey.get(paneKey) : undefined
     if (
       paneKey &&
-      projection.rowWorktree(paneKey) &&
-      !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
-      runtimeOrchestration?.[paneKey] === undefined
+      worktreeId &&
+      !isChildWorkerEntry(entry) &&
+      runtimeOrchestration?.[paneKey] === undefined &&
+      (!isPaneVisible || isPaneVisible(worktreeId, entry))
     ) {
       return true
     }
@@ -155,9 +172,10 @@ export function hasActivityInboxAgentAttention(
     const kind = paneAttention(entry, mutedAt, now)
     // The bot check runs only for a pane that would otherwise light the dot, so it costs nothing per heartbeat.
     if (
-      kind === 'ask' ||
-      kind === 'failed' ||
-      (kind === 'outcome' && !isBotWorkspace?.(worktreeId))
+      (kind === 'ask' ||
+        kind === 'failed' ||
+        (kind === 'outcome' && !isBotWorkspace?.(worktreeId))) &&
+      (!isPaneVisible || isPaneVisible(worktreeId, entry))
     ) {
       return true
     }
@@ -186,12 +204,18 @@ function botNeedsYou(bot: Bot): number {
 }
 
 /** Bots with tasks needing you, from counts the bot list already holds (no fetch). */
-export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] {
+export function readActivityInboxBots(
+  botsEnabled: boolean,
+  visibleBotHostIds: readonly ExecutionHostId[] | null = null
+): ActivityInboxBot[] {
   const result: ActivityInboxBot[] = []
   if (!botsEnabled) {
     return result
   }
   for (const bot of readBots()) {
+    if (!isActivityInboxBotHostVisible(bot.hostId, visibleBotHostIds)) {
+      continue
+    }
     const count = botNeedsYou(bot)
     if (count > 0) {
       result.push({ bot, count })
@@ -201,8 +225,11 @@ export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] 
 }
 
 /** The counted bots' `botRefKey`s as one primitive, so a store selector can key on it. */
-export function readActivityInboxBotKeys(botsEnabled: boolean): string {
-  return readActivityInboxBots(botsEnabled)
+export function readActivityInboxBotKeys(
+  botsEnabled: boolean,
+  visibleBotHostIds: readonly ExecutionHostId[] | null = null
+): string {
+  return readActivityInboxBots(botsEnabled, visibleBotHostIds)
     .map(({ bot }) => botRefKey(bot))
     .join('\u0001')
 }
@@ -235,8 +262,17 @@ export function botHasNewNeedingYou(bot: Bot): boolean {
 }
 
 /** Whether some bot's Needs you holds something new to you. */
-export function hasActivityInboxBotAttention(botsEnabled: boolean): boolean {
-  return botsEnabled && readBots().some(botHasNewNeedingYou)
+export function hasActivityInboxBotAttention(
+  botsEnabled: boolean,
+  visibleBotHostIds: readonly ExecutionHostId[] | null = null
+): boolean {
+  return (
+    botsEnabled &&
+    readBots().some(
+      (bot) =>
+        isActivityInboxBotHostVisible(bot.hostId, visibleBotHostIds) && botHasNewNeedingYou(bot)
+    )
+  )
 }
 
 /**
@@ -244,8 +280,13 @@ export function hasActivityInboxBotAttention(botsEnabled: boolean): boolean {
  * window lists (as the request toast requires), and it hasn't expired. A request is a to-do, not news: it stays
  * listed, and lights the dot, until it is decided or expires.
  */
-export function isLiveAccessRequest(request: HostAccessRequest, now: number = Date.now()): boolean {
+export function isLiveAccessRequest(
+  request: HostAccessRequest,
+  now: number = Date.now(),
+  visibleBotHostIds: readonly ExecutionHostId[] | null = null
+): boolean {
   return (
+    isActivityInboxBotHostVisible(request.hostId, visibleBotHostIds) &&
     readBotHostState(request.hostId) === 'live' &&
     request.expiresAt > now &&
     readBots().some((bot) => bot.id === request.botId && bot.hostId === request.hostId)

@@ -17,11 +17,6 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import {
-  selectDetectedWorktreesByRepo,
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
 import { useTranslate } from '@/i18n/use-translate'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -31,9 +26,8 @@ import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspac
 import type { ThreadReadFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
 import { useActivityThreadActionBindings } from '../thread-list/use-activity-thread-action-bindings'
-import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botOfWorkspace } from './activity-inbox-bot-workspace'
+import * as botWs from './activity-inbox-bot-workspace'
 import { withOpenedEntry } from './activity-inbox-opened'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
@@ -45,12 +39,7 @@ import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
-import {
-  advanceBotItemCursors,
-  buildBotItemEntries,
-  pruneBotItemMarks,
-  type ItemEntry
-} from './activity-inbox-bot-item-reads'
+import * as botItemReads from './activity-inbox-bot-item-reads'
 import { holdActivityInboxOpen } from './activity-inbox-open'
 import { isActivityInboxEntryNews } from './activity-inbox-entry-state'
 import {
@@ -59,12 +48,7 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
-import {
-  NO_ACTIVITY_INBOX_RANKS,
-  orderActivityInboxEntries,
-  sameActivityInboxRanks,
-  type ActivityInboxRanks
-} from './activity-inbox-order'
+import * as inboxOrder from './activity-inbox-order'
 import { appStoreActions } from '@/store/actions'
 
 const NO_BOTS: readonly Bot[] = []
@@ -97,13 +81,14 @@ export default function ActivityInbox({
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
   const itemMarks = useAppStoreKey('botItemActivityMarks')
+  const hostFilterKey = botWs.useActivityInboxHostFilterKey()
   // The row you last opened from this list; kept listed and highlighted until you open another or leave.
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
-  const [popoverItem, setPopoverItem] = useState<{
-    key: string
-    worktreeId: string | null
-  } | null>(null)
-  const openedKey = opened?.key ?? null
+  const [popoverItem, setPopoverItem] = useState<{ key: string; worktreeId: string | null } | null>(
+    null
+  )
+  const visibleOpened =
+    opened && botWs.isOpenedActivityEntryVisible(opened, useAppStore.getState()) ? opened : null
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // Clear popover state when navigating to a different workspace so switching back never reopens a stale popover.
   if (popoverItem && popoverItem.worktreeId !== activeWorktreeId) {
@@ -124,13 +109,17 @@ export default function ActivityInbox({
   const lineage = useAppStoreWithHostStatuses((s, statuses) =>
     selectSidebarLineageParentIdentities(s, statuses)
   )
-  const folders = useAppStore(selectFolderWorkspaces)
-  const worktreeRows = useAppStore(selectWorktreesByRepo)
-  const detectedRows = useAppStore(selectDetectedWorktreesByRepo)
+  const folders = useAppStoreKey('folderWorkspaces')
+  const worktreeRows = useAppStoreKey('worktreesByRepo')
+  const detectedRows = useAppStoreKey('detectedWorktreesByRepo')
   // One status change rebuilds one entry: unchanged threads keep their object, and so their cached entry.
   const agentEntryCache = useMemo<AgentEntryCache>(
-    () => recomputeOn([bots, lineage, folders, worktreeRows, detectedRows], () => new WeakMap()),
-    [bots, lineage, folders, worktreeRows, detectedRows]
+    () =>
+      recomputeOn(
+        [bots, lineage, folders, worktreeRows, detectedRows, hostFilterKey],
+        () => new WeakMap()
+      ),
+    [bots, lineage, folders, worktreeRows, detectedRows, hostFilterKey]
   )
   const { entries: agentEntries, hiddenUnread } = useMemo(
     () => agentEntriesOf(allThreads, bots, agentEntryCache),
@@ -146,7 +135,12 @@ export default function ActivityInbox({
       recomputeOn([seenVersion], () => {
         const all: ActivityInboxEntry[] = [
           ...agentEntries,
-          ...buildBotItemEntries(itemsByBot, countedBotsByKey, itemMarks, openedKey)
+          ...botItemReads.buildBotItemEntries(
+            itemsByBot,
+            countedBotsByKey,
+            itemMarks,
+            visibleOpened?.key ?? null
+          )
         ]
         // A request is a to-do: listed until it is decided or expires, opened or not.
         for (const request of sources.requests) {
@@ -159,9 +153,9 @@ export default function ActivityInbox({
               bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
           })
         }
-        const botOfThread = (thread: AgentPaneThread): Bot | null =>
-          botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        return withOpenedEntry(all, opened, allThreads, botOfThread)
+        return withOpenedEntry(all, visibleOpened, allThreads, (thread) =>
+          botWs.botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
+        )
       }),
     [
       agentEntries,
@@ -171,8 +165,7 @@ export default function ActivityInbox({
       seenVersion,
       sources.requests,
       bots,
-      opened,
-      openedKey,
+      visibleOpened,
       allThreads
     ]
   )
@@ -181,8 +174,8 @@ export default function ActivityInbox({
   useEffect(() => {
     // allBots: deleting an uncounted bot leaves the counted set unchanged.
     recomputeOn([seenVersion, allBots], () => {
-      advanceBotItemCursors(itemsByBot, countedBotsByKey.values(), itemMarks)
-      pruneBotItemMarks(itemsByBot, countedBotsByKey, itemMarks, botsEnabled)
+      botItemReads.advanceBotItemCursors(itemsByBot, countedBotsByKey.values(), itemMarks)
+      botItemReads.pruneBotItemMarks(itemsByBot, countedBotsByKey, itemMarks, botsEnabled)
     })
   }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
 
@@ -204,24 +197,26 @@ export default function ActivityInbox({
   )
   // Unread above read, each row keeping its group for the visit: reading one never moves it (see the order).
   // The groups are React state, moved on only once a render commits, so a render React discards changes none.
-  const [committedRanks, setCommittedRanks] = useState<ActivityInboxRanks>(NO_ACTIVITY_INBOX_RANKS)
+  const [committedRanks, setCommittedRanks] = useState<inboxOrder.ActivityInboxRanks>(
+    inboxOrder.NO_ACTIVITY_INBOX_RANKS
+  )
   const setUnreadsOnly = useCallback(
     (on: boolean) => {
       setKeptWhileUnreadsOnly(NO_KEYS)
       // Flipping the view regroups, as kept rows reset with it.
-      setCommittedRanks(NO_ACTIVITY_INBOX_RANKS)
+      setCommittedRanks(inboxOrder.NO_ACTIVITY_INBOX_RANKS)
       setReadFilter(on ? 'unread' : 'all')
     },
     [setReadFilter]
   )
   // On every entry, filtered or not, so a filter or search never drops a row's group.
   const ordering = useMemo(
-    () => orderActivityInboxEntries(committedRanks, entries),
+    () => inboxOrder.orderActivityInboxEntries(committedRanks, entries),
     [committedRanks, entries]
   )
   useEffect(() => {
     // Only a change commits: committing equal ranks would render again for nothing.
-    if (!sameActivityInboxRanks(committedRanks, ordering.ranks)) {
+    if (!inboxOrder.sameActivityInboxRanks(committedRanks, ordering.ranks)) {
       setCommittedRanks(ordering.ranks)
     }
   }, [committedRanks, ordering.ranks])
@@ -271,8 +266,7 @@ export default function ActivityInbox({
   const unreadItemRows = useMemo(
     () =>
       entries.filter(
-        (entry): entry is ItemEntry =>
-          entry.kind === 'item' && !entry.gone && !entry.todo && !entry.read
+        (e): e is botItemReads.ItemEntry => e.kind === 'item' && !e.gone && !e.todo && !e.read
       ),
     [entries]
   )
@@ -288,7 +282,7 @@ export default function ActivityInbox({
     unreadsOnly,
     keptWhileUnreadsOnly,
     keepListed,
-    openedKey,
+    openedKey: visibleOpened?.key ?? null,
     setOpened,
     setPopoverItem
   })
@@ -298,7 +292,9 @@ export default function ActivityInbox({
   // a focus lands, the agent row you opened keeps the highlight.
   const focusedKey = focusedPaneKey === null ? null : `agent:${focusedPaneKey}`
   const selectedKey =
-    opened && opened.kind !== 'agent' ? opened.key : (focusedKey ?? opened?.key ?? null)
+    visibleOpened && visibleOpened.kind !== 'agent'
+      ? visibleOpened.key
+      : (focusedKey ?? visibleOpened?.key ?? null)
 
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)

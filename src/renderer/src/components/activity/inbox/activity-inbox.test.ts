@@ -204,6 +204,35 @@ describe('hasActivityInboxAgentAttention', () => {
       hasActivityInboxAgentAttention(source({ a: entry({ sessionBoundary: true }) }), NOW)
     ).toBe(false)
   })
+
+  it('ignores waiting, failed, outcome, and migration-blocked panes on hidden hosts', () => {
+    const hidden = () => false
+    const visible = () => true
+    const waiting = source({ a: entry({ state: 'waiting' }) })
+    const failed = source({
+      a: entry({
+        state: 'working',
+        mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 10 }
+      })
+    })
+    const outcome = source({ a: entry() })
+    const migrationBlocked: Parameters<typeof hasActivityInboxAgentAttention>[0] = {
+      ...source({ a: entry({ state: 'working' }) }),
+      migrationUnsupportedByPtyId: {
+        pty: {
+          ptyId: 'pty',
+          paneKey: 'a',
+          reason: 'legacy-numeric-pane-key',
+          source: 'local',
+          updatedAt: NOW
+        }
+      }
+    }
+    for (const s of [waiting, failed, outcome, migrationBlocked]) {
+      expect(hasActivityInboxAgentAttention(s, NOW, null, hidden)).toBe(false)
+      expect(hasActivityInboxAgentAttention(s, NOW, null, visible)).toBe(true)
+    }
+  })
 })
 
 function thread(overrides: Partial<AgentPaneThread>): AgentPaneThread {

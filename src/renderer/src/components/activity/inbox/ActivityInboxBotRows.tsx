@@ -1,6 +1,13 @@
 // The bot side of the inbox: which bots have items in Needs you, those items, and pending access requests.
 import { recomputeOn } from '@/lib/recompute-on'
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import {
   readBotNeedsYouOthersLast,
   readBots,
@@ -12,6 +19,8 @@ import { readBotItemsSeen } from '@/lib/bot-items-seen'
 import { useBotNeedsYouItems, type BotNeedsYouItemsRead } from './use-bot-needs-you-items'
 import { BotItemsReadFailed } from '@/components/bots/items/BotItemsReadFailed'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useBotItemsSeenMark } from '@/components/bots/items/use-bot-items-seen-mark'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -26,13 +35,6 @@ import { useLiveAccessRequests } from './use-live-access-requests'
 
 const MAX_TIMER_MS = 2 ** 31 - 1
 
-// A primitive key, so the external-store snapshot is stable between notifications.
-function readBotsNeedingYouKey(): string {
-  return readActivityInboxBots(selectBotsEnabled(useAppStore.getState()))
-    .map(({ bot, count }) => `${botRefKey(bot)}\u0000${count}`)
-    .join('\u0001')
-}
-
 export type ActivityInboxBotSources = {
   /** Bots with items in Needs you; their items are read, since read items stay listed until cleared. */
   bots: ActivityInboxBot[]
@@ -44,12 +46,27 @@ const NO_REQUESTS: readonly HostAccessRequest[] = []
 /** From what the renderer already holds (no fetch): the bots to read items for, and access requests. */
 export function useActivityInboxBotSources(): ActivityInboxBotSources {
   const botsEnabled = useAppStore(selectBotsEnabled)
+  const botsVisibleHostIds = useAppStoreKey('botsVisibleHostIds')
+  const sharedBotHosts = useSharedBotHosts()
+  // A primitive key, so the external-store snapshot is stable between notifications.
+  const readBotsNeedingYouKey = useCallback(
+    () =>
+      recomputeOn([sharedBotHosts], () =>
+        readActivityInboxBots(botsEnabled, botsVisibleHostIds)
+          .map(({ bot, count }) => `${botRefKey(bot)}\u0000${count}`)
+          .join('\u0001')
+      ),
+    [botsEnabled, botsVisibleHostIds, sharedBotHosts]
+  )
   const botsKey = useSyncExternalStore(subscribeToBotsAndSeen, readBotsNeedingYouKey)
   // The bot list's identity too, so a renamed bot reaches the rows.
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
   const bots = useMemo(
-    () => recomputeOn([botsKey, allBots], () => readActivityInboxBots(botsEnabled)),
-    [botsEnabled, botsKey, allBots]
+    () =>
+      recomputeOn([botsKey, allBots, sharedBotHosts], () =>
+        readActivityInboxBots(botsEnabled, botsVisibleHostIds)
+      ),
+    [botsEnabled, botsKey, allBots, botsVisibleHostIds, sharedBotHosts]
   )
   const requests = useLiveAccessRequests()
   return { bots, requests: botsEnabled ? requests : NO_REQUESTS }

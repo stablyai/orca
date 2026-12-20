@@ -1,24 +1,47 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 
 const snapshot = vi.hoisted(
-  (): { count: number | null; othersLast: number | null; hostState: string | null } => ({
+  (): {
+    count: number | null
+    othersLast: number | null
+    hostState: string | null
+    bots: Bot[]
+    sharedHosts: Set<string>
+  } => ({
     count: 0,
     othersLast: null,
-    hostState: 'live'
+    hostState: 'live',
+    bots: [],
+    sharedHosts: new Set()
   })
 )
 
 vi.mock('@/lib/bot-catalog-snapshot', () => ({
-  readBots: () => [],
+  readBots: () => snapshot.bots,
   readBotHostState: () => snapshot.hostState,
   readBotItemsNeedingOwner: () => snapshot.count,
   readBotNeedsYouOthersLast: () => snapshot.othersLast,
   subscribeToBotChanges: () => () => {}
 }))
 
-const { botHasNewNeedingYou, nextAccessRequestExpiry } = await import('./activity-inbox')
+vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', () => ({
+  isSharedBotHost: (hostId: string) => snapshot.sharedHosts.has(hostId)
+}))
+
+const {
+  botHasNewNeedingYou,
+  hasActivityInboxBotAttention,
+  isLiveAccessRequest,
+  nextAccessRequestExpiry,
+  readActivityInboxBotKeys,
+  readActivityInboxBots
+} = await import('./activity-inbox')
 const { noteBotItemsSeen, resetBotItemsSeenForTest } = await import('@/lib/bot-items-seen')
 
 function bot(itemsSeen?: number): Bot {
@@ -30,6 +53,8 @@ beforeEach(() => {
   snapshot.count = 2
   snapshot.othersLast = 10
   snapshot.hostState = 'live'
+  snapshot.bots = []
+  snapshot.sharedHosts = new Set()
   resetBotItemsSeenForTest()
 })
 
@@ -68,5 +93,41 @@ describe('nextAccessRequestExpiry', () => {
   it('is the first expiry still ahead', () => {
     expect(nextAccessRequestExpiry([request(50), request(30), request(5)], 10)).toBe(30)
     expect(nextAccessRequestExpiry([request(5)], 10)).toBeNull()
+  })
+})
+
+describe('botsVisibleHostIds filtering', () => {
+  const hostA = toRuntimeExecutionHostId('env_a')
+  const hostB = toRuntimeExecutionHostId('env_b')
+  const sharedHost = toRuntimeExecutionHostId('env_shared')
+  const makeBot = (id: string, hostId: ExecutionHostId): Bot => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: filters and counters read only these Bot fields.
+    return { id, hostId, paused: false, itemsSeen: 1 } as unknown as Bot
+  }
+  const makeRequest = (botId: string, hostId: ExecutionHostId): HostAccessRequest => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isLiveAccessRequest reads only these fields.
+    return { requestId: `${botId}-req`, botId, hostId, expiresAt: 1000 } as HostAccessRequest
+  }
+
+  it('excludes hidden paired hosts while keeping visible hosts, null=all, and shared hosts', () => {
+    snapshot.bots = [makeBot('bA', hostA), makeBot('bB', hostB), makeBot('bS', sharedHost)]
+    snapshot.sharedHosts.add(sharedHost)
+
+    expect(readActivityInboxBots(true, null).map(({ bot }) => bot.id)).toEqual(['bA', 'bB', 'bS'])
+    expect(readActivityInboxBots(true, [hostA]).map(({ bot }) => bot.id)).toEqual(['bA', 'bS'])
+    expect(readActivityInboxBotKeys(true, [hostA])).toBe(
+      `${hostA}\u0000bA\u0001${sharedHost}\u0000bS`
+    )
+
+    expect(hasActivityInboxBotAttention(true, [hostA])).toBe(true)
+    snapshot.bots = [makeBot('bB', hostB)]
+    expect(hasActivityInboxBotAttention(true, [hostA])).toBe(false)
+    expect(hasActivityInboxBotAttention(true, null)).toBe(true)
+
+    snapshot.bots = [makeBot('bA', hostA), makeBot('bB', hostB), makeBot('bS', sharedHost)]
+    expect(isLiveAccessRequest(makeRequest('bB', hostB), 100, [hostA])).toBe(false)
+    expect(isLiveAccessRequest(makeRequest('bA', hostA), 100, [hostA])).toBe(true)
+    expect(isLiveAccessRequest(makeRequest('bS', sharedHost), 100, [hostA])).toBe(true)
+    expect(isLiveAccessRequest(makeRequest('bB', hostB), 100, null)).toBe(true)
   })
 })
