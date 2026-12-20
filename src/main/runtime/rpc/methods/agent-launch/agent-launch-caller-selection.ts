@@ -5,8 +5,10 @@
 import type { AgentLaunchResult as AgentLaunchPublishedSurface } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '#shared/remote-runtime/cli-agent-caller-capability'
 import type { SessionTabEdits } from '../../../session-tabs/session-tab-edits-contract'
 import type { RpcContext } from '../../core'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { clientRendersStructuredAgent } from '../structured-sessions/structured-agent-session-policy'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchTabViewerRule } from './agent-launch-tab-publication'
@@ -85,15 +87,18 @@ export async function selectLaunchedTab(
 
 /**
  * `agent.launch.v2` was defined when Claude and Codex were the only chats, so it vouches for those
- * two. Any other agent's chat needs the client to say it reads it, by the rule tabs and restart
- * offers use; a client that does not gets that agent as a terminal.
+ * two. Any other agent's chat needs a UI client to say it reads it, by the rule tabs and restart
+ * offers use; a UI client that does not gets that agent as a terminal. The CLI renders no chat UI
+ * itself, whether calling over the local socket or a paired environment.
  */
 export function callerRendersLaunchedChat(
-  context: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>,
+  context: Pick<RpcContext, 'caller' | 'clientKind' | 'clientCapabilities'>,
   agent: string
 ): boolean {
   return (
     context.clientKind === undefined ||
+    isAgentRpcCaller(context.caller) ||
+    context.clientCapabilities?.includes(CLI_AGENT_CALLER_CLIENT_CAPABILITY) === true ||
     agent === 'claude' ||
     agent === 'codex' ||
     clientRendersStructuredAgent(context.clientCapabilities, agent)
