@@ -146,7 +146,7 @@ function offlineBlockerMessage(
     }
     return translate(
       'wslDriveUnc.offline.projectSplit',
-      'This project also holds a repository that isn’t on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.',
+      'This project also holds another repository Orca can’t open at {{drivePath}} together with it. You can remove the project from Orca. Your files stay where they are.',
       { drivePath }
     )
   }
