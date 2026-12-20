@@ -157,11 +157,11 @@ export function skipAbsent(e: unknown, parent?: string) {
 }
 export const retiredIndexes = new Map<string, ReturnType<typeof historyIndex>>()
 function historyIndex({ root, load }: Store) {
-  const waiters = new Set<() => boolean>()
+  const [waiters, inFlight] = [new Set<() => boolean>(), new InFlightPromiseDedupe<boolean>(0)]
   const active = () => waiters.values().some((fn) => fn()) || (inFlight.clear(), assert.fail())
   const [dirty, bySlot] = [new Set<string>(), new Map<string, Set<string>>()]
   type Parent = { key: string; slots: string[]; watcher?: FSWatcher }
-  const byProfile = new Map<string, Parent>()
+  const [byProfile, loading] = [new Map<string, Parent>(), new Set<string>()]
   const inventory: { watcher?: FSWatcher } = {}
   let [retry, gen, full, opening, tail] = [0, '', true, false, Promise.resolve(false)]
   const close = (item: typeof inventory) => (item.watcher?.close(), (item.watcher = undefined))
@@ -170,8 +170,7 @@ function historyIndex({ root, load }: Store) {
     const start = async () => watch(dir, { persistent: false }, (_, n) => mark(n)).on('error', fail)
     return Date.now() >= retry && start().then((w) => (item.watcher = w), fail)
   }
-  const drop = (path: string) => {
-    const old = byProfile.get(path)
+  const drop = (path: string, old = byProfile.get(path)) => {
     old?.watcher?.close()
     old?.slots.forEach((slot) => {
       const group = bySlot.get(slot)!
@@ -179,9 +178,9 @@ function historyIndex({ root, load }: Store) {
     })
     byProfile.delete(path)
   }
-  async function refresh(path: string): Promise<void> {
+  async function refresh(path: string, dir = dirname(path), old = byProfile.get(path)) {
     dirty.delete(path)
-    const [dir, old] = [dirname(path), byProfile.get(path)]
+    loading.add(path)
     const item: Parent = { key: '', slots: [] }
     try {
       const [owner, entry] = [await identity(dir), await privateEntry(path)]
@@ -193,7 +192,7 @@ function historyIndex({ root, load }: Store) {
       await monitor(item, entry ? path : dir, () => (inFlight.clear(), dirty.add(path)))
       void (!item.watcher && dirty.add(path))
       if (!entry && (await privateEntry(path))) {
-        return await (item.watcher?.close(), refresh(path))
+        return void (item.watcher?.close(), await refresh(path))
       }
       item.slots = entry ? await readdir(path) : []
       active()
@@ -204,14 +203,15 @@ function historyIndex({ root, load }: Store) {
       item.watcher?.close()
       skipAbsent(e, path)
       drop(path)
+    } finally {
+      loading.delete(path)
     }
   }
-  const inFlight = new InFlightPromiseDedupe<boolean>(0)
   const parent = (id: string) => antigravitySessionSlotsRoot(join(root, id))
   const changed = (name: string | null) => {
     const path = name && parent(name)
-    const invalidate = path ? byProfile.has(path) && dirty.add(path) : (full = true)
-    void (invalidate && inFlight.clear())
+    const known = path && (byProfile.has(path) || loading.has(path))
+    void ((path ? known && dirty.add(path) : (full = true)) && inFlight.clear())
   }
   async function run() {
     const live = await load()
