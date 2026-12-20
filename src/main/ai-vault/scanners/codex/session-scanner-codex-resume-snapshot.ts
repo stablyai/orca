@@ -77,14 +77,24 @@ export function readCodexParseStateSnapshot(
     return null
   }
   const accumulator = readAccumulator(value.accumulator, filePath)
-  const { previousTotals, sawSessionMeta, historyMode, titleSource } = value
+  const { previousTotals, sawSessionMeta, historyMode, titleSource, inInitialContext } = value
   if (
     !accumulator ||
     !isUsage(previousTotals) ||
     typeof sawSessionMeta !== 'boolean' ||
-    (value.inInitialContext !== undefined && typeof value.inInitialContext !== 'boolean') ||
+    (inInitialContext !== undefined && typeof inInitialContext !== 'boolean') ||
     !isNullableString(historyMode) ||
     (titleSource !== null && titleSource !== 'meta' && titleSource !== 'user')
+  ) {
+    return null
+  }
+  // Older snapshots taken before a request cannot tell setup from XML pasted during the first turn.
+  if (
+    inInitialContext === undefined &&
+    sawSessionMeta &&
+    historyMode !== 'paginated' &&
+    titleSource !== 'user' &&
+    !accumulator.lastUserPrompt
   ) {
     return null
   }
@@ -93,7 +103,7 @@ export function readCodexParseStateSnapshot(
     previousTotals,
     nonUserOrigin: null,
     sawSessionMeta,
-    inInitialContext: value.inInitialContext === true,
+    inInitialContext: inInitialContext ?? false,
     historyMode,
     titleSource
   }
