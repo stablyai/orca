@@ -111,6 +111,11 @@ export function AgentsPane({
         </SearchableSetting>
       </SettingsGroup>
       <SettingsGroup>
+        <AgentStatusHooksSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+        />
         <CodexHistorySharingSetting
           settings={settings}
           updateSettings={updateSettings}
@@ -134,7 +139,6 @@ export function AgentsPane({
           wslDistros={wslDistros}
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
-        <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
         <ClaudeSubagentNavigationSetting
           settings={settings}
           updateSettings={updateSettings}
