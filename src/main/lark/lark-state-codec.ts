@@ -22,6 +22,7 @@ export type LarkSeenPerson = {
   openId: string
   name: string
   lastSeenAt: number
+  dmChatId?: string
 }
 
 export type LarkPendingStatusCard = {
@@ -55,7 +56,8 @@ const LarkSeenPersonSchema = lazyZodSchema(() =>
     appId: z.string(),
     openId: z.string(),
     name: z.string(),
-    lastSeenAt: z.number()
+    lastSeenAt: z.number(),
+    dmChatId: z.string().optional()
   })
 )
 

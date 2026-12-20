@@ -8,6 +8,7 @@ import { hostNeedsConnector } from '../../../connector-cloud/connector-connectio
 import type { ConnectorMachine } from '../../../connector-cloud/connector-machine'
 import type { RpcContext } from '../core'
 import { BOT_CONNECTORS_METHOD } from './bots-connectors'
+import { registerLocalChatActions } from '../../../local-connectors/chat-actions'
 
 vi.mock('node:os', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -128,6 +129,21 @@ describe('orca bot connectors', () => {
   })
 
   it('merges local chat apps and workspaces even when Orca Cloud is signed out', async () => {
+    const unregister = registerLocalChatActions({
+      source: 'lark',
+      places: async () => [{ source: 'lark', ref: 'lark:cli_1:workspace', label: 'Acme Corp' }],
+      capabilities: async () => ({
+        source: 'lark',
+        tool: 'orca lark',
+        actsAs: 'bot',
+        available: true,
+        verbs: ['find', 'read', 'post'],
+        restrictions: ['read: group read needs permission']
+      }),
+      act: async () => ({ ok: true, result: {} })
+    })
+    onTestFinished(unregister)
+
     const bot = {
       id: 'b-local',
       name: 'Scout',
@@ -178,8 +194,8 @@ describe('orca bot connectors', () => {
 
     const view = await BOT_CONNECTORS_METHOD.handler({ callerSessionId: 'chat-1' }, context)
     const text = formatBotConnectors(view)
-    expect(text).toContain('Feishu / Lark: `orca bot reply`, as Scout. Connected.')
-    expect(text).toContain('replies in waking chats')
+    expect(text).toContain('Feishu / Lark: `orca lark`, as Scout. Connected.')
+    expect(text).toContain('Actions: find, read, post · read: group read needs permission')
     expect(text).toContain('iMessage: `orca bot post --to owner`, as your owner. Signed in.')
     expect(text).toContain('lark:cli_1:workspace  lark: Acme Corp')
     expect(text).toContain('imessage:gen_1:workspace  imessage: Owner DM')

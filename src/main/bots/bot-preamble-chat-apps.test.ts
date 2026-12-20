@@ -12,6 +12,7 @@ import { botSessionInstructions } from './bot-session-instructions'
 import { TAKEN } from './bot-turn-rules.test-fixture'
 
 const SLACK_DETAIL_LINE = `- Slack, as yourself: \`${BOT_ORCA_CLI} slack find <#channel, link or @person>\`, \`${BOT_ORCA_CLI} slack find --search '<words>' [--workspace <name>]\`, \`${BOT_ORCA_CLI} slack read\`; \`${BOT_ORCA_CLI} slack post\`, \`${BOT_ORCA_CLI} slack react\` (also attach, edit, delete). \`slack post\` prints a ref for this post at once: to correct it, \`slack edit <ref>\` rather than posting again; to follow up in its thread, post to that ref. Both work before Slack has sent it. \`slack post @person\` DMs them. When a place matches more than one, or a source is named without its workspace while you are in more than one, ask your owner which one, naming the choices; never pick one yourself.`
+const LARK_APP_LINE = `- Feishu / Lark, as yourself: \`${BOT_ORCA_CLI} lark find\`, \`read\`, \`post\`, \`react\` (\`${BOT_ORCA_CLI} lark --help\`; never use it in the waking thread — use \`${BOT_ORCA_CLI} bot reply\`).`
 const IMESSAGE_APP_LINE = `- iMessage: paired owner only via \`${BOT_ORCA_CLI} bot post --to owner\` when routed there.`
 
 describe('per-bot chat app rules outside the shared preamble cache', () => {
@@ -65,17 +66,32 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
       `Slack with \`${BOT_ORCA_CLI} slack\` (\`${BOT_ORCA_CLI} slack\` is always you, the bot).`
     )
 
-    const withIMessageAndUnregisteredLark = buildBotPreamble({
+    const withLocalApps = buildBotPreamble({
       name: 'LocalBot',
       agent: 'claude',
       soul: null,
       memory: null,
-      chatApps: ['lark', 'imessage']
+      chatApps: ['lark', 'telegram', 'imessage']
     })
-    expect(withIMessageAndUnregisteredLark).toContain(IMESSAGE_APP_LINE)
-    expect(withIMessageAndUnregisteredLark).not.toContain('Slack, as yourself:')
+    expect(withLocalApps).toContain(LARK_APP_LINE)
+    expect(withLocalApps).toContain(IMESSAGE_APP_LINE)
+    expect(withLocalApps).toContain('Multiple chat apps are connected:')
+    expect(withLocalApps).not.toContain('Slack, as yourself:')
     // Unavailable CLI entry points are omitted until registered.
-    expect(withIMessageAndUnregisteredLark).not.toContain('lark find')
+    expect(withLocalApps).not.toContain('telegram find')
+
+    // Single-app Slack bot never gets the multi-app line.
+    expect(withSlack).not.toContain('Multiple chat apps are connected:')
+    const withSlackAndLark = buildBotPreamble({
+      name: 'BothBot',
+      agent: 'claude',
+      soul: null,
+      memory: null,
+      chatApps: ['slack', 'lark']
+    })
+    expect(withSlackAndLark).toContain(SLACK_DETAIL_LINE)
+    expect(withSlackAndLark).toContain(LARK_APP_LINE)
+    expect(withSlackAndLark).toContain('Multiple chat apps are connected:')
   })
 
   it('never leaks one bot’s connected chat apps through the shared rules cache', async () => {
