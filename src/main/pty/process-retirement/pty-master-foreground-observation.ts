@@ -4,7 +4,11 @@ import {
   getCommandTokenPathBasename,
   getFirstCommandToken
 } from '../../../shared/shell/command-resolution/command-token-scanner'
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
+import {
+  isAgentForegroundWrapperProcess,
+  recognizeAgentProcess,
+  recognizeAgentProcessFromCommandLine
+} from '../../../shared/agent-status/process/agent-process-recognition'
 import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
 import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
 import {
@@ -54,7 +58,8 @@ export function ptyForegroundGroupReader(proc: unknown): PtyForegroundGroupReade
 
 export function resolvePtyForegroundMembers(
   rows: readonly ProcessTableRow[],
-  group: number
+  group: number,
+  leader?: string
 ): TerminalForegroundSample {
   const front = rows.filter((row) => row.pgid === group && !/[TZ]/.test(row.stat))
   if (
@@ -83,7 +88,7 @@ export function resolvePtyForegroundMembers(
   })
   const foreground = candidates.filter((row) => row.pgid === group && !/[TZ]/.test(row.stat))
   const selected = selectForegroundProcessCandidate(foreground, candidates)
-  const name = (row: ProcessTableRow): string =>
+  const name = (row: Pick<ProcessTableRow, 'command'>): string =>
     getCommandTokenPathBasename(getFirstCommandToken(row.command)).replace(/^-/, '')
   // An interpreter running an agent script (`bash ~/.local/bin/claude`) is that agent, not a returned shell.
   const nonShell = foreground.filter(
@@ -96,6 +101,12 @@ export function resolvePtyForegroundMembers(
   return {
     verdict: 'observed',
     source: 'pty-master',
+    // A wrapper can keep its identity and group while handing stdin to another program.
+    ...(leader &&
+    selected?.candidate.pid === group &&
+    recognizeAgentProcess(name(selected.candidate))?.agent === selected.recognized.agent
+      ? { foregroundLeader: leader }
+      : {}),
     foregroundKind: nonShell.length ? 'non-shell' : 'shell',
     processName: front.some((row) => unreadableArgvName(row.command) !== null)
       ? null
@@ -142,7 +153,9 @@ async function readForegroundSnapshot(proc: {
   }
   // The kernel name can be a version number even when argv identifies Claude Code.
   const leader =
-    info.foregroundProcess && !isShellProcess(info.foregroundProcess)
+    info.foregroundProcess &&
+    !isShellProcess(info.foregroundProcess) &&
+    !isAgentForegroundWrapperProcess(info.foregroundProcess)
       ? info.foregroundLeader
       : undefined
   return { group: info.fgPgid, leader }
@@ -218,15 +231,14 @@ export async function observePtyForeground(
     if (rows.some((row) => row.tpgid !== before)) {
       continue
     }
-    const sample = resolvePtyForegroundMembers(rows, before)
+    const sample = resolvePtyForegroundMembers(rows, before, leader)
     return {
       ...sample,
       source: group === undefined ? 'posix-process-table' : 'pty-master',
       ...(sample.verdict === 'observed'
         ? {
             tty: normalizePtyTty(tty) ?? tty,
-            foregroundPgid: before,
-            ...(leader ? { foregroundLeader: leader } : {})
+            foregroundPgid: before
           }
         : {})
     }
