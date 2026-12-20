@@ -20,7 +20,10 @@ import {
   cachedWorktreePathsForScope
 } from './worktree-head-identity-cached-paths'
 import { invalidateGitStatusReads } from '../../../git/source-control/git-read-cache-invalidation'
-import { notifyWorktreeGitStatusMetadataChanged, notifyWorktreesChanged } from '../worktree-remote'
+import {
+  notifyWorktreeGitStatusMetadataChanged,
+  notifyWorktreesChanged
+} from '../worktree-change-notifications'
 import {
   notifyGitStatusChangedForRemoteClients,
   notifyWatchedWorktreeCatalogChanged,

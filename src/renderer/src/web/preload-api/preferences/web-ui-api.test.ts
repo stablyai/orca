@@ -2,6 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as WebRuntimeCalls from '../../runtime/client/web-runtime-calls'
+import { withFallback } from '../web-fallback-api'
 
 const { callRuntimeResult } = vi.hoisted(() => ({ callRuntimeResult: vi.fn() }))
 vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
@@ -14,12 +15,11 @@ import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-envi
 import { UI_STORAGE_KEY } from '../web-storage'
 import {
   acknowledgePendingShowBothQuotas,
+  readPendingShowBothQuotasEntry,
   queuePendingShowBothQuotas,
   replayPendingShowBothQuotas
 } from './web-pending-show-both-quotas'
 import { createWebUiApi } from './web-ui-api'
-
-const PENDING_SHOW_BOTH_QUOTAS_KEY = 'orca.web.pendingStatusBarShowBothQuotas.v1'
 
 function deferred(): {
   promise: Promise<void>
@@ -42,9 +42,8 @@ async function flushUntil(predicate: () => boolean): Promise<void> {
   expect(predicate()).toBe(true)
 }
 
-function readPendingEntry(): { statusBarShowBothQuotas?: boolean; writeId?: string } | null {
-  const raw = window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)
-  return raw ? JSON.parse(raw) : null
+function readPendingEntry(environmentId?: string) {
+  return readPendingShowBothQuotasEntry(environmentId) ?? null
 }
 
 function makeEnv(id: string, createdAt: number): StoredWebRuntimeEnvironment {
@@ -102,7 +101,7 @@ it('replays a Show-both-quotas opt-in an older host rejected instead of letting 
   const ui = createWebUiApi()
 
   await ui.set({ statusBarShowBothQuotas: true })
-  expect(window.localStorage.getItem('orca.web.pendingStatusBarShowBothQuotas.v1')).not.toBeNull()
+  expect(readPendingEntry()).not.toBeNull()
 
   hostAcceptsShowBothQuotas = true
   callRuntimeResult.mockClear()
@@ -113,7 +112,7 @@ it('replays a Show-both-quotas opt-in an older host rejected instead of letting 
     { statusBarShowBothQuotas: true },
     15_000
   )
-  expect(window.localStorage.getItem('orca.web.pendingStatusBarShowBothQuotas.v1')).toBeNull()
+  expect(readPendingEntry()).toBeNull()
 })
 
 it('clears the pending Show-both-quotas write once the host acknowledges it', async () => {
@@ -123,7 +122,7 @@ it('clears the pending Show-both-quotas write once the host acknowledges it', as
   const ui = createWebUiApi()
 
   await ui.set({ statusBarShowBothQuotas: true })
-  expect(window.localStorage.getItem('orca.web.pendingStatusBarShowBothQuotas.v1')).toBeNull()
+  expect(readPendingEntry()).toBeNull()
 
   const got = await ui.get()
   expect(got.statusBarShowBothQuotas).toBe(false)
@@ -168,7 +167,7 @@ it('acknowledges a Show-both-quotas write by identity, not value, under concurre
   hostAcceptsShowBothQuotas = true
   const got = await ui.get()
   expect(got.statusBarShowBothQuotas).toBe(true)
-  expect(window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)).toBeNull()
+  expect(readPendingEntry()).toBeNull()
 })
 
 it('does not let a settling Show-both-quotas replay overwrite a newer toggle', async () => {
@@ -205,7 +204,7 @@ it('does not let a settling Show-both-quotas replay overwrite a newer toggle', a
   expect(got.statusBarShowBothQuotas).toBe(false)
   const stored = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
   expect(stored.statusBarShowBothQuotas).toBe(false)
-  expect(window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)).toBeNull()
+  expect(readPendingEntry()).toBeNull()
 })
 
 it('replay leaves the host value untouched after a newer write replaced its entry', async () => {
@@ -264,7 +263,7 @@ it('reflects a successful overlapping replay even after the first replay removed
   expect(second.statusBarShowBothQuotas).toBe(true)
   const stored = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
   expect(stored.statusBarShowBothQuotas).toBe(true)
-  expect(window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)).toBeNull()
+  expect(readPendingEntry()).toBeNull()
 })
 
 it('does not let a second overlapping replay overwrite a newer acknowledged toggle', async () => {
@@ -368,7 +367,7 @@ it('uses shared storage freshness when another tab toggles and acknowledges duri
   expect(
     otherTab.acknowledgePendingShowBothQuotas({ statusBarShowBothQuotas: true }, otherWriteId)
   ).toBe(true)
-  expect(window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)).toBeNull()
+  expect(readPendingEntry()).toBeNull()
 
   resolveHostGet({
     ui: { statusBarShowBothQuotas: false, browserDefaultUrl: 'https://host.example/' }
@@ -384,7 +383,7 @@ it('uses shared storage freshness when another tab toggles and acknowledges duri
 it('does not replay or clear a pending quota write on a replacement environment', async () => {
   webRuntimeState.activeEnvironment = makeEnv('host-a', 1)
   queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, 'host-a')
-  const pending = window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)
+  const pending = readPendingEntry('host-a')
   webRuntimeState.activeEnvironment = makeEnv('host-b', 2)
   const ui = { statusBarShowBothQuotas: false }
 
@@ -392,7 +391,8 @@ it('does not replay or clear a pending quota write on a replacement environment'
 
   expect(callRuntimeResult).not.toHaveBeenCalled()
   expect(ui.statusBarShowBothQuotas).toBe(false)
-  expect(window.localStorage.getItem(PENDING_SHOW_BOTH_QUOTAS_KEY)).toBe(pending)
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: false }, 'host-b')
+  expect(readPendingEntry('host-a')).toEqual(pending)
 })
 
 it('discards a stale host response when pairing changes during Show-both-quotas replay', async () => {
@@ -510,3 +510,54 @@ it.each([false, true])(
     expect(state.statusBarShowBothQuotas).toBe(false)
   }
 )
+
+it('leaves desktop-only native window-shown hooks undefined through withFallback', () => {
+  const ui = withFallback({ ui: createWebUiApi() }, []).ui
+
+  expect(ui.isWindowShown).toBeUndefined()
+  expect(ui.onWindowShownChanged).toBeUndefined()
+})
+
+it('keeps a newer tab write queued when it lands during acknowledgment', () => {
+  const update = { statusBarShowBothQuotas: true }
+  const id = queuePendingShowBothQuotas(update, 'host')
+  const storage = window.localStorage
+  let interrupted = false
+  vi.stubGlobal('localStorage', {
+    getItem: storage.getItem.bind(storage),
+    setItem: storage.setItem.bind(storage),
+    removeItem(key: string) {
+      if (!interrupted) {
+        interrupted = true
+        queuePendingShowBothQuotas({ statusBarShowBothQuotas: false }, 'host')
+      }
+      storage.removeItem(key)
+    }
+  })
+  try {
+    acknowledgePendingShowBothQuotas(update, id, 'host')
+    expect(readPendingEntry('host')?.statusBarShowBothQuotas).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('preserves a home page cleared during quota replay', async () => {
+  const replay = deferred()
+  const url = 'https://old.example/'
+  window.localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ browserDefaultUrl: url }))
+  queuePendingShowBothQuotas({ statusBarShowBothQuotas: true }, undefined)
+  let started = false
+  callRuntimeResult.mockImplementation((method: string) => {
+    if (method === 'ui.get') {
+      return Promise.resolve({ ui: { browserDefaultUrl: url, statusBarShowBothQuotas: false } })
+    }
+    started = true
+    return replay.promise
+  })
+  const hydration = createWebUiApi().get()
+  await flushUntil(() => started)
+  window.localStorage.setItem(UI_STORAGE_KEY, '{}')
+  replay.resolve()
+  expect((await hydration).browserDefaultUrl).not.toBe(url)
+})

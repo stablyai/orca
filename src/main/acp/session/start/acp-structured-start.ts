@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import {
   AgentSessionAcquisitionExitProvenError,
   AgentSessionAcquisitionExitUnprovenError,
@@ -28,6 +29,7 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
+import { launchAccountTarget, sharedLaunchAccountKey } from './acp-restart-account'
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -48,6 +50,7 @@ export async function startAcpStructuredSession(
     // selection as the child spawns.
     await deps.spec.launchAccount?.atLaunch()
     let accountKey: string | undefined
+    let accountTarget: string | undefined
     let launchedAccountId: string | undefined
     let savedManagedAccount = false
     const { acquisition, session } = await acquireAcpStructuredSession({
@@ -56,7 +59,7 @@ export async function startAcpStructuredSession(
       generation,
       ...(sharedServers ? { sharedServers } : {}),
       abandoned: () => attempt.signal.aborted,
-      track: (connection, launch, releaseWindow) => {
+      track: (connection, launch, releaseWindow, keptAccountKey) => {
         releaseSpawnWindow = releaseWindow
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
@@ -64,10 +67,8 @@ export async function startAcpStructuredSession(
         const foreign = prepared !== undefined && 'foreign' in prepared
         const login = prepared && !('foreign' in prepared) ? prepared : undefined
         if (!connection.kept) {
-          accountKey =
-            account?.usedBy?.(launch) === false || foreign
-              ? undefined
-              : (login?.key ?? account?.current() ?? undefined)
+          accountKey = sharedLaunchAccountKey(launch)
+          accountTarget = launchAccountTarget(launch)
           launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
           // Only a personal saved subscription (not direct login, API key, enterprise or foreign)
           // is a managed billing route; special auth routes stay `unknown` while keeping their ID.
@@ -75,7 +76,10 @@ export async function startAcpStructuredSession(
             !foreign &&
             typeof accountKey === 'string' &&
             accountKey.length > 0 &&
-            launchedAccountId === accountKey
+            launchedAccountId === accountKey &&
+            !isUnnamedAgyLogin(launch.spec.agent, accountKey)
+        } else if (account && keptAccountKey !== undefined) {
+          accountKey = keptAccountKey
         }
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
@@ -152,7 +156,8 @@ export async function startAcpStructuredSession(
     return {
       ...acquisition,
       launchAccount,
-      ...(accountKey === undefined ? {} : { accountKey })
+      ...(accountKey === undefined ? {} : { accountKey }),
+      ...(accountTarget === undefined ? {} : { accountTarget })
     }
   } catch (error) {
     children.endings.retire(sessionId, generation)

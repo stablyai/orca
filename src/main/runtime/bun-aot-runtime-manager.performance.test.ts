@@ -36,7 +36,7 @@ it('publishes zero subscriber notifications on read-only getStatus() calls', asy
 
   const installPath = bunAotRuntimeInstallPath(userDataPath, appVersion)
   await mkdir(dirname(installPath), { recursive: true })
-  await writeFile(installPath, '#!/bin/sh\n')
+  await writeFile(installPath, '#!/bin/sh\n', { mode: 0o755 })
   setInstalledBunAotRuntimePath(installPath)
 
   const managerReady = new BunAotRuntimeManager(userDataPath, appVersion)
