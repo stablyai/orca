@@ -105,8 +105,13 @@ export default function LinkedFolderList({
     }
   }, [folder])
 
-  // Refresh keeps the current rows until the new read lands.
-  const loaded = listing?.folder.folderPath === folder.folderPath ? listing : null
+  // Refresh keeps the current rows until the new read lands; another host's rows never stay.
+  const loaded =
+    listing?.folder.folderPath === folder.folderPath &&
+    listing.folder.worktreeId === folder.worktreeId &&
+    listing.folder.runtimeEnvironmentId === folder.runtimeEnvironmentId
+      ? listing
+      : null
   const atLinkedRoot = folder.folderPath === folder.linkedRoot
   const entries = loaded?.entries ?? []
 

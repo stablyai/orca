@@ -58,6 +58,7 @@ type FolderOpenArgs = {
   /** The user asked for the OS file manager, or the folder is not on the workspace's host. */
   openWithSystemDefault: boolean
   canOpenWithSystemDefault: boolean
+  isCurrentRequest: () => boolean
   onFailure: (failure: FileOpenFailure) => void
 }
 
@@ -83,12 +84,9 @@ async function isListableScratchFolder(
   if (!address || !host.sourceHostResolved || host.connectionId) {
     return false
   }
-  // A paired host already answered for this folder when the link resolved.
-  if (host.target.kind === 'environment') {
-    return true
-  }
   const { worktreeSelector: worktree, relativePath } = address
-  return callRuntimeRpc(host.target, 'files.stat', { worktree, relativePath }).then(
+  const params = { worktree, relativePath }
+  return callRuntimeRpc(host.target, 'files.stat', params, { timeoutMs: 15_000 }).then(
     () => true,
     () => false
   )
@@ -135,14 +133,23 @@ export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
       return
     }
     const host = getTerminalFileContext(worktreeId, worktreePath, args.runtimeEnvironmentId)
+    const before = useAppStore.getState()
+    const listable = before.activeWorktreeId && (await isListableScratchFolder(host, folderPath))
+    const now = useAppStore.getState()
+    // Why: a newer click, workspace or sidebar choice made during the wait wins.
     if (
-      useAppStore.getState().activeWorktreeId &&
-      (await isListableScratchFolder(host, folderPath))
+      !args.isCurrentRequest() ||
+      now.activeWorktreeId !== before.activeWorktreeId ||
+      now.rightSidebarRouteRequestId !== before.rightSidebarRouteRequestId
     ) {
+      return
+    }
+    if (listable) {
       appStoreActions.showLinkedFolderInExplorer({
         worktreeId,
         worktreePath,
-        runtimeEnvironmentId: args.runtimeEnvironmentId,
+        // Pin the host that was asked; the link may have left it to the workspace's owner.
+        runtimeEnvironmentId: host.target.kind === 'environment' ? host.target.environmentId : null,
         folderPath,
         linkedRoot: folderPath
       })
