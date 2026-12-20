@@ -39,9 +39,6 @@ import {
   googleServiceLabel
 } from './google-copy'
 
-// A translated label wider than the row wraps inside its button instead of passing the list's edge.
-const WRAPPING_BUTTON_CLASS = 'h-auto min-h-8 max-w-full whitespace-normal'
-
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -178,7 +175,8 @@ export function GoogleAccountRow({
         ) : null}
       </div>
       {/* One group, so the actions move under the email together instead of splitting across lines. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {/* A label wider than the row wraps inside its button instead of passing the list's edge. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 *:h-auto *:min-h-8 *:max-w-full *:py-1 *:whitespace-normal">
         {!connected ? (
           signIn ? (
             <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
@@ -189,25 +187,17 @@ export function GoogleAccountRow({
           <Button
             size="sm"
             variant="outline"
-            className={WRAPPING_BUTTON_CLASS}
             disabled={fixLabel === 'copy-for-admin' && !app.clientId}
             onClick={() => fix(problem.readiness)}
           >
-            <span className="py-1">
-              {fixLabel === 'copy-for-admin' && admin.copiedLabel
-                ? admin.copiedLabel
-                : googleFixLabel(fixLabel)}
-            </span>
+            {fixLabel === 'copy-for-admin' && admin.copiedLabel
+              ? admin.copiedLabel
+              : googleFixLabel(fixLabel)}
           </Button>
         ) : null}
         {canSetDefault && !isDefault ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className={WRAPPING_BUTTON_CLASS}
-            onClick={makeDefault}
-          >
-            <span className="py-1">{t('bots.google.setDefault', 'Set as default')}</span>
+          <Button size="sm" variant="outline" onClick={makeDefault}>
+            {t('bots.google.setDefault', 'Set as default')}
           </Button>
         ) : null}
         <DropdownMenu modal={false}>

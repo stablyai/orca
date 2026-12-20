@@ -42,7 +42,7 @@ export function GoogleUseAnotherAccountMenu({
           className="h-auto min-h-8 max-w-full whitespace-normal"
           disabled={disabled}
         >
-          <span className="py-1">{t('bots.google.useAnother', 'Use another account')}</span>
+          {t('bots.google.useAnother', 'Use another account')}
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
