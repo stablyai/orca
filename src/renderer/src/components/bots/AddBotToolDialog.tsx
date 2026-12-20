@@ -128,13 +128,16 @@ export function AddBotToolDialog({
   open,
   onOpenChange,
   name,
-  toolId
+  toolId,
+  onSaved
 }: {
   bot: Bot
   open: boolean
   onOpenChange: (open: boolean) => void
   name?: string
   toolId?: string
+  /** After a save, with the saved tool; the host closes the dialog. Defaults to closing it. */
+  onSaved?: (tool: BotOwnTool) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
@@ -169,6 +172,7 @@ export function AddBotToolDialog({
             name={name}
             toolId={toolId}
             close={() => onOpenChange(false)}
+            onSaved={onSaved}
             onSavingChange={setSaving}
           />
         ) : null}

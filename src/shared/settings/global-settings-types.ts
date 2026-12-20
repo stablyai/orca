@@ -1,3 +1,4 @@
+import type { ThreadRowDisplay } from './thread-row-display'
 import type { AgentLaunchChoices } from '../agent-launch/choices/agent-launch-choices'
 import type { TelemetrySettings } from '../telemetry/telemetry-settings-types'
 import type { BrowserProfileScope } from '../browser/profiles/browser-profile-scope'
@@ -209,7 +210,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatQueueFollowUps?: boolean
   /** Teach newly started native chats to create inline visuals; absent means on. */
   nativeChatInlineVisuals?: boolean
-  /** Hovering a web link in chat fetches the page to preview it; absent means on. GitHub cards ignore this. */
+  /** Hovering a web link in chat or a terminal fetches the page to preview it; absent means on. GitHub cards ignore this. */
   nativeChatLinkPreviews?: boolean
   /** Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on. */
   nativeChatComposerSpellcheck?: boolean
@@ -439,6 +440,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalPet: boolean
   /** Legacy persisted key from before the sidekick -> pet rename; read only during migration, new writes use experimentalPet. */
   experimentalSidekick?: boolean
+  experimentalThreadsView?: boolean
+  threadRowDisplay?: Partial<ThreadRowDisplay>
   /** Experimental: left-sidebar Agents view — threaded feed of agent completions, blocking/unread state, worktree creation. */
   experimentalActivity: boolean
   /** Experimental: pop-out Kanban dashboard for monitoring and opening agent terminals across worktrees. */

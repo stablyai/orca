@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, Pressable, ScrollView, Text, View } from 'react-native'
+import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
@@ -15,7 +15,12 @@ import { SettingsNote } from '../../settings/settings-screen-frame'
 import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { mobileCrashStore, submitMobileCrashReport } from './mobile-crash-capture'
+import {
+  importNativeCrashes,
+  mobileCrashStore,
+  settleHeldPageCrashes,
+  submitMobileCrashReport
+} from './mobile-crash-capture'
 import {
   formatMobileCrashReportText,
   isContainedMobileCrash,
@@ -71,9 +76,18 @@ export function MobileCrashReportPrompt() {
   }, [])
 
   useEffect(() => {
+    // A hold left by an earlier launch is a fault its page recovered from.
+    settleHeldPageCrashes(false)
+    importNativeCrashes()
     askNext()
     const unsubscribe = mobileCrashStore.subscribe(askNext)
-    const appState = AppState.addEventListener('change', askNext)
+    const appState = AppState.addEventListener('change', () => {
+      // iOS delivers a crash's diagnostics some time after launch; look again when the app comes forward.
+      if (Platform.OS === 'ios' && currentAppStateStatus() === 'active') {
+        importNativeCrashes()
+      }
+      askNext()
+    })
     return () => {
       unsubscribe()
       appState.remove()
