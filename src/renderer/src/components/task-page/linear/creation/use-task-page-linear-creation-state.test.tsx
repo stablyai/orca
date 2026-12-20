@@ -17,6 +17,7 @@ import {
   linearIssueFormSignature,
   type LinearIssueForm
 } from '@/components/task-page/creation/use-task-creation-draft-retention'
+import { useAppStore } from '@/store/index'
 
 const states = vi.hoisted(() => new Map<string, Promise<LinearWorkflowState[]>>())
 const sent = vi.hoisted(
@@ -87,6 +88,7 @@ beforeEach(() => {
   sent.length = 0
   states.clear()
   clearLinearMetadataCache()
+  useAppStore.getState().clearNewLinearIssueDraft()
 })
 
 it('omits the auto-selected status of the new team when the user has not chosen one', async () => {
@@ -285,6 +287,100 @@ it('preserves erased-body intent in the retired draft across an open-form runtim
   expect(result.current.newLinearIssueBodyTouched).toBe(true)
   await act(() => result.current.handleCreateNewLinearIssue())
   expect(sent[0]).toHaveProperty('description', '')
+})
+
+it('preserves erased-body intent with no title through the stored draft on reopen', async () => {
+  states.set('A', Promise.resolve([todo('a-todo')]))
+  const runtimeRef = { current: 'local' }
+  const hookModel = (runtime: string) => ({
+    ...model,
+    providerRuntimeContextKey: runtime,
+    providerRuntimeContextKeyRef: runtimeRef
+  })
+  const { result, rerender } = renderHook(
+    ({ runtime }: { runtime: string }) =>
+      useTaskPageLinearIssueCreation({
+        ...hookModel(runtime),
+        ...useTaskPageLinearCreationState(hookModel(runtime))
+      }),
+    { initialProps: { runtime: 'local' } }
+  )
+  act(() => {
+    result.current.setNewLinearIssueOpen(true)
+    result.current.setNewLinearIssueBody('draft')
+    result.current.setNewLinearIssueBody('')
+  })
+  await waitFor(() => expect(result.current.newLinearIssueStateId).toBe('a-todo'))
+  expect(result.current.newLinearIssueTitle).toBe('')
+  expect(result.current.newLinearIssueBodyTouched).toBe(true)
+
+  runtimeRef.current = 'remote'
+  rerender({ runtime: 'remote' })
+  act(() => result.current.setNewLinearIssueBody(''))
+  expect(result.current.newLinearIssueOpen).toBe(false)
+  expect(result.current.newLinearIssueBodyTouched).toBe(false)
+  expect(useAppStore.getState().newLinearIssueDraft).toEqual({
+    title: '',
+    body: '',
+    bodyTouched: true
+  })
+
+  // Mirrors the Filters.tsx reopen restore reading the stored draft.
+  const issueDraft = useAppStore.getState().newLinearIssueDraft
+  act(() => {
+    result.current.setNewLinearIssueTitle(issueDraft?.title ?? '')
+    result.current.setNewLinearIssueBody(issueDraft?.body ?? '')
+    result.current.syncNewLinearIssueBodyTouched(issueDraft?.bodyTouched ?? false)
+    result.current.setNewLinearIssueOpen(true)
+    result.current.setNewLinearIssueTitle('Fix it')
+  })
+  expect(result.current.newLinearIssueBodyTouched).toBe(true)
+  await act(() => result.current.handleCreateNewLinearIssue())
+  expect(sent[0]).toHaveProperty('description', '')
+})
+
+it('clears the stored erased-body draft on completion so a new issue starts untouched', async () => {
+  states.set('A', Promise.resolve([todo('a-todo')]))
+  const { result } = renderHook(() =>
+    useTaskPageLinearIssueCreation({ ...model, ...useTaskPageLinearCreationState(model) })
+  )
+  act(() => {
+    result.current.setNewLinearIssueOpen(true)
+    result.current.setNewLinearIssueBody('draft')
+    result.current.setNewLinearIssueBody('')
+    result.current.setNewLinearIssueOpen(false)
+  })
+  await waitFor(() => expect(result.current.newLinearIssueStateId).toBe('a-todo'))
+  expect(useAppStore.getState().newLinearIssueDraft).toEqual({
+    title: '',
+    body: '',
+    bodyTouched: true
+  })
+
+  const reopenFromStoredDraft = () => {
+    const issueDraft = useAppStore.getState().newLinearIssueDraft
+    act(() => {
+      result.current.setNewLinearIssueTitle(issueDraft?.title ?? '')
+      result.current.setNewLinearIssueBody(issueDraft?.body ?? '')
+      result.current.syncNewLinearIssueBodyTouched(issueDraft?.bodyTouched ?? false)
+      result.current.setNewLinearIssueOpen(true)
+    })
+  }
+  reopenFromStoredDraft()
+  expect(result.current.newLinearIssueBodyTouched).toBe(true)
+  act(() => result.current.setNewLinearIssueTitle('Fix it'))
+
+  const submitted = result.current.captureNewLinearIssueDraft()
+  act(() => result.current.completeNewLinearIssueDraft(submitted))
+  expect(result.current.newLinearIssueOpen).toBe(false)
+  expect(result.current.newLinearIssueBodyTouched).toBe(false)
+  expect(useAppStore.getState().newLinearIssueDraft).toBeNull()
+
+  reopenFromStoredDraft()
+  expect(result.current.newLinearIssueBodyTouched).toBe(false)
+  act(() => result.current.setNewLinearIssueTitle('Fix it again'))
+  await act(() => result.current.handleCreateNewLinearIssue())
+  expect(sent[0]).not.toHaveProperty('description')
 })
 
 function attributesModel(touched: boolean): TaskPageComposerActionsModel {
