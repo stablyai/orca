@@ -27,7 +27,11 @@ import {
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
-import { flushPendingEditorBuffer, hasEditorFrameFlush } from '../save/flush/editor-pending-flush'
+import {
+  flushEditorFrames,
+  flushPendingEditorBuffer,
+  hasEditorFrameFlush
+} from '../save/flush/editor-pending-flush'
 import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
 
 // External writes preserve unsaved drafts and mark a conflict; expose recovery before a later save can overwrite the newer disk content.
@@ -118,7 +122,7 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     terminalArtifactGrantId: file.terminalArtifactGrantId,
     notebookLimit: true
   })
-    .then((result) => {
+    .then(async (result) => {
       if (!currentTab()) {
         return
       }
@@ -126,7 +130,18 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
         useAppStore.getState().setExternalMutation(file.id, 'changed')
         return
       }
-      // Rich editors can still have typing that hasn't reached the shared draft.
+      // Publishing disk text before a frame hands over its input can discard that input.
+      const beforeFlush = useAppStore.getState()
+      if (hasEditorFrameFlush(beforeFlush, file.id)) {
+        const flushed = await flushEditorFrames(beforeFlush, file.id)
+        if (!currentTab()) {
+          return
+        }
+        if (!flushed) {
+          useAppStore.getState().setExternalMutation(file.id, 'changed')
+          return
+        }
+      }
       flushPendingEditorBuffer(useAppStore.getState(), file.id)
       const current = useAppStore.getState()
       const live = currentTab()
@@ -150,7 +165,7 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       for (const tab of editorModelSiblingTabs(current, live)) {
         notifyEditorFileCacheStale(tab.id, result.content)
       }
-      // Only Save can check pending frame input, apply transformations and recheck the disk.
+      // Save checks for further frame input, applies transformations and rechecks the disk.
       const holder = editorModelDraftHolder(current, live)
       const draft = holder && current.editorDrafts[holder.id]
       if (
