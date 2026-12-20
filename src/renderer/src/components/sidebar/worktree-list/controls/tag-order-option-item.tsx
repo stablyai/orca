@@ -1,5 +1,6 @@
 import type { JSX } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -18,8 +19,8 @@ export function TagOrderOptionItem({
   preserveWorkspaceBoardOpen: boolean
 }): JSX.Element {
   const t = useTranslate()
-  const tagOrderBy = useAppStore((s) => s.tagOrderBy)
-  const setTagOrderBy = useAppStore((s) => s.setTagOrderBy)
+  const tagOrderBy = useAppStoreKey('tagOrderBy')
+  const { setTagOrderBy } = appStoreActions
   const tagOrderLabel = TAG_ORDER_OPTIONS.find((opt) => opt.id === tagOrderBy)?.label ?? 'Name'
   return (
     <DropdownMenuSub>

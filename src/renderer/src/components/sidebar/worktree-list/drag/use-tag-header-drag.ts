@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
@@ -18,7 +19,7 @@ export function useTagHeaderDrag(args: {
   onScrollIntent: () => void
 }) {
   const { rows, groupBy, scrollRef, onScrollIntent } = args
-  const tagOrderBy = useAppStore((s) => s.tagOrderBy)
+  const tagOrderBy = useAppStoreKey('tagOrderBy')
   // Why labels, not group keys: the persisted order stores tag spellings, and
   // Untagged is a catch-all lane that must stay pinned last.
   const tagHeaderLabels = useMemo(
