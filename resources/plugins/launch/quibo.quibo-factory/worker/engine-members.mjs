@@ -9,21 +9,23 @@ const EMPTY = { organisation: null, members: [], error: null }
  * @param {ReturnType<import('./engine.mjs').createEngineSource>} engine
  */
 export function registerMembers(orca, engine) {
-  orca.panels.handle('members', async () => {
-    try {
-      if (await sampleMode(orca)) {
-        return SAMPLE_MEMBERS
+  orca.panels.handle('members', () =>
+    engine.consistent(async () => {
+      try {
+        if (await sampleMode(orca)) {
+          return SAMPLE_MEMBERS
+        }
+        const client = await engine.client()
+        if (!client) {
+          return EMPTY
+        }
+        const members = await client.members.list()
+        return { organisation: await organisation(orca), members, error: null }
+      } catch (error) {
+        return { ...EMPTY, error: safeMessage(error) }
       }
-      const client = await engine.client()
-      if (!client) {
-        return EMPTY
-      }
-      const members = await client.members.list()
-      return { organisation: await organisation(orca), members, error: null }
-    } catch (error) {
-      return { ...EMPTY, error: safeMessage(error) }
-    }
-  })
+    })
+  )
 
   // Roles and owner protections are enforced by the engine; its refusal is shown as is.
   orca.panels.handle('memberSave', async (input) => {

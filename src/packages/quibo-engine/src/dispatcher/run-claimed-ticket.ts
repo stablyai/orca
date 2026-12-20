@@ -280,11 +280,14 @@ async function awaitApproval(
   let approval = resuming ? await latest() : undefined
   approval ??= await online(() => context.approvals.request(actor, ticket.id, step.name))
   run.setAwaitingApproval(true)
+  // Once this wait has shown on the ticket, finding it open means a person reopened it.
+  let asked = resuming
   try {
     while (approval.decision === 'pending') {
       const ours = await held(() =>
-        setTicketStatusWhileClaimed(context, actor, claim, 'needs-approval', '')
+        setTicketStatusWhileClaimed(context, actor, claim, 'needs-approval', '', asked)
       )
+      asked ||= ours
       run.reportStarted()
       const { status } = await online(() => context.tickets.get(actor, ticket.id))
       if (

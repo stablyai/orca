@@ -27,34 +27,36 @@ const describe = (error) => (isEngineError(error) ? error.message : 'The engine 
  * @param {ReturnType<typeof import('./engine.mjs').createEngineSource>} engine
  */
 export function registerMachines(orca, engine) {
-  orca.panels.handle('machines', async () => {
-    try {
-      if (await sampleMode(orca)) {
-        return SAMPLE_MACHINES
+  orca.panels.handle('machines', () =>
+    engine.consistent(async () => {
+      try {
+        if (await sampleMode(orca)) {
+          return SAMPLE_MACHINES
+        }
+        const client = await engine.client()
+        if (!client) {
+          return { configured: false, person: true, machines: [], error: null }
+        }
+        const [machines, claims, actor] = await Promise.all([
+          client.machines.list(),
+          client.claims.list(),
+          client.actor()
+        ])
+        const now = Date.now()
+        return {
+          configured: true,
+          person: actor.kind === 'person',
+          machines: machines.map((machine) => ({
+            ...machineRow(machine, claims, now),
+            self: machine.id === actor.machineId
+          })),
+          error: null
+        }
+      } catch (error) {
+        return { configured: true, person: true, machines: [], error: describe(error) }
       }
-      const client = await engine.client()
-      if (!client) {
-        return { configured: false, person: true, machines: [], error: null }
-      }
-      const [machines, claims, actor] = await Promise.all([
-        client.machines.list(),
-        client.claims.list(),
-        client.actor()
-      ])
-      const now = Date.now()
-      return {
-        configured: true,
-        person: actor.kind === 'person',
-        machines: machines.map((machine) => ({
-          ...machineRow(machine, claims, now),
-          self: machine.id === actor.machineId
-        })),
-        error: null
-      }
-    } catch (error) {
-      return { configured: true, person: true, machines: [], error: describe(error) }
-    }
-  })
+    })
+  )
 
   orca.panels.handle('machine-run-agents', async ({ machineId, runAgents }) => {
     try {

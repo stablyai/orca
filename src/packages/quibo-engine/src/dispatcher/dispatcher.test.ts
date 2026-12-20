@@ -8,6 +8,7 @@ import {
   type RunOutcome,
   type TicketStatus
 } from '../contracts'
+import { createApprovalService } from '../approvals'
 import { createDatabase } from '../db'
 import {
   createTemporaryDatabase,
@@ -222,6 +223,32 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     const released = events.findIndex((event) => event.type === 'claim.released')
     expect(written).toBeGreaterThan(-1)
     expect(released).toBeGreaterThan(written)
+  })
+
+  it('runs a ticket afresh when a person reopens it during an approval wait', async () => {
+    context.approvals = createApprovalService(context)
+    await context.workflows.save(owner, {
+      name: 'gated',
+      steps: [
+        { name: 'build', needsApproval: false },
+        { name: 'ship', needsApproval: true }
+      ],
+      runner: { kind: 'any' },
+      requiredSecrets: []
+    })
+    const ticket = await createTicket('gated')
+    await dispatcher.start()
+    finishRun({ kind: 'done', cost: 0, summary: '' })
+    await reaches(ticket.id, 'needs-approval')
+
+    // Retried: the run may still be settling the ticket when the person first reads it.
+    await vi.waitFor(async () => {
+      const { version } = await context.tickets.get(owner, ticket.id)
+      await context.tickets.update(owner, ticket.id, version, { status: 'open' })
+    })
+
+    await expect.poll(() => started, { timeout: 5_000 }).toBe(2)
+    await reaches(ticket.id, 'needs-approval')
   })
 
   it('claims nothing while run agents is off, then lets a running agent finish after switch-off', async () => {
