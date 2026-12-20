@@ -189,6 +189,15 @@ export class NodeRuntimeUnreachableError extends Error {
   }
 }
 
+function offlineArchivePathForDesktopError(
+  desktopError: unknown,
+  fallback: string | undefined
+): string | undefined {
+  return desktopError instanceof DesktopDownloadUnreachableError
+    ? (desktopError.cachePath ?? fallback)
+    : fallback
+}
+
 async function downloadNodeRuntimeOnHost(args: {
   exec: (command: string, options: { signal?: AbortSignal; timeoutMs?: number }) => Promise<string>
   host: RemoteHostPlatform
@@ -215,7 +224,7 @@ async function downloadNodeRuntimeOnHost(args: {
     throw new NodeRuntimeUnreachableError(
       hostNodeRuntimeUrl(args.target),
       result.report,
-      args.offlineArchivePath,
+      offlineArchivePathForDesktopError(args.desktopError, args.offlineArchivePath),
       args.desktopError,
       nodeDistMirrorAttempt(args.target, mirror)
     )
@@ -257,7 +266,7 @@ export async function stageNodeRuntimeArchive(args: {
         throw new NodeRuntimeUnreachableError(
           hostNodeRuntimeUrl(args.target),
           '',
-          args.offlineArchivePath,
+          offlineArchivePathForDesktopError(desktopError, args.offlineArchivePath),
           desktopError,
           nodeDistMirrorAttempt(args.target, desktopMirror),
           true

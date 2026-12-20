@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DesktopDownloadUnreachableError,
-  materializeNodeRuntimeArchive
+  materializeNodeRuntimeArchive,
+  nodeRuntimeArchiveCachePath
 } from '../../node-runtime/pinned-runtime-materializer'
 import { ReleaseMismatchError } from '../../node-runtime/runtime-archive-download'
 import { setupFailure } from '../../ssh/host-server/ssh-host-server-setup-failure'
@@ -175,6 +176,59 @@ describe('Windows SSH node download recovery', () => {
     )
     expect(thrownAbort).toBe(unreachable)
     expect(setupFailure(thrownAbort).nodeDownloadBlocked).toBeUndefined()
+  })
+
+  it('surfaces the materializer repair cache path when the primary cache slot is corrupt', async () => {
+    const cacheRoot = mkdtempSync(join(tmpdir(), 'orca-node-repair-path-'))
+    tempDirs.push(cacheRoot)
+    const primaryPath = nodeRuntimeArchiveCachePath('win32-x64', cacheRoot)
+    const expectedRepairPath = join(
+      cacheRoot,
+      'node',
+      'archives',
+      `repair-1-${basename(primaryPath)}`
+    )
+    mkdirSync(join(cacheRoot, 'node', 'archives'), { recursive: true })
+    writeFileSync(primaryPath, 'corrupt')
+    const fetcher = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    const runStage = () =>
+      stageNodeRuntimeArchive({
+        host: windowsHost,
+        target: 'win32-x64',
+        stageDir: 'C:\\stage',
+        offlineArchivePath: primaryPath,
+        archivePath: () =>
+          materializeNodeRuntimeArchive('win32-x64', cacheRoot, { fetcher, retryDelaysMs: [] }),
+        exec: vi.fn(async () => ''),
+        upload: async () => {},
+        onLocalStage: () => {}
+      }).catch((error: unknown) => error)
+
+    delete process.env.NODEJS_ORG_MIRROR
+    delete process.env.NVM_NODEJS_ORG_MIRROR
+    const noMirrorFailure = await runStage()
+    expect(noMirrorFailure).toBeInstanceOf(NodeRuntimeUnreachableError)
+    if (!(noMirrorFailure instanceof NodeRuntimeUnreachableError)) {
+      throw noMirrorFailure
+    }
+    expect(noMirrorFailure.offlineArchivePath).toBe(expectedRepairPath)
+    expect(noMirrorFailure.message).toContain(expectedRepairPath)
+    expect(noMirrorFailure.message).not.toContain(`copy it to ${primaryPath} on this computer`)
+
+    process.env.NODEJS_ORG_MIRROR = 'https://npmmirror.com/mirrors/node/'
+    const mirrorFailure = await runStage()
+    expect(mirrorFailure).toBeInstanceOf(NodeRuntimeUnreachableError)
+    if (!(mirrorFailure instanceof NodeRuntimeUnreachableError)) {
+      throw mirrorFailure
+    }
+    expect(mirrorFailure.offlineArchivePath).toBe(expectedRepairPath)
+    expect(mirrorFailure.message).toContain(expectedRepairPath)
+    expect(setupFailure(mirrorFailure).nodeDownloadBlocked).toEqual({
+      mirror: 'tried',
+      hostDownloadSkipped: true
+    })
   })
 })
 

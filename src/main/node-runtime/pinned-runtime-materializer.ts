@@ -114,7 +114,8 @@ function unreachableArchiveError(
       `Network > Node.js download mirror, or download that file on another machine ` +
       `and copy it to ${cachePath}`,
     `${archive.url}: ${cause}`,
-    error
+    error,
+    cachePath
   )
 }
 
@@ -122,7 +123,8 @@ export class DesktopDownloadUnreachableError extends Error {
   constructor(
     message: string,
     readonly reason: string,
-    cause: unknown
+    cause: unknown,
+    readonly cachePath?: string
   ) {
     super(message, { cause })
     this.name = 'DesktopDownloadUnreachableError'
@@ -245,15 +247,12 @@ async function withNodeDistMirror<T>(
           : `${mirrorUrl}: ${errorMessage(mirrorError)}`
       throw new DesktopDownloadUnreachableError(
         `${errorMessage(error)} (the mirror ${mirrorReason} failed too)`,
-        `${mirrorReason}; ${errorReason(error)}`,
-        error
+        `${mirrorReason}; ${error.reason}`,
+        error,
+        error.cachePath
       )
     })
   }
-}
-
-function errorReason(error: unknown): string {
-  return error instanceof DesktopDownloadUnreachableError ? error.reason : errorMessage(error)
 }
 
 export function materializeNodeRuntimeArchive(
