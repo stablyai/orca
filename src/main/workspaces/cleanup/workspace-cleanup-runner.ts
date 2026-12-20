@@ -72,10 +72,7 @@ export class WorkspaceCleanupRunner {
   private readonly runGate: WorkspaceCleanupRunGate
   private readonly progress: WorkspaceCleanupProgress
   private readonly chatHistory: ChatHistorySweepSchedule
-  private readonly recordRun: (
-    run: WorkspaceCleanupRun,
-    allRows?: readonly WorkspaceCleanupRunRow[]
-  ) => Promise<boolean>
+  private readonly recordRun: ReturnType<typeof createWorkspaceCleanupRunRecorder>
 
   constructor(private readonly deps: WorkspaceCleanupRunnerDeps) {
     this.runGate = new WorkspaceCleanupRunGate(deps.store, this.abort.signal)
@@ -85,12 +82,15 @@ export class WorkspaceCleanupRunner {
     this.recordRun = createWorkspaceCleanupRunRecorder(deps.store, deps.historyDirectory)
   }
 
-  start(): void {
+  /** `afterRuleLessStartup`: started late, as a runner from a startup with nothing on would be by now. */
+  start(afterRuleLessStartup = false): void {
     if (this.unsubscribe) {
       return
     }
-    this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
-    this.oldOrcaChats.rememberEnabledParts()
+    if (!afterRuleLessStartup) {
+      this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
+      this.oldOrcaChats.rememberEnabledParts()
+    }
     this.unsubscribe = this.deps.runtime.onClientEvent(
       (event) => {
         if (isWorkspaceCleanupRulesChangeEvent(event)) {
@@ -107,6 +107,9 @@ export class WorkspaceCleanupRunner {
         this.schedule(delayMs, 'startup')
       }
     })
+    if (afterRuleLessStartup) {
+      this.noteRulesChanged()
+    }
   }
 
   stop(): void {
@@ -155,9 +158,7 @@ export class WorkspaceCleanupRunner {
   async report(): Promise<WorkspaceCleanupReport> {
     const runs = await readWorkspaceCleanupRunHistory(this.deps.historyDirectory)
     const running = this.isRunning()
-    if (running) {
-      this.runGate.reportedRunning = true
-    }
+    this.runGate.reportedRunning ||= running
     return {
       runs,
       running,

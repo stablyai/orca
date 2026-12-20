@@ -168,7 +168,7 @@ export function mutateCsvTextDocument(
                 document.delimiter,
                 document.rows[sourceRow],
                 csvRecordTokens(document, sourceRow),
-                atDocumentStart
+                { atDocumentStart }
               )
             : original
       )
@@ -181,7 +181,7 @@ export function mutateCsvTextDocument(
           document.delimiter,
           columns.map((column) => values[column] ?? ''),
           columns.map((column) => tokens[column] ?? ''),
-          atDocumentStart
+          { atDocumentStart }
         )
       )
     }

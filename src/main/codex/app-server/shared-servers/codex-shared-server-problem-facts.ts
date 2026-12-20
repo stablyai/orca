@@ -151,7 +151,8 @@ const RELAY_STOP_REASON: Record<
   'line-undeliverable': 'line_undeliverable',
   'spool-unreadable': 'spool_unreadable',
   'idle-stopped': 'idle_stopped',
-  'cap-stopped': 'cap_stopped'
+  'cap-stopped': 'cap_stopped',
+  closed: 'closed'
 }
 
 function exitCodeBucket(code: number): NonNullable<Props['exit_code']> {
@@ -192,6 +193,9 @@ function errorClass(
   }
   if (exit?.endedBy === 'protocol') {
     return 'protocol'
+  }
+  if (exit?.ownerLost) {
+    return 'owner_lost'
   }
   if (providerOutcomeLost(error)) {
     return 'relay_lost'

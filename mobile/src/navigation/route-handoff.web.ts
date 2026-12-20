@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { usePathname, useRouter } from 'expo-router'
+import { useCallback, useMemo } from 'react'
+import { useNavigation, usePathname, useRouter } from 'expo-router'
 import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
   BRIDGE_ROUTE_HREF_PATTERN
@@ -223,4 +223,18 @@ export function useShellSessionHandoff(): ShellSessionHandoff {
       }
     }
   }, [client])
+}
+
+// With nothing beneath both in the page, the shell leaves the page, as the screen beneath's own Back would.
+export function useBackPastBeneath(): () => void {
+  const client = usePageBridgeClient()
+  const router = useRouter()
+  const navigation = useNavigation()
+  return useCallback(() => {
+    if ((navigation.getState()?.index ?? 0) >= 2) {
+      router.dismiss(2)
+    } else if (!client.notifyNavigateBack()) {
+      router.back()
+    }
+  }, [client, navigation, router])
 }
