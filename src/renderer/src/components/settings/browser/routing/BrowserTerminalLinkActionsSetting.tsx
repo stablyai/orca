@@ -72,6 +72,24 @@ export function BrowserTerminalLinkActionsSetting({
     'auto.components.settings.BrowserTerminalLinkActionsSetting.defaultBehaviorLabel',
     'Use default behavior'
   )
+  const plainClickNoneLabel = isMac
+    ? t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.requireCmdClickForFilesLabel',
+        'Require ⌘-click for files'
+      )
+    : t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.requireCtrlClickForFilesLabel',
+        'Require Ctrl-click for files'
+      )
+  const plainClickNoneHint = isMac
+    ? t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickNoneWebLinkHintMac',
+        'Terminal web links also need ⌘-click. Web links in chats still open on a plain click.'
+      )
+    : t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickNoneWebLinkHintNonMac',
+        'Terminal web links also need Ctrl-click. Web links in chats still open on a plain click.'
+      )
 
   return (
     <SearchableSetting
@@ -85,6 +103,13 @@ export function BrowserTerminalLinkActionsSetting({
           className="[&>div:first-child]:basis-48"
           label={plainClickLabel}
           description={plainClickDescription}
+          note={
+            behavior === 'none' ? (
+              <p role="note" className="mt-1 select-text text-xs text-muted-foreground">
+                {plainClickNoneHint}
+              </p>
+            ) : undefined
+          }
           alignTop
           control={
             <SettingsSegmentedControl<TerminalLinkClickBehavior>
@@ -96,7 +121,7 @@ export function BrowserTerminalLinkActionsSetting({
               options={[
                 { value: 'actions', label: actionsLabel },
                 { value: 'open', label: openLinkLabel },
-                { value: 'none', label: defaultBehaviorLabel }
+                { value: 'none', label: plainClickNoneLabel }
               ]}
             />
           }

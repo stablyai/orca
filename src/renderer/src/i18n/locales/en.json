@@ -15084,7 +15084,11 @@
           "middleClickAriaLabel": "Middle click",
           "actionsLabelV2": "Show actions",
           "openLinkLabel": "Open link",
-          "defaultBehaviorLabel": "Use default behavior"
+          "defaultBehaviorLabel": "Use default behavior",
+          "requireCmdClickForFilesLabel": "Require ⌘-click for files",
+          "requireCtrlClickForFilesLabel": "Require Ctrl-click for files",
+          "plainClickNoneWebLinkHintMac": "Terminal web links also need ⌘-click. Web links in chats still open on a plain click.",
+          "plainClickNoneWebLinkHintNonMac": "Terminal web links also need Ctrl-click. Web links in chats still open on a plain click."
         },
         "PluginConsentDialog": {
           "reconsent": "Changed since you approved it",
