@@ -30242,21 +30242,30 @@
     },
     "offline": {
       "title": "离线：在 {{distro}} 中从 Windows 打开",
+      "driveTitle": "离线：通过 {{distro}} 打开",
       "why": "Orca 不再从 Windows 打开 WSL 项目。要继续使用，请将此项目移到 {{distro}} 主机，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "driveWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目。要继续使用，请在 {{drivePath}} 打开此项目，或将其从 Orca 中移除。你的文件会保留在原处。",
       "folderWhy": "Orca 不再从 Windows 打开 WSL 文件夹。要继续使用这些文件夹工作区，请将它们移到 {{distro}} 主机，或从 Orca 中移除。你的文件会保留在原处。",
+      "folderDriveWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹。要继续使用，请在 {{drivePath}} 打开这些文件夹工作区，或将其从 Orca 中移除。你的文件会保留在原处。",
       "wsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将此项目移到其主机，或将其从 Orca 中移除。",
       "copyCommand": "复制 {{command}}",
       "move": "移到 {{distro}} 主机…",
+      "openOnDrive": "在 {{drivePath}} 打开…",
       "remove": "从 Orca 中移除…",
       "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
+      "driveRefusal": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "folderRestartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开这些文件夹工作区，或将其从 Orca 中移除。你的文件会保留在原处。",
       "restartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此项目，或将其从 Orca 中移除。你的文件会保留在原处。",
       "folderWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将这些文件夹工作区移到其主机，或从 Orca 中移除。",
       "folderPausedWhy": "Orca 不再从 Windows 打开 WSL 文件夹，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
+      "folderDrivePausedWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，且在驱动器路径打开目前处于暂停状态。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
       "pausedWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
+      "drivePausedWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，且在驱动器路径打开目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "wayBack": "若要暂时从 Windows 打开 WSL 项目，请在设置中关闭 WSL 主机，然后重启 Orca。",
       "restart": "重启 Orca",
-      "openSettings": "打开 WSL 主机设置"
+      "openSettings": "打开 WSL 主机设置",
+      "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "folderDriveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，而这些文件夹没有 Orca 可以打开的 Windows 驱动器路径。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。"
     }
   },
   "automations": {
@@ -30290,6 +30299,7 @@
       "watchTimedOut": "6 小时内未收到完成信号，Orca 已停止监视此次运行",
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
       "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
+      "wslBridgeOfflineDrive": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "projectSetupState": {
         "notSetUp": "项目尚未在所选自动化主机上完成设置",
         "settingUp": "项目仍在所选自动化主机上进行设置",
@@ -35083,8 +35093,21 @@
       "notConvertible": "此项目不在此计算机的 Windows 驱动器上",
       "differingState": "Orca 在此文件夹的 WSL 路径和 {{drivePath}} 下分别保存了不同的详细信息，因此未做任何更改",
       "projectSplit": "此项目还包含一个不参与转换的仓库，因此未做任何更改",
-      "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取：{{paths}}。请移除它们，或继续通过 WSL 打开此项目。"
-    }
+      "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取：{{paths}}。请移除它们，或继续通过 WSL 打开此项目。",
+      "mountsUnreadable": "Orca 无法读取 {{distro}} 挂载的驱动器，因此未做任何更改。请重试。"
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git 在 Windows 驱动器之外创建了这些工作区，Git for Windows 无法使用它们：{{paths}}。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
+      "projectSplit": "此项目还包含不在 Windows 驱动器上的仓库，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "mixed": "此项目的部分文件夹位于 WSL 内，而不在 Windows 驱动器上，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "notDriveMount": "在 {{distro}} 中，此文件夹不是从 {{drivePath}} 挂载的，因此 Orca 无法在那里打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。"
+    },
+    "worktreeLinks": "这些工作区由 WSL Git 创建：{{paths}}。转换会让它们指向 Windows 路径，因此与 Git for Windows 创建的工作区一样，WSL 终端中的 git 将无法使用它们，并可能将其清理。",
+    "worktrees": {
+      "unreadable": "Orca 无法读取这些工作区文件夹：{{paths}}。请确认其所在驱动器可用，然后重试。",
+      "otherRepo": "这些工作区文件夹现在属于另一个仓库：{{paths}}。请在 WSL 终端中用 git 修复或移除它们，然后重试。"
+    },
+    "reviewWorktreeLinks": "Orca 会暂停此项目的终端、重启，并在 {{drivePath}} 重新打开它。标签页、带历史记录的终端、聊天和设置都会保留。"
   },
   "plugins": {
     "catalogWindowsGitMissing": "Orca 在 Windows 上找不到 Git。仅在 WSL 中安装 Git 不够。请安装 Git for Windows，或将 Git 添加到 Windows 的 PATH，然后重启 Orca 并刷新。",

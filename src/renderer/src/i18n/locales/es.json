@@ -30292,8 +30292,21 @@
       "notConvertible": "Este proyecto no está en una unidad de Windows de este equipo.",
       "differingState": "Orca guardó detalles distintos para esta carpeta con su ruta de WSL y con {{drivePath}}, así que no cambió nada.",
       "projectSplit": "Este proyecto también contiene un repositorio que no se va a convertir, así que no cambió nada.",
-      "wslWorktrees": "Git de WSL creó estos espacios de trabajo y Git para Windows no puede leerlos: {{paths}}. Quítalos o sigue abriendo este proyecto mediante WSL."
-    }
+      "wslWorktrees": "Git de WSL creó estos espacios de trabajo y Git para Windows no puede leerlos: {{paths}}. Quítalos o sigue abriendo este proyecto mediante WSL.",
+      "mountsUnreadable": "Orca no pudo leer las unidades que monta {{distro}}, así que no cambió nada. Inténtalo de nuevo."
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git creó estos espacios de trabajo fuera de una unidad de Windows, así que Git para Windows no puede usarlos: {{paths}}. Puedes quitar este proyecto de Orca. Tus archivos se quedan donde están.",
+      "projectSplit": "Este proyecto también contiene un repositorio que no está en una unidad de Windows, así que Orca no puede abrirlo en {{drivePath}}. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",
+      "mixed": "Algunas carpetas de este proyecto están dentro de WSL, no en una unidad de Windows, así que Orca no puede abrirlo en {{drivePath}}. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",
+      "notDriveMount": "En {{distro}}, esta carpeta no está montada desde {{drivePath}}, así que Orca no puede abrirla allí. Puedes quitarla de Orca. Tus archivos se quedan donde están."
+    },
+    "worktreeLinks": "WSL Git creó estos espacios de trabajo: {{paths}}. Al convertir, apuntan a rutas de Windows, así que git en las terminales de WSL ya no podrá usarlos, como ocurre con los espacios de trabajo que crea Git para Windows, y puede eliminarlos.",
+    "worktrees": {
+      "unreadable": "Orca no pudo leer estas carpetas de espacio de trabajo: {{paths}}. Comprueba que su unidad esté disponible y vuelve a intentarlo.",
+      "otherRepo": "Estas carpetas de espacio de trabajo ahora pertenecen a otro repositorio: {{paths}}. Corrígelas o quítalas con git en una terminal de WSL y vuelve a intentarlo."
+    },
+    "reviewWorktreeLinks": "Orca pausa las terminales de este proyecto, se reinicia y lo vuelve a abrir en {{drivePath}}. Las pestañas, las terminales con su historial, los chats y la configuración se conservan."
   },
   "localBuild": {
     "chooseTitle": "Elegir una compilación local de Orca",
@@ -30916,21 +30929,30 @@
     },
     "offline": {
       "title": "Sin conexión: abierto desde Windows en {{distro}}",
+      "driveTitle": "Sin conexión: abierto a través de {{distro}}",
       "why": "Orca ya no abre proyectos de WSL desde Windows. Mueve este proyecto al host {{distro}} para seguir usándolo, o quítalo de Orca. Tus archivos se quedan donde están.",
+      "driveWhy": "Orca ya no abre proyectos de unidades de Windows a través de WSL. Abre este proyecto en {{drivePath}} para seguir usándolo, o quítalo de Orca. Tus archivos se quedan donde están.",
       "folderWhy": "Orca ya no abre carpetas de WSL desde Windows. Mueve estos espacios de trabajo de carpeta al host {{distro}} para seguir usándolos, o quítalos de Orca. Tus archivos se quedan donde están.",
+      "folderDriveWhy": "Orca ya no abre carpetas de unidades de Windows a través de WSL. Abre estos espacios de trabajo de carpeta en {{drivePath}} para seguir usándolos, o quítalos de Orca. Tus archivos se quedan donde están.",
       "wsl1": "{{distro}} usa WSL 1, que no puede ejecutar un host de Orca. Conviértelo con {{command}} y luego mueve este proyecto a su host, o quítalo de Orca.",
       "copyCommand": "Copiar {{command}}",
       "move": "Mover al host {{distro}}…",
+      "openOnDrive": "Abrir en {{drivePath}}…",
       "remove": "Quitar de Orca…",
       "refusal": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
+      "driveRefusal": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "folderRestartWhy": "Los hosts de WSL están desactivados. Reinicia Orca para volver a abrir estos espacios de trabajo de carpeta desde Windows, o quítalos de Orca. Tus archivos se quedan donde están.",
       "restartWhy": "Los hosts de WSL están desactivados. Reinicia Orca para volver a abrir este proyecto desde Windows, o quítalo de Orca. Tus archivos se quedan donde están.",
       "folderWsl1": "{{distro}} usa WSL 1, que no puede ejecutar un host de Orca. Conviértelo con {{command}} y luego mueve estos espacios de trabajo de carpeta a su host, o quítalos de Orca.",
       "folderPausedWhy": "Orca ya no abre carpetas de WSL desde Windows, y los traslados a hosts de WSL están en pausa por ahora. Puedes quitar estos espacios de trabajo de carpeta de Orca. Tus archivos se quedan donde están.",
+      "folderDrivePausedWhy": "Orca ya no abre carpetas de unidades de Windows a través de WSL, y abrirlas en su ruta de unidad está en pausa por ahora. Puedes quitar estos espacios de trabajo de carpeta de Orca. Tus archivos se quedan donde están.",
       "pausedWhy": "Orca ya no abre proyectos de WSL desde Windows, y los traslados a hosts de WSL están en pausa por ahora. Puedes quitar este proyecto de Orca. Tus archivos se quedan donde están.",
+      "drivePausedWhy": "Orca ya no abre proyectos de unidades de Windows a través de WSL, y abrirlos en su ruta de unidad está en pausa por ahora. Puedes quitar este proyecto de Orca. Tus archivos se quedan donde están.",
       "wayBack": "Para abrir proyectos de WSL desde Windows por ahora, desactiva los hosts de WSL en Configuración y luego reinicia Orca.",
       "restart": "Reiniciar Orca",
-      "openSettings": "Abrir la configuración de hosts de WSL"
+      "openSettings": "Abrir la configuración de hosts de WSL",
+      "driveNoPathWhy": "Orca ya no abre proyectos de unidades de Windows a través de WSL, y este no tiene una ruta de unidad de Windows que Orca pueda abrir. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",
+      "folderDriveNoPathWhy": "Orca ya no abre carpetas de unidades de Windows a través de WSL, y estas no tienen una ruta de unidad de Windows que Orca pueda abrir. Puedes quitar estos espacios de trabajo de carpeta de Orca. Tus archivos se quedan donde están."
     }
   },
   "automations": {
@@ -30964,6 +30986,7 @@
       "watchTimedOut": "Orca dejó de supervisar esta ejecución tras 6 horas sin una señal de finalización.",
       "wslDistroStopped": "La distribución WSL {{distro}} está detenida, así que esta ejecución programada no la inició. Inicia la distribución o usa Ejecutar ahora; las ejecuciones posteriores continúan mientras esté en marcha.",
       "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
+      "wslBridgeOfflineDrive": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "projectSetupState": {
         "notSetUp": "El proyecto no está configurado en el host seleccionado para la automatización.",
         "settingUp": "El proyecto aún se está configurando en el host seleccionado para la automatización.",

@@ -30208,21 +30208,30 @@
     },
     "offline": {
       "title": "Çevrimdışı: {{distro}} içinde Windows'tan açıldı",
+      "driveTitle": "Çevrimdışı: {{distro}} üzerinden açıldı",
       "why": "Orca artık WSL projelerini Windows'tan açmıyor. Kullanmaya devam etmek için bu projeyi {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "driveWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor. Kullanmaya devam etmek için bu projeyi {{drivePath}} konumundan açın veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "folderWhy": "Orca artık WSL klasörlerini Windows üzerinden açmıyor. Kullanmaya devam etmek için bu klasör çalışma alanlarını {{distro}} ana bilgisayarına taşıyın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "folderDriveWhy": "Orca artık Windows sürücüsündeki klasörleri WSL üzerinden açmıyor. Kullanmaya devam etmek için bu klasör çalışma alanlarını {{drivePath}} konumundan açın veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "wsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1'i kullanıyor. {{command}} ile dönüştürün, ardından bu projeyi ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
       "copyCommand": "{{command}} komutunu kopyala",
       "move": "{{distro}} ana bilgisayarına taşı…",
+      "openOnDrive": "{{drivePath}} konumundan aç…",
       "remove": "Orca'dan kaldır…",
       "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "driveRefusal": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
       "folderRestartWhy": "WSL ana bilgisayarları kapalı. Bu klasör çalışma alanlarını yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "restartWhy": "WSL ana bilgisayarları kapalı. Bu projeyi yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "folderWsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1’i kullanıyor. {{command}} ile dönüştürün, ardından bu klasör çalışma alanlarını ana bilgisayarına taşıyın veya Orca’dan kaldırın.",
       "folderPausedWhy": "Orca artık WSL klasörlerini Windows üzerinden açmıyor ve WSL ana bilgisayarlarına taşıma şu an duraklatıldı. Bu klasör çalışma alanlarını Orca’dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "folderDrivePausedWhy": "Orca artık Windows sürücüsündeki klasörleri WSL üzerinden açmıyor ve bunları sürücü yolundan açmak şu an duraklatıldı. Bu klasör çalışma alanlarını Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
       "pausedWhy": "Orca artık WSL projelerini Windows’tan açmıyor ve WSL ana bilgisayarlarına taşıma şu an duraklatıldı. Bu projeyi Orca’dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "drivePausedWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor ve bunları sürücü yolundan açmak şu an duraklatıldı. Bu projeyi Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
       "wayBack": "WSL projelerini şimdilik Windows’tan açmak için Ayarlar’da WSL ana bilgisayarlarını kapatın, ardından Orca’yı yeniden başlatın.",
       "restart": "Orca’yı yeniden başlat",
-      "openSettings": "WSL ana bilgisayarı ayarlarını aç"
+      "openSettings": "WSL ana bilgisayarı ayarlarını aç",
+      "driveNoPathWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor ve bu projenin Orca'nın açabileceği bir Windows sürücü yolu yok. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "folderDriveNoPathWhy": "Orca artık Windows sürücüsündeki klasörleri WSL üzerinden açmıyor ve bunların Orca'nın açabileceği bir Windows sürücü yolu yok. Bu klasör çalışma alanlarını Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır."
     }
   },
   "automations": {
@@ -30256,6 +30265,7 @@
       "watchTimedOut": "Orca, 6 saat boyunca tamamlanma sinyali gelmeyince bu çalıştırmayı izlemeyi durdurdu.",
       "wslDistroStopped": "WSL dağıtımı {{distro}} durdurulmuş, bu yüzden bu zamanlanmış çalıştırma onu başlatmadı. Dağıtımı başlatın veya Şimdi çalıştır'ı kullanın; dağıtım çalıştığı sürece sonraki çalıştırmalar devam eder.",
       "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "wslBridgeOfflineDrive": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
       "projectSetupState": {
         "notSetUp": "Proje seçili otomasyon sunucusunda kurulu değil.",
         "settingUp": "Proje seçili otomasyon sunucusunda hâlâ kuruluyor.",
@@ -35517,8 +35527,21 @@
       "notConvertible": "Bu proje, bu bilgisayardaki bir Windows sürücüsünde bulunmuyor.",
       "differingState": "Orca bu klasör için WSL yolu ile {{drivePath}} konumunda farklı bilgiler kaydetmiş. Hiçbir değişiklik yapılmadı.",
       "projectSplit": "Bu projede dönüşüme dâhil olmayan bir repository de var. Hiçbir değişiklik yapılmadı.",
-      "wslWorktrees": "Bu çalışma alanlarını WSL Git oluşturdu ve Windows için Git bunları okuyamıyor: {{paths}}. Bunları kaldırın veya bu projeyi WSL üzerinden açmaya devam edin."
-    }
+      "wslWorktrees": "Bu çalışma alanlarını WSL Git oluşturdu ve Windows için Git bunları okuyamıyor: {{paths}}. Bunları kaldırın veya bu projeyi WSL üzerinden açmaya devam edin.",
+      "mountsUnreadable": "Orca, {{distro}} tarafından bağlanan sürücüleri okuyamadı, bu yüzden hiçbir şey değişmedi. Yeniden deneyin."
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git bu çalışma alanlarını bir Windows sürücüsünün dışında oluşturdu, bu yüzden Git for Windows bunları kullanamıyor: {{paths}}. Bu projeyi Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "projectSplit": "Bu proje bir Windows sürücüsünde olmayan bir depo da içeriyor, bu yüzden Orca onu {{drivePath}} konumunda açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "mixed": "Bu projenin bazı klasörleri bir Windows sürücüsünde değil WSL içinde, bu yüzden Orca onu {{drivePath}} konumunda açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "notDriveMount": "{{distro}} içinde bu klasör {{drivePath}} konumundan bağlanmamış, bu yüzden Orca onu orada açamıyor. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır."
+    },
+    "worktreeLinks": "Bu çalışma alanlarını WSL Git oluşturdu: {{paths}}. Dönüştürme bunları Windows yollarına yönlendirir; bu yüzden Git for Windows'un oluşturduğu çalışma alanlarında olduğu gibi WSL terminallerindeki git bunları kullanamaz ve temizleyebilir.",
+    "worktrees": {
+      "unreadable": "Orca bu çalışma alanı klasörlerini okuyamadı: {{paths}}. Sürücülerinin kullanılabilir olduğunu kontrol edin, sonra yeniden deneyin.",
+      "otherRepo": "Bu çalışma alanı klasörleri artık başka bir depoya ait: {{paths}}. Bunları bir WSL terminalinde git ile düzeltin veya kaldırın, sonra yeniden deneyin."
+    },
+    "reviewWorktreeLinks": "Orca bu projenin terminallerini duraklatır, yeniden başlar ve projeyi {{drivePath}} konumunda yeniden açar. Sekmeler, geçmişiyle terminaller, sohbetler ve ayarlar korunur."
   },
   "activityInbox": {
     "accessRequest": "{{name}} erişim istedi",

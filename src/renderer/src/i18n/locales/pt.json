@@ -30847,21 +30847,30 @@
     },
     "offline": {
       "title": "Offline: aberto pelo Windows em {{distro}}",
+      "driveTitle": "Offline: aberto pelo {{distro}}",
       "why": "O Orca não abre mais projetos do WSL pelo Windows. Mova este projeto para o host {{distro}} para continuar usando, ou remova-o do Orca. Seus arquivos continuam onde estão.",
+      "driveWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL. Abra este projeto em {{drivePath}} para continuar usando, ou remova-o do Orca. Seus arquivos continuam onde estão.",
       "folderWhy": "O Orca não abre mais pastas do WSL pelo Windows. Mova estes espaços de trabalho de pasta para o host {{distro}} para continuar usando-os, ou remova-os do Orca. Seus arquivos continuam onde estão.",
+      "folderDriveWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL. Abra estes espaços de trabalho de pasta em {{drivePath}} para continuar usando, ou remova-os do Orca. Seus arquivos continuam onde estão.",
       "wsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois mova este projeto para o host, ou remova-o do Orca.",
       "copyCommand": "Copiar {{command}}",
       "move": "Mover para o host {{distro}}…",
+      "openOnDrive": "Abrir em {{drivePath}}…",
       "remove": "Remover do Orca…",
       "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "driveRefusal": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "folderRestartWhy": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir estes espaços de trabalho de pasta pelo Windows novamente, ou remova-os do Orca. Seus arquivos continuam onde estão.",
       "restartWhy": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir este projeto pelo Windows novamente, ou remova-o do Orca. Seus arquivos continuam onde estão.",
       "folderWsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois mova estes espaços de trabalho de pasta para o host, ou remova-os do Orca.",
       "folderPausedWhy": "O Orca não abre mais pastas do WSL pelo Windows, e as movimentações para hosts do WSL estão pausadas no momento. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão.",
+      "folderDrivePausedWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL, e abri-las no caminho da unidade está pausado no momento. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão.",
       "pausedWhy": "O Orca não abre mais projetos do WSL pelo Windows, e as movimentações para hosts do WSL estão pausadas no momento. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
+      "drivePausedWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e abri-los no caminho da unidade está pausado no momento. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
       "wayBack": "Para abrir projetos do WSL pelo Windows por enquanto, desative os hosts do WSL nas Configurações e depois reinicie o Orca.",
       "restart": "Reiniciar o Orca",
-      "openSettings": "Abrir configurações de hosts do WSL"
+      "openSettings": "Abrir configurações de hosts do WSL",
+      "driveNoPathWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e este não tem um caminho de unidade do Windows que o Orca possa abrir. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
+      "folderDriveNoPathWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL, e estas não têm um caminho de unidade do Windows que o Orca possa abrir. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão."
     }
   },
   "automations": {
@@ -30895,6 +30904,7 @@
       "watchTimedOut": "O Orca parou de monitorar esta execução após 6 horas sem um sinal de conclusão.",
       "wslDistroStopped": "A distribuição WSL {{distro}} está parada, então esta execução agendada não a iniciou. Inicie a distribuição ou use Executar agora; as próximas execuções acontecem enquanto ela estiver em execução.",
       "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "projectSetupState": {
         "notSetUp": "O projeto não está configurado no host selecionado para a automação.",
         "settingUp": "O projeto ainda está sendo configurado no host selecionado para a automação.",
@@ -35733,8 +35743,21 @@
       "notConvertible": "Este projeto não está em uma unidade do Windows neste computador.",
       "differingState": "O Orca salvou detalhes diferentes para esta pasta no caminho WSL e em {{drivePath}}, então nada mudou.",
       "projectSplit": "Este projeto também contém um repositório que não está convertendo, então nada mudou.",
-      "wslWorktrees": "O Git do WSL criou estes espaços de trabalho, e o Git for Windows não consegue lê-los: {{paths}}. Remova-os ou continue abrindo este projeto pelo WSL."
-    }
+      "wslWorktrees": "O Git do WSL criou estes espaços de trabalho, e o Git for Windows não consegue lê-los: {{paths}}. Remova-os ou continue abrindo este projeto pelo WSL.",
+      "mountsUnreadable": "O Orca não conseguiu ler as unidades montadas pelo {{distro}}, então nada mudou. Tente novamente."
+    },
+    "offline": {
+      "wslWorktrees": "O WSL Git criou estes espaços de trabalho fora de uma unidade do Windows, então o Git para Windows não pode usá-los: {{paths}}. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
+      "projectSplit": "Este projeto também contém um repositório que não está em uma unidade do Windows, então o Orca não pode abri-lo em {{drivePath}}. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
+      "mixed": "Algumas pastas deste projeto estão dentro do WSL, não em uma unidade do Windows, então o Orca não pode abri-lo em {{drivePath}}. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
+      "notDriveMount": "No {{distro}}, esta pasta não é montada a partir de {{drivePath}}, então o Orca não pode abri-la lá. Você pode removê-la do Orca. Seus arquivos continuam onde estão."
+    },
+    "worktreeLinks": "O WSL Git criou estes espaços de trabalho: {{paths}}. A conversão os aponta para caminhos do Windows, então o git nos terminais do WSL não poderá mais usá-los, como acontece com espaços de trabalho criados pelo Git para Windows, e pode removê-los.",
+    "worktrees": {
+      "unreadable": "O Orca não conseguiu ler estas pastas de espaço de trabalho: {{paths}}. Verifique se a unidade está disponível e tente novamente.",
+      "otherRepo": "Estas pastas de espaço de trabalho agora pertencem a outro repositório: {{paths}}. Corrija-as ou remova-as com o git em um terminal WSL e tente novamente."
+    },
+    "reviewWorktreeLinks": "O Orca pausa os terminais deste projeto, reinicia e o reabre em {{drivePath}}. Abas, terminais com histórico, chats e configurações são mantidos."
   },
   "plugins": {
     "catalogWindowsGitMissing": "O Orca não encontra o Git no Windows. Ter o Git apenas no WSL não basta. Instale o Git para Windows ou adicione o Git ao PATH do Windows; depois, reinicie o Orca e atualize.",

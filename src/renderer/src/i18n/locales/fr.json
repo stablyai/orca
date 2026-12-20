@@ -30292,8 +30292,21 @@
       "notConvertible": "Ce projet ne se trouve pas sur un lecteur Windows de cet ordinateur.",
       "differingState": "Orca a enregistré des détails différents pour ce dossier sous son chemin WSL et sous {{drivePath}}, donc rien n'a changé.",
       "projectSplit": "Ce projet contient aussi un dépôt qui n'est pas converti, donc rien n'a changé.",
-      "wslWorktrees": "Git WSL a créé ces espaces de travail et Git pour Windows ne peut pas les lire : {{paths}}. Supprimez-les ou continuez d’ouvrir ce projet via WSL."
-    }
+      "wslWorktrees": "Git WSL a créé ces espaces de travail et Git pour Windows ne peut pas les lire : {{paths}}. Supprimez-les ou continuez d’ouvrir ce projet via WSL.",
+      "mountsUnreadable": "Orca n’a pas pu lire les lecteurs montés par {{distro}}, donc rien n’a changé. Réessayez."
+    },
+    "offline": {
+      "wslWorktrees": "WSL Git a créé ces espaces de travail hors d’un lecteur Windows, donc Git pour Windows ne peut pas les utiliser : {{paths}}. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont.",
+      "projectSplit": "Ce projet contient aussi un dépôt qui n’est pas sur un lecteur Windows, donc Orca ne peut pas l’ouvrir à {{drivePath}}. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont.",
+      "mixed": "Certains dossiers de ce projet sont dans WSL, pas sur un lecteur Windows, donc Orca ne peut pas l’ouvrir à {{drivePath}}. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont.",
+      "notDriveMount": "Dans {{distro}}, ce dossier n’est pas monté depuis {{drivePath}}, donc Orca ne peut pas l’y ouvrir. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont."
+    },
+    "worktreeLinks": "WSL Git a créé ces espaces de travail : {{paths}}. La conversion les fait pointer vers des chemins Windows : git dans les terminaux WSL ne peut alors plus les utiliser, comme pour les espaces de travail créés par Git pour Windows, et peut les supprimer.",
+    "worktrees": {
+      "unreadable": "Orca n’a pas pu lire ces dossiers d’espace de travail : {{paths}}. Vérifiez que leur lecteur est disponible, puis réessayez.",
+      "otherRepo": "Ces dossiers d’espace de travail appartiennent désormais à un autre dépôt : {{paths}}. Corrigez-les ou supprimez-les avec git dans un terminal WSL, puis réessayez."
+    },
+    "reviewWorktreeLinks": "Orca met en pause les terminaux de ce projet, redémarre et le rouvre à {{drivePath}}. Les onglets, les terminaux avec leur historique, les discussions et les paramètres sont conservés."
   },
   "localBuild": {
     "chooseTitle": "Choisir une build locale d'Orca",
@@ -30916,21 +30929,30 @@
     },
     "offline": {
       "title": "Hors ligne : ouvert depuis Windows dans {{distro}}",
+      "driveTitle": "Hors ligne : ouvert via {{distro}}",
       "why": "Orca n’ouvre plus les projets WSL depuis Windows. Déplacez ce projet vers l’hôte {{distro}} pour continuer à l’utiliser, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
+      "driveWhy": "Orca n’ouvre plus les projets situés sur un lecteur Windows via WSL. Ouvrez ce projet à {{drivePath}} pour continuer à l’utiliser, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
       "folderWhy": "Orca n’ouvre plus les dossiers WSL depuis Windows. Déplacez ces espaces de travail de dossier vers l’hôte {{distro}} pour continuer à les utiliser, ou retirez-les d’Orca. Vos fichiers restent où ils sont.",
+      "folderDriveWhy": "Orca n’ouvre plus les dossiers situés sur un lecteur Windows via WSL. Ouvrez ces espaces de travail de dossier à {{drivePath}} pour continuer à les utiliser, ou retirez-les d’Orca. Vos fichiers restent où ils sont.",
       "wsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez ce projet vers son hôte, ou retirez-le d’Orca.",
       "copyCommand": "Copier {{command}}",
       "move": "Déplacer vers l’hôte {{distro}}…",
+      "openOnDrive": "Ouvrir à {{drivePath}}…",
       "remove": "Retirer d’Orca…",
       "refusal": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
+      "driveRefusal": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
       "folderRestartWhy": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir ces espaces de travail de dossier depuis Windows, ou retirez-les d’Orca. Vos fichiers restent où ils sont.",
       "restartWhy": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir ce projet depuis Windows, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
       "folderWsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez ces espaces de travail de dossier vers son hôte, ou retirez-les d’Orca.",
       "folderPausedWhy": "Orca n’ouvre plus les dossiers WSL depuis Windows, et les déplacements vers les hôtes WSL sont en pause pour le moment. Vous pouvez retirer ces espaces de travail de dossier d’Orca. Vos fichiers restent où ils sont.",
+      "folderDrivePausedWhy": "Orca n’ouvre plus les dossiers situés sur un lecteur Windows via WSL, et leur ouverture à leur chemin de lecteur est en pause pour le moment. Vous pouvez retirer ces espaces de travail de dossier d’Orca. Vos fichiers restent où ils sont.",
       "pausedWhy": "Orca n’ouvre plus les projets WSL depuis Windows, et les déplacements vers les hôtes WSL sont en pause pour le moment. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont.",
+      "drivePausedWhy": "Orca n’ouvre plus les projets situés sur un lecteur Windows via WSL, et leur ouverture à leur chemin de lecteur est en pause pour le moment. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont.",
       "wayBack": "Pour ouvrir les projets WSL depuis Windows pour l’instant, désactivez les hôtes WSL dans les Paramètres, puis redémarrez Orca.",
       "restart": "Redémarrer Orca",
-      "openSettings": "Ouvrir les paramètres des hôtes WSL"
+      "openSettings": "Ouvrir les paramètres des hôtes WSL",
+      "driveNoPathWhy": "Orca n’ouvre plus les projets situés sur un lecteur Windows via WSL, et celui-ci n’a aucun chemin de lecteur Windows qu’Orca puisse ouvrir. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont.",
+      "folderDriveNoPathWhy": "Orca n’ouvre plus les dossiers situés sur un lecteur Windows via WSL, et ceux-ci n’ont aucun chemin de lecteur Windows qu’Orca puisse ouvrir. Vous pouvez retirer ces espaces de travail de dossier d’Orca. Vos fichiers restent où ils sont."
     }
   },
   "automations": {
@@ -30964,6 +30986,7 @@
       "watchTimedOut": "Orca a cessé de surveiller cette exécution après 6 h sans signal de fin.",
       "wslDistroStopped": "La distribution WSL {{distro}} est arrêtée, donc cette exécution planifiée ne l’a pas démarrée. Démarrez la distribution ou utilisez Exécuter maintenant ; les exécutions suivantes ont lieu tant qu’elle tourne.",
       "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
+      "wslBridgeOfflineDrive": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
       "projectSetupState": {
         "notSetUp": "Le projet n’est pas configuré sur l’hôte sélectionné pour l’automatisation.",
         "settingUp": "Le projet est encore en cours de configuration sur l’hôte sélectionné pour l’automatisation.",
