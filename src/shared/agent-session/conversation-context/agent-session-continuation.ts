@@ -131,7 +131,7 @@ export function buildAgentSessionContinuationPrompt(
     '',
     withNextMessage
       ? 'Use the current user message for instructions.'
-      : 'Briefly state where the previous session stopped. If work remains, continue it. If the prior task appears complete, say so and wait for my next instruction. Ask me only if the session context and workspace do not provide enough information to proceed.'
+      : 'Briefly state where the previous session stopped, including known results, pending checks or approvals, and the next step. Distinguish current evidence from historical claims and mark anything not rechecked as unverified. If work remains, continue it. If the prior task appears complete, say so and wait for my next instruction. Ask me only if the session context and workspace do not provide enough information to proceed.'
   ].join('\n')
 }
 
