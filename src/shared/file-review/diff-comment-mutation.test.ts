@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyDiffCommentWrite, mergeDiffCommentMutation } from './diff-comment-mutation'
 import type { DiffComment } from './diff-comment-types'
+import type { AiReviewNoteTag } from '../ai-review/ai-review-types'
 
 const note = (extra: Partial<DiffComment> = {}): DiffComment => ({
   id: 'n',
@@ -111,8 +112,14 @@ describe('mergeDiffCommentMutation', () => {
       runId: 'r',
       lineNumber: 3
     })
-    const tag = { runId: 'r', reviewerId: 'x', reviewerLabel: 'X', severity: 'nit', title: 't' }
-    const base = [note({ aiReview: { ...tag, also: [joined('y'), joined('z')] } } as const)]
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    }
+    const base = [note({ aiReview: { ...tag, also: [joined('y'), joined('z')] } })]
     const successor = note({
       id: 'n:1',
       body: 'y',

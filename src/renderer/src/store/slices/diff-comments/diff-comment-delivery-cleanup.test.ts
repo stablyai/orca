@@ -3,6 +3,7 @@ import {
   diffCommentSendKey,
   isNoteInFlight
 } from '@/components/notes/delivery/notes-send-in-flight'
+import type { AiReviewNoteTag } from '../../../../../shared/ai-review/ai-review-types'
 import { createStore, host, note, OWNER, shown, WT } from './diff-comment-host.test-fixture'
 
 type ToastOptions = { action?: { label: string; onClick: () => void } }
@@ -139,12 +140,18 @@ describe('removing delivered review notes', () => {
     expect(host.notes.map((n) => n.body)).toEqual(['Edited mid-send'])
   })
   it('shows the finding the host handed over from a note a reviewer joined after capture', async () => {
-    const tag = { runId: 'r', reviewerId: 'x', reviewerLabel: 'X', severity: 'nit', title: 't' }
-    const captured = { ...note('a'), aiReview: tag } as const
-    const joinedTag = {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    }
+    const captured = { ...note('a'), aiReview: tag }
+    const joinedTag: AiReviewNoteTag = {
       ...tag,
       also: [{ reviewerId: 'y', reviewerLabel: 'Y', severity: 'nit', title: 'u', body: 'Joined' }]
-    } as const
+    }
     const store = createStore([{ ...captured, aiReview: joinedTag }, note('b')])
 
     expect(await store.getState().clearDeliveredDiffComments(OWNER, [captured])).toBe(true)
