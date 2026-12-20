@@ -152,7 +152,7 @@ export function TicketPage() {
   }
   const { id, result } = current
   return (
-    <Stack gap="md">
+    <Box maxWidth={960} gap="md">
       <Row justify="between" wrap gap="xs">
         <Row justify="start" gap="sm">
           <Button variant="ghost" onPress={closeTicket}>
@@ -172,6 +172,6 @@ export function TicketPage() {
         </Row>
       ) : null}
       {result?.ticket ? <Body ticket={result.ticket} /> : null}
-    </Stack>
+    </Box>
   )
 }

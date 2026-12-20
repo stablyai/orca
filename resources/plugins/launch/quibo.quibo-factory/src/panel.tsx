@@ -155,11 +155,12 @@ function Card({ card, organisation, showPhase, review, draggable }: CardProps) {
           ) : null}
         </ListItem>
       </List>
+      {/* paddingX lines the link up with the card text above. */}
       {pr?.href || card.morePrs > 0 ? (
-        <Row wrap gap="sm" justify="start">
+        <Box direction="row" wrap gap="sm" paddingX="sm">
           {pr?.href ? <Link href={pr.href}>{pr.label}</Link> : null}
           {card.morePrs > 0 ? <Text size="xs" muted>{`+${card.morePrs}`}</Text> : null}
-        </Row>
+        </Box>
       ) : null}
       <WorktreeButton id={card.id} reveal={review} />
       {labels?.[card.id] && labels[card.id] !== 'cloud' && labels[card.id] !== here ? (
