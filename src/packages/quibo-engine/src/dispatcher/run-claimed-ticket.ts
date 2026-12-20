@@ -6,6 +6,7 @@ import {
   type Claim,
   type EngineContext,
   type Project,
+  type RunRequest,
   type RunSession,
   type Ticket,
   type WorkflowStep
@@ -15,6 +16,7 @@ import { cloudBudgetRefusal } from '../budget'
 import { countPersonReopens, setTicketStatusWhileClaimed } from './ticket-status'
 import { throughOutage, type Outage } from './through-outage'
 import { keepUnsent } from './unsent'
+import { resumePoint } from './resume-point'
 
 export type ClaimedRun = {
   actor: Actor
@@ -23,6 +25,8 @@ export type ClaimedRun = {
   project: Project
   steps: WorkflowStep[]
   pollMs: number
+  /** The agent is already running from an earlier engine: take it back, start nothing. */
+  readopt?: boolean
   isStopping: () => boolean
   /** Called once the ticket's status shows what this run is doing. */
   reportStarted: () => void
@@ -134,14 +138,32 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       setTicketStatusWhileClaimed(context, actor, claim, status, reason, shown && !keepClaim)
     )
 
+  const requestFor = (current: Ticket, step: WorkflowStep): RunRequest => ({
+    ticket: current,
+    project: run.project,
+    step,
+    claimNumber: claim.claimNumber,
+    holdsClaim: async () => {
+      await renewClaim()
+      return !claimLost && online(() => context.claims.holds(actor, claim))
+    }
+  })
+
   try {
     const reopensAtStart = await online(() => countPersonReopens(context, actor, ticket.id))
-    const startAt = await online(() => resumeIndex(context, run))
+    const point = await online(() => resumePoint(context, run, requestFor))
+    if (!point) {
+      // Left to lapse again: an agent may be alive, so recovery must keep seeing the claim.
+      keepClaim = true
+      return
+    }
+    const { startAt } = point
+    let { adopted } = point
     for (const [index, step] of run.steps.entries()) {
       if (index < startAt) {
         continue
       }
-      if (step.needsApproval) {
+      if (step.needsApproval && !adopted) {
         const resuming = index === startAt && ticket.status === 'needs-approval'
         const verdict = await awaitApproval(
           context,
@@ -166,7 +188,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         // An approval decided after the lease ran out also leaves the ticket open.
         shown = false
       }
-      const usedUp = await online(budgetRefusal)
+      const usedUp = adopted ? null : await online(budgetRefusal)
       if (usedUp) {
         await finish('needs-owner', usedUp)
         return
@@ -180,16 +202,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       }
       stepRunning = true
       budgetStop = null
-      session = await context.runner.start({
-        ticket: current,
-        project: run.project,
-        step,
-        claimNumber: claim.claimNumber,
-        holdsClaim: async () => {
-          await renewClaim()
-          return !claimLost && online(() => context.claims.holds(actor, claim))
-        }
-      })
+      session = adopted ?? (await context.runner.start(requestFor(current, step)))
+      adopted = null
       // A claim or budget lost while the agent was launching found no session to stop.
       if (claimLost || budgetStop) {
         await context.runner.stop(session)
@@ -253,19 +267,6 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       )
     }
   }
-}
-
-/** A ticket left waiting for approval picks up at that step, not from the start. */
-async function resumeIndex(context: EngineContext, run: ClaimedRun): Promise<number> {
-  if (run.ticket.status !== 'needs-approval') {
-    return 0
-  }
-  const asked = await context.approvals.list(run.actor, run.ticket.id)
-  const names = new Set(asked.map((approval) => approval.step))
-  const index = run.steps
-    .map((step) => step.needsApproval && names.has(step.name))
-    .lastIndexOf(true)
-  return Math.max(index, 0)
 }
 
 async function awaitApproval(

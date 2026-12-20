@@ -1,5 +1,5 @@
 import type { EngineError } from './errors'
-import type { Actor, Id } from './records'
+import type { Actor, Id, Ticket } from './records'
 
 export type Dispatcher = {
   start: () => Promise<void>
@@ -7,6 +7,8 @@ export type Dispatcher = {
   stop: () => Promise<void>
   /** Whether this engine still has a run open for the ticket. */
   isRunning: (ticketId: Id) => boolean
+  /** Follows again an agent that outlived the run which started it, under its lapsed claim. */
+  adopt: (ticket: Ticket) => Promise<void>
   /** "Launch": run this ticket now. Returns why nothing new started, or null. */
   launch: (actor: Actor, ticketId: Id) => Promise<string | null>
   /** Local changes and launches the central database has not received yet. */

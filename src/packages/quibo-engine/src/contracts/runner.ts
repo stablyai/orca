@@ -29,6 +29,8 @@ export type RunOutcome =
 
 export type RunnerHost = {
   start: (request: RunRequest) => Promise<RunSession>
+  /** Takes back the agent an earlier engine run started for this request, or null. */
+  adopt?: (request: RunRequest) => Promise<RunSession | null>
   /** Stays pending while the run hangs. */
   outcome: (session: RunSession) => Promise<RunOutcome>
   state: (session: RunSession) => Promise<SessionState>
