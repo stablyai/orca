@@ -38,11 +38,13 @@ const filterModel = buildPaletteFilterModel({
   projectHostSetups: []
 })
 
-it('wakes the refused source on Retry and never on typing', async () => {
+const refusal = "WSL distro 'Ubuntu' is not running. Retry, or open a terminal in it, to start it."
+
+async function renderRefusedSearch() {
   const search = renderHook(
-    ({ query }: { query: string }) =>
+    ({ query, visible }: { query: string; visible: boolean }) =>
       useWorktreeJumpPaletteTaskSearch({
-        visible: true,
+        visible,
         query,
         repos: [],
         settings: null,
@@ -52,19 +54,34 @@ it('wakes the refused source on Retry and never on typing', async () => {
         defaultHostId: 'local',
         runtimeStatusByEnvironmentId: new Map()
       }),
-    { initialProps: { query: 'bug' } }
+    { initialProps: { query: 'bug', visible: true } }
   )
-  await waitFor(() =>
-    expect(search.result.current.taskSearchWslRefusals).toEqual([
-      "WSL distro 'Ubuntu' is not running. Retry, or open a terminal in it, to start it."
-    ])
-  )
+  await waitFor(() => expect(search.result.current.taskSearchWslRefusals).toEqual([refusal]))
+  return search
+}
+
+it('wakes the refused source on Retry and never on typing', async () => {
+  const search = await renderRefusedSearch()
 
   act(() => search.result.current.retryTaskSearch())
   await waitFor(() => expect(builds.at(-1)).toEqual({ query: 'bug', wake: true }))
   await waitFor(() => expect(search.result.current.taskSearchWslRefusals).toHaveLength(1))
 
-  search.rerender({ query: 'bugs' })
+  search.rerender({ query: 'bugs', visible: true })
   await waitFor(() => expect(builds.at(-1)?.query).toBe('bugs'))
   expect(builds.at(-1)).toEqual({ query: 'bugs', wake: false })
+})
+
+it('drops the wake of a Retry typed away from or closed before its search ran', async () => {
+  const search = await renderRefusedSearch()
+
+  act(() => search.result.current.retryTaskSearch())
+  search.rerender({ query: 'bugs', visible: true })
+  search.rerender({ query: 'bug', visible: true })
+  expect(builds.at(-1)).toEqual({ query: 'bug', wake: false })
+
+  act(() => search.result.current.retryTaskSearch())
+  search.rerender({ query: 'bug', visible: false })
+  search.rerender({ query: 'bug', visible: true })
+  expect(builds.at(-1)).toEqual({ query: 'bug', wake: false })
 })

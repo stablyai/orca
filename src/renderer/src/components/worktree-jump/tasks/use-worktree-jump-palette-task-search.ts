@@ -150,6 +150,10 @@ export function useWorktreeJumpPaletteTaskSearch({
     }
   })
   useEffect(() => {
+    // A Retry's wake belongs to its own search only; typing away, closing or disabling drops it.
+    if (!searchEnabled || pendingWake.current?.key !== requestKey) {
+      pendingWake.current = null
+    }
     if (!searchEnabled) {
       return
     }
