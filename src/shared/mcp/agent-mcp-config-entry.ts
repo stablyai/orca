@@ -1,5 +1,6 @@
 // One MCP server entry as an agent's own config (or a pasted config) spells it, read into Orca's
 // server shape. An entry Orca can't carry faithfully reads as null, so it stays in the agent.
+import { expandsVariable } from '../shell-variable'
 import {
   BOT_TOOL_NAME_PATTERN,
   BotToolServerSchema,
@@ -168,10 +169,13 @@ function carriesEveryKey(entry: Record<string, unknown>, dialect: AgentMcpConfig
 
 // Values the agent fills in from its environment or a command when it starts: `${VAR}` (Claude,
 // Cursor's `${env:VAR}`, Pi), OpenCode's `{env:VAR}` / `{file:path}`, Gemini's `$VAR`, Pi's `!command`.
+// A pasted entry may also spell shell-style bare `$VAR`; where the agent would fill it in is unknown
+// for pasted configs, so the entry stays in the agent. Single quotes and `\$` stay literal, as on a shell.
 function substitutes(value: string, dialect: AgentMcpConfigDialect): boolean {
   return (
     /\$\{[^}]*\}|\{(env|file):[^}]*\}/.test(value) ||
     (dialect === 'gemini' && /\$[A-Za-z_]/.test(value)) ||
+    (dialect === 'pasted-json' && expandsVariable(value, true)) ||
     (dialect === 'pi-json' && value.startsWith('!'))
   )
 }

@@ -58,4 +58,52 @@ describe('agentMcpConfigEntry', () => {
     const entry = { type: 'http', url: 'https://b.example.com', httpUrl: url }
     expect(agentMcpConfigEntry('docs', entry, 'gemini')).toEqual(docsEntry)
   })
+
+  it('leaves pasted entries with a bare $VAR the agent would fill in out of Orca', () => {
+    const entry = {
+      command: 'npx',
+      args: ['-y', 'my-mcp-server', '--token', '$API_TOKEN'],
+      env: { API_URL: 'https://api/$HOST' }
+    }
+    expect(agentMcpConfigEntry('docs', entry, 'pasted-json')).toBeNull()
+    // An unmatched apostrophe is punctuation, not a quote: the $VAR after it still reads as one.
+    expect(
+      agentMcpConfigEntry('docs', { command: 'npx', args: ["don't show $HOME"] }, 'pasted-json')
+    ).toBeNull()
+    expect(
+      agentMcpConfigEntry('docs', { type: 'http', url: 'https://api/$HOST' }, 'pasted-json')
+    ).toBeNull()
+    expect(
+      agentMcpConfigEntry(
+        'docs',
+        { type: 'http', url, headers: { Authorization: '$KEY' } },
+        'pasted-json'
+      )
+    ).toBeNull()
+  })
+
+  it('still reads single-quoted and escaped dollars in pasted entries as literals', () => {
+    expect(
+      agentMcpConfigEntry(
+        'docs',
+        { command: 'npx', args: ['-y', 'acme-mcp', '--match', "'v$TAG'"] },
+        'pasted-json'
+      )
+    ).not.toBeNull()
+    expect(
+      agentMcpConfigEntry(
+        'docs',
+        { command: 'npx', args: ['-y', 'acme-mcp', '--path', 'c:\\$LIT'] },
+        'pasted-json'
+      )
+    ).not.toBeNull()
+  })
+
+  it('keeps agent config files on their own spelling: bare $VAR stays mcp-json as written', () => {
+    const entry = { command: 'npx', args: ['-y', 'my-mcp-server', '--token', '$API_TOKEN'] }
+    expect(agentMcpConfigEntry('docs', entry, 'mcp-json')).not.toBeNull()
+    expect(agentMcpConfigEntry('docs', entry, 'pi-json')).not.toBeNull()
+    // Gemini documents `$VAR` expansion, so its entries already stay in the agent.
+    expect(agentMcpConfigEntry('docs', entry, 'gemini')).toBeNull()
+  })
 })
