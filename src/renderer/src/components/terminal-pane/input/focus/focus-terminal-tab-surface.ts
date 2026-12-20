@@ -62,9 +62,11 @@ export function focusTerminalTabSurface(
     pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== firstFrameId)
     const secondFrameId = requestAnimationFrame(() => {
       pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== secondFrameId)
-      // A queued focus may run after inline rename mounts; do not blur and prematurely commit its input.
+      // A menu or inline rename can take focus while terminal creation and its retries settle.
       if (
         options.shouldFocus?.() === false ||
+        document.body.hasAttribute('data-tab-create-menu-open') ||
+        document.activeElement?.closest('[role="menu"]:not([data-state="closed"])') ||
         document.querySelector('[data-tab-rename-input="true"]')
       ) {
         return
