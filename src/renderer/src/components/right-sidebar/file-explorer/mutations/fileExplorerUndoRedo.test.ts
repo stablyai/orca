@@ -7,6 +7,7 @@ import {
   fileExplorerHasRedo,
   fileExplorerHasUndo,
   getFileExplorerHistoryMark,
+  markFileExplorerDeletion,
   redoFileExplorer,
   undoFileExplorer
 } from './fileExplorerUndoRedo'
@@ -246,8 +247,8 @@ it('undoes folder moves between edits at the old and new paths even when the rep
   })
   const move = beginFileExplorerMove('/docs', '/guides')
   const finish = move.beginRename()
-  const before = getFileExplorerHistoryMark('/docs/a.md')
-  const after = getFileExplorerHistoryMark('/guides/b.md')
+  const before = markFileExplorerDeletion([{ path: '/docs/a.md' }])
+  const after = markFileExplorerDeletion([{ path: '/guides/b.md' }])
   commitFileExplorerOp(after, op('restore guides/b.md'))
   finish()
   move.commit(op('move guides to docs'))

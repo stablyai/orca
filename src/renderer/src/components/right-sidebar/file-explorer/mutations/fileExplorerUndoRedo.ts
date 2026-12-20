@@ -1,5 +1,8 @@
 /** Keep exact mutation paths/content in memory; OS trash restore has no portable API here. */
-import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../../../../../../shared/file-access/cross-platform-path'
 import { FileWriteRefusedError } from '../../../../../../shared/file-write/file-write-disk-precondition'
 
 const MAX_STEPS = 50
@@ -11,7 +14,7 @@ type ExplorerOp = {
 
 type RecordedOp = ExplorerOp & { sequence: number }
 
-const moving = new Set<{ destination: string; sequence: number }>()
+const moving = new Set<{ source: string; destination: string; sequence: number }>()
 const past: RecordedOp[] = []
 const future: RecordedOp[] = []
 let lastSequence = 0
@@ -37,10 +40,19 @@ function clearFuture(through = lastSequence): void {
   }
 }
 
-function noteDestination(path: string): void {
+// A watcher can expose a moved path before the rename reply arrives.
+function notePendingMoves(path: string, kind: 'source' | 'destination'): void {
   for (const move of moving) {
-    // A watcher can show the new folder before the rename reply arrives.
-    if (!move.sequence && isPathInsideOrEqual(move.destination, path)) {
+    if (move.sequence) {
+      continue
+    }
+    const followsMove =
+      isPathInsideOrEqual(move.destination, path) ||
+      (kind === 'source'
+        ? isPathInsideOrEqual(path, move.destination)
+        : normalizeRuntimePathForComparison(move.source) ===
+          normalizeRuntimePathForComparison(path))
+    if (followsMove) {
       move.sequence = ++lastSequence
     }
   }
@@ -48,11 +60,12 @@ function noteDestination(path: string): void {
 
 export function beginFileExplorerMove(source: string, destination: string) {
   const start = lastSequence
-  const move = { destination, sequence: 0 }
+  const move = { source, destination, sequence: 0 }
   return {
     beginRename: () => {
       if (start >= clearedFrom) {
-        noteDestination(source)
+        notePendingMoves(source, 'source')
+        notePendingMoves(destination, 'destination')
         moving.add(move)
       }
       return () => {
@@ -66,14 +79,20 @@ export function beginFileExplorerMove(source: string, destination: string) {
 }
 
 /** Stamp the request before dispatch, since a Trash reply can arrive after a later rename. */
-export function getFileExplorerHistoryMark(path?: string, started = lastSequence): number {
-  if (started < clearedFrom) {
-    return started
+export function getFileExplorerHistoryMark(started = lastSequence): number {
+  return started < clearedFrom ? started : ++lastSequence
+}
+
+export function markFileExplorerDeletion(roots: readonly { path: string }[]): number {
+  for (const { path } of roots) {
+    notePendingMoves(path, 'source')
   }
-  if (path) {
-    noteDestination(path)
-  }
-  return ++lastSequence
+  return getFileExplorerHistoryMark()
+}
+
+export function markFileExplorerCreation(path: string): number {
+  notePendingMoves(path, 'destination')
+  return getFileExplorerHistoryMark()
 }
 
 export function commitFileExplorerOp(sequence: number, op: ExplorerOp): void {

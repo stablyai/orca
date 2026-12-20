@@ -24,7 +24,8 @@ import {
 import {
   commitFileExplorerOp,
   dropFileExplorerHistoryThrough,
-  getFileExplorerHistoryMark
+  getFileExplorerHistoryMark,
+  markFileExplorerDeletion
 } from './fileExplorerUndoRedo'
 import {
   deleteRuntimePath,
@@ -138,7 +139,7 @@ export function useFileDeletion({
               isWindows,
               confirm,
               deletePath: (deleteOptions) => {
-                writeMark = getFileExplorerHistoryMark(node.path, options.historyMark)
+                writeMark = getFileExplorerHistoryMark(options.historyMark)
                 return deleteRuntimePath(fileContext, node.path, node.isDirectory, deleteOptions)
               },
               beforePermanentDelete: () => operationGuard.assertCurrent()
@@ -238,7 +239,7 @@ export function useFileDeletion({
 
   const requestDelete = useCallback(
     (node: TreeNode) => {
-      const historyMark = getFileExplorerHistoryMark()
+      const historyMark = markFileExplorerDeletion([node])
       const editors = openFiles ?? useAppStore.getState().openFiles
       setSelectedPaths(new Set([node.path]))
       void runDelete(node, { historyMark, editors }).then((deleted) => {
@@ -263,7 +264,7 @@ export function useFileDeletion({
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
       const hasLocalDelete = roots.some(isLocalDeleteNode)
-      const historyMark = getFileExplorerHistoryMark()
+      const historyMark = markFileExplorerDeletion(roots)
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
       void (async () => {
         const deletedRoots = await runBatchDeletion({
