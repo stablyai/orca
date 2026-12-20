@@ -17,21 +17,35 @@ import {
   type ShownNativeChatSurfaceEntry
 } from './native-chat-surface-slots'
 import { appStoreActions } from '@/store/actions'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { botTileAnchorId } from './BotTileChatAnchor'
+import type { NativeChatTileTarget } from './native-chat-tile-targets'
 import { createNativeChatSurfaceEntriesSelector, sameEntries } from './native-chat-surface-entries'
 export { createNativeChatSurfaceEntriesSelector } from './native-chat-surface-entries'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 
 export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
-  entry
+  entry,
+  onTileFocus
 }: {
   entry: ShownNativeChatSurfaceEntry
+  onTileFocus?: (paneId: string) => void
 }): React.JSX.Element | null {
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
   const focusGroup = appStoreActions.focusGroup
   const focusOwningGroup = useCallback(
-    (targetGroupId: string) => focusGroup(worktreeId, targetGroupId),
-    [focusGroup, worktreeId]
+    (targetGroupId: string) => {
+      if (entry.tilePaneId) {
+        const host = parseExecutionHostId(owner)
+        if (host && onTileFocus && appStoreActions.setActiveWorktree(worktreeId, host.id)) {
+          onTileFocus(entry.tilePaneId)
+        }
+      } else {
+        focusGroup(worktreeId, targetGroupId)
+      }
+    },
+    [entry.tilePaneId, focusGroup, onTileFocus, owner, worktreeId]
   )
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   const effectsConnected = isActive || preparingHandoff
@@ -51,6 +65,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
     <RetainedPaneHost
       worktreeId={worktreeId}
       groupId={groupId}
+      anchorGroupId={entry.tilePaneId ? botTileAnchorId(entry.tilePaneId) : groupId}
       isVisible={isActive}
       unfocusedSplitGroup={entry.hasSplitGroups && !isFocusedGroup}
       data-structured-agent-session-overlay-tab-id={tab.id}
@@ -93,14 +108,20 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
 
 export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   activeWorktreeId,
-  isTerminalViewActive
+  isTerminalViewActive,
+  tileTargets,
+  focusedPaneId,
+  onTileFocus
 }: {
   activeWorktreeId: string | null
   isTerminalViewActive: boolean
+  tileTargets?: readonly NativeChatTileTarget[]
+  focusedPaneId?: string | null
+  onTileFocus?: (paneId: string) => void
 }): React.JSX.Element {
   const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
   const shownEntries = useAppStore((state) =>
-    selectEntries(state, activeWorktreeId, isTerminalViewActive)
+    selectEntries(state, activeWorktreeId, isTerminalViewActive, tileTargets, focusedPaneId)
   )
 
   const [heldSlots, setHeldSlots] = useState<{
@@ -121,7 +142,7 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   return (
     <>
       {slotState.slots.map((slot) => (
-        <NativeChatSurfaceSlot key={slot.slotId} entry={slot.entry} />
+        <NativeChatSurfaceSlot key={slot.slotId} entry={slot.entry} onTileFocus={onTileFocus} />
       ))}
     </>
   )

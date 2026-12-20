@@ -10,6 +10,7 @@ import {
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { useAppStore } from '@/store'
 import { createNativeChatSurfaceEntriesSelector } from './NativeChatSurfaceHost'
+import type { NativeChatTileTarget } from './native-chat-tile-targets'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -140,9 +141,19 @@ describe('NativeChatSurfaceHost selector perf contract', () => {
       )
       const state = makeState('a', firstTabs.tabs, [], 'group-a')
       state.unifiedTabsByWorktree = { a: firstTabs.tabs, b: secondTabs.tabs }
-      const targets = [
-        { worktreeId: 'a', homeTabId: `a-${count - 1}`, paneId: 'pane-a' },
-        { worktreeId: 'b', homeTabId: `b-${count - 1}`, paneId: 'pane-b' }
+      const targets: NativeChatTileTarget[] = [
+        {
+          worktreeId: 'a',
+          homeTabId: `a-${count - 1}`,
+          paneId: 'pane-a',
+          hostId: LOCAL_EXECUTION_HOST_ID
+        },
+        {
+          worktreeId: 'b',
+          homeTabId: `b-${count - 1}`,
+          paneId: 'pane-b',
+          hostId: LOCAL_EXECUTION_HOST_ID
+        }
       ]
       const select = createNativeChatSurfaceEntriesSelector()
       const first = select(state, 'a', true, targets, 'pane-b')

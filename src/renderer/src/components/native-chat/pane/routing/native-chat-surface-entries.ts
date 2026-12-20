@@ -1,4 +1,8 @@
-import { resolveTileEntries, type NativeChatTileTarget } from './native-chat-tile-targets'
+import {
+  resolveTileEntries,
+  sameNativeChatTileTargets,
+  type NativeChatTileTarget
+} from './native-chat-tile-targets'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { useAppStore } from '@/store'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -172,19 +176,22 @@ export function createNativeChatSurfaceEntriesSelector(): (
     tileTargets: readonly NativeChatTileTarget[]
     tileTabs: readonly (readonly Tab[])[]
     focusedPaneId: string | null
+    tileMode: boolean
   } | null = null
 
   return (
     state,
     activeWorktreeId,
     isTerminalViewActive,
-    tileTargets = EMPTY_TILE_TARGETS,
+    requestedTileTargets,
     focusedPaneId = null
   ) => {
     if (!isTerminalViewActive) {
       cached = null
       return EMPTY_ENTRIES
     }
+    const tileMode = requestedTileTargets !== undefined
+    const tileTargets = requestedTileTargets ?? EMPTY_TILE_TARGETS
     const activeTabs = activeWorktreeId
       ? (state.unifiedTabsByWorktree[activeWorktreeId] ?? EMPTY_UNIFIED_TABS)
       : EMPTY_UNIFIED_TABS
@@ -214,17 +221,9 @@ export function createNativeChatSurfaceEntriesSelector(): (
     )
     const sameTiles =
       cached &&
+      cached.tileMode === tileMode &&
       cached.focusedPaneId === focusedPaneId &&
-      cached.tileTargets.length === tileTargets.length &&
-      tileTargets.every((target, index) => {
-        const old = cached!.tileTargets[index]!
-        return (
-          target.worktreeId === old.worktreeId &&
-          target.homeTabId === old.homeTabId &&
-          target.paneId === old.paneId &&
-          tileTabs[index] === cached!.tileTabs[index]
-        )
-      })
+      sameNativeChatTileTargets(tileTargets, cached.tileTargets, tileTabs, cached.tileTabs)
     if (
       cached &&
       sameTiles &&
@@ -248,7 +247,7 @@ export function createNativeChatSurfaceEntriesSelector(): (
     let needsOwnerInputs = false
     let activeTabIndexes = new Map<string, number>()
     let handoffTabIndexes = new Map<string, number>()
-    if (activeWorktreeId && tileTargets.length === 0) {
+    if (activeWorktreeId && !tileMode) {
       const isHandoffActive = handoffWorktreeId === activeWorktreeId
       const resolved = resolveShownEntries(
         state,
@@ -267,7 +266,7 @@ export function createNativeChatSurfaceEntriesSelector(): (
       needsOwnerInputs ||= resolved.needsOwnerInputs
       activeTabIndexes = resolved.tabIndexes
     }
-    if (tileTargets.length === 0 && hasDistinctHandoff && handoffWorktreeId) {
+    if (!tileMode && hasDistinctHandoff && handoffWorktreeId) {
       const resolved = resolveShownEntries(
         state,
         handoffWorktreeId,
@@ -309,7 +308,8 @@ export function createNativeChatSurfaceEntriesSelector(): (
       entries,
       tileTargets: tileTargets.map((target) => ({ ...target })),
       tileTabs,
-      focusedPaneId
+      focusedPaneId,
+      tileMode
     }
     return entries
   }

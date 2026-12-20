@@ -22,6 +22,7 @@ function shouldUseCssAnchorPositioning(): boolean {
 type RetainedPaneHostProps = {
   worktreeId: string
   groupId: string | undefined
+  anchorGroupId?: string
   isVisible: boolean
   measureWhileHidden?: boolean
   fitTerminal?: boolean
@@ -38,6 +39,7 @@ type RetainedPaneHostProps = {
 export function RetainedPaneHost({
   worktreeId,
   groupId,
+  anchorGroupId = groupId,
   isVisible,
   measureWhileHidden = false,
   fitTerminal = false,
@@ -47,25 +49,27 @@ export function RetainedPaneHost({
   children,
   ...identity
 }: RetainedPaneHostProps): React.JSX.Element {
-  const anchorName = groupId !== undefined ? tabGroupBodyAnchorName(groupId) : undefined
+  const anchorName = anchorGroupId !== undefined ? tabGroupBodyAnchorName(anchorGroupId) : undefined
   const overlayRef = useRef<HTMLDivElement | null>(null)
   const [measuredFallbackRect, setMeasuredFallbackRect] = useState<TabGroupBodyRect | null>(null)
   // Why: a hidden host renders display:none, so it has no use for group geometry until shown.
   const measuresFallbackRect =
-    groupId !== undefined && !shouldUseCssAnchorPositioning() && (isVisible || measureWhileHidden)
+    anchorGroupId !== undefined &&
+    !shouldUseCssAnchorPositioning() &&
+    (isVisible || measureWhileHidden)
   // Measure before mounting child xterms: child layout effects run first and would fit a placeholder rectangle.
   const [awaitsFirstFallbackRect, setAwaitsFirstFallbackRect] = useState(measuresFallbackRect)
   useLayoutEffect(() => {
     const container = overlayRef.current?.parentElement
-    if (!measuresFallbackRect || groupId === undefined || !container) {
+    if (!measuresFallbackRect || anchorGroupId === undefined || !container) {
       setAwaitsFirstFallbackRect(false)
       return
     }
-    return subscribeTabGroupBodyRect(groupId, container, (rect) => {
+    return subscribeTabGroupBodyRect(anchorGroupId, container, (rect) => {
       setMeasuredFallbackRect(rect)
       setAwaitsFirstFallbackRect(false)
     })
-  }, [groupId, measuresFallbackRect])
+  }, [anchorGroupId, measuresFallbackRect])
 
   useLayoutEffect(() => {
     if (!fitTerminal || !isVisible || !anchorName) {

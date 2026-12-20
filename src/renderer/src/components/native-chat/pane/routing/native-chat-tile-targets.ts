@@ -1,5 +1,9 @@
 import type { useAppStore } from '@/store'
-import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { workspaceIsProvenLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type {
@@ -7,7 +11,12 @@ import type {
   StructuredAgentSessionTab
 } from './native-chat-surface-slots'
 
-export type NativeChatTileTarget = { worktreeId: string; homeTabId: string; paneId: string }
+export type NativeChatTileTarget = {
+  worktreeId: string
+  homeTabId: string
+  paneId: string
+  hostId: ExecutionHostId
+}
 
 export function resolveTileEntries(
   state: ReturnType<typeof useAppStore.getState>,
@@ -31,11 +40,16 @@ export function resolveTileEntries(
     }
     if (!tab.executionHostId) {
       needsOwnerInputs = true
-    }
-    const owner = structuredAgentSessionOwnerForTab(state, tab)
-    if (!owner) {
+      if (
+        target.hostId !== LOCAL_EXECUTION_HOST_ID ||
+        !workspaceIsProvenLocal(state, target.worktreeId)
+      ) {
+        continue
+      }
+    } else if (tab.executionHostId !== target.hostId) {
       continue
     }
+    const owner = target.hostId
     entries.push({
       worktreeId: target.worktreeId,
       tab: tab as StructuredAgentSessionTab,
@@ -50,4 +64,25 @@ export function resolveTileEntries(
     })
   }
   return { entries, needsOwnerInputs }
+}
+
+export function sameNativeChatTileTargets(
+  a: readonly NativeChatTileTarget[],
+  b: readonly NativeChatTileTarget[],
+  aTabs: readonly (readonly Tab[])[],
+  bTabs: readonly (readonly Tab[])[]
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((target, index) => {
+      const old = b[index]!
+      return (
+        target.worktreeId === old.worktreeId &&
+        target.homeTabId === old.homeTabId &&
+        target.paneId === old.paneId &&
+        target.hostId === old.hostId &&
+        aTabs[index] === bTabs[index]
+      )
+    })
+  )
 }
