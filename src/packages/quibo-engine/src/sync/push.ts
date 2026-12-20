@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Actor, Database, Id, Queryable } from '../contracts'
+import { pushRecord, type RecordTable } from './push-records'
 import { signedAuthor } from './signed-author'
 
 /** Two edits reached the same field; `kept` arrived first. */
@@ -18,7 +19,14 @@ type Row = Record<string, unknown>
 type Change = {
   id: number
   change_id: string
-  table_name: 'tickets' | 'messages' | 'events' | 'goals' | 'milestones' | 'milestone_tickets'
+  table_name:
+    | 'tickets'
+    | 'messages'
+    | 'events'
+    | 'goals'
+    | 'milestones'
+    | 'milestone_tickets'
+    | RecordTable
   old_row: Row | null
   new_row: Row
 }
@@ -163,7 +171,7 @@ async function addEvent(tx: Queryable, event: Row): Promise<void> {
      RETURNING type, data`,
     [JSON.stringify(event)]
   )
-  // Machines are not synced: only a new toggle may change the central flag.
+  // The machine row never carries the flag: only a new toggle may change the central one.
   if (added?.type === 'machine.run-agents') {
     await tx.query('UPDATE machines SET run_agents = $2 WHERE id = $1', [
       added.data.machineId,
@@ -199,6 +207,8 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
       await addMilestone(tx, after)
     } else if (table === 'milestone_tickets') {
       conflicts.push(...(await linkTicket(tx, before, after)))
+    } else if (table !== 'tickets') {
+      conflicts.push(...(await pushRecord(tx, table, before, after)))
     } else if (before) {
       conflicts.push(...(await updateTicket(tx, before, after)))
     } else {
@@ -206,7 +216,7 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
     }
   }
   // Last, so the history reads edit first, then what happened to it.
-  // A goal is no ticket, so its event carries the goal id in `data`.
+  // A goal is no ticket, so its event carries the goal id in `data`. A budget has neither.
   for (const { ticketId, ...data } of conflicts) {
     await tx.query(
       `INSERT INTO events (id, ticket_id, author, type, data)
@@ -215,7 +225,7 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
         randomUUID(),
         ticketId,
         JSON.stringify(await signedAuthor(tx, author)),
-        ticketId ? 'ticket.conflict' : 'goal.conflict',
+        ticketId ? 'ticket.conflict' : data.goalId ? 'goal.conflict' : 'budget.conflict',
         JSON.stringify(data)
       ]
     )

@@ -17,6 +17,7 @@ import { createFakeRunner } from './runner/fake'
 import { createOrcaRunner } from './runner/orca'
 import { createEventStore, createMemberService, createTicketService } from './tickets'
 import { createWorkflowService } from './workflows'
+import { createDefinitionService } from './definitions'
 
 export type Engine = EngineContext & {
   start: () => Promise<{ url: string }>
@@ -45,6 +46,7 @@ export function createEngine(
   context.machines = createMachineService(context)
   context.authenticator = createAuthenticator(context)
   context.workflows = createWorkflowService(context)
+  context.definitions = createDefinitionService(context)
   context.runner = config.runner === 'orca' ? createOrcaRunner(context) : createFakeRunner(context)
   context.approvals = createApprovalService(context)
   context.budget = createBudgetService(context)
