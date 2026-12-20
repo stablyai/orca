@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { agentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -8,6 +8,7 @@ import { OrchestrationDb } from '../../db/orchestration-db'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { structuredWorkerOwned } from '../../terminal-authority/structured-sessions/structured-worker-custody'
 import { structuredWorkerProcessIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
+import { createOrchestrationRpcHarness } from '../../../rpc/methods/orchestration/rpc-test-harness'
 import { resolveWorkerReporterIdentity } from './reminted-worker-reporter'
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111'
@@ -223,5 +224,134 @@ describe('structured worker identity recovery', () => {
     expect(structuredWorkerOwned(running, readWithBackground(true))).toBe(true)
     // @ts-expect-error -- minimal host reader stub exercising only custody checks
     expect(structuredWorkerOwned(running, readWithBackground(false))).toBe(false)
+  })
+})
+
+describe('structured worker follow-up report subject preservation', () => {
+  const harness = createOrchestrationRpcHarness()
+
+  afterEach(() => {
+    harness.cleanup()
+    vi.restoreAllMocks()
+  })
+
+  function setupFollowUp() {
+    if (!isOrcaSessionId(SESSION_ID)) {
+      throw new Error('fixture session id must be a valid Orca session id')
+    }
+    const { db, runtime, ctx } = harness.setup()
+    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const first = db.createTask({ spec: 'first assignment' })
+    const firstDispatch = createRootDispatch(db, first.id, HANDLE, PANE_KEY, undefined, INCARNATION)
+    db.completeDispatch(firstDispatch.id)
+    const followUp = db.createTask({ spec: 'follow-up assignment' })
+    const followUpDispatch = createRootDispatch(
+      db,
+      followUp.id,
+      HANDLE,
+      PANE_KEY,
+      undefined,
+      INCARNATION
+    )
+    db.db
+      .prepare('UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?')
+      .run(firstDispatch.id, followUpDispatch.id)
+    const orchestrationCaller: OrchestrationSessionCaller = {
+      address: HANDLE,
+      terminalHandle: HANDLE,
+      paneKey: PANE_KEY,
+      orcaSessionId: SESSION_ID,
+      sessionId: SESSION_ID,
+      workspaceId: 'repo::/repo'
+    }
+    const send = (params: { type: string; subject: string; payload: string }) =>
+      harness.call(
+        'orchestration.send',
+        { from: HANDLE, ...params },
+        { ...ctx, orchestrationCaller }
+      )
+    const storedTaskId = (result: unknown): unknown => {
+      const id =
+        result &&
+        typeof result === 'object' &&
+        'message' in result &&
+        result.message &&
+        typeof result.message === 'object' &&
+        'id' in result.message &&
+        typeof result.message.id === 'string'
+          ? result.message.id
+          : undefined
+      expect(typeof id).toBe('string')
+      const stored: unknown = JSON.parse(db.getMessageById(id ?? '')?.payload ?? '{}')
+      return stored && typeof stored === 'object' && 'taskId' in stored ? stored.taskId : undefined
+    }
+    return { db, first, followUp, followUpDispatch, send, storedTaskId }
+  }
+
+  it('refuses stale predecessor Task ID reports when Dispatch ID is omitted or names the active follow-up', async () => {
+    const { db, first, followUp, followUpDispatch, send, storedTaskId } = setupFollowUp()
+
+    // (a) Stale worker_done carrying predecessor Task ID with omitted Dispatch ID.
+    const omittedDispatchReport = await send({
+      type: 'worker_done',
+      subject: 'Done',
+      payload: JSON.stringify({ taskId: first.id, outcome: 'succeeded' })
+    })
+    expect(omittedDispatchReport).toMatchObject({
+      lifecycle: { action: 'rejected', code: 'missing_dispatch_id' }
+    })
+    expect(omittedDispatchReport).not.toHaveProperty('warnings')
+    expect(storedTaskId(omittedDispatchReport)).toBe(first.id)
+    expect(db.getTask(followUp.id)?.status).toBe('dispatched')
+    expect(db.getDispatchContextById(followUpDispatch.id)?.status).toBe('dispatched')
+
+    // (a) Stale escalation carrying predecessor Task ID with omitted Dispatch ID.
+    const omittedDispatchEscalation = await send({
+      type: 'escalation',
+      subject: 'Blocked',
+      payload: JSON.stringify({ taskId: first.id })
+    })
+    expect(omittedDispatchEscalation).toMatchObject({
+      lifecycle: { action: 'rejected', code: 'task_dispatch_mismatch' }
+    })
+    expect(omittedDispatchEscalation).not.toHaveProperty('warnings')
+    expect(storedTaskId(omittedDispatchEscalation)).toBe(first.id)
+    expect(db.getTask(followUp.id)?.status).toBe('dispatched')
+    expect(db.getDispatchContextById(followUpDispatch.id)?.status).toBe('dispatched')
+
+    // (b) Stale worker_done carrying predecessor Task ID with the active follow-up Dispatch ID.
+    const mismatchedPairReport = await send({
+      type: 'worker_done',
+      subject: 'Done',
+      payload: JSON.stringify({
+        taskId: first.id,
+        dispatchId: followUpDispatch.id,
+        outcome: 'succeeded'
+      })
+    })
+    expect(mismatchedPairReport).toMatchObject({
+      lifecycle: { action: 'rejected', code: 'task_dispatch_mismatch' }
+    })
+    expect(mismatchedPairReport).not.toHaveProperty('warnings')
+    expect(storedTaskId(mismatchedPairReport)).toBe(first.id)
+    expect(db.getTask(followUp.id)?.status).toBe('dispatched')
+    expect(db.getDispatchContextById(followUpDispatch.id)?.status).toBe('dispatched')
+
+    // Legitimate matching Task ID and Dispatch ID still settles the active follow-up.
+    const matchingReport = await send({
+      type: 'worker_done',
+      subject: 'Done',
+      payload: JSON.stringify({
+        taskId: followUp.id,
+        dispatchId: followUpDispatch.id,
+        outcome: 'succeeded'
+      })
+    })
+    expect(matchingReport).toMatchObject({
+      lifecycle: { action: 'completed', taskId: followUp.id, dispatchId: followUpDispatch.id }
+    })
+    expect(matchingReport).not.toHaveProperty('warnings')
+    expect(db.getTask(followUp.id)?.status).toBe('completed')
+    expect(db.getDispatchContextById(followUpDispatch.id)?.status).toBe('completed')
   })
 })
