@@ -99,8 +99,8 @@ function updateManagedProfiles(
   plugin: { beforeConfig?: (pluginDir: string) => void; afterConfig?: (pluginDir: string) => void },
   wanted: ReadonlySet<string> = new Set()
 ): string[] {
-  const failures: string[] = []
-  for (const home of listManagedProfileHomes(homes.roots, wanted)) {
+  const { homes: managedHomes, failures } = listManagedProfileHomes(homes.roots, wanted)
+  for (const home of managedHomes) {
     // The process's own home takes the full install, not a profile refresh.
     if (resolve(home) === resolve(homes.processHome)) {
       continue

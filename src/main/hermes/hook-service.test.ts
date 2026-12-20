@@ -261,6 +261,58 @@ describe('HermesHookService', () => {
     expect(existsSync(pluginDir)).toBe(true)
   })
 
+  it('reports an error when a managed named profile plugin marker file cannot be read', async () => {
+    const root = makeTempHome()
+    const work = join(root, 'profiles', 'work')
+    mkdirSync(work, { recursive: true })
+    writeFileSync(join(work, 'config.yaml'), 'model: x\n')
+    const launchSettings = { agentDefaultArgs: { hermes: '-p work' } }
+
+    await new HermesHookService().install({ launchSettings })
+    const pluginDir = join(work, 'plugins', HERMES_PLUGIN_NAME)
+    expect(existsSync(join(pluginDir, 'plugin.yaml'))).toBe(true)
+
+    // A directory where the marker file belongs makes the marker unreadable (not absent).
+    rmSync(join(pluginDir, 'plugin.yaml'), { force: true })
+    mkdirSync(join(pluginDir, 'plugin.yaml'))
+    const status = new HermesHookService().remove({ launchSettings })
+
+    expect(status.state).toBe('error')
+    expect(status.managedHooksPresent).toBe(true)
+    expect(status.detail).toContain(work)
+    expect(existsSync(pluginDir)).toBe(true)
+  })
+
+  it('reports an error when the Hermes profiles directory cannot be listed', async () => {
+    const root = makeTempHome()
+    const work = join(root, 'profiles', 'work')
+    mkdirSync(work, { recursive: true })
+    writeFileSync(join(work, 'config.yaml'), 'model: x\n')
+    const launchSettings = { agentDefaultArgs: { hermes: '-p work' } }
+
+    await new HermesHookService().install({ launchSettings })
+
+    // A file where the profiles directory belongs makes discovery fail (not absent).
+    rmSync(join(root, 'profiles'), { recursive: true, force: true })
+    writeFileSync(join(root, 'profiles'), 'not a directory', 'utf-8')
+    const status = new HermesHookService().remove({ launchSettings })
+
+    expect(status.state).toBe('error')
+    expect(status.managedHooksPresent).toBe(true)
+    expect(status.detail).toContain(join(root, 'profiles'))
+  })
+
+  it('removes cleanly when the Hermes profiles directory is absent', async () => {
+    const root = makeTempHome()
+    writeFileSync(join(root, 'config.yaml'), 'model: x\n')
+
+    await new HermesHookService().install()
+    const status = new HermesHookService().remove()
+
+    expect(status.state).toBe('not_installed')
+    expect(status.managedHooksPresent).toBe(false)
+  })
+
   it("covers the sibling profile the Arguments run from a HERMES_HOME pinned to a profile, not the root's sticky one", async () => {
     const root = makeTempHome()
     const profile = (name: string) => join(root, 'profiles', name)
