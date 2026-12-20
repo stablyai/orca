@@ -245,6 +245,44 @@ function withStoredReviewTags(
   })
 }
 
+// A reviewer's finding as the sent text showed it.
+function contributionKey(entry: { reviewerId: string; title: string; body: string }): string {
+  return JSON.stringify([entry.reviewerId, entry.title, entry.body])
+}
+
+/**
+ * A note handed over after a delivered note was captured still holds findings that were sent with it;
+ * those leave as the delivered note would have. Only tagged snapshots of the same chain count.
+ */
+function withoutDeliveredContributions(
+  note: DiffComment,
+  snapshots: readonly DiffCommentDeliverySnapshot[],
+  takenIds: ReadonlySet<string>
+): DiffComment | null {
+  const tag = note.aiReview
+  if (!tag?.handOver || note.updatedAt !== undefined || note.sentAt !== undefined) {
+    return note
+  }
+  const delivered = new Set<string>()
+  for (const snapshot of snapshots) {
+    const sent = snapshot.aiReview
+    if (
+      sent &&
+      (sent.handOver?.root ?? snapshot.id) === tag.handOver.root &&
+      (sent.handOver?.count ?? 0) < tag.handOver.count
+    ) {
+      delivered.add(contributionKey({ ...sent, body: snapshot.body }))
+      sent.also?.forEach((entry) => delivered.add(contributionKey(entry)))
+    }
+  }
+  const also = (tag.also ?? []).filter((entry) => !delivered.has(contributionKey(entry)))
+  const left =
+    also.length === (tag.also ?? []).length ? note : { ...note, aiReview: withAlso(tag, also) }
+  return delivered.has(contributionKey({ ...tag, body: note.body }))
+    ? withoutPrimaryFinding(left, takenIds)
+    : left
+}
+
 /** The list a write leaves; with a base, only the writer's edit applies, so a stale writer keeps others' notes. */
 export function applyDiffCommentWrite(
   current: readonly DiffComment[] | undefined,
@@ -268,7 +306,11 @@ export function applyDiffCommentWrite(
     const takenIds = new Set(listed?.map((note) => note.id))
     return listed?.flatMap((note) => {
       const snapshot = expected.get(note.id)
-      if (!snapshot || !matchesDeliveredDiffComment(note, snapshot)) {
+      if (!snapshot) {
+        const left = withoutDeliveredContributions(note, deliveredDiffCommentSnapshots, takenIds)
+        return left ? [left] : []
+      }
+      if (!matchesDeliveredDiffComment(note, snapshot)) {
         return [note]
       }
       // An older client's snapshot has no tag to tell when others joined, so their findings stay.

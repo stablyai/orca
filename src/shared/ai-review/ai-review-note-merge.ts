@@ -182,14 +182,17 @@ function alsoEntry(note: ReviewNote): AiReviewAlsoFlagged {
   }
 }
 
-/** An open note without its primary finding: what other reviewers joined, handed over, or nothing. */
+/** An unsent note without its primary finding: what other reviewers joined, handed over, or nothing. */
 export function withoutPrimaryFinding(
   note: DiffComment,
   takenIds: ReadonlySet<string>
 ): DiffComment | null {
-  return isOpenReviewNote(note)
-    ? withoutReviewer(note, note.aiReview.reviewerId, aiReviewNoteKind(note), takenIds)
-    : null
+  if (!hasAiReviewTag(note) || note.sentAt !== undefined) {
+    return null
+  }
+  // A person's edit was of the primary finding; the joined findings it leaves are the reviewers' own.
+  const open: ReviewNote = { ...note, updatedAt: undefined }
+  return withoutReviewer(open, open.aiReview.reviewerId, aiReviewNoteKind(open), takenIds)
 }
 
 /**

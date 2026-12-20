@@ -210,4 +210,36 @@ describe('a joined finding around delivery', () => {
     const handedOver = applyReviewerFindings(before, 'x', [], 'uncommitted')
     expect(mergeDiffCommentMutation(before, sent, handedOver)).toEqual(sent)
   })
+
+  it('stays unsent when a person edited the note an older client reports delivered', () => {
+    const [both] = shared()
+    const edited = { ...both, body: 'my words', updatedAt: 2 }
+    const { aiReview: _tag, ...untagged } = edited
+    const [left] = applyDiffCommentWrite([edited], { deliveredDiffCommentSnapshots: [untagged] })!
+    expect(left.body).toBe('y body')
+    expect([left.updatedAt, left.sentAt]).toEqual([undefined, undefined])
+    expect(left.aiReview).toMatchObject({ reviewerId: 'y' })
+  })
+
+  it('leaves with the delivered note after a rerun handed it over before the cleanup', () => {
+    const [sent] = shared()
+    const [handedOver] = applyReviewerFindings([sent], 'x', [], 'uncommitted')
+    const write = { deliveredDiffCommentSnapshots: [sent] }
+    expect(applyDiffCommentWrite([handedOver], write)).toEqual([])
+    const z = alsoFrom(note('z'))
+    const joinedLater = { ...handedOver, aiReview: { ...handedOver.aiReview!, also: [z] } }
+    const [left] = applyDiffCommentWrite([joinedLater], write)!
+    expect(left.aiReview?.reviewerId).toBe('z')
+  })
 })
+
+function alsoFrom(finding: DiffComment) {
+  const tag = finding.aiReview!
+  return {
+    reviewerId: tag.reviewerId,
+    reviewerLabel: tag.reviewerLabel,
+    severity: tag.severity,
+    title: tag.title,
+    body: finding.body
+  }
+}
