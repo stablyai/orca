@@ -2863,7 +2863,6 @@
       "loadFolderFailed": "Unable to load folder",
       "retryLoading": "Retry loading {{path}}",
       "openFolder": "Open folder {{name}}",
-      "fileUnavailable": "{{name}} unavailable on mobile",
       "previewFile": "Preview file {{name}}",
       "openAtLine": "Open {{name}} at line {{line}}",
       "showMore": "Show {{rows}} more",

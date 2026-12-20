@@ -2830,7 +2830,6 @@
       "add": "添加"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} 在移动端不可用",
       "ignored": "被 .gitignore 忽略",
       "loadFolderFailed": "无法加载文件夹",
       "loadedOfTotal": "{{loaded}} / {{total}}",
