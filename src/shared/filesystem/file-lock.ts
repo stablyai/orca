@@ -96,39 +96,60 @@ async function tryAcquireDirectory(
   staleMs: number,
   guard?: ReturnType<typeof privateDirectoryLock>
 ): Promise<boolean> {
-  async function acquire() {
-    try {
-      await (guard ? guard.acquire() : mkdir(lockPath))
-      return true
-    } catch (error) {
-      const code = getErrorCode(error)
-      if (code === 'EEXIST' || (process.platform === 'win32' && code === 'EPERM')) {
-        return false
-      }
+  const acquire = guard ? guard.acquire : () => mkdir(lockPath)
+  try {
+    await acquire()
+    return true
+  } catch (error) {
+    const code = getErrorCode(error)
+    const isContention = code === 'EEXIST' || (process.platform === 'win32' && code === 'EPERM')
+    if (!isContention) {
       throw error
     }
   }
-  if (await acquire()) {
-    return true
-  }
+
+  let info
   try {
     if (guard) {
       if (!(await guard.stale(staleMs))) {
         return false
       }
     } else {
-      const info = await stat(lockPath)
-      if (Date.now() - info.mtimeMs <= staleMs) {
-        return false
-      }
-      await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
+      info = await stat(lockPath)
     }
   } catch (error) {
-    if (getErrorCode(error) !== 'ENOENT') {
-      throw error
+    if (getErrorCode(error) === 'ENOENT') {
+      // Released concurrently; try acquiring once more immediately.
+      try {
+        await acquire()
+        return true
+      } catch (retryError) {
+        const retryCode = getErrorCode(retryError)
+        if (retryCode === 'EEXIST' || (process.platform === 'win32' && retryCode === 'EPERM')) {
+          return false
+        }
+        throw retryError
+      }
     }
+    throw error
   }
-  return acquire()
+
+  if (info) {
+    if (Date.now() - info.mtimeMs <= staleMs) {
+      return false
+    }
+    await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
+  }
+  try {
+    await acquire()
+    return true
+  } catch (error) {
+    const code = getErrorCode(error)
+    if (code === 'EEXIST' || (process.platform === 'win32' && code === 'EPERM')) {
+      return false
+    }
+    throw error
+  }
 }
 
 /**
@@ -176,7 +197,7 @@ export async function lock(
 
   let released = false
   let compromised = false
-  const initialStat = await stat(lockPath)
+  const initialStat = guard ? guard.initial() : await stat(lockPath)
   let expectedMtimeMs = initialStat.mtimeMs
   const initialIno = process.platform === 'win32' ? 0 : initialStat.ino
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -208,7 +229,7 @@ export async function lock(
       }
       void (async () => {
         try {
-          const current = await stat(lockPath)
+          const current = guard ? await guard.stat() : await stat(lockPath)
           const inoChanged = initialIno > 0 && current.ino > 0 && current.ino !== initialIno
           const mtimeUnexpected = Math.abs(current.mtimeMs - expectedMtimeMs) > MTIME_TOLERANCE_MS
           if (inoChanged || mtimeUnexpected) {
@@ -222,12 +243,15 @@ export async function lock(
             return
           }
           const now = new Date()
-          await guard?.verify()
           if (released) {
             return
           }
-          await utimes(lockPath, now, now)
-          expectedMtimeMs = (await stat(lockPath)).mtimeMs
+          if (guard) {
+            expectedMtimeMs = (await guard.refresh(now)).mtimeMs
+          } else {
+            await utimes(lockPath, now, now)
+            expectedMtimeMs = (await stat(lockPath)).mtimeMs
+          }
           scheduleRefresh()
         } catch (error) {
           const message =
@@ -250,7 +274,7 @@ export async function lock(
     released = true
     stopRefresh()
     if (compromised) {
-      return
+      return guard?.close()
     }
     if (guard) {
       return guard.release()

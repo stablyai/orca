@@ -77,7 +77,7 @@ export async function readManagedLogin(
 export function profileAccounts(data = getProfileUserDataPath()) {
   const root = paths.antigravityProfilesRoot(data)
   const file = join(root, '.accounts.json')
-  const locks = join(root, '.locks')
+  const lock = join(root, '.accounts')
   async function load() {
     const entry = await privateEntry(file)
     if (!entry) {
@@ -135,7 +135,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   async function transaction(change?: (s: ProfileAccounts) => Promise<ProfileAccounts>) {
     await paths.profileContext(data)
     await paths.privateDirectory(root, true)
-    return withProfileLock(root, join(locks, 'accounts'), async () => {
+    return withProfileLock(root, lock, async () => {
       await paths.profileDirectoryIdentity(root)
       const existing = await load()
       if (existing && !change) {
@@ -249,14 +249,31 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   }
   async function select(id: string | null) {
     let changed = false
-    const run = () =>
-      transaction(async (state) => {
+    const run = async () => {
+      // A read-only repeat avoids invalidating the root listing with a transient lock file.
+      if (id && AGY_HOST_SELECTION.current() === id && AGY_HOST_SELECTION.target() === id) {
+        const current = await load()
+        if (current?.selectedAccountId === id) {
+          await readManagedLogin(current, id, homedir(), data)
+          const pointer = await paths.readAntigravityHostPointer(data)
+          if (
+            pointer.kind === 'managed' &&
+            pointer.accountId === id &&
+            (await load()) === current &&
+            !(await privateEntry(`${lock}.lock`))
+          ) {
+            return current
+          }
+        }
+      }
+      return transaction(async (state) => {
         if (id !== null) {
           await readManagedLogin(state, id, homedir(), data)
         }
         changed = id !== state.selectedAccountId
         return changed ? { ...state, selectedAccountId: id, revision: randomUUID() } : state
       })
+    }
     const dir = id === null ? null : await paths.requireAntigravityProfile(data, id, homedir())
     const state = dir ? await withCredentialLock(dir, run) : await run()
     return { state, changed }

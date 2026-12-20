@@ -1,9 +1,13 @@
+import * as credentials from './antigravity-profile-credential'
+import { lock } from '../../../shared/filesystem/file-lock'
 import * as paths from './antigravity-profile-paths'
 import { selectedAgyProfile, resolveAgyProfileLaunch } from './agy-profile-launch'
 import { withCredentialLock, withProfileLock } from './antigravity-profile-lock'
 import { AGY_HOST_SELECTION } from '../agy-account-selection'
 import {
   chmod,
+  lstat,
+  utimes,
   symlink,
   rename,
   mkdir,
@@ -337,7 +341,7 @@ it('recovers a committed switch after pointer readback fails and keeps repeats s
 })
 
 it.skipIf(process.platform === 'win32')(
-  'rejects a swapped root before creating the lock parent',
+  'rejects a swapped root before opening the accounts lock',
   async () => {
     const decoy = join(data, 'decoy')
     await mkdir(decoy, { mode: 0o700 })
@@ -357,11 +361,9 @@ it.skipIf(process.platform === 'win32').each([true, false])(
   async (credentialLock) => {
     const dir = await signIn('a')
     const decoy = join(data, 'decoy')
-    const lock = credentialLock
-      ? join(decoy, '.credential.lock')
-      : join(decoy, '.locks', 'accounts.lock')
-    await mkdir(lock, { recursive: true, mode: 0o700 })
-    await writeFile(join(lock, 'sentinel'), 'safe')
+    await mkdir(decoy, { mode: 0o700 })
+    const sentinel = join(decoy, credentialLock ? '.credential.lock' : '.accounts.lock')
+    await writeFile(sentinel, 'safe')
     const swap = async () => {
       const victim = credentialLock ? dir : root()
       await rename(victim, join(data, 'old'))
@@ -370,8 +372,79 @@ it.skipIf(process.platform === 'win32').each([true, false])(
     await expect(
       credentialLock
         ? withCredentialLock(dir, swap)
-        : withProfileLock(root(), join(root(), '.locks', 'accounts'), swap)
+        : withProfileLock(root(), join(root(), '.accounts'), swap)
     ).rejects.toThrow()
-    expect(await readFile(join(lock, 'sentinel'), 'utf8')).toBe('safe')
+    expect(await readFile(sentinel, 'utf8')).toBe('safe')
   }
 )
+
+it.skipIf(process.platform === 'win32').each([false, true])(
+  'recovers failed staged reads only for the original live generation (changed %s)',
+  async (changed) => {
+    const dir = await signIn('a')
+    const flow = await profileAccounts().login('a')
+    const read = credentials.profileCredential
+    const spy = vi.spyOn(credentials, 'profileCredential').mockImplementation(async (path) => {
+      const staged = await read(path)
+      if (path !== dir) {
+        staged.assertCurrent = async () => {
+          await lstat(paths.pendingPath(dir))
+          if (changed) {
+            await writeFile(token(dir), credential('a', 2))
+          }
+          throw new Error('staged read failed')
+        }
+      }
+      return staged
+    })
+    await expect(complete(flow)).rejects.toThrow(changed ? 'login changed' : 'staged read failed')
+    spy.mockRestore()
+    if (changed) {
+      await expect(selectedAgyProfile(data)).rejects.toThrow('Pending')
+      await expect(profileAccounts().select('a')).rejects.toThrow('Pending')
+    } else {
+      await expect(lstat(paths.pendingPath(dir))).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await readFile(token(dir), 'utf8')).toBe(credential('a'))
+      expect((await selectedAgyProfile(data))?.accountId).toBe('a')
+      expect((await profileAccounts().select('a')).changed).toBe(false)
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'rejects lock links during release and stale recovery',
+  async () => {
+    const dir = await signIn('a')
+    const file = join(dir, '.credential.lock')
+    const decoy = join(data, 'decoy')
+    await writeFile(decoy, 'safe')
+    await utimes(decoy, 1, 1)
+    const before = await lstat(decoy)
+    await expect(
+      withCredentialLock(dir, async () => {
+        await rename(file, join(dir, 'old'))
+        await symlink(decoy, file)
+      })
+    ).rejects.toThrow('Unsafe private lock')
+    await expect(withCredentialLock(dir, async () => {})).rejects.toThrow('Unsafe private lock')
+    expect((await lstat(file)).isSymbolicLink()).toBe(true)
+    expect((await lstat(decoy)).mtimeMs).toBe(before.mtimeMs)
+    expect(await readFile(decoy, 'utf8')).toBe('safe')
+  }
+)
+
+it('excludes competing private locks and recovers a dead owner', async () => {
+  const file = join(data, 'private')
+  const acquire = () => lock(file, { checkParent: async () => {} })
+  const release = await acquire()
+  try {
+    await expect(acquire()).rejects.toMatchObject({ code: 'ELOCKED' })
+  } finally {
+    await release()
+  }
+  await writeFile(`${file}.lock`, JSON.stringify({ pid: 2147483647, createdAt: 1, token: 'old' }))
+  await utimes(`${file}.lock`, 1, 1)
+  await (
+    await acquire()
+  )()
+})

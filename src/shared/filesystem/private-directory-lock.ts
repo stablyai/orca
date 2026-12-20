@@ -1,68 +1,105 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, rmdir, unlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { constants, type BigIntStats } from 'node:fs'
+import { lstat, open, unlink, type FileHandle } from 'node:fs/promises'
+
+const noFollow = constants.O_NOFOLLOW ?? 0
 
 export function privateDirectoryLock(path: string, checkParent: () => Promise<void>) {
-  const token = `owner-${randomUUID()}`
+  let handle: FileHandle
+  let owned: BigIntStats
+
   async function inspect() {
     await checkParent()
     const entry = await lstat(path, { bigint: true })
-    if (!entry.isDirectory() || (process.getuid && entry.uid !== BigInt(process.getuid()))) {
+    if (
+      !entry.isFile() ||
+      entry.nlink !== 1n ||
+      (process.getuid && entry.uid !== BigInt(process.getuid()))
+    ) {
       throw new Error('Unsafe private lock.')
     }
     return entry
   }
-  type Entry = Awaited<ReturnType<typeof inspect>>
-  let owned: Entry
-  async function check(expected: Entry = owned) {
-    const current = await inspect()
-    if (
-      current.dev !== expected.dev ||
-      current.ino !== expected.ino ||
-      current.birthtimeNs !== expected.birthtimeNs
-    ) {
+  function verify(expected: BigIntStats, current: BigIntStats) {
+    if (current.dev !== expected.dev || current.ino !== expected.ino) {
       throw new Error('Private lock replaced.')
     }
+    return current
   }
-  async function remove(entry: Entry, owner?: string) {
-    if (owner) {
-      await check(entry)
-      await unlink(join(path, owner))
+  async function release() {
+    try {
+      verify(owned, await inspect())
+      await unlink(path)
+    } finally {
+      await handle.close()
     }
-    await check(entry)
-    await rmdir(path)
   }
   return {
     async acquire() {
       await checkParent()
-      await mkdir(path, { mode: 0o700 })
-      owned = await inspect()
-      await check()
-      await writeFile(join(path, token), '', { flag: 'wx', mode: 0o600 })
-      await check()
+      const flags = constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | noFollow
+      handle = await open(path, flags, 0o600)
+      try {
+        owned = await handle.stat({ bigint: true })
+        verify(owned, await inspect())
+        await handle.writeFile(
+          JSON.stringify({ pid: process.pid, createdAt: Date.now(), token: randomUUID() })
+        )
+        owned = verify(owned, await inspect())
+      } catch (error) {
+        await release()
+        throw error
+      }
     },
     async stale(staleMs: number) {
       const entry = await inspect()
       if (Date.now() - Number(entry.mtimeMs) <= staleMs) {
         return false
       }
-      const names = await readdir(path)
-      if (names.length > 1 || (names.length && !/^owner-[\da-f-]{36}$/.test(names[0]))) {
-        throw new Error('Unknown private lock owner.')
+      await checkParent()
+      const reader = await open(path, constants.O_RDONLY | noFollow | (constants.O_NONBLOCK ?? 0))
+      try {
+        const file = await reader.stat({ bigint: true })
+        verify(entry, file)
+        if (!file.isFile() || file.size > 512n || file.mtimeNs !== entry.mtimeNs) {
+          return false
+        }
+        if (file.size) {
+          const { pid, createdAt, token } = JSON.parse(await reader.readFile('utf8'))
+          if (!(
+            pid > 0 &&
+            Number.isSafeInteger(pid) &&
+            token &&
+            Date.now() - createdAt > staleMs
+          )) {
+            return false
+          }
+          try {
+            process.kill(pid, 0)
+            return false
+          } catch (error) {
+            if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) {
+              return false
+            }
+          }
+        }
+        if (verify(file, await inspect()).mtimeNs !== file.mtimeNs) {
+          return false
+        }
+        await unlink(path)
+        return true
+      } finally {
+        await reader.close()
       }
-      if ((await inspect()).mtimeNs !== entry.mtimeNs) {
-        return false
-      }
-      await remove(entry, names[0])
-      return true
     },
-    async verify() {
-      await check()
-      if (!(await lstat(join(path, token))).isFile()) {
-        throw new Error('Lost private lock owner.')
-      }
-      await check()
+    stat: () => handle.stat(),
+    initial: () => ({ mtimeMs: Number(owned.mtimeMs), ino: 0 }),
+    async refresh(now: Date) {
+      verify(owned, await inspect())
+      await handle.utimes(now, now)
+      return handle.stat()
     },
-    release: () => remove(owned, token)
+    close: () => handle.close(),
+    release
   }
 }

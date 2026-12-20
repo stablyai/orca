@@ -41,9 +41,6 @@ export async function withFileTransactionLock<T>(
     }
     return result
   } finally {
-    // A compromised lock is already released and may belong to another process now.
-    if (!compromised) {
-      await release()
-    }
+    await release()
   }
 }

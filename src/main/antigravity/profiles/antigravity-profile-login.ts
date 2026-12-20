@@ -158,7 +158,19 @@ export function runProfileLogin(
           }),
           0o600
         )
-        await publishProfileCredential(staged, live)
+        const restoreMarker = () =>
+          previous
+            ? writeFileDurable(durableWriteTempPath(pending), pending, previous, 0o600)
+            : rm(pending)
+        try {
+          await publishProfileCredential(staged, live)
+        } catch (error) {
+          if (live) {
+            await live.assertCurrent()
+            await restoreMarker()
+          }
+          throw error
+        }
         if (!live) {
           await assertReserved()
           await checkTarget()
@@ -196,9 +208,7 @@ export function runProfileLogin(
                 await (live.login
                   ? publishProfileCredential({ ...current, login: live.login }, current)
                   : rm(current.path))
-                await (previous
-                  ? writeFileDurable(durableWriteTempPath(pending), pending, previous, 0o600)
-                  : rm(pending))
+                await restoreMarker()
               }
             }
           }
