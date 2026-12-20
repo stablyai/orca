@@ -220,6 +220,24 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     )
   }
 
+  protected observeAgentPromptWorkingTitle(ptyId: string, sequence: number): void {
+    this.agentPromptCorrelation.observeWorkingTitle(
+      ptyId,
+      sequence,
+      (generation, dispatchId, startedAt) => {
+        if (this.getPtyLifecycleGeneration(ptyId) !== generation) {
+          return false
+        }
+        const handle = this.handleByPtyId.get(ptyId)
+        const current = handle ? this.getFreshExplicitAgentStatusForPty(handle, ptyId) : null
+        return (
+          current?.mainAgentWorkingStartedAt === startedAt &&
+          current.codexBrief?.dispatchId === dispatchId
+        )
+      }
+    )
+  }
+
   protected clearAgentPromptCorrelationForPty(ptyId: string): void {
     this.agentPromptCorrelation.clearForPty(ptyId)
   }

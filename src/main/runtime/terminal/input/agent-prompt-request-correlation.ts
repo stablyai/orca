@@ -150,6 +150,28 @@ export class AgentPromptRequestCorrelation {
     return true
   }
 
+  // Save the match while the hook is still live. The next poll may see only an idle title.
+  observeWorkingTitle(
+    ptyId: string,
+    sequence: number,
+    matches: (generation: number, dispatchId: string, startedAt: number) => boolean
+  ): void {
+    if (!this.requestsByPty.get(ptyId)?.length) {
+      return
+    }
+    const prior = this.claimsByPty
+      .get(ptyId)
+      ?.findLast((claim) => claim.bypass?.sequence === sequence)
+    if (prior?.bypass && matches(prior.generation, prior.bypass.dispatchId, prior.value)) {
+      this.recordClaim(ptyId, {
+        generation: prior.generation,
+        kind: 'lifecycle',
+        requestId: prior.requestId,
+        value: sequence
+      })
+    }
+  }
+
   // The title and the named hook can report the same start on different polls.
   private reserveNamedLifecycle(
     ptyId: string,

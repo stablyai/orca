@@ -31,6 +31,8 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     return controller.signal
   }
 
+  protected abstract observeAgentPromptWorkingTitle(ptyId: string, sequence: number): void
+
   protected recordAgentPromptLifecycleState(ptyId: string, status: AgentStatus | null): void {
     if (status === 'permission') {
       this.recordAgentPromptPermissionObservation(ptyId)
@@ -44,12 +46,16 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     )?.status
     const updatedAt = Date.now()
     const started = status === 'working' && previousStatus !== 'working'
+    const workingSequence = (current?.workingSequence ?? 0) + (started ? 1 : 0)
     this.agentPromptLifecycleByPtyId.set(ptyId, {
       status,
-      workingSequence: (current?.workingSequence ?? 0) + (started ? 1 : 0),
+      workingSequence,
       workingStartedAt: started ? updatedAt : (current?.workingStartedAt ?? null),
       updatedAt
     })
+    if (started) {
+      this.observeAgentPromptWorkingTitle(ptyId, workingSequence)
+    }
   }
 
   protected recordAgentPromptPermissionObservation(ptyId: string): void {
@@ -82,12 +88,16 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
       return
     }
     const updatedAt = Date.now()
+    const workingSequence = current.workingSequence + (status === 'working' ? 1 : 0)
     this.agentPromptLifecycleByPtyId.set(ptyId, {
       status,
-      workingSequence: current.workingSequence + (status === 'working' ? 1 : 0),
+      workingSequence,
       workingStartedAt: status === 'working' ? updatedAt : current.workingStartedAt,
       updatedAt
     })
+    if (status === 'working') {
+      this.observeAgentPromptWorkingTitle(ptyId, workingSequence)
+    }
   }
 
   getPtyOutputSequence(ptyId: string): number {
