@@ -168,6 +168,23 @@ export function isTrustedOsBackedSealing(format?: SecretStoreFormat): boolean {
   }
 }
 
+/** Mock-keychain refusal for stores that seal outside the shared decision: only under the requirement. */
+export function isMockKeychainRefusal(store: SecretStore): boolean {
+  return isOsBackedCredentialProtectionRequired() && store.mockKeychain?.() === true
+}
+
+/** Sync sealing too weak to save under: unavailable, undescribed, none, or (when required) host-key/mock. */
+export function isWeakSyncSealing(store: SecretStore): boolean {
+  const sealing = store.describeSealing?.()
+  return (
+    !store.isEncryptionAvailable() ||
+    sealing?.kind === 'none' ||
+    !sealing ||
+    (isOsBackedCredentialProtectionRequired() &&
+      (sealing?.kind === 'host-key' || store.mockKeychain?.() === true))
+  )
+}
+
 /** Refuses a credential save before any file is touched when OS-backed protection is required but sealing is not trusted. */
 export function assertCredentialSaveAllowed(format?: SecretStoreFormat): void {
   const decision = resolveCredentialSaveSealing(format)

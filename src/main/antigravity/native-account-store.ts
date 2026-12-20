@@ -1,11 +1,15 @@
 import {
   credentialFileExists,
   inCredentialFileOrder,
-  stageCredentialFile
+  stageCredentialFile,
+  withCredentialCryptoDeadline
 } from '../credentials/credential-file-io'
 import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { isOsBackedCredentialProtectionRequired } from '../../shared/secure-storage/credential-protection-requirement'
+import {
+  isMockKeychainRefusal,
+  isWeakSyncSealing
+} from '../../shared/secure-storage/credential-protection-requirement'
 import {
   getSecretStore,
   type AsyncSecretProtectionAdapter,
@@ -119,31 +123,16 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
 const PROTECTION_UNAVAILABLE_ERROR =
   'Protected secret storage is unavailable; Antigravity accounts were not changed.'
 
-async function withVaultCryptoDeadline<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('vault crypto timed out')), timeoutMs)
-        timer.unref?.()
-      })
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 async function ensureVaultProtection(
   secrets: SecretStore,
   timeoutMs: number
 ): Promise<AsyncSecretProtectionAdapter | null> {
   // The mock exclusion precedes the async adapter too: a mock keychain must refuse either path.
-  if (isOsBackedCredentialProtectionRequired() && secrets.mockKeychain?.() === true) {
+  if (isMockKeychainRefusal(secrets)) {
     throw new Error(PROTECTION_UNAVAILABLE_ERROR)
   }
   if (process.platform === 'darwin' && secrets.asyncProtection) {
-    const available = await withVaultCryptoDeadline(
+    const available = await withCredentialCryptoDeadline(
       secrets.asyncProtection.isProtectedAsync(),
       timeoutMs
     ).catch(() => false)
@@ -159,14 +148,7 @@ async function ensureVaultProtection(
   // browser-password-vault-file.ts refuses on any gap. Kind `none` is the Electron `basic_text`
   // backend, whose built-in key leaves the file readable — and a store that cannot describe its
   // seal is treated as unsealed, per the SecretStore contract.
-  const sealing = secrets.describeSealing?.()
-  if (
-    !secrets.isEncryptionAvailable() ||
-    sealing?.kind === 'none' ||
-    !sealing ||
-    (isOsBackedCredentialProtectionRequired() &&
-      (sealing?.kind === 'host-key' || secrets.mockKeychain?.() === true))
-  ) {
+  if (isWeakSyncSealing(secrets)) {
     throw new Error(PROTECTION_UNAVAILABLE_ERROR)
   }
   return null
@@ -205,7 +187,7 @@ export function createEncryptedAntigravityAccountStore(
           }
           stage = 'decryption'
           const decrypted = asyncProtection
-            ? await withVaultCryptoDeadline(asyncProtection.unsealAsync(raw), cryptoTimeoutMs)
+            ? await withCredentialCryptoDeadline(asyncProtection.unsealAsync(raw), cryptoTimeoutMs)
             : secrets.decryptString(raw)
           stage = 'JSON parsing'
           const value: unknown = JSON.parse(decrypted)
@@ -316,7 +298,10 @@ export function createEncryptedAntigravityAccountStore(
         try {
           const serialized = JSON.stringify(vault)
           const encrypted = asyncProtection
-            ? await withVaultCryptoDeadline(asyncProtection.sealAsync(serialized), cryptoTimeoutMs)
+            ? await withCredentialCryptoDeadline(
+                asyncProtection.sealAsync(serialized),
+                cryptoTimeoutMs
+              )
             : secrets.encryptString(serialized)
           if (encrypted.length > MAX_VAULT_BYTES) {
             throw new Error('vault exceeds readable size')
