@@ -7,11 +7,12 @@ import {
   readWindowsProcessCreationTime
 } from '../windows/windows-process-table'
 import {
-  assertWorkerTreeRootsMatch,
+  resolveWorkerTreeKillArgs,
   type WorkerThreadChildEvent,
   type WorkerThreadServerEvent,
   type WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
+import { WorkerThreadChildProcessHost } from './worker-thread-child-process'
 import {
   serveWorkerThreadChildProcesses,
   type WorkerThreadChildPort
@@ -197,7 +198,8 @@ it.each([10, 100])(
     const spec = { program: 'taskkill.exe', args: [], treeRoot: { pid: 900, id: 101 } }
     send({ type: 'spawn', id: 102, spec })
     send({ type: 'discover', id: 103, deadlineAt, query: { kind: 'shell', shell: 'cmd.exe' } })
-    await vi.waitFor(() => expect(events).toHaveLength(4))
+    await vi.waitFor(() => expect(events.filter((e) => e.type !== 'launching')).toHaveLength(4))
+    expect(events.filter((e) => e.type === 'launching').map((e) => e.id)).toEqual([101, 102])
     expect(events).toContainEqual(expect.objectContaining({ type: 'discovered', id: 103 }))
     expect(events.filter((e) => e.type === 'spawn').map((e) => e.id)).toEqual([101, 102])
     expect(readRegistryHives).not.toHaveBeenCalled()
@@ -215,27 +217,109 @@ it.each([10, 100])(
   }
 )
 
-it('validates worker treeRoots at dequeue and rejects reassigned, unreadable, empty, or unbound targets', () => {
-  expect(() =>
-    assertWorkerTreeRootsMatch(
-      { treeRoots: [{ pid: 900, creationTimeMs: 111 }] },
+it('filters mixed worker treeRoots at dequeue and rejects when no target survives', () => {
+  expect(
+    resolveWorkerTreeKillArgs(
+      { args: ['/pid', '900', '/t', '/f'], treeRoots: [{ pid: 900, creationTimeMs: 111 }] },
       () => undefined,
       (pid) => (pid === 900 ? 111 : null)
     )
-  ).not.toThrow()
+  ).toEqual({ args: ['/pid', '900', '/t', '/f'], droppedPids: [] })
+  expect(
+    resolveWorkerTreeKillArgs(
+      {
+        args: ['/pid', '900', '/pid', '901', '/t', '/f'],
+        treeRoots: [
+          { pid: 900, creationTimeMs: 111 },
+          { pid: 901, creationTimeMs: 222 }
+        ]
+      },
+      () => undefined,
+      (pid) => (pid === 900 ? 999 : pid === 901 ? 222 : null)
+    )
+  ).toEqual({ args: ['/pid', '901', '/t', '/f'], droppedPids: [900] })
   const invalidSpecs = [
-    { treeRoots: [] },
-    { treeRoots: [{ pid: 900, creationTimeMs: 111 }] },
-    { treeRoots: [{ pid: 900, creationTimeMs: 222 }] },
-    { treeRoots: [{ pid: 900, creationTimeMs: undefined }] }
+    { args: ['/t', '/f'], treeRoots: [] },
+    { args: ['/pid', '900', '/t', '/f'], treeRoots: [{ pid: 900, creationTimeMs: 111 }] },
+    { args: ['/pid', '900', '/t', '/f'], treeRoots: [{ pid: 900, creationTimeMs: 222 }] },
+    { args: ['/pid', '900', '/t', '/f'], treeRoots: [{ pid: 900, creationTimeMs: undefined }] }
   ]
   for (const [index, spec] of invalidSpecs.entries()) {
     expect(() =>
-      assertWorkerTreeRootsMatch(
+      resolveWorkerTreeKillArgs(
         spec,
         () => undefined,
         () => (index === 1 ? 999 : index === 2 ? null : 111)
       )
     ).toThrow('Tree root identity changed')
+  }
+})
+
+it('spawns taskkill for surviving mixed treeRoots and reports droppedTreeRootPids', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  vi.mocked(readWindowsProcessCreationTime).mockImplementation((pid) =>
+    pid === 900 ? null : pid === 901 ? 222 : null
+  )
+  vi.mocked(spawnProcess).mockReturnValueOnce(createFakeChild(999))
+  const { port, send, events } = createTestPort()
+  serveWorkerThreadChildProcesses(port)
+  send({
+    type: 'spawn',
+    id: 201,
+    spec: {
+      program: 'taskkill.exe',
+      args: ['/pid', '900', '/pid', '901', '/t', '/f'],
+      treeRoots: [
+        { pid: 900, creationTimeMs: 111 },
+        { pid: 901, creationTimeMs: 222 }
+      ]
+    }
+  })
+  await vi.waitFor(() => expect(events.some((e) => e.type === 'spawn')).toBe(true))
+  expect(spawnProcess).toHaveBeenCalledWith(
+    expect.objectContaining({ args: ['/pid', '901', '/t', '/f'] }),
+    undefined
+  )
+  expect(events.find((e) => e.type === 'spawn')).toEqual({
+    type: 'spawn',
+    id: 201,
+    pid: 999,
+    droppedTreeRootPids: [900]
+  })
+})
+
+it('distinguishes confirmed non-creation from unknown launch outcome on worker exit', async () => {
+  for (const launched of [false, true]) {
+    const transport = Object.assign(new EventEmitter(), {
+      postMessage: (request: WorkerThreadChildRequest) => {
+        if (request.type === 'spawn') {
+          queueMicrotask(() => {
+            if (launched) {
+              transport.emit('message', { type: 'launching', id: request.id })
+            }
+            transport.emit('exit', 1)
+          })
+        }
+      },
+      terminate: async () => 0,
+      unref: () => {}
+    })
+    const host = new WorkerThreadChildProcessHost(() => transport)
+    const ready = host.whenReady()
+    transport.emit('message', { type: 'ready' })
+    await ready
+    const child = host.spawn({ program: 'probe.exe', args: [] })
+    const seen: string[] = []
+    let errorCode: string | undefined
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      seen.push('error')
+      errorCode = error.code
+    })
+    child.on('exit', () => seen.push('exit'))
+    child.on('close', () => seen.push('close'))
+    await vi.waitFor(() => expect(seen.length).toBeGreaterThan(0))
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(errorCode).toBe('ERR_ORCA_WORKER_CHILD_ABANDONED')
+    expect(seen).toEqual(launched ? ['error'] : ['error', 'exit', 'close'])
   }
 })

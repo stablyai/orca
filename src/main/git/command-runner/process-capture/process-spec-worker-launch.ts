@@ -193,7 +193,18 @@ function launchProcessSpecOnWorker(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stand-in carries the piped surface runProcess and its tree kill read: pid, exitCode, signalCode, kill, stdio streams, and spawn/error/exit/close events.
   const launched = child as unknown as ChildProcess
   child.on('error', (error) => {
-    if (child.pid === undefined || !isAbandonedWorkerChildError(error)) {
+    if (!isAbandonedWorkerChildError(error)) {
+      return
+    }
+    if (child.pid === undefined) {
+      if (!child.launchAttempted) {
+        return
+      }
+      onWorkerLost?.()
+      ownedGroup?.resolveAbandoned(false)
+      if (lifetimeEndsOnLoss) {
+        onTerminated()
+      }
       return
     }
     if (process.platform !== 'win32') {
@@ -277,6 +288,7 @@ function launchProcessSpecOnWorker(
   return {
     child: launched,
     withdrawPendingLaunch: () => child.cancelPendingSpawn(),
+    confirmedUncreated: () => !child.launchAttempted,
     ...(ownedGroup ? { ownedGroup } : {})
   }
 }

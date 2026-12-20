@@ -284,11 +284,10 @@ export class WorkerThreadChildProcessHost {
     for (const owner of abandonedOwners) {
       owner.reject(Object.assign(new Error(message), { code: WORKER_CHILD_ABANDONED_CODE }))
     }
-    // The worker posts a pid in the turn it creates the process and its messages arrive before 'exit',
-    // so a child without one was never created (queued, or the worker was not ready): it fails to start.
+    // Emit spawn-error only before 'launching'; once spawnProcess starts without a pid reply, the launch outcome is unknown.
     for (const child of abandoned) {
       child.receive({
-        type: child.pid === undefined ? 'spawn-error' : 'error',
+        type: child.pid === undefined && !child.launchAttempted ? 'spawn-error' : 'error',
         id: child.id,
         error: { message, code: WORKER_CHILD_ABANDONED_CODE }
       })

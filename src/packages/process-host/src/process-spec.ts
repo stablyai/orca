@@ -46,6 +46,8 @@ export type ProcessSpec = {
 export type LaunchedProcess = {
   child: ChildProcess
   withdrawPendingLaunch: () => void
+  /** False when the launcher began OS process creation without confirming failure or a pid. */
+  confirmedUncreated?: () => boolean
   /** When the launcher owns a POSIX process group on another thread, runProcess delegates stop/close here. */
   ownedGroup?: {
     stop: () => Promise<boolean>

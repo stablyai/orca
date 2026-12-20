@@ -51,9 +51,11 @@ export class WorkerThreadChildProcess extends EventEmitter {
   ownedGroupTerminated = false
   ownedGroupStopUnverified = false
   closed = false
+  launchAttempted = false
   pid: number | undefined = undefined
   /** Windows creation time captured on the worker thread immediately after spawn while the child handle is open; null means capture failed despite native support. */
   creationTimeMs: number | null | undefined = undefined
+  droppedTreeRootPids: readonly number[] | undefined = undefined
   exitCode: number | null = null
   signalCode: NodeJS.Signals | null = null
   readonly stdin: WorkerThreadChildStdin
@@ -111,9 +113,14 @@ export class WorkerThreadChildProcess extends EventEmitter {
         this.ownedGroupStopUnverified = true
         this.emit('group-stop-unverified')
         return
+      case 'launching':
+        this.launchAttempted = true
+        return
       case 'spawn':
+        this.launchAttempted = true
         this.pid = event.pid
         this.creationTimeMs = event.creationTimeMs
+        this.droppedTreeRootPids = event.droppedTreeRootPids
         this.emit('spawn')
         return
       case 'stdout':
@@ -135,6 +142,7 @@ export class WorkerThreadChildProcess extends EventEmitter {
         this.emitErrorIfObserved(event.error)
         return
       case 'spawn-error':
+        this.launchAttempted = false
         this.emit('group-terminated')
         this.emitErrorIfObserved(event.error)
         this.receive({ type: 'exit', id: this.id, code: SPAWN_FAILED_EXIT_CODE, signal: null })

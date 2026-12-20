@@ -13,7 +13,7 @@ import type {
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
 import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
-import { assertWorkerTreeRootsMatch, discoveryQueue } from './worker-thread-child-process-protocol'
+import { resolveWorkerTreeKillArgs, discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
 const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
@@ -60,19 +60,25 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     table: Awaited<typeof identity>
   ): void => {
     let child: ChildProcessWithoutNullStreams
+    let droppedTreeRootPids: number[]
     try {
-      assertWorkerTreeRootsMatch(
+      const resolved = resolveWorkerTreeKillArgs(
         spec,
         (owner) => children.get(owner)?.child,
         table?.readWindowsProcessCreationTime
       )
+      droppedTreeRootPids = resolved.droppedPids
       const env =
         spec.env !== undefined
           ? spec.env
           : spec.gitEnvRecipe
             ? applyWorkerGitEnvRecipe(spec.gitEnvRecipe)
             : undefined
-      child = spawnProcess({ ...spec, env, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
+      port.postMessage({ type: 'launching', id })
+      child = spawnProcess(
+        { ...spec, args: resolved.args, env, stdio: ['pipe', 'pipe', 'pipe'] },
+        selection
+      )
     } catch (error) {
       port.postMessage({ type: 'spawn-error', id, error: toErrorPayload(error) })
       return
@@ -87,7 +93,8 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
         type: 'spawn',
         id,
         pid: child.pid,
-        ...(creationTimeMs !== undefined ? { creationTimeMs } : {})
+        ...(creationTimeMs !== undefined ? { creationTimeMs } : {}),
+        ...(droppedTreeRootPids.length > 0 ? { droppedTreeRootPids } : {})
       })
     }
     const state: NonNullable<ReturnType<typeof children.get>> = {

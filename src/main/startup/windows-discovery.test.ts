@@ -610,3 +610,36 @@ it('binds Windows ACP piped-child teardown to the worker root instance and refus
   expect(bareKill).not.toHaveBeenCalled()
   bareKill.mockRestore()
 })
+
+it('treats worker exit after launching without spawn as unknown outcome for probes and refresh fences', async () => {
+  assert.isDefined(windowsDiscovery)
+  const piped = wrapWorkerThreadChildAsPipedChildProcess(
+    spawnProcessOnWorkerThread({ program: 'C:\\tools\\agy.exe', args: ['acp'], cwd: 'C:\\work' })
+  )
+  const pipedId = latest('spawn').id
+  const pipedEvents: string[] = []
+  piped.on('error', (error: NodeJS.ErrnoException) => pipedEvents.push(error.code ?? 'error'))
+  piped.on('exit', () => pipedEvents.push('exit'))
+  piped.on('close', () => pipedEvents.push('close'))
+  send({ type: 'launching', id: pipedId })
+
+  let terminated = false
+  const runPromise = windowsDiscovery.runVersion({
+    program,
+    args: ['sessions', 'list'],
+    timeoutMs: 5_000,
+    onChildTerminated: () => {
+      terminated = true
+    }
+  })
+  await tick()
+  const runId = latest('spawn').id
+  send({ type: 'launching', id: runId })
+  transport.emit('exit', 1)
+
+  await expect(runPromise).rejects.toMatchObject({ code: 'ERR_ORCA_WORKER_CHILD_ABANDONED' })
+  expect(terminated).toBe(false)
+  expect(pipedEvents).toEqual(['ERR_ORCA_WORKER_CHILD_ABANDONED'])
+  expect(piped.exitCode).toBeNull()
+  expect(piped.signalCode).toBeNull()
+})

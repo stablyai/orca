@@ -867,3 +867,59 @@ it('forwards treeRoots identity to worker taskkill and resolves false when deque
   await expect(pending).resolves.toBe(false)
   expect(realRoot.exitCode ?? realRoot.signalCode).toBeNull()
 })
+
+it('binds native root creationTimeMs on worker taskkill and cancels queued walk on exit', async () => {
+  const nativeRoot = await startRoot()
+  const boundMs = 1_700_000_000_005
+  vi.mocked(isWindowsProcessStartTimeAvailable).mockReturnValue(true)
+  vi.mocked(readWindowsProcessCreationTime).mockImplementation((pid) =>
+    pid === nativeRoot.pid ? boundMs : null
+  )
+  const walker = launchWorkerTaskkill()
+  const cancelPending = vi.spyOn(walker, 'cancelPendingSpawn')
+  const stopped = startStopOnWindows(nativeRoot)
+  expect(spawnProcessOnWorkerThread).toHaveBeenLastCalledWith(
+    expect.objectContaining({ treeRoot: { pid: nativeRoot.pid, creationTimeMs: boundMs } })
+  )
+  const rootExit = once(nativeRoot, 'exit')
+  nativeRoot.kill('SIGKILL')
+  await rootExit
+  expect(cancelPending).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(2_000)
+  await stopped
+})
+
+it('settles surviving batched child true and dropped child false when worker filters treeRoots', async () => {
+  const firstRoot = await startRoot()
+  const secondRoot = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], {
+    stdio: 'ignore'
+  })
+  try {
+    await once(secondRoot, 'spawn')
+    vi.mocked(isWindowsProcessStartTimeAvailable).mockReturnValue(true)
+    vi.mocked(readWindowsProcessCreationTime).mockImplementation((pid) =>
+      pid === firstRoot.pid ? 1_001 : pid === secondRoot.pid ? 2_002 : null
+    )
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    const firstChild = new WorkerThreadChildProcess(31, () => false)
+    firstChild.receive({ type: 'spawn', id: 31, pid: firstRoot.pid, creationTimeMs: 1_001 })
+    const secondChild = new WorkerThreadChildProcess(32, () => false)
+    secondChild.receive({ type: 'spawn', id: 32, pid: secondRoot.pid, creationTimeMs: 2_002 })
+    const walker = launchWorkerTaskkill()
+    vi.mocked(spawnProcessOnWorkerThread).mockClear()
+    const firstPending = killAbandonedWorkerChildTree(firstChild)
+    const secondPending = killAbandonedWorkerChildTree(secondChild)
+    await vi.waitFor(() => expect(spawnProcessOnWorkerThread).toHaveBeenCalledTimes(1))
+    walker.receive({
+      type: 'spawn',
+      id: 1,
+      pid: 99_999,
+      droppedTreeRootPids: [firstRoot.pid ?? -1]
+    })
+    walker.emit('close', 0)
+    await expect(firstPending).resolves.toBe(false)
+    await expect(secondPending).resolves.toBe(true)
+  } finally {
+    secondRoot.kill('SIGKILL')
+  }
+})

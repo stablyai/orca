@@ -39,36 +39,66 @@ export type WorkerThreadChildSpec = {
   treeRoots?: readonly WorkerThreadTreeRoot[]
 }
 
-/** Re-verifies bound root identity at dequeue right before the worker spawns taskkill. */
-export function assertWorkerTreeRootsMatch(
-  spec: Pick<WorkerThreadChildSpec, 'treeRoot' | 'treeRoots'>,
+function workerTreeRootMatches(
+  target: WorkerThreadTreeRoot,
   getRoot: (
     owner: number
   ) => Pick<ChildProcessWithoutNullStreams, 'pid' | 'exitCode' | 'signalCode'> | undefined,
   readCreationTime: ((pid: number) => number | null) | undefined
-): void {
+): boolean {
+  const { id: owner, pid, creationTimeMs, createdBefore } = target
+  const root = owner === undefined ? undefined : getRoot(owner)
+  const born = readCreationTime?.(pid)
+  return !(
+    (owner !== undefined &&
+      (!root || root.pid !== pid || root.exitCode !== null || root.signalCode !== null)) ||
+    (createdBefore !== undefined
+      ? born == null || born >= createdBefore
+      : creationTimeMs == null
+        ? !root
+        : born !== creationTimeMs)
+  )
+}
+
+/** Re-verifies bound root identity at dequeue; drops stale batch targets and throws only when none survive. */
+export function resolveWorkerTreeKillArgs(
+  spec: Pick<WorkerThreadChildSpec, 'args' | 'treeRoot' | 'treeRoots'>,
+  getRoot: (
+    owner: number
+  ) => Pick<ChildProcessWithoutNullStreams, 'pid' | 'exitCode' | 'signalCode'> | undefined,
+  readCreationTime: ((pid: number) => number | null) | undefined
+): { args: string[]; droppedPids: number[] } {
   const targets = spec.treeRoots ?? (spec.treeRoot ? [spec.treeRoot] : undefined)
   if (!targets) {
-    return
+    return { args: spec.args, droppedPids: [] }
   }
-  if (targets.length === 0) {
-    throw new Error('Tree root identity changed')
-  }
-  for (const { id: owner, pid, creationTimeMs, createdBefore } of targets) {
-    const root = owner === undefined ? undefined : getRoot(owner)
-    const born = readCreationTime?.(pid)
-    if (
-      (owner !== undefined &&
-        (!root || root.pid !== pid || root.exitCode !== null || root.signalCode !== null)) ||
-      (createdBefore !== undefined
-        ? born == null || born >= createdBefore
-        : creationTimeMs == null
-          ? !root
-          : born !== creationTimeMs)
-    ) {
-      throw new Error('Tree root identity changed')
+  const keptPids = new Set<string>()
+  const droppedPids: number[] = []
+  for (const target of targets) {
+    if (workerTreeRootMatches(target, getRoot, readCreationTime)) {
+      keptPids.add(String(target.pid))
+    } else {
+      droppedPids.push(target.pid)
     }
   }
+  if (keptPids.size === 0) {
+    throw new Error('Tree root identity changed')
+  }
+  if (!spec.treeRoots || droppedPids.length === 0) {
+    return { args: spec.args, droppedPids: [] }
+  }
+  const args: string[] = []
+  for (let i = 0; i < spec.args.length; i++) {
+    if (spec.args[i] === '/pid' && i + 1 < spec.args.length) {
+      if (keptPids.has(spec.args[i + 1])) {
+        args.push(spec.args[i], spec.args[i + 1])
+      }
+      i++
+      continue
+    }
+    args.push(spec.args[i])
+  }
+  return { args, droppedPids }
 }
 
 export type WorkerThreadProviderOwnerSpec = {
@@ -113,8 +143,16 @@ export type WorkerThreadServerEvent =
 export type WorkerThreadChildEvent =
   // Posted once the server listens, before it handles any request: a worker lost before it ran nothing.
   | { type: 'ready' }
+  // Posted synchronously right before spawnProcess so a crash during CreateProcessW marks the outcome unknown.
+  | { type: 'launching'; id: number }
   // Posted in the same turn the process is created, so a worker lost after that still reported the pid and Windows creation time.
-  | { type: 'spawn'; id: number; pid: number | undefined; creationTimeMs?: number | null }
+  | {
+      type: 'spawn'
+      id: number
+      pid: number | undefined
+      creationTimeMs?: number | null
+      droppedTreeRootPids?: readonly number[]
+    }
   | { type: 'group-terminated'; id: number }
   // Emitted when a worker-owned group stop finishes without proving every member exited.
   | { type: 'group-stop-unverified'; id: number }
