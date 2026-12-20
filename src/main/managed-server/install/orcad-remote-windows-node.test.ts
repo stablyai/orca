@@ -44,7 +44,7 @@ function slotRuntimeOutput(runtime: string, entry?: string): string {
 
 type FakeExecStep =
   | { kind: 'exit'; code: number; stdout?: string; stderr?: string }
-  | { kind: 'hold' }
+  | { kind: 'error'; error: Error }
 
 function createFakeWindowsTransport(
   steps: FakeExecStep[],
@@ -77,16 +77,20 @@ function createFakeWindowsTransport(
       const step = steps[index++] ?? { kind: 'exit', code: 0, stdout: '' }
       const stream = new PassThrough()
       const stderr = new PassThrough()
+      let closed = false
+      const emitClose = (code: number): void => {
+        if (closed) {
+          return
+        }
+        closed = true
+        stream.emit('close', code)
+      }
       const channel = Object.assign(stream, {
         stdin: new PassThrough(),
         stderr,
         close() {
-          if (step.kind === 'hold' && options.systemSsh) {
-            // System SSH close cannot confirm remote termination.
-            Object.assign(channel, { _closeRequested: true })
-          }
           setImmediate(() => {
-            stream.emit('close', 1)
+            emitClose(1)
           })
         }
       }) as RemoteCommandChannel
@@ -99,7 +103,12 @@ function createFakeWindowsTransport(
           if (step.stderr) {
             stderr.emit('data', Buffer.from(step.stderr, 'utf8'))
           }
-          stream.emit('close', step.code)
+          emitClose(step.code)
+        })
+      } else {
+        setImmediate(() => {
+          stream.emit('error', step.error)
+          emitClose(1)
         })
       }
       return channel
@@ -339,22 +348,22 @@ describe('installOrcadWindowsHostScript', () => {
     ).rejects.toMatchObject({ name: 'AbortError' })
     expect(abortedTransport.writes).toHaveLength(0)
 
-    const cancelMidRun = new AbortController()
-    const unconfirmedTransport = createFakeWindowsTransport([{ kind: 'hold' }], {
-      systemSsh: true
-    })
-    const pending = installOrcadWindowsHostScript(
-      { conn: unconfirmedTransport.conn, host: WINDOWS_HOST, signal: cancelMidRun.signal },
-      BASE_DIR
+    const connectionError = new Error('connection lost')
+    const unconfirmedTransport = createFakeWindowsTransport(
+      [{ kind: 'error', error: connectionError }],
+      { systemSsh: true }
     )
-    setImmediate(() => cancelMidRun.abort())
 
     let caught: unknown
     try {
-      await pending
+      await installOrcadWindowsHostScript(
+        { conn: unconfirmedTransport.conn, host: WINDOWS_HOST },
+        BASE_DIR
+      )
     } catch (error) {
       caught = error
     }
+    expect(caught).toBe(connectionError)
     expect(isUnconfirmedSshCommandTermination(caught)).toBe(true)
     expect(unconfirmedTransport.writes).toHaveLength(0)
   })
