@@ -134,6 +134,11 @@ It can suggest a cheaper model by task type (the ticket's flow, e.g. `docs=haiku
 pause. These are recommendations only: nothing is stopped or switched.
 Spend is rechecked every five minutes and counts only what the Costs panel can see.
 
+**Organisations.** The **Organisations** setting is a JSON list of `name`, `engineUrl` and
+`engineTokenFile`. The `organisation` status item switches to the next one on a press, and every panel has
+the same switcher at the top. The single **Engine URL** and **Engine token file** settings are copied into
+the list on first start and keep counting as one of the organisations. Only names reach the panels.
+
 **Orgs engine.** With the **Engine URL** setting filled in (and **Engine token file**, readable by you only),
 the Kanban and ticket detail read the engine's tickets (`worker/engine.mjs`); everything else still reads
 the factory database, and nothing changes while the setting is empty. `worker/quibo-engine-client.mjs` is

@@ -17,6 +17,7 @@ import {
   Stack,
   Text
 } from 'orca'
+import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
 import { COLUMNS } from './columns'
 import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './filters'
@@ -60,6 +61,7 @@ async function load(): Promise<void> {
 }
 
 export function setup(): void {
+  watchOrgSwitcher()
   watchOrganisation(() => {
     closeTicket()
     forgetTicketActions()
@@ -254,6 +256,7 @@ export default function Panel() {
   }
   return (
     <Stack gap="md">
+      <OrgSwitcher />
       <Row justify="between">
         <Heading>Kanban</Heading>
         <Button onPress={() => void load()}>Refresh</Button>

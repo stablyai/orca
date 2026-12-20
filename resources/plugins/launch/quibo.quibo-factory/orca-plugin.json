@@ -16,9 +16,11 @@
         "id": "send-diff-comment",
         "title": "Quibo: Send diff comment to factory agent",
         "when": "workspace"
-      }
+      },
+      { "id": "switch-organisation", "title": "Quibo: Switch organisation" }
     ],
     "statusBarItems": [
+      { "id": "organisation", "command": "switch-organisation" },
       { "id": "budget" },
       { "id": "inbox" },
       { "id": "health", "text": "● Engine", "tooltip": "Engine health: checking" },
@@ -134,9 +136,17 @@
         "default": ""
       },
       {
+        "key": "organisations",
+        "title": "Organisations",
+        "description": "JSON list of {\"name\", \"engineUrl\", \"engineTokenFile\"}. Switch between them from the status bar or any panel.",
+        "type": "string",
+        "multiline": true,
+        "default": ""
+      },
+      {
         "key": "engineUrl",
         "title": "Engine URL",
-        "description": "Address of the orgs engine, such as http://127.0.0.1:7741. Empty keeps reading the factory database.",
+        "description": "Address of a single orgs engine, such as http://127.0.0.1:7741. With several, use Organisations. With both empty the factory database is read.",
         "type": "string",
         "default": ""
       },
