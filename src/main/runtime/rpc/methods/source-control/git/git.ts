@@ -172,7 +172,8 @@ export const GIT_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.fetchRuntimeGit(params.worktree, params.pushTarget, params.forSync)
   }),
-  defineGitUserActMethod({
+  // Not a user act: safe-auto fork sync sends this on every catalog load.
+  defineMethod({
     name: 'git.forkSync',
     permission: 'workspace',
     share: 'not-shared',
