@@ -53,6 +53,8 @@ export type MobileNativeChatMessageProps = {
   onToggleUserMessage?: (messageId: string) => void
   /** No copy and ⋯: a group room draws one time line per turn, and a chat only under a settled turn's last words. */
   withoutMeta?: boolean
+  /** Pre-resolved by the row wrapper so a row subscribes to folded bot mail at most once. */
+  foldedIntoRequest?: boolean
 }
 
 /** A row that draws only its turn line: a member of a work run, folded work, or a turn mark. */

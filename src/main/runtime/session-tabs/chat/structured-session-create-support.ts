@@ -78,9 +78,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
 
   /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
   structuredAgentSessionLaunchSeedOptions(
-    agent: StructuredAgentId
+    agent: StructuredAgentId,
+    source: 'chat' | 'configured' = 'configured'
   ): Record<string, string> | undefined {
-    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent)
+    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent, source)
   }
 
   async resolveStructuredAgentSessionCreateIntent(
@@ -175,11 +176,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     const settings = this.requireStore().getSettings()
     const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
     const options = structuredLaunchSeedOptions(
-      {
-        ...settings,
-        agentLaunchChoices: input.resumeFrom ? undefined : settings.agentLaunchChoices
-      },
-      input.agent
+      input.resumeFrom ? { ...settings, agentLaunchChoices: undefined } : settings,
+      input.agent,
+      input.seedSource ?? 'configured'
     )
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
@@ -299,18 +298,20 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   protected async prepareStructuredAgentSessionStartupRestorationOnce(): Promise<void> {
     const startup = this.structuredAgentSessionStartupOpen
     this.structuredAgentSessionStartupOpen = undefined
-    if (!(startup ? startup.persisted : this.hasPersistedStructuredAgentSessionStore())) {
+    if (!startup && !this.hasPersistedStructuredAgentSessionStore()) {
       return
     }
     // Load durable agent records before reconciling daemon inventory; refused hosts block only structured requests, not app startup.
     // This startup's refused open is its answer; a later chat request retries the install.
-    await ensureStructuredAgentSessionHostUnlessRefused(() =>
+    const restored = await ensureStructuredAgentSessionHostUnlessRefused(() =>
       ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) =>
         this.ensureStructuredAgentSessionHost(request)
       )
     )
-    await this.refreshMobileSessionPtyRecords()
-    await getStructuredAgentSessionHost()?.reconcileRestartLeases()
+    if (restored !== false) {
+      await this.refreshMobileSessionPtyRecords()
+      await getStructuredAgentSessionHost()?.reconcileRestartLeases()
+    }
   }
 
   protected hasPersistedStructuredAgentSessionStore(): boolean {

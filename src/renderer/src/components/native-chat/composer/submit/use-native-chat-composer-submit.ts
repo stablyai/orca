@@ -73,6 +73,7 @@ export function useNativeChatComposerSubmit(args: {
   send: (intent?: NativeChatComposerSendIntent) => void
   goalMode: NativeChatComposerGoalMode
   messageDelivery: boolean
+  orcaCommand: boolean
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
   const held = args.held === true
@@ -287,9 +288,10 @@ export function useNativeChatComposerSubmit(args: {
   const commandText = structuredTransport
     ? resolveNativeChatPastedText(draftScopeKey, draft)
     : draft
+  const orcaCommand = orcaCommands?.matchesDraft(draft) === true
   const messageDelivery =
     !(active && threadGoal !== undefined) &&
-    !orcaCommands?.matchesDraft(draft) &&
+    !orcaCommand &&
     !(
       structuredTransport &&
       !promptHasInteractionModeSkill(
@@ -302,8 +304,9 @@ export function useNativeChatComposerSubmit(args: {
         threadGoal !== undefined,
         args.agent,
         structuredTransport.optionSnapshot,
-        structuredTransport.mcpPanel !== undefined
+        structuredTransport.mcpPanel !== undefined,
+        structuredTransport
       )
     )
-  return { send, goalMode, messageDelivery }
+  return { send, goalMode, messageDelivery, orcaCommand }
 }
