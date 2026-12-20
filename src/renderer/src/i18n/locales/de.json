@@ -35419,7 +35419,9 @@
     "updateAllCount_one": "Alle aktualisieren ({{count}})",
     "updateAllCount_other": "Alle aktualisieren ({{count}})",
     "updateFailedFallback": "Aktualisierung fehlgeschlagen.",
-    "updateAvailable": "Aktualisierung verfügbar"
+    "updateAvailable": "Aktualisierung verfügbar",
+    "releaseNotes": "Versionshinweise",
+    "releaseNotesTitle": "Versionshinweise ({{versions}})"
   },
   "backgroundWorkerPaused": {
     "title": "Einige Hintergrundarbeiten wurden nach wiederholten Abstürzen pausiert",

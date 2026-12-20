@@ -35468,7 +35468,9 @@
     "machinesCount": "{{count}} machines",
     "retryFailedCount": "Retry failed ({{count}})",
     "updateAllCount": "Update all ({{count}})",
-    "updateAvailable": "Update available"
+    "updateAvailable": "Update available",
+    "releaseNotes": "Release notes",
+    "releaseNotesTitle": "Release notes ({{versions}})"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",
