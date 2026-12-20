@@ -1,13 +1,9 @@
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import type { AgentSessionModelOption } from '../../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { matchListedModel } from '../../../../../../../native-chat/agent-model-catalog/listed-model-match'
 import { stripAnsiEscapeSequences } from '../../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../../../../../../shared/text/display-text-safety'
 import { ellipsizeCodeUnits } from '../../../../../../../../shared/text/surrogate-safe-text-slice'
-import { antigravityListedFamilySelection } from '../../../../../../../acp/acp-dialects/antigravity-dialect'
-import { CURSOR_ACP_DIALECT } from '../../../../../../../acp/acp-dialects/cursor-dialect'
-import { DSH_ACP_DIALECT } from '../../../../../../../acp/acp-dialects/dsh-dialect'
-import { QODER_CN_ACP_DIALECT } from '../../../../../../../acp/acp-dialects/qoder-cn-dialect'
 import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { WorkerStructuredSession } from '../placement/worker-surface-factory'
@@ -69,39 +65,6 @@ function readPreambleRejectionData(data: unknown): PreambleRejectionData {
   }
 }
 
-function isRequestedModelListed(
-  agent: TuiAgent,
-  modelId: string,
-  models: readonly AgentSessionModelOption[]
-): boolean {
-  if (models.some((row) => row.id === modelId)) {
-    return true
-  }
-  if (agent === 'claude') {
-    return (
-      modelId === 'default' ||
-      models.some((row) => 'resolvedModel' in row && row.resolvedModel === modelId)
-    )
-  }
-  if (agent === 'antigravity') {
-    return Boolean(antigravityListedFamilySelection({ model: modelId }, models))
-  }
-  if (agent === 'cursor') {
-    const mapped = CURSOR_ACP_DIALECT.chatModelIds?.get(modelId) ?? modelId
-    return (
-      models.some((row) => row.id === mapped) ||
-      Boolean(CURSOR_ACP_DIALECT.unlistedChatModel?.(modelId, models))
-    )
-  }
-  if (agent === 'dsh') {
-    return Boolean(DSH_ACP_DIALECT.unlistedChatModel?.(modelId, models))
-  }
-  if (agent === 'qoder-cn') {
-    return Boolean(QODER_CN_ACP_DIALECT.unlistedChatModel?.(modelId, models))
-  }
-  return false
-}
-
 function sessionCatalogModelStatus(
   structuredSession: WorkerStructuredSession | null,
   agent: TuiAgent,
@@ -114,7 +77,12 @@ function sessionCatalogModelStatus(
   if (!models || models.length === 0) {
     return 'unknown'
   }
-  return isRequestedModelListed(agent, requestedModel, models) ? 'listed' : 'missing'
+  const listed =
+    (agent === 'claude' &&
+      (requestedModel === 'default' ||
+        models.some((row) => 'resolvedModel' in row && row.resolvedModel === requestedModel))) ||
+    matchListedModel(agent, requestedModel, models) !== null
+  return listed ? 'listed' : 'missing'
 }
 
 export function isModelNotFoundProviderRejection(message: string): boolean {

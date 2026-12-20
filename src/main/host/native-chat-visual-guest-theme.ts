@@ -9,9 +9,8 @@ import {
 } from '../../shared/native-chat/visuals/native-chat-visual-shell'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { nativeChatScratchRootFor } from '../native-chat/conversation-files/native-chat-scratch-folder'
-import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
+import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { isNativeChatVisualGuestLocation } from '../native-chat/conversation-files/native-chat-visual-guest-location'
-import { localBrowserProfileIdForSession } from '../browser/sessions/profiles/browser-session-local-profile'
 
 type HostThemeState = {
   theme: NativeChatVisualGuestTheme | null
@@ -20,6 +19,9 @@ type HostThemeState = {
 }
 
 const hosts = new Map<WebContents, HostThemeState>()
+
+// Visual guests are browser pages, so they exist only once the browser hub has loaded.
+const siteDisplay = () => getLoadedBrowserHub()?.browserSiteDisplayController
 
 const publish = (event: IpcMainEvent, value: NativeChatVisualTheme): void => {
   event.returnValue = null
@@ -42,7 +44,7 @@ const publish = (event: IpcMainEvent, value: NativeChatVisualTheme): void => {
   host.theme = next
   for (const guest of host.guests.values()) {
     if (!guest.isDestroyed()) {
-      browserSiteDisplayController.setGuestColorSchemeFallback(guest, host.theme.colorScheme)
+      siteDisplay()?.setGuestColorSchemeFallback(guest, host.theme.colorScheme)
       guest.send(NATIVE_CHAT_VISUAL_GUEST_THEME_UPDATE, host.theme)
     }
   }
@@ -66,9 +68,10 @@ const read = (event: IpcMainEvent): void => {
     ) {
       return
     }
-    browserSiteDisplayController.onGuestDocumentStart(guest, {
+    const hub = getLoadedBrowserHub()
+    hub?.browserSiteDisplayController.onGuestDocumentStart(guest, {
       url: event.senderFrame.url,
-      profileId: localBrowserProfileIdForSession(guest.session),
+      profileId: hub.localBrowserProfileIdForSession(guest.session),
       colorScheme: host.theme.colorScheme
     })
     host.guests.set(guest.id, guest)
@@ -78,14 +81,14 @@ const read = (event: IpcMainEvent): void => {
         if (
           !isNativeChatVisualGuestLocation(url, nativeChatScratchRootFor(getProfileUserDataPath()))
         ) {
-          browserSiteDisplayController.setGuestColorSchemeFallback(guest, undefined)
+          siteDisplay()?.setGuestColorSchemeFallback(guest, undefined)
           host.guests.delete(guest.id)
         } else {
-          browserSiteDisplayController.onMainFrameNavigationCommitted(guest.id)
+          siteDisplay()?.onMainFrameNavigationCommitted(guest.id)
         }
       })
       guest.once('destroyed', () => {
-        browserSiteDisplayController.onGuestRetired(guest.id)
+        siteDisplay()?.onGuestRetired(guest.id)
         host.guests.delete(guest.id)
       })
     }
@@ -118,7 +121,7 @@ export function installNativeChatVisualGuestTheme(window: BrowserWindow): void {
       ipcMain.removeListener(NATIVE_CHAT_VISUAL_GUEST_THEME_READ, read)
     }
     for (const guest of state.guests.values()) {
-      browserSiteDisplayController.setGuestColorSchemeFallback(guest, undefined)
+      siteDisplay()?.setGuestColorSchemeFallback(guest, undefined)
     }
     state.guests.clear()
   })

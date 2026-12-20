@@ -166,7 +166,10 @@ export function MobileBotShareReceiveSheet(props: {
         <MobileBotSharePasteLink
           reachable={client !== null}
           value={link}
-          setValue={setLink}
+          setValue={(link) => {
+            setError(null)
+            setLink(link)
+          }}
           error={error}
           onBack={props.onBack}
           onLink={(shareId) => {
