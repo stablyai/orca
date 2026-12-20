@@ -2,6 +2,7 @@
 // writes behind reading or re-marking them. Per-item marks sync through the bot's host to paired devices; the bot's
 // seen cursor on its host also advances once every listed item of that bot is read.
 import { useAppStore } from '@/store'
+import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import {
   markBotItemsSeen,
@@ -169,6 +170,15 @@ export function currentBotItems(
   return state?.current && items && open && source && isBotNeedsYouItemsReadCurrent(bot, source)
     ? { ...state, items, open }
     : null
+}
+
+/** Retries pending host clears for every live bot so hiding a host never stalls recovery. */
+export function resendPendingBotItemClears(bots: readonly Bot[]): void {
+  for (const bot of bots) {
+    if (readBotHostState(bot.hostId) === 'live') {
+      resendBotItemsCleared(bot)
+    }
+  }
 }
 
 /**

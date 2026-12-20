@@ -88,7 +88,9 @@ export default function ActivityInbox({
     null
   )
   const visibleOpened =
-    opened && botWs.isOpenedActivityEntryVisible(opened, useAppStore.getState()) ? opened : null
+    opened && botWs.isOpenedActivityEntryVisible(opened, useAppStore.getState(), bots, allThreads)
+      ? opened
+      : null
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // Clear popover state when navigating to a different workspace so switching back never reopens a stale popover.
   if (popoverItem && popoverItem.worktreeId !== activeWorktreeId) {
@@ -174,10 +176,11 @@ export default function ActivityInbox({
   useEffect(() => {
     // allBots: deleting an uncounted bot leaves the counted set unchanged.
     recomputeOn([seenVersion, allBots], () => {
+      botItemReads.resendPendingBotItemClears(bots)
       botItemReads.advanceBotItemCursors(itemsByBot, countedBotsByKey.values(), itemMarks)
       botItemReads.pruneBotItemMarks(itemsByBot, countedBotsByKey, itemMarks, botsEnabled)
     })
-  }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
+  }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots, bots])
 
   const unreadsOnly = readFilter === 'unread'
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.

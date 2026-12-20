@@ -4,7 +4,6 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import {
   getSettingsFocusedExecutionHostId,
   getWorktreeExecutionHostId
@@ -14,7 +13,11 @@ import {
   isActivityInboxBotHostVisible,
   isActivityInboxToDo
 } from './activity-inbox'
-import { botOfWorkspace, visibleWorkspaceHostIdSetOf } from './activity-inbox-bot-workspace'
+import {
+  botOfWorkspace,
+  fallbackBotOwnerForThread,
+  visibleWorkspaceHostIdSetOf
+} from './activity-inbox-bot-workspace'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
 export type AgentEntry = Extract<ActivityInboxEntry, { kind: 'agent' }>
@@ -31,16 +34,7 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
   const state = useAppStore.getState()
   const bot = botOfWorkspace(state, bots, thread.worktree)
   // Classify against the unfiltered bot list so a hidden host's bot never falls into project threads.
-  const ownerBot =
-    bot ??
-    (bots.length > 0
-      ? (() => {
-          const fallback = findBotByWorkspace(bots, thread.worktree.id)
-          return fallback !== null && state.getKnownWorktreeById(thread.worktree.id) === undefined
-            ? fallback
-            : null
-        })()
-      : null)
+  const ownerBot = bot ?? fallbackBotOwnerForThread(state, bots, thread)
   if (ownerBot !== null) {
     if (!isActivityInboxBotHostVisible(ownerBot.hostId, state.botsVisibleHostIds ?? null)) {
       return { entry: null, hidden: false }

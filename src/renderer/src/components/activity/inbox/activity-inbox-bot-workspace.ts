@@ -27,6 +27,7 @@ import {
 import { getVisibleSidebarHostIdSet } from '../../../../../shared/sidebar-list/hosts/host-filtering'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { isActivityInboxBotHostVisible } from './activity-inbox'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
@@ -100,6 +101,22 @@ export function visibleWorkspaceHostIdSetOf(
   )
 }
 
+/** Unknown-worktree bot fallback, qualified by the thread's host to avoid cross-host folder ID collisions. */
+export function fallbackBotOwnerForThread(
+  state: AppState,
+  bots: readonly Bot[],
+  thread: { worktree: WorkspaceRef }
+): Bot | null {
+  if (bots.length === 0) {
+    return null
+  }
+  const fallback = findBotByWorkspace(bots, thread.worktree.id, thread.worktree.hostId)
+  return fallback !== null &&
+    state.getKnownWorktreeById(thread.worktree.id, thread.worktree.hostId) === undefined
+    ? fallback
+    : null
+}
+
 /** Whether a pane belongs to a host visible under the matching sidebar Hosts filter. */
 export function isActivityWorkspaceVisible(
   state: AppState,
@@ -112,13 +129,18 @@ export function isActivityWorkspaceVisible(
   if (botsVisibleHostIds === null && visibleWorkspaceHostIds === null) {
     return true
   }
-  const worktree = state.getKnownWorktreeById(worktreeId)
+  const entryHostId = entry?.connectionId
+    ? getConnectionExecutionHostId(entry.connectionId)
+    : undefined
+  const worktree = state.getKnownWorktreeById(worktreeId, entryHostId)
   const ownerBot =
     bots.length === 0
       ? null
       : worktree !== undefined
         ? botOfWorkspace(state, bots, worktree)
-        : findBotByWorkspace(bots, worktreeId)
+        : entryHostId !== undefined
+          ? findBotByWorkspace(bots, worktreeId, entryHostId)
+          : findBotByWorkspace(bots, worktreeId)
   if (ownerBot !== null) {
     return isActivityInboxBotHostVisible(ownerBot.hostId, botsVisibleHostIds)
   }
@@ -127,7 +149,8 @@ export function isActivityWorkspaceVisible(
   }
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
   const hostId =
-    worktree !== undefined
+    entryHostId ??
+    (worktree !== undefined
       ? getWorktreeExecutionHostId(
           worktree,
           getIndexedRepoMap(state.repos).get(worktree.repoId),
@@ -135,11 +158,16 @@ export function isActivityWorkspaceVisible(
         )
       : entry?.connectionId !== undefined
         ? getConnectionExecutionHostId(entry.connectionId)
-        : defaultHostId
+        : defaultHostId)
   return visibleWorkspaceHostIds.has(hostId)
 }
 
-export function isOpenedActivityEntryVisible(opened: ActivityInboxEntry, state: AppState): boolean {
+export function isOpenedActivityEntryVisible(
+  opened: ActivityInboxEntry,
+  state: AppState,
+  bots: readonly Bot[] = [],
+  allThreads: readonly AgentPaneThread[] = []
+): boolean {
   const botsVisibleHostIds = state.botsVisibleHostIds ?? null
   if (opened.kind === 'access') {
     return isActivityInboxBotHostVisible(opened.request.hostId, botsVisibleHostIds)
@@ -147,16 +175,21 @@ export function isOpenedActivityEntryVisible(opened: ActivityInboxEntry, state: 
   if (opened.kind === 'item') {
     return isActivityInboxBotHostVisible(opened.bot.hostId, botsVisibleHostIds)
   }
-  if (opened.bot !== null) {
-    return isActivityInboxBotHostVisible(opened.bot.hostId, botsVisibleHostIds)
+  const liveThread =
+    allThreads.find((candidate) => candidate.paneKey === opened.thread.paneKey) ?? opened.thread
+  const ownerBot =
+    botOfWorkspace(state, bots, liveThread.worktree) ??
+    fallbackBotOwnerForThread(state, bots, liveThread)
+  if (ownerBot !== null) {
+    return isActivityInboxBotHostVisible(ownerBot.hostId, botsVisibleHostIds)
   }
   const visibleWorkspaceHostIds = visibleWorkspaceHostIdSetOf(state)
   if (visibleWorkspaceHostIds === null) {
     return true
   }
   const hostId = getWorktreeExecutionHostId(
-    opened.thread.worktree,
-    opened.thread.repo ?? undefined,
+    liveThread.worktree,
+    liveThread.repo ?? undefined,
     getSettingsFocusedExecutionHostId(state.settings)
   )
   return visibleWorkspaceHostIds.has(hostId)

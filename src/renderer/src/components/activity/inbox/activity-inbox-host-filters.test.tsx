@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   toRuntimeExecutionHostId,
+  toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -64,6 +65,8 @@ vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', () => ({
 }))
 
 const { agentEntriesOf } = await import('./activity-inbox-agent-entries')
+const { isActivityWorkspaceVisible, isOpenedActivityEntryVisible } =
+  await import('./activity-inbox-bot-workspace')
 const { useActivityInboxBotSources } = await import('./ActivityInboxBotRows')
 const { readActivityInboxAttention, useActivityInboxAttention } =
   await import('./use-activity-inbox-dot')
@@ -229,5 +232,62 @@ describe('Activity inbox sidebar Hosts filters', () => {
     expect(result.current.bots).toBe(true)
     expect(result.current.unreadMarkBotKeys).toBe(botRefKey(botB))
     expect(readActivityInboxAttention(useAppStore.getState())).toBe(true)
+  })
+
+  it('uses entry.connectionId for twin worktree IDs and qualifies unknown-worktree bot fallback by host', () => {
+    const sshA = toSshExecutionHostId('ssh-a')
+    const sshB = toSshExecutionHostId('ssh-b')
+    const sharedWorktree = {
+      id: 'wt-twin',
+      repoId: 'repo-a',
+      hostId: sshA
+    }
+    const baseState = useAppStore.getState()
+    const twinState = {
+      ...baseState,
+      botsVisibleHostIds: [HOST_A],
+      visibleWorkspaceHostIds: [sshA],
+      getKnownWorktreeById: (id: string, hostId?: ExecutionHostId) =>
+        id !== 'wt-twin'
+          ? undefined
+          : hostId === sshB
+            ? { ...sharedWorktree, repoId: 'repo-b', hostId: sshB }
+            : sharedWorktree
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests pass minimal twin-worktree state.
+    const state = twinState as unknown as ReturnType<typeof useAppStore.getState>
+    expect(isActivityWorkspaceVisible(state, [], 'wt-twin', { connectionId: 'ssh-b' })).toBe(false)
+    expect(isActivityWorkspaceVisible(state, [], 'wt-twin', { connectionId: 'ssh-a' })).toBe(true)
+
+    const hostACollidingThread = makeThread('host-a-unknown', {
+      worktreeId: folderWorkspaceKey('fw-b'),
+      hostId: HOST_A,
+      state: 'waiting'
+    })
+    useAppStore.setState({ botsVisibleHostIds: [HOST_A], visibleWorkspaceHostIds: [HOST_A] })
+    const result = agentEntriesOf([hostACollidingThread], stateMock.bots, new WeakMap())
+    expect(result.entries.map((e) => e.thread.paneKey)).toEqual(['host-a-unknown'])
+  })
+
+  it('judges opened row visibility from live ownership', () => {
+    const botB = makeBot('bB', HOST_B, 'fw-b')
+    const thread = makeThread('late-owner', {
+      worktreeId: folderWorkspaceKey('fw-b'),
+      hostId: HOST_B,
+      state: 'waiting'
+    })
+    useAppStore.setState({ botsVisibleHostIds: [HOST_A], visibleWorkspaceHostIds: [HOST_B] })
+    const openedSnapshot = {
+      kind: 'agent' as const,
+      key: 'agent:late-owner',
+      at: 1,
+      thread,
+      ask: true,
+      read: false,
+      bot: null
+    }
+    expect(
+      isOpenedActivityEntryVisible(openedSnapshot, useAppStore.getState(), [botB], [thread])
+    ).toBe(false)
   })
 })
