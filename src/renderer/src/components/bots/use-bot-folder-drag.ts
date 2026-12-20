@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react'
 import {
+  matchesDragPointerEnd,
   matchesDragPointerMove,
   type DragPointerSession
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
@@ -79,7 +80,14 @@ export function useBotFolderDrag(
     }
     let marked: HTMLElement | undefined
     let pointer: PointerEvent | null = null
+    let frame: number | undefined
+    function scheduleDraw() {
+      if (frame === undefined) {
+        frame = requestAnimationFrame(draw)
+      }
+    }
     function draw() {
+      frame = undefined
       if (!list || !id || !pointer) {
         return
       }
@@ -97,15 +105,29 @@ export function useBotFolderDrag(
     function move(event: PointerEvent) {
       if (session && matchesDragPointerMove(session, event)) {
         pointer = event
+        scheduleDraw()
+      }
+    }
+    function release(event: PointerEvent) {
+      if (session && matchesDragPointerEnd(session, event)) {
+        if (frame !== undefined) {
+          cancelAnimationFrame(frame)
+        }
+        pointer = event
         draw()
       }
     }
     window.addEventListener('pointermove', move)
-    list.addEventListener('scroll', draw)
+    window.addEventListener('pointerup', release, true)
+    list.addEventListener('scroll', scheduleDraw)
     return () => {
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame)
+      }
       marked?.removeAttribute('data-bot-folder-drop')
       window.removeEventListener('pointermove', move)
-      list.removeEventListener('scroll', draw)
+      window.removeEventListener('pointerup', release, true)
+      list.removeEventListener('scroll', scheduleDraw)
     }
   }, [id, listRef, manual, sessionRef])
 }
@@ -126,9 +148,9 @@ export function dropInBotFolders(
     return
   }
   if (id.startsWith('folder:')) {
-    const to = target.folder
-    if (to) {
-      void saveFolders((layout) => reorderFolder(layout, id.slice(7), to))
+    const { folder: to, after } = target
+    if (to && after !== undefined) {
+      void saveFolders((layout) => reorderFolder(layout, id.slice(7), to, after))
     }
     return
   }

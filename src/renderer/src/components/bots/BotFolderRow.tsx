@@ -45,7 +45,7 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   const shift = (step: number) => {
     const target = layout.folders[index + step]
     if (target) {
-      void saveFolders((l) => reorderFolder(l, folder.id, target.id))
+      void saveFolders((l) => reorderFolder(l, folder.id, target.id, step > 0))
     }
   }
   const Item = context ? ContextMenuItem : DropdownMenuItem

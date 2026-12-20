@@ -12,7 +12,7 @@ import { BotGroupFaces } from './BotGroupFaces'
 import { BotPickFilter, BotPickNoMatches, BotPickRow } from './BotPickList'
 import { FolderGlyph } from './BotFolderMenu'
 import { folderNameKey, type BotFolder } from './bot-sidebar-folders'
-import { useBotPurposes } from './use-bot-purposes'
+import { useKnownBotPurposes } from './use-bot-purposes'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 type Candidate = { entry: Entry; parent?: BotFolder }
@@ -40,7 +40,7 @@ export function BotFolderMembers({
   const [scroll, setScroll] = useState<HTMLDivElement | null>(null)
   const filterRef = useRef<HTMLInputElement>(null)
   const bots = useBots()
-  const purposes = useBotPurposes(eligible.some(({ entry }) => entry.kind === 'bot'))
+  const purposes = useKnownBotPurposes()
   const local =
     useBotComputerLabel(LOCAL_EXECUTION_HOST_ID) ?? t('bots.folders.local', 'This computer')
   const hosts = useMemo(

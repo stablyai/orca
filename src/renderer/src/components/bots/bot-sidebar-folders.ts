@@ -124,14 +124,23 @@ export function moveToFolder(
   }
 }
 
-export function reorderFolder(layout: FolderLayout, id: string, target: string): FolderLayout {
+export function reorderFolder(
+  layout: FolderLayout,
+  id: string,
+  target: string,
+  after: boolean
+): FolderLayout {
   const folders = layout.folders.slice()
   const from = folders.findIndex((f) => f.id === id)
   const to = folders.findIndex((f) => f.id === target)
   if (from === -1 || to === -1 || from === to) {
     return layout
   }
-  folders.splice(to, 0, ...folders.splice(from, 1))
+  const index = to - Number(from < to) + Number(after)
+  if (from === index) {
+    return layout
+  }
+  folders.splice(index, 0, ...folders.splice(from, 1))
   return { ...layout, folders }
 }
 
