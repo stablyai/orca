@@ -15,6 +15,7 @@ import {
 } from 'orca'
 import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
+import { SampleNotice } from './sample-notice'
 import type { BudgetChange, BudgetSummary, BudgetsView, DoctorCap } from './budgets-protocol'
 
 const view = atom<BudgetsView | null>(null)
@@ -103,20 +104,20 @@ function budgetFields(key: string, tiers: string, limit: string) {
   )
 }
 
-function budgetCard(budget: BudgetSummary) {
+function budgetCard(budget: BudgetSummary, sample?: boolean) {
   const key = scopeKey(budget.scope)
   const tiers = budget.tiers.join(', ')
   const limit = String(budget.limit)
   return (
     <Card key={key}>
       <Stack gap="xs">
-        <Row justify="between">
+        <Row wrap justify="between">
           <Text>{budget.name}</Text>
           <Text muted>{`${budget.spent} of ${budget.limit} spent`}</Text>
         </Row>
         {budgetFields(key, tiers, limit)}
         <Button
-          disabled={read(busy)}
+          disabled={read(busy) || sample}
           onPress={() =>
             saveBudget(
               key,
@@ -133,7 +134,7 @@ function budgetCard(budget: BudgetSummary) {
   )
 }
 
-function newBudgetCard(targets: BudgetsView['targets']) {
+function newBudgetCard(targets: BudgetsView['targets'], sample?: boolean) {
   const target = targets.find((candidate) => scopeKey(candidate) === read(picked)) ?? targets[0]
   if (!target) {
     return null
@@ -150,7 +151,7 @@ function newBudgetCard(targets: BudgetsView['targets']) {
         />
         {budgetFields('new', '', '')}
         <Button
-          disabled={read(busy) || !field('new:limit').trim()}
+          disabled={read(busy) || sample || !field('new:limit').trim()}
           onPress={() =>
             saveBudget(
               'new',
@@ -181,7 +182,7 @@ function saveDoctorCap(cap: DoctorCap): void {
   save({ action: 'doctor', ...cap }, 'doctor')
 }
 
-function doctorCard(cap: DoctorCap) {
+function doctorCard(cap: DoctorCap, sample?: boolean) {
   const value = (key: keyof DoctorCap) => field(`doctor:${key}`, String(cap[key]))
   return (
     <Card>
@@ -191,7 +192,7 @@ function doctorCard(cap: DoctorCap) {
           <Input key={key} label={label} value={value(key)} onChange={type(`doctor:${key}`)} />
         ))}
         <Button
-          disabled={read(busy)}
+          disabled={read(busy) || sample}
           onPress={() =>
             saveDoctorCap({
               maxConcurrent: number(value('maxConcurrent')),
@@ -230,6 +231,14 @@ export default function Panel() {
           Refresh
         </Button>
       </Row>
+      <SampleNotice
+        sample={current?.sample}
+        error={current?.error}
+        reload={() => {
+          set(fields, {})
+          return load()
+        }}
+      />
       {read(failure) ? <Callout tone="danger">{read(failure)}</Callout> : null}
       {current?.error ? <Text tone="warning">{current.error}</Text> : null}
       {current && !current.organisation && !current.error ? (
@@ -241,9 +250,9 @@ export default function Panel() {
           owners and admins can save changes.
         </Text>
       ) : null}
-      {current?.budgets.map(budgetCard)}
-      {current?.organisation ? newBudgetCard(current.targets) : null}
-      {current?.doctor ? doctorCard(current.doctor) : null}
+      {current?.budgets.map((budget) => budgetCard(budget, current.sample))}
+      {current?.organisation ? newBudgetCard(current.targets, current.sample) : null}
+      {current?.doctor ? doctorCard(current.doctor, current.sample) : null}
     </Stack>
   )
 }

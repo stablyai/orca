@@ -17,6 +17,7 @@ export type BudgetsView = {
   targets: { kind: BudgetScopeKind; id: string | null; name: string }[]
   doctor: DoctorCap | null
   error: string | null
+  sample?: boolean
 }
 
 export type BudgetChange =

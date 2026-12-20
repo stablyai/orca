@@ -67,7 +67,8 @@ It reads the folder on this computer only.
 
 **Sample data** (setting `sampleData`, or **Show sample data** on a panel that cannot load) makes Kanban, the
 ticket view and Inbox show invented rows (`src/bridge/fixtures.ts` in `@quibo/core`) without opening any database, and marks
-them as sample data. Send and reply are refused before the MCP hub is read. The Workers panel is unaffected.
+them as sample data. Workflows, Members, Budgets and Machines show invented rows with their write controls disabled, and
+the worker refuses writes without reaching the engine. Send and reply are refused before the MCP hub is read. The Workers panel is unaffected.
 Starting Quibo with `QUIBO_FIXTURE_MODE=1` forces sample data on (the setting cannot turn it off) and also gives
 the Workers panel invented agents. No database, hub, MCP server, terminal host or session transcript is read.
 Without either, set **Database env file**; on macOS only, an empty setting falls back to the Keychain
