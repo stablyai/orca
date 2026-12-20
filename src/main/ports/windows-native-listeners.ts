@@ -2,15 +2,15 @@ import { isIP } from 'node:net'
 import { isMainThread } from 'node:worker_threads'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { awaitWithinDeadline } from '../../shared/concurrency/promise-timeout-fallback'
-import { loadWindowsSecurityAsync } from '../../shared/secure-storage/windows-security-addon'
+import { getLoadedWindowsSecurity } from '../../shared/secure-storage/windows-security-addon'
 import { parseAddressWithPort } from './local-workspace-port-address'
 import type { RawListeningPort } from './local-workspace-port-scan-state'
 import { MAX_QUEUED_CALLS } from './port-scan-command-client'
 
 const MAX_LISTENERS = 4096
 const MAX_ROW_LENGTH = 80
-const NATIVE_TIMEOUT_MS = 150
-const QUEUE_WAIT_MS = 75
+const NATIVE_TIMEOUT_MS = 50
+const QUEUE_WAIT_MS = 25
 
 export function parseWindowsNativeListeners(snapshot: unknown): RawListeningPort[] | undefined {
   if (
@@ -52,21 +52,16 @@ export function parseWindowsNativeListeners(snapshot: unknown): RawListeningPort
 let disabled = false
 let gate: PrioritySemaphore | undefined
 
-async function readSnapshot(deadline: number): Promise<RawListeningPort[] | undefined> {
-  const loaded = await loadWindowsSecurityAsync()
-  if (
-    disabled ||
-    performance.now() >= deadline ||
-    'error' in loaded ||
-    !loaded.addon.hasNativeExport('tcpListenersAsync')
-  ) {
-    return undefined
-  }
-  return parseWindowsNativeListeners(await loaded.addon.tcpListenersAsync?.())
+async function readSnapshot(read: () => Promise<string>): Promise<RawListeningPort[] | undefined> {
+  return parseWindowsNativeListeners(await read())
 }
 
 export async function readWindowsNativeListeners(): Promise<RawListeningPort[] | undefined> {
   if (!isMainThread || disabled) {
+    return undefined
+  }
+  const addon = getLoadedWindowsSecurity()?.addon
+  if (!addon?.tcpListenersAsync || !addon.hasNativeExport('tcpListenersAsync')) {
     return undefined
   }
   gate ??= new PrioritySemaphore(1)
@@ -85,12 +80,15 @@ export async function readWindowsNativeListeners(): Promise<RawListeningPort[] |
     if (disabled || performance.now() - start >= QUEUE_WAIT_MS) {
       return undefined
     }
-    const result = await awaitWithinDeadline(readSnapshot(deadline), deadline, () =>
+    const result = await awaitWithinDeadline(readSnapshot(addon.tcpListenersAsync), deadline, () =>
       performance.now()
     )
     // An in-flight kernel read can't be cancelled. Never queue another after a timeout.
     if (!result.ok || !result.value || performance.now() >= deadline) {
       disabled = true
+      console.warn(
+        '[workspace-ports] Native listener read failed or timed out. Using netstat until restart.'
+      )
       return undefined
     }
     return result.value

@@ -56,6 +56,11 @@ const requireFromHere = createRequire(
 
 let loaded: WindowsSecurity | { error: string } | null = null
 
+/** Optional callers can reuse the prepared binding without initiating a cold native load. */
+export function getLoadedWindowsSecurity(): WindowsSecurity | undefined {
+  return loaded && 'addon' in loaded ? loaded : undefined
+}
+
 /** Load orcad’s staged binary at its slot root; desktop/CLI packages must resolve inside the app.
  * Bare package lookup could escape to C:\node_modules, which another local user can create. */
 export function loadWindowsSecurity(): WindowsSecurity | { error: string } {
