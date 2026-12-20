@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as WorktreeListingModule from '../../../git/worktrees/catalog/worktree-listing'
+import type * as WslUncAccessGateModule from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -18,6 +19,10 @@ vi.mock('../../../git/worktrees/catalog/worktree-listing', async (importOriginal
 }))
 vi.mock('./repo-worktree-admin-fingerprint', () => ({
   createLocalAdminFingerprintVerifier
+}))
+vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof WslUncAccessGateModule>()),
+  blockedWslDistroForPath: vi.fn(async () => null)
 }))
 
 import { trackTerminalSpawnDispatch } from '../../../agent-launch/agent-launch-not-started'
@@ -272,12 +277,14 @@ describe('missing Git selector classification', () => {
   it.skipIf(process.platform !== 'win32')(
     'keeps selector_not_found for WSL repos when host Git is missing',
     async () => {
+      readTranslatedWorktreeGraph.mockClear()
       const wslRepo = makeRepo({ path: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo' })
       readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent())
       const wslRuntime = makeRuntime([wslRepo])
       await expect(wslRuntime.showManagedWorktree(`path:${wslRepo.path}`)).rejects.toThrow(
         'selector_not_found'
       )
+      expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(1)
     }
   )
 })
