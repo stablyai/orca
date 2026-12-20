@@ -138,7 +138,7 @@ final class WatchSessionModel: ObservableObject {
   }
 
   var phoneStatusLabel: String? {
-    phase ?? phoneStatus.label ?? WatchStatusCopy.availabilityNote(snapshot: snapshot, reachable: reachable)
+    phase ?? phoneStatus.label ?? WatchStatusCopy.availabilityNote(snapshot: snapshot, reachable: true)
   }
 
   var emptyState: WatchEmptyCopy? {
