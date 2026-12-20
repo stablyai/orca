@@ -1,3 +1,5 @@
+import { agyProfileRoutingEnabled } from '../../../../shared/shell/launch/agents/agy-shell-function'
+import { profileUsage } from './antigravity-profile-usage'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -70,7 +72,7 @@ export type InactiveAntigravityReadResult =
   | { kind: 'error'; refreshedCredentials: string | null }
 
 export const toInactiveAntigravityRecordInput = (
-  account: { id: string; credentials: string },
+  account: { id: string; credentials: string; profileRevision?: string },
   outcome: InactiveAntigravityReadResult | null
 ) =>
   outcome &&
@@ -81,6 +83,7 @@ export const toInactiveAntigravityRecordInput = (
     ? {
         accountId: account.id,
         originalCredentials: account.credentials,
+        ...(account.profileRevision ? { profileRevision: account.profileRevision } : {}),
         refreshedCredentials: outcome.refreshedCredentials,
         limits: outcome.kind === 'ok' ? outcome.limits : null
       }
@@ -175,7 +178,7 @@ async function readRefreshedTokenFile(tokenPath: string, original: string): Prom
 }
 
 export async function fetchInactiveAntigravityAccountUsage(
-  account: { id: string; credentials: string },
+  account: { id: string; credentials: string; profileRevision?: string },
   runner: HostAntigravityRunner & { verifiedVersion: string },
   options: {
     signal?: AbortSignal
@@ -190,6 +193,51 @@ export async function fetchInactiveAntigravityAccountUsage(
   if (isAntigravityUsageRuntimeUnsupported(runtimeKey)) {
     return { kind: 'unsupported-runtime' }
   }
+  const now = options.now ?? Date.now
+  function classify(
+    result: Awaited<ReturnType<HostAntigravityRunner['run']>>,
+    refreshedCredentials: string | null
+  ): InactiveAntigravityReadResult {
+    const reading = parseAntigravityUsageStdout(result.stdout)
+    // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
+    if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
+      markAntigravityUsageRuntimeUnsupported(runtimeKey)
+      return { kind: 'unsupported-runtime' }
+    }
+    if (options.signal?.aborted) {
+      return { kind: 'skipped', probed: true }
+    }
+    if (
+      !reading &&
+      (result.timedOut || result.code !== 0) &&
+      stderrShowsInteractiveSignIn(result.stderr)
+    ) {
+      return { kind: 'sign-in-hold', refreshedCredentials }
+    }
+    if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
+      return { kind: 'error', refreshedCredentials }
+    }
+
+    const projected = projectAntigravityUsageLimits(reading, now())
+    return {
+      kind: 'ok',
+      limits: {
+        ...projected,
+        usageMetadata: { ...projected.usageMetadata, authProvenance: runtimeKey }
+      },
+      refreshedCredentials
+    }
+  }
+  if (agyProfileRoutingEnabled()) {
+    if (!account.profileRevision) {
+      return { kind: 'skipped' }
+    }
+    const result = await profileUsage(runner, options.signal, {
+      id: account.id,
+      revision: account.profileRevision
+    })
+    return result ? classify(result, null) : { kind: 'skipped' }
+  }
   if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
     return { kind: 'skipped' }
   }
@@ -202,7 +250,6 @@ export async function fetchInactiveAntigravityAccountUsage(
     return { kind: 'skipped' }
   }
 
-  const now = options.now ?? Date.now
   const root = usageRootPath(options.usageRootDir)
   const safeId = createHash('sha256').update(account.id).digest('hex').slice(0, 16)
   const dirName = `${safeId}-${randomUUID()}`
@@ -240,35 +287,7 @@ export async function fetchInactiveAntigravityAccountUsage(
     })
     const refreshedCredentials = await readRefreshedTokenFile(tokenPath, account.credentials)
 
-    const reading = parseAntigravityUsageStdout(result.stdout)
-    // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
-    if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
-      markAntigravityUsageRuntimeUnsupported(runtimeKey)
-      return { kind: 'unsupported-runtime' }
-    }
-    if (options.signal?.aborted) {
-      return { kind: 'skipped', probed: true }
-    }
-    if (
-      !reading &&
-      (result.timedOut || result.code !== 0) &&
-      stderrShowsInteractiveSignIn(result.stderr)
-    ) {
-      return { kind: 'sign-in-hold', refreshedCredentials }
-    }
-    if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
-      return { kind: 'error', refreshedCredentials }
-    }
-
-    const projected = projectAntigravityUsageLimits(reading, now())
-    return {
-      kind: 'ok',
-      limits: {
-        ...projected,
-        usageMetadata: { ...projected.usageMetadata, authProvenance: runtimeKey }
-      },
-      refreshedCredentials
-    }
+    return classify(result, refreshedCredentials)
   } finally {
     await rm(privateHome, { recursive: true, force: true }).catch(() => {})
     activeInactiveAntigravityHomeNames.delete(dirName)

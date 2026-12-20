@@ -1,3 +1,8 @@
+import { agyProfileRoutingEnabled } from '../../../../../shared/shell/launch/agents/agy-shell-function'
+import {
+  profileAccounts,
+  profileAccountState
+} from '../../../../antigravity/profiles/antigravity-profile-accounts'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
@@ -28,6 +33,7 @@ type SelectionRuntime = Pick<
 > &
   AgyLaunchSettingsRuntime
 type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
+type SavedSelect = AccountSelect & { accountId: string }
 
 /** Selects a saved Antigravity account: agy's login now, chats at their next send, and the host's
  *  agy terminals per the running-sessions setting. */
@@ -36,6 +42,17 @@ export async function selectAntigravityAccount(
   runtime: OrcaRuntimeService
 ): Promise<AntigravityAccountSelectResult> {
   const { target, accountId, answersAsk } = params
+  if (target.runtime === 'host' && agyProfileRoutingEnabled() && !answersAsk) {
+    const state = profileAccountState(await profileAccounts().select(accountId))
+    void runtime
+      .getUsageRateLimits?.()
+      ?.refreshForAntigravityAccountChange(target)
+      .catch(() => {})
+    return withAntigravityChatBackend(runtime, target, state)
+  }
+  if (accountId === null) {
+    throw new Error('System Default selection is unavailable.')
+  }
   const service = await getAntigravityAccountService(target)
   if (answersAsk) {
     return answerAntigravityTerminalsAsk(runtime, target, accountId, service)
@@ -44,7 +61,8 @@ export async function selectAntigravityAccount(
   if (target.runtime === 'host' && antigravitySignInHoldsNativeLogin()) {
     throw new HostCopyError('antigravitySigningInSelectLater')
   }
-  const result = await applyAntigravityAccountSelection(runtime, service, params, undefined, () => {
+  const saved = { ...params, accountId }
+  const result = await applyAntigravityAccountSelection(runtime, service, saved, undefined, () => {
     const store = runtime.requireStore?.()
     const settings = store?.getSettings()
     if (store && settings) {
@@ -56,7 +74,7 @@ export async function selectAntigravityAccount(
 export async function applyAntigravityAccountSelection(
   runtime: SelectionRuntime,
   service: AntigravityAccountService,
-  { target, accountId, movesRunningSessions, runningSessions }: AccountSelect,
+  { target, accountId, movesRunningSessions, runningSessions }: SavedSelect,
   guard?: AntigravitySelectionGuard,
   onPersonMovedHost?: () => void
 ): Promise<AntigravityAccountSelectResult> {

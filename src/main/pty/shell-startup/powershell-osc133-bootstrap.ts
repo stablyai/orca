@@ -41,6 +41,7 @@ ${getPowerShellAgentWrappers()}
         # Capture FIRST; any other expression can clobber PowerShell's success bit.
         $fakeExitCode = [int](!$global:?)
         Set-StrictMode -Off
+        $osc = $Global:__OrcaOsc133State
         $result = ""
 
         if ($PWD.Provider.Name -eq 'FileSystem') {
@@ -51,21 +52,21 @@ ${getPowerShellAgentWrappers()}
             }
             if ($cwdPath -match '^[A-Za-z]:/') { $cwdPath = '/' + $cwdPath }
             $cwdPath = ($cwdPath.Split('/') | ForEach-Object { [System.Uri]::EscapeDataString($_) }) -join '/'
-            $result += "$($Global:__OrcaOsc133State.Esc)]7;file://localhost$cwdPath$($Global:__OrcaOsc133State.Bel)"
+            $result += "$($osc.Esc)]7;file://localhost$cwdPath$($osc.Bel)"
         }
 
         # Emit D from prompt, not readline state. Some profile setups bypass
         # PSConsoleHostReadLine; the consumer only needs completion.
-        if ($Global:__OrcaOsc133State.HasSeenPrompt) {
-            $result += "$($Global:__OrcaOsc133State.Esc)]133;D;$fakeExitCode$($Global:__OrcaOsc133State.Bel)"
+        if ($osc.HasSeenPrompt) {
+            $result += "$($osc.Esc)]133;D;$fakeExitCode$($osc.Bel)"
         }
-        $Global:__OrcaOsc133State.HasSeenPrompt = $true
+        $osc.HasSeenPrompt = $true
 
-        $result += "$($Global:__OrcaOsc133State.Esc)]133;A$($Global:__OrcaOsc133State.Bel)"
+        $result += "$($osc.Esc)]133;A$($osc.Bel)"
         # Preserve the previous success/failure value for prompts that inspect it.
         if ($fakeExitCode -ne 0) { Write-Error "failure" -ea ignore }
-        $result += $Global:__OrcaOsc133State.OriginalPrompt.Invoke()
-        $result += "$($Global:__OrcaOsc133State.Esc)]133;B$($Global:__OrcaOsc133State.Bel)"
+        $result += $osc.OriginalPrompt.Invoke()
+        $result += "$($osc.Esc)]133;B$($osc.Bel)"
         $result
     }
 
@@ -97,7 +98,11 @@ ${getPowerShellAgentWrappers()}
 const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = POWERSHELL_OSC133_BOOTSTRAP.replace(
   /^[ \t]*#.*\n/gm,
   ''
-).replace(/^[ \t]+/gm, '')
+)
+  .replace(/^[ \t]+/gm, '')
+  .replaceAll('-ErrorAction SilentlyContinue', '-ea 0')
+  .replaceAll('-ErrorAction Stop', '-ea Stop')
+  .replace(/^(\$[\w:.]+) = /gm, '$1=')
 
 export function getPowerShellOsc133Bootstrap(): string {
   return POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD

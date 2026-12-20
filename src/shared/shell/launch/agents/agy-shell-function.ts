@@ -34,20 +34,18 @@ if ((Get-Command agy -ErrorAction SilentlyContinue | Select-Object -First 1).Com
   }
 }
 function Global:__OrcaRunAgy {
-    if (-not $env:ORCA_AGY_LAUNCHER) {
+    $exe = $env:ORCA_AGY_LAUNCHER
+    if ($exe) {
+      $argv = @('__agy-profile') + @(__OrcaEscapeNativeArgs $exe $args)
+    } else {
       if ($args[0] -ne 'default' -and ($args[0] -ne 'current' -or $env:ORCA_AGY_UNAVAILABLE)) { throw 'Managed agy requires a native Orca launcher.' }
-      $binary = (Get-Command agy -All -CommandType Application -ErrorAction Stop |
-        Where-Object { $_.Extension -in '.exe', '.com' } | Select-Object -First 1 -ExpandProperty Source)
-      if (-not $binary) { throw 'A native agy executable is required.' }
-      $argv = @(__OrcaEscapeNativeArgs $binary @($args | Select-Object -Skip 1))
-      if ($MyInvocation.ExpectingInput) { $input | & $binary @argv }
-      else { & $binary @argv }
-      $global:LASTEXITCODE = $LASTEXITCODE
-      return
+      $exe = Get-Command agy -All -CommandType Application -ErrorAction Stop |
+        Where-Object { $_.Extension -in '.exe', '.com' } | Select-Object -First 1 -ExpandProperty Source
+      if (-not $exe) { throw 'A native agy executable is required.' }
+      $argv = @(__OrcaEscapeNativeArgs $exe @($args | Select-Object -Skip 1))
     }
-    $argv = @(__OrcaEscapeNativeArgs $env:ORCA_AGY_LAUNCHER $args)
-    if ($MyInvocation.ExpectingInput) { $input | & $env:ORCA_AGY_LAUNCHER __agy-profile @argv }
-    else { & $env:ORCA_AGY_LAUNCHER __agy-profile @argv }
+    if ($MyInvocation.ExpectingInput) { $input | & $exe @argv }
+    else { & $exe @argv }
     $global:LASTEXITCODE = $LASTEXITCODE
 }
 }

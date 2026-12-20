@@ -1,3 +1,8 @@
+import { agyProfileRoutingEnabled } from '../../../../../shared/shell/launch/agents/agy-shell-function'
+import {
+  profileAccounts,
+  profileAccountState
+} from '../../../../antigravity/profiles/antigravity-profile-accounts'
 import { defineMethod, defineStreamingMethod, type RpcContext, notShared } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -48,7 +53,11 @@ function detectChatAuth(runtime: OrcaRuntimeService) {
   })
 }
 
-const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
+const agySignInHost = (
+  runtime: OrcaRuntimeService,
+  intent?: string,
+  profile?: chatSignIn.AntigravityChatSignInHost['profile']
+) =>
   createAgySignInHost(
     runtime,
     {
@@ -58,7 +67,8 @@ const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
       },
       saveCurrent: saveCurrentAgyLogin
     },
-    intent
+    intent,
+    profile
   )
 
 // The selected account the accepted sign-in replaces in agy's login, which the new login takes over
@@ -136,7 +146,13 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityList',
     ...notShared('workspace'),
     params: paramsSchema.AntigravityAccountListParams,
-    handler: accountsAnswer((service) => service.listAccounts(), 'sync')
+    handler: async (params, ctx) => {
+      if (params.runtime === 'host' && agyProfileRoutingEnabled()) {
+        const state = profileAccountState(await profileAccounts().read())
+        return chatBackend.withAntigravityChatBackend(ctx.runtime, params, state)
+      }
+      return accountsAnswer((service) => service.listAccounts(), 'sync')(params, ctx)
+    }
   }),
   defineMethod({
     // Settings' Show account: reading agy's login may raise a keychain dialog, which List avoids.
@@ -185,8 +201,19 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityChatSignInStart',
     ...notShared('accounts-admin'),
     params: paramsSchema.AntigravityChatSignInStartParams,
-    handler: async ({ intent }, ctx) => {
+    handler: async ({ intent, accountId }, ctx) => {
       const owner = signInOwner(ctx)
+      if (agyProfileRoutingEnabled()) {
+        const profile = await profileAccounts().login(accountId)
+        return chatSignIn.startAntigravityChatSignIn(
+          agySignInHost(ctx.runtime, intent, profile),
+          owner,
+          intent
+        )
+      }
+      if (accountId) {
+        throw new Error('Antigravity profile sign-in is unavailable.')
+      }
       // Adding an account replaces agy's login, so the one it has is saved first, without an email
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       const host = agySignInHost(ctx.runtime, intent)

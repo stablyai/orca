@@ -136,7 +136,7 @@ export async function assertOutsideGemini(root: string, userHome?: string) {
   }
 }
 
-async function profileContext(userDataDir: string, userHome?: string) {
+export async function profileContext(userDataDir: string, userHome?: string) {
   const root = antigravityProfilesRoot(userDataDir)
   const base = await lstatIfPresent(resolve(userDataDir))
   if (base && !base.isDirectory()) {
@@ -196,10 +196,10 @@ export async function ensureAntigravityProfileDir(
 export async function writeAntigravityHostPointer(
   userDataDir: string,
   profileDir: string | null,
-  options?: { userHome?: string }
+  options?: { userHome?: string; unavailable?: boolean }
 ) {
   const { root, pointer } = await profileContext(userDataDir, options?.userHome)
-  if (profileDir !== null) {
+  if (profileDir !== null && !options?.unavailable) {
     await validateProfile(root, profileDir)
   }
   const existing = await lstatIfPresent(pointer)
@@ -210,7 +210,7 @@ export async function writeAntigravityHostPointer(
   await writeFileDurable(
     durableWriteTempPath(pointer),
     pointer,
-    profileDir ?? SYSTEM_DEFAULT,
+    options?.unavailable ? 'sign-in-required' : (profileDir ?? SYSTEM_DEFAULT),
     0o600
   )
   return pointer

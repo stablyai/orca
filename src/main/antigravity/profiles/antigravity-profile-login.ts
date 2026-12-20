@@ -146,39 +146,41 @@ export function runProfileLogin(
           await rename(dir, target)
           cleanup = undefined
         }
-        if (!live || account?.needsReauth || !account?.subject) {
-          try {
-            if (!live) {
+        try {
+          if (!live) {
+            await assertReserved(target)
+            if ((await profileCredential(target)).login.contents !== grant.contents) {
+              throw new Error('Antigravity login changed.')
+            }
+          }
+          await checkTarget(true)
+          await save(next, account)
+        } catch (error) {
+          const persisted = await read(id).catch(() => null)
+          const actual = { ...persisted, updatedAt: undefined }
+          if (
+            !persisted ||
+            isDeepStrictEqual(account, persisted) ||
+            !isDeepStrictEqual(actual, { ...next, updatedAt: undefined })
+          ) {
+            if (!live && persisted !== null && persisted?.needsReauth !== false) {
               await assertReserved(target)
-              if ((await profileCredential(target)).login.contents !== grant.contents) {
-                throw new Error('Antigravity login changed.')
+              await rename(target, retired)
+              cleanup = retired
+            } else if (live && !account?.needsReauth && isDeepStrictEqual(persisted, account)) {
+              const current = await profileCredential(target)
+              if (current.login.contents === grant.contents) {
+                await live.assertLocation()
+                await publishProfileCredential({ ...current, login: live.login }, current)
               }
             }
-            await checkTarget(true)
-            await save(next, account)
-          } catch (error) {
-            const persisted = await read(id).catch(() => null)
-            const actual = { ...persisted, updatedAt: undefined }
-            if (!persisted || !isDeepStrictEqual(actual, { ...next, updatedAt: undefined })) {
-              if (!live && persisted !== null && persisted?.needsReauth !== false) {
-                await assertReserved(target)
-                await rename(target, retired)
-                cleanup = retired
-              } else if (live && !account?.needsReauth && isDeepStrictEqual(persisted, account)) {
-                const current = await profileCredential(target)
-                if (current.login.contents === grant.contents) {
-                  await live.assertLocation()
-                  await publishProfileCredential({ ...current, login: live.login }, current)
-                }
-              }
-              throw error
-            }
+            throw error
           }
-          if (account?.needsReauth) {
-            await rm(join(target, pending)).catch(() =>
-              console.warn('[antigravity] Pending marker cleanup failed.')
-            )
-          }
+        }
+        if (account?.needsReauth) {
+          await rm(join(target, pending)).catch(() =>
+            console.warn('[antigravity] Pending marker cleanup failed.')
+          )
         }
         return null
       })

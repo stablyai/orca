@@ -22,6 +22,7 @@ export type InactiveAntigravityCandidatesSnapshot = {
   accounts: {
     id: string
     email: string | null
+    profileRevision?: string
     credentials: string
     storedReadingUpdatedAt: number | null
     storedReading?: ProviderRateLimits | null
@@ -30,6 +31,7 @@ export type InactiveAntigravityCandidatesSnapshot = {
 
 export type InactiveAntigravityUsageRecordInput = {
   accountId: string
+  profileRevision?: string
   originalCredentials: string
   refreshedCredentials?: string | null
   limits?: ProviderRateLimits | null

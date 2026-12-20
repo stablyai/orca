@@ -104,10 +104,8 @@ function envWithInstallDirectoriesOnPath(
   if (missingDirs.length === 0) {
     return env
   }
-  const nextEnv: NodeJS.ProcessEnv = {
-    ...env,
-    [pathKey]: [...existingEntries, ...missingDirs].join(pathDelimiter)
-  }
+  const path = [...existingEntries, ...missingDirs].join(pathDelimiter)
+  const nextEnv = { ...env, [pathKey]: path }
   if (isWin) {
     deleteAlternateCaseKeys(nextEnv, pathKey)
   }
@@ -208,6 +206,7 @@ export async function verifyHostAntigravityVersion(
 export type HostAntigravityRunOptions = { env?: NodeJS.ProcessEnv; cwd?: string }
 
 export type HostAntigravityRunner = {
+  program?: string
   homePath: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
@@ -231,8 +230,7 @@ export async function prepareHostAntigravityRunner(
     now?: () => number
   }
 ): Promise<HostAntigravityRunner | null> {
-  const platform = options.platform ?? process.platform
-  const now = options.now ?? Date.now
+  const { platform = process.platform, now = Date.now } = options
   // Why the env agent launches use: agy lives on the login-shell or saved Windows PATH, not Electron's.
   const env = buildAntigravityHostProbeEnv(
     await (options.resolveEnvironment ?? hostShellEnvironment)(),
@@ -321,5 +319,6 @@ export async function prepareHostAntigravityRunner(
     verifyHostAntigravityVersion(program, runCommand, () =>
       runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, env)
     )
-  return { homePath: resolveAntigravityHostHome(env, platform), env, platform, run, verifyVersion }
+  const homePath = resolveAntigravityHostHome(env, platform)
+  return { program, homePath, env, platform, run, verifyVersion }
 }

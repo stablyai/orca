@@ -1,4 +1,3 @@
-import { resolveWindowsShellLaunchArgs } from '../../providers/shell-launch/windows/shell-args'
 import { addOrcaWslInteropEnv } from '../../pty/shell-startup/wsl-orca-env'
 import * as headless from './agy-headless-launch'
 import { pinAgyWorkerPath } from './agy-worker-path'
@@ -50,12 +49,24 @@ afterEach(async () => {
   await rm(data, { recursive: true, force: true })
 })
 
-it('keeps a fresh Windows PowerShell 5.1 terminal within the CreateProcessW limit', () => {
-  const shell = String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`
-  const cwd = String.raw`C:\Users\runneradmin\AppData\Local\Temp\orca-serve-switch-123456\userData\home\orca\workspaces\repo\arapaima`
-  const { shellArgs } = resolveWindowsShellLaunchArgs(shell, cwd, cwd)
-  expect([shell, ...shellArgs].join(' ').length + 1).toBeLessThanOrEqual(32_767)
-})
+it.each([false, true])(
+  'keeps PowerShell 5.1 within CreateProcessW limits (routing %s)',
+  async (enabled) => {
+    vi.resetModules()
+    const gate = await import('../../../shared/shell/launch/agents/agy-shell-function')
+    vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(enabled)
+    const { resolveWindowsShellLaunchArgs } =
+      await import('../../providers/shell-launch/windows/shell-args')
+    const shell = String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`
+    const cwd = String.raw`C:\Users\runneradmin\AppData\Local\Temp\orca-serve-switch-123456\userData\home\orca\workspaces\repo\arapaima`
+    const { shellArgs } = resolveWindowsShellLaunchArgs(shell, cwd, cwd)
+    expect(
+      Buffer.from(shellArgs.at(-1)!, 'base64').toString('utf16le').includes('Global:agy')
+    ).toBe(enabled)
+    const length = [shell, ...shellArgs].join(' ').length + 1
+    expect(length).toBeLessThanOrEqual(31_000)
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'pins direct resumes while fresh nested launches follow the committed selection',
@@ -374,7 +385,7 @@ it.skipIf(process.platform === 'win32')(
     for (const name of ['agy.cmd', 'agy.bat', 'agy.exe']) {
       await writeFile(
         join(data, name),
-        name === 'agy.exe' ? '#!/bin/sh\necho "$1"\ncat\n' : '#!/bin/sh\necho sentinel\n',
+        name === 'agy.exe' ? '#!/bin/sh\necho "$1"\ncat\nexit 42\n' : '#!/bin/sh\necho sentinel\n',
         { mode: 0o700 }
       )
     }
@@ -383,7 +394,10 @@ ${POWERSHELL_AGY_FUNCTION}
 function Get-Command {
   Microsoft.PowerShell.Core\\Get-Command ./agy.cmd, ./agy.bat, ./agy.exe -CommandType Application
 }
-'pipeline' | __OrcaRunAgy default 'a&whoami'`
+'pipeline' | __OrcaRunAgy default 'a&whoami'
+if ($LASTEXITCODE -ne 42) { exit 2 }
+$env:ORCA_AGY_UNAVAILABLE='1'
+try { __OrcaRunAgy current; exit 3 } catch { exit 0 }`
     const result = await runProcess({
       program: 'pwsh',
       args: ['-NoProfile', '-Command', script],
@@ -396,6 +410,7 @@ function Get-Command {
       }
       throw error
     })
+    expect(result.code, result.stderr).toBe(0)
     expect(result.stdout.trim(), result.stderr).toBe('a&whoami\npipeline')
   }
 )

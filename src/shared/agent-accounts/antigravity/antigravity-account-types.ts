@@ -8,6 +8,7 @@ export const ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS = ANTIGRAVITY_KEYCHAIN_PROMPT
 
 export type AntigravityAccountSummary = {
   id: string
+  needsReauth?: boolean
   email: string | null
   /** The name the user gave this account; the email stays its sign-in identity. */
   displayName?: string
