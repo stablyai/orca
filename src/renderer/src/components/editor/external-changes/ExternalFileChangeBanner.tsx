@@ -7,6 +7,8 @@ import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { useAppStore } from '@/store/index'
+import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { hasPendingEditorSave } from '../save/queue/editor-save-slots'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -148,10 +150,13 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       for (const tab of editorModelSiblingTabs(current, live)) {
         notifyEditorFileCacheStale(tab.id, result.content)
       }
-      // Typing during the read may already have reached the new disk text.
+      // A queued Save still owes its transformations and a guarded write.
       const holder = editorModelDraftHolder(current, live)
       const draft = holder && current.editorDrafts[holder.id]
-      if (draft === result.content) {
+      if (
+        draft === result.content &&
+        !hasPendingEditorSave(editorBufferIdOfView(current, live.id))
+      ) {
         current.markFileDirty(live.id, false)
       }
     })
