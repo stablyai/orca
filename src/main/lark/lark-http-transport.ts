@@ -1,4 +1,5 @@
 // Authenticated fetch transport for Feishu/Lark Open APIs: token cache, 429 backoff, and error ring.
+import { sharedPromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
 import { larkEndpoints, type LarkRegion } from '../../shared/connector-bot-lark-contract'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import {
@@ -146,22 +147,18 @@ export class LarkHttpTransport {
     return [...this.errorRing]
   }
 
-  async getTenantAccessToken(forceRefresh = false): Promise<string> {
+  async getTenantAccessToken(forceRefresh = false, signal?: AbortSignal): Promise<string> {
     if (!forceRefresh && this.tokenCache && this.now() < this.tokenCache.refreshAt) {
       return this.tokenCache.token
     }
-    if (this.inflightToken) {
-      return this.inflightToken
-    }
-    const pending = this.fetchTenantAccessToken()
-    this.inflightToken = pending
-    try {
-      return await pending
-    } finally {
-      if (this.inflightToken === pending) {
-        this.inflightToken = null
-      }
-    }
+    const pending =
+      this.inflightToken ??
+      (this.inflightToken = this.fetchTenantAccessToken().finally(() => {
+        if (this.inflightToken === pending) {
+          this.inflightToken = null
+        }
+      }))
+    return signal ? sharedPromiseSettlementWaiters(pending).wait({ signal }) : pending
   }
 
   authedJson(
@@ -170,16 +167,13 @@ export class LarkHttpTransport {
     body?: unknown,
     options?: { maxRateLimitRetries?: number; timeoutMs?: number; signal?: AbortSignal }
   ): Promise<LarkRawRecord> {
-    return this.executeWithAuthRetry(async (token) => {
-      const headers: Record<string, string> = {
-        Authorization: `Bearer ${token}`,
-        ...(body !== undefined ? { 'Content-Type': 'application/json; charset=utf-8' } : {})
+    const json = body !== undefined ? JSON.stringify(body) : undefined
+    return this.executeWithAuthRetry((token) => {
+      const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
+      if (json !== undefined) {
+        headers['Content-Type'] = 'application/json; charset=utf-8'
       }
-      const init = {
-        method,
-        headers,
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {})
-      }
+      const init = json !== undefined ? { method, headers, body: json } : { method, headers }
       return this.request(path, init, (r) => this.readJsonResponse(path, r), options)
     }, options)
   }
@@ -252,7 +246,9 @@ export class LarkHttpTransport {
     for (let rateAttempt = 0; ; rateAttempt += 1) {
       options?.signal?.throwIfAborted()
       try {
-        return await this.quota.run(async () => work(await this.getTenantAccessToken()))
+        return await this.quota.run(async () =>
+          work(await this.getTenantAccessToken(false, options?.signal))
+        )
       } catch (error) {
         if (!options?.signal?.aborted && !tokenRefreshed && isLarkTokenExpiredError(error)) {
           this.tokenCache = null

@@ -168,7 +168,7 @@ export class LarkBridge {
       routed,
       ensureChat: () => this.deps.host().chat?.ensure()
     })
-    if (!prepared) {
+    if (!prepared || this.deps.getClient(routed.app.appId) !== client) {
       return
     }
     const { appId } = routed.app
