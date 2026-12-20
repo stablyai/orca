@@ -250,14 +250,19 @@ jobs:
         shell: bash
         run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
 
-      # Retry transient Electron CDN 504s during install; keep host-scoped natives for this runner’s only target.
+      # Older refs keep their original install and target selection.
       - name: Install dependencies
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 20
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile
+            fi
 
       # Build required out/mobile-web from mobile’s React Native/Expo install.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -267,6 +272,12 @@ jobs:
       - name: Verify dev-channel packaging identity
         shell: bash
         run: node config/scripts/desktop-distribution/channel-policy/verify-dev-channel-packaging.mjs --channel="$CHANNEL" --platform=linux
+
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset (Linux)
+        id: bun-aot
+        background: true
+        uses: ./.github/actions/build-bun-aot-runtime-asset
 
       - name: Download shared JavaScript
         if: inputs.javascript_source_sha != ''
@@ -300,12 +311,6 @@ jobs:
           ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev
           # Unset dev build identity so official stable/rc telemetry stays silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
-
-      # Build Bun AOT runtime in background so it overlaps waiting on the orcad template.
-      - name: Build Bun AOT runtime asset (Linux)
-        id: bun-aot
-        background: true
-        uses: ./.github/actions/build-bun-aot-runtime-asset
 
       # Inline so refs predating the wait can still use the trusted dispatch workflow.
       - name: Wait for the qualified orcad template
