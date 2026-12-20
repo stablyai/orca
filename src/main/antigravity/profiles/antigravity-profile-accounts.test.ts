@@ -53,80 +53,72 @@ async function signIn(id: string, reauth = false) {
   const flow = await store.login(reauth ? id : undefined)
   const { profileDir, appDataDir } = await paths.ensureAntigravityProfileDir(data, id)
   await writeFile(join(appDataDir, 'antigravity-oauth-token'), credential(id), { mode: 0o600 })
-  await flow.save(
-    {
-      id,
-      profileDir,
-      email: `${id}@example.invalid`,
-      subject: id,
-      needsReauth: false,
-      displayName: flow.account?.displayName
-    },
-    flow.account
-  )
+  const account = {
+    id,
+    profileDir,
+    email: `${id}@example.invalid`,
+    subject: id,
+    needsReauth: false
+  }
+  await flow.save({ ...account, displayName: flow.account?.displayName }, flow.account)
   return profileDir
 }
 
-it.skipIf(process.platform === 'win32')(
-  'upgrades only ordered metadata and refuses to substitute System Default for a disconnected selection',
-  async () => {
-    setSecretStore({
-      isEncryptionAvailable: () => true,
-      describeProtectionGap: () => null,
-      describeSealing: () => ({ kind: 'os-keychain' }),
-      encryptString: (value) => Buffer.from(value, 'utf8'),
-      decryptString: (bytes) => bytes.toString()
-    })
-    const file = join(data, 'antigravity-accounts', 'vault')
-    await createEncryptedAntigravityAccountStore(file).write({
-      selectedAccountId: 'a',
-      accountOrder: ['b', 'a'],
-      accounts: ['a', 'b'].map((id) => ({
-        id,
-        email: `${id}@example.invalid`,
-        subject: id,
-        displayName: id.toUpperCase(),
-        authMethod: 'consumer',
-        createdAt: 1,
-        updatedAt: 2,
-        credentials: credential(id)
-      }))
-    })
-    const bytes = await readFile(file)
-    const store = profileAccounts()
-    const directory = join(data, 'antigravity-accounts')
-    await fs.chmod(directory, 0)
-    try {
-      await expect(store.read()).rejects.toThrow('recovery')
-      for (const path of [metadata(), pointer()]) {
-        await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
-      }
-    } finally {
-      await fs.chmod(directory, 0o700)
+unix('upgrades ordered metadata without substituting System Default', async () => {
+  setSecretStore({
+    isEncryptionAvailable: () => true,
+    describeProtectionGap: () => null,
+    describeSealing: () => ({ kind: 'os-keychain' }),
+    encryptString: (value) => Buffer.from(value, 'utf8'),
+    decryptString: (bytes) => bytes.toString()
+  })
+  const file = join(data, 'antigravity-accounts', 'vault')
+  await createEncryptedAntigravityAccountStore(file).write({
+    selectedAccountId: 'a',
+    accountOrder: ['b', 'a'],
+    accounts: ['a', 'b'].map((id) => ({
+      id,
+      email: `${id}@example.invalid`,
+      subject: id,
+      displayName: id.toUpperCase(),
+      authMethod: 'consumer',
+      createdAt: 1,
+      updatedAt: 2,
+      credentials: credential(id)
+    }))
+  })
+  const bytes = await readFile(file)
+  const store = profileAccounts()
+  const directory = join(data, 'antigravity-accounts')
+  await fs.chmod(directory, 0)
+  try {
+    await expect(store.read()).rejects.toThrow('recovery')
+    for (const path of [metadata(), pointer()]) {
+      await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
     }
-    const state = profileAccountState(await store.read())
-    expect(state.accounts.map((a) => [a.id, a.displayName, a.needsReauth])).toEqual([
-      ['b', 'B', true],
-      ['a', 'A', true]
-    ])
-    expect(state.selectedAccountId).toBe('a')
-    expect(state.activeAccountId).toBeNull()
-    expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ kind: 'invalid' })
-    expect(
-      await readFile(join(data, 'antigravity-profiles', '.accounts.json'), 'utf8')
-    ).not.toMatch(/token|synthetic|credentials|refresh-1/)
-    expect(AntigravityChatSignInStartParams.parse({ accountId: 'b' })).toEqual({ accountId: 'b' })
-    await signIn('b', true)
-    expect((await profileAccounts().read()).selectedAccountId).toBe('a')
-    await signIn('a', true)
-    expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ accountId: 'a' })
-    await store.select(AntigravityAccountSelectParams.parse({ target, accountId: null }).accountId)
-    expect(await paths.readAntigravityHostPointer(data)).toEqual({ kind: 'system-default' })
-    const after = await readFile(file)
-    expect(after.length).toBe(bytes.length)
-    expect(after.equals(bytes)).toBe(true)
+  } finally {
+    await fs.chmod(directory, 0o700)
   }
-)
+  const state = profileAccountState(await store.read())
+  expect(state.accounts.map((a) => [a.id, a.displayName, a.needsReauth])).toEqual([
+    ['b', 'B', true],
+    ['a', 'A', true]
+  ])
+  expect(state.selectedAccountId).toBe('a')
+  expect(state.activeAccountId).toBeNull()
+  expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ kind: 'invalid' })
+  expect(await readFile(metadata(), 'utf8')).not.toMatch(/token|synthetic|credentials|refresh-1/)
+  expect(AntigravityChatSignInStartParams.parse({ accountId: 'b' })).toEqual({ accountId: 'b' })
+  await signIn('b', true)
+  expect((await profileAccounts().read()).selectedAccountId).toBe('a')
+  await signIn('a', true)
+  expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ accountId: 'a' })
+  await store.select(AntigravityAccountSelectParams.parse({ target, accountId: null }).accountId)
+  expect(await paths.readAntigravityHostPointer(data)).toEqual({ kind: 'system-default' })
+  const after = await readFile(file)
+  expect(after.length).toBe(bytes.length)
+  expect(after.equals(bytes)).toBe(true)
+})
 
 it('preserves unreadable legacy data for recovery', async () => {
   const dir = join(data, 'antigravity-accounts')
@@ -167,24 +159,21 @@ function complete(flow: ProfileLogin, subject = 'a') {
   )
 }
 
-it.skipIf(process.platform === 'win32')(
-  'requires the saved grant even with a matching identity and repairs a missing login',
-  async () => {
-    const dir = await signIn('a')
-    const store = profileAccounts()
-    await store.select(null)
-    await writeFile(token(dir), credential('a', 2))
-    await expect(store.select('a')).rejects.toThrow('login changed')
-    await fs.rm(token(dir))
-    await expect(store.select('a')).rejects.toThrow('private login')
-    expect(await paths.readAntigravityHostPointer(data)).toEqual({ kind: 'system-default' })
-    const flow = await store.login('a')
-    expect(flow.inactive).toBe(true)
-    expect(await complete(flow)).toBeNull()
-    expect((await store.read()).selectedAccountId).toBeNull()
-    expect((await store.select('a')).changed).toBe(true)
-  }
-)
+unix('requires saved grant with matching identity and repairs missing login', async () => {
+  const dir = await signIn('a')
+  const store = profileAccounts()
+  await store.select(null)
+  await writeFile(token(dir), credential('a', 2))
+  await expect(store.select('a')).rejects.toThrow('login changed')
+  await fs.rm(token(dir))
+  await expect(store.select('a')).rejects.toThrow('private login')
+  expect(await paths.readAntigravityHostPointer(data)).toEqual({ kind: 'system-default' })
+  const flow = await store.login('a')
+  expect(flow.inactive).toBe(true)
+  expect(await complete(flow)).toBeNull()
+  expect((await store.read()).selectedAccountId).toBeNull()
+  expect((await store.select('a')).changed).toBe(true)
+})
 
 it('restores the previous pointer on a failed switch and repairs a missing pointer without changing revision', async () => {
   const dir = await signIn('a')
@@ -205,67 +194,61 @@ it('restores the previous pointer on a failed switch and repairs a missing point
   expect((await store.read()).revision).toBe(before.revision)
 })
 
-it.skipIf(process.platform === 'win32')(
-  'reports publication failure after a committed login and preserves the new grant',
-  async () => {
-    const store = profileAccounts()
-    const flow = await store.login()
-    const write = durable.writeFileDurable
-    const spy = vi.spyOn(durable, 'writeFileDurable').mockImplementation(async (...args) => {
-      if (args[1] === pointer() && args[2] !== 'sign-in-required') {
-        throw new Error('disk full')
-      }
-      return write(...args)
-    })
-    await expect(complete(flow)).rejects.toThrow('pointer publication')
-    spy.mockRestore()
-    const state = await store.read()
-    const id = state.selectedAccountId!
-    expect(await readFile(pointer(), 'utf8')).toBe('sign-in-required')
-    expect(await readFile(token(join(root(), id)), 'utf8')).toBe(credential('a', 2))
-    expect((await store.select(id)).changed).toBe(false)
-    expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ accountId: id })
-  }
-)
+unix('reports publication failure after committed login and keeps new grant', async () => {
+  const store = profileAccounts()
+  const flow = await store.login()
+  const write = durable.writeFileDurable
+  const spy = vi.spyOn(durable, 'writeFileDurable').mockImplementation(async (...args) => {
+    if (args[1] === pointer() && args[2] !== 'sign-in-required') {
+      throw new Error('disk full')
+    }
+    return write(...args)
+  })
+  await expect(complete(flow)).rejects.toThrow('pointer publication')
+  spy.mockRestore()
+  const state = await store.read()
+  const id = state.selectedAccountId!
+  expect(await readFile(pointer(), 'utf8')).toBe('sign-in-required')
+  expect(await readFile(token(join(root(), id)), 'utf8')).toBe(credential('a', 2))
+  expect((await store.select(id)).changed).toBe(false)
+  expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ accountId: id })
+})
 
-it.skipIf(process.platform === 'win32').each([true, false])(
-  'retains a pending marker on an ambiguous save (reauth %s)',
-  async (reauth) => {
-    if (reauth) {
-      await signIn('a')
-    }
-    const flow = await profileAccounts().login(reauth ? 'a' : undefined)
-    let pending = ''
-    const read = flow.read
-    flow.read = async (id) => {
-      if (pending) {
-        throw new Error('offline')
-      }
-      return read(id)
-    }
-    flow.save = async (account) => {
-      pending = account.id
-      throw new Error('interrupted')
-    }
-    await expect(complete(flow)).rejects.toThrow('interrupted')
-    const dir = join(root(), pending)
-    expect(JSON.parse(await readFile(paths.pendingPath(dir), 'utf8'))).toMatchObject({
-      accountId: pending,
-      mode: reauth ? 'reauth' : 'add',
-      stagedGrantDigest: expect.stringMatching(/^[a-f0-9]{64}$/)
-    })
-    expect(await readFile(token(dir), 'utf8')).toBe(credential('a', 2))
-    await expect(
-      resolveAgyProfileLaunch(data, `id:${pending}`, [], { HOME: data })
-    ).rejects.toThrow('Pending')
-    if (reauth) {
-      await expect(selectedAgyProfile(data)).rejects.toThrow('Pending')
-      await expect(profileAccounts().select('a')).rejects.toThrow('Pending')
-      await complete(await profileAccounts().login('a'))
-      expect((await selectedAgyProfile(data))?.accountId).toBe('a')
-    }
+unix.each([true, false])('retains pending marker on ambiguous save (%s)', async (reauth) => {
+  if (reauth) {
+    await signIn('a')
   }
-)
+  const flow = await profileAccounts().login(reauth ? 'a' : undefined)
+  let pending = ''
+  const read = flow.read
+  flow.read = async (id) => {
+    if (pending) {
+      throw new Error('offline')
+    }
+    return read(id)
+  }
+  flow.save = async (account) => {
+    pending = account.id
+    throw new Error('interrupted')
+  }
+  await expect(complete(flow)).rejects.toThrow('interrupted')
+  const dir = join(root(), pending)
+  expect(JSON.parse(await readFile(paths.pendingPath(dir), 'utf8'))).toMatchObject({
+    accountId: pending,
+    mode: reauth ? 'reauth' : 'add',
+    stagedGrantDigest: expect.stringMatching(/^[a-f0-9]{64}$/)
+  })
+  expect(await readFile(token(dir), 'utf8')).toBe(credential('a', 2))
+  await expect(resolveAgyProfileLaunch(data, `id:${pending}`, [], { HOME: data })).rejects.toThrow(
+    'Pending'
+  )
+  if (reauth) {
+    await expect(selectedAgyProfile(data)).rejects.toThrow('Pending')
+    await expect(profileAccounts().select('a')).rejects.toThrow('Pending')
+    await complete(await profileAccounts().login('a'))
+    expect((await selectedAgyProfile(data))?.accountId).toBe('a')
+  }
+})
 
 it('invalidates cached rows on external replacement and rejects a stale sign-in', async () => {
   await signIn('a')
@@ -332,30 +315,25 @@ unix('rejects a swapped root before opening the accounts lock', async () => {
   expect(await fs.readdir(decoy)).toEqual([])
 })
 
-it.skipIf(process.platform === 'win32').each([true, false])(
-  'leaves a replacement lock untouched on release (credential %s)',
-  async (credentialLock) => {
-    const dir = await signIn('a')
-    const decoy = join(data, 'decoy')
-    await mkdir(decoy, { mode: 0o700 })
-    const sentinel = join(decoy, credentialLock ? '.credential.lock' : '.accounts.lock')
-    await writeFile(sentinel, 'safe')
-    const swap = async () => {
-      const victim = credentialLock ? dir : root()
-      await rename(victim, join(data, 'old'))
-      await fs.symlink(decoy, victim)
-    }
-    await expect(
-      credentialLock
-        ? withCredentialLock(dir, swap)
-        : withProfileLock(root(), join(root(), '.accounts'), swap)
-    ).rejects.toThrow()
-    expect(await readFile(sentinel, 'utf8')).toBe('safe')
+unix.each([true, false])('leaves replacement lock untouched on release (%s)', async (cred) => {
+  const dir = await signIn('a')
+  const decoy = join(data, 'decoy')
+  await mkdir(decoy, { mode: 0o700 })
+  const sentinel = join(decoy, cred ? '.credential.lock' : '.accounts.lock')
+  await writeFile(sentinel, 'safe')
+  const swap = async () => {
+    const victim = cred ? dir : root()
+    await rename(victim, join(data, 'old'))
+    await fs.symlink(decoy, victim)
   }
-)
+  await expect(
+    cred ? withCredentialLock(dir, swap) : withProfileLock(root(), join(root(), '.accounts'), swap)
+  ).rejects.toThrow()
+  expect(await readFile(sentinel, 'utf8')).toBe('safe')
+})
 
-it.skipIf(process.platform === 'win32').each([false, true])(
-  'recovers failed staged reads only for the original live generation (changed %s)',
+unix.each([false, true])(
+  'recovers failed staged reads for live generation (%s)',
   async (changed) => {
     const dir = await signIn('a')
     const flow = await profileAccounts().login('a')
@@ -411,8 +389,9 @@ it('publishes guards atomically across stale delays and recovers truncated guard
   const [leaf, guard] = [`${file}.lock`, `${file}.lock.reclaim`]
   const acquire = (retries?: { retries: number; minTimeout: number; maxTimeout: number }) =>
     lock(file, { checkParent: async () => {}, ...(retries ? { retries } : {}) })
+  const deadToken = '12345678-1234-4123-8123-1234567890ab'
   const dead = () =>
-    writeFile(leaf, JSON.stringify({ pid: 2147483647, createdAt: 1, token: 'old' })).then(() =>
+    writeFile(leaf, JSON.stringify({ pid: 2147483647, createdAt: 1, token: deadToken })).then(() =>
       utimes(leaf, 1, 1)
     )
   const now = Date.now
@@ -463,38 +442,67 @@ it('publishes guards atomically across stale delays and recovers truncated guard
   await finish()
   offset = 0
   await dead()
-  await fs.link(leaf, `${leaf}.tmp-crash`)
+  await fs.link(leaf, `${leaf}.tmp-${deadToken}`)
   await writeFile(guard, '{"pid":')
   await expect(acquire()).rejects.toMatchObject({ code: 'ELOCKED' })
   expect(await readFile(guard, 'utf8')).toBe('{"pid":')
   await utimes(guard, 1, 1)
   await acquire({ retries: 1, minTimeout: 1, maxTimeout: 1 }).then((release) => release())
+  expect(await fs.readdir(data)).toEqual([])
 })
 
-it.each([false, true])(
-  'retires only its own lock after heartbeat EIO (replaced %s)',
-  async (replace) => {
-    const file = join(data, 'private.lock')
-    const sample = await fs.open(file, 'w')
-    const prototype: typeof sample = Object.getPrototypeOf(sample)
-    await sample.close()
-    await fs.unlink(file)
-    vi.spyOn(prototype, 'utimes').mockRejectedValueOnce(
-      Object.assign(new Error('heartbeat failed'), { code: 'EIO' })
-    )
-    const lost = Promise.withResolvers<Error>()
-    const options = { checkParent: async () => {}, lockfilePath: file, update: 1000 }
-    const release = await lock(file, { ...options, onCompromised: lost.resolve })
-    await expect(lost.promise).resolves.toMatchObject({ code: 'ECOMPROMISED' })
-    if (replace) {
-      await rename(file, `${file}.old`)
-      await writeFile(file, 'replacement')
-    }
-    await release()
-    if (replace) {
-      expect(await readFile(file, 'utf8')).toBe('replacement')
-    } else {
-      await lock(file, options).then((unlock) => unlock())
-    }
+it('rejects pre-link temp replacement and cleans up transient stat EIO', async () => {
+  const dir = join(data, 'tmp-checks')
+  await mkdir(dir)
+  const other = join(dir, 'other')
+  await writeFile(other, 'keep')
+  let checks = 0
+  await expect(
+    lock(join(dir, 'p'), {
+      checkParent: async () => {
+        if (++checks === 2) {
+          const tmp = (await fs.readdir(dir)).find((n) => n.includes('.tmp-'))!
+          await fs.unlink(join(dir, tmp))
+          await fs.link(other, join(dir, tmp))
+        }
+      }
+    })
+  ).rejects.toThrow('Unsafe private lock')
+  await expect(lstat(join(dir, 'p.lock'))).rejects.toMatchObject({ code: 'ENOENT' })
+  expect((await lstat(other)).nlink).toBe(2)
+  const statDir = join(data, 'stat-eio')
+  await mkdir(statDir)
+  const sample = await fs.open(other, 'r')
+  const proto: typeof sample = Object.getPrototypeOf(sample)
+  await sample.close()
+  vi.spyOn(proto, 'stat').mockRejectedValueOnce(Object.assign(new Error('eio'), { code: 'EIO' }))
+  await expect(lock(join(statDir, 'p'), { checkParent: async () => {} })).rejects.toMatchObject({
+    code: 'EIO'
+  })
+  expect(await fs.readdir(statDir)).toEqual([])
+})
+
+it.each([false, true])('retires only its lock after heartbeat EIO (%s)', async (replace) => {
+  const file = join(data, 'private.lock')
+  const sample = await fs.open(file, 'w')
+  const prototype: typeof sample = Object.getPrototypeOf(sample)
+  await sample.close()
+  await fs.unlink(file)
+  vi.spyOn(prototype, 'utimes').mockRejectedValueOnce(
+    Object.assign(new Error('heartbeat failed'), { code: 'EIO' })
+  )
+  const lost = Promise.withResolvers<Error>()
+  const options = { checkParent: async () => {}, lockfilePath: file, update: 1000 }
+  const release = await lock(file, { ...options, onCompromised: lost.resolve })
+  await expect(lost.promise).resolves.toMatchObject({ code: 'ECOMPROMISED' })
+  if (replace) {
+    await rename(file, `${file}.old`)
+    await writeFile(file, 'replacement')
   }
-)
+  await release()
+  if (replace) {
+    expect(await readFile(file, 'utf8')).toBe('replacement')
+  } else {
+    await lock(file, options).then((unlock) => unlock())
+  }
+})
