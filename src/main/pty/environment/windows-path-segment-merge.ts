@@ -9,6 +9,10 @@ import {
   fitWindowsPathSegments,
   normalizeWindowsPathSegmentKey
 } from '../../../shared/shell/launch/windows-path-budget'
+import {
+  captureLegacyTerminalShimDirs,
+  isRetiredTerminalShimPathEntry
+} from '../shell-startup/legacy-terminal-shim-dir'
 
 export function resolvePathEnvKey(
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
@@ -62,7 +66,8 @@ export function mergeWindowsPathSegments(
   persistedSegments: string[],
   platform: NodeJS.Platform,
   sourceEnv: NodeJS.ProcessEnv,
-  excludedKeys?: ReadonlySet<string>
+  excludedKeys?: ReadonlySet<string>,
+  excludedShimDirs?: readonly string[]
 ): void {
   expandWindowsPathEnvironmentVariables(env, platform)
   const pathKey = resolvePathEnvKey(env, platform, sourceEnv)
@@ -71,10 +76,44 @@ export function mergeWindowsPathSegments(
     env[pathKey] ?? expandWindowsEnvironmentVariables(sourceEnv[pathKey] ?? '', sourceEnv)
   const currentSegments = splitPathSegments(currentPath, pathDelimiter)
   const excluded = excludedKeys && excludedKeys.size > 0 ? excludedKeys : undefined
+  const expansionEnv: NodeJS.ProcessEnv = platform === 'win32' ? { ...sourceEnv, ...env } : env
+  const expandIfWindows = (value: string): string =>
+    platform === 'win32' && value.includes('%')
+      ? expandWindowsEnvironmentVariables(value, expansionEnv)
+      : value
+  const shimDirs =
+    platform === 'win32'
+      ? [
+          ...new Set(
+            [
+              ...captureLegacyTerminalShimDirs(env, platform),
+              ...captureLegacyTerminalShimDirs(sourceEnv, platform),
+              ...(excludedShimDirs ?? [])
+            ].flatMap((dir) => {
+              const expanded = expandIfWindows(dir)
+              return expanded !== dir ? [dir, expanded] : [dir]
+            })
+          )
+        ]
+      : (excludedShimDirs ?? [])
+  const isExcluded = (segment: string): boolean => {
+    if (excluded?.has(normalizeSegmentKey(segment))) {
+      return true
+    }
+    if (platform !== 'win32') {
+      return false
+    }
+    // Filter expanded retired shims before fit so they cannot displace real tool dirs.
+    const expanded = expandIfWindows(segment)
+    return (
+      isRetiredTerminalShimPathEntry(segment, shimDirs, platform) ||
+      (expanded !== segment && isRetiredTerminalShimPathEntry(expanded, shimDirs, platform))
+    )
+  }
 
   if (persistedSegments.length === 0) {
-    if (excluded) {
-      const kept = currentSegments.filter((segment) => !excluded.has(normalizeSegmentKey(segment)))
+    const kept = currentSegments.filter((segment) => !isExcluded(segment))
+    if (excluded || kept.length !== currentSegments.length) {
       const next = (
         platform === 'win32' ? fitWindowsPathSegments(kept, { env: sourceEnv }) : kept
       ).join(pathDelimiter)
@@ -87,17 +126,13 @@ export function mergeWindowsPathSegments(
     return
   }
 
-  const persisted = dedupeSegments(
-    excluded
-      ? persistedSegments.filter((segment) => !excluded.has(normalizeSegmentKey(segment)))
-      : persistedSegments
-  )
+  const persisted = dedupeSegments(persistedSegments.filter((segment) => !isExcluded(segment)))
   const persistedKeys = new Set(persisted.map(normalizeSegmentKey))
   // Why: keep launch-time and Orca-injected entries that have no persisted position.
   const injected = dedupeSegments(
     currentSegments.filter((segment) => {
       const key = normalizeSegmentKey(segment)
-      return !persistedKeys.has(key) && !excluded?.has(key)
+      return !persistedKeys.has(key) && !isExcluded(segment)
     })
   )
   // Why: append-only seeds must not outrank the user PATH on re-merge either (#64287).

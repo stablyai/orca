@@ -20,7 +20,10 @@ import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-ch
 import { appendAgentFallbackDirsToChildPath } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { resolveTerminalBrowserCommand } from './terminal-browser-command'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../../cli/wsl/wsl-managed-cli'
-import { stripLegacyTerminalShimEnv } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
+import {
+  captureLegacyTerminalShimDirs,
+  stripLegacyTerminalShimEnv
+} from '../../../pty/shell-startup/legacy-terminal-shim-dir'
 import { mergePersistedWindowsPath } from '../../../pty/environment/windows-environment-path'
 import { resolveCodexShellLaunchPreflightCommand } from '../../../pty/shell-startup/codex-shell-launch-preflight'
 import { scheduleCodexHookReconcile } from '../../../codex/hooks/reconciliation/codex-hook-reconcile'
@@ -49,9 +52,10 @@ export function buildPtyHostEnv(
   baseEnv: Record<string, string>,
   opts: BuildPtyHostEnvOptions
 ): Record<string, string> {
-  // Strip inherited legacy shims before the Windows PATH budget merge so they cannot displace real dirs.
-  stripLegacyTerminalShimEnv(baseEnv, process.platform)
-  mergePersistedWindowsPath(baseEnv)
+  // Capture and strip inherited legacy shims before the Windows PATH budget merge so they cannot displace real dirs.
+  const capturedLegacyShimDirs = captureLegacyTerminalShimDirs(baseEnv, process.platform)
+  stripLegacyTerminalShimEnv(baseEnv, process.platform, capturedLegacyShimDirs)
+  mergePersistedWindowsPath(baseEnv, { excludedShimDirs: capturedLegacyShimDirs })
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
 
   const openCodeConfig = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath)
@@ -324,7 +328,7 @@ export function buildPtyHostEnv(
   })
 
   // Scrub after prepends: sparse daemon env may make them reread unsanitized ambient PATH.
-  stripLegacyTerminalShimEnv(baseEnv, process.platform)
+  stripLegacyTerminalShimEnv(baseEnv, process.platform, capturedLegacyShimDirs)
 
   if (!opts.isWsl) {
     ensureOpenCodeStartupPromptForLaunch(baseEnv)

@@ -65,3 +65,11 @@ it('takes the page from the registry addon when it is installed', async () => {
   expect(await decodeRegExeOutput(gbkName)).toBe('中文')
   expect(runProcess).not.toHaveBeenCalled()
 })
+
+it('forwards the caller env to the OEMCP reg.exe query', async () => {
+  const boundedEnv: NodeJS.ProcessEnv = { PATH: 'C:\\Windows\\System32' }
+  runProcess.mockResolvedValue(oemcp936)
+
+  expect(await decodeRegExeOutput(gbkName, { env: boundedEnv })).toBe('中文')
+  expect(runProcess).toHaveBeenCalledWith(expect.objectContaining({ env: boundedEnv }))
+})

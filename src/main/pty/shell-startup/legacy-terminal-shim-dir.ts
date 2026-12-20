@@ -150,7 +150,11 @@ function pathEntrySpellings(dir: string, windows: boolean): string[] {
 // Missed legacy spellings remain safe because tombstones exclude their directory by inode.
 export function isLegacyTerminalShimPathEntry(entry: string): boolean {
   // Remote Windows env can reach any host; recognize both slash styles in Orca's fixed layout.
-  const normalized = stripTrailingSeparators(entry.replaceAll('\\', '/'), true).toLowerCase()
+  const unquoted = entry
+    .trim()
+    .replace(/^"(.*)"$/, '$1')
+    .trim()
+  const normalized = stripTrailingSeparators(unquoted.replaceAll('\\', '/'), true).toLowerCase()
   return (
     normalized.endsWith(`/${LEGACY_SHIM_ROOT_DIR}/posix`) ||
     normalized.endsWith(`/${LEGACY_SHIM_ROOT_DIR}/win32`)
@@ -162,10 +166,26 @@ function stripTrailingSeparators(value: string, windows: boolean): string {
   return value.replace(windows ? /[\\/]+$/ : /\/+$/, '')
 }
 
-function namesCapturedShimDir(entry: string, shimDirs: string[], windows: boolean): boolean {
-  const candidate = stripTrailingSeparators(entry, windows)
+function normalizeShimComparisonPath(value: string, windows: boolean): string {
+  const unquoted = value
+    .trim()
+    .replace(/^"(.*)"$/, '$1')
+    .trim()
+  const slashes = windows ? unquoted.replaceAll('\\', '/') : unquoted
+  return stripTrailingSeparators(slashes, windows)
+}
+
+function namesCapturedShimDir(
+  entry: string,
+  shimDirs: readonly string[],
+  windows: boolean
+): boolean {
+  const candidate = normalizeShimComparisonPath(entry, windows)
+  if (!candidate) {
+    return false
+  }
   return shimDirs.some((shimDir) => {
-    const target = stripTrailingSeparators(shimDir, windows)
+    const target = normalizeShimComparisonPath(shimDir, windows)
     return target
       ? windows
         ? candidate.toLowerCase() === target.toLowerCase()
@@ -174,21 +194,43 @@ function namesCapturedShimDir(entry: string, shimDirs: string[], windows: boolea
   })
 }
 
+export function captureLegacyTerminalShimDirs(
+  env: Record<string, string | undefined>,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  const windows = platform === 'win32'
+  const shimDirKey = 'ORCA_ATTRIBUTION_SHIM_DIR'.toLowerCase()
+  return Object.entries(env)
+    .filter(([key]) =>
+      windows ? key.toLowerCase() === shimDirKey : key === 'ORCA_ATTRIBUTION_SHIM_DIR'
+    )
+    .map(([, value]) => value ?? '')
+    .filter(Boolean)
+}
+
+export function isRetiredTerminalShimPathEntry(
+  entry: string,
+  shimDirs: readonly string[] = [],
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return (
+    isLegacyTerminalShimPathEntry(entry) ||
+    namesCapturedShimDir(entry, shimDirs, platform === 'win32')
+  )
+}
+
 export function stripLegacyTerminalShimEnv(
   env: Record<string, string>,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  extraShimDirs: readonly string[] = []
 ): void {
   const windows = platform === 'win32'
   const legacyKeySet = new Set(
     LEGACY_TERMINAL_SHIM_ENV_KEYS.map((key) => (windows ? key.toLowerCase() : key))
   )
-  const shimDirKey = 'ORCA_ATTRIBUTION_SHIM_DIR'.toLowerCase()
-  const explicitShimDirs = Object.entries(env)
-    .filter(([key]) =>
-      windows ? key.toLowerCase() === shimDirKey : key === 'ORCA_ATTRIBUTION_SHIM_DIR'
-    )
-    .map(([, value]) => value)
-    .filter(Boolean)
+  const explicitShimDirs = [
+    ...new Set([...captureLegacyTerminalShimDirs(env, platform), ...extraShimDirs])
+  ]
   for (const key of Object.keys(env)) {
     if (windows ? legacyKeySet.has(key.toLowerCase()) : legacyKeySet.has(key)) {
       delete env[key]

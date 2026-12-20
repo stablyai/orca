@@ -105,16 +105,17 @@ export function execFileRegQuery(run: ExecFile): RegQuery {
 
 async function runProcessRegQuery(executable: string, args: string[]): Promise<string | null> {
   try {
+    const env = boundedRegQueryEnv()
     const result = await runProcess({
       program: executable,
       args,
-      env: boundedRegQueryEnv(),
+      env,
       timeoutMs: PERSISTED_WINDOWS_PATH_QUERY_TIMEOUT_MS,
       // Only reached without the native addon; reg.exe prints in the console code page.
       captureStdoutAsBytes: true
     })
     return result.code === 0 && !result.timedOut
-      ? await decodeRegExeOutput(result.stdoutBytes ?? Buffer.alloc(0))
+      ? await decodeRegExeOutput(result.stdoutBytes ?? Buffer.alloc(0), { env })
       : null
   } catch {
     return null

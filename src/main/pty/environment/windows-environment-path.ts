@@ -29,6 +29,7 @@ type ReadWindowsPathOptions = {
   /** Joins a read in progress only if it started at or after this time; else starts one. */
   startedAfter?: number
   platform?: NodeJS.Platform
+  excludedShimDirs?: readonly string[]
 }
 
 const PERSISTED_WINDOWS_PATH_CACHE_TTL_MS = 30_000
@@ -254,7 +255,8 @@ export function mergePersistedWindowsPath(
     readPersistedWindowsPathSegments(options),
     platform,
     sourceEnv,
-    production(options) ? cachedPrunedWindowsPathMissingKeys() : undefined
+    production(options) ? cachedPrunedWindowsPathMissingKeys() : undefined,
+    options.excludedShimDirs
   )
 }
 
@@ -268,5 +270,12 @@ export async function mergePersistedWindowsPathAsync(
   }
   const sourceEnv = options.env ?? process.env
   const { segments, missingKeys } = await readPersistedWindowsPathSnapshotAsync(options)
-  mergeWindowsPathSegments(env, segments, platform, sourceEnv, missingKeys)
+  mergeWindowsPathSegments(
+    env,
+    segments,
+    platform,
+    sourceEnv,
+    missingKeys,
+    options.excludedShimDirs
+  )
 }

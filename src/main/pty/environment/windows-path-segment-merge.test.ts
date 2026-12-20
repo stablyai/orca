@@ -66,3 +66,32 @@ it('preserves drive-relative C:, drive root C:\\, and root-relative \\ distinctl
 
   expect(env.PATH?.split(';')).toEqual(['C:\\', 'C:', '\\'])
 })
+
+it('filters expanded retired shims from persisted Registry entries before the destructive fit', () => {
+  const system = 'C:\\Windows\\System32'
+  const layoutShim = '%LOCALAPPDATA%\\orca-terminal-attribution\\win32'
+  const customShim = 'C:\\Legacy\\CustomAttributionShim'
+  const trailingDir = 'C:\\Tools\\KeepMe\\bin'
+  const fillerPrefix = 'C:\\Fill\\'
+  const filler = `${fillerPrefix}${'x'.repeat(WINDOWS_SAFE_PATH_MAX_CHARS - system.length - trailingDir.length - fillerPrefix.length - 2)}`
+  const env: NodeJS.ProcessEnv = {
+    SystemRoot: 'C:\\Windows',
+    LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local',
+    PATH: system
+  }
+
+  mergeWindowsPathSegments(
+    env,
+    [system, layoutShim, customShim, filler, trailingDir],
+    'win32',
+    env,
+    undefined,
+    [customShim]
+  )
+
+  const entries = env.PATH!.split(';')
+  expect(entries).not.toContain(layoutShim)
+  expect(entries).not.toContain(customShim)
+  expect(entries).toContain(trailingDir)
+  expect(env.PATH!.length).toBeLessThanOrEqual(WINDOWS_SAFE_PATH_MAX_CHARS)
+})

@@ -9,7 +9,7 @@ const OEM_CODE_PAGE_QUERY_TIMEOUT_MS = 1_000
 
 let oemCodePage: Promise<string | null> | undefined
 
-async function queryOemCodePage(): Promise<string | null> {
+async function queryOemCodePage(env?: NodeJS.ProcessEnv): Promise<string | null> {
   try {
     const registry = loadWindowsNativeRegistry()
     const page = registry.getRegistryKey(registry.HK.LM, OEM_CODE_PAGE_KEY)?.OEMCP?.value
@@ -20,6 +20,7 @@ async function queryOemCodePage(): Promise<string | null> {
   const result = await runProcess({
     program: windowsSystem32Binary('reg.exe'),
     args: ['query', `HKLM\\${OEM_CODE_PAGE_KEY}`, '/v', 'OEMCP'],
+    ...(env ? { env } : {}),
     timeoutMs: OEM_CODE_PAGE_QUERY_TIMEOUT_MS
   })
   const page =
@@ -31,8 +32,8 @@ async function queryOemCodePage(): Promise<string | null> {
 }
 
 /** The OEM code page; a failed or timed-out lookup is not cached, so the next decode asks again. */
-function readOemCodePage(): Promise<string | null> {
-  oemCodePage ??= queryOemCodePage().catch(() => {
+function readOemCodePage(env?: NodeJS.ProcessEnv): Promise<string | null> {
+  oemCodePage ??= queryOemCodePage(env).catch(() => {
     oemCodePage = undefined
     return null
   })
@@ -45,11 +46,14 @@ function readOemCodePage(): Promise<string | null> {
  * name in an OEM page whose bytes also happen to be valid UTF-8 is misread; callers that can read
  * the registry through the native addon should take names from there.
  */
-export async function decodeRegExeOutput(bytes: Buffer): Promise<string> {
+export async function decodeRegExeOutput(
+  bytes: Buffer,
+  options?: { env?: NodeJS.ProcessEnv }
+): Promise<string> {
   if (process.platform !== 'win32' || isUtf8(bytes)) {
     return bytes.toString('utf8')
   }
-  const decoder = textDecoderForOemCodePage(await readOemCodePage())
+  const decoder = textDecoderForOemCodePage(await readOemCodePage(options?.env))
   return decoder ? decoder.decode(bytes) : bytes.toString('utf8')
 }
 
