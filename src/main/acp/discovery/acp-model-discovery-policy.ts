@@ -2,7 +2,10 @@ import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/a
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
+import { runAgentModelCatalogListing } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import type { AcpLaunchInvocation } from '../launch/acp-launch-invocation'
 
 export type AcpModelConfigInput = {
   env: Readonly<Record<string, string>>
@@ -37,6 +40,48 @@ export async function applyLazyCommandConfigModelEfforts(
     await readAcpModelConfigEfforts(read, input),
     'unknown-or-empty'
   )
+}
+
+export async function readAcpCommandModels(options: {
+  listing: { args: readonly string[]; parse(stdout: string): AgentSessionModelOption[] }
+  resolved: Pick<AcpLaunchInvocation, 'spec' | 'command' | 'prefixArgs' | 'env' | 'envToDelete'>
+  runListing?: typeof runAgentModelCatalogListing
+  cwd: string
+  signal?: AbortSignal
+  configInput: AcpModelConfigInput
+  optional?: boolean
+  models?: readonly AgentSessionModelOption[]
+}): Promise<AgentSessionModelOption[]> {
+  const stdout = await (options.runListing ?? runAgentModelCatalogListing)(
+    {
+      command: options.resolved.command,
+      args: [...options.resolved.prefixArgs, ...options.listing.args],
+      cwd: options.cwd,
+      env: options.resolved.env,
+      envToDelete: options.resolved.envToDelete
+    },
+    {
+      site: `${options.resolved.spec.agent}-model-catalog-probe`,
+      signal: options.signal,
+      timeoutMs: null
+    }
+  ).catch((error: unknown) => {
+    if (!options.optional || options.signal?.aborted) {
+      throw error
+    }
+    return undefined
+  })
+  if (stdout === undefined) {
+    return [...(options.models ?? [])]
+  }
+  const listed = await applyLazyCommandConfigModelEfforts(
+    options.listing.parse(withoutLeadingTerminalEscapes(stdout)),
+    options.resolved.spec.modelConfigEfforts,
+    options.configInput
+  )
+  const models = options.models ?? []
+  const seen = new Set(models.map(({ id }) => id))
+  return [...models, ...listed.filter(({ id }) => !seen.has(id))]
 }
 
 export function acpModelCatalogProbeResult(
@@ -137,6 +182,11 @@ export type AcpSessionModelDiscovery = {
     env: Readonly<Record<string, string>>,
     options?: { antigravityChatAuth?: AntigravityChatAuthConfig }
   ): string[] | Promise<string[]>
+  /** Models the agent's CLI lists beyond its session, such as custom models. */
+  commandListing?: {
+    args: readonly string[]
+    parse(stdout: string): AgentSessionModelOption[]
+  }
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */

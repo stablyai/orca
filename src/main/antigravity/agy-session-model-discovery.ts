@@ -8,6 +8,7 @@ import { resolveProviderChildEnv } from '../provider-process/provider-process-la
 import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { savedChatAuthIsPersonal, savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
+import { parseAgyModelListing } from './antigravity-model-listing'
 
 const AGY_DIR_OPTIONS = [
   '--gemini-dir',
@@ -28,6 +29,7 @@ export function agySessionModelDiscovery(pinnedHome?: string): AcpSessionModelDi
     inPrivateFolder: true,
     listsOnDemand: true,
     createSessionFolder: agyDiscoveryFolder,
+    commandListing: { args: ['models'], parse: parseAgyModelListing },
     argsInSessionFolder: async (folder, args, env, options) => {
       const kept = removeAgentArgOption('antigravity', args, AGY_DIR_OPTIONS, undefined, 'required')
       const includeUserGatewayConfig =

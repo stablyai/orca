@@ -15,9 +15,8 @@ import type {
   AgentModelCatalogLookup
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
-import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
-  runAgentModelCatalogListing,
+  type runAgentModelCatalogListing,
   runAgentModelCatalogSession
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
@@ -150,22 +149,14 @@ export function createAcpModelCatalogProbe(
               ? selectedModels?.[0]
               : undefined
           if (listing.kind === 'command') {
-            const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
-              {
-                command,
-                args: [...prefixArgs, ...listing.args],
-                cwd: workspace || cwd,
-                env,
-                envToDelete
-              },
-              { site: `${spec.agent}-model-catalog-probe`, signal: gate.signal, timeoutMs: null }
-            )
-            current()
-            models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
-              listing.parse(withoutLeadingTerminalEscapes(stdout)),
-              spec.modelConfigEfforts,
-              configEffortsInput
-            )
+            models = await discoveryPolicy.readAcpCommandModels({
+              listing,
+              resolved,
+              runListing: deps.runListing,
+              cwd: workspace || cwd,
+              signal: gate.signal,
+              configInput: configEffortsInput
+            })
           } else if (listing.kind === 'session') {
             const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
               spec.modelConfigEfforts,
@@ -258,6 +249,18 @@ export function createAcpModelCatalogProbe(
             models = result.models
             attemptedModels = result.attemptedModels
             configured = result.configured
+            if (listing.commandListing) {
+              models = await discoveryPolicy.readAcpCommandModels({
+                listing: listing.commandListing,
+                resolved,
+                runListing: deps.runListing,
+                cwd: workspace || cwd,
+                signal: gate.signal,
+                configInput: configEffortsInput,
+                optional: true,
+                models
+              })
+            }
           } else {
             models = await runAgentModelCatalogSession(
               () =>
@@ -277,6 +280,7 @@ export function createAcpModelCatalogProbe(
               configured = named ? { model: named } : {}
             }
           }
+          assertStructuredAgentResolutionCurrent(operation)
         } catch (error) {
           throw gate.stopped(error)
         } finally {

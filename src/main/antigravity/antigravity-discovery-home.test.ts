@@ -237,6 +237,40 @@ it('lists API-key models without recovering turns in the Orca chat home', async 
   await vi.waitFor(() => expect(existsSync(temporary)).toBe(false))
 })
 
+it('adds custom agy models that its ACP session omits', async () => {
+  const host = fakeHost()
+  const opened = Promise.withResolvers<CommandDiscoveryChild>()
+  const probe = createAcpModelCatalogProbe(ANTIGRAVITY_LAUNCH_SPEC, {
+    dataDirectory: host.root,
+    homePath: host.root,
+    resolveEnvironment: async () => host.env,
+    resolveCommand: () => process.execPath,
+    probeVersion: async () => ({ version: '1.6.1' }),
+    connectSession: (launch) => {
+      const child = connect(launch)
+      child.proveClose = async () => false
+      opened.resolve(child)
+      return child
+    },
+    runListing: async () =>
+      [
+        'google-model\tgoogle-model',
+        'Ideastead · claude-opus-5-5 (High)\tIdeastead · claude-opus-5-5 (High)',
+        'Ideastead · claude-opus-5-5 (Low)\tIdeastead · claude-opus-5-5 (Low)'
+      ].join('\n')
+  })
+  const listed = await probe(antigravityHostAccountHome(host.root))
+  expect(listed.models.map(({ id, label }) => ({ id, label }))).toEqual([
+    { id: 'google-model', label: 'google-model' },
+    {
+      id: 'Ideastead · claude-opus-5-5 (High)',
+      label: 'Ideastead · claude-opus-5-5 (High)'
+    },
+    { id: 'Ideastead · claude-opus-5-5 (Low)', label: 'Ideastead · claude-opus-5-5 (Low)' }
+  ])
+  ;(await opened.promise).exit()
+})
+
 it('reports the host settings.json model as the configured default of a Google listing', async () => {
   const host = fakeHost()
   writeFileSync(join(host.home, 'antigravity-cli', 'settings.json'), '{"model":"google-model"}')
