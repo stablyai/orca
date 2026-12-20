@@ -12,6 +12,7 @@ import {
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { isRecordedWslMovedFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   BatchedChatTabCommand,
@@ -53,8 +54,11 @@ export function filterRestorableStartupChatTabChanges(
     }
     const scope = parseWorkspaceKey(worktreeId)
     if (scope?.type === 'folder') {
+      // A moved folder's chats outlive its row.
       return (
-        !store.getFolderWorkspace || store.getFolderWorkspace(scope.folderWorkspaceId) !== undefined
+        !store.getFolderWorkspace ||
+        store.getFolderWorkspace(scope.folderWorkspaceId) !== undefined ||
+        isRecordedWslMovedFolder(scope.folderWorkspaceId)
       )
     }
     // Null: load purged no repo's layout, so no open can resurrect one.

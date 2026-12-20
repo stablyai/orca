@@ -3,6 +3,7 @@ import {
   getOrcadSshDeployment,
   getPreferredPairedRuntimeConnection,
   getPreferredPairingOffer,
+  isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -54,7 +55,11 @@ export async function getRuntimeEnvironmentStatus(
   requireExactEnvironmentId({ id: owner.read().environmentId }, environment.id, exactId)
   const response = await owner.refresh({
     timeoutMs,
-    ...refreshOptions
+    ...refreshOptions,
+    reconnect:
+      refreshOptions.reconnect && isWslHostRuntimeEnvironment(environment)
+        ? 'wsl'
+        : refreshOptions.reconnect
   })
   // A retired request must not publish old status or borrow its replacement's diagnostics.
   if (getRuntimeEnvironmentCapabilityIncarnation(environment.id) !== incarnation) {
