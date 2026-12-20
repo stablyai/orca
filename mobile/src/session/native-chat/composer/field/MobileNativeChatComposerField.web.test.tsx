@@ -112,6 +112,10 @@ function mount(opts: {
 
 function startComp(editor: HTMLElement, text: string): void {
   editor.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  updateComp(editor, text)
+}
+
+function updateComp(editor: HTMLElement, text: string): void {
   const ev = new CompositionEvent('compositionupdate', { bubbles: true })
   Object.defineProperty(ev, 'data', { value: text })
   editor.dispatchEvent(ev)
@@ -201,6 +205,52 @@ describe('MobileNativeChatComposerField.web', () => {
 
     Keyboard.dismiss()
     expect([document.activeElement === editor, onBlur.mock.calls.length]).toEqual([false, 1])
+  })
+
+  it('keeps a bot picked mid-Pinyin intact when iOS commits the old candidate late', () => {
+    const changes: string[] = []
+    const { editor, setValue } = mount({ rewrite: (next) => (changes.push(next), null) })
+    const type = (text: string, caret: number) => {
+      editor.firstChild!.textContent = text
+      setCaret(editor.firstChild!.firstChild!, caret)
+    }
+    const endComp = () =>
+      act(() => {
+        editor.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
+      })
+    editor.focus()
+    act(() => {
+      startComp(editor, 'n')
+      type('@n', 2)
+    })
+    const focused: string[] = []
+    const onFocusIn = (event: FocusEvent) =>
+      void (event.target instanceof Element && focused.push(event.target.tagName))
+    document.addEventListener('focusin', onFocusIn)
+    setValue('@Nora ')
+    document.removeEventListener('focusin', onFocusIn)
+    expect([focused, document.activeElement === editor]).toEqual([['TEXTAREA', 'DIV'], true])
+
+    // Event order recorded on iOS 26.5: the late commit has no compositionstart.
+    changes.length = 0
+    act(() => {
+      updateComp(editor, '你')
+      type('@你ora ', 2)
+    })
+    endComp()
+    expect([editor.textContent, document.getSelection()!.anchorOffset, changes]).toEqual([
+      '@Nora ',
+      6,
+      []
+    ])
+
+    act(() => {
+      startComp(editor, '你好')
+      type('@Nora 你好', 8)
+    })
+    endComp()
+    expect([editor.textContent, changes.at(-1)]).toEqual(['@Nora 你好', '@Nora 你好'])
   })
 
   it('keeps the chord hold spent across a Samsung-Hangul mid-composition queue until the hold ends', () => {

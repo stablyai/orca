@@ -38,15 +38,23 @@ function turnKey(message: NativeChatMessage): string {
   if (message.turnId) {
     return `turn:${message.turnId}`
   }
-  const text = message.blocks
-    .filter(isTextBlock)
-    .map((block) => block.text)
-    .join(' ')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
+  const first = message.blocks[0]
+  if (message.blocks.length === 1 && first?.type === 'text' && typeof first.text === 'string') {
+    const text = normalizeTurnText(first.text)
+    return `${message.role}:${text}:`
+  }
+  const texts: string[] = []
+  for (const block of message.blocks) {
+    if (isTextBlock(block)) {
+      texts.push(block.text)
+    }
+  }
   // Digest non-text blocks so distinct tool-only turns cannot share an empty-content key.
-  return `${message.role}:${text}:${nonTextBlockDigest(message)}`
+  return `${message.role}:${normalizeTurnText(texts.join(' '))}:${nonTextBlockDigest(message)}`
+}
+
+function normalizeTurnText(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
 function nonTextBlockDigest(message: NativeChatMessage): string {

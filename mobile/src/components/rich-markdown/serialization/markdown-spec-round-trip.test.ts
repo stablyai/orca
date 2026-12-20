@@ -87,7 +87,9 @@ const CORPUS: readonly string[] = [
   'Run this:\n\n\t# install deps\n\t- not a list',
   '    a\n \t- literal\n  \t\tdeeper',
   '    a\n    \u2003',
-  '> a\n>\n    *b*'
+  '> a\n>\n    *b*',
+  // #74941: a checklist with plain items
+  '- [ ] Standup\n- [ ] Review PR\n- Lunch\n\n- [ ] a\n- b'
 ]
 
 const reference = new MarkdownIt()
@@ -160,13 +162,17 @@ it.each(CORPUS.map((markdown) => [JSON.stringify(markdown), markdown]))(
   }
 )
 
-// CommonMark 0.31 §5.2: after a blank line, a block indented to an item's content stays in it.
-it.each(['- one\n\n  two', '- one\n\n two', '1.  foo\n\n    - bar', '- one\n\n  two\nlazy'])(
-  'saves %j so CommonMark reads the same list items',
-  (markdown) => {
-    expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
-  }
-)
+// CommonMark §5.2: a block indented to an item's content stays in it; GFM tasks may be numbered.
+it.each([
+  '- one\n\n  two',
+  '- one\n\n two',
+  '1.  foo\n\n    - bar',
+  '- one\n\n  two\nlazy',
+  '1. [ ] a\n2. [x] b',
+  '3. [ ] a\n   - [x] b\n4. [ ] c'
+])('saves %j so CommonMark reads the same list items', (markdown) => {
+  expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
+})
 
 // An authored break in its own item paragraph is no caret placeholder; lists write every `<br>` form as `<br />`.
 it.each([

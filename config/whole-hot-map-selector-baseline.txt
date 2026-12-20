@@ -182,7 +182,6 @@
 1 src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-existence.tsx:wildcard
 1 src/renderer/src/components/native-chat/links/previews/native-chat-github-link-preview.ts:wildcard
 1 src/renderer/src/components/native-chat/links/previews/native-chat-github-repo.ts:wildcard
-1 src/renderer/src/components/native-chat/links/previews/native-chat-link-peek-context.tsx:wildcard
 1 src/renderer/src/components/native-chat/media/images/native-chat-image-runtime-context.ts:wildcard
 1 src/renderer/src/components/native-chat/messages/actions/NativeChatRowActionsProvider.tsx:wildcard
 1 src/renderer/src/components/native-chat/messages/actions/native-chat-side-chat-placement.ts:wildcard
@@ -440,7 +439,6 @@
 1 src/renderer/src/components/terminal-pane/chat/use-terminal-pane-chat-projection.ts:wildcard
 2 src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/controller/use-terminal-pane-foundation.ts:wildcard
-1 src/renderer/src/components/terminal-pane/layout/close/RunningTerminalCloseDialogSurface.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/parking/lifecycle/use-terminal-tab-cold-parking.ts:wildcard
 1 src/renderer/src/components/terminal-pane/provider-notices/agent-presence/agent-terminal-presence.ts:wildcard
 1 src/renderer/src/components/terminal-pane/provider-notices/claude-account-shell/ClaudeOldTerminalBanner.tsx:wildcard

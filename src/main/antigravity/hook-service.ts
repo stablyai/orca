@@ -70,6 +70,14 @@ export class AntigravityHookService {
   }
 
   async refreshManagedScripts(): Promise<void> {
+    if (process.platform === 'win32') {
+      for (const event of ANTIGRAVITY_EVENTS) {
+        await refreshManagedScriptIfPresent(
+          getAntigravityWindowsWrapperScriptPath(event),
+          getWindowsWrapperScript(event.eventName)
+        )
+      }
+    }
     const corePresent =
       process.platform !== 'win32' ||
       (await scriptStillExists(getAntigravityManagedScriptPath())) ||
@@ -87,12 +95,6 @@ export class AntigravityHookService {
           getSharedManagedScriptPath(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME),
           { createMissing: true }
         )
-        for (const event of ANTIGRAVITY_EVENTS) {
-          await refreshManagedScriptIfPresent(
-            getAntigravityWindowsWrapperScriptPath(event),
-            getWindowsWrapperScript(event.eventName)
-          )
-        }
       }
       await refreshManagedScriptIfPresent(
         getAntigravityManagedScriptPath(),

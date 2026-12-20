@@ -61,7 +61,14 @@ export async function createOrcadProfileStateStartup(
   const { loadWslMappedDriveStartup } =
     await import('../../wsl/filesystem/wsl-mapped-drive-startup')
   const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath)
-  await wsl?.beforeStore()
+  if (wsl) {
+    await wsl.beforeStore()
+  } else {
+    // File reads only: without them the store's load sweeps can't prove a repo id unmoved and skip.
+    const { loadWslMoveFenceAndMovedChats } =
+      await import('../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup')
+    await loadWslMoveFenceAndMovedChats(userDataPath)
+  }
   // Real persistence avoids falsely empty RPCs; headless authority keeps automations owned by this host.
   const result = await createProfileStateStoreForStartup({
     userDataPath,

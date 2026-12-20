@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
-import { forEachWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+import { forEachFairlyWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import { createCmdJTaskSearchRequests } from '../../cmd-j/task-search-requests'
 import {
   isCmdJTaskSearchQuery,
@@ -185,26 +185,32 @@ export function useWorktreeJumpPaletteTaskSearch({
           Number(a.provider === 'github' || a.provider === 'gitlab') -
           Number(b.provider === 'github' || b.provider === 'gitlab')
       )
-      void forEachWithConcurrency(requests, 4, async (request) => {
-        if (controller.signal.aborted) {
-          return
-        }
-        try {
-          const results = await request.run()
-          resultsByRequest.set(request.id, results)
-        } catch {
-          if (!controller.signal.aborted) {
-            failures.push({
-              provider: request.provider,
-              hostId: request.hostId,
-              hostLabel: request.hostLabel
-            })
+      // Per-host fair share: a host whose searches hang cannot hold every worker from healthy hosts.
+      void forEachFairlyWithConcurrency(
+        requests,
+        4,
+        (request) => request.hostId,
+        async (request) => {
+          if (controller.signal.aborted) {
+            return
           }
-        } finally {
-          pending -= 1
-          publish()
+          try {
+            const results = await request.run()
+            resultsByRequest.set(request.id, results)
+          } catch {
+            if (!controller.signal.aborted) {
+              failures.push({
+                provider: request.provider,
+                hostId: request.hostId,
+                hostLabel: request.hostLabel
+              })
+            }
+          } finally {
+            pending -= 1
+            publish()
+          }
         }
-      }).then(() => {
+      ).then(() => {
         clearTimeout(loadingTimer)
         publish()
       })

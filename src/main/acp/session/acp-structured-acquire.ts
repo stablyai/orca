@@ -300,7 +300,11 @@ export async function acquireAcpStructuredSession(input: {
   }
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
-  const launchAccount = acpLaunchAccountProof(spawnedLaunch, connection.kept)
+  const launchAccount = acpLaunchAccountProof(
+    spawnedLaunch,
+    connection.kept,
+    relayed?.keptAccountKey
+  )
   const acquisition = { process, acquisitionGeneration: generation, launchAccount }
   return {
     acquisition: { ...acquisition, ...restartKeptAccount(acquire, relayed) },
