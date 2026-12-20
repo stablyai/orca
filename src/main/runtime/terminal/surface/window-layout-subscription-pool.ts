@@ -253,7 +253,8 @@ export class WindowLayoutSubscriptionPool {
     workspaces: readonly WorkspaceIdentity[],
     allListeners: ReadonlySet<LayoutListener>,
     nextGlobalSeq: () => number,
-    extraListeners?: ReadonlySet<LayoutListener>
+    extraListeners?: ReadonlySet<LayoutListener>,
+    projectExtra?: (keys: Iterable<string>) => WorkspaceLayoutRecordChange[]
   ): void {
     const entries = resolveOwnerChangeEntries(workspaces, this.deps)
     if (entries.length === 0) {
@@ -266,14 +267,15 @@ export class WindowLayoutSubscriptionPool {
         this.deps.logFailure('window owner-change listener', error)
       }
     }
-    // Non-window subscribers (paired desktops) receive an empty frame so their global sequence stays gapless.
+    // Non-window subscribers (paired desktops) receive an empty frame so their global sequence stays gapless, or folded deltas when host pop-out claims changed.
     const hasNonWindowListeners =
       allListeners.size > this.subscriptions.size || (extraListeners?.size ?? 0) > 0
     if (hasNonWindowListeners) {
+      const seq = nextGlobalSeq()
       const emptyFrame: WorkspaceLayoutStreamEvent = {
         type: 'records',
         epoch: this.deps.epoch,
-        seq: nextGlobalSeq(),
+        seq,
         workspaces: []
       }
       for (const listener of allListeners) {
@@ -285,11 +287,18 @@ export class WindowLayoutSubscriptionPool {
           }
         }
       }
-      for (const listener of extraListeners ?? []) {
-        try {
-          listener(emptyFrame)
-        } catch (error) {
-          this.deps.logFailure('remote listener', error)
+      if (extraListeners && extraListeners.size > 0) {
+        const extraChanges = projectExtra?.(entries.map((entry) => entry.key)) ?? []
+        const extraFrame: WorkspaceLayoutStreamEvent =
+          extraChanges.length > 0
+            ? { type: 'records', epoch: this.deps.epoch, seq, workspaces: extraChanges }
+            : emptyFrame
+        for (const listener of extraListeners) {
+          try {
+            listener(extraFrame)
+          } catch (error) {
+            this.deps.logFailure('remote listener', error)
+          }
         }
       }
     }

@@ -20,6 +20,7 @@ import type {
   WindowMoveDestinationsResult,
   WindowOwnershipListResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import { poppedOutGroupFoldsOf } from './window-group-ownership'
 import { WindowGroupOwnership } from './window-group-service'
 import {
   INITIAL_ROWS_WAIT_TIMEOUT_MS,
@@ -49,11 +50,7 @@ import {
   runFinishRestore,
   runItemGoneMutation
 } from './window-ownership-lifecycle'
-import {
-  bindWindowPty,
-  syncWindowPtyHolders,
-  unbindWindowPty
-} from './window-ownership-pty-binding'
+import * as ptyBinding from './window-ownership-pty-binding'
 import { WindowMembershipReconciler } from './window-ownership-created-worktree'
 import {
   runFocusWindowOrReopenMain,
@@ -139,6 +136,7 @@ export class WindowOwnershipService {
   ownerOf = (ws: WorkspaceIdentity): string => this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
+  poppedOutFoldsFor = (ws: WorkspaceIdentity) => poppedOutGroupFoldsOf(this.state, ws)
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
   waitForOwnershipSettled = (): Promise<void> => this.mutationQueue
   claimsSnapshot = (): WindowOwnershipSnapshot => this.state.claimsSnapshot()
@@ -185,11 +183,11 @@ export class WindowOwnershipService {
     if (!this.state.applied.has(ws)) {
       this.reconcileNewProjectWorkspacesIfDirty()
     }
-    bindWindowPty(this.state, this.ports, ptyId, ws, tabId)
+    ptyBinding.bindWindowPty(this.state, this.ports, ptyId, ws, tabId)
   }
 
   unbindPty = (ptyId: string): void => {
-    unbindWindowPty(this.state, this.ports, ptyId)
+    ptyBinding.unbindWindowPty(this.state, this.ports, ptyId)
   }
 
   hasPtyBinding = (ptyId: string): boolean => this.state.workspaceByPty.has(ptyId)
@@ -197,7 +195,7 @@ export class WindowOwnershipService {
     this.state.workspaceByPty.get(ptyId)
   /** Rebind every bound PTY belonging to `windowKey` once that window opens (F9). */
   syncWindowPtyHolders = (windowKey: string): void => {
-    syncWindowPtyHolders(this.state, this.ports, windowKey)
+    ptyBinding.syncWindowPtyHolders(this.state, this.ports, windowKey)
   }
 
   beginRestore(loadRecordsPromise: PersistedRestoreSource): Promise<PrunedRestoreClaimsResult> {

@@ -214,3 +214,38 @@ export function joinAnchorGroupClaim(
   }
   return assignWindowClaim(windows, holder.windowKey, claim)
 }
+
+/** Drop `returnTo` once an explicit split separates the claimed group from its origin strip. */
+export function clearGroupReturnTo(
+  windows: readonly WindowClaims[],
+  workspace: WorkspaceIdentity,
+  groupId: string
+): WindowClaimMutationResult {
+  const affectedWindowKeys: string[] = []
+  let changed = false
+  const nextWindows = windows.map((entry) => {
+    let entryChanged = false
+    const claims = entry.claims.map((claim) => {
+      if (
+        claim.kind === 'group' &&
+        workspaceIdentityOf(claim.hostId, claim.workspaceKey) === workspace &&
+        claim.groupId === groupId &&
+        claim.returnTo !== undefined
+      ) {
+        const { returnTo: _drop, ...rest } = claim
+        entryChanged = true
+        return rest
+      }
+      return claim
+    })
+    if (!entryChanged) {
+      return entry
+    }
+    changed = true
+    affectedWindowKeys.push(entry.windowKey)
+    return { ...entry, claims }
+  })
+  return changed
+    ? { windows: nextWindows, windowsToClose: [], affectedWindowKeys }
+    : { windows, windowsToClose: [], affectedWindowKeys: [] }
+}

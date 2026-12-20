@@ -23,6 +23,7 @@ import {
 import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import { groupOfTab } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
+import type { PoppedOutGroupFold } from '../../../shared/workspace-layout/client-views/fold-popped-out-groups'
 
 export { groupOfTab }
 import type { ProjectRootLookup } from './window-ownership-ports'
@@ -92,6 +93,33 @@ export function shareOf(
   }
   const groupIds = read(ws)?.groups.map((group) => group.id) ?? []
   return workspaceShareOf(ownershipLevelsOf(state), windowKey, ws, groupIds)
+}
+
+/** Lone popped-out group claims carrying `returnTo` (matching S8 `moveBackCommand`). */
+export function poppedOutGroupFoldsOf(
+  state: WindowOwnershipState,
+  ws: WorkspaceIdentity
+): PoppedOutGroupFold[] {
+  const applied = state.appliedGroups.get(ws)
+  if (!applied?.size) {
+    return []
+  }
+  const folds: PoppedOutGroupFold[] = []
+  for (const [windowKey, claims] of state.claimsByWindow) {
+    if (claims.length !== 1) {
+      continue
+    }
+    const claim = claims[0]
+    if (
+      claim.kind === 'group' &&
+      claim.returnTo !== undefined &&
+      workspaceIdentityOf(claim.hostId, claim.workspaceKey) === ws &&
+      applied.get(claim.groupId) === windowKey
+    ) {
+      folds.push({ groupId: claim.groupId, returnTo: claim.returnTo })
+    }
+  }
+  return folds
 }
 
 /**

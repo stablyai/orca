@@ -1,6 +1,9 @@
 // Layout commands from windows and clients that touch a split workspace: S6 transfers and S7 claim joins.
 
-import { joinAnchorGroupClaim } from '../../../shared/window-ownership/window-group-claims'
+import {
+  clearGroupReturnTo,
+  joinAnchorGroupClaim
+} from '../../../shared/window-ownership/window-group-claims'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
@@ -105,6 +108,7 @@ export async function executeSplitWorkspaceCommand(
       return BUSY
     }
     let committed: Committed & { reply?: LayoutApplyReply } = { ok: false, code: 'commit_failed' }
+    let clearedReturnTo = false
     try {
       // Re-validated after quiesce: a destination that closed or changed hands meanwhile refuses.
       if (destination === destinationOf() && (!destination || ports.windows.isLive(destination))) {
@@ -115,9 +119,15 @@ export async function executeSplitWorkspaceCommand(
           command,
           (windows, result) => {
             const made = newGroupIdOf(command, result)
-            return anchor && made && made !== anchor.groupId
-              ? joinAnchorGroupClaim(windows, anchor, made)
-              : noClaimChange(windows)
+            if (anchor && made && made !== anchor.groupId) {
+              return joinAnchorGroupClaim(windows, anchor, made)
+            }
+            if (!anchor && command.type === 'splitGroup' && made) {
+              const cleared = clearGroupReturnTo(windows, ws, made)
+              clearedReturnTo = cleared.affectedWindowKeys.length > 0
+              return cleared
+            }
+            return noClaimChange(windows)
           },
           held,
           'claim',
@@ -129,6 +139,9 @@ export async function executeSplitWorkspaceCommand(
       }
     } finally {
       finishHeld(ctx, held, held.transfers, committed.ok)
+    }
+    if (committed.ok && clearedReturnTo) {
+      ports.layout.publishOwnerChange([ws])
     }
     if (!committed.ok) {
       // The sender redraws from main's next frame.

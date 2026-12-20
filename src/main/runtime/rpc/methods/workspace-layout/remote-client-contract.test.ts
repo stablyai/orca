@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf
+} from '../../../../../shared/window-ownership/window-claims'
 import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { applyWorkspaceLayoutRecordChange } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
@@ -685,5 +691,157 @@ describe('layout.remoteClient.v1 server contract', () => {
     expect(nonS4Reply).toEqual({ ok: true, result: {} })
     expect(directCalls).toHaveLength(1)
     expect(routedCalls).toHaveLength(1)
+  })
+
+  it('folds host-local popped-out tab groups in remote layout.subscribe until remote explicitly splits or closes (#70881)', async () => {
+    vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+    try {
+      const fixture = await setupMainOwnedWorkspace()
+      const wsId = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS)
+      const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
+      fixture.runtime.windowOwnership.setPorts({
+        windows: {
+          isLive: (key) => liveWindows.has(key),
+          isReady: (key) => liveWindows.has(key),
+          openWindow: (req) => {
+            liveWindows.add(req.windowKey)
+            return true
+          },
+          waitUntilReady: async (key) => liveWindows.has(key),
+          destroyWindow: (key) => void liveWindows.delete(key),
+          closeWindow: (key) => void liveWindows.delete(key),
+          focusWindow: () => true,
+          requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} }),
+          notifyReleaseAborted: () => {},
+          broadcastChanged: () => {},
+          sendMoved: () => {},
+          sendMoveFailed: () => {},
+          getBounds: () => null,
+          listRegisteredWindowKeys: () => [...liveWindows]
+        },
+        ptys: {
+          movePtyToWindow: () => true,
+          bindPtyToWindow: () => {},
+          clearPtyHolder: () => {}
+        }
+      })
+
+      const applyMethod = unaryMethod(eraseRpcMethods(LAYOUT_APPLY_METHODS), 'layout.apply')
+      const opened = await applyMethod.handler(
+        {
+          command: { type: 'openBrowserTab', workspace: WS, url: 'https://example.com' }
+        },
+        makeContext(fixture.runtime, { windowKey: MAIN_WINDOW_KEY })
+      )
+      const browserTabId = z
+        .object({ ok: z.literal(true), result: z.object({ tabId: z.string() }) })
+        .parse(opened).result.tabId
+
+      const subscribe = streamingMethod('layout.subscribe')
+      const remoteFrames: WorkspaceLayoutStreamFrame[] = []
+      const mainFrames: WorkspaceLayoutStreamFrame[] = []
+      const remoteAbort = new AbortController()
+      const mainAbort = new AbortController()
+      const remoteRun = subscribe.handler(
+        {},
+        makeContext(fixture.runtime, {
+          connectionId: 'conn-remote-popout',
+          signal: remoteAbort.signal
+        }),
+        (frame) => pushFrame(remoteFrames, frame)
+      )
+      const mainRun = subscribe.handler(
+        {},
+        makeContext(fixture.runtime, { windowKey: MAIN_WINDOW_KEY, signal: mainAbort.signal }),
+        (frame) => pushFrame(mainFrames, frame)
+      )
+      await flushMicrotasks()
+
+      const originGroupId = foldStream(remoteFrames).get(WS)!.groups[0]!.id
+      const claimResult = await fixture.runtime.windowOwnership.groups.claimTab(
+        { kind: 'tab', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS, tabId: browserTabId },
+        'new-window',
+        { cause: 'user' }
+      )
+      expect(claimResult).toMatchObject({ ok: true })
+      const tabWindowKey = claimResult.ok ? claimResult.windowKey : ''
+      const tabWindowFrames: WorkspaceLayoutStreamFrame[] = []
+      const tabAbort = new AbortController()
+      const tabRun = subscribe.handler(
+        {},
+        makeContext(fixture.runtime, { windowKey: tabWindowKey, signal: tabAbort.signal }),
+        (frame) => pushFrame(tabWindowFrames, frame)
+      )
+      await flushMicrotasks()
+
+      // Remote paired desktop still sees one unsplit group containing both tabs in original order.
+      const remoteAfterPopout = foldStream(remoteFrames).get(WS)!
+      expect(remoteAfterPopout.groups).toEqual([
+        { id: originGroupId, tabIds: [TAB_ID, browserTabId] }
+      ])
+      expect(remoteAfterPopout.groupLayout).toEqual({ type: 'leaf', groupId: originGroupId })
+
+      // Host windows remain split: main keeps TAB_ID, tab window holds browserTabId.
+      expect(
+        foldStream(mainFrames)
+          .get(WS)!
+          .groups.map((g) => g.tabIds)
+      ).toEqual([[TAB_ID]])
+      expect(
+        foldStream(tabWindowFrames)
+          .get(WS)!
+          .groups.map((g) => g.tabIds)
+      ).toEqual([[browserTabId]])
+
+      // Remote explicit splitGroup clears returnTo so the requested split appears on the remote stream.
+      const splitReply = await applyMethod.handler(
+        {
+          command: {
+            type: 'splitGroup',
+            workspace: WS,
+            tabId: browserTabId,
+            besideGroupId: originGroupId,
+            direction: 'right'
+          }
+        },
+        makeContext(fixture.runtime, { connectionId: 'conn-remote-popout' })
+      )
+      expect(splitReply).toMatchObject({ ok: true })
+      await flushMicrotasks()
+
+      const remoteAfterSplit = foldStream(remoteFrames).get(WS)!
+      expect(remoteAfterSplit.groups).toHaveLength(2)
+      expect(remoteAfterSplit.groupLayout?.type).toBe('split')
+      expect(fixture.runtime.windowOwnership.poppedOutFoldsFor(wsId)).toEqual([])
+      expect(
+        foldStream(tabWindowFrames)
+          .get(WS)!
+          .groups.map((g) => g.tabIds)
+      ).toEqual([[browserTabId]])
+
+      // Closing the popped-out tab from the remote client removes it from both views.
+      const closeReply = await applyMethod.handler(
+        { command: { type: 'closeTabs', workspace: WS, tabIds: [browserTabId] } },
+        makeContext(fixture.runtime, { connectionId: 'conn-remote-popout' })
+      )
+      expect(closeReply).toMatchObject({ ok: true })
+      await flushMicrotasks()
+
+      expect(foldStream(remoteFrames).get(WS)!.groups).toEqual([
+        { id: originGroupId, tabIds: [TAB_ID] }
+      ])
+      expect(
+        foldStream(mainFrames)
+          .get(WS)!
+          .groups.map((g) => g.tabIds)
+      ).toEqual([[TAB_ID]])
+
+      remoteAbort.abort()
+      mainAbort.abort()
+      tabAbort.abort()
+      await Promise.all([remoteRun, mainRun, tabRun])
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

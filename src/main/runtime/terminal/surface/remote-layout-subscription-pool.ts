@@ -9,9 +9,12 @@ import {
   RemoteShownLayouts,
   verifyRemoteShownAgainstFullRecompute,
   type RemotePaneHandleResolution,
-  type RemotePaneHandleResolver
+  type RemotePaneHandleResolver,
+  type RemotePoppedOutFoldsLookup
 } from './remote-pane-handles'
 import type { LayoutListener } from './window-layout-subscription-pool'
+
+const EMPTY_REFS: ReadonlySet<string> = new Set()
 
 export type RemoteTerminalHandleLookup<
   TPty extends { connected: boolean; lastExitCode: number | null }
@@ -58,6 +61,7 @@ export class RemoteLayoutSubscriptionPool {
     private readonly deps: {
       readonly epoch: string
       readonly resolver: RemotePaneHandleResolver | undefined
+      readonly poppedOutFolds?: RemotePoppedOutFoldsLookup
       readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
       readonly shownEntries: () => ReadonlyMap<string, { layout: PublishedWorkspaceLayout }>
       readonly keysForRef: (ref: string) => Iterable<string>
@@ -157,7 +161,9 @@ export class RemoteLayoutSubscriptionPool {
   } {
     const resolver = this.deps.resolver!
     if (this.listeners.size === 0) {
-      this.withProjection(() => this.shown.syncFromShown(this.deps.shownEntries(), resolver))
+      this.withProjection(() =>
+        this.shown.syncFromShown(this.deps.shownEntries(), resolver, this.deps.poppedOutFolds)
+      )
     }
     this.listeners.add(listener)
     return {
@@ -180,6 +186,16 @@ export class RemoteLayoutSubscriptionPool {
     this.dirtyRefs = new Set()
     this.recheckAll = false
     return { refs, recheckAll }
+  }
+
+  projectOwnerChange(keys: Iterable<string>): WorkspaceLayoutRecordChange[] {
+    return this.projectChanges(
+      [],
+      keys,
+      { refs: EMPTY_REFS, recheckAll: false },
+      false,
+      'owner-change'
+    )
   }
 
   projectChanges(
@@ -216,7 +232,8 @@ export class RemoteLayoutSubscriptionPool {
         removed,
         candidateKeys: candidates,
         getShownLayout: this.deps.getShownLayout,
-        resolve: resolver
+        resolve: resolver,
+        poppedOutFolds: this.deps.poppedOutFolds
       })
       if (
         (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
@@ -226,7 +243,8 @@ export class RemoteLayoutSubscriptionPool {
           this.shown.readEntries(),
           this.deps.shownEntries(),
           resolver,
-          phase
+          phase,
+          this.deps.poppedOutFolds
         )
       }
       return changes

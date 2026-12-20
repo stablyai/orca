@@ -10,7 +10,7 @@ import {
   RemoteLayoutSubscriptionPool,
   type LayoutStreamSubscription
 } from './remote-layout-subscription-pool'
-import type { RemotePaneHandleResolver } from './remote-pane-handles'
+import type { RemotePaneHandleResolver, RemotePoppedOutFoldsLookup } from './remote-pane-handles'
 import {
   diffShownWorkspaceChanges,
   laidLayout,
@@ -184,6 +184,7 @@ export type WorkspaceLayoutStreamDeps = PaneStartStatuses.PaneFactSources & {
     invalidate: (hostId: WorkspaceSessionPartitionId) => void
   ) => void
   remoteTerminalHandle?: RemotePaneHandleResolver
+  remotePoppedOutFolds?: RemotePoppedOutFoldsLookup
   isQuitting?: () => boolean
 }
 
@@ -194,6 +195,7 @@ export function createLayoutStreamPools(args: {
   store: () => ProjectionStore | null
   homeHostId: (key: string) => WorkspaceSessionPartitionId | null
   remoteTerminalHandle?: RemotePaneHandleResolver
+  remotePoppedOutFolds?: RemotePoppedOutFoldsLookup
   logFailure: (what: string, error: unknown) => void
 }): {
   windowPool: WindowLayoutSubscriptionPool
@@ -212,6 +214,7 @@ export function createLayoutStreamPools(args: {
     remotePool: new RemoteLayoutSubscriptionPool({
       epoch: args.epoch,
       resolver: args.remoteTerminalHandle,
+      poppedOutFolds: args.remotePoppedOutFolds,
       getShownLayout: (key) => args.shown.get(key)?.layout,
       shownEntries: () => args.shown,
       keysForRef: (ref) => args.shown.keysFor(ref),

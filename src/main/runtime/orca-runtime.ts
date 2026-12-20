@@ -52,10 +52,7 @@ import { requireSwitchedOn } from './construction/require-sidebar-inputs-enabled
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getHostDisplayLabelOverrides } from '../../shared/execution-host/host-setting-overrides'
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
-import {
-  notifyAgentQuestionLazy,
-  startRestoredWorkerMailLazy
-} from './orchestration/restored-worker-mail-startup'
+import * as restoredWorkerMail from './orchestration/restored-worker-mail-startup'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
@@ -295,6 +292,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
     refreshRetainedSourceExclusions: (inv) => this.refreshRetainedSourcePartitionExclusions(inv),
     remoteTerminalHandle: (ptyId) => this.resolveRemotePaneTerminalHandle(ptyId),
+    remotePoppedOutFolds: (key) =>
+      this.windowOwnership.poppedOutFoldsFor(this.resolveWorkspaceIdentity(key)),
     isQuitting: () => this.isFrozenForQuit(),
     ...this.paneFactSources()
   })
@@ -306,10 +305,10 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
 
   protected continueRestoredWorkerMail(db: OrchestrationDb): void {
     const isCurrent = () => this._orchestrationDb === db
-    startRestoredWorkerMailLazy(this, db, isCurrent)
+    restoredWorkerMail.startRestoredWorkerMailLazy(this, db, isCurrent)
     BotHosts.restoreBotGroups(this, () => isCurrent() && !db.isClosed)
     this.startQuestionReconciler(db, (taker, ids, chat) =>
-      notifyAgentQuestionLazy(this, taker, ids, chat)
+      restoredWorkerMail.notifyAgentQuestionLazy(this, taker, ids, chat)
     )
   }
 
