@@ -53,3 +53,32 @@ it('keys only local, non-folder, non-legacy repos with a resolved WSL runtime', 
   expect(index?.get(twin)).toBeUndefined()
   expect(excluded.map((row) => index?.get(row))).toEqual([undefined, undefined, undefined])
 })
+
+const wslStore = (settings: Record<string, unknown>) => ({
+  getProjects: () => [project('p-a', ['a'])],
+  getSettings: () => ({ experimentalWslHosts: true, ...settings })
+})
+
+it('is null off Windows and without the WSL hosts opt-in', () => {
+  expect(
+    indexProjectRuntimeReadGitOptions(wslStore({ experimentalWslHosts: false }), [repo('a')])
+  ).toBeNull()
+  Object.defineProperty(process, 'platform', { value: 'darwin' })
+  expect(indexProjectRuntimeReadGitOptions(wslStore({}), [repo('a')])).toBeNull()
+})
+
+it('leaves out a project that inherits a WSL default with no distro', () => {
+  const inherits = repo('b')
+  const index = indexProjectRuntimeReadGitOptions(
+    {
+      getProjects: () => [{ ...project('p-b', ['b']), localWindowsRuntimePreference: undefined }],
+      getSettings: () => ({
+        experimentalWslHosts: true,
+        localWindowsRuntimeDefault: { kind: 'wsl', distro: null }
+      })
+    },
+    [inherits]
+  )
+  expect(index).not.toBeNull()
+  expect(index?.get(inherits)).toBeUndefined()
+})
