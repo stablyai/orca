@@ -7,16 +7,23 @@ export function nativeChatTurnExpansion(
   if (!anchors?.size) {
     return [saved, toggle]
   }
-  const expanded = saved.size ? new Set([...saved].map((id) => anchors.get(id) ?? id)) : saved
+  const keyOf = (id: string) => anchors.get(id) ?? id
+  const expanded = saved.size ? new Set([...saved].map(keyOf)) : saved
   return [
     expanded,
     (key) => {
-      if (!saved.has(key)) {
-        for (const [id, anchor] of anchors) {
-          if (anchor === key && (!expanded.has(key) || saved.has(id))) {
+      if (expanded.has(key)) {
+        for (const id of saved) {
+          if (keyOf(id) === key) {
             toggle(id)
-            return
           }
+        }
+        return
+      }
+      for (const [id, anchor] of anchors) {
+        if (anchor === key) {
+          toggle(id)
+          return
         }
       }
       toggle(key)
