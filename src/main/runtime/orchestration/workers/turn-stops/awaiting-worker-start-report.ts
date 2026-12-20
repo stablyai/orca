@@ -10,6 +10,7 @@ import {
 } from '../../db/worker-dispatch/restart-cut-worker-start'
 import { isWorkerAwaitingAgent } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportFailedWorkerStart } from './failed-worker-start-report'
+import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import {
   closeStructuredAgentSessionChild,
@@ -58,7 +59,8 @@ export async function reportBlockedWorkerStart(
   dispatchId: string,
   handle: string,
   reason: RuntimeTerminalWaitBlockedReason,
-  readyBy: number | undefined
+  readyBy: number | undefined,
+  agentFallback?: WorkerTurnStopReportDeps['agentFallback']
 ): Promise<void> {
   const screen = await readWorkerStartScreen(runtime, handle)
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
@@ -75,14 +77,19 @@ export async function reportBlockedWorkerStart(
       rest: {
         from: handle,
         reason: 'start-blocked',
-        blockedStart: { screen: BLOCKED_SCREENS[reason], readyBy },
+        blockedStart: {
+          screen: BLOCKED_SCREENS[reason],
+          readyBy,
+          ...(reason === 'agent-sign-in-prompt' ? { signIn: true as const } : {})
+        },
         lastOutput: screen
       }
     },
     {
       getDb: () => db,
       isWaitingForMail: () => false,
-      notify: (to, type) => runtime.notifyMessageArrived(to, type)
+      notify: (to, type) => runtime.notifyMessageArrived(to, type),
+      ...(agentFallback ? { agentFallback } : {})
     }
   )
 }

@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
+import { normalizeWorkerFallbackAgents } from '../../../../../../../shared/orchestration/workers/worker-agent-fallback'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import { startingDispatchCreator } from '../../runs/dispatch-creator'
@@ -9,6 +10,15 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+
+/** The agents still to try after this one, and, on a Dispatch started by a switch, where it came from. */
+function fallbackStartOptions(params: WorkerStartInput, agent: string | undefined) {
+  const fallbackAgents = normalizeWorkerFallbackAgents(agent, params.fallbackAgents)
+  return {
+    ...(fallbackAgents.length > 0 ? { fallbackAgents } : {}),
+    ...(params.agentFallbackFrom ? { agentFallback: params.agentFallbackFrom } : {})
+  }
+}
 
 export function createLocalWorkerStartDispatch(
   {
@@ -90,6 +100,7 @@ export function createLocalWorkerStartDispatch(
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
+    ...fallbackStartOptions(params, agent),
     launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',

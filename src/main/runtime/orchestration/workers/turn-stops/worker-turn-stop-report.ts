@@ -66,7 +66,7 @@ export type WorkerTurnStop = {
   neverStarted?: true
   /** For `start-blocked`: the screen a person must answer, and when the start fails if its agent
    *  is still not ready; a reused terminal's start waits however long the person takes. */
-  blockedStart?: { screen: string; readyBy?: number }
+  blockedStart?: { screen: string; readyBy?: number; signIn?: true }
   /** For `start-unconfirmed`: where the brief waits, which decides how to check it. */
   startSurface?: 'terminal' | 'chat'
   /** For `start-unconfirmed`: when the brief and its Enter went in, and what the terminal showed since. */
@@ -147,6 +147,14 @@ export type WorkerTurnStopReportDeps = {
   bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
+  /** True when Orca takes this stop over by starting the Task on the worker's next fallback agent;
+   *  `report` sends the usual report instead, when that move cannot happen. */
+  agentFallback?: (
+    db: OrchestrationDb,
+    dispatch: DispatchContextRow,
+    stop: WorkerTurnStop,
+    report: () => boolean
+  ) => boolean
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
@@ -206,6 +214,15 @@ export function sendWorkerReport(
   stored: () => void = () => {}
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
+  if (
+    target.kind === 'local' &&
+    deps.agentFallback?.(db, target.dispatch, stop, () =>
+      sendWorkerReport(db, target, stop, id, { ...deps, agentFallback: undefined }, stored)
+    )
+  ) {
+    stored()
+    return true
+  }
   const subject = describeStopSubject(stop)
   const payload = {
     dispatchId,

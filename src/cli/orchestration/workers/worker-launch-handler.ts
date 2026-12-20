@@ -3,13 +3,18 @@ import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
 import {
   getOptionalStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentNonBlankStringFlag,
   getPresentStringFlag
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { parseWorkerFallbackAgents } from '../../../shared/orchestration/workers/worker-agent-fallback'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -56,6 +61,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         )
       }
     }
+    const fallbackAgents = await readFallbackAgents(flags, client)
     const task = getPresentNonBlankStringFlag(flags, 'task')
     const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
     const taskTitle = getOptionalStringFlag(flags, 'task-title')
@@ -93,6 +99,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
       effort,
+      ...(fallbackAgents.length > 0 ? { fallbackAgents } : {}),
       terminal,
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
@@ -163,6 +170,35 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       })
     }
   }
+}
+
+async function readFallbackAgents(
+  flags: Map<string, string | boolean>,
+  client: RuntimeClient
+): Promise<string[]> {
+  const parsed = parseWorkerFallbackAgents(
+    getPresentNonBlankRepeatedStringFlag(flags, 'fallback-agent')
+  )
+  if ('invalid' in parsed) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--fallback-agent takes agent ids separated by commas, or none; "${parsed.invalid}" is not one.`
+    )
+  }
+  if (parsed.agents.length === 0) {
+    return []
+  }
+  const status = await client.call<RuntimeStatus>('status.get')
+  // An older host drops the field and would run the worker with no fallback, which this flag promised.
+  if (
+    !status.result.capabilities?.includes(ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'The connected Orca runtime does not support worker fallback agents. Update or restart Orca and try again.'
+    )
+  }
+  return parsed.agents
 }
 
 // Hosts that predate keepOpenByDefault keep every new-workspace worker open, its chat.
