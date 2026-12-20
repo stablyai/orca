@@ -7,6 +7,8 @@ import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-pat
 import {
   patchMatchingCatalogEntries,
   type WorktreeCatalogObservation,
+  type WorktreeCatalogEntry as Entry,
+  type WorktreeCatalogFlight as Flight,
   type WorktreeCatalogFlightPlan,
   type WorktreeCatalogRequirement,
   type WorktreeCatalogRead,
@@ -21,7 +23,6 @@ import {
 } from './local-worktree-scan-generation'
 import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
 import {
-  type WorktreeCatalogPublication,
   acceptable,
   createDelayedFlight,
   isReusableFailure,
@@ -34,21 +35,6 @@ import {
   verify
 } from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
-
-type Flight = {
-  promise: Promise<WorktreeCatalogObservation | null>
-  cancelDelay?: () => void
-}
-
-type Entry = WorktreeCatalogPublication & {
-  repoId: string
-  hostId: string
-  repoPath: string
-  runtimeKey: string
-  retired: boolean
-  nextFlightAt: number
-  flight: Flight | null
-}
 
 const entries = new Map<string, Entry>()
 
@@ -117,7 +103,19 @@ function resolveEntry(repo: Repo, runtimeKey: string): Entry {
   return entry
 }
 
-function isCurrent(entry: Entry, observation: WorktreeCatalogObservation): boolean {
+/** Cleanup can use Git's own spelling at its deadline. These rows never authorize pruning. */
+export function peekListingDuringMainPathCheck(repo: Repo, runtimeKey: string) {
+  const entry = entries.get(entryKey(repo.id, getRepoExecutionHostId(repo), runtimeKey))
+  const pending = entry?.checkingMainPath
+  return entry && pending && entry.repoPath === repo.path && isCurrent(entry, pending)
+    ? pending.worktrees
+    : undefined
+}
+
+function isCurrent(
+  entry: Entry,
+  observation: Pick<WorktreeCatalogObservation, 'revision' | 'generation'>
+): boolean {
   return (
     observation.revision === entry.revision &&
     isLocalWorktreeScanGenerationCurrent(entry.repoId, observation.generation) &&
@@ -136,6 +134,7 @@ function startFlight(
   const clearFlight = (): void => {
     if (entry.flight === flight) {
       entry.flight = null
+      entry.checkingMainPath = undefined
     }
   }
   const launch = (
@@ -148,13 +147,13 @@ function startFlight(
     // Capture before Git can yield so a concurrent mutation is never stamped as observed.
     const startedAt = Date.now()
     return runCatalogScanFlight({
+      entry,
       requirement,
       plan,
       probe: probeOverride ?? requirement.verifier?.probe() ?? null,
       witness: plan.captureWitness?.(),
       startedAt,
       generation: getLocalWorktreeScanGeneration(entry.repoId),
-      revision: entry.revision,
       normalizeRows: (worktrees) => preserveFolderUpgradeWorktreePath(repo, worktrees),
       onCompleted: (observation) => {
         const current = isCurrent(entry, observation)

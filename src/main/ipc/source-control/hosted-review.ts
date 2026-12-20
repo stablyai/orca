@@ -1,3 +1,4 @@
+import { preserveRegisteredMainWorktreePath } from '../../workspaces/catalog/registered-main-worktree-path'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { resolve } from 'node:path'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -73,7 +74,11 @@ async function resolveHostedReviewWorktreePath(
     Object.keys(localGitOptions).length > 0 ? localGitOptions : undefined,
     listing
   )
-  if (!repoWorktrees.some((worktree) => resolve(worktree.path) === resolvedWorktreePath)) {
+  const matches = (worktree: { path: string }) => resolve(worktree.path) === resolvedWorktreePath
+  if (
+    !repoWorktrees.some(matches) &&
+    !(await preserveRegisteredMainWorktreePath(store, repo, repoWorktrees)).some(matches)
+  ) {
     throw new Error('Access denied: worktree does not belong to repository')
   }
   return resolvedWorktreePath

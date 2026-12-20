@@ -62,9 +62,13 @@ async function stillNamesRegisteredCheckoutAsync(
   if (folderUpgradeBridgeOffline(repo)) {
     return true
   }
+  return sameLocalCheckout(repo.path, gitRoot)
+}
+
+export async function sameLocalCheckout(repoPath: string, gitRoot: string): Promise<boolean> {
   try {
     const [repoRealPath, gitRootRealPath] = await Promise.all([
-      realpath(repo.path),
+      realpath(repoPath),
       realpath(gitRoot)
     ])
     return areWorktreePathsEqual(repoRealPath, gitRootRealPath)

@@ -1,3 +1,10 @@
+import { isLiveWorktreeCatalogRoute } from '../../workspaces/catalog/repo-worktree-catalog-route'
+import {
+  getLocalWorktreeScanGeneration,
+  isLocalWorktreeScanGenerationCurrent
+} from '../../workspaces/catalog/local-worktree-scan-generation'
+import { peekListingDuringMainPathCheck } from '../../workspaces/catalog/repo-worktree-catalog-owner'
+import { preserveRegisteredMainWorktreePath } from '../../workspaces/catalog/registered-main-worktree-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   listRepoWorktreeGraph,
@@ -62,38 +69,65 @@ export async function listCleanupGitWorktrees(
     return { route, gitWorktrees: [] }
   }
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  return {
-    route,
-    localGitOptions,
-    gitWorktrees: await withWorkspaceCleanupTimeout(
-      async (signal) =>
-        (await readSharedLocalCatalog(store, repo, localGitOptions)) ??
-        (await listRepoWorktreeGraph(repo, { ...localGitOptions, signal })),
-      WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
-      'Timed out listing worktrees.',
-      signal
-    )
-  }
+  // Never start a stopped WSL distro to list a cleanup candidate.
+  const runtimeKey =
+    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+    !wslDistroForPath(repo.path, localGitOptions.wslDistro)
+      ? resolveWorktreeScanRuntime(store, repo).runtimeKey
+      : undefined
+  let direct: { generation: number; rows?: GitWorktreeInfo[] } | undefined
+  const gitWorktrees = await withWorkspaceCleanupTimeout(
+    async (readSignal) => {
+      if (runtimeKey !== undefined) {
+        const shared = await readSharedLocalCatalog(store, repo, runtimeKey, localGitOptions)
+        if (shared) {
+          return shared
+        }
+      }
+      if (process.platform === 'darwin' && runtimeKey !== undefined) {
+        direct = { generation: getLocalWorktreeScanGeneration(repo.id) }
+      }
+      const rows = await listRepoWorktreeGraph(repo, { ...localGitOptions, signal: readSignal })
+      if (direct) {
+        direct.rows = rows
+      }
+      return preserveRegisteredMainWorktreePath(store, repo, rows)
+    },
+    WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+    'Timed out listing worktrees.',
+    signal,
+    // Only a completed, still-current Git listing may stand in for a slow macOS case check.
+    () => {
+      if (process.platform !== 'darwin' || runtimeKey === undefined) {
+        return undefined
+      }
+      if (!direct) {
+        return peekListingDuringMainPathCheck(repo, runtimeKey)
+      }
+      return isLocalWorktreeScanGenerationCurrent(repo.id, direct.generation) &&
+        isLiveWorktreeCatalogRoute(repo.id, LOCAL_EXECUTION_HOST_ID, {
+          repoPath: repo.path,
+          runtimeKey
+        })
+        ? direct.rows
+        : undefined
+    }
+  )
+  return { route, localGitOptions, gitWorktrees }
 }
 
-/** Cleanup lists every repo hourly: the sidebar's owner proves unchanged repos with an admin probe, and its scans warm the sidebar. */
+/** Hourly cleanup shares the sidebar's Git listing and its inexpensive check for unchanged repos. */
 async function readSharedLocalCatalog(
   store: RuntimeStore,
   repo: Repo,
+  runtimeKey: string,
   gitOptions: { wslDistro?: string }
 ): Promise<GitWorktreeInfo[] | null> {
-  // A WSL listing must not boot a stopped distro (E9); keep the existing listing there.
-  if (
-    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
-    wslDistroForPath(repo.path, gitOptions.wslDistro)
-  ) {
-    return null
-  }
   const { observation, superseded } = await readDesktopWorktreeCatalog(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as in the runtime catalog reader, the hygiene plan reads only settings, worktree meta and roots.
     store as unknown as Store,
     repo,
-    resolveWorktreeScanRuntime(store, repo).runtimeKey,
+    runtimeKey,
     gitOptions,
     false
   )

@@ -1,3 +1,4 @@
+import { localWorktreeCatalogRows } from '../../../workspaces/catalog/registered-main-worktree-path'
 import { RuntimeWorkspaceCatalog } from './workspace-catalog'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
@@ -124,7 +125,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
         ...(claimsHygiene ? { needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo) } : {})
       },
       {
-        scan: async () => {
+        scan: async (checkingMainPath) => {
           const scan = await withRepositoryGitCause(
             repo.path,
             gitOptions,
@@ -132,7 +133,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
             () => scanLocalRepoWorktreesForResolution(repo.path, gitOptions)
           )
           if (scan.ok) {
-            return { kind: 'rows', worktrees: scan.worktrees }
+            return localWorktreeCatalogRows(store, repo, scan.worktrees, checkingMainPath)
           }
           // Publish Git's own error, as a desktop-started flight does; joined readers classify it.
           return scan.trueEmpty
