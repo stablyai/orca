@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { AntigravityAccountState } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { withProfileLock, withCredentialLock } from './antigravity-profile-lock'
 import { generationCache, privateEntry } from '../antigravity-private-file'
@@ -22,28 +23,32 @@ import * as paths from './antigravity-profile-paths'
 const profileGrant = (refresh: string | null) =>
   refresh ? createHash('sha256').update(refresh).digest('hex') : undefined
 
-const row = z.object({
-  id: z.string().refine(paths.isValidAntigravityAccountId),
-  email: z.string().nullable(),
-  subject: z.string().nullable(),
-  displayName: z.string().optional(),
-  createdAt: z.number(),
-  updatedAt: z.number(),
-  authMethod: z.string(),
-  needsReauth: z.boolean(),
-  grant: z.string().optional()
-})
-const metadata = z
-  .object({
-    revision: z.string().min(1),
-    accounts: z.array(row),
-    selectedAccountId: z.string().nullable()
+const row = lazyZodSchema(() =>
+  z.object({
+    id: z.string().refine(paths.isValidAntigravityAccountId),
+    email: z.string().nullable(),
+    subject: z.string().nullable(),
+    displayName: z.string().optional(),
+    createdAt: z.number(),
+    updatedAt: z.number(),
+    authMethod: z.string(),
+    needsReauth: z.boolean(),
+    grant: z.string().optional()
   })
-  .transform((state) => ({ ...state, byId: new Map(state.accounts.map((a) => [a.id, a])) }))
-  .refine(
-    ({ accounts, byId, selectedAccountId: id }) =>
-      byId.size === accounts.length && (id === null || byId.has(id))
-  )
+)
+const metadata = lazyZodSchema(() =>
+  z
+    .object({
+      revision: z.string().min(1),
+      accounts: z.array(row),
+      selectedAccountId: z.string().nullable()
+    })
+    .transform((state) => ({ ...state, byId: new Map(state.accounts.map((a) => [a.id, a])) }))
+    .refine(
+      ({ accounts, byId, selectedAccountId: id }) =>
+        byId.size === accounts.length && (id === null || byId.has(id))
+    )
+)
 export type ProfileAccounts = z.infer<typeof metadata>
 export const selectedRow = (state: ProfileAccounts) => state.byId.get(state.selectedAccountId ?? '')
 const cache = generationCache<ProfileAccounts>()
@@ -168,11 +173,8 @@ export function profileAccounts(data = getProfileUserDataPath()) {
         throw new auth.ProfilePublicationError('Antigravity pointer publication failed.', { cause })
       })
       const selected = selectedRow(state)
-      if (
-        selected &&
-        existing?.selectedAccountId === selected.id &&
-        selected.updatedAt !== selectedRow(existing)?.updatedAt
-      ) {
+      const prev = existing && selectedRow(existing)
+      if (selected && prev?.id === selected.id && selected.updatedAt !== prev.updatedAt) {
         AGY_HOST_SELECTION.noteVerifiedLogin(selected.id, { repaired: true })
       }
       return state
@@ -184,11 +186,8 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   }
   const account = (state: ProfileAccounts, id: string) => {
     const a = state.byId.get(id)
-    if (!a) {
-      return
-    }
-    const { needsReauth, updatedAt } = a
-    return { ...auth.disconnectedAntigravityAccount(data, a), needsReauth, updatedAt }
+    const base = a && auth.disconnectedAntigravityAccount(data, a)
+    return base && { ...base, needsReauth: a.needsReauth, updatedAt: a.updatedAt }
   }
   async function login(id?: string): Promise<auth.ProfileLogin> {
     const start = await read()

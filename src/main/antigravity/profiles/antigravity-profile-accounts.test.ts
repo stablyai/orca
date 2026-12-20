@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises'
 import * as credentials from './antigravity-profile-credential'
 import { lock } from '../../../shared/filesystem/file-lock'
+import { privateDirectoryLock } from '../../../shared/filesystem/private-directory-lock'
 import * as paths from './antigravity-profile-paths'
 import { selectedAgyProfile, resolveAgyProfileLaunch } from './agy-profile-launch'
 import { withCredentialLock, withProfileLock } from './antigravity-profile-lock'
@@ -29,6 +30,10 @@ const unix = it.skipIf(process.platform === 'win32')
 let data: string
 const target = { runtime: 'host' as const, wslDistro: null }
 const root = () => join(data, 'antigravity-profiles')
+const privateGuard =
+  (check = async () => {}) =>
+  (path: string) =>
+    privateDirectoryLock(path, check)
 const pointer = () => join(root(), 'selected-host')
 const metadata = () => join(root(), '.accounts.json')
 const token = (dir: string) => join(dir, 'antigravity-cli', 'antigravity-oauth-token')
@@ -388,7 +393,7 @@ it('publishes guards atomically across stale delays and recovers truncated guard
   const file = join(data, 'private')
   const [leaf, guard] = [`${file}.lock`, `${file}.lock.reclaim`]
   const acquire = (retries?: { retries: number; minTimeout: number; maxTimeout: number }) =>
-    lock(file, { checkParent: async () => {}, ...(retries ? { retries } : {}) })
+    lock(file, { guard: privateGuard(), ...(retries ? { retries } : {}) })
   const deadToken = '12345678-1234-4123-8123-1234567890ab'
   const dead = () =>
     writeFile(leaf, JSON.stringify({ pid: 2147483647, createdAt: 1, token: deadToken })).then(() =>
@@ -459,13 +464,13 @@ it('rejects pre-link temp replacement and cleans up transient stat EIO', async (
   let checks = 0
   await expect(
     lock(join(dir, 'p'), {
-      checkParent: async () => {
+      guard: privateGuard(async () => {
         if (++checks === 2) {
           const tmp = (await fs.readdir(dir)).find((n) => n.includes('.tmp-'))!
           await fs.unlink(join(dir, tmp))
           await fs.link(other, join(dir, tmp))
         }
-      }
+      })
     })
   ).rejects.toThrow('Unsafe private lock')
   await expect(lstat(join(dir, 'p.lock'))).rejects.toMatchObject({ code: 'ENOENT' })
@@ -476,7 +481,7 @@ it('rejects pre-link temp replacement and cleans up transient stat EIO', async (
   const proto: typeof sample = Object.getPrototypeOf(sample)
   await sample.close()
   vi.spyOn(proto, 'stat').mockRejectedValueOnce(Object.assign(new Error('eio'), { code: 'EIO' }))
-  await expect(lock(join(statDir, 'p'), { checkParent: async () => {} })).rejects.toMatchObject({
+  await expect(lock(join(statDir, 'p'), { guard: privateGuard() })).rejects.toMatchObject({
     code: 'EIO'
   })
   expect(await fs.readdir(statDir)).toEqual([])
@@ -492,7 +497,7 @@ it.each([false, true])('retires only its lock after heartbeat EIO (%s)', async (
     Object.assign(new Error('heartbeat failed'), { code: 'EIO' })
   )
   const lost = Promise.withResolvers<Error>()
-  const options = { checkParent: async () => {}, lockfilePath: file, update: 1000 }
+  const options = { guard: privateGuard(), lockfilePath: file, update: 1000 }
   const release = await lock(file, { ...options, onCompromised: lost.resolve })
   await expect(lost.promise).resolves.toMatchObject({ code: 'ECOMPROMISED' })
   if (replace) {

@@ -1,4 +1,4 @@
-import { privateDirectoryLock } from './private-directory-lock'
+import type { privateDirectoryLock } from './private-directory-lock'
 import { mkdir, realpath, rm, stat, utimes } from 'node:fs/promises'
 
 export type FileLockRetryOptions = {
@@ -11,7 +11,7 @@ export type FileLockRetryOptions = {
 }
 
 export type FileLockOptions = {
-  checkParent?: () => Promise<void>
+  guard?: (lockPath: string) => ReturnType<typeof privateDirectoryLock>
   stale?: number
   update?: number
   retries?: number | FileLockRetryOptions
@@ -167,7 +167,7 @@ export async function lock(
   const retryConfig = normalizeRetries(options.retries)
   const startMs = Date.now()
 
-  const guard = options.checkParent && privateDirectoryLock(lockPath, options.checkParent)
+  const guard = options.guard?.(lockPath)
   let acquired = false
   for (let attempt = 0; attempt <= retryConfig.retries; attempt += 1) {
     if (await tryAcquireDirectory(lockPath, staleMs, guard)) {
