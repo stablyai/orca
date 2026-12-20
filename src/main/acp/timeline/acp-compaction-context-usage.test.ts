@@ -152,4 +152,60 @@ describe('ACP compaction context usage', () => {
       ])
     }
   })
+
+  it('keeps recorded failure and matching cancellation ahead of agy skipped fallback prose', () => {
+    const failedLane = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    })
+    failedLane.openPrompt('compact-1', 4, 'compact:1')
+    const failedEvents = [
+      ...failedLane.notification(
+        'session/update',
+        reply(
+          '\n\u26a0 agent executor error: pre-invocation hook: context summarization: Error 500, Message: Upstream failure, Status: INTERNAL, Details: []\n'
+        ),
+        5
+      ),
+      ...failedLane.notification('session/update', reply('Could not compact right now.'), 5),
+      ...failedLane.notification('session/update', usage(195000), 5),
+      ...failedLane.promptResult('compact-1', { stopReason: 'end_turn' }, 6)
+    ]
+    expect(failedEvents.some((event) => event.type === 'context.usage')).toBe(false)
+    expect(failedEvents).toMatchObject([
+      { type: 'item.close', body: { kind: 'status', tone: 'error' } },
+      { type: 'turn.end', outcome: 'failure' }
+    ])
+
+    const cancelledLane = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    })
+    cancelledLane.openPrompt('compact-2', 4, 'compact:2')
+    const cancelledEvents = [
+      ...cancelledLane.notification(
+        'session/update',
+        update({
+          sessionUpdate: 'compaction_update',
+          compactionId: 'cmp-1',
+          status: 'in_progress'
+        }),
+        5
+      ),
+      ...cancelledLane.notification(
+        'session/update',
+        update({
+          sessionUpdate: 'compaction_update',
+          compactionId: 'cmp-1',
+          status: 'cancelled'
+        }),
+        5
+      ),
+      ...cancelledLane.notification('session/update', reply('Compaction interrupted.'), 5),
+      ...cancelledLane.promptResult('compact-2', { stopReason: 'end_turn' }, 6)
+    ]
+    expect(cancelledEvents).toEqual([
+      { type: 'turn.end', at: 6, state: 'interrupted', outcome: 'cancellation' }
+    ])
+  })
 })

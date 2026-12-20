@@ -135,8 +135,16 @@ export function acpCompactionEnd(
     ...(outcome === undefined ? {} : { outcome }),
     ...(input.durationMs === undefined ? {} : { durationMs: input.durationMs })
   })
-  const reply =
+  // A cancellation report for an earlier compaction, such as a stale recovery, does not end this one.
+  const cancelled =
+    compaction.cancelledId !== undefined && compaction.cancelledId === compaction.startedId
+  const classified =
     stopReason === 'end_turn' ? input.dialect.compactionReply?.(compaction.reply) : undefined
+  // Recorded failure or matching cancellation outranks text classified as skipped.
+  const reply =
+    classified?.outcome === 'skipped' && (compaction.failure || input.failureDetail || cancelled)
+      ? undefined
+      : classified
   if (reply?.outcome === 'skipped') {
     const text = providerDiagnostic(reply.detail, 'person')?.text ?? 'Nothing to compact'
     return [
@@ -164,9 +172,6 @@ export function acpCompactionEnd(
   // Settlement already merged its detail behind the first diagnostic the agent reported.
   const words = reply?.detail ?? (compaction.failure?.text || input.failureDetail)
   const detail = words === undefined ? undefined : providerDiagnostic(words, 'person')
-  // A cancellation report for an earlier compaction, such as a stale recovery, does not end this one.
-  const cancelled =
-    compaction.cancelledId !== undefined && compaction.cancelledId === compaction.startedId
   const verdict = structuredCompactionOutcome({
     // Normal completion implies compaction unless the reply or a report says otherwise.
     compacted:
