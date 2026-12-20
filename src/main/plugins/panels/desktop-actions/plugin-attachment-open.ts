@@ -1,0 +1,98 @@
+// `attachment.open`: a chat attachment store file, on this computer or a paired server, opened from a
+// private copy. The store's own read checks the path, so this never reads anything else.
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { extname, join, posix, win32 } from 'node:path'
+import {
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  AGENT_SESSION_ATTACHMENTS_DIR_NAME,
+  sanitizeAgentSessionAttachmentName
+} from '../../../../shared/agent-session/agent-session-attachments'
+import { readAttachmentBase64InRanges } from '../../../../shared/agent-session/agent-session-attachment-paged-read'
+import type { AttachmentTextRequest } from '../../../../shared/attachment-text/attachment-text-source'
+import {
+  parseExecutionHostId,
+  type ParsedExecutionHost
+} from '../../../../shared/execution-host/execution-host'
+import { PLUGIN_ATTACHMENT_OPEN_EXTENSIONS } from '../../../../shared/plugins/workers/plugin-host-api-attachment'
+import {
+  isAgentSessionAttachmentPartFile,
+  isAgentSessionAttachmentUploadId
+} from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
+
+export type AttachmentRangeRead = (request: AttachmentTextRequest) => Promise<unknown>
+
+export type PluginAttachmentOpenDeps = {
+  /** Where the copies go; Orca empties it when it starts. */
+  copiesDir: string
+  /** The store read of the host that holds the file; it refuses paths outside its store. */
+  readerFor: (
+    host: Extract<ParsedExecutionHost, { kind: 'local' | 'runtime' }>
+  ) => Promise<AttachmentRangeRead>
+  /** '' once opened, else why not. */
+  open: (path: string) => Promise<string>
+  markDownloaded: (path: string) => Promise<void>
+}
+
+/** The upload id and file name of a path shaped like `<store>/<upload id>/<name>` on any OS. */
+function storeFileOf(path: string): { uploadId: string; name: string } | null {
+  if (!posix.isAbsolute(path) && !win32.isAbsolute(path)) {
+    return null
+  }
+  const parts = path.split(/[\\/]/)
+  const [store, uploadId, name] = parts.slice(-3)
+  if (
+    parts.includes('..') ||
+    store !== AGENT_SESSION_ATTACHMENTS_DIR_NAME ||
+    !uploadId ||
+    !isAgentSessionAttachmentUploadId(uploadId) ||
+    !name ||
+    isAgentSessionAttachmentPartFile(name) ||
+    sanitizeAgentSessionAttachmentName(name) !== name
+  ) {
+    return null
+  }
+  return { uploadId, name }
+}
+
+export async function openPluginAttachment(
+  params: { hostId: string; path: string },
+  deps: PluginAttachmentOpenDeps
+): Promise<{ opened: boolean; reason?: string }> {
+  const host = parseExecutionHostId(params.hostId)
+  if (host?.kind !== 'local' && host?.kind !== 'runtime') {
+    throw new Error('hostId must be local or runtime:<environment>')
+  }
+  const file = storeFileOf(params.path)
+  if (!file) {
+    throw new Error('path is not a file in a chat attachment store')
+  }
+  const extension = extname(file.name).slice(1).toLowerCase()
+  if (!PLUGIN_ATTACHMENT_OPEN_EXTENSIONS.includes(extension)) {
+    throw new Error(`plugins cannot open ${extension ? `.${extension}` : 'these'} files`)
+  }
+  const read = await deps.readerFor(host)
+  const content = await readAttachmentBase64InRanges(
+    read,
+    params.path,
+    AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+    { concurrency: 2 }
+  )
+  if (content === null) {
+    throw new Error('the file is larger than 50 MB')
+  }
+  const bytes = Buffer.from(content, 'base64')
+  // Why per host and upload: two files of one name, or one id on two hosts, never share a copy.
+  const hostDir = createHash('sha256').update(host.id).digest('hex').slice(0, 16)
+  const dir = join(deps.copiesDir, hostDir, file.uploadId)
+  const target = join(dir, file.name)
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  // An app may still hold the earlier copy open; the same bytes need no new write.
+  const earlier = await readFile(target).catch(() => null)
+  if (!earlier?.equals(bytes)) {
+    await writeFile(target, bytes, { mode: 0o600 })
+    await deps.markDownloaded(target)
+  }
+  const failure = await deps.open(target)
+  return failure ? { opened: false, reason: failure.slice(0, 500) } : { opened: true }
+}

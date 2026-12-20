@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, shell, webContents } from 'electron'
-import { writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { PanelMessageBudget } from '../../../../shared/plugins/frames/plugin-panel-message-budget'
 import type { PluginDesktopFrameServices } from '../../workers/host-api/plugin-host-method-bindings'
@@ -27,6 +27,8 @@ const DESKTOP_FRAME_RATE_LIMIT = {
 const hostWindows = new Set<BrowserWindow>()
 const budgets = new Map<string, PanelMessageBudget>()
 let services: PluginDesktopFrameServices | null = null
+/** `attachment.open` copies; emptied once per launch, before the first open. */
+const attachmentCopiesDir = (): string => join(app.getPath('userData'), 'plugin-attachment-open')
 const getAskOnce = memoizeSuccessfulLoad(() =>
   import('../../consent/plugin-confirmation-gate').then(({ createPluginConfirmationGate }) =>
     createPluginConfirmationGate()
@@ -107,6 +109,7 @@ export function installPluginDesktopFrameServices(
   if (services) {
     return
   }
+  void rm(attachmentCopiesDir(), { recursive: true, force: true }).catch(() => {})
   services = {
     async confirm(pluginId, subject, scope) {
       const [{ canConfirmInWindow, confirmPluginAction }, { pluginConfirmationCopy }, askOnce] =
@@ -194,6 +197,45 @@ export function installPluginDesktopFrameServices(
       }
       await shell.openExternal(url)
       return { opened: true }
+    },
+    async openAttachment(pluginId, file, scope) {
+      const [
+        { openPluginAttachment },
+        { pairedServerAttachmentReader },
+        { getAgentSessionAttachmentStore },
+        { openPathWithSystemDefault },
+        { markPluginSavedFileAsDownloaded }
+      ] = await Promise.all([
+        import('./plugin-attachment-open'),
+        import('./plugin-attachment-remote-read'),
+        import('../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'),
+        import('../../../system-default-open-path'),
+        import('./plugin-save-as-download-mark')
+      ])
+      await admit(callingWindow(scope), pluginId)
+      return openPluginAttachment(file, {
+        copiesDir: attachmentCopiesDir(),
+        readerFor: async (host) => {
+          if (host.kind === 'runtime') {
+            return pairedServerAttachmentReader(
+              app.getPath('userData'),
+              host.environmentId,
+              scope.signal
+            )
+          }
+          const store = getAgentSessionAttachmentStore()
+          if (!store) {
+            throw new Error('chat attachments are not available here')
+          }
+          return (request) => store.readTextChunk(request)
+        },
+        open: async (path) => {
+          // The read may have taken a while; the plugin may be off by now.
+          scope.assertActive()
+          return openPathWithSystemDefault(path)
+        },
+        markDownloaded: markPluginSavedFileAsDownloaded
+      })
     },
     async saveFile(pluginId, input, scope) {
       const [
