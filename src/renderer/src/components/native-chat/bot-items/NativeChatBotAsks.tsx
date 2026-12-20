@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import { nativeChatPinsBotQuestions } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -18,7 +18,7 @@ export function NativeChatBotAsks({
   focusComposer: () => void
   session?: ComponentProps<typeof NativeChatPairedServerAskStack>['session']
 }): React.JSX.Element {
-  const pinned = useAppStore((state) => nativeChatPinsBotQuestions(state.settings))
+  const pinned = useAppStoreKey('settings', (settings) => nativeChatPinsBotQuestions(settings))
   if (!pinned || !bot) {
     // No wrapper: the dock fits only its direct children.
     return <NativeChatPairedServerAskStack bot={bot} sessionId={chat.sessionId} session={session} />
