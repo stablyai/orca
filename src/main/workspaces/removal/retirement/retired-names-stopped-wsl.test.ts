@@ -25,28 +25,32 @@ afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
 })
 
-const repo: Repo = {
-  id: 'repo-a',
-  path: 'C:\\src\\a',
-  displayName: 'a',
-  badgeColor: '#000',
-  addedAt: 0
+function repo(id: string, path: string): Repo {
+  return { id, path, displayName: id, badgeColor: '#000', addedAt: 0 }
 }
 
-it("lists retired names without probing a stopped mirror distro's home", async () => {
-  const store = {
-    getRetiredWorktreeNameRegistry: () => ({ names: ['kept'], exhaustedTiers: 0 }),
-    mergeRetiredWorktreeNames: () => false
-  }
+// Shaped like the real store: namespace reads and a peer with retirements both resolve collision keys.
+const store = {
+  getRetiredWorktreeNameRegistry: (repoId: string) => ({ names: [repoId], exhaustedTiers: 0 }),
+  getRetiredWorktreeNameRegistryForNamespace: () => ({ names: [], exhaustedTiers: 0 }),
+  mergeRetiredWorktreeNames: () => false
+}
+
+it.each([
+  ['a drive-path repo mirrored into', 'C:\\src'],
+  ['a repo inside', '\\\\wsl.localhost\\Ubuntu\\home\\me\\src']
+])('lists retired names of %s a stopped distro without probing its home', async (_kind, root) => {
+  const own = repo('repo-a', `${root}\\a`)
+  const peer = repo('repo-b', `${root}\\b`)
 
   const registry = await getRetiredNameRegistryForRepo(
     store,
-    repo,
-    [repo],
+    own,
+    [own, peer],
     { nestWorkspaces: false, workspaceDir: 'C:\\orca\\workspaces', wslMirrorDistro: 'Ubuntu' },
     { passive: true }
   )
 
   expect(getWslHomeAsync).not.toHaveBeenCalled()
-  expect(registry.names).toEqual(['kept'])
+  expect([...registry.names].sort()).toEqual(['repo-a', 'repo-b'])
 })
