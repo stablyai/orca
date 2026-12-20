@@ -29,7 +29,8 @@ export type TicketService = {
     expectedVersion: number,
     changes: TicketChanges
   ) => Promise<Ticket>
-  comment: (actor: Actor, ticketId: Id, body: string) => Promise<Message>
+  /** Passing the same `id` again adds nothing. */
+  comment: (actor: Actor, ticketId: Id, body: string, id?: Id) => Promise<Message>
   comments: (actor: Actor, ticketId: Id) => Promise<Message[]>
   history: (actor: Actor, ticketId: Id) => Promise<TicketEvent[]>
 }

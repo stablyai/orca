@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CLAIM_HEARTBEAT_MS,
@@ -17,7 +20,9 @@ import { createEventStore, createMemberService, createTicketService } from '../t
 import { createMachineService } from '../machines'
 import { createFakeRunner } from '../runner/fake'
 import { createWorkflowService } from '../workflows'
+import { createBudgetService } from '../budget'
 import { createDispatcher } from '.'
+import { replayUnsent } from './unsent'
 
 const owner: Actor = { kind: 'person', memberId: 'owner', machineId: null, role: 'owner' }
 
@@ -47,7 +52,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
     await temporary.drop()
   })
 
-  async function launchAgent() {
+  async function launchAgent(unsentDir?: string) {
     let down = false
     let refused = 0
     let now = Date.parse('2026-01-01T00:00:00Z')
@@ -59,7 +64,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
       return Promise.reject(new EngineError('offline', 'The database is unreachable'))
     }
     const partial = {
-      config: { options: { dispatcher: { machineId: 'host', intervalMs: 20 } } },
+      config: { options: { dispatcher: { machineId: 'host', intervalMs: 20, unsentDir } } },
       clock: { now: () => new Date(now) },
       db: {
         ...temporary.db,
@@ -81,7 +86,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
     const runner = createFakeRunner(context)
     let started = 0
     let stopped = 0
-    let finishAgent = () => {}
+    let finishAgent = (_summary?: string, _cost?: number) => {}
     context.runner = {
       ...runner,
       start: (request) => {
@@ -94,7 +99,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
       },
       outcome: () =>
         new Promise((resolve) => {
-          finishAgent = () => resolve({ kind: 'done', summary: '', cost: 0 })
+          finishAgent = (summary = '', cost = 0) => resolve({ kind: 'done', summary, cost })
         })
     }
     const dispatcher = createDispatcher(context)
@@ -108,7 +113,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
       ticket,
       started: () => started,
       stopped: () => stopped,
-      finishAgent: () => finishAgent(),
+      finishAgent: (summary?: string, cost?: number) => finishAgent(summary, cost),
       goDown: () => (down = true),
       comeBack: () => (down = false),
       outlastLease: () => (now += CLAIM_LEASE_MS + 1),
@@ -227,5 +232,35 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a database outage while an agent ru
     expect(run.stopped()).toBe(0)
     run.finishAgent()
     await expectKept(run)
+  })
+
+  it('writes what a stopped engine left on disk exactly once', async () => {
+    const unsentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quibo-unsent-'))
+    const copy = `${unsentDir}-copy`
+    try {
+      const run = await launchAgent(unsentDir)
+      run.context.budget = createBudgetService(run.context)
+      run.goDown()
+      run.finishAgent('did it', 2)
+      await vi.waitFor(() => expect(run.refused()).toBeGreaterThan(0))
+      await run.dispatcher.stop()
+      fs.cpSync(unsentDir, copy, { recursive: true })
+      run.comeBack()
+      await replayUnsent(run.context)
+      // The same files again, as after a crash between writing and deleting them.
+      fs.cpSync(copy, unsentDir, { recursive: true })
+      await replayUnsent(run.context)
+
+      expect(await temporary.db.query('SELECT amount::float FROM spend')).toEqual([{ amount: 2 }])
+      expect(await temporary.db.query(`SELECT body FROM messages WHERE body = 'did it'`)).toEqual([
+        { body: 'did it' }
+      ])
+      expect((await run.context.tickets.get(owner, run.ticket.id)).status).toBe('done')
+      expect(await temporary.db.query('SELECT ticket_id FROM claims')).toEqual([])
+      expect(fs.readdirSync(unsentDir)).toEqual([])
+    } finally {
+      fs.rmSync(unsentDir, { recursive: true, force: true })
+      fs.rmSync(copy, { recursive: true, force: true })
+    }
   })
 })
