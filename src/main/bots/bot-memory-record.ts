@@ -223,6 +223,7 @@ export function createBotMemoryRecord(
       return back.filter((line) => !anew.has(factOf(line)))
     },
     after,
+    settled: (botId: string) => bots.get(botId)?.settled,
     change,
     noted,
     history: (botId: string) => history.list(botId),

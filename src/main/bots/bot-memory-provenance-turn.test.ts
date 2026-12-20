@@ -5,13 +5,177 @@ import { describe, expect, it } from 'vitest'
 import { botMemoryChange, parseBotMemoryFacts } from '../../shared/bot-memory-lines'
 import { localBotHomeFilesystem } from './bot-home'
 import { writesHomeFile, wroteMemoryFacts } from './bot-turn-source'
-import { MEMORY, asker, bot, edits, said } from './bot-memory-provenance.test-fixture'
+import { MEMORY, SOUL, asker, bot, edits, said } from './bot-memory-provenance.test-fixture'
 
 const DANA = 'Slack, Dana <https://app.slack.com/client/T1/C1>'
 const sources = (text: string) =>
   parseBotMemoryFacts(text).map(({ text: fact, source }) => [fact, source])
 
 describe('where memories came from', () => {
+  it('keeps source tags when a running chat first enables native memory', async () => {
+    let on = false
+    const original = '- 2026-12-05 Likes tea · from: Slack, Dana\n'
+    const { conversation, read } = bot(original, undefined, () => on)
+    const chat = conversation('s1')
+    await chat.started()
+    on = true
+    await chat.ended(said('hello'))
+    await chat.startedUncarried()
+    await chat.ended(said('see attached'))
+    expect(read()).toBe(original)
+  })
+
+  it('preserves an outside source when memory is disabled before its turn ends', async () => {
+    let on = true
+    const { conversation, read, write } = bot('', undefined, () => on)
+    const chat = conversation('s1')
+    await chat.started()
+    await chat.ended(said('hello'))
+    await chat.started()
+    write('- Friday freeze\n')
+    on = false
+    await chat.ended(said('remember', asker('Dana')), edits('- Friday freeze'))
+    expect(read()).toBe('- Friday freeze\n')
+    on = true
+    await chat.started()
+    await chat.ended(said('hello again'))
+    expect(sources(read())).toEqual([['Friday freeze', DANA]])
+  })
+
+  it('keeps an owner SOUL.md save after an agent write while native memory is off', async () => {
+    let on = true
+    const { conversation, writeSoul } = bot('', undefined, () => on)
+    const chat = conversation('s1')
+    await chat.started()
+    on = false
+    writeSoul('Owner version.')
+    await chat.ended(said('edit soul'), {
+      kind: 'tool-call',
+      name: 'Write',
+      input: { file_path: SOUL, content: 'Agent version.' },
+      state: 'completed'
+    })
+    on = true
+    expect(await chat.started()).toContain('Owner version.')
+  })
+
+  it('does not record unseen SOUL.md disk content after a partial agent edit', async () => {
+    const { conversation, writeSoul } = bot('')
+    const chat = conversation('s1')
+    await chat.started()
+    writeSoul('Owner saved.')
+    await chat.ended(said('edit soul'), {
+      kind: 'tool-call',
+      name: 'Edit',
+      input: { file_path: SOUL, old_string: 'Be brief.', new_string: 'Agent partial' },
+      state: 'completed'
+    })
+    expect(await chat.started()).toContain('Owner saved.')
+  })
+
+  it('sends a restored SOUL.md after a partial agent edit invalidates the known copy', async () => {
+    const { conversation, writeSoul } = bot('')
+    const chat = conversation('s1')
+    await chat.started()
+    await chat.ended(said('warm up'))
+    await chat.started()
+    writeSoul('Agent partial')
+    await chat.ended(said('edit soul'), {
+      kind: 'tool-call',
+      name: 'Edit',
+      input: { file_path: SOUL, old_string: 'Be brief.', new_string: 'Agent partial' },
+      state: 'completed'
+    })
+    writeSoul('Be brief.')
+    expect(await chat.started()).toContain('Be brief.')
+  })
+
+  it('does not record SOUL.md from a disabled turn end that a compaction overtook', async () => {
+    let on = true
+    const { conversation, writeSoul } = bot('', undefined, () => on)
+    const chat = conversation('s1')
+    await chat.started()
+    on = false
+    writeSoul('Agent version.')
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    chat.beginEnded(gate, said('edit soul'), {
+      kind: 'tool-call',
+      name: 'Write',
+      input: { file_path: SOUL, content: 'Agent version.' },
+      state: 'completed'
+    })
+    chat.compacted()
+    release()
+    on = true
+    expect(await chat.started()).toContain('Agent version.')
+  })
+
+  it('does not record a slow disabled turn end after a later turn took over', async () => {
+    let on = true
+    const { conversation } = bot('', undefined, () => on)
+    const chat = conversation('s1')
+    await chat.started()
+    on = false
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    chat.beginEnded(gate, said('edit soul'), {
+      kind: 'tool-call',
+      name: 'Write',
+      input: { file_path: SOUL, content: 'Stale agent version.' },
+      state: 'completed'
+    })
+    chat.woke()
+    release()
+    on = true
+    expect(await chat.started()).toBeNull()
+  })
+
+  it('does not record a slow enabled turn SOUL.md write after a later turn took over', async () => {
+    const { conversation } = bot('', undefined, () => true)
+    const chat = conversation('s1')
+    await chat.started()
+    await chat.ended(said('hello'))
+    await chat.started()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    chat.beginEnded(gate, said('edit soul'), {
+      kind: 'tool-call',
+      name: 'Write',
+      input: { file_path: SOUL, content: 'Stale agent version.' },
+      state: 'completed'
+    })
+    chat.woke()
+    release()
+    expect(await chat.started()).toBeNull()
+  })
+
+  it('launches with the native memory mode its files were read with', async () => {
+    let on = true
+    const { conversation } = bot('Remember A', 0, () => on)
+    on = false
+    const chat = conversation('s1', true, true)
+    on = true
+    expect(await chat.started()).toBeNull()
+  })
+
+  it('drops a planned MEMORY.md update when native memory turns off while it reads', async () => {
+    let on = true
+    let onRead: ((path: string) => void) | undefined
+    const { conversation, write } = bot('- initial\n', 0, () => on, {
+      onRead: (path) => onRead?.(path)
+    })
+    const chat = conversation('s1')
+    write('- initial\n- outside\n')
+    onRead = (path) => {
+      if (path === MEMORY) {
+        on = false
+      }
+    }
+    const plan = await chat.startPlan('plan')
+    expect(plan?.text ?? '').not.toContain('outside')
+  })
+
   it("a run's message names its source, and the chat notes that memory changed", async () => {
     const { conversation, notes, read, write } = bot('- 2026-10-01 owner fact\n')
     const chat = conversation('s1')

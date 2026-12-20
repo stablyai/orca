@@ -22,7 +22,7 @@ export function botUpcomingRows(
   activity: Pick<BotActivity, 'automations' | 'waits'>
 ): BotUpcomingRow[] {
   const rows: BotUpcomingRow[] = []
-  if (tidyUpSupported(bot.agent)) {
+  if (tidyUpSupported(bot)) {
     rows.push({ kind: 'tidy-up', key: 'tidy-up', on: botTidyUp(bot).on })
   }
   // Look around runs only for agents Orca can hold to reads.

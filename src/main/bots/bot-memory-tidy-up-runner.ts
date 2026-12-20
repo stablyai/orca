@@ -34,7 +34,6 @@ import { salvageCandidateTest } from './bot-memory-salvage'
 import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
 import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
 import { abandonedTidyUps } from './bot-memory-tidy-up-abandoned'
-import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { UnsettledBotSessions } from './bot-unsettled-sessions'
 import {
   type Applying,
@@ -44,6 +43,7 @@ import {
   applyTidyUpReply,
   recordTidyUpEnd,
   settleLateTidyUpApply,
+  tidyUpCurrentBot,
   turnOffFailedTidyUp
 } from './bot-memory-tidy-up-completion'
 
@@ -74,7 +74,7 @@ export class BotTidyUpRunner {
 
   /** None of the bot's conversations is running a turn, and it may tidy at all. */
   private idle(bot: Bot): boolean {
-    return !bot.paused && tidyUpSupported(bot.agent) && !this.busy(bot)
+    return !bot.paused && tidyUpSupported(bot) && !this.busy(bot)
   }
 
   private busy(bot: Bot): boolean {
@@ -131,11 +131,8 @@ export class BotTidyUpRunner {
     const state = tidyUpState(this.deps.store.get(bot.id))
     // A run being admitted is in the state already; its own slot is judged without it.
     const before = sessionId ? withoutBackgroundRun(state, sessionId) : state
-    return (
-      (sessionId !== undefined || !this.slots.holds(bot.id)) &&
-      tidyUpOwed(bot, before, now) &&
-      this.idle(bot)
-    )
+    const noConflict = sessionId !== undefined || !this.slots.holds(bot.id)
+    return noConflict && tidyUpOwed(bot, before, now) && this.idle(bot)
   }
 
   /** A run recorded without an end that this process never started was cut off by a restart. */
@@ -177,9 +174,12 @@ export class BotTidyUpRunner {
     /** Its chats are read up to here, so a wait for a slot never skips chats spoken during it. */
     let readAt = startedAt
     let chatCount = 0
+    let writesBegan = false
     let releaseSlot: (() => void) | undefined
     let reads: TidyUpReads | undefined
     let applying: Applying | undefined
+    const mayApply = () =>
+      this.deps.bots().some((entry) => entry.id === bot.id && tidyUpSupported(entry))
     /** Ends a run that began but could not go on, saying why. */
     const stop = (error: string): void => {
       this.change(bot.id, (state) =>
@@ -214,11 +214,19 @@ export class BotTidyUpRunner {
       chatCount = chats.length
       // Tidy now goes ahead of scheduled runs still waiting; only the run itself holds a slot.
       releaseSlot = await this.slots.take(bot.id, waiting)
+      // The owner may have turned native memory off while this run waited for a slot.
+      if (!mayApply()) {
+        return
+      }
       // Every read with the slot held is cut off at the run's limit: one that never settles ends
       // the run, and only its end frees the slot, so no cut-off run can start late beside others.
       reads = new TidyUpReads(this.deps.power, TIDY_UP_RUN_LIMIT_MS)
       // Memory is read with the slot held, so a long wait never works from an old copy.
-      const { memory, files, pilot, names } = await readTidyUpHome(reads, this.deps, folder)
+      const home = await readTidyUpHome(reads, this.deps, folder, mayApply)
+      if (!home) {
+        return
+      }
+      const { memory, files, pilot, names } = home
       // A Tidy now that waited reads again, so chats spoken while it waited are in it.
       if (waiting.now && this.deps.now() > readAt) {
         readAt = this.deps.now()
@@ -228,12 +236,8 @@ export class BotTidyUpRunner {
         }
         chatCount = chats.length
       }
-      const isCurrent = (): Bot | null => {
-        const entry = this.deps.bots().find((candidate) => candidate.id === bot.id)
-        return entry && !isHostShuttingDown() && (waiting.now ? this.idle(entry) : owesRun(entry))
-          ? entry
-          : null
-      }
+      const isCurrent = (): Bot | null =>
+        tidyUpCurrentBot(this.deps, bot.id, waiting.now, owesRun, (entry) => this.idle(entry))
       // The bot as it is after the wait and every read, as near the start as it can be: an owner
       // turn may have begun, it may be paused or gone, or no longer owe a scheduled run.
       let current = isCurrent()
@@ -270,14 +274,16 @@ export class BotTidyUpRunner {
       start = startTidyUpTurn(watch, this.deps, gate, current, sessionId, format.prompt)
       gate.attach(start)
       const reply = await tidyUpReply(watch, this.deps, sessionId, start)
+      if (!mayApply()) {
+        return
+      }
       if ('error' in reply) {
         ended = reply
       } else {
-        const { outcome, pending } = await applyTidyUpReply(this.deps, format.apply, {
-          botId: bot.id,
-          folder,
-          reply: reply.text
-        })
+        const draft = { botId: bot.id, folder, reply: reply.text }
+        const onWritesBegan = (): void => void (writesBegan = true)
+        const deps = { ...this.deps, mayApply, onWritesBegan }
+        const { outcome, pending } = await applyTidyUpReply(deps, format.apply, draft)
         applying = pending
         ended = applyOutcome(outcome, readAt)
         if (!('error' in outcome)) {
@@ -301,7 +307,7 @@ export class BotTidyUpRunner {
       releaseSlot?.()
       gate.finish()
       start?.dispose()
-      const deferred = gate.deferred()
+      const deferred = gate.deferred() || (!applied && !applying && !writesBegan && !mayApply())
       // Slept during a run that then failed, however it failed: missed, its chats kept to retry.
       ended = !deferred && 'error' in ended && watch?.slept() ? TIDY_UP_ASLEEP : ended
       watch?.end()

@@ -2085,6 +2085,10 @@
       },
       "noGitHubBots": "GitHub 上還沒有機器人",
       "connectorPeopleCount": "{{count}} 人有權存取",
+      "nativeMemory": {
+        "title": "Orca 記憶",
+        "description": "在聊天中使用 MEMORY.md 並記錄日誌。關閉後保留現有檔案和聊天記錄。"
+      },
       "tidyUp": {
         "readChats_other": "讀取了 {{count}} 則聊天",
         "took": "耗時 {{value}} 分鐘",

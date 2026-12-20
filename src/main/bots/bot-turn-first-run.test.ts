@@ -113,6 +113,60 @@ describe('first run and SOUL.md', () => {
     expect(text).not.toContain(APPEND_SOUL)
   })
 
+  it.each(['plan', 'launchUpdate'] as const)(
+    'rechecks native memory after the first-run SOUL.md probe (%s)',
+    async (kind) => {
+      let on = true
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      let entered!: () => void
+      const probing = new Promise<void>((resolve) => (entered = resolve))
+      const files = new Map([[MEMORY, '- Remembered\n']])
+      const fs = {
+        readText: async (path: string) => files.get(path) ?? null,
+        fileMissing: async (path: string) => {
+          entered()
+          await gate
+          on = false
+          return !files.has(path)
+        },
+        replaceText: async () => true,
+        writeText: async () => true
+      }
+      const context = createBotTurnContext(
+        fs,
+        { active: () => true, turnReplied: () => null },
+        undefined,
+        undefined,
+        createBotMemoryRecord(fs),
+        undefined,
+        undefined,
+        undefined,
+        () => ({ name: 'Scout', nativeMemory: { on } })
+      )
+      context.launched(
+        's1',
+        'bot-1',
+        FOLDER,
+        { soul: null, memory: '' },
+        true,
+        { ...HELD_BOT_RULES, agent: 'codex' },
+        false
+      )
+      const pending =
+        kind === 'plan' ? context.plan('s1', OWNER) : context.launchUpdate?.('s1', OWNER)
+      await probing
+      release()
+      const plan = await pending
+      plan?.given(TAKEN)
+      const text = plan?.text ?? ''
+      expect(text).toContain(WRITE_SOUL)
+      expect(text).not.toContain('Remembered')
+      expect(text).not.toContain('Memory & home')
+      expect(text).toContain('Native bot memory is off')
+    }
+  )
+
   it('only lets the bot append to a SOUL.md that exists but could not be read', async () => {
     const text = await firstRunTurn('# Scout\n\nI triage the queue.\n', true, { unreadable: true })
     expect(text).toContain(APPEND_SOUL)

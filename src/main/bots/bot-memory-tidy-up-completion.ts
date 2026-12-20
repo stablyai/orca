@@ -14,6 +14,7 @@ import {
   tidyUpState
 } from './bot-memory-tidy-up'
 import { TidyUpReads } from './bot-tidy-up-slots'
+import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 export type Run = { bot: Bot; sessionId: string; startedAt: number; chatCount: number }
 export type Applying = ReturnType<typeof applyTidyUpDraft>
@@ -25,8 +26,24 @@ export const TIDY_UP_ASLEEP: TidyUpFailed = {
 }
 const TIDY_UP_APPLY_LIMIT_MS = 60_000
 
+export function tidyUpCurrentBot(
+  deps: Pick<BotTidyUpRunnerDeps, 'bots'>,
+  botId: string,
+  waitingNow: boolean,
+  owesRun: (entry: Bot) => boolean,
+  idle: (entry: Bot) => boolean
+): Bot | null {
+  const entry = deps.bots().find((candidate) => candidate.id === botId)
+  return entry && !isHostShuttingDown() && (waitingNow ? idle(entry) : owesRun(entry))
+    ? entry
+    : null
+}
+
 export async function applyTidyUpReply(
-  deps: Pick<BotTidyUpRunnerDeps, 'power' | 'memory' | 'fs' | 'salvage'>,
+  deps: Pick<BotTidyUpRunnerDeps, 'power' | 'memory' | 'fs' | 'salvage'> & {
+    mayApply: () => boolean
+    onWritesBegan?: () => void
+  },
   apply: ReturnType<typeof tidyUpFormat>['apply'],
   run: { botId: string; folder: string; reply: string }
 ): Promise<{ outcome: Awaited<Applying>; pending?: Applying }> {

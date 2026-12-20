@@ -5,7 +5,10 @@ import type {
   AgentJournalMessageItem,
   AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionBotContextKeys,
+  AgentSessionBotContextKeysPatch
+} from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionLaunchedInstructions } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
@@ -75,7 +78,7 @@ export type StructuredAgentSessionTurnContext = {
     /** How the turn ended, as its completion says. */
     ended?: TurnEndedVerdict,
     /** Persists self-edited home file keys into an already-receipted session record. */
-    recordBotContextKeys?: (keys: AgentSessionBotContextKeys) => void
+    recordBotContextKeys?: (keys: AgentSessionBotContextKeysPatch) => void
   ) => void
   /** A turn's reply is final: told once when the turn ends, before work it started finishes.
    *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile.

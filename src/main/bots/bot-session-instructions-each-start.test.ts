@@ -81,4 +81,46 @@ describe('standing instructions on every start', () => {
       rebuilt: false
     })
   })
+
+  it('carries the native memory mode its files were read with into launched', async () => {
+    const bot = {
+      id: 'b1',
+      name: 'Scout',
+      agent: 'codex' as const,
+      folderWorkspaceId: 'home',
+      nativeMemory: { on: true }
+    }
+    const launched: Parameters<BotTurnContext['launched']>[] = []
+    const fs = {
+      readText: async (path: string) => {
+        if (path.endsWith('SOUL.md')) {
+          bot.nativeMemory = { on: false }
+          return 'Be brief.'
+        }
+        return path.endsWith('MEMORY.md') ? 'Remember A' : null
+      }
+    }
+    await botSessionInstructions(
+      {
+        launched: (...args) => launched.push(args),
+        linkedSkillsLaunched: () => {}
+      },
+      [bot],
+      {
+        sessionId: 's1',
+        provider: 'codex',
+        instructionsKey: undefined,
+        forkedFrom: undefined,
+        location: { workspaceId: folderWorkspaceKey('home') },
+        providerHandleChain: [],
+        instructionsEachStart: false
+      },
+      '/bots/scout',
+      null,
+      fs
+    )
+    const [, , , files, , , , , nativeMemoryOn] = launched[0]!
+    expect(files.memory).toBe('Remember A')
+    expect(nativeMemoryOn).toBe(true)
+  })
 })

@@ -38,6 +38,7 @@ export const phoneBotSchema = z.looseObject({
   github: BotSchema.shape.github,
   google: BotSchema.shape.google,
   lookAround: BotSchema.shape.lookAround,
+  nativeMemory: BotSchema.shape.nativeMemory,
   tidyUp: BotSchema.shape.tidyUp,
   // The projects whose skills it loads, for Settings › Skills.
   skillProjects: salvagedOptional('skillProjects', z.array(z.string())),

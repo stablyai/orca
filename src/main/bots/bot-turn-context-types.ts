@@ -17,7 +17,9 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
     delivered: boolean,
     rules: BotLaunchedRules,
     resumed: boolean,
-    recordedKeys?: AgentSessionBotContextKeys
+    recordedKeys?: AgentSessionBotContextKeys,
+    /** Native memory mode the launch files were read with. */
+    nativeMemoryOn?: boolean
   ) => void
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void

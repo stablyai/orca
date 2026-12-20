@@ -46,7 +46,12 @@ export const edits = (line: string): AgentJournalItemBody => ({
   state: 'completed'
 })
 
-export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: BotChatJournal }) {
+export function bot(
+  memory: string,
+  turnEndWaitMs?: number,
+  nativeMemoryOn?: () => boolean,
+  options?: { chats?: BotChatJournal; onRead?: (path: string) => void }
+) {
   const files = new Map([
     [MEMORY, memory],
     [SOUL, 'Be brief.']
@@ -63,6 +68,7 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
         racing = null
         await record.after('bot-1', async () => files.get(MEMORY) ?? null)
       }
+      options?.onRead?.(path)
       return text
     },
     listNames: async (folder: string) =>
@@ -159,12 +165,12 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     undefined,
     undefined,
     undefined,
-    undefined,
+    () => (nativeMemoryOn ? { name: 'Scout', nativeMemory: { on: nativeMemoryOn() } } : null),
     turnEndWaitMs
   )
   const notes: string[] = []
   /** `delivered: false`: the agent resumed, so what it holds is unknown. */
-  const conversation = (sessionId: string, delivered = true) => {
+  const conversation = (sessionId: string, delivered = true, sampledNativeMemoryOn?: boolean) => {
     context.launched(
       sessionId,
       'bot-1',
@@ -172,7 +178,9 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
       { soul: 'Be brief.', memory },
       delivered,
       HELD_BOT_RULES,
-      !delivered
+      !delivered,
+      undefined,
+      sampledNativeMemoryOn
     )
     const journal: AgentJournalRenderItem[] = delivered ? [] : (journals.get(sessionId) ?? [])
     journals.set(sessionId, journal)
@@ -219,6 +227,7 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
       },
       /** Rows of a turn still running. */
       running: show,
+      compacted: () => context.compacted?.(sessionId),
       /** A turn observed running without a handover (e.g. Claude/ACP wake-up turn). */
       woke: () => context.turnRunning?.(sessionId),
       /** A subagent row inside a running turn (non-root producer). */
