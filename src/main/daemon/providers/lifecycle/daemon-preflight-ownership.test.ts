@@ -551,20 +551,20 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
     // B stays ranked ahead of A, and even after A exits B remains the active guard owner.
     const r42UnseenA = { pid: 9_410, startedAtMs: 2_000, launchNonce: 'r42-unseen-A' }
     const r42AuthB = { pid: 9_411, startedAtMs: 1_500, launchNonce: 'r42-auth-B' }
-    await rm(pidPath, { force: true })
-    publishDaemonPidFile(pidPath, r42UnseenA)
+    const guardDir = await mkdtemp(join(dir, 'guard-'))
+    publishDaemonPidFile(getDaemonPidPath(guardDir), r42UnseenA)
     const identityKillR422 = proveSignalLivePidsAreDaemons()
     const killR422 = vi.spyOn(process, 'kill').mockImplementation(() => {
       throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
     })
     const warnR422 = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const spawnerR422 = new DaemonSpawner({
-      runtimeDir: dir,
+      runtimeDir: guardDir,
       launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
         await prepareDaemonReplacement({
-          runtimeDir: dir,
-          socketPath,
-          tokenPath,
+          runtimeDir: guardDir,
+          socketPath: getDaemonSocketPath(guardDir),
+          tokenPath: getDaemonTokenPath(guardDir),
           entryPath: '/entry',
           recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
           attributedReason: null,
