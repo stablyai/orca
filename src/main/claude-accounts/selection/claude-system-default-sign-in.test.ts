@@ -422,9 +422,11 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
 
   it('ignores stale pre-sign-in System default notSignedIn probes without retiring Antigravity or managed probes', async () => {
     const store = new AgentModelCatalogStore()
+    const staleStarted = Promise.withResolvers<void>()
     const staleGate = Promise.withResolvers<void>()
     const managedGate = Promise.withResolvers<void>()
     const staleSystemProbe = store.refresh('fp-claude-sys', 'claude', async () => {
+      staleStarted.resolve()
       await staleGate.promise
       throw new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'system' })
     })
@@ -460,6 +462,7 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
       }
     })
 
+    await staleStarted.promise
     store.clearAgentUnavailable('claude', 'notSignedIn', 'system')
     staleGate.resolve()
     managedGate.resolve()
@@ -499,6 +502,64 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
     expect(store.get('fp-claude-cached-unavail')?.unavailable).toBe(true)
     store.clearAgentUnavailable('claude', 'notSignedIn', 'system')
     expect(store.probeDue('fp-claude-cached-unavail')).toBe(true)
+
+    // A pre-sign-in probe that published progress before clear and ends with stale notSignedIn marks the entry due.
+    const staleFinalGate = Promise.withResolvers<void>()
+    const staleFinalStarted = Promise.withResolvers<void>()
+    const staleFinalProbe = store.refresh(
+      'fp-claude-stale-final',
+      'claude',
+      async (_selected, _owner, publish) => {
+        publish?.(
+          {
+            models: [
+              {
+                id: 'claude-sonnet-4-6',
+                label: 'Sonnet 4.6',
+                isDefault: true,
+                efforts: []
+              }
+            ],
+            origin: 'probe'
+          },
+          false
+        )
+        staleFinalStarted.resolve()
+        await staleFinalGate.promise
+        throw new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'system' })
+      }
+    )
+    await staleFinalStarted.promise
+    store.clearAgentUnavailable('claude', 'notSignedIn', 'system')
+    staleFinalGate.resolve()
+    await staleFinalProbe
+    expect(store.probeDue('fp-claude-stale-final')).toBe(true)
+    expect(store.failures.latestNotSignedInAt('claude', 'system', false)).toBeNull()
+
+    // A queued listing admitted only after clear fences against post-clear clears, not earlier ones.
+    const admissionGate = Promise.withResolvers<void>()
+    const queuedProbe = store.refresh(
+      'fp-claude-queued-post-clear',
+      'claude',
+      async () => {
+        throw new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'system' })
+      },
+      {
+        admission: {
+          acquire: async () => {
+            await admissionGate.promise
+            return () => {}
+          }
+        }
+      }
+    )
+    store.clearAgentUnavailable('claude', 'notSignedIn', 'system')
+    admissionGate.resolve()
+    await queuedProbe
+    expect(store.failure('fp-claude-queued-post-clear')?.unavailable).toEqual({
+      reason: 'notSignedIn',
+      account: 'system'
+    })
   })
 
   it('still reports success and refreshes usage when post-login host pointer sync fails', async () => {

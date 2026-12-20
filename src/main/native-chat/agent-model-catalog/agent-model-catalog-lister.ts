@@ -95,6 +95,7 @@ export function refreshAgentModelCatalogListing(input: {
   budget?: AgentModelCatalogListingBudget
   refreshes: Map<string, InFlightListing>
   listingWaiters: AgentModelCatalogListingWaiters
+  started?: () => void
   failed: (error: unknown) => void
   writeSuccess: (
     fingerprint: string,
@@ -248,6 +249,7 @@ export function refreshAgentModelCatalogListing(input: {
         for (const target of targets ?? []) {
           tried.add(target)
         }
+        input.started?.()
         const success = await listModels(targets, owner, progress)
         if (!current()) {
           return

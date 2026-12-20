@@ -150,8 +150,12 @@ export class AgentModelCatalogFailures {
     partialAttempts: Map<string, unknown>,
     probeFailed: (fingerprint: string, agent: string, error: unknown) => void,
     writeSuccess: (...args: TArgs) => TResult
-  ): { failed: (error: unknown) => void; writeSuccess: (...args: TArgs) => TResult | null } {
-    const startedSeq = this.clearSeq
+  ): {
+    started: () => void
+    failed: (error: unknown) => void
+    writeSuccess: (...args: TArgs) => TResult | null
+  } {
+    let startedSeq = this.clearSeq
     const isStale = (unavailable: AgentSessionUnavailable | undefined): boolean => {
       if (unavailable?.reason !== 'notSignedIn' || !unavailable.account) {
         return false
@@ -159,18 +163,30 @@ export class AgentModelCatalogFailures {
       const accountCleared = this.notSignedInClearedAt.get(`${agent}:${unavailable.account}`) ?? 0
       return startedSeq < accountCleared
     }
+    const markDue = (): void => {
+      if (entries.has(fingerprint)) {
+        dueEntries.add(fingerprint)
+      }
+      partialAttempts.delete(fingerprint)
+    }
     return {
+      started: () => {
+        startedSeq = this.clearSeq
+      },
       failed: (error) => {
+        markDue()
         if (isStale(agentModelCatalogProbeUnavailability(error) ?? undefined)) {
           return
         }
-        if (entries.has(fingerprint)) {
-          dueEntries.add(fingerprint)
-        }
-        partialAttempts.delete(fingerprint)
         probeFailed(fingerprint, agent, error)
       },
-      writeSuccess: (...args) => (isStale(args[2].unavailable) ? null : writeSuccess(...args))
+      writeSuccess: (...args) => {
+        if (isStale(args[2].unavailable)) {
+          markDue()
+          return null
+        }
+        return writeSuccess(...args)
+      }
     }
   }
 
