@@ -1,14 +1,10 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
-import {
-  RICH_MARKDOWN_SOFT_BREAK_CLASS,
-  createSoftBreakDomChangeParser,
-  richMarkdownSoftBreakPluginKey
-} from './rich-markdown-soft-break'
+import { createSoftBreakDomChangeParser } from './rich-markdown-soft-break'
 
 function withEditor<T>(source: string, run: (editor: Editor) => T): T {
   const codec = createRichMarkdownEditorCodec()
@@ -28,14 +24,6 @@ function withEditor<T>(source: string, run: (editor: Editor) => T): T {
   }
 }
 
-/** The document text each collapsed range covers, in document order. */
-function softBreaks(editor: Editor): string[] {
-  const set = richMarkdownSoftBreakPluginKey.getState(editor.state)
-  return (set?.find() ?? [])
-    .toSorted((left, right) => left.from - right.from)
-    .map((decoration) => editor.state.doc.textBetween(decoration.from, decoration.to))
-}
-
 function positionAfter(editor: Editor, needle: string): number {
   let found = -1
   editor.state.doc.descendants((node, pos) => {
@@ -47,70 +35,40 @@ function positionAfter(editor: Editor, needle: string): number {
   return found
 }
 
+/** Reads the first paragraph back the way prosemirror-view does after the browser changed its DOM. */
+function readBack(
+  editor: Editor,
+  caret: { node: Node; offset: number }
+): { content: unknown; caret: number | undefined } {
+  const paragraph = editor.view.dom.querySelector('p')
+  const parser = editor.view.someProp('domParser')
+  if (!paragraph || !parser) {
+    throw new Error('expected a rendered paragraph and a DOM-change parser')
+  }
+  const start = editor.state.doc.resolve(1)
+  const findPositions: { node: Node; offset: number; pos?: number }[] = [caret]
+  // The options prosemirror-view passes for a change inside one paragraph.
+  const viewOptions = {
+    topNode: start.parent,
+    topMatch: start.parent.contentMatchAt(0),
+    topOpen: true,
+    from: 0,
+    to: paragraph.childNodes.length,
+    preserveWhitespace: true,
+    findPositions,
+    context: start
+  }
+  const parsed = parser.parse(paragraph, viewOptions)
+  return { content: parsed.toJSON().content, caret: findPositions[0].pos }
+}
+
 describe('rich markdown soft breaks', () => {
-  it('collapses only the line break of hard-wrapped prose', () => {
-    withEditor('first line\nsecond line\nthird line\n', (editor) => {
-      expect(softBreaks(editor)).toEqual(['\n', '\n'])
-      const collapsed = editor.view.dom.querySelectorAll(`p .${RICH_MARKDOWN_SOFT_BREAK_CLASS}`)
-      expect([...collapsed].map((span) => span.textContent)).toEqual(['\n', '\n'])
-      expect(editor.view.dom.textContent).toBe('first line\nsecond line\nthird line')
-    })
-  })
-
-  it('leaves a paragraph without a line break alone', () => {
-    withEditor('one line with  two spaces\n\n# Heading\n', (editor) => {
-      expect(softBreaks(editor)).toEqual([])
-    })
-  })
-
-  it('covers the break in list items, quotes and marked text', () => {
-    withEditor(
-      '- item text\n  continued here\n\n> quoted **bold\n> still bold** text\n',
-      (editor) => {
-        expect(softBreaks(editor)).toEqual(['\n', '\n'])
-      }
-    )
-  })
-
-  it('follows a break that is typed, moved and removed', () => {
-    withEditor('alpha\nbeta\n\ngamma\n', (editor) => {
-      editor.commands.insertContentAt(positionAfter(editor, 'gam'), 'X \n\t Y')
-      expect(softBreaks(editor)).toEqual(['\n', ' \n\t '])
-
-      editor.commands.insertContentAt(1, 'typed ')
-      expect(softBreaks(editor)).toEqual(['\n', ' \n\t '])
-
-      const breakEnd = positionAfter(editor, 'alpha\n')
-      editor.commands.deleteRange({ from: breakEnd - 1, to: breakEnd })
-      expect(softBreaks(editor)).toEqual([' \n\t '])
-      expect(editor.getMarkdown()).toBe('typed alphabeta\n\ngamX \n\t Yma')
-    })
-  })
-
-  it('stops collapsing a break once the paragraph becomes a code block', () => {
-    withEditor('alpha\nbeta\n\ngamma\ndelta\n', (editor) => {
-      editor.commands.setTextSelection(2)
-      editor.commands.setNode('codeBlock')
-      expect(editor.state.doc.firstChild?.textContent).toBe('alpha\nbeta')
-      expect(softBreaks(editor)).toEqual(['\n'])
-      expect(positionAfter(editor, 'gamma\n')).toBeGreaterThan(positionAfter(editor, 'alpha\n'))
-    })
-  })
-
-  it('rescans when the whole document is replaced', () => {
-    withEditor('alpha\nbeta\n', (editor) => {
-      editor.commands.setContent('one\n\ntwo\nthree\nfour\n', { contentType: 'markdown' })
-      expect(softBreaks(editor)).toEqual(['\n', '\n'])
-    })
-  })
-
   it('reads a typed change back with the soft breaks still soft', () => {
     withEditor('alpha one\nbeta two\ngamma three\n', (editor) => {
       const paragraph = editor.view.dom.querySelector('p')
       if (!paragraph) {
         throw new Error('expected a rendered paragraph')
       }
-      // What Chromium leaves behind after a word is typed into the second source line.
       paragraph.innerHTML = 'alpha one\nbeta really two\ngamma  three<br>'
       const parser = createSoftBreakDomChangeParser(editor.schema)
       const topNode = editor.state.doc.firstChild ?? undefined
@@ -124,6 +82,39 @@ describe('rich markdown soft breaks', () => {
       wrapper.innerHTML = '<ul><li><p>item text\ncontinued here</p></li></ul>'
       const nested = parser.parse(wrapper, { preserveWhitespace: true })
       expect(nested.textContent).toBe('item text\ncontinued here')
+    })
+  })
+
+  it('restores the break the browser rewrote and keeps the caret after the typed letter', () => {
+    withEditor('alpha one\nbeta two\ngamma three\n', (editor) => {
+      editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))
+      const text = editor.view.dom.querySelector('p')?.firstChild
+      if (!text) {
+        throw new Error('expected the paragraph text node')
+      }
+      text.nodeValue = 'alpha one rbeta two\ngamma three'
+      expect(readBack(editor, { node: text, offset: 11 })).toEqual({
+        content: [{ type: 'text', text: 'alpha one\nrbeta two\ngamma three' }],
+        caret: 11
+      })
+    })
+  })
+
+  it('restores a break inside marked text without touching the marks', () => {
+    withEditor('**alpha\nbeta** tail\n', (editor) => {
+      editor.commands.setTextSelection(positionAfter(editor, 'alpha'))
+      const text = editor.view.dom.querySelector('p strong')?.firstChild
+      if (!text) {
+        throw new Error('expected the bold text node')
+      }
+      text.nodeValue = 'alphax beta'
+      expect(readBack(editor, { node: text, offset: 6 })).toEqual({
+        content: [
+          { type: 'text', text: 'alphax\nbeta', marks: [{ type: 'bold' }] },
+          { type: 'text', text: ' tail' }
+        ],
+        caret: 6
+      })
     })
   })
 
@@ -161,28 +152,45 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
-  it('types beside a soft break without rewriting the break', () => {
+  it('does not cancel the insert that dictation announces beside a break', () => {
     withEditor('alpha one\nbeta two\n', (editor) => {
-      const typeAt = (position: number, data: string): boolean => {
-        editor.commands.setTextSelection(position)
-        const event = new InputEvent('beforeinput', {
-          bubbles: true,
-          cancelable: true,
-          data,
-          inputType: 'insertText'
-        })
-        editor.view.dom.dispatchEvent(event)
-        return event.defaultPrevented
-      }
-
-      expect(typeAt(positionAfter(editor, 'alpha one'), '!')).toBe(true)
-      expect(typeAt(positionAfter(editor, 'alpha one!\n'), 'Z')).toBe(true)
-      expect(editor.getMarkdown()).toBe('alpha one!\nZbeta two')
-      expect(softBreaks(editor)).toEqual(['\n'])
-
-      // Away from the break the browser keeps typing natively.
-      expect(typeAt(positionAfter(editor, 'beta'), 'x')).toBe(false)
-      expect(editor.getMarkdown()).toBe('alpha one!\nZbeta two')
+      editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))
+      const event = new InputEvent('beforeinput', {
+        bubbles: true,
+        cancelable: true,
+        data: 'dictated',
+        inputType: 'insertText'
+      })
+      expect(editor.view.dom.dispatchEvent(event)).toBe(true)
     })
+  })
+
+  it('puts the break back once an IME composition beside it has ended', () => {
+    vi.useFakeTimers()
+    try {
+      withEditor('alpha one\nbeta two\n', (editor) => {
+        const lineStart = positionAfter(editor, 'alpha one\n')
+        editor.commands.setTextSelection(lineStart)
+        const text = editor.view.dom.querySelector('p')?.firstChild
+        if (!text) {
+          throw new Error('expected the paragraph text node')
+        }
+        editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        expect(editor.view.composing).toBe(true)
+        text.nodeValue = 'alpha one \u304bbeta two'
+        // While the IME composes, the document follows the DOM so the composition is not redrawn.
+        expect(readBack(editor, { node: text, offset: 11 }).content).toEqual([
+          { type: 'text', text: 'alpha one \u304bbeta two' }
+        ])
+        editor.view.dispatch(editor.state.tr.insertText(' \u304b', lineStart - 1, lineStart))
+
+        editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+        vi.advanceTimersByTime(1)
+        expect(editor.state.doc.firstChild?.textContent).toBe('alpha one\n\u304bbeta two')
+        expect(editor.state.selection.from).toBe(lineStart + 1)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

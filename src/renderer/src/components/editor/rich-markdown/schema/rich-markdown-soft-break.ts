@@ -5,87 +5,15 @@ import {
   type ParseOptions,
   type Schema
 } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
-import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-
-export const RICH_MARKDOWN_SOFT_BREAK_CLASS = 'rich-markdown-soft-break'
-
-export const richMarkdownSoftBreakPluginKey = new PluginKey<DecorationSet>('richMarkdownSoftBreak')
-
-function isBlank(text: string, index: number): boolean {
-  const code = text.charCodeAt(index)
-  return code === 0x20 || code === 0x09
-}
-
-function collectParagraphSoftBreaks(
-  paragraph: ProseMirrorNode,
-  paragraphPos: number,
-  decorations: Decoration[]
-): void {
-  paragraph.forEach((child, offset) => {
-    const text = child.text
-    if (!text) {
-      return
-    }
-    const base = paragraphPos + 1 + offset
-    let index = text.indexOf('\n')
-    while (index !== -1) {
-      // Continuation-line indentation belongs to the break so reflowed prose keeps one gap.
-      let from = index
-      while (from > 0 && isBlank(text, from - 1)) {
-        from -= 1
-      }
-      let to = index + 1
-      while (to < text.length && (text[to] === '\n' || isBlank(text, to))) {
-        to += 1
-      }
-      decorations.push(
-        Decoration.inline(base + from, base + to, { class: RICH_MARKDOWN_SOFT_BREAK_CLASS })
-      )
-      index = text.indexOf('\n', to)
-    }
-  })
-}
-
-function createSoftBreakDecorations(doc: ProseMirrorNode): DecorationSet {
-  const decorations: Decoration[] = []
-  doc.descendants((node, pos) => {
-    if (node.type.name === 'paragraph') {
-      collectParagraphSoftBreaks(node, pos, decorations)
-    }
-    return !node.isTextblock
-  })
-  return decorations.length === 0 ? DecorationSet.empty : DecorationSet.create(doc, decorations)
-}
-
-function refreshChangedTextblocks(tr: Transaction, mapped: DecorationSet): DecorationSet {
-  const doc = tr.doc
-  const seen = new Set<number>()
-  const stale: Decoration[] = []
-  const fresh: Decoration[] = []
-  tr.mapping.maps.forEach((stepMap, stepIndex) => {
-    const rest = tr.mapping.slice(stepIndex + 1)
-    stepMap.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-      const from = Math.max(0, rest.map(newStart, -1) - 1)
-      const to = Math.min(doc.content.size, rest.map(newEnd, 1) + 1)
-      doc.nodesBetween(from, to, (node, pos) => {
-        if (!node.isTextblock) {
-          return true
-        }
-        if (!seen.has(pos)) {
-          seen.add(pos)
-          stale.push(...mapped.find(pos, pos + node.nodeSize))
-          if (node.type.name === 'paragraph') {
-            collectParagraphSoftBreaks(node, pos, fresh)
-          }
-        }
-        return false
-      })
-    })
-  })
-  const kept = stale.length === 0 ? mapped : mapped.remove(stale)
-  return fresh.length === 0 ? kept : kept.add(doc, fresh)
-}
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
+import {
+  applyRestores,
+  findRewrittenSoftBreaks,
+  mapThroughRestores,
+  readInlineText,
+  type TextRange
+} from './rich-markdown-soft-break-restore'
 
 type RenderedNodeRule = { node?: string; preserveWhitespace?: boolean | 'full' }
 /** prosemirror-view also passes the rule of each node it already rendered, which the public type leaves out. */
@@ -93,11 +21,32 @@ type DomChangeParseOptions = ParseOptions & {
   ruleFromNode?: (node: Node) => RenderedNodeRule | null
 }
 
-class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
+/** The paragraph text and selection an IME composition started from. */
+type HeldComposition = { pos: number; tail: number; before: string; selection: TextRange }
+
+export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
+  private composition: HeldComposition | null = null
+
+  constructor(
+    schema: Schema,
+    rules: ProseMirrorDOMParser['rules'],
+    private readonly getView: () => EditorView | null
+  ) {
+    super(schema, rules)
+  }
+
+  /** Hands over the composition that no later DOM change picked up. */
+  takeComposition(): HeldComposition | null {
+    const held = this.composition
+    this.composition = null
+    return held
+  }
+
   parse(dom: Node, options: DomChangeParseOptions = {}): ProseMirrorNode {
     const { ruleFromNode } = options
     const softBreakOptions: DomChangeParseOptions = { ...options }
-    if (options.topNode?.type.name === 'paragraph') {
+    const inParagraph = options.topNode?.type.name === 'paragraph'
+    if (inParagraph) {
       softBreakOptions.preserveWhitespace = 'full'
     }
     if (ruleFromNode) {
@@ -108,66 +57,166 @@ class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
         return rule?.node === 'paragraph' ? { ...rule, preserveWhitespace: 'full' } : rule
       }
     }
-    return super.parse(dom, softBreakOptions)
+    const parsed = super.parse(dom, softBreakOptions)
+    return inParagraph ? this.restoreSoftBreaks(dom, options, parsed) : parsed
+  }
+
+  private restoreSoftBreaks(
+    dom: Node,
+    options: DomChangeParseOptions,
+    parsed: ProseMirrorNode
+  ): ProseMirrorNode {
+    const view = this.getView()
+    const start = options.context
+    if (!view || !start || start.parent !== options.topNode) {
+      return parsed
+    }
+    const paragraph = start.parent
+    let rangeEnd = paragraph.content.size
+    if (options.to !== undefined && options.to < dom.childNodes.length) {
+      try {
+        rangeEnd = view.posAtDOM(dom, options.to, 1) - start.start()
+      } catch {
+        return parsed
+      }
+    }
+    if (rangeEnd < start.parentOffset || rangeEnd > paragraph.content.size) {
+      return parsed
+    }
+    let before = readInlineText(paragraph.content.cut(start.parentOffset, rangeEnd))
+    const after = readInlineText(parsed.content)
+    if (before === null || after === null) {
+      return parsed
+    }
+    const reach = before.length
+    const clamp = (position: number): number => Math.max(0, Math.min(reach, position - start.pos))
+    let selection = { from: clamp(view.state.selection.from), to: clamp(view.state.selection.to) }
+    const tail = paragraph.content.size - rangeEnd
+    const held = this.composition
+    if (view.composing) {
+      // Why: an IME drops its composition when the text node it writes into is redrawn, so the document follows
+      // the DOM until the composition ends and the breaks are put back from where it started.
+      if (!held && before.includes('\n')) {
+        this.composition = { pos: start.pos, tail, before, selection }
+      }
+      return parsed
+    }
+    this.composition = null
+    if (held && held.pos === start.pos && held.tail === tail) {
+      before = held.before
+      selection = held.selection
+    }
+    if (!before.includes('\n')) {
+      return parsed
+    }
+    const found: { entry: { pos?: number }; pos: number }[] = []
+    for (const entry of options.findPositions ?? []) {
+      if (entry.pos !== undefined) {
+        found.push({ entry, pos: entry.pos })
+      }
+    }
+    const carets = found.map((position) => position.pos)
+    const restores = findRewrittenSoftBreaks(
+      before,
+      after,
+      selection,
+      carets.length === 0
+        ? { from: after.length, to: 0 }
+        : { from: Math.min(...carets), to: Math.max(...carets) }
+    )
+    if (restores.length === 0) {
+      return parsed
+    }
+    for (const { entry, pos } of found) {
+      entry.pos = mapThroughRestores(pos, restores)
+    }
+    return parsed.copy(applyRestores(parsed.content, restores, this.schema))
   }
 }
 
-/** Reads typed DOM changes back without turning a paragraph's soft line breaks into hard breaks. */
-export function createSoftBreakDomChangeParser(schema: Schema): ProseMirrorDOMParser {
+/** Puts back the breaks an IME composition rewrote, once the composition is over. */
+function restoreAfterComposition(view: EditorView, parser: SoftBreakDomChangeParser): void {
+  const held = parser.takeComposition()
+  if (!held || view.isDestroyed || view.composing || held.pos > view.state.doc.content.size) {
+    return
+  }
+  const start = view.state.doc.resolve(held.pos)
+  const paragraph = start.parent
+  const rangeEnd = paragraph.content.size - held.tail
+  if (paragraph.type.name !== 'paragraph' || rangeEnd < start.parentOffset) {
+    return
+  }
+  const after = readInlineText(paragraph.content.cut(start.parentOffset, rangeEnd))
+  if (after === null) {
+    return
+  }
+  const reach = after.length
+  const clamp = (position: number): number => Math.max(0, Math.min(reach, position - held.pos))
+  const { selection } = view.state
+  const restores = findRewrittenSoftBreaks(held.before, after, held.selection, {
+    from: clamp(selection.from),
+    to: clamp(selection.to)
+  })
+  if (restores.length === 0) {
+    return
+  }
+  const transaction = view.state.tr
+  for (const restore of restores.toReversed()) {
+    transaction.insertText(restore.text, held.pos + restore.from, held.pos + restore.to)
+  }
+  view.dispatch(transaction)
+}
+
+/** Reads typed DOM changes back without losing a paragraph's soft line breaks. */
+export function createSoftBreakDomChangeParser(
+  schema: Schema,
+  getView: () => EditorView | null = () => null
+): SoftBreakDomChangeParser {
   // Why: ProseMirror reparses the edited paragraph on every keystroke and maps "\n" to a hardBreak node.
   const rules = ProseMirrorDOMParser.fromSchema(schema).rules.map((rule) =>
     'node' in rule && rule.node === 'paragraph'
       ? { ...rule, preserveWhitespace: 'full' as const }
       : rule
   )
-  return new SoftBreakDomChangeParser(schema, rules)
+  return new SoftBreakDomChangeParser(schema, rules, getView)
 }
 
-function insertTextBesideSoftBreak(view: EditorView, event: InputEvent): boolean {
-  const text = event.data
-  const { selection } = view.state
-  if (event.inputType !== 'insertText' || !text || view.composing || !selection.empty) {
-    return false
-  }
-  const { from } = selection
-  const softBreaks = richMarkdownSoftBreakPluginKey.getState(view.state)
-  if (!softBreaks || softBreaks.find(from, from).length === 0) {
-    return false
-  }
-  // Why: Chromium rewrites the collapsed "\n" as a space or U+00A0 when it inserts text into that run itself.
-  event.preventDefault()
-  const insert = (): Transaction => view.state.tr.insertText(text, from).scrollIntoView()
-  if (!view.someProp('handleTextInput', (handle) => handle(view, from, from, text, insert))) {
-    view.dispatch(insert())
-  }
-  return true
-}
-
-// Why: a paragraph styled `white-space: normal` makes Chromium store typed spaces as U+00A0 and drop the space after
-// inline code, so only the soft line breaks themselves are collapsed and the rest of the paragraph keeps real spaces.
+// Why: paragraphs keep source line breaks as "\n" text shown as a space. On every edit ProseMirror reads the
+// paragraph back from the DOM, where the stock parser turns "\n" into a hard break and Chromium has already
+// replaced the whitespace beside the caret with a plain space. Both are undone while the change is read, so the
+// editor needs no decoration per paragraph and no input event is cancelled.
 export const RichMarkdownSoftBreak = Extension.create({
   name: 'richMarkdownSoftBreak',
   addProseMirrorPlugins() {
     const { schema } = this.editor
+    let editorView: EditorView | null = null
+    const domParser = createSoftBreakDomChangeParser(schema, () => editorView)
     return [
-      new Plugin<DecorationSet>({
-        key: richMarkdownSoftBreakPluginKey,
-        state: {
-          init: (_config, state) => createSoftBreakDecorations(state.doc),
-          apply: (tr, decorations) =>
-            tr.docChanged
-              ? refreshChangedTextblocks(tr, decorations.map(tr.mapping, tr.doc))
-              : decorations
-        },
+      new Plugin({
+        key: new PluginKey('richMarkdownSoftBreak'),
         props: {
-          decorations(state) {
-            return richMarkdownSoftBreakPluginKey.getState(state) ?? DecorationSet.empty
-          },
-          domParser: createSoftBreakDomChangeParser(schema),
+          domParser,
           // Paste falls back to domParser, and pasted HTML must keep collapsing its formatting whitespace.
           clipboardParser: ProseMirrorDOMParser.fromSchema(schema),
           handleDOMEvents: {
-            beforeinput: (view, event) => insertTextBesideSoftBreak(view, event)
+            compositionstart: () => {
+              domParser.takeComposition()
+              return false
+            },
+            compositionend: (view) => {
+              // Why: Chromium usually writes the committed text before this event, so no DOM change follows
+              // to carry the breaks back. A task runs after ProseMirror has flushed whatever is still pending.
+              setTimeout(() => restoreAfterComposition(view, domParser), 0)
+              return false
+            }
+          }
+        },
+        view(view) {
+          editorView = view
+          return {
+            destroy() {
+              editorView = null
+            }
           }
         }
       })

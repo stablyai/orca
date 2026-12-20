@@ -606,9 +606,13 @@
   margin: 0.75em 0;
 }
 
-/* Collapse only the soft newline: a whole paragraph set to `normal` makes Chromium save typed spaces as U+00A0. */
-.rich-markdown-editor-shell .rich-markdown-editor p .rich-markdown-soft-break {
+/* Collapse markdown soft newlines instead of inheriting Tiptap’s editable-root break-spaces. */
+.rich-markdown-editor-shell .rich-markdown-editor p {
   white-space: normal;
+}
+
+.rich-markdown-editor-shell .rich-markdown-editor p code {
+  white-space: break-spaces;
 }
 
 .rich-markdown-editor .tiptap-mathematics-render {
