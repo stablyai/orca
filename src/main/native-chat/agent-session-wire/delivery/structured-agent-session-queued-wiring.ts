@@ -96,25 +96,33 @@ export function wireStructuredAgentSessionQueuedMessages(
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */
   const republishing = new Set<string>()
+  const triggerRepublish = (sessionId: string): void => {
+    if (sessions.get(sessionId)?.journal && !republishing.has(sessionId)) {
+      republishing.add(sessionId)
+      void context()
+        .serialize(sessionId, async () => {
+          // Off before publishing: a wake during it queues one more, so none is lost.
+          republishing.delete(sessionId)
+          const journal = sessions.get(sessionId)?.journal
+          if (journal) {
+            republish(context(), sessionId, journal)
+          }
+        })
+        .catch(() => republishing.delete(sessionId))
+    }
+  }
   /** Publish the queue again and look for work: what it can hand over may have changed with no write. */
   const refresh = Object.assign(
     (sessionId: string) => {
-      if (sessions.get(sessionId)?.journal && !republishing.has(sessionId)) {
-        republishing.add(sessionId)
-        void context()
-          .serialize(sessionId, async () => {
-            // Off before publishing: a wake during it queues one more, so none is lost.
-            republishing.delete(sessionId)
-            const journal = sessions.get(sessionId)?.journal
-            if (journal) {
-              republish(context(), sessionId, journal)
-            }
-          })
-          .catch(() => republishing.delete(sessionId))
-      }
+      triggerRepublish(sessionId)
       drain.schedule(sessionId)
     },
     {
+      /** Publish again and wait for the scheduled drain step to complete or fail. */
+      andDrain: (sessionId: string): Promise<void> => {
+        triggerRepublish(sessionId)
+        return drain.scheduleAndWait(sessionId)
+      },
       /** Refresh, wait for the scheduled drain to claim any ready card, and stay in flight through delivery. */
       andDeliver: async (sessionId: string): Promise<void> => {
         refresh(sessionId)

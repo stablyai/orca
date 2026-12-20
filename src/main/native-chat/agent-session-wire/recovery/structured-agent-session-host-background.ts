@@ -42,7 +42,7 @@ export function start(
   host: Parameters<typeof usageLimitContinueHostCalls>[0] & {
     reconcileRestartLeases?: () => Promise<void>
     conversation: (id: string) => Promise<unknown>
-    wakeQueuedMessages: (id: string) => void
+    wakeQueuedMessages: ((id: string) => void) & { andDrain?: (id: string) => Promise<void> }
   },
   {
     conversationDelivery,
@@ -130,14 +130,15 @@ export function start(
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
     onMailHoldReleased: async (id) => {
+      const wake = () => host.wakeQueuedMessages.andDrain?.(id) ?? host.wakeQueuedMessages(id)
       if (context.sessions.has(id)) {
-        host.wakeQueuedMessages(id)
+        await wake()
         return
       }
       const head = await db.readers.point({ sessionId: id, operation: { kind: 'metadata' } })
       if (head.kind === 'metadata' && head.queueWaitingCount > 0) {
         await host.conversation(id)
-        host.wakeQueuedMessages(id)
+        await wake()
       }
     },
     unopenedRoots,

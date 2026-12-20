@@ -56,8 +56,12 @@ export function evaluateUsageLimitMailHold(args: EvaluateArgs): UsageLimitMailHo
   const effective = holds.withSwitchReset(id, cut)
   if (effective.resetsAt !== undefined) {
     const hold = holds.verdict(id, { ...effective, resetsAt: effective.resetsAt }, now)
+    // Preserve a known future deadline even when unknownReset is set (e.g. relaunched cuts).
+    if (hold.resetsAt > now) {
+      return 'blocked'
+    }
     if (!hold.unknownReset) {
-      return hold.resetsAt > now ? 'blocked' : 'released'
+      return 'released'
     }
   }
   return cut.turnEndedAt !== undefined && now - cut.turnEndedAt >= USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS

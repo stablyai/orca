@@ -33,7 +33,12 @@ import {
 } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { usageLimitContinueMutation } from '../../recovery/structured-agent-session-usage-limit-continue-message'
 import { UsageLimitAccountHolds } from '../../recovery/structured-agent-session-usage-limit-account-hold'
-import { UsageLimitMailHoldTracker } from '../../recovery/structured-agent-session-usage-limit-mail-hold'
+import {
+  evaluateUsageLimitMailHold,
+  UsageLimitMailHoldTracker
+} from '../../recovery/structured-agent-session-usage-limit-mail-hold'
+import { USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS } from '../../../agent-session-journal/queued-messages/usage-limit-mail-hold-facts'
+import { StructuredAgentSessionQueuedMessageDrain } from '../../delivery/structured-agent-session-queued-messages'
 import { structuredAgentSessionCompactBody } from '../../operations/structured-agent-session-command-turn'
 
 const RESET = NOW + 60_000
@@ -738,4 +743,92 @@ it('preserves blocked holds across null cuts until reset and retries failed asyn
   await Promise.resolve()
   tracker.reconcile(SESSION, cut)
   expect(wakes).toHaveLength(2)
+})
+
+it('keeps future hold.resetsAt blocked when unknownReset is true and retries failed drain schedules (#73499)', async () => {
+  const clock = NOW + USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS + 10_000
+  const current = await createQueuedMessageTestRig({
+    now: () => clock,
+    usageLimitAutoContinue: {
+      isEnabled: () => false,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {}
+    }
+  })
+  rig = current
+  const holds = new UsageLimitAccountHolds()
+  const verdictSpy = holds.verdict.bind(holds)
+  holds.verdict = (...args) => ({
+    ...verdictSpy(...args),
+    unknownReset: true,
+    resetsAt: clock + 60_000
+  })
+  const cut = { turnItemId: 'limit-turn', resetsAt: RESET, turnEndedAt: NOW, chain: 0 }
+  expect(
+    evaluateUsageLimitMailHold({
+      host: {
+        store: current.store,
+        logger: current.host.deps.logger,
+        usageLimitAutoContinue: {
+          isEnabled: () => false,
+          isWorkspaceAsleep: () => false,
+          subscribe: () => () => {}
+        }
+      },
+      holds,
+      attempts: new Map(),
+      id: SESSION,
+      cut,
+      now: clock
+    })
+  ).toBe('blocked')
+
+  let failOnce = true
+  let steps = 0
+  let lastDrain: Promise<void> | undefined
+  const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
+  const drain = new StructuredAgentSessionQueuedMessageDrain({
+    sessions: new Map([[SESSION, session]]),
+    getRecord: (id) => current.store.getRecord(id),
+    serialize: (_id, task) => task(),
+    conversationFence: () => 1,
+    captureSelection: async () => {
+      steps += 1
+      if (failOnce) {
+        failOnce = false
+        throw new Error('transient claim failure')
+      }
+      throw new Error('retry ran')
+    },
+    wakeDelivery: () => {},
+    logger: current.host.deps.logger
+  })
+  const tracker = new UsageLimitMailHoldTracker({
+    host: {
+      store: current.store,
+      logger: current.host.deps.logger,
+      usageLimitAutoContinue: {
+        isEnabled: () => false,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {}
+      }
+    },
+    holds: new UsageLimitAccountHolds(),
+    attempts: new Map(),
+    now: () => clock,
+    onReleased: (id) => {
+      lastDrain = drain.scheduleAndWait(id)
+      return lastDrain
+    }
+  })
+  session.journal.queuedMessages.adoptWaitingCount(1)
+  tracker.reconcile(SESSION, cut)
+  await lastDrain?.catch(() => undefined)
+  await Promise.resolve()
+  expect(steps).toBe(1)
+
+  tracker.reconcile(SESSION, cut)
+  await lastDrain?.catch(() => undefined)
+  await Promise.resolve()
+  expect(steps).toBe(2)
 })

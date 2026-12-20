@@ -45,7 +45,7 @@ export type QueuedMessageDrainDeps = {
 
 /** Re-derive gates per serialized step; consume at most one draft, whose submission gates the next. */
 export class StructuredAgentSessionQueuedMessageDrain {
-  private readonly scheduled = new Set<string>()
+  private readonly scheduled = new Map<string, Promise<void>>()
   private readonly retries = new WeakMap<
     StructuredAgentSessionHostSession,
     { delay: number; timer: NodeJS.Timeout }
@@ -60,30 +60,45 @@ export class StructuredAgentSessionQueuedMessageDrain {
   }
 
   schedule(sessionId: string): void {
+    void this.schedulePromise(sessionId).catch(() => undefined)
+  }
+
+  scheduleAndWait(sessionId: string): Promise<void> {
+    return this.schedulePromise(sessionId)
+  }
+
+  private schedulePromise(sessionId: string): Promise<void> {
     const journal = this.disposed ? undefined : this.deps.sessions.get(sessionId)?.journal
     if (!journal) {
-      return
+      return Promise.resolve()
     }
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
-      return
+      return Promise.resolve()
     }
-    if (this.scheduled.has(sessionId)) {
-      return
+    const existing = this.scheduled.get(sessionId)
+    if (existing) {
+      return existing
     }
-    this.scheduled.add(sessionId)
-    void this.deps
-      .serialize(sessionId, () => {
+    let entered = false
+    const pending = this.deps.serialize(sessionId, () => {
+      entered = true
+      this.scheduled.delete(sessionId)
+      return this.step(sessionId)
+    })
+    if (!entered) {
+      this.scheduled.set(sessionId, pending)
+    }
+    void pending.catch((error: unknown) => {
+      if (this.scheduled.get(sessionId) === pending) {
         this.scheduled.delete(sessionId)
-        return this.step(sessionId)
+      }
+      this.deps.logger.warn('draining queued messages failed', {
+        scope: 'queued-drain',
+        sessionId,
+        error
       })
-      .catch((error: unknown) => {
-        this.scheduled.delete(sessionId)
-        this.deps.logger.warn('draining queued messages failed', {
-          scope: 'queued-drain',
-          sessionId,
-          error
-        })
-      })
+    })
+    return pending
   }
 
   private admitted(
