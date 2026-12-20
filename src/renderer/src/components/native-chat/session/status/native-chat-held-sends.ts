@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import {
-  readNativeChatComposerDraft,
-  subscribeToNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { serializeNativeChatAgentReferences } from '../../composer/pickers/native-chat-agent-reference-send'
+import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import { nativeChatPastedTextAdmission } from '../../paste/native-chat-composer-pasted-text-references'
 
 const EMPTY: readonly string[] = []
@@ -19,30 +15,6 @@ function notify(): void {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
-}
-
-/** Keeps a message typed while the chat's agent is gone; it goes, once, when the agent is back. */
-export function holdNativeChatSend(paneKey: string, text: string): void {
-  if (text.trim() === '') {
-    return
-  }
-  heldByPane.set(paneKey, [...(heldByPane.get(paneKey) ?? EMPTY), text])
-  notify()
-}
-
-/** Holds the composer's draft as it would be sent: serialized before the caller clears it, since clearing drops
- *  the pasted-text files its tokens name. */
-function holdNativeChatComposerDraft(paneKey: string, draft: string): boolean {
-  // A paste still saving or not saved has no file yet for its token to name: the draft stays in the composer.
-  if (nativeChatPastedTextAdmission(paneKey, draft) !== null) {
-    return false
-  }
-  const submitted = readNativeChatComposerDraft(paneKey)
-  holdNativeChatSend(
-    paneKey,
-    serializeNativeChatAgentReferences(draft, submitted.document, submitted.pastedTextFiles)
-  )
-  return true
 }
 
 /** Goes ahead of the messages waiting now: a restart's history prompt, which they build on. */
@@ -90,13 +62,12 @@ export function useNativeChatHeldSends(paneKey: string): readonly string[] {
   return useSyncExternalStore(subscribe, read, read)
 }
 
-/** Sends the held messages, in order, once the agent is back and the composer can write again; returns the hold
- *  for a draft sent while the agent is gone (false: the draft must stay in the composer). */
+/** Sends the held messages, in order, once the agent is back and the composer can write again. */
 export function useDeliverNativeChatHeldSends(
   paneKey: string,
   blocked: boolean,
   send: (retry: { text: string }) => boolean
-): (draft: string) => boolean {
+): void {
   const held = useNativeChatHeldSends(paneKey)
   // A send the composer refused waits for the next block-and-return, so a refusal cannot spin.
   const stalled = useRef(false)
@@ -136,5 +107,4 @@ export function useDeliverNativeChatHeldSends(
       notify()
     }
   }, [blocked, held, paneKey, send, pastesSettled, endPasteWait])
-  return useCallback((draft: string) => holdNativeChatComposerDraft(paneKey, draft), [paneKey])
 }
