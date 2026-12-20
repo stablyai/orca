@@ -87,7 +87,7 @@ type RegisterChatNamingPushArgs = { store: ChatNamingPushStore; getUserDataPath:
  * so an in-flight flush superseded by a newer write is skipped instead of overwriting it.
  */
 export function createChatNamingPushPersist(
-  store: Pick<ChatNamingPushStore, 'updateSettingsAndFlush'>,
+  store: Pick<ChatNamingPushStore, 'updateSettingsAndFlush' | 'getSettings'>,
   state: RemoteRuntimeHostChatNamingPushState,
   options: { isCurrent?: () => boolean } = {}
 ): () => Promise<void> {
@@ -106,6 +106,11 @@ export function createChatNamingPushPersist(
           JSON.stringify(serializeRemoteRuntimeHostChatNamingPushState(state)) === captured
       }
     )
+    // A skipped conditional write resolves like success; only the landed state proves durability.
+    const applied = store.getSettings().remoteHostChatNamingPushState
+    if (JSON.stringify(applied ?? {}) !== captured) {
+      throw new Error('Chat naming push state was superseded before it could be saved.')
+    }
   }
 }
 
@@ -126,12 +131,9 @@ export async function isReadyListedRemoteServer(
   resolve: (environmentId: string) => Promise<KnownRuntimeEnvironment>,
   isReady: (environment: KnownRuntimeEnvironment) => boolean
 ): Promise<boolean> {
-  try {
-    const environment = await resolve(environmentId)
-    return isListedRemoteServer(environment) && isReady(environment)
-  } catch {
-    return false
-  }
+  return resolve(environmentId)
+    .then((environment) => isListedRemoteServer(environment) && isReady(environment))
+    .catch(() => false)
 }
 
 let stopPrevious: (() => void) | null = null
@@ -166,16 +168,17 @@ export function createRecoveredPausePublisher(args: {
     timers = []
   }
   const isStale = (): boolean => disposed || !pending || !args.isCurrent()
+  const settle = (): void => {
+    pending = false
+    cancelTimers()
+  }
   const attempt = (index: number): void => {
     if (isStale()) {
       return
     }
     void args
       .persist()
-      .then(() => {
-        pending = false
-        cancelTimers()
-      })
+      .then(settle)
       .catch((error) => {
         args.warn(error)
         const delay = isStale() ? undefined : delays[index]
@@ -189,10 +192,7 @@ export function createRecoveredPausePublisher(args: {
       args.serve()
       attempt(0)
     },
-    markFlushed: () => {
-      pending = false
-      cancelTimers()
-    },
+    markFlushed: settle,
     cancel: () => {
       disposed = true
       cancelTimers()
