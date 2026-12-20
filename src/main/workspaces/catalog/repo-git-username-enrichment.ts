@@ -4,11 +4,8 @@ import { resolveLocalGitUsernameDetailed } from '../../git/repositories/git-user
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { outsideWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
-import { getProjectRuntimeReadGitOptions } from '../execution-host/project-runtime-git-options'
-import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
-import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
 
-type RepoUsernameStore = ProjectRuntimeResolutionStore & {
+type RepoUsernameStore = {
   getRepos(): Repo[]
   // Repo ids can repeat across hosts.
   setResolvedRepoGitUsername(
@@ -56,29 +53,12 @@ async function enrichRepoGitUsernamesInBackground(
     if (isWslMoveRepoBlocked(repo)) {
       continue
     }
-    // A local project's runtime may run its Git in a distro, whatever its path.
-    const git = getProjectRuntimeReadGitOptions(store, repo)
     // E9: git on a stopped distro's repo boots it; leave it unattempted so a later pass retries.
-    if (
-      wslDistroForPath(repo.path, git.wslDistro) &&
-      (await blockedWslDistroForPath(repo.path, git.wslDistro))
-    ) {
+    if (wslDistroForPath(repo.path) && (await blockedWslDistroForPath(repo.path))) {
       continue
     }
-    const location = getRepoLocationKey(repo)
-    attemptedLocations.add(location)
-    const { username, authoritative, wslSkipped } = await resolveLocalGitUsernameDetailed(
-      repo.path,
-      {
-        ...git,
-        ...(isLocalGitRuntimeRouterInstalled() ? { admissionTier: 'background' as const } : {})
-      }
-    )
-    // The distro stopped after the check: keep the saved username and retry on a later pass.
-    if (wslSkipped) {
-      attemptedLocations.delete(location)
-      continue
-    }
+    attemptedLocations.add(getRepoLocationKey(repo))
+    const { username, authoritative } = await resolveLocalGitUsernameDetailed(repo.path)
     // Preserve cached usernames on failure; authoritative empty results clear stale accounts.
     if (!authoritative && !username) {
       continue
