@@ -17277,7 +17277,6 @@
             "c03d7c952f": "added by them",
             "5b176fa431": "both deleted",
             "31f6d46278": "Unresolved",
-            "2c417432b7": "Resolved locally",
             "f3a8b2c1d0e5": "Enter a {{value0}} title.",
             "e2b7a1c0d9f4": "Failed to create {{value0}}",
             "hugeRepoIgnorePrompt": "This repository has too many active changes. Add \"{{value0}}\" to .gitignore?",
@@ -26931,10 +26930,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Stop the agent in this chat?",
+          "stopNamedChatAgentTitle": "Stop {{agent}} in this chat?",
           "stopAgentInWorkspaceTitle": "Stop the agent in “{{name}}”?",
+          "stopNamedAgentInWorkspaceTitle": "Stop {{agent}} in “{{name}}”?",
           "stopRunningCommandTitle": "Stop the running command?",
-          "agentWorkStops": "Its current work stops and won’t resume.",
-          "stopAgentSentence": "Stop agent",
+          "stop": "Stop",
           "stopAndClose": "Stop and close"
         }
       }
@@ -28095,7 +28095,6 @@
     "inputAriaLabel": "Terminal input",
     "close": {
       "queuedTitle": "Stop work in these tabs?",
-      "queuedWarning": "Turning off confirmations applies to every pending close request.",
       "stopAll": "Stop all {{total}} tabs",
       "chat": "Chat"
     },
@@ -30368,15 +30367,13 @@
     "fewerModels": "Fewer models",
     "moreModelsWithCount": "More models ({{total}})",
     "select": "Select agent",
-    "promptPlaceholder": "Add a prompt (optional): / for skills, @ for files",
-    "promptPlaceholderFilesOnly": "Add a prompt (optional): @ for files",
+    "launchPromptPlaceholder": "What should {{agent}} do? / for skills, @ for files",
+    "launchPromptPlaceholderFilesOnly": "What should {{agent}} do? @ for files",
     "agentNotInstalled": "{{agent}} isn't installed on this machine.",
     "agentNotInstalledOnHost": "{{agent}} isn't installed on this host.",
     "installAgent": "Install {{agent}}",
     "chatTag": "(Chat)",
     "agents": "Agents",
-    "openAsChat": "Open as chat",
-    "openAsTerminal": "Open as terminal",
     "openIn": "Open in",
     "surfaceChat": "Chat",
     "surfaceTerminal": "Terminal"

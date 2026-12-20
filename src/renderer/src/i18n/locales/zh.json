@@ -16171,7 +16171,6 @@
             "c03d7c952f": "对方添加",
             "5b176fa431": "双方都删除",
             "31f6d46278": "未解决",
-            "2c417432b7": "已在本地解决",
             "f3a8b2c1d0e5": "请输入 {{value0}} 标题",
             "e2b7a1c0d9f4": "创建 {{value0}} 失败",
             "hugeRepoIgnorePrompt": "此存储库的活动更改过多，是否将“{{value0}}”添加到 .gitignore？",
@@ -25830,10 +25829,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "要停止此聊天中的智能体吗？",
+          "stopNamedChatAgentTitle": "停止此聊天中的 {{agent}}？",
           "stopAgentInWorkspaceTitle": "要停止“{{name}}”中的智能体吗？",
+          "stopNamedAgentInWorkspaceTitle": "停止“{{name}}”中的 {{agent}}？",
           "stopRunningCommandTitle": "要停止正在运行的命令吗？",
-          "agentWorkStops": "当前的工作会停止，且不会继续",
-          "stopAgentSentence": "停止智能体",
+          "stop": "停止",
           "stopAndClose": "停止并关闭"
         }
       }
@@ -28468,7 +28468,6 @@
     "inputAriaLabel": "终端输入",
     "close": {
       "queuedTitle": "要停止这些标签页中的工作吗？",
-      "queuedWarning": "关闭确认将影响所有待处理的关闭请求。",
       "stopAll": "停止全部 {{total}} 个标签页",
       "chat": "聊天"
     },
@@ -29970,15 +29969,13 @@
     "searchAgentModels": "搜索 {{agent}} 模型…",
     "moreModelsWithCount": "更多模型 ({{total}})",
     "select": "选择智能体",
-    "promptPlaceholder": "添加提示词（可选）：/ 选择技能，@ 选择文件",
-    "promptPlaceholderFilesOnly": "添加提示词（可选）：@ 选择文件",
+    "launchPromptPlaceholder": "想让 {{agent}} 做什么？/ 选择技能，@ 选择文件",
+    "launchPromptPlaceholderFilesOnly": "想让 {{agent}} 做什么？@ 选择文件",
     "agentNotInstalled": "此电脑上未安装 {{agent}}",
     "agentNotInstalledOnHost": "此主机上未安装 {{agent}}",
     "installAgent": "安装 {{agent}}",
     "chatTag": "（聊天）",
     "agents": "智能体",
-    "openAsChat": "以聊天方式打开",
-    "openAsTerminal": "以终端方式打开",
     "workspaceStartupFailed": "无法启动 {{agent}}。请检查此设置中的参数并重试",
     "sameAsTextDefault": "与默认值相同 · {{value0}}",
     "effortDefault": "默认",

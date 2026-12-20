@@ -17252,7 +17252,6 @@
             "c03d7c952f": "對方新增",
             "5b176fa431": "雙方都刪除",
             "31f6d46278": "未解決",
-            "2c417432b7": "已在本機解決",
             "f3a8b2c1d0e5": "請輸入 {{value0}} 標題。",
             "e2b7a1c0d9f4": "建立 {{value0}} 失敗",
             "hugeRepoIgnorePrompt": "此存放庫目前的變更過多。是否將「{{value0}}」新增到 .gitignore？",
@@ -26919,10 +26918,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "要停止此聊天中的代理程式嗎？",
+          "stopNamedChatAgentTitle": "要停止此聊天中的 {{agent}} 嗎？",
           "stopAgentInWorkspaceTitle": "要停止「{{name}}」中的代理程式嗎？",
+          "stopNamedAgentInWorkspaceTitle": "要停止「{{name}}」中的 {{agent}} 嗎？",
           "stopRunningCommandTitle": "要停止執行中的指令嗎？",
-          "agentWorkStops": "目前的工作會停止，且不會繼續。",
-          "stopAgentSentence": "停止代理程式",
+          "stop": "停止",
           "stopAndClose": "停止並關閉"
         }
       }
@@ -28055,7 +28055,6 @@
     "inputAriaLabel": "終端機輸入",
     "close": {
       "queuedTitle": "要停止這些分頁中的工作嗎？",
-      "queuedWarning": "關閉確認提示後，所有待處理的關閉要求都會一併生效。",
       "stopAll": "停止全部 {{total}} 個分頁",
       "chat": "聊天"
     },
@@ -35000,15 +34999,13 @@
     "launchChat": "啟動聊天",
     "launchTerminal": "啟動終端機",
     "select": "選擇代理程式",
-    "promptPlaceholder": "新增提示詞（選填）：/ 選擇技能，@ 選擇檔案",
-    "promptPlaceholderFilesOnly": "新增提示詞（選填）：@ 選擇檔案",
+    "launchPromptPlaceholder": "想讓 {{agent}} 做什麼？/ 選擇技能，@ 選擇檔案",
+    "launchPromptPlaceholderFilesOnly": "想讓 {{agent}} 做什麼？@ 選擇檔案",
     "agentNotInstalled": "這台電腦未安裝 {{agent}}。",
     "agentNotInstalledOnHost": "此主機未安裝 {{agent}}。",
     "installAgent": "安裝 {{agent}}",
     "chatTag": "(聊天)",
     "agents": "代理程式",
-    "openAsChat": "以聊天開啟",
-    "openAsTerminal": "以終端機開啟",
     "workspaceStartupFailed": "無法啟動 {{agent}}。請檢查此設定中的引數並重試。",
     "sameAsTextDefault": "與預設值相同 · {{value0}}",
     "effortDefault": "預設",

@@ -16171,7 +16171,6 @@
             "c03d7c952f": "상대 쪽에서 추가됨",
             "5b176fa431": "양쪽에서 삭제됨",
             "31f6d46278": "미해결",
-            "2c417432b7": "로컬에서 해결됨",
             "f3a8b2c1d0e5": "{{value0}} 제목을 입력하세요.",
             "e2b7a1c0d9f4": "{{value0}} 생성에 실패했습니다",
             "hugeRepoIgnorePrompt": "이 저장소에 활성 변경 사항이 너무 많습니다. \"{{value0}}\"을(를) .gitignore에 추가하시겠습니까?",
@@ -25853,10 +25852,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "이 채팅의 에이전트를 중지할까요?",
+          "stopNamedChatAgentTitle": "이 채팅의 {{agent}} 작업을 중지할까요?",
           "stopAgentInWorkspaceTitle": "“{{name}}”의 에이전트를 중지할까요?",
+          "stopNamedAgentInWorkspaceTitle": "“{{name}}”의 {{agent}} 작업을 중지할까요?",
           "stopRunningCommandTitle": "실행 중인 명령을 중지할까요?",
-          "agentWorkStops": "현재 작업이 중지되며 다시 시작되지 않습니다.",
-          "stopAgentSentence": "에이전트 중지",
+          "stop": "중지",
           "stopAndClose": "중지하고 닫기"
         }
       }
@@ -28468,7 +28468,6 @@
     "inputAriaLabel": "터미널 입력",
     "close": {
       "queuedTitle": "이 탭들에서 진행 중인 작업을 중지할까요?",
-      "queuedWarning": "확인을 끄면 대기 중인 모든 닫기 요청에 적용됩니다.",
       "stopAll": "탭 {{total}}개 모두 중지",
       "chat": "채팅"
     },
@@ -30051,15 +30050,13 @@
     "searchAllModelsAndAgents": "모든 모델과 에이전트 검색",
     "moreModelsWithCount": "모델 더 보기 ({{total}})",
     "select": "에이전트 선택",
-    "promptPlaceholder": "프롬프트 추가(선택사항): 스킬은 /, 파일은 @",
-    "promptPlaceholderFilesOnly": "프롬프트 추가(선택사항): 파일은 @",
+    "launchPromptPlaceholder": "{{agent}}에게 무엇을 맡길까요? 스킬은 /, 파일은 @",
+    "launchPromptPlaceholderFilesOnly": "{{agent}}에게 무엇을 맡길까요? 파일은 @",
     "agentNotInstalled": "{{agent}}이(가) 이 컴퓨터에 설치되어 있지 않습니다.",
     "agentNotInstalledOnHost": "{{agent}}이(가) 이 호스트에 설치되어 있지 않습니다.",
     "installAgent": "{{agent}} 설치",
     "chatTag": "(채팅)",
     "agents": "에이전트",
-    "openAsChat": "채팅으로 열기",
-    "openAsTerminal": "터미널로 열기",
     "workspaceStartupFailed": "{{agent}}을(를) 시작할 수 없습니다. 이 설정의 인수를 확인하고 다시 시도하세요.",
     "sameAsTextDefault": "기본값과 동일 · {{value0}}",
     "effortDefault": "기본값",

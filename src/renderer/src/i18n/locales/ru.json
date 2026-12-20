@@ -17817,7 +17817,6 @@
             "c03d7c952f": "добавлен у них",
             "5b176fa431": "удалён с обеих сторон",
             "31f6d46278": "Не разрешён",
-            "2c417432b7": "Разрешён локально",
             "f3a8b2c1d0e5": "Введите заголовок {{value0}}.",
             "e2b7a1c0d9f4": "Не удалось создать {{value0}}",
             "hugeRepoIgnorePrompt": "В этом репозитории слишком много активных изменений. Добавить «{{value0}}» в .gitignore?",
@@ -22590,7 +22589,7 @@
       "confirmation": {
         "dialog": {
           "56f5c60e0c": "Отмена",
-          "92bac3217e": "Больше не спрашивать"
+          "92bac3217e": "Не спрашивать"
         },
         "skip": {
           "saved": "В следующий раз подтверждение не потребуется.",
@@ -27944,10 +27943,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Остановить агента в этом чате?",
+          "stopNamedChatAgentTitle": "Остановить {{agent}} в этом чате?",
           "stopAgentInWorkspaceTitle": "Остановить агента в «{{name}}»?",
+          "stopNamedAgentInWorkspaceTitle": "Остановить {{agent}} в «{{name}}»?",
           "stopRunningCommandTitle": "Остановить выполняемую команду?",
-          "agentWorkStops": "Текущая работа остановится и не возобновится.",
-          "stopAgentSentence": "Остановить агента",
+          "stop": "Остановить",
           "stopAndClose": "Остановить и закрыть"
         }
       }
@@ -29138,8 +29138,7 @@
     "inputAriaLabel": "Ввод в терминал",
     "close": {
       "queuedTitle": "Остановить работу в этих вкладках?",
-      "queuedWarning": "Отключение подтверждений коснётся всех ожидающих запросов на закрытие.",
-      "stopAll": "Остановить все вкладки ({{total}})",
+      "stopAll": "Остановить все ({{total}})",
       "chat": "Чат"
     },
     "find": {
@@ -36258,15 +36257,13 @@
     "launchChat": "Запустить чат",
     "launchTerminal": "Запустить терминал",
     "select": "Выбрать агента",
-    "promptPlaceholder": "Добавить запрос (необязательно): / — навыки, @ — файлы",
-    "promptPlaceholderFilesOnly": "Добавить запрос (необязательно): @ — файлы",
+    "launchPromptPlaceholder": "Что должен сделать {{agent}}? / — навыки, @ — файлы",
+    "launchPromptPlaceholderFilesOnly": "Что должен сделать {{agent}}? @ — файлы",
     "agentNotInstalled": "{{agent}} не установлен на этом компьютере.",
     "agentNotInstalledOnHost": "{{agent}} не установлен на этом сервере.",
     "installAgent": "Установить {{agent}}",
     "chatTag": "(Чат)",
     "agents": "Агенты",
-    "openAsChat": "Открыть как чат",
-    "openAsTerminal": "Открыть как терминал",
     "workspaceStartupFailed": "Не удалось запустить {{agent}}. Проверьте аргументы в этой настройке и повторите попытку.",
     "sameAsTextDefault": "Как по умолчанию · {{value0}}",
     "effortDefault": "По умолчанию",

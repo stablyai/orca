@@ -1,5 +1,6 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
+import { trackGitOperationWriters } from '../../git/command-runner/git-writer-lifetime'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import { runRemoteTrackingBaseFetch } from './runtime-remote-tracking-base-fetch'
 import { getCanonicalRepoKey } from '../../git/repositories/canonical-repo-key'
@@ -171,15 +172,22 @@ export class RuntimeRemoteFetchController {
       return existing
     }
     const releaseMaintenance = heldRepo === null ? null : holdRepoRefMaintenance(heldRepo)
+    const lifetime = releaseMaintenance ? trackGitOperationWriters(gitOptions, true) : null
     const promise = this.enqueueRemoteFetch(remoteKey, async () => {
       if (this.getFreshFetchCompletedAt(key) !== null) {
         return { ok: true, cached: true }
       }
-      return this.runExactBaseRefresh(repoPath, base, key, gitOptions)
+      return this.runExactBaseRefresh(repoPath, base, key, lifetime?.options ?? gitOptions)
     }).finally(() => {
       this.fetchInflight.delete(key)
       if (releaseMaintenance) {
-        releaseMaintenance()
+        // The caller can fall back before the fetch child exits.
+        const pending = lifetime?.waitForWriters?.()
+        if (pending) {
+          void pending.then(releaseMaintenance, releaseMaintenance)
+        } else {
+          releaseMaintenance()
+        }
       } else {
         this.armRefMaintenance(repoPath, gitOptions)
       }
@@ -244,7 +252,8 @@ export class RuntimeRemoteFetchController {
     repoPath: string,
     base: RemoteTrackingBase,
     key: string,
-    gitOptions: LocalGitExecOptions & Pick<GitExecOptions, 'signal' | 'canStart'>,
+    gitOptions: LocalGitExecOptions &
+      Pick<GitExecOptions, 'signal' | 'canStart' | 'observeChildTermination'>,
     timeout = REMOTE_FETCH_TIMEOUT_MS
   ): Promise<RemoteFetchResult> {
     return runRemoteTrackingBaseFetch(repoPath, base, gitOptions, timeout)

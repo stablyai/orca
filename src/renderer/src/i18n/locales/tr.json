@@ -17263,7 +17263,6 @@
             "c03d7c952f": "onlar tarafından eklendi",
             "5b176fa431": "her ikisi de silindi",
             "31f6d46278": "Çözülmedi",
-            "2c417432b7": "Yerel olarak çözüldü",
             "f3a8b2c1d0e5": "Bir {{value0}} başlığı girin.",
             "e2b7a1c0d9f4": "{{value0}} oluşturulamadı",
             "hugeRepoIgnorePrompt": "Bu repository çok fazla etkin değişikliğe sahip. \"{{value0}}\" .gitignore'a eklensin mi?",
@@ -26868,10 +26867,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Bu sohbetteki ajan durdurulsun mu?",
+          "stopNamedChatAgentTitle": "Bu sohbetteki {{agent}} durdurulsun mu?",
           "stopAgentInWorkspaceTitle": "“{{name}}” içindeki ajan durdurulsun mu?",
+          "stopNamedAgentInWorkspaceTitle": "“{{name}}” içindeki {{agent}} durdurulsun mu?",
           "stopRunningCommandTitle": "Çalışan komut durdurulsun mu?",
-          "agentWorkStops": "Mevcut çalışması durur ve devam etmez.",
-          "stopAgentSentence": "Ajanı durdur",
+          "stop": "Durdur",
           "stopAndClose": "Durdur ve kapat"
         }
       }
@@ -28068,7 +28068,6 @@
     "inputAriaLabel": "Terminal girişi",
     "close": {
       "queuedTitle": "Bu sekmelerdeki işler durdurulsun mu?",
-      "queuedWarning": "Onayları kapatırsanız bu ayar bekleyen tüm kapatma istekleri için geçerli olur.",
       "stopAll": "{{total}} sekmenin tümünü durdur",
       "chat": "Sohbet"
     },
@@ -34937,8 +34936,8 @@
     "launchChat": "Sohbet başlat",
     "launchTerminal": "Terminal başlat",
     "select": "Aracı seç",
-    "promptPlaceholder": "İstem ekleyin (isteğe bağlı): beceriler için /, dosyalar için @",
-    "promptPlaceholderFilesOnly": "İstem ekleyin (isteğe bağlı): dosyalar için @",
+    "launchPromptPlaceholder": "{{agent}} ne yapsın? Beceriler için /, dosyalar için @",
+    "launchPromptPlaceholderFilesOnly": "{{agent}} ne yapsın? Dosyalar için @",
     "workspaceStartupFailed": "{{agent}} başlatılamadı. Bu kurulumdaki Argümanlar'ı kontrol edip tekrar deneyin.",
     "sameAsTextDefault": "Varsayılanla aynı · {{value0}}",
     "effortDefault": "Varsayılan",
@@ -34956,8 +34955,6 @@
     "installAgent": "{{agent}} yükle",
     "chatTag": "(Sohbet)",
     "agents": "Ajanlar",
-    "openAsChat": "Sohbet olarak aç",
-    "openAsTerminal": "Terminal olarak aç",
     "useAgentDefault": "{{agent}} varsayılanı",
     "searchAllModelsAndAgentsEllipsis": "Tüm modellerde ve ajanlarda ara…",
     "searchAllModelsAndAgentsPlaceholder": "Tüm ajanlarda ve modellerde ara…",

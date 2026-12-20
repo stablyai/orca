@@ -13495,7 +13495,6 @@
             "c03d7c952f": "adicionado por eles",
             "5b176fa431": "ambos excluídos",
             "31f6d46278": "Não resolvido",
-            "2c417432b7": "Resolvido localmente",
             "f3a8b2c1d0e5": "Digite um título para {{value0}}.",
             "e2b7a1c0d9f4": "Falha ao criar {{value0}}",
             "hugeRepoIgnorePrompt": "Este repositório tem muitas alterações ativas. Adicionar \"{{value0}}\" ao .gitignore?",
@@ -28304,10 +28303,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Parar o agente neste chat?",
+          "stopNamedChatAgentTitle": "Parar {{agent}} neste chat?",
           "stopAgentInWorkspaceTitle": "Parar o agente em “{{name}}”?",
+          "stopNamedAgentInWorkspaceTitle": "Parar {{agent}} em “{{name}}”?",
           "stopRunningCommandTitle": "Parar o comando em execução?",
-          "agentWorkStops": "O trabalho atual para e não será retomado.",
-          "stopAgentSentence": "Parar agente",
+          "stop": "Parar",
           "stopAndClose": "Parar e fechar"
         }
       }
@@ -28613,8 +28613,7 @@
     "inputAriaLabel": "Entrada do terminal",
     "close": {
       "queuedTitle": "Interromper o trabalho nestas abas?",
-      "queuedWarning": "Desativar as confirmações afeta todos os pedidos de fechamento pendentes.",
-      "stopAll": "Interromper as {{total}} abas",
+      "stopAll": "Parar as {{total}}",
       "chat": "Chat"
     },
     "find": {
@@ -30567,8 +30566,8 @@
     "searchAllModelsAndAgents": "Pesquisar todos os modelos e agentes",
     "moreModelsWithCount": "Mais modelos ({{total}})",
     "select": "Selecionar agente",
-    "promptPlaceholder": "Adicione um prompt (opcional): / para skills, @ para arquivos",
-    "promptPlaceholderFilesOnly": "Adicione um prompt (opcional): @ para arquivos",
+    "launchPromptPlaceholder": "O que {{agent}} deve fazer? / para skills, @ para arquivos",
+    "launchPromptPlaceholderFilesOnly": "O que {{agent}} deve fazer? @ para arquivos",
     "workspaceStartupFailed": "Não foi possível iniciar {{agent}}. Verifique os argumentos desta configuração e tente novamente.",
     "sameAsTextDefault": "Igual ao padrão · {{value0}}",
     "effortDefault": "Padrão",
@@ -30586,8 +30585,6 @@
     "installAgent": "Instalar {{agent}}",
     "chatTag": "(Chat)",
     "agents": "Agentes",
-    "openAsChat": "Abrir como chat",
-    "openAsTerminal": "Abrir como terminal",
     "useAgentDefault": "Padrão de {{agent}}",
     "searchAllModelsAndAgentsEllipsis": "Buscar todos os modelos e agentes…",
     "searchAllModelsAndAgentsPlaceholder": "Buscar todos os agentes e modelos…",

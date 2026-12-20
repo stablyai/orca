@@ -61,9 +61,14 @@ it('holds only the source repository while concurrent task refreshes are outstan
   })
   const one = Promise.withResolvers<{ stdout: string; stderr: string }>()
   const two = Promise.withResolvers<{ stdout: string; stderr: string }>()
-  vi.mocked(runRemoteTrackingBaseFetch).mockImplementation((_path, base) =>
-    base.remote === 'origin' ? one.promise : two.promise
-  )
+  const secondChild = Promise.withResolvers<void>()
+  vi.mocked(runRemoteTrackingBaseFetch).mockImplementation((_path, base, options) => {
+    if (base.remote === 'origin') {
+      return one.promise
+    }
+    options.observeChildTermination?.(secondChild.promise, true)
+    return two.promise
+  })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   let regularBusy = false
   setRepoRefMaintenanceBusyProbe(canonical, () => regularBusy)
@@ -92,9 +97,12 @@ it('holds only the source repository while concurrent task refreshes are outstan
     expect(await second).toEqual({ ok: false, errorKind: 'git_error' })
     expect(regular.isBusy?.()).toBe(true)
     regularBusy = false
-    expect(regular.isBusy?.()).toBe(false)
+    expect(regular.isBusy?.()).toBe(true)
+    secondChild.resolve()
+    await vi.waitFor(() => expect(regular.isBusy?.()).toBe(false))
   } finally {
     one.resolve({ stdout: '', stderr: '' })
+    secondChild.resolve()
     two.resolve({ stdout: '', stderr: '' })
     await Promise.allSettled([first, second])
   }

@@ -252,8 +252,8 @@ describe('plain-folder TaskFolder base refresh', () => {
     expect(Object.fromEntries(heads)).toEqual({
       clean: clean.remote,
       dirty: dirty.remote,
-      diverged: diverged.remote,
-      ahead: ahead.remote
+      diverged: divergentLocal,
+      ahead: aheadLocal
     })
     // Refreshing an inferred base must preserve the implicit HEAD behavior: no upstream.
     for (const repository of [clean, dirty, diverged, ahead]) {

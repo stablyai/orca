@@ -52,7 +52,13 @@ export async function refreshInferredTaskFolderBase(repoPath: string): Promise<s
     ) {
       return undefined
     }
-    return remote.ref
+    const refreshedCommit = await runTaskFolderGit(repoPath, [
+      'rev-parse',
+      '--verify',
+      `${remote.ref}^{commit}`
+    ])
+    await runTaskFolderGit(repoPath, ['merge-base', '--is-ancestor', 'HEAD', refreshedCommit])
+    return refreshedCommit
   } catch {
     // Inference is advisory; keep the original local HEAD when no refresh succeeds.
     return undefined

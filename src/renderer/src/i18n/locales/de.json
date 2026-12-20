@@ -17260,7 +17260,6 @@
             "c03d7c952f": "auf Gegenseite hinzugefügt",
             "5b176fa431": "beidseitig gelöscht",
             "31f6d46278": "Ungelöst",
-            "2c417432b7": "Lokal gelöst",
             "f3a8b2c1d0e5": "Titel für {{value0}} eingeben.",
             "e2b7a1c0d9f4": "{{value0}} konnte nicht erstellt werden",
             "hugeRepoIgnorePrompt": "Dieses Repository enthält zu viele aktive Änderungen. „{{value0}}“ zu .gitignore hinzufügen?",
@@ -26929,10 +26928,11 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Den Agenten in diesem Chat stoppen?",
+          "stopNamedChatAgentTitle": "{{agent}} in diesem Chat stoppen?",
           "stopAgentInWorkspaceTitle": "Den Agenten in „{{name}}“ stoppen?",
+          "stopNamedAgentInWorkspaceTitle": "{{agent}} in „{{name}}“ stoppen?",
           "stopRunningCommandTitle": "Laufenden Befehl stoppen?",
-          "agentWorkStops": "Die aktuelle Arbeit wird gestoppt und nicht fortgesetzt.",
-          "stopAgentSentence": "Agenten stoppen",
+          "stop": "Stoppen",
           "stopAndClose": "Stoppen und schließen"
         }
       }
@@ -28065,8 +28065,7 @@
     "inputAriaLabel": "Terminal-Eingabe",
     "close": {
       "queuedTitle": "Arbeit in diesen Tabs stoppen?",
-      "queuedWarning": "Wenn du Bestätigungen deaktivierst, gilt das für alle ausstehenden Anfragen zum Schließen.",
-      "stopAll": "Alle {{total}} Tabs stoppen",
+      "stopAll": "Alle {{total}} stoppen",
       "chat": "Chat"
     },
     "find": {
@@ -34994,8 +34993,8 @@
     "launchChat": "Chat starten",
     "launchTerminal": "Terminal starten",
     "select": "Agent auswählen",
-    "promptPlaceholder": "Prompt hinzufügen (optional): / für Skills, @ für Dateien",
-    "promptPlaceholderFilesOnly": "Prompt hinzufügen (optional): @ für Dateien",
+    "launchPromptPlaceholder": "Was soll {{agent}} tun? / für Skills, @ für Dateien",
+    "launchPromptPlaceholderFilesOnly": "Was soll {{agent}} tun? @ für Dateien",
     "workspaceStartupFailed": "{{agent}} konnte nicht gestartet werden. Überprüfe die Argumente in dieser Einrichtung und versuche es erneut.",
     "sameAsTextDefault": "Wie Standard · {{value0}}",
     "effortDefault": "Standard",
@@ -35013,8 +35012,6 @@
     "installAgent": "{{agent}} installieren",
     "chatTag": "(Chat)",
     "agents": "Agenten",
-    "openAsChat": "Als Chat öffnen",
-    "openAsTerminal": "Als Terminal öffnen",
     "useAgentDefault": "{{agent}}-Standard",
     "searchAllModelsAndAgentsEllipsis": "Alle Modelle und Agenten durchsuchen…",
     "searchAllModelsAndAgentsPlaceholder": "Alle Agenten & Modelle durchsuchen…",

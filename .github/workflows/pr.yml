@@ -841,6 +841,19 @@ jobs:
       - name: Build the app bundle
         run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
 
+      # This job normally finishes its export a minute before the desktop packaging jobs need it.
+      - name: Share mobile web bundle with desktop packages
+        if: github.run_attempt == 1 && (needs.code_paths.outputs.package == 'true' || needs.code_paths.outputs.package_windows == 'true')
+        id: share-mobile
+        background: true
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with: &package_mobile_artifact
+          name: pr-package-mobile-web
+          path: out/mobile-web
+          retention-days: 1
+          if-no-files-found: error
+
       # Verification rebuilds in scratch directories while WebKit reads the finished bundle.
       - name: Verify the app bundle
         id: verify-mobile-bundle
@@ -853,7 +866,7 @@ jobs:
         with:
           skip-install: 'true'
 
-      - wait: verify-mobile-bundle
+      - wait: [verify-mobile-bundle, share-mobile]
 
   cross-version-wire:
     name: cross-version wire compatibility
@@ -1043,21 +1056,20 @@ jobs:
         background: true
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
 
-      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Install mobile dependencies and build the mobile web bundle
+        if: needs.code_paths.outputs.mobile_web_app != 'true' || github.run_attempt != 1
+        shell: bash
+        run: &package_mobile_bundle |
+          (cd mobile && pnpm install --frozen-lockfile)
+          git diff --exit-code -- mobile/package.json mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml
+          node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
 
-      - name: Build mobile web bundle
-        run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
-
-      # Both packages ship the same static page. Publish it while the desktop build finishes.
+      # Linux is the producer only when the dedicated mobile job isn't selected.
       - name: Share mobile web bundle with Windows
-        if: needs.code_paths.outputs.package_windows == 'true' && github.run_attempt == 1
+        if: needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package_windows == 'true' && github.run_attempt == 1
         uses: actions/upload-artifact@v7
         continue-on-error: true
-        with:
-          name: pr-package-mobile-web
-          path: out/mobile-web
-          retention-days: 1
-          if-no-files-found: error
+        with: *package_mobile_artifact
 
       - wait:
           [
@@ -1068,6 +1080,20 @@ jobs:
             linux-wsl,
             desktop-rust
           ]
+
+      - name: Download the mobile web bundle
+        id: shared-mobile
+        if: needs.code_paths.outputs.mobile_web_app == 'true' && github.run_attempt == 1
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with: &package_mobile_download
+          name: pr-package-mobile-web
+          path: out/mobile-web
+
+      - name: Build mobile web bundle locally if unavailable
+        if: steps.shared-mobile.outcome == 'failure'
+        shell: bash
+        run: *package_mobile_bundle
 
       - name: Package unpacked app
         env:
@@ -1241,16 +1267,13 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Windows-only jobs and retries cannot count on a Linux producer.
+      # Without a producer or on a rerun, start a local export early.
       - name: Install mobile dependencies and build the mobile web bundle
         id: windows-mobile-bundle
-        if: needs.code_paths.outputs.package != 'true' || github.run_attempt != 1
+        if: (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') || github.run_attempt != 1
         background: true
         shell: bash
-        run: &windows_mobile_bundle |
-          (cd mobile && pnpm install --frozen-lockfile)
-          git diff --exit-code -- mobile/package.json mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml
-          node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+        run: *package_mobile_bundle
 
       - name: Verify native computer providers
         id: windows-providers
@@ -1283,20 +1306,18 @@ jobs:
 
       - wait: [windows-mobile-bundle, windows-providers]
 
-      - name: Download the Linux package's mobile web bundle
+      - name: Download the mobile web bundle
         id: shared-mobile
-        if: needs.code_paths.outputs.package == 'true' && github.run_attempt == 1
+        if: (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') && github.run_attempt == 1
         uses: actions/download-artifact@v8
         continue-on-error: true
-        with:
-          name: pr-package-mobile-web
-          path: out/mobile-web
+        with: *package_mobile_download
 
-      # A late Linux job or failed transfer falls back to a clean local build.
+      # A late producer or failed transfer falls back to a clean local build.
       - name: Build mobile web bundle locally if unavailable
         if: steps.shared-mobile.outcome == 'failure'
         shell: bash
-        run: *windows_mobile_bundle
+        run: *package_mobile_bundle
 
       - name: Prepare Electron native runtime
         uses: ./.github/actions/prepare-native-runtime
