@@ -70,11 +70,11 @@ export function createFileExplorerRowProjectionFromParts(
     getIndexByPath,
     hasPath: (path) => rowsByPath.has(path),
     getOrderedPaths: (anchor, target) =>
-      visibleFlatRows.map(
-        (row) =>
-          row.segments?.find((segment) => segment.path === target)?.path ??
-          row.segments?.find((segment) => segment.path === anchor)?.path ??
-          row.path
+      visibleFlatRows.flatMap((row) =>
+        row.segments &&
+        row.segments.some((segment) => segment.path === anchor || segment.path === target)
+          ? row.segments.map((segment) => segment.path)
+          : [row.path]
       ),
     getRowsByPaths: (paths) =>
       getRowsByPathsInProjectionOrder(rowsByPath, getIndexByPathMap, paths),

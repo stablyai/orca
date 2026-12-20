@@ -27,8 +27,9 @@ export function resolveFileExplorerNavigationTarget(args: {
   rowProjection: FileExplorerRowProjection
   total: number
   isExpanded: (path: string) => boolean
+  focusedCompactPath?: string | null
 }): ResolvedNavigation {
-  const { key, currentIndex, rowProjection, total, isExpanded } = args
+  const { key, currentIndex, rowProjection, total, isExpanded, focusedCompactPath } = args
   if (total === 0) {
     return { type: 'no-op' }
   }
@@ -74,6 +75,10 @@ export function resolveFileExplorerNavigationTarget(args: {
     case 'ArrowLeft': {
       const node = rowProjection.getRowAtIndex(currentIndex)
       if (!node) {
+        return { type: 'no-op' }
+      }
+      // A middle compact segment has no previous sibling for the caller to move to; collapsing the row tail would act on the wrong folder.
+      if (focusedCompactPath != null && focusedCompactPath !== node.path) {
         return { type: 'no-op' }
       }
       if (node.isDirectory && isExpanded(node.path)) {
@@ -156,7 +161,9 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
     currentIndex,
     rowProjection: ctx.rowProjection,
     total,
-    isExpanded: ctx.isExpanded
+    isExpanded: ctx.isExpanded,
+    focusedCompactPath:
+      focusedButton instanceof HTMLElement ? (focusedButton.dataset.compactPath ?? null) : null
   })
 
   if (resolved.type === 'unhandled' || resolved.type === 'no-op') {
