@@ -23,6 +23,8 @@ import { isBlankBrowserPopupUrl } from '../../popups/browser-popup-new-tab-inten
 import { urlWithoutHash } from '../../../../../shared/browser/navigation/browser-url-hash'
 
 export abstract class BrowserManagerNavigation extends BrowserManagerVisibility {
+  protected abstract isPopupShownToViewers(guestId: number, browserTabId: string | null): boolean
+
   resolveBrowserGuestRequestUserAgent(
     request: Parameters<BrowserSessionRequestUserAgentResolver>[0]
   ): BrowserTabIdentity {
