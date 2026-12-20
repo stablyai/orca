@@ -258,6 +258,7 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       onBootInitialized: (binaryPresent) => lifecycle.onBootInitialized(binaryPresent)
     })
     app.once('will-quit', () => {
+      state.installCancelEpoch += 1
       cancelHousekeeping()
       unbindSettingsAndManager()
       unsubscribePolicy()

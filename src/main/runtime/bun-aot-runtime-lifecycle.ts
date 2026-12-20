@@ -168,10 +168,8 @@ export function createBunAotRuntimeLifecycleController(options: {
     const installPath = bunAotRuntimeInstallPath(options.userDataPath, nextVersion)
     let stallTimer: ReturnType<typeof setTimeout> | null = null
     const clearStall = (): void => {
-      if (stallTimer !== null) {
-        clearTimeout(stallTimer)
-        stallTimer = null
-      }
+      clearTimeout(stallTimer ?? undefined)
+      stallTimer = null
     }
     const armStall = (): void => {
       clearStall()
@@ -242,11 +240,14 @@ export function createBunAotRuntimeLifecycleController(options: {
     const rolloutEnabled = isRolloutEnabled()
     const downloadActive = options.manager.isDownloadActive() || inFlightPrestageVersion !== null
     const normalizedAppVersion = normalizeTagToVersion(options.appVersion)
-    // Preserve the active session's binary and any in-flight download; failure markers live in a separate directory.
+    // Preserve active/healthy rollout binaries and in-flight downloads, but prune confirmed failed inactive binaries.
+    const keepCurrent =
+      enabled ||
+      (rolloutEnabled && !circuitBreakerTripped) ||
+      binaryPresent ||
+      options.manager.isDownloadActive()
     const keepVersions = new Set<string>([
-      ...(enabled || rolloutEnabled || binaryPresent || options.manager.isDownloadActive()
-        ? [normalizedAppVersion]
-        : []),
+      ...(keepCurrent ? [normalizedAppVersion] : []),
       ...(inFlightPrestageVersion ? [inFlightPrestageVersion] : [])
     ])
     const pruneChannel = options.isExplicitOptOut?.()

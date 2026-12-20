@@ -1,5 +1,6 @@
 import type { BunAotRolloutPolicy } from '../../shared/runtime/bun-aot-rollout-policy'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
+import { unrefTimer } from '../../shared/timers/unref-timer'
 import type { Store } from '../persistence/loading-store/store'
 import type { ReleaseAssetPolicyChannel } from '../remote-policies/release-asset-policy-live-update'
 import {
@@ -143,7 +144,9 @@ export function createBunAotPolicyCacheHydrator(options: {
   }
 }
 
-/** Runs boot housekeeping immediately when Bun was checked/active, or hydrates cached policy off-boot first. */
+const POST_STARTUP_HOUSEKEEPING_DELAY_MS = 5_000
+
+/** Runs boot housekeeping immediately when Bun was checked/active, or defers past initial window creation when off. */
 export function startBunAotBootHousekeeping(options: {
   immediate: boolean
   explicitOptOut: boolean
@@ -161,26 +164,29 @@ export function startBunAotBootHousekeeping(options: {
     options.onBootInitialized(options.bootActive)
     return () => {}
   }
-  // Explicit opt-outs revoke shared CLI markers immediately; non-opted-out profiles hydrate cached policy
-  // asynchronously off the startup critical path before reconciling CLI markers and pruning stale binaries.
+  // Explicit opt-outs revoke shared CLI markers immediately; deferred housekeeping runs after startup settles.
   if (options.explicitOptOut) {
     void options.syncMarker(false)
   }
   let cancelled = false
-  void options
-    .hydrateCachedPolicy()
-    .catch(() => {})
-    .finally(() => {
-      if (cancelled || !options.isAlive()) {
-        return
-      }
-      if (!options.explicitOptOut && !options.isEnabled() && !options.isRolloutEnabled()) {
-        void options.syncMarker(false)
-      }
-      options.onBootInitialized(false)
-    })
+  const timer = setTimeout(() => {
+    void options
+      .hydrateCachedPolicy()
+      .catch(() => {})
+      .finally(() => {
+        if (cancelled || !options.isAlive()) {
+          return
+        }
+        if (!options.explicitOptOut && !options.isEnabled() && !options.isRolloutEnabled()) {
+          void options.syncMarker(false)
+        }
+        options.onBootInitialized(false)
+      })
+  }, POST_STARTUP_HOUSEKEEPING_DELAY_MS)
+  unrefTimer(timer)
   return () => {
     cancelled = true
+    clearTimeout(timer)
   }
 }
 
@@ -251,6 +257,29 @@ export function createBunAotIpcActions(options: {
   const hydrateForUi = async (): Promise<void> => {
     await options.ensureLifecycleStarted()
     await state.hydrateCachedPolicy?.()
+    if (!state.failureMarkerChecked && !state.pendingFailureMarkerCheck) {
+      const check = hasBunAotDisabledAfterFailureMarker(
+        options.getUserDataPath(),
+        options.getAppVersion()
+      )
+        .then((hasMarker) => {
+          if (!state.lifecycle || state.failureMarkerChecked) {
+            return
+          }
+          state.failureMarkerChecked = true
+          if (hasMarker) {
+            state.disabledAfterFailure = true
+            state.lifecycle.tripCircuitBreaker()
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (state.pendingFailureMarkerCheck === check) {
+            state.pendingFailureMarkerCheck = null
+          }
+        })
+      state.pendingFailureMarkerCheck = check
+    }
     await state.pendingFailureMarkerCheck
   }
   return {
@@ -260,6 +289,7 @@ export function createBunAotIpcActions(options: {
       await hydrateForUi()
       await state.lifecycle?.waitForPendingPrune()
       if (
+        !state.lifecycle ||
         epoch !== state.installCancelEpoch ||
         getActiveBunAotRolloutPolicy(options.getUserDataPath(), options.getAppVersion())?.killSwitch
       ) {
