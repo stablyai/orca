@@ -8,6 +8,7 @@ const BASH: readonly (readonly [string, string])[] = [
   ['gh pr view 12 --repo o/r', ALLOW],
   ['orca bot list', ALLOW],
   ['orca bot item show 3', ALLOW],
+  ['orca bot chats --bot ranger place --worktree w --chat auto', 'can change sidebar placement'],
   ['orca bot chats --bot ranger', ALLOW],
   ['orca bot chats open chat:1 --bot ranger --focus', 'changes which tabs are open'],
   ['orca bot chats --bot ranger open chat:1 --focus', 'changes which tabs are open'],

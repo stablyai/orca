@@ -20,9 +20,12 @@ export function withViewerChatTabs(
 }
 
 /** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
- *  only with an open tab (an older host doesn't say, so its open chats all list). */
+ *  with a placed workspace or an open tab (an older host doesn't say, so its open chats all list). */
 export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
+  return chats.filter(
+    (chat) =>
+      !chat.closed && (chat.origin === 'home' || chat.hasPlacedWorkspace || chat.tab !== false)
+  )
 }
 
 /** The viewer's own live lines: 0 while one waits on the owner, 1 while one works. */
@@ -88,7 +91,7 @@ function addHostClaim(map: Map<string, Set<string>>, worktreeId: string, host: s
   }
 }
 
-/** Host-aware origin chat resolver: unpaginated host Dispatch > durable CLI origin > unambiguous workspaceChats (#70885). */
+/** Host-aware origin chat resolver: explicit placement or host Dispatch > durable CLI origin > unambiguous workspaceChats (#70885). */
 export function createWorkspaceOriginChatResolver(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly BotSidebarWorkspaceLike[],

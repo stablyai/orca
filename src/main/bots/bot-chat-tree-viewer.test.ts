@@ -1,4 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { BotSchema } from '../../shared/bot-types'
+import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
+import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
+import {
+  applyWorkspaceChatPlacements,
+  editWorkspaceChatPlacement
+} from './bot-workspace-chat-placement'
 import type { BotChatTreeRead } from '../../shared/bots/bot-chat-tree'
 import {
   buildBotChatTree,
@@ -13,6 +20,7 @@ import { botChatTreeForViewer, OWNER_UNMADE_HOME_ID } from './bot-chat-tree-view
 import { searchBotChats } from './bot-chat-search-host'
 import { makeTestBot } from './bot.test-fixture'
 import {
+  createWorkspaceOriginChatResolver,
   botSidebarListedChats,
   withViewerChatTabs
 } from '../../shared/bots/bot-sidebar-chat-groups'
@@ -284,7 +292,13 @@ describe('a teammate’s search of the work under their Home not made yet', () =
     const found = await searchBotChats(
       {
         bots: () => [makeTestBot({ id: 'bot-1', ...bot })],
-        treeParts: async () => ({ tree, placed, workerChats: [], rootOf: (id) => id }),
+        treeParts: async () => ({
+          tree,
+          handedWorkspaces: new Set(),
+          placed,
+          workerChats: [],
+          rootOf: (id) => id
+        }),
         contentMatches: async () => [],
         dispatchWorkers: async () => []
       },
@@ -294,5 +308,67 @@ describe('a teammate’s search of the work under their Home not made yet', () =
     expect(found.chats.map((entry) => [entry.chatId, entry.origin])).toEqual([
       [NO_HOME_CHAT_ID, 'home']
     ])
+  })
+})
+
+describe('owner workspace placement', () => {
+  function fixture(closed = false) {
+    const chats = [
+      chat('home', { origin: 'home', whoseHome: 'owner' }),
+      chat('project', { tab: false, closed }),
+      chat('other')
+    ]
+    const placed = placeBotChatDispatches(chats, [
+      { ...dispatch('initial', 'project', 'wt'), at: 1 },
+      dispatch('latest', 'home', 'wt'),
+      { ...dispatch('remote', 'other', 'wt'), serverEnvironmentId: 'second', at: 2 }
+    ])
+    const host = buildBotChatTree({ chats, placed, workers: new Map() })
+    const original = makeTestBot()
+    const edit = editWorkspaceChatPlacement(original, 'instance', 'project')
+    const saved = BotSchema.parse(JSON.parse(JSON.stringify(applyBotUpdates(original, edit!))))
+    function read(bot = saved, instance = 'instance', ids = ['wt']) {
+      const view = botChatTreeForViewer(host, owner, { page: false })
+      applyWorkspaceChatPlacements(
+        view,
+        bot.workspaceChatPlacements ?? [],
+        new Set(ids),
+        () => instance
+      )
+      return BotChatTreeReadSchema.parse(view)
+    }
+    return { read, host, saved }
+  }
+
+  it('keeps a tabless project listed on a paired desktop after Home dispatches, without moving work or its twin', () => {
+    const { read, host } = fixture()
+    const view = read()
+    const local = { id: 'wt', hostId: 'runtime:first' }
+    const twin = { id: 'wt', hostId: 'runtime:second' }
+    const resolve = createWorkspaceOriginChatResolver(
+      view.chats,
+      [local, twin],
+      view.workspaceChats,
+      view.workspaceChatsByHost,
+      'runtime:first'
+    )
+    expect(resolve(local)).toBe('project')
+    expect(resolve(twin)).toBe('other')
+    expect(botSidebarListedChats(view.chats).find((row) => row.chatId === 'project')?.tab).toBe(
+      false
+    )
+    expect(view.chats.find((row) => row.chatId === 'home')?.runningTotal).toBe(1)
+    expect(host.workspaceChats.wt).toBe('home')
+    expect(host.chats.find((row) => row.chatId === 'project')?.hasPlacedWorkspace).toBeUndefined()
+  })
+
+  it('restores automatic grouping on reset, a closed chat, a replaced worktree or a changed parent', () => {
+    const { read, saved } = fixture()
+    expect(read().workspaceChats.wt).toBe('project')
+    const reset = editWorkspaceChatPlacement(saved, 'instance', null)
+    expect(read(applyBotUpdates(saved, reset!)).workspaceChats.wt).toBe('home')
+    expect(read(saved, 'replacement').workspaceChats.wt).toBe('home')
+    expect(read(saved, 'instance', []).workspaceChats.wt).toBe('home')
+    expect(fixture(true).read().workspaceChats.wt).toBe('home')
   })
 })

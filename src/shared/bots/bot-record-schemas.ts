@@ -271,6 +271,11 @@ export const BotSchema = lazyZodSchema(() =>
       .catch(undefined),
     /** What its owner answered on its offer cards, by card. */
     offerAnswers: z.array(BotOfferAnswerSchema).optional().catch(undefined),
+    /** Owner's sidebar choices on this host, keyed by worktree instance so a reused path starts fresh. */
+    workspaceChatPlacements: z
+      .array(z.object({ instanceId: z.string().min(1), chatId: z.string().min(1) }))
+      .optional()
+      .catch(undefined),
     /** Workspaces on a paired computer its owner handed it: their store holds the link, so Activity
      *  asks that computer for their agents. An entry whose workspace moved elsewhere is dropped. */
     handedPairedWorkspaces: z
