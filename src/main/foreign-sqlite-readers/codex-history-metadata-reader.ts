@@ -41,7 +41,7 @@ export async function readCodexHistoryMetadata(
   codexHomePath: string,
   threadIds: readonly string[]
 ): Promise<Rows> {
-  if (isSqliteSharePath(codexHomePath)) {
+  if (process.platform === 'win32' && isSqliteSharePath(codexHomePath)) {
     return
   }
   if (!lane) {

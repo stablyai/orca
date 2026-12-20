@@ -184,7 +184,7 @@ export function readCodexStateDbIndexedThreads(
 ): CodexStateDbIndexedThreadsResult {
   const sqliteHome = resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv)
   // A queued history read can outlive a running distro. Check the final path after config overrides.
-  if (includeMetadata && isSqliteSharePath(sqliteHome)) {
+  if (includeMetadata && process.platform === 'win32' && isSqliteSharePath(sqliteHome)) {
     return { kind: 'missing' }
   }
   const stateDbPaths = findCodexStateDbPaths(sqliteHome)
