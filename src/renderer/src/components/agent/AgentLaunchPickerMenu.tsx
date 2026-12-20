@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
 import { useAppStore } from '@/store/index'
 import { agentPickerDraftTargetAlive } from './agent-picker-draft-liveness'
 import { Input } from '@/components/ui/input'
@@ -113,6 +113,9 @@ export function AgentLaunchPickerMenu({
   } | null>(null)
   const openSetup = activeSetup?.id ?? null
   const root = useRef<HTMLDivElement>(null)
+  const focusSearch = useCallback(() => {
+    root.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true })
+  }, [])
   const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
   const zeroReady = !query.trim() && isAgentMenuZeroReady(model)
   const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, [value?.agent, agent])
@@ -258,6 +261,7 @@ export function AgentLaunchPickerMenu({
                     setupDisabled={setupDisabled}
                     openSetup={openSetup}
                     onSetupOpenChange={setActiveSetup}
+                    returnFocus={hideSearch ? undefined : focusSearch}
                     disabled={disabled}
                     terminalBlocked={terminalBlocked}
                     runLaunch={runLaunch}
@@ -284,6 +288,7 @@ export function AgentLaunchPickerMenu({
                     setupDisabled={setupDisabled}
                     openSetup={openSetup}
                     onSetupOpenChange={setActiveSetup}
+                    returnFocus={hideSearch ? undefined : focusSearch}
                     label={setup.label}
                     searchDefault={showSearchDefault && setup === firstSetup}
                     source={source}

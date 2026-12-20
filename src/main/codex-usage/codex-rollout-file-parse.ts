@@ -3,7 +3,7 @@ import {
   readJsonlFileSnapshot,
   type JsonlFileSnapshot
 } from '../usage/source-input/jsonl/jsonl-file-snapshot'
-import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import {
   openJsonlFileReader,
   validateJsonlFileReader,
@@ -123,35 +123,36 @@ export async function parseCodexUsageFile(
       let resumeContext = context
       let partialTailProducedEvent = false
 
-      for await (const { line, endOffset, terminated } of readJsonlLinesFromOffset(
+      await visitJsonlLinesFromOffset(
         filePath,
         startOffset,
+        (line, endOffset, terminated) => {
+          if (!terminated) {
+            // The next scan rereads this tail, including its context changes.
+            resumeContext = { ...context }
+          }
+          const parsed = parseCodexUsageRecord(line, context)
+          if (terminated) {
+            parsedBytes = endOffset
+          } else if (parsed) {
+            partialTailProducedEvent = true
+          }
+          if (!parsed) {
+            return
+          }
+          // Deferred records still advance cumulative totals without retaining their copies.
+          if (parseOptions.canClaimEventKey && !parseOptions.canClaimEventKey(parsed.eventKey)) {
+            hasDeferredClaims = true
+            return
+          }
+          ownedEventKeys.add(parsed.eventKey)
+          const attributed = attributeCodexUsageEvent(parsed, resolveWorktree)
+          if (attributed) {
+            accumulator.add(attributed)
+          }
+        },
         reader
-      )) {
-        if (!terminated) {
-          // The next scan rereads this tail, including its context changes.
-          resumeContext = { ...context }
-        }
-        const parsed = parseCodexUsageRecord(line, context)
-        if (terminated) {
-          parsedBytes = endOffset
-        } else if (parsed) {
-          partialTailProducedEvent = true
-        }
-        if (!parsed) {
-          continue
-        }
-        // Deferred records still advance cumulative totals without retaining their copies.
-        if (parseOptions.canClaimEventKey && !parseOptions.canClaimEventKey(parsed.eventKey)) {
-          hasDeferredClaims = true
-          continue
-        }
-        ownedEventKeys.add(parsed.eventKey)
-        const attributed = await attributeCodexUsageEvent(parsed, resolveWorktree)
-        if (attributed) {
-          accumulator.add(attributed)
-        }
-      }
+      )
 
       // A counted unterminated row would be counted again from the committed offset.
       const resumeStateSuppressed = partialTailProducedEvent || legacySourceSkipBytes > 0

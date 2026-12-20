@@ -92,6 +92,9 @@ export async function gitPush(
     await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
+  } finally {
+    statusReadLeaseOwner.invalidate()
+    invalidateGitUpstreamStatusReads()
   }
 }
 
@@ -212,7 +215,9 @@ async function gitPullWithArgs(
         }
       }
       if (status.hasPatchIdCollision) {
-        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
+        // The twin merge overrides pull.rebase; keep honoring pull.ff=only.
+        const ffOnly = status.pullFastForwardOnly ? ['--ff-only'] : []
+        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...ffOnly, ...pullArgs]
       }
     }
     const pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)
@@ -236,7 +241,7 @@ async function gitPullWithArgs(
   } finally {
     gitDiffReadDedupe.clear()
     invalidateGitStatusReads([worktreePath])
-    nativeAndWslGitUpstreamStatusReadOwner.invalidate()
+    invalidateGitUpstreamStatusReads()
     // Pull fetches and can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
     await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
   }

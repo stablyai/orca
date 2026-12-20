@@ -72,7 +72,7 @@ function AccessTile({ grant }: { grant: BotAccessConfirm }): React.JSX.Element {
   )
 }
 
-/** "@neil · Slack (Stably)": who, which truncates, then where, which doesn't. */
+/** "@neil · Slack (Stably)": who, then where, wrapping so a long handle stays readable. */
 function AccessWho({
   grant,
   place
@@ -84,16 +84,9 @@ function AccessWho({
   // Without a handle, the full name, since the title shows only the first.
   const who = person ? (identity ?? (person !== firstName ? person : null)) : names.join(', ')
   return (
-    <p className="flex min-w-0 whitespace-nowrap">
-      {who ? (
-        <span className="min-w-0 truncate" title={who}>
-          {who}
-        </span>
-      ) : null}
-      <span className="max-w-full shrink-0 truncate">
-        {who ? ' · ' : null}
-        {place}
-      </span>
+    <p className="min-w-0 [overflow-wrap:anywhere]">
+      {who ? `${who} · ` : null}
+      {place}
     </p>
   )
 }
@@ -225,7 +218,7 @@ function rowWords(
   }
 }
 
-/** One warning line, which describes the dialog, then what they reach, one line each. */
+/** One warning line, which describes the dialog, then what they reach, one row each. */
 function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element {
   const t = useTranslate()
   const asked = grant.details.bot
@@ -257,9 +250,14 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
     <div className="mt-0.5 min-w-0">
       {/* The description keeps its own type; the tone and weight sit on the line inside it. */}
       <DialogDescription asChild>
-        <p className="flex items-center gap-2.5">
-          <ShieldAlert className={cn('size-4 shrink-0', TONE[tone].icon)} aria-hidden />
-          <span className={cn('min-w-0 text-sm leading-5 font-medium', TONE[tone].ink)}>
+        <p className="flex items-start gap-2.5">
+          <ShieldAlert className={cn('mt-0.5 size-4 shrink-0', TONE[tone].icon)} aria-hidden />
+          <span
+            className={cn(
+              'min-w-0 text-sm leading-5 font-medium [overflow-wrap:anywhere]',
+              TONE[tone].ink
+            )}
+          >
             {t('bots.access.confirmWarning', BOT_ACCESS_COPY.confirmWarning, place)}
           </span>
         </p>
@@ -268,14 +266,15 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
         {rows.map((row) => {
           const { text, Icon, warn } = rowWords(t, grant, row, existingIndividualApprovers)
           return (
-            <li key={row.kind} className="flex min-w-0 items-center gap-2.5">
+            <li key={row.kind} className="flex min-w-0 items-start gap-2.5">
               <Icon
-                className={cn('size-4 shrink-0', warn ? TONE.high.icon : 'text-muted-foreground')}
+                className={cn(
+                  'mt-0.5 size-4 shrink-0',
+                  warn ? TONE.high.icon : 'text-muted-foreground'
+                )}
                 aria-hidden
               />
-              <span className="min-w-0 truncate" title={text}>
-                {text}
-              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
             </li>
           )
         })}
@@ -283,7 +282,7 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
       {scopeNote ? (
         <p className="mt-3 flex items-start gap-2.5 border-t border-border pt-2.5 text-[13px] leading-[18px] text-muted-foreground">
           <Users className="mt-px size-4 shrink-0" aria-hidden />
-          <span className="min-w-0">{scopeNote}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{scopeNote}</span>
         </p>
       ) : null}
     </div>

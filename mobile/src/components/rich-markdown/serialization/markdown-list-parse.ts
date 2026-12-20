@@ -12,8 +12,10 @@ export type ParsedListItem = {
   text: string
   /** Indent of the leftmost wrapped line, measured from the marker's content column; negative for a lazy one. */
   wrapIndent?: number
-  /** The item's own lines, first line included, when they hold a fenced code block. */
+  /** The item's own lines, first included, when they hold a fence or a block after a blank line. */
   blockSource?: string
+  /** A nested item with a blank line above it, written back so its list stays loose. */
+  blankBefore?: boolean
   children: ParsedListItem[]
 }
 
@@ -24,6 +26,19 @@ export function indentationWidth(value: string): number {
 
 export function isThematicBreak(line: string): boolean {
   return /^\s*([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(line)
+}
+
+export const HEADING_LINE = /^ {0,3}(#{1,6})[^\S\r\n\u2028\u2029]+([\s\S]+)$/
+
+/** Whether this line starts its own block instead of continuing a paragraph or table. */
+export function isBlockStart(line: string): boolean {
+  const heading = line.match(HEADING_LINE)
+  return (
+    Boolean(heading && heading[2]!.trim()) ||
+    /^(?: {0,3}>|\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+)/.test(line) ||
+    openingFence(line) !== null ||
+    isThematicBreak(line)
+  )
 }
 
 // A top-level bullet whose text would read as a rule (`- --`) saves with a CommonMark backslash escape (`- \--`).
@@ -42,13 +57,13 @@ function unescapeBulletRuleText(text: string): string {
 
 // An indented rule inside a list stays an item, as before: an item here cannot hold a rule, so reading one would split the list.
 export function parseListLine(line: string): ParsedListItem | null {
-  const match = line.match(/^(\s*)((?:[-*+])|(?:\d+[.)]))\s+(.+)$/)
+  const match = line.match(/^(\s*)((?:[-*+])|(?:\d+[.)]))[^\S\r\n\u2028\u2029]+([\s\S]+)$/)
   if (!match || (!match[1] && isThematicBreak(line))) {
     return null
   }
   const marker = match[2] ?? ''
   const rawText = match[3] ?? ''
-  const task = rawText.match(/^\[([ xX])\](?:\s+(.*))?$/)
+  const task = rawText.match(/^\[([ xX])\](?:[^\S\r\n\u2028\u2029]+([\s\S]*))?$/)
   const ordered = /^\d/.test(marker)
   return {
     indent: indentationWidth(match[1] ?? ''),
@@ -97,10 +112,35 @@ function removeIndentation(line: string, width: number): string {
 // Headings, quotes, rules and tables end the item's blocks, so they keep reading as they did before.
 function endsItemBlocks(content: string, next: string): boolean {
   const line = content.trimStart()
-  return /^(#{1,6}\s|>)/.test(line) || isThematicBreak(line) || isTableSeparator(line, next)
+  const heading = line.match(HEADING_LINE)
+  return (
+    Boolean(heading && heading[2]!.trim()) ||
+    line.startsWith('>') ||
+    isThematicBreak(line) ||
+    isTableSeparator(line, next)
+  )
 }
 
-// Blocks after the marker line join the item only when they hold a fence; otherwise only its wrapped lines do.
+// CommonMark HTML blocks of types 1-6 interrupt a paragraph, so they end the wrapped lines; an inline tag such as `<img>` cannot.
+export const HTML_BLOCK_OPEN = new RegExp(
+  `^<(?:(?:script|pre|style|textarea)(?:[ \\t>]|$)|!--|\\?|![A-Za-z]|!\\[CDATA\\[|/?(?:${HTML_BLOCK_TAG})(?:[ \\t>]|/>|$))`,
+  'i'
+)
+
+// Whether a line starts a block, so it cannot continue the paragraph above it as a wrapped or lazy line.
+function interruptsParagraph(line: string, next: string): boolean {
+  const text = line.trim()
+  return (
+    !text ||
+    parseListLine(line) !== null ||
+    openingFence(text) !== null ||
+    HTML_BLOCK_OPEN.test(text) ||
+    /^(?:[-*+]|\d+[.)])$/.test(text) ||
+    endsItemBlocks(text, next)
+  )
+}
+
+// Blocks join the item when one holds a fence or follows a blank line; else only wrapped lines do.
 function listItemBlocks(
   lines: string[],
   startIndex: number,
@@ -118,23 +158,30 @@ function listItemBlocks(
   }
   const body = [item.text]
   let fence = openingFence(item.text)
-  let hasCode = fence !== null
+  let hasBlocks = fence !== null
+  let paragraphOpen = false
   let index = startIndex + 1
   let end = index
   while (index < lines.length) {
     const line = lines[index] ?? ''
     if (!line.trim()) {
       body.push(fence ? removeIndentation(line, width) : '')
+      paragraphOpen = false
       index += 1
       if (fence) {
         end = index
       }
       continue
     }
-    if (leadingIndentWidth(line) < width) {
+    // A lazy line continues a paragraph that follows a blank line; the first paragraph's wraps are read elsewhere.
+    const lazy = leadingIndentWidth(line) < width
+    if (
+      lazy &&
+      (!hasBlocks || !paragraphOpen || interruptsParagraph(line, lines[index + 1] ?? ''))
+    ) {
       break
     }
-    const content = removeIndentation(line, width)
+    const content = lazy ? line.trimStart() : removeIndentation(line, width)
     if (
       !fence &&
       (parseListLine(line) ||
@@ -142,29 +189,26 @@ function listItemBlocks(
     ) {
       break
     }
+    hasBlocks ||= !fence && !(lines[index - 1] ?? '').trim()
     body.push(content)
+    const inFence = fence !== null
     if (fence) {
       if (closesFence(content, fence.fence)) {
         fence = null
       }
     } else {
       fence = openingFence(content)
-      hasCode ||= fence !== null
+      hasBlocks ||= fence !== null
     }
+    paragraphOpen = !inFence && !fence
     index += 1
     end = index
   }
-  if (!hasCode) {
+  if (!hasBlocks) {
     return null
   }
   return { source: body.slice(0, end - startIndex).join('\n'), nextIndex: end }
 }
-
-// CommonMark HTML blocks of types 1-6 interrupt a paragraph, so they end the wrapped lines; an inline tag such as `<img>` cannot.
-const HTML_BLOCK_OPEN = new RegExp(
-  `^<(?:(?:script|pre|style|textarea)(?:[ \\t>]|$)|!--|\\?|![A-Za-z]|!\\[CDATA\\[|/?(?:${HTML_BLOCK_TAG})(?:[ \\t>]|/>|$))`,
-  'i'
-)
 
 // A wrapped line keeps its indent, so one the source left outside the item (a front matter key) stays out.
 function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListItem): number {
@@ -174,16 +218,7 @@ function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListI
     return index
   }
   for (; index < lines.length; index += 1) {
-    const line = lines[index] ?? ''
-    const text = line.trim()
-    if (
-      !text ||
-      parseListLine(line) ||
-      openingFence(text) ||
-      HTML_BLOCK_OPEN.test(text) ||
-      /^(?:[-*+]|\d+[.)])$/.test(text) ||
-      endsItemBlocks(text, lines[index + 1] ?? '')
-    ) {
+    if (interruptsParagraph(lines[index] ?? '', lines[index + 1] ?? '')) {
       break
     }
   }
@@ -205,13 +240,25 @@ export function parseListTree(
   const root: ListLevel = { indent: -1, children: [] }
   const stack: ListLevel[] = [root]
   let index = startIndex
+  let topColumn = Infinity
   while (index < lines.length) {
-    const item = parseListLine(lines[index] ?? '')
-    if (!item) {
+    let next = index
+    while (next < lines.length && !(lines[next] ?? '').trim()) {
+      next += 1
+    }
+    const line = lines[next] ?? ''
+    const item = parseListLine(line)
+    // After a blank line only a list line reaching the top item's content nests; rules stay out.
+    if (!item || (next > index && (item.indent < topColumn || isThematicBreak(line)))) {
       break
     }
+    item.blankBefore = next > index
+    index = next
     while (stack.length > 1 && item.indent <= stack[stack.length - 1]!.indent) {
       stack.pop()
+    }
+    if (stack.length === 1) {
+      topColumn = markerContentColumn(line) ?? Infinity
     }
     // Why: the writer escapes rule-like bullet text by depth, so unescape by depth too, not by indentation.
     if (stack.length === 1 && listKind(item) === 'ul') {

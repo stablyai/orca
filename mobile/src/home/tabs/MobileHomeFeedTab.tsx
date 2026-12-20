@@ -30,7 +30,6 @@ import { peekSettledHostList } from '../../host-catalog/host-list-load-sharing'
 import { spacing, type } from '../../theme/mobile-theme'
 import { createPulseLoop } from '../../ui/motion/loop-motion'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
 import { MobileHomeAppUpdateCard } from '../MobileHomeAppUpdateCard'
 import { MobileHomeEmptyState } from '../MobileHomeEmptyState'
@@ -49,30 +48,26 @@ import {
 } from '../feed-preview-layout'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeBots } from '../MobileHomeBots'
-import type { HomeBotRow } from '../bots/home-bot-rows'
 import { MobileHomeTasksSection } from '../MobileHomeTasksSection'
-import type { MobileHomeData } from '../use-mobile-home-data'
 import { HOME_EASE_OUT } from './home-tabs'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { FeedSearch, type FeedSearchProps } from '../search/FeedSearch'
 
 /** Home's first tab: bots, agents that need you or are working, the computers, and Tasks. */
-export function MobileHomeFeedTab(props: {
-  data: MobileHomeData
-  bottomInset: number
-  agentHandlers: AgentListRowHandlers
-  onSeeAllAgents: () => void
-  onOpenBot: (row: HomeBotRow, paneKey?: string) => void
-  onSeeAllBots: () => void
-  onOpenHost: (host: HostCatalogEntry) => void
-  onOpenHostActions: (host: HostCatalogEntry) => void
-  onPairDesktop: () => void
-  onPastePairingCode: (code: string) => void
-  onOpenTasks: (hostId: string) => void
-  onOpenSettings: () => void
-  /** Feed is the shown tab. */
-  active: boolean
-}) {
+export function MobileHomeFeedTab(
+  props: FeedSearchProps & {
+    bottomInset: number
+    onSeeAllAgents: () => void
+    onSeeAllBots: () => void
+    onOpenHost: (host: HostCatalogEntry) => void
+    onOpenHostActions: (host: HostCatalogEntry) => void
+    onPairDesktop: () => void
+    onPastePairingCode: (code: string) => void
+    onOpenTasks: (hostId: string) => void
+    onOpenSettings: () => void
+  }
+) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
@@ -175,84 +170,86 @@ export function MobileHomeFeedTab(props: {
   return (
     <>
       {header}
-      <ScrollAnimated.ScrollView
-        {...tabTitle.scrollProps}
-        contentContainerStyle={[
-          { paddingBottom: props.bottomInset },
-          isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
-        ]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refresh}
-            tintColor={colors.textSecondary}
-            colors={[colors.textSecondary]}
-          />
-        }
-      >
-        <FeedMotionContext value={animate}>
-          <FeedSection>
-            <MobileHomeAppMoveBanner />
-          </FeedSection>
-          {/* Stays mounted when empty, so a placeholder that settles to no bots eases shut. */}
-          <FeedSection hold={!botsDone}>
-            <MobileHomeBots
-              rows={data.bots.rows}
-              pending={!botsDone}
-              lastTotal={preview.botsTotal}
-              placeholder={botsPlaceholder}
-              onOpen={props.onOpenBot}
-              onSeeAll={props.onSeeAllBots}
+      <FeedSearch {...props}>
+        <ScrollAnimated.ScrollView
+          {...tabTitle.scrollProps}
+          contentContainerStyle={[
+            { paddingBottom: props.bottomInset + props.barHeight },
+            isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
+          ]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={refresh}
+              tintColor={colors.textSecondary}
+              colors={[colors.textSecondary]}
             />
-          </FeedSection>
-          <FeedSection hold={!activeDone}>
-            <MobileHomeActiveAgents
-              rows={data.activeAgents}
-              pending={!activeDone}
-              placeholder={activePlaceholder}
-              hosts={data.sortedHosts}
-              handlers={props.agentHandlers}
-              first={!hasBots}
-              onSeeAll={props.onSeeAllAgents}
-            />
-          </FeedSection>
-          <FeedSection>
-            <MobileHomeHostList
-              placeholderHidden={!revealed}
-              placeholder={
-                catalogIn ? null : (
-                  <FeedSkeletonRows
-                    kind="computers"
-                    heights={Array.from(
-                      { length: Math.min(expectedComputers, COMPUTER_ROWS_SHOWN) },
-                      () => COMPUTER_ROW_HEIGHT
-                    )}
-                    revealed={revealed}
-                    pulse={pulse}
-                  />
-                )
-              }
-              autoConnectHostIds={data.autoConnectHostIds}
-              first={false}
-              hostAttempts={data.hostAttempts}
-              hostLastConnected={data.hostLastConnected}
-              hostConnections={data.hostConnections}
-              hosts={data.sortedHostCatalog}
-              hostStates={data.hostStates}
-              needsYouByHost={data.needsYouByHost}
-              worktreeInfo={data.worktreeInfo}
-              onOpen={props.onOpenHost}
-              onOpenActions={props.onOpenHostActions}
-              onPairDesktop={props.onPairDesktop}
-            />
-            <MobileHomeTasksSection
-              connectedHosts={data.connectedHosts}
-              onOpen={props.onOpenTasks}
-            />
-            <MobileHomeAppUpdateCard />
-          </FeedSection>
-        </FeedMotionContext>
-      </ScrollAnimated.ScrollView>
+          }
+        >
+          <FeedMotionContext value={animate}>
+            <FeedSection>
+              <MobileHomeAppMoveBanner />
+            </FeedSection>
+            {/* Stays mounted when empty, so a placeholder that settles to no bots eases shut. */}
+            <FeedSection hold={!botsDone}>
+              <MobileHomeBots
+                rows={data.bots.rows}
+                pending={!botsDone}
+                lastTotal={preview.botsTotal}
+                placeholder={botsPlaceholder}
+                onOpen={props.onOpenBot}
+                onSeeAll={props.onSeeAllBots}
+              />
+            </FeedSection>
+            <FeedSection hold={!activeDone}>
+              <MobileHomeActiveAgents
+                rows={data.activeAgents}
+                pending={!activeDone}
+                placeholder={activePlaceholder}
+                hosts={data.sortedHosts}
+                handlers={props.agentHandlers}
+                first={!hasBots}
+                onSeeAll={props.onSeeAllAgents}
+              />
+            </FeedSection>
+            <FeedSection>
+              <MobileHomeHostList
+                placeholderHidden={!revealed}
+                placeholder={
+                  catalogIn ? null : (
+                    <FeedSkeletonRows
+                      kind="computers"
+                      heights={Array.from(
+                        { length: Math.min(expectedComputers, COMPUTER_ROWS_SHOWN) },
+                        () => COMPUTER_ROW_HEIGHT
+                      )}
+                      revealed={revealed}
+                      pulse={pulse}
+                    />
+                  )
+                }
+                autoConnectHostIds={data.autoConnectHostIds}
+                first={false}
+                hostAttempts={data.hostAttempts}
+                hostLastConnected={data.hostLastConnected}
+                hostConnections={data.hostConnections}
+                hosts={data.sortedHostCatalog}
+                hostStates={data.hostStates}
+                needsYouByHost={data.needsYouByHost}
+                worktreeInfo={data.worktreeInfo}
+                onOpen={props.onOpenHost}
+                onOpenActions={props.onOpenHostActions}
+                onPairDesktop={props.onPairDesktop}
+              />
+              <MobileHomeTasksSection
+                connectedHosts={data.connectedHosts}
+                onOpen={props.onOpenTasks}
+              />
+              <MobileHomeAppUpdateCard />
+            </FeedSection>
+          </FeedMotionContext>
+        </ScrollAnimated.ScrollView>
+      </FeedSearch>
     </>
   )
 }
@@ -331,11 +328,13 @@ const BOT_DIVIDER_INSET = spacing.lg + 32 + spacing.md
  * Quiet stand-ins at each section's real row heights and leading shapes: a picture tile for bots, a
  * state dot for agents, a connection dot for computers. Hairlines sit where the real rows put theirs.
  */
-function FeedSkeletonRows(props: {
+export function FeedSkeletonRows(props: {
   kind: 'bots' | 'active' | 'computers'
   heights: readonly number[]
   /** Draws its own card: no real row shares it. */
   card?: boolean
+  /** No bot hairlines, as in the Bots tab. */
+  plain?: boolean
   revealed: boolean
   pulse: boolean
 }) {
@@ -362,7 +361,9 @@ function FeedSkeletonRows(props: {
             <View style={listStyles.separator} />
           ) : null}
           <View style={[kind === 'bots' ? styles.botRow : styles.row, { height }]}>
-            {kind === 'bots' && (at > 0 || !props.card) ? <View style={styles.botDivider} /> : null}
+            {kind === 'bots' && !props.plain && (at > 0 || !props.card) ? (
+              <View style={styles.botDivider} />
+            ) : null}
             {kind === 'bots' ? (
               <View style={styles.tile} />
             ) : (

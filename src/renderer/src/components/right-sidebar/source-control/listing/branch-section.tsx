@@ -14,6 +14,10 @@ import { formatSourceControlRefLabel } from '../panel/branch-context-stats'
 import { SourceControlBranchTreeDirectoryRow } from './tree-directory-rows'
 import { VirtualizedList } from '../../../ui/virtualized-list'
 
+const getTreeRowKey = (node: SourceControlTreeNode<GitBranchChangeEntry, 'branch'>): string =>
+  node.key
+const getListRowKey = (entry: GitBranchChangeEntry): string => `branch::${entry.path}`
+
 /** Count title for Committed on Branch: what its file count measures against the compare base. */
 export function branchSectionCountTitle(
   t: Translate,
@@ -122,7 +126,7 @@ export function SourceControlBranchSection({
               rows={visibleBranchTreeRows}
               scrollElement={fileListScrollElement}
               fixedRowHeight
-              getRowKey={(node) => node.key}
+              getRowKey={getTreeRowKey}
               renderRow={(node) => {
                 if (node.type === 'directory') {
                   return (
@@ -157,7 +161,7 @@ export function SourceControlBranchSection({
               rows={filteredBranchEntries}
               scrollElement={fileListScrollElement}
               fixedRowHeight
-              getRowKey={(entry) => `branch::${entry.path}`}
+              getRowKey={getListRowKey}
               renderRow={(entry) => (
                 <BranchEntryRow
                   key={`branch::${entry.path}`}
