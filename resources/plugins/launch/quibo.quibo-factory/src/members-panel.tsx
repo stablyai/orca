@@ -14,6 +14,7 @@ import {
   Text
 } from 'orca'
 import { watchOrganisation } from './org-switch'
+import { SampleNotice } from './sample-notice'
 import type { MemberChange, MemberRole, MembersView, MemberSummary } from './members-protocol'
 
 const ROLES: MemberRole[] = ['owner', 'admin', 'member', 'viewer', 'cloud-runner']
@@ -78,17 +79,17 @@ export function setup(): void {
   void attempt(load)
 }
 
-function memberCard(member: MemberSummary) {
+function memberCard(member: MemberSummary, sample?: boolean) {
   const confirming = read(removing) === member.id
   return (
     <Card key={member.id}>
       <Stack gap="xs">
-        <Row justify="between">
+        <Row wrap justify="between">
           <Text>{member.name}</Text>
           <Button
             variant="ghost"
             tone={confirming ? 'danger' : undefined}
-            disabled={read(busy)}
+            disabled={read(busy) || sample}
             onPress={() =>
               confirming ? save({ action: 'remove', id: member.id }) : set(removing, member.id)
             }
@@ -100,7 +101,7 @@ function memberCard(member: MemberSummary) {
           label={`Role of ${member.name}`}
           value={member.role}
           options={OPTIONS}
-          disabled={read(busy)}
+          disabled={read(busy) || sample}
           onChange={(next) => {
             const picked = ROLES.find((candidate) => candidate === next)
             if (picked) {
@@ -123,12 +124,13 @@ export default function Panel() {
           Refresh
         </Button>
       </Row>
+      <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
       {read(failure) ? <Callout tone="danger">{read(failure)}</Callout> : null}
       {current?.error ? <Text tone="warning">{current.error}</Text> : null}
       {current && !current.organisation && !current.error ? (
         <Text muted>Set the engine URL and token file in the plugin settings.</Text>
       ) : null}
-      {current?.members.map(memberCard)}
+      {current?.members.map((member) => memberCard(member, current.sample))}
       {current?.organisation ? (
         <Card>
           <Stack gap="xs">
@@ -141,7 +143,7 @@ export default function Panel() {
               onChange={(value) => set(role, ROLES.find((candidate) => candidate === value) ?? 'member')}
             />
             <Button
-              disabled={read(busy) || !read(name).trim()}
+              disabled={read(busy) || current.sample || !read(name).trim()}
               onPress={() =>
                 save({ action: 'add', name: read(name), role: read(role) }, () => set(name, ''))
               }

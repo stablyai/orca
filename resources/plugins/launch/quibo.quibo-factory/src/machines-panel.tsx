@@ -13,6 +13,7 @@ import {
   Text
 } from 'orca'
 import { watchOrganisation } from './org-switch'
+import { SampleNotice } from './sample-notice'
 import type { MachineRow, Machines } from './machines-protocol'
 
 const POLL_MS = 5000
@@ -71,13 +72,15 @@ export function setup(): void {
   setInterval(() => void load(), POLL_MS)
 }
 
-function MachineCard({ machine, person }: { machine: MachineRow; person: boolean }) {
+type CardProps = { machine: MachineRow; person: boolean; sample?: boolean }
+
+function MachineCard({ machine, person, sample }: CardProps) {
   const status = STATUS[machine.status]
   const agents = `${machine.agentCount} ${machine.agentCount === 1 ? 'agent' : 'agents'}`
   return (
     <Card>
       <Stack gap="xs">
-        <Row justify="between">
+        <Row wrap justify="between">
           <Text truncate>{machine.name}</Text>
           <Badge tone={status.tone}>{status.label}</Badge>
         </Row>
@@ -87,7 +90,7 @@ function MachineCard({ machine, person }: { machine: MachineRow; person: boolean
         <Switch
           label="Run agents"
           checked={machine.runAgents}
-          disabled={!person || read(switching) !== null}
+          disabled={sample || !person || read(switching) !== null}
           onChange={(on) => {
             if (on && machine.self) {
               set(confirming, true)
@@ -131,6 +134,7 @@ export default function MachinesPanel() {
   return (
     <Stack gap="md">
       <Heading>Machines</Heading>
+      <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
       {error ? <Text tone="danger">{error}</Text> : null}
       {current && !current.error && rows.length === 0 ? (
         <Text muted>
@@ -145,7 +149,12 @@ export default function MachinesPanel() {
         </Text>
       ) : null}
       {rows.map((machine) => (
-        <MachineCard key={machine.id} machine={machine} person={current?.person !== false} />
+        <MachineCard
+          key={machine.id}
+          machine={machine}
+          person={current?.person !== false}
+          sample={current?.sample}
+        />
       ))}
     </Stack>
   )

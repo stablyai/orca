@@ -1,5 +1,6 @@
 import { atom, Badge, Button, Callout, Card, EmptyState, Heading, Input, plugin, read, Row, Select, set, Stack, Switch, Text, update } from 'orca'
 import { watchOrganisation } from './org-switch'
+import { SampleNotice } from './sample-notice'
 import type { RunnerKind, WorkflowsView, WorkflowView } from './workflows-protocol'
 
 const view = atom<WorkflowsView | null>(null)
@@ -225,7 +226,12 @@ function List({ data }: { data: WorkflowsView }) {
   return (
     <Stack gap="md">
       <Row>
-        <Button size="sm" variant="outline" onPress={() => edit(blank, true)}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={data.sample}
+          onPress={() => edit(blank, true)}
+        >
           New workflow
         </Button>
       </Row>
@@ -255,7 +261,12 @@ function List({ data }: { data: WorkflowsView }) {
               <Text muted size="sm">{`Secrets: ${workflow.requiredSecrets.join(', ')}`}</Text>
             ) : null}
             <Row>
-              <Button size="sm" variant="outline" onPress={() => edit(workflow, false)}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={data.sample}
+                onPress={() => edit(workflow, false)}
+              >
                 Edit
               </Button>
             </Row>
@@ -276,6 +287,14 @@ export default function Panel() {
           Refresh
         </Button>
       </Row>
+      <SampleNotice
+        sample={data?.sample}
+        error={data?.error}
+        reload={() => {
+          set(draft, null)
+          return attempt(fetchView)
+        }}
+      />
       {data?.organisation ? (
         <Text muted size="sm">{`Organisation engine: ${data.organisation}. Owners and admins can change these.`}</Text>
       ) : null}

@@ -14,6 +14,7 @@ export type WorkflowsView = {
   workflows: WorkflowView[]
   machines: { id: string; name: string }[]
   error: string | null
+  sample?: boolean
 }
 
 declare module 'orca' {

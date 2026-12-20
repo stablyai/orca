@@ -122,7 +122,7 @@
       {
         "key": "sampleData",
         "title": "Sample data",
-        "description": "Shows invented tickets and messages in Kanban and Inbox instead of the factory database. Messages are not sent.",
+        "description": "Shows invented data in Kanban, Inbox, Workflows, Members, Budgets and Machines instead of the factory database or engine. Nothing is sent or saved.",
         "type": "boolean",
         "default": false
       },
