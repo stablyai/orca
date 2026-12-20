@@ -11,7 +11,8 @@ import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai
  *  paired runtime created, which can show up here after this resolves. Null when none is known. */
 export async function launchAiVaultSessionAndReveal(
   args: Parameters<typeof launchAiVaultSessionInNewTab>[0],
-  describeFailure: (message: string) => string = (message) => message
+  describeFailure: (message: string) => string = (message) => message,
+  shouldReveal: () => boolean = () => true
 ): Promise<string | null> {
   const launch = launchAiVaultSessionInNewTab(args)
   let tabId = launch.tabId
@@ -30,7 +31,7 @@ export async function launchAiVaultSessionAndReveal(
     }
     tabId = outcome.mirroredTabId ?? null
   }
-  if (useAppStore.getState().activeWorktreeId !== args.worktreeId) {
+  if (shouldReveal() && useAppStore.getState().activeWorktreeId !== args.worktreeId) {
     activateAiVaultResumeWorkspace(args.worktreeId)
   }
   notifyAiVaultSessionQueued(args.agent)

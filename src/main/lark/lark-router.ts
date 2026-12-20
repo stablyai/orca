@@ -7,7 +7,11 @@ import { ConnectorPromptCards } from '../external-conversations/connector-prompt
 import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkNumber, asLarkString } from './lark-http-transport'
-import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
+import {
+  extractLarkMessageText,
+  isLarkAddressedToOther,
+  parseLarkConversationExternalId
+} from './lark-message-text'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
 import { runSerializedByKey } from './lark-topic-turn'
@@ -125,6 +129,7 @@ export class LarkRouter {
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot,
+      addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
       bufferTeammate: Boolean(thread)
     })
     if (decision.kind === 'notice') {

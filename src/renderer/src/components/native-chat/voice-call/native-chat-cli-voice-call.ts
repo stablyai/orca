@@ -157,6 +157,7 @@ async function placeCall(
     subject,
     tab,
     agent: 'claude',
+    confirm: null,
     launchEnv: chatCallIdentityEnv(identity),
     onLaunched: (terminal) => {
       call.terminalTabId = terminal.tabId

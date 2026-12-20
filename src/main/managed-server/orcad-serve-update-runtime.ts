@@ -4,7 +4,11 @@ export {
   resolveOrcadActivationReadinessTimeout,
   withOrcadActivationLock
 } from './activation/orcad-activation-lock'
-export { withActivatedVersion } from './activation/orcad-activation-record'
+export {
+  ORCAD_ACTIVATION_FILENAME,
+  withActivatedVersion
+} from './activation/orcad-activation-record'
+export { ORCAD_ACTIVATION_TRANSACTION_DIRNAME } from './activation/orcad-activation-transaction'
 export { captureOrcadActivationSnapshot } from './activation/orcad-activation-snapshot-capture'
 export {
   readOrcadCandidateProcess,

@@ -4,7 +4,10 @@ import {
   type WindowClaim,
   type WindowWorkspaceRef
 } from '../../shared/window-ownership/window-claims'
-import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../shared/workspace/identity/workspace-scope'
 import type {
   ClaimOptions,
   ClaimResult,
@@ -84,6 +87,7 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
     | undefined
   readonly focusedWindowKey: string | null
   readonly focusedWindowKind: string | null
+  readonly localBots?: readonly { readonly id: string; readonly folderWorkspaceId: string }[]
   readonly resolveBotForWorkspace?: (ref: WindowWorkspaceRef) => { readonly botId: string } | null
   readonly onRemoteFolderWorkspace?: (ref: WindowWorkspaceRef) => void
   readonly sendMoveFailed: (notice: OwnershipMoveFailedNotice) => void
@@ -91,6 +95,7 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
   const {
     ownership,
     focusedWindowKey,
+    localBots,
     resolveBotForWorkspace,
     onRemoteFolderWorkspace,
     sendMoveFailed
@@ -126,7 +131,11 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
     onRemoteFolderWorkspace(activeWorkspace)
     return true
   }
-  const botMatch = resolveBotForWorkspace?.(activeWorkspace) ?? null
+  const botMatch =
+    resolveBotForWorkspace?.(activeWorkspace) ??
+    (activeWorkspace.hostId === LOCAL_EXECUTION_HOST_ID
+      ? resolveLocalBotForWorkspaceRef(localBots, activeWorkspace, folderWorkspaceKey)
+      : null)
   const claim: WindowClaim = botMatch
     ? {
         kind: 'bot',
@@ -149,4 +158,26 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
     })
   }
   return result.ok
+}
+
+/** Backend menu command wrapper returning any remote-folder delegation for main to forward. */
+export async function executeMoveWorkspaceFromBackendMenu(params: {
+  readonly ownership: Parameters<typeof executeMoveWorkspaceToNewWindowFromMenu>[0]['ownership']
+  readonly windowKey: string
+  readonly kind: string
+  readonly localBots?: readonly { readonly id: string; readonly folderWorkspaceId: string }[]
+  readonly sendMoveFailed: (notice: OwnershipMoveFailedNotice) => void
+}): Promise<{ readonly remoteFolder: WindowWorkspaceRef } | null> {
+  let remoteFolder: WindowWorkspaceRef | undefined
+  await executeMoveWorkspaceToNewWindowFromMenu({
+    ownership: params.ownership,
+    focusedWindowKey: params.windowKey,
+    focusedWindowKind: params.kind,
+    localBots: params.localBots,
+    onRemoteFolderWorkspace: (ref) => {
+      remoteFolder = ref
+    },
+    sendMoveFailed: params.sendMoveFailed
+  })
+  return remoteFolder ? { remoteFolder } : null
 }
