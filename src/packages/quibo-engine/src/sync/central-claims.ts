@@ -57,10 +57,11 @@ export function createCentralClaimService(
     if (!machine) {
       return
     }
+    // Not run_agents: central may have turned it off. A local toggle arrives as an event.
     await central.query(
       `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at, version)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT (id) DO UPDATE SET name = excluded.name, run_agents = excluded.run_agents,
+       ON CONFLICT (id) DO UPDATE SET name = excluded.name,
          last_seen_at = excluded.last_seen_at, version = excluded.version`,
       Object.values(machine)
     )

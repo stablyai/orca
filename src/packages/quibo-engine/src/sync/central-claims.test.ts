@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TEST_DSN_ENV, type Actor, type ClaimService, type EngineContext } from '../contracts'
 import { createDatabase } from '../db'
+import { createMachineService } from '../machines'
 import { setTicketStatusWhileClaimed } from '../dispatcher/ticket-status'
 import {
   createTemporaryDatabase,
@@ -8,6 +9,7 @@ import {
 } from '../db/__fixtures__/temporary-database'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { createCentralClaimService, linkLocalDatabase, syncDatabases } from '.'
+import { pullRunAgents } from './pull'
 
 const owner: Actor = { kind: 'person', memberId: 'owner', machineId: null, role: 'owner' }
 
@@ -80,6 +82,25 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
     expect(await copy()).toEqual([{ lease_id: mine.leaseId }])
     await a.claims.release(owner, mine)
     expect(await copy()).toEqual([])
+  })
+
+  it('brings "run agents" off down from central, keeping a toggle not yet pushed', async () => {
+    await a.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents)
+       VALUES ('c', 'owner', 'C', 'computer', true)`
+    )
+    const asC = () => a.claims.claim(owner, ticketId, 'c')
+    await a.claims.release(owner, (await asC())!)
+    await central.db.query(`UPDATE machines SET run_agents = false WHERE id = 'c'`)
+    await expect(asC()).rejects.toMatchObject({ code: 'forbidden' })
+
+    const machines = createMachineService(a)
+    expect((await machines.get(owner, 'c')).runAgents).toBe(false)
+
+    await machines.setRunAgents(owner, 'c', true)
+    await pullRunAgents(a.db, central.db)
+    expect((await machines.get(owner, 'c')).runAgents).toBe(true)
+    expect(await asC()).not.toBeNull()
   })
 
   it('leases by central time and fences the machine that lost the claim', async () => {

@@ -43,12 +43,79 @@ export async function prepareHostMachine(
   }
   writeServiceState(files.stateFile, { machineId: machine.id, version })
 
-  const env = readEnvFile(files.envFile)
+  await ensureHostToken(context, files.envFile, actor, machine.id)
+  return machine
+}
+
+async function ensureHostToken(
+  context: EngineContext,
+  envFile: string,
+  actor: Actor,
+  machineId: Id
+): Promise<void> {
+  const env = readEnvFile(envFile)
   const token = env[ENV_KEYS.token]
   const holder = token ? await context.authenticator.authenticate(token) : null
-  if (holder?.machineId !== machine.id) {
-    const issued = await context.machines.issueToken(actor, machine.id)
-    writeEnvFile(files.envFile, { ...env, [ENV_KEYS.token]: issued.token })
+  if (holder?.machineId !== machineId) {
+    const issued = await context.machines.issueToken(actor, machineId)
+    writeEnvFile(envFile, { ...env, [ENV_KEYS.token]: issued.token })
   }
-  return machine
+}
+
+/**
+ * Turning run agents off deletes the token, so a running service writes a new one.
+ * Only that event does: a revoked token stays revoked.
+ */
+export async function followRunAgentsOff(
+  context: EngineContext,
+  envFile: string,
+  machineId: Id,
+  centralMemberId?: Id | null,
+  checkMs = 1000
+): Promise<() => void> {
+  const actor = engineActor(centralMemberId ?? (await ensureOwner(context)))
+  let pending = false
+  let busy = false
+  const unsubscribe = context.events.subscribe((event) => {
+    if (
+      event.type === 'machine.run-agents' &&
+      event.data.machineId === machineId &&
+      event.data.runAgents === false
+    ) {
+      pending = true
+    }
+  })
+  // Waits for the feed to start, so no change made after this returns is missed.
+  await context.events.since(Number.MAX_SAFE_INTEGER, 1)
+
+  const reissue = async (): Promise<void> => {
+    // The new token speaks for a person, so no agent run may still be around to read it.
+    const running = await context.db.query(
+      'SELECT 1 FROM claims WHERE machine_id = $1 AND expires_at > $2 LIMIT 1',
+      [machineId, context.clock.now()]
+    )
+    if (running.length > 0) {
+      return
+    }
+    pending = false
+    await ensureHostToken(context, envFile, actor, machineId)
+  }
+  const timer = setInterval(() => {
+    if (!pending || busy) {
+      return
+    }
+    busy = true
+    reissue()
+      .catch((error: unknown) => {
+        pending = true
+        console.error('Could not write a new token for this computer', error)
+      })
+      .finally(() => {
+        busy = false
+      })
+  }, checkMs)
+  return () => {
+    clearInterval(timer)
+    unsubscribe()
+  }
 }

@@ -6,7 +6,7 @@ import { EngineError } from '../contracts/errors'
 import { createEngine } from '../engine'
 import { prepareCentralCopy } from './central-copy'
 import { engineConfigFromEnv, readEnvFile } from './env-file'
-import { prepareHostMachine } from './host-machine'
+import { followRunAgentsOff, prepareHostMachine } from './host-machine'
 import { rotateLog } from './log-rotation'
 import { stateFileFor } from './paths'
 
@@ -33,6 +33,7 @@ export async function runService(files: {
   const dispatcher = z.record(z.string(), z.unknown()).parse(config.options.dispatcher ?? {})
   config.options.dispatcher = dispatcher
   const engine = createEngine(config)
+  let unfollow: (() => void) | undefined
   try {
     await engine.db.migrate()
     const centralMemberId = config.centralDsn
@@ -49,6 +50,7 @@ export async function runService(files: {
     if (secretNames.length > 0) {
       dispatcher.secretNames = secretNames
     }
+    unfollow = await followRunAgentsOff(engine, files.envFile, machine.id, centralMemberId)
     const { url } = await engine.start()
     const { logFile } = files
     const timer = logFile ? setInterval(() => rotateLog(logFile), ROTATE_CHECK_MS) : undefined
@@ -57,10 +59,12 @@ export async function runService(files: {
       machineId: machine.id,
       stop: async () => {
         clearInterval(timer)
+        unfollow?.()
         await engine.stop()
       }
     }
   } catch (error) {
+    unfollow?.()
     // The app can only show why nothing works if something answers it.
     if (error instanceof EngineError && error.code === 'update-required') {
       const answering = await engine.api.listen(error).catch(() => null)

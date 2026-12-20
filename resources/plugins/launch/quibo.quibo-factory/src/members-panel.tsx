@@ -79,6 +79,7 @@ function memberCard(member: MemberSummary) {
           <Text>{member.name}</Text>
           <Button
             variant="ghost"
+            tone={confirming ? 'danger' : undefined}
             disabled={read(busy)}
             onPress={() =>
               confirming ? save({ action: 'remove', id: member.id }) : set(removing, member.id)
