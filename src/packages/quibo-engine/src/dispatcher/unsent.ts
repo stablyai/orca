@@ -4,6 +4,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { EngineError, type Actor, type Claim, type EngineContext } from '../contracts'
 import { writeOwnerOnlyFile } from '../service/env-file'
+import { flagDroppedResult } from '../sync/dropped-result'
 import { stripControls } from '../tickets/access'
 import { setTicketStatusWhileClaimed } from './ticket-status'
 
@@ -119,11 +120,15 @@ async function send(context: EngineContext, entry: Entry, sent: () => void): Pro
   }
   // The status is the new holder's to set; only the notes above are still ours.
   if (lost) {
+    await flagDroppedResult(context, actor, claim, status?.status ?? 'result')
     sent()
     return
   }
-  if (status) {
-    await setTicketStatusWhileClaimed(context, actor, claim, status.status, status.reason)
+  if (
+    status &&
+    !(await setTicketStatusWhileClaimed(context, actor, claim, status.status, status.reason))
+  ) {
+    await flagDroppedResult(context, actor, claim, status.status)
   }
   // Forgotten before the release, or a crash here would revive the claim and write again.
   sent()

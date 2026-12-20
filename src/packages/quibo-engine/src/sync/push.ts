@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Actor, Database, Id, Queryable } from '../contracts'
+import { keepsOutrun, OUTRUN_REASON } from './dropped-result'
 import { pushRecord, unlessRefused, type RecordTable } from './push-records'
 import { discard, missingOnCentral } from './discard-refused'
 import { addMilestone, linkTicket, saveGoal } from './push-goals'
@@ -66,8 +67,8 @@ async function createTicket(tx: Queryable, ticket: Row): Promise<void> {
   )
 }
 
-const OUTRUN_REASON =
-  'Another machine claimed this ticket while one was offline. Check the work of both.'
+const isClaimLost = (data: unknown): boolean =>
+  typeof data === 'object' && data !== null && 'claimLost' in data && Boolean(data.claimLost)
 
 /** A status flag set mid-run would be overwritten by the holder, so it waits for the run to end. */
 async function needsPerson(
@@ -79,7 +80,7 @@ async function needsPerson(
 ): Promise<boolean> {
   const status = String(current.status)
   if (conflicts.some((conflict) => conflict.claimLost)) {
-    return !['running', 'stopping', 'needs-approval', 'needs-owner', 'cancelled'].includes(status)
+    return !keepsOutrun(status)
   }
   if (status !== 'running' || changes.get('status') !== 'done') {
     return false
@@ -204,7 +205,24 @@ async function refusals(tx: Queryable, changes: Change[]): Promise<SyncConflict[
   return conflicts
 }
 
+/** A result the other machine dropped itself; only central surely knows where the ticket stands. */
+async function flagDropped(tx: Queryable, event: Row): Promise<void> {
+  const ticketId = String(event.ticket_id)
+  const [found] = await tx.query<{ row: Row }>(
+    'SELECT to_jsonb(t) AS row FROM tickets t WHERE id = $1 FOR UPDATE',
+    [ticketId]
+  )
+  if (found && !keepsOutrun(found.row.status)) {
+    await tx.query(
+      `UPDATE tickets SET status = 'needs-owner', reason = $2, version = version + 1,
+       updated_at = now() WHERE id = $1`,
+      [ticketId, OUTRUN_REASON]
+    )
+  }
+}
+
 async function replay(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> {
+  const dropped: Row[] = []
   const conflicts: SyncConflict[] = []
   let author = ENGINE
   for (const { table_name: table, old_row: before, new_row: after } of changes) {
@@ -222,6 +240,9 @@ async function replay(tx: Queryable, changes: Change[]): Promise<SyncConflict[]>
       await (after.type === 'machine.registered' || after.type === 'machine.token-issued'
         ? unlessRefused(tx, add, () => undefined)
         : add())
+      if (after.type === 'ticket.conflict' && isClaimLost(after.data)) {
+        dropped.push(after)
+      }
     } else if (table === 'goals') {
       conflicts.push(...(await saveGoal(tx, before, after)))
     } else if (table === 'milestones') {
@@ -235,6 +256,9 @@ async function replay(tx: Queryable, changes: Change[]): Promise<SyncConflict[]>
     } else {
       await createTicket(tx, after)
     }
+  }
+  for (const event of dropped) {
+    await flagDropped(tx, event)
   }
   // Last, so the history reads edit first, then what happened to it.
   return record(tx, author, conflicts)

@@ -283,6 +283,15 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
     )
     await expectBStillOwns(id)
     await sees(a, id, { status: 'running' })
+
+    await vi.waitFor(async () => expect(await conflicts()).not.toEqual([]), WAIT)
+    b.runs[0]!.finish()
+    await vi.waitFor(() => expect(b.runs).toHaveLength(2), WAIT)
+    b.runs[1]!.finish()
+    for (const machine of [a, b]) {
+      await sees(machine, id, { status: 'needs-owner' })
+    }
+    expect((await centralTicket(id))?.reason).toContain('while one was offline')
   }, 90_000)
 
   /** A claims a ticket before B starts, so B is the other machine. */
