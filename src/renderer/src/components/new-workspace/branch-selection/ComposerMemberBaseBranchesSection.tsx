@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { ChevronDown, ChevronRight, GitBranch, Search, X } from 'lucide-react'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -94,6 +94,8 @@ export function ComposerMemberBaseBranchesSection({
 
   const activeProjectId = resolvedProject?.id ?? null
   const [expanded, setExpanded] = useState(false)
+  const [repoQuery, setRepoQuery] = useState('')
+  const repoSearchRef = useRef<HTMLInputElement>(null)
   const drafts = useSyncExternalStore(
     subscribeComposerMemberBaseBranches,
     () => getComposerMemberDraft(activeProjectId),
@@ -114,8 +116,17 @@ export function ComposerMemberBaseBranchesSection({
     gitMembers.length > 1
   const selected = new Set(drafts.selectedGitMemberIds ?? gitMembers.map((member) => member.id))
   const included = gitMembers.filter((member) => selected.has(member.id))
+  const requiredMemberIds = new Set(anchor ? [anchor.id] : [])
+  const canSelectAll = selectable && included.length < gitMembers.length
+  const canClearAll = selectable && included.length > requiredMemberIds.size
   const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length
   const count = included.length
+  const normalizedQuery = repoQuery.trim().toLowerCase()
+  const visibleMembers =
+    selectable && normalizedQuery
+      ? gitMembers.filter((member) => member.displayName.toLowerCase().includes(normalizedQuery))
+      : gitMembers
+  const searchLabel = t('newWorkspace.memberBaseBranches.search', 'Search repos')
   return (
     <div className="rounded-lg border border-border bg-muted/20">
       <Button
@@ -161,9 +172,81 @@ export function ComposerMemberBaseBranchesSection({
       </Button>
       {expanded && (
         <div className="max-h-56 space-y-1.5 overflow-y-auto border-t px-2.5 py-2 scrollbar-sleek">
-          {gitMembers.map((member) => {
+          {selectable ? (
+            <div className="flex items-center gap-1 pb-1">
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  ref={repoSearchRef}
+                  type="text"
+                  role="searchbox"
+                  aria-label={searchLabel}
+                  placeholder={searchLabel}
+                  density="compact"
+                  inset="leadingIcon"
+                  adornment={repoQuery ? 'trailing' : 'none'}
+                  value={repoQuery}
+                  onChange={(event) => setRepoQuery(event.target.value)}
+                />
+                {repoQuery && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2"
+                    aria-label={t('newWorkspace.memberBaseBranches.clearSearch', 'Clear search')}
+                    onClick={() => {
+                      setRepoQuery('')
+                      repoSearchRef.current?.focus()
+                    }}
+                  >
+                    <X aria-hidden="true" className="size-3.5" />
+                  </Button>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={!canSelectAll}
+                onClick={() =>
+                  setComposerGitMembers(
+                    activeProjectId,
+                    gitMembers.map((member) => member.id)
+                  )
+                }
+              >
+                {t('newWorkspace.memberBaseBranches.selectAll', 'Select all')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={!canClearAll}
+                onClick={() =>
+                  setComposerGitMembers(
+                    activeProjectId,
+                    gitMembers
+                      .filter((member) => requiredMemberIds.has(member.id))
+                      .map((member) => member.id)
+                  )
+                }
+              >
+                {t('newWorkspace.memberBaseBranches.clearAll', 'Clear all')}
+              </Button>
+            </div>
+          ) : null}
+          {visibleMembers.length === 0 && (
+            <p role="status" className="px-1 py-2 text-xs text-muted-foreground">
+              {t('newWorkspace.memberBaseBranches.noMatches', 'No matching repositories')}
+            </p>
+          )}
+          {visibleMembers.map((member) => {
             const checked = selected.has(member.id)
-            const required = member === anchor || (checked && count === 1)
+            const required = member === anchor
             return (
               <div key={member.id} className="flex items-center justify-between gap-2">
                 <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium">

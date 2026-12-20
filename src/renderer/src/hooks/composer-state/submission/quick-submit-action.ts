@@ -18,6 +18,7 @@ import {
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { getComposerMemberDraft } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
+import { translate } from '@/i18n/i18n'
 
 import type { ComposerModel } from '../composer-model'
 
@@ -165,6 +166,18 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           ?.projectId ??
         null
       const memberDraft = getComposerMemberDraft(activeProjectId)
+      if (
+        Array.isArray(memberDraft.selectedGitMemberIds) &&
+        memberDraft.selectedGitMemberIds.length === 0
+      ) {
+        const message = translate(
+          'auto.hooks.useComposerState.submitQuick.selectAtLeastOneRepo',
+          'Select at least one repository for this workspace.'
+        )
+        setCreateError({ title: message, message })
+        toast.error(message)
+        return
+      }
 
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({
