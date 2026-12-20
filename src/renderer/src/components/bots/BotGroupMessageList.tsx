@@ -95,6 +95,7 @@ export function BotGroupMessageList({
         : defaultRangeExtractor(range),
     [findActive]
   )
+  const latestAnchorRef = useRef<BotGroupReadingAnchor>({ atEnd: true })
   const restoredAnchorKeyRef = useRef<string | null>(null)
   const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer(
     {
@@ -134,7 +135,8 @@ export function BotGroupMessageList({
       const firstMeasure = !instance.itemSizeCache.has(item.key)
       return firstMeasure
         ? item.start < offset
-        : item.end <= offset && instance.scrollDirection !== 'backward'
+        : item.end <= offset &&
+            (instance.scrollDirection !== 'backward' || latestAnchorRef.current.atEnd)
     }
   )
   useLayoutEffect(() => {
@@ -146,13 +148,48 @@ export function BotGroupMessageList({
     'bot-group-reading-anchor'
   )
   const restoredAnchorRef = useRef(false)
-  const latestAnchorRef = useRef<BotGroupReadingAnchor>({ atEnd: true })
   const latestMessagesRef = useRef(messages)
   const latestVirtualizerRef = useRef(virtualizer)
+  const latestRowsRef = useRef(virtualItems)
   useLayoutEffect(() => {
+    const previous = latestMessagesRef.current
+    const rows = latestRowsRef.current
     latestMessagesRef.current = messages
     latestVirtualizerRef.current = virtualizer
-  }, [messages, virtualizer])
+    latestRowsRef.current = virtualItems
+
+    const saved = latestAnchorRef.current
+    const element = scrollRef.current
+    if (
+      saved.atEnd ||
+      previous === messages ||
+      previous.length !== messages.length ||
+      !isVisible ||
+      !element
+    ) {
+      return
+    }
+    const anchor = rows.find((row) => row.key === saved.messageId)
+    if (!anchor || messages[anchor.index]?.id === anchor.key) {
+      return
+    }
+
+    // A finished handoff can move to the end. Keep the first visible user post in place.
+    const top = anchor.start + saved.offsetInRow
+    const bottom = top + (virtualizer.scrollRect?.height ?? 0)
+    const post = rows.find(
+      (row) => row.end > top && row.start < bottom && previous[row.index]?.author.kind === 'owner'
+    )
+    if (!post) {
+      return
+    }
+    const index = messages.findIndex((message) => message.id === post.key)
+    const offset = index === -1 ? null : virtualizer.getOffsetForIndex(index, 'start')
+    if (offset) {
+      element.scrollTop = offset[0] + (top - post.start)
+      programmaticScrollMarks.mark(element.scrollTop)
+    }
+  }, [isVisible, messages, programmaticScrollMarks, scrollRef, virtualItems, virtualizer])
 
   // Track the current row anchor on scroll in a ref (zero view-memory writes during scroll) so
   // unmount cleanup never depends on ancestor scrollRef.current still being attached in React 19.
