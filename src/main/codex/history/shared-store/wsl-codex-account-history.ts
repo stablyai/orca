@@ -1,4 +1,5 @@
 import { WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
+import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
 import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -111,12 +112,14 @@ async function healInGuest(
     })
   }
   try {
+    const shouldStop = (): boolean =>
+      distroStopped || passes.isPaused() || isCodexAccountHistoryWorkStopping()
     return await healCodexIndexPendingRollouts({
       storeHome: target.storeHome,
+      stateDbCodexHomePath: toWindowsWslPath(target.storeHome, target.distro),
       rolloutNames: output.pending,
       clear: async (names) => {
-        await stillRunning()
-        await clearPendingMarkers(target.distro, output.pendingDir, names)
+        await clearPendingMarkers(target.distro, output.pendingDir, names, stillRunning, shouldStop)
       },
       passStartedSince: passes.startedSince,
       options: {
@@ -127,7 +130,7 @@ async function healInGuest(
           await stillRunning()
           return runCodexAppServerSession(invocation, body)
         },
-        shouldStop: () => distroStopped || passes.isPaused()
+        shouldStop
       }
     })
   } finally {
@@ -135,25 +138,41 @@ async function healInGuest(
   }
 }
 
+const CLEAR_BATCH_SIZE = 100
+
 async function clearPendingMarkers(
   distro: string,
   pendingDir: string,
-  names: readonly string[]
+  names: readonly string[],
+  stillRunning: () => Promise<void>,
+  shouldStop: () => boolean,
+  runProcess: typeof runWslProcess = runWslProcess
 ): Promise<void> {
   if (names.length === 0) {
     return
   }
-  const result = await runWslProcess({
-    distro,
-    loginPath: 'none',
-    script: 'cd -- "$1" || exit 1\nshift\nrm -f -- "$@"',
-    args: [pendingDir, ...names],
-    timeoutMs: CLEAR_TIMEOUT_MS
-  })
-  if (result.code !== 0 || result.timedOut) {
-    throw new Error(`Could not clear WSL Codex index markers (code ${result.code})`)
+  // Keep each wsl.exe argv well below Windows' 32 KB CreateProcess command-line limit.
+  for (let offset = 0; offset < names.length; offset += CLEAR_BATCH_SIZE) {
+    if (shouldStop()) {
+      throw new Error('WSL Codex index marker cleanup stopped')
+    }
+    // Re-check before every wsl.exe spawn so a distro stopped mid-loop is never rebooted (E9).
+    await stillRunning()
+    const batch = names.slice(offset, offset + CLEAR_BATCH_SIZE)
+    const result = await runProcess({
+      distro,
+      loginPath: 'none',
+      script: 'cd -- "$1" || exit 1\nshift\nrm -f -- "$@"',
+      args: [pendingDir, ...batch],
+      timeoutMs: CLEAR_TIMEOUT_MS
+    })
+    if (result.code !== 0 || result.timedOut) {
+      throw new Error(`Could not clear WSL Codex index markers (code ${result.code})`)
+    }
   }
 }
+
+export const _internals = { clearPendingMarkers }
 
 /**
  * WSL account history passes, one at a time per distro (homes merging into its store at once would

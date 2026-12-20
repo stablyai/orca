@@ -83,13 +83,13 @@ export type AsyncProfileStateAuthority = Omit<
     patches?: readonly ProfileStateDomainPatch[],
     automationRunsPatch?: AutomationRunsPatchInput
   ): Promise<void>
-  writeJsonExport(targetPath: string): Promise<number>
-  writeLatestJsonExport(dataFile: string): Promise<number | undefined>
   quarantineDatabase(
     quarantineRoot?: string,
     reason?: string
   ): Promise<ProfileStateDatabaseQuarantine>
   close(): Promise<void>
+  /** Hands ownership to an in-process SQLite authority when the worker bundle disappeared on disk. */
+  retireToSyncAuthority?: () => Promise<ProfileStateAuthority>
 }
 
 export type ProfileStatePersistenceAuthority = ProfileStateAuthority | AsyncProfileStateAuthority

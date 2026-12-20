@@ -2,6 +2,7 @@
 // connector's workspace, then Add them together; whoever can already ask is left out.
 import { useEffect, useState } from 'react'
 import { BOT_MAX_MEMBERS, type BotMember } from '../../../src/shared/bot-types'
+import { memberSearchText } from '../../../src/shared/bots/bot-member-search-text'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
@@ -35,7 +36,7 @@ function useMemberSearch(
     let current = true
     setSearch({ status: 'loading' })
     const timer = setTimeout(() => {
-      void find(query.trim()).then((result) => {
+      void find(memberSearchText(query)).then((result) => {
         if (current) {
           setSearch(
             result.ok
@@ -81,7 +82,7 @@ export function MobileBotWhoCanAskPicker(props: {
   const { connector } = props
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<BotMember[]>(props.initialPicked)
-  const needle = query.trim().toLowerCase()
+  const needle = memberSearchText(query).toLowerCase()
   const idle = needle === '' ? connector.idleHint : undefined
   const { search, retry } = useMemberSearch(connector, query, idle !== undefined)
   const listed = connector.listed

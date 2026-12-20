@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useCallback, useRef, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -29,11 +29,16 @@ export function TabGroupStripActions({
   onCloseGroup
 }: TabGroupStripActionsProps): React.JSX.Element {
   const quickCommandsSlotRef = useRef<HTMLDivElement>(null)
+  const paneActionsSlotRef = useRef<HTMLDivElement>(null)
   const [paneActionsOpen, setPaneActionsOpen] = useState(false)
+  const canOpenPaneActions = useCallback((): boolean => {
+    const trigger = paneActionsSlotRef.current?.querySelector('[data-pane-actions-menu-trigger]')
+    return trigger != null && trigger.checkVisibility?.() !== false
+  }, [])
   const repoCandidate =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? null : getRepoIdFromWorktreeId(worktreeId)
-  const hasQuickCommandsTarget = useAppStore((state) =>
-    repoCandidate ? getIndexedReposById(state.repos, repoCandidate).length > 0 : false
+  const hasQuickCommandsTarget = useAppStoreKey('repos', (repos) =>
+    repoCandidate ? getIndexedReposById(repos, repoCandidate).length > 0 : false
   )
 
   return (
@@ -47,18 +52,23 @@ export function TabGroupStripActions({
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
       {/* Why: drop an action whole once it cannot fit beside the tab floor. */}
-      <div ref={quickCommandsSlotRef} className={QUICK_COMMANDS_SLOT_CLASS}>
-        <TabBarQuickCommandsButton
-          worktreeId={worktreeId}
-          groupId={groupId}
-          isFocused={isFocused}
-          overflowMenuOpen={paneActionsOpen}
-          onOverflowMenuOpenChange={setPaneActionsOpen}
-          singleSlotOverflow={!hasSplitGroups}
-        />
-      </div>
+      {repoCandidate !== null ? (
+        <div ref={quickCommandsSlotRef} className={QUICK_COMMANDS_SLOT_CLASS}>
+          <TabBarQuickCommandsButton
+            worktreeId={worktreeId}
+            groupId={groupId}
+            isFocused={isFocused}
+            overflowMenuOpen={paneActionsOpen}
+            onOverflowMenuOpenChange={setPaneActionsOpen}
+            canOpenOverflowMenu={canOpenPaneActions}
+          />
+        </div>
+      ) : null}
       {hasSplitGroups || hasQuickCommandsTarget ? (
-        <div className="contents @max-[114px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[154px]/tab-strip:hidden">
+        <div
+          ref={paneActionsSlotRef}
+          className="contents @max-[114px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[154px]/tab-strip:hidden"
+        >
           <div className={hasSplitGroups ? 'contents' : PANE_ACTIONS_SINGLE_SLOT_CLASS}>
             <TabGroupPaneActionsMenu
               isFocused={isFocused}

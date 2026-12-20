@@ -1,0 +1,21 @@
+import { expect, it } from 'vitest'
+import {
+  MOVED_REPO,
+  seedRecordedWslMove
+} from '../../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import { rowlessWslMovedProjectForWorkspace } from './wsl-moved-chat-record-lookup'
+
+it('resolves a row-less moved worktree on a drive its move mapped to the distro', async () => {
+  const seeded = await seedRecordedWslMove(MOVED_REPO, {
+    mappedDrives: [{ letter: 'Z', share: '\\\\wsl.localhost\\Ubuntu' }]
+  })
+  try {
+    const store = { getRepos: () => [] }
+    expect(rowlessWslMovedProjectForWorkspace(store, 'repo-1::Z:\\home\\dev\\repo-1')).toEqual(
+      MOVED_REPO
+    )
+    expect(rowlessWslMovedProjectForWorkspace(store, 'repo-1::Y:\\home\\dev\\repo-1')).toBeNull()
+  } finally {
+    seeded.cleanup()
+  }
+})

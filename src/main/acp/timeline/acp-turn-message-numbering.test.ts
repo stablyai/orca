@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { GENERIC_ACP_DIALECT, type AcpDialect } from '../acp-dialects/acp-dialect'
 import { GROK_ACP_DIALECT } from '../acp-dialects/grok-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
@@ -78,4 +79,137 @@ describe('relayed ACP messages without ids', () => {
       expect(replayedRows).toEqual(liveRows)
     }
   )
+
+  it('keeps one numbered message across Antigravity subagent and backgrounded tool updates on live and replay', () => {
+    const childToolId = 'f18fd385-022a-4987-a50a-3f0a8858b6d7:call-sub'
+    const replay = [
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'bg-1',
+          kind: 'execute',
+          title: 'sleep 5',
+          status: 'in_progress',
+          rawInput: { CommandLine: 'sleep 5' }
+        }
+      },
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Compare `alpha' }
+        }
+      },
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: childToolId,
+          kind: 'execute',
+          title: 'ls',
+          status: 'pending'
+        }
+      },
+      {
+        sessionId: 'root',
+        update: { sessionUpdate: 'tool_call_update', toolCallId: childToolId, status: 'completed' }
+      },
+      {
+        sessionId: 'root',
+        update: { sessionUpdate: 'tool_call_update', toolCallId: 'bg-1', status: 'completed' }
+      },
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: ', beta` and `gamma`.' }
+        }
+      }
+    ]
+    const live = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      numbersMessages: true
+    })
+    live.openPrompt('send-1', 1)
+    const liveRows = textRows(live, replay)
+
+    const reopened = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      numbersMessages: true
+    })
+    reopened.openPrompt('send-1', 2, undefined, true, undefined)
+    const replayedRows = textRows(reopened, replay)
+
+    expect(liveRows).toHaveLength(2)
+    expect(new Set(liveRows.map((row) => JSON.stringify(row))).size).toBe(1)
+    expect(replayedRows).toEqual(liveRows)
+  })
+
+  it('agrees between live and adopted replay when a prior-turn backgrounded tool finishes mid-reply', () => {
+    const turn2Replay = [
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Compare `alpha' }
+        }
+      },
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'bg-from-turn-1',
+          status: 'completed'
+        }
+      },
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: ', beta` and `gamma`.' }
+        }
+      }
+    ]
+    const reactiveDialect: AcpDialect = { ...GENERIC_ACP_DIALECT, reactiveWakeups: true }
+    const live = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: reactiveDialect,
+      numbersMessages: true
+    })
+    live.openPrompt('turn-1', 1)
+    live.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'bg-from-turn-1',
+          kind: 'execute',
+          title: 'sleep 5',
+          status: 'in_progress'
+        }
+      },
+      2
+    )
+    live.promptResult('turn-1', { stopReason: 'end_turn' }, 3)
+    expect(live.isSyntheticBackgroundTask('bg-from-turn-1')).toBe(true)
+    live.openPrompt('turn-2', 4)
+    const liveRows = textRows(live, turn2Replay)
+
+    // Adopted replay starts at turn-2 after bg-from-turn-1 already settled, so backgrounded state is absent.
+    const reopened = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: reactiveDialect,
+      numbersMessages: true
+    })
+    reopened.openPrompt('turn-2', 5, undefined, true, undefined)
+    const replayedRows = textRows(reopened, turn2Replay)
+
+    expect(liveRows).toHaveLength(2)
+    expect(new Set(liveRows.map((row) => JSON.stringify(row))).size).toBe(1)
+    expect(replayedRows).toEqual(liveRows)
+  })
 })

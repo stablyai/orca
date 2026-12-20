@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   codexServerLaunchedSchema,
   codexSharedServerProblemSchema
@@ -6,12 +10,24 @@ import {
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { codexConnectionOpener } from '../../structured/acquisition/codex-structured-connection-opener'
 import {
+  EMPTY_RELAY_ATTACH,
+  fakeProviderRelayChannel
+} from '../../../provider-relay/fake-provider-relay-channel.test-fixture'
+import { relayedManagedProcess } from '../../../provider-relay/relayed-managed-process'
+import { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
+import { spawnCodexAppServerConnection } from '../codex-app-server-connection'
+import { codexAppServerExitFacts } from '../codex-app-server-exit-error'
+import {
+  dedupeCodexSharedServerProblemTelemetry,
   setCodexServerLaunchTelemetry,
   setCodexSharedServerProblemTelemetry,
+  type CodexSharedServerProblemFacts,
   type CodexSharedServerProblemReason
 } from '../codex-server-launch-telemetry'
 import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
+import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
+import { codexSharedServerProblemFacts } from './codex-shared-server-problem-facts'
 import {
   chat,
   fakeCodex,
@@ -45,7 +61,13 @@ describe('shared Codex server isolation and telemetry', () => {
 
   it('reports shared server problems without reporting planned stops or cancelled opens', async () => {
     const problems: CodexSharedServerProblemReason[] = []
-    setCodexSharedServerProblemTelemetry((reason) => problems.push(reason))
+    const payloads: (CodexSharedServerProblemFacts['props'] & {
+      reason: CodexSharedServerProblemReason
+    })[] = []
+    setCodexSharedServerProblemTelemetry((reason, facts) => {
+      problems.push(reason)
+      payloads.push({ reason, ...facts.props })
+    })
 
     // 1. Unexpected crash reports crashed; planned idle stop and pre-initialize exit do not.
     const { servers, pool } = fakeCodex()
@@ -156,12 +178,23 @@ describe('shared Codex server isolation and telemetry', () => {
       'join_failed',
       'system_home_refused'
     ])
+    expect(payloads.map(({ stage }) => stage)).toEqual([
+      'running',
+      'request_silent',
+      'stop',
+      'other_join',
+      'other_join'
+    ])
+    expect(
+      payloads.every((payload) => codexSharedServerProblemSchema.safeParse(payload).success)
+    ).toBe(true)
   })
 
   it('validates strict enum-only payloads for launch and problem schemas', () => {
     for (const reason of [
       'join_failed',
       'crashed',
+      'protocol_failure',
       'hang_retired',
       'stop_unproven',
       'system_home_refused'
@@ -171,6 +204,18 @@ describe('shared Codex server isolation and telemetry', () => {
     expect(
       codexSharedServerProblemSchema.safeParse({ reason: 'join_failed', path: '/tmp' }).success
     ).toBe(false)
+    for (const [key, value] of Object.entries({
+      stage: 'someone@example.test',
+      error_class: '/tmp/my-codex',
+      exit_signal: 'SIGINT',
+      codex_version: '0.154.0\n',
+      auth_mode: 'account-123',
+      reader_paused: 'false'
+    })) {
+      expect(
+        codexSharedServerProblemSchema.safeParse({ reason: 'join_failed', [key]: value }).success
+      ).toBe(false)
+    }
     for (const reason of [
       'custom_command',
       'windows',
@@ -186,5 +231,285 @@ describe('shared Codex server isolation and telemetry', () => {
       codexServerLaunchedSchema.safeParse({ mode: 'fallback', reason: 'windows', key: 'secret' })
         .success
     ).toBe(false)
+  })
+
+  it('reports spawn failures separately from a later silent initialize', async () => {
+    const reports: CodexSharedServerProblemFacts['props'][] = []
+    setCodexSharedServerProblemTelemetry((reason, { props }) => {
+      if (reason === 'join_failed') {
+        reports.push(props)
+      }
+    })
+    const initializeSent = Promise.withResolvers<void>()
+    const pool = withKnownVersion(
+      new CodexSharedServerPool(
+        async (spec, handlers) => {
+          const connection = await spawnCodexAppServerConnection(spec, handlers)
+          if (spec.command === process.execPath) {
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+            const request = connection.request
+            connection.request = (...args) => {
+              const pending = request(...args)
+              if (args[0] === 'initialize') {
+                initializeSent.resolve()
+              }
+              return pending
+            }
+          }
+          return connection
+        },
+        undefined,
+        () => undefined
+      )
+    )
+    const open = codexConnectionOpener(
+      { sharedServers: () => true },
+      'c7',
+      {},
+      {},
+      'linux',
+      () => pool
+    )
+    const cwd = process.cwd()
+    await expect(
+      open({ command: join(tmpdir(), randomUUID(), 'codex'), cwd, args: [] }, {})
+    ).rejects.toMatchObject({ stage: 'spawn' })
+
+    const expected = [{ stage: 'spawn', error_class: 'executable_missing' }]
+    if (process.platform !== 'win32') {
+      const temp = await mkdtemp(join(tmpdir(), 'orca-codex-spawn-'))
+      try {
+        const command = join(temp, 'codex')
+        await writeFile(command, '#!/bin/sh\n', { mode: 0o600 })
+        await expect(open({ command, cwd, args: [] }, {})).rejects.toMatchObject({ stage: 'spawn' })
+        expected.push({ stage: 'spawn', error_class: 'spawn_other' })
+      } finally {
+        await rm(temp, { recursive: true, force: true })
+      }
+    }
+
+    const failure = open(
+      { command: process.execPath, cwd, args: ['-e', 'process.stdin.resume()'] },
+      {}
+    ).catch((error: unknown) => error)
+    await initializeSent.promise
+    vi.advanceTimersByTime(30_000)
+    vi.useRealTimers()
+    expect(await failure).toMatchObject({ stage: 'initialize' })
+    expect(reports).toMatchObject([...expected, { stage: 'initialize', error_class: 'timeout' }])
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'reports the actual signal when the child dies during initialize',
+    async () => {
+      const reports: unknown[] = []
+      setCodexSharedServerProblemTelemetry((reason, { props }) => {
+        reports.push(codexSharedServerProblemSchema.parse({ reason, ...props }))
+      })
+      const pool = withKnownVersion(
+        new CodexSharedServerPool(spawnCodexAppServerConnection, undefined, () => undefined)
+      )
+      const open = codexConnectionOpener(
+        { sharedServers: () => true },
+        'initialize-signal',
+        {},
+        {},
+        'linux',
+        () => pool
+      )
+      await expect(
+        open(
+          {
+            command: process.execPath,
+            cwd: process.cwd(),
+            args: ['-e', "process.stdin.once('data', () => process.kill(process.pid, 'SIGTERM'))"]
+          },
+          {}
+        )
+      ).rejects.toMatchObject({ stage: 'initialize' })
+      expect(reports).toMatchObject([
+        {
+          reason: 'join_failed',
+          stage: 'initialize',
+          error_class: 'signal',
+          exit_signal: 'SIGTERM'
+        }
+      ])
+    }
+  )
+
+  it('keeps the process age of a reattached server and omits it when unknown', async () => {
+    const { connect } = fakeCodex()
+    const server = new CodexSharedServer(
+      { key: 'kept', launch: launch(), chatEnv: {} },
+      () => {},
+      connect
+    )
+    await server.ready
+    Object.assign(server.connection, { relay: { reattached: true } })
+    server.keep.serverStartTimeMs = Date.now() - 7_200_000
+    expect(codexSharedServerProblemFacts(server, 'running').props.server_age).toBe('ge_1h')
+    server.keep.serverStartTimeMs = undefined
+    expect(codexSharedServerProblemFacts(server, 'running').props).not.toHaveProperty('server_age')
+  })
+
+  it('releases a dedupe reservation when telemetry declines the event', async () => {
+    const authMode = Promise.withResolvers<'unknown'>()
+    const facts = codexSharedServerProblemFacts(null, 'initialize')
+    facts.readAuthMode = () => authMode.promise
+    const attempts: unknown[] = []
+    const report = dedupeCodexSharedServerProblemTelemetry(
+      () => true,
+      (props) => {
+        attempts.push(codexSharedServerProblemSchema.parse(props))
+        return attempts.length > 1
+      }
+    )
+    report('join_failed', facts)
+    report('join_failed', facts)
+    authMode.resolve('unknown')
+    await authMode.promise
+    expect(attempts).toHaveLength(1)
+    report('join_failed', facts)
+    await authMode.promise
+    report('join_failed', facts)
+    await authMode.promise
+    expect(attempts).toHaveLength(2)
+  })
+
+  it('classifies daemon-stopped relayed exits as relay_stopped instead of exit_code', async () => {
+    const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r',
+      pid: 42,
+      policy: () => ({ idleStopMs: null, markers: [] })
+    })
+    await child.start(0)
+    const managed = relayedManagedProcess(child)
+    relay.sink().exit({ code: 0, signal: null, error: 'line-too-large' })
+    await managed.exitPromise
+    const exit = codexAppServerExitFacts(managed, false, undefined)
+    const { props } = codexSharedServerProblemFacts(null, 'running', { exit })
+    expect(props).toMatchObject({
+      error_class: 'relay_stopped',
+      relay_stop_reason: 'line_too_large',
+      exit_code: '0',
+      exit_signal: 'none'
+    })
+    expect(codexSharedServerProblemSchema.safeParse({ reason: 'crashed', ...props }).success).toBe(
+      true
+    )
+
+    const idle = codexSharedServerProblemFacts(null, 'running', {
+      exit: { expected: false, code: null, signal: 'SIGTERM', relayStop: 'idle-stopped' }
+    }).props
+    expect(idle).toMatchObject({
+      error_class: 'relay_stopped',
+      relay_stop_reason: 'idle_stopped',
+      exit_signal: 'SIGTERM'
+    })
+    expect(idle).not.toHaveProperty('exit_code')
+
+    // Closed daemon stop classifies as relay_stopped / closed; ownerLost classifies as owner_lost.
+    const closedRelay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const closedChild = new RelayedProviderChild({
+      channel: closedRelay.channel,
+      relayId: 'r-closed',
+      pid: 43,
+      policy: () => ({ idleStopMs: null, markers: [] })
+    })
+    await closedChild.start(0)
+    const closedManaged = relayedManagedProcess(closedChild)
+    closedRelay.sink().exit({ code: 0, signal: null, closed: true })
+    await closedManaged.exitPromise
+    const closedProps = codexSharedServerProblemFacts(null, 'running', {
+      exit: codexAppServerExitFacts(closedManaged, false, undefined)
+    }).props
+    expect(closedProps).toMatchObject({
+      error_class: 'relay_stopped',
+      relay_stop_reason: 'closed',
+      exit_code: '0',
+      exit_signal: 'none'
+    })
+    expect(
+      codexSharedServerProblemSchema.safeParse({ reason: 'crashed', ...closedProps }).success
+    ).toBe(true)
+
+    const ownerLostRelay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const ownerLostChild = new RelayedProviderChild({
+      channel: ownerLostRelay.channel,
+      relayId: 'r-owner-lost',
+      pid: 44,
+      policy: () => ({ idleStopMs: null, markers: [] })
+    })
+    await ownerLostChild.start(0)
+    const ownerLostManaged = relayedManagedProcess(ownerLostChild)
+    ownerLostRelay.sink().exit({ code: null, signal: null, ownerLost: true })
+    await ownerLostManaged.exitPromise
+    const ownerLostProps = codexSharedServerProblemFacts(null, 'running', {
+      error: Object.assign(new Error('owner killed'), { providerOutcomeLost: true }),
+      exit: codexAppServerExitFacts(ownerLostManaged, false, undefined)
+    }).props
+    expect(ownerLostProps).toMatchObject({ error_class: 'owner_lost', exit_signal: 'none' })
+    expect(ownerLostProps).not.toHaveProperty('exit_code')
+    expect(
+      codexSharedServerProblemSchema.safeParse({ reason: 'crashed', ...ownerLostProps }).success
+    ).toBe(true)
+  })
+
+  it('skips crashed reports for idle-stopped and cap-stopped exits while keeping closed and output-lost stops', async () => {
+    const reported: (CodexSharedServerProblemFacts['props'] & {
+      reason: CodexSharedServerProblemReason
+    })[] = []
+    setCodexSharedServerProblemTelemetry((reason, facts) => {
+      reported.push({ reason, ...facts.props })
+    })
+
+    for (const relayStop of ['idle-stopped', 'cap-stopped', 'closed', 'line-too-large'] as const) {
+      const { servers, pool } = fakeCodex()
+      await pool.open(launch(), chat().handlers, { sessionId: `stop-${relayStop}`, skillRoots: [] })
+      servers[0]!.handlers.onExit?.(new Error(relayStop), {
+        expected: false,
+        code: 0,
+        signal: null,
+        relayStop
+      })
+    }
+
+    expect(reported).toMatchObject([
+      { reason: 'crashed', error_class: 'relay_stopped', relay_stop_reason: 'closed' },
+      { reason: 'crashed', error_class: 'relay_stopped', relay_stop_reason: 'line_too_large' }
+    ])
+    expect(
+      reported.every((payload) => codexSharedServerProblemSchema.safeParse(payload).success)
+    ).toBe(true)
+  })
+
+  it('buckets exit codes into closed enum values and omits exit_code when null', () => {
+    for (const [code, bucket] of [
+      [0, '0'],
+      [1, '1'],
+      [2, '2'],
+      [101, '101'],
+      [128, '128_plus'],
+      [137, '128_plus'],
+      [42, 'other'],
+      [-1, 'other']
+    ] as const) {
+      const { props } = codexSharedServerProblemFacts(null, 'running', {
+        exit: { expected: false, code, signal: null }
+      })
+      expect(props).toMatchObject({ error_class: 'exit_code', exit_code: bucket })
+      expect(
+        codexSharedServerProblemSchema.safeParse({ reason: 'crashed', ...props }).success
+      ).toBe(true)
+    }
+
+    const signaled = codexSharedServerProblemFacts(null, 'running', {
+      exit: { expected: false, code: null, signal: 'SIGKILL' }
+    }).props
+    expect(signaled).toMatchObject({ error_class: 'signal', exit_signal: 'SIGKILL' })
+    expect(signaled).not.toHaveProperty('exit_code')
   })
 })

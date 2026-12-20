@@ -60,17 +60,21 @@ export function acpExtensionSideEvents(
     subagents: AcpSubagents
     usage: AcpContextTimeline
     threadGoal: AcpThreadGoalTimeline
-  }
+    dialect: AcpDialect
+  },
+  compacting: boolean
 ): ProviderTimelineEvent[] {
   const events: ProviderTimelineEvent[] = []
   if (extension?.backgroundTasks) {
     const tasks = extension.backgroundTasks.filter((task) => !context.subagents.has(task.taskId))
-    events.push(...context.backgroundTasks.translate(tasks, join))
+    events.push(...context.backgroundTasks.translate(tasks, join, at))
   }
   if (extension?.subagents) {
     events.push(...context.subagents.translate(extension.subagents, join, at))
   }
-  events.push(...context.usage.update(extension?.usage, join))
+  if (extension) {
+    events.push(...context.usage.notification(extension, context.dialect, join, compacting))
+  }
   events.push(...context.threadGoal.update(extension?.threadGoal, join, at))
   return events
 }
@@ -170,7 +174,7 @@ export function acpSessionUpdate(
       : null
   const prefix =
     handedOff && handedOff.tasks.length > 0
-      ? [...handedOff.events, ...context.backgroundTasks.translate(handedOff.tasks, join.join)]
+      ? [...handedOff.events, ...context.backgroundTasks.translate(handedOff.tasks, join.join, at)]
       : []
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
@@ -219,28 +223,36 @@ export function acpSessionUpdate(
           update.sessionUpdate === 'tool_call'
         )
       }
-      const backgrounded = tools.backgroundTask(update, dialect, at)
+      const backgrounded = tools.backgroundTask(update, dialect, at, (id) =>
+        backgroundTasks.hasTask(id)
+      )
       if (backgrounded) {
         applyIdleWork()
-        return [...prefix, ...backgroundTasks.translate([backgrounded], join.join)]
+        return [
+          ...prefix,
+          ...backgroundTasks.translateBackgrounded(backgrounded, update, dialect, join.join, at)
+        ]
       }
       const events = tools.translate(update, dialect, join.join, at)
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
       const call = body ? tools.wholeCall(update.toolCallId, body) : null
+      if (turn !== undefined && call && dialect.agentTaskKill?.isKill(call)) {
+        tools.backgrounded.noteAgentKill()
+      }
       if (call) {
         applyIdleWork(call)
       }
       const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
       // Register subagents before excluding them from background tasks.
       const subagentEvents = subagents.translate(subagentUpdates, join.join, at)
-      const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call) ?? []) : []).filter(
+      const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call, at) ?? []) : []).filter(
         (task) => !subagents.has(task.taskId)
       )
       return [
         ...prefix,
         ...events,
-        ...backgroundTasks.translate(tasks, join.join),
+        ...backgroundTasks.translate(tasks, join.join, at),
         ...subagentEvents
       ]
     }

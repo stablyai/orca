@@ -9,6 +9,7 @@ import type { MentionOption, MentionQuery } from '../page-types'
 import { findMentionQuery } from './query'
 
 export function MentionTextarea({
+  fieldProps,
   value: body,
   onValueChange: setBody,
   onKeyDown,
@@ -21,6 +22,7 @@ export function MentionTextarea({
   textareaRef,
   imageUpload
 }: {
+  fieldProps?: Pick<React.AriaAttributes, 'aria-invalid' | 'aria-describedby'>
   imageUpload?: GitHubImageIntake
   value: string
   onValueChange: (value: string) => void
@@ -85,7 +87,9 @@ export function MentionTextarea({
           className="absolute right-0 bottom-[calc(100%+6px)] left-0 z-50 max-h-64 overflow-y-auto rounded-md border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg scrollbar-sleek"
         >
           {mentionError && (
-            <div className="px-2 py-1.5 text-[12px] text-destructive">{mentionError}</div>
+            <div className="px-2 py-1.5 text-[12px] text-destructive wrap-anywhere">
+              {mentionError}
+            </div>
           )}
           {suggestions.map((option, index) => (
             <button
@@ -125,6 +129,7 @@ export function MentionTextarea({
         </div>
       )}
       <ImeTextarea
+        {...fieldProps}
         ref={images.attachDrop}
         onPaste={images.onPaste}
         onBeforeInput={images.onBeforeInput}
@@ -173,7 +178,10 @@ export function MentionTextarea({
         }}
         placeholder={placeholder}
         rows={rows}
-        className={className}
+        className={cn(
+          'aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive',
+          className
+        )}
       />
     </div>
   )

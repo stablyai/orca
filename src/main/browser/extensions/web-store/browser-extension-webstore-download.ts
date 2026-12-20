@@ -166,6 +166,10 @@ export async function downloadWebStoreCrx(
       signal,
       onProgress: resetStallTimer
     })
+    // The store answers 204 with no body for extensions it will not serve.
+    if (bytes.length === 0) {
+      throw new Error('Chrome Web Store returned no download for this extension')
+    }
     if (options.size !== undefined && bytes.length !== options.size) {
       throw new Error('Extension download is incomplete')
     }

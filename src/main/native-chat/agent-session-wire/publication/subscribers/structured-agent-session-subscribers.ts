@@ -167,12 +167,17 @@ export class AgentSessionSubscribers {
   publish(
     sessionId: string,
     journal: AgentSessionJournal,
-    activity?: AgentSessionTurnActivity | null
+    activity?: AgentSessionTurnActivity | null,
+    renewActivity: boolean | 'queue-only' = true
   ): void {
+    if (renewActivity === 'queue-only') {
+      this.hooks.onQueueWake?.(sessionId)
+      return
+    }
     rememberLatestPerSession(this.activityBySession, sessionId, activity)
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
-      this.hooks.onJournalPublished?.(sessionId, journal)
+      this.hooks.onJournalPublished?.(sessionId, journal, renewActivity)
     }
   }
 
@@ -211,9 +216,9 @@ export class AgentSessionSubscribers {
     this.frames.deliverFrames(sessionId, journal, activity, queueChanged)
   }
 
-  snapshot(sessionId: string, journal: AgentSessionJournal, fence: number): void {
+  rebaseFence(sessionId: string, journal: AgentSessionJournal, fence: number): void {
     this.contextUsage.publish(sessionId, null)
-    this.frames.snapshot(sessionId, journal, fence)
+    this.frames.rebaseFence(sessionId, journal, fence)
   }
 
   /** `creditedOnly`: only readers holding detail credit are owed (an authority-only wake, or the
