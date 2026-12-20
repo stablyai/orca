@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as Os from 'node:os'
 
 const home = vi.hoisted(() => ({ dir: '' }))
@@ -14,16 +14,47 @@ vi.mock('../agent-hooks/installation/scripts/windows-native-hook-publish', () =>
 }))
 
 import { buildWindowsGuardedCmdHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { WINDOWS_CMD_SAFE_PATH } from '../agent-hooks/installation/commands/windows-hook-command'
 import { ANTIGRAVITY_EVENTS, getAntigravityNoOpStdout } from './hook-events'
 import { AntigravityHookService } from './hook-service'
 
 const originalPlatform = process.platform
 const originalSystemRoot = process.env.SystemRoot
+const WINDOWS_DRIVE_LETTER_PATH = /^[A-Za-z]:\\/
+const SAFE_WINDOWS_CMD_FILE_PATH = /^[A-Za-z]:\\(?:[A-Za-z0-9_.~-]+\\)*[A-Za-z0-9_.~-]+$/
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
 
-beforeEach(() => {
-  home.dir = mkdtempSync(join(tmpdir(), 'orca-agy-hook-cmd-'))
-})
+function isCmdSafeWindowsPath(path: string): boolean {
+  return (
+    WINDOWS_DRIVE_LETTER_PATH.test(path) &&
+    WINDOWS_CMD_SAFE_PATH.test(path) &&
+    SAFE_WINDOWS_CMD_FILE_PATH.test(path)
+  )
+}
+
+function createCmdSafeWindowsTempDir(): string {
+  const systemDrive = process.env.SystemDrive ?? ''
+  const driveRoot = /^[A-Za-z]:$/.test(systemDrive) ? `${systemDrive}\\` : 'C:\\'
+  const candidates = [tmpdir(), process.env.PUBLIC, join(driveRoot, 'Temp'), driveRoot].filter(
+    (dir): dir is string => typeof dir === 'string' && dir.length > 0
+  )
+
+  for (const candidate of candidates) {
+    if (!isCmdSafeWindowsPath(join(candidate, 'orca-agy-hook-cmd-probe'))) {
+      continue
+    }
+    try {
+      const dir = mkdtempSync(join(candidate, 'orca-agy-hook-cmd-'))
+      if (isCmdSafeWindowsPath(dir)) {
+        return dir
+      }
+      rmSync(dir, { recursive: true, force: true })
+    } catch {
+      // Try the next cmd-safe root if a candidate is missing or not writable.
+    }
+  }
+  throw new Error('Could not create a cmd-safe temporary directory on Windows')
+}
 
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
@@ -32,13 +63,17 @@ afterEach(() => {
   } else {
     process.env.SystemRoot = originalSystemRoot
   }
-  rmSync(home.dir, { recursive: true, force: true })
+  if (home.dir) {
+    rmSync(home.dir, { recursive: true, force: true })
+    home.dir = ''
+  }
 })
 
 describe('Antigravity Windows hook commands (#73791)', () => {
   it.skipIf(process.platform !== 'win32')(
     'writes bare .cmd paths on install and upgrades guarded cmd.exe entries on refresh when scripts exist',
     async () => {
+      home.dir = createCmdSafeWindowsTempDir()
       process.env.SystemRoot = 'C:\\Windows'
       const service = new AntigravityHookService()
       service.setWindowsRuntimePathProvider(async () => 'C:\\Orca\\Orca.exe')
@@ -82,25 +117,18 @@ describe('Antigravity Windows hook commands (#73791)', () => {
   )
 
   it('uses encoded PowerShell without ReadToEnd for spaced Windows paths', async () => {
-    const previousHome = home.dir
-    const spacedDir = mkdtempSync(join(tmpdir(), 'orca agy spaced '))
-    try {
-      home.dir = spacedDir
-      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-      const service = new AntigravityHookService()
-      service.setWindowsRuntimePathProvider(async () => 'C:\\Orca\\Orca.exe')
+    home.dir = mkdtempSync(join(tmpdir(), 'orca agy spaced '))
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    const service = new AntigravityHookService()
+    service.setWindowsRuntimePathProvider(async () => 'C:\\Orca\\Orca.exe')
 
-      expect((await service.install()).state).toBe('installed')
-      const installed = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
-      const preToolCmd: string = installed.PreToolUse[0].hooks[0].command
-      const match = preToolCmd.match(/-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i)
-      expect(match).not.toBeNull()
-      const decoded = Buffer.from(match![1], 'base64').toString('utf16le')
-      expect(decoded).toContain('Test-Path -LiteralPath')
-      expect(decoded).not.toContain('ReadToEnd')
-    } finally {
-      home.dir = previousHome
-      rmSync(spacedDir, { recursive: true, force: true })
-    }
+    expect((await service.install()).state).toBe('installed')
+    const installed = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+    const preToolCmd: string = installed.PreToolUse[0].hooks[0].command
+    const match = preToolCmd.match(/-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i)
+    expect(match).not.toBeNull()
+    const decoded = Buffer.from(match![1], 'base64').toString('utf16le')
+    expect(decoded).toContain('Test-Path -LiteralPath')
+    expect(decoded).not.toContain('ReadToEnd')
   })
 })
