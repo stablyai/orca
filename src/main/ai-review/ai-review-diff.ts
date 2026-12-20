@@ -4,6 +4,7 @@ import type { DiffReviewScope } from '../../shared/file-review/diff-comment-type
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
 import { getBranchCompare } from '../git/source-control/comparisons/branch-compare'
+import { hidesLiveEdits } from './ai-review-hidden-edits'
 
 const PATCH_MAX_BUFFER = 64 * 1024 * 1024
 const HASH_BATCH = 100
@@ -93,7 +94,11 @@ async function uncommittedDiff(cwd: string, options: GitRuntimeOptions): Promise
     untracked,
     patch,
     untrackedBlobs: await hashUntracked(cwd, untracked, options),
-    liveState: await headState(cwd, options)
+    liveState: (await hidesLiveEdits(cwd, patch, () =>
+      git(cwd, ['ls-files', '-v', '-z'], options)
+    ).catch(() => true))
+      ? `unread:${randomUUID()}`
+      : await headState(cwd, options)
   }
 }
 
