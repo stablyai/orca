@@ -21,6 +21,7 @@ import {
 import { useNativeDeviceVerbs, type NativeDeviceVerb } from '../../platform/use-native-device-verbs'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { pageRouteWorkspace } from '../page-storage/page-storage-keys'
+import { showToast } from '../../ui/components/Toast'
 import { hostDocumentSession } from '../../notifications/delivery-policy/notification-viewing-policy'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
@@ -54,6 +55,8 @@ export function useShellChatForkSheet(
   const [progress, setProgress] = useState<string | null>(null)
   const open = useRef<Pending | null>(null)
   const running = useRef(false)
+  // Set while a confirmed relay runs and the page that asked has gone: the shell reports its end.
+  const relay = useRef<{ pageLeft: boolean } | null>(null)
   const sheetClosed = useRef<(() => void) | null>(null)
   const ctx = useRpcClientContext()
   const { client } = useHostClient(hostId)
@@ -64,16 +67,22 @@ export function useShellChatForkSheet(
     current?.settle(result)
     setPending((shown) => (shown ? { ...shown, visible: false } : null))
   }, [])
-  // A new page document, or leaving the screen, cancels what the old one asked for.
-  useEffect(() => () => finish({ outcome: 'cancelled' }), [finish, sessionId])
-  const serve = useCallback(
-    (params: unknown): Promise<BridgeChatForkResult> => {
-      const read = chatForkParamsSchema.parse(params)
-      if (open.current || running.current) {
-        return Promise.reject(new Error('a Fork sheet is already open'))
+  // A new page document, or leaving the screen, cancels what the old one asked for; a confirmed
+  // relay can't be stopped, so it runs on and reports its own end.
+  useEffect(
+    () => () => {
+      if (relay.current) {
+        relay.current.pageLeft = true
+      } else {
+        finish({ outcome: 'cancelled' })
       }
-      // The shell relays only from the workspace it shows: its route's, or the session its host
-      // document reported opening inside itself.
+    },
+    [finish, sessionId]
+  )
+  // The shell relays only from the workspace it shows: its route's, or the session its host
+  // document reported opening inside itself.
+  const showsWorkspace = useCallback(
+    (worktreeId: string): boolean => {
       const routed = pageRouteWorkspace(routePathname)
       const shown =
         routed === null
@@ -83,7 +92,17 @@ export function useShellChatForkSheet(
           : routed.hostId === hostId
             ? routed
             : undefined
-      if (!shown || !('worktreeId' in shown) || shown.worktreeId !== read.worktreeId) {
+      return shown !== undefined && 'worktreeId' in shown && shown.worktreeId === worktreeId
+    },
+    [hostId, routePathname]
+  )
+  const serve = useCallback(
+    (params: unknown): Promise<BridgeChatForkResult> => {
+      const read = chatForkParamsSchema.parse(params)
+      if (open.current || running.current) {
+        return Promise.reject(new Error('a Fork sheet is already open'))
+      }
+      if (!showsWorkspace(read.worktreeId)) {
         return Promise.reject(new Error('a fork must come from the workspace on screen'))
       }
       return new Promise((settle) => {
@@ -92,7 +111,7 @@ export function useShellChatForkSheet(
         setPending(entry)
       })
     },
-    [hostId, routePathname]
+    [showsWorkspace]
   )
   const acquireHost = useCallback<ChatForkRunDeps['acquireHost']>(
     (targetHostId) => {
@@ -106,6 +125,11 @@ export function useShellChatForkSheet(
     (target: ChatForkRunTarget) => {
       const params = open.current?.params
       if (!params || running.current) {
+        return
+      }
+      // The page may have opened another workspace while the sheet was up.
+      if (!showsWorkspace(params.worktreeId)) {
+        finish({ outcome: 'done', notices: [chatForkCopy.notOnScreen()] })
         return
       }
       if (target.hostId === hostId && target.workspace.kind === 'new') {
@@ -139,6 +163,8 @@ export function useShellChatForkSheet(
         return
       }
       running.current = true
+      const ran = { pageLeft: false }
+      relay.current = ran
       setBusy(true)
       void runOnOtherHost(params, target, {
         client,
@@ -149,12 +175,17 @@ export function useShellChatForkSheet(
         onProgress: setProgress
       }).then((notices) => {
         running.current = false
+        relay.current = null
         setBusy(false)
         setProgress(null)
+        // The page that would say how it went is gone; a success shows as the opened fork.
+        if (ran.pageLeft && notices[0]) {
+          showToast({ message: notices[0] })
+        }
         finish({ outcome: 'done', notices })
       })
     },
-    [acquireHost, client, finish, hostId, openMobileSession]
+    [acquireHost, client, finish, hostId, openMobileSession, showsWorkspace]
   )
   if (!pending) {
     return { serve, sheet: null }

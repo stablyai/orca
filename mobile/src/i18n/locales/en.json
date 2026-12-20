@@ -4729,7 +4729,8 @@
         "context": "Context",
         "contextCurrent": "Current context (since the last compact or clear)",
         "contextHistory": "Full history up to here",
-        "recapNoCopy": "An exact copy can’t reach this host or kind, so {{agent}} starts with a recap of this chat up to here, sent as its first message when you fork."
+        "recapNoCopy": "An exact copy can’t reach this host or kind, so {{agent}} starts with a recap of this chat up to here, sent as its first message when you fork.",
+        "notOnScreen": "This chat is no longer on screen, so it wasn’t forked. Open it, then fork again."
       },
       "mark": "Fork ·",
       "markedName": "{{mark}} {{name}}",
