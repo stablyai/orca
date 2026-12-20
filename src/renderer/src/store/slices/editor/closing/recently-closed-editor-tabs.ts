@@ -1,4 +1,4 @@
-import { openAfterMove } from './rewrite-recently-closed-editor-tabs'
+import { isDeletedEditorTab, openAfterMove } from './rewrite-recently-closed-editor-tabs'
 import { closedEditorFileSnapshot } from './closed-editor-file-snapshot'
 import { workspaceEditorFiles } from '../tabs/workspace-editor-files'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
@@ -37,14 +37,15 @@ export function createRecentlyClosedEditorTabs(
   return {
     reopenClosedEditorTab: (worktreeId) => {
       const stack = get().recentlyClosedEditorTabsByWorktree[worktreeId] ?? []
-      const next = stack[0]
+      const index = stack.findIndex((file) => !isDeletedEditorTab(file))
+      const next = stack[index]
       if (!next) {
         return false
       }
       set((s) => ({
         recentlyClosedEditorTabsByWorktree: {
           ...s.recentlyClosedEditorTabsByWorktree,
-          [worktreeId]: (s.recentlyClosedEditorTabsByWorktree[worktreeId] ?? []).slice(1)
+          [worktreeId]: stack.toSpliced(index, 1)
         }
       }))
       openAfterMove(worktreeId, next, (entry) => {

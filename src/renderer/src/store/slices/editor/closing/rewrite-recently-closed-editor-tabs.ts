@@ -36,7 +36,26 @@ export type MovingClosedTab = {
   open?: () => void
 }
 
-export const movingClosedTabs = new WeakMap<ClosedEditorTabSnapshot, MovingClosedTab>()
+export const movingClosedTabs = new Map<ClosedEditorTabSnapshot, MovingClosedTab>()
+
+export function isDeletedEditorTab(file: ClosedEditorTabSnapshot | undefined): boolean {
+  return (
+    file !== undefined && (movingClosedTabs.get(file)?.file ?? file).hiddenByDelete !== undefined
+  )
+}
+
+/** A rename already moved these files on disk, including any waiting on Reopen. */
+export function updateClosedEditorLocations(
+  state: AppState,
+  update: (file: ClosedEditorTabSnapshot) => ClosedEditorTabSnapshot
+): AppState | Pick<AppState, 'recentlyClosedEditorTabsByWorktree'> {
+  for (const move of movingClosedTabs.values()) {
+    move.file = update(move.file)
+  }
+  return rewriteRecentlyClosedEditorTabs(state, (file) =>
+    movingClosedTabs.has(file) ? file : update(file)
+  )
+}
 
 export function openAfterMove(
   workspaceId: string,
@@ -55,7 +74,7 @@ export function openAfterMove(
     wrapsTab: true
   })
   afterPendingTab(request, (answer) => {
-    if (answer !== null) {
+    if (answer !== null && !move.file.hiddenByDelete) {
       open(move.file)
     }
   })

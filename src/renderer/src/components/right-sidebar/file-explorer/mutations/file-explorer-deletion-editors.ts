@@ -1,4 +1,20 @@
 import type { AppState } from '@/store/types'
+import { useAppStore } from '@/store/index'
+import { updateClosedEditorLocations } from '@/store/slices/editor/closing/rewrite-recently-closed-editor-tabs'
+import {
+  editorPlacementIndex,
+  openFileIndex
+} from '@/store/slices/editor/tabs/workspace-editor-files'
+import {
+  afterPendingTab,
+  isTabClosePending
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
+  editorMoveOwnerFromContext,
+  isOpenFileOnMoveOwner
+} from '@/lib/editor/file-operations/open-editor-move-owner'
+import { followsWorkingFileMove } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { FileExplorerOperationRoute } from '../navigation/file-explorer-operation-owner'
@@ -52,4 +68,75 @@ export async function settleDeletionEditors(files: FileExplorerDeletionEditor[])
     files.filter((file) => file.isDirty).map((file) => requestEditorFileSave({ fileId: file.id }))
   )
   await Promise.all(files.map((file) => requestEditorSaveQuiesce({ fileId: file.id })))
+}
+
+/** Hide in place so Undo never has to reconstruct close order or resurrect evicted tabs. */
+export function closeDeletedEditors(
+  files: FileExplorerDeletionEditor[],
+  deletedPath: string,
+  context: RuntimeFileOperationArgs,
+  canUndo: boolean
+): () => void {
+  const owner = editorMoveOwnerFromContext(context, context.worktreeId ?? undefined)
+  const token = Symbol()
+  let deleted = true
+  const hide = (id?: string): void => {
+    if (!deleted) {
+      return
+    }
+    useAppStore.setState((state) =>
+      updateClosedEditorLocations(state, (file) =>
+        (!id || file.reopenId === id) &&
+        !file.hiddenByDelete &&
+        followsWorkingFileMove(file) &&
+        isPathEqualOrDescendant(file.filePath, deletedPath) &&
+        (!file.externalSshTargetId || file.externalSshTargetId === context.connectionId) &&
+        isOpenFileOnMoveOwner(state, file, owner)
+          ? { ...file, hiddenByDelete: token }
+          : file
+      )
+    )
+  }
+  const state = useAppStore.getState()
+  const placements = editorPlacementIndex(state.unifiedTabsByWorktree)
+  const open = openFileIndex(state.openFiles)
+  for (const { id, filePath } of files) {
+    const live = open.get(id)
+    if (
+      !live ||
+      live.filePath !== filePath ||
+      live.isDirty ||
+      !isOpenFileOnMoveOwner(state, live, owner)
+    ) {
+      continue
+    }
+    const tabs = placements.tabIdsByEntityId.get(id) ?? []
+    const shared = (placements.workspacesByEntityId.get(id)?.size ?? 0) > 1
+    const workingFile = followsWorkingFileMove(live)
+    const pending = Array.from(tabs).filter(isTabClosePending)
+    if (shared && workingFile) {
+      state.closeUnifiedTabs([...tabs])
+    } else {
+      state.closeFile(id, { captureRecentlyClosed: canUndo || !workingFile })
+    }
+    // A close already in flight can add its record after the file is gone.
+    for (const tabId of canUndo || shared ? tabs : pending) {
+      if (isTabClosePending(tabId)) {
+        afterPendingTab(tabId, () => hide(id))
+      }
+    }
+  }
+  hide()
+  return () => {
+    deleted = false
+    useAppStore.setState((state) =>
+      updateClosedEditorLocations(state, (file) => {
+        if (file.hiddenByDelete !== token) {
+          return file
+        }
+        const { hiddenByDelete: _hidden, ...rest } = file
+        return rest
+      })
+    )
+  }
 }

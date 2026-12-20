@@ -112,6 +112,7 @@ export type ClosedEditorTabSnapshot = Omit<
   OpenFile,
   'id' | 'isDirty' | 'mirroredFromRuntimeSession'
 > & {
+  hiddenByDelete?: symbol
   reopenId?: string
   position?: RecentlyClosedTabPosition
 }

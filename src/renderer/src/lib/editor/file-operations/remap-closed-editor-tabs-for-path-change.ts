@@ -80,20 +80,27 @@ export function prepareClosedEditorMove(
   const paths = movedEditorPaths(before, move)
   const changes = new Map<ClosedEditorTabSnapshot, TabMove>()
   // A child rename can finish before its parent's layout reply. Follow disk order for both.
-  for (const stack of Object.values(history)) {
-    for (const file of stack) {
-      const pending = movingClosedTabs.get(file)
-      const previous = pending?.file ?? file
-      if (!paths.followsMove(previous) || changes.has(file)) {
-        continue
-      }
-      const moved = movedTab(before, previous, paths)
-      const entry = pending ?? { file, pending: 0 }
-      changes.set(file, { previous, moved, entry })
-      entry.file = moved
-      entry.pending++
-      movingClosedTabs.set(file, entry)
+  function stage(file: ClosedEditorTabSnapshot): void {
+    const pending = movingClosedTabs.get(file)
+    const previous = pending?.file ?? file
+    if (!paths.followsMove(previous) || changes.has(file)) {
+      return
     }
+    const moved = movedTab(before, previous, paths)
+    const entry = pending ?? { file, pending: 0 }
+    changes.set(file, { previous, moved, entry })
+    entry.file = moved
+    entry.pending++
+    movingClosedTabs.set(file, entry)
+  }
+  // Reopen removes its entry from history immediately, even when an earlier move is pending.
+  for (const [file, pending] of movingClosedTabs) {
+    if (pending.open) {
+      stage(file)
+    }
+  }
+  for (const stack of Object.values(history)) {
+    stack.forEach(stage)
   }
   return (committed) => {
     const state = useAppStore.getState()
