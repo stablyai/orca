@@ -1,3 +1,4 @@
+import { scaleGuestCdpInput } from './guest-cdp-input-scale'
 import type { WebContents } from 'electron'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
@@ -62,8 +63,27 @@ export function sendGuestCdpCommand(
     ): Promise<unknown> =>
       Promise.resolve(
         rawSessionId === undefined
-          ? guest.debugger.sendCommand(rawMethod, rawParams)
-          : guest.debugger.sendCommand(rawMethod, rawParams, rawSessionId)
+          ? guest.debugger.sendCommand(
+              rawMethod,
+              scaleGuestCdpInput(
+                guest,
+                rawMethod,
+                rawParams,
+                rawSessionId,
+                readGuestDeviceMetricsEpoch(guest)
+              )
+            )
+          : guest.debugger.sendCommand(
+              rawMethod,
+              scaleGuestCdpInput(
+                guest,
+                rawMethod,
+                rawParams,
+                rawSessionId,
+                readGuestDeviceMetricsEpoch(guest)
+              ),
+              rawSessionId
+            )
       )
     return trackRemoteCliInput(guest.id, method, params, () => {
       if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && params) {

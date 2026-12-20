@@ -1,3 +1,4 @@
+import { screencastHostViewportSize } from './browser-screencast-guest-view-limit'
 import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { Buffer } from 'node:buffer'
 import type { Debugger, WebContents } from 'electron'
@@ -16,7 +17,6 @@ import type {
 import {
   positiveInteger,
   scaleSnapshotToFit,
-  canCaptureNativeScreencastViewport,
   screencastScreenshotClip
 } from './browser-screencast-viewport-fit'
 import {
@@ -193,12 +193,7 @@ export function createBrowserScreencastSnapshotCapture(
       const viewportWidth = positiveInteger(options.viewportWidth)
       const viewportHeight = positiveInteger(options.viewportHeight)
       const offscreen = webContents.isOffscreen?.() === true
-      if (
-        viewportWidth &&
-        viewportHeight &&
-        canCaptureNativeScreencastViewport(options) &&
-        typeof webContents.capturePage === 'function'
-      ) {
+      if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
         const remainingMs =
           cleanOptions?.deadlineAt !== undefined
             ? cleanOptions.deadlineAt - Date.now()
@@ -220,6 +215,7 @@ export function createBrowserScreencastSnapshotCapture(
           const nativeImage = await captureScreencastNativePageImage({
             webContents,
             holdPaint,
+            size: screencastHostViewportSize(options, options.readHostDeviceScaleFactor?.())!,
             captureSignal,
             timeoutMs: nativeTimeoutMs,
             isStale

@@ -3,6 +3,7 @@ import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/
 import type { BrowserScreencastDeviceMetrics } from './browser-screencast-device-metrics'
 import {
   clampScreencastViewportToGuestView,
+  viewportsEqual,
   isEmbedderSizedScreencastGuest,
   readScreencastGuestViewSize,
   screencastHostViewportScale,
@@ -53,15 +54,6 @@ const UNAPPLIED_VIEWPORT: BrowserScreencastViewport = {
 
 // Bound teardown preset restoration so a wedged guest CDP call can never hang session.done.
 const SCREENCAST_HOST_RELEASE_TIMEOUT_MS = 2_000
-
-function viewportsEqual(a: BrowserScreencastViewport, b: BrowserScreencastViewport): boolean {
-  return (
-    a.viewportWidth === b.viewportWidth &&
-    a.viewportHeight === b.viewportHeight &&
-    a.deviceScaleFactor === b.deviceScaleFactor &&
-    a.mobile === b.mobile
-  )
-}
 
 function sameHostViewportSize(
   a: { width: number; height: number } | null,
@@ -238,7 +230,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
             syncReleasedOrRolledBackHostViewport(null)
           }
           rollbackViewport = target
-          appliedHostViewportScale = screencastHostViewportScale(target, hostScale())
+          appliedHostViewportScale = deviceMetrics.hostViewportScale()
           if (!viewportsEqual(appliedViewport, target)) {
             appliedViewport = target
             deps.onViewport(target)
@@ -295,7 +287,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       if (resizingHostViewportCount > 0) {
         return true
       }
-      const size = readScreencastGuestViewSize(metadata, appliedHostViewportScale)
+      const size = readScreencastGuestViewSize(metadata, appliedHostViewportScale, appliedViewport)
       if (size && (guestViewSize?.width !== size.width || guestViewSize.height !== size.height)) {
         guestViewSize = size
         if (applyEffectiveViewport()) {

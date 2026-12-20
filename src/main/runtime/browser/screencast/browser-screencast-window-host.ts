@@ -1,5 +1,4 @@
 import type { BrowserScreencastOptions } from '../../../browser/cdp/screencast/browser-screencast-stream-types'
-import { readScreencastHostDeviceScaleFactor } from '../../../browser/cdp/screencast/browser-screencast-host-scale'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
@@ -10,21 +9,29 @@ const HOST_DISPLAY_ASLEEP_MESSAGE =
 
 export type ScreencastWindowHostHold = {
   release: () => void
-  captureOptions: Pick<BrowserScreencastOptions, 'noFrameMessage' | 'readHostDeviceScaleFactor'>
+  captureOptions: Pick<
+    BrowserScreencastOptions,
+    'noFrameMessage' | 'readHostDeviceScaleFactor' | 'watchHostDeviceScaleFactor'
+  >
 }
 
 /** A window host's pages are webviews that draw only while its window is drawn and its screen is on and unlocked. */
 export function holdScreencastWindowHost(
-  guest: Parameters<typeof readScreencastHostDeviceScaleFactor>[0],
+  guest: { id: number; getType(): string },
   host: Pick<RuntimeBrowserCommandHost, 'getAvailableAuthoritativeWindowId'>,
   onScreenLocked: (message: string) => void
 ): ScreencastWindowHostHold {
   // Offscreen pages, including those a serve host keeps after a desktop attaches, keep their own frame clock.
+  const desktop = getRuntimeDesktopSurface()
+  const captureOptions = {
+    readHostDeviceScaleFactor: () => desktop.browserGuestDeviceScaleFactor?.(guest.id) ?? 1,
+    watchHostDeviceScaleFactor: (listener: () => void) =>
+      desktop.watchBrowserGuestDeviceScaleFactor?.(guest.id, listener) ?? (() => {})
+  }
   const windowId = guest.getType() === 'webview' ? host.getAvailableAuthoritativeWindowId() : null
   if (windowId === null) {
-    return { release: () => {}, captureOptions: {} }
+    return { release: () => {}, captureOptions }
   }
-  const desktop = getRuntimeDesktopSurface()
   // Hidden host compositors stop producing guest frames when throttled.
   const releasePublication = desktop.holdRendererPublication?.(windowId)
   const releaseDisplay = desktop.holdDisplayAwake?.()
@@ -36,7 +43,7 @@ export function holdScreencastWindowHost(
       stopLockWatch?.()
     },
     captureOptions: {
-      readHostDeviceScaleFactor: () => readScreencastHostDeviceScaleFactor(guest),
+      ...captureOptions,
       noFrameMessage: () => {
         const state = desktop.readScreenState?.()
         return state === 'locked'

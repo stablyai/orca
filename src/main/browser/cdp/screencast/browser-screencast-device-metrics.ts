@@ -1,3 +1,4 @@
+import { clearGuestCdpInputScale, setGuestCdpInputScale } from '../debugger/guest-cdp-input-scale'
 import type { Debugger, WebContents } from 'electron'
 import {
   DEBUGGER_COMMAND_TIMEOUT_MS,
@@ -14,12 +15,11 @@ import type {
   BrowserScreencastOptions,
   BrowserScreencastViewport
 } from './browser-screencast-stream-types'
+import { positiveInteger, positiveNumber } from './browser-screencast-viewport-fit'
 import {
-  positiveInteger,
-  positiveNumber,
-  screencastViewportScale
-} from './browser-screencast-viewport-fit'
-import { screencastHostViewportSize } from './browser-screencast-guest-view-limit'
+  screencastHostViewportScale,
+  screencastHostViewportSize
+} from './browser-screencast-guest-view-limit'
 
 export type BrowserScreencastDeviceMetricsApplyOptions = {
   deadlineAt?: number
@@ -41,9 +41,11 @@ export type BrowserScreencastDeviceMetrics = {
   isApplied: (viewport: BrowserScreencastViewport) => boolean
   /** Chromium's mobile emulation cancels page zoom, so frames must not report it. */
   emulatesMobile: () => boolean
+  hostViewportScale: () => number
 }
 
 type AppliedDeviceMetrics = {
+  hostViewportScale: number
   hostDeviceScaleFactor: number
   width: number
   height: number
@@ -98,6 +100,9 @@ export function createBrowserScreencastDeviceMetrics(
 
   const dispose = (): void => {
     invalidateForNavigation()
+    if (!dbg.isAttached()) {
+      clearGuestCdpInputScale(webContents)
+    }
     if (canListen && !webContents.isDestroyed()) {
       webContents.removeListener('did-start-navigation', onStartNavigation)
       webContents.removeListener('did-navigate', onDidNavigate)
@@ -159,6 +164,7 @@ export function createBrowserScreencastDeviceMetrics(
     }
     deviceMetricsOverridden = false
     mobileEmulated = false
+    clearGuestCdpInputScale(webContents)
     return true
   }
 
@@ -227,14 +233,8 @@ export function createBrowserScreencastDeviceMetrics(
             height: viewportHeight,
             deviceScaleFactor,
             mobile,
-            // DPR changes CSS metrics; the viewport also sizes the compositor at that density.
-            viewport: {
-              x: 0,
-              y: 0,
-              width: viewportWidth,
-              height: viewportHeight,
-              scale: screencastViewportScale(options)
-            }
+            // Scale the view without pinning its viewport to the document origin.
+            scale: screencastHostViewportScale(options, hostDeviceScaleFactor)
           },
           screencastHostViewportSize(options, hostDeviceScaleFactor)!,
           opts?.deadlineAt
@@ -250,11 +250,20 @@ export function createBrowserScreencastDeviceMetrics(
       !webContents.isDestroyed() &&
       !webContents.isCrashed?.() &&
       dbg.isAttached()
-    const confirmed = noConcurrentWriter && noNavigationInvalidation
+    const confirmed =
+      noConcurrentWriter &&
+      noNavigationInvalidation &&
+      hostDeviceScaleFactor === (options.readHostDeviceScaleFactor?.() ?? 1)
     // The viewport batch bumps the epoch once; any higher delta means another writer intervened.
     if (localGeneration === metricsGeneration && confirmed) {
       appliedEpoch = epochAfter
+      setGuestCdpInputScale(
+        webContents,
+        screencastHostViewportScale(options, hostDeviceScaleFactor),
+        epochAfter
+      )
       appliedMetrics = {
+        hostViewportScale: screencastHostViewportScale(options, hostDeviceScaleFactor),
         hostDeviceScaleFactor,
         width: viewportWidth,
         height: viewportHeight,
@@ -290,6 +299,7 @@ export function createBrowserScreencastDeviceMetrics(
     dispose,
     isOverridden: () => deviceMetricsOverridden,
     isApplied,
-    emulatesMobile: () => mobileEmulated
+    emulatesMobile: () => mobileEmulated,
+    hostViewportScale: () => appliedMetrics?.hostViewportScale ?? 1
   }
 }

@@ -17,14 +17,6 @@ export function screencastViewportScale(viewport: BrowserScreencastViewport): nu
   )
 }
 
-export function canCaptureNativeScreencastViewport(options: BrowserScreencastOptions): boolean {
-  const scale = screencastViewportScale(options) * (options.deviceScaleFactor ?? 1)
-  return (
-    Math.round((options.viewportWidth ?? 0) * scale) <= options.maxWidth &&
-    Math.round((options.viewportHeight ?? 0) * scale) <= options.maxHeight
-  )
-}
-
 function isNear(value: number, expected: number): boolean {
   return Math.abs(value - expected) <= Math.max(2, expected * 0.02)
 }

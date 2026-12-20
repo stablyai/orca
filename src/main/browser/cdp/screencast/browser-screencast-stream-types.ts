@@ -25,6 +25,7 @@ export type BrowserScreencastOptions = {
   holdPaint: CapturePaintHold
   /** The compositor's density, independent of the emulated page DPR; offscreen hosts default to 1. */
   readHostDeviceScaleFactor?: () => number
+  watchHostDeviceScaleFactor?: (listener: () => void) => () => void
   /** Sizes an embedder-bounded webview's hosting box to match the requested screencast viewport; returns false if undelivered. */
   setHostViewport?: (
     size: { width: number; height: number } | null,

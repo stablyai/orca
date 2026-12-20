@@ -213,6 +213,7 @@ export function waitForOffscreenNativeCaptureLaneFree(
 
 /** Captures a viewport image via `webContents.capturePage`, enforcing single-flight offscreen lane occupancy. */
 export async function captureScreencastNativePageImage(args: {
+  size: { width: number; height: number }
   webContents: WebContents
   holdPaint: CapturePaintHold
   captureSignal: AbortSignal
@@ -259,8 +260,10 @@ export async function captureScreencastNativePageImage(args: {
       if (offscreen && laneRemainingMs <= 0) {
         return Promise.resolve(null)
       }
-      // The emulated surface already fits the viewport; CSS-sized crops lose pixels on a 1x host.
-      const nativeCapture = holdPaintUntilSettled(holdPaint, () => webContents.capturePage())
+      // Crop in host DIPs; the embedder can be larger than the emulated page.
+      const nativeCapture = holdPaintUntilSettled(holdPaint, () =>
+        webContents.capturePage({ x: 0, y: 0, ...args.size })
+      )
       if (offscreen) {
         captureState.abandon = registerOffscreenNativeCapture(
           webContents,
