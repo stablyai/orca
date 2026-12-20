@@ -85,28 +85,30 @@ async function apply(client, input) {
  * @param {ReturnType<typeof import('./engine.mjs').createEngineSource>} engine
  */
 export function registerGoals(orca, engine) {
-  orca.panels.handle('goals', async () => {
-    if (await sampleMode(orca)) {
-      return { configured: true, goals: SAMPLE_GOALS, error: null, sample: true }
-    }
-    try {
-      const client = await engine.client()
-      if (!client) {
-        return { configured: false, goals: [], error: null }
+  orca.panels.handle('goals', () =>
+    engine.consistent(async () => {
+      if (await sampleMode(orca)) {
+        return { configured: true, goals: SAMPLE_GOALS, error: null, sample: true }
       }
-      const [goals, tickets] = await Promise.all([client.goals.list(), client.tickets.list()])
-      return {
-        configured: true,
-        goals: goals.map(summary),
-        organisation: await organisation(orca),
-        tickets: tickets.slice(-MAX_TICKETS).map(({ id, title }) => ({ id, title })),
-        error: null
+      try {
+        const client = await engine.client()
+        if (!client) {
+          return { configured: false, goals: [], error: null }
+        }
+        const [goals, tickets] = await Promise.all([client.goals.list(), client.tickets.list()])
+        return {
+          configured: true,
+          goals: goals.map(summary),
+          organisation: await organisation(orca),
+          tickets: tickets.slice(-MAX_TICKETS).map(({ id, title }) => ({ id, title })),
+          error: null
+        }
+      } catch (error) {
+        const message = isEngineError(error) ? error.message : 'The engine is unreachable'
+        return { configured: true, goals: [], error: message }
       }
-    } catch (error) {
-      const message = isEngineError(error) ? error.message : 'The engine is unreachable'
-      return { configured: true, goals: [], error: message }
-    }
-  })
+    })
+  )
 
   // The engine validates the values and enforces the owner/admin role.
   orca.panels.handle('goalSave', async (input) => {

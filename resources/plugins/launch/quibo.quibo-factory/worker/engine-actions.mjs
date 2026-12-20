@@ -37,31 +37,33 @@ export function registerEngineActions(orca, engine) {
   // What was loaded stays visible while offline.
   let loaded = { organisation: '', tickets: {} }
 
-  orca.panels.handle('engine-actions', async ({ ticketIds }) => {
-    const organisation = await engine.organisation()
-    try {
-      const client = await engine.client()
-      if (!client) {
-        return { organisation, online: true, tickets: {}, error: null }
+  orca.panels.handle('engine-actions', ({ ticketIds }) =>
+    engine.consistent(async () => {
+      const organisation = await engine.organisation()
+      try {
+        const client = await engine.client()
+        if (!client) {
+          return { organisation, online: true, tickets: {}, error: null }
+        }
+        const [tickets, approvals, machines, actor] = await Promise.all([
+          client.tickets.list(),
+          client.approvals.list(),
+          client.machines.list(),
+          client.actor()
+        ])
+        const person = actor.kind === 'person'
+        const wanted = new Set(ticketIds)
+        const entries = tickets
+          .filter((ticket) => wanted.has(`T-${ticket.number}`))
+          .map((ticket) => [`T-${ticket.number}`, actionsFor(ticket, approvals, machines, person)])
+        loaded = { organisation, tickets: Object.fromEntries(entries) }
+        return { organisation, online: true, tickets: loaded.tickets, error: null }
+      } catch (error) {
+        const kept = loaded.organisation === organisation ? loaded.tickets : {}
+        return { organisation, online: false, tickets: kept, error: describe(error) }
       }
-      const [tickets, approvals, machines, actor] = await Promise.all([
-        client.tickets.list(),
-        client.approvals.list(),
-        client.machines.list(),
-        client.actor()
-      ])
-      const person = actor.kind === 'person'
-      const wanted = new Set(ticketIds)
-      const entries = tickets
-        .filter((ticket) => wanted.has(`T-${ticket.number}`))
-        .map((ticket) => [`T-${ticket.number}`, actionsFor(ticket, approvals, machines, person)])
-      loaded = { organisation, tickets: Object.fromEntries(entries) }
-      return { organisation, online: true, tickets: loaded.tickets, error: null }
-    } catch (error) {
-      const kept = loaded.organisation === organisation ? loaded.tickets : {}
-      return { organisation, online: false, tickets: kept, error: describe(error) }
-    }
-  })
+    })
+  )
 
   async function act({ ticketId: cardId, organisation }, run) {
     try {

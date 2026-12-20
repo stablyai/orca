@@ -47,13 +47,13 @@ export function setup(): void {
 }
 
 const COLUMNS = [
-  { key: 'name', label: 'Name' },
-  { key: 'input', label: 'Input', hideBelow: 'md' },
-  { key: 'output', label: 'Output', hideBelow: 'md' },
-  { key: 'cached', label: 'Cached', hideBelow: 'md' },
+  { key: 'name', label: 'Name', minWidth: 'md' as const },
+  { key: 'input', label: 'Input', hideBelow: 'md' as const },
+  { key: 'output', label: 'Output', hideBelow: 'md' as const },
+  { key: 'cached', label: 'Cached', hideBelow: 'md' as const },
   { key: 'total', label: 'Total' },
   { key: 'usd', label: 'USD' },
-  { key: 'eur', label: 'EUR', hideBelow: 'sm' }
+  { key: 'eur', label: 'EUR', hideBelow: 'md' as const }
 ]
 
 const count = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
