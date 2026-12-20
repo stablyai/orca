@@ -1,0 +1,199 @@
+import { randomBytes } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createApprovalService } from '../approvals'
+import { createBudgetService } from '../budget'
+import { TEST_DSN_ENV, type Actor, type EngineContext } from '../contracts'
+import { createDatabase } from '../db'
+import {
+  createTemporaryDatabase,
+  type TemporaryDatabase
+} from '../db/__fixtures__/temporary-database'
+import { createEventStore, createMemberService, createTicketService } from '../tickets'
+import { linkLocalDatabase, syncDatabases } from '.'
+
+const owner: Actor = { kind: 'person', memberId: 'boss', machineId: null, role: 'owner' }
+
+function services(temp: TemporaryDatabase): EngineContext {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these services read only these
+  const context = {
+    db: temp.db,
+    clock: { now: () => new Date('2026-01-01T00:00:00Z') }
+  } as EngineContext
+  context.events = createEventStore(context)
+  context.members = createMemberService(context)
+  context.tickets = createTicketService(context)
+  return context
+}
+
+describe.skipIf(!process.env[TEST_DSN_ENV])('sync of approvals, money, machines, doctor', () => {
+  const temps: TemporaryDatabase[] = []
+  let central: EngineContext
+  let local: EngineContext
+  let ticketId: string
+
+  async function database(): Promise<EngineContext> {
+    const temp = await createTemporaryDatabase()
+    temps.push(temp)
+    await temp.db.migrate()
+    return services(temp)
+  }
+  const sync = () => syncDatabases(local.db, central.db)
+  const rows = async (context: EngineContext, sql: string) => context.db.query(sql)
+  const both = async (sql: string) => [await rows(central, sql), await rows(local, sql)]
+  const limit = (context: EngineContext, amount: number) =>
+    createBudgetService(context).set(owner, {
+      scope: { kind: 'global', id: null },
+      tiers: [],
+      limit: amount
+    })
+  const addMachine = (context: EngineContext, id: string) =>
+    context.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind) VALUES ($1, 'boss', $1, 'computer')`,
+      [id]
+    )
+  const ask = (context: EngineContext, id: string, step: string) =>
+    context.db.query(
+      `INSERT INTO approvals (id, ticket_id, step, requested_at) VALUES ($1, $2, $3, now())`,
+      [id, ticketId, step]
+    )
+
+  beforeEach(async () => {
+    central = await database()
+    local = await database()
+    await central.db.query(`INSERT INTO members (id, name, role) VALUES ('boss', 'B', 'owner')`)
+    const project = await central.members.addProject(owner, {
+      name: 'p',
+      repo: null,
+      folder: '/tmp/p'
+    })
+    ticketId = (await central.tickets.create(owner, { projectId: project.id, title: 'T' })).id
+    await linkLocalDatabase(local.db, central.db)
+    await sync()
+  })
+  afterEach(async () => {
+    await Promise.all(temps.splice(0).map((temp) => temp.drop()))
+  })
+
+  it('adds offline spend once, next to central spend', async () => {
+    await addMachine(local, 'm')
+    const spend = { ticketId, machineId: 'm', amount: 2 }
+    await createBudgetService(local).record(owner, spend)
+    await createBudgetService(local).record(owner, spend)
+    await sync()
+    await createBudgetService(central).record(owner, spend)
+    const queued = await rows(local, 'SELECT * FROM outbox')
+    expect(queued).toEqual([])
+
+    await local.db.query('UPDATE sync_state SET position = 0')
+    await sync()
+    await sync()
+
+    const total = 'SELECT count(*)::int AS n, sum(amount)::float AS total FROM spend'
+    expect(await both(total)).toEqual([[{ n: 3, total: 6 }], [{ n: 3, total: 6 }]])
+  })
+
+  it('keeps the first decision of an approval', async () => {
+    await ask(central, 'a', 'deploy')
+    await sync()
+    await createApprovalService(central).decide(owner, 'a', 'rejected')
+    await createApprovalService(local).decide(owner, 'a', 'approved')
+
+    expect((await sync()).conflicts).toEqual([
+      { ticketId, field: 'approval', kept: 'rejected', rejected: 'approved' }
+    ])
+    expect(await both('SELECT decision FROM approvals')).toEqual([
+      [{ decision: 'rejected' }],
+      [{ decision: 'rejected' }]
+    ])
+    expect((await sync()).conflicts).toEqual([])
+  })
+
+  it('keeps one pending request when both sides asked for the same step', async () => {
+    await ask(central, 'first', 'deploy')
+    await ask(local, 'second', 'deploy')
+    await sync()
+
+    expect(await both('SELECT id FROM approvals')).toEqual([[{ id: 'first' }], [{ id: 'first' }]])
+  })
+
+  it('keeps the budget that reached central first', async () => {
+    await limit(central, 10)
+    await sync()
+    await limit(central, 20)
+    await limit(local, 30)
+
+    expect((await sync()).conflicts).toMatchObject([{ field: 'budget' }])
+    const amount = 'SELECT limit_amount::float AS amount FROM budgets'
+    expect(await both(amount)).toEqual([[{ amount: 20 }], [{ amount: 20 }]])
+  })
+
+  it('records a refused budget without wedging the rest of the outbox', async () => {
+    const member = await central.members.add(owner, 'M', 'member')
+    const { login, password } = await central.members.createLogin(owner, member.id)
+    await sync()
+    const me: Actor = { ...owner, memberId: member.id, role: 'member' }
+    const url = new URL(temps[0]!.dsn)
+    url.username = login
+    url.password = password
+    const asMember = createDatabase({ config: { dsn: url.toString() } })
+    const offline = `offline-${randomBytes(4).toString('hex')}`
+    try {
+      await createBudgetService(local).set(
+        { ...me, role: 'owner' },
+        { scope: { kind: 'global', id: null }, tiers: [], limit: 5 }
+      )
+      await local.tickets.comment(me, ticketId, offline)
+
+      const result = await syncDatabases(local.db, asMember)
+
+      expect(result.conflicts).toMatchObject([{ field: 'budgets', kept: null }])
+      expect(await rows(local, 'SELECT 1 FROM outbox')).toEqual([])
+      expect(await both('SELECT 1 FROM budgets')).toEqual([[], []])
+      expect((await central.tickets.comments(owner, ticketId)).map((m) => m.body)).toContain(
+        offline
+      )
+    } finally {
+      await asMember.close()
+      await central.db.query(`DROP OWNED BY ${login}`)
+      await central.db.query(`DROP ROLE ${login}`)
+    }
+  })
+
+  it('carries machines and finished doctor runs, and one side never stops the other', async () => {
+    await addMachine(local, 'mine')
+    await addMachine(central, 'theirs')
+    const run = (context: EngineContext, key: string, state: string) =>
+      context.db.query(
+        `INSERT INTO doctor_runs (ticket_id, case_key, state, started_at) VALUES ($1, $2, $3, now())`,
+        [ticketId, key, state]
+      )
+    await run(local, 'a', 'running')
+    await local.db.query(`UPDATE doctor_runs SET state = 'reported'`)
+    await run(central, 'b', 'running')
+    await sync()
+
+    expect(await both('SELECT id FROM machines ORDER BY id')).toEqual([
+      [{ id: 'mine' }, { id: 'theirs' }],
+      [{ id: 'mine' }, { id: 'theirs' }]
+    ])
+    const runs = 'SELECT case_key, state FROM doctor_runs ORDER BY case_key'
+    expect(await both(runs)).toEqual([
+      [
+        { case_key: 'a', state: 'reported' },
+        { case_key: 'b', state: 'running' }
+      ],
+      [{ case_key: 'a', state: 'reported' }]
+    ])
+  })
+
+  it('never copies machine secrets', async () => {
+    await addMachine(central, 'm')
+    await central.db.query(
+      `INSERT INTO machine_tokens (machine_id, token_hash) VALUES ('m', 'synthetic-hash')`
+    )
+    await sync()
+
+    expect(await rows(local, 'SELECT 1 FROM machine_tokens')).toEqual([])
+    expect(await rows(local, 'SELECT id FROM machines')).toEqual([{ id: 'm' }])
+  })
+})
