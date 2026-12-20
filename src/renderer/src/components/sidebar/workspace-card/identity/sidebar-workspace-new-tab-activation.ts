@@ -108,10 +108,16 @@ export function activateWorktreeForSidebarNewTab(args: {
   if ('refused' in outcome) {
     return false
   }
-  // Why: a pending checkout only shows its setup progress; the previous workspace stays active,
-  // so creating now would put the file or tab there instead of in the clicked card.
-  if (pendingCreation && useAppStore.getState().activeWorktreeId !== worktree.id) {
-    return false
+  // Why: a pending checkout only shows its setup progress; the previous workspace (or the same ID
+  // on another host) stays active, so creating now would put the file or tab there instead.
+  if (pendingCreation) {
+    const after = useAppStore.getState()
+    const cardIsActive =
+      after.activeWorktreeId === worktree.id &&
+      (!executionHostId || after.activeWorkspaceExecutionHostId === executionHostId)
+    if (!cardIsActive) {
+      return false
+    }
   }
   void resumeEphemeralVmWorkspace(worktree.id)
   onActivate?.()

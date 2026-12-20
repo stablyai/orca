@@ -121,12 +121,27 @@ describe('activateWorktreeForSidebarNewTab', () => {
     expect(onActivate).not.toHaveBeenCalled()
   })
 
+  it('stops when the pending worktree ID is active only on another host', () => {
+    mocks.state.pendingWorktreeCreations = {
+      'create-1': { creationId: 'create-1', status: 'creating', worktreeId: worktree.id }
+    }
+    mocks.state.activeWorktreeId = worktree.id
+    mocks.state.activeWorkspaceExecutionHostId = 'ssh:other'
+    const onActivate = vi.fn()
+    mocks.activateWorktree.mockReturnValue({ opened: { primaryTabId: null } })
+
+    expect(activateWorktreeForSidebarNewTab({ worktree, repo: undefined, onActivate })).toBe(false)
+    expect(mocks.activateWorktree).toHaveBeenCalled()
+    expect(onActivate).not.toHaveBeenCalled()
+  })
+
   it('allows creation once a pending worktree became the active workspace', () => {
     mocks.state.pendingWorktreeCreations = {
       'create-1': { creationId: 'create-1', status: 'creating', worktreeId: worktree.id }
     }
     mocks.activateWorktree.mockImplementation(() => {
       mocks.state.activeWorktreeId = worktree.id
+      mocks.state.activeWorkspaceExecutionHostId = 'ssh:box'
       return { opened: { primaryTabId: null } }
     })
 
