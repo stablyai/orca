@@ -29,7 +29,7 @@ export function createGitHubApi(): WebGitHubApi {
       route<WebGitHubResult<'repoSlug'>>(GITHUB_WEB_RPC_METHODS.repoSlug, args),
     repoUpstream: (args) =>
       route<WebGitHubResult<'repoUpstream'>>(GITHUB_WEB_RPC_METHODS.repoUpstream, args),
-    prForBranch: ({ wakeWslDistro: _wake, ...args }) =>
+    prForBranch: (args) =>
       route<WebGitHubResult<'prForBranch'>>(GITHUB_WEB_RPC_METHODS.prForBranch, args),
     refreshPRNow: async ({ candidate, reason, userRefresh }) => {
       const acceptMergedFallbackPR = shouldAcceptMergedFallbackPR(candidate)
