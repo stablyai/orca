@@ -65,3 +65,12 @@ export const resolveLarkWsEndpointBaseUrl = (
       readOverride(LARK_API_BASE_URL_ENV, env) ??
       defaultBaseUrl
   )
+
+export const resolveLarkEndpoints = (
+  defaultBaseUrl: string,
+  explicitBaseUrl?: string,
+  env: NodeJS.ProcessEnv = process.env
+): { apiBaseUrl: string; wsBaseUrl: string } => ({
+  apiBaseUrl: resolveLarkApiBaseUrl(defaultBaseUrl, explicitBaseUrl, env),
+  wsBaseUrl: resolveLarkWsEndpointBaseUrl(defaultBaseUrl, explicitBaseUrl, env)
+})

@@ -1,7 +1,13 @@
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { makeTestBot } from '../bots/bot.test-fixture'
 import { setMainHttpClient } from '../network/http-client'
+import { LarkCredentialStore } from './lark-credential-store'
 import {
   LARK_API_BASE_URL_ENV,
   LARK_WS_ENDPOINT_BASE_URL_ENV,
@@ -10,10 +16,14 @@ import {
   resolveLarkWsEndpointBaseUrl,
   validateLarkBaseUrlOverride
 } from './lark-endpoint-overrides'
+import { LarkHostService } from './lark-host-service'
 import { reportLarkConnectError } from './lark-probe-error'
 import { LarkRestClient } from './lark-rest-client'
+import { saveAndConnectLarkApp, toLarkAppStatus } from './lark-setup-service'
 import { LarkStateStore } from './lark-state-store'
 import { LarkWsManager } from './lark-ws-manager'
+
+const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 
 const APP_ID = 'cli_a1b2c3d4e5f60099'
 const APP_SECRET = 'sec_test_secret'
@@ -181,4 +191,94 @@ describe('Lark base URL overrides', () => {
     ])
     expect(manager.getConnectionHistory(APP_ID)[0]?.detail).toBe(`${server.baseUrl}/ws`)
   })
+
+  it.each([
+    {
+      label: 'invalid ORCA_LARK_API_BASE_URL (WS unset)',
+      envName: LARK_API_BASE_URL_ENV,
+      env: { [LARK_API_BASE_URL_ENV]: '   ' }
+    },
+    {
+      label: 'invalid ORCA_LARK_WS_ENDPOINT_BASE_URL (API unset)',
+      envName: LARK_WS_ENDPOINT_BASE_URL_ENV,
+      env: { [LARK_WS_ENDPOINT_BASE_URL_ENV]: 'wss://ws.example.com/ws' }
+    }
+  ])(
+    'refuses the whole app in LarkHostService and setup probe on $label',
+    async ({ envName, env }) => {
+      vi.useFakeTimers()
+      const mainFetchSpy = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
+      setMainHttpClient({ fetch: mainFetchSpy, proxySession: () => null })
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const prevSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
+      setSecretStore({
+        isEncryptionAvailable: () => true,
+        describeProtectionGap: () => null,
+        encryptString: (plaintext) => Buffer.from(plaintext, 'utf-8'),
+        decryptString: (ciphertext) => ciphertext.toString('utf-8')
+      })
+      const tmpDir = mkdtempSync(join(tmpdir(), 'orca-lark-override-'))
+      const credStore = new LarkCredentialStore(join(tmpDir, 'creds.json'))
+      const stateStore = new LarkStateStore(':memory:')
+      const bot = makeTestBot({ id: 'bot-1', name: 'Scout' })
+      await credStore.saveApp({
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        region: 'feishu',
+        botId: bot.id
+      })
+      const host = new LarkHostService({
+        userDataPath: tmpDir,
+        credentialStore: credStore,
+        stateStore,
+        getBots: () => [bot],
+        seam: () => null,
+        host: () => ({}),
+        isEnabled: () => true,
+        connectRetryBaseMs: 50
+      })
+      cleanups.push(
+        () => {
+          vi.useRealTimers()
+        },
+        () => host.stop(),
+        () => stateStore.close(),
+        () => rmSync(tmpDir, { recursive: true, force: true }),
+        () => {
+          if (prevSecretStore) {
+            Object.defineProperty(globalThis, SECRET_STORE_SLOT, prevSecretStore)
+          } else {
+            Reflect.deleteProperty(globalThis, SECRET_STORE_SLOT)
+          }
+        }
+      )
+
+      Object.assign(process.env, env)
+      const connectAppSpy = vi.spyOn(host, 'connectApp')
+      await host.start()
+      await vi.advanceTimersByTimeAsync(60_000)
+
+      expect(connectAppSpy).toHaveBeenCalledTimes(1)
+      expect(host.getRestClient(APP_ID)).toBeNull()
+      expect(mainFetchSpy).not.toHaveBeenCalled()
+
+      const states = await host.listAppStates()
+      expect(states).toHaveLength(1)
+      const status = toLarkAppStatus(states[0]!)
+      expect(status.wsState).toBe('failed')
+      expect(status.wsFailureReason).toBe('config_error')
+      expect(status.wsFailureDetail).toContain(envName)
+      expect(states[0]!.wsHistory[0]?.detail).toContain(envName)
+
+      await expect(
+        saveAndConnectLarkApp(host, async () => undefined, {
+          botId: bot.id,
+          appId: APP_ID,
+          appSecret: APP_SECRET,
+          region: 'feishu'
+        })
+      ).rejects.toThrow(envName)
+      expect(mainFetchSpy).not.toHaveBeenCalled()
+    }
+  )
 })
