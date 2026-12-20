@@ -151,7 +151,7 @@ describe('WSL Git pathspec and lock env forwarding', () => {
   })
 
   it.skipIf(originalPlatform === 'win32')(
-    'neutralizes all four WSL guest pathspec exports when running generated shell commands under /bin/sh',
+    'neutralizes all four WSL guest pathspec exports when running generated shell commands in bash',
     () => {
       const repo = mkdtempSync(path.join(tmpdir(), 'orca-wsl-pathspec-'))
       try {
@@ -202,14 +202,13 @@ describe('WSL Git pathspec and lock env forwarding', () => {
 
         Object.defineProperty(process, 'platform', { value: originalPlatform })
 
-        // The guest runs these under /bin/sh (dash on Debian/Ubuntu), so a bash-ism must fail here.
         // Depth-2 path fails under GIT_GLOB_PATHSPECS=1, GIT_NOGLOB_PATHSPECS=1, and GIT_LITERAL_PATHSPECS=1 without resets.
         for (const guestExport of [
           'GIT_NOGLOB_PATHSPECS=1',
           'GIT_LITERAL_PATHSPECS=1',
           'GIT_GLOB_PATHSPECS=1'
         ]) {
-          const out = execFileSync('/bin/sh', ['-c', `export ${guestExport}; ${lsFilesShellCmd}`], {
+          const out = execFileSync('bash', ['-c', `export ${guestExport}; ${lsFilesShellCmd}`], {
             encoding: 'utf8'
           })
           const found = out
@@ -221,7 +220,7 @@ describe('WSL Git pathspec and lock env forwarding', () => {
 
         // Magic pathspec fails under GIT_LITERAL_PATHSPECS=1 without resets.
         const magicOut = execFileSync(
-          '/bin/sh',
+          'bash',
           ['-c', `export GIT_LITERAL_PATHSPECS=1; ${magicShellCmd}`],
           { encoding: 'utf8' }
         )
@@ -229,7 +228,7 @@ describe('WSL Git pathspec and lock env forwarding', () => {
 
         // ls-tree exits 128 under GIT_ICASE_PATHSPECS=1 or GIT_GLOB_PATHSPECS=1 without resets.
         for (const guestExport of ['GIT_ICASE_PATHSPECS=1', 'GIT_GLOB_PATHSPECS=1']) {
-          const out = execFileSync('/bin/sh', ['-c', `export ${guestExport}; ${lsTreeShellCmd}`], {
+          const out = execFileSync('bash', ['-c', `export ${guestExport}; ${lsTreeShellCmd}`], {
             encoding: 'utf8'
           })
           expect(out.split('\0').filter(Boolean)).toEqual(['.gitattributes', 'a/b/.gitattributes'])

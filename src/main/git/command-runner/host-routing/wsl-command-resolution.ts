@@ -294,8 +294,7 @@ export function resolveCommand(
   return withWslProcessGroupTermination(
     {
       ...base,
-      // The command is POSIX sh; a distro without bash still runs it.
-      args: buildWslExecArgs(wsl.distro, ['/bin/sh', '-c', shellCmd]),
+      args: buildWslExecArgs(wsl.distro, ['bash', '-c', shellCmd]),
       wslMode: 'non-login-shell'
     },
     options.terminationBarrier
