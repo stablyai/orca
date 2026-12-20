@@ -308,6 +308,29 @@ describe('closeBotChatForArchive', () => {
     }
   )
 
+  it('scopes a bot agent to its own bot while preserving owner CLI behavior', async () => {
+    const { bot, runtime, bots } = await setup()
+    const other = { ...bot, id: 'bot-other', name: 'Other Bot', folderWorkspaceId: 'fw-other' }
+    bots.push(other)
+    const closeMethod = BOT_CHATS_METHODS.find((method) => method.name === 'bots.chats.close')!
+    const context = asStub<RpcContext>({
+      runtime,
+      caller: { kind: 'local-cli' },
+      callerScope: { kind: 'host' }
+    })
+
+    await expect(
+      closeMethod.handler({ bot: other.name, callerSessionId: HOME, chatIds: [TASK_CHAT] }, context)
+    ).rejects.toThrow('A bot agent may only close its own bot’s chats.')
+
+    expect(
+      await closeMethod.handler(
+        { bot: bot.name, callerSessionId: HOME, chatIds: [TASK_CHAT] },
+        context
+      )
+    ).toMatchObject({ results: [{ chatId: TASK_CHAT, status: 'closed' }] })
+  })
+
   it('rejects a read-only Look Around caller at the runtime boundary', async () => {
     const { bot, runtime, setLook } = await setup()
     setLook([TASK_CHAT])
@@ -337,6 +360,30 @@ describe('closeBotChatForArchive', () => {
     expect(r.host.hasSession(TASK_CHAT)).toBe(true)
     expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
     expect(tabPeople.get(TASK_CHAT)).toEqual(['owner', 'teammate:finish-bot:acct-2'])
+  })
+
+  it('rechecks a teammate hold after the worker stops before retiring any tab', async () => {
+    const { rig: r, bot, runtime } = await setup()
+    let teammate = false
+    vi.spyOn(runtime, 'chatTabPeople').mockImplementation(() =>
+      teammate ? ['owner', 'teammate:finish-bot:acct-2'] : ['owner']
+    )
+    const closeChatTabs = vi.spyOn(runtime, 'closeChatTabs')
+    const close = r.host.close
+    vi.spyOn(r.host, 'close').mockImplementation(async (...args) => {
+      const result = await close(...args)
+      teammate = true
+      return result
+    })
+
+    expect(await closeBotChatForArchive(runtime, bot.id, TASK_CHAT)).toEqual({
+      chatId: TASK_CHAT,
+      status: 'refused',
+      reason: 'uncertain'
+    })
+    expect(closeChatTabs).not.toHaveBeenCalled()
+    expect(r.host.hasSession(TASK_CHAT)).toBe(false)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
   })
 
   it('admits only owner-workspace caller classes', async () => {

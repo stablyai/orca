@@ -167,6 +167,11 @@ export async function closeBotChatForArchive(
     const outcome = await closeStructuredAgentSessionChild(sessionId, {
       runtime,
       closesHeldTab: true,
+      afterClose: () => {
+        if (hasTeammateHold(runtime, sessionId)) {
+          throw new Error('A teammate opened this chat while the agent was closing.')
+        }
+      },
       admitClose: (work) => work.state === 'idle' && recheck()
     })
     if (!outcome.stopped) {
