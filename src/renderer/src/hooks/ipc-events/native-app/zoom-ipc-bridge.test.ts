@@ -64,3 +64,35 @@ it('falls through to UI zoom when chat matches the terminal interface', () => {
   expect(applyUIZoom).toHaveBeenCalledOnce()
   expect(uiSet).toHaveBeenCalledWith({ uiZoomLevel: expect.any(Number) })
 })
+
+function focusBotItemPaneWith(matchTerminalInterface: boolean): void {
+  vi.stubGlobal('document', {
+    activeElement: {
+      closest: (selector: string) => (selector === '[data-bot-item-pane]' ? {} : null)
+    }
+  })
+  store.state = {
+    activeView: 'terminal',
+    activeTabType: 'editor',
+    settings: { nativeChatAppearance: { matchTerminalInterface } }
+  }
+}
+
+it('zooms the chat font for in, out, and reset when focused inside a bot item pane', () => {
+  focusBotItemPaneWith(false)
+  dispatchTerminalZoom('in')
+  dispatchTerminalZoom('out')
+  dispatchTerminalZoom('reset')
+  expect(writeNativeChatFontSize).toHaveBeenNthCalledWith(1, 'increase')
+  expect(writeNativeChatFontSize).toHaveBeenNthCalledWith(2, 'decrease')
+  expect(writeNativeChatFontSize).toHaveBeenNthCalledWith(3, 'reset')
+  expect(applyUIZoom).not.toHaveBeenCalled()
+})
+
+it('falls through to UI zoom inside a bot item pane when chat matches the terminal interface', () => {
+  focusBotItemPaneWith(true)
+  dispatchTerminalZoom('in')
+  expect(writeNativeChatFontSize).not.toHaveBeenCalled()
+  expect(applyUIZoom).toHaveBeenCalledOnce()
+  expect(uiSet).toHaveBeenCalledWith({ uiZoomLevel: expect.any(Number) })
+})

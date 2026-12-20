@@ -6,7 +6,7 @@ import { NativeChatDeferredCodeBlock } from '../../native-chat/markdown/code/Nat
 
 // Chat spacing, tightened for item cards: no outer block margins, smaller gaps around code and headings.
 const ITEM_DENSITY =
-  'text-[13px] leading-[19px] text-foreground [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_[data-native-chat-code-block]]:my-2 [&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_:is(h1,h2,h3,h4,h5,h6)]:mb-1'
+  'text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)] text-foreground [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_[data-native-chat-code-block]]:my-2 [&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_:is(h1,h2,h3,h4,h5,h6)]:mb-1'
 
 /** For a note under an event: the event body's muted tone on every part. */
 export const BOT_ITEM_MARKDOWN_MUTED = 'text-muted-foreground [&_*]:text-muted-foreground'

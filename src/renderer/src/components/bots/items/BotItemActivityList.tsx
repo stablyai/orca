@@ -102,7 +102,7 @@ function WorkerStartRow({
   )
   return (
     <div className="@container/worker-start" title={`${actor} ${started} ${title}`}>
-      <div className="group/worker-start relative grid min-h-6 grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2 rounded-md px-4 py-1 text-[13px] leading-5 text-muted-foreground hover:bg-foreground/[0.04] @min-[380px]/worker-start:grid-cols-[20px_minmax(0,1fr)_auto]">
+      <div className="group/worker-start relative grid min-h-6 grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2 rounded-md px-4 py-1 text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)] text-muted-foreground hover:bg-foreground/[0.04] @min-[380px]/worker-start:grid-cols-[20px_minmax(0,1fr)_auto]">
         <WorkerStartIcon agent={entry.link.agent} />
         <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
           <b className={BOT_ITEM_ACTOR}>{actor}</b> {started}{' '}
@@ -110,7 +110,7 @@ function WorkerStartRow({
         </span>
         <NativeChatMessageTimestamp
           timestamp={entry.at}
-          className="col-start-2 text-2xs leading-4 whitespace-nowrap text-muted-foreground @min-[380px]/worker-start:col-start-3 @min-[380px]/worker-start:pt-0.5 @min-[380px]/worker-start:leading-5"
+          className="col-start-2 text-2xs leading-4 whitespace-nowrap text-muted-foreground @min-[380px]/worker-start:col-start-3 @min-[380px]/worker-start:pt-0.5 @min-[380px]/worker-start:leading-[var(--bot-item-text-leading,19px)]"
         />
       </div>
     </div>
@@ -307,7 +307,7 @@ export function BotItemActivityList({
       </div>
       {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
       {shown.length > 0 || wait || pending?.shown.length ? null : (
-        <p className="pt-0.5 text-xs leading-[18px] text-muted-foreground">
+        <p className="pt-0.5 text-xs leading-[var(--bot-item-meta-leading,18px)] text-muted-foreground">
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </p>
       )}

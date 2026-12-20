@@ -28,6 +28,7 @@ import {
 import { registerDictationInputOwner } from '@/components/dictation/dictation-insertion-target'
 import { BotItemAnswerSentContext } from '@/components/bots/items/bot-item-answer-sent'
 import { BotItemLinkOpenedContext } from '@/components/bots/items/bot-item-link-opened'
+import { useBotItemFontSizeStyle } from '@/components/bots/items/use-bot-item-font-size-style'
 import { ActivityItemLinkBotContext } from '@/components/native-chat/markdown/native-chat-markdown-item-links'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
@@ -307,6 +308,7 @@ function ActivityInboxBotItemPopoverPane({
   children: (commentRef: React.RefObject<BotItemCommentBoxHandle | null>) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const fontSizeStyle = useBotItemFontSizeStyle()
   const offline = useBotHostOffline(bot.hostId)
   const openShortcutHint =
     getShortcutPlatform() === 'darwin'
@@ -325,6 +327,7 @@ function ActivityInboxBotItemPopoverPane({
       ref={paneRef}
       data-bot-item-pane=""
       tabIndex={-1}
+      style={fontSizeStyle}
       className="@container/item-pane flex min-h-0 flex-1 flex-col outline-none"
       onKeyDown={(event) => {
         if (event.key !== 'Escape') {

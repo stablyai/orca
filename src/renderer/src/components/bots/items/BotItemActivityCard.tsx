@@ -125,14 +125,14 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
                   {avatar}
                   {heading ? (
                     // Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways.
-                    <div className="min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere]">
+                    <div className="min-w-0 flex-1 text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)] [overflow-wrap:anywhere]">
                       {heading}
                     </div>
                   ) : (
                     <div className="flex min-w-0 items-center gap-1.5">
                       <b
                         title={name}
-                        className="min-w-0 truncate text-[13px] leading-5 font-medium text-foreground"
+                        className="min-w-0 truncate text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)] font-medium text-foreground"
                       >
                         {name}
                       </b>
@@ -142,7 +142,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
                 </div>
                 <NativeChatMessageTimestamp
                   timestamp={at}
-                  className="ml-auto shrink-0 text-2xs leading-5 text-muted-foreground"
+                  className="ml-auto shrink-0 text-2xs leading-[var(--bot-item-text-leading,19px)] text-muted-foreground"
                 />
               </div>
               {children}
@@ -154,7 +154,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
               <span className="ml-auto flex shrink-0 @max-[380px]/item-activity:ml-0 @max-[380px]/item-activity:basis-full">
                 <NativeChatMessageTimestamp
                   timestamp={at}
-                  className="text-2xs leading-[19px] text-muted-foreground"
+                  className="text-2xs leading-[var(--bot-item-text-leading,19px)] text-muted-foreground"
                 />
               </span>
             </div>

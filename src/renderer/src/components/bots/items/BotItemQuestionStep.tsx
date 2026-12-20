@@ -47,7 +47,8 @@ export function BotItemAnswerLine({
   onClick?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const line = 'block w-full text-left text-[13px] leading-[19px] text-muted-foreground'
+  const line =
+    'block w-full text-left text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)] text-muted-foreground'
   const lead = `${botItemQuestionLine(question)} → `
   const answerClass = 'text-foreground/72 [overflow-wrap:anywhere]'
   return onClick ? (
@@ -302,7 +303,7 @@ export function BotItemQuestionStep({
               />
             ) : (
               // Answered by a comment that named no line: the comment shows as itself.
-              <p className="py-1 text-[13px] leading-[19px] text-muted-foreground">
+              <p className="py-1 text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)] text-muted-foreground">
                 {botItemQuestionLine(decision.question)}
               </p>
             )}

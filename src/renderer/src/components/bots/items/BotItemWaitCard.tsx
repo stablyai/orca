@@ -56,7 +56,7 @@ export function BotItemWaitCard({
       at={at}
     >
       {attributed ? (
-        <div className="flex items-center gap-1.5 text-[13px] leading-[19px] text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)] text-muted-foreground">
           <BotItemStatusIcon status="waiting" />
           {title}
         </div>

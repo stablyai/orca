@@ -27,7 +27,7 @@ export function BotItemCommentFiles({
     return null
   }
   return (
-    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
+    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--bot-item-text-size,13px)]">
       {paths.map((path) => {
         const name = chatTextAttachmentName(
           path,

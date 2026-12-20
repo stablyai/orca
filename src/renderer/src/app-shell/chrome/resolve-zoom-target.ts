@@ -36,6 +36,22 @@ export function focusedBrowserPageId(activeElement: unknown): string | null {
   return null
 }
 
+function hasClass(element: unknown, token: string): boolean {
+  if (typeof element !== 'object' || element === null || !('classList' in element)) {
+    return false
+  }
+  const { classList } = element
+  if (
+    typeof classList === 'object' &&
+    classList !== null &&
+    'contains' in classList &&
+    typeof classList.contains === 'function'
+  ) {
+    return Boolean(classList.contains(token))
+  }
+  return false
+}
+
 /** Zoom belongs to the focused surface within the current workspace. */
 export function resolveZoomTarget(args: {
   activeView: TopLevelView
@@ -43,16 +59,9 @@ export function resolveZoomTarget(args: {
   activeElement: unknown
 }): 'terminal' | 'editor' | 'simulator' | 'chat' | 'browser' | 'ui' {
   const { activeView, activeTabType, activeElement } = args
-  const terminalInputFocused =
-    typeof activeElement === 'object' &&
-    activeElement !== null &&
-    'classList' in activeElement &&
-    typeof (activeElement as { classList?: { contains?: unknown } }).classList?.contains ===
-      'function' &&
-    (activeElement as { classList: { contains: (token: string) => boolean } }).classList.contains(
-      'xterm-helper-textarea'
-    )
+  const terminalInputFocused = hasClass(activeElement, 'xterm-helper-textarea')
   const chatFocused = Boolean(closestFocusedElement(activeElement, '[data-native-chat-root]'))
+  const botItemPaneFocused = Boolean(closestFocusedElement(activeElement, '[data-bot-item-pane]'))
   const editorFocused = Boolean(
     closestFocusedElement(
       activeElement,
@@ -63,6 +72,9 @@ export function resolveZoomTarget(args: {
   // Address-bar/toolbar focus zooms its page; floating browsers can own focus over Tasks/Settings.
   if (focusedBrowserPageId(activeElement)) {
     return 'browser'
+  }
+  if (botItemPaneFocused) {
+    return 'chat'
   }
   if (activeView !== 'terminal') {
     return 'ui'
