@@ -88,15 +88,18 @@ export function readCodexParseStateSnapshot(
   ) {
     return null
   }
-  // Older snapshots taken before a request cannot tell setup from XML pasted during the first turn.
-  if (
-    inInitialContext === undefined &&
-    sawSessionMeta &&
-    historyMode !== 'paginated' &&
-    titleSource !== 'user' &&
-    !accumulator.lastUserPrompt
-  ) {
-    return null
+  if (inInitialContext === undefined && sawSessionMeta && historyMode !== 'paginated') {
+    // An old checkpoint can outlive its repaired row or end before the first turn.
+    const marker = '<environment_context>'
+    const hasRequest = titleSource === 'user' || accumulator.lastUserPrompt !== null
+    if (
+      !hasRequest ||
+      accumulator.title?.startsWith(marker) ||
+      accumulator.firstUserPrompt?.startsWith(marker) ||
+      accumulator.previewMessages.some((m) => m.role === 'user' && m.text.startsWith(marker))
+    ) {
+      return null
+    }
   }
   return {
     accumulator: { ...accumulator, messages },
