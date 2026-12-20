@@ -25,6 +25,7 @@ import {
 import { antigravitySignInHoldsNativeLogin } from './antigravity-chat-sign-in'
 
 const hostBackend = (home: string) => createAntigravityHostCredentialBackend(home)
+export const readSystemAgyLogin = (home: string) => hostBackend(home).read()
 let service: AntigravityAccountService | null = null
 let driftSyncDirty = false
 const guestReads = new Map<string, Promise<void>>()

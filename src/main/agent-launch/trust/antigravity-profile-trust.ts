@@ -18,23 +18,9 @@ const canonicalPath = (path: string) => realpath(path).catch(() => path)
 const PINNED_FLAGS = constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0)
 const stamp = (e?: BigIntStats) => e && [e.dev, e.ino, e.mtimeNs, e.ctimeNs, e.size].join('-')
 
-export const managedAntigravitySettingsPath = (userDataDir: string, accountId: string): string =>
-  join(
-    paths.antigravityProfileAppDataDir(paths.antigravityProfileDir(userDataDir, accountId)),
-    'settings.json'
-  )
-
-function readTrustedWorkspaces(config: Record<string, unknown>): string[] {
-  const raw = config.trustedWorkspaces
-  if (raw === undefined) {
-    return []
-  }
-  assert(
-    Array.isArray(raw) && raw.every((x): x is string => typeof x === 'string'),
-    'Malformed Antigravity trustedWorkspaces setting.'
-  )
-  return raw
-}
+const appName = paths.ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
+export const managedAntigravitySettingsPath = (data: string, id: string) =>
+  join(paths.antigravityProfileDir(data, id), appName, 'settings.json')
 
 async function rejectAlias(path: string, target?: BigIntStats) {
   const entry = await stat(path, { bigint: true }).catch(async (error: unknown) => {
@@ -50,23 +36,16 @@ async function rejectAlias(path: string, target?: BigIntStats) {
 }
 
 async function publish(file: string, dir: string, serialized: string, verify: () => Promise<void>) {
-  assert(Buffer.byteLength(serialized, 'utf8') <= limit, 'Settings too large.')
+  const size = Buffer.byteLength(serialized)
+  assert(size <= limit, 'Settings too large.')
   const temp = `${file}.${randomUUID()}.tmp`
-  const handle = await open(
-    temp,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
-    0o600
-  )
+  const handle = await open(temp, 'wx', 0o600)
   let published = false
   try {
     await handle.writeFile(serialized)
     await handle.sync()
     const staged = await handle.stat({ bigint: true })
-    assert(
-      staged.isFile() &&
-        staged.nlink === 1n &&
-        Number(staged.size) === Buffer.byteLength(serialized)
-    )
+    assert(staged.isFile() && staged.nlink === 1n && Number(staged.size) === size)
     published = await renameFileWithWindowsRetryAsync(temp, file, async () => {
       await verify()
       assert.equal(stamp(await privateEntry(temp)), stamp(staged))
@@ -87,7 +66,7 @@ async function publish(file: string, dir: string, serialized: string, verify: ()
   }
 }
 
-async function editSettings(
+export async function editManagedTrust(
   profileDir: string,
   entry: string,
   grant: boolean,
@@ -97,22 +76,21 @@ async function editSettings(
   const identity = await paths.profileDirectoryIdentity(profileDir)
   const app = paths.antigravityProfileAppDataDir(profileDir)
   const realHome = await realpath(profileDir)
-  const name = paths.ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
   await paths.privateDirectory(app, false)
-  assert.equal(await realFolderUnderRoot(realHome, realHome, [name]), 'real')
+  assert.equal(await realFolderUnderRoot(realHome, realHome, [appName]), 'real')
   const handle = process.platform === 'linux' ? await open(app, PINNED_FLAGS) : null
   try {
-    const dir = handle ? `/proc/self/fd/${handle.fd}` : join(realHome, name)
+    const dir = handle ? `/proc/self/fd/${handle.fd}` : join(realHome, appName)
     const parent = await stat(dir, { bigint: true })
     const file = join(dir, 'settings.json')
-    const external = join(homedir(), '.gemini', name)
+    const external = join(homedir(), '.gemini', appName)
     const verify = async () => {
       await checkRoot()
       assert.equal(await paths.profileDirectoryIdentity(profileDir), identity)
       await paths.assertCommitted(profileDir)
       const actual = await privateEntry(app)
       assert(actual?.isDirectory() && actual.dev === parent.dev && actual.ino === parent.ino)
-      assert.equal(await realpath(dir), join(realHome, name))
+      assert.equal(await realpath(dir), join(realHome, appName))
       await rejectAlias(external, parent)
     }
     await verify()
@@ -123,23 +101,22 @@ async function editSettings(
     if (before && process.platform !== 'win32') {
       assert.equal(Number(before.uid), process.getuid?.())
     }
-    const raw = before
-      ? new TextDecoder('utf-8', { fatal: true }).decode(
-          await readPrivateBytes(file, before, limit)
-        )
-      : '{}'
+    const decoder = new TextDecoder('utf-8', { fatal: true })
+    const raw = before ? decoder.decode(await readPrivateBytes(file, before, limit)) : '{}'
     const parsed: unknown = parseJsonWithoutByteOrderMark(raw)
     assert(
       parsed && typeof parsed === 'object' && !Array.isArray(parsed),
       'Malformed Antigravity profile settings.'
     )
     const config = Object.fromEntries(Object.entries(parsed))
-    const existing = readTrustedWorkspaces(config)
-    if (grant) {
-      for (const item of existing) {
-        if (item === entry || (await canonicalPath(item)) === entry) {
-          return false
-        }
+    const { trustedWorkspaces: existing = [] } = config
+    assert(
+      Array.isArray(existing) && existing.every((x) => typeof x === 'string'),
+      'Malformed trustedWorkspaces'
+    )
+    for (const item of grant ? existing : []) {
+      if (item === entry || (await canonicalPath(item)) === entry) {
+        return false
       }
     }
     const trustedWorkspaces = grant
@@ -176,18 +153,10 @@ export async function grantManagedAntigravityWorkspaceTrust(args: {
   assert.equal(profile, args.profileDir)
   const root = paths.antigravityProfilesRoot(args.userDataDir)
   const identity = await paths.profileDirectoryIdentity(root)
-  const changed = await editSettings(profile, entry, true, async () =>
+  const changed = await editManagedTrust(profile, entry, true, async () =>
     assert.equal(await paths.profileDirectoryIdentity(root), identity)
   )
   return changed
     ? { settingsPath: managedAntigravitySettingsPath(args.userDataDir, args.accountId), entry }
     : null
-}
-
-export async function removeManagedAntigravityWorkspaceTrust(
-  profileDir: string,
-  written: string,
-  checkRoot: () => Promise<void>
-) {
-  return editSettings(profileDir, written, false, checkRoot)
 }

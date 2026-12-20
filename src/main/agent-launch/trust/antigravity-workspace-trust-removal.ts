@@ -16,10 +16,7 @@ import {
   createAgentTrustOwnershipLedger,
   type CreatedTrustRecord
 } from './agent-trust-ownership-ledger'
-import {
-  managedAntigravitySettingsPath,
-  removeManagedAntigravityWorkspaceTrust
-} from './antigravity-profile-trust'
+import { managedAntigravitySettingsPath, editManagedTrust } from './antigravity-profile-trust'
 
 /**
  * Worker-only: removes the `trustedWorkspaces` entries Orca appended for `workspacePath`, keeping
@@ -73,10 +70,7 @@ export async function removeOrcaCreatedAntigravityProfileTrust(
     typeof data === 'string' && isAbsolute(data) && !/^[\\/]{2}/.test(data),
     'Expected local absolute profile directory.'
   )
-  const ownership = createAgentTrustOwnershipLedger(
-    () => ledgerPath,
-    (p) => resolve(p)
-  )
+  const ownership = createAgentTrustOwnershipLedger(() => ledgerPath, resolve)
   const root = antigravityProfilesRoot(data)
   const candidates = ownership.listRecords(workspacePath).flatMap((record) => {
     const id = relative(root, record.configPath).split(sep)[0]
@@ -98,30 +92,28 @@ export async function removeOrcaCreatedAntigravityProfileTrust(
   const checkRoot = async () => assert.equal(await generation(), initial)
   await profileContext(data, homedir())
   await checkRoot()
-  if (index?.root !== root || index.generation !== initial) {
+  const load = async () => {
     const entries = initial ? await readdir(root) : []
-    index = {
-      root,
-      generation: initial,
-      names: new Set(entries),
-      folded: new Set(entries.map((name) => name.toLowerCase()))
-    }
+    const folded = new Set(entries.map((name) => name.toLowerCase()))
+    return { root, generation: initial, names: new Set(entries), folded }
   }
-  const { names, folded } = index
+  if (index?.root !== root || index.generation !== initial) {
+    index = await load()
+  }
   const forget: CreatedTrustRecord[] = []
   for (const { id, record } of candidates) {
     try {
-      if (names.has(id)) {
+      const dir = antigravityProfileDir(data, id)
+      if (!index.folded.has(id.toLowerCase()) && (await privateEntry(dir).catch(() => true))) {
+        index = await load()
+        assert(index.folded.has(id.toLowerCase()))
+      }
+      if (index.names.has(id)) {
         await checkRoot()
-        const removed = await removeManagedAntigravityWorkspaceTrust(
-          antigravityProfileDir(data, id),
-          record.written,
-          checkRoot
-        )
-        if (!removed) {
+        if (!(await editManagedTrust(dir, record.written, false, checkRoot))) {
           continue
         }
-      } else if (folded.has(id.toLowerCase())) {
+      } else if (index.folded.has(id.toLowerCase())) {
         continue
       }
       forget.push(record)

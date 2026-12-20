@@ -1,22 +1,11 @@
-import {
-  existsSync,
-  linkSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+import * as fs from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import * as files from '../../antigravity/antigravity-private-file'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import {
-  ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
-  antigravityProfileDir,
-  pendingPath
-} from '../../antigravity/profiles/antigravity-profile-paths'
+import * as profiles from '../../antigravity/profiles/antigravity-profile-paths'
 import { handleCodexProjectTrustRequest } from '../../codex/trust/project-trust/codex-project-trust-worker-entry'
 import { createAgentTrustOwnershipLedger } from './agent-trust-ownership-ledger'
 import { applyAgentWorkspaceTrust } from './agent-workspace-trust'
@@ -69,10 +58,11 @@ describe('removeOrcaCreatedAntigravityTrust', () => {
   })
 })
 
-function makeProfile(userDataDir: string, id: string) {
-  const profileDir = antigravityProfileDir(userDataDir, id)
-  const appDir = join(profileDir, ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME)
-  mkdirSync(appDir, { recursive: true, mode: 0o700 })
+function makeProfile(id: string) {
+  const userDataDir = profileUserDataDir
+  const profileDir = profiles.antigravityProfileDir(userDataDir, id)
+  const appDir = join(profileDir, 'antigravity-cli')
+  fs.mkdirSync(appDir, { recursive: true, mode: 0o700 })
   return { profileDir, settingsPath: managedAntigravitySettingsPath(userDataDir, id) }
 }
 
@@ -91,8 +81,8 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
   it('grants only into committed managed profiles and short-circuits default, SSH, and WSL', async () => {
     const home = profileUserDataDir
     const ws = join(home, 'project')
-    mkdirSync(ws)
-    const profA = makeProfile(profileUserDataDir, 'acctA')
+    fs.mkdirSync(ws)
+    const profA = makeProfile('acctA')
     writeJson(profA.settingsPath, { trustedWorkspaces: ['/user/keep'], theme: 'dark' }, '\uFEFF')
     const routeA = { accountId: 'acctA', profileDir: profA.profileDir }
     const grant = (ctx: Partial<Parameters<typeof applyAgentWorkspaceTrust>[2]>) =>
@@ -112,7 +102,7 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
       expect(await grant(ctx)).toEqual({})
       expect(readFileSync(profA.settingsPath, 'utf8')).toBe(original)
     }
-    expect(existsSync(join(home, '.gemini'))).toBe(false)
+    expect(fs.existsSync(join(home, '.gemini'))).toBe(false)
     await grant({ antigravityManagedRoute: routeA })
     expect(JSON.parse(readFileSync(profA.settingsPath, 'utf8'))).toEqual({
       trustedWorkspaces: ['/user/keep', ws],
@@ -122,14 +112,9 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
 
   it('leaves invalid bytes, oversized output and externally aliased settings untouched', async () => {
     const home = profileUserDataDir
-    const { profileDir, settingsPath } = makeProfile(home, 'id')
-    const grant = () =>
-      grantManagedAntigravityWorkspaceTrust({
-        userDataDir: home,
-        accountId: 'id',
-        profileDir,
-        workspacePath: home
-      })
+    const { profileDir, settingsPath } = makeProfile('id')
+    const args = { userDataDir: home, accountId: 'id', profileDir, workspacePath: home }
+    const grant = () => grantManagedAntigravityWorkspaceTrust(args)
     writeJson(settingsPath, { trustedWorkspaces: 'invalid' })
     await expect(grant()).rejects.toThrow(/Malformed/)
     const invalid = Buffer.from('{"x":"\xff"}', 'latin1')
@@ -141,8 +126,8 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
     await expect(grant()).rejects.toThrow(/too large/)
     expect(readFileSync(settingsPath, 'utf8') === huge).toBe(true)
     writeFileSync(settingsPath, '{}')
-    mkdirSync(join(home, '.gemini'))
-    symlinkSync(
+    fs.mkdirSync(join(home, '.gemini'))
+    fs.symlinkSync(
       join(profileDir, 'antigravity-cli'),
       join(home, '.gemini', 'antigravity-cli'),
       'junction'
@@ -155,51 +140,45 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
     const u = profileUserDataDir
     const led = join(u, 'ledger.json')
     const ws = join(u, 'worktree')
-    const extDir = join(u, 'external', '.gemini', 'antigravity-cli')
-    mkdirSync(extDir, { recursive: true })
-    const [pA, pB, pPend, pHard, pBad] = ['AcctA', 'B', 'pending', 'hard', 'bad'].map((id) =>
-      makeProfile(u, id)
-    )
+    const extDir = join(u, 'external')
+    fs.mkdirSync(extDir)
+    const [pA, pB, pPend, pHard, pBad] = ['AcctA', 'B', 'pending', 'hard', 'bad'].map(makeProfile)
     const ext = join(extDir, 'settings.json')
     const victim = join(u, 'hardlink-victim.json')
-    symlinkSync(join(u, 'external'), antigravityProfileDir(u, 'AcctLink'))
+    fs.symlinkSync(join(u, 'external'), profiles.antigravityProfileDir(u, 'AcctLink'))
     writeJson(ext, { trustedWorkspaces: [ws] })
     writeJson(pA.settingsPath, { trustedWorkspaces: ['/user/kept', ws], model: 'a' })
     writeJson(pB.settingsPath, { trustedWorkspaces: [`${ws}-edited`] })
     writeJson(pPend.settingsPath, { trustedWorkspaces: [ws] })
-    writeJson(pendingPath(pPend.profileDir), { accountId: 'pending' })
+    writeJson(profiles.pendingPath(pPend.profileDir), { accountId: 'pending' })
     writeJson(victim, { trustedWorkspaces: [ws] })
-    linkSync(victim, pHard.settingsPath)
+    fs.linkSync(victim, pHard.settingsPath)
     writeFileSync(pBad.settingsPath, '{broken json', { mode: 0o600 })
 
     const gone = managedAntigravitySettingsPath(u, 'AcctGone')
-    const kept = [
-      pB.settingsPath,
-      ext,
-      managedAntigravitySettingsPath(u, 'accta'),
-      managedAntigravitySettingsPath(u, 'AcctLink'),
-      pPend.settingsPath,
-      pHard.settingsPath,
-      pBad.settingsPath
-    ]
+    const alias = (id: string) => managedAntigravitySettingsPath(u, id)
+    const unsafe = [pB, pPend, pHard, pBad].map((p) => p.settingsPath)
+    const kept = [ext, alias('accta'), alias('AcctLink'), ...unsafe]
     const ledger = createAgentTrustOwnershipLedger(() => led, resolve)
     for (const cfg of [pA.settingsPath, gone, ...kept]) {
       ledger.record(cfg, ws, ws)
     }
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const root = join(u, 'antigravity-profiles')
+    const { privateEntry } = files
+    const frozen = await privateEntry(root)
+    vi.spyOn(files, 'privateEntry').mockImplementation(async (path) =>
+      path === root ? frozen : privateEntry(path)
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     const request = { id: 2, workspacePath: ws, ledgerPath: led }
+    const kind = 'removeAntigravityProfileOwned'
     const req = (profileUserDataDir: string) =>
-      handleCodexProjectTrustRequest({
-        kind: 'removeAntigravityProfileOwned',
-        ...request,
-        profileUserDataDir
-      })
+      handleCodexProjectTrustRequest({ kind, ...request, profileUserDataDir })
     const legacy = { kind: 'removeAntigravityOwned' as const, ...request }
     expect((await handleCodexProjectTrustRequest(legacy)).ok).toBe(false)
     expect((await req('//server/share')).ok).toBe(false)
     expect((await req('relative/not-allowed')).ok).toBe(false)
     expect(await req(u)).toEqual({ id: 2, ok: true })
-    warn.mockRestore()
 
     expect(JSON.parse(readFileSync(pA.settingsPath, 'utf8'))).toEqual({
       trustedWorkspaces: ['/user/kept'],
@@ -208,7 +187,7 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
     expect(JSON.parse(readFileSync(pB.settingsPath, 'utf8'))).toEqual({
       trustedWorkspaces: [`${ws}-edited`]
     })
-    expect(existsSync(antigravityProfileDir(u, 'AcctGone'))).toBe(false)
+    expect(fs.existsSync(profiles.antigravityProfileDir(u, 'AcctGone'))).toBe(false)
     for (const cfg of [pA.settingsPath, gone]) {
       expect(ledger.getWritten(cfg, ws)).toBeNull()
     }
@@ -219,5 +198,9 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
     for (const cfg of kept) {
       expect(ledger.getWritten(cfg, ws)).toBe(ws)
     }
+    writeJson(makeProfile('AcctGone').settingsPath, { trustedWorkspaces: [ws] })
+    ledger.record(gone, ws, ws)
+    await req(u)
+    expect(JSON.parse(readFileSync(gone, 'utf8')).trustedWorkspaces).toEqual([])
   })
 })

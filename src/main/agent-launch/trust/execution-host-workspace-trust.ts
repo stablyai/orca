@@ -45,7 +45,6 @@ export type WorkspaceTrustHost = {
   kimiHome?: string
   /** The launched agent's env, for agents whose config root an env var moves (Copilot, Qoder, Qwen). */
   agentEnv?: Record<string, string | undefined>
-  /** Validated managed Antigravity profile route when isolated profile routing is enabled. */
   antigravityManagedRoute?: ManagedAgyTerminalRoute
   deadlineMs: number
 }
@@ -152,8 +151,7 @@ async function writePreset(
         }
         const granted = await grantManagedAntigravityWorkspaceTrust({
           userDataDir: getProfileUserDataPath(),
-          accountId: host.antigravityManagedRoute.accountId,
-          profileDir: host.antigravityManagedRoute.profileDir,
+          ...host.antigravityManagedRoute,
           workspacePath: storedPath
         })
         if (granted) {

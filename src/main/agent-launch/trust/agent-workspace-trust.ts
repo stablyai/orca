@@ -30,7 +30,6 @@ export type AgentTrustLaunchContext = {
   connectionId: string | null
   /** CODEX_HOME Orca injects after this step; the env does not carry it yet. */
   codexHome?: string | null
-  /** Validated managed Antigravity profile route resolved before trust runs. */
   antigravityManagedRoute?: ManagedAgyTerminalRoute
 }
 
@@ -91,36 +90,22 @@ export async function applyAgentWorkspaceTrust(
   context: AgentTrustLaunchContext
 ): Promise<AgentTrustSpawnFields> {
   const isolatedAgy = preset === 'antigravity' && agyProfileRoutingEnabled()
-  if (isolatedAgy) {
-    if (
-      !context.antigravityManagedRoute ||
-      context.connectionId ||
-      isWslLaunch(workspacePath, context)
-    ) {
-      return {}
-    }
-  } else if (context.connectionId) {
+  const route = context.antigravityManagedRoute
+  if (isolatedAgy && (!route || context.connectionId || isWslLaunch(workspacePath, context))) {
+    return {}
+  }
+  if (context.connectionId) {
     // Forward to the SSH relay so trust is written on the agent’s host.
     return { agentWorkspaceTrust: { workspacePath } }
-  } else if (preset !== 'claude' && isWslLaunch(workspacePath, context)) {
-    // The other writers target local homes, which WSL agents do not read.
+  }
+  // The other writers target local homes, which WSL agents do not read.
+  if (preset !== 'claude' && isWslLaunch(workspacePath, context)) {
     if (preset === 'antigravity') {
       await applyAntigravityWslTrust(workspacePath, context)
     }
     return {}
   }
   await applyWorkspaceTrustOnThisHost(preset, workspacePath, () => {
-    if (isolatedAgy) {
-      const route = context.antigravityManagedRoute!
-      return {
-        homes: [],
-        agentHome: route.profileDir,
-        antigravityManagedRoute: route,
-        claudeConfig: () => null,
-        codexConfigFiles: () => [],
-        deadlineMs: SHORT_AGENT_TRUST_WRITE_DEADLINE_MS
-      }
-    }
     const effectiveEnv = context.envIsComplete
       ? (context.env ?? {})
       : overlayEnvironmentVariables(process.env, context.env, process.platform)
@@ -128,6 +113,7 @@ export async function applyAgentWorkspaceTrust(
     return {
       homes: localHomePaths(workspacePath, effectiveEnv),
       agentHome,
+      antigravityManagedRoute: route,
       claudeConfig: () =>
         resolveLocalClaudeTrustConfigAsync({
           workspacePath,

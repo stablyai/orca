@@ -1,4 +1,5 @@
 // One short, separate agent run that makes a single avatar image, outside the user's chats.
+import assert from 'node:assert/strict'
 import { mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -22,6 +23,7 @@ import {
   readOwnedAntigravityAvatarImage
 } from './antigravity-avatar-conversation-cleanup'
 import {
+  resolveVerifiedAntigravityRoots,
   ownedAntigravityConversationIds,
   snapshotAntigravityPreRun,
   type AntigravityPreRunSnapshot
@@ -40,8 +42,9 @@ import {
 } from './avatar-image-agent-output'
 
 import { agentArgs, PROMPT_FILE } from './avatar-image-agent-args'
-import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
-import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from '../antigravity/agy-discovery-home'
+import { readSystemAgyLogin } from '../antigravity/native-account-host'
+import { privateFile } from '../antigravity/profiles/antigravity-history-destination'
+import { agyDiscoveryFolder } from '../antigravity/agy-discovery-home'
 import { resolveAgyAvatarSource } from '../antigravity/profiles/agy-profile-launch'
 import { profileDirectoryIdentity as directoryId } from '../antigravity/profiles/antigravity-profile-paths'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
@@ -114,6 +117,15 @@ async function readGeneratedImage(
     return readContainedAvatarImage({ path: real, rootDir: realRoot }).catch(() => null)
   }
   if (agent === 'antigravity') {
+    if (antigravitySnapshot?.ok && agyProfileRoutingEnabled()) {
+      const brain = (await resolveVerifiedAntigravityRoots(antigravitySnapshot))?.brain
+      assert(brain)
+      for (const id of antigravityOwnedIds) {
+        for (const file of await containedAvatarImagesInDirectory(join(brain.realPath, id))) {
+          assert(await privateFile(file.path))
+        }
+      }
+    }
     return antigravitySnapshot
       ? readOwnedAntigravityAvatarImage(antigravitySnapshot, antigravityOwnedIds)
       : null
@@ -142,7 +154,7 @@ export async function runAvatarImageAgent(input: {
   }
   const cwd = await mkdtemp(join(tmpdir(), 'orca-avatar-'))
   let run: Awaited<ReturnType<typeof agyDiscoveryFolder>> | undefined
-  let ownsRun: (() => Promise<boolean>) | undefined
+  let runId: string | undefined
   let cleanup: string[] = []
   let antigravitySnapshot: AntigravityPreRunSnapshot | null = null
   let antigravityOwnedIds: string[] = []
@@ -155,27 +167,18 @@ export async function runAvatarImageAgent(input: {
     let managed
     if (agent === 'antigravity') {
       try {
-        const resolved = await managedAgyHeadlessLaunch('agy', args, env, signal)
         if (agyProfileRoutingEnabled()) {
-          const login = await resolveAgyAvatarSource(resolved, env, signal)
+          const resolved = await managedAgyHeadlessLaunch('agy', args, env, signal)
+          const stage = await resolveAgyAvatarSource(readSystemAgyLogin, resolved, env, signal)
           run = await agyDiscoveryFolder(getProfileUserDataPath())
-          const { path } = run
-          const identity = await directoryId(path)
-          const current = async () => (await directoryId(path).catch(() => null)) === identity
-          ownsRun = current
-          const [, home, , app] = await agyDiscoveryHomeArgs(path, login.source, { env: login.env })
-          if (app !== 'antigravity-cli') {
-            return { ok: false, error: 'failed' }
-          }
-          const overrides = { GEMINI_HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+          runId = await directoryId(run.path)
+          const { home, ...launch } = await stage(run.path, args)
           const homeId = await directoryId(home)
           managed = {
             valid: async () =>
-              (await current()) && (await directoryId(home).catch(() => null)) === homeId,
-            program: login.program,
-            // Print mode uses underscores, unlike ACP.
-            args: ['--gemini_dir', home, '--app_data_dir', app, ...args],
-            env: overlayEnvironmentVariables(login.env, overrides, process.platform)
+              (await directoryId(run!.path).catch(() => null)) === runId &&
+              (await directoryId(home).catch(() => null)) === homeId,
+            ...launch
           }
         }
       } catch {
@@ -276,11 +279,11 @@ export async function runAvatarImageAgent(input: {
     if (signal.aborted) {
       return { ok: false, error: 'canceled' }
     }
-    if (exit.kind !== 'exit') {
-      return { ok: false, error: exit.kind === 'error' ? 'failed' : 'timed-out' }
-    }
-    if (managed && !(await managed.valid())) {
+    if (exit.kind === 'error' || (managed && !(await managed.valid()))) {
       return { ok: false, error: 'failed' }
+    }
+    if (exit.kind === 'timed-out') {
+      return { ok: false, error: 'timed-out' }
     }
     const image = await readGeneratedImage(
       agent,
@@ -303,11 +306,9 @@ export async function runAvatarImageAgent(input: {
     const failure = classifyAvatarAgentFailure(errorText)
     return { ok: false, error: failure === 'failed' ? 'no-image' : failure }
   } finally {
-    if (run) {
-      if (await ownsRun?.()) {
-        await run.remove()
-      }
-    } else if (antigravitySnapshot && antigravityOwnedIds.length) {
+    if (run && runId && (await directoryId(run.path).catch(() => null)) === runId) {
+      await run.remove()
+    } else if (!run && antigravitySnapshot && antigravityOwnedIds.length) {
       await cleanupOwnedAntigravityConversations(antigravitySnapshot, antigravityOwnedIds).catch(
         () => {}
       )
