@@ -59,7 +59,10 @@ export async function linkLocalDatabase(local: Database, central: Database): Pro
        UNION ALL SELECT 1 FROM goals LIMIT 1`
     )
     if (used.length > 0) {
-      throw new EngineError('invalid', 'Only an empty database can become a local copy')
+      throw new EngineError(
+        'invalid',
+        'Only an empty database can become a local copy: point QUIBO_ENGINE_DSN at a new one. Existing data is not moved'
+      )
     }
     await tx.query('INSERT INTO sync_state (org_id) VALUES ($1)', [org])
   })
