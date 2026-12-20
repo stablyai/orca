@@ -130,6 +130,23 @@ export class CodexTurnOrdinals {
     return ordinal
   }
 
+  release(threadId: string, turnId: string, codexItemId: string): void {
+    const turn = this.turns.get(this.turnKey(threadId, turnId))
+    if (!turn || !turn.active) {
+      return
+    }
+    const itemKey = this.keyPart(codexItemId)
+    const ordinal = turn.assigned.get(itemKey)
+    if (ordinal === undefined) {
+      return
+    }
+    turn.assigned.delete(itemKey)
+    this.retainedBytes = Math.max(0, this.retainedBytes - Buffer.byteLength(itemKey, 'utf8'))
+    if (ordinal === turn.next - 1) {
+      turn.next = ordinal
+    }
+  }
+
   forgetTurn(threadId: string, turnId: string): void {
     const turnKey = this.turnKey(threadId, turnId)
     const turn = this.turns.get(turnKey)
