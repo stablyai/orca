@@ -94,9 +94,12 @@ export function restoreAutomaticAccountSwitchProviderMap<T>(
   provider: AutomaticAccountSwitchProvider,
   previous: T | undefined
 ): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
-  const source = current ?? {}
-  const { [provider]: _removed, ...rest } = source
-  const next = previous === undefined ? rest : { ...rest, [provider]: previous }
+  const next = { ...current }
+  if (previous === undefined) {
+    delete next[provider]
+  } else {
+    next[provider] = previous
+  }
   return Object.keys(next).length > 0 ? next : undefined
 }
 export function nextAutomaticAccountSwitchState(
