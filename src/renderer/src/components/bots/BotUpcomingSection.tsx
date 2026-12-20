@@ -350,7 +350,7 @@ export function BotUpcomingSection({
               .filter(
                 (row) =>
                   row.kind === 'automation' &&
-                  deletion.pending.get(row.row.automation.id)?.admittedAsTrouble
+                  deletion.pending.has(row.row.automation.id)
               )
               .map((row) => item(row, true))}
             renderItem={(row) => (shownKeys.has(row.key) ? item(row, false) : null)}

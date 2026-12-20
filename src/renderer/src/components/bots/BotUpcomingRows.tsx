@@ -150,7 +150,12 @@ function AutomationRow({
   const [localSaved, setLocalSaved] = useState<AutomationEnabledOverride | null>(
     deletion?.saved ?? null
   )
-  const saved = deletion?.saved ?? localSaved
+  const saved =
+    deletion?.saved && localSaved
+      ? localSaved.from >= deletion.saved.from
+        ? localSaved
+        : deletion.saved
+      : (localSaved ?? deletion?.saved)
   const starting = deletion?.starting ?? localStarting
   const commitSaved = deletion?.commitSaved
   const rowKey = card.key
@@ -160,14 +165,16 @@ function AutomationRow({
     }
   }, [commitSaved, rowKey, saved])
   useLayoutEffect(() => {
-    if (deletion?.saved) setLocalSaved(deletion.saved)
-  }, [deletion?.saved])
+    if (deletion?.saved && (!localSaved || deletion.saved.from > localSaved.from)) {
+      setLocalSaved(deletion.saved)
+    }
+  }, [deletion?.saved, localSaved])
   const owner = deletion?.owner ?? null
   const enabled = automationEnabled(automation, saved, owner)
   const membershipState = botAutomationMembershipState(card, membership, t, enabled)
   const trouble = isBotRowTrouble(membershipState)
   const pending = deletion?.pending === true
-  if (folded && !trouble && !(pending && deletion?.admittedAsTrouble)) {
+  if (folded && !trouble && !pending) {
     return null
   }
   const rowState: BotRowState | null = pending
