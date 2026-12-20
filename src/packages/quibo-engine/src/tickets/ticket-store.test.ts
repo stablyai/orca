@@ -51,6 +51,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('ticket store', () => {
       await expect(tickets.update(owner, ticket.id, 1, { body: bad })).rejects.toMatchObject(
         invalid
       )
+      await expect(tickets.comment(owner, ticket.id, bad)).rejects.toMatchObject(invalid)
     }
   })
 
