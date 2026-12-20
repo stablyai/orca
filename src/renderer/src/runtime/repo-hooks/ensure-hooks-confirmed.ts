@@ -214,7 +214,8 @@ export async function ensureHooksApproved(
   signal?: AbortSignal,
   /** Setup for a create: read orca.yaml at the ref it checks out, not the project checkout. */
   createSource?: SetupHooksCreateSource,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  review?: 'automation'
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     if (isCancelled() || signal?.aborted) {
@@ -307,7 +308,7 @@ export async function ensureHooksApproved(
       inspectedHostId,
       isCancelled,
       signal,
-      undefined,
+      review,
       context,
       inspectedHostId,
       paired.trust,
