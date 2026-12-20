@@ -630,6 +630,27 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     expect(events.indexOf('reconcile-capability')).toBeGreaterThan(events.indexOf('rpc-end'))
   })
 
+  it('promotes a crash-loaded pending intent to uncertain for publishing', () => {
+    const state = createRemoteRuntimeHostChatNamingPushState({
+      'remote-crashed': { pending: true }
+    })
+    expect(state.uncertainHosts.has('remote-crashed')).toBe(true)
+    expect(state.promotedUncertainHosts).toEqual(['remote-crashed'])
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-crashed': { pending: true, uncertain: true }
+    })
+  })
+
+  it('does not promote an already-uncertain or clean loaded state', () => {
+    const already = createRemoteRuntimeHostChatNamingPushState({
+      'remote-crashed': { pending: true, uncertain: true },
+      'remote-clean': { snapshot: true }
+    })
+    expect(already.promotedUncertainHosts).toEqual([])
+    expect(already.uncertainHosts.has('remote-crashed')).toBe(true)
+    expect(already.uncertainHosts.has('remote-clean')).toBe(false)
+  })
+
   it('keeps the intent uncertain when the post-ack flush fails, then resumes on retry', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     let hostValue = false

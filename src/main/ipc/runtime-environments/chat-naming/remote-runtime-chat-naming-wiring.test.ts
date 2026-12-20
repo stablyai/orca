@@ -2,9 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createChatNamingPushPersist,
   isReadyListedRemoteServer,
-  readHostNaming
+  readHostNaming,
+  registerRemoteRuntimeChatNamingPush
 } from './remote-runtime-chat-naming-wiring'
 import { createRemoteRuntimeHostChatNamingPushState } from './remote-runtime-host-chat-naming-push'
+
+vi.mock('electron', () => ({
+  ipcMain: { handle: vi.fn(), removeHandler: vi.fn() }
+}))
 
 const succeed = (result: unknown) => async () => ({
   id: 'settings.get',
@@ -126,5 +131,43 @@ describe('isReadyListedRemoteServer', () => {
         () => true
       )
     ).resolves.toBe(false)
+  })
+})
+
+describe('registerRemoteRuntimeChatNamingPush load publish', () => {
+  function fakeStore(remoteHostChatNamingPushState: unknown) {
+    return {
+      getSettings: () => ({ remoteHostChatNamingPushState }),
+      onSettingsChanged: () => () => {},
+      updateSettings: vi.fn(),
+      updateSettingsAndFlush: vi.fn(async () => ({}))
+    }
+  }
+
+  it('publishes crash-recovered uncertain state at registration without any host read', async () => {
+    const store = fakeStore({ 'remote-x': { pending: true } })
+    registerRemoteRuntimeChatNamingPush({
+      store: store as never,
+      getUserDataPath: () => '/tmp'
+    })
+    await vi.waitFor(() => expect(store.updateSettingsAndFlush).toHaveBeenCalled())
+    expect(store.updateSettingsAndFlush).toHaveBeenCalledWith(
+      {
+        remoteHostChatNamingPushState: {
+          'remote-x': { pending: true, uncertain: true }
+        }
+      },
+      { notifyListeners: true }
+    )
+  })
+
+  it('publishes nothing at registration when no intent was recovered', async () => {
+    const store = fakeStore({ 'remote-x': { snapshot: true } })
+    registerRemoteRuntimeChatNamingPush({
+      store: store as never,
+      getUserDataPath: () => '/tmp'
+    })
+    await Promise.resolve()
+    expect(store.updateSettingsAndFlush).not.toHaveBeenCalled()
   })
 })

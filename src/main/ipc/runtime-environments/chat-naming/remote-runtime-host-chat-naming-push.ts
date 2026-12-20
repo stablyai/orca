@@ -24,6 +24,8 @@ export type RemoteRuntimeHostChatNamingPushState = {
   divergentHosts: Set<string>
   pendingIntents: Map<string, boolean>
   uncertainHosts: Set<string>
+  /** Hosts whose loaded pending intent was promoted to uncertain here; not yet published to settings. */
+  promotedUncertainHosts: readonly string[]
   onChange?: () => void
   /** Durably flushes the persisted state; awaited before an RPC may rely on a recorded intent. */
   persist?: () => Promise<void>
@@ -52,12 +54,21 @@ export function createRemoteRuntimeHostChatNamingPushState(
     }
   }
   // A pending intent with no recorded outcome may already have been applied before a crash.
+  const promotedUncertainHosts: string[] = []
   for (const environmentId of pendingIntents.keys()) {
-    if (!divergentHosts.has(environmentId)) {
+    if (!divergentHosts.has(environmentId) && !uncertainHosts.has(environmentId)) {
       uncertainHosts.add(environmentId)
+      promotedUncertainHosts.push(environmentId)
     }
   }
-  return { snapshots, divergentHosts, pendingIntents, uncertainHosts, onChange }
+  return {
+    snapshots,
+    divergentHosts,
+    pendingIntents,
+    uncertainHosts,
+    promotedUncertainHosts,
+    onChange
+  }
 }
 
 export function serializeRemoteRuntimeHostChatNamingPushState(

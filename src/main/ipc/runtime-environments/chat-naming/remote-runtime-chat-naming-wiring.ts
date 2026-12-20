@@ -158,6 +158,12 @@ export function registerRemoteRuntimeChatNamingPush(args: {
   // Awaited around the update RPC: a crash after the host applies must not lose the intent,
   // and a confirmed snapshot counts as synced only once this flush has landed.
   state.persist = createChatNamingPushPersist(args.store, state)
+  // Publish crash-recovered pauses immediately so Settings shows them without any host read.
+  if (state.promotedUncertainHosts.length > 0) {
+    void state.persist().catch((error) => {
+      console.warn('[remote-hosts] Could not publish recovered chat naming pause state:', error)
+    })
+  }
   const depsFor = (environmentId: string) => {
     const call = (method: string, params: unknown) =>
       callRuntimeEnvironment(
@@ -187,6 +193,7 @@ export function registerRemoteRuntimeChatNamingPush(args: {
     const { push, readNaming } = depsFor(environmentId)
     await reconcileRemoteRuntimeHostChatNamingPush(push, readNaming, state)
   }
+  ipcMain.removeHandler('runtimeEnvironments:reconcileChatNamingPush')
   ipcMain.handle(
     'runtimeEnvironments:reconcileChatNamingPush',
     async (_event, request: { environmentId: string }) => {
