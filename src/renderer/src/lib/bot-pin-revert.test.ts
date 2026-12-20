@@ -4,7 +4,7 @@ import { readHostBots } from './bot-catalog-snapshot'
 import { refreshBotHost } from './bot-host-refresh'
 import { createPinSaves, withFailedPinReverted } from './bot-pin-revert'
 
-const host = vi.hoisted(() => ({ pinnedAt: undefined as number | undefined }))
+const host = vi.hoisted((): { pinnedAt?: number } => ({}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string) => {
     if (method === 'bots.list') {

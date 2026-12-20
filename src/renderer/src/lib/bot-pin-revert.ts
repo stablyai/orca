@@ -16,8 +16,11 @@ export function withFailedPinReverted<B extends Pick<Bot, 'id' | 'pinnedAt'>>(
     if (bot.id !== botId) {
       return bot
     }
-    const { pinnedAt: _attempted, ...rest } = bot
-    return (previous === undefined ? rest : { ...rest, pinnedAt: previous }) as B
+    const next = { ...bot, pinnedAt: previous }
+    if (previous === undefined) {
+      delete next.pinnedAt
+    }
+    return next
   })
 }
 
