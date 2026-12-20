@@ -197,6 +197,11 @@ export function parseMp4Movie(moovBytes: Uint8Array, fileSize: number): Mp4Movie
 }
 
 function tickLessThan(aTick: number, aScale: number, bTick: number, bScale: number): boolean {
+  const left = Math.round(aTick) * bScale
+  const right = Math.round(bTick) * aScale
+  if (Number.isSafeInteger(left) && Number.isSafeInteger(right)) {
+    return left < right
+  }
   return BigInt(Math.round(aTick)) * BigInt(bScale) < BigInt(Math.round(bTick)) * BigInt(aScale)
 }
 
