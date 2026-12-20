@@ -189,12 +189,7 @@ async function admitEvent(
   gate: EventStartGate | undefined
 ): Promise<EventAdmission | null> {
   const automation = takingAutomation(ctx.store, automationId, event)
-  // A wait whose run started (or is retrying a failed start) takes nothing more.
-  const existingRuns = automation?.once ? ctx.store.listAutomationRuns(automationId) : null
-  if (
-    !automation ||
-    (existingRuns && (onceClaimed(existingRuns) || onceHasRetryableStartFailure(existingRuns)))
-  ) {
+  if (!automation) {
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
@@ -234,16 +229,25 @@ async function admitEvent(
 
 /** The automation, while it takes the event; one from before it existed (a source's late resend) starts nothing. */
 export function takingAutomation(
-  store: Pick<Store, 'listAutomations'>,
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
   automationId: string,
   event: AutomationRunEvent
 ): Automation | null {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
-  return automation?.enabled &&
-    event.occurredAt >= automation.createdAt &&
-    automation.on?.some((trigger) => trigger.id === event.triggerId)
-    ? automation
-    : null
+  if (
+    !automation?.enabled ||
+    event.occurredAt < automation.createdAt ||
+    !automation.on?.some((trigger) => trigger.id === event.triggerId)
+  ) {
+    return null
+  }
+  if (automation.once) {
+    const existingRuns = store.listAutomationRuns(automationId)
+    if (onceClaimed(existingRuns) || onceHasRetryableStartFailure(existingRuns)) {
+      return null
+    }
+  }
+  return automation
 }
 
 /** The run the source event already reached, if any. */
