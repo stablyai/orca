@@ -78,22 +78,17 @@ function canAttachWithin(file: File, fitBytes: number): boolean {
   )
 }
 
-/** Consume only attachable image pastes and mirror synchronous type/size gates. Byte-dependent checks cannot run here, so mixed-text pastes require an as-is fit to avoid losing text. */
+/** Consume only attachable image pastes and mirror synchronous type/size gates. */
 export function hasAttachableFeedbackImage(
   files: readonly File[],
   existingCount = 0,
-  existingBytes = 0,
-  options: { allowShrinking?: boolean } = {}
+  existingBytes = 0
 ): boolean {
   const fitBytes = feedbackImageFitBytes(MAX_FEEDBACK_IMAGE_TOTAL_BYTES - existingBytes)
   return (
     existingCount < MAX_FEEDBACK_IMAGE_COUNT &&
     files.some(
-      (file) =>
-        isSupportedType(file.type) &&
-        file.size > 0 &&
-        (file.size <= fitBytes ||
-          (options.allowShrinking !== false && canAttachWithin(file, fitBytes)))
+      (file) => isSupportedType(file.type) && file.size > 0 && canAttachWithin(file, fitBytes)
     )
   )
 }

@@ -12,6 +12,7 @@ import {
   type StructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   copyBesidePinnedMembers,
   resolveInstalledRuntimeRelease
@@ -33,6 +34,11 @@ import type {
   AcpLaunchSpec
 } from './acp-launch-contract'
 
+const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCommand) =>
+  spec.commandSettingArgs
+    ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs) }
+    : resolved
+
 /** Prefer explicit commands, then managed releases, then complete pinned copies on PATH. */
 export function resolveAcpLaunchCommand(
   spec: AcpLaunchSpec,
@@ -50,14 +56,17 @@ export function resolveAcpLaunchCommand(
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
   const resolve = (searchPath: string) =>
-    resolveStructuredAgentCommand(
-      spec.agent,
-      settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+    withCommandSettingArgs(
+      spec,
+      resolveStructuredAgentCommand(
+        spec.agent,
+        settings,
+        { pathEnv: searchPath, homePath },
+        {
+          command: spec.command,
+          ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+        }
+      )
     )
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
@@ -90,15 +99,18 @@ export async function resolveAcpLaunchCommandAsync(
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const resolve = (searchPath: string) =>
-    resolveStructuredAgentCommandAsync(
-      spec.agent,
-      settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+  const resolve = async (searchPath: string) =>
+    withCommandSettingArgs(
+      spec,
+      await resolveStructuredAgentCommandAsync(
+        spec.agent,
+        settings,
+        { pathEnv: searchPath, homePath },
+        {
+          command: spec.command,
+          ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+        }
+      )
     )
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
@@ -237,13 +249,40 @@ export async function acpHostBackendInput(
   Object.assign(env, backend.spec.env)
   const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
   const { command } = backend.spec
-  const found = await findHostProgram(
-    command,
-    env,
-    backend.spec.installDirectories({ env, homePath })
-  )
+  let resolvedCommand = command
+  let prefixArgs: string[] = []
+  let commandResolutionError: Error | undefined
+  const explicitCommand =
+    !backend.spec.ignoreAgentCommandSetting &&
+    hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
+  if (explicitCommand) {
+    try {
+      const resolved = await resolveAcpLaunchCommandAsync(backend.spec, env, {
+        commandSettings: settings,
+        homePath,
+        dataDirectory: null
+      })
+      resolvedCommand = resolved.command
+      prefixArgs = resolved.prefixArgs
+    } catch (error) {
+      if (!isAgentSessionPreSpawnError(error)) {
+        throw error
+      }
+      commandResolutionError = error
+    }
+  } else {
+    const found = await findHostProgram(
+      command,
+      env,
+      backend.spec.installDirectories({ env, homePath })
+    )
+    resolvedCommand = found ?? command
+  }
   return {
-    command: found ?? command,
+    command: resolvedCommand,
+    ...(prefixArgs.length > 0 ? { prefixArgs } : {}),
+    ...(explicitCommand ? { explicitCommand: true } : {}),
+    ...(commandResolutionError ? { commandResolutionError } : {}),
     env,
     envToDelete,
     homePath,

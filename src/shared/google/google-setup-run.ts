@@ -133,6 +133,32 @@ export function currentGoogleSetupStep(run: Pick<GoogleSetupRun, 'steps'>): Goog
   )
 }
 
+/** Whether the step waits on the person: handed to them, or theirs and under way. */
+export function googleSetupStepIsPersonsTurn(
+  run: GoogleSetupRun | null,
+  step: GoogleSetupStep
+): boolean {
+  const status = run?.steps[step]?.status
+  return (
+    status === 'needs-user' ||
+    (status === 'active' && run !== null && personDoesGoogleSetupStep(run, step))
+  )
+}
+
+/** Whether the owner's turn is picking a path: none is answered, the bot doesn't click, and no
+ *  missed key, step or sign-in waits on them first. The path card is then the waiting card. */
+export function googleSetupAwaitsPath(run: GoogleSetupRun): boolean {
+  return (
+    googleSetupAwaitsKey(run) &&
+    !run.keyMissed &&
+    !run.answers.path &&
+    run.mode !== 'do-it-for-me' &&
+    !GOOGLE_SETUP_STEPS.some(
+      (step) => step !== 'connect' && googleSetupStepIsPersonsTurn(run, step)
+    )
+  )
+}
+
 /** Whether a key could still arrive: the client isn't made yet. A step left open before it (the
  *  policy box, say) mustn't stop Orca from saving a key made meanwhile. */
 export function googleSetupAwaitsKey(run: Pick<GoogleSetupRun, 'state' | 'steps'>): boolean {

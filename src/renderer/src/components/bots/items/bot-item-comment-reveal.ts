@@ -1,7 +1,11 @@
 // Brings an Activity comment card into view: centred, so the sticky header never covers it. A quote's
 // jump focuses the card; the comment box's "Replying to" only lights it, so typing stays in the box.
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+// A held answer lights its question card, scrolling only to bring the card's question lines into view.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import type { NativeChatTranscriptScroll } from '../../native-chat/viewport/scroll/native-chat-transcript-scroll-types'
 import type { BotItemViewRead } from './use-bot-item-view'
+import { useScrollPaddingBelow } from './use-bot-item-scroll-padding'
 import {
   BOT_ITEM_ACTIVITY_DRAW_EVENT,
   BOT_ITEM_COMMENT_SLOT_ATTRIBUTE
@@ -18,7 +22,10 @@ const FLASH_FADE_MS = 600
 const FLASH_STILL_MS = 1600
 const flashTimers = new WeakMap<HTMLElement, number>()
 
-function flash(target: HTMLElement, still: boolean): void {
+function flash(
+  target: HTMLElement,
+  still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+): void {
   const later = (ms: number, run: () => void): void => {
     window.clearTimeout(flashTimers.get(target))
     flashTimers.set(target, window.setTimeout(run, ms))
@@ -36,6 +43,27 @@ function flash(target: HTMLElement, still: boolean): void {
     target.setAttribute(BOT_ITEM_COMMENT_FLASH_ATTRIBUTE, 'fading')
     later(FLASH_FADE_MS, end)
   })
+}
+
+/** The sticky header's height, set as the scroller's padding. */
+function stickyHeaderInset(scroller: HTMLElement): number {
+  return Number.parseFloat(scroller.style.scrollPaddingTop) || 0
+}
+
+/** Where a question card lands below the sticky header: its end when it is taller than the room there (less the
+ *  8px inset), so its question and quick replies show. */
+function botItemQuestionCardEdge(card: HTMLElement, scroller: HTMLElement): 'end' | undefined {
+  const room = scroller.clientHeight - stickyHeaderInset(scroller)
+  return card.offsetHeight > room - 8 ? 'end' : undefined
+}
+
+/** Whether the card's question lines (or the whole card when it has none) show whole below the sticky header. */
+function botItemQuestionLinesShown(card: HTMLElement, scroller: HTMLElement): boolean {
+  const lines = card.querySelector('[data-bot-item-question]') ?? card
+  const shown = lines.getBoundingClientRect()
+  const view = scroller.getBoundingClientRect()
+  const top = view.top + stickyHeaderInset(scroller)
+  return shown.top >= top && shown.bottom <= view.bottom
 }
 
 export function revealBotItemComment(
@@ -80,15 +108,54 @@ export function revealBotItemComment(
   flash(target, still)
 }
 
-/** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open. */
+/** The comment box's ways to its question card: `show` ("Replying to") centres and lights it; `held` lights it once
+ *  Enter's hold has drawn, scrolling only when its question lines are out of view, to where opening the item lands it. */
+export function useBotItemQuestionReveal(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  scrollMessageToTop: NativeChatTranscriptScroll['scrollMessageToTop']
+): { show: (eventId: string) => void; held: (askId: string) => void } {
+  const [held, setHeld] = useState<{ askId: string } | null>(null)
+  const scrollTo = useLatestHandler(scrollMessageToTop)
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current
+    if (!held || !scroller) {
+      return
+    }
+    // Always drawn: the Activity keeps the answered ask's row.
+    const card = scroller.querySelector<HTMLElement>(
+      `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(held.askId)}"]`
+    )
+    if (!card) {
+      return
+    }
+    if (!botItemQuestionLinesShown(card, scroller)) {
+      scrollTo(card, botItemQuestionCardEdge(card, scroller), 8)
+    }
+    flash(card)
+  }, [held, scrollRef, scrollTo])
+  return useMemo(
+    () => ({
+      show: (eventId: string) => revealBotItemComment(scrollRef.current, eventId, 'flash'),
+      held: (askId: string) => setHeld({ askId })
+    }),
+    [scrollRef]
+  )
+}
+
+/** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open,
+ *  or, when the card is taller than the room there, brings its end (the question and quick replies) into view.
+ *  A reopened item paints from its last read first; if the fresh read names another question, it scrolls there once more.
+ *  Returns the sticky header's ref: its height is the scroller's padding, set before this scroll reads it. */
 export function useScrollToInitialBotItemQuestion(
   scrollRef: RefObject<HTMLDivElement | null>,
   questionId: string | undefined,
   view: BotItemViewRead,
   activityMounted: boolean,
-  scrollMessageToTop: (element: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
-): void {
-  const { events, eventsRead, hasEarlier, loadEarlier } = view
+  scrollMessageToTop: NativeChatTranscriptScroll['scrollMessageToTop']
+): RefObject<HTMLDivElement | null> {
+  const { events, eventsRead, refreshed, hasEarlier, loadEarlier } = view
+  // Declared first: layout effects run in order, and the scroll below reads this padding.
+  const headerRef = useScrollPaddingBelow(scrollRef, view.item)
   const earliest = events[0]?.id
   const questionUnread =
     eventsRead && questionId !== undefined && !events.some((event) => event.id === questionId)
@@ -98,33 +165,72 @@ export function useScrollToInitialBotItemQuestion(
     }
   }, [questionUnread, hasEarlier, earliest, loadEarlier])
 
-  const settled = useRef(false)
+  // The question scrolled to; `final` once the fresh read has confirmed it (or that there is none).
+  const settled = useRef<{ questionId: string | undefined; final: boolean } | null>(null)
+  // Set once the reader scrolls, presses or types in the item; a fresh read then never moves them.
+  const readerMoved = useRef(false)
+  useEffect(() => {
+    const scroller = scrollRef.current
+    if (!scroller) {
+      return
+    }
+    const moved = (): void => {
+      readerMoved.current = true
+    }
+    // Presses and typing count anywhere in the item's pane, comment box included; scrolling only in the scroller.
+    const pane = scroller.closest<HTMLElement>('[data-bot-item-focus-home]') ?? scroller
+    scroller.addEventListener('wheel', moved, { passive: true })
+    scroller.addEventListener('touchstart', moved, { passive: true })
+    pane.addEventListener('pointerdown', moved)
+    pane.addEventListener('keydown', moved)
+    return () => {
+      scroller.removeEventListener('wheel', moved)
+      scroller.removeEventListener('touchstart', moved)
+      pane.removeEventListener('pointerdown', moved)
+      pane.removeEventListener('keydown', moved)
+    }
+  }, [scrollRef])
   useLayoutEffect(() => {
-    if (settled.current || !eventsRead || !activityMounted) {
+    const done = settled.current
+    if (done?.final || !eventsRead || !activityMounted) {
+      return
+    }
+    if (readerMoved.current) {
+      settled.current = { questionId, final: true }
+      return
+    }
+    if (done && done.questionId === questionId) {
+      settled.current = { questionId, final: refreshed }
       return
     }
     if (!questionId) {
-      settled.current = true
+      // An older read with no question may predate a new one; only the fresh read settles it.
+      if (refreshed) {
+        settled.current = { questionId, final: true }
+      }
       return
     }
     const target = scrollRef.current?.querySelector<HTMLElement>(
       `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(questionId)}"]`
     )
     if (!target) {
-      if (!hasEarlier) {
-        settled.current = true
+      if (!hasEarlier && refreshed) {
+        settled.current = { questionId, final: true }
       }
       return
     }
-    settled.current = true
-    scrollMessageToTop(target, undefined, 8)
+    settled.current = { questionId, final: refreshed }
+    const scroller = scrollRef.current
+    scrollMessageToTop(target, scroller ? botItemQuestionCardEdge(target, scroller) : undefined, 8)
   }, [
     questionId,
     eventsRead,
+    refreshed,
     activityMounted,
     events.length,
     hasEarlier,
     scrollRef,
     scrollMessageToTop
   ])
+  return headerRef
 }

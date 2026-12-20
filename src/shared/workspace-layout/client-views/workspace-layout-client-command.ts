@@ -4,8 +4,15 @@ import {
   splitRatioIntentAt,
   withGroupSplitRatios
 } from '../tab-groups/split-ratio-intents'
-import type { CommandOf, LayoutCommand, RenameTabsCommand } from '../workspace-layout-command-types'
+import { collectTabGroupLayoutGroupIds } from '../tab-groups/tab-group-moves'
+import type {
+  CommandOf,
+  LayoutCommand,
+  NewGroupSplit,
+  RenameTabsCommand
+} from '../workspace-layout-command-types'
 import {
+  seesWholeWorkspace,
   visibleGroupTree,
   visibleLayoutGroups,
   type LayoutClientVisibility
@@ -14,19 +21,68 @@ import type { WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-
 
 type GroupPlacement = {
   groupId?: string
-  split?: { besideGroupId: string; besideLastGroupId?: string }
+  split?: NewGroupSplit
+}
+
+/** A command the sender may not give: it names a group hidden from it, as if the group were unknown. */
+export type ClientCommandRefusal = { readonly type: 'refused'; readonly code: 'group_not_found' }
+
+const HIDDEN_GROUP: ClientCommandRefusal = { type: 'refused', code: 'group_not_found' }
+
+/** A split beside the whole tree, so the new group sits at its root. */
+function besideRoot(workspace: WorkspaceLayout): NewGroupSplit {
+  const leaves = [
+    ...collectTabGroupLayoutGroupIds(
+      workspace.groupLayout ?? { type: 'leaf', groupId: workspace.groups[0]!.id }
+    )
+  ]
+  return { besideGroupId: leaves[0]!, besideLastGroupId: leaves.at(-1)!, direction: 'right' }
+}
+
+/** Whether any of `ids` names a group of `workspace` that the sender is not shown. */
+function namesHiddenGroup(
+  workspace: WorkspaceLayout | undefined,
+  visible: LayoutClientVisibility,
+  ids: readonly (string | undefined)[]
+): boolean {
+  if (!workspace || seesWholeWorkspace(workspace, visible)) {
+    return false
+  }
+  const shown = new Set(visibleLayoutGroups(workspace, visible).map((group) => group.id))
+  return ids.some(
+    (id) => id !== undefined && !shown.has(id) && workspace.groups.some((group) => group.id === id)
+  )
 }
 
 function placement<C extends GroupPlacement>(
   workspace: WorkspaceLayout | undefined,
   command: C,
-  visible: LayoutClientVisibility
-): C {
-  if (!workspace || workspace.tabs.every(visible)) {
+  visible: LayoutClientVisibility,
+  /** Set for opens, which may create the group they name. */
+  mintNewGroupId?: () => string
+): C | ClientCommandRefusal {
+  if (!workspace || seesWholeWorkspace(workspace, visible)) {
     return command
   }
-  const empty = !workspace.tabs.some(visible)
+  if (
+    namesHiddenGroup(workspace, visible, [
+      command.groupId,
+      command.split?.besideGroupId,
+      command.split?.besideLastGroupId
+    ])
+  ) {
+    return HIDDEN_GROUP
+  }
   const groups = visibleLayoutGroups(workspace, visible)
+  // Every group is in other windows: an open makes a new group at the root, never lands in theirs;
+  // any other placement has nowhere of the sender's own to go.
+  // A named group here is the sender's drawn empty root, unknown to main.
+  if (visible.group && !groups.length && workspace.groups.length) {
+    return mintNewGroupId
+      ? { ...command, groupId: command.groupId ?? mintNewGroupId(), split: besideRoot(workspace) }
+      : HIDDEN_GROUP
+  }
+  const empty = !workspace.tabs.some(visible.tab)
   const first = groups[0] ?? workspace.groups[0]
   if (!first) {
     return command
@@ -69,7 +125,7 @@ function ratios(
   command: CommandOf<'setGroupRatios'>,
   visible: LayoutClientVisibility
 ): CommandOf<'setGroupRatios'> {
-  if (!workspace || workspace.tabs.every(visible)) {
+  if (!workspace || seesWholeWorkspace(workspace, visible)) {
     return command
   }
   const paths = new Map<string, string>()
@@ -102,19 +158,23 @@ function ratios(
 export function clientLayoutCommand(
   model: WorkspaceLayoutModel,
   command: LayoutCommand,
-  visible?: LayoutClientVisibility
-): LayoutCommand
+  visible?: LayoutClientVisibility,
+  mintId?: () => string
+): LayoutCommand | ClientCommandRefusal
 export function clientLayoutCommand(
   model: WorkspaceLayoutModel,
   command: LayoutCommand | RenameTabsCommand,
-  visible?: LayoutClientVisibility
-): LayoutCommand | RenameTabsCommand
-/** Classify every command; coordinates are resolved only against the model being mutated. */
+  visible?: LayoutClientVisibility,
+  mintId?: () => string
+): LayoutCommand | RenameTabsCommand | ClientCommandRefusal
+/** Classify every command; coordinates are resolved only against the model being mutated. `mintId`
+ * names the group an open makes when the sender sees no group of the workspace. */
 export function clientLayoutCommand(
   model: WorkspaceLayoutModel,
   command: LayoutCommand | RenameTabsCommand,
-  visible?: LayoutClientVisibility
-): LayoutCommand | RenameTabsCommand {
+  visible?: LayoutClientVisibility,
+  mintId?: () => string
+): LayoutCommand | RenameTabsCommand | ClientCommandRefusal {
   if (!visible) {
     return command
   }
@@ -125,7 +185,7 @@ export function clientLayoutCommand(
     case 'openBrowserTab':
     case 'openAgentSessionTab':
     case 'openRoomTab':
-      return placement(model.workspaces[command.workspace], command, visible)
+      return placement(model.workspaces[command.workspace], command, visible, mintId)
     case 'movePaneToNewTab': {
       const workspace = model.workspaces[command.workspace]
       const groupId =
@@ -142,14 +202,22 @@ export function clientLayoutCommand(
         { groupId: command.toGroupId },
         visible
       )
-      return { ...command, toGroupId: resolved.groupId! }
+      return 'type' in resolved ? resolved : { ...command, toGroupId: resolved.groupId! }
     }
     case 'setGroupRatios':
       return ratios(model.workspaces[command.workspace], command, visible)
     case 'splitGroup':
       // The primitive evaluates visible cardinality without moving hidden siblings.
-      return command
+      return namesHiddenGroup(model.workspaces[command.workspace], visible, [command.besideGroupId])
+        ? HIDDEN_GROUP
+        : command
     case 'createEmptyGroup':
+      return namesHiddenGroup(model.workspaces[command.workspace], visible, [
+        command.split.besideGroupId,
+        command.split.besideLastGroupId
+      ])
+        ? HIDDEN_GROUP
+        : command
     case 'closeEmptyGroup':
     case 'renameTabs':
     case 'splitPane':
@@ -165,6 +233,7 @@ export function clientLayoutCommand(
     case 'setTabProps':
     case 'setChatPane':
     case 'promotePreviewTab':
+    case 'clearEditorFileUntitled':
     case 'renameEditorFiles':
     case 'openBrowserPage':
     case 'closeBrowserPage':

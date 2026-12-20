@@ -2,7 +2,7 @@ import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
 } from '../../../../shared/folder-workspaces/folder-workspace-create'
-import type { WslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import type { AddRepoPathOptions } from './add-repo-path-options'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
@@ -168,13 +168,7 @@ export type DeleteProjectGroupWithContainedProjectsResult =
 /** The owner of the folder being probed: its server's environment id, or `null` for this app. */
 export type FolderWorkspacePathStatusRouteOptions = { runtimeEnvironmentId: string | null }
 
-export type AddRepoPathOptions = {
-  runtimeEnvironmentId?: string | null
-  /** Overrides the host's basename naming for the new project. */
-  displayName?: string
-  /** The Add Project dialog shows a WSL host's Windows drive refusal inline; toasts above a modal cannot take clicks. */
-  onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal) => void
-}
+export type { AddRepoPathOptions }
 
 export type RuntimeCatalogFetchOptions = {
   /** Whose catalog to fetch: a server's environment id, or `null` for this app's own. */
@@ -208,7 +202,10 @@ export type RepoSlice = {
   fetchRepos: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchReposForAllHosts: (options?: AllHostRepoCatalogFetchOptions) => Promise<void>
   awaitLocalRepoCatalogSettlement: () => Promise<void>
-  fetchRuntimeEnvironmentRepos: (environmentId: string) => Promise<Repo[]>
+  fetchRuntimeEnvironmentRepos: (
+    environmentId: string,
+    discoverWorkspaces?: (repos: readonly Repo[]) => Promise<void>
+  ) => Promise<Repo[]>
   fetchProjectGroups: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchProjectGroupsForAllHosts: (options?: AllHostCatalogFetchOptions) => Promise<void>
   fetchFolderWorkspaces: (options: RuntimeCatalogFetchOptions) => Promise<void>

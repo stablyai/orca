@@ -1,3 +1,4 @@
+import { orderLinearStatusSections } from '../../../../src/shared/linear/status-section-order'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
 import {
   getLinearPriorityLabel,
@@ -131,7 +132,7 @@ export function getLinearIssueGroup(
   if (groupBy === 'priority') {
     return {
       key: `priority:${issue.priority}`,
-      label: getLinearPriorityLabel(issue.priority),
+      label: getLinearPriorityLabel(t, issue.priority),
       color: issue.priority === 1 ? colors.statusRed : colors.accentBlue
     }
   }
@@ -196,16 +197,18 @@ function groupOrderedLinearIssues(
       })
     }
   }
-  return [...sections.values()]
+  const groups = [...sections.values()]
+  return groupBy === 'status' ? orderLinearStatusSections(groups) : groups
 }
 
 export function linearIssueSecondaryParts(
+  t: Translate,
   issue: LinearIssue,
   displayProperties: ReadonlySet<LinearDisplayProperty>
 ): string[] {
   const parts = [issue.identifier]
   if (displayProperties.has('priority')) {
-    parts.push(getLinearPriorityLabel(issue.priority))
+    parts.push(getLinearPriorityLabel(t, issue.priority))
   }
   if (displayProperties.has('assignee') && issue.assignee?.displayName) {
     parts.push(issue.assignee.displayName)
@@ -217,7 +220,7 @@ export function linearIssueSecondaryParts(
     parts.push(issue.labels.slice(0, 2).join(', '))
   }
   if (displayProperties.has('updated')) {
-    parts.push(formatUpdatedAt(issue.updatedAt))
+    parts.push(formatUpdatedAt(issue.updatedAt, t))
   }
   return parts
 }

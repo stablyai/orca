@@ -79,7 +79,9 @@ function MobileAgentSessionHistoryPanelContent({
   )
   const { worktrees, worktreesLoaded, projectSetups } = useAgentHistoryWorkspaceContext(
     client,
-    connState
+    connState,
+    hostId,
+    worktreeId
   )
   const [query, setQuery] = useState('')
   const [agents, setAgents] = useState<readonly AiVault.AiVaultAgent[]>(AiVault.AI_VAULT_AGENTS)
@@ -217,12 +219,12 @@ function MobileAgentSessionHistoryPanelContent({
             onDismiss={handoff.dismissNotice}
           />
           {scanBlocked ? (
-            <AgentHistoryScanNotices sessions={sessions} issues={issues} />
+            <AgentHistoryScanNotices hostId={hostId} sessions={sessions} issues={issues} />
           ) : resumeMessage || handoff.notice ? null : (
             <>
               <AgentHistoryInterruptedNotice offer={restartOffer} />
               {agentHistoryInterruptedShown(restartOffer) ? null : (
-                <AgentHistoryScanNotices sessions={sessions} issues={issues} />
+                <AgentHistoryScanNotices hostId={hostId} sessions={sessions} issues={issues} />
               )}
             </>
           )}

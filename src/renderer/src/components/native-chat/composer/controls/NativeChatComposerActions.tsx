@@ -222,7 +222,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   )
   if (launchPrompt) {
     return (
-      <div className="flex w-full items-center justify-between text-muted-foreground">
+      <div className="flex items-center text-muted-foreground">
         {attach}
         {dictation}
       </div>
@@ -240,6 +240,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
           {...(agent ? { agent } : {})}
+          switchAgent={harnessSwitch?.pendingSwitch?.agent}
         />
       )
     },
@@ -283,6 +284,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           isWorking={isWorking}
           pickerRequest={sessionOptionsPickerRequest}
           harnessSwitch={harnessSwitch}
+          {...(agent ? { agent } : {})}
           focusComposer={focusComposer}
         />
       )

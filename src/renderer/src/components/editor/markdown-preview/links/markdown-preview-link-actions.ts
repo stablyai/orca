@@ -1,5 +1,11 @@
 import { toast } from 'sonner'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import {
+  currentWindowKey,
+  ownerWindowKeyOfWorkspace
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
@@ -13,7 +19,10 @@ import { relativePathInsideRoot } from '../../../../../../shared/file-access/cro
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
-import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
+import {
+  absolutePathToFileUri,
+  resolveMarkdownLinkTarget
+} from '../../markdown/link-routing/markdown-internal-links'
 import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
 import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
@@ -211,7 +220,7 @@ export async function handleMarkdownPreviewLinkClick({
       return
     }
     void openMarkdownFileLinkWithSystemDefault(
-      target.toString(),
+      classified.kind === 'file' ? classified.uri : absolutePathToFileUri(absolutePath),
       markdownPreviewLinkEditorOpener(href, filePath, context)
     )
     return
@@ -267,11 +276,19 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
+  // Like a local editor link, keep the absolute file beside its source when another window owns the checkout.
+  const placeInSource =
+    sourceOwner.kind === 'local' &&
+    sourceRoutingWorktreeId &&
+    sourceRoutingWorktreeId !== targetWorktree.id &&
+    getResolvedExecutionHostIdForWorktree(useAppStore.getState(), targetWorktree.id) ===
+      LOCAL_EXECUTION_HOST_ID &&
+    ownerWindowKeyOfWorkspace(targetWorktree.id, LOCAL_EXECUTION_HOST_ID) !== currentWindowKey()
   openResolvedMarkdownPreviewTarget(
     {
       targetAbsolutePath: absolutePath,
-      targetRelativePath: relativePath,
-      targetWorktreeId: targetWorktree.id,
+      targetRelativePath: placeInSource ? absolutePath : relativePath,
+      targetWorktreeId: placeInSource ? sourceRoutingWorktreeId : targetWorktree.id,
       targetRuntimeEnvironmentId: resolvedSourceRuntimeEnvironmentId
     },
     { lineTarget, anchor, context, isCurrent }

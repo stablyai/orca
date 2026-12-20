@@ -1,9 +1,10 @@
 import type { AgentStatusState, AgentType } from '../agent-status/contracts/agent-status-types'
+import {
+  agentVerdictFields,
+  type AgentVerdictFields
+} from '../agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
-import type {
-  AgentMainAgentStatus,
-  AgentTurnFailure
-} from '../agent-status/lifecycle/main-agent-status'
+import type { AgentTurnFailure } from '../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from './listener-state'
 
 /** The Claude main agent's own turn record, published on every row as `mainAgent`. */
@@ -46,6 +47,8 @@ export type CodexLeadTurnState = {
   state: 'working' | 'waiting' | 'done'
   /** Inferred/persisted verdict; Codex Stop carries none. */
   outcome?: AgentTurnOutcome
+  /** On a `failure` outcome: rollout `task_complete.error.codex_error_info`, message and reset. */
+  failure?: AgentTurnFailure
   /** When `state` first appeared; the root's own clock, published as `mainAgent.stateStartedAt`. */
   stateStartedAt: number
   model?: string
@@ -55,13 +58,13 @@ export type CodexLeadTurnState = {
 }
 
 /** The finished turn's verdict, when the pane's last row is a done row from this agent. */
-export function previousDoneMainAgent(
+export function previousDoneVerdict(
   state: HookListenerState,
   paneKey: string,
   agentType: AgentType
-): AgentMainAgentStatus | undefined {
+): AgentVerdictFields {
   const previous = state.lastStatusByPaneKey.get(paneKey)?.payload
   return previous?.state === 'done' && previous.agentType === agentType
-    ? previous.mainAgent
-    : undefined
+    ? agentVerdictFields(previous)
+    : {}
 }

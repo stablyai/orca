@@ -22,7 +22,8 @@ const TIMEOUT_MS = 5_000
 export function driveKindsScript(letters: readonly string[]): string {
   const list = letters.map((letter) => `'${letter}'`).join(',')
   const sessionShare = `if ($t -eq 'Network') { if ($null -eq $n) { $n = @{}; try { $d = (New-Object -ComObject WScript.Network).EnumNetworkDrives(); for ($i = 0; $i -lt $d.Count(); $i += 2) { $k = "$($d.Item($i))".TrimEnd(':').ToUpper(); if ($k) { $n[$k] = $d.Item($i + 1) } } } catch {} }; $r = $n[$l] }`
-  return `$n = $null; foreach ($l in @(${list})) { $r = (Get-ItemProperty -Path "HKCU:\\Network\\$l" -Name RemotePath -ErrorAction SilentlyContinue).RemotePath; if ($r) { "$l||$r" } else { $t = ([System.IO.DriveInfo]::new($l)).DriveType; ${sessionShare}; "$l|$t|$r" } }`
+  // UTF-8 out, so a share named outside the console's code page reaches Node intact.
+  return `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $n = $null; foreach ($l in @(${list})) { $r = (Get-ItemProperty -Path "HKCU:\\Network\\$l" -Name RemotePath -ErrorAction SilentlyContinue).RemotePath; if ($r) { "$l||$r" } else { $t = ([System.IO.DriveInfo]::new($l)).DriveType; ${sessionShare}; "$l|$t|$r" } }`
 }
 
 /** A saved mapping names the share; a fixed or removable disk without one is local; anything else stays unknown. */
@@ -116,13 +117,14 @@ async function settle(letters: readonly string[], deps: DriveKindDeps): Promise<
 }
 
 /**
- * At most one PowerShell run at a time, only for letters not settled within `maxAgeMs`; C: is
- * never asked.
+ * At most one PowerShell run at a time, only for letters not settled within `maxAgeMs`, or (with
+ * `settledSince`) not settled since then: callers asking together share one run. C: is never asked.
  */
 export async function classifyDriveLetters(
   requested: readonly string[],
   deps: DriveKindDeps = defaultDeps,
-  maxAgeMs = Number.POSITIVE_INFINITY
+  maxAgeMs = Number.POSITIVE_INFINITY,
+  settledSince = Number.NEGATIVE_INFINITY
 ): Promise<DriveLetterKind[]> {
   const letters = [...new Set(requested.map((letter) => letter.toUpperCase()))].filter(
     (letter) => LETTER.test(letter) && letter !== 'C'
@@ -130,7 +132,7 @@ export async function classifyDriveLetters(
   const unsettled = (): string[] =>
     letters.filter((letter) => {
       const answer = answers.get(letter)
-      return !answer || deps.now() - answer.at >= maxAgeMs
+      return !answer || deps.now() - answer.at >= maxAgeMs || answer.at < settledSince
     })
   // Queued behind any run in flight; its answers may already cover these letters.
   while (inFlight) {

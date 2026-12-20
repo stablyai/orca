@@ -8,7 +8,7 @@ import {
   type CsvCellSelection
 } from '../grid/csv-cell-selection'
 import { useCsvClipboard } from './clipboard/useCsvClipboard'
-import { csvSourceRow } from './csv-inspection'
+import { csvSourceRow, remapCsvInspectionSelection } from './csv-inspection'
 import {
   mutateCsvTextDocument,
   parseCsvTextDocument,
@@ -43,13 +43,23 @@ export function useCsvTableEditor({
   const t = useTranslate()
   const ownerId = useId()
   const [selected, setSelected] = useState<CsvCellSelection | null>(null)
+  const [focusVersion, setFocusVersion] = useState(0)
+  const [selectionView, setSelectionView] = useState({ document, inspectionRows })
+  if (selectionView.inspectionRows !== inspectionRows || selectionView.document !== document) {
+    const view = { document, inspectionRows }
+    setSelectionView(view)
+    const next = remapCsvInspectionSelection(selected, selectionView, view)
+    setSelected(next)
+    if (next && next.focus.row !== selected?.focus.row) {
+      setFocusVersion((version) => version + 1)
+    }
+  }
   const [editing, setEditing] = useState<CsvCellEditSession | null>(null)
   const editingRef = useRef<CsvCellEditSession | null>(null)
   const setCellEditing = (next: CsvCellEditSession | null): void => {
     editingRef.current = next
     setEditing(next)
   }
-  const [focusVersion, setFocusVersion] = useState(0)
   const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const mounted = useRef(true)
