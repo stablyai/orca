@@ -8023,7 +8023,8 @@
       "customHour": "Every hour, {{from}} to {{to}}",
       "customHours": "Every {{hours}} hours, {{from}} to {{to}}",
       "customMinutes": "Every {{minutes}} minutes, {{from}} to {{to}}",
-      "inZone": "{{schedule}} ({{zone}})"
+      "inZone": "{{schedule}} ({{zone}})",
+      "custom": "Custom…"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
