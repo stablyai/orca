@@ -197,7 +197,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   <View style={styles.pr}>
                     <PrStateIcon state={prState} size={14} color={prStateColor(prState, colors)} />
                     <Text style={[styles.prNumber, { color: prStateColor(prState, colors) }]}>
-                      #{item.linkedPR.number}
+                      {item.linkedPR.number}
                     </Text>
                   </View>
                 ) : null}
