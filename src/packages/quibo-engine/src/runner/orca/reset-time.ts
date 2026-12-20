@@ -8,7 +8,7 @@ const WAIT =
 const DAY_MS = 24 * 60 * 60_000
 
 /** The reset a limit message names in words, or null if unrecognised. */
-export function statedReset(message: string, now: Date): Timestamp | null {
+export function statedReset(message: string, now: Date, hostZone?: string): Timestamp | null {
   const [, hours, minutes] = WAIT.exec(message) ?? []
   if (hours || minutes) {
     const wait = (Number(hours ?? 0) * 60 + Number(minutes ?? 0)) * 60_000
@@ -32,11 +32,11 @@ export function statedReset(message: string, now: Date): Timestamp | null {
   if (hour > 23 || minute > 59) {
     return null
   }
-  const next = nextOccurrence(hour, minute, zone?.trim(), now)
+  const next = nextOccurrence(hour, minute, zone?.trim() || hostZone, now)
   return next === null ? null : new Date(next).toISOString()
 }
 
-/** The next instant a wall clock in `zone` (default: this machine's) reads hour:minute. */
+/** The next instant a wall clock in `zone` (default: the runner host's, else this machine's) reads hour:minute. */
 function nextOccurrence(
   hour: number,
   minute: number,

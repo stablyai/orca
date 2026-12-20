@@ -198,7 +198,11 @@ export function createOrcaRunnerWith(
           !entry.restoredUnconfirmed &&
           (entry.address === record.terminalHandle || entry.paneKey === record.paneKey)
       )
-    const limited = usageLimitOutcome(agent?.lastAssistantMessage ?? '')
+    const limited = usageLimitOutcome(
+      agent?.lastAssistantMessage ?? '',
+      new Date(),
+      setup().options.hostTimeZone
+    )
     if (limited && ['done', 'blocked', 'waiting'].includes(agent!.state)) {
       return limited
     }
