@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Actor, Database, Id, Queryable } from '../contracts'
 import { pushRecord, unlessRefused, type RecordTable } from './push-records'
+import { discard, missingOnCentral } from './discard-refused'
 import { signedAuthor } from './signed-author'
 
 /** Two edits reached the same field; `kept` arrived first. */
@@ -189,13 +190,14 @@ async function addEvent(tx: Queryable, event: Row): Promise<void> {
   }
 }
 
-async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> {
+/** Null when central had already taken the change, so its outcome is unknown. */
+async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[] | null> {
   const [fresh] = await tx.query(
     'INSERT INTO applied_changes (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id',
     [changes[0].change_id]
   )
   if (!fresh) {
-    return []
+    return null
   }
   const [{ role }] = await tx.query<{ role: string | null }>('SELECT quibo_role() AS role')
   // A viewer may still heartbeat its own machine; everything else is refused as one change.
@@ -312,8 +314,13 @@ export async function push(
     if (changes.length === 0) {
       return { pushed, conflicts }
     }
-    conflicts.push(...(await central.transaction((tx) => apply(tx, changes))))
-    await local.query('DELETE FROM outbox WHERE change_id = $1', [changes[0].change_id])
+    const found = await central.transaction((tx) => apply(tx, changes))
+    conflicts.push(...(found ?? []))
+    const refused = found?.length === 0 ? [] : await missingOnCentral(central, changes)
+    await local.transaction(async (tx) => {
+      await discard(tx, refused)
+      await tx.query('DELETE FROM outbox WHERE change_id = $1', [changes[0].change_id])
+    })
     pushed += 1
   }
 }
