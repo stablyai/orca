@@ -170,7 +170,12 @@ export function ListRow({
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : scrollTitle && titleContent === undefined ? (
-        <ScrollingText text={title} textStyle={titleStyle} />
+        <ScrollingText
+          text={title}
+          textStyle={titleStyle}
+          reduceMotionWrap
+          wrapLines={titleLines}
+        />
       ) : (
         <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
           {titlePrefix !== undefined ? (

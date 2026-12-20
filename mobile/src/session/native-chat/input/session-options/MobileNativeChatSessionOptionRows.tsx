@@ -339,6 +339,7 @@ export function selectItemRow(
       key={item.value}
       title={copy.label}
       scrollTitle={descriptor.category === 'model' || descriptor.id === 'model'}
+      titleLines={descriptor.category === 'model' || descriptor.id === 'model' ? 2 : undefined}
       subtitle={copy.description}
       leading={choiceLeading ? (choiceLeading(item.value) ?? null) : undefined}
       value={

@@ -16,25 +16,36 @@ import {
 } from '../../../../src/shared/text/scrolling-text-timing'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 
+// Native measures the untruncated line inside a Text of this width (Yoga constrains an absolute
+// child without a width to its parent's width, so the probe cannot rely on its own content).
+const PROBE_WIDTH = 10_000
+
 /**
  * One line of text that scrolls back and forth while it overflows its box, so a long model name
- * (custom provider prefix included) can be read in full on a narrow phone. When it fits, or
- * Reduce Motion is on, it stays a plain truncated line. It replaces the Text for that line, so
- * `textStyle` carries the surrounding type and colour; the box keeps the line's height.
+ * (custom provider prefix included) can be read in full on a narrow phone. When it fits, it stays
+ * a plain truncated line; with Reduce Motion on it keeps the one-line ellipsis, or wraps when
+ * `reduceMotionWrap` is set (the model-row fallback that keeps the whole name readable).
+ * It replaces the Text for that line, so `textStyle` carries the surrounding type and colour.
  */
 export function ScrollingText({
   text,
-  textStyle
+  textStyle,
+  reduceMotionWrap = false,
+  wrapLines
 }: {
   text: string
   /** Type and colour for the label, as the Text it replaces would take. */
   textStyle?: StyleProp<TextStyle>
+  /** With Reduce Motion on, wrap the label instead of cutting it to one line. */
+  reduceMotionWrap?: boolean
+  /** Most lines the wrapped label may take; undefined lets it wrap freely. */
+  wrapLines?: number
 }): React.JSX.Element {
   const reduceMotion = useReduceMotion()
   const [boxWidth, setBoxWidth] = useState(0)
   const [contentWidth, setContentWidth] = useState(0)
   const progress = useRef(new Animated.Value(0)).current
-  const scrolling = boxWidth > 0 && contentWidth > boxWidth + 1 && !reduceMotion
+  const scrolling = !reduceMotion && boxWidth > 0 && contentWidth > boxWidth + 1
   const distance = scrolling ? contentWidth - boxWidth : 0
   const travelMs = scrollingTextTravelMs(distance)
 
@@ -72,18 +83,24 @@ export function ScrollingText({
   const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -distance] })
   const onBoxLayout = (event: LayoutChangeEvent): void =>
     setBoxWidth(event.nativeEvent.layout.width)
-  const onProbeLayout = (event: LayoutChangeEvent): void =>
-    setContentWidth(event.nativeEvent.layout.width)
   // RN Web's one-line Text clips to its box (max-width 100%, nowrap, ellipsis); undo that on the
-  // scrolling line so it lays out at its full width inside the clipped box.
+  // scrolling line and the probe so they lay out at the full width inside the clipped box.
   const webUnclipped = Platform.OS === 'web' ? WEB_UNCLIPPED : null
+
+  if (reduceMotion && reduceMotionWrap) {
+    return (
+      <View style={styles.box} onLayout={onBoxLayout}>
+        <Text style={textStyle} numberOfLines={wrapLines}>
+          {text}
+        </Text>
+      </View>
+    )
+  }
 
   return (
     <View style={styles.box} onLayout={onBoxLayout}>
       {scrolling ? (
-        <Animated.View
-          style={[styles.track, { width: contentWidth, transform: [{ translateX }] }]}
-        >
+        <Animated.View style={[styles.track, { width: contentWidth, transform: [{ translateX }] }]}>
           <Text style={[textStyle, styles.unclipped, webUnclipped]} numberOfLines={1}>
             {text}
           </Text>
@@ -94,19 +111,38 @@ export function ScrollingText({
         </Text>
       )}
       {/* The full line, laid out unconstrained so its width tells whether the box can show it.
-          An absolute child with no insets is measured at its max content width on native, and the
-          nowrap/visible override keeps the web page from clipping it to the box. */}
-      <Text
-        pointerEvents="none"
-        accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        onLayout={onProbeLayout}
-        style={[textStyle, styles.probe, webUnclipped]}
-        numberOfLines={1}
-      >
-        {text}
-      </Text>
+          Native reports the line's width through onTextLayout inside an explicit-width probe;
+          the web page only has the view's own layout, which the nowrap override keeps unclipped. */}
+      {Platform.OS === 'web' ? (
+        <Text
+          pointerEvents="none"
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}
+          style={[textStyle, styles.probe, webUnclipped]}
+          numberOfLines={1}
+        >
+          {text}
+        </Text>
+      ) : (
+        <Text
+          pointerEvents="none"
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          onTextLayout={(event) => {
+            const width = event.nativeEvent.lines[0]?.width
+            if (width !== undefined) {
+              setContentWidth(width)
+            }
+          }}
+          style={[textStyle, styles.probe, styles.nativeProbe]}
+          numberOfLines={1}
+        >
+          {text}
+        </Text>
+      )}
     </View>
   )
 }
@@ -136,5 +172,8 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     opacity: 0
+  },
+  nativeProbe: {
+    width: PROBE_WIDTH
   }
 })
