@@ -154,6 +154,16 @@ export function setRichMarkdownImageResolverContext(
   return true
 }
 
+export function attachRichMarkdownImageContextMenuTarget(image: HTMLImageElement): () => void {
+  const markTarget = (event: MouseEvent): void => {
+    if (!event.defaultPrevented) {
+      window.api?.ui?.markRichMarkdownImageContextMenuTarget?.()
+    }
+  }
+  image.addEventListener('contextmenu', markTarget)
+  return () => image.removeEventListener('contextmenu', markTarget)
+}
+
 function getRichMarkdownImageContextSignature(context: RichMarkdownImageResolverContext): string {
   return [
     context.filePath,

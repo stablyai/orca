@@ -6,6 +6,7 @@ import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   richMarkdownContextMenuCommandChannel,
   richMarkdownContextMenuTargetChannel,
+  richMarkdownImageContextMenuTargetChannel,
   plainTextContextMenuTargetChannel,
   type RichMarkdownContextMenuCommandPayload,
   type RichMarkdownContextMenuTableTarget
@@ -185,6 +186,9 @@ export const uiClipboardAndWindowControlsApi = {
   },
   markPlainTextContextMenuTarget: (): void => {
     ipcRenderer.send(plainTextContextMenuTargetChannel)
+  },
+  markRichMarkdownImageContextMenuTarget: (): void => {
+    ipcRenderer.send(richMarkdownImageContextMenuTargetChannel)
   },
   setTerminalInputFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setTerminalInputFocused', focused)

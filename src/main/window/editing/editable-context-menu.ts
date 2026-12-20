@@ -7,11 +7,47 @@ import {
 import type { ContextMenuSpelling } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
 import { translateMain } from '../../i18n/main-i18n'
 import { editableContextMenuLabels } from './editable-context-menu-labels'
+export {
+  matchingRichMarkdownContextMenuTableTarget,
+  parseRichMarkdownContextMenuTableTarget
+} from './editable-context-menu-table-target'
 
 type EditableContextMenuWebContents = Pick<
   Electron.WebContents,
-  'replaceMisspelling' | 'send' | 'session'
+  'copyImageAt' | 'replaceMisspelling' | 'send'
+> & {
+  session: Pick<Electron.Session, 'addWordToSpellCheckerDictionary'>
+}
+
+export type EditableContextMenuParams = Pick<
+  Electron.ContextMenuParams,
+  | 'dictionarySuggestions'
+  | 'formControlType'
+  | 'hasImageContents'
+  | 'isEditable'
+  | 'mediaType'
+  | 'misspelledWord'
+  | 'x'
+  | 'y'
 >
+
+function hasCopyableImage(
+  params: Pick<Electron.ContextMenuParams, 'hasImageContents' | 'mediaType'>
+): boolean {
+  return params.mediaType === 'image' && params.hasImageContents
+}
+
+function copyImageItem(
+  webContents: EditableContextMenuWebContents,
+  point: { x: number; y: number }
+): Electron.MenuItemConstructorOptions {
+  return {
+    label: editableContextMenuLabels().copyImage,
+    click: () => {
+      webContents.copyImageAt(point.x, point.y)
+    }
+  }
+}
 
 function markdownCommandItem(
   label: string,
@@ -181,7 +217,7 @@ function buildMarkdownMenuTemplate(
 }
 
 function buildNativeEditMenuTemplate(
-  params: Electron.ContextMenuParams,
+  params: Pick<EditableContextMenuParams, 'formControlType'>,
   webContents: EditableContextMenuWebContents
 ): Electron.MenuItemConstructorOptions[] {
   const labels = editableContextMenuLabels()
@@ -208,12 +244,19 @@ export function readContextMenuSpelling(
 }
 
 export function buildEditableContextMenuTemplate(
-  params: Electron.ContextMenuParams,
+  params: EditableContextMenuParams,
   webContents: EditableContextMenuWebContents,
-  options?: { tableTarget?: RichMarkdownContextMenuTableTarget | null; plainText?: boolean }
+  options?: {
+    tableTarget?: RichMarkdownContextMenuTableTarget | null
+    plainText?: boolean
+    richMarkdownImage?: boolean
+  }
 ): Electron.MenuItemConstructorOptions[] {
+  const point = { x: params.x, y: params.y }
   if (!params.isEditable) {
-    return []
+    return options?.richMarkdownImage === true && hasCopyableImage(params)
+      ? [copyImageItem(webContents, point)]
+      : []
   }
 
   const { suggestions, misspelledWord } = readContextMenuSpelling(params)
@@ -235,60 +278,21 @@ export function buildEditableContextMenuTemplate(
     })
   }
 
+  if (isRichMarkdownSurface && hasCopyableImage(params)) {
+    if (template.length > 0) {
+      template.push({ type: 'separator' })
+    }
+    template.push(copyImageItem(webContents, point))
+  }
+
   if (template.length > 0) {
     template.push({ type: 'separator' })
   }
   template.push(
     ...(isRichMarkdownSurface
-      ? buildMarkdownMenuTemplate(
-          webContents,
-          { x: params.x, y: params.y },
-          options?.tableTarget ?? null
-        )
+      ? buildMarkdownMenuTemplate(webContents, point, options?.tableTarget ?? null)
       : buildNativeEditMenuTemplate(params, webContents))
   )
 
   return template
-}
-
-export function parseRichMarkdownContextMenuTableTarget(
-  value: unknown
-): RichMarkdownContextMenuTableTarget | null {
-  if (!value || typeof value !== 'object') {
-    return null
-  }
-  const target = value as Partial<RichMarkdownContextMenuTableTarget>
-  if (
-    (target.cellType !== 'body' && target.cellType !== 'header') ||
-    typeof target.targetId !== 'string' ||
-    target.targetId.length === 0 ||
-    typeof target.x !== 'number' ||
-    !Number.isFinite(target.x) ||
-    typeof target.y !== 'number' ||
-    !Number.isFinite(target.y)
-  ) {
-    return null
-  }
-  return {
-    cellType: target.cellType,
-    targetId: target.targetId,
-    x: target.x,
-    y: target.y
-  }
-}
-
-export function matchingRichMarkdownContextMenuTableTarget(
-  params: Electron.ContextMenuParams,
-  target: RichMarkdownContextMenuTableTarget | null
-): RichMarkdownContextMenuTableTarget | null {
-  if (
-    !target ||
-    !params.isEditable ||
-    params.formControlType !== 'none' ||
-    params.x !== target.x ||
-    params.y !== target.y
-  ) {
-    return null
-  }
-  return target
 }
