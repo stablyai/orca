@@ -216,7 +216,8 @@ async function reportInterruptedBotHomeTurnZipsOnce(
       item.body.kind === 'turn' &&
       item.body.state === 'completed' &&
       item.body.outcome === 'success' &&
-      isRootAgentJournalItem(item)
+      isRootAgentJournalItem(item) &&
+      journal.wroteBeforeOpen(item.sequence)
     ) {
       turnIds.add(item.body.turnId)
     }

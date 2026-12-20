@@ -21,7 +21,7 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   /** Also hears an end live work holds, when it ends, and not again when it is announced. */
   includeHeld?: boolean
   /** In-process reconciliation on restore and prompt removal. */
-  onState?: (state: StructuredAttentionState) => void
+  onState?: (state: StructuredAttentionState, meta?: { historical?: boolean }) => void
   /** The session closed; a turn it was running ends with no completion. */
   onClosed?: (sessionId: string) => void
   /** Every status observation, before any filtering: whether its lead turn runs now. */
@@ -107,13 +107,13 @@ export class TurnCompletionSubscriberRegistry {
     }
   }
 
-  notifyState(state: StructuredAttentionState): void {
+  notifyState(state: StructuredAttentionState, meta?: { historical?: boolean }): void {
     for (const subscriber of this.state) {
       if (subscriber.sessionId !== undefined && subscriber.sessionId !== state.sessionId) {
         continue
       }
       try {
-        subscriber.onState?.(state)
+        subscriber.onState?.(state, meta)
       } catch {
         // Delivery bookkeeping cannot cost this commit its attention edge.
       }

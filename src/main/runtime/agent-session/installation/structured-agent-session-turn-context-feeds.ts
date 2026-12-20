@@ -67,7 +67,10 @@ export function subscribeTurnContextFeeds(
             readsState: (read) => {
               readState = read
             },
-            onState: ({ sessionId }) => {
+            onState: ({ sessionId }, meta) => {
+              if (!meta?.historical) {
+                return
+              }
               void readState?.(sessionId).then(
                 (state) => {
                   if (state?.latestRequest) {

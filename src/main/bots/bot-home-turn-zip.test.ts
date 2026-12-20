@@ -27,6 +27,8 @@ import {
   installAgentSessionAttachments,
   stopAgentSessionAttachments
 } from '../runtime/agent-session/installation/structured-agent-session-attachment-wiring'
+import { StructuredAgentSessionTurnCompletionFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-turn-completion-feed'
+import type { StructuredAgentSessionStatusState } from '../native-chat/agent-session-wire/observations/structured-agent-session-status-journal-projection'
 import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -752,4 +754,57 @@ it('skips recording a ZIP failure notice if /clear or epoch-replace lands betwee
   } finally {
     await replaceHarness.dispose()
   }
+})
+
+it('invokes turnRestored only at historical/open boundaries and not on live prompt removal', async () => {
+  const runningState = (pendingPromptIds: string[]) =>
+    ({
+      latestRequest: {
+        kind: 'turn',
+        id: 'live-turn-1',
+        turnState: 'running',
+        outcome: null
+      },
+      owesWork: false,
+      pendingPromptIds,
+      summary: { status: 'working' }
+    }) as unknown as StructuredAgentSessionStatusState
+  const withPrompt = runningState(['prompt-1'])
+  const withoutPrompt = runningState([])
+
+  const feed = new StructuredAgentSessionTurnCompletionFeed({
+    sessions: new Map([['chat', { params: { location: { kind: 'local' } } }]]) as never,
+    now: () => 10,
+    readStatusState: async () => withoutPrompt,
+    readChildWork: () => undefined
+  })
+  const turnRestored = vi.fn()
+  subscribeTurnContextFeeds(
+    {
+      subscribeTurnCompletions: (subscriber) => feed.subscribe(subscriber),
+      journalReads: async () => {
+        throw new Error('unused')
+      }
+    },
+    { turnRestored },
+    async () => {}
+  )
+
+  // Initial open/baseline boundary triggers restoration.
+  feed.observeProjection('chat', { epoch: 'e', sequence: 1, state: withPrompt })
+  await eventually(() => expect(turnRestored).toHaveBeenCalledTimes(1))
+  turnRestored.mockClear()
+
+  // Live prompt removal while the turn is running must NOT trigger restoration.
+  feed.observeProjection('chat', { epoch: 'e', sequence: 2, state: withoutPrompt })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(turnRestored).not.toHaveBeenCalled()
+
+  // Explicit historical restore boundary triggers restoration again.
+  feed.observeProjection(
+    'chat',
+    { epoch: 'e', sequence: 3, state: withoutPrompt },
+    { historical: true }
+  )
+  await eventually(() => expect(turnRestored).toHaveBeenCalledTimes(1))
 })
