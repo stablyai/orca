@@ -37,7 +37,7 @@ export class WorkspaceGitNotFoundError extends Error {
 
   constructor(selector: string, repo: Pick<Repo, 'id' | 'path'>) {
     super(
-      `Git was not found on PATH while scanning "${repo.path}" for workspace selector "${selector}".`
+      `Git was not found on PATH while scanning "${repo.path}" for workspace selector "${selector}". ${MISSING_GIT_NEXT_STEP}`
     )
     this.name = 'WorkspaceGitNotFoundError'
     this.data = {

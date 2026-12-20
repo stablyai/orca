@@ -159,6 +159,9 @@ describe('missing Git selector classification', () => {
         return (
           error instanceof WorkspaceGitNotFoundError &&
           error.code === WORKSPACE_GIT_NOT_FOUND_CODE &&
+          error.message.includes(
+            "Install Git or add the existing Git executable's directory to PATH, then restart Orca."
+          ) &&
           error.data.repoId === repo.id &&
           error.data.repoPath === repo.path &&
           error.data.nextSteps[0] ===
@@ -197,11 +200,14 @@ describe('missing Git selector classification', () => {
     expect(agentLaunchFailureMessage(caught, 'existing')).toBe(
       caught instanceof Error ? caught.message : ''
     )
+    expect(agentLaunchFailureMessage(caught, 'existing')).toContain(
+      "Install Git or add the existing Git executable's directory to PATH, then restart Orca."
+    )
     expect(launchFailureWithoutEffectsCode(caught, 'existing', spawn)).toBe('git_not_found')
     expect(launchFailureWithoutEffectsCode(caught, 'create-worktree', spawn)).toBeNull()
   })
 
-  it('keeps selector_not_found for missing folders, unrelated selectors, non-Git errors, recovery, and WSL repos', async () => {
+  it('keeps selector_not_found for missing folders, unrelated selectors, non-Git errors, and recovery', async () => {
     const repo = makeRepo({ displayName: 'HealthyName' })
     const missingFolderError = Object.assign(
       new Error(`Repository folder not found: ${repo.path}`),
@@ -260,13 +266,18 @@ describe('missing Git selector classification', () => {
     await expect(
       recoveredRuntime.showManagedWorktree(`path:${recoveredRepo.path}`)
     ).rejects.toThrow('selector_not_found')
-
-    // WSL repos never attribute Windows host PATH absence.
-    const wslRepo = makeRepo({ path: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo' })
-    readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent())
-    const wslRuntime = makeRuntime([wslRepo])
-    await expect(wslRuntime.showManagedWorktree(`path:${wslRepo.path}`)).rejects.toThrow(
-      'selector_not_found'
-    )
   })
+
+  // WSL repos never attribute Windows host PATH absence.
+  it.skipIf(process.platform !== 'win32')(
+    'keeps selector_not_found for WSL repos when host Git is missing',
+    async () => {
+      const wslRepo = makeRepo({ path: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo' })
+      readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent())
+      const wslRuntime = makeRuntime([wslRepo])
+      await expect(wslRuntime.showManagedWorktree(`path:${wslRepo.path}`)).rejects.toThrow(
+        'selector_not_found'
+      )
+    }
+  )
 })
