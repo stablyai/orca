@@ -6,6 +6,7 @@ import {
   type NativeChatContextUsageSummary
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   pressedStyle,
@@ -79,6 +80,20 @@ function ContextRing({ filled, tint }: { filled: number; tint: string }): React.
   )
 }
 
+function contextTokenCounts(
+  t: Translate,
+  tokens: ReturnType<typeof contextUsageRingReadout>['tokens'],
+  estimated: boolean
+): string | undefined {
+  if (!tokens) {
+    return undefined
+  }
+  const counts = t('chat.contextUsage.tokens', '{{used}} of {{window}} tokens', tokens)
+  return estimated
+    ? t('chat.contextUsage.estimatedTokens', '{{counts}} (estimated)', { counts })
+    : counts
+}
+
 /** The options sheet's header button: the ring, which opens the Context page. */
 export function MobileNativeChatContextRingButton({
   usage,
@@ -95,9 +110,7 @@ export function MobileNativeChatContextRingButton({
   const used = t('chat.contextUsage.used', '{{percent}}% used', {
     percent: String(Math.round(filled))
   })
-  const tokenCounts = tokens
-    ? t('chat.contextUsage.tokens', '{{used}} of {{window}} tokens', tokens)
-    : null
+  const tokenCounts = contextTokenCounts(t, tokens, usage.estimated)
   return (
     <Pressable
       accessibilityRole="button"
@@ -166,11 +179,7 @@ export function MobileNativeChatContextSection({
         title={t('chat.contextUsage.used', '{{percent}}% used', {
           percent: String(Math.round(filled))
         })}
-        subtitle={
-          tokens
-            ? t('chat.contextUsage.tokens', '{{used}} of {{window}} tokens', tokens)
-            : undefined
-        }
+        subtitle={contextTokenCounts(t, tokens, usage.estimated)}
         detail={
           <View style={styles.track}>
             <View

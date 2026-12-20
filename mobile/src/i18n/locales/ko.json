@@ -790,6 +790,7 @@
       "left": "컨텍스트 {{percent}}% 남음",
       "used": "{{percent}}% 사용",
       "tokens": "{{used}} / {{window}} 토큰",
+      "estimatedTokens": "{{counts}} (추정치)",
       "compact": "압축"
     },
     "composerAttachments": {

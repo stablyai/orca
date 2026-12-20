@@ -446,6 +446,7 @@
       "left": "上下文剩餘 {{percent}}%",
       "used": "已用 {{percent}}%",
       "tokens": "{{used}} / {{window}} token",
+      "estimatedTokens": "{{counts}}（估算）",
       "compact": "壓縮"
     },
     "composerAttachments": {
