@@ -149,7 +149,11 @@ export function resolveWebRuntimeBrowserClientTargetGroupId(
 
 export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreationContext): void {
   const { args, environmentId, intentOwner, provisionalPageId, shouldFocusOnCreate } = context
-  assertRuntimeManagedBrowserCreationAvailable(useAppStore.getState(), environmentId)
+  assertRuntimeManagedBrowserCreationAvailable(
+    useAppStore.getState(),
+    environmentId,
+    args.worktreeId
+  )
   if (args.clientTargetGroupId) {
     recordWebSessionBrowserPlacement({
       environmentId,

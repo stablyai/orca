@@ -20,14 +20,11 @@ function logSkipOnce(environmentId: string, worktreeId: string, reason: string, 
   }
 }
 
-/** Rejects frames when another runtime, this app, or an ambiguous host twin owns the worktree.
- *  Ignores active host selection so selecting a remote twin cannot overwrite primary bare-key tabs. */
-export function sessionTabsFrameOtherOwner(
+function evaluateFrameOwnerConflict(
   state: WorktreeRuntimeOwnerState,
   environmentId: string,
-  worktreeId: string,
-  now = Date.now()
-): SessionTabsFrameOwnerConflict | null {
+  worktreeId: string
+): { conflict: SessionTabsFrameOwnerConflict; reason: string } | null {
   const ownerMatch = resolveOwner(
     state.activeWorkspaceExecutionHostId
       ? { ...state, activeWorkspaceExecutionHostId: null }
@@ -38,19 +35,44 @@ export function sessionTabsFrameOtherOwner(
     return null
   }
   if (ownerMatch.kind === 'ambiguous') {
-    logSkipOnce(environmentId, worktreeId, 'owner is ambiguous', now)
-    return { kind: 'ambiguous' }
+    return { conflict: { kind: 'ambiguous' }, reason: 'owner is ambiguous' }
   }
   const { endpoint, at } = ownerMatch.owner
   if (endpoint.kind === 'self') {
-    logSkipOnce(environmentId, worktreeId, `owned by ${at}`, now)
-    return { kind: 'self' }
+    return { conflict: { kind: 'self' }, reason: `owned by ${at}` }
   }
   if (endpoint.environmentId === environmentId) {
     return null
   }
-  logSkipOnce(environmentId, worktreeId, `owned by ${endpoint.environmentId}`, now)
-  return { kind: 'runtime', environmentId: endpoint.environmentId }
+  return {
+    conflict: { kind: 'runtime', environmentId: endpoint.environmentId },
+    reason: `owned by ${endpoint.environmentId}`
+  }
+}
+
+/** Pure ownership check shared by projection and managed-browser creation; ignores active host selection. */
+export function resolveSessionTabsFrameOwnerConflict(
+  state: WorktreeRuntimeOwnerState,
+  environmentId: string,
+  worktreeId: string
+): SessionTabsFrameOwnerConflict | null {
+  return evaluateFrameOwnerConflict(state, environmentId, worktreeId)?.conflict ?? null
+}
+
+/** Rejects frames when another runtime, this app, or an ambiguous host twin owns the worktree.
+ *  Ignores active host selection so selecting a remote twin cannot overwrite primary bare-key tabs. */
+export function sessionTabsFrameOtherOwner(
+  state: WorktreeRuntimeOwnerState,
+  environmentId: string,
+  worktreeId: string,
+  now = Date.now()
+): SessionTabsFrameOwnerConflict | null {
+  const result = evaluateFrameOwnerConflict(state, environmentId, worktreeId)
+  if (!result) {
+    return null
+  }
+  logSkipOnce(environmentId, worktreeId, result.reason, now)
+  return result.conflict
 }
 
 export function resetSessionTabsFrameOwnerLogForTests(): void {

@@ -4,8 +4,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import {
+  assertRuntimeManagedBrowserCreationAvailable,
+  getWorkspaceClientCreationActionPolicy
+} from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { applyFreshWebSessionTabsSnapshots } from '../snapshots/snapshot-api'
 import { hasMaterializedWebRuntimeBrowserPage } from '../../browser/creation/web-runtime-browser-materialization'
 import {
@@ -221,5 +228,50 @@ describe('session tab frames from a workspace’s non-owner', () => {
         )
       ).toBe(baseState)
     }
+  })
+
+  it('refuses paired-runtime managed-browser creation for a selected host twin before any RPC', () => {
+    const twinRepo = 'twin-repo'
+    const twinWt = `${twinRepo}::/Users/alice/repo`
+    const status = {
+      ...createCompatibleRuntimeStatusResponse(MACHINE).result,
+      capabilities: [BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
+    }
+    const statuses = new Map<string, RuntimeEnvironmentStatus>([
+      [MACHINE, { status, checkedAt: NOW }]
+    ])
+    useAppStore.setState({
+      repos: [],
+      worktreesByRepo: {
+        [MACHINE_REPO]: [ownedBy(MACHINE_REPO, MACHINE_WT, MACHINE)],
+        [twinRepo]: [
+          makeWorktree({ id: twinWt, repoId: twinRepo, hostId: 'local' }),
+          makeWorktree({
+            id: twinWt,
+            repoId: twinRepo,
+            hostId: toRuntimeExecutionHostId(MACHINE)
+          })
+        ]
+      },
+      activeWorktreeId: twinWt,
+      activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(MACHINE)
+    })
+
+    const state = useAppStore.getState()
+    expect(
+      getWorkspaceClientCreationActionPolicy(state, MACHINE_WT, statuses)['managed-browser']
+    ).toEqual({
+      state: 'enabled',
+      provider: 'paired-runtime'
+    })
+    expect(
+      getWorkspaceClientCreationActionPolicy(state, twinWt, statuses)['managed-browser']
+    ).toEqual({
+      state: 'enabled',
+      provider: 'local-client'
+    })
+    expect(() => assertRuntimeManagedBrowserCreationAvailable(state, MACHINE, twinWt)).toThrow(
+      expect.objectContaining({ code: 'browser_owner_unavailable' })
+    )
   })
 })
