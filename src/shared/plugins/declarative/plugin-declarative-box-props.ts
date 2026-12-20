@@ -5,7 +5,9 @@ import {
   component,
   flag,
   gap,
-  PLUGIN_DECLARATIVE_TONES
+  PLUGIN_DECLARATIVE_TONES,
+  callback,
+  itemKey
 } from './plugin-declarative-prop-schemas'
 
 /** Largest pixel size a Box accepts; bigger sizes would only push the panel off screen. */
@@ -50,7 +52,12 @@ const boxProps = lazyZodSchema(() =>
       scroll: z.enum(['x', 'y', 'both']).optional(),
       border: z.union([z.boolean(), z.enum(PLUGIN_DECLARATIVE_TONES)]).optional(),
       radius: z.enum(['none', 'sm', 'md', 'lg', 'full']).optional(),
-      background: z.enum(PLUGIN_BOX_BACKGROUNDS).optional()
+      background: z.enum(PLUGIN_BOX_BACKGROUNDS).optional(),
+      /** Makes the box draggable under this id. */
+      dragId: itemKey.optional(),
+      /** The dragIds this box takes; `onDrop` receives the one dropped. */
+      dropAccepts: z.array(itemKey).optional(),
+      onDrop: callback
     })
     .strict()
 )

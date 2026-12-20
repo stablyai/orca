@@ -3,7 +3,6 @@ import {
   Badge,
   Box,
   Button,
-  Grid,
   Heading,
   Input,
   Link,
@@ -19,7 +18,7 @@ import {
 } from 'orca'
 import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
-import { COLUMNS } from './columns'
+import { COLUMNS, type ColumnId } from './columns'
 import { createMatcher, NO_FILTERS, options, STATUSES, type Filters } from './filters'
 import type { MachineLabels } from './machine-labels-protocol'
 import type { Board, TicketCard } from './protocol'
@@ -27,7 +26,13 @@ import { startLiveReload } from './live-reload'
 import { closeNewTicket, NewTicket, newTicketOpen, openNewTicket } from './new-ticket'
 import { SampleNotice } from './sample-notice'
 import { openTicket, closeTicket, openTicketId, TicketDrawer } from './ticket-detail'
-import { forgetTicketActions, watchTicketActions } from './worker-controls'
+import {
+  forgetTicketActions,
+  loadTicketActions,
+  ticketFailure,
+  ticketMove,
+  watchTicketActions
+} from './worker-controls'
 import { OutageBanner, watchOutage } from './outage-banner'
 import { WatchButton } from './watch-button'
 import { openWorktree, WorktreeButton } from './worktree-button'
@@ -59,7 +64,13 @@ async function load(): Promise<void> {
   try {
     // Read first: a switch during the load then leaves a stale value, which is refused.
     organisation = await plugin.request('organisation', null)
-    set(board, { ...(await plugin.request('tickets', null)), organisation })
+    const tickets = await plugin.request('tickets', null)
+    set(board, { ...tickets, organisation })
+    // Only the draggable columns need actions; an open ticket polls its own.
+    const movable = [...(tickets.columns?.queued ?? []), ...(tickets.columns?.spec ?? [])]
+    if (openTicketId() === null && movable.length) {
+      void loadTicketActions(movable.map((card) => card.id))
+    }
   } catch {
     const error = 'The plugin worker did not answer'
     set(board, { columns: null, unmapped: [], error, organisation })
@@ -95,14 +106,22 @@ type CardProps = {
   organisation: string
   showPhase?: boolean
   review?: boolean
+  draggable?: boolean
 }
 
-function Card({ card, organisation, showPhase, review }: CardProps) {
+function Card({ card, organisation, showPhase, review, draggable }: CardProps) {
   const { pr } = card
   const { labels, here } = read(machines) ?? {}
   const machine = labels ? (labels[card.id] ?? (card.worker ? here : 'Not assigned')) : null
   return (
-    <Box border radius="md" padding="xs" gap="xs" background="card">
+    <Box
+      border
+      radius="md"
+      padding="xs"
+      gap="xs"
+      background="card"
+      dragId={draggable ? card.id : undefined}
+    >
       <List label={card.id}>
         <ListItem onPress={() => void (review ? reviewTicket : openTicket)(card.id)}>
           <Row justify="between" wrap gap="xs">
@@ -152,33 +171,60 @@ function Card({ card, organisation, showPhase, review }: CardProps) {
   )
 }
 
-type ColumnProps = Omit<CardProps, 'card'> & { title: string; cards: TicketCard[] }
+const COLUMN_WIDTH = 220
 
-function Column({ title, cards, organisation, showPhase, review }: ColumnProps) {
+/** The engine move a card in this column can be dragged to make, if any. */
+function moveOf(columnId: ColumnId | undefined, ticketId: string) {
+  return columnId === 'queued' || columnId === 'spec' ? ticketMove(ticketId, columnId) : null
+}
+
+async function dropCard(columns: NonNullable<Board['columns']>, ticketId: string): Promise<void> {
+  const from = COLUMNS.find((column) => columns[column.id].some((card) => card.id === ticketId))
+  const move = moveOf(from?.id, ticketId)
+  if (move) {
+    await move()
+    await load()
+  }
+}
+
+type ColumnProps = Omit<CardProps, 'card' | 'draggable'> & {
+  id?: ColumnId
+  title: string
+  cards: TicketCard[]
+  dropAccepts?: string[]
+  onDrop?: (ticketId: string) => void
+}
+
+function Column({ id, title, cards, dropAccepts, onDrop, ...card }: ColumnProps) {
   return (
-    <Stack gap="xs">
+    <Box
+      gap="xs"
+      padding="xs"
+      radius="md"
+      background="muted"
+      width={COLUMN_WIDTH}
+      grow
+      shrink={false}
+      dropAccepts={dropAccepts}
+      onDrop={onDrop}
+    >
       <Row justify="between">
-        <Text>{title}</Text>
+        <Text weight="semibold">{title}</Text>
         <Badge>{cards.length}</Badge>
       </Row>
       {cards.length === 0 ? <Text muted>No tickets</Text> : null}
-      {cards.length > 0 ? (
-        <Grid minItemWidth="lg" gap="xs">
-          {cards.slice(0, VISIBLE_CARDS).map((card) => (
-            <Card
-              key={card.id}
-              card={card}
-              organisation={organisation}
-              showPhase={showPhase}
-              review={review}
-            />
-          ))}
-        </Grid>
-      ) : null}
+      {cards.slice(0, VISIBLE_CARDS).map((ticket) => (
+        <Card
+          key={ticket.id}
+          {...card}
+          card={ticket}
+          draggable={moveOf(id, ticket.id) !== null}
+        />
+      ))}
       {cards.length > VISIBLE_CARDS ? (
         <Text muted>{`${cards.length - VISIBLE_CARDS} more`}</Text>
       ) : null}
-    </Stack>
+    </Box>
   )
 }
 
@@ -244,6 +290,10 @@ function Columns({ columns, unmapped, labels, organisation }: ColumnsProps) {
   const matches = createMatcher(current, new Set(columns.done))
   const shown = cards.filter(matches).length
   const other = unmapped.filter(matches)
+  const movable = (['queued', 'spec'] as const).flatMap((id) =>
+    columns[id].filter((card) => moveOf(id, card.id)).map((card) => card.id)
+  )
+  const failed = ticketFailure()
   return (
     <Stack gap="md">
       <FilterBar cards={cards} labels={labels} />
@@ -255,18 +305,33 @@ function Columns({ columns, unmapped, labels, organisation }: ColumnsProps) {
           </Button>
         </Row>
       ) : null}
-      {COLUMNS.map((column) => (
-        <Column
-          key={column.id}
-          title={column.title}
-          organisation={organisation}
-          cards={columns[column.id].filter(matches)}
-          review={column.id === 'review'}
-        />
-      ))}
-      {other.length ? (
-        <Column title="Other phases" cards={other} organisation={organisation} showPhase />
+      {movable.length ? (
+        <Text size="xs" muted>
+          Drag a Queued or Spec card to In progress to launch or approve it.
+        </Text>
       ) : null}
+      {failed ? <Text tone="danger">{`${failed.ticketId}: ${failed.text}`}</Text> : null}
+      <Box direction="row" scroll="x" align="stretch" gap="sm">
+        {COLUMNS.map((column) => (
+          <Column
+            key={column.id}
+            id={column.id}
+            title={column.title}
+            organisation={organisation}
+            cards={columns[column.id].filter(matches)}
+            review={column.id === 'review'}
+            dropAccepts={column.id === 'in-progress' ? movable : undefined}
+            onDrop={
+              column.id === 'in-progress'
+                ? (ticketId) => void dropCard(columns, ticketId)
+                : undefined
+            }
+          />
+        ))}
+        {other.length ? (
+          <Column title="Other phases" cards={other} organisation={organisation} showPhase />
+        ) : null}
+      </Box>
     </Stack>
   )
 }

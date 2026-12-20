@@ -106,6 +106,14 @@ async function answer(name: string): Promise<unknown> {
     ]
     return { items, total: items.length, warnings: [] }
   }
+  if (name === 'engine-actions') {
+    const idle = { launch: false, approvalId: null, approvalBlocked: false, allowOnce: [] }
+    const tickets = {
+      'DEMO-101': { ...idle, launch: true },
+      'DEMO-104': { ...idle, approvalId: 'approval-1' }
+    }
+    return { organisation: 'Acme', online: true, tickets, error: null }
+  }
   return name === 'outage' ? { offline: [] } : 0
 }
 

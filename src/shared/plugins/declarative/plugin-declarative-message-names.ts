@@ -179,7 +179,10 @@ export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
     'scroll',
     'border',
     'radius',
-    'background'
+    'background',
+    'dragId',
+    'dropAccepts',
+    'onDrop'
   ]
 } as const satisfies Record<string, readonly string[]>
 

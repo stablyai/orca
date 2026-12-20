@@ -136,6 +136,13 @@ export function PluginDeclarativeRichNodeView({
         </span>
       )
     case 'Box':
-      return <PluginDeclarativeBox props={node.props}>{children}</PluginDeclarativeBox>
+      return (
+        <PluginDeclarativeBox
+          props={node.props}
+          onDrop={node.props.onDrop && ((dragId) => emit(node.props.onDrop!.$callback, [dragId]))}
+        >
+          {children}
+        </PluginDeclarativeBox>
+      )
   }
 }

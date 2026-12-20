@@ -102,7 +102,7 @@ const engineActions = atom<EngineActions | null>(null)
 const ticketActing = atom<string | null>(null)
 const ticketError = atom<{ ticketId: string; text: string } | null>(null)
 
-async function loadTicketActions(ticketIds: string[]): Promise<void> {
+export async function loadTicketActions(ticketIds: string[]): Promise<void> {
   try {
     set(engineActions, await plugin.request('engine-actions', { ticketIds }))
   } catch {
@@ -148,6 +148,45 @@ async function ticketAction(
   set(ticketActing, null)
 }
 
+function launch(ticketId: string, organisation: string): Promise<void> {
+  return ticketAction(ticketId, () =>
+    plugin.request('engine-launch', { ticketId, organisation })
+  )
+}
+
+function approve(
+  ticketId: string,
+  organisation: string,
+  approvalId: string,
+  approved: boolean
+): Promise<void> {
+  return ticketAction(ticketId, () =>
+    plugin.request('engine-approve', { ticketId, organisation, approvalId, approved })
+  )
+}
+
+/** The engine move a dragged card stands for: launch if queued, approve if in spec. */
+export function ticketMove(
+  ticketId: string,
+  column: 'queued' | 'spec'
+): (() => Promise<void>) | null {
+  const state = read(engineActions)
+  const actions = state?.tickets[ticketId]
+  if (!state || !actions || state.online === false || read(ticketActing) !== null) {
+    return null
+  }
+  const { organisation } = state
+  if (column === 'queued') {
+    return actions.launch ? () => launch(ticketId, organisation) : null
+  }
+  const { approvalId } = actions
+  return approvalId ? () => approve(ticketId, organisation, approvalId, true) : null
+}
+
+export function ticketFailure(): { ticketId: string; text: string } | null {
+  return read(ticketError)
+}
+
 /** Launch, approve and allow once. Renders nothing without an engine. */
 export function TicketActions({ ticketId }: { ticketId: string }) {
   const state = read(engineActions)
@@ -164,19 +203,14 @@ export function TicketActions({ ticketId }: { ticketId: string }) {
   const { approvalId } = actions
   const target = { ticketId, organisation: state.organisation }
   const decide = (approved: boolean) =>
-    approvalId &&
-    void ticketAction(ticketId, () =>
-      plugin.request('engine-approve', { ...target, approvalId, approved })
-    )
+    approvalId && void approve(ticketId, state.organisation, approvalId, approved)
   return (
     <Stack gap="xs">
       <Row wrap gap="xs">
         {actions.launch ? (
           <Button
             disabled={disabled}
-            onPress={() =>
-              void ticketAction(ticketId, () => plugin.request('engine-launch', target))
-            }
+            onPress={() => void launch(ticketId, state.organisation)}
           >
             Launch
           </Button>
