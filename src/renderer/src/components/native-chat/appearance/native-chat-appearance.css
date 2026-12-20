@@ -153,9 +153,10 @@
   initial-value: 0px;
 }
 
-/* A chat transcript fades into the pane just above the message box. The fade fits inside its 32px end
-   padding, so nothing is faded at scroll end, and the 12px scrollbar lanes, where no text sits, stay whole. */
-[data-native-chat-scroll]:has(> .native-chat-transcript-inset) {
+/* A chat transcript, and a bot item's page, fade into the pane just above the message box. The fade fits
+   inside their end padding, so nothing is faded at scroll end, and the 12px scrollbar lanes, where no text
+   sits, stay whole. */
+:is([data-native-chat-scroll]:has(> .native-chat-transcript-inset), [data-bot-item-scroll]) {
   --native-chat-dock-fade: calc(var(--spacing) * 6);
   mask-image:
     linear-gradient(to top, transparent, #000 var(--native-chat-dock-fade)),
