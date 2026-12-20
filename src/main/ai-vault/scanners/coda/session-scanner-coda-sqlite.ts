@@ -3,7 +3,6 @@ import type {
   AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { buildOpenCodeSqliteCandidatePath } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import type SyncDatabase from '../../../sqlite/sync-database'
 import {
   createAccumulator,
   finalizeSession,
@@ -28,6 +27,8 @@ import {
   readOpenCodeDatabase
 } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
 import { scopedSessionRows } from '../session-scanner-sqlite-scope-rows'
+import { readCodaFirstUserPrompt } from './session-scanner-coda-first-prompt'
+import { codaRowText, readCodaRows, type CodaMessageRow } from './session-scanner-coda-rows'
 
 const PREVIEW_ROLE_BY_MESSAGE_ROLE: Record<string, 'user' | 'assistant' | 'tool' | 'unknown'> = {
   user: 'user',
@@ -36,80 +37,12 @@ const PREVIEW_ROLE_BY_MESSAGE_ROLE: Record<string, 'user' | 'assistant' | 'tool'
 }
 
 /** Internal display roles and scheduled runs must not seed conversation counts, titles or previews. */
-function isInjectedContextText(text: string): boolean {
+export function isInjectedContextText(text: string): boolean {
   return (
     text.startsWith('[Scheduled task]') ||
     text.startsWith('<system-reminder>') ||
     text.trimStart().startsWith('<system-reminder>')
   )
-}
-
-/** Coda's assistant rows carry a JSON block array; user rows carry plain text. */
-function codaRowText(role: string, content: string): string {
-  if (role === 'assistant') {
-    try {
-      const parsed: unknown = JSON.parse(content)
-      if (Array.isArray(parsed)) {
-        const parts: string[] = []
-        for (const block of parsed) {
-          const record = asRecord(block)
-          if (!record) {
-            continue
-          }
-          if (record.type === 'text' && typeof record.text === 'string') {
-            parts.push(record.text)
-          } else if (record.type === 'tool-call' && typeof record.toolName === 'string') {
-            parts.push(`[tool: ${record.toolName}]`)
-          }
-        }
-        return parts.join('\n')
-      }
-    } catch {
-      // Fall through to the plain-text row below.
-    }
-  }
-  return content
-}
-
-type CodaMessageRow = {
-  id: string
-  role: string
-  content: string
-  created_at: number
-  application_position: number
-}
-
-function toCodaMessageRow(row: Record<string, unknown>): CodaMessageRow | null {
-  const id = extractString(row.id)
-  const role = extractString(row.role)
-  if (!id || !role || typeof row.content !== 'string') {
-    return null
-  }
-  return {
-    id,
-    role,
-    content: row.content,
-    created_at: typeof row.created_at === 'number' ? row.created_at : 0,
-    application_position:
-      typeof row.application_position === 'number' ? row.application_position : 0
-  }
-}
-
-function readCodaRows(
-  db: SyncDatabase,
-  sql: string,
-  bind: readonly (string | number)[]
-): CodaMessageRow[] {
-  const rows = db.prepare(sql).all(...bind)
-  const narrowed: CodaMessageRow[] = []
-  for (const row of rows) {
-    const record = asRecord(row)
-    const messageRow = record ? toCodaMessageRow(record) : null
-    if (messageRow) {
-      narrowed.push(messageRow)
-    }
-  }
-  return narrowed
 }
 
 type CodaSessionRow = {
@@ -250,6 +183,13 @@ export function parseCodaSqliteSession(args: {
           .get(args.sessionId)
       )
       const totalMessages = totalRow && typeof totalRow.total === 'number' ? totalRow.total : 0
+      const totalRowsRow = asRecord(
+        db
+          .prepare('SELECT COUNT(*) AS total FROM messages WHERE session_id = ?')
+          .get(args.sessionId)
+      )
+      const totalRows =
+        totalRowsRow && typeof totalRowsRow.total === 'number' ? totalRowsRow.total : 0
       const rows = includeTools
         ? readCodaRows(
             db,
@@ -297,9 +237,13 @@ export function parseCodaSqliteSession(args: {
         consumeCodaRow(accumulator, row)
       }
       accumulator.messageCount = totalMessages
-      if (!includeTools && totalMessages > shown.length) {
+      // Truncation compares the same population the preview query selected (all roles),
+      // not the filtered user/assistant count used for messageCount.
+      if (!includeTools && totalRows > shown.length) {
         accumulator.previewMessagesTruncated = true
       }
+      // The preview window may not contain the opening user message; read it independently.
+      accumulator.firstUserPrompt = readCodaFirstUserPrompt(db, args.sessionId)
       return finalizeSession(accumulator, args.platform)
     }
   })

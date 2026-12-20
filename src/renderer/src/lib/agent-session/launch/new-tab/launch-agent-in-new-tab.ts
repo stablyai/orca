@@ -242,6 +242,11 @@ function openAgentInNewTab(
       ...(onPromptDelivered ? { onPromptDelivered } : {}),
       ...(onPromptDeliveryUnconfirmed ? { onPromptDeliveryUnconfirmed } : {})
     })
+    // Why: coda's chat surface is the terminal-backed chat view over this launch; the pane's
+    // routing adopts its sole leaf as the chat owner once mounted (resolveNativeChatLeafRoute).
+    if (agent === 'coda' && args.requestedSurface === 'chat') {
+      store.setTabViewMode(launched.tabId, 'chat')
+    }
     return {
       surface: { kind: 'local-terminal', tabId: launched.tabId },
       startupPlan,

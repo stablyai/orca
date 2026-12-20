@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type {
@@ -185,6 +185,11 @@ export class CodaHookService {
       return this.getStatus()
     }
     await writeConfigContent(configPath, sourceContent, edited.content)
+    // A disable that lands after the write must win: undo the publish instead of leaving
+    // hooks installed with no later pass to remove them.
+    if (options?.shouldContinue && !options.shouldContinue()) {
+      await this.remove()
+    }
     return this.getStatus()
   }
 
@@ -312,5 +317,14 @@ async function writeConfigContent(
     throw new Error('coda settings.json changed during hook edit; retry to reapply')
   }
   await mkdir(dirname(configPath), { recursive: true })
-  await writeFile(configPath, content, 'utf-8')
+  // Atomic publish: writeFile truncates in place, so a failed write would leave the user's
+  // settings.json damaged; temp+rename replaces the file in one step.
+  const tempPath = `${configPath}.orca-tmp-${process.pid}-${Date.now()}`
+  await writeFile(tempPath, content, 'utf-8')
+  try {
+    await rename(tempPath, configPath)
+  } catch (error) {
+    await rm(tempPath, { force: true }).catch(() => {})
+    throw error
+  }
 }

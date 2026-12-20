@@ -101,6 +101,10 @@ function* foldCodaSessionContent(
   if (!sessionId) {
     return null
   }
+  // A title-bridge file (Orca rename) carries identity without messages; it is not a session.
+  if (!Array.isArray(record.messages)) {
+    return null
+  }
   const accumulator = createAccumulator({
     agent: 'coda',
     file,

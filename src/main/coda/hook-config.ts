@@ -17,6 +17,11 @@ export function parseCodaHooksTable(content: string): CodaHooksTable | null {
     return null
   }
   const hooks = asRecord(record.hooks)
+  // An absent hooks key is a fresh install; a present non-object (e.g. an array) is user data
+  // we must not overwrite, so callers treat it as a parse failure.
+  if (record.hooks !== undefined && !hooks) {
+    return null
+  }
   if (!hooks) {
     return {}
   }

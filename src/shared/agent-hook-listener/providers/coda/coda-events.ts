@@ -3,6 +3,10 @@ import {
   type AgentStatusState,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import {
+  agentVerdictFields,
+  type AgentVerdictFields
+} from '../../../agent-status/lifecycle/agent-main-agent-verdict'
 import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
@@ -54,6 +58,15 @@ export function normalizeCodaEvent(
     }
   }
 
+  // Why: a failed turn's verdict must survive the later SessionEnd, which carries no error status.
+  const previousCodaDone = state.lastStatusByPaneKey.get(paneKey)?.payload
+  const inheritedVerdict: AgentVerdictFields =
+    eventName === 'SessionEnd' &&
+    previousCodaDone?.state === 'done' &&
+    previousCodaDone.agentType === 'coda'
+      ? agentVerdictFields(previousCodaDone)
+      : {}
+
   const resetOnNewTurn = isNewTurnEvent('coda', eventName)
   // Why the error text first: a failed turn's own message beats the reply it never replaced.
   const errorText = hookPayload.status === 'error' ? readString(hookPayload, 'error') : undefined
@@ -79,9 +92,10 @@ export function normalizeCodaEvent(
     // Keep live model stamps after in-session /model switches.
     model: readString(hookPayload, 'model'),
     // Why: a failed turn's verdict must survive the later SessionEnd.
-    ...(eventName === 'Stop' && hookPayload.status === 'error'
-      ? { mainAgent: failedMainAgentStatus() }
-      : {}),
+    mainAgent:
+      eventName === 'Stop' && hookPayload.status === 'error'
+        ? failedMainAgentStatus()
+        : inheritedVerdict.mainAgent,
     ...snapshot,
     ...(errorText !== undefined
       ? { lastAssistantMessage: errorText, lastAssistantMessageIsToolOutput: errorIsToolOutput }
