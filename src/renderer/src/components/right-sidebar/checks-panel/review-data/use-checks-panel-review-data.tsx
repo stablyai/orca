@@ -80,7 +80,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
           repoId: repo.id,
           repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           prRepo: targetPRRepo,
-          ...(userRefresh ? { userRefresh: true } : {})
+          ...(userRefresh ? { userRefresh: true, wakeWslDistro: true } : {})
         })
         if (!isCurrentAsyncResult(requestKey)) {
           return

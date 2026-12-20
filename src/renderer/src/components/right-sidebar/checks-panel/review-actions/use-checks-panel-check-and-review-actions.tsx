@@ -282,7 +282,8 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
                 repoId: repo.id,
                 repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
                 prRepo: refreshedPR.prRepo,
-                userRefresh: true
+                userRefresh: true,
+                wakeWslDistro: true
               })
                 .then(
                   (result) => {

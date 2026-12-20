@@ -131,7 +131,12 @@ export type GitHubSlice = {
   fetchPRComments: (
     repoPath: string,
     prNumber: number,
-    options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null; userRefresh?: boolean }
+    /** `wakeWslDistro`: a user act that may start the repo's stopped WSL distro. */
+    options?: RepoScopedFetchOptions & {
+      prRepo?: GitHubOwnerRepo | null
+      userRefresh?: boolean
+      wakeWslDistro?: boolean
+    }
   ) => Promise<PRComment[]>
   /** Null when the provider is unavailable and there is no cached result. */
   readPRComments: (
