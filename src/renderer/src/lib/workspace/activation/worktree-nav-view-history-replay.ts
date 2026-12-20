@@ -50,7 +50,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
         openGitHubWorkItem: entry.workItem,
         openGitHubSourceContext: entry.sourceContext,
         openGitHubInitialTab: entry.initialTab,
-        openGitHubOpenAct: nextGitHubItemOpenAct(),
+        openGitHubOpenAct: nextGitHubItemOpenAct(entry.workItem),
         openGitLabWorkItem: undefined,
         openGitLabSourceContext: undefined,
         openLinearIssue: undefined,

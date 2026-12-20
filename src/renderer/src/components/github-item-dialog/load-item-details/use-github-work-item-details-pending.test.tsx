@@ -11,6 +11,7 @@ import { setRendererUiLanguage, translate } from '@/i18n/i18n'
 import { touchWorkItemDetailsCache, workItemDetailsCache } from './work-item-details-cache'
 import { useGitHubWorkItemDetails } from './use-github-work-item-details'
 import { useAppStore } from '@/store'
+import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import {
   resolveWorkItemDetailsError,
   settleWorkItemDetailsFetch
@@ -18,7 +19,12 @@ import {
 import type * as FetchSettle from './work-item-details-fetch-settle'
 
 const loadDetails = vi.hoisted(() =>
-  vi.fn<(args: { wakeWslDistro?: boolean }) => Promise<GitHubWorkItemDetails | null>>()
+  vi.fn<
+    (args: {
+      wakeWslDistro?: boolean
+      item: { number: number }
+    }) => Promise<GitHubWorkItemDetails | null>
+  >()
 )
 
 vi.mock('./work-item-details-fetch-settle', async (importOriginal) => ({
@@ -69,11 +75,29 @@ let root: ReturnType<typeof createRoot>
 let commits: Commit[]
 let rereads: { retryStartingWsl: () => void; invalidate: () => void }
 
-type Opened = { wakeOnOpen?: boolean; openAct?: number; repoId?: string | null }
+type Opened = {
+  wakeOnOpen?: boolean
+  openAct?: GitHubItemOpenAct
+  repoId?: string | null
+  workItem?: GitHubWorkItem
+}
 
-function Harness({ wakeOnOpen = false, openAct, repoId = 'fixture-repo' }: Opened): null {
+// An act for the shown item unless another is named.
+const actFor = (act: number, shown: GitHubWorkItem = item): GitHubItemOpenAct => ({
+  act,
+  repoId: shown.repoId,
+  type: shown.type,
+  number: shown.number
+})
+
+function Harness({
+  wakeOnOpen = false,
+  openAct,
+  repoId = 'fixture-repo',
+  workItem = item
+}: Opened): null {
   const state = useGitHubWorkItemDetails({
-    workItem: item,
+    workItem,
     repoPath: '/fixture/sample-repo',
     effectiveRepoId: repoId,
     sourceContext: null,
@@ -212,36 +236,36 @@ describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
 
   it("wakes an opened item's first read only", async () => {
     loadDetails.mockResolvedValue(details('Sample description'))
-    await mount(true, { openAct: 1 })
+    await mount(true, { openAct: actFor(1) })
     await act(async () => rereads.invalidate())
     expect(wakes()).toEqual([true, false])
   })
 
   it('keeps the PR page passive even for an open act', async () => {
     loadDetails.mockResolvedValue(details('Sample description'))
-    await mount(false, { openAct: 1 })
+    await mount(false, { openAct: actFor(1) })
     expect(wakes()).toEqual([false])
   })
 
   it('reads passively when a remount finds its open act already spent', async () => {
     loadDetails.mockResolvedValue(details('Sample description'))
-    await mount(true, { openAct: 1 })
-    await remount(true, { openAct: 1 })
+    await mount(true, { openAct: actFor(1) })
+    await remount(true, { openAct: actFor(1) })
     expect(wakes()).toEqual([true, false])
   })
 
   it('wakes once for a second open of the shown item, and not on a later remount', async () => {
     loadDetails.mockRejectedValue(new Error("WSL distro 'Ubuntu' is not running."))
-    await mount(true, { openAct: 1 })
-    await mount(true, { openAct: 2 })
-    await remount(true, { openAct: 2 })
+    await mount(true, { openAct: actFor(1) })
+    await mount(true, { openAct: actFor(2) })
+    await remount(true, { openAct: actFor(2) })
     expect(wakes()).toEqual([true, true, false])
   })
 
   it('spends an open act on a pass that reads nothing, so a later mount stays passive', async () => {
     loadDetails.mockResolvedValue(details('Sample description'))
-    await mount(true, { openAct: 1, repoId: null })
-    await remount(true, { openAct: 1 })
+    await mount(true, { openAct: actFor(1), repoId: null })
+    await remount(true, { openAct: actFor(1) })
     expect(wakes()).toEqual([false])
   })
 
@@ -259,10 +283,29 @@ describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
       fetchedAt: 1_000_000,
       pending: undefined
     })
-    await mount(true, { openAct: 1 })
+    await mount(true, { openAct: actFor(1) })
     expect(loadDetails).not.toHaveBeenCalled()
     await act(async () => rereads.invalidate())
     vi.useRealTimers()
     expect(wakes()).toEqual([false])
+  })
+})
+
+describe('useGitHubWorkItemDetails open act per item (E9)', () => {
+  it("leaves a newly opened item's act to that item, so the dialog still showing the last one stays passive", async () => {
+    const next: GitHubWorkItem = {
+      ...item,
+      id: 'fixture-pr-13',
+      number: 13,
+      url: 'https://github.com/sample-org/sample-repo/pull/13'
+    }
+    loadDetails.mockRejectedValue(new Error("WSL distro 'Ubuntu' is not running."))
+    await mount(true, { openAct: actFor(1) })
+    // The store carries the new act a render before the shown item follows it.
+    await mount(true, { openAct: actFor(2, next) })
+    await mount(true, { openAct: actFor(2, next), workItem: next })
+    const reads = loadDetails.mock.calls.map(([args]) => [args.item.number, args.wakeWslDistro])
+    expect(reads.filter(([number]) => number === 12).slice(1)).not.toContainEqual([12, true])
+    expect(reads.filter(([number]) => number === 13)).toEqual([[13, true]])
   })
 })

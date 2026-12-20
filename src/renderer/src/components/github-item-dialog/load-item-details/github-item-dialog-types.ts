@@ -1,3 +1,4 @@
+import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -23,7 +24,7 @@ export type GitHubWorkItemDetailsArgs = {
   /** A dialog (not the PR page): its user's open act may start a stopped WSL distro (E9). */
   wakeOnOpen?: boolean
   /** The user's open act that showed this item; each new act wakes once. */
-  openAct?: number
+  openAct?: GitHubItemOpenAct
 }
 
 export type GitHubItemDialogProps = {
@@ -44,7 +45,7 @@ export type GitHubItemDialogProps = {
   /** Optional Project-origin context; when set, edits route via slug-addressed IPCs against the row's repo (slug routing wins for writes). */
   projectOrigin?: GitHubItemDialogProjectOrigin
   /** The user's open act that showed this item (E9). */
-  openAct?: number
+  openAct?: GitHubItemOpenAct
 }
 
 export type GitHubItemDialogEditSectionProps = {

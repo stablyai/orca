@@ -59,7 +59,10 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
       }
       // Every open of a GitHub item is the user's act, even of the item already shown.
       const data = requested.openGitHubWorkItem
-        ? { ...requested, openGitHubOpenAct: nextGitHubItemOpenAct() }
+        ? {
+            ...requested,
+            openGitHubOpenAct: nextGitHubItemOpenAct(requested.openGitHubWorkItem)
+          }
         : requested
       if (options.recordTasksInteraction !== false) {
         const wasTasksPreviouslyInteracted = hasFeatureInteraction(

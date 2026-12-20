@@ -20,7 +20,10 @@ import { resolveSelectedProjectRowRepo } from '../view/project-row-filtering'
 import { buildProjectWorkItem } from './project-work-item'
 import { useProjectRowMutations } from './useProjectRowMutations'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
+import {
+  nextGitHubItemOpenAct,
+  type GitHubItemOpenAct
+} from '@/lib/work-items/github/github-item-open-act'
 
 type DialogRepoItem = {
   workItem: GitHubWorkItem
@@ -28,7 +31,7 @@ type DialogRepoItem = {
   repoId: string
   origin: GitHubItemDialogProjectOrigin
   /** The row click that opened it (E9). */
-  openAct: number
+  openAct: GitHubItemOpenAct
 }
 
 export function useProjectRowActions({
@@ -183,7 +186,7 @@ export function useProjectRowActions({
             repoPath: resolution.repo.path,
             repoId: resolution.repo.id,
             origin,
-            openAct: nextGitHubItemOpenAct()
+            openAct: nextGitHubItemOpenAct(workItem)
           })
         }
       }
