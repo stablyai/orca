@@ -13,6 +13,9 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { AppState } from '../../types'
 import type { SettingsStateSetter } from './settings-owner-hydration-publication'
 
+// Issue-order guard so a superseded HTTPS-only reply cannot overwrite a newer toggle.
+let latestRuntimePairingHttpsOnlyWrite = 0
+
 function writeRuntimeWorktreeVisibilityDefaults(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   worktreeVisibilityDefaults: WorktreeVisibilityDefaults | undefined
@@ -174,9 +177,24 @@ export async function persistVisibilityAwareSettings(args: {
     })
     return
   }
+  const httpsOnlyGeneration =
+    'runtimePairingHttpsOnly' in normalizedUpdates ? ++latestRuntimePairingHttpsOnlyWrite : null
   const nextSettings = await writeLocalSettings(normalizedUpdates)
   onAcknowledged?.(nextSettings)
   if (!shouldPublish()) {
+    // Why: main already committed this policy, so a fenced-out reply must still reconcile it here.
+    if (
+      httpsOnlyGeneration !== null &&
+      httpsOnlyGeneration === latestRuntimePairingHttpsOnlyWrite &&
+      nextSettings
+    ) {
+      const committedHttpsOnly = nextSettings.runtimePairingHttpsOnly
+      set((state) =>
+        state.settings
+          ? { settings: { ...state.settings, runtimePairingHttpsOnly: committedHttpsOnly } }
+          : state
+      )
+    }
     return
   }
   set((state) => ({

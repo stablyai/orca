@@ -7,6 +7,7 @@ import {
   stripBrowserLinkPairingFragment,
   type BrowserLinkUnavailableReason
 } from '../../../../../../shared/remote-runtime/pairing/browser-link-https-policy'
+import { resolveBrowserLinkUnavailableGuidance } from './runtime-pairing-link-state'
 
 export function GeneratedUrlRow({
   label,
@@ -53,6 +54,7 @@ export function BrowserLinkRow({
   webClientUrl,
   runtimePairingUrl,
   browserLinkUnavailableReason,
+  httpsOnly,
   copied,
   onCopy
 }: {
@@ -60,6 +62,7 @@ export function BrowserLinkRow({
   webClientUrl: string | null
   runtimePairingUrl: string | null
   browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
+  httpsOnly: boolean
   copied: boolean
   onCopy: () => void
 }): React.JSX.Element | null {
@@ -93,19 +96,28 @@ export function BrowserLinkRow({
     )
   }
   if (showLink && runtimePairingUrl) {
+    const guidance = resolveBrowserLinkUnavailableGuidance({
+      browserLinkUnavailableReason,
+      httpsOnly
+    })
     return (
       <UnavailableUrlRow
         label={label}
         description={
-          browserLinkUnavailableReason === 'https_only_required'
+          guidance === 'https_only_required'
             ? t(
                 'auto.components.settings.RuntimePairingUrlGenerator.httpsOnlyBlockedHelp',
                 'Browser link withheld because HTTPS-only browser links are required, but this address is plain HTTP outside loopback. Configure an HTTPS endpoint (a wss:// custom address or reverse proxy) or use an authenticated tunnel that terminates on loopback. The access link still works for Orca clients.'
               )
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.f7cafdc9f3',
-                'Browser link unavailable in this build. The pairing URL still works for Orca clients.'
-              )
+            : guidance === 'https_only_disabled'
+              ? t(
+                  'auto.components.settings.RuntimePairingUrlGenerator.httpsOnlyWasRequiredHelp',
+                  'No browser link was offered for this link because HTTPS-only browser links were required when it was created. HTTPS-only is now off, so create a new link to get a browser link for this address. The access link still works for Orca clients.'
+                )
+              : t(
+                  'auto.components.settings.RuntimePairingUrlGenerator.f7cafdc9f3',
+                  'Browser link unavailable in this build. The pairing URL still works for Orca clients.'
+                )
         }
       />
     )

@@ -189,7 +189,9 @@ export async function handleSettingsSet(
     }
   } else if (
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-    'alwaysForceDeletePreservedBranches' in sanitizedArgs
+    'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
+    // A browser-link security preference must be durable before its reply can confirm it.
+    'runtimePairingHttpsOnly' in sanitizedArgs
   ) {
     result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
   } else {

@@ -109,6 +109,7 @@ describe('HTTPS-only browser links', () => {
 
   it('preserves the effective value when a malformed update tries to overwrite it', () => {
     store.updateSettings({ runtimePairingHttpsOnly: true })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliberately malformed write; the store boundary must refuse to flip the value.
     store.updateSettings({ runtimePairingHttpsOnly: 'yes' as unknown as boolean })
     expect(store.getSettings().runtimePairingHttpsOnly).toBe(true)
 
@@ -121,6 +122,7 @@ describe('HTTPS-only browser links', () => {
   })
 
   it('keeps the valid default off after a malformed update on a fresh store', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliberately malformed write; the store boundary must refuse to flip the value.
     store.updateSettings({ runtimePairingHttpsOnly: 'yes' as unknown as boolean })
     expect(store.getSettings().runtimePairingHttpsOnly).toBe(false)
 
@@ -132,6 +134,7 @@ describe('HTTPS-only browser links', () => {
   })
 
   it('fails closed at mint when the persisted value is malformed', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates a malformed persisted value reaching the fail-closed reader.
     const settings = store.getSettings() as { runtimePairingHttpsOnly: unknown }
     settings.runtimePairingHttpsOnly = 'yes'
     expect(store.getSettings().runtimePairingHttpsOnly).toBe('yes')

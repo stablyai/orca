@@ -60,4 +60,78 @@ describe('owner worktree visibility hydration', () => {
       'runtime:env-b': defaultsFor('/srv/b-saved')
     })
   })
+
+  it('reconciles HTTPS-only from a reply superseded by an unrelated update', async () => {
+    const initial = { ...getDefaultSettings('/Users/test') }
+    let main = { ...initial }
+    let releaseHttpsOnly!: () => void
+    const held = new Promise<void>((resolve) => (releaseHttpsOnly = resolve))
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          get: async () => main,
+          set: async (updates: Partial<GlobalSettings>) => {
+            if ('runtimePairingHttpsOnly' in updates) {
+              await held
+            }
+            main = { ...main, ...updates }
+            return { ...main }
+          }
+        }
+      }
+    })
+    useAppStore.setState({
+      settings: initial,
+      runtimeEnvironmentCatalogHydrated: true,
+      hydrateRuntimeEnvironmentStatuses: vi.fn(async () => {}),
+      fetchAllWorktrees: vi.fn(async () => [])
+    })
+
+    const httpsOnlyWrite = useAppStore.getState().updateSettings({ runtimePairingHttpsOnly: true })
+    await useAppStore.getState().updateSettings({ theme: 'light' })
+    expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).not.toBe(true)
+
+    releaseHttpsOnly()
+    await httpsOnlyWrite
+
+    expect(useAppStore.getState().settings).toMatchObject({
+      theme: 'light',
+      runtimePairingHttpsOnly: true
+    })
+  })
+
+  it('keeps the newest HTTPS-only toggle when an older reply lands last', async () => {
+    const initial = { ...getDefaultSettings('/Users/test') }
+    let main = { ...initial }
+    let releaseHttpsOnly!: () => void
+    const held = new Promise<void>((resolve) => (releaseHttpsOnly = resolve))
+    let httpsOnlyWrites = 0
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          get: async () => main,
+          set: async (updates: Partial<GlobalSettings>) => {
+            if ('runtimePairingHttpsOnly' in updates && ++httpsOnlyWrites === 1) {
+              await held
+            }
+            main = { ...main, ...updates }
+            return { ...main }
+          }
+        }
+      }
+    })
+    useAppStore.setState({
+      settings: initial,
+      runtimeEnvironmentCatalogHydrated: true,
+      hydrateRuntimeEnvironmentStatuses: vi.fn(async () => {}),
+      fetchAllWorktrees: vi.fn(async () => [])
+    })
+
+    const olderWrite = useAppStore.getState().updateSettings({ runtimePairingHttpsOnly: true })
+    await useAppStore.getState().updateSettings({ runtimePairingHttpsOnly: false })
+    releaseHttpsOnly()
+    await olderWrite
+
+    expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(false)
+  })
 })

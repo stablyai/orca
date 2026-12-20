@@ -17,6 +17,7 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
       'https-only',
       'rotate'
     ],
+    booleanFlags: ['https-only'],
     notes: [
       'Asks the Orca running for this profile (desktop app, `orca serve`, or its service) for a pairing offer. Nothing restarts and existing clients stay connected.',
       'Without --mobile it prints an access link for another Orca (Settings → Remote Orca Servers → Add Server). --mobile prints a QR code and link for Orca Mobile.',

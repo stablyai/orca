@@ -4,6 +4,7 @@ import {
   clearGeneratedRuntimePairingLink,
   followedRuntimePairingInterface,
   resolveAnotherDeviceAddress,
+  resolveBrowserLinkUnavailableGuidance,
   resolveVisibleBrowserLink,
   runtimePairingLinkCache
 } from './runtime-pairing-link-state'
@@ -90,6 +91,33 @@ describe('resolveAnotherDeviceAddress', () => {
         httpsOnly: true
       })
     ).toEqual({ webClientUrl: null, browserLinkUnavailableReason: null })
+  })
+
+  it('tells the user to create a new link when a withheld offer outlives HTTPS-only', () => {
+    expect(
+      resolveBrowserLinkUnavailableGuidance({
+        browserLinkUnavailableReason: 'https_only_required',
+        httpsOnly: false
+      })
+    ).toBe('https_only_disabled')
+    expect(
+      resolveBrowserLinkUnavailableGuidance({
+        browserLinkUnavailableReason: 'https_only_required',
+        httpsOnly: true
+      })
+    ).toBe('https_only_required')
+    expect(
+      resolveBrowserLinkUnavailableGuidance({
+        browserLinkUnavailableReason: null,
+        httpsOnly: false
+      })
+    ).toBe('unavailable')
+    expect(
+      resolveBrowserLinkUnavailableGuidance({
+        browserLinkUnavailableReason: null,
+        httpsOnly: true
+      })
+    ).toBe('unavailable')
   })
 
   it('uses the top-ranked address when nothing was chosen or listed', () => {

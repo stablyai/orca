@@ -116,6 +116,17 @@ export function resolveVisibleBrowserLink(args: {
     : { webClientUrl: null, browserLinkUnavailableReason: 'https_only_required' }
 }
 
+// A mint-time withholding reason outlives the toggle: guidance must not demand HTTPS once it is off.
+export function resolveBrowserLinkUnavailableGuidance(args: {
+  browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
+  httpsOnly: boolean
+}): 'https_only_required' | 'https_only_disabled' | 'unavailable' {
+  if (args.browserLinkUnavailableReason !== 'https_only_required') {
+    return 'unavailable'
+  }
+  return args.httpsOnly ? 'https_only_required' : 'https_only_disabled'
+}
+
 export function cacheGeneratedRuntimePairingLink(args: {
   address: string
   pairingUrl: string

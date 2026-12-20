@@ -66,6 +66,7 @@ export function hasRawControlCharacters(value: string): boolean {
 }
 
 export function isWellFormedText(value: string): boolean {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: value is a string; only the typeof-checked optional isWellFormed member is read.
   const candidate = value as string & { isWellFormed?: () => boolean }
   if (typeof candidate.isWellFormed === 'function') {
     return candidate.isWellFormed()

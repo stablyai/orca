@@ -350,6 +350,7 @@ export function RuntimePairingGeneratorForm({
         webClientUrl={webClientUrl}
         runtimePairingUrl={runtimePairingUrl}
         browserLinkUnavailableReason={browserLinkUnavailableReason}
+        httpsOnly={httpsOnly}
         copied={copiedTarget === 'web'}
         onCopy={() => webClientUrl && onCopy('web', webClientUrl)}
       />
