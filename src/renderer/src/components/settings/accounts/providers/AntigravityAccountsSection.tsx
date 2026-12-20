@@ -9,10 +9,12 @@ import {
   reorderAntigravityAccounts,
   selectAntigravityAccount
 } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { attemptedDistroForTarget } from '@/runtime/provider-accounts/sign-in/pinned-wsl-distros'
 import {
-  refreshAfterFailedAntigravityAction,
+  recoverAfterFailedAntigravityAction,
   refreshAntigravityUsage,
-  refreshHostAfterAddCurrent
+  refreshHostAfterAddCurrent,
+  resolveAntigravitySelectTarget
 } from '@/runtime/provider-accounts/sign-in/refresh-antigravity-usage'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
@@ -188,6 +190,7 @@ export function AntigravityAccountsSection({
     }
     return runWithFinally(
       async () => {
+        let attemptedDistro = attemptedDistroForTarget(target, state?.resolvedWslDistro)
         try {
           if (action === 'List') {
             const listed = await refresh({
@@ -209,9 +212,11 @@ export function AntigravityAccountsSection({
           if (action === 'Select' && accountId) {
             setSelectingId(accountId)
             const previous = state
+            const resolved = await resolveAntigravitySelectTarget(owner, target, attemptedDistro)
+            attemptedDistro = resolved.attemptedDistro
             const next = await selectAntigravityAccount(
               owner,
-              target,
+              resolved.target,
               accountId,
               readAntigravityRunningSessionsPolicy()
             )
@@ -246,14 +251,7 @@ export function AntigravityAccountsSection({
           if (action === 'Select') {
             announceAntigravityAccountSwitchFailure(cause)
           }
-          if (
-            action === 'Select' ||
-            action === 'Remove' ||
-            action === 'AddCurrent' ||
-            action === 'Reorder'
-          ) {
-            await refreshAfterFailedAntigravityAction(refresh, target, state?.resolvedWslDistro)
-          }
+          await recoverAfterFailedAntigravityAction(action, refresh, target, attemptedDistro)
           // A background re-read fails quietly, and a failed switch says why in its toast.
           if (mounted.current && !keepShown && action !== 'Select') {
             setActionError({

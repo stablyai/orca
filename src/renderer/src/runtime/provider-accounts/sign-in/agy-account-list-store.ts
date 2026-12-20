@@ -8,6 +8,12 @@ import { invalidateWslAntigravityOwnerUsage } from '../observations/wsl-antigrav
 import { reconcileRenames, withDisplayName, type CommittedRename } from './agy-account-list-renames'
 import { translate } from '@/i18n/i18n'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
+import {
+  addPinnedDistros,
+  collectPinnedDistros,
+  pinnedDistrosExcept,
+  unionPinnedDistros
+} from './pinned-wsl-distros'
 
 export type AgyAccountListSnapshot = { state: AntigravityAccountState | null; error: string | null }
 export type AgyAccountIdFallback = {
@@ -22,8 +28,12 @@ export type RefreshAgyAccountListOptions = {
   dropWslCache?: boolean
   /** Concrete distro a forced invalidation targets, overriding the distro this List resolves. */
   invalidateWslDistro?: string
+  /** Concrete distros a forced invalidation targets, overriding the distro this List resolves. */
+  invalidateWslDistros?: readonly string[]
   /** Distro an earlier coalesced read already force-invalidated; skip repeating it for that distro. */
   invalidateConsumedDistro?: string
+  /** Distros an earlier coalesced read already force-invalidated; skip repeating them for those distros. */
+  invalidateConsumedDistros?: readonly string[]
   /** Distro an earlier coalesced read already dropped/invalidated; skip repeating the drop for it. */
   dropConsumedDistro?: string
 }
@@ -41,7 +51,7 @@ type Entry = {
   rereadQuiet: boolean
   /** OR-accumulated from callers joining the in-flight or queued read. */
   invalidateWslOnList: boolean
-  invalidateWslDistroOnList: string | null
+  invalidateWslDistrosOnList: Set<string>
   dropWslOnList: boolean
   committedRenames: Map<string, CommittedRename>
 }
@@ -74,7 +84,7 @@ export function getOrCreateEntry(key: string): Entry {
       rereadQueued: false,
       rereadQuiet: true,
       invalidateWslOnList: false,
-      invalidateWslDistroOnList: null,
+      invalidateWslDistrosOnList: new Set(),
       dropWslOnList: false,
       committedRenames: new Map()
     }
@@ -108,9 +118,11 @@ export function refreshAgyAccountList(
     if (options?.invalidateWslCache) {
       entry.invalidateWslOnList = true
     }
-    if (options?.invalidateWslDistro?.trim()) {
-      entry.invalidateWslDistroOnList = options.invalidateWslDistro.trim()
-    }
+    addPinnedDistros(
+      entry.invalidateWslDistrosOnList,
+      options?.invalidateWslDistro,
+      options?.invalidateWslDistros
+    )
     if (options?.dropWslCache) {
       entry.dropWslOnList = true
     }
@@ -128,12 +140,18 @@ export function refreshAgyAccountList(
   }
   // The starter's flag is consumed by the client for this read; only joiners accumulate below.
   entry.invalidateWslOnList = false
-  entry.invalidateWslDistroOnList = null
+  entry.invalidateWslDistrosOnList.clear()
   entry.dropWslOnList = false
   const startedWithInvalidate = options?.invalidateWslCache === true
   const startedWithDrop = options?.dropWslCache === true && !startedWithInvalidate
-  const startedInvalidateDistro = options?.invalidateWslDistro?.trim() || null
-  const startedConsumedInvalidate = options?.invalidateConsumedDistro?.trim() || null
+  const startedPins = collectPinnedDistros(
+    options?.invalidateWslDistro,
+    options?.invalidateWslDistros
+  )
+  const startedConsumedPins = collectPinnedDistros(
+    options?.invalidateConsumedDistro,
+    options?.invalidateConsumedDistros
+  )
   const startedConsumedDrop = options?.dropConsumedDistro?.trim() || null
   let succeeded = false
   let resolvedDistro: string | null = null
@@ -188,15 +206,18 @@ export function refreshAgyAccountList(
       // carries like a joiner's. Consumption is tracked by the distro this read actually
       // cleared, so it cannot discharge a queued rerun that resolves a different distro.
       const joinerInvalidate = entry.invalidateWslOnList
-      const joinerPinned = entry.invalidateWslDistroOnList
-      const clearedInvalidateDistro =
-        startedWithInvalidate && succeeded ? (startedInvalidateDistro ?? resolvedDistro) : null
+      const joinerPins = new Set(entry.invalidateWslDistrosOnList)
+      const clearedPins =
+        startedWithInvalidate && succeeded
+          ? startedPins.size
+            ? new Set(startedPins)
+            : collectPinnedDistros(resolvedDistro, undefined)
+          : new Set<string>()
+      const clearedInvalidateDistro = [...clearedPins][0] ?? null
       const clearedDropDistro = startedWithDrop && succeeded ? resolvedDistro : null
-      const sameDistro = (a: string | null, b: string | null): boolean =>
-        Boolean(a && b && a.toLowerCase() === b.toLowerCase())
       const rerunInvalidate = joinerInvalidate || (startedWithInvalidate && !succeeded)
       const rerunDrop = !rerunInvalidate && (entry.dropWslOnList || (startedWithDrop && !succeeded))
-      const consumedInvalidate = clearedInvalidateDistro ?? startedConsumedInvalidate
+      const consumedPins = unionPinnedDistros(clearedPins, startedConsumedPins)
       const consumedDrop = clearedDropDistro ?? clearedInvalidateDistro ?? startedConsumedDrop
       const invalidateWsl =
         (joinerInvalidate || (startedWithInvalidate && !succeeded)) &&
@@ -209,17 +230,21 @@ export function refreshAgyAccountList(
       entry.rereadQueued = false
       entry.rereadQuiet = true
       entry.invalidateWslOnList = false
-      entry.invalidateWslDistroOnList = null
+      entry.invalidateWslDistrosOnList.clear()
       entry.dropWslOnList = false
       if (rerun) {
-        const rerunPinned =
-          joinerPinned ?? (startedWithInvalidate && !succeeded ? startedInvalidateDistro : null)
+        const rerunPins = unionPinnedDistros(
+          joinerPins,
+          startedWithInvalidate && !succeeded ? startedPins : []
+        )
         void refreshAgyAccountList(owner, target, {
           quiet: nextQuiet,
           invalidateWslCache: rerunInvalidate,
           dropWslCache: rerunDrop,
-          ...(rerunInvalidate && rerunPinned ? { invalidateWslDistro: rerunPinned } : {}),
-          ...(consumedInvalidate ? { invalidateConsumedDistro: consumedInvalidate } : {}),
+          ...(rerunInvalidate && rerunPins.size > 0
+            ? { invalidateWslDistros: [...rerunPins] }
+            : {}),
+          ...(consumedPins.size > 0 ? { invalidateConsumedDistros: [...consumedPins] } : {}),
           ...(consumedDrop ? { dropConsumedDistro: consumedDrop } : {})
         })
       } else {
@@ -229,15 +254,16 @@ export function refreshAgyAccountList(
             resolvedDistro ||
             entry.snapshot.state?.resolvedWslDistro?.trim() ||
             null
-          // A joiner's concrete pin survives the starter's consumption when it names
-          // a distro the starter did not clear.
-          const forceDistro = invalidateWsl
-            ? (joinerPinned ?? resolved)
-            : joinerInvalidate && joinerPinned && !sameDistro(joinerPinned, clearedInvalidateDistro)
-              ? joinerPinned
-              : null
-          if (forceDistro) {
-            invalidateWslAntigravityOwnerUsage(forceDistro)
+          // A joiner's concrete pins survive the starter's consumption when they name
+          // distros the starter did not clear.
+          const forceDistros =
+            joinerInvalidate && joinerPins.size > 0
+              ? pinnedDistrosExcept(joinerPins, clearedPins)
+              : invalidateWsl && resolved
+                ? [resolved]
+                : []
+          if (forceDistros.length > 0) {
+            forceDistros.forEach((distro) => invalidateWslAntigravityOwnerUsage(distro))
           } else if (dropWsl && resolved) {
             invalidateWslAntigravityOwnerUsage(resolved, false)
           }
@@ -267,7 +293,7 @@ export function applyAgyAccountList(
   entry.rereadQueued = false
   entry.rereadQuiet = true
   entry.invalidateWslOnList = false
-  entry.invalidateWslDistroOnList = null
+  entry.invalidateWslDistrosOnList.clear()
   entry.dropWslOnList = false
   commit(entry, { state: reconciled, error: null })
   if (overlapped && entry.fullListeners > 0) {

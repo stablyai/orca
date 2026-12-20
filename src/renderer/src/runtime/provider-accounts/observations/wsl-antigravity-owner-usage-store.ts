@@ -274,9 +274,12 @@ function invalidateKey(key: string, distro?: string, forceProbe = true): void {
   // obligation: stale attribution goes away without permission to force a probe past the
   // renderer's cooldown or sign-in hold, and without stranding the scheduled retry. The
   // same preservation holds with no subscriber, so the next subscriber inherits the hold.
-  // A failed entry carries no attribution, so a drop leaves it (and its backoff) intact.
+  // A failed entry carries no attribution, and a held entry keeps its unavailable
+  // reading (sign-in guidance), so a drop leaves both (and their backoff/hold) intact.
+  const keepPrevious =
+    !forceProbe && previous && (previous.signInHold || previous.usage.kind === 'failed')
   storeEntry(key, {
-    usage: !forceProbe && previous?.usage.kind === 'failed' ? previous.usage : { kind: 'pending' },
+    usage: keepPrevious ? (previous?.usage ?? { kind: 'pending' }) : { kind: 'pending' },
     accounts: [],
     expiresAt: forceProbe ? 0 : (previous?.expiresAt ?? 0),
     attempts: forceProbe ? 0 : (previous?.attempts ?? 0),

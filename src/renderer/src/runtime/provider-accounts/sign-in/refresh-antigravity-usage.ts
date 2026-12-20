@@ -13,6 +13,8 @@ import type { ProviderAccountsSnapshot } from '../observations/runtime-provider-
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { readAgyListState, type RefreshAgyAccountListOptions } from './agy-account-list-store'
+import { resolveConcreteAntigravitySelectTarget } from './runtime-antigravity-accounts-client'
+import { attemptedDistroForTarget } from './pinned-wsl-distros'
 
 const HOST_TARGET_TTL_MS = 90_000
 const HOST_SWITCH_RETRY_MS = 5_000
@@ -89,7 +91,8 @@ export function requestHostAntigravityTarget(
     if (force && (!hostInFlightForced || options?.supersedeForcedInFlight)) {
       hostGeneration += 1
       expireHostEntry()
-      return hostInFlight.then(() => requestHostAntigravityTarget(true))
+      const startFresh = (): Promise<void> => requestHostAntigravityTarget(true)
+      return hostInFlight.then(startFresh, startFresh)
     }
     return hostInFlight
   }
@@ -192,6 +195,38 @@ export function refreshAfterFailedAntigravityAction(
     invalidateWslCache: true,
     ...(distro ? { invalidateWslDistro: distro } : {})
   })
+}
+
+/** Concrete Select target plus the distro it attempts; a failed preflight attempts none (Select re-preflights and fails). */
+export async function resolveAntigravitySelectTarget(
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget,
+  fallbackDistro: string | null | undefined
+): Promise<{ target: AntigravityAccountTarget; attemptedDistro: string | undefined }> {
+  try {
+    const selectTarget = await resolveConcreteAntigravitySelectTarget(owner, target)
+    return {
+      target: selectTarget,
+      attemptedDistro: attemptedDistroForTarget(selectTarget, fallbackDistro)
+    }
+  } catch {
+    return { target, attemptedDistro: undefined }
+  }
+}
+
+/** Recovery List after a failed mutation action; other actions need none. */
+export function recoverAfterFailedAntigravityAction(
+  action: string,
+  refresh: (options: RefreshAgyAccountListOptions) => Promise<AntigravityAccountState | null>,
+  target: AntigravityAccountTarget,
+  attemptedDistro: string | undefined
+): Promise<AntigravityAccountState | null> {
+  return action === 'Select' ||
+    action === 'Remove' ||
+    action === 'AddCurrent' ||
+    action === 'Reorder'
+    ? refreshAfterFailedAntigravityAction(refresh, target, attemptedDistro)
+    : Promise.resolve(null)
 }
 
 /** Re-reads quota for the section's own target, including the unsaved current agy login.

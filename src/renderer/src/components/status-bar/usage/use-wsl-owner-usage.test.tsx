@@ -496,6 +496,9 @@ describe('WSL host owner usage', () => {
     const preserved = readWslAntigravityOwnerUsage(wslAntigravityOwnerKey('Ubuntu-UnobservedDrop'))
     expect(preserved?.expiresAt).toBe(FAR_RETRY_AT_MS)
     expect(preserved?.signInHold).toBe(true)
+    // The held unavailable reading survives the drop, not just its expiry and hold flag.
+    expect(preserved?.usage).toBe(seeded?.usage)
+    expect(preserved?.usage).toEqual({ kind: 'read', reading: held })
 
     mocks.readAntigravityUsageForTarget.mockResolvedValue({
       reading: provider('antigravity', 31),

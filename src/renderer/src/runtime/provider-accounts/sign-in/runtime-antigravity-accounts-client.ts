@@ -31,6 +31,7 @@ import {
 } from '../../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc, callRuntimeRpcResponse } from '../../rpc/calls/runtime-rpc-call'
 import { readAgyListState } from './agy-account-list-store'
+import { collectPinnedDistros } from './pinned-wsl-distros'
 import { clearWslAntigravityCache } from '../observations/wsl-antigravity-owner-usage-store'
 import {
   subscribeRuntimeRpc,
@@ -48,8 +49,12 @@ export type CallAntigravityAccountsOptions = {
   dropWslCache?: boolean
   /** Concrete distro a forced invalidation targets, overriding the distro this List resolves. */
   invalidateWslDistro?: string
+  /** Concrete distros a forced invalidation targets, overriding the distro this List resolves. */
+  invalidateWslDistros?: readonly string[]
   /** Distro an earlier coalesced read already force-invalidated; skip repeating it for that distro. */
   invalidateConsumedDistro?: string
+  /** Distros an earlier coalesced read already force-invalidated; skip repeating them for those distros. */
+  invalidateConsumedDistros?: readonly string[]
   /** Distro an earlier coalesced read already dropped/invalidated; skip repeating the drop for it. */
   dropConsumedDistro?: string
 }
@@ -102,9 +107,19 @@ export async function callAntigravityAccounts(
     const isConsumed = (distro: string, consumed: string | undefined): boolean =>
       Boolean(consumed?.trim() && consumed.trim().toLowerCase() === distro.toLowerCase())
     if (forceWslClear) {
-      const distro = options?.invalidateWslDistro?.trim() || resolvedDistro
-      if (distro && !isConsumed(distro, options?.invalidateConsumedDistro)) {
-        clearWslAntigravityCache(distro, true)
+      const pinned = collectPinnedDistros(
+        options?.invalidateWslDistro,
+        options?.invalidateWslDistros
+      )
+      const targets = pinned.size > 0 ? [...pinned] : resolvedDistro ? [resolvedDistro] : []
+      const consumed = collectPinnedDistros(
+        options?.invalidateConsumedDistro,
+        options?.invalidateConsumedDistros
+      )
+      for (const distro of targets) {
+        if (![...consumed].some((existing) => existing.toLowerCase() === distro.toLowerCase())) {
+          clearWslAntigravityCache(distro, true)
+        }
       }
     } else if (resolvedDistro && !isConsumed(resolvedDistro, options?.dropConsumedDistro)) {
       clearWslAntigravityCache(resolvedDistro, false)
@@ -117,6 +132,20 @@ export {
   renameAntigravityAccount,
   reorderAntigravityAccounts
 } from './runtime-antigravity-account-edit-client'
+
+/** Concrete target for a local default-distro WSL Select, from the preflight List Select uses. */
+export async function resolveConcreteAntigravitySelectTarget(
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget
+): Promise<AntigravityAccountTarget> {
+  if (owner.kind === 'local' && target.runtime === 'wsl' && !target.wslDistro?.trim()) {
+    const distro = await resolveDefaultWslSelectDistro(
+      callAntigravityAccounts(owner, target, 'List')
+    )
+    return { ...target, wslDistro: distro }
+  }
+  return target
+}
 
 /** Selects a saved account. This desktop window restarts its own agy terminals, so its host only
  *  lists them; any other client hands the host its own choice for the host's terminals. */
@@ -137,14 +166,9 @@ export async function selectAntigravityAccount(
     owner.kind === 'local' && !isWebClientLocation()
       ? { movesRunningSessions: true as const }
       : { runningSessions }
-  let resolvedDistro: string | null = target.wslDistro?.trim() || null
-  if (owner.kind === 'local' && target.runtime === 'wsl' && !resolvedDistro) {
-    resolvedDistro = await resolveDefaultWslSelectDistro(
-      callAntigravityAccounts(owner, target, 'List')
-    )
-  }
-  const selectTarget =
-    target.runtime === 'wsl' && resolvedDistro ? { ...target, wslDistro: resolvedDistro } : target
+  const selectTarget = await resolveConcreteAntigravitySelectTarget(owner, target)
+  let resolvedDistro: string | null =
+    selectTarget.runtime === 'wsl' ? selectTarget.wslDistro?.trim() || null : null
   try {
     const result = await callRuntimeRpc<AntigravityAccountSelectResult>(
       owner,
