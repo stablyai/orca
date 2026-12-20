@@ -73,6 +73,12 @@ export function createDatabase(
   const transaction = async <T>(work: (tx: Queryable) => Promise<T>): Promise<T> => {
     const client = await explained(pool.connect())
     let broken = false
+    // The pool only listens while idle; unheard, a lost connection ends the process.
+    const lost = (error: Error): void => {
+      broken = true
+      console.error('quibo-engine database:', error.message)
+    }
+    client.on('error', lost)
     try {
       await client.query('BEGIN')
       const result = await work(queryable(client))
@@ -84,6 +90,7 @@ export function createDatabase(
       })
       throw await explain(error)
     } finally {
+      client.removeListener('error', lost)
       client.release(broken)
     }
   }

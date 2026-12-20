@@ -43,6 +43,18 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database migrations', () => {
     expect(await temp.db.schemaVersion()).toBe(LATEST)
   })
 
+  // An unhandled client error would fail the run: in the engine it ends the process.
+  it('survives losing the connection in the middle of a transaction', async () => {
+    const lost = temp.db.transaction(async (tx) => {
+      const [{ pid }] = await tx.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+      await temp.connect().query('SELECT pg_terminate_backend($1, 5000)', [pid])
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      await tx.query('SELECT 1')
+    })
+    await expect(lost).rejects.toThrow()
+    expect(await temp.db.query('SELECT 1 AS up')).toEqual([{ up: 1 }])
+  })
+
   it('refuses a newer schema', async () => {
     await temp.db.migrate()
     await temp.db.query(`INSERT INTO schema_migrations (version, name) VALUES (99, 'future')`)
