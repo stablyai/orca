@@ -228,6 +228,7 @@ export function resolveSourceControlAiForOperation(
     )
   }
   const listing = getFreshAccountModelListing(source, legacy, hostKey, resolvedAgent)
+  const configDefaultModel = spec.models.find((candidate) => candidate.id === 'default')
   const models =
     listing ?? getTextGenerationModels(spec.models, source, legacy, hostKey, resolvedAgent)
   // Without a fresh account listing a pick may be newer than Orca knows; Codex's refusal retry covers a bad one.
@@ -239,11 +240,15 @@ export function resolveSourceControlAiForOperation(
     operation: input.operation,
     hostKey,
     agentId: resolvedAgent,
-    // Only an account listing skips a pick; elsewhere the nearest pick stands, as before.
-    isAvailable: (modelId) => !listing || listing.some((candidate) => candidate.id === modelId)
+    // Only an account listing skips a pick; explicit Config default stays selectable so users can inherit CLI config.
+    isAvailable: (modelId) =>
+      !listing ||
+      (modelId === 'default' && configDefaultModel !== undefined) ||
+      listing.some((candidate) => candidate.id === modelId)
   })
   const listedModels = withSavedPlainModel(models, resolvedAgent, persistedModelId)
   const pickedModel =
+    (persistedModelId === 'default' ? configDefaultModel : undefined) ??
     listedModels.find((candidate) => candidate.id === persistedModelId) ??
     (runsUnlistedPicks && persistedModelId
       ? getCommitMessageModel(resolvedAgent, persistedModelId)

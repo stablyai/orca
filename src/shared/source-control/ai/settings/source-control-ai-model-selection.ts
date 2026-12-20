@@ -182,7 +182,10 @@ export function getTextGenerationModels<T extends CommitMessageAiModelCapability
 ): (T | CommitMessageAiModelCapability)[] {
   const listing = getFreshAccountModelListing(source, legacy, hostKey, agentId)
   if (listing) {
-    return listing
+    const configDefault = specModels.find((model) => model.id === 'default')
+    return configDefault && !listing.some((model) => model.id === 'default')
+      ? [configDefault, ...listing]
+      : listing
   }
   const discovered = getDiscoveredModels(source, legacy, hostKey, agentId)
   const specIds = new Set(specModels.map((model) => model.id))
