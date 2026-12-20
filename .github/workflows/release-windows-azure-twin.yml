@@ -340,7 +340,7 @@ jobs:
             echo "::error::Checked out HEAD '$actual' does not match validated source_sha '$EXPECTED_SHA'."
             exit 1
           fi
-          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          GIT_NO_LAZY_FETCH=1 git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
           git checkout "$WORKFLOW_SHA" -- config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
 
       - name: Ensure Rust toolchain for Windows native helpers
@@ -363,6 +363,18 @@ jobs:
         with:
           node-version-file: package.json
           package-manager-cache: false
+
+      # These wrappers only need Node and Cargo. Native build and packaging recheck their outputs.
+      - name: Prebuild Windows launchers and hook during dependency installation
+        id: windows-launchers
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in windows-cli-launcher windows-agent-hook; do
+            script="config/scripts/native-build/windows/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
 
       - name: Resolve electron-builder download versions
         id: eb-versions
@@ -388,6 +400,17 @@ jobs:
           retry_wait_seconds: 30
           command: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Prebuild the terminal host and sidecar
+        id: desktop-rust
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in orca-terminal-host orca-sidecar; do
+            script="config/scripts/native-build/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
+
       - name: Build internal packages
         shell: bash
         run: |
@@ -412,6 +435,8 @@ jobs:
         with:
           name: release-javascript
           path: .build/release-javascript
+
+      - wait: windows-launchers
 
       - name: Build app host output
         shell: bash
@@ -439,6 +464,8 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - wait: desktop-rust
+
       - name: Package unsigned Windows x64 app and export NSIS uninstaller
         uses: nick-fields/retry@v4
         with:
@@ -447,6 +474,8 @@ jobs:
           retry_wait_seconds: 30
           command: 'node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never'
         env:
+          # Only the unpacked app and exported uninstaller survive. The signed repack uses normal compression.
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_WINDOWS_SIGNING_PROVIDER: azure
           ORCA_LOCAL_BUILD_VERSION: ${{ inputs.mode == 'test' && needs.preflight.outputs.version || '' }}
@@ -823,7 +852,7 @@ jobs:
             echo "::error::Checked out HEAD '$actual' does not match validated source_sha '$SOURCE_SHA'."
             exit 1
           fi
-          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          GIT_NO_LAZY_FETCH=1 git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
           git checkout "$WORKFLOW_SHA" -- \
             config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs \
             config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs \
