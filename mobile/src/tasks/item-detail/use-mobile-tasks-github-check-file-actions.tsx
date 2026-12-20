@@ -17,6 +17,7 @@ import type {
   GitHubDetailFile
 } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import { deleteDraftIfUnchanged } from './task-draft-rows'
 
 type GitHubTaskItem = Extract<TaskItem, { provider: 'github' }>
 
@@ -373,11 +374,7 @@ export function useMobileTasksGithubCheckFileActions<
         path: file.path,
         line
       }
-      setPrFileCommentDrafts((current) => {
-        const next = { ...current }
-        delete next[draftKey]
-        return next
-      })
+      setPrFileCommentDrafts((current) => deleteDraftIfUnchanged(current, draftKey, body))
       setDetailPayload((current) =>
         current?.provider === 'github' && current.targetKey === githubTaskKey(item.source)
           ? { ...current, comments: [...current.comments, comment] }

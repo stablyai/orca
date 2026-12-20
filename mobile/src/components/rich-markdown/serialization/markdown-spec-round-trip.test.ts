@@ -159,3 +159,26 @@ it.each(CORPUS.map((markdown) => [JSON.stringify(markdown), markdown]))(
     expect(load(currentMarkdown(scope)).html).toBe(html)
   }
 )
+
+// CommonMark §5.2: a block indented to an item's content stays in it; GFM tasks may be numbered.
+it.each([
+  '- one\n\n  two',
+  '- one\n\n two',
+  '1.  foo\n\n    - bar',
+  '- one\n\n  two\nlazy',
+  '1. [ ] a\n2. [x] b',
+  '3. [ ] a\n   - [x] b\n4. [ ] c'
+])('saves %j so CommonMark reads the same list items', (markdown) => {
+  expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
+})
+
+// An authored break in its own item paragraph is no caret placeholder; lists write every `<br>` form as `<br />`.
+it.each([
+  ['- a\n\n  <br />', '- a\n\n  <br />'],
+  ['- [ ] a\n\n  <br />', '- [ ] a\n\n  <br />'],
+  ['1. a\n\n   <br />\n2. b', '1. a\n\n   <br />\n2. b'],
+  ['- a\n\n  <br />\n\n  b', '- a\n\n  <br />\n\n  b'],
+  ['- a\n\n  <br>', '- a\n\n  <br />']
+])('keeps the authored break in %j when saving', (markdown, saved) => {
+  expect(currentMarkdown(load(markdown).scope)).toBe(saved)
+})

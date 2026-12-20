@@ -1,7 +1,6 @@
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, LoaderCircle, TextCursorInput } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -138,7 +137,6 @@ export function FirstPromptCard({
         }
         return window.api.ui.writeClipboardText(copyText).then(() => {
           setCopied(true)
-          toast.success(promptCopiedLabel(loaded ? 'first-user-prompt' : preview?.source))
           window.setTimeout(() => {
             setCopied(false)
           }, 1400)
@@ -188,6 +186,9 @@ export function FirstPromptCard({
                 : t('auto.components.right.sidebar.AiVaultSessionDetails.copy', 'Copy')}
             </Button>
           )}
+          <span role="status" className="sr-only">
+            {copied && promptCopiedLabel(displaySource)}
+          </span>
         </div>
         {showEmpty ? (
           <p className="text-[11px] leading-4 text-muted-foreground">
