@@ -42,7 +42,7 @@ export async function showUnread(orca, count) {
   }
   try {
     await orca.host.call('statusBar.update', {
-      id: 'inbox',
+      id: 'factory',
       icon: 'bell',
       text: String(count),
       tooltip: `${count} unread in the Quibo Inbox`,
