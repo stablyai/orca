@@ -14,6 +14,7 @@ vi.mock('@orca/process-host/fork-process', () => ({
 
 import { resolveAppImageExtractedRoot } from '../../cli/appimage/appimage-extracted-root'
 import {
+  appImageHostBindingEnv,
   ORCA_APPIMAGE_APP_VERSION_ENV,
   ORCA_APPIMAGE_GENERATION_ROOT_ENV,
   ORCA_APPIMAGE_SOURCE_PATH_ENV
@@ -123,6 +124,10 @@ describe('spawnDaemonChildProcess AppImage generation binding', () => {
         appPathInAppDir: 'resources/app.asar',
         appVersion: '1.4.316'
       },
+      appImageBindingEnv: await appImageHostBindingEnv({
+        appImagePath,
+        appVersion: '1.4.316'
+      }),
       userDataPath: '/home/user/.config/orca'
     }
     spawnDaemonChildProcess(options, false)

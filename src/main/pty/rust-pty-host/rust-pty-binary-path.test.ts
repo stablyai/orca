@@ -104,7 +104,11 @@ function publishGeneration(
   mkdirSync(join(generationRoot, 'resources', 'bin'), { recursive: true })
   mkdirSync(join(generationRoot, 'resources', 'app.asar.unpacked', 'out'), { recursive: true })
   if (host) {
-    writeFileSync(join(generationRoot, 'resources', 'bin', 'orca-terminal-host'), '#!/bin/sh\n')
+    const hostPath = join(generationRoot, 'resources', 'bin', 'orca-terminal-host')
+    writeFileSync(hostPath, '#!/bin/sh\n')
+    if (process.platform !== 'win32') {
+      chmodSync(hostPath, 0o755)
+    }
   }
   if (launcher) {
     const launcherPath = join(generationRoot, 'resources', 'bin', 'orca-ide')
@@ -175,7 +179,7 @@ describe('rustPtyHostCandidates on Linux AppImage', () => {
     ).toEqual([hostPathOf(generationA)])
 
     // A fresh launch binds the replacement's generation.
-    const freshBinding = appImageHostBindingEnv(
+    const freshBinding = await appImageHostBindingEnv(
       { appImagePath: fixture.appImagePath, appVersion: '1.4.316' },
       {
         platform: 'linux',
@@ -292,11 +296,11 @@ describe('rustPtyHostCandidates on Linux AppImage', () => {
 })
 
 describe('appImageHostBindingEnv', () => {
-  it('binds the AppImage source, resolved generation root and app version on Linux', () => {
+  it('binds the AppImage source, resolved generation root and app version on Linux', async () => {
     const fixture = createFixture()
     const generation = generationRootAt(fixture.cacheRootPath, fixture.appImagePath)
 
-    const env = appImageHostBindingEnv(
+    const env = await appImageHostBindingEnv(
       { appImagePath: fixture.appImagePath, appVersion: ' 1.4.316 ' },
       {
         platform: 'linux',
@@ -315,12 +319,12 @@ describe('appImageHostBindingEnv', () => {
     expect(env[ORCA_APPIMAGE_APP_VERSION_ENV]).toBe('1.4.316')
   })
 
-  it('derives the binding from APPIMAGE and the app version when exec runs from an AppImage copy', () => {
+  it('derives the binding from APPIMAGE and the app version when exec runs from an AppImage copy', async () => {
     const fixture = createFixture()
     const generation = generationRootAt(fixture.cacheRootPath, fixture.appImagePath)
     const extractExecPath = `${fixture.root}/appimage_extracted_abc123/orca-ide`
 
-    const env = appImageHostBindingEnv(undefined, {
+    const env = await appImageHostBindingEnv(undefined, {
       platform: 'linux',
       execPath: extractExecPath,
       env: { APPIMAGE: fixture.appImagePath },
@@ -336,14 +340,14 @@ describe('appImageHostBindingEnv', () => {
     expect(env[ORCA_APPIMAGE_APP_VERSION_ENV]).toBe(getAppEnvironment().getVersion())
   })
 
-  it('resolves the generation under XDG_CACHE_HOME when no cache root is passed', () => {
+  it('resolves the generation under XDG_CACHE_HOME when no cache root is passed', async () => {
     const fixture = createFixture()
     const xdgCacheHome = `${fixture.root}/xdg-cache`
     process.env.XDG_CACHE_HOME = xdgCacheHome
     const cacheRootPath = `${xdgCacheHome}/orca/appimage`
     const generation = generationRootAt(cacheRootPath, fixture.appImagePath)
 
-    const env = appImageHostBindingEnv(
+    const env = await appImageHostBindingEnv(
       { appImagePath: fixture.appImagePath, appVersion: '1.4.316' },
       { platform: 'linux', execPath: fixture.execPath, env: {} }
     )
@@ -353,11 +357,11 @@ describe('appImageHostBindingEnv', () => {
     )
   })
 
-  it('returns no binding outside Linux AppImages', () => {
+  it('returns no binding outside Linux AppImages', async () => {
     const fixture = createFixture()
 
     expect(
-      appImageHostBindingEnv(
+      await appImageHostBindingEnv(
         { appImagePath: fixture.appImagePath, appVersion: '1.4.316' },
         {
           platform: 'win32',
@@ -368,7 +372,7 @@ describe('appImageHostBindingEnv', () => {
       )
     ).toEqual({})
     expect(
-      appImageHostBindingEnv(undefined, {
+      await appImageHostBindingEnv(undefined, {
         platform: 'linux',
         execPath: '/opt/orca/orca-ide',
         env: { APPIMAGE: fixture.appImagePath },

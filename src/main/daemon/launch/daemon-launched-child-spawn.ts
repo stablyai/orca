@@ -4,10 +4,7 @@ import { forkProcess, type ForkSpec } from '@orca/process-host/fork-process'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import {
-  appImageHostBindingEnv,
-  resolveRustPtyHostBinary
-} from '../../pty/rust-pty-host/rust-pty-binary-path'
+import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import {
   isBunAotExecutable,
   isBunCompiledExecutable,
@@ -88,6 +85,8 @@ export type DaemonChildSpawnOptions = {
   relocatedAotRuntimePath?: string
   /** Opt out of the desktop Bun AOT binary (used by fail-open fallback when AOT startup fails). */
   disableDesktopBunAot?: boolean
+  /** Linux AppImage binding resolved asynchronously before the sync pre-spawn guard. */
+  appImageBindingEnv?: Record<string, string>
   /** Synchronous pre-spawn guard invoked right before creating the child process after async prep/probes. */
   beforeSpawn?: () => void
 }
@@ -239,6 +238,7 @@ export function spawnDaemonChildProcess(
       ? resolveOrcaInternalChildName(forkEntryPath)
       : null
   const daemonV8Flags = 'bun' in process.versions ? [] : [...DAEMON_V8_FLAGS]
+  const appImageBindingEnv = extractedGeneration ? {} : (options.appImageBindingEnv ?? {})
   // Plain Node avoids Electron display initialization interfering with node-pty spawn-helper.
   const daemonEnv: NodeJS.ProcessEnv = {
     ...process.env,
@@ -248,7 +248,7 @@ export function spawnDaemonChildProcess(
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath,
     // Bind the extracted generation resolved at launch; a mount daemon has APPIMAGE/APPDIR scrubbed.
-    ...(extractedGeneration ? {} : appImageHostBindingEnv(appImage)),
+    ...appImageBindingEnv,
     ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.ORCA_TERMINAL_HOST_BIN
       ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
       : {}),

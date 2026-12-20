@@ -2,9 +2,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { resolveAppImageRuntimeIdentity } from '../../../updater/linux-package/appimage-runtime-identity'
 import type { DurableDaemonScopeCommand } from '../../process-scopes/daemon-cgroup-scope'
 import { envWithoutAppImageRuntime } from '../../../pty/shell-startup/appimage-terminal-env'
+import { appImageHostBindingEnv } from '../../../pty/rust-pty-host/rust-pty-binary-path'
 
 export type AppImageDaemonLaunch = {
   appImagePath: string
@@ -12,14 +14,6 @@ export type AppImageDaemonLaunch = {
   entryPathInAppDir: string
   appPathInAppDir: string
   appVersion: string
-}
-
-type AppImageDaemonLaunchInput = {
-  entryPath: string
-  appPath: string
-  appVersion: string
-  environment?: NodeJS.ProcessEnv
-  readMountInfo?: () => string
 }
 
 function decodeMountInfoPath(value: string): string {
@@ -40,36 +34,39 @@ export function isFuseMountPoint(mountInfo: string, mountPoint: string): boolean
   })
 }
 
-/** Null outside FUSE AppImages: extract-and-run launches may share an extraction directory. */
-export function resolveAppImageDaemonLaunch({
-  entryPath,
-  appPath,
-  appVersion,
-  environment = process.env,
-  readMountInfo = () => readFileSync('/proc/self/mountinfo', 'utf8')
-}: AppImageDaemonLaunchInput): AppImageDaemonLaunch | null {
-  const appDir = environment.APPDIR
-  if (!appDir) {
-    return null
-  }
-  const entryPathInAppDir = relativePathInsideRoot(appDir, entryPath)
-  const appPathInAppDir = relativePathInsideRoot(appDir, appPath)
-  if (!entryPathInAppDir || !appPathInAppDir) {
-    return null
-  }
-  // Defer synchronous identity reads until cheap path checks pass.
-  const identity = resolveAppImageRuntimeIdentity({ environment })
-  if (!identity) {
-    return null
-  }
-  try {
-    if (!isFuseMountPoint(readMountInfo(), appDir)) {
-      return null
+/**
+ * Resolve the own-mount launch target plus the extracted generation binding it must pin. Null
+ * outside FUSE AppImages: extract-and-run launches may share an extraction directory.
+ */
+export async function resolveAppImageDaemonLaunchWithBinding(
+  entryPath: string
+): Promise<{ appImage: AppImageDaemonLaunch | null; bindingEnv: Record<string, string> }> {
+  const environment = getAppEnvironment()
+  let appImage: AppImageDaemonLaunch | null = null
+  const appDir = process.env.APPDIR
+  if (appDir) {
+    const entryPathInAppDir = relativePathInsideRoot(appDir, entryPath)
+    const appPathInAppDir = relativePathInsideRoot(appDir, environment.getAppPath())
+    if (entryPathInAppDir && appPathInAppDir) {
+      // Defer synchronous identity reads until cheap path checks pass.
+      const identity = resolveAppImageRuntimeIdentity()
+      if (identity) {
+        try {
+          if (isFuseMountPoint(readFileSync('/proc/self/mountinfo', 'utf8'), appDir)) {
+            appImage = {
+              appImagePath: identity.appImagePath,
+              entryPathInAppDir,
+              appPathInAppDir,
+              appVersion: environment.getVersion()
+            }
+          }
+        } catch {
+          // Unreadable mountinfo leaves the launch on the extract-and-run path.
+        }
+      }
     }
-  } catch {
-    return null
   }
-  return { appImagePath: identity.appImagePath, entryPathInAppDir, appPathInAppDir, appVersion }
+  return { appImage, bindingEnv: await appImageHostBindingEnv(appImage ?? undefined) }
 }
 
 /** Use APPIMAGE plus the relative entry: random mount paths cannot identify surviving daemons. */

@@ -1,17 +1,15 @@
-import { constants as fsConstants } from 'node:fs'
-import { access, lstat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { appImageNamespaceKey } from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import {
+  isAppImageExtractionCompleteAsync,
   readAppImageExtractedVersionAsync,
   resolveAppImageExtractedRootAsync
 } from '../../cli/appimage/appimage-extracted-resources'
 import {
   extractedRootAt,
-  getAppImageCacheRootPath,
-  resolveAppImageExtractedRoot
+  getAppImageCacheRootPath
 } from '../../cli/appimage/appimage-extracted-root'
 import { resolveAppImageGenerationOfRoot } from '../../cli/appimage/appimage-generation-lease'
 
@@ -56,7 +54,7 @@ export function isAppImageExecPath(execPath: string): boolean {
  * Binds the launching AppImage's extracted generation for a daemon child. The generation may still
  * be unpublished (late publication); the binding keeps the daemon off any later AppImage at the path.
  */
-export function appImageHostBindingEnv(
+export async function appImageHostBindingEnv(
   appImage: { appImagePath: string; appVersion: string } | undefined,
   context: {
     platform?: NodeJS.Platform
@@ -64,7 +62,7 @@ export function appImageHostBindingEnv(
     env?: NodeJS.ProcessEnv
     cacheRootPath?: string
   } = {}
-): Record<string, string> {
+): Promise<Record<string, string>> {
   if ((context.platform ?? process.platform) !== 'linux') {
     return {}
   }
@@ -78,7 +76,7 @@ export function appImageHostBindingEnv(
   if (!sourcePath) {
     return {}
   }
-  const generation = resolveAppImageExtractedRoot({
+  const generation = await resolveAppImageExtractedRootAsync({
     appImagePath: sourcePath,
     ...(context.cacheRootPath ? { cacheRootPath: context.cacheRootPath } : {})
   })
@@ -116,16 +114,7 @@ async function usableAppImageGenerationRoot(
     return null
   }
   const root = extractedRootAt(location.rootPath, cacheRootPath)
-  // Extraction publishes the payload launcher atomically; a missing or non-executable one means
-  // an incomplete copy.
-  const launcher = await lstat(root.payloadLauncherPath).catch(() => null)
-  const launcherExecutable =
-    launcher?.isFile() === true &&
-    (await access(root.payloadLauncherPath, fsConstants.X_OK).then(
-      () => true,
-      () => false
-    ))
-  if (!launcherExecutable) {
+  if (!(await isAppImageExtractionCompleteAsync(root))) {
     return null
   }
   // A generation stamped for another release cannot serve this daemon's PTYs.
