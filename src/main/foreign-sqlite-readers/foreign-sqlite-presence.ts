@@ -7,7 +7,7 @@ import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-
 import { readCodexConfiguredSqliteHome } from '../codex/configuration/toml/config-toml-shared-sqlite-home'
 
 // Keep UNC (including WSL 9P) behind the worker's deadline and distro admission.
-function isShare(path: string): boolean {
+export function isSqliteSharePath(path: string): boolean {
   return /^[\\/]{2}/.test(path)
 }
 
@@ -34,11 +34,11 @@ async function sqliteCompanionsAbsent(path: string): Promise<boolean> {
 }
 
 export async function sqliteDatabaseAbsent(path: string): Promise<boolean> {
-  return !isShare(path) && (await absent(path)) && sqliteCompanionsAbsent(path)
+  return !isSqliteSharePath(path) && (await absent(path)) && sqliteCompanionsAbsent(path)
 }
 
 async function codexDatabaseDirectory(home: string, sqliteHomeEnv: string | null) {
-  if (isShare(home)) {
+  if (isSqliteSharePath(home)) {
     return null
   }
   let stamp: string | null = 'missing'
@@ -60,7 +60,7 @@ async function codexDatabaseDirectory(home: string, sqliteHomeEnv: string | null
     }
   }
   const directory = configured || sqliteHomeEnv?.trim() || home
-  return isShare(directory) ? null : { directory, stamp }
+  return isSqliteSharePath(directory) ? null : { directory, stamp }
 }
 
 export async function codexGoalsAbsent(
@@ -164,7 +164,7 @@ async function statStamp(path: string): Promise<StatStamp> {
 }
 
 async function readSqliteTripletStamp(dbPath: string): Promise<SqliteTripletStamp> {
-  if (isShare(dbPath)) {
+  if (isSqliteSharePath(dbPath)) {
     return { missing: false, token: null, settled: false }
   }
   const settledBeforeMs = Date.now() - STAMP_SETTLE_MS

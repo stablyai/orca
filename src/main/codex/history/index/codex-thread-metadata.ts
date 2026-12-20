@@ -1,3 +1,5 @@
+export const CODEX_HISTORY_LOOKUP_TIMEOUT_MS = 500
+
 export type CodexThreadMetadata = {
   id: string
   rolloutPath: string

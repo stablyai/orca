@@ -1,17 +1,16 @@
-import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
   isCodexThreadMetadata,
+  CODEX_HISTORY_LOOKUP_TIMEOUT_MS,
   type CodexThreadMetadata
 } from '../codex/history/index/codex-thread-metadata'
-import { admitWslTranscriptPath } from '../native-chat/transcript-filesystem/wsl-transcript-running-admission'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
-import { codexStateAbsent } from './foreign-sqlite-presence'
+import { codexStateAbsent, isSqliteSharePath } from './foreign-sqlite-presence'
 import { locateForeignSqliteReaderEntry } from './foreign-sqlite-reader-entry-path'
 import { ForeignSqliteReaderLane, whenAbsent } from './foreign-sqlite-reader-lane'
 
-// The scanner cannot load the general reader client's Zod graph. Keep WSL reads off the host queue.
+// The scanner cannot load the general reader client's Zod graph.
 type Rows = CodexThreadMetadata[] | undefined
-const lanes: Partial<Record<'host' | 'wsl', ForeignSqliteReaderLane<Rows>>> = {}
+let lane: ForeignSqliteReaderLane<Rows> | undefined
 let requestId = 0
 
 function parseRows(result: unknown): Rows {
@@ -32,6 +31,7 @@ function parseRows(result: unknown): Rows {
 function createLane(entry: string): ForeignSqliteReaderLane<Rows> {
   const kind = 'codexStateDbIndexedThreads'
   const settings = ForeignSqliteReaderLane.settingsFactory({
+    timeoutMs: CODEX_HISTORY_LOOKUP_TIMEOUT_MS,
     workerFactory: () => spawnWorkerThread(entry, { name: 'orca-foreign-sqlite-reader' })
   })
   return new ForeignSqliteReaderLane<Rows>(kind, parseRows, () => undefined, settings(kind))
@@ -41,20 +41,18 @@ export async function readCodexHistoryMetadata(
   codexHomePath: string,
   threadIds: readonly string[]
 ): Promise<Rows> {
-  const wsl = isWslUncPath(codexHomePath)
-  if (wsl) {
-    await admitWslTranscriptPath(codexHomePath)
+  if (isSqliteSharePath(codexHomePath)) {
+    return
   }
-  const route = wsl ? 'wsl' : 'host'
-  if (!lanes[route]) {
+  if (!lane) {
     const entry = await locateForeignSqliteReaderEntry(__dirname)
     if (!entry) {
       return
     }
-    lanes[route] ??= createLane(entry)
+    lane ??= createLane(entry)
   }
-  const sqliteHomeEnv = wsl ? null : (process.env.CODEX_SQLITE_HOME ?? null)
-  return lanes[route].read(
+  const sqliteHomeEnv = process.env.CODEX_SQLITE_HOME ?? null
+  return lane.read(
     String(++requestId),
     (id) => ({
       id,

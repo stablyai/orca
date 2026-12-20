@@ -5,6 +5,7 @@ import {
 } from './codex-thread-metadata'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { isSqliteSharePath } from '../../../foreign-sqlite-readers/foreign-sqlite-presence'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { readAgentStateFileSync } from '../../configuration/agent-state-file-reader'
@@ -181,7 +182,12 @@ export function readCodexStateDbIndexedThreads(
   threadIds: readonly string[],
   includeMetadata = false
 ): CodexStateDbIndexedThreadsResult {
-  const stateDbPaths = findCodexStateDbPaths(resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv))
+  const sqliteHome = resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv)
+  // A queued history read can outlive a running distro. Check the final path after config overrides.
+  if (includeMetadata && isSqliteSharePath(sqliteHome)) {
+    return { kind: 'missing' }
+  }
+  const stateDbPaths = findCodexStateDbPaths(sqliteHome)
   if (stateDbPaths.length === 0) {
     return { kind: 'missing' }
   }

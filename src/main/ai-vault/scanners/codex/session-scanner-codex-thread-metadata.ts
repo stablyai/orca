@@ -6,9 +6,11 @@ import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForLocalPlatform
 } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { readCodexHistoryMetadata } from '../../../foreign-sqlite-readers/codex-history-metadata-reader'
-import type { CodexThreadMetadata } from '../../../codex/history/index/codex-thread-metadata'
+import {
+  CODEX_HISTORY_LOOKUP_TIMEOUT_MS,
+  type CodexThreadMetadata
+} from '../../../codex/history/index/codex-thread-metadata'
 import { parseCodexRolloutThreadId } from '../../../codex/history/rollouts/codex-rollout-thread-id'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
@@ -58,20 +60,18 @@ function matchesRollout(
   path: string,
   platform: NodeJS.Platform
 ): boolean {
-  const wsl = platform === 'win32' ? parseWslUncPath(path) : null
-  const host = wsl ? 'linux' : platform
   const normalize = (file: string): string =>
     foldDarwinPrivateTmp(
-      normalizeRuntimePathForLocalPlatform(codexRolloutAliasName(file), host),
-      host
+      normalizeRuntimePathForLocalPlatform(codexRolloutAliasName(file), platform),
+      platform
     )
   if (!thread.cwd.trim() || thread.cwd.includes('\0')) {
     return false
   }
-  if (host === 'win32' ? !isWindowsAbsolutePathLike(thread.cwd) : !thread.cwd.startsWith('/')) {
+  if (platform === 'win32' ? !isWindowsAbsolutePathLike(thread.cwd) : !thread.cwd.startsWith('/')) {
     return false
   }
-  return normalize(wsl?.linuxPath ?? path) === normalize(thread.rolloutPath)
+  return normalize(path) === normalize(thread.rolloutPath)
 }
 
 /** Share one bounded worker query per Codex home across the parser workers. */
@@ -80,7 +80,11 @@ export function createCodexThreadLookup(platform: NodeJS.Platform, signal?: Abor
   let groups = new Map<string, ThreadBatch>()
   const unavailable = new Set<string>()
   async function read(home: string, ids: Set<string>): Promise<Map<string, CodexThreadMetadata>> {
-    const result = await withTimeout(readCodexHistoryMetadata(home, [...ids]), 500, null)
+    const result = await withTimeout(
+      readCodexHistoryMetadata(home, [...ids]),
+      CODEX_HISTORY_LOOKUP_TIMEOUT_MS,
+      null
+    )
     if (!result) {
       unavailable.add(home)
       return new Map()
