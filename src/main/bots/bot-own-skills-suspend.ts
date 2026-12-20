@@ -1,6 +1,7 @@
 // Delete-time suspension for Windows Antigravity own-skills sync so bot home removal never races.
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const pendingLookups = new Set<{ home: string; platform: NodeJS.Platform; removed: boolean }>()
 const suspendedBotSyncs = new Map<string, number>()
@@ -49,18 +50,12 @@ export async function resolveBotHomeForSkills(
   }
   const lookup = { home, platform, removed: false }
   pendingLookups.add(lookup)
+  const cancelled = () => lookup.removed || isBotHomeOwnSkillsSyncSuspended(home, platform)
   try {
     const path = await realpath(home)
-    return lookup.removed || isBotHomeOwnSkillsSyncSuspended(path, platform) ? undefined : path
+    return cancelled() || isBotHomeOwnSkillsSyncSuspended(path, platform) ? undefined : path
   } catch (error) {
-    const removing = lookup.removed || isBotHomeOwnSkillsSyncSuspended(home, platform)
-    if (
-      removing &&
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      error.code === 'ENOENT'
-    ) {
+    if (cancelled() && isDefinitiveAbsence(error)) {
       return
     }
     throw error

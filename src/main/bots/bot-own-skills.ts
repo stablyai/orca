@@ -194,7 +194,7 @@ export async function linkBotOwnSkills(
       options.changedEntries !== undefined ? new Set(options.changedEntries) : undefined,
     onIncomplete: options.onIncomplete ? [options.onIncomplete] : []
   }
-  return coalescedLink(lockKey, realHome, platform, request, async (req) => {
+  return coalescedLink(lockKey, home, realHome, platform, request, async (req) => {
     const notifyIncomplete = () => req.onIncomplete.forEach((cb) => cb())
     const skillsPathState = await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER))
     if (skillsPathState.state === 'unreadable') {
