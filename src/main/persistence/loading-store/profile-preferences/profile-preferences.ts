@@ -1,4 +1,4 @@
-import { assertSettingsUpdateApplied } from './settings-conditional-update'
+import { assertSettingsUpdateApplied, publishLiveChanges } from './settings-conditional-update'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
@@ -125,18 +125,11 @@ export class ProfilePreferences {
     } = {}
   ): Promise<GlobalSettings> {
     const { runtime, switchWrites } = this[profilePreferencesContext]
+    const { notifyListeners, originWebContentsId, rejectIfSkipped } = options
+    const notify = (u: Partial<GlobalSettings>, o?: number) => notifySettingsChanged(this, u, o)
     let changed: [string, unknown][] = []
     const enablingRail =
       updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
-    const publishLiveChanges = (originWebContentsId?: number): void => {
-      if (options.notifyListeners && changed.length) {
-        const live = new Map(Object.entries(runtime.state.settings))
-        const matches = changed.filter(([key, value]) => Object.is(live.get(key), value))
-        if (matches.length) {
-          notifySettingsChanged(this, Object.fromEntries(matches), originWebContentsId)
-        }
-      }
-    }
     const applied = await runtime.runDurableMutation(() => {
       const previous = runtime.state.settings
       if (options.shouldUpdate && !options.shouldUpdate(previous)) {
@@ -158,7 +151,7 @@ export class ProfilePreferences {
           // A later matching edit looked unchanged against the tentative settings.
           if (enablingRail) {
             try {
-              publishLiveChanges()
+              publishLiveChanges(runtime, changed, notifyListeners, undefined, notify)
             } catch (error) {
               console.error('[preferences] Settings rollback listener failed:', error)
             }
@@ -167,8 +160,8 @@ export class ProfilePreferences {
         rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
       }
     })
-    assertSettingsUpdateApplied(applied, options.rejectIfSkipped)
-    publishLiveChanges(options.originWebContentsId)
+    assertSettingsUpdateApplied(applied, rejectIfSkipped)
+    publishLiveChanges(runtime, changed, notifyListeners, originWebContentsId, notify)
     return this.getSettings()
   }
 
