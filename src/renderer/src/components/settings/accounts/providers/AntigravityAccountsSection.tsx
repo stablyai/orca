@@ -10,6 +10,7 @@ import {
   selectAntigravityAccount
 } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import {
+  refreshAfterFailedAntigravityAction,
   refreshAntigravityUsage,
   refreshHostAfterAddCurrent
 } from '@/runtime/provider-accounts/sign-in/refresh-antigravity-usage'
@@ -251,7 +252,7 @@ export function AntigravityAccountsSection({
             action === 'AddCurrent' ||
             action === 'Reorder'
           ) {
-            await refresh({ fresh: true, quiet: true, invalidateWslCache: true })
+            await refreshAfterFailedAntigravityAction(refresh, target, state?.resolvedWslDistro)
           }
           // A background re-read fails quietly, and a failed switch says why in its toast.
           if (mounted.current && !keepShown && action !== 'Select') {

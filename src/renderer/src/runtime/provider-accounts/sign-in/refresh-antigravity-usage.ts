@@ -12,7 +12,7 @@ import { requestWslAntigravityOwnerUsage } from '../observations/wsl-antigravity
 import type { ProviderAccountsSnapshot } from '../observations/runtime-provider-accounts-client'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import { readAgyListState } from './agy-account-list-store'
+import { readAgyListState, type RefreshAgyAccountListOptions } from './agy-account-list-store'
 
 const HOST_TARGET_TTL_MS = 90_000
 const HOST_SWITCH_RETRY_MS = 5_000
@@ -51,6 +51,17 @@ function expireHostEntry(): void {
   hostListeners.forEach((listener) => listener())
 }
 
+// A failed retry of a pending switched entry must not strand it past its expiry: drop the
+// entry (and notify) so the consumer's bounded failure-retry chain can take over, while
+// hostSwitchAttempts survives so a later switched result keeps doubling the backoff.
+function dropPendingHostEntry(generation: number): void {
+  if (generation !== hostGeneration || !isHostAntigravitySwitchRetryPending(hostEntry)) {
+    return
+  }
+  hostEntry = null
+  hostListeners.forEach((listener) => listener())
+}
+
 export function subscribeHostAntigravityTarget(listener: () => void): () => void {
   hostListeners.add(listener)
   return () => {
@@ -63,15 +74,19 @@ export function readHostAntigravityTarget(): HostAntigravityTargetEntry | null {
 }
 
 /** Host-lane quota read for when the desktop's live lane is a WSL distro instead of the host. */
-export function requestHostAntigravityTarget(force = false): Promise<void> {
+export function requestHostAntigravityTarget(
+  force = false,
+  options?: { supersedeForcedInFlight?: boolean }
+): Promise<void> {
   if (!force && hostEntry && Date.now() < hostEntry.expiresAt) {
     return Promise.resolve()
   }
   if (hostInFlight) {
     // A forced refresh is not satisfied by a non-forced read that started before it (it may
     // predate an account switch): suppress that read's publication, expire any prior entry,
-    // wait for it to settle, then issue a fresh forced read. Concurrent forced calls coalesce.
-    if (force && !hostInFlightForced) {
+    // wait for it to settle, then issue a fresh forced read. Concurrent forced calls coalesce,
+    // except a caller that must not accept a read started before a save (supersedeForcedInFlight).
+    if (force && (!hostInFlightForced || options?.supersedeForcedInFlight)) {
       hostGeneration += 1
       expireHostEntry()
       return hostInFlight.then(() => requestHostAntigravityTarget(true))
@@ -92,6 +107,7 @@ export function requestHostAntigravityTarget(force = false): Promise<void> {
         if (force) {
           throw new Error('Host Antigravity target read returned no result')
         }
+        dropPendingHostEntry(generation)
         return
       }
       if (generation !== hostGeneration) {
@@ -126,6 +142,7 @@ export function requestHostAntigravityTarget(force = false): Promise<void> {
       if (force) {
         throw error
       }
+      dropPendingHostEntry(generation)
     })
     .finally(() => {
       hostInFlight = null
@@ -135,12 +152,12 @@ export function requestHostAntigravityTarget(force = false): Promise<void> {
 }
 
 /** Forces a fresh host-target read when the desktop's live lane is a WSL distro; returns whether it handled the refresh. */
-export function refreshHostAntigravityTarget(): boolean {
+export function refreshHostAntigravityTarget(supersedeForcedInFlight = false): boolean {
   const liveTarget = useAppStore.getState().rateLimits.antigravityTarget
   if (!liveTarget || liveTarget.runtime === 'host') {
     return false
   }
-  void requestHostAntigravityTarget(true).catch((error: unknown) => {
+  void requestHostAntigravityTarget(true, { supersedeForcedInFlight }).catch((error: unknown) => {
     console.error('Failed to refresh host Antigravity usage:', error)
   })
   return true
@@ -153,8 +170,28 @@ export function refreshHostAfterAddCurrent(
   target: AntigravityAccountTarget
 ): void {
   if (action === 'AddCurrent' && owner.kind === 'local' && target.runtime === 'host') {
-    refreshHostAntigravityTarget()
+    // A forced read already in flight may carry pre-save (null-ID) attribution, so the
+    // post-save refresh must supersede it rather than join it.
+    refreshHostAntigravityTarget(true)
   }
+}
+
+/** Recovery List after a failed mutation: forces quota work only in the distro the mutation targeted. */
+export function refreshAfterFailedAntigravityAction(
+  refresh: (options: RefreshAgyAccountListOptions) => Promise<AntigravityAccountState | null>,
+  target: AntigravityAccountTarget,
+  resolvedDistro: string | null | undefined
+): Promise<AntigravityAccountState | null> {
+  const distro =
+    target.runtime === 'wsl'
+      ? target.wslDistro?.trim() || resolvedDistro?.trim() || undefined
+      : undefined
+  return refresh({
+    fresh: true,
+    quiet: true,
+    invalidateWslCache: true,
+    ...(distro ? { invalidateWslDistro: distro } : {})
+  })
 }
 
 /** Re-reads quota for the section's own target, including the unsaved current agy login.

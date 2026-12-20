@@ -324,6 +324,87 @@ describe('refreshAntigravityUsage routing', () => {
     expect(isHostAntigravitySwitchRetryPending(readHostAntigravityTarget())).toBe(false)
   })
 
+  it('clears a pending switched entry when its retry fails and keeps the switch backoff', async () => {
+    vi.useFakeTimers()
+    try {
+      // A verified read first resets any switch attempts earlier tests left behind.
+      mocks.readHostTarget.mockResolvedValueOnce({ reading: null, accounts: [] })
+      await requestHostAntigravityTarget(true)
+      mocks.readHostTarget.mockResolvedValueOnce({
+        reading: null,
+        accounts: [],
+        switched: true
+      })
+      await requestHostAntigravityTarget(true)
+      expect(readHostAntigravityTarget()?.switchAttempts).toBe(1)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_100)
+      })
+      mocks.readHostTarget.mockRejectedValueOnce(new Error('retry failed'))
+      await requestHostAntigravityTarget()
+      // The failed retry must not strand the expired pending entry forever.
+      expect(readHostAntigravityTarget()).toBeNull()
+      mocks.readHostTarget.mockResolvedValueOnce({
+        reading: null,
+        accounts: [],
+        switched: true
+      })
+      await requestHostAntigravityTarget()
+      const pending = readHostAntigravityTarget()
+      expect(pending?.switchAttempts).toBe(2)
+      expect(pending!.expiresAt - Date.now()).toBeGreaterThan(5_100)
+      // A null-result retry strands the pending entry the same way a rejection does.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_100)
+      })
+      mocks.readHostTarget.mockResolvedValueOnce(null)
+      await requestHostAntigravityTarget()
+      expect(readHostAntigravityTarget()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('surfaces a host usage error when a switched-entry retry keeps failing', async () => {
+    vi.useFakeTimers()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+      mocks.readHostTarget.mockResolvedValue({ reading: null, accounts: [] })
+      await act(async () => requestHostAntigravityTarget(true))
+      mocks.readHostTarget.mockResolvedValueOnce({
+        reading: null,
+        accounts: [],
+        switched: true
+      })
+      await act(async () => {
+        await requestHostAntigravityTarget(true)
+      })
+      expect(isHostAntigravitySwitchRetryPending(readHostAntigravityTarget())).toBe(true)
+      const hook = renderHook(() =>
+        useProviderSummaryUsage({ runtime: 'host', label: 'host' }, false, null)
+      )
+      mocks.readHostTarget.mockRejectedValue(new Error('host read failed'))
+      mocks.readHostTarget.mockClear()
+      // Past the switch-retry expiry, plus the bounded settle-chain retries (250ms/1s/4s).
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+      })
+      expect(hook.result.current.antigravity.hostUsageError).toBe(true)
+      expect(hook.result.current.antigravity.limits).toBeNull()
+      const attempts = mocks.readHostTarget.mock.calls.length
+      expect(attempts).toBeGreaterThan(1)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+      })
+      expect(mocks.readHostTarget.mock.calls.length).toBe(attempts)
+      hook.unmount()
+    } finally {
+      logged.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it('refreshes the host entry after a saved AddCurrent on a WSL live lane', async () => {
     mocks.readHostTarget.mockResolvedValueOnce(null)
     await expect(requestHostAntigravityTarget(true)).rejects.toThrow()
@@ -344,6 +425,26 @@ describe('refreshAntigravityUsage routing', () => {
       { runtime: 'host', wslDistro: null },
       true
     )
+  })
+
+  it('supersedes a pre-save forced host read after AddCurrent instead of joining it', async () => {
+    mocks.readHostTarget.mockResolvedValueOnce(null)
+    await expect(requestHostAntigravityTarget(true)).rejects.toThrow()
+    mocks.readHostTarget.mockClear()
+    mocks.rateLimits.antigravityTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    const preSave = Promise.withResolvers<{ reading: unknown; accounts: unknown[] }>()
+    const unsaved = { session: { usedPercent: 1 } }
+    const saved = { session: { usedPercent: 9 } }
+    mocks.readHostTarget
+      .mockReturnValueOnce(preSave.promise)
+      .mockResolvedValueOnce({ reading: saved, accounts: [{ accountId: 'a1' }] })
+    const inFlight = requestHostAntigravityTarget(true)
+    refreshHostAfterAddCurrent('AddCurrent', LOCAL, HOST)
+    preSave.resolve({ reading: unsaved, accounts: [] })
+    await inFlight
+    await vi.waitFor(() => expect(readHostAntigravityTarget()?.reading).toBe(saved))
+    expect(readHostAntigravityTarget()?.accounts).toEqual([{ accountId: 'a1' }])
+    expect(mocks.readHostTarget).toHaveBeenCalledTimes(2)
   })
 
   it('ignores non-AddCurrent and non-local-host saves in the post-save host refresh', () => {

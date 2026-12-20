@@ -263,20 +263,23 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
 
 function invalidateKey(key: string, distro?: string, forceProbe = true): void {
   detachInFlight(key)
-  if (!listenersByKey.has(key)) {
+  const previous = entries.get(key)
+  if (!listenersByKey.has(key) && (forceProbe || !previous)) {
     entries.delete(key)
     distroByKey.delete(key)
     return
   }
-  const previous = entries.get(key)
   // Drop cached accounts too so stale active flags cannot override a freshly listed switch.
-  // A drop-only invalidation keeps the prior expiry/hold: stale attribution goes away
-  // without permission to force a probe past the renderer's cooldown or sign-in hold.
+  // A drop-only invalidation keeps the prior expiry/hold and any pending switch-retry
+  // obligation: stale attribution goes away without permission to force a probe past the
+  // renderer's cooldown or sign-in hold, and without stranding the scheduled retry. The
+  // same preservation holds with no subscriber, so the next subscriber inherits the hold.
+  // A failed entry carries no attribution, so a drop leaves it (and its backoff) intact.
   storeEntry(key, {
-    usage: { kind: 'pending' },
+    usage: !forceProbe && previous?.usage.kind === 'failed' ? previous.usage : { kind: 'pending' },
     accounts: [],
     expiresAt: forceProbe ? 0 : (previous?.expiresAt ?? 0),
-    attempts: 0,
+    attempts: forceProbe ? 0 : (previous?.attempts ?? 0),
     errorStreak: previous?.errorStreak ?? 0,
     ...(previous?.signInHold ? { signInHold: true } : {})
   })

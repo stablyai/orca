@@ -46,6 +46,12 @@ export type CallAntigravityAccountsOptions = {
   invalidateWslCache?: boolean
   /** Background Lists only: drop stale WSL attribution without forcing a new probe. */
   dropWslCache?: boolean
+  /** Concrete distro a forced invalidation targets, overriding the distro this List resolves. */
+  invalidateWslDistro?: string
+  /** Distro an earlier coalesced read already force-invalidated; skip repeating it for that distro. */
+  invalidateConsumedDistro?: string
+  /** Distro an earlier coalesced read already dropped/invalidated; skip repeating the drop for it. */
+  dropConsumedDistro?: string
 }
 
 export async function callAntigravityAccounts(
@@ -92,7 +98,17 @@ export async function callAntigravityAccounts(
   const dropWslClear =
     action === 'List' && options?.dropWslCache === true && options?.invalidateWslCache !== true
   if (owner.kind === 'local' && target.runtime === 'wsl' && (forceWslClear || dropWslClear)) {
-    clearWslAntigravityCache(target.wslDistro?.trim() || result.resolvedWslDistro, forceWslClear)
+    const resolvedDistro = target.wslDistro?.trim() || result.resolvedWslDistro?.trim() || null
+    const isConsumed = (distro: string, consumed: string | undefined): boolean =>
+      Boolean(consumed?.trim() && consumed.trim().toLowerCase() === distro.toLowerCase())
+    if (forceWslClear) {
+      const distro = options?.invalidateWslDistro?.trim() || resolvedDistro
+      if (distro && !isConsumed(distro, options?.invalidateConsumedDistro)) {
+        clearWslAntigravityCache(distro, true)
+      }
+    } else if (resolvedDistro && !isConsumed(resolvedDistro, options?.dropConsumedDistro)) {
+      clearWslAntigravityCache(resolvedDistro, false)
+    }
   }
   return result
 }

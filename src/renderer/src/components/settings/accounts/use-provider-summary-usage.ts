@@ -115,7 +115,9 @@ export function useProviderSummaryUsage(
   const hostEntryLoaded = hostEntry !== null && !isHostAntigravitySwitchRetryPending(hostEntry)
   const [hostRetryExhausted, setHostRetryExhausted] = useState(false)
   // Retries chain on settle: attempt N+1 is scheduled only after attempt N settles without
-  // an entry, so one slow request cannot spend the whole budget joining itself.
+  // an entry, so one slow request cannot spend the whole budget joining itself. The
+  // hostEntry dep matters: a failed switch-retry clears the pending entry without flipping
+  // hostEntryLoaded, and only this rerun routes that settlement into the bounded chain.
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- Cleanup clears the settle-chain timer that scheduleRetry re-arms.
   useEffect(() => {
     setHostRetryExhausted(false)
@@ -159,7 +161,7 @@ export function useProviderSummaryUsage(
       cancelled = true
       clearTimeout(timer)
     }
-  }, [isHostTargeted, hostEntryLoaded])
+  }, [isHostTargeted, hostEntryLoaded, hostEntry])
   // A switched host entry stays pending until its backoff expiry; re-request then even
   // when no forced refresh is in flight, mirroring the targeted WSL lane above.
   const hostRetryAt =
