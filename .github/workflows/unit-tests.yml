@@ -62,8 +62,7 @@ jobs:
         config
         native
         src/packages
-        src/shared/archives
-        src/shared/filesystem
+        src/shared
     strategy:
       fail-fast: false
       matrix:
