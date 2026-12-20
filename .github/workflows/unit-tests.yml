@@ -56,6 +56,14 @@ jobs:
     name: ${{ inputs.artifact_prefix != 'unit' && format('{0} ', inputs.artifact_prefix) || '' }}tests node ${{ matrix.node }} ${{ matrix.shard.index }}/${{ matrix.shard.count }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
+    env:
+      ORCA_UNIT_INSTALL_PATHS: |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared/archives
+        src/shared/filesystem
     strategy:
       fail-fast: false
       matrix:
@@ -66,13 +74,27 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_UNIT_INSTALL_PATHS || '' }}
           persist-credentials: false
+
+      # Fetch one shallow pack instead of asking GitHub for ~48,000 individual missing blobs.
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: |
+          git fetch --refetch --no-tags --no-write-fetch-head --no-filter --depth=1 origin "$(git rev-parse HEAD)" ||
+            echo "::warning::Full pack unavailable. Git will fetch missing files during checkout."
+          git sparse-checkout disable
 
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
           node-version: ${{ matrix.node }}
           cache-electron-package: 'true'
+
+      - wait: full-source
 
       - name: Install Electron package binary for tests
         id: electron-install
