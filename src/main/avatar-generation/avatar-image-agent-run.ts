@@ -40,6 +40,7 @@ import {
 } from './avatar-image-agent-output'
 
 import { agentArgs, PROMPT_FILE } from './avatar-image-agent-args'
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { managedAgyHeadlessLaunch } from '../antigravity/profiles/agy-headless-launch'
 
 // Image tools take 30 to 60 s; a stuck run is stopped well before the user gives up on it.
@@ -137,6 +138,7 @@ export async function runAvatarImageAgent(input: {
   const cwd = await mkdtemp(join(tmpdir(), 'orca-avatar-'))
   let cleanup: string[] = []
   let antigravitySnapshot: AntigravityPreRunSnapshot | null = null
+  let antigravityCleanupSnapshot: AntigravityPreRunSnapshot | null = null
   let antigravityOwnedIds: string[] = []
   try {
     if (agent === 'grok') {
@@ -152,10 +154,17 @@ export async function runAvatarImageAgent(input: {
       return { ok: false, error: signal.aborted ? 'canceled' : 'failed' }
     }
     if (agent === 'antigravity') {
+      const privateProfile =
+        managed && 'profileDir' in managed && managed.profileDir && managed.profileIdentity
+          ? { profileDir: managed.profileDir, profileIdentity: managed.profileIdentity }
+          : undefined
       // Snapshot pre-existing conversations before spawning agy so only newly created ones are owned.
-      antigravitySnapshot = await snapshotAntigravityPreRun(env, managed?.env.GEMINI_HOME)
+      antigravitySnapshot = await snapshotAntigravityPreRun(env, privateProfile)
       if (!antigravitySnapshot.ok) {
         return { ok: false, error: 'failed' }
+      }
+      if (!agyProfileRoutingEnabled() || privateProfile) {
+        antigravityCleanupSnapshot = antigravitySnapshot
       }
     }
     const launch = { cwd, env: managed?.env ?? env, useCwdForNative: true }
@@ -275,10 +284,11 @@ export async function runAvatarImageAgent(input: {
     const failure = classifyAvatarAgentFailure(errorText)
     return { ok: false, error: failure === 'failed' ? 'no-image' : failure }
   } finally {
-    if (agent === 'antigravity' && antigravitySnapshot && antigravityOwnedIds.length > 0) {
-      await cleanupOwnedAntigravityConversations(antigravitySnapshot, antigravityOwnedIds).catch(
-        () => {}
-      )
+    if (agent === 'antigravity' && antigravityCleanupSnapshot && antigravityOwnedIds.length > 0) {
+      await cleanupOwnedAntigravityConversations(
+        antigravityCleanupSnapshot,
+        antigravityOwnedIds
+      ).catch(() => {})
     }
     for (const directory of [cwd, ...cleanup]) {
       void removeTree(directory).catch(() => {})

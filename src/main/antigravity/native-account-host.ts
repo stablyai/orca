@@ -11,7 +11,10 @@ import {
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import { credentialFileExists } from '../credentials/credential-file-io'
 import { createAntigravityHostCredentialBackend } from './native-credential-backend'
-import { createAntigravityWslCredentialBackend } from './native-wsl-credentials'
+import {
+  createAntigravityWslCredentialBackend,
+  createReadOnlyAntigravityWslCredentialBackend
+} from './native-wsl-credentials'
 import { resolveWslDefaultDistro } from '../wsl/discovery/wsl-default-distro'
 import {
   AntigravityAccountService,
@@ -24,7 +27,31 @@ const hostBackend = (home: string) => createAntigravityHostCredentialBackend(hom
 let service: AntigravityAccountService | null = null
 let driftSyncDirty = false
 const wslServices = new Map<string, AntigravityAccountService>()
+const readOnlyWslServices = new Map<string, AntigravityAccountService>()
 let accountSwitchingEnabled = () => false
+
+const rejectReadOnlyWslMutation = async (): Promise<never> => {
+  throw new Error(
+    'Antigravity account switching in WSL is unavailable with isolated Antigravity profiles.'
+  )
+}
+
+class ReadOnlyWslAntigravityAccountService extends AntigravityAccountService {
+  constructor(backend: AntigravityCredentialBackend) {
+    const readOnlyStore: AntigravityAccountStore = {
+      read: async () => ({ accounts: [], selectedAccountId: null }),
+      write: rejectReadOnlyWslMutation
+    }
+    super(readOnlyStore, backend, undefined, undefined, () => false)
+  }
+  override readonly addCurrentAccount = rejectReadOnlyWslMutation
+  override readonly selectAccount = rejectReadOnlyWslMutation
+  override readonly removeAccount = rejectReadOnlyWslMutation
+  override readonly renameAccount = rejectReadOnlyWslMutation
+  override readonly reorderAccounts = rejectReadOnlyWslMutation
+  override readonly prepareForLaunch = rejectReadOnlyWslMutation
+  override readonly syncDriftingAccounts = async () => {}
+}
 
 export function setAntigravityAccountSwitchingEnabled(read: () => boolean): void {
   accountSwitchingEnabled = read
@@ -113,6 +140,16 @@ export async function getAntigravityAccountService(
   if (target.runtime === 'wsl') {
     const distro = await resolveWslAccountDistro(target.wslDistro)
     const key = distro.toLowerCase()
+    if (agyProfileRoutingEnabled()) {
+      let readOnlyService = readOnlyWslServices.get(key)
+      if (!readOnlyService) {
+        readOnlyService = new ReadOnlyWslAntigravityAccountService(
+          createReadOnlyAntigravityWslCredentialBackend(distro)
+        )
+        readOnlyWslServices.set(key, readOnlyService)
+      }
+      return readOnlyService
+    }
     let wslService = wslServices.get(key)
     if (!wslService) {
       wslService = createService(

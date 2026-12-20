@@ -102,6 +102,7 @@ export async function buildRuntimePtySpawnOptions(
         envToDelete: deletions.envToDelete,
         isDaemonHostSpawn: ctx.isDaemonHostSpawn,
         spawnOptions: launch.spawnOptions,
+        resolvedRoute: launch.antigravityInteractiveRoute,
         onAccountPrepared: (accountId, selectionRevision) => {
           ctx.antigravityLaunchAccountId = accountId
           ctx.antigravityLaunchSelectionRevision = selectionRevision

@@ -20,6 +20,7 @@ import {
 import {
   ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
   assertCommitted,
+  profileDirectoryIdentity,
   readAntigravityHostPointer,
   requireAntigravityProfile
 } from './antigravity-profile-paths'
@@ -217,12 +218,15 @@ export async function resolveAgyProfileLaunch(
   env.GEMINI_HOME = profile
   await pinAgyWorkerPath(env, capability.binaryPath)
   await pinnedProfile(data, basename(profile), user)
+  const profileIdentity = await profileDirectoryIdentity(profile)
   return {
     program: capability.binaryPath,
     args:
       args[0] === 'acp'
         ? ['acp', '--gemini-dir', profile, '--app-data-dir', app, ...args.slice(1)]
         : ['--gemini_dir', profile, '--app_data_dir', app, ...args],
-    env
+    env,
+    profileDir: profile,
+    profileIdentity
   }
 }

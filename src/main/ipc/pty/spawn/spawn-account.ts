@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../../../shared/shell/launch/agents/agy-shell-function'
 import { launchTokenHash } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
@@ -15,8 +16,14 @@ export function publishSpawnAccount(
     | 'launchCommand'
     | 'antigravityLaunchAccountId'
     | 'antigravityLaunchSelectionRevision'
-    | 'deps'
-  >,
+  > & {
+    deps: Omit<PtySpawnCommitState['deps'], 'runtime'> & {
+      runtime?: Pick<
+        NonNullable<PtySpawnCommitState['deps']['runtime']>,
+        'noteAntigravityTerminalLaunched'
+      >
+    }
+  },
   paneKey: string | null,
   resumeArgvDropped: boolean,
   codexRoute: CodexPaneAccountRecord | null,
@@ -26,7 +33,12 @@ export function publishSpawnAccount(
   if (result.isReattach || state.stablePaneOwner) {
     return
   }
-  const provider = resolveLaunchedAgent(state.launchCommand, args.launchAgent)
+  const isolatedAgy = agyProfileRoutingEnabled()
+  const resolvedProvider = resolveLaunchedAgent(state.launchCommand, args.launchAgent)
+  const provider =
+    resolvedProvider === null && isolatedAgy && antigravityLaunchAccountId !== undefined
+      ? 'antigravity'
+      : resolvedProvider
   const resume =
     !resumeArgvDropped && provider === args.launchAgent
       ? normalizeAgentProviderSession(args.resumeProviderSession)
@@ -38,11 +50,17 @@ export function publishSpawnAccount(
   let accountId: string | null | undefined
   if (
     provider === 'antigravity' &&
-    antigravityLaunchAccountId &&
-    AGY_HOST_SELECTION.selectionRevision() === state.antigravityLaunchSelectionRevision
+    (isolatedAgy
+      ? antigravityLaunchAccountId !== undefined
+      : Boolean(antigravityLaunchAccountId) &&
+        AGY_HOST_SELECTION.selectionRevision() === state.antigravityLaunchSelectionRevision)
   ) {
-    accountId = antigravityLaunchAccountId
-    state.deps.runtime?.noteAntigravityTerminalLaunched?.(result.id, accountId, sessionId ?? null)
+    accountId = antigravityLaunchAccountId || null
+    state.deps.runtime?.noteAntigravityTerminalLaunched?.(
+      result.id,
+      antigravityLaunchAccountId!,
+      sessionId ?? null
+    )
   } else if (provider === 'codex' && codexRoute?.selectionKey === 'host') {
     accountId = codexRoute.accountId
   }

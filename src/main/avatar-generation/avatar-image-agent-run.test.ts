@@ -1,12 +1,31 @@
 import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_BOT_AVATAR_SOURCE_BYTES } from '../../shared/bot-avatar'
+import { profileDirectoryIdentity } from '../antigravity/profiles/antigravity-profile-paths'
+import type * as AgyShell from '../../shared/shell/launch/agents/agy-shell-function'
 import { antigravityConversationIds } from './avatar-image-agent-output'
 import { runAvatarImageAgent } from './avatar-image-agent-run'
+
+let isolatedAgy = false
+let managedLaunchResult: {
+  program: string
+  args: string[]
+  env: Record<string, string>
+  profileDir?: string
+  profileIdentity?: string
+} | null = null
+
+vi.mock('../../shared/shell/launch/agents/agy-shell-function', async (importOriginal) => {
+  const actual = await importOriginal<typeof AgyShell>()
+  return { ...actual, agyProfileRoutingEnabled: () => isolatedAgy }
+})
+vi.mock('../antigravity/profiles/agy-headless-launch', () => ({
+  managedAgyHeadlessLaunch: async () => (isolatedAgy ? managedLaunchResult : null)
+}))
 
 type FakeRunAction = (ctx: {
   cwd: string
@@ -66,6 +85,8 @@ const DIR_LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir'
 
 const tempDirs: string[] = []
 afterEach(async () => {
+  isolatedAgy = false
+  managedLaunchResult = null
   nextRunAction = null
   abortDuringLookup = null
   spawnCount = 0
@@ -449,5 +470,91 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     expect(existsSync(join(agyHome, 'conversations', `${mainId}.db-shm`))).toBe(false)
     expect(existsSync(join(agyHome, 'brain', subId))).toBe(false)
     expect(existsSync(join(agyHome, 'conversations', `${subId}.db`))).toBe(false)
+  })
+
+  it('isolates System Default from external deletion and cleans only verified private profiles', async () => {
+    isolatedAgy = true
+    const runAgy = (userHome: string) =>
+      runAvatarImageAgent({
+        agent: 'antigravity',
+        prompt: 'Draw a bird',
+        env: envForHome(userHome),
+        signal: new AbortController().signal
+      })
+    const expectedOk = {
+      ok: true,
+      image: { mimeType: 'image/png', base64: PNG_BYTES.toString('base64') }
+    }
+    const userHome = await makeTempDir('orca-avatar-iso-default-')
+    const bogusGemini = await makeTempDir('orca-avatar-bogus-gemini-')
+    const defaultAgyHome = join(userHome, '.gemini', 'antigravity-cli')
+    const [defaultId, preId, newId, swapId] = [
+      '60606060-6060-4060-8060-606060606060',
+      '70707070-7070-4070-8070-707070707070',
+      '80808080-8080-4080-8080-808080808080',
+      '90909090-9090-4090-8090-909090909090'
+    ]
+    const bogus = await seedConversation(join(bogusGemini, 'antigravity-cli'), defaultId, {
+      withImage: PNG_BYTES
+    })
+    managedLaunchResult = {
+      program: '/bin/agy',
+      args: [],
+      env: {
+        HOME: userHome,
+        USERPROFILE: userHome,
+        GEMINI_HOME: bogusGemini,
+        ORCA_AGY_PIN: 'default'
+      }
+    }
+    nextRunAction = async () => {
+      await seedConversation(defaultAgyHome, defaultId, { withImage: PNG_BYTES })
+      return { stdout: agyResultLine(defaultId) }
+    }
+    expect(await runAgy(userHome)).toEqual(expectedOk)
+    expect(existsSync(join(defaultAgyHome, 'brain', defaultId, 'avatar.png'))).toBe(true)
+    expect(existsSync(join(defaultAgyHome, 'conversations', `${defaultId}.db`))).toBe(true)
+    expect(existsSync(join(bogus.brainDir, 'avatar.png'))).toBe(true)
+
+    const profileDir = await makeTempDir('orca-avatar-private-profile-')
+    await chmod(profileDir, 0o700)
+    const profileIdentity = await profileDirectoryIdentity(profileDir)
+    const agyHome = join(profileDir, 'antigravity-cli')
+    await seedConversation(agyHome, preId, { withImage: PNG_BYTES })
+    const setManaged = (d: string) => {
+      managedLaunchResult = {
+        program: '/bin/agy',
+        args: [],
+        env: { HOME: userHome, GEMINI_HOME: d },
+        profileDir: d,
+        profileIdentity
+      }
+    }
+    setManaged(profileDir)
+    nextRunAction = async () => {
+      await seedConversation(agyHome, newId, { withImage: PNG_BYTES })
+      return { stdout: agyResultLine(newId) }
+    }
+    expect(await runAgy(userHome)).toEqual(expectedOk)
+    expect(existsSync(join(agyHome, 'brain', preId, 'avatar.png'))).toBe(true)
+    expect(existsSync(join(agyHome, 'brain', newId))).toBe(false)
+
+    setManaged(join(userHome, 'missing-profile'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await runAgy(userHome)).toEqual({ ok: false, error: 'failed' })
+    warn.mockRestore()
+
+    const victimDir = await makeTempDir('orca-avatar-swap-victim-')
+    await seedConversation(join(victimDir, 'antigravity-cli'), swapId, { withImage: PNG_BYTES })
+    const backup = `${profileDir}-backup`
+    setManaged(profileDir)
+    nextRunAction = async () => {
+      await rename(profileDir, backup)
+      await symlink(victimDir, profileDir, DIR_LINK_TYPE)
+      return { stdout: agyResultLine(swapId) }
+    }
+    expect(await runAgy(userHome)).toEqual({ ok: false, error: 'no-image' })
+    expect(existsSync(join(victimDir, 'antigravity-cli', 'brain', swapId, 'avatar.png'))).toBe(true)
+    await rm(backup, { recursive: true, force: true })
   })
 })

@@ -1,4 +1,6 @@
 import { homedir } from 'node:os'
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import type { ManagedAgyTerminalRoute } from '../../antigravity/profiles/agy-terminal-routing'
 import {
   AGENT_TRUST_WRITE_DEADLINE_MS,
   SHORT_AGENT_TRUST_WRITE_DEADLINE_MS
@@ -28,6 +30,8 @@ export type AgentTrustLaunchContext = {
   connectionId: string | null
   /** CODEX_HOME Orca injects after this step; the env does not carry it yet. */
   codexHome?: string | null
+  /** Validated managed Antigravity profile route resolved before trust runs. */
+  antigravityManagedRoute?: ManagedAgyTerminalRoute
 }
 
 export type AgentTrustSpawnFields = {
@@ -86,18 +90,37 @@ export async function applyAgentWorkspaceTrust(
   workspacePath: string,
   context: AgentTrustLaunchContext
 ): Promise<AgentTrustSpawnFields> {
-  if (context.connectionId) {
+  const isolatedAgy = preset === 'antigravity' && agyProfileRoutingEnabled()
+  if (isolatedAgy) {
+    if (
+      !context.antigravityManagedRoute ||
+      context.connectionId ||
+      isWslLaunch(workspacePath, context)
+    ) {
+      return {}
+    }
+  } else if (context.connectionId) {
     // Forward to the SSH relay so trust is written on the agent’s host.
     return { agentWorkspaceTrust: { workspacePath } }
-  }
-  // The other writers target local homes, which WSL agents do not read.
-  if (preset !== 'claude' && isWslLaunch(workspacePath, context)) {
+  } else if (preset !== 'claude' && isWslLaunch(workspacePath, context)) {
+    // The other writers target local homes, which WSL agents do not read.
     if (preset === 'antigravity') {
       await applyAntigravityWslTrust(workspacePath, context)
     }
     return {}
   }
   await applyWorkspaceTrustOnThisHost(preset, workspacePath, () => {
+    if (isolatedAgy) {
+      const route = context.antigravityManagedRoute!
+      return {
+        homes: [],
+        agentHome: route.profileDir,
+        antigravityManagedRoute: route,
+        claudeConfig: () => null,
+        codexConfigFiles: () => [],
+        deadlineMs: SHORT_AGENT_TRUST_WRITE_DEADLINE_MS
+      }
+    }
     const effectiveEnv = context.envIsComplete
       ? (context.env ?? {})
       : overlayEnvironmentVariables(process.env, context.env, process.platform)

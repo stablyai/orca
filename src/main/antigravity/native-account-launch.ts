@@ -13,22 +13,17 @@ import {
   assertHostCredentialAuthority
 } from './agy-launch-credential-authority'
 import { agyTerminalIsForeign, noteAgyTerminalAuthority } from './agy-terminal-authority'
+import type { AgyTerminalRoute } from './profiles/agy-terminal-routing'
 
 function deleteEnvKeys(
   env: NodeJS.ProcessEnv,
   keys: readonly string[],
   platform: NodeJS.Platform = process.platform
 ): void {
-  if (platform !== 'win32') {
-    for (const key of keys) {
+  const drop = platform === 'win32' ? new Set(keys.map((key) => key.toUpperCase())) : null
+  for (const key of drop ? Object.keys(env) : keys) {
+    if (!drop || drop.has(key.toUpperCase())) {
       delete env[key]
-    }
-    return
-  }
-  const drop = new Set(keys.map((key) => key.toUpperCase()))
-  for (const existing of Object.keys(env)) {
-    if (drop.has(existing.toUpperCase())) {
-      delete env[existing]
     }
   }
 }
@@ -219,21 +214,38 @@ export async function prepareAntigravityAccountForTerminalLaunch(args: {
   env?: NodeJS.ProcessEnv
   envIsComplete?: boolean
   envToDelete?: readonly string[]
+  resolvedRoute?: AgyTerminalRoute
 }): Promise<AgyPreparedLogin | { foreign: true } | undefined> {
   // Client snapshots never select accounts for a relay or a client-selected distro.
   if (args.connectionId || args.isWsl) {
     return undefined
   }
   const paneKey = args.env ? envValue(args.env, 'ORCA_PANE_KEY') : undefined
+  const isolated = agyProfileRoutingEnabled()
   const agent =
     args.launchAgent ??
     (args.command ? recognizeAgentProcessFromCommandLine(args.command)?.agent : null)
-  if (!paneKey && agent !== 'antigravity') {
+  if (!paneKey && (isolated ? args.resolvedRoute === undefined : agent !== 'antigravity')) {
     return undefined
   }
   const launchEnv = mergeLaunchEnv(args)
   if (paneKey) {
     noteAgyTerminalAuthority(paneKey, launchEnv, args.envToDelete)
+  }
+  const isForeign = () =>
+    paneKey
+      ? agyTerminalIsForeign(paneKey)
+      : agyLaunchIsForeign(launchEnv, { envToDelete: args.envToDelete })
+  if (isolated) {
+    if (args.resolvedRoute === undefined) {
+      return undefined
+    }
+    if (args.resolvedRoute !== null) {
+      return { key: args.resolvedRoute.accountId, target: args.resolvedRoute.accountId }
+    }
+    return envSelectsAgyAdcAuth(launchEnv) || (await isForeign())
+      ? { foreign: true }
+      : { key: '', target: '' }
   }
   if (agent !== 'antigravity') {
     return undefined
@@ -241,26 +253,18 @@ export async function prepareAntigravityAccountForTerminalLaunch(args: {
   if (envSelectsAgyAdcAuth(launchEnv)) {
     return { foreign: true }
   }
-  if (agyProfileRoutingEnabled()) {
-    return restoreSelectedAntigravityAccount(launchEnv)
-  }
   // Skip waiting on foreign-authority probes and vault selection when no saved vault exists.
   if (!(await credentialFileExists(getAntigravityAccountVaultPath()))) {
     return undefined
   }
-  if (
-    await (paneKey
-      ? agyTerminalIsForeign(paneKey)
-      : agyLaunchIsForeign(launchEnv, { envToDelete: args.envToDelete }))
-  ) {
-    return { foreign: true }
-  }
-  return restoreSelectedAntigravityAccount(args.env ?? {}, args.envToDelete, {
-    envIsComplete: args.envIsComplete,
-    source: 'terminal',
-    skipNotePane: true,
-    authorityVerified: true
-  })
+  return (await isForeign())
+    ? { foreign: true }
+    : restoreSelectedAntigravityAccount(args.env ?? {}, args.envToDelete, {
+        envIsComplete: args.envIsComplete,
+        source: 'terminal',
+        skipNotePane: true,
+        authorityVerified: true
+      })
 }
 
 /** Notice payload when a terminal agy launch fell back to agy's current login. */
@@ -294,13 +298,19 @@ export async function prepareAntigravityAccountForSpawnOptions(args: {
   envToDelete?: readonly string[]
   isDaemonHostSpawn: boolean
   spawnOptions: { antigravityAccountPrepared?: true }
+  resolvedRoute?: AgyTerminalRoute
   onAccountPrepared?: (accountId: string, selectionRevision: number) => void
 }): Promise<AntigravityTerminalAccountNotice | undefined> {
   const prepared = await prepareAntigravityAccountForTerminalLaunch(args)
   if (!args.connectionId && !args.isDaemonHostSpawn) {
     args.spawnOptions.antigravityAccountPrepared = true
   }
-  if (prepared && !('foreign' in prepared) && prepared.key && prepared.key !== UNNAMED_LOGIN) {
+  if (
+    prepared &&
+    !('foreign' in prepared) &&
+    prepared.key !== UNNAMED_LOGIN &&
+    (prepared.key || agyProfileRoutingEnabled())
+  ) {
     args.onAccountPrepared?.(prepared.key, AGY_HOST_SELECTION.selectionRevision())
   }
   return antigravityTerminalAccountNotice(prepared)

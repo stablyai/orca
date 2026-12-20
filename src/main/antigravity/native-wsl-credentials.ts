@@ -170,11 +170,10 @@ const defaultDeps: WslCredentialDeps = {
   run: runWslProcess
 }
 
-/** agy's credential file inside one WSL distro; never starts the distro to read or write it. */
-export function createAntigravityWslCredentialBackend(
-  distro: string,
-  deps: WslCredentialDeps = defaultDeps
-): AntigravityCredentialBackend {
+const READ_ONLY_WSL_WRITE_ERROR =
+  'Antigravity account switching in WSL is unavailable with isolated Antigravity profiles.'
+
+function createWslGuestReader(distro: string, deps: WslCredentialDeps) {
   const label = `WSL (${distro})`
   async function guest(
     spec: Pick<WslSpec, 'args' | 'input' | 'maxOutputBytes' | 'signal'> & { script: string },
@@ -222,6 +221,31 @@ export function createAntigravityWslCredentialBackend(
     }
     return parseAntigravityNativeCredential(contents)
   }
+
+  return { label, guest, readCredential }
+}
+
+/** Read-only WSL guest credential observer: samples the CLI login without healing or writing. */
+export function createReadOnlyAntigravityWslCredentialBackend(
+  distro: string,
+  deps: WslCredentialDeps = defaultDeps
+): AntigravityCredentialBackend {
+  const { readCredential } = createWslGuestReader(distro, deps)
+  return {
+    read: (signal) => readCredential('preferred', signal),
+    readForUsage: (signal) => readCredential('preferred', signal),
+    write: async () => {
+      throw new Error(READ_ONLY_WSL_WRITE_ERROR)
+    }
+  }
+}
+
+/** agy's credential file inside one WSL distro; never starts the distro to read or write it. */
+export function createAntigravityWslCredentialBackend(
+  distro: string,
+  deps: WslCredentialDeps = defaultDeps
+): AntigravityCredentialBackend {
+  const { label, guest, readCredential } = createWslGuestReader(distro, deps)
 
   return {
     read: (signal) => readCredential('none', signal),

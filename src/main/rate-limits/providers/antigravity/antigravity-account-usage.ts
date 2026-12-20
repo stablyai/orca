@@ -70,7 +70,7 @@ export type AntigravityAccountUsageRecorder = {
 
 async function resolveVaultTarget(
   target: RateLimitRuntimeTarget
-): Promise<{ serviceTarget: RateLimitRuntimeTarget; vaultPath: string } | null> {
+): Promise<{ serviceTarget: RateLimitRuntimeTarget; vaultPath: string | null } | null> {
   if (target.runtime === 'wsl') {
     if (process.platform !== 'win32') {
       return null
@@ -85,7 +85,7 @@ async function resolveVaultTarget(
     }
     return {
       serviceTarget: { runtime: 'wsl', wslDistro: distro },
-      vaultPath: getAntigravityAccountVaultPath(distro)
+      vaultPath: agyProfileRoutingEnabled() ? null : getAntigravityAccountVaultPath(distro)
     }
   }
   return {
@@ -150,7 +150,9 @@ function legacyRecorder(): AntigravityAccountUsageRecorder {
       if (signal?.aborted || !resolved) {
         return { accounts: [], login: null }
       }
-      const vault = await probeAntigravityUsageVault(resolved.vaultPath)
+      const vault = resolved.vaultPath
+        ? await probeAntigravityUsageVault(resolved.vaultPath)
+        : ({ status: 'missing' } as const)
       if (signal?.aborted) {
         return { accounts: [], login: null }
       }
@@ -228,7 +230,9 @@ function legacyRecorder(): AntigravityAccountUsageRecorder {
       if (signal?.aborted) {
         return null
       }
-      const vault = resolved && (await probeAntigravityUsageVault(resolved.vaultPath))
+      const vault = resolved?.vaultPath
+        ? await probeAntigravityUsageVault(resolved.vaultPath)
+        : null
       if (signal?.aborted || vault?.status === 'error') {
         return null
       }
@@ -249,7 +253,7 @@ function legacyRecorder(): AntigravityAccountUsageRecorder {
     },
     async seedCachedUsage(target, accountId, limits) {
       const resolved = await resolveVaultTarget(target)
-      if (!resolved || !(await credentialFileExists(resolved.vaultPath))) {
+      if (!resolved?.vaultPath || !(await credentialFileExists(resolved.vaultPath))) {
         return []
       }
       const service = await getAntigravityAccountService(resolved.serviceTarget)
@@ -270,7 +274,11 @@ function legacyRecorder(): AntigravityAccountUsageRecorder {
         return empty
       }
       const resolved = await resolveVaultTarget(target)
-      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
+      if (
+        signal?.aborted ||
+        !resolved?.vaultPath ||
+        !(await credentialFileExists(resolved.vaultPath))
+      ) {
         return empty
       }
       const service = await getAntigravityAccountService(resolved.serviceTarget)
@@ -281,7 +289,7 @@ function legacyRecorder(): AntigravityAccountUsageRecorder {
     },
     async recordInactiveReadings(target, inputs) {
       const resolved = await resolveVaultTarget(target)
-      if (!resolved || !(await credentialFileExists(resolved.vaultPath))) {
+      if (!resolved?.vaultPath || !(await credentialFileExists(resolved.vaultPath))) {
         return null
       }
       const service = await getAntigravityAccountService(resolved.serviceTarget)

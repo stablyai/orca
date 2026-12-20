@@ -32,6 +32,7 @@ export async function buildPtyIpcSpawnOptions(
     env: deletions.env,
     envToDelete: ctx.combinedEnvToDelete,
     launchCommand: ctx.launchCommand,
+    launchConfig: ctx.effectiveLaunchConfig,
     cwd: ctx.cwd,
     prevalidatedCwd: ctx.prevalidatedCwd,
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
@@ -80,6 +81,7 @@ export async function buildPtyIpcSpawnOptions(
         envToDelete: ctx.combinedEnvToDelete,
         isDaemonHostSpawn: ctx.isDaemonHostSpawn,
         spawnOptions: launch.spawnOptions,
+        resolvedRoute: launch.antigravityInteractiveRoute,
         onAccountPrepared: (accountId, selectionRevision) => {
           ctx.antigravityLaunchAccountId = accountId
           ctx.antigravityLaunchSelectionRevision = selectionRevision
