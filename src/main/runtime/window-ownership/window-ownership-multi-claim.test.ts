@@ -367,7 +367,9 @@ describe('multi-claim windows', () => {
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_1_WORKER))).toBe(res.windowKey)
     expect(service.describeWindowTitle(res.windowKey)).toBe('bot-1 +1')
 
-    await service.release(res.windowKey, botClaim('bot-1', BOT_1_HOME))
+    expect(await service.release(res.windowKey, wsClaim(BOT_1_HOME))).toBe(false)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_1_HOME))).toBe(res.windowKey)
+    expect(await service.release(res.windowKey, botClaim('bot-1', BOT_1_HOME))).toBe(true)
     expect(closedWindows).toEqual([])
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_1_HOME))).toBe(MAIN_WINDOW_KEY)
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_1_WORKER))).toBe(MAIN_WINDOW_KEY)

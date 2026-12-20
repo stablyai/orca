@@ -399,7 +399,7 @@ describe('REVIEW-55819 adversarial: one owner per workspace at every step', () =
       heldInput: { 'pty-1': [{ data: 'unflushed-keys', inputKind: 'driving' }] },
       flushIncomplete: true
     })
-    await releasePromise
+    expect(await releasePromise).toBe(false)
 
     expect(h.closed).toEqual([])
     expect(h.live.has(sourceKey)).toBe(true)

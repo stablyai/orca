@@ -105,7 +105,7 @@ export async function runReleaseWindowClaims(params: {
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
   readonly groups?: WindowGroupOwnership
-}): Promise<void> {
+}): Promise<boolean> {
   const { state, ports, windowKey, item, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (params.groups?.isTabWindow(windowKey)) {
     const tabClaims = state.claimsByWindow.get(windowKey) ?? []
@@ -124,18 +124,17 @@ export async function runReleaseWindowClaims(params: {
           reason: 'target_not_ready'
         })
       }
-      return
+      return false
     }
-    await params.groups.releaseNow(windowKey, item, 'release', false)
-    return
+    return params.groups.releaseNow(windowKey, item, 'release', false)
   }
   const claims = state.claimsByWindow.get(windowKey)
   if (!claims || claims.length === 0) {
-    return
+    return item === undefined
   }
   const preview = releaseWindowClaims(state.currentWindowClaims(), windowKey, item)
   if (preview.affectedWindowKeys.length === 0) {
-    return
+    return item === undefined
   }
   const closesWindow = preview.windowsToClose.includes(windowKey)
   const targetItemId = item ? claimItemIdentity(item) : null
@@ -159,9 +158,9 @@ export async function runReleaseWindowClaims(params: {
         reason: 'target_not_ready'
       })
     }
-    return
+    return false
   }
-  await executeClaimMutationReconcile({
+  return executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey, item),

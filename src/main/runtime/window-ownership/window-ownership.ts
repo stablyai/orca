@@ -233,9 +233,9 @@ export class WindowOwnershipService {
     opts: ClaimOptions
   ): Promise<ClaimResult> => executeWindowClaimBatch({ ...this.claimCtx(), items, target, opts })
 
-  release = (windowKey: string, item?: WindowClaim): Promise<void> =>
+  release = (windowKey: string, item?: WindowClaim): Promise<boolean> =>
     windowKey === MAIN_WINDOW_KEY
-      ? Promise.resolve()
+      ? Promise.resolve(item === undefined)
       : this.enqueueMutation(() => runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item }))
 
   releaseItems = (items: readonly WindowClaim[]): Promise<void> =>
@@ -332,7 +332,7 @@ export class WindowOwnershipService {
     const { targetReadyTimeoutMs, initialRowsWaitTimeoutMs } = this
     return { ...this.baseCtx(), targetReadyTimeoutMs, initialRowsWaitTimeoutMs }
   }
-  private enqueueMutation(task: () => Promise<void>): Promise<void> {
+  private enqueueMutation<T>(task: () => Promise<T>): Promise<T> {
     const next = this.mutationQueue.then(task, task)
     this.mutationQueue = next.then(
       () => {},
