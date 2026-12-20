@@ -98,7 +98,7 @@ function ConnectionCard({
     >
       {!host && (
         <p className="text-xs text-muted-foreground">
-          {t('gitcode.unavailable', 'GitCode connection unavailable on this host.')}
+          {t('gitcode.unavailable', 'GitCode connection unavailable')}
         </p>
       )}
       <ProviderAccountScopeDetails host={host}>
