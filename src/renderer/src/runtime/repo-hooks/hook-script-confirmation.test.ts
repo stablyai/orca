@@ -1,3 +1,4 @@
+import { confirmCreatedWorktreeSetupContent } from './ensure-hooks-confirmed'
 import { makeAutomation } from '../../components/automations/automations-page-fixtures'
 import { useAppStore } from '@/store/index'
 import { confirmAutomationSaveSetup } from '../../components/automations/authoring/automation-setup-review'
@@ -131,4 +132,30 @@ it('limits Run once to the displayed setup even with older project approvals', a
     decision: 'run',
     approvedContentHash: 'd1c14b5d0a82d735762af44c27b4d28cccd066c56c44226696e267023cde858c'
   })
+})
+
+it('defers a saved local setup to the host without forwarding consent and honors a decline despite stale renderer trust', async () => {
+  const state = stateWith('git', setupApproved)
+  expect(
+    await confirmWorkspaceSetupDecision(state, 'r1', 'run', 'local', () => false, undefined, {
+      kind: 'base'
+    })
+  ).toEqual({ setupDecision: 'run', reviewChangedSetup: true })
+  const stale = stateWith('git', { r1: { all: { approvedAt: 1 } } })
+  stale.openModal = (_, data) => {
+    if (typeof data?.onResolve === 'function') {
+      data.onResolve('skip')
+    }
+  }
+  expect(
+    await confirmCreatedWorktreeSetupContent(
+      () => stale,
+      'r1',
+      'echo changed',
+      'local',
+      'created-branch',
+      'workspace',
+      () => false
+    )
+  ).toEqual({ decision: 'skip', skipReason: 'declined', hasSharedScript: true })
 })

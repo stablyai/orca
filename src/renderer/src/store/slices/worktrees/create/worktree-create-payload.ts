@@ -41,6 +41,8 @@ export type CreateWorktreeCallOptions = {
   /** Hash of the confirmed setup content; see CreateWorktreeArgs. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
+  /** Request review if committed trust rejects the created branch. Grants no approval. */
+  reviewChangedSetup?: true
   /** True only when `name` came from the creature-name generator; gates host-side retirement. */
   nameWasGenerated?: boolean
   displayNameKind?: CreateWorktreeArgs['displayNameKind']

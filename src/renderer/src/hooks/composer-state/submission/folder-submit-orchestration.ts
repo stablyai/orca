@@ -157,7 +157,11 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           const confirmed = await confirmWorkspaceSetupDecision(
             useAppStore.getState,
             owner.id,
-            setup.resolvedSetupDecision ?? 'inherit',
+            inspected.status === 'error' ||
+              inspected.unavailable ||
+              (inspected.hasHooks && !inspected.hooks)
+              ? 'skip'
+              : (setup.resolvedSetupDecision ?? 'inherit'),
             getRepoExecutionHostId(selectedProjectGroup),
             isSubmissionCancelled,
             undefined,

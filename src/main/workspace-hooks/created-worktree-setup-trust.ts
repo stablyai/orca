@@ -1,3 +1,4 @@
+import { isRepoOnCatalogHost } from '../../shared/execution-host/execution-host'
 import { createHash } from 'node:crypto'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '../../shared/workspace-setup/hooks/orca-hook-setup-config'
@@ -12,6 +13,10 @@ import type {
   SetupDecision,
   SetupTrustMismatch
 } from '../../shared/worktree/create-types'
+import type {
+  AutomationWorkspaceProvenance,
+  CliWorkspaceProvenance
+} from '../../shared/worktree/types'
 import type { ApprovedSetupHashes } from '../../shared/worktree/creation/approved-setup-hashes'
 import type { WorktreeDefaultTabsLaunch } from '../../shared/worktree/creation/launch-types'
 import { shouldRunSetupForCreate, type UnattendedSetupTrustContext } from './effective-hook-config'
@@ -82,6 +87,37 @@ export function sharedSetupLacksApproval(
     }
   }
   return true
+}
+
+export function checkDesktopSetupTrust(
+  repo: WorkspaceHookOwner,
+  hooks: OrcaHooks | null,
+  request: ApprovedSetupHashes & {
+    setupDecision?: SetupDecision
+    automationProvenance?: AutomationWorkspaceProvenance
+    cliProvenance?: CliWorkspaceProvenance
+  },
+  trust: UnattendedSetupTrustContext
+) {
+  const mismatch = checkCreatedWorktreeSetupTrust(repo, hooks, request.setupDecision, request)
+  const lacksApproval = sharedSetupLacksApproval(repo, hooks, request.setupDecision, request, trust)
+  if (
+    lacksApproval &&
+    request.reviewChangedSetup &&
+    !request.automationProvenance &&
+    !request.cliProvenance &&
+    isRepoOnCatalogHost(repo) &&
+    repo.kind !== 'folder' &&
+    trust.repos?.filter((entry) => entry.id === repo.id).length === 1 &&
+    approvedOrcaHookContentHashes(trust.trustedOrcaHooks ?? {}, repo.id, 'setup').length
+  ) {
+    const scriptContent = getSetupTrustContent(hooks)
+    return {
+      lacksApproval,
+      mismatch: { scriptContent, contentHash: hashOrcaHookTrustContent(scriptContent) }
+    }
+  }
+  return { lacksApproval, mismatch }
 }
 
 /** True when the host skipped setup or command tabs on a created worktree due to trust checks. */

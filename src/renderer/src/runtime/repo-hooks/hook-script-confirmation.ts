@@ -28,7 +28,6 @@ import {
   readPairedTrustSnapshot
 } from './hook-trust-prompt-queue'
 export {
-  HOOK_SKIPPED_WARNING_TOAST_MS,
   HOOK_TRUST_ABORTED,
   raceHookTrustAbort,
   showHookSkippedWarningToast,
@@ -89,6 +88,8 @@ export type HookTrustApproval = {
   repoWideTrusted?: true
   /** Existing desktop project trust must remain revocable for unpinned automations. */
   projectSetupApproved?: true
+  /** Defer to committed desktop trust without issuing a content approval. */
+  reviewChangedSetup?: true
   skipReason?: HookTrustSkipReason
   /** True when inspection confirmed a non-empty shared script before skipping. */
   hasSharedScript?: boolean

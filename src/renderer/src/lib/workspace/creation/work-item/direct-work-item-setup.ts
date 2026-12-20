@@ -107,7 +107,7 @@ export async function confirmDirectWorkItemSetup(
   signal?: AbortSignal
 ): Promise<({ setupDecision: SetupDecision } & ApprovedSetupHashes) | 'cancelled'> {
   const confirmed = await confirmWorkspaceSetupDecision(
-    useAppStore.getState(),
+    useAppStore.getState,
     repo.id,
     decision,
     ownerHostId,

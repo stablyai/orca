@@ -9,10 +9,7 @@ import {
   canUseRepoWideTrust,
   type OrcaHookTrustKind
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import {
-  readHookScriptContentForApproval,
-  reuseSavedSetupHashApproval
-} from './ensure-hooks-inspection'
+import { readHookScriptContentForApproval, deferLocalSetupReview } from './ensure-hooks-inspection'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
 import { getIssueCommandTrustContent } from './issue-command-trust-content'
 import {
@@ -84,9 +81,13 @@ export function confirmCreatedWorktreeSetupContent(
   scriptContent: string,
   hostId?: ExecutionHostId,
   review: SkippedSetupReview = 'created-branch',
-  context: HookTrustContext = review === 'automation' ? 'automation' : 'workspace'
+  context: HookTrustContext = review === 'automation' ? 'automation' : 'workspace',
+  explicitReviewCancelled?: () => boolean
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
+    if (explicitReviewCancelled?.()) {
+      return skipHookApproval('cancelled')
+    }
     const paired = await readPairedTrustOrSkip(hostId)
     if (paired.skip) {
       return paired.skip
@@ -97,12 +98,13 @@ export function confirmCreatedWorktreeSetupContent(
       'setup',
       scriptContent,
       hostId,
-      undefined,
+      explicitReviewCancelled,
       undefined,
       review,
       context,
       hostId,
-      paired.trust,
+      // A committed host rejection must never be overridden by a stale renderer snapshot.
+      explicitReviewCancelled ? {} : paired.trust,
       paired.pairing
     )
     // Repo-wide trust approves any content, but the host runs only content it can match.
@@ -236,6 +238,15 @@ export async function ensureHooksApproved(
     } catch {
       return skipHookApproval('inspection-failed')
     }
+    if (
+      scriptKind === 'setup' &&
+      createSource &&
+      context === 'workspace' &&
+      !group &&
+      !findHookRepo(state, repoId, inspectedHostId)
+    ) {
+      return skipHookApproval('inspection-failed')
+    }
     const paired = await readPairedTrustOrSkip(inspectedHostId, signal, isCancelled)
     if (paired.skip) {
       return paired.skip
@@ -253,14 +264,15 @@ export async function ensureHooksApproved(
     if (alreadyTrusted) {
       return RUN_ANY
     }
-    const savedApproval = reuseSavedSetupHashApproval({
+    const savedApproval = deferLocalSetupReview({
+      state,
+      hostId: inspectedHostId,
+      createSource,
       scriptKind,
       context,
       review,
       hasGroup: Boolean(group),
-      isPairedHost: Boolean(paired.trust),
       preinspectedHooks,
-      trustedOrcaHooks: paired.trust ?? state.trustedOrcaHooks,
       repoId
     })
     if (savedApproval) {

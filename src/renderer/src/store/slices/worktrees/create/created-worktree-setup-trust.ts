@@ -6,7 +6,10 @@ import { showHookSkippedWarningToast } from '@/runtime/repo-hooks/hook-script-co
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  isRepoOnCatalogHost,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY,
@@ -29,19 +32,21 @@ export function reviewSetupTrustMismatch(
   hostId: ExecutionHostId | undefined,
   result: Pick<CreateWorktreeResult, 'setupTrustMismatch' | 'worktree'>,
   target: RuntimeClientTarget,
-  context: 'workspace' | 'vm' = 'workspace'
-): void {
+  context: 'workspace' | 'vm' = 'workspace',
+  isCancelled?: () => boolean
+): Promise<void> | undefined {
   const mismatch = result.setupTrustMismatch
   if (!mismatch) {
     return
   }
-  reviewCreatedWorktreeSetup(
-    { getState, repoId, hostId, worktreeId: result.worktree.id, target, context },
+  return reviewCreatedWorktreeSetup(
+    { getState, repoId, hostId, worktreeId: result.worktree.id, target, context, isCancelled },
     mismatch.scriptContent
   )
 }
 
 type CreatedWorktreeSetupReview = {
+  isCancelled?: () => boolean
   getState: () => AppState
   repoId: string
   hostId: ExecutionHostId | undefined
@@ -50,19 +55,31 @@ type CreatedWorktreeSetupReview = {
   context: 'workspace' | 'vm'
 }
 
-function reviewCreatedWorktreeSetup(
+async function reviewCreatedWorktreeSetup(
   review: CreatedWorktreeSetupReview,
   scriptContent: string
-): void {
-  void (async () => {
+): Promise<void> {
+  const cancelled = review.isCancelled
+    ? () => {
+        const owners = review.getState().repos.filter((repo) => repo.id === review.repoId)
+        return (
+          review.isCancelled?.() === true || owners.length !== 1 || !isRepoOnCatalogHost(owners[0])
+        )
+      }
+    : undefined
+  try {
     const approval = await confirmCreatedWorktreeSetupContent(
       review.getState,
       review.repoId,
       scriptContent,
       review.hostId,
       'created-branch',
-      review.context
+      review.context,
+      cancelled
     )
+    if (cancelled?.()) {
+      return
+    }
     if (approval.decision !== 'run' || approval.approvedContentHash === undefined) {
       showSetupSkippedToast(review, scriptContent)
       return
@@ -82,10 +99,10 @@ function reviewCreatedWorktreeSetup(
         )
       )
     }
-  })().catch((error: unknown) => {
+  } catch (error) {
     console.error('Failed to run the approved workspace setup:', error)
     toast.error(translate('worktree.setupTrust.runFailed', 'Could not start setup.'))
-  })
+  }
 }
 
 function showSetupSkippedToast(
@@ -106,7 +123,12 @@ function showSetupSkippedToast(
           ),
     action: {
       label: translate('worktree.setupTrust.reviewAction', 'Review setup'),
-      onClick: () => reviewCreatedWorktreeSetup(review, scriptContent)
+      onClick: () => {
+        void reviewCreatedWorktreeSetup(
+          { ...review, isCancelled: review.isCancelled ? () => false : undefined },
+          scriptContent
+        )
+      }
     }
   })
 }

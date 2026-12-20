@@ -7,6 +7,7 @@ import {
 } from '../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   checkCreatedWorktreeSetupTrust,
+  checkDesktopSetupTrust,
   hashOrcaHookTrustContent,
   sharedSetupLacksApproval
 } from './created-worktree-setup-trust'
@@ -228,4 +229,48 @@ describe('sharedSetupLacksApproval', () => {
       })
     ).toBe(false)
   })
+})
+
+it('keeps rejected project trust blocked while offering only the current desktop commands for review', () => {
+  const repo = makeRepo()
+  const hooks = { scripts: { setup: 'echo fixture' }, defaultTabs: [{ command: 'echo tab' }] }
+  const trust = {
+    repos: [repo],
+    trustedOrcaHooks: {
+      [repo.id]: {
+        setup: {
+          contentHash: 'd1c14b5d0a82d735762af44c27b4d28cccd066c56c44226696e267023cde858c',
+          approvedAt: 1
+        }
+      }
+    }
+  }
+  const request = { reviewChangedSetup: true, setupDecision: 'run' } as const
+  expect(checkDesktopSetupTrust(repo, hooks, request, trust)).toEqual({
+    lacksApproval: true,
+    mismatch: {
+      scriptContent: 'echo fixture\n\n# defaultTabs[1]\necho tab',
+      contentHash: '88a4c9164dd2586305590bc8b1b1f9886cbe58a15c643dd98560926634591578'
+    }
+  })
+  expect(checkDesktopSetupTrust(repo, { scripts: hooks.scripts }, request, trust)).toEqual({
+    lacksApproval: false
+  })
+  const blocked = { lacksApproval: true }
+  expect(checkDesktopSetupTrust(repo, hooks, {}, trust)).toEqual(blocked)
+  expect(checkDesktopSetupTrust(repo, hooks, request, { repos: [repo] })).toEqual(blocked)
+  expect(checkDesktopSetupTrust(repo, hooks, request, { ...trust, repos: [repo, repo] })).toEqual(
+    blocked
+  )
+  expect(
+    checkDesktopSetupTrust(
+      { ...repo, executionHostId: 'local', connectionId: 'remote' },
+      hooks,
+      request,
+      trust
+    )
+  ).toEqual(blocked)
+  expect(checkDesktopSetupTrust(repo, hooks, { ...request, setupDecision: 'skip' }, trust)).toEqual(
+    { lacksApproval: false }
+  )
 })

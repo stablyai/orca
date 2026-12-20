@@ -4,10 +4,13 @@ export type ApprovedSetupHashes = {
   approvedSetupHash?: string
   /** Earlier approvals for the repo, so a branch with a previously approved script still runs setup. Older hosts ignore it. */
   approvedSetupHashes?: string[]
+  /** Request review if committed trust rejects the created branch. Grants no approval. */
+  reviewChangedSetup?: true
 }
 
 export function pickApprovedSetupHashes(source: ApprovedSetupHashes): ApprovedSetupHashes {
   return {
+    ...(source.reviewChangedSetup ? { reviewChangedSetup: true as const } : {}),
     ...(source.approvedSetupHash !== undefined
       ? { approvedSetupHash: source.approvedSetupHash }
       : {}),

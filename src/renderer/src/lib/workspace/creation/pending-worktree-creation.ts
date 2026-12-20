@@ -76,6 +76,8 @@ export type WorktreeCreationRequest = {
   /** Hash of the setup content confirmed at submit; the host compares it with the created branch's. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
+  /** Request review if committed trust rejects the created branch. Grants no approval. */
+  reviewChangedSetup?: true
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId

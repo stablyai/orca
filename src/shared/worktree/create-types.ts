@@ -118,6 +118,8 @@ export type CreateWorktreeArgs = {
   approvedSetupHash?: string
   /** Earlier approvals for the repo that also match; see ApprovedSetupHashes. */
   approvedSetupHashes?: string[]
+  /** Request review if committed trust rejects the created branch. Grants no approval. */
+  reviewChangedSetup?: true
   /** Per-create choice; omitted callers use the execution host's saved default. */
   setupOnly?: boolean
   sparseCheckout?: CreateSparseCheckoutRequest

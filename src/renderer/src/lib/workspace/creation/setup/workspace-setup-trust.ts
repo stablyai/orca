@@ -10,6 +10,7 @@ import {
 import type { AppState } from '@/store/types'
 import {
   getRepoExecutionHostId,
+  isRepoOnCatalogHost,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
@@ -58,12 +59,20 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
   }
   const { decision: trustDecision, approvedContentHash, approvedContentHashes } = trust.value
   const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
+  if (trust.value.reviewChangedSetup) {
+    const owners = state.repos.filter((repo) => repo.id === repoId)
+    return owners.length === 1 &&
+      isRepoOnCatalogHost(owners[0]) &&
+      approvedOrcaHookContentHashes(state.trustedOrcaHooks, repoId, 'setup').length
+      ? { setupDecision: decision, reviewChangedSetup: true }
+      : { setupDecision: 'skip', trustDecision: 'skip' }
+  }
   if (
     (trust.value.projectSetupApproved || trust.value.skipReason === 'inspection-failed') &&
     context === 'workspace' &&
     !isWebClientLocation() &&
     (!ownerHostId || ownerHostId === 'local') &&
-    state.repos.some((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === 'local') &&
+    state.repos.some((repo) => repo.id === repoId && isRepoOnCatalogHost(repo)) &&
     (trust.value.projectSetupApproved ||
       isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId))
   ) {

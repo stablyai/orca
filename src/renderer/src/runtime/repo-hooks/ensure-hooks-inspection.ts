@@ -1,8 +1,9 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type {
-  OrcaHooks,
-  PersistedTrustedOrcaHooks
-} from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import {
+  isRepoOnCatalogHost,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import {
@@ -26,34 +27,39 @@ import {
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
 import { getVmRecipeTrustContent } from './vm-recipe-trust-content'
 
-export function reuseSavedSetupHashApproval(args: {
+export function deferLocalSetupReview(args: {
+  state: AppState
+  hostId: ExecutionHostId
+  createSource?: SetupHooksCreateSource
   scriptKind: OrcaHookTrustKind
   context: HookTrustContext
   review?: 'automation'
   hasGroup: boolean
-  isPairedHost: boolean
   preinspectedHooks?: OrcaHooks | null
-  trustedOrcaHooks: PersistedTrustedOrcaHooks | undefined
   repoId: string
 }): HookTrustApproval | null {
   if (
+    !args.createSource ||
+    args.hostId !== 'local' ||
+    isWebClientLocation() ||
     args.scriptKind !== 'setup' ||
     args.context !== 'workspace' ||
     args.review ||
     args.hasGroup ||
-    args.isPairedHost ||
     args.preinspectedHooks !== undefined
   ) {
     return null
   }
+  const owners = args.state.repos.filter((repo) => repo.id === args.repoId)
+  if (owners.length !== 1 || !isRepoOnCatalogHost(owners[0]) || owners[0].kind === 'folder') {
+    return null
+  }
   const savedSetupHashes = approvedOrcaHookContentHashes(
-    args.trustedOrcaHooks ?? {},
+    args.state.trustedOrcaHooks ?? {},
     args.repoId,
     'setup'
   )
-  return savedSetupHashes.length > 0
-    ? { decision: 'run', approvedContentHashes: savedSetupHashes, projectSetupApproved: true }
-    : null
+  return savedSetupHashes.length > 0 ? { decision: 'run', reviewChangedSetup: true } : null
 }
 
 export async function readHookScriptContentForApproval(args: {

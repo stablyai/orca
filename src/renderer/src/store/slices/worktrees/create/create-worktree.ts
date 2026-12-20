@@ -219,14 +219,22 @@ export function createCreateWorktree(
           }
           const { result } = outcome
           showWorktreeCreateWarningToast(result.warning)
-          reviewSetupTrustMismatch(
+          const interactive =
+            options?.reviewChangedSetup && creationHostId === 'local' && target.kind === 'local'
+          const review = reviewSetupTrustMismatch(
             get,
             repoId,
             creationHostId,
             result,
             target,
-            options?.hookTrustContext
+            options?.hookTrustContext,
+            interactive
+              ? () => Boolean(creationId && !get().pendingWorktreeCreations[creationId])
+              : undefined
           )
+          if (interactive && review) {
+            await review
+          }
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
           return { ...result, worktree: adoptedWorktree }
         } catch (error) {

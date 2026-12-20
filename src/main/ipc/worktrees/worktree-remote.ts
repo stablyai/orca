@@ -94,9 +94,8 @@ import {
   shouldRunSetupForCreate
 } from '../../workspace-hooks/effective-hook-config'
 import {
-  checkCreatedWorktreeSetupTrust,
-  defaultTabsWithoutCommands,
-  sharedSetupLacksApproval
+  checkDesktopSetupTrust,
+  defaultTabsWithoutCommands
 } from '../../workspace-hooks/created-worktree-setup-trust'
 import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
@@ -2077,20 +2076,12 @@ async function performLocalWorktreeCreate(
   await timing.time('prepare_setup', async () => {
     const createdYamlHooks = await loadHooksAsync(worktreePath)
     const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
-    setupTrustMismatch = checkCreatedWorktreeSetupTrust(
-      repo,
-      createdYamlHooks,
-      args.setupDecision,
-      args
-    )
-    const lacksApproval = sharedSetupLacksApproval(
-      repo,
-      createdYamlHooks,
-      args.setupDecision,
-      args,
-      { trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store), repos: store.getRepos() }
-    )
-    if (lacksApproval) {
+    const { mismatch, lacksApproval } = checkDesktopSetupTrust(repo, createdYamlHooks, args, {
+      trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store),
+      repos: store.getRepos()
+    })
+    setupTrustMismatch = mismatch
+    if (lacksApproval && !mismatch) {
       setupApprovalWarning =
         'orca.yaml setup skipped because it was not approved; approve it in Orca or pass --setup run to run it.'
     }
@@ -2162,7 +2153,8 @@ async function performLocalWorktreeCreate(
     spawnLocalStartupAndSetupTerminals({
       runtime,
       worktree,
-      startup: args.startup,
+      // Let the renderer start dependent work after the interactive review settles.
+      startup: args.reviewChangedSetup && setupTrustMismatch ? undefined : args.startup,
       setup,
       defaultTabs,
       createdWithAgent: args.createdWithAgent,

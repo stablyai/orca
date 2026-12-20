@@ -223,7 +223,7 @@ export async function submitFolderWorkspaceCreate({
       workspaceKey: folderWorkspaceKey(workspace.id)
     })
   }
-  reviewSetupTrustMismatch(
+  void reviewSetupTrustMismatch(
     useAppStore.getState,
     projectGroupHookTrustKey(projectGroup),
     getRepoExecutionHostId(projectGroup),
