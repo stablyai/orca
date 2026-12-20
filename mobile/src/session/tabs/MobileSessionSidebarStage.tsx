@@ -171,7 +171,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
   return {
     stage: { flex: 1, backgroundColor: ground, overflow: 'hidden' },
     stageDocked: { flexDirection: 'row-reverse' },
-    // Above Duo rail-back and rail-jump overlays, under Modal drawers (zIndex 1000).
+    // Keep the open session sidebar above Duo rail overlays without sitting over Modal drawers (zIndex 1000).
     stageAboveRail: { zIndex: 1 },
     card: { flex: 1, backgroundColor: colors.bgBase },
     cardContent: { flex: 1 },

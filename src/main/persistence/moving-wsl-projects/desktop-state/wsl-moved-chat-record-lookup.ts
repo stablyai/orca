@@ -7,8 +7,8 @@ import {
   isLocalWslMoveRow,
   isWslMoveFenceReadable,
   isWslMoveProjectSessionFrozen,
+  readableWslMoveFence,
   wslMoveHostDistro,
-  wslMoveHostMappedDrives,
   wslMoveProjectRefForWorkspace,
   type WslMoveProjectRef
 } from '../quiescence/wsl-move-scope-guard'
@@ -25,6 +25,10 @@ export function rememberWslMovedChatRecord(projects: readonly WslMovedProject[])
 
 export function markWslMovedChatRecordUnreadable(): void {
   recordReadable = false
+}
+
+export function isWslMovedChatRecordReadable(): boolean {
+  return recordReadable
 }
 
 /**
@@ -52,6 +56,15 @@ function recordedWslMovedProject(ref: WslMoveProjectRef): WslMovedProject | null
 /** A moved repo whose local session state no cleanup may treat as a deregistered project's. */
 export function isRecordedWslMovedRepo(repoId: string): boolean {
   return recordedWslMovedProject({ repoId }) !== null
+}
+
+/** Whether a repo's state must outlive its row: recorded or journaled moved, or unprovable. */
+export function mayBeWslMovedRepo(repoId: string): boolean {
+  return (
+    !canProveRepoIdsNotWslMoved() ||
+    isRecordedWslMovedRepo(repoId) ||
+    wslMoveHostDistro({ repoId }) !== null
+  )
 }
 
 /** A moved folder; its chats stay keyed `folder:<id>` under the same id. */
@@ -124,8 +137,12 @@ export function rowlessWslMovedProjectForWorkspace(
   }
   const worktreePath = splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
   const distro = worktreePath
-    ? parseWslUncPath(toWslDistroUncPath(worktreePath, wslMoveHostMappedDrives(project.id) ?? []))
-        ?.distro
+    ? parseWslUncPath(
+        toWslDistroUncPath(
+          worktreePath,
+          readableWslMoveFence()?.hostMappedDrives.get(project.id) ?? []
+        )
+      )?.distro
     : undefined
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
 }

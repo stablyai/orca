@@ -1,7 +1,12 @@
 import type { Repo } from '../../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   resolveLocalProjectRuntimeForRepo,
+  resolveLocalProjectRuntimesForRepos,
   type ProjectRuntimeResolutionStore
 } from './local-project-runtime-resolution'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
@@ -110,6 +115,49 @@ export function getProjectRuntimeReadGitOptions(
   return isWslDriveLegacyGitRepo(settings, repo.id)
     ? {}
     : getWorktreeCreatePrefetchGitOptions(store, repo)
+}
+
+/**
+ * `getProjectRuntimeReadGitOptions` for many repos in O(projects + repos): only local repo rows whose
+ * reads run in a distro are keyed. Null, with no work, off Windows or when no project runs in WSL.
+ */
+export function indexProjectRuntimeReadGitOptions(
+  store: ProjectRuntimeResolutionStore,
+  repos: readonly Repo[]
+): ReadonlyMap<Repo, LocalProjectWorktreeGitOptions> | null {
+  if (process.platform !== 'win32') {
+    return null
+  }
+  const settings = store.getSettings?.()
+  if (!wslHostsOptedIn(settings)) {
+    return null
+  }
+  const anyWslRuntime =
+    settings?.localWindowsRuntimeDefault?.kind === 'wsl' ||
+    (store.getProjects?.() ?? []).some(
+      (project) => project.localWindowsRuntimePreference?.kind === 'wsl'
+    )
+  if (!anyWslRuntime) {
+    return null
+  }
+  const legacyRepoIds = new Set(settings?.wslDriveLegacyGitRepoIds ?? [])
+  const runtimes = resolveLocalProjectRuntimesForRepos(store, repos)
+  // Keyed by row: a same-id twin on another host is its own row, never the local one's.
+  const index = new Map<Repo, LocalProjectWorktreeGitOptions>()
+  for (const repo of repos) {
+    if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
+      continue
+    }
+    const runtime = runtimes.get(repo.id)
+    if (isFolderRepo(repo) || legacyRepoIds.has(repo.id) || runtime?.status !== 'resolved') {
+      continue
+    }
+    const options = getLocalProjectWorktreeGitOptionsForRuntime(repo, runtime)
+    if (options.wslDistro) {
+      index.set(repo, options)
+    }
+  }
+  return index
 }
 
 export function getLocalProjectWorktreeGitOptionsForRuntime(
