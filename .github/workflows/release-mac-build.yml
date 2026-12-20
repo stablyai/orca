@@ -157,7 +157,7 @@ jobs:
         continue-on-error: true
         run: swift build --build-tests --package-path native/computer-use-macos
 
-      # Retry transient Electron CDN 504s; install only host + target optional natives for this architecture leg.
+      # Older refs keep their original install and target selection.
       - name: Install dependencies
         id: mac-dependencies
         background: true
@@ -166,7 +166,12 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+            fi
 
       - name: Cache the pinned Node runtime
         uses: actions/cache@v5
@@ -246,9 +251,8 @@ jobs:
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
           ORCA_POSTHOG_WRITE_KEY: ${{ secrets.ORCA_POSTHOG_WRITE_KEY }}
 
-      # Keep the standalone runtime outside the app tree while the signed package builds.
+      # Keep the standalone runtime outside the app tree for the separate upload.
       - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
-        if: ${{ !inputs.qualification_only }}
         id: bun-aot
         background: true
         uses: ./.github/actions/build-bun-aot-runtime-asset
@@ -350,6 +354,20 @@ jobs:
 
       - wait: mac-rust
 
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
+
       - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
         with:
@@ -360,6 +378,8 @@ jobs:
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -394,8 +414,6 @@ jobs:
             node .workflow-tools/config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           fi
           node .workflow-tools/config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$mac_version" dist .build/mac-manifests
-
-      - wait: bun-aot
 
       - name: Abort if the parent release-cut run was cancelled before upload
         if: ${{ !inputs.qualification_only }}

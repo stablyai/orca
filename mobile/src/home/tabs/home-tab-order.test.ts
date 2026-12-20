@@ -10,8 +10,8 @@ describe('saved tab order', () => {
       'bots',
       'usage',
       'agents',
-      'fleet',
       'activity',
+      'fleet',
       'automations',
       'artifacts'
     ])
@@ -21,9 +21,9 @@ describe('saved tab order', () => {
     expect(decodeHomeTabOrder(raw)).toEqual([
       'bots',
       'agents',
+      'activity',
       'fleet',
       'usage',
-      'activity',
       'automations',
       'tasks',
       'artifacts'

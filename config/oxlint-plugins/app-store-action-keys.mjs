@@ -240,6 +240,7 @@ const ACTION_KEY_LIST = [
   'setWslHostServerFiles setWslHostsAcceptNewWork setWslMoveAutoMovesBridgeProjects',
   'setWslMovedSectionCollapsed settleKeptEditorBuffers settleRecoveredStrandedEditorDrafts',
   'settleTerminalTabRecovery setupProjectClone setupProjectExistingFolder showAiVaultSearch',
+  'showLinkedFolderInExplorer',
   'showRightSidebarFiles showRightSidebarSearch shutdownCompletedAgentPaneForHibernation',
   'shutdownWorktreeBrowsers shutdownWorktreeTerminals signOutCurrentOrcaProfile',
   'startRemoteServerUpdates subscribeAgentStatusChanges suppressContextualTour suppressPtyExit',

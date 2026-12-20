@@ -342,6 +342,9 @@ jobs:
           fi
           GIT_NO_LAZY_FETCH=1 git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
           git checkout "$WORKFLOW_SHA" -- config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
+          if [[ ! -f .github/actions/build-bun-aot-runtime-asset/action.yml ]]; then
+            git checkout "$WORKFLOW_SHA" -- .github/actions/build-bun-aot-runtime-asset/action.yml
+          fi
 
       - name: Ensure Rust toolchain for Windows native helpers
         shell: bash
@@ -429,6 +432,15 @@ jobs:
         if: needs.release-javascript.outputs.supported != 'true'
         uses: ./.github/actions/install-mobile-dependencies
 
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset (Windows)
+        id: bun-aot
+        background: true
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_LOCAL_BUILD_VERSION: ${{ inputs.mode == 'test' && needs.preflight.outputs.version || '' }}
+
       - name: Download release JavaScript
         if: needs.release-javascript.outputs.supported == 'true'
         uses: actions/download-artifact@v8
@@ -464,6 +476,20 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: .build/bun-aot-runtime/orca-runtime-win32-x64.exe
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
+
       - wait: desktop-rust
 
       - name: Package unsigned Windows x64 app and export NSIS uninstaller
@@ -479,6 +505,8 @@ jobs:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_WINDOWS_SIGNING_PROVIDER: azure
           ORCA_LOCAL_BUILD_VERSION: ${{ inputs.mode == 'test' && needs.preflight.outputs.version || '' }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '.build/bun-aot-runtime/orca-runtime-win32-x64.exe' || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
 
       - name: Verify Windows node-pty ConPTY runtime
@@ -555,6 +583,9 @@ jobs:
           }
           if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
             throw 'resources\bin\orca-terminal-host.exe was not staged for signing.'
+          }
+          if ((Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') -and -not ($list -contains 'resources\runtime\bun-aot\orca-runtime.exe')) {
+            throw 'resources\runtime\bun-aot\orca-runtime.exe was not staged for signing.'
           }
 
           Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")
@@ -1142,6 +1173,7 @@ jobs:
 
           $env:ORCA_WINDOWS_SIGNING_PROVIDER = 'azure'
           $env:ORCA_LOCAL_BUILD_VERSION = if ($env:MODE -eq 'test') { $env:VERSION } else { '' }
+          $env:ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME = if (Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') { '1' } else { '' }
           $env:ORCA_WIN_UNINSTALLER_SIGNED_PATH = $stagedUninstaller
           $prepackagedDir = Join-Path $env:GITHUB_WORKSPACE $unpacked
           & pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never --prepackaged $prepackagedDir
@@ -1242,7 +1274,8 @@ jobs:
           }
           $report.Add("OUTER INSTALLER: $installerName | Status=$($sig.Status) | Subject=$(if ($signer) { $signer.Subject } else { '<none>' }) | Thumbprint=$(if ($signer) { $signer.Thumbprint } else { '<none>' }) | $tsText")
 
-          # 2. NSIS archive codecs & orcad-template manifest completeness.
+          # 2. NSIS archive codecs, bundled Bun AOT runtime, & orcad-template manifest completeness.
+          $env:ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME = if (Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') { '1' } else { '' }
           node config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs $installerPath
           if ($LASTEXITCODE -ne 0) {
             $failures.Add("[x64] verify-windows-installer-archive.cjs failed for $installerName")

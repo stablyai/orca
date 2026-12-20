@@ -2195,8 +2195,7 @@
           "long_lines": "uzun satırlar",
           "auto_save": "otomatik kaydetme",
           "nest": "iç içe yerleştir",
-          "nonOrca": "Orca dışı",
-          "force_push": "force push"
+          "nonOrca": "Orca dışı"
         }
       },
       "folder": {
@@ -2241,8 +2240,7 @@
         "automationHelp": "Çalıştırma geçmişi de silinir.",
         "artifact": "Bir artifact'i silme",
         "artifactHelp": "Herkese açık bağlantıya sahip olan herkes erişimini kaybeder.",
-        "chat": "Sohbet silme",
-        "forcePush": "Bir dalı force push etme"
+        "chat": "Sohbet silme"
       },
       "pages": {
         "folder": "Çalışma alanı klasörü",
@@ -5112,7 +5110,6 @@
         "ba8e329d92": "Görüldü işaretini kaldır",
         "3f79ffc8b7": "Mevcut inceleyenleri görmek için PR ayrıntılarını açın.",
         "5c1c973855": "İnceleyeni kaldır",
-        "commentTooLarge": "Yorum, güvenli şekilde gönderilemeyecek kadar büyük.",
         "timeline": {
           "someone": "biri",
           "activity": "Etkinlik",
@@ -5224,7 +5221,6 @@
         "3a051b8ade": "İş öğesi",
         "32f8bef818": "Günlük çıktısı yok.",
         "4168eb2c51": "Çöz",
-        "commentTooLarge": "Yorum, güvenli şekilde gönderilemeyecek kadar büyük.",
         "gitlabActionFailed": "GitLab işlemi başarısız oldu.",
         "approvalsRemainingOfRequired_other": "Gerekli {{required}} onaydan {{count}} onay kaldı",
         "approvalsRemainingOfRequired_one": "Gerekli {{required}} onaydan {{count}} onay kaldı",
@@ -5255,8 +5251,7 @@
         "fa132c8aed": "Yorum eklenemedi.",
         "ea21952aa3": "Jira sorunu güncellenemedi.",
         "666cfdd835": "Bilinmiyor",
-        "ef21405c6d": "Jira sorunu",
-        "commentTooLarge": "Yorum, güvenli şekilde gönderilemeyecek kadar büyük."
+        "ef21405c6d": "Jira sorunu"
       },
       "Landing": {
         "f9eaa9e12d": "Proje ekle",
@@ -5378,7 +5373,6 @@
         "39883467f4": "Linear sorunu",
         "fda549766e": "Yorum yapmak için {{value0}}",
         "d71cd3003e": "+ Atanan kişi",
-        "commentTooLarge": "Yorum, güvenli şekilde gönderilemeyecek kadar büyük.",
         "openAttachedWorkspace": "Soruna bağlı çalışma alanını aç",
         "openWorkspace": "Çalışma alanını aç",
         "moreWorkspaceActions": "Diğer sorun çalışma alanı işlemleri",
@@ -5604,7 +5598,6 @@
         "19628e058d": "İnceleme yorumu eklenemedi.",
         "56ec6eafb7": "Mevcut inceleyenleri görmek için PR ayrıntılarını açın.",
         "7f964a365a": "İnceleyeni kaldır",
-        "commentTooLarge": "Yorum, güvenli şekilde gönderilemeyecek kadar büyük.",
         "checkActionRequiredHint": "Merge engelini kaldırmak için GitHub'da elle bir işlem (ör. çalıştırmayı onaylama) gerekir.",
         "6b1d5ee3e4": "Bu kontrol için satır içi ayrıntı yok.",
         "e04c027d98": "Kontrol ayrıntıları yüklenemedi.",
@@ -6316,8 +6309,7 @@
                 "c3e829b4d9": "Kaydet",
                 "463d030ae4": "Sil",
                 "8564f58542": "Düzenle",
-                "5f104bf855": "Henüz yorum yok.",
-                "commentTooLarge": "Yorum, güvenli şekilde gönderilemeyecek kadar büyük."
+                "5f104bf855": "Henüz yorum yok."
               },
               "LabelsEditor": {
                 "34dd57d6c8": "Yükleniyor…",
@@ -20582,7 +20574,6 @@
             "2b3ce6d394": "İptal",
             "e05063cfc1": "Satır {{value0}}",
             "c845170b3b": "Satır {{value0}}-{{value1}}",
-            "commentTooLarge": "Yorum güvenli şekilde gönderilemeyecek kadar büyük.",
             "f6c449191e": "AI için not ekle",
             "5fa4bfebaa": "Not ekle",
             "5e9b3d0c2e": "Ekleniyor..."
@@ -26105,7 +26096,9 @@
             "save": "Kaydet"
           },
           "saveFailed": "Yapay zekâ ile düzeltme kaydedilemedi.",
-          "noAgent": "Yapay zekâ ile düzeltme yapabilecek bir ajan yok. Aşağıdan birini seçin.",
+          "noAgent": "Aşağıdan kullanılabilir bir ajan seçin.",
+          "defaultUnavailable": "Varsayılan ajan kullanılamıyor. Seçiminiz değişmedi.",
+          "missingCommand": "Özel bir komut girin veya başka bir ajan seçin.",
           "title": "Düzeltme",
           "label": "Yapay zekâ ile düzeltme",
           "description": "Noktalama işaretlerini, sayıları ve sözlü düzeltmeleri düzenlemek için {{agent}} ajanına yalnızca metin gönderin; ses asla gönderilmez.",
@@ -27574,6 +27567,8 @@
       },
       "enableSourceControlAi": "Ayarlar -> Git bölümünde Kaynak Kontrolü AI özelliğini etkinleştirin.",
       "chooseBaseBranch": "Oluşturmadan önce bir temel branch seçin.",
+      "savedDraftRepo": "Önceki taslak bu depo için kaydedildi.",
+      "savedDraftGlobal": "Önceki taslak genel varsayılan olarak kaydedildi.",
       "savedCommitRecipeRepo": "Commit mesajı tarifi bu repository için kaydedildi.",
       "savedCommitRecipeGlobal": "Commit mesajı tarifi genel varsayılan olarak kaydedildi.",
       "savedReviewRecipeRepo": "Barındırılan inceleme tarifi bu repository için kaydedildi.",
@@ -27692,11 +27687,6 @@
       "failedTitle": "{{count}} gerekli gizli bilgi çözümlenemedi",
       "attentionTitle": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
       "configure": "Yapılandır"
-    },
-    "forcePushConfirm": {
-      "title": "Force Push",
-      "description": "Bu, {{upstream}} üzerindeki başkalarının commit'lerinin üzerine yazabilir.",
-      "descriptionRemote": "Bu, uzak depodaki başkalarının commit'lerinin üzerine yazabilir."
     }
   },
   "agentsSidebarIntro": {
@@ -32503,7 +32493,7 @@
       "renameThreadNeedsHostUpdate": "İleti dizilerini yeniden adlandırmak için {{host}} üzerindeki Orca'yı güncelleyin.",
       "claimWindowFailed": "Bu grup bu pencereye eklenemedi.",
       "attachmentsHostUnreachable": "{{host}} ana bilgisayarına ulaşılamıyor. Çevrimiçi ve bağlı olduğunu kontrol edip tekrar deneyin.",
-      "needsTwo": "Grup kurmak için en az iki bot oluşturun."
+      "needsTwoBots": "Bir grup en az iki bot gerektirir."
     },
     "host": {
       "botWorkspaceUnavailable": "Bu ajanın çalışma alanı şu anda burada kullanılamıyor, bu yüzden sayfa orada açılamıyor.",
@@ -36398,6 +36388,8 @@
     "folderLinkUpdateRequired": "Klasör projelerini bağlamak için bu ana bilgisayarda Orca’yı güncelleyin."
   },
   "forms": {
+    "commentLeadingWhitespace": "Yorumun başındaki fazla boşlukları veya boş satırları kaldırın.",
+    "positiveInteger": "Sıfırdan büyük bir tam sayı girin.",
     "required": "Bu alan zorunludur.",
     "port": "1 ile 65535 arasında bir bağlantı noktası girin."
   },

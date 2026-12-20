@@ -306,7 +306,7 @@ jobs:
         continue-on-error: true
         run: swift build --build-tests --package-path native/computer-use-macos
 
-      # Install only host + target optional natives for this architecture leg.
+      # Older refs keep their original install and target selection.
       - name: Install dependencies
         id: mac-dependencies
         background: true
@@ -315,7 +315,12 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+            fi
 
       - name: Cache the pinned Node runtime
         uses: actions/cache@v5
@@ -368,11 +373,14 @@ jobs:
           # Unset dev identity so official-only stable/rc telemetry stays silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
 
-      # Keep the standalone runtime outside the app tree while the signed package builds.
+      # Keep the standalone runtime outside the app tree for the separate upload.
       - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
         id: bun-aot
         background: true
         uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_MAC_HOURLY: '1'
+          ORCA_HOURLY_BUILD_VERSION: ${{ needs.prepare-hourly-mac-release.outputs.version }}
         with:
           out-dir: ${{ runner.temp }}/bun-aot-runtime
 
@@ -424,6 +432,20 @@ jobs:
 
       - wait: mac-rust
 
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
+
       - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@v4
         with:
@@ -438,6 +460,8 @@ jobs:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # beforePack and afterPack fail the package when the template is absent.
           ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           # Require Apple id/app-specific password/team for notarization, separate from signing cert.
@@ -465,8 +489,6 @@ jobs:
           # Builder cannot write this field, so older macOS updaters would install a build that won't launch.
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           node config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$MAC_VERSION" dist .build/mac-manifests
-
-      - wait: bun-aot
 
       # Mint write token after notarization so uploads always get a fresh one-hour window.
       - name: Mint hourly repo token for upload

@@ -2210,8 +2210,7 @@
         "automation": "Suppression d'une automatisation",
         "title": "Confirmations",
         "running": "Fermeture d'un chat ou d'un terminal en cours d'exécution",
-        "chat": "Suppression d'un chat",
-        "forcePush": "Force push d'une branche"
+        "chat": "Suppression d'un chat"
       },
       "pages": {
         "folder": "Dossier des espaces de travail",
@@ -2256,8 +2255,7 @@
           "orcaUpdates": "Mises à jour d’Orca",
           "aboutTitle": "À propos",
           "nest": "imbriquer",
-          "nonOrca": "hors Orca",
-          "force_push": "force push"
+          "nonOrca": "hors Orca"
         }
       },
       "cli": {
@@ -4776,7 +4774,6 @@
         "ba8e329d92": "Ne plus marquer comme consulté",
         "3f79ffc8b7": "Ouvrez les détails de la PR pour voir les reviewers actuels.",
         "5c1c973855": "Retirer le reviewer",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
         "timeline": {
           "someone": "quelqu'un",
           "activity": "Activité",
@@ -4887,7 +4884,6 @@
         "3a051b8ade": "Élément de travail",
         "32f8bef818": "Aucune sortie de log.",
         "4168eb2c51": "Résoudre",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
         "gitlabActionFailed": "L'action GitLab a échoué.",
         "approvalsRemainingOfRequired_one": "Il reste {{count}} approbation sur les {{required}} requises",
         "approvalsRemainingOfRequired_other": "Il reste {{count}} approbations sur les {{required}} requises",
@@ -4920,8 +4916,7 @@
         "fa132c8aed": "Échec de l'ajout du commentaire.",
         "ea21952aa3": "Échec de la mise à jour du ticket Jira.",
         "666cfdd835": "Inconnu",
-        "ef21405c6d": "Ticket Jira",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque."
+        "ef21405c6d": "Ticket Jira"
       },
       "Landing": {
         "f9eaa9e12d": "Ajouter un projet",
@@ -5043,7 +5038,6 @@
         "39883467f4": "Ticket Linear",
         "fda549766e": "{{value0}} pour commenter",
         "d71cd3003e": "+ Assigné",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
         "openAttachedWorkspace": "Ouvrir l'espace de travail associé à l'issue",
         "openWorkspace": "Ouvrir l'espace de travail",
         "moreWorkspaceActions": "Plus d'actions d'espace de travail pour l'issue",
@@ -5269,7 +5263,6 @@
         "19628e058d": "Échec de l'ajout du commentaire de review.",
         "56ec6eafb7": "Ouvrez les détails de la PR pour voir les reviewers actuels.",
         "7f964a365a": "Retirer le reviewer",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
         "checkActionRequiredHint": "Nécessite une action manuelle sur GitHub (par exemple, approuver l'exécution) pour débloquer le merge.",
         "6b1d5ee3e4": "Aucun détail en ligne n'est disponible pour cette vérification.",
         "e04c027d98": "Échec du chargement des détails de la vérification.",
@@ -5976,8 +5969,7 @@
                 "c3e829b4d9": "Enregistrer",
                 "463d030ae4": "Supprimer",
                 "8564f58542": "Édition",
-                "5f104bf855": "Aucun commentaire pour le moment.",
-                "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque."
+                "5f104bf855": "Aucun commentaire pour le moment."
               },
               "LabelsEditor": {
                 "34dd57d6c8": "Chargement…",
@@ -20448,7 +20440,6 @@
             "2b3ce6d394": "Annuler",
             "e05063cfc1": "Ligne {{value0}}",
             "c845170b3b": "Lignes {{value0}}-{{value1}}",
-            "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
             "f6c449191e": "Ajouter une note pour l'IA",
             "5fa4bfebaa": "Ajouter une note",
             "5e9b3d0c2e": "Ajout..."
@@ -26136,7 +26127,9 @@
             "save": "Enregistrer"
           },
           "saveFailed": "Impossible d’enregistrer la correction par IA.",
-          "noAgent": "Aucun agent ne peut exécuter la correction par IA. Choisissez-en un ci-dessous.",
+          "noAgent": "Choisissez un agent disponible ci-dessous.",
+          "defaultUnavailable": "L’agent par défaut est indisponible. Votre sélection reste inchangée.",
+          "missingCommand": "Saisissez une commande personnalisée ou choisissez un autre agent.",
           "title": "Correction",
           "label": "Correction par IA",
           "description": "Envoyez le texte, jamais l’audio, à {{agent}} pour corriger la ponctuation, les nombres et les rectifications orales.",
@@ -28065,6 +28058,8 @@
       },
       "enableSourceControlAi": "Activez l’IA du contrôle de code source dans Paramètres -> Git.",
       "chooseBaseBranch": "Choisissez une branche de base avant de générer.",
+      "savedDraftRepo": "Le brouillon précédent a été enregistré pour ce dépôt.",
+      "savedDraftGlobal": "Le brouillon précédent a été enregistré comme valeur par défaut globale.",
       "savedCommitRecipeRepo": "Recette de message de commit enregistrée pour ce dépôt.",
       "savedCommitRecipeGlobal": "Recette de message de commit enregistrée comme valeur par défaut globale.",
       "savedReviewRecipeRepo": "Recette de revue hébergée enregistrée pour ce dépôt.",
@@ -28184,11 +28179,6 @@
       "failedTitle": "{{count}} secret(s) requis n’ont pas pu être résolus",
       "attentionTitle": "{{count}} secret(s) requis nécessitent votre attention",
       "configure": "Configurer"
-    },
-    "forcePushConfirm": {
-      "title": "Force Push",
-      "description": "Cela peut écraser les commits d'autres personnes sur {{upstream}}.",
-      "descriptionRemote": "Cela peut écraser les commits d'autres personnes sur le dépôt distant."
     }
   },
   "agentsSidebarIntro": {
@@ -33815,7 +33805,7 @@
       "pickLocalBot": "Choisissez un bot sur cet ordinateur",
       "claimWindowFailed": "Impossible d’ajouter ce groupe à cette fenêtre.",
       "attachmentsHostUnreachable": "Impossible de joindre {{host}}. Vérifiez qu’il est en ligne et connecté, puis réessayez.",
-      "needsTwo": "Créez au moins deux bots pour former un groupe."
+      "needsTwoBots": "Un groupe nécessite au moins deux bots."
     },
     "import": {
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",
@@ -37061,6 +37051,8 @@
     "folderLinkUpdateRequired": "Mettez à jour Orca sur cet hôte pour lier des projets de dossier."
   },
   "forms": {
+    "commentLeadingWhitespace": "Supprimez les espaces ou les lignes vides en trop au début du commentaire.",
+    "positiveInteger": "Saisissez un nombre entier supérieur à zéro.",
     "required": "Ce champ est obligatoire.",
     "port": "Saisissez un port entre 1 et 65535."
   },

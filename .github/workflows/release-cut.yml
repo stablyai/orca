@@ -1458,7 +1458,7 @@ jobs:
           # The release cache above restores the same tools, so this only needs to save on a miss.
           lookup-only: true
 
-      # Retry transient Electron CDN 504s during install; keep host-scoped native dependencies for this platform’s package.
+      # Older refs keep their original install and target selection.
       - name: Install dependencies
         if: "!startsWith(matrix.platform, 'win')"
         uses: nick-fields/retry@v4
@@ -1466,7 +1466,12 @@ jobs:
           timeout_minutes: 20
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile
+            fi
 
       # Windows skips unconditional postinstall MSVC rebuilds and reuses the compact (~15MB) prepare-native-runtime cache.
       - name: Install dependencies (Windows)
@@ -1517,6 +1522,13 @@ jobs:
           fi
           echo "identity=$identity" >>"$GITHUB_OUTPUT"
           echo "Classified $TAG as $identity"
+
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset
+        id: bun-aot
+        background: true
+        if: "!startsWith(matrix.platform, 'win') || github.run_attempt == 1"
+        uses: ./.github/actions/build-bun-aot-runtime-asset
 
       # Consumers verify the same official build configuration before restoring the bundle.
       - name: Download release JavaScript
@@ -1570,10 +1582,19 @@ jobs:
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
           ORCA_POSTHOG_WRITE_KEY: ${{ secrets.ORCA_POSTHOG_WRITE_KEY }}
 
-      # Run Bun AOT build before waiting on release-preflight/orcad-template so it overlaps the wait.
-      - name: Build Bun AOT runtime asset
-        if: "!startsWith(matrix.platform, 'win') || github.run_attempt == 1"
-        uses: ./.github/actions/build-bun-aot-runtime-asset
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: "(!startsWith(matrix.platform, 'win') || github.run_attempt == 1) && hashFiles('config/bundled-bun-aot-runtime.cjs') != ''"
+        shell: bash
+        env:
+          BUN_AOT_BIN: ${{ startsWith(matrix.platform, 'win') && format('.build/bun-aot-runtime/orca-runtime-win32-{0}.exe', matrix.platform == 'win-arm64' && 'arm64' || 'x64') || format('.build/bun-aot-runtime/orca-runtime-{0}', matrix.platform) }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
 
       # Overlap checkout/install/build with release-preflight and orcad-template; gate here before packaging/signing.
       - name: Wait for release preflight and orcad template
@@ -1718,6 +1739,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('.build/bun-aot-runtime/orca-runtime-{0}', matrix.platform) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           # FPM sets the Debian compression level via XZ_OPT. Larger parallel blocks limit the size increase.
           XZ_DEFAULTS: --threads=4 --block-size=64MiB
 
@@ -1752,6 +1775,8 @@ jobs:
           ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
           # The release command prepares and verifies this host's Electron native modules first.
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('.build/bun-aot-runtime/orca-runtime-win32-{0}.exe', matrix.platform == 'win-arm64' && 'arm64' || 'x64') || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           # Stamp build-time signing provider marker for first-launch telemetry (app_opened.signing_provider).
           ORCA_WINDOWS_SIGNING_PROVIDER: signpath
           # Capture NSIS uninstaller in sign hook before builder embeds/deletes it, including it in inner-binary signing. Keep capture under runner.temp: all-negation files includes checkout leftovers, and retry would pack unsigned uninstaller into app.asar.
@@ -1816,6 +1841,9 @@ jobs:
           }
           if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
             throw 'resources\bin\orca-terminal-host.exe was not staged for signing; unpacked layout changed?'
+          }
+          if ((Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') -and -not ($list -contains 'resources\runtime\bun-aot\orca-runtime.exe')) {
+            throw 'resources\runtime\bun-aot\orca-runtime.exe was not staged for signing; bundled Bun AOT runtime missing or unpacked layout changed?'
           }
 
           Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")
@@ -2888,6 +2916,7 @@ jobs:
 
             $env:ORCA_WINDOWS_ARM64_BUILD = $t.Arm64Env
             $env:ORCA_WIN_UNINSTALLER_SIGNED_PATH = $stagedUninstaller
+            $env:ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME = if (Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') { '1' } else { '' }
             $prepackagedDir = Join-Path $env:GITHUB_WORKSPACE $t.Unpacked
             $ebArgs = @('exec', 'electron-builder', '--config', 'config/electron-builder.config.cjs', '--win') + $t.BuilderArgs + @('--publish', 'never', '--prepackaged', $prepackagedDir)
             & pnpm @ebArgs

@@ -63,6 +63,16 @@ export function AddRemoteHostSshFormPanel({
         </DialogDescription>
       </DialogHeader>
 
+      {configIdentityAlias ? (
+        <p role="status" className="wrap-anywhere text-xs text-muted-foreground">
+          {t(
+            'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerFilled',
+            'Filled from {{value0}}. Review and Save.',
+            { value0: configIdentityAlias }
+          )}
+        </p>
+      ) : null}
+
       <SshHostFields
         form={form}
         disabled={disabled}
