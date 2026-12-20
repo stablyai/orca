@@ -49,6 +49,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # Cone mode includes the root package.json used for Windows version metadata.
+          sparse-checkout: |
+            config/scripts/native-build
+            native
       - name: Ensure clippy component
         run: rustup component add clippy
       - name: Cache Cargo artifacts (non-PR)
@@ -81,9 +85,13 @@ jobs:
           key: rust-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}
           restore-keys: |
             rust-native-${{ runner.os }}-${{ runner.arch }}-
+      # Cargo builds debug/test and release artifacts in separate profile directories.
       - name: Run Clippy and Rust tests
+        id: rust-checks
+        background: true
         run: node config/scripts/native-build/rust-clippy.mjs --require-toolchain --test
       - name: Build release orca-sidecar binary
         run: node config/scripts/native-build/build-orca-sidecar.mjs
       - name: Build release orca-terminal-host binary
         run: node config/scripts/native-build/build-orca-terminal-host.mjs
+      - wait: rust-checks
