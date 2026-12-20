@@ -59,6 +59,27 @@ export function projectMobileStatusSummary(
   return { ...rest, latestPrompt: '' }
 }
 
+/** A scoped stream hears of a removal only for chats it was sent, its scope lists, or that no longer
+ *  exist: a closed chat outside the scope stays hidden, while a deleted chat, which the scope can no
+ *  longer resolve, still leaves, even when its tombstone replays before the snapshot. */
+function scopedRemovals(
+  listed: (sessionId: string) => boolean,
+  exists: (sessionId: string) => boolean
+) {
+  const sent = new Set<string>()
+  return {
+    sent: (sessions: readonly AgentSessionStatusSummary[]) => {
+      for (const { sessionId } of sessions) {
+        sent.add(sessionId)
+      }
+    },
+    removed: (sessionIds: readonly string[]) =>
+      sessionIds.filter(
+        (sessionId) => sent.delete(sessionId) || listed(sessionId) || !exists(sessionId)
+      )
+  }
+}
+
 export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
   defineStreamingMethod({
     name: 'agentSession.subscribeStatus',
@@ -80,10 +101,11 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       // A workspace teammate's stream carries the agent's workspaces' chats; any other teammate's,
       // only their own chats on the shared bot.
       const teammate = await openTeammateChatFilter(ctx)
-      const listed =
-        teammate?.listed ??
-        botShareScopedView(ctx)?.['agentSession.subscribeStatus'] ??
-        (() => true)
+      const scoped = teammate?.listed ?? botShareScopedView(ctx)?.['agentSession.subscribeStatus']
+      const listed = scoped ?? (() => true)
+      const removals = scoped
+        ? scopedRemovals(scoped, (sessionId) => Boolean(host.deps.store.getConversation(sessionId)))
+        : null
       const mobile = ctx.clientKind === 'mobile'
       const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
         const base = mobile ? projectMobileStatusSummary(session) : session
@@ -101,6 +123,7 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
               (session) =>
                 clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
             )
+            removals?.sent(visible)
             emit({
               ...event,
               ...(event.conversationNames
@@ -129,12 +152,19 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
                 : {}),
               sessions: visible.map(project)
             })
+          } else if (event.type === 'removed' && removals) {
+            const sessionIds = removals.removed(event.sessionIds)
+            if (sessionIds.length > 0) {
+              emit({ ...event, sessionIds })
+            }
+          } else if (event.type !== 'status') {
+            emit(event)
           } else if (
-            event.type !== 'status' ||
-            (clientReadsStructuredSessionAgent(ctx, event.session.agent) &&
-              listed(event.session.sessionId))
+            clientReadsStructuredSessionAgent(ctx, event.session.agent) &&
+            listed(event.session.sessionId)
           ) {
-            emit(event.type === 'status' ? { ...event, session: project(event.session) } : event)
+            removals?.sent([event.session])
+            emit({ ...event, session: project(event.session) })
           }
         }
       })

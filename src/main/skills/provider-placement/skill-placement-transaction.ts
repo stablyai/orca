@@ -233,3 +233,24 @@ export async function finishSkillPlacementTransaction(
   )
   await rm(skillPlacementJournalPath(stateDirectory, canonicalPath), { force: true })
 }
+
+export async function retireUncommittedSkillPlacementJournal(
+  stateDirectory: string,
+  receipt: SkillInstallReceiptV1
+): Promise<void> {
+  const journal = await readSkillPlacementRecoveryJournal(
+    stateDirectory,
+    receipt.canonicalPath
+  ).catch((error: unknown) => {
+    if (error instanceof Error && error.message === 'skill-placement-journal-invalid') {
+      return null
+    }
+    throw error
+  })
+  if (
+    journal?.packageDigest === receipt.packageDigest &&
+    journal.receipt.installedAt === receipt.installedAt
+  ) {
+    await rm(skillPlacementJournalPath(stateDirectory, receipt.canonicalPath), { force: true })
+  }
+}

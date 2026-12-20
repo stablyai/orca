@@ -87,13 +87,17 @@ function MobileNativeChatMessageImpl({
   awaiting,
   userMessageOpen,
   onToggleUserMessage,
-  withoutMeta
+  withoutMeta,
+  foldedIntoRequest: foldedIntoRequestProp
 }: MobileNativeChatMessageProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { shown: message, showFull, recovery } = useMobileNativeChatFullMessage(rowMessage)
   const agentFrom = message.role === 'user' || message.agentStart ? message.from : undefined
-  const foldedIntoRequest = useMobileFoldedIntoBotRequest(agentFrom)
+  const foldedFromStore = useMobileFoldedIntoBotRequest(
+    foldedIntoRequestProp === undefined ? agentFrom : undefined
+  )
+  const foldedIntoRequest = foldedIntoRequestProp ?? foldedFromStore
   const isUser = message.role === 'user' && !agentFrom
   const isReasoning = message.role === 'reasoning'
   const { prose, tools: blocksOfTools } = splitNativeChatBlocks(message.blocks)
