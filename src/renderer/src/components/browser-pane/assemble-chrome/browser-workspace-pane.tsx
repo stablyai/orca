@@ -25,6 +25,7 @@ import { BrowserPagePane } from './browser-page-pane'
 import { WorkspaceDocPagePane } from '../workspace-doc/workspace-doc-page-pane'
 import { DeferredBrowserContent } from './DeferredBrowserContent'
 import { isBrowserPagePanePaintable } from '../host-guest/retention/browser-page-paintability'
+import { shouldRetainBrowserPaneMount } from '../host-guest/retention/browser-worktree-surface-paintability'
 import { SshRoutedBrowserPageGate } from './profile-routing/ssh-routed-browser-page-gate'
 import {
   ManagedBrowserProfileHold,
@@ -194,7 +195,10 @@ export default function BrowserPane({
               {localBrowserPages.map((page, index) => (
                 <DeferredBrowserContent
                   key={page.id}
-                  retainMounted={isWorktreeActive}
+                  retainMounted={shouldRetainBrowserPaneMount(
+                    isWorktreeActive,
+                    page.docLocation != null
+                  )}
                   mountEligible={isBrowserPagePanePaintable({
                     isActive:
                       (isActive && page.id === activeBrowserPageId) ||

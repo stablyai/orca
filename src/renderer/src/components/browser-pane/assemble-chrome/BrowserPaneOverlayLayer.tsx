@@ -6,7 +6,7 @@ import {
 import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store/index'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -18,6 +18,7 @@ import { useTabGroupOverlayFrame } from '../../tab-group/retained-pane/use-tab-g
 import { PaneCard } from '../../tab-group/panel/PaneCard'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { useBrowserGuestPaintRetention } from '../host-guest/retention/browser-guest-paint-retention'
+import { shouldRetainBrowserPaneMount } from '../host-guest/retention/browser-worktree-surface-paintability'
 import {
   isClientHostedBrowserRowSelectionLive,
   useClientHostedBrowserRowSelection,
@@ -88,6 +89,9 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       ? browserTab.pageIds
       : [browserTab.activePageId ?? browserTab.id]
   const needsGuestPaint = useBrowserGuestPaintRetention(browserPageIds)
+  const hasDocPreviewPage = useAppStoreKey('browserPagesByWorkspace', (pages) =>
+    (pages[browserTab.id] ?? []).some((page) => page.docLocation != null)
+  )
   const isMountAdmitted = useAnyBrowserPageMountAdmission(browserPageIds)
   const isPaintable = isActive || needsGuestPaint || isMountAdmitted
   // Anchor changes move tabs without reparenting guests; unassigned orphans stay hidden.
@@ -139,7 +143,10 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       <PaneCard clip="clip" surfaceClassName="bg-background">
         <div ref={setSlotViewportRef} className="absolute inset-0 flex min-h-0 flex-col" />
         <BrowserExtensionSidePanelDock workspace={browserTab} isPaintable={isPaintable} />
-        <DeferredBrowserContent mountEligible={isPaintable} retainMounted={isWorktreeActive}>
+        <DeferredBrowserContent
+          mountEligible={isPaintable}
+          retainMounted={shouldRetainBrowserPaneMount(isWorktreeActive, hasDocPreviewPage)}
+        >
           <BrowserPane
             browserTab={browserTab}
             isWorktreeActive={isWorktreeActive}

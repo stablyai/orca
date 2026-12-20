@@ -26,3 +26,11 @@ export function shouldMountRetainedBrowserOverlay({
 }: RetainedBrowserOverlayMountState): boolean {
   return isWorktreeVisible || !hasDeferredBackgroundMounts || needsBrowserGuestPaint
 }
+
+/** URL guests park in the slot viewport on a hidden worktree; document previews stay mounted to keep their live page state. */
+export function shouldRetainBrowserPaneMount(
+  isWorktreeActive: boolean,
+  hasDocPreview: boolean
+): boolean {
+  return isWorktreeActive || hasDocPreview
+}
