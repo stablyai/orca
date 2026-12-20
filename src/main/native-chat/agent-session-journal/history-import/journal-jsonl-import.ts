@@ -1,6 +1,13 @@
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import {
+  isImportedPiThinking,
+  PI_REASONING_PRESENTATION
+} from '../../../../shared/native-chat/transcript/messages/native-chat-imported-reasoning'
+import type {
+  NativeChatMessage,
+  NativeChatTextBlock
+} from '../../../../shared/native-chat/native-chat-types'
 import { mayBeClaudeConversationRecord } from '../../transcript-decoding/transcript-line-decoders-claude'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
@@ -61,10 +68,15 @@ export async function decodeJsonlReplacementItems(input: {
   })
   const toItem = (message: NativeChatMessage, identity: ids.AgentJournalItemIdentity) =>
     replacementItem(message, identity, input.limits)
-  const retained =
+  const codex =
     input.transcriptAgent === 'codex'
       ? createCodexHistoryCollector(input.sessionId, input.limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
-      : createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
+      : null
+  const retained =
+    codex ??
+    (input.agent === 'pi'
+      ? createPiImportWindow()
+      : createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES))
   let paginated = false
   const collector = input.createCollector?.(toItem, (line, lineIndex) =>
     tracker.identify(line, lineIndex)
@@ -111,10 +123,10 @@ export async function decodeJsonlReplacementItems(input: {
         }
         return null
       },
-      'record' in retained
+      codex
         ? (descriptor) => {
             paginated = descriptor.paginated
-            retained.record(descriptor)
+            codex.record(descriptor)
           }
         : undefined
     )
@@ -129,5 +141,44 @@ export async function decodeJsonlReplacementItems(input: {
     return { items: retained.items(), sourceEmpty, forkTipItemIds: forkTip.settledItems() }
   } finally {
     collector?.close()
+  }
+}
+
+const PI_NOTE_BYTES = Buffer.byteLength(
+  `,"presentation":${JSON.stringify(PI_REASONING_PRESENTATION)}`
+)
+
+// Keep the same whole entries as before. Spend leftover space on the newest replies' display hints.
+function createPiImportWindow() {
+  const window = createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
+  const notes = new WeakMap<JournalReplacementItem, NativeChatTextBlock[]>()
+  return {
+    push(item: JournalReplacementItem) {
+      if (item.body.kind === 'message' && item.body.role === 'assistant') {
+        const blocks: NativeChatTextBlock[] = item.body.blocks.filter(isImportedPiThinking)
+        if (blocks.length) {
+          for (const block of blocks) {
+            delete block.presentation
+          }
+          notes.set(item, blocks)
+        }
+      }
+      window.push(item)
+    },
+    items() {
+      const items = window.items()
+      let left = window.remainingBytes()
+      for (let i = items.length - 1; i >= 0 && left >= PI_NOTE_BYTES; i--) {
+        const blocks = notes.get(items[i])
+        if (!blocks || blocks.length * PI_NOTE_BYTES > left) {
+          continue
+        }
+        left -= blocks.length * PI_NOTE_BYTES
+        for (const block of blocks) {
+          block.presentation = PI_REASONING_PRESENTATION
+        }
+      }
+      return items
+    }
   }
 }
