@@ -5,6 +5,7 @@ import type {
   PublishedWorkspaceLayout
 } from '../published-layout/workspace-layout-published'
 import { foldPoppedOutGroups, rewriteFoldedRemoteMoveTab } from './fold-popped-out-groups'
+import { withoutGitGraph } from './workspace-layout-client-visibility'
 
 function makeTab(id: string, kind: PublishedTab['kind'] = 'terminal'): PublishedTab {
   return {
@@ -138,7 +139,8 @@ describe('foldPoppedOutGroups', () => {
       groups: [
         { id: 'g0', worktreeId: 'ws', activeTabId: 'A', tabOrder: ['A', 'C'] },
         { id: 'gB', worktreeId: 'ws', activeTabId: 'B', tabOrder: ['B'] }
-      ]
+      ],
+      tabs: [makeTab('A'), makeTab('C'), makeTab('B', 'browser')]
     }
     const folds = [{ groupId: 'gB', returnTo: { groupId: 'g0', beforeTabId: 'C' } }]
 
@@ -177,5 +179,44 @@ describe('foldPoppedOutGroups', () => {
       afterTabId: null
     })
     expect(moveA?.returnToUpdates).toEqual(new Map([['gB', 'A']]))
+  })
+
+  it('resolves folded moveTab against tab visibility once and returns canonical coordinates', () => {
+    const layout = {
+      groups: [
+        { id: 'g0', worktreeId: 'ws', activeTabId: 'A', tabOrder: ['A', 'H', 'C', 'D'] },
+        { id: 'gB', worktreeId: 'ws', activeTabId: 'B', tabOrder: ['B'] }
+      ],
+      tabs: [
+        makeTab('A'),
+        makeTab('H', 'git-graph'),
+        makeTab('C'),
+        makeTab('D'),
+        makeTab('B', 'browser')
+      ]
+    }
+    const folds = [{ groupId: 'gB', returnTo: { groupId: 'g0', beforeTabId: 'C' } }]
+    const moved = rewriteFoldedRemoteMoveTab(
+      layout,
+      folds,
+      {
+        type: 'moveTab',
+        workspace: 'ws',
+        tabId: 'D',
+        toGroupId: 'g0',
+        index: 2,
+        afterTabId: 'B'
+      },
+      withoutGitGraph
+    )
+    expect(moved?.command).toEqual({
+      type: 'moveTab',
+      workspace: 'ws',
+      tabId: 'D',
+      toGroupId: 'g0',
+      index: 2,
+      afterTabId: 'H'
+    })
+    expect(moved?.returnToUpdates).toEqual(new Map([['gB', 'D']]))
   })
 })

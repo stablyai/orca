@@ -1,7 +1,7 @@
 import type { PublishedWorkspaceLayout } from '../published-layout/workspace-layout-published'
 import type { CommandOf } from '../workspace-layout-command-types'
 import type { WorkspaceLayout } from '../workspace-layout-model'
-import { visibleGroupTree } from './workspace-layout-client-visibility'
+import { visibleGroupTree, type LayoutClientVisibility } from './workspace-layout-client-visibility'
 
 export type PoppedOutGroupFold = {
   readonly groupId: string
@@ -138,9 +138,12 @@ export function foldPoppedOutGroups(
 
 /** Rewrite a remote same-group reorder into canonical index + updated popped-out `returnTo` anchors. */
 export function rewriteFoldedRemoteMoveTab(
-  layout: Pick<WorkspaceLayout, 'groups'>,
+  layout: Pick<WorkspaceLayout, 'groups'> & {
+    readonly tabs: readonly Pick<WorkspaceLayout['tabs'][number], 'id' | 'kind'>[]
+  },
   folds: readonly PoppedOutGroupFold[],
-  command: CommandOf<'moveTab'>
+  command: CommandOf<'moveTab'>,
+  visibility?: Pick<LayoutClientVisibility, 'tab'>
 ): {
   readonly command: CommandOf<'moveTab'>
   readonly returnToUpdates: ReadonlyMap<string, string | null>
@@ -166,14 +169,26 @@ export function rewriteFoldedRemoteMoveTab(
     foldById
   )
   const withoutMoved = originGroup.tabIds.filter((id) => id !== command.tabId)
+  const resolveSlot = (order: readonly string[]): number => {
+    if (command.afterTabId === null) {
+      return 0
+    }
+    if (typeof command.afterTabId === 'string') {
+      const idx = order.indexOf(command.afterTabId)
+      if (idx !== -1) {
+        return idx + 1
+      }
+    }
+    return Math.max(0, Math.min(command.index, order.length))
+  }
   let insertAt: number
-  if (command.afterTabId === null) {
-    insertAt = 0
-  } else if (typeof command.afterTabId === 'string') {
-    const idx = withoutMoved.indexOf(command.afterTabId)
-    insertAt = idx !== -1 ? idx + 1 : Math.max(0, Math.min(command.index, withoutMoved.length))
+  if (visibility) {
+    const visibleIds = new Set(layout.tabs.filter(visibility.tab).map((tab) => tab.id))
+    const shown = withoutMoved.filter((id) => visibleIds.has(id))
+    const nextVisible = shown[resolveSlot(shown)]
+    insertAt = nextVisible === undefined ? withoutMoved.length : withoutMoved.indexOf(nextVisible)
   } else {
-    insertAt = Math.max(0, Math.min(command.index, withoutMoved.length))
+    insertAt = resolveSlot(withoutMoved)
   }
   const nextFoldedOrder = [...withoutMoved]
   nextFoldedOrder.splice(insertAt, 0, command.tabId)

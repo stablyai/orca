@@ -74,7 +74,7 @@ function newGroupIdOf(
 export function routeFoldedRemoteMoveTab(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
-  layout: Pick<WorkspaceLayout, 'groups'>,
+  layout: Pick<WorkspaceLayout, 'groups' | 'tabs'>,
   command: GroupLayoutCommand,
   visibility: LayoutClientVisibility | undefined
 ): Promise<LayoutApplyReply> | null {
@@ -84,14 +84,16 @@ export function routeFoldedRemoteMoveTab(
   const foldedMove = rewriteFoldedRemoteMoveTab(
     layout,
     poppedOutGroupFoldsOf(ctx.state, ws),
-    command
+    command,
+    visibility
   )
+  // Pass undefined visibility so canonical coordinates are not re-translated as visible gaps.
   return foldedMove
     ? executeSplitWorkspaceCommand(
         ctx,
         ws,
         foldedMove.command,
-        visibility,
+        undefined,
         false,
         foldedMove.returnToUpdates
       )
