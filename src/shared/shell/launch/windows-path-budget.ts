@@ -104,7 +104,8 @@ export function fitWindowsPathSegments(
   }
 ): string[] {
   const maxChars = options?.maxChars ?? WINDOWS_SAFE_PATH_MAX_CHARS
-  if (joinedLength(segments) <= maxChars) {
+  const beforeChars = joinedLength(segments)
+  if (beforeChars <= maxChars) {
     return [...segments]
   }
   const rootKey = normalizeWindowsPathSegmentKey(
@@ -132,11 +133,8 @@ export function fitWindowsPathSegments(
     })
   }
   let length = joinedLength(entries.map((entry) => entry.segment))
-  if (length <= maxChars) {
-    return entries.map((entry) => entry.segment)
-  }
-  if (options?.lowPriorityKeys && options.lowPriorityKeys.size > 0) {
-    const lowPriorityKeys = options.lowPriorityKeys
+  const lowPriorityKeys = options?.lowPriorityKeys
+  if (length > maxChars && lowPriorityKeys?.size) {
     length = dropMatchingFromTail(
       entries,
       maxChars,
@@ -148,6 +146,12 @@ export function fitWindowsPathSegments(
   }
   if (length > maxChars) {
     length = dropMatchingFromTail(entries, maxChars, () => true)
+  }
+  if (!warnedAboutPathTrimming) {
+    warnedAboutPathTrimming = true
+    console.warn(
+      `[windows-path] Shortened oversized PATH from ${beforeChars} to ${length} characters for child startup. Some tool directories may be omitted; remove unused PATH entries to retain all tools.`
+    )
   }
   return entries.map((entry) => entry.segment)
 }
@@ -165,28 +169,18 @@ export function boundWindowsPathEnv(
   }
   const maxChars = options?.maxChars ?? WINDOWS_SAFE_PATH_MAX_CHARS
   let changed = false
-  let beforeChars = 0
-  let afterChars = 0
   // Node and the Rust PTY host choose different aliases; bound every candidate.
   for (const key of Object.keys(env)) {
     const current = env[key]
     if (key.toLowerCase() !== 'path' || current === undefined || current.length <= maxChars) {
       continue
     }
-    beforeChars = Math.max(beforeChars, current.length)
     env[key] = fitWindowsPathSegments(current.split(';'), {
       maxChars,
       env,
       lowPriorityKeys: options?.lowPriorityKeys
     }).join(';')
-    afterChars = Math.max(afterChars, env[key]!.length)
     changed = true
-  }
-  if (changed && !warnedAboutPathTrimming) {
-    warnedAboutPathTrimming = true
-    console.warn(
-      `[windows-path] Shortened oversized PATH from ${beforeChars} to ${afterChars} characters for child startup. Some tool directories may be omitted; remove unused PATH entries to retain all tools.`
-    )
   }
   return changed
 }
