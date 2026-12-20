@@ -8,7 +8,9 @@ import { ORCAD_WINDOWS_SECURITY_FILENAME } from '../remote-runtime/orcad-distrib
 import { isBunCompiledExecutable } from '../runtime/bun-compiled-executable'
 import { installSiblingDir } from '../runtime/install-sibling-require'
 
-export type WindowsSecurityAddon = typeof WindowsSecurityModule
+export type WindowsSecurityAddon = Omit<typeof WindowsSecurityModule, 'tcpListenersAsync'> & {
+  tcpListenersAsync?: typeof WindowsSecurityModule.tcpListenersAsync
+}
 /** Raw staged `.node` binaries omit `index.js`'s `hasNativeExport` wrapper, and stale builds may lack newer exports. */
 export type RawWindowsSecurityBinding = Omit<
   WindowsSecurityAddon,
@@ -211,6 +213,7 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
       spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
         raw.spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
+      tcpListenersAsync: raw.tcpListenersAsync,
       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
       // hasNativeExport catches a stale PACKAGE binary too: index.js always defines the forwarder,
