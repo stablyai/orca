@@ -70,16 +70,10 @@ function isStandaloneWindowsOrcadExecutable(program: string): boolean {
   return normalized === 'orcad.exe' || normalized.endsWith('/orcad.exe')
 }
 
-/** Preserve empty strings, embedded quotes, and trailing backslashes under Windows PowerShell 5.1 native arg passing. */
+/** Self-quote for Windows PowerShell 5.1 native arg passing (matches selfQuotePowerShellNativeArgExpression). */
 function quotePowerShell51NativeArg(value: string): string {
-  if (value === '') {
-    return powerShellLiteral('""')
-  }
-  let escaped = value.replace(/(\\*)"/gu, '$1$1\\"')
-  if (/\s/u.test(value)) {
-    escaped = escaped.replace(/(\\+)$/u, '$1$1')
-  }
-  return powerShellLiteral(escaped)
+  const inner = value.replace(/(\\*)"/gu, '$1$1""').replace(/(\\+)$/u, '$1$1')
+  return powerShellLiteral(`"${inner}"`)
 }
 
 export function orcadWindowsNodeCommandLine(executable: string, args: readonly string[]): string {
