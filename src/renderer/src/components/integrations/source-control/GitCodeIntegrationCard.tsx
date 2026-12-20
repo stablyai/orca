@@ -92,7 +92,7 @@ function ConnectionCard({
       icon={<GitPullRequestArrow className="size-5" />}
       name="GitCode"
       description={t('gitcode.viaCli', 'Via gc CLI')}
-      checking={!result && !failed}
+      checking={Boolean(host) && !result && !failed}
       statusLabel={integrationStatusLabel(status, t)}
       statusTone={connected ? 'connected' : 'attention'}
     >

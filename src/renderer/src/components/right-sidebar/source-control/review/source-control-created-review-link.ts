@@ -50,8 +50,7 @@ export function resolveCreatedHostedReviewLink(
             worktree: {
               linkedItems: [
                 ...existingLinkedItems.filter(
-                  (item) =>
-                    item.provider !== 'gitcode' || (item.url !== url && item.number !== number)
+                  (item) => item.provider !== 'gitcode' || item.url !== url
                 ),
                 { provider: 'gitcode', type: 'pr', number, url }
               ]
