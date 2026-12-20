@@ -15,7 +15,7 @@ import {
   type Actor,
   type TicketEvent
 } from '../contracts'
-import { refusal, request, requestHeaders } from './request'
+import { refusal, request, requestHeaders, EngineRefusal } from './request'
 
 const ACTOR_KINDS: unknown[] = ['person', 'agent', 'machine', 'engine', 'doctor']
 
@@ -114,7 +114,8 @@ export function createEngineClient(options: ClientOptions): EngineClient {
       error instanceof EngineError && (code === 'unauthorized' || code === 'update-required')
         ? error
         : null
-    problem = refused?.message ?? null
+    // Offline behind an engine that answers (its database, say) keeps the engine's reason.
+    problem = error instanceof EngineRefusal ? error.message : null
     setState(refused ? (code === 'unauthorized' ? 'unauthorized' : 'update-required') : 'offline')
     // A refused token will not start working by asking again.
     if (code !== 'unauthorized') {
@@ -217,7 +218,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
       }
       throw state === 'update-required'
         ? new EngineError('update-required', problem ?? 'Update Quibo to make changes')
-        : new EngineError('offline', 'Offline: nothing can be changed or launched')
+        : new EngineError('offline', problem ?? 'Offline: nothing can be changed or launched')
     }
     const used = socket
     try {

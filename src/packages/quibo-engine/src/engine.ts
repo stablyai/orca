@@ -34,7 +34,7 @@ export function createEngine(
   context.events = createEventStore(context)
   context.tickets = createTicketService(context)
   const central = config.centralDsn
-    ? createDatabase({ ...context, config: { ...config, dsn: config.centralDsn } })
+    ? createDatabase({ ...context, config: { ...config, dsn: config.centralDsn } }, 'central')
     : undefined
   context.members = central
     ? createCentralMemberService(context, central)

@@ -1,4 +1,10 @@
-import type { Database, EngineConfig, EngineContext, Id } from '../contracts'
+import {
+  EngineError,
+  type Database,
+  type EngineConfig,
+  type EngineContext,
+  type Id
+} from '../contracts'
 import { createDatabase } from '../db'
 import { nameFailedDatabase } from '../db/name-failed-database'
 import { linkLocalDatabase, syncDatabases } from '../sync'
@@ -31,7 +37,7 @@ export async function prepareCentralCopy(
     config: { ...config, dsn: centralDsn },
     clock: { now: () => new Date() }
   } as EngineContext
-  context.db = createDatabase(context)
+  context.db = createDatabase(context, 'central')
   context.events = createEventStore(context)
   context.members = createMemberService(context)
   const linked = (await local.query('SELECT 1 FROM sync_state')).length > 0
@@ -47,14 +53,18 @@ export async function prepareCentralCopy(
     const [row] = await context.db.query<{ id: Id | null }>('SELECT quibo_current_member() AS id')
     return row?.id ?? null
   } catch (error) {
-    const reachable = await context.db.query('SELECT 1').then(
-      () => true,
-      () => false
+    const failure: unknown = await context.db.query('SELECT 1').then(
+      () => null,
+      (probe: unknown) => probe
     )
+    const reachable = failure === null
     // A linked machine starts offline on what it already has.
     if (!linked || reachable) {
       // Linking and syncing touch both databases, so only an unreachable central is certain.
       throw reachable ? error : nameFailedDatabase(error, 'central')
+    }
+    if (failure instanceof EngineError) {
+      console.error(`[sync] starting on the local copy. ${failure.message}`)
     }
     return null
   } finally {

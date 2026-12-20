@@ -56,7 +56,9 @@ export async function startPeriodicSync(
           // Only the code: driver messages can name the server.
           if (!failing) {
             const code = error instanceof Error && 'code' in error ? error.code : undefined
-            console.error(`[sync] central sync failed (${String(code ?? 'unknown')})`)
+            // An EngineError names no server, so its message is safe to print.
+            const reason = error instanceof EngineError ? error.message : String(code ?? 'unknown')
+            console.error(`[sync] central sync failed (${reason})`)
           }
           failing = true
         }

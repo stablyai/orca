@@ -3866,8 +3866,10 @@ function requestHeaders(options) {
     "user-agent": `quibo/${options.version}`
   };
 }
+var EngineRefusal = class extends EngineError {
+};
 function refusal(code, message) {
-  return new EngineError(code, code === "unauthorized" ? TOKEN_REJECTED : message);
+  return new EngineRefusal(code, code === "unauthorized" ? TOKEN_REJECTED : message);
 }
 async function request(options, path, timeoutMs, call) {
   let ok;
@@ -3978,7 +3980,7 @@ function createEngineClient(options) {
   const failed = (error) => {
     const code = error instanceof EngineError ? error.code : "offline";
     const refused = error instanceof EngineError && (code === "unauthorized" || code === "update-required") ? error : null;
-    problem = refused?.message ?? null;
+    problem = error instanceof EngineRefusal ? error.message : null;
     setState(refused ? code === "unauthorized" ? "unauthorized" : "update-required" : "offline");
     if (code !== "unauthorized") {
       clearTimeout(retry);
@@ -4070,7 +4072,7 @@ function createEngineClient(options) {
       if (state === "unauthorized") {
         throw new EngineError("unauthorized", problem ?? "The engine rejected this token");
       }
-      throw state === "update-required" ? new EngineError("update-required", problem ?? "Update Quibo to make changes") : new EngineError("offline", "Offline: nothing can be changed or launched");
+      throw state === "update-required" ? new EngineError("update-required", problem ?? "Update Quibo to make changes") : new EngineError("offline", problem ?? "Offline: nothing can be changed or launched");
     }
     const used = socket;
     try {

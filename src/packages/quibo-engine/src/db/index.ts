@@ -7,6 +7,7 @@ import {
   type Queryable,
   type SqlRow
 } from '../contracts'
+import { explainDatabaseError, type DatabaseName } from './explain-database-error'
 import { readSchemaVersion, runMigrations } from './migrate'
 
 function refuseFactory(database: string | undefined): void {
@@ -36,21 +37,41 @@ function queryable(client: Pool | PoolClient): Queryable {
   }
 }
 
-export function createDatabase(context: { config: Pick<EngineConfig, 'dsn'> }): Database {
+export function createDatabase(
+  context: { config: Pick<EngineConfig, 'dsn'> },
+  name: DatabaseName = 'local'
+): Database {
   const { dsn } = context.config
   assertUsableDsn(dsn)
-  const pool = new Pool({
-    connectionString: dsn,
-    types: numberTypes,
-    // An unreachable central host must read as offline, not hang.
-    connectionTimeoutMillis: 10_000
-  })
+  // An unreachable central host must read as offline, not hang.
+  const server = { connectionString: dsn, connectionTimeoutMillis: 10_000 }
+  const pool = new Pool({ ...server, types: numberTypes })
   // Without a listener a dropped idle connection crashes the process.
   pool.on('error', (error) => console.error('quibo-engine database:', error.message))
   let closing: Promise<void> | undefined
 
+  /** A login revoked under an open connection only shows up as "permission denied". */
+  const explain = async (error: unknown): Promise<unknown> => {
+    if (error instanceof Error && 'code' in error && error.code === '42501') {
+      const probe = new Client(server)
+      try {
+        await probe.connect()
+      } catch (refused) {
+        const explained = explainDatabaseError(refused, name)
+        return explained instanceof EngineError ? explained : error
+      } finally {
+        await probe.end().catch(() => {})
+      }
+    }
+    return explainDatabaseError(error, name)
+  }
+  const explained = <T>(work: Promise<T>): Promise<T> =>
+    work.catch(async (error: unknown) => {
+      throw await explain(error)
+    })
+
   const transaction = async <T>(work: (tx: Queryable) => Promise<T>): Promise<T> => {
-    const client = await pool.connect()
+    const client = await explained(pool.connect())
     let broken = false
     try {
       await client.query('BEGIN')
@@ -61,14 +82,16 @@ export function createDatabase(context: { config: Pick<EngineConfig, 'dsn'> }): 
       await client.query('ROLLBACK').catch(() => {
         broken = true
       })
-      throw error
+      throw await explain(error)
     } finally {
       client.release(broken)
     }
   }
 
+  const pooled = queryable(pool)
   return {
-    ...queryable(pool),
+    query: <Row extends SqlRow = SqlRow>(sql: string, params?: unknown[]) =>
+      explained(pooled.query<Row>(sql, params)),
     transaction,
     migrate: () =>
       transaction(async (tx) => {
@@ -77,7 +100,7 @@ export function createDatabase(context: { config: Pick<EngineConfig, 'dsn'> }): 
         refuseFactory(row?.name)
         await runMigrations(tx)
       }),
-    schemaVersion: () => readSchemaVersion(queryable(pool)),
+    schemaVersion: () => explained(readSchemaVersion(pooled)),
     close: () => (closing ??= pool.end())
   }
 }
