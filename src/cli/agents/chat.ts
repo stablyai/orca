@@ -2,12 +2,15 @@ import { createPublicKey, verify } from 'node:crypto'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
+import { parseOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   canonicalTurnOriginMessage,
@@ -23,9 +26,11 @@ type ChatTurnOriginResult = {
 }
 
 function resolveSessionId(flags: Map<string, string | boolean>, isRemote: boolean): string {
-  const sessionId =
-    getPresentStringFlag(flags, 'session') ?? (isRemote ? undefined : readInjectedAgentSessionId())
-  if (!sessionId) {
+  // An empty --session must not fall back to this chat; the injected id is local-only.
+  const rawSessionId =
+    getPresentNonBlankStringFlag(flags, 'session') ??
+    (isRemote ? undefined : readInjectedAgentSessionId())
+  if (!rawSessionId) {
     throw new RuntimeClientError(
       'invalid_argument',
       isRemote
@@ -33,7 +38,9 @@ function resolveSessionId(flags: Map<string, string | boolean>, isRemote: boolea
         : 'Missing required --session: this is not running inside a chat, so name the chat by its session id.'
     )
   }
-  return sessionId
+  // Accept copied chat tab IDs and the `orca_session_id:` address `orca agent list` prints.
+  const reference = normalizeAgentReference(rawSessionId)
+  return parseOrcaSessionAddress(reference) ?? reference
 }
 
 function verifyOriginSignature(

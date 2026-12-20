@@ -8,6 +8,7 @@ on:
       - '.github/workflows/ci-cache-warmup-platform-jobs.yml'
       - '.github/workflows/ci-cache-warmup-platforms.yml'
       - '.github/actions/desktop-rust-cache/**'
+      - 'config/.bun-version'
       - 'native/orca-sidecar/**'
       - 'native/orca-terminal-host/**'
       - 'config/scripts/native-build/build-orca-terminal-host.mjs'

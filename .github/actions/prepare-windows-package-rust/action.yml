@@ -29,7 +29,8 @@ runs:
     - name: Restore Windows packaging helpers and hook test dependencies
       id: restore
       if: inputs.warm != 'true' || github.event_name != 'pull_request'
-      uses: actions/cache/restore@v5
+      # A distinct ref keeps the runner's action download separate from the concurrent pnpm install.
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       continue-on-error: true
       with:
         path: ${{ steps.rust-scope.outputs.paths }}
@@ -95,7 +96,7 @@ runs:
       if: >-
         github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
         steps.size.outputs.fits == 'true' && steps.restore.outputs.cache-primary-key != ''
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       continue-on-error: true
       with:
         path: ${{ steps.rust-scope.outputs.paths }}
