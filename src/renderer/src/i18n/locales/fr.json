@@ -26116,7 +26116,9 @@
             "save": "Enregistrer"
           },
           "saveFailed": "Impossible d’enregistrer la correction par IA.",
-          "noAgent": "Aucun agent ne peut exécuter la correction par IA. Choisissez-en un ci-dessous.",
+          "noAgent": "Choisissez un agent disponible ci-dessous.",
+          "defaultUnavailable": "L’agent par défaut est indisponible. Votre sélection reste inchangée.",
+          "missingCommand": "Saisissez une commande personnalisée ou choisissez un autre agent.",
           "title": "Correction",
           "label": "Correction par IA",
           "description": "Envoyez le texte, jamais l’audio, à {{agent}} pour corriger la ponctuation, les nombres et les rectifications orales.",

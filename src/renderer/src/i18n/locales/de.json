@@ -26082,7 +26082,9 @@
             "save": "Speichern"
           },
           "saveFailed": "Die KI-Nachbearbeitung konnte nicht gespeichert werden.",
-          "noAgent": "Kein Agent kann die KI-Nachbearbeitung ausführen. Unten einen auswählen.",
+          "noAgent": "Wähle unten einen verfügbaren Agenten aus.",
+          "defaultUnavailable": "Der Standardagent ist nicht verfügbar. Deine Auswahl bleibt unverändert.",
+          "missingCommand": "Gib einen eigenen Befehl ein oder wähle einen anderen Agenten aus.",
           "title": "Nachbearbeitung",
           "label": "KI-Nachbearbeitung",
           "description": "Text, niemals Audio, an {{agent}} senden, um Zeichensetzung, Zahlen und gesprochene Korrekturen zu berichtigen.",

@@ -25016,7 +25016,9 @@
             "save": "保存"
           },
           "saveFailed": "AI クリーンアップを保存できませんでした。",
-          "noAgent": "AI クリーンアップを実行できる Agent がありません。以下から選択してください。",
+          "noAgent": "以下から利用可能な Agent を選択してください。",
+          "defaultUnavailable": "既定の Agent は利用できません。選択は変更されていません。",
+          "missingCommand": "カスタムコマンドを入力するか、別の Agent を選択してください。",
           "title": "クリーンアップ",
           "label": "AI クリーンアップ",
           "description": "{{agent}} に音声を送らずテキストのみ送り、句読点、数字、口頭での言い直しを修正します。",

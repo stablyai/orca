@@ -26138,7 +26138,9 @@
             "save": "Save"
           },
           "saveFailed": "Could not save AI cleanup.",
-          "noAgent": "No agent can run AI cleanup. Pick one below.",
+          "noAgent": "Choose an available agent below.",
+          "defaultUnavailable": "The default agent is unavailable. Your selection is unchanged.",
+          "missingCommand": "Enter a custom command or choose another agent.",
           "title": "Cleanup",
           "label": "AI cleanup",
           "description": "Send text, never audio, to {{agent}} to fix punctuation, numbers and spoken corrections.",

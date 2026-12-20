@@ -25308,7 +25308,9 @@
             "save": "Guardar"
           },
           "saveFailed": "No se pudo guardar la corrección con IA.",
-          "noAgent": "Ningún agente puede ejecutar la corrección con IA. Elige uno a continuación.",
+          "noAgent": "Elige un agente disponible a continuación.",
+          "defaultUnavailable": "El agente predeterminado no está disponible. Se mantiene tu selección.",
+          "missingCommand": "Introduce un comando personalizado o elige otro agente.",
           "title": "Corrección",
           "label": "Corrección con IA",
           "description": "Envía texto, nunca audio, a {{agent}} para corregir puntuación, números y rectificaciones al hablar.",
