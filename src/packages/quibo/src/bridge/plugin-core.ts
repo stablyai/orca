@@ -10,6 +10,14 @@ export { findHubRoot } from '../hub/discovery'
 export { createReconnectMonitor } from './reconnect'
 export { createProjectSwitcher } from '../hub/project-switcher'
 export { readAgentDefinitions } from '../agent-definitions/reader'
+export {
+  createDefinition,
+  DefinitionError,
+  listDisabledDefinitions,
+  openDefinition,
+  saveDefinition,
+  setDefinitionEnabled
+} from '../agent-definitions/writer'
 export { readReviewState } from '../agent-definitions/review-state'
 export { createOutbox, OutboxError, type OutboxEntry } from './outbox'
 export { createEngineReader, engineCardId, findEngineTicketId } from './engine-reader'

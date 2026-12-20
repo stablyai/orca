@@ -1,5 +1,16 @@
+import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
-import { HubConfigError, readAgentDefinitions, readReviewState } from './quibo-core.mjs'
+import {
+  createDefinition,
+  DefinitionError,
+  HubConfigError,
+  listDisabledDefinitions,
+  openDefinition,
+  readAgentDefinitions,
+  readReviewState,
+  saveDefinition,
+  setDefinitionEnabled
+} from './quibo-core.mjs'
 
 const MAX_PROMPT = 32 * 1024
 const MAX_SUMMARY = 300
@@ -12,6 +23,8 @@ const EMPTY = {
   skills: [],
   mcpServers: [],
   instructions: [],
+  disabled: [],
+  key: '',
   problems: []
 }
 
@@ -19,8 +32,11 @@ const clip = (value, max = MAX_SUMMARY) =>
   value.length > max ? `${value.slice(0, max - 1)}…` : value
 
 // Hub config errors are the only ones known not to quote file content.
-const safeMessage = (error) =>
-  error instanceof HubConfigError ? error.message : 'Cannot read the agent definitions'
+const safeMessage = (error, fallback = 'Cannot read the agent definitions') =>
+  error instanceof HubConfigError || error instanceof DefinitionError ? error.message : fallback
+
+/** Ties an edit to the project it was opened in, without giving the view a path to act on. */
+const projectKey = (root) => createHash('sha256').update(root).digest('hex').slice(0, 16)
 
 /** The root comes from the selected project; the view can never name one. */
 async function read(session) {
@@ -38,7 +54,24 @@ async function read(session) {
     link: review.links[path] ?? null,
     unreviewed: unreviewed.has(path)
   })
-  return { project: basename(root) || root, found, base: review.base, file }
+  const disabled = await listDisabledDefinitions({ root, paths })
+  const project = basename(root) || root
+  return { project, key: projectKey(root), found, disabled, base: review.base, file }
+}
+
+/** Runs one change in the selected project; `input.key` must still name that project. */
+async function change(session, input, run) {
+  try {
+    const active = await session()
+    if (!active || projectKey(active.config.root) !== input?.key) {
+      return { error: 'The selected project changed. Refresh and try again.' }
+    }
+    const { root, agents: paths } = active.config
+    const kind = input.kind === 'skill' ? 'skill' : 'agent'
+    return { error: null, ...(await run({ root, paths, kind })) }
+  } catch (error) {
+    return { error: safeMessage(error, 'Cannot change that file') }
+  }
 }
 
 /**
@@ -52,7 +85,7 @@ export function registerAgents(orca, session) {
       if (!result) {
         return EMPTY
       }
-      const { project, found, base, file } = result
+      const { project, key, found, disabled, base, file } = result
       return {
         project,
         error: null,
@@ -70,6 +103,8 @@ export function registerAgents(orca, session) {
         })),
         mcpServers: found.mcpServers.map(({ path, ...server }) => ({ ...file(path), ...server })),
         instructions: found.instructions.map(file),
+        disabled,
+        key,
         problems: found.problems
       }
     } catch (error) {
@@ -104,4 +139,34 @@ export function registerAgents(orca, session) {
       return { agent: null, error: safeMessage(error) }
     }
   })
+
+  orca.panels.handle('definitionOpen', (input) =>
+    change(session, input, (project) =>
+      openDefinition({ ...project, path: String(input.path) })
+    )
+  )
+  orca.panels.handle('definitionSave', (input) =>
+    change(session, input, (project) =>
+      saveDefinition({
+        ...project,
+        path: String(input.path),
+        content: String(input.content),
+        version: String(input.version)
+      })
+    )
+  )
+  orca.panels.handle('definitionCreate', (input) =>
+    change(session, input, (project) =>
+      createDefinition({ ...project, name: String(input.name), content: String(input.content) })
+    )
+  )
+  orca.panels.handle('definitionToggle', (input) =>
+    change(session, input, (project) =>
+      setDefinitionEnabled({
+        ...project,
+        path: String(input.path),
+        enabled: input.enabled === true
+      })
+    )
+  )
 }
