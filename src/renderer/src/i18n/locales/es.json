@@ -1530,6 +1530,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Resaltar caracteres ambiguos",
+      "ambiguousCharactersDescription": "Enmarca letras que se parecen a caracteres ASCII comunes, como la ı turca sin punto. Markdown nunca se enmarca.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambiguo",
+      "ambiguousCharactersKeywordConfusable": "confundible",
+      "ambiguousCharactersKeywordHighlight": "resaltar",
       "about": {
         "title": "Actualizaciones",
         "version": "Orca {{version}}"

@@ -2512,6 +2512,12 @@
       "hostUnsupported": "Чтобы публиковать артефакты, на {{host}} нужна более новая версия Orca. Обновите Orca на {{host}}."
     },
     "general": {
+      "ambiguousCharactersTitle": "Выделять неоднозначные символы",
+      "ambiguousCharactersDescription": "Обводить буквы, похожие на обычные символы ASCII, например турецкую ı без точки. Markdown не обводится.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "неоднозначный",
+      "ambiguousCharactersKeywordConfusable": "похожий",
+      "ambiguousCharactersKeywordHighlight": "выделение",
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",

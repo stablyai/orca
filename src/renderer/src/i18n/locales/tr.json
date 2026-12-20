@@ -2148,6 +2148,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Belirsiz karakterleri vurgula",
+      "ambiguousCharactersDescription": "ASCII harflerine benzeyen harfleri (noktasız ı gibi) kutu içine al. Markdown dosyalarında kutu çizilmez.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "belirsiz",
+      "ambiguousCharactersKeywordConfusable": "karıştırılabilir",
+      "ambiguousCharactersKeywordHighlight": "vurgula",
       "openInMenu": {
         "keyword": {
           "windsurf": "Windsurf",
