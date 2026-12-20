@@ -2,7 +2,14 @@ import { randomUUID } from 'node:crypto'
 import type { Actor, Database, Id, Queryable } from '../contracts'
 
 /** Two edits reached the same field; `kept` arrived first. */
-export type SyncConflict = { ticketId: Id; field: string; kept: unknown; rejected: unknown }
+export type SyncConflict = {
+  ticketId: Id
+  field: string
+  kept: unknown
+  rejected: unknown
+  /** Refused because someone claimed the ticket after this machine last saw it. */
+  claimLost?: true
+}
 
 type Row = Record<string, unknown>
 type Change = {
@@ -44,6 +51,7 @@ async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<Syn
     [ticketId]
   )
   const conflicts: SyncConflict[] = []
+  const staleClaim = Number(after.claim_number) < Number(current.row.claim_number)
   const params: unknown[] = [ticketId]
   const sets: string[] = []
   for (const field of EDITABLE) {
@@ -52,7 +60,10 @@ async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<Syn
     if (before[field] === wanted || kept === wanted) {
       continue
     }
-    if (kept === before[field]) {
+    const claimLost = staleClaim && (field === 'status' || field === 'reason')
+    if (claimLost) {
+      conflicts.push({ ticketId, field, kept, rejected: wanted, claimLost })
+    } else if (kept === before[field]) {
       sets.push(`${field} = $${params.push(wanted)}`)
     } else {
       conflicts.push({ ticketId, field, kept, rejected: wanted })
@@ -112,11 +123,11 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> 
     }
   }
   // Last, so the history reads edit first, then what happened to it.
-  for (const { ticketId, field, kept, rejected } of conflicts) {
+  for (const { ticketId, ...data } of conflicts) {
     await tx.query(
       `INSERT INTO events (id, ticket_id, author, type, data)
        VALUES ($1, $2, $3, 'ticket.conflict', $4)`,
-      [randomUUID(), ticketId, JSON.stringify(author), JSON.stringify({ field, kept, rejected })]
+      [randomUUID(), ticketId, JSON.stringify(author), JSON.stringify(data)]
     )
   }
   return conflicts

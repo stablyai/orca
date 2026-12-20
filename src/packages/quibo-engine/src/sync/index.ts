@@ -3,6 +3,7 @@ import { centralOrg, linkedOrg, refuseOtherOrg, requireSameSchema } from './link
 import { pull } from './pull'
 import { push, type SyncConflict } from './push'
 
+export { createCentralClaimService } from './central-claims'
 export { linkLocalDatabase } from './link'
 export type { SyncConflict } from './push'
 

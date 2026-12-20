@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { TEST_DSN_ENV, type Actor, type ClaimService, type EngineContext } from '../contracts'
+import { createDatabase } from '../db'
+import {
+  createTemporaryDatabase,
+  type TemporaryDatabase
+} from '../db/__fixtures__/temporary-database'
+import { createEventStore, createMemberService, createTicketService } from '../tickets'
+import { createCentralClaimService, linkLocalDatabase, syncDatabases } from '.'
+
+const owner: Actor = { kind: 'person', memberId: 'owner', machineId: null, role: 'owner' }
+
+function services(temp: TemporaryDatabase, time: string): EngineContext {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tickets and members read only these
+  const context = { db: temp.db, clock: { now: () => new Date(time) } } as EngineContext
+  context.events = createEventStore(context)
+  context.members = createMemberService(context)
+  context.tickets = createTicketService(context)
+  return context
+}
+
+type Machine = EngineContext & { claims: ClaimService; id: string }
+
+describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', () => {
+  const temps: TemporaryDatabase[] = []
+  let central: EngineContext
+  let a: Machine
+  let b: Machine
+  let ticketId: string
+
+  async function database(time: string): Promise<EngineContext> {
+    const temp = await createTemporaryDatabase()
+    temps.push(temp)
+    await temp.db.migrate()
+    return services(temp, time)
+  }
+  /** A linked machine whose own clock reads `time`, far from central's. */
+  async function machine(id: string, time: string): Promise<Machine> {
+    const local = await database(time)
+    await linkLocalDatabase(local.db, central.db)
+    await syncDatabases(local.db, central.db)
+    return Object.assign(local, { id, claims: createCentralClaimService(local, central.db) })
+  }
+  const start = async (on: Machine) => {
+    const { version } = await on.tickets.get(owner, ticketId)
+    await on.tickets.update(owner, ticketId, version, { status: 'running' })
+  }
+  const claim = (on: Machine) => on.claims.claim(owner, ticketId, on.id)
+  const expireLease = () => central.db.query(`UPDATE claims SET expires_at = now() - interval '1s'`)
+
+  beforeEach(async () => {
+    central = await database('2026-01-01T00:00:00Z')
+    await central.db.query(`INSERT INTO members (id, name, role) VALUES ('owner', 'O', 'owner')`)
+    await central.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents)
+       VALUES ('a', 'owner', 'A', 'computer', true), ('b', 'owner', 'B', 'computer', true)`
+    )
+    await central.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
+    ticketId = (await central.tickets.create(owner, { projectId: 'p', title: 'T' })).id
+    a = await machine('a', '2001-01-01T00:00:00Z')
+    b = await machine('b', '2099-01-01T00:00:00Z')
+  })
+  afterEach(async () => {
+    await Promise.all(temps.splice(0).map((temp) => temp.drop()))
+  })
+
+  it('gives two machines asking at once exactly one claim', async () => {
+    const granted = await Promise.all([claim(a), claim(b)])
+    expect(granted.filter(Boolean)).toHaveLength(1)
+  })
+
+  it('leases by central time and fences the machine that lost the claim', async () => {
+    const first = (await claim(a))!
+    // b's clock is decades ahead, yet a's lease is still live.
+    expect(await claim(b)).toBeNull()
+    expect(await a.claims.holds(owner, first)).toBe(true)
+
+    await start(a)
+    await a.tickets.comment(owner, ticketId, 'written offline')
+    await expireLease()
+    expect((await claim(b))?.claimNumber).toBe(first.claimNumber + 1)
+    await expect(a.claims.heartbeat(owner, first)).rejects.toMatchObject({ code: 'claim-lost' })
+
+    const { conflicts } = await syncDatabases(a.db, central.db)
+    expect(conflicts).toEqual([
+      { ticketId, field: 'status', kept: 'open', rejected: 'running', claimLost: true }
+    ])
+    expect((await central.tickets.get(owner, ticketId)).status).toBe('open')
+    expect((await central.tickets.comments(owner, ticketId)).map((m) => m.body)).toEqual([
+      'written offline'
+    ])
+    const flags = await central.db.query(`SELECT data FROM events WHERE type = 'ticket.conflict'`)
+    expect(flags).toHaveLength(1)
+  })
+
+  it('accepts the status change of the machine that holds the claim', async () => {
+    await claim(a)
+    await start(a)
+    expect((await syncDatabases(a.db, central.db)).conflicts).toEqual([])
+    expect((await central.tickets.get(owner, ticketId)).status).toBe('running')
+  })
+
+  it('grants nothing while central is unreachable, keeping local work', async () => {
+    const held = (await claim(a))!
+    const url = new URL(process.env[TEST_DSN_ENV]!)
+    url.pathname = '/quibo_no_such_database'
+    const gone = createDatabase({ config: { dsn: url.toString() } })
+    const offline = createCentralClaimService(a, gone)
+    const other = await a.tickets.create(owner, { projectId: 'p', title: 'made offline' })
+
+    for (const id of [ticketId, other.id]) {
+      await expect(offline.claim(owner, id, 'a')).rejects.toMatchObject({ code: 'offline' })
+    }
+    expect(await offline.holds(owner, held)).toBe(false)
+    await expect(offline.heartbeat(owner, held)).rejects.toMatchObject({ code: 'offline' })
+    expect(await a.db.query('SELECT 1 FROM claims')).toEqual([])
+    await gone.close()
+  })
+})
