@@ -213,7 +213,10 @@ export function useWorktreeCardSecondaryDetails({
           case 'gitcode':
             updates = {
               linkedItems: (worktree.linkedItems ?? []).filter(
-                (entry) => entry.provider !== 'gitcode'
+                (entry) =>
+                  entry.provider !== 'gitcode' ||
+                  (hoverReview?.url && entry.url !== hoverReview.url) ||
+                  (!hoverReview?.url && entry.number !== hoverReview?.number)
               )
             }
             break
