@@ -5,6 +5,10 @@ import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
+import {
+  hasActiveMiddleClickAutoscroll,
+  isCancellingMiddleClickAutoscrollButton
+} from './middle-click-autoscroll'
 
 export type MouseHistoryDirection = 'back' | 'forward'
 
@@ -48,6 +52,12 @@ export function installMouseHistoryButtons(
       armedDirection = null
       return
     }
+    // Autoscroll owns this press when it is active (it cancels on press, and may be
+    // installed after this listener) or when it already cancelled this button.
+    if (hasActiveMiddleClickAutoscroll() || isCancellingMiddleClickAutoscrollButton(event.button)) {
+      armedDirection = null
+      return
+    }
     event.preventDefault()
     armedDirection = direction
   }
@@ -60,6 +70,9 @@ export function installMouseHistoryButtons(
     const armed = armedDirection
     armedDirection = null
     if (hasAnyModifier(event) || isBrowserPageSurfaceTarget(event.target)) {
+      return
+    }
+    if (hasActiveMiddleClickAutoscroll() || isCancellingMiddleClickAutoscrollButton(event.button)) {
       return
     }
     event.preventDefault()

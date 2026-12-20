@@ -6,6 +6,7 @@ import {
   installMiddleClickAutoscroll
 } from './middle-click-autoscroll'
 import { getMiddleClickAutoscrollScrollPosition } from './middle-click-autoscroll-model'
+import { installMouseHistoryButtons } from './mouse-history-buttons'
 
 const base = {
   anchorX: 100,
@@ -144,5 +145,122 @@ describe('cancelling gesture', () => {
     expect(fire(button, 'mouseup', 1).defaultPrevented).toBe(true)
     expect(fire(button, 'auxclick', 1).defaultPrevented).toBe(true)
     expect(seen).toEqual([])
+  })
+
+  it('claims a cancelling mouse press on pointerdown, before target pointer handlers, and keeps consuming compat follow-ups', () => {
+    const { button, seen } = setup()
+    for (const type of ['pointerdown', 'pointerup'] as const) {
+      button.addEventListener(type, () => {
+        seen.push(type)
+      })
+    }
+    const firePointer = (type: string, buttonNumber: number, pointerType: string): PointerEvent => {
+      const event = new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: buttonNumber,
+        pointerType
+      })
+      button.dispatchEvent(event)
+      return event
+    }
+
+    // A touch press is not claimed on pointerdown; the session stays armed.
+    firePointer('pointerdown', 0, 'touch')
+    expect(indicator()).not.toBeNull()
+    expect(seen).toEqual(['pointerdown'])
+    seen.length = 0
+
+    // A mouse press is claimed at window capture, so target pointer handlers never run.
+    const down = firePointer('pointerdown', 0, 'mouse')
+    expect(down.defaultPrevented).toBe(true)
+    expect(indicator()).toBeNull()
+    expect(seen).toEqual([])
+
+    // The compat mousedown and the pointer/mouse releases remain consumed follow-ups.
+    expect(fire(button, 'mousedown', 0).defaultPrevented).toBe(true)
+    expect(firePointer('pointerup', 0, 'mouse').defaultPrevented).toBe(true)
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(true)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+  })
+})
+
+describe('cancelling side-button gesture vs mouse history', () => {
+  const uninstalls: (() => void)[] = []
+
+  afterEach(() => {
+    for (const uninstall of uninstalls.splice(0)) {
+      uninstall()
+    }
+    cancelMiddleClickAutoscroll()
+    document.body.innerHTML = ''
+  })
+
+  const fire = (target: Element, type: string, button: number): MouseEvent => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, button })
+    target.dispatchEvent(event)
+    return event
+  }
+
+  const indicator = (): Element | null =>
+    document.querySelector('[data-middle-click-autoscroll-indicator]')
+
+  it('cancels autoscroll without navigating history in either install order, then navigates when inactive', () => {
+    const scroller = document.createElement('div')
+    const chrome = document.createElement('div')
+    document.body.append(scroller, chrome)
+    const navigated: string[] = []
+    const onNavigate = (direction: 'back' | 'forward'): void => {
+      navigated.push(direction)
+    }
+    const firePointer = (type: string, button: number): void => {
+      chrome.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, cancelable: true, button, pointerType: 'mouse' })
+      )
+    }
+    const cancelGesture = (button: number): void => {
+      expect(beginMiddleClickAutoscroll({ scroller, clientX: 10, clientY: 10 })).toBe(true)
+      expect(indicator()).not.toBeNull()
+      // Real order: pointerdown, mousedown, pointerup, mouseup, auxclick.
+      firePointer('pointerdown', button)
+      expect(indicator()).toBeNull()
+      fire(chrome, 'mousedown', button)
+      firePointer('pointerup', button)
+      fire(chrome, 'mouseup', button)
+      fire(chrome, 'auxclick', button)
+    }
+    const navigateGesture = (button: number): void => {
+      firePointer('pointerdown', button)
+      fire(chrome, 'mousedown', button)
+      firePointer('pointerup', button)
+      fire(chrome, 'mouseup', button)
+      fire(chrome, 'auxclick', button)
+    }
+
+    // History installed first (the previous app order): its capture listener runs
+    // before autoscroll can stop propagation, so ownership must come from its checks.
+    uninstalls.push(installMouseHistoryButtons(window, onNavigate))
+    uninstalls.push(installMiddleClickAutoscroll(window))
+    cancelGesture(3)
+    cancelGesture(4)
+    expect(navigated).toEqual([])
+
+    // With no autoscroll active, the same side buttons still step history.
+    navigateGesture(3)
+    navigateGesture(4)
+    expect(navigated).toEqual(['back', 'forward'])
+
+    for (const uninstall of uninstalls.splice(0)) {
+      uninstall()
+    }
+
+    // Autoscroll installed first (the current app order) must hold too.
+    uninstalls.push(installMiddleClickAutoscroll(window))
+    uninstalls.push(installMouseHistoryButtons(window, onNavigate))
+    cancelGesture(3)
+    expect(navigated).toEqual(['back', 'forward'])
+    navigateGesture(4)
+    expect(navigated).toEqual(['back', 'forward', 'forward'])
   })
 })

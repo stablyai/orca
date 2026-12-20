@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { BROWSER_ANNOTATE_SURFACE_ATTRIBUTE } from '@/components/browser-pane/annotate/palette/annotate-esc-ownership'
 import { findEditablePrimarySelectionPasteTarget } from '@/lib/clipboard/primary-selection/primary-selection-paste'
+import { createMiddleClickAutoscrollIndicator } from './middle-click-autoscroll-indicator'
 import {
   getMiddleClickAutoscrollScrollPosition,
   MIDDLE_CLICK_AUTOSCROLL_DEAD_ZONE_PX
@@ -117,6 +118,16 @@ export function cancelMiddleClickAutoscroll(): void {
   cancellingButton = null
 }
 
+/** True while a session is active, so the next side-button press only cancels it. */
+export function hasActiveMiddleClickAutoscroll(): boolean {
+  return session !== null
+}
+
+/** True while the press that cancelled a session is still in flight for `button`. */
+export function isCancellingMiddleClickAutoscrollButton(button: number): boolean {
+  return cancellingButton === button
+}
+
 // Consumes a follow-up of the cancelling press; the click/auxclick ends it except for right-button contextmenu.
 function consumeCancellingEvent(event: MouseEvent, terminalFollowup: boolean): boolean {
   if (cancellingButton === null || event.button !== cancellingButton) {
@@ -125,33 +136,8 @@ function consumeCancellingEvent(event: MouseEvent, terminalFollowup: boolean): b
   cancellingButton = terminalFollowup && event.button !== 2 ? null : cancellingButton
   event.preventDefault()
   event.stopPropagation()
+  event.stopImmediatePropagation()
   return true
-}
-
-function createIndicator(ownerDocument: Document, anchorX: number, anchorY: number) {
-  const indicator = ownerDocument.createElement('div')
-  indicator.dataset.middleClickAutoscrollIndicator = ''
-  indicator.setAttribute('aria-hidden', 'true')
-  indicator.style.cssText = `position:fixed;left:${anchorX}px;top:${anchorY}px;width:40px;height:40px;transform:translate(-50%,-50%);border-radius:9999px;border:1px solid var(--border);background:var(--popover);color:var(--popover-foreground);box-shadow:var(--shadow-floating);pointer-events:none;z-index:9999`
-  const makeArrow = (label: string, css: string): HTMLElement => {
-    const arrow = ownerDocument.createElement('span')
-    arrow.textContent = label
-    arrow.style.cssText = `position:absolute;font-size:9px;line-height:1;opacity:.25;${css}`
-    indicator.appendChild(arrow)
-    return arrow
-  }
-  const arrows = {
-    up: makeArrow('▲', 'top:3px;left:50%;transform:translateX(-50%)'),
-    down: makeArrow('▼', 'bottom:3px;left:50%;transform:translateX(-50%)'),
-    left: makeArrow('◀', 'left:4px;top:50%;transform:translateY(-50%)'),
-    right: makeArrow('▶', 'right:4px;top:50%;transform:translateY(-50%)')
-  }
-  const dot = ownerDocument.createElement('span')
-  dot.style.cssText =
-    'position:absolute;left:50%;top:50%;width:4px;height:4px;border-radius:9999px;background:currentColor;transform:translate(-50%,-50%)'
-  indicator.appendChild(dot)
-  ownerDocument.body.appendChild(indicator)
-  return { indicator, arrows }
 }
 
 function updateArrows(): void {
@@ -226,7 +212,7 @@ export function beginMiddleClickAutoscroll(args: {
     return false
   }
   cancelMiddleClickAutoscroll()
-  const { indicator, arrows } = createIndicator(
+  const { indicator, arrows } = createMiddleClickAutoscrollIndicator(
     args.scroller.ownerDocument,
     args.clientX,
     args.clientY
@@ -252,13 +238,31 @@ export function beginMiddleClickAutoscroll(args: {
 export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
   const targetDocument = targetWindow.document
 
+  // Pointer events reach target handlers before the compat mousedown, so a mouse/pen
+  // press that cancels must be claimed here or transcript/annotation pointer handlers act first.
+  const onPointerDown = (event: PointerEvent): void => {
+    if (!session || event.pointerType === 'touch') {
+      return
+    }
+    cancelMiddleClickAutoscroll()
+    cancellingButton = event.button
+    consumeCancellingEvent(event, false)
+  }
+
+  const onPointerUp = (event: PointerEvent): void => {
+    consumeCancellingEvent(event, false)
+  }
+
   const onMouseDown = (event: MouseEvent): void => {
     if (session) {
       cancelMiddleClickAutoscroll()
       // Consume the cancelling press for every button so target handlers cannot act on it.
       cancellingButton = event.button
-      event.preventDefault()
-      event.stopPropagation()
+      consumeCancellingEvent(event, false)
+      return
+    }
+    // Compat mousedown of a press already claimed on pointerdown: keep consuming its follow-ups.
+    if (consumeCancellingEvent(event, false)) {
       return
     }
     cancellingButton = null
@@ -314,6 +318,8 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
     }
   }
 
+  targetWindow.addEventListener('pointerdown', onPointerDown, { capture: true })
+  targetWindow.addEventListener('pointerup', onPointerUp, { capture: true })
   targetWindow.addEventListener('mousedown', onMouseDown, { capture: true })
   targetWindow.addEventListener('mousemove', onMouseMove, { passive: true })
   targetWindow.addEventListener('mouseup', onMouseUp, { capture: true })
@@ -325,6 +331,8 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
   targetDocument.addEventListener('visibilitychange', onVisibilityChange)
   return () => {
     cancelMiddleClickAutoscroll()
+    targetWindow.removeEventListener('pointerdown', onPointerDown, { capture: true })
+    targetWindow.removeEventListener('pointerup', onPointerUp, { capture: true })
     targetWindow.removeEventListener('mousedown', onMouseDown, { capture: true })
     targetWindow.removeEventListener('mousemove', onMouseMove)
     targetWindow.removeEventListener('mouseup', onMouseUp, { capture: true })
