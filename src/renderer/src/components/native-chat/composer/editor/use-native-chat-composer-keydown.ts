@@ -115,6 +115,7 @@ export function useNativeChatComposerKeyDown({
         return
       }
 
+      const mac = isMacPlatform()
       if (autocomplete.mode !== 'none') {
         const items = autocomplete.mode === 'slash' ? autocomplete.items : mentionFiles.files
         if (event.key === 'ArrowDown' && items.length > 0) {
@@ -127,14 +128,14 @@ export function useNativeChatComposerKeyDown({
           setActiveSuggestion((index) => (index - 1 + items.length) % items.length)
           return
         }
-        // Modifiers keep their own meaning: Shift+Enter breaks a line, Shift+Tab moves focus, Mod+Enter sends.
-        const plainPick =
-          (event.key === 'Enter' || event.key === 'Tab') &&
-          !event.shiftKey &&
+        // Shift keeps its own meaning; only mod-enter mode lets Mod+Enter bypass an open picker to submit.
+        const modSend =
+          effectiveSendShortcut === 'mod-enter' &&
+          event.key === 'Enter' &&
           !event.altKey &&
-          !event.metaKey &&
-          !event.ctrlKey
-        if (plainPick && items.length > 0) {
+          isNativeChatPrimaryModifier(event, mac)
+        const picks = (event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !modSend
+        if (picks && items.length > 0) {
           event.preventDefault()
           if (autocomplete.mode === 'mention') {
             const { files } = mentionFiles
@@ -157,7 +158,7 @@ export function useNativeChatComposerKeyDown({
         }
         // Why: the files are still on their way, so Enter here is a pick that came early, not a send.
         if (
-          plainPick &&
+          picks &&
           autocomplete.mode === 'mention' &&
           mentionFiles.loading &&
           (event.key === 'Tab' || effectiveSendShortcut === 'enter')
@@ -192,7 +193,6 @@ export function useNativeChatComposerKeyDown({
         event.preventDefault()
         return
       }
-      const mac = isMacPlatform()
       const hasContent = draft.trim() !== '' || hasAttachments
       if (matchesNativeChatSendShortcut(event, effectiveSendShortcut, mac)) {
         event.preventDefault()
@@ -203,12 +203,10 @@ export function useNativeChatComposerKeyDown({
       }
       if (matchesNativeChatAlternateShortcut(event, effectiveSendShortcut, mac)) {
         event.preventDefault()
-        if (hasContent) {
-          if (effectiveSendShortcut === 'mod-enter' && alternateSend === undefined && steerHead) {
-            if (!event.repeat) {
-              steerHead()
-            }
-          } else if (!event.repeat) {
+        const canAlternateSend =
+          hasContent && (effectiveSendShortcut === 'enter' || alternateSend !== undefined)
+        if (canAlternateSend) {
+          if (!event.repeat) {
             // The other thing than the setting, for this one message.
             if (alternateSend === 'queue') {
               chordHold?.spend()
@@ -216,6 +214,7 @@ export function useNativeChatComposerKeyDown({
             send({ alternate: true })
           }
         } else if (
+          (!hasContent || effectiveSendShortcut === 'mod-enter') &&
           (chordSteersHead || (effectiveSendShortcut === 'mod-enter' && steerHead !== undefined)) &&
           !event.repeat &&
           !chordHold?.spent()

@@ -1,10 +1,16 @@
 // A bot's chats opened from the `@` list. Opening never edits the text: this holds which bot is open
 // and where, and the filter is whatever is typed after that point, spaces included.
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  isNativeChatPrimaryModifier,
+  nativeChatSendShortcut
+} from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import type {
   NativeChatBotChatPicker,
   NativeChatMentionChat
 } from '../../native-chat-mention-chats'
+import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
 import { nativeChatMentionChatOptions } from './NativeChatMentionChatList'
 
 type DrillAt = {
@@ -54,6 +60,7 @@ export function useNativeChatMentionChatDrill({
   /** Replaces `from` to the caret with `token` and a space. */
   complete: (from: number, token: string) => void
 }): NativeChatMentionChatDrill {
+  const configuredSendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const [drill, setDrill] = useState<DrillAt | null>(null)
   // The highlighted chat, for the bot and filter it was moved under; any other starts at the top.
   const [moved, setMoved] = useState<{ key: string; index: number } | null>(null)
@@ -129,6 +136,11 @@ export function useNativeChatMentionChatDrill({
   const onKey = useCallback(
     (event: KeyboardEvent<HTMLElement>, highlightedBotId: string | null): boolean => {
       const plain = !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey
+      const modSend =
+        configuredSendShortcut === 'mod-enter' &&
+        event.key === 'Enter' &&
+        !event.altKey &&
+        isNativeChatPrimaryModifier(event, isMacPlatform())
       if (!picker) {
         return false
       }
@@ -147,7 +159,8 @@ export function useNativeChatMentionChatDrill({
           (event.key === 'ArrowRight' && plain && atEnd) ||
           // The chat's own bot alone would be this chat's own bot: its row opens its chats.
           ((event.key === 'Enter' || event.key === 'Tab') &&
-            plain &&
+            !event.shiftKey &&
+            !modSend &&
             highlightedBotId === picker.selfId)
         if (!opens) {
           return false
@@ -168,7 +181,7 @@ export function useNativeChatMentionChatDrill({
           return true
         case 'Enter':
         case 'Tab': {
-          if (!plain) {
+          if (event.shiftKey || modSend) {
             return false
           }
           // Nothing to pick (still loading, or nothing matches) is no send either.
@@ -199,6 +212,7 @@ export function useNativeChatMentionChatDrill({
       activeIndex,
       back,
       caret,
+      configuredSendShortcut,
       draft,
       enter,
       filter,

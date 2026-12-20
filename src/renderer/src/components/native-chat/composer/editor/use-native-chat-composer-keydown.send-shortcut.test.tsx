@@ -189,6 +189,42 @@ describe('useNativeChatComposerKeyDown send shortcut modes', () => {
     expect(onSend).toHaveBeenCalledWith(undefined, 'hello')
   })
 
+  it('keeps picker ownership of Mod+Enter in default enter mode instead of sending an unfinished mention', () => {
+    const onSend = vi.fn()
+    const completeMention = vi.fn()
+    const { rerender } = render(
+      <ComposerHarness
+        initialDraft="check @src"
+        autocomplete={{ mode: 'mention', query: 'src', triggerKey: '@:6' }}
+        mentionFiles={{ files: ['src/index.ts'], loading: false, failed: false }}
+        completeMention={completeMention}
+        onSend={onSend}
+      />
+    )
+    const editor = screen.getByRole('textbox', { name: 'Message' })
+
+    expect(dispatchKey(editor, 'keydown', { key: 'Enter', ctrlKey: true }).defaultPrevented).toBe(
+      true
+    )
+    expect(completeMention).toHaveBeenCalledTimes(1)
+    expect(completeMention).toHaveBeenCalledWith('src/index.ts')
+    expect(onSend).not.toHaveBeenCalled()
+
+    rerender(
+      <ComposerHarness
+        initialDraft="check @src"
+        autocomplete={{ mode: 'mention', query: 'src', triggerKey: '@:6' }}
+        mentionFiles={{ files: [], loading: true, failed: false }}
+        completeMention={completeMention}
+        onSend={onSend}
+      />
+    )
+    expect(dispatchKey(editor, 'keydown', { key: 'Enter', ctrlKey: true }).defaultPrevented).toBe(
+      true
+    )
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
   it('uses Ctrl+Enter to send on Linux/Windows and leaves plain Enter for newlines and Markdown lists', () => {
     setConfiguredSendShortcut('mod-enter')
     const onSend = vi.fn()
@@ -388,5 +424,20 @@ describe('useNativeChatComposerKeyDown send shortcut modes', () => {
     dispatchKey(editor, 'keydown', { key: 'Enter', ctrlKey: true, shiftKey: true })
     dispatchKey(editor, 'keydown', { key: 'Enter', ctrlKey: true, shiftKey: true, repeat: true })
     expect(steerHead).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not treat Mod+Shift+Enter as a second primary send when no alternate or steer action exists', () => {
+    setConfiguredSendShortcut('mod-enter')
+    const onSend = vi.fn()
+    render(<ComposerHarness initialDraft="bot comment" onSend={onSend} />)
+    const editor = screen.getByRole('textbox', { name: 'Message' })
+
+    const shiftedChord = dispatchKey(editor, 'keydown', {
+      key: 'Enter',
+      ctrlKey: true,
+      shiftKey: true
+    })
+    expect(shiftedChord.defaultPrevented).toBe(true)
+    expect(onSend).not.toHaveBeenCalled()
   })
 })
