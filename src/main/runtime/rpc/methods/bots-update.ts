@@ -46,6 +46,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMember !== undefined ||
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
+    u.fallbackAgents !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined
   ) {

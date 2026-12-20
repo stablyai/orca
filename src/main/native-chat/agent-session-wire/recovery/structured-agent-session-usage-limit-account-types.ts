@@ -6,6 +6,8 @@ import type {
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 
+export type { UsageLimitProviderFallbackDeps } from './structured-agent-session-usage-limit-fallback-types'
+
 export type UsageLimitAccountSwitching = {
   manualSwitchAt?: (provider: string) => number
   automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>

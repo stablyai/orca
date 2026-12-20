@@ -18,6 +18,7 @@ import {
   type BotCancelledWait,
   withBotCancelledWait
 } from '../bots/automations/bot-cancelled-waits'
+import { normalizeBotFallbackAgents } from '../bots/bot-fallback-agents'
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
@@ -181,7 +182,7 @@ export type BotUpdateParams = z.infer<typeof BotUpdate>
 /** What the host itself may change: an update, the Google toggle, which only google.bot.set sets,
  *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
 export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
-  Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
+  Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers' | 'lastFallback'> &
   Pick<
     Bot,
     | 'acceptedOffers'
@@ -246,6 +247,12 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  const fallbackAgents = normalizeBotFallbackAgents(next.agent, next.fallbackAgents)
+  if (fallbackAgents.length > 0) {
+    next.fallbackAgents = fallbackAgents
+  } else {
+    delete next.fallbackAgents
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

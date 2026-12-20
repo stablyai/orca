@@ -17,6 +17,7 @@ import type {
 } from '../../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
 import type { BotController } from '../core/bot-controller'
 import { botHomeFolder } from '../workspaces/bot-home'
+import { type BotAgentFallbackDeps, createBotAgentFallback } from '../bot-agent-fallback'
 import { linkBotOwnSkills } from '../skills/bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import {
@@ -34,15 +35,20 @@ export function createBotProviderSwitchSync(
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
     onSessionObserved?: (record: AgentSessionRecord) => void
+    /** A usage limit moved the chat to its next agent: its bot's own agent stays as it is. */
+    fallbackSwitched?: (record: AgentSessionRecord, previousProvider?: string) => Promise<boolean>
   }
 ) {
   const sync: ProviderSwitchedHook = async (
     record: AgentSessionRecord,
-    _previousProvider?: string,
+    previousProvider?: string,
     typedBy?: AgentJournalMessageItem['typedBy'],
     source?: ProviderSwitchSource
   ): Promise<void> => {
     deps.onSessionObserved?.(record)
+    if (await deps.fallbackSwitched?.(record, previousProvider)) {
+      return
+    }
     const bot = deps.botOfRecord(record)
     if (!bot || !isBotAgent(record.provider)) {
       return
@@ -155,13 +161,19 @@ export function createConfiguredPermissionMode(deps: {
 export function createBotProviderSwitchWiring(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
-    bots: Pick<BotController, 'setHome'>
+    bots: Pick<BotController, 'setHome' | 'update'>
     getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] & NewChatPermissionSettings
     onSessionObserved?: (record: AgentSessionRecord) => void
+    lookAround?: BotAgentFallbackDeps['lookAround']
   }
 ) {
+  const agentFallback = createBotAgentFallback(deps)
   return {
-    onProviderSwitched: createBotProviderSwitchSync(deps),
+    usageLimitProviderFallback: agentFallback.fallback,
+    onProviderSwitched: createBotProviderSwitchSync({
+      ...deps,
+      fallbackSwitched: agentFallback.switched
+    }),
     resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps),
     configuredPermissionMode: createConfiguredPermissionMode(deps)
   }

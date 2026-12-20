@@ -35,6 +35,7 @@ import {
   BOT_OFFER_ALREADY_ANSWERED,
   BotOfferAnswerUpdateSchema
 } from '../bots/requests/bot-offer-answers'
+import { BOT_FALLBACK_AGENTS_MAX } from '../bots/bot-fallback-agents'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
 
@@ -184,6 +185,8 @@ export const BotUpdate = lazyZodSchema(() =>
         agent: z.enum(BOT_AGENTS).optional(),
         /** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
         setupEdit: BotSetupEditSchema.optional(),
+        /** The ordered agents its chat may move to on a usage limit; empty clears them. */
+        fallbackAgents: z.array(z.enum(BOT_AGENTS)).max(BOT_FALLBACK_AGENTS_MAX).optional(),
         avatar: SettableBotAvatar.optional(),
         /** The mascot revision visible when its color or outfit was picked. */
         lookAtEpoch: z.uuid().optional(),

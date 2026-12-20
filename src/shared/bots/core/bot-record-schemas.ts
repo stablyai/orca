@@ -65,6 +65,16 @@ export const BotMemberSchema = lazyZodSchema(() =>
   })
 )
 
+/** A chat of the bot that a usage limit moved from one agent to the next; `to` is what ran on. */
+export const BotLastFallbackSchema = lazyZodSchema(() =>
+  z.object({
+    from: z.enum(BOT_AGENTS),
+    to: z.enum(BOT_AGENTS),
+    at: z.number(),
+    sessionId: z.string().min(1)
+  })
+)
+
 export const BotNotificationsSchema = lazyZodSchema(() =>
   z.object({
     needsPermission: z.boolean(),
@@ -245,6 +255,11 @@ export const BotSchema = lazyZodSchema(() =>
     chatStartedAt: z.number().optional().catch(undefined),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
     chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
+    /** Agents its chat may move to, in order, when the current one hits a usage limit; absent or
+     *  empty is none. The primary agent is never listed. Older hosts drop it. */
+    fallbackAgents: z.array(z.enum(BOT_AGENTS)).max(BOT_AGENTS.length).optional().catch(undefined),
+    /** The last time a limit moved a chat of this bot to its next agent. Older hosts drop it. */
+    lastFallback: BotLastFallbackSchema.optional().catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
     // A malformed value reads as unset rather than losing the whole bot.
     lookAround: BotLookAroundSchema.optional().catch(undefined),
@@ -306,6 +321,7 @@ export const BotSchema = lazyZodSchema(() =>
 
 export type BotAgent = (typeof BOT_AGENTS)[number]
 export type BotMember = z.infer<typeof BotMemberSchema>
+export type BotLastFallback = z.infer<typeof BotLastFallbackSchema>
 export type BotNotifications = z.infer<typeof BotNotificationsSchema>
 export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
 export type BotLinear = z.infer<typeof BotLinearSchema>
