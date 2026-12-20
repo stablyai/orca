@@ -13,7 +13,7 @@ const MAX_RETRY_AFTER_SECONDS = 60
 
 export type NotionRequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
-  body?: unknown
+  body?: Record<string, unknown>
   signal?: AbortSignal
   sleep?: (ms: number) => Promise<void>
 }
@@ -72,6 +72,7 @@ export async function notionRequest<T>(
         if (body === null || typeof body !== 'object') {
           throw new NotionApiError('Notion returned an unreadable response.', response.status)
         }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the caller names the documented shape of the Notion endpoint it requests.
         return body as T
       }
       const retryAfter =
@@ -109,7 +110,7 @@ export async function collectNotionPages<T>(
       const query = new URLSearchParams({ page_size: '100', ...paging })
       url = `${path}${path.includes('?') ? '&' : '?'}${query}`
     } else {
-      body = { ...(body as object | undefined), page_size: 100, ...paging }
+      body = { ...body, page_size: 100, ...paging }
     }
     const list: NotionList<T> = await notionRequest(token, url, { ...request, body })
     results.push(...(list.results ?? []))

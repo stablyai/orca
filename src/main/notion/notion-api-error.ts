@@ -15,9 +15,9 @@ export function toNotionApiError(
   body: unknown,
   retryAfterSeconds: number | null
 ): NotionApiError {
-  const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
-  const code = typeof record.code === 'string' ? record.code : null
-  let message = typeof record.message === 'string' ? record.message : ''
+  const record = typeof body === 'object' && body !== null ? body : {}
+  const code = 'code' in record && typeof record.code === 'string' ? record.code : null
+  let message = 'message' in record && typeof record.message === 'string' ? record.message : ''
   if (status === 401) {
     message = 'Notion rejected the integration token. Check it and connect again.'
   } else if (status === 403) {
