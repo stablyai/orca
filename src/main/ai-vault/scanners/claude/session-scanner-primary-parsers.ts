@@ -4,6 +4,7 @@ import {
 } from '../../transcripts/remote-session-content-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { createInterface } from 'node:readline'
+import { claudeProjectBuckets, claudeTranscriptBucketName } from './claude-project-dir-encoding'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -19,6 +20,7 @@ import type {
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
   accumulatorSessionIdentity,
+  cloneSessionAccumulator,
   createAccumulator,
   finalizeSession,
   sessionIdFromFileName,
@@ -56,7 +58,7 @@ export type ClaudeSessionParseState = {
   generatedTitle: string | null
   firstUserTitle: string | null
   afterLocalCommandCaveat: boolean
-  headless: boolean | null // false once any turn came from an interactive client
+  pendingBucket: string | null
   // Usage already counted per recent response; one response spans several lines.
   responseUsage: Map<string, ClaudeUsageTokens>
 }
@@ -76,7 +78,7 @@ export function createClaudeSessionParseState(
     generatedTitle: null,
     firstUserTitle: null,
     afterLocalCommandCaveat: false,
-    headless: null,
+    pendingBucket: claudeTranscriptBucketName(file.path),
     responseUsage: new Map()
   }
 }
@@ -84,13 +86,9 @@ export function createClaudeSessionParseState(
 export function cloneClaudeSessionParseState(
   state: ClaudeSessionParseState
 ): ClaudeSessionParseState {
-  // The other fields are primitives.
   return {
     ...state,
-    accumulator: {
-      ...state.accumulator,
-      previewMessages: [...state.accumulator.previewMessages]
-    },
+    accumulator: cloneSessionAccumulator(state.accumulator),
     responseUsage: new Map(state.responseUsage)
   }
 }
@@ -158,14 +156,20 @@ export function consumeClaudeSessionRecord(
   state: ClaudeSessionParseState,
   record: Record<string, unknown>
 ): void {
-  const { accumulator } = state
+  const { accumulator, pendingBucket } = state
 
-  if (typeof record.sessionId === 'string' && record.sessionId.trim()) {
-    accumulator.sessionId = record.sessionId.trim()
-  }
+  accumulator.sessionId = extractString(record.sessionId) ?? accumulator.sessionId
   updateTimeline(accumulator, extractString(record.timestamp))
+  // /cd moves the file. The first matching cwd wins even when later shell paths encode identically.
+  if (accumulator.agent === 'claude' && pendingBucket && record.cwd !== accumulator.cwd) {
+    const cwd = extractString(record.cwd)
+    if (cwd && claudeProjectBuckets(cwd).has(pendingBucket)) {
+      accumulator.cwd = cwd
+      state.pendingBucket = null
+    }
+  }
   updateLatestLocation(accumulator, record)
-  state.headless = stillHeadless(state.headless, record.entrypoint)
+  accumulator.headless = stillHeadless(accumulator.headless ?? null, record.entrypoint)
 
   if (record.type === 'custom-title') {
     accumulator.title = normalizeTitleText(extractString(record.customTitle) ?? '')
@@ -267,24 +271,21 @@ export async function finalizeClaudeSessionParseState(
   }
   // A rename (custom-title) or Claude's generated name is the session's own; prompts and metadata are stand-ins.
   const titleKind = snapshot.accumulator.title || snapshot.generatedTitle ? 'named' : 'fallback'
-  const session = finalizeSession(snapshot.accumulator, platform, { ...options, titleKind })
-  return session && snapshot.headless === true ? { ...session, launchedHeadless: true } : session
+  return finalizeSession(snapshot.accumulator, platform, { ...options, titleKind })
 }
 
 export function createClaudeSessionResumeState(
   file: FileWithMtime,
   messages?: TranscriptMessageSink
 ): ResumableSessionParseState {
-  return claudeResumeStateFromParseState(createClaudeSessionParseState(file, messages))
+  return resumeState(createClaudeSessionParseState(file, messages))
 }
 
-function claudeResumeStateFromParseState(
-  state: ClaudeSessionParseState
-): ResumableSessionParseState {
+function resumeState(state: ClaudeSessionParseState): ResumableSessionParseState {
   return {
     consumeLine: (line) => consumeClaudeSessionLine(state, line),
     identity: () => accumulatorSessionIdentity(state.accumulator),
-    clone: () => claudeResumeStateFromParseState(cloneClaudeSessionParseState(state)),
+    clone: () => resumeState(cloneClaudeSessionParseState(state)),
     touchFile: (file) => {
       state.accumulator.modifiedAt = file.modifiedAt
     },

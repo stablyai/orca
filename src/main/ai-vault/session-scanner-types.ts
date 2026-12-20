@@ -213,6 +213,8 @@ export type SessionAccumulator = {
   copilotCumulativeShutdownTokens?: number
   firstUserPrompt: string | null
   lastUserPrompt: string | null
+  // Claude only: null until a turn names its entrypoint; false once any turn came from an interactive client.
+  headless?: boolean | null
   // Recoverable signal for a zero-turn transcript (see AiVaultSession).
   queuedMessageCount: number
   subagentTranscriptCount: number

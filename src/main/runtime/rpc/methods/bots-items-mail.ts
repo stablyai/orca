@@ -214,6 +214,10 @@ export async function sendBotItemMail(
     const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
     const asker = answerAskedIn(owed)
     const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
+    // Only the owner's own writes clear bot memory's outside-source tag; a teammate's (`person`) does not.
+    const ownerSourced = owed.changes.every(
+      ({ event }) => event.actor.kind === 'owner' && !event.actor.person
+    )
     const payload = JSON.stringify({
       botItems: owed.changes.map(({ event, item }) => ({
         uid: item.uid,
@@ -222,6 +226,7 @@ export async function sendBotItemMail(
         kind: event.kind
       })),
       ...(itemOwner ? { itemOwner } : {}),
+      ...(ownerSourced ? { ownerSourced: true } : {}),
       // Delivered as the chat's image blocks, as chat sends a pasted image.
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader

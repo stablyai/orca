@@ -16,12 +16,25 @@ import {
 import { activityMarkRegistryForStore } from '../../../client/activity-marks/activity-mark-registry'
 import { teammateActivityMarkRegistry } from '../../../client/activity-marks/teammate-activity-marks'
 import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
+import { ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
 import type {
   ActivityMarkPatch,
   ActivityMarks
 } from '../../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import type { AgentPaneActivityChange } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import {
+  agentAttentionTurnAt,
+  type AgentAttentionTurn
+} from '../../../../../shared/agent-status/presentation/agent-turn-unread'
+
+function activityMarksRegistry(runtime: { requireStore: () => RuntimeStore }) {
+  try {
+    return activityMarkRegistryForStore(runtime.requireStore())
+  } catch {
+    return null
+  }
+}
 
 function requireActivityMarks(runtime: { requireStore: () => RuntimeStore }) {
   const registry = activityMarkRegistryForStore(runtime.requireStore())
@@ -48,11 +61,9 @@ function callerActivityMarks(context: {
 }
 
 /**
- * The window applies a phone's read or clear with its full rules (notifications, turn checks). With no window,
- * read and clear still land in the host's marks; unread needs the window's turn record and keeps failing.
+ * The window applies a phone's read, unread or clear with its full rules (notifications, turn checks).
+ * With no window (or on timeout/reload), owner changes still land in the host's marks and fallback mirror.
  */
-// No window, or one whose Activity hasn't published its rows yet: the host's marks still take a read or clear.
-// A read or clear applied twice (the window answered late) lands the same, so a timeout falls back too.
 const WINDOWLESS_ERRORS: ReadonlySet<string> = new Set([
   'agent_activity_needs_desktop_window',
   'agent_activity_not_ready',
@@ -119,6 +130,60 @@ function windowlessReadPatch(
   return { acknowledgedAgentsByPaneKey: acknowledged, manuallyUnreadTurnsByPaneKey: unread }
 }
 
+/**
+ * A window's unread: drop the read cutoff and hold the pane's current turn as manually unread, so a client
+ * showing the pane doesn't read it straight back and a working turn reads unread too. A read that landed
+ * after the request stays, as does a manual unread of a later turn, and a pane past `upToTimestamp` is skipped.
+ */
+function windowlessUnreadPatch(
+  paneKeys: readonly string[],
+  requestedAt: number,
+  marks: ActivityMarks,
+  ackVersionBefore: ReadonlyMap<string, number>,
+  ackVersionNow: (paneKey: string) => number,
+  turnOf: (paneKey: string) => number | undefined,
+  upToTimestamp?: number
+): ActivityMarkPatch {
+  const acknowledged: Record<string, null> = {}
+  const unread: Record<string, number> = {}
+  for (const key of paneKeys) {
+    const turn = turnOf(key)
+    if (upToTimestamp !== undefined && turn !== undefined && turn > upToTimestamp) {
+      continue
+    }
+    if (
+      (marks.acknowledgedAgentsByPaneKey[key] ?? 0) > requestedAt ||
+      ackVersionNow(key) > (ackVersionBefore.get(key) ?? 0)
+    ) {
+      continue
+    }
+    acknowledged[key] = null
+    // A manual unread of a later turn, marked while this request waited, stays.
+    if (turn !== undefined && turn > 0 && (marks.manuallyUnreadTurnsByPaneKey[key] ?? 0) <= turn) {
+      unread[key] = turn
+    }
+  }
+  return { acknowledgedAgentsByPaneKey: acknowledged, manuallyUnreadTurnsByPaneKey: unread }
+}
+
+/** Each pane's current turn, as worktree.ps rows compare it. */
+function agentTurnsOf(
+  runtime: {
+    readAgentStatusOfPanes?: (
+      paneKeys: readonly string[]
+    ) => (AgentAttentionTurn & { paneKey: string })[]
+  },
+  paneKeys: readonly string[]
+): (paneKey: string) => number | undefined {
+  const turns = new Map<string, number>()
+  for (const status of runtime.readAgentStatusOfPanes?.(paneKeys) ?? []) {
+    const turn = agentAttentionTurnAt(status)
+    const previous = turns.get(status.paneKey)
+    turns.set(status.paneKey, previous === undefined ? turn : Math.max(previous, turn))
+  }
+  return (paneKey) => turns.get(paneKey)
+}
+
 // Desktop Agents-list read and clear for paired clients; the next worktree.ps already reflects them.
 export const AGENT_ACTIVITY_METHODS = [
   defineMethod({
@@ -132,6 +197,17 @@ export const AGENT_ACTIVITY_METHODS = [
         paneKeys: params.paneKeys,
         ...(params.upToTimestamp !== undefined ? { upToTimestamp: params.upToTimestamp } : {})
       }
+      const canMarkUnreadWithoutWindow = !params.read && ownsHostReadMarks(context.callerScope)
+      // The turns and read versions in view when asked: reads or turns arriving while waiting must not be clobbered.
+      const turnOf = canMarkUnreadWithoutWindow
+        ? agentTurnsOf(context.runtime, params.paneKeys)
+        : undefined
+      const initialRegistry = canMarkUnreadWithoutWindow
+        ? activityMarksRegistry(context.runtime)
+        : null
+      const ackVersionBefore = initialRegistry
+        ? new Map(params.paneKeys.map((key) => [key, initialRegistry.ackVersion(key)]))
+        : undefined
       await applyOrMarkWithoutWindow(context, change, (requestedAt, marks) =>
         // Read up to the turn the phone showed; the host clamps to its own clock either way.
         params.read
@@ -140,7 +216,17 @@ export const AGENT_ACTIVITY_METHODS = [
               Math.min(params.upToTimestamp ?? requestedAt, requestedAt),
               marks
             )
-          : null
+          : canMarkUnreadWithoutWindow
+            ? windowlessUnreadPatch(
+                params.paneKeys,
+                requestedAt,
+                marks,
+                ackVersionBefore ?? new Map(),
+                (key) => requireActivityMarks(context.runtime).ackVersion(key),
+                turnOf ?? (() => undefined),
+                params.upToTimestamp
+              )
+            : null
       )
       return { applied: true }
     }

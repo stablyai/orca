@@ -90,7 +90,7 @@ export function WorkItemScopePicker<T>({
         onCloseAutoFocus={(event) => {
           const shouldReturnFocus = returnFocusOnCloseRef.current
           returnFocusOnCloseRef.current = false
-          if (event.defaultPrevented || !shouldReturnFocus || !returnFocusRef?.current) {
+          if (!shouldReturnFocus || !returnFocusRef?.current) {
             return
           }
           event.preventDefault()
