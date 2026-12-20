@@ -2,7 +2,14 @@ import { atom, Badge, Button, Callout, Card, EmptyState, Heading, Input, plugin,
 import type { RunnerKind, WorkflowsView, WorkflowView } from './workflows-protocol'
 
 const view = atom<WorkflowsView | null>(null)
-const draft = atom<(WorkflowView & { create: boolean; secrets: string }) | null>(null)
+type DraftStep = WorkflowView['steps'][number] & { key: string }
+type Draft = Omit<WorkflowView, 'steps'> & {
+  steps: DraftStep[]
+  create: boolean
+  secrets: string
+}
+
+const draft = atom<Draft | null>(null)
 const failure = atom('')
 const busy = atom(false)
 
@@ -39,7 +46,15 @@ export function setup(): void {
 
 function edit(workflow: WorkflowView, create: boolean): void {
   set(failure, '')
-  set(draft, { ...workflow, create, secrets: workflow.requiredSecrets.join(', ') })
+  const steps = workflow.steps.map(newStep)
+  set(draft, { ...workflow, steps, create, secrets: workflow.requiredSecrets.join(', ') })
+}
+
+// Step names may repeat, so rows need their own identity while being edited.
+let stepSerial = 0
+function newStep(step: WorkflowView['steps'][number]): DraftStep {
+  stepSerial += 1
+  return { ...step, key: `step-${stepSerial}` }
 }
 
 const blank: WorkflowView = {
@@ -55,7 +70,7 @@ const save = (organisation: string): Promise<void> =>
     if (!current) {
       return null
     }
-    const { create, secrets, ...workflow } = current
+    const { create, secrets, steps, ...workflow } = current
     const requiredSecrets = secrets
       .split(',')
       .map((name) => name.trim())
@@ -63,7 +78,11 @@ const save = (organisation: string): Promise<void> =>
     const next = await plugin.request('workflowSave', {
       organisation,
       create,
-      workflow: { ...workflow, requiredSecrets }
+      workflow: {
+        ...workflow,
+        steps: steps.map(({ name, needsApproval }) => ({ name, needsApproval })),
+        requiredSecrets
+      }
     })
     if (next.error !== null) {
       return next.error
@@ -72,17 +91,17 @@ const save = (organisation: string): Promise<void> =>
     return fetchView()
   })
 
-function change(next: Partial<WorkflowView> & { secrets?: string }): void {
+function change(next: Partial<Draft>): void {
   update(draft, (current) => (current ? { ...current, ...next } : current))
 }
 
-function changeStep(index: number, next: Partial<WorkflowView['steps'][number]> | null): void {
+function changeStep(key: string, next: Partial<WorkflowView['steps'][number]> | null): void {
   update(draft, (current) =>
     current
       ? {
           ...current,
-          steps: current.steps.flatMap((step, at) =>
-            at !== index ? [step] : next ? [{ ...step, ...next }] : []
+          steps: current.steps.flatMap((step) =>
+            step.key !== key ? [step] : next ? [{ ...step, ...next }] : []
           )
         }
       : current
@@ -104,18 +123,18 @@ function Editor({ data }: { data: WorkflowsView }) {
       <Card title="Steps">
         <Stack gap="sm">
           {current.steps.map((step, index) => (
-            <Row key={String(index)} gap="sm" wrap>
+            <Row key={step.key} gap="sm" wrap>
               <Input
                 label={`Step ${index + 1}`}
                 value={step.name}
-                onChange={(name) => changeStep(index, { name })}
+                onChange={(name) => changeStep(step.key, { name })}
               />
               <Switch
                 label="Needs approval"
                 checked={step.needsApproval}
-                onChange={(needsApproval) => changeStep(index, { needsApproval })}
+                onChange={(needsApproval) => changeStep(step.key, { needsApproval })}
               />
-              <Button size="sm" variant="ghost" onPress={() => changeStep(index, null)}>
+              <Button size="sm" variant="ghost" onPress={() => changeStep(step.key, null)}>
                 Remove
               </Button>
             </Row>
@@ -125,7 +144,7 @@ function Editor({ data }: { data: WorkflowsView }) {
               size="sm"
               variant="outline"
               onPress={() =>
-                change({ steps: [...current.steps, { name: '', needsApproval: false }] })
+                change({ steps: [...current.steps, newStep({ name: '', needsApproval: false })] })
               }
             >
               Add step
@@ -137,7 +156,12 @@ function Editor({ data }: { data: WorkflowsView }) {
         label="Runs on"
         value={current.runner.kind}
         options={RUNNERS}
-        onChange={(kind) => change({ runner: { kind: kind as RunnerKind } })}
+        onChange={(value) => {
+          const picked = RUNNERS.find((runner) => runner.value === value)
+          if (picked) {
+            change({ runner: { kind: picked.value } })
+          }
+        }}
       />
       {current.runner.kind === 'machine' ? (
         <Select
@@ -177,6 +201,9 @@ function Editor({ data }: { data: WorkflowsView }) {
   )
 }
 
+const numbered = (steps: WorkflowView['steps']) =>
+  steps.map((step, index) => ({ ...step, label: `${index + 1}. ${step.name}` }))
+
 function List({ data }: { data: WorkflowsView }) {
   const names = new Map(data.machines.map((machine) => [machine.id, machine.name]))
   return (
@@ -192,9 +219,9 @@ function List({ data }: { data: WorkflowsView }) {
       {data.workflows.map((workflow) => (
         <Card key={workflow.name} title={workflow.name}>
           <Stack gap="xs">
-            {workflow.steps.map((step, index) => (
-              <Row key={String(index)} gap="sm" wrap>
-                <Text size="sm">{`${index + 1}. ${step.name}`}</Text>
+            {numbered(workflow.steps).map((step) => (
+              <Row key={step.label} gap="sm" wrap>
+                <Text size="sm">{step.label}</Text>
                 {step.needsApproval ? <Badge tone="warning">Needs approval</Badge> : null}
               </Row>
             ))}
