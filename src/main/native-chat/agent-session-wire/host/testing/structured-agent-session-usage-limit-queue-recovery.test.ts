@@ -523,3 +523,160 @@ it.each([
     expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'failed' })
   }
 )
+
+async function setupMailHoldRig(opts: {
+  enabled: boolean
+  superseded?: () => boolean
+  deferLimitTurn?: boolean
+}) {
+  let clock = NOW
+  let superseded = false
+  const current = await createQueuedMessageTestRig({
+    now: () => clock,
+    restartable: true,
+    usageLimitAutoContinue: {
+      isEnabled: () => opts.enabled,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      ...(opts.superseded
+        ? { isSupersededRun: () => opts.superseded!() }
+        : { isSupersededRun: () => superseded })
+    }
+  })
+  rig = current
+  const { host, store } = current
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await store.setSessionTabVisibility(SESSION, true)
+  const journal = (await host.conversation(SESSION)).journal
+  const fence = () => store.getRecord(SESSION)!.lease.runtimeFence
+  if (!opts.deferLimitTurn) {
+    await appendUsageLimitedTurn(journal, { fence: fence(), resetsAt: RESET })
+  }
+  return {
+    current,
+    host,
+    store,
+    journal,
+    fence,
+    setClock: (next: number) => {
+      clock = next
+    },
+    setSuperseded: (next: boolean) => {
+      superseded = next
+    }
+  }
+}
+
+it('releases held agent mail once a superseded run is cancelled while keeping personal drafts held (#73499)', async () => {
+  const { current, host, store, journal, fence, setSuperseded } = await setupMailHoldRig({
+    enabled: true,
+    deferLimitTurn: true
+  })
+  const working = await current.workingSend()
+  await current.settleAccepted(working, 'working')
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'usage-limited' },
+    {
+      kind: 'turn',
+      turnId: 'usage-limited',
+      providerTurnId: 'usage-limited',
+      state: 'running',
+      startedAt: NOW,
+      userItemId: agentJournalSubmissionKey(working)
+    },
+    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const personal = await current.send('check my draft later', 'queue-if-active').result
+  await appendUsageLimitedTurn(journal, {
+    fence: fence(),
+    resetsAt: RESET,
+    userItemId: agentJournalSubmissionKey(working)
+  })
+  const mail = await current.send('item comment update', 'queue-if-active', AGENT_MAIL).result
+  if (!personal.ok || !('queued' in personal.value) || !mail.ok || !('queued' in mail.value)) {
+    throw new Error('expected personal follow-up and agent mail to queue behind usage limit')
+  }
+  const personalId = personal.value.queued.messageId
+  const mailId = mail.value.queued.messageId
+  await host.usageLimitContinue.tick()
+  expect(await journal.queuedMessages.failureHolds()).toBe(true)
+  expect(await current.handoff(mailId)).toBeUndefined()
+
+  setSuperseded(true)
+  await host.usageLimitContinue.tick()
+  expect(store.getRecord(SESSION)?.usageLimitContinueCancel).toMatchObject({
+    resetsAt: RESET
+  })
+  expect(await journal.queuedMessages.failureHolds()).toBe(false)
+  await eventually(async () => expect((await current.handoff(mailId))?.handedOverAt).toBeDefined())
+  expect(await current.handoff(personalId)).toBeUndefined()
+})
+
+it.each([
+  { mode: 'auto-continue off', enabled: false, cancel: false },
+  { mode: 'cancelled continue', enabled: true, cancel: true }
+])(
+  'keeps mail held during active quota when $mode, then releases after reset (#73499)',
+  async ({ enabled, cancel }) => {
+    const { current, host, journal, fence, setClock } = await setupMailHoldRig({ enabled })
+    if (cancel) {
+      const cut = await journal.reads.usageLimitCut()
+      await host.usageLimitContinue.cancel({
+        sessionId: SESSION,
+        turnItemId: cut!.turnItemId,
+        resetsAt: RESET
+      })
+    }
+    setClock(NOW + 10_000)
+    const mail = await current.send('teammate update', 'queue-if-active', AGENT_MAIL).result
+    if (!mail.ok || !('queued' in mail.value)) {
+      throw new Error(`expected agent mail to queue during active quota: ${JSON.stringify(mail)}`)
+    }
+    const mailId = mail.value.queued.messageId
+    await host.usageLimitContinue.tick()
+    expect(await journal.queuedMessages.failureHolds()).toBe(true)
+    expect(await current.handoff(mailId)).toBeUndefined()
+
+    setClock(RESET + 1_000)
+    await host.usageLimitContinue.tick()
+    expect(await journal.queuedMessages.failureHolds()).toBe(false)
+    await eventually(async () =>
+      expect((await current.handoff(mailId))?.handedOverAt).toBeDefined()
+    )
+    const handed = (await current.handoff(mailId))!
+    await current.settleAccepted(handed.clientMessageId, 'mail-ok')
+    await journal.appendItem(
+      { provider: 'codex', threadId: THREAD, turnId: 'mail-ok-turn', ordinal: 0 },
+      {
+        kind: 'turn',
+        turnId: 'mail-ok-turn',
+        userItemId: agentJournalSubmissionKey(handed.clientMessageId),
+        state: 'completed',
+        outcome: 'success',
+        startedAt: RESET + 1_000,
+        completedAt: RESET + 1_000
+      },
+      { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    const followUpMail = current.send('later update', 'queue-if-active', AGENT_MAIL)
+    const followUpResult = await followUpMail.result
+    expect(followUpResult).toMatchObject({ ok: true })
+    if (followUpResult.ok) {
+      expect('queued' in followUpResult.value).toBe(false)
+    }
+  }
+)
+
+it('keeps agent mail queued while normal auto-continue is active (#73499)', async () => {
+  const { current, host, journal, setClock } = await setupMailHoldRig({ enabled: true })
+  setClock(NOW + 10_000)
+  const mail = await current.send('wait for auto-continue', 'queue-if-active', AGENT_MAIL).result
+  if (!mail.ok || !('queued' in mail.value)) {
+    throw new Error(`expected agent mail to wait for auto-continue: ${JSON.stringify(mail)}`)
+  }
+  await host.usageLimitContinue.tick()
+  expect(await journal.queuedMessages.failureHolds()).toBe(true)
+  expect(await current.handoff(mail.value.queued.messageId)).toBeUndefined()
+})

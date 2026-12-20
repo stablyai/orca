@@ -41,6 +41,8 @@ export function start(
   context: StructuredAgentSessionMutationContext,
   host: Parameters<typeof usageLimitContinueHostCalls>[0] & {
     reconcileRestartLeases?: () => Promise<void>
+    conversation: (id: string) => Promise<unknown>
+    wakeQueuedMessages: (id: string) => void
   },
   {
     conversationDelivery,
@@ -127,6 +129,20 @@ export function start(
       )
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
+    onMailHoldReleased: (id) => {
+      if (context.sessions.has(id)) {
+        host.wakeQueuedMessages(id)
+        return
+      }
+      void db.readers
+        .point({ sessionId: id, operation: { kind: 'metadata' } })
+        .then((head) =>
+          head.kind === 'metadata' && head.queueWaitingCount > 0
+            ? host.conversation(id).then(() => host.wakeQueuedMessages(id))
+            : undefined
+        )
+        .catch(() => undefined)
+    },
     unopenedRoots,
     stopRootCommits: db.onSessionCommit(unopenedRoots.committed),
     now: context.now

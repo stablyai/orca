@@ -23,6 +23,7 @@ import { assertQueuedCardConsumable } from './queued-messages/journal-queue-mail
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from './queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import type { JournalUsageLimitMailHoldFacts } from './queued-messages/usage-limit-mail-hold-facts'
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
@@ -46,6 +47,7 @@ type JournalDomainQueueSelection = {
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
    *  other agents' cards, which that work may need, go past it. */
   picks?: JournalQueuePicks
+  usageLimitMailHold?: JournalUsageLimitMailHoldFacts | null
 }
 
 export type JournalQueuePicks = { owner: string; owes?: boolean }
@@ -118,7 +120,8 @@ export function nextJournalDomainQueueCard(
               rows.filter((row) => row.clear_member).map((row) => String(row.message_id))
             )
           }
-        : undefined
+        : undefined,
+      selection.usageLimitMailHold
     )
     for (const row of rows) {
       // Past a waiting pick, a person's cards wait behind it; other agents' cards (mail, a task's

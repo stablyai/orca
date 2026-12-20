@@ -1,4 +1,5 @@
 import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
+import type { JournalUsageLimitMailHoldFacts } from './queued-messages/usage-limit-mail-hold-facts'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import {
   selectJournalEligibleQueueCard,
@@ -32,6 +33,7 @@ import type { JournalSqlScope } from './journal-sql-scope'
 export type JournalSqlQueueFacts = {
   reopenFloor: JournalReopenFloor | null
   mail?: JournalMailCustody
+  usageLimitMailHold?: JournalUsageLimitMailHoldFacts | null
 }
 
 export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (
@@ -149,16 +151,22 @@ export function readJournalSqlQueue(
         now: operation.now,
         steer: operation.steer,
         automatic: operation.automatic,
-        mail: facts.mail
+        mail: facts.mail,
+        usageLimitMailHold: facts.usageLimitMailHold
       })
       return { kind: 'next-input-card', card: selected.kind === 'selected' ? selected.card : null }
     }
     case 'failure-holds':
       return {
         kind: 'failure-holds',
-        held: readJournalDomainQueuePauseContext(db, target, facts.reopenFloor, []).pauses.some(
-          failureHoldsMail
-        )
+        held: readJournalDomainQueuePauseContext(
+          db,
+          target,
+          facts.reopenFloor,
+          [],
+          undefined,
+          facts.usageLimitMailHold
+        ).pauses.some(failureHoldsMail)
       }
     case 'edit-held':
       return {
@@ -177,7 +185,13 @@ export function readJournalSqlQueue(
     case 'pauses':
       return {
         kind: 'pauses',
-        pauses: readJournalDomainQueuePauses(db, target, facts.reopenFloor)
+        pauses: readJournalDomainQueuePauses(
+          db,
+          target,
+          facts.reopenFloor,
+          undefined,
+          facts.usageLimitMailHold
+        )
       }
     case 'user-stop-in-force':
       return { kind: 'user-stop-in-force', stop: readJournalDomainUserStopInForce(db, target) }

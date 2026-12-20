@@ -28,13 +28,15 @@ import {
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { JournalUsageLimitMailHoldFacts } from '../../agent-session-journal/queued-messages/usage-limit-mail-hold-facts'
 
 /** Read host context lazily during field initialization; session touch renews idle activity. */
 export function wireStructuredAgentSessionQueuedMessages(
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> & {
     touch: (sessionId: string) => void
   },
-  context: () => StructuredAgentSessionMutationContext
+  context: () => StructuredAgentSessionMutationContext,
+  usageLimitMailHold?: (sessionId: string) => JournalUsageLimitMailHoldFacts | null
 ) {
   const keptAgentPending = async (sessionId: string) => {
     const record = context().deps.store.getRecord(sessionId)
@@ -130,6 +132,7 @@ export function wireStructuredAgentSessionQueuedMessages(
         // Installed before anything reads the next card, so every reader applies the one mail rule.
         journal.queuedMessages.mailOwed = (source) =>
           context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
+        journal.queuedMessages.usageLimitMailHold = () => usageLimitMailHold?.(sessionId) ?? null
       }
       journal?.queuedMessages.editLeases.onDeadline(() => {
         void context()

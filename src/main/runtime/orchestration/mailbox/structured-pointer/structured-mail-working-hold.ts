@@ -1,8 +1,6 @@
 /** In a working chat, a mailbox's later mail waits behind its one waiting card and then goes folded,
  *  once the chat takes that card in. An escalation goes past the wait at once, as its own card. */
 
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
-import { parseBotItemMailOwnerSourced } from '../../../../../shared/bots/bot-item-owner'
 import type { MessageRow } from '../../db/orchestration-records'
 import { selectOwnedMail } from '../../structured-mail-owner-narrowing'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
@@ -17,17 +15,6 @@ import {
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 
 type Selection = Parameters<typeof selectOwnedMail>[1]
-
-function bypassesWorkingHold(
-  message: Pick<MessageRow, 'type' | 'from_handle' | 'payload'> | undefined
-): boolean {
-  return Boolean(
-    message &&
-    (message.type === 'escalation' ||
-      (message.from_handle === BOT_ITEM_MAIL_SENDER &&
-        parseBotItemMailOwnerSourced(message.payload)))
-  )
-}
 
 export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaiter> {
   /** Per mailbox: the card with mail other than escalations that the chat's queue last took. */
@@ -46,8 +33,8 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     operationId: string,
     card: readonly MessageRow[]
   ): void => {
-    // A card of escalations or owner item mail alone holds nothing: they go past the wait.
-    if (foldsWhileWorking(mailboxHandle) && card.some((message) => !bypassesWorkingHold(message))) {
+    // A card of escalations alone holds nothing: escalations go past the wait.
+    if (foldsWhileWorking(mailboxHandle) && card.some(({ type }) => type !== 'escalation')) {
       this.ordinaryCard.set(mailboxHandle, { sessionId, operationId })
     }
   }
@@ -87,18 +74,10 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     const idle = card.sessionId === sessionId ? await this.idle(sessionId) : undefined
     const { host } = this.admission().deps
     if (idle === false && (await host.waitingCard?.(sessionId, card.operationId))) {
-      const urgent = [
-        ...selectOwnedMail(this.admission().deps, {
-          ...selection,
-          types: ['escalation']
-        }),
-        ...selectOwnedMail(this.admission().deps, {
-          ...selection,
-          types: ['status'],
-          ownerSourcedItemMail: true
-        })
-      ].toSorted((a, b) => a.sequence - b.sequence)
-      for (const message of urgent) {
+      for (const message of selectOwnedMail(this.admission().deps, {
+        ...selection,
+        types: ['escalation']
+      })) {
         offered.add(`${message.id}:${sessionId}`)
         const step = await admitStructuredMailCard(
           this.admission(),
@@ -155,7 +134,10 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     this.parking.park(mailboxHandle, sessionId, reservedTypes)
     const ordinary = new Set<string>()
     for (const row of db.getStructuredMailSends(mailboxHandle)) {
-      if (row.session_id === sessionId && !bypassesWorkingHold(db.getMessageById(row.message_id))) {
+      if (
+        row.session_id === sessionId &&
+        db.getMessageById(row.message_id)?.type !== 'escalation'
+      ) {
         ordinary.add(row.operation_id)
       }
     }

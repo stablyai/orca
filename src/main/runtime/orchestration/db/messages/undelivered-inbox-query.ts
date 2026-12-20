@@ -1,10 +1,8 @@
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import type { MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 
 export type UndeliveredInboxOptions = {
-  ownerSourcedItemMail?: boolean
   excludeTypes?: readonly string[]
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
@@ -30,13 +28,6 @@ export function undeliveredInboxQuery(
     ...(options?.excludeRunOwnedDirect ? [`NOT ${runOwnsDirectMessageSql('messages')}`] : [])
   ]
   const params: (string | number)[] = [toHandle]
-  if (options?.ownerSourcedItemMail) {
-    conditions.push(
-      'from_handle = ?',
-      "CASE WHEN payload IS NOT NULL AND json_valid(payload) THEN json_type(payload) = 'object' AND json_type(payload, '$.ownerSourced') = 'true' ELSE 0 END = 1"
-    )
-    params.push(BOT_ITEM_MAIL_SENDER)
-  }
   if (types?.length) {
     conditions.push(`type IN (${types.map(() => '?').join(',')})`)
     params.push(...types)

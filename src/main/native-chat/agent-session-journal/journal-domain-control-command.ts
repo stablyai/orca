@@ -11,14 +11,13 @@ import {
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { JournalWriterCoordinate } from './journal-writer-effects'
-import type { JournalStopSettleFact } from './journal-writer-host-facts'
+import type { JournalWriterHostFacts } from './journal-writer-host-facts'
 import type { JournalAppendResult, JournalStopAcceptance } from './journal-store-contracts'
 import type { JournalStopEvent } from './durable-rows/journal-row-schema'
 import {
   foldJournalQueuePauseMark,
   journalManualStop,
-  type JournalQueuePauseMarks,
-  type JournalReopenFloor
+  type JournalQueuePauseMarks
 } from './queued-messages/queued-message-pause-marks'
 import { journalRowBase } from './writing/journal-row-builders'
 import { assertJournalFence } from './writing/journal-write-guards'
@@ -29,19 +28,13 @@ import { withdrawStopTakenBackReplies } from './connector-replies/journal-connec
 import { applyJournalDomainItem } from './journal-domain-item'
 import { observeJournalDomainInputStop } from './journal-domain-input-ends'
 import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
-import {
-  journalDomainQueueAwaitsReopen,
-  readJournalDomainQueuePauses
-} from './journal-domain-queue-reads'
+import * as queueReads from './journal-domain-queue-reads'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { queueWaitingPersonalSteers } from './journal-domain-stop-steers'
 import { readJournalDomainVisibleItem } from './journal-domain-visible-item'
-import {
-  journalDomainEditLeaseDeadline,
-  retireJournalDomainEditHolds
-} from './journal-domain-edit-leases'
+import * as editLeases from './journal-domain-edit-leases'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -82,7 +75,7 @@ export function applyJournalDomainControlCommand(
   db: Database.Database,
   target: Target,
   operation: JournalDomainControlOperation,
-  facts: { stopSettle?: JournalStopSettleFact; reopenFloor?: JournalReopenFloor | null },
+  facts: Pick<JournalWriterHostFacts, 'stopSettle' | 'reopenFloor' | 'usageLimitMailHold'>,
   savedAt: number
 ): JournalDomainControlCommit {
   if (!db.isTransaction) {
@@ -109,7 +102,10 @@ export function applyJournalDomainControlCommand(
     return appendShutdownCut(db, target, operation.input, facts, savedAt, result)
   }
   // Nothing awaits reopening: no mark, event or receipt row.
-  if (operation.kind === 'queue-reopen-mark' && !journalDomainQueueAwaitsReopen(db, target)) {
+  if (
+    operation.kind === 'queue-reopen-mark' &&
+    !queueReads.journalDomainQueueAwaitsReopen(db, target)
+  ) {
     return result
   }
   assertJournalFence(operation.fence, Number(head.highest_fence))
@@ -123,7 +119,14 @@ export function applyJournalDomainControlCommand(
       return acceptStop(db, target, operation, savedAt, result)
     case 'queue-resume':
       if (operation.onlyRestarted) {
-        const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null)
+        const { reopenFloor = null, usageLimitMailHold } = facts
+        const pauses = queueReads.readJournalDomainQueuePauses(
+          db,
+          target,
+          reopenFloor,
+          undefined,
+          usageLimitMailHold
+        )
         if (pauses.length === 0 || pauses.some((pause) => pause.reason !== 'restarted')) {
           return result
         }
@@ -182,8 +185,8 @@ function acceptStop(
     const ids = cards.map((card) => card.messageId)
     // A card the Stop's own withdrawal returned is published once, as the Stop left it.
     result.cards = [...result.cards.filter((card) => !ids.includes(card.messageId)), ...cards]
-    if (retireJournalDomainEditHolds(db, target, ids)) {
-      result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
+    if (editLeases.retireJournalDomainEditHolds(db, target, ids)) {
+      result.editDeadline = editLeases.journalDomainEditLeaseDeadline(db, target, savedAt)
     }
     return ids
   })
@@ -267,7 +270,7 @@ function appendShutdownCut(
   db: Database.Database,
   target: Target,
   input: Extract<JournalDomainControlOperation, { kind: 'shutdown-cut' }>['input'],
-  facts: { stopSettle?: JournalStopSettleFact },
+  facts: Pick<JournalWriterHostFacts, 'stopSettle'>,
   savedAt: number,
   result: JournalDomainControlCommit
 ): JournalDomainControlCommit {

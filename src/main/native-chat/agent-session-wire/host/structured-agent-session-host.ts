@@ -39,7 +39,11 @@ export class StructuredAgentSessionHost {
     observeRows: () =>
       this.rewindCheckpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
   })
-  private readonly queued = wireQueuedMessages(this.sessions, () => this.mutationContext())
+  private readonly queued = wireQueuedMessages(
+    this.sessions,
+    () => this.mutationContext(),
+    (id) => this.usageLimitContinue?.mailHoldFacts(id) ?? null
+  )
   // Journal publication renews idle activity.
   private readonly clientDelivery = new StructuredAgentSessionClientDelivery(
     this.sessions,

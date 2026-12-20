@@ -173,6 +173,7 @@ export async function runUsageLimitContinueSweep(args: {
   candidates: Iterable<string>
   scopedIds?: ReadonlySet<string>
   onSwept?: (id: string) => void
+  onMailHold?: (id: string, cut: HostUsageLimitCut | null) => void
   activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
   noteLimitReached?: (id: string, read: HostUsageLimitCut | null) => void
   noteLimitedCut: (id: string, read: HostUsageLimitCut | null) => void
@@ -263,6 +264,7 @@ export async function runUsageLimitContinueSweep(args: {
         }
       }
     }
+    args.onMailHold?.(id, cut)
     const canTry = cut && continuable(id, cut) && !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
     if (canTry) {
       holds.askForRelaunchRoom(id, cut, deps.now())

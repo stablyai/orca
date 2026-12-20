@@ -127,6 +127,7 @@ export function selectJournalEligibleQueueCard(
         activeTurnItemId: state.activeTurnItemId,
         automatic: true,
         mail: facts.mail,
+        ...(facts.usageLimitMailHold ? { usageLimitMailHold: facts.usageLimitMailHold } : {}),
         mailOnly,
         mailJoinsTurn,
         // Gate boundary drain on !owed so a second follow-up cannot claim while the first is in handover.

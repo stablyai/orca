@@ -7,8 +7,12 @@ import type * as journalTypes from '../../../../shared/agent-session/journal/age
 
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
-import { isOwnerSourcedBotItemMail } from '../../../../shared/bots/bot-item-owner'
-import * as pauseMarks from './queued-message-pause-marks'
+import {
+  journalQueueReopenBoundary,
+  journalUserStopInForce,
+  type JournalQueuePauseMarks,
+  type JournalReopenFloor
+} from './queued-message-pause-marks'
 
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
 
@@ -62,7 +66,7 @@ export type JournalQueuePauseRestatement = {
 }
 
 export function journalQueuePauseRestatement(
-  marks: pauseMarks.JournalQueuePauseMarks,
+  marks: JournalQueuePauseMarks,
   latestAcceptedTurnSequence: number,
   pauses: readonly DerivedQueuePause[],
   latestPersonAcceptedTurnSequence = latestAcceptedTurnSequence
@@ -70,8 +74,7 @@ export function journalQueuePauseRestatement(
   return {
     lifted: latestAcceptedTurnSequence > 0 || marks.resumedSequence > 0,
     failureHeld: pauses.some((pause) => pause.reason === 'failed'),
-    liveStop:
-      pauseMarks.journalUserStopInForce(marks, latestPersonAcceptedTurnSequence)?.event ?? null,
+    liveStop: journalUserStopInForce(marks, latestPersonAcceptedTurnSequence)?.event ?? null,
     reopened: pauses.some((pause) => pause.reason === 'restarted'),
     ...(marks.cleared
       ? {
@@ -95,7 +98,7 @@ export function failedQueueTurnSequence(failedAt: number, resumedSequence: numbe
 
 export type QueuePauseFacts = {
   epoch: string
-  marks: pauseMarks.JournalQueuePauseMarks
+  marks: JournalQueuePauseMarks
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   failedAt?: number
@@ -104,7 +107,7 @@ export type QueuePauseFacts = {
   /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
    *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
   limitAwaitsContinue?: boolean
-  reopenFloor: pauseMarks.JournalReopenFloor | null
+  reopenFloor: JournalReopenFloor | null
 }
 export type QueuePauseContext = QueuePauseFacts & {
   pauses: readonly DerivedQueuePause[]
@@ -118,7 +121,7 @@ export function createQueuePauseContext(
 ): QueuePauseContext {
   const { epoch, marks, latestAcceptedTurnSequence } = input
   const pauses: DerivedQueuePause[] = []
-  const stop = pauseMarks.journalUserStopInForce(
+  const stop = journalUserStopInForce(
     marks,
     input.latestPersonAcceptedTurnSequence ?? latestAcceptedTurnSequence
   )
@@ -138,7 +141,7 @@ export function createQueuePauseContext(
   if (cleared && !cleared.lifted) {
     pauses.push({ reason: 'cleared', since: { epoch, sequence: cleared.sequence } })
   }
-  const sequence = pauseMarks.journalQueueReopenBoundary(epoch, marks, input.reopenFloor)
+  const sequence = journalQueueReopenBoundary(epoch, marks, input.reopenFloor)
   if (sequence > 0) {
     pauses.push({ reason: 'restarted', since: { epoch, sequence } })
   }
@@ -197,7 +200,7 @@ function heldSince(
   sequence: number,
   card: QueueCard,
   input: {
-    marks: pauseMarks.JournalQueuePauseMarks
+    marks: JournalQueuePauseMarks
     latestAcceptedTurnSequence: number
     latestPersonAcceptedTurnSequence?: number
   }
@@ -212,10 +215,7 @@ function heldSince(
 const pauseMembership = new WeakMap<DerivedQueuePause, ReadonlySet<string>>()
 
 function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
-  if (
-    ((pause.reason === 'stopped' || pause.mailRuns) && orchestrationMailNotice(card.body?.from)) ||
-    (pause.reason === 'failed' && isOwnerSourcedBotItemMail(card.body?.from))
-  ) {
+  if ((pause.reason === 'stopped' || pause.mailRuns) && orchestrationMailNotice(card.body?.from)) {
     return false
   }
   if (pause.messageIds) {

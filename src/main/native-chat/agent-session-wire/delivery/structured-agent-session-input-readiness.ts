@@ -17,7 +17,6 @@ import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import { isOwnerSourcedBotItemMail } from '../../../../shared/bots/bot-item-owner'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 
 /** A host-origin submission's original queued card ID, when automatic delivery claimed a card. */
@@ -97,7 +96,7 @@ export async function structuredAutomaticMailWaits(
     return false
   }
   return Boolean(
-    (!isOwnerSourcedBotItemMail(body.from) && (await journal.queuedMessages.failureHolds())) ||
+    (await journal.queuedMessages.failureHolds()) ||
     (work?.hasActionablePrompt() && !pendingPromptsAllUnanswerableHere(work.actionablePrompts()))
   )
 }

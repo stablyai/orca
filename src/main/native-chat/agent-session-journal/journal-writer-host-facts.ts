@@ -13,6 +13,7 @@ import type {
   JournalStopSettle
 } from './queued-messages/queued-message-pause-marks'
 import type { JournalAutomaticSubmissionFacts } from './journal-automatic-submission'
+import type { JournalUsageLimitMailHoldFacts } from './queued-messages/usage-limit-mail-hold-facts'
 
 export type JournalMailCustody = readonly (readonly [string, QueuedMessageOwed])[]
 
@@ -27,6 +28,8 @@ export type JournalWriterHostFacts = {
   openedThrough?: AgentJournalCursor
   /** This handle's unmarked reopen boundary. */
   reopenFloor?: JournalReopenFloor | null
+  /** Serializable usage-limit continuation state for releasing never-lifting mail holds. */
+  usageLimitMailHold?: JournalUsageLimitMailHoldFacts | null
   /** Orchestration senders (by `journalMailSenderKey`) and whether their mail is still owed. */
   mail?: JournalMailCustody
   /** The handover answer, asked only after the writer validated the consumed card. */

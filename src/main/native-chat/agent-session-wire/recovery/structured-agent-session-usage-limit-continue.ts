@@ -25,6 +25,7 @@ import { UsageLimitProviderTracker } from './structured-agent-session-usage-limi
 import { followMove, timedQuota } from './structured-agent-session-usage-limit-account-cache'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import { UsageLimitMailHoldTracker } from './structured-agent-session-usage-limit-mail-hold'
 import { isSignedOutContinueAllowed } from '../../../providers/accounts/automatic-switch-onward'
 import type {
   UsageLimitContinueSendCut as Cut,
@@ -55,6 +56,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly cancelling = new Set<string>()
   private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
+  private readonly mailHolds: UsageLimitMailHoldTracker
   private readonly schedule: UsageLimitSweepSchedule
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
@@ -73,6 +75,13 @@ export class StructuredAgentSessionUsageLimitContinue {
   constructor(private readonly deps: UsageLimitSweepDeps) {
     this.startedAt = deps.now()
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
+    this.mailHolds = new UsageLimitMailHoldTracker({
+      host: deps.host,
+      holds: this.holds,
+      attempts: this.attempts,
+      now: deps.now,
+      onReleased: deps.onMailHoldReleased
+    })
     const switchReset = (id: string, cut: HostUsageLimitCut) =>
       this.holds.withSwitchReset(id, timedQuota(deps, id, cut))
     this.cold = new UsageLimitColdCuts({
@@ -101,6 +110,7 @@ export class StructuredAgentSessionUsageLimitContinue {
           candidates,
           scopedIds,
           onSwept,
+          onMailHold: this.mailHolds.reconcile,
           activeCut: this.activeCut,
           noteLimitReached: this.noteLimitReached,
           noteLimitedCut: this.noteLimitedCut,
@@ -168,6 +178,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.attempts.clear()
     this.restarts.clear()
     this.holds.clear()
+    this.mailHolds.clear()
     this.deps.accountSwitch?.clear()
   }
 
@@ -220,7 +231,13 @@ export class StructuredAgentSessionUsageLimitContinue {
       onHidden: this.deps.unopenedRoots?.clear,
       told: this.told,
       attempts: this.attempts,
-      retainables: [this.limitedProviders, this.cold, this.holds, this.deps.accountSwitch]
+      retainables: [
+        this.limitedProviders,
+        this.cold,
+        this.holds,
+        this.mailHolds,
+        this.deps.accountSwitch
+      ]
     })
   }
 
@@ -228,6 +245,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     const active = this.activeCut(id, read)
     this.noteLimitReached(id, active)
     this.noteLimitedCut(id, active?.signedOut || active?.switchOnly ? null : active)
+    this.mailHolds.observe(id, active)
     return resolveUsageLimitReadState({
       deps: this.deps,
       holds: this.holds,
@@ -278,6 +296,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     (!cut.switchOnly || (this.holds.isSwitchedMove(id, cut) && followMove(this.deps, id, cut))) &&
     isSignedOutContinueAllowed(this.deps.host, id, cut)
 
+  mailHoldFacts = (id: string) => this.mailHolds.facts(id)
+
   private updateCancel = (
     input: { sessionId: string; turnItemId: string; resetsAt: number },
     write: (id: string, cut: { turnItemId: string; resetsAt: number }) => Promise<unknown>,
@@ -291,7 +311,12 @@ export class StructuredAgentSessionUsageLimitContinue {
       input,
       write,
       allowSwitch
-    })
+    }).then(async () =>
+      this.mailHolds.reconcile(
+        input.sessionId,
+        this.activeCut(input.sessionId, await this.cold.read(input.sessionId, true))
+      )
+    )
 
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
     const key = JSON.stringify([input.sessionId, identity(input)])

@@ -1,4 +1,8 @@
 import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
+import {
+  usageLimitMailHoldMemoKey,
+  type JournalUsageLimitMailHoldFacts
+} from './queued-messages/usage-limit-mail-hold-facts'
 import type {
   JournalSqlQueueFacts,
   JournalSqlQueueRead,
@@ -80,6 +84,8 @@ export type JournalSqlQueueWrite =
 export class SqlJournalQueuedMessages {
   /** Read-only custody for each sender; the host installs its orchestration owner once. */
   mailOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
+  /** Read-only usage-limit continuation state for releasing never-lifting mail holds. */
+  usageLimitMailHold: (() => JournalUsageLimitMailHoldFacts | null) | undefined
   readonly editLeases: SqlQueuedMessageEditLeases
   private revisionKey: string
   private waitingCardCount: number | undefined
@@ -98,10 +104,19 @@ export class SqlJournalQueuedMessages {
 
   /** The host facts every queue read and write carries. */
   facts(mail?: JournalMailCustody): JournalSqlQueueFacts {
+    const usageLimitMailHold = this.usageLimitMailHold?.()
     return {
       reopenFloor: this.reopenFloor(),
-      ...(mail?.length ? { mail } : {})
+      ...(mail?.length ? { mail } : {}),
+      ...(usageLimitMailHold ? { usageLimitMailHold } : {})
     }
+  }
+
+  pauseMemoKey(): string {
+    return JSON.stringify([
+      this.reopenFloor(),
+      usageLimitMailHoldMemoKey(this.usageLimitMailHold?.())
+    ])
   }
 
   answerMail(cards: readonly QueuedMessageRow[]): JournalMailCustody {

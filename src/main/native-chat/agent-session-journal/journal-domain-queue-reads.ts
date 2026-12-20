@@ -17,6 +17,7 @@ import {
   readJournalDomainQueuePauseContext,
   readJournalDomainQueueStopState
 } from './journal-domain-queue-pauses'
+import type { JournalUsageLimitMailHoldFacts } from './queued-messages/usage-limit-mail-hold-facts'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -135,7 +136,8 @@ export function readJournalDomainQueuePauses(
   db: Database.Database,
   target: Target,
   reopenFloor: JournalReopenFloor | null,
-  rows = readJournalDomainLiveQueueRows(db, target)
+  rows = readJournalDomainLiveQueueRows(db, target),
+  usageLimitMailHold?: JournalUsageLimitMailHoldFacts | null
 ): DerivedQueuePause[] {
   const cards = rows
     .map(({ card }) => card)
@@ -144,7 +146,9 @@ export function readJournalDomainQueuePauses(
     db,
     target,
     reopenFloor,
-    cards.map((card) => card.messageId)
+    cards.map((card) => card.messageId),
+    undefined,
+    usageLimitMailHold
   )
   const { cleared } = context.marks
   return deriveQueuePauses({

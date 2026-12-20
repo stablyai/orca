@@ -7,21 +7,17 @@ import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { journalDomainLinkedInputs } from './journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
-import {
-  readJournalDomainQueuePauseContext,
-  readJournalDomainQueueStopState
-} from './journal-domain-queue-pauses'
+import * as queuePauses from './journal-domain-queue-pauses'
 import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { isJournalSqlLatestFailedTurn } from './journal-sql-failed-turn-continuation'
 import { failureHoldsMail } from './queued-messages/queued-message-pause'
 import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
-import { isOwnerSourcedBotItemMail } from '../../../shared/bots/bot-item-owner'
 import * as carriedCards from './journal-domain-carried-cards'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import { journalDomainPublicCursor } from './journal-domain-context-replacement'
-import * as queueBytes from './queued-messages/queued-message-published-bytes'
+import * as publishedBytes from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalSendAdmissionResult } from './journal-send-admission'
 
@@ -156,7 +152,7 @@ export function applyJournalSqlSendAdmission(
   const failedTurn =
     operation.continuationOfTurnItemId !== undefined && operation.continuationMode === 'failed-turn'
   if (failedTurn) {
-    const stop = readJournalDomainQueueStopState(db, scope)
+    const stop = queuePauses.readJournalDomainQueueStopState(db, scope)
     if (
       !isJournalSqlLatestFailedTurn(eligibility.context, operation.continuationOfTurnItemId!) ||
       journalQueueStopHolds(stop.marks, stop.latestAcceptedTurnSequence)
@@ -168,13 +164,17 @@ export function applyJournalSqlSendAdmission(
   let staleMail = false
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
-    if (!queue && operation.fromAgent && !isOwnerSourcedBotItemMail(input.body.from)) {
-      queue = readJournalDomainQueuePauseContext(
-        db,
-        scope,
-        facts.reopenFloor ?? null,
-        []
-      ).pauses.some(failureHoldsMail)
+    if (!queue && operation.fromAgent) {
+      queue = queuePauses
+        .readJournalDomainQueuePauseContext(
+          db,
+          scope,
+          facts.reopenFloor ?? null,
+          [],
+          undefined,
+          facts.usageLimitMailHold
+        )
+        .pauses.some(failureHoldsMail)
     }
     if (!queue) {
       const next = nextJournalDomainQueueCard(db, scope, {
@@ -182,7 +182,8 @@ export function applyJournalSqlSendAdmission(
         now: savedAt,
         automatic: failedTurn,
         steer: false,
-        mail: facts.mail
+        mail: facts.mail,
+        usageLimitMailHold: facts.usageLimitMailHold
       })
       if (next.kind === 'needs-custody') {
         return empty(next)
@@ -223,8 +224,8 @@ export function applyJournalSqlSendAdmission(
         AND message_id NOT IN (SELECT value FROM json_each(?))`)
         .get(...scope.prefix, JSON.stringify(carriedIds))!.bytes
     )
-    const refusal = queueBytes.queuedMessagePublishedBytesRefusal(
-      queuedBytes + queueBytes.publishedQueuedBodyBytes(input.body),
+    const refusal = publishedBytes.queuedMessagePublishedBytesRefusal(
+      queuedBytes + publishedBytes.publishedQueuedBodyBytes(input.body),
       operation.fromPerson
     )
     if (refusal) {

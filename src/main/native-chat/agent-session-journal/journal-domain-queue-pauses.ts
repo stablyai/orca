@@ -20,6 +20,12 @@ import {
   readJournalSqlTurnUsageLimit,
   readJournalSqlUsageLimitCut
 } from './journal-sql-status-cuts'
+import { USAGE_LIMIT_CONTINUE_CHAIN_LIMIT } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import {
+  usageLimitCutMailHoldReleased,
+  type JournalUsageLimitMailHoldFacts
+} from './queued-messages/usage-limit-mail-hold-facts'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -63,7 +69,8 @@ export function readJournalDomainQueuePauseContext(
   target: Target,
   reopenFloor: JournalReopenFloor | null,
   messageIds: readonly string[],
-  snapshot?: { head: SqliteRow; clearMembers: ReadonlySet<string> }
+  snapshot?: { head: SqliteRow; clearMembers: ReadonlySet<string> },
+  usageLimitMailHold?: JournalUsageLimitMailHoldFacts | null
 ): QueuePauseContext {
   const prefix = [target.sessionId, target.epoch] as const
   const head =
@@ -124,7 +131,7 @@ export function readJournalDomainQueuePauseContext(
       latestPersonAcceptedTurnSequence: accepted.latestPersonAcceptedSequence,
       failedAt,
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
-        ? failedTurnLimitFacts(db, target, turnItemId, commandTurn)
+        ? failedTurnLimitFacts(db, target, turnItemId, commandTurn, usageLimitMailHold)
         : {}),
       reopenFloor
     },
@@ -138,16 +145,41 @@ function failedTurnLimitFacts(
   db: Database.Database,
   target: Target,
   turnItemId: string,
-  commandTurn: boolean
+  commandTurn: boolean,
+  usageLimitMailHold?: JournalUsageLimitMailHoldFacts | null
 ): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue'> {
   const status = new JournalSqlStatusContext(
     new JournalSqlScope(db, target.sessionId, target.epoch)
   )
-  const failedAtUsageLimit = readJournalSqlTurnUsageLimit(status, turnItemId) !== null
+  const limit = readJournalSqlTurnUsageLimit(status, turnItemId)
+  if (!limit) {
+    return { failedAtUsageLimit: false, limitAwaitsContinue: false }
+  }
+  const cut = readJournalSqlUsageLimitCut(status)
+  if (commandTurn) {
+    const released =
+      cut !== null &&
+      usageLimitCutMailHoldReleased(cut, usageLimitMailHold, USAGE_LIMIT_CONTINUE_CHAIN_LIMIT)
+    return { failedAtUsageLimit: true, limitAwaitsContinue: cut !== null && !released }
+  }
+  const displayed = cut?.turnItemId === turnItemId ? null : status.displayed(turnItemId)
+  const turn = displayed ? readAgentJournalTurn(displayed.body) : null
+  const effectiveCut =
+    cut?.turnItemId === turnItemId
+      ? cut
+      : {
+          turnItemId,
+          ...limit,
+          chain: 0,
+          turnEndedAt: turn?.completedAt ?? displayed?.recoveredAt
+        }
   return {
-    failedAtUsageLimit,
-    limitAwaitsContinue:
-      failedAtUsageLimit && (!commandTurn || readJournalSqlUsageLimitCut(status) !== null)
+    failedAtUsageLimit: true,
+    limitAwaitsContinue: !usageLimitCutMailHoldReleased(
+      effectiveCut,
+      usageLimitMailHold,
+      USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
+    )
   }
 }
 
