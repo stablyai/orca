@@ -1,5 +1,6 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
+import { managedAgyBinary } from '../../antigravity/profiles/agy-profile-launch'
 import { delimiter, isAbsolute } from 'node:path'
 import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
@@ -114,7 +115,12 @@ export async function resolveAcpLaunchCommandAsync(
     )
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
-    return resolve(pathEnv)
+    const launch = await resolve(pathEnv)
+    if (spec.agent === 'antigravity' && spec.env?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE === '1') {
+      const binary = await managedAgyBinary(launch.command, pathEnv, homePath)
+      return { ...launch, command: binary.binaryPath, version: binary.version }
+    }
+    return launch
   }
   const pin = managedRuntime.pin()
   const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)

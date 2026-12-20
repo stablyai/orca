@@ -1,3 +1,9 @@
+import { antigravityHostAccountHome } from '../antigravity-host-acp'
+import {
+  agyProfileRoutingEnabled,
+  selectedAgyProfile,
+  rejectAgyDirectoryOverrides
+} from './agy-profile-launch'
 import { AcpListingRefused } from '../../acp/discovery/acp-listing-refused'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -21,6 +27,16 @@ import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../antigravity-chat-home'
 import * as slots from '../antigravity-session-slot-lookup'
 import { profileCredential } from './antigravity-profile-credential'
 import * as profiles from './antigravity-profile-paths'
+
+export async function agySessionHome(
+  data: string,
+  userHome: string
+): Promise<AgentSessionAccountHome> {
+  const profile = agyProfileRoutingEnabled() ? await selectedAgyProfile(data, userHome) : null
+  return profile
+    ? { variable: 'GEMINI_HOME', path: profile.profileDir }
+    : antigravityHostAccountHome(userHome)
+}
 
 export function isProfilePath(path: string) {
   return (
@@ -123,7 +139,18 @@ export function profileAcpSpec(
   }
   return {
     ...base,
-    args: (options) => [...base.args(options), ...args(namingFolder ?? app)],
+    args: (options) => {
+      const [acp, ...rest] = base.args(options)
+      return [acp, ...args(namingFolder ?? app), ...rest]
+    },
+    commandSettingArgs: (tokens) => {
+      rejectAgyDirectoryOverrides(tokens)
+      return [...tokens]
+    },
+    userLaunchArgs: (tokens, env, cwd) => {
+      rejectAgyDirectoryOverrides(tokens)
+      return base.userLaunchArgs!(tokens, env, cwd)
+    },
     env: { ...base.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', AGY_UNIFIED_LOGIN: 'true' },
     readsAntigravityChatAuth: false,
     scrubEnvironment: (env, inherited) => scrubAgyOrcaHomeEnvironment(env, inherited),

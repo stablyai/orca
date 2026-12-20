@@ -1,7 +1,7 @@
 // Every Antigravity chat runs `agy acp`: on agy's own home and login for a Google account, or on a
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
 
-import { profileAcpSpec, profileHome } from './profiles/antigravity-profile-session'
+import { agySessionHome, profileAcpSpec, profileHome } from './profiles/antigravity-profile-session'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import {
@@ -318,10 +318,9 @@ export const ANTIGRAVITY_LAUNCH_SPEC = {
     followsSelectionBeforeFirstTurn: true,
     specFor: agyOrcaHomeSpec,
     otherSpecs: [ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC],
-    // The saved method alone picks the home, so nothing here waits on agy.
     select: async (input) =>
       antigravityChatRunsOnAgyHome(input.settings.antigravityChatAuth)
-        ? antigravityHostAccountHome(input.homePath)
+        ? agySessionHome(input.stateDirectory, input.homePath)
         : antigravityAgyOrcaAccountHome(input.stateDirectory),
     // A key coming or going decides whether key chats and their listings run.
     selectionRevision: antigravityAgyOrcaHomeRevision,

@@ -1,3 +1,4 @@
+import { stripAgyHostEnvironment } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { win32 as pathWin32 } from 'node:path'
 import {
   isWindowsGitBashShellPath,
@@ -130,6 +131,7 @@ export function createPtyShellLaunchPlan(
     }
     const codexHomeWslInfo = env.CODEX_HOME ? parseWslPath(env.CODEX_HOME) : null
     if (pathWin32.basename(shellPath).toLowerCase() === 'wsl.exe') {
+      stripAgyHostEnvironment(env)
       if (codexHomeWslInfo) {
         const launchWslDistro = resolvedWslContext?.distro
         if (launchWslDistro && launchWslDistro !== codexHomeWslInfo.distro) {

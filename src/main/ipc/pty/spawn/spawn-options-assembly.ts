@@ -1,3 +1,4 @@
+import { routeAgyTerminal } from '../../../antigravity/profiles/agy-terminal-routing'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -149,7 +150,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     isRoot: !connectionId && input.codexRuntime !== 'wsl' && process.getuid?.() === 0,
     env: [env, process.env]
   })
-  const launchCommand = rootLaunch?.command ?? viewedCommand
+  const initial = rootLaunch?.command ?? viewedCommand
+  const launchCommand = await routeAgyTerminal(initial, shell, isLocalHostShell, env)
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,
@@ -233,12 +235,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
-    await injectTerminalProjectEnv({
-      store: input.store,
-      worktreeId: args.worktreeId,
-      spawnOptions,
-      env
-    })
+    const { store } = input
+    const { worktreeId } = args
+    await injectTerminalProjectEnv({ store, worktreeId, spawnOptions, env })
     // Daemon spawns must honor saved Windows shell preference too.
     if (effectiveShellOverride !== undefined) {
       spawnOptions.shellOverride = effectiveShellOverride

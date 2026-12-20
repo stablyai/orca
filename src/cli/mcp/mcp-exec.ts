@@ -29,7 +29,7 @@ function resolveLaunch(server: CommandServer, cwd: string) {
 }
 
 /** Runs the server as a child and passes its exit on, for a platform with no execve. */
-function runAsWrapper(
+export function runAsWrapper(
   program: string,
   args: string[],
   env: NodeJS.ProcessEnv,

@@ -1,0 +1,121 @@
+import { antigravityUserHome } from '../antigravity-chat-user-skills'
+import { homedir } from 'node:os'
+import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
+import { resolveAgyBinary } from './agy-isolation-binary'
+import { probeAgyIsolationCapability } from './agy-isolation-capability'
+import { join } from 'node:path'
+import { lstatIfPresent } from '../../filesystem/merged-directory-link'
+import {
+  ANTIGRAVITY_UNIFIED_SESSION_FILE,
+  antigravityTokenFileForSlot
+} from '../native-credential-slot'
+import {
+  ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
+  readAntigravityHostPointer,
+  requireAntigravityProfile
+} from './antigravity-profile-paths'
+
+// Selection and the legacy credential writers must cut over together.
+export function agyProfileRoutingEnabled(): boolean {
+  return false
+}
+
+export async function selectedAgyProfile(data: string, userHome = homedir()) {
+  const selection = await readAntigravityHostPointer(data, { userHome })
+  if (selection.kind === 'invalid') {
+    throw new Error(`Cannot launch agy: ${selection.reason}`)
+  }
+  return selection.kind === 'managed' ? selection : null
+}
+
+export function rejectAgyDirectoryOverrides(args: readonly string[]) {
+  if (args.some((arg) => /^--?(?:gemini[-_]dir|app[-_]data[-_]dir)(?:=|$)/i.test(arg))) {
+    throw new Error('Cannot override directories for a managed agy account.')
+  }
+}
+
+export async function managedAgyBinary(command: string, pathEnv: string, userHome: string) {
+  const result = await probeAgyIsolationCapability({ command, pathEnv, userHome })
+  if (result.status !== 'supported') {
+    throw new Error(`Cannot isolate this agy installation (${result.status}).`)
+  }
+  return result
+}
+
+export async function resolveAgyProfileLaunch(
+  data: string,
+  pin: string,
+  args: string[],
+  inherited: NodeJS.ProcessEnv
+) {
+  const user = antigravityUserHome(inherited)
+  const account = pin === 'current' ? (inherited.ORCA_AGY_PIN ?? pin) : pin
+  const path = inherited.PATH ?? inherited.Path ?? ''
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(inherited)) {
+    if (value !== undefined) {
+      env[key] = value
+    }
+  }
+  if (account !== 'current') {
+    env.ORCA_AGY_PIN = account
+  }
+  const profile =
+    account === 'current'
+      ? (await selectedAgyProfile(data, user))?.profileDir
+      : account === 'default'
+        ? undefined
+        : account.startsWith('id:')
+          ? await requireAntigravityProfile(data, account.slice(3), user)
+          : null
+  if (profile === null) {
+    throw new Error('Invalid agy launch account.')
+  }
+  if (!profile) {
+    const binary = await resolveAgyBinary('agy', path)
+    if (!binary) {
+      throw new Error('Could not find agy on PATH.')
+    }
+    return { program: binary.binaryPath, args, env }
+  }
+  rejectAgyDirectoryOverrides(args)
+  const capability = await managedAgyBinary('agy', path, user)
+  const app = ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
+  const entry = async (name: string) => {
+    const file = await lstatIfPresent(join(profile, app, name))
+    if (
+      file &&
+      (!file.isFile() ||
+        file.nlink !== 1n ||
+        (process.getuid && Number(file.uid) !== process.getuid()))
+    ) {
+      throw new Error('Unsafe agy login file.')
+    }
+    return file
+  }
+  const unified = !!(await entry(ANTIGRAVITY_UNIFIED_SESSION_FILE))
+  if (!(await entry(antigravityTokenFileForSlot(unified ? 'unified' : 'legacy')))?.size) {
+    throw new Error('Missing private agy login.')
+  }
+  if (unified && !capability.supportsUnified) {
+    throw new Error('Update agy to use this login.')
+  }
+  scrubAgyOrcaHomeEnvironment(env, inherited)
+  for (const key of Object.keys(env)) {
+    if (/^(?:AGY_CLI_FORCE_FILE_TOKEN_STORAGE|AGY_UNIFIED_LOGIN|GEMINI_HOME)$/i.test(key)) {
+      delete env[key]
+    }
+  }
+  env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'
+  env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
+  env.AGY_UNIFIED_LOGIN = String(unified)
+  env.GEMINI_HOME = profile
+  return {
+    program: capability.binaryPath,
+    args:
+      args[0] === 'acp'
+        ? ['acp', '--gemini-dir', profile, '--app-data-dir', app, ...args.slice(1)]
+        : ['--gemini_dir', profile, '--app_data_dir', app, ...args],
+    env
+  }
+}

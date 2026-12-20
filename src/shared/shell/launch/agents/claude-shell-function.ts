@@ -1,4 +1,9 @@
 import {
+  POSIX_AGY_FUNCTION,
+  FISH_AGY_FUNCTION,
+  POWERSHELL_AGY_FUNCTION
+} from './agy-shell-function'
+import {
   ORCA_IMAGE_PROTOCOL_ENV,
   ORCA_IMAGE_PROTOCOL_VALUE
 } from '../../../terminal/images/terminal-image-protocol'
@@ -72,7 +77,7 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
   }
 fi
 unset __orca_claude_binary
-`
+${POSIX_AGY_FUNCTION}`
 }
 
 /**
@@ -129,7 +134,7 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
   end
 end
 set -e __orca_claude_type
-`
+${FISH_AGY_FUNCTION}`
 }
 
 /**
@@ -193,5 +198,5 @@ function Global:claude {
 }
 }
 Remove-Variable orcaClaudeCommand -ErrorAction SilentlyContinue
-`
+${POWERSHELL_AGY_FUNCTION}`
 }

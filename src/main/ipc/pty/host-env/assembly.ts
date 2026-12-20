@@ -1,3 +1,4 @@
+import { installAgyLauncher } from '../../../antigravity/profiles/agy-terminal-routing'
 import {
   applyClaudeAgentViewEnv,
   applyClaudeHookPluginEnv,
@@ -302,6 +303,7 @@ export function buildPtyHostEnv(
     userDataPath: opts.userDataPath,
     resourcesPath: opts.resourcesPath
   })
+  installAgyLauncher(baseEnv, opts.userDataPath, cliLauncher, opts.isWsl)
   appendAgentFallbackDirsToChildPath(baseEnv, process.platform, {
     includeCodexAppFallback: !opts.isWsl
   })
