@@ -102,6 +102,7 @@ export function spawnUtilityWorkerHostProcess(
       ...desktopAppResourcesPathEnv()
     }
     deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+    env.BUN_OPTIONS = '--smol'
     const bridge = createBackendParentIpcBridge(
       spawnProcess({
         program: desktopAotRuntime,

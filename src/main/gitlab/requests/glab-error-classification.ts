@@ -132,3 +132,8 @@ export function isRejectedPerPage(stderr: string, stdout: string): boolean {
     /per_page/i.test(`${stderr}\n${stdout}`)
   )
 }
+
+/** Only 500: 502/503/504 are gateway or outage replies, not a fault of the requested page. */
+export function isGlabInternalServerError(stderr: string): boolean {
+  return glabHttpStatus(stderr) === '500'
+}

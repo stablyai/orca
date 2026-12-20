@@ -60,7 +60,15 @@ jobs:
           # Reftable preserves case-only branch names that make the files backend fail on case-insensitive disks.
           scratch="$RUNNER_TEMP/vet-requested-ref"
           git init -q --bare --ref-format=reftable "$scratch"
-          git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          refs=('+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*')
+          git -C "$scratch" fetch -q --depth=1 --filter=tree:0 "$REPO_URL" "${refs[@]}"
+          # A pinned ancestor needs the full graph. Deepening thousands of shallow tips costs more than a fresh fetch.
+          if [[ "$REQUESTED_REF" =~ ^[0-9a-fA-F]{40}$ ]] &&
+             [[ -z "$(git --no-lazy-fetch -C "$scratch" for-each-ref --count=1 --format='%(refname)' --contains "$REQUESTED_REF" refs/heads refs/tags 2>/dev/null)" ]]; then
+            scratch="$RUNNER_TEMP/vet-requested-history"
+            git init -q --bare --ref-format=reftable "$scratch"
+            git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" "${refs[@]}"
+          fi
           # Resolve branches before tags, matching actions/checkout’s tie-break.
           sha=""
           case "$REQUESTED_REF" in
@@ -191,10 +199,11 @@ jobs:
       dev_build: true
 
   prepare-adhoc-mac-release:
-    needs: [resolve-ref, orcad-template-support, release-javascript]
+    needs: [resolve-ref, orcad-template-support, orcad-template, release-javascript]
     if: >-
       !cancelled() && github.repository == 'stablyai/orca' &&
       needs.orcad-template-support.result == 'success' &&
+      (needs.orcad-template.result == 'success' || needs.orcad-template-support.outputs.ships != 'true') &&
       needs.release-javascript.result == 'success'
     environment: adhoc-mac-build
     runs-on: ubuntu-slim
@@ -250,21 +259,12 @@ jobs:
           echo "tag=$TAG" >>"$GITHUB_OUTPUT"
 
   build-adhoc-mac-arch:
-    needs:
-      [
-        resolve-ref,
-        orcad-template-support,
-        orcad-template,
-        release-javascript,
-        prepare-adhoc-mac-release
-      ]
-    # Start after template qualification: overlapping ~2.5 min of preparation left both Macs idle ~7 min.
+    # Build on the vetted ref during template qualification. Signing waits for the gated draft below.
+    needs: [resolve-ref, orcad-template-support, release-javascript]
     if: >-
       !cancelled() && github.repository == 'stablyai/orca' &&
       needs.orcad-template-support.result == 'success' &&
-      (needs.orcad-template.result == 'success' || needs.orcad-template-support.outputs.ships != 'true') &&
-      needs.release-javascript.result == 'success' &&
-      needs.prepare-adhoc-mac-release.result == 'success'
+      needs.release-javascript.result == 'success'
     # Signing environment must restrict deployments to main after MAC_CERTS/password, APPLE_ID/app password/team and hourly App secrets move there; referencing it alone enforces nothing.
     environment: adhoc-mac-build
     permissions:
@@ -276,8 +276,8 @@ jobs:
         arch: [x64, arm64]
     # Match each slice to its native GitHub-hosted macOS runner so afterPack boots both terminal hosts natively.
     runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15' }}
-    # Allow 150min for install 3×10 + publish 2×45 + ~25 setup/build/verify; outer timeout would prevent cleanup.
-    timeout-minutes: 150
+    # Include the bounded draft wait in addition to installation and packaging retries.
+    timeout-minutes: 180
     env:
       JOBS: max
       NODE_OPTIONS: --max-old-space-size=4096
@@ -313,16 +313,22 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
 
+      # These wrappers use only Node built-ins. beforePack revalidates both stamps and handles misses.
+      - name: Prebuild macOS Rust helpers during dependency installation
+        id: mac-rust
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in orca-terminal-host orca-sidecar; do
+            script="config/scripts/native-build/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
+
       # Cache bundled host Node by exact pin, without restore keys, so bumps cannot restore old archives.
       - name: Locate the pinned Node runtime cache
         shell: bash
         run: echo "ORCA_NODE_RUNTIME_CACHE_DIR=$HOME/Library/Caches/orca-node-runtime" >>"$GITHUB_ENV"
-
-      - name: Cache the pinned Node runtime
-        uses: actions/cache@v5
-        with:
-          path: ~/Library/Caches/orca-node-runtime
-          key: orca-node-runtime-mac-${{ matrix.arch }}-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
 
       - name: Resolve electron-builder download versions
         id: eb-versions
@@ -344,36 +350,6 @@ jobs:
         shell: bash
         run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
 
-      # Install only host + target optional natives for this architecture leg.
-      - name: Install dependencies
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 10
-          max_attempts: 3
-          retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
-
-      # Build required out/mobile-web after installing its React Native/Expo dependencies.
-      - uses: ./.github/actions/install-mobile-dependencies
-        if: needs.release-javascript.outputs.supported != 'true'
-
-      # Require signing cert before expensive build; unsigned macOS cannot update an existing install correctly.
-      - name: Verify macOS signing environment
-        run: node config/scripts/desktop-distribution/macos/verify-macos-release-env.mjs
-        env:
-          CSC_LINK: ${{ secrets.MAC_CERTS }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-
-      - name: Download shared JavaScript
-        if: needs.release-javascript.outputs.supported == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          name: release-javascript
-          path: .build/release-javascript
-
       - name: Cache macOS native helpers
         id: macos-native-helpers
         uses: actions/cache@v5
@@ -387,6 +363,51 @@ jobs:
             native/socket-owner-macos/.build/release
             native/worktree-cow-clone/.build
           key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'native/worktree-cow-clone/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/build-worktree-cow-clone.mjs', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+
+      # Hash the native sources before Swift writes debug output. verify:computer-native still runs swift test.
+      - name: Compile Swift provider tests during dependency installation
+        id: swift-tests
+        if: hashFiles('native/computer-use-macos/Package.swift') != ''
+        background: true
+        continue-on-error: true
+        run: swift build --build-tests --package-path native/computer-use-macos
+
+      # Older refs keep their original install and target selection.
+      - name: Install dependencies
+        id: mac-dependencies
+        background: true
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+            fi
+
+      - name: Cache the pinned Node runtime
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/orca-node-runtime
+          key: orca-node-runtime-mac-${{ matrix.arch }}-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
+
+      - name: Download shared JavaScript
+        if: needs.release-javascript.outputs.supported == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: release-javascript
+          path: .build/release-javascript
+
+      - wait: mac-dependencies
+
+      # Build required out/mobile-web after installing its React Native/Expo dependencies.
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: needs.release-javascript.outputs.supported != 'true'
+
+      - wait: swift-tests
 
       - name: Build app
         run: |
@@ -408,6 +429,45 @@ jobs:
           # Leave build identity unset: telemetry accepts only official stable/rc, so branch artifacts stay silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
 
+      # Keep the standalone runtime outside the app tree for the separate upload.
+      - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
+        id: bun-aot
+        background: true
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_MAC_ADHOC: '1'
+          ORCA_ADHOC_BUILD_VERSION: ${{ needs.orcad-template-support.outputs.version }}
+        with:
+          out-dir: ${{ runner.temp }}/bun-aot-runtime
+
+      - name: Wait for the qualified adhoc draft before signing
+        uses: actions/github-script@v8
+        with:
+          retries: 3
+          script: |
+            const deadline = Date.now() + 30 * 60_000
+            while (Date.now() < deadline) {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+              })
+              const draft = jobs.find(job => job.name === 'prepare-adhoc-mac-release')
+              if (draft?.status === 'completed') {
+                if (draft.conclusion !== 'success') throw new Error(`Adhoc draft did not succeed: ${draft.conclusion}`)
+                return
+              }
+              await new Promise(resolve => setTimeout(resolve, 30_000))
+            }
+            throw new Error('Timed out waiting for the qualified adhoc draft')
+
+      - name: Verify macOS signing environment
+        run: node config/scripts/desktop-distribution/macos/verify-macos-release-env.mjs
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTS }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
       # After the app build so nothing that cleans out/ can drop it; electron-builder ships it.
       - name: Download the orcad deployment template
         if: needs.orcad-template-support.outputs.ships == 'true'
@@ -416,10 +476,6 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
-      - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
-        uses: ./.github/actions/build-bun-aot-runtime-asset
-
-      # Mint the one-hour write token after build, just before potentially long notarization/publish.
       - name: Checkout workflow packaging scripts
         uses: actions/checkout@v6
         with:
@@ -431,6 +487,22 @@ jobs:
             src/shared/updater/requirements/macos-darwin-floor.ts
           sparse-checkout-cone-mode: false
           persist-credentials: false
+
+      - wait: mac-rust
+
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
 
       - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@v4
@@ -446,6 +518,8 @@ jobs:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # beforePack and afterPack fail the package when the template is absent.
           ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ needs.orcad-template-support.outputs.ships == 'true' && '1' || '' }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           # Require Apple id/app-specific password/team: notarization authenticates separately from signing cert.
@@ -487,7 +561,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          TAG: ${{ needs.prepare-adhoc-mac-release.outputs.tag }}
+          TAG: v${{ needs.orcad-template-support.outputs.version }}
           MAC_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
@@ -500,11 +574,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          TAG: ${{ needs.prepare-adhoc-mac-release.outputs.tag }}
+          TAG: v${{ needs.orcad-template-support.outputs.version }}
         run: |
           set -euo pipefail
           shopt -s nullglob
-          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          assets=("$RUNNER_TEMP"/bun-aot-runtime/orca-runtime-*)
           if (( ${#assets[@]} > 0 )); then
             gh release upload "$TAG" "${assets[@]}" --repo "$ADHOC_REPO" --clobber
           fi
@@ -690,12 +764,12 @@ jobs:
       stage_only: true
       javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
 
-  # Prefetch the installer during notarization; the publisher still waits for Mac success.
+  # Prefetch the installer during manifest verification, then require successful Mac publication.
   publish-adhoc-win:
-    needs: [orcad-template-support, build-adhoc-win]
+    needs: [orcad-template-support, build-adhoc-win, build-adhoc-mac-arch]
     if: >-
       !cancelled() && needs.orcad-template-support.result == 'success' &&
-      needs.build-adhoc-win.result == 'success'
+      needs.build-adhoc-win.result == 'success' && needs.build-adhoc-mac-arch.result == 'success'
     permissions:
       contents: read
       actions: read
@@ -727,12 +801,12 @@ jobs:
       stage_only: true
       javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
 
-  # Prefetch the Linux packages during notarization; the publisher still waits for Mac success.
+  # Prefetch the Linux packages during manifest verification, then require successful Mac publication.
   publish-adhoc-linux:
-    needs: [orcad-template-support, build-adhoc-linux]
+    needs: [orcad-template-support, build-adhoc-linux, build-adhoc-mac-arch]
     if: >-
       !cancelled() && needs.orcad-template-support.result == 'success' &&
-      needs.build-adhoc-linux.result == 'success'
+      needs.build-adhoc-linux.result == 'success' && needs.build-adhoc-mac-arch.result == 'success'
     permissions:
       contents: read
       actions: read

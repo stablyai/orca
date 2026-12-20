@@ -9,6 +9,9 @@ import {
   removeInstalledPlugin
 } from './plugin-install'
 import { PluginService } from '../plugin-service'
+import { PluginMarketplaceInstaller } from '../catalog/plugin-marketplace-installer'
+import { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
+import { updatePluginFromCli } from '../cli/plugin-cli-update'
 import { listPluginsForClients } from '../discovery/plugin-client-list'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 import { installStagedPluginTree } from './plugin-install-staging'
@@ -269,6 +272,52 @@ describe('installPluginFromLocalPath', () => {
     expect((await lstat(installedDir)).isDirectory()).toBe(true)
     await expect(readFile(join(installedDir, 'panel.html'), 'utf8')).resolves.toBe('<h1>Panel</h1>')
     expect(existsSync(join(installedDir, '.git'))).toBe(false)
+  })
+})
+
+describe('updatePluginFromCli', () => {
+  it('refuses to install a different plugin when an update source changes its id', async () => {
+    const userDataPath = await tempRoot('orca-plugin-update-')
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const pluginsDir = join(userDataPath, 'plugins')
+    const hostVersion = '1.4.0'
+    await writePluginSource(sourcePath)
+    const installed = await installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion })
+    expect(installed).toMatchObject({ ok: true, pluginKey: 'samples.demo' })
+    const before = await readPluginLockfile(pluginsDir)
+    await writePluginSource(sourcePath, { id: 'other' })
+
+    const service = new PluginService({
+      userDataPath,
+      hostVersion,
+      isPluginSystemEnabled: () => true,
+      getDisabledPlugins: () => [],
+      getPluginConsents: () => ({}),
+      getDevPluginPaths: () => []
+    })
+    const marketplace = new PluginMarketplaceService({ pluginsDataDir: userDataPath })
+    const installer = new PluginMarketplaceInstaller({
+      userDataPath,
+      hostVersion,
+      marketplace,
+      revokeConsent: () => async () => {}
+    })
+    try {
+      await service.initialize()
+      const deps = {
+        service,
+        catalogs: { marketplace, installer },
+        applyConsent: async () => {},
+        executionHost: 'local',
+        caller: undefined
+      }
+      await expect(updatePluginFromCli(deps, 'samples.demo', undefined)).rejects.toThrow(
+        /samples\.demo.*samples\.other/
+      )
+      expect(await readPluginLockfile(pluginsDir)).toEqual(before)
+    } finally {
+      await service.dispose()
+    }
   })
 })
 
