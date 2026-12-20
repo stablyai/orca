@@ -17,7 +17,7 @@ export class ShellCommandFinishes {
       hostProvesAgent: (ptyId) => agents.launchedAgentHostProvesAgent(ptyId),
       readForeground: (ptyId, agent) => agents.readCommandMarkForeground(ptyId, agent),
       onFinishMark: (ptyId) => deps.output.terminalSideEffects.noteFinishMark(ptyId),
-      onFinished: (ptyId, exitCode, startedAt, run) => this.finish(ptyId, exitCode, startedAt, run)
+      onFinished: (ptyId, exitCode, run) => this.finish(ptyId, exitCode, run)
     })
   }
 
@@ -57,16 +57,11 @@ export class ShellCommandFinishes {
     tabs.touchMobileSessionSnapshotsForPty(ptyId)
   }
 
-  private finish(
-    ptyId: string,
-    exitCode: number | null,
-    startedAt: number | undefined,
-    run: TerminalCommandRun | undefined
-  ): void {
+  private finish(ptyId: string, exitCode: number | null, run: TerminalCommandRun | undefined): void {
     const { orchestration, records, output, agents, input, workers } = this.deps
     if (isUserQuitExitStatus(exitCode)) {
       for (const paneKey of records.collectAgentStatusPaneKeysForPty(ptyId)) {
-        orchestration.retireHookAuthority(paneKey, { userEnded: startedAt ?? 0 })
+        orchestration.retireHookAuthority(paneKey, { userEnded: run?.startedAt ?? 0 })
       }
     }
     // Why the agent: a title the shell or user set can name one too, and it must stay.

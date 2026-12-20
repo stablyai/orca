@@ -6,6 +6,8 @@ export const MAX_LONG_RUNNING_COMMAND_SECONDS = 24 * 60 * 60
 
 /** A shell command's run from its OSC 133;C to its D. */
 export type TerminalCommandRun = {
+  /** When the command started (epoch ms); with the pane it names this run once. */
+  startedAt: number
   durationMs: number
   /** The command took the alternate screen (vim, less, htop): the person was driving it. */
   alternateScreen?: true
@@ -34,26 +36,41 @@ export function isLongRunningCommandNotice(args: {
   )
 }
 
-export function measureCommandRun(
-  startedAt: number | undefined,
-  alternateScreen: boolean,
-  now = Date.now()
-): TerminalCommandRun | undefined {
-  if (startedAt === undefined) {
-    return undefined
-  }
-  return {
-    durationMs: Math.max(0, now - startedAt),
-    ...(alternateScreen ? { alternateScreen: true as const } : {})
-  }
-}
-
+const ALTERNATE_SCREEN_MODES = new Set(['47', '1047', '1049'])
 // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
-const ALTERNATE_SCREEN_ENTER = /\x1b\[\?(?:\d*;)*(?:47|1047|1049)(?:;\d*)*h/
+const PRIVATE_MODES_SET = /\x1b\[\?([\d;]*)h/g
+// oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
+const UNFINISHED_PRIVATE_MODES = /\x1b(?:\[(?:\?[\d;]{0,29})?)?$/
 
-/** shortcut: misses an enable split across two chunks; programs write it in their first burst, so carry a tail only if that proves wrong. */
-export function entersAlternateScreen(data: string): boolean {
-  return data.includes('\x1b[?') && ALTERNATE_SCREEN_ENTER.test(data)
+/** A shell command between its OSC 133;C and D; main's facts and the renderer's byte scan measure it alike. */
+export class RunningTerminalCommand {
+  private readonly startedAt = Date.now()
+  private alternateScreen = false
+  /** An escape the last chunk left unfinished, so an enable split across chunks still counts. */
+  private carry = ''
+
+  /** Call after the chunk's markers: a chunk can start a command and enter its alternate screen. */
+  noteOutput(data: string): void {
+    if (this.alternateScreen || (this.carry === '' && !data.includes('\x1b'))) {
+      return
+    }
+    const text = this.carry + data
+    for (const [, modes] of text.matchAll(PRIVATE_MODES_SET)) {
+      if (modes.split(';').some((mode) => ALTERNATE_SCREEN_MODES.has(mode))) {
+        this.alternateScreen = true
+        return
+      }
+    }
+    this.carry = UNFINISHED_PRIVATE_MODES.exec(text)?.[0] ?? ''
+  }
+
+  finish(): TerminalCommandRun {
+    return {
+      startedAt: this.startedAt,
+      durationMs: Math.max(0, Date.now() - this.startedAt),
+      ...(this.alternateScreen ? { alternateScreen: true } : {})
+    }
+  }
 }
 
 export function normalizeLongRunningCommandSeconds(raw: unknown): number {

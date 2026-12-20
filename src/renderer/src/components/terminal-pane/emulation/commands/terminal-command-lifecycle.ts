@@ -1,8 +1,7 @@
 import type { Terminal, IDisposable } from '@xterm/xterm'
 import { createOsc133CommandFinishedScanner } from '../../../../../../shared/terminal/output/terminal-osc133-command-finished'
 import {
-  entersAlternateScreen,
-  measureCommandRun,
+  RunningTerminalCommand,
   type TerminalCommandRun
 } from '../../../../../../shared/notifications/long-running-command'
 
@@ -18,19 +17,16 @@ export function createTerminalCommandLifecycle(options: TerminalCommandLifecycle
   forgetCommandStart: () => void
   dispose: () => void
 } {
-  // Measured here as main measures its facts, so byte-mode panes time commands alike.
-  let commandStartedAt: number | undefined
-  let alternateScreen = false
+  let running: RunningTerminalCommand | null = null
   // Shared parsing keeps local/SSH main-side facts identical; renderer parsing still serves remote-runtime and kill-switch-off PTYs.
   const scanner = createOsc133CommandFinishedScanner(
     (exitCode) => {
-      const run = measureCommandRun(commandStartedAt, alternateScreen)
-      commandStartedAt = undefined
+      const run = running?.finish()
+      running = null
       options.onCommandFinished(exitCode, run)
     },
     () => {
-      commandStartedAt = Date.now()
-      alternateScreen = false
+      running = new RunningTerminalCommand()
       options.onCommandStarted?.()
     }
   )
@@ -39,9 +35,7 @@ export function createTerminalCommandLifecycle(options: TerminalCommandLifecycle
   return {
     handlePtyData(data) {
       scanner.scan(data)
-      if (commandStartedAt !== undefined && !alternateScreen) {
-        alternateScreen = entersAlternateScreen(data)
-      }
+      running?.noteOutput(data)
     },
     attachXtermConsumer(terminal) {
       // Consume OSC 133 even without side-effect authority so integration markers never paint.
@@ -50,11 +44,10 @@ export function createTerminalCommandLifecycle(options: TerminalCommandLifecycle
       return disposable
     },
     forgetCommandStart() {
-      commandStartedAt = undefined
+      running = null
     },
     dispose() {
       scanner.reset()
-      commandStartedAt = undefined
       for (const disposable of disposables.splice(0)) {
         disposable.dispose()
       }
