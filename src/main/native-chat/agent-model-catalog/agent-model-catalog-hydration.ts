@@ -33,6 +33,7 @@ export function hydratePersistedAgentModelCatalogEntries(
     failures: AgentModelCatalogFailures
     inputStampFor: (fingerprint: string) => string | null | undefined
     hydrateStamp: (fingerprint: string, stamp: string) => void
+    noteInputChange?: (fingerprint: string) => void
     evict: () => boolean
     now: () => number
     persistenceTtlMs: number
@@ -67,6 +68,9 @@ export function hydratePersistedAgentModelCatalogEntries(
     ) {
       entry = withAgentModelCatalogVerification(entry)
     }
+    if (stampChanged) {
+      state.noteInputChange?.(entry.fingerprint)
+    }
     invalidated ||= entry !== saved
     state.entries.set(entry.fingerprint, entry)
     if (
@@ -75,8 +79,9 @@ export function hydratePersistedAgentModelCatalogEntries(
     ) {
       state.dueEntries.add(entry.fingerprint)
     }
-    if (entry.inputStamp !== undefined && observedStamp === undefined) {
-      hydratedStamps.push([entry.fingerprint, entry.inputStamp])
+    const stampToHydrate = observedStamp === null ? saved.inputStamp : entry.inputStamp
+    if (stampToHydrate !== undefined && (observedStamp === undefined || observedStamp === null)) {
+      hydratedStamps.push([entry.fingerprint, stampToHydrate])
     }
   }
   for (const [fingerprint, entry] of inProcess) {
@@ -84,7 +89,7 @@ export function hydratePersistedAgentModelCatalogEntries(
   }
   const evicted = state.evict()
   for (const [fingerprint, stamp] of hydratedStamps) {
-    if (state.entries.has(fingerprint) && state.inputStampFor(fingerprint) === undefined) {
+    if (state.entries.has(fingerprint)) {
       state.hydrateStamp(fingerprint, stamp)
     }
   }

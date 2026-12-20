@@ -34,12 +34,13 @@ export function withoutAgentModelCatalogConfiguredDefault(
 type ObservedInputStamp = {
   current: string | null
   lastConcrete?: string
-  revision: number
 }
 
 export class AgentModelCatalogInputs {
   private readonly inputStamps = new Map<string, ObservedInputStamp>()
+  private readonly changedRevisions = new Map<string, number>()
   private nextRevision = 0
+  private evictedChangeRevision = 0
 
   constructor(
     private readonly state: {
@@ -62,22 +63,42 @@ export class AgentModelCatalogInputs {
     return this.inputStamps.get(fingerprint)?.current
   }
 
-  inputRevision(fingerprint: string): number {
-    return this.inputStamps.get(fingerprint)?.revision ?? 0
+  inputRevision(): number {
+    return this.nextRevision
   }
 
-  /** Hydrate a persisted stamp without triggering scope expiration on startup. */
-  hydrateStamp(fingerprint: string, stamp: string | null, revision?: number): void {
-    const existing = this.inputStamps.get(fingerprint)
-    const lastConcrete = stamp ?? existing?.lastConcrete
+  private setObservedStamp(fingerprint: string, stamp: ObservedInputStamp): void {
     this.inputStamps.delete(fingerprint)
-    this.inputStamps.set(fingerprint, {
-      current: stamp,
-      ...(lastConcrete !== undefined ? { lastConcrete } : {}),
-      revision: revision ?? existing?.revision ?? 0
-    })
+    this.inputStamps.set(fingerprint, stamp)
     if (this.inputStamps.size > this.state.cap) {
       this.inputStamps.delete(this.inputStamps.keys().next().value!)
+    }
+  }
+
+  private recordConcreteChange(fingerprint: string): void {
+    const revision = ++this.nextRevision
+    this.changedRevisions.delete(fingerprint)
+    this.changedRevisions.set(fingerprint, revision)
+    if (this.changedRevisions.size > this.state.cap) {
+      const oldest = this.changedRevisions.entries().next().value
+      if (oldest) {
+        this.changedRevisions.delete(oldest[0])
+        this.evictedChangeRevision = Math.max(this.evictedChangeRevision, oldest[1])
+      }
+    }
+  }
+
+  noteInputChange(fingerprint: string): void {
+    this.recordConcreteChange(fingerprint)
+  }
+
+  /** Hydrate a persisted stamp without triggering scope expiration or overwriting a null observation. */
+  hydrateStamp(fingerprint: string, stamp: string): void {
+    const existing = this.inputStamps.get(fingerprint)
+    if (existing === undefined) {
+      this.setObservedStamp(fingerprint, { current: stamp, lastConcrete: stamp })
+    } else if (existing.current === null && existing.lastConcrete === undefined) {
+      this.setObservedStamp(fingerprint, { current: null, lastConcrete: stamp })
     }
   }
 
@@ -88,8 +109,14 @@ export class AgentModelCatalogInputs {
     const entry = this.state.entries.get(fingerprint)
     const priorStamp = previous?.lastConcrete ?? entry?.inputStamp
     const concreteChanged = observed !== null && priorStamp !== undefined && priorStamp !== observed
-    const revision = concreteChanged ? ++this.nextRevision : (previous?.revision ?? 0)
-    this.hydrateStamp(fingerprint, observed, revision)
+    const lastConcrete = observed ?? priorStamp
+    this.setObservedStamp(fingerprint, {
+      current: observed,
+      ...(lastConcrete !== undefined ? { lastConcrete } : {})
+    })
+    if (concreteChanged) {
+      this.recordConcreteChange(fingerprint)
+    }
     const stampChanged =
       previousStamp !== observed &&
       (previousStamp !== undefined || (entry !== undefined && entry.inputStamp !== observed))
@@ -108,10 +135,8 @@ export class AgentModelCatalogInputs {
     source?: AgentModelCatalogEntry['live'],
     expectedInputRevision?: number
   ): void {
-    if (
-      expectedInputRevision !== undefined &&
-      this.inputRevision(fingerprint) !== expectedInputRevision
-    ) {
+    const changedAt = this.changedRevisions.get(fingerprint) ?? this.evictedChangeRevision
+    if (expectedInputRevision !== undefined && changedAt > expectedInputRevision) {
       return
     }
     const previous = this.state.entries.get(fingerprint)

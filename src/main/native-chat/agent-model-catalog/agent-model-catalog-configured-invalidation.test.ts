@@ -11,7 +11,10 @@ import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fin
 import { withoutAgentModelCatalogConfiguredDefault } from './agent-model-catalog-inputs'
 import { createAgentModelCatalogLiveListings } from './agent-model-catalog-live-listings'
 import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
-import { AgentModelCatalogStore } from './agent-model-catalog-store'
+import {
+  AGENT_MODEL_CATALOG_MAX_ENTRIES,
+  AgentModelCatalogStore
+} from './agent-model-catalog-store'
 
 const models = (ids: readonly string[]): AgentModelCatalogSuccess['models'] =>
   ids.map((id) => ({
@@ -426,5 +429,160 @@ it('drops a queued live configured default write when observeInputs changes befo
   secondGate.resolve(false)
   await vi.waitFor(() =>
     expect(store.get(fp)?.configured).toMatchObject({ modelId: 'a', effort: 'low' })
+  )
+})
+
+it('preserves persisted concrete stamp across undefined-before-hydration and interim unstamped discovery', async () => {
+  const dir = await createTempStateDir()
+  const fp = 'opencode-persisted-gap'
+
+  const first = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  await first.attachPersistence(openTestPersistence(dir))
+  first.observeInputs(fp, 'config-v1')
+  first.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  const live = first.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  first.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+  await first.flushPersistence()
+
+  const second = new AgentModelCatalogStore({ now: () => 1_001_000 })
+  second.observeInputs(fp, undefined)
+  await second.attachPersistence(openTestPersistence(dir))
+  second.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  expect(second.get(fp)?.inputStamp).toBeUndefined()
+  expect(second.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+
+  second.observeInputs(fp, 'config-v2')
+  const cleared = second.get(fp)!
+  expect(cleared.configured).toBeNull()
+  expect(cleared.models.find((m) => m.id === 'b')?.isDefault).toBe(false)
+
+  const third = new AgentModelCatalogStore({ now: () => 1_002_000 })
+  third.observeInputs(fp, undefined)
+  await third.attachPersistence(openTestPersistence(dir))
+  third.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  expect(third.get(fp)?.inputStamp).toBeUndefined()
+
+  third.observeInputs(fp, 'config-v1')
+  expect(third.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+})
+
+it('keeps the configured-default revision fence valid after stamp-cache eviction', () => {
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  const fp = 'opencode-evicted-fence'
+
+  store.observeInputs(fp, 'config-v1')
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  const staleRev = store.inputRevision()
+  store.observeInputs(fp, 'config-v2')
+
+  for (let i = 0; i <= AGENT_MODEL_CATALOG_MAX_ENTRIES; i += 1) {
+    store.observeInputs(`evict-stale-${i}`, 'other')
+  }
+  store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live, staleRev)
+  expect(store.get(fp)?.configured).toBeNull()
+
+  const validRev = store.inputRevision()
+  expect(validRev).toBeGreaterThan(0)
+  for (let i = 0; i <= AGENT_MODEL_CATALOG_MAX_ENTRIES; i += 1) {
+    store.observeInputs(`evict-valid-${i}`, 'other')
+  }
+  store.recordConfiguredDefault(fp, { modelId: 'a', effort: 'low' }, live?.live, validRev)
+  expect(store.get(fp)?.configured).toMatchObject({ modelId: 'a', effort: 'low' })
+})
+
+it('drops a folder-kept live default report when observeInputs changes during sessionCatalogKey await', async () => {
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  const session = agentSessionRecordFixture({
+    sessionId: 'opencode-folder-chat',
+    provider: 'opencode',
+    accountHome: { variable: 'XDG_CONFIG_HOME', path: '/account' },
+    location: { workspaceId: 'ws-1', workspaceKind: 'folder' }
+  })
+  const folderFp = agentModelCatalogFingerprintForRecord(session, '/project')
+  const controller = new AbortController()
+  onTestFinished(() => controller.abort())
+
+  const firstFolderStarted = Promise.withResolvers<void>()
+  const firstFolderGate = Promise.withResolvers<string | null>()
+  const secondOverrideStarted = Promise.withResolvers<void>()
+  const secondOverrideGate = Promise.withResolvers<boolean>()
+  let folderCalls = 0
+  let overrideCalls = 0
+
+  const liveListings = createAgentModelCatalogLiveListings(
+    {
+      store,
+      listsInChatFolder: new Set(['opencode']),
+      getConversation: () => undefined,
+      getRecord: (id) => (id === session.sessionId ? session : undefined),
+      drivesRecord: () => true,
+      resolveAccountHome: async () => session.accountHome!,
+      recordWorkspacePath: () => {
+        folderCalls += 1
+        if (folderCalls === 1) {
+          firstFolderStarted.resolve()
+          return firstFolderGate.promise
+        }
+        return Promise.resolve('/project')
+      },
+      workspaceMayOverrideDefaultModel: () => {
+        overrideCalls += 1
+        if (overrideCalls === 1) {
+          return Promise.resolve(false)
+        }
+        secondOverrideStarted.resolve()
+        return secondOverrideGate.promise
+      }
+    },
+    controller.signal
+  )
+
+  store.observeInputs(folderFp, 'config-v1')
+  store.recordSuccess(
+    folderFp,
+    'opencode',
+    { origin: 'probe', models: models(['a', 'b']) },
+    'discovery'
+  )
+  const live = store.recordSuccess(
+    folderFp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  store.recordConfiguredDefault(folderFp, { modelId: 'b', effort: 'high' }, live?.live)
+
+  liveListings.recordLiveListing(session.sessionId, {
+    models: models(['a', 'b']),
+    configuredDefault: { modelId: 'b', effort: 'high' }
+  })
+  await firstFolderStarted.promise
+
+  store.observeInputs(folderFp, 'config-v2')
+  expect(store.get(folderFp)?.configured).toBeNull()
+
+  liveListings.recordLiveListing(session.sessionId, {
+    models: models(['a', 'b']),
+    configuredDefault: { modelId: 'a', effort: 'low' }
+  })
+
+  firstFolderGate.resolve('/project')
+  await secondOverrideStarted.promise
+  expect(store.get(folderFp)?.configured).toBeNull()
+  expect(store.get(folderFp)?.models.find((m) => m.id === 'b')?.isDefault).toBe(false)
+
+  secondOverrideGate.resolve(false)
+  await vi.waitFor(() =>
+    expect(store.get(folderFp)?.configured).toMatchObject({ modelId: 'a', effort: 'low' })
   )
 })

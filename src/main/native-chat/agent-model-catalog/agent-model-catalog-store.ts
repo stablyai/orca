@@ -191,7 +191,7 @@ export class AgentModelCatalogStore {
   observeInputs = (fingerprint: string, stamp: string | undefined): void =>
     this.inputs.observeInputs(fingerprint, stamp)
 
-  inputRevision = (fingerprint: string): number => this.inputs.inputRevision(fingerprint)
+  inputRevision = (): number => this.inputs.inputRevision()
 
   refreshInputs = (userInitiated: boolean): void => this.inputs.refreshInputs(userInitiated)
 
@@ -247,6 +247,7 @@ export class AgentModelCatalogStore {
     inputStampFor: (fingerprint: string) => this.inputs.stampFor(fingerprint),
     hydrateStamp: (fingerprint: string, stamp: string) =>
       this.inputs.hydrateStamp(fingerprint, stamp),
+    noteInputChange: (fingerprint: string) => this.inputs.noteInputChange(fingerprint),
     persistence: this.persistence,
     evict: () => this.evictOverCap(),
     notify: (fingerprint: string) => this.listingWaiters.notify(fingerprint)

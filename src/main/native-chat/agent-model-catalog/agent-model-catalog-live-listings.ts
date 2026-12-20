@@ -91,7 +91,8 @@ export function createAgentModelCatalogLiveListings(
     record: AgentSessionRecord,
     listing: AgentModelCatalogLiveListing,
     fingerprint: string,
-    current: () => boolean
+    current: () => boolean,
+    inputRevision: number
   ): Promise<void> => {
     if (!current()) {
       return Promise.resolve()
@@ -104,7 +105,6 @@ export function createAgentModelCatalogLiveListings(
       'live'
     )
     if (saved && configuredDefault !== undefined) {
-      const inputRevision = deps.store.inputRevision(fingerprint)
       // In report order, so the latest chat's resolution is the one kept.
       const recording = (recordingDefaults.get(fingerprint) ?? Promise.resolve())
         .then(() =>
@@ -172,19 +172,27 @@ export function createAgentModelCatalogLiveListings(
         receipt.release()
         return
       }
+      const inputRevision = deps.store.inputRevision()
       if (!deps.listsInChatFolder?.has(record.provider)) {
         void saveLiveListing(
           liveRecord,
           listing,
           agentModelCatalogFingerprintForRecord(liveRecord),
-          current
+          current,
+          inputRevision
         ).finally(receipt.release)
         return
       }
       // In report order: a folder lookup that resolves late must not let an older listing land last.
       const writing = (liveWrites.get(sessionId) ?? Promise.resolve())
         .then(async () =>
-          saveLiveListing(liveRecord, listing, await sessionCatalogKey(liveRecord), current)
+          saveLiveListing(
+            liveRecord,
+            listing,
+            await sessionCatalogKey(liveRecord),
+            current,
+            inputRevision
+          )
         )
         .catch((error: unknown) => {
           console.warn('[agent-model-catalog] could not save a chat model list:', error)
