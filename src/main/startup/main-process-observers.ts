@@ -9,6 +9,7 @@ import { AgentAwakeService } from '../power/agent-awake-service'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
 import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
+import { subscribeSystemPowerLifecycle } from '../power/system-power-lifecycle'
 import { recordWakeSignal } from '../power/wake-signal-clock'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
@@ -16,11 +17,14 @@ import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY } from '../../shared/app-lifecycle/presence/desktop-client-presence'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
 import {
   listCapableSharedControlSockets,
   startDesktopPresenceReporter
 } from '../notifications/desktop-presence-reporter'
+import { onRemoteRuntimeConnectionReady } from '../ipc/runtime-environments/connections/runtime-environment-connection-ready'
+import { onRuntimeEnvironmentStatusPublished } from '../ipc/runtime-environments/status/runtime-environment-status-owner'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
 import { setBunAotRuntimeHealthSink } from '../runtime/bun-aot-runtime-health'
@@ -78,17 +82,45 @@ export function initializeMainProcessObservers(store: Store): void {
   })
   state.stopDesktopPresenceReporter = startDesktopPresenceReporter({
     readAway: () => readDesktopAwayState(powerMonitor),
+    readIdleSeconds: () => {
+      try {
+        const idle = powerMonitor.getSystemIdleTime()
+        return Number.isFinite(idle) && idle >= 0 ? idle : undefined
+      } catch {
+        return undefined
+      }
+    },
     listTargets: listCapableSharedControlSockets,
-    subscribePowerEvents: ({ away, back }) => {
-      powerMonitor.on('suspend', away)
-      powerMonitor.on('lock-screen', away)
-      powerMonitor.on('resume', back)
-      powerMonitor.on('unlock-screen', back)
+    subscribePowerEvents: ({ onSuspend, onResume, onLock, onUnlock }) => {
+      const unsubscribePower = subscribeSystemPowerLifecycle({ onSuspend, onResume })
+      powerMonitor.on('lock-screen', onLock)
+      powerMonitor.on('unlock-screen', onUnlock)
+      app.on('browser-window-focus', onUnlock)
+      if (process.platform === 'darwin') {
+        powerMonitor.on('user-did-become-active', onUnlock)
+      }
       return () => {
-        powerMonitor.off('suspend', away)
-        powerMonitor.off('lock-screen', away)
-        powerMonitor.off('resume', back)
-        powerMonitor.off('unlock-screen', back)
+        unsubscribePower()
+        powerMonitor.off('lock-screen', onLock)
+        powerMonitor.off('unlock-screen', onUnlock)
+        app.off('browser-window-focus', onUnlock)
+        if (process.platform === 'darwin') {
+          powerMonitor.off('user-did-become-active', onUnlock)
+        }
+      }
+    },
+    subscribeReady: (onReady) => {
+      const unsubscribeReady = onRemoteRuntimeConnectionReady(onReady)
+      const unsubscribeStatus = onRuntimeEnvironmentStatusPublished((snapshot) => {
+        if (
+          snapshot.status?.capabilities?.includes(NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY)
+        ) {
+          onReady()
+        }
+      })
+      return () => {
+        unsubscribeReady()
+        unsubscribeStatus()
       }
     }
   })
