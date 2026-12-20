@@ -87,25 +87,18 @@ async function runOne(
       return { migrationId, outcome: 'resuming', store: 'journal', detail: describe(error) }
     }
   }
-  // Past the commit the project opens at its drive path, so Git for Windows must follow its worktrees.
+  // Past the commit Orca's Git for Windows owns the project, so it must follow its worktrees. A
+  // failed link is retried at the next startup and never holds back the stores.
   if (
     record.worktreeLinks?.length &&
     !record.rewrittenStores.includes(WSL_DRIVE_UNC_WORKTREE_LINKS_STEP)
   ) {
     deps.onProgress?.()
-    try {
-      await applyWslDriveUncWorktreeLinks(record.worktreeLinks)
-    } catch (error) {
-      return {
-        migrationId,
-        outcome: 'resuming',
-        store: WSL_DRIVE_UNC_WORKTREE_LINKS_STEP,
-        detail: describe(error)
-      }
+    if (await applyWslDriveUncWorktreeLinks(record.worktreeLinks)) {
+      record = update(deps, record, {
+        rewrittenStores: [...record.rewrittenStores, WSL_DRIVE_UNC_WORKTREE_LINKS_STEP]
+      })
     }
-    record = update(deps, record, {
-      rewrittenStores: [...record.rewrittenStores, WSL_DRIVE_UNC_WORKTREE_LINKS_STEP]
-    })
   }
   const worktreeIds = new Map(record.worktreeIds)
   for (const store of deps.stores) {

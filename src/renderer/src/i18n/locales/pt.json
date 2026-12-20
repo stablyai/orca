@@ -35749,7 +35749,8 @@
       "projectSplit": "Este projeto também contém um repositório que não está em uma unidade do Windows, então o Orca não pode abri-lo em {{drivePath}}. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
       "mixed": "Algumas pastas deste projeto estão dentro do WSL, não em uma unidade do Windows, então o Orca não pode abri-lo em {{drivePath}}. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
       "notDriveMount": "No {{distro}}, esta pasta não é montada a partir de {{drivePath}}, então o Orca não pode abri-la lá. Você pode removê-la do Orca. Seus arquivos continuam onde estão."
-    }
+    },
+    "worktreeLinks": "O WSL Git criou estes espaços de trabalho: {{paths}}. A conversão os aponta para caminhos do Windows, então o git nos terminais do WSL não poderá mais usá-los, como acontece com espaços de trabalho criados pelo Git para Windows, e pode removê-los."
   },
   "plugins": {
     "catalogWindowsGitMissing": "O Orca não encontra o Git no Windows. Ter o Git apenas no WSL não basta. Instale o Git para Windows ou adicione o Git ao PATH do Windows; depois, reinicie o Orca e atualize.",

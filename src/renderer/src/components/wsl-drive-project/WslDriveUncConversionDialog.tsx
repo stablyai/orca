@@ -7,13 +7,14 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
+import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { WslDriveUncConversionRequest } from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import { useWslDriveUncConversion } from './use-wsl-drive-unc-conversion'
+import { wslDriveUncWorktreeLinksMessage } from './wsl-drive-unc-conversion-copy'
 
 function readRequest(data: Record<string, unknown>): WslDriveUncConversionRequest | null {
   const ids = (value: unknown): string[] =>
@@ -64,6 +65,11 @@ const WslDriveUncConversionDialog = React.memo(function WslDriveUncConversionDia
             )}
           </DialogDescription>
         </DialogHeader>
+        {step.kind === 'worktrees' ? (
+          <DialogWarning className="wrap-anywhere">
+            {wslDriveUncWorktreeLinksMessage(step.paths, t)}
+          </DialogWarning>
+        ) : null}
         {problem?.messages.map((message) => (
           <DialogError key={message}>{message}</DialogError>
         ))}

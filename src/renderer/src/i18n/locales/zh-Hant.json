@@ -29819,7 +29819,8 @@
       "projectSplit": "此專案還包含不在 Windows 磁碟機上的儲存庫，因此 Orca 無法在 {{drivePath}} 開啟它。你可以將其從 Orca 中移除。你的檔案會保留在原處。",
       "mixed": "此專案的部分資料夾位於 WSL 內，而不在 Windows 磁碟機上，因此 Orca 無法在 {{drivePath}} 開啟它。你可以將其從 Orca 中移除。你的檔案會保留在原處。",
       "notDriveMount": "在 {{distro}} 中，此資料夾不是從 {{drivePath}} 掛載的，因此 Orca 無法在那裡開啟它。你可以將其從 Orca 中移除。你的檔案會保留在原處。"
-    }
+    },
+    "worktreeLinks": "這些工作區由 WSL Git 建立：{{paths}}。轉換會讓它們指向 Windows 路徑，因此與 Git for Windows 建立的工作區一樣，WSL 終端機中的 git 將無法使用它們，並可能將其清除。"
   },
   "native": {
     "about": {

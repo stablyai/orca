@@ -14,6 +14,8 @@ export type WslDriveUncConversionStep =
   | { kind: 'idle' }
   | { kind: 'review' }
   | { kind: 'converting' }
+  /** WSL Git worktrees the conversion points at Windows paths; the next convert accepts them. */
+  | { kind: 'worktrees'; paths: string[] }
   | { kind: 'problem'; messages: string[]; retry: boolean }
 
 /**
@@ -35,10 +37,11 @@ export function useWslDriveUncConversion(
     if (!request || !drivePath) {
       return
     }
+    const acceptWorktreeLinks = step.kind === 'worktrees'
     setStep({ kind: 'converting' })
     let result: WslDriveUncConversionResult
     try {
-      result = await window.api.wslDriveUnc.convert(request)
+      result = await window.api.wslDriveUnc.convert({ ...request, acceptWorktreeLinks })
     } catch {
       setStep({ kind: 'idle' })
       toast.error(t('wslDriveUnc.failed', 'Orca could not convert this project.'))
@@ -46,6 +49,10 @@ export function useWslDriveUncConversion(
     }
     if (result.outcome === 'restarting') {
       toast(t('wslDriveUnc.restarting', 'Restarting Orca to convert this project…'))
+      return
+    }
+    if (result.outcome === 'confirm-worktree-links') {
+      setStep({ kind: 'worktrees', paths: result.paths })
       return
     }
     setStep({

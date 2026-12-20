@@ -35102,7 +35102,8 @@
       "projectSplit": "此项目还包含不在 Windows 驱动器上的仓库，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
       "mixed": "此项目的部分文件夹位于 WSL 内，而不在 Windows 驱动器上，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
       "notDriveMount": "在 {{distro}} 中，此文件夹不是从 {{drivePath}} 挂载的，因此 Orca 无法在那里打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。"
-    }
+    },
+    "worktreeLinks": "这些工作区由 WSL Git 创建：{{paths}}。转换会让它们指向 Windows 路径，因此与 Git for Windows 创建的工作区一样，WSL 终端中的 git 将无法使用它们，并可能将其清理。"
   },
   "plugins": {
     "catalogWindowsGitMissing": "Orca 在 Windows 上找不到 Git。仅在 WSL 中安装 Git 不够。请安装 Git for Windows，或将 Git 添加到 Windows 的 PATH，然后重启 Orca 并刷新。",

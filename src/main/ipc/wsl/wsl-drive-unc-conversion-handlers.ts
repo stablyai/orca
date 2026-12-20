@@ -132,7 +132,12 @@ function parseRequest(value: unknown): WslDriveUncConversionRequest {
   ) {
     throw new Error('wsl_drive_unc_invalid_args')
   }
-  return { distro, repoIds, folderWorkspaceIds }
+  return {
+    distro,
+    repoIds,
+    folderWorkspaceIds,
+    acceptWorktreeLinks: 'acceptWorktreeLinks' in record && record.acceptWorktreeLinks === true
+  }
 }
 
 function isIdList(value: unknown): value is string[] {

@@ -86,6 +86,12 @@ export async function startWslDriveUncConversion(
   if (git.blockers.length > 0) {
     return refused(git.blockers)
   }
+  const linkedWorktrees = git.links.flatMap((link) =>
+    link.kind === 'record' ? [link.to.replace(/\/\.git$/, '').replace(/\//g, '\\')] : []
+  )
+  if (linkedWorktrees.length > 0 && !request.acceptWorktreeLinks) {
+    return { outcome: 'confirm-worktree-links', paths: linkedWorktrees }
+  }
   const workspaceKeys = [
     ...new Set([...worktreeIds.keys(), ...repos.map(getRepoMainWorktreeId)]),
     ...folderWorkspaceIds.map((id) => `folder:${id}`)

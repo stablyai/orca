@@ -6,6 +6,8 @@ export type WslDriveUncConversionRequest = {
   /** The repos to convert; each must be a local UNC project on one of the distro's drives. */
   repoIds: string[]
   folderWorkspaceIds?: string[]
+  /** The user saw which WSL Git worktrees the conversion points at Windows paths, and agreed. */
+  acceptWorktreeLinks?: boolean
 }
 
 /** A WSL Git worktree link D1c rewrites: `file` holds `from`, and is rewritten to `to`. */
@@ -50,6 +52,8 @@ export type WslDriveUncConversionBlocker =
 export type WslDriveUncConversionResult =
   /** Journaled with the panes asleep; the app restarts and converts before the window opens. */
   | { outcome: 'restarting'; migrationId: string }
+  /** Nothing changed: these WSL Git worktrees would be pointed at Windows paths; ask first. */
+  | { outcome: 'confirm-worktree-links'; paths: string[] }
   | { outcome: 'refused'; blockers: WslDriveUncConversionBlocker[] }
   /** Terminals in scope are busy, or could not be put to sleep; nothing changed. */
   | { outcome: 'terminals-blocked'; blockers: WslMoveBlocker[] }

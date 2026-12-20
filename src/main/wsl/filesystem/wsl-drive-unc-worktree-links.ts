@@ -1,13 +1,15 @@
 /**
  * D1c's worktree links: WSL Git wrote a linked worktree's links as `/mnt/<x>/…`, which Git for
- * Windows can't follow once the project opens at its drive path. The run plans each rewrite to the
- * same folder's drive path, only for a live drive folder whose `.git` points back at its record;
- * the startup applies them after the profile commit, never over a link that changed since.
+ * Windows (Orca's Git once converted) can't follow. The run plans each rewrite, only for a live
+ * drive folder whose `.git` points back at its record: the worktree's `.git` becomes relative,
+ * which both Gits follow, and the record names the drive path, as Git for Windows writes it. The
+ * startup applies them after the profile commit, never over a link that changed since.
  */
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
 import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
 import type { WslDriveUncWorktreeLink } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
+import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import {
   checkWslAuthoredWorktreeRecords,
   type WslDriveProjectRepairDeps
@@ -41,7 +43,7 @@ export async function planWslDriveUncWorktreeLinks(
             kind: 'worktree' as const,
             file: win32.join(drivePath, '.git'),
             from: backlink,
-            to: gitPath(entry)
+            to: gitPath(win32.relative(drivePath, entry))
           }
         ]
       : [record]
@@ -53,28 +55,43 @@ function linkIn(kind: WslDriveUncWorktreeLink['kind'], text: string): string {
   return kind === 'record' ? text.trim() : (/^gitdir:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? '')
 }
 
-/** Idempotent; a link that is gone or changed since the plan is left alone. */
+/**
+ * Idempotent; a link that is gone or changed since the plan is left alone. Each write is atomic, so
+ * a crash never leaves a truncated link for Git to prune. False when one failed and needs a retry.
+ */
 export async function applyWslDriveUncWorktreeLinks(
   links: readonly WslDriveUncWorktreeLink[]
-): Promise<void> {
+): Promise<boolean> {
+  let applied = true
   for (const link of links) {
-    let text: string
     try {
-      text = await readFile(link.file, 'utf8')
+      await applyLink(link)
     } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        continue
-      }
-      throw error
+      console.warn('[wsl-drive-unc] Could not rewrite a worktree link:', link.file, error)
+      applied = false
     }
-    const current = linkIn(link.kind, text)
-    if (current === link.to) {
-      continue
-    }
-    if (current !== link.from) {
-      console.warn('[wsl-drive-unc] Left a worktree link that changed since the check:', link.file)
-      continue
-    }
-    await writeFile(link.file, link.kind === 'record' ? `${link.to}\n` : `gitdir: ${link.to}\n`)
   }
+  return applied
+}
+
+async function applyLink(link: WslDriveUncWorktreeLink): Promise<void> {
+  let text: string
+  try {
+    text = await readFile(link.file, 'utf8')
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return
+    }
+    throw error
+  }
+  const current = linkIn(link.kind, text)
+  if (current === link.to) {
+    return
+  }
+  if (current !== link.from) {
+    console.warn('[wsl-drive-unc] Left a worktree link that changed since the check:', link.file)
+    return
+  }
+  const next = link.kind === 'record' ? `${link.to}\n` : `gitdir: ${link.to}\n`
+  await writeFileDurable(durableWriteTempPath(link.file), link.file, next)
 }

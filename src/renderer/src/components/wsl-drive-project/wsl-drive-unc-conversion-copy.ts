@@ -1,18 +1,31 @@
 /** Plain-language copy for why a UNC Windows-drive project can't be converted right now. */
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import type {
   WslDriveUncConversionBlocker,
   WslDriveUncConversionResult
 } from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 
+export type WslDriveUncConversionProblem = Exclude<
+  WslDriveUncConversionResult,
+  { outcome: 'restarting' | 'confirm-worktree-links' }
+>
+
 /** `offline`: the project is offline, so only Remove (and a retry) can follow; never "keep using WSL". */
 export type WslDriveUncCopyContext = { distro: string; offline: boolean }
 
+/** Before converting: these WSL Git worktrees get Windows-path records, as Repair words it. */
+export function wslDriveUncWorktreeLinksMessage(paths: readonly string[], t: Translate): string {
+  return t(
+    'wslDriveUnc.worktreeLinks',
+    'WSL Git created these workspaces: {{paths}}. Converting points them at Windows paths, so git in WSL terminals then can’t use them, as with workspaces Git for Windows creates, and may prune them.',
+    { paths: paths.join(', ') }
+  )
+}
+
 /** Whether trying again may succeed without the user removing anything. */
-export function wslDriveUncConversionRetryable(
-  result: Exclude<WslDriveUncConversionResult, { outcome: 'restarting' }>
-): boolean {
+export function wslDriveUncConversionRetryable(result: WslDriveUncConversionProblem): boolean {
   return (
     result.outcome !== 'refused' ||
     result.blockers.every(
@@ -23,7 +36,7 @@ export function wslDriveUncConversionRetryable(
 }
 
 export function wslDriveUncConversionMessages(
-  result: Exclude<WslDriveUncConversionResult, { outcome: 'restarting' }>,
+  result: WslDriveUncConversionProblem,
   drivePath: string,
   context: WslDriveUncCopyContext
 ): string[] {

@@ -39,7 +39,7 @@ describe("D1c's WSL Git worktree links", () => {
       {
         kind: 'worktree',
         from: '/mnt/c/src/app/.git/worktrees/wt',
-        to: 'C:/src/app/.git/worktrees/wt'
+        to: '../app/.git/worktrees/wt'
       }
     ])
   })
@@ -58,7 +58,7 @@ describe("D1c's WSL Git worktree links", () => {
         kind: 'worktree' as const,
         file: worktree,
         from: '/mnt/c/src/app/.git/worktrees/wt',
-        to: 'C:/src/app/.git/worktrees/wt'
+        to: '../app/.git/worktrees/wt'
       },
       { kind: 'record' as const, file: changed, from: '/mnt/c/x/.git', to: 'C:/x/.git' },
       { kind: 'record' as const, file: join(dir, 'gone'), from: '/mnt/c/y/.git', to: 'C:/y/.git' }
@@ -66,7 +66,7 @@ describe("D1c's WSL Git worktree links", () => {
     await applyWslDriveUncWorktreeLinks(links)
     await applyWslDriveUncWorktreeLinks(links)
     expect(await readFile(record, 'utf8')).toBe('C:/src/wt/.git\n')
-    expect(await readFile(worktree, 'utf8')).toBe('gitdir: C:/src/app/.git/worktrees/wt\n')
+    expect(await readFile(worktree, 'utf8')).toBe('gitdir: ../app/.git/worktrees/wt\n')
     expect(await readFile(changed, 'utf8')).toBe('/home/me/elsewhere/.git\n')
   })
 })

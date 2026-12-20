@@ -5,6 +5,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { parseWslUncPath, wslUncDrivePathToWindows } from '../../../../shared/file-access/wsl-paths'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { useWslDriveUncConversion } from './use-wsl-drive-unc-conversion'
+import { wslDriveUncWorktreeLinksMessage } from './wsl-drive-unc-conversion-copy'
 import { useWslBridgeOfflineSubject } from '../wsl-move/use-wsl-bridge-offline-distro'
 
 /**
@@ -41,7 +42,9 @@ export function WslDriveUncConversionRow({
           { drivePath, distro }
         )}
         control={
-          step.kind === 'review' || step.kind === 'converting' ? null : (
+          step.kind === 'review' ||
+          step.kind === 'converting' ||
+          step.kind === 'worktrees' ? null : (
             <Button
               type="button"
               variant="outline"
@@ -60,8 +63,13 @@ export function WslDriveUncConversionRow({
           ))}
         </div>
       ) : null}
-      {step.kind === 'review' || step.kind === 'converting' ? (
+      {step.kind === 'review' || step.kind === 'converting' || step.kind === 'worktrees' ? (
         <div className="space-y-2">
+          {step.kind === 'worktrees' ? (
+            <p className="text-xs text-muted-foreground wrap-anywhere">
+              {wslDriveUncWorktreeLinksMessage(step.paths, t)}
+            </p>
+          ) : null}
           <p className="text-xs text-muted-foreground">
             {t(
               'wslDriveUnc.review',
