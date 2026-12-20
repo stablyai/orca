@@ -272,7 +272,8 @@ export async function getRuntimeGitRemoteRepoLink(
     target,
     'git.remoteRepoLink',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
-    { timeoutMs: 15_000 }
+    // Looked up when the row menu opens, so it must not wake a stopped host (E9).
+    { timeoutMs: 15_000, background: true, wake: false }
   )
 }
 
