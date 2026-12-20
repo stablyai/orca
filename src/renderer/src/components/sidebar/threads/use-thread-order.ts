@@ -4,6 +4,10 @@ import type { SidebarThread } from './thread-record'
 
 const empty: readonly SidebarThread[] = []
 
+function newest(a: SidebarThread, b: SidebarThread) {
+  return b.latestTimestamp - a.latestTimestamp
+}
+
 function rank(closed: readonly SidebarThread[], timestamp: number) {
   let low = 0
   let high = closed.length
@@ -19,7 +23,9 @@ function rank(closed: readonly SidebarThread[], timestamp: number) {
 }
 
 // Keep virtualizer keys and measurements stable when a ping changes content but not order.
-export function useThreadOrder(live: readonly SidebarThread[], closed = empty) {
+export function useThreadOrder(openRows: readonly SidebarThread[], savedRows = empty) {
+  const live = useMemo(() => openRows.toSorted(newest), [openRows])
+  const closed = useMemo(() => savedRows.toSorted(newest), [savedRows])
   const current = useMemo(() => new Map(live.map((row) => [row.paneKey, row])), [live])
   const keys = useShallow((rows: typeof live) => rows.map((row) => row.paneKey))(live)
   const ranks = useShallow((rows: typeof live) =>

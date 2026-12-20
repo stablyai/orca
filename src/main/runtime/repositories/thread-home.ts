@@ -9,17 +9,18 @@ import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { FolderWorkspaceCreateResult } from '../../../shared/folder-workspaces/folder-workspace-create'
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
 
-export function threadHomePath() {
+function threadHomePath() {
   return join(profileStateRoot(), 'threads', 'home')
 }
 
-export function isThreadHomeGroup(group: ProjectGroup, path: string) {
+export function isThreadHomeGroup(group: ProjectGroup, path?: string) {
   return (
     (group.createdFrom === 'thread-home' ||
       (group.createdFrom === 'manual' && group.id.startsWith(THREAD_HOME_GROUP_PREFIX))) &&
     isRepoOnCatalogHost(group) &&
     typeof group.parentPath === 'string' &&
-    normalizeRuntimePathForComparison(group.parentPath) === normalizeRuntimePathForComparison(path)
+    normalizeRuntimePathForComparison(group.parentPath) ===
+      normalizeRuntimePathForComparison(path ?? threadHomePath())
   )
 }
 

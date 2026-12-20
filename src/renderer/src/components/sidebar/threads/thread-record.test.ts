@@ -1,3 +1,4 @@
+import { rollbackReplacement } from './thread-history-writer'
 import { providerForSameTurn } from './thread-provider'
 import { expect, it } from 'vitest'
 import {
@@ -122,4 +123,19 @@ it('transfers an unresolved launch stop only to its original pane and tab lifeti
   expect(pendingLaunchForPane(session, tab, lookup)?.pendingClose).toBe(launch.pendingClose)
   expect(pendingLaunchForPane({ ...session, pane: 'split' }, tab, lookup)).toBeUndefined()
   expect(pendingLaunchForPane(session, { ...tab, createdAt: 300 }, lookup)).toBeUndefined()
+})
+
+it('rolls back a failed close reservation after a title and provider update', () => {
+  const before = { ...session, key: 'provisional', provider: null }
+  const stop = { kind: 'terminal' as const, handle: 'first', ptyId: 'pty1', pane: 'pane' }
+  const marker = { ...before, pendingClose: stop }
+  const latest = { ...session, title: 'New title', pendingClose: stop }
+  const rows = new Map([[session.key, latest]])
+  expect(rollbackReplacement(rows, before, marker)).toEqual({
+    ...session,
+    title: 'New title',
+    pendingClose: undefined
+  })
+  rows.set(session.key, { ...latest, pendingClose: { ...stop } })
+  expect(rollbackReplacement(rows, before, marker)).toBeUndefined()
 })
