@@ -1,3 +1,4 @@
+import { claudeThrongVerification } from './claude-throng-verification'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -189,6 +190,8 @@ export function claudeStructuredLaunchPart(
       },
       linkedRoot: linked.root
     })
+    const { extraArgs } = discovery
+    const verification = claudeThrongVerification(cwd, process.env, !!basis.readOnly, extraArgs)
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
@@ -279,10 +282,11 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
+          ...verification,
           ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
-            ...discovery.extraArgs,
+            ...extraArgs,
             ...CLAUDE_STRUCTURED_BASE_OPTIONS.extraArgs,
             ...permission.extraArgs,
             ...thinkingDisplayArgs,
