@@ -752,11 +752,16 @@ module.exports = {
         resolve(__dirname, '../resources/build/entitlements.mac.plist')
       )
     }
+    const isUnsignedLocalVersionOverride =
+      Boolean(localBuildVersion) && !process.env.ORCA_WINDOWS_SIGNING_PROVIDER
     verifyBundledBunAotRuntimeSmoke(bundledBunAotPath, {
       platform: context.electronPlatformName,
       arch: packagedArch,
       canExecuteTargetArch,
-      expectedVersion: context.packager.appInfo.version
+      expectedVersion: context.packager.appInfo.version,
+      allowedEmbeddedVersions: isUnsignedLocalVersionOverride
+        ? [context.packager.appInfo.version, rootPackageVersion]
+        : [context.packager.appInfo.version]
     })
     if (context.electronPlatformName === 'win32') {
       verifyPackagedWindowsNodePty(resourcesDir, context.arch, { canExecuteTargetArch })

@@ -33,6 +33,13 @@ function resolvePackagedResourcesPackageJsonPath(): string | null {
 }
 
 export function readOrcaCliVersion(runtimeDir = __dirname): string | null {
+  const embeddedVersion =
+    typeof __ORCA_CLI_VERSION__ === 'string' && __ORCA_CLI_VERSION__.length > 0
+      ? __ORCA_CLI_VERSION__
+      : null
+  if (process.env.ORCA_CLI_EMBEDDED_VERSION_ONLY === '1') {
+    return embeddedVersion
+  }
   const siblingVersion = readPackageVersionAt(join(runtimeDir, '..', 'package.json'))
   if (siblingVersion) {
     return siblingVersion
@@ -44,7 +51,5 @@ export function readOrcaCliVersion(runtimeDir = __dirname): string | null {
       return packagedVersion
     }
   }
-  return typeof __ORCA_CLI_VERSION__ === 'string' && __ORCA_CLI_VERSION__.length > 0
-    ? __ORCA_CLI_VERSION__
-    : null
+  return embeddedVersion
 }

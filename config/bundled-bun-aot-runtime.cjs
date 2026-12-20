@@ -121,19 +121,45 @@ function stageBundledBunAotRuntime({ resourcesDir, platform, arch, env = process
 
 function buildSmokeEnv(env) {
   const next = { ...env }
+  delete next.BUN_BE_BUN
+  delete next.BUN_OPTIONS
   delete next.ORCA_APP_RESOURCES_PATH
+  delete next.ORCA_CLI_EMBEDDED_VERSION_ONLY
   delete next.ORCA_DISABLE_BUN_AOT_RUNTIME
   delete next.ORCA_DESKTOP_BUN_AOT_RUNTIME
   return next
 }
 
+function runCliVersionProbe(stagedPath, { platform, arch, env, extraEnv }) {
+  const result = spawnSync(stagedPath, ['--orca-internal-child', 'cli', '--version'], {
+    encoding: 'utf8',
+    timeout: 15_000,
+    env: { ...buildSmokeEnv(env), ...extraEnv }
+  })
+  if (result.error || result.status !== 0) {
+    throw new Error(
+      `[bundled-bun-aot-runtime] staged binary smoke failed (${platform}/${arch}, ` +
+        `status=${result.status}, signal=${result.signal ?? 'none'}, ` +
+        `error=${result.error?.message ?? 'none'}): ${(result.stderr || result.stdout || '').trim()}`
+    )
+  }
+  return (result.stdout || '').trim()
+}
+
 /**
  * Smoke-tests the staged (and on macOS, already-signed) bundled Bun AOT binary on host-runnable
- * slices to catch broken signing, truncated copies, or incompatible host ABI before shipping.
+ * slices to catch broken signing, stale binaries, or incompatible host ABI before shipping.
  */
 function verifyBundledBunAotRuntimeSmoke(
   stagedPath,
-  { platform, arch, canExecuteTargetArch, expectedVersion, env = process.env }
+  {
+    platform,
+    arch,
+    canExecuteTargetArch,
+    expectedVersion,
+    allowedEmbeddedVersions,
+    env = process.env
+  }
 ) {
   if (!stagedPath) {
     return
@@ -144,23 +170,26 @@ function verifyBundledBunAotRuntimeSmoke(
     )
     return
   }
-  const result = spawnSync(stagedPath, ['--orca-internal-child', 'cli', '--version'], {
-    encoding: 'utf8',
-    timeout: 15_000,
-    env: buildSmokeEnv(env)
-  })
-  if (result.error || result.status !== 0) {
-    throw new Error(
-      `[bundled-bun-aot-runtime] staged binary smoke failed (${platform}/${arch}, ` +
-        `status=${result.status}, signal=${result.signal ?? 'none'}, ` +
-        `error=${result.error?.message ?? 'none'}): ${(result.stderr || result.stdout || '').trim()}`
-    )
-  }
-  const actualVersion = (result.stdout || '').trim()
+  const actualVersion = runCliVersionProbe(stagedPath, { platform, arch, env })
   if (expectedVersion && actualVersion !== expectedVersion) {
     throw new Error(
       `[bundled-bun-aot-runtime] staged binary version mismatch: expected ${expectedVersion}, got "${actualVersion}"`
     )
+  }
+  const embeddedAllowList =
+    allowedEmbeddedVersions ?? (expectedVersion ? [expectedVersion] : undefined)
+  if (embeddedAllowList && embeddedAllowList.length > 0) {
+    const embeddedVersion = runCliVersionProbe(stagedPath, {
+      platform,
+      arch,
+      env,
+      extraEnv: { ORCA_CLI_EMBEDDED_VERSION_ONLY: '1' }
+    })
+    if (!embeddedAllowList.includes(embeddedVersion)) {
+      throw new Error(
+        `[bundled-bun-aot-runtime] staged binary embedded build version mismatch: expected ${embeddedAllowList.join(' or ')}, got "${embeddedVersion}"`
+      )
+    }
   }
   console.log(
     `[bundled-bun-aot-runtime] OK — staged binary verified (${platform}/${arch}, cli ${actualVersion})`

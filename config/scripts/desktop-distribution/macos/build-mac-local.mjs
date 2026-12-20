@@ -45,6 +45,7 @@ export function buildMacLocalElectronBuilderArgs({
   )
   const configuredBunAot = env.ORCA_BUNDLED_BUN_AOT_RUNTIME?.trim()
   // Restrict to host arch unless the configured path explicitly provides both macOS slices.
+  // Explicit target names (`dmg zip`) prevent electron-builder from expanding `mac.target` back to both arches.
   if (!hasExplicitArch && configuredBunAot && !configuredBunAot.includes('${arch}')) {
     const resolved = resolve(configuredBunAot)
     const hasBothMacSlices =
@@ -53,7 +54,7 @@ export function buildMacLocalElectronBuilderArgs({
       existsSync(join(resolved, 'orca-runtime-darwin-x64')) &&
       existsSync(join(resolved, 'orca-runtime-darwin-arm64'))
     if (!hasBothMacSlices && (hostArch === 'x64' || hostArch === 'arm64')) {
-      args.push(`--${hostArch}`)
+      args.push('dmg', 'zip', `--${hostArch}`)
     }
   }
   args.push(...extraArgs)
