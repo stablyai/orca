@@ -1,9 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { useAppStore } from '@/store'
-import {
-  isGitHubItemOpenActFor,
-  type GitHubItemOpenAct
-} from '@/lib/work-items/github/github-item-open-act'
+import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import {
   invalidateWorkItemDetailsCacheByMatch,
@@ -40,15 +37,13 @@ export function useWorkItemDetailsReread(args: {
   }, [detailsCacheKey, effectiveRepoId, repoPath, workItem])
 
   const wakeNext = useRef(false)
-  // The item's first pass spends its act, read or not; a remount finds it spent, another item leaves it.
+  // The first pass to see an open act spends it in the store, read or not; a remount finds it spent.
   const claimOpenWake = useCallback(
     (): boolean =>
       openAct !== undefined &&
-      workItem !== null &&
-      isGitHubItemOpenActFor(openAct, workItem) &&
       useAppStore.getState().consumeGitHubOpenAct(openAct.act) &&
       wakeOnOpen,
-    [openAct, wakeOnOpen, workItem]
+    [openAct, wakeOnOpen]
   )
   // Claimed when a read starts, so a Retry joined to a read in flight wakes the next one.
   const claimRetryWake = useCallback((): boolean => {

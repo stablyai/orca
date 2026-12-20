@@ -19,12 +19,7 @@ import {
 import type * as FetchSettle from './work-item-details-fetch-settle'
 
 const loadDetails = vi.hoisted(() =>
-  vi.fn<
-    (args: {
-      wakeWslDistro?: boolean
-      item: { number: number }
-    }) => Promise<GitHubWorkItemDetails | null>
-  >()
+  vi.fn<(args: { wakeWslDistro?: boolean }) => Promise<GitHubWorkItemDetails | null>>()
 )
 
 vi.mock('./work-item-details-fetch-settle', async (importOriginal) => ({
@@ -75,29 +70,18 @@ let root: ReturnType<typeof createRoot>
 let commits: Commit[]
 let rereads: { retryStartingWsl: () => void; invalidate: () => void }
 
-type Opened = {
-  wakeOnOpen?: boolean
-  openAct?: GitHubItemOpenAct
-  repoId?: string | null
-  workItem?: GitHubWorkItem
-}
+type Opened = { wakeOnOpen?: boolean; openAct?: GitHubItemOpenAct; repoId?: string | null }
 
-// An act for the shown item unless another is named.
-const actFor = (act: number, shown: GitHubWorkItem = item): GitHubItemOpenAct => ({
+const actFor = (act: number): GitHubItemOpenAct => ({
   act,
-  repoId: shown.repoId,
-  type: shown.type,
-  number: shown.number
+  repoId: item.repoId,
+  type: item.type,
+  number: item.number
 })
 
-function Harness({
-  wakeOnOpen = false,
-  openAct,
-  repoId = 'fixture-repo',
-  workItem = item
-}: Opened): null {
+function Harness({ wakeOnOpen = false, openAct, repoId = 'fixture-repo' }: Opened): null {
   const state = useGitHubWorkItemDetails({
-    workItem,
+    workItem: item,
     repoPath: '/fixture/sample-repo',
     effectiveRepoId: repoId,
     sourceContext: null,
@@ -288,24 +272,5 @@ describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
     await act(async () => rereads.invalidate())
     vi.useRealTimers()
     expect(wakes()).toEqual([false])
-  })
-})
-
-describe('useGitHubWorkItemDetails open act per item (E9)', () => {
-  it("leaves a newly opened item's act to that item, so the dialog still showing the last one stays passive", async () => {
-    const next: GitHubWorkItem = {
-      ...item,
-      id: 'fixture-pr-13',
-      number: 13,
-      url: 'https://github.com/sample-org/sample-repo/pull/13'
-    }
-    loadDetails.mockRejectedValue(new Error("WSL distro 'Ubuntu' is not running."))
-    await mount(true, { openAct: actFor(1) })
-    // The store carries the new act a render before the shown item follows it.
-    await mount(true, { openAct: actFor(2, next) })
-    await mount(true, { openAct: actFor(2, next), workItem: next })
-    const reads = loadDetails.mock.calls.map(([args]) => [args.item.number, args.wakeWslDistro])
-    expect(reads.filter(([number]) => number === 12).slice(1)).not.toContainEqual([12, true])
-    expect(reads.filter(([number]) => number === 13)).toEqual([[13, true]])
   })
 })
