@@ -621,6 +621,33 @@ describe('replying to a message from a terminal chat', () => {
     expect(storedLaunchDraft()).toBeUndefined()
   })
 
+  it('a sibling send is not refused by an oversized seed it never adopted', async () => {
+    const oversized: NativeChatLaunchDraft = {
+      ...launchDraft,
+      text: Array.from({ length: 20 }, () => 'seeded launch text').join('\n')
+    }
+    useAppStore.getState().seedNativeChatLaunchDraft(oversized)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'submitted'>('submitted')
+    })
+    const send = ptySend('sibling text', 'chat', [], 'sibling text', undefined, {
+      agent: 'copilot',
+      launchDraft: oversized,
+      ownsTabWideLaunchDraft: false
+    })
+    act(() => {
+      send()
+    })
+    await act(async () => {})
+    expect(runtimeSend.sendNativeChatMessage).toHaveBeenLastCalledWith(
+      'pty-1',
+      'sibling text',
+      expect.anything()
+    )
+    expect(storedLaunchDraft()).toEqual(oversized)
+    useAppStore.getState().clearNativeChatLaunchDraft('tab-1')
+  })
+
   it('the owning pane retires the launch draft it used only after submitted delivery', async () => {
     useAppStore.getState().seedNativeChatLaunchDraft(launchDraft)
     let settle: (outcome: 'not-submitted' | 'submitted') => void = () => {}

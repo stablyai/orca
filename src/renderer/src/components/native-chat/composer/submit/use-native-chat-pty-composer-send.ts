@@ -116,9 +116,23 @@ export function useNativeChatPtyComposerSend(args: {
       if (reply) {
         text = withNativeChatReplyContext(text, reply, formatAgentTypeLabel(args.agent))
       }
+      const launchDraft = args.launchSeed?.launchDraft
+      const sentFromDraft = retry ? retry.text : args.draft
+      const holdsAdoptedCopy =
+        launchDraft !== null &&
+        launchDraft !== undefined &&
+        launchDraft.adopted === true &&
+        (sentFromDraft === launchDraft.text ||
+          sentFromDraft.startsWith(`${launchDraft.text}\n`) ||
+          sentFromDraft.endsWith(`\n${launchDraft.text}`))
       const { plan: launchDraftPlan, sendOptions: launchSendOptions } =
         resolveNativeChatLaunchDraftSend({
-          launchDraft: args.launchSeed?.launchDraft,
+          // Why: a sibling that never adopted the seed sends from its own input line, so the
+          // seed's size limit must not refuse its independent send.
+          launchDraft:
+            args.launchSeed?.ownsTabWideLaunchDraft === true || holdsAdoptedCopy
+              ? launchDraft
+              : undefined,
           launchDraftResolved: args.launchSeed?.launchDraftResolved === true,
           agent: args.agent,
           readInputLine: () => args.readTerminalDraft?.()
@@ -214,15 +228,6 @@ export function useNativeChatPtyComposerSend(args: {
         args.setNotice(null)
       }
       // Why: a sibling pane's unrelated send must not delete the owner's unsent launch mirror.
-      const launchDraft = args.launchSeed?.launchDraft
-      const sentFromDraft = retry ? retry.text : args.draft
-      const holdsAdoptedCopy =
-        launchDraft !== null &&
-        launchDraft !== undefined &&
-        launchDraft.adopted === true &&
-        (sentFromDraft === launchDraft.text ||
-          sentFromDraft.startsWith(`${launchDraft.text}\n`) ||
-          sentFromDraft.endsWith(`\n${launchDraft.text}`))
       if (
         launchDraft &&
         launchDraftPlan.kind === 'replace-draft' &&
