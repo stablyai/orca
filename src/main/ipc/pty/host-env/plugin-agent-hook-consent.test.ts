@@ -26,6 +26,9 @@ import { refreshInstalledOpenCodeStatusPlugins } from '../../../opencode/status-
 import { getDefaultPiAgentDir } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-startup-env'
 import { buildPtyHostEnv } from './assembly'
+import { OPENCODE_STARTUP_PROMPT_NONCE_ENV } from '../../../../shared/agent-launch/startup/opencode-startup-prompt'
+import { OPENCODE_STARTUP_PROMPT_PLUGIN_DIRECTORY } from '../../../../shared/agent-launch/plugins/opencode/opencode-startup-prompt-install'
+import { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import type { BuildPtyHostEnvOptions } from './types'
 
 const ISOLATED_ENV_KEYS: readonly string[] = [
@@ -38,8 +41,11 @@ const ISOLATED_ENV_KEYS: readonly string[] = [
   'CODEX_HOME',
   'CLAUDE_CONFIG_DIR',
   'OPENCODE_CONFIG_DIR',
+  'ORCA_OPENCODE_AGENT',
   'ORCA_OPENCODE_CONFIG_DIR',
   'ORCA_OPENCODE_SOURCE_CONFIG_DIR',
+  'ORCA_OPENCODE_PLUGIN_API',
+  OPENCODE_STARTUP_PROMPT_NONCE_ENV,
   'PI_CODING_AGENT_DIR',
   'ORCA_PI_SOURCE_AGENT_DIR',
   'ORCA_PI_CODING_AGENT_DIR',
@@ -51,6 +57,39 @@ const ISOLATED_ENV_KEYS: readonly string[] = [
   'ORCA_PRIME_AGENT_STATUS_EXTENSION',
   'PI_CONFIG_DIR'
 ]
+
+class FakeWslHookRelayManager extends WslHookRelayManager {
+  constructor(
+    private readonly expectedAgent: 'opencode' | 'opencode2',
+    private readonly guestOverlayPath: string
+  ) {
+    super({
+      platform: () => 'linux',
+      bridgePtyPresence: { count: () => 0, onChange: () => () => {} }
+    })
+  }
+
+  override async ensureForDistro(): Promise<void> {}
+
+  override getGuestEndpointFilePath(): string | null {
+    return '/home/wsl-user/.orca/hook-endpoint'
+  }
+
+  override getOpenCodeOverlayDir(
+    _distro: string | null,
+    agent: 'opencode' | 'opencode2' = 'opencode'
+  ): string | null {
+    return agent === this.expectedAgent ? this.guestOverlayPath : null
+  }
+
+  override getGuestAgentPath(): string | null {
+    return null
+  }
+
+  override getClaudeAgentView(): { pluginDir: string; configDir: string } | null {
+    return null
+  }
+}
 
 describe('plugin agent hook consent enforcement', () => {
   let root = ''
@@ -146,7 +185,7 @@ describe('plugin agent hook consent enforcement', () => {
     }
   }
 
-  it('enforces live consent for OpenCode, Pi, OMP, Prime, preserves userData overlays, and rechecks Pi MCP after probe', async () => {
+  it('enforces live consent across OpenCode variants (canonical, custom, legacy, startup refresh, WSL guest parity), Pi/OMP/Prime, and mid-probe Pi MCP', async () => {
     let currentSettings: AgentHookConsentGlobalSettings = {
       agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
       agentHookConsent: {
@@ -161,61 +200,236 @@ describe('plugin agent hook consent enforcement', () => {
     // Revoking before synchronous assembly must take effect immediately (no stale snapshot).
     currentSettings = { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
 
-    // Denied OpenCode canonical launch writes nothing into XDG opencode config.
-    const deniedOcEnv: Record<string, string> = { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome }
-    buildPtyHostEnv(
-      'pty-opencode-denied',
-      deniedOcEnv,
-      baseOpts({ launchAgent: 'opencode', launchCommand: 'opencode' }),
-      readPermission
-    )
-    expect(existsSync(join(xdgConfigHome, 'opencode'))).toBe(false)
-    expect(deniedOcEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
-
-    // Denied OpenCode with a custom OPENCODE_CONFIG_DIR still uses Orca's userData overlay.
+    const sentinel = '// sentinel-stale-plugin\n'
     const customOcDir = join(root, 'custom-opencode')
     mkdirSync(customOcDir, { recursive: true })
-    const customOcEnv: Record<string, string> = {
+
+    const variantFixtures: readonly {
+      agent: 'opencode' | 'opencode2'
+      pluginFile: string
+      legacyDir: string
+      overlayRoot: string
+    }[] = [
+      {
+        agent: 'opencode',
+        pluginFile: 'orca-opencode-status.js',
+        legacyDir: 'opencode-hooks',
+        overlayRoot: 'opencode-config-overlays'
+      },
+      {
+        agent: 'opencode2',
+        pluginFile: 'orca-opencode2-status.js',
+        legacyDir: 'opencode2-hooks',
+        overlayRoot: 'opencode2-config-overlays'
+      }
+    ]
+
+    // Seed pre-existing legacy shared plugins so source capture and startup refresh are proven not to touch them.
+    for (const variant of variantFixtures) {
+      const legacyPluginsDir = join(userData, variant.legacyDir, 'shared', 'plugins')
+      mkdirSync(legacyPluginsDir, { recursive: true })
+      writeFileSync(join(legacyPluginsDir, variant.pluginFile), sentinel, 'utf8')
+    }
+
+    // Both OpenCode variants stay untouched before an answer and after decline across canonical, custom, and legacy roots.
+    const deniedStates: readonly AgentHookConsentGlobalSettings[] = [
+      { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION },
+      { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION, agentHookPrompt: 'never' },
+      {
+        agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+        agentHookPrompt: 'all',
+        agentHookConsent: { opencode: 'declined', opencode2: 'declined' }
+      }
+    ]
+    for (const [index, deniedState] of deniedStates.entries()) {
+      currentSettings = deniedState
+      for (const variant of variantFixtures) {
+        const deniedCanonicalEnv: Record<string, string> = {
+          HOME: tempHome,
+          XDG_CONFIG_HOME: xdgConfigHome
+        }
+        buildPtyHostEnv(
+          `pty-${variant.agent}-denied-canonical-${index}`,
+          deniedCanonicalEnv,
+          baseOpts({ launchAgent: variant.agent, launchCommand: variant.agent }),
+          readPermission
+        )
+        expect(deniedCanonicalEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
+        expect(existsSync(join(xdgConfigHome, 'opencode'))).toBe(false)
+
+        const deniedCustomEnv: Record<string, string> = {
+          HOME: tempHome,
+          XDG_CONFIG_HOME: xdgConfigHome,
+          OPENCODE_CONFIG_DIR: customOcDir
+        }
+        buildPtyHostEnv(
+          `pty-${variant.agent}-denied-custom-${index}`,
+          deniedCustomEnv,
+          baseOpts({ launchAgent: variant.agent, launchCommand: variant.agent }),
+          readPermission
+        )
+        expect(deniedCustomEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
+        expect(deniedCustomEnv.OPENCODE_CONFIG_DIR).toBe(customOcDir)
+        expect(deniedCustomEnv.ORCA_OPENCODE_CONFIG_DIR).toBeUndefined()
+        expect(deniedCustomEnv.ORCA_OPENCODE_SOURCE_CONFIG_DIR).toBeUndefined()
+        expect(existsSync(join(userData, variant.overlayRoot))).toBe(false)
+        expect(existsSync(join(customOcDir, 'plugins'))).toBe(false)
+
+        // Inherited overlay env still restores the user's source dir when denied.
+        const staleOverlayDir = join(userData, variant.overlayRoot, 'inherited-overlay')
+        const inheritedOverlayEnv: Record<string, string> = {
+          HOME: tempHome,
+          XDG_CONFIG_HOME: xdgConfigHome,
+          OPENCODE_CONFIG_DIR: staleOverlayDir,
+          ORCA_OPENCODE_CONFIG_DIR: staleOverlayDir,
+          ORCA_OPENCODE_SOURCE_CONFIG_DIR: customOcDir,
+          ORCA_OPENCODE_AGENT: variant.agent
+        }
+        buildPtyHostEnv(
+          `pty-${variant.agent}-denied-restore-${index}`,
+          inheritedOverlayEnv,
+          baseOpts({ launchAgent: variant.agent, launchCommand: variant.agent }),
+          readPermission
+        )
+        expect(inheritedOverlayEnv.OPENCODE_CONFIG_DIR).toBe(customOcDir)
+        expect(inheritedOverlayEnv.ORCA_OPENCODE_CONFIG_DIR).toBeUndefined()
+        expect(inheritedOverlayEnv.ORCA_OPENCODE_SOURCE_CONFIG_DIR).toBeUndefined()
+        expect(inheritedOverlayEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
+
+        // Legacy shared plugins must remain untouched on denied launches.
+        expect(
+          readFileSync(
+            join(userData, variant.legacyDir, 'shared', 'plugins', variant.pluginFile),
+            'utf8'
+          )
+        ).toBe(sentinel)
+
+        // WSL guest launches retain guest overlay selection while keeping local Windows legacy plugins untouched.
+        const guestOverlayPath = `/home/wsl-user/.orca/${variant.agent}-guest-overlay`
+        const wslRelayStub = new FakeWslHookRelayManager(variant.agent, guestOverlayPath)
+        const wslEnv: Record<string, string> = {
+          HOME: tempHome,
+          XDG_CONFIG_HOME: xdgConfigHome
+        }
+        buildPtyHostEnv(
+          `pty-${variant.agent}-wsl-guest-${index}`,
+          wslEnv,
+          baseOpts({
+            launchAgent: variant.agent,
+            launchCommand: variant.agent,
+            isWsl: true,
+            wslDistro: 'Ubuntu',
+            wslHookRelay: wslRelayStub
+          }),
+          readPermission
+        )
+        expect(wslEnv.ORCA_OPENCODE_AGENT).toBe(variant.agent)
+        expect(wslEnv.OPENCODE_CONFIG_DIR).toBe(guestOverlayPath)
+        expect(wslEnv.ORCA_OPENCODE_CONFIG_DIR).toBe(guestOverlayPath)
+        expect(
+          readFileSync(
+            join(userData, variant.legacyDir, 'shared', 'plugins', variant.pluginFile),
+            'utf8'
+          )
+        ).toBe(sentinel)
+        expect(existsSync(join(userData, variant.overlayRoot))).toBe(false)
+      }
+    }
+
+    // Independent startup prompt still installs its own overlay while status hooks are denied.
+    currentSettings = { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION, agentHookPrompt: 'never' }
+    const startupPromptEnv: Record<string, string> = {
       HOME: tempHome,
       XDG_CONFIG_HOME: xdgConfigHome,
-      OPENCODE_CONFIG_DIR: customOcDir
+      OPENCODE_CONFIG_DIR: customOcDir,
+      ORCA_OPENCODE_PLUGIN_API: 'v2',
+      [OPENCODE_STARTUP_PROMPT_NONCE_ENV]: 'nonce-startup-prompt-1'
     }
     buildPtyHostEnv(
-      'pty-opencode-custom-overlay',
-      customOcEnv,
+      'pty-opencode-denied-startup-prompt',
+      startupPromptEnv,
       baseOpts({ launchAgent: 'opencode', launchCommand: 'opencode' }),
       readPermission
     )
-    expect(customOcEnv.ORCA_OPENCODE_AGENT).toBe('opencode')
-    const createdOverlayDir = assertInsideRoot(customOcEnv.OPENCODE_CONFIG_DIR)
-    expect(createdOverlayDir.startsWith(`${resolve(userData)}${sep}`)).toBe(true)
-    expect(existsSync(join(createdOverlayDir, 'plugins', 'orca-opencode-status.js'))).toBe(true)
-    expect(existsSync(join(customOcDir, 'plugins'))).toBe(false)
-    expect(existsSync(join(xdgConfigHome, 'opencode'))).toBe(false)
+    expect(startupPromptEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
+    const promptOverlayDir = assertInsideRoot(startupPromptEnv.OPENCODE_CONFIG_DIR)
+    expect(
+      promptOverlayDir.startsWith(
+        `${resolve(join(userData, 'opencode-startup-prompt-overlays'))}${sep}`
+      )
+    ).toBe(true)
+    expect(
+      existsSync(
+        join(promptOverlayDir, 'plugins', OPENCODE_STARTUP_PROMPT_PLUGIN_DIRECTORY, 'tui.js')
+      )
+    ).toBe(true)
+    expect(existsSync(join(promptOverlayDir, 'plugins', 'orca-opencode-status.js'))).toBe(false)
+    expect(existsSync(join(userData, 'opencode-config-overlays'))).toBe(false)
 
-    // Denied startup refresh leaves canonical plugin intact while refreshing legacy shared & userData overlays.
+    // Seed canonical, legacy, and overlay plugins for both variants to verify full per-owner startup refresh gating.
     const canonicalPluginsDir = join(xdgConfigHome, 'opencode', 'plugins')
-    const canonicalPluginPath = join(canonicalPluginsDir, 'orca-opencode-status.js')
-    const legacyPluginPath = join(
-      userData,
-      'opencode-hooks',
-      'shared',
-      'plugins',
-      'orca-opencode-status.js'
-    )
-    const overlayPluginPath = join(createdOverlayDir, 'plugins', 'orca-opencode-status.js')
-    const sentinel = '// sentinel-stale-plugin\n'
     mkdirSync(canonicalPluginsDir, { recursive: true })
-    mkdirSync(join(userData, 'opencode-hooks', 'shared', 'plugins'), { recursive: true })
-    writeFileSync(canonicalPluginPath, sentinel, 'utf8')
-    writeFileSync(legacyPluginPath, sentinel, 'utf8')
-    writeFileSync(overlayPluginPath, sentinel, 'utf8')
-    refreshInstalledOpenCodeStatusPlugins(currentSettings, true)
-    expect(readFileSync(canonicalPluginPath, 'utf8')).toBe(sentinel)
-    expect(readFileSync(legacyPluginPath, 'utf8')).not.toBe(sentinel)
-    expect(readFileSync(overlayPluginPath, 'utf8')).not.toBe(sentinel)
+    const seededPaths = variantFixtures.map((variant) => {
+      const canonical = join(canonicalPluginsDir, variant.pluginFile)
+      const legacy = join(userData, variant.legacyDir, 'shared', 'plugins', variant.pluginFile)
+      const overlayDir = join(userData, variant.overlayRoot, 'existing-overlay', 'plugins')
+      const overlay = join(overlayDir, variant.pluginFile)
+      mkdirSync(overlayDir, { recursive: true })
+      writeFileSync(canonical, sentinel, 'utf8')
+      writeFileSync(legacy, sentinel, 'utf8')
+      writeFileSync(overlay, sentinel, 'utf8')
+      return { ...variant, canonical, legacy, overlay }
+    })
 
-    // Granting opencode updates canonical opencode while opencode2 stays denied.
+    // Denied startup refresh (before answer and after decline) skips canonical, legacy, AND overlays for both variants.
+    for (const deniedState of deniedStates) {
+      refreshInstalledOpenCodeStatusPlugins(deniedState, true)
+      for (const paths of seededPaths) {
+        expect(readFileSync(paths.canonical, 'utf8')).toBe(sentinel)
+        expect(readFileSync(paths.legacy, 'utf8')).toBe(sentinel)
+        expect(readFileSync(paths.overlay, 'utf8')).toBe(sentinel)
+      }
+    }
+
+    // Allowing only opencode refreshes opencode's canonical, legacy, and overlay while opencode2 stays untouched.
+    const [oc1Paths, oc2Paths] = seededPaths
+    refreshInstalledOpenCodeStatusPlugins(
+      {
+        agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+        agentHookPrompt: 'all',
+        agentHookConsent: { opencode2: 'declined' }
+      },
+      true
+    )
+    expect(readFileSync(oc1Paths.canonical, 'utf8')).not.toBe(sentinel)
+    expect(readFileSync(oc1Paths.legacy, 'utf8')).not.toBe(sentinel)
+    expect(readFileSync(oc1Paths.overlay, 'utf8')).not.toBe(sentinel)
+    expect(readFileSync(oc2Paths.canonical, 'utf8')).toBe(sentinel)
+    expect(readFileSync(oc2Paths.legacy, 'utf8')).toBe(sentinel)
+    expect(readFileSync(oc2Paths.overlay, 'utf8')).toBe(sentinel)
+
+    // Re-seed opencode and allow only opencode2 to verify symmetric per-owner isolation.
+    writeFileSync(oc1Paths.canonical, sentinel, 'utf8')
+    writeFileSync(oc1Paths.legacy, sentinel, 'utf8')
+    writeFileSync(oc1Paths.overlay, sentinel, 'utf8')
+    refreshInstalledOpenCodeStatusPlugins(
+      {
+        agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+        agentHookPrompt: 'all',
+        agentHookConsent: { opencode: 'declined' }
+      },
+      true
+    )
+    expect(readFileSync(oc1Paths.canonical, 'utf8')).toBe(sentinel)
+    expect(readFileSync(oc1Paths.legacy, 'utf8')).toBe(sentinel)
+    expect(readFileSync(oc1Paths.overlay, 'utf8')).toBe(sentinel)
+    expect(readFileSync(oc2Paths.canonical, 'utf8')).not.toBe(sentinel)
+    expect(readFileSync(oc2Paths.legacy, 'utf8')).not.toBe(sentinel)
+    expect(readFileSync(oc2Paths.overlay, 'utf8')).not.toBe(sentinel)
+
+    // Granting opencode updates canonical and custom overlays while opencode2 stays denied (and vice versa).
+    writeFileSync(oc1Paths.canonical, sentinel, 'utf8')
+    writeFileSync(oc2Paths.canonical, sentinel, 'utf8')
     currentSettings = {
       agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
       agentHookConsent: { opencode: 'granted' }
@@ -228,9 +442,31 @@ describe('plugin agent hook consent enforcement', () => {
       readPermission
     )
     expect(grantedOcEnv.ORCA_OPENCODE_AGENT).toBe('opencode')
-    expect(readFileSync(canonicalPluginPath, 'utf8')).not.toBe(sentinel)
+    expect(readFileSync(oc1Paths.canonical, 'utf8')).not.toBe(sentinel)
 
-    const deniedOc2Env: Record<string, string> = { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome }
+    const grantedCustomOcEnv: Record<string, string> = {
+      HOME: tempHome,
+      XDG_CONFIG_HOME: xdgConfigHome,
+      OPENCODE_CONFIG_DIR: customOcDir
+    }
+    buildPtyHostEnv(
+      'pty-opencode-granted-custom',
+      grantedCustomOcEnv,
+      baseOpts({ launchAgent: 'opencode', launchCommand: 'opencode' }),
+      readPermission
+    )
+    expect(grantedCustomOcEnv.ORCA_OPENCODE_AGENT).toBe('opencode')
+    const grantedOverlayDir = assertInsideRoot(grantedCustomOcEnv.OPENCODE_CONFIG_DIR)
+    expect(
+      grantedOverlayDir.startsWith(`${resolve(join(userData, 'opencode-config-overlays'))}${sep}`)
+    ).toBe(true)
+    expect(existsSync(join(grantedOverlayDir, 'plugins', 'orca-opencode-status.js'))).toBe(true)
+
+    const deniedOc2Env: Record<string, string> = {
+      HOME: tempHome,
+      XDG_CONFIG_HOME: xdgConfigHome,
+      OPENCODE_CONFIG_DIR: customOcDir
+    }
     buildPtyHostEnv(
       'pty-opencode2-denied',
       deniedOc2Env,
@@ -238,7 +474,40 @@ describe('plugin agent hook consent enforcement', () => {
       readPermission
     )
     expect(deniedOc2Env.ORCA_OPENCODE_AGENT).toBeUndefined()
-    expect(existsSync(join(canonicalPluginsDir, 'orca-opencode2-status.js'))).toBe(false)
+    expect(deniedOc2Env.OPENCODE_CONFIG_DIR).toBe(customOcDir)
+    expect(readFileSync(oc2Paths.canonical, 'utf8')).toBe(sentinel)
+
+    // Granting opencode2 updates its canonical and custom overlay under opencode2-config-overlays.
+    currentSettings = {
+      agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+      agentHookConsent: { opencode2: 'granted' }
+    }
+    const grantedCustomOc2Env: Record<string, string> = {
+      HOME: tempHome,
+      XDG_CONFIG_HOME: xdgConfigHome,
+      OPENCODE_CONFIG_DIR: customOcDir
+    }
+    buildPtyHostEnv(
+      'pty-opencode2-granted-custom',
+      grantedCustomOc2Env,
+      baseOpts({ launchAgent: 'opencode2', launchCommand: 'opencode2' }),
+      readPermission
+    )
+    expect(grantedCustomOc2Env.ORCA_OPENCODE_AGENT).toBe('opencode2')
+    const grantedOverlay2Dir = assertInsideRoot(grantedCustomOc2Env.OPENCODE_CONFIG_DIR)
+    expect(
+      grantedOverlay2Dir.startsWith(`${resolve(join(userData, 'opencode2-config-overlays'))}${sep}`)
+    ).toBe(true)
+    expect(existsSync(join(grantedOverlay2Dir, 'plugins', 'orca-opencode2-status.js'))).toBe(true)
+
+    // Switch off leaves unanswered consent profiles untouched (identical to base).
+    writeFileSync(oc1Paths.canonical, sentinel, 'utf8')
+    writeFileSync(oc1Paths.legacy, sentinel, 'utf8')
+    writeFileSync(oc1Paths.overlay, sentinel, 'utf8')
+    refreshInstalledOpenCodeStatusPlugins({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }, false)
+    expect(readFileSync(oc1Paths.canonical, 'utf8')).not.toBe(sentinel)
+    expect(readFileSync(oc1Paths.legacy, 'utf8')).not.toBe(sentinel)
+    expect(readFileSync(oc1Paths.overlay, 'utf8')).not.toBe(sentinel)
 
     // Denied Pi (native + WSL host side), OMP (keeps fresh config), and Prime write nothing into agent folders.
     buildPtyHostEnv(

@@ -187,15 +187,14 @@ export class OpenCodeHookService {
   }
 
   // Refresh existing installs at startup so OpenCode 2 reloads upgrades before the next pane opens.
-  refreshInstalledPlugins(options?: { allowCanonicalConfigWrite?: boolean }): void {
+  refreshInstalledPlugins(): void {
     this.refreshLegacySharedPlugin()
     const overlayRoot = this.getOverlayRoot()
     const overlays = existsSync(overlayRoot)
       ? readdirSync(overlayRoot).map((name) => join(overlayRoot, name))
       : []
-    const allowCanonical = options?.allowCanonicalConfigWrite !== false
-    const configDir = allowCanonical ? resolveOpenCodeConfigDirectory() : undefined
-    for (const dir of configDir ? [configDir, ...overlays] : overlays) {
+    const configDir = resolveOpenCodeConfigDirectory()
+    for (const dir of [configDir, ...overlays]) {
       if (!existsSync(join(dir, 'plugins', this.pluginFileName))) {
         continue
       }
