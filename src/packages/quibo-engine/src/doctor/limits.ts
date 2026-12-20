@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Queryable } from '../contracts'
+import type { DoctorLimits, Queryable } from '../contracts'
 
 export const doctorLimits = {
   maxConcurrent: z.number().int().nonnegative().default(2),
@@ -7,7 +7,28 @@ export const doctorLimits = {
   windowMinutes: z.number().positive().default(60)
 }
 
-export type DoctorLimits = z.infer<z.ZodObject<typeof doctorLimits>>
+type StoredLimits = { max_concurrent: number; max_per_window: number; window_minutes: number }
+
+/** The organisation's saved cap, else the configured one. */
+export async function storedDoctorLimits(
+  db: Queryable,
+  configured: DoctorLimits
+): Promise<DoctorLimits> {
+  const [row] = await db.query<StoredLimits>(
+    'SELECT max_concurrent, max_per_window, window_minutes FROM doctor_settings'
+  )
+  return row
+    ? {
+        maxConcurrent: row.max_concurrent,
+        maxPerWindow: row.max_per_window,
+        windowMinutes: row.window_minutes
+      }
+    : configured
+}
+
+export function configuredDoctorLimits(options: unknown): DoctorLimits {
+  return z.object(doctorLimits).parse(options ?? {})
+}
 
 /** Why another run may not start now, or null. Call under the lock that also records the run. */
 export async function doctorRefusal(
