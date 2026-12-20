@@ -27,6 +27,7 @@ export function BotFolderProvider({
   children,
   enabled,
   layout,
+  manualRootIds,
   savedEntries,
   selectionForEntry,
   listRef,
@@ -35,6 +36,7 @@ export function BotFolderProvider({
   startWithFolder?: boolean
   children: ReactNode
   enabled: boolean
+  manualRootIds?: readonly string[]
   layout: FolderLayout
   savedEntries: readonly BotSidebarSelectionEntry[]
   selectionForEntry: (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection
@@ -94,6 +96,8 @@ export function BotFolderProvider({
       enabled
         ? {
             layout,
+            rootIds: manualRootIds ?? layout.folders.map((f) => `folder:${f.id}`),
+            manualOrder: manualRootIds ? savedEntries.map((entry) => entry.id) : undefined,
             edit: (action: FolderAction) => {
               revision.current++
               setFolderAction(action)
@@ -114,7 +118,7 @@ export function BotFolderProvider({
             }
           }
         : null,
-    [enabled, layout, finishFolderEdit, t]
+    [enabled, layout, manualRootIds, savedEntries, finishFolderEdit, t]
   )
   return (
     <FolderMenuContext.Provider value={menu}>
