@@ -33,23 +33,16 @@ function parseSampleSizesAndOffsets(
   if (sampleCount === 0 || sampleCount > MAX_SAMPLES_PER_TRACK) {
     return null
   }
-  const sampleSizes = new Uint32Array(sampleCount)
-  if (defaultSize > 0) {
-    sampleSizes.fill(defaultSize)
-  } else {
-    if (stsz.dataStart + 12 + sampleCount * 4 > stsz.end) {
-      return null
-    }
-    for (let i = 0; i < sampleCount; i += 1) {
-      sampleSizes[i] = view.getUint32(stsz.dataStart + 12 + i * 4, false)
-    }
-  }
   const is64 = Boolean(co64)
   if (chunkBox.end - chunkBox.dataStart < 8) {
     return null
   }
   const chunkCount = view.getUint32(chunkBox.dataStart + 4, false)
-  if (chunkCount === 0 || chunkBox.dataStart + 8 + chunkCount * (is64 ? 8 : 4) > chunkBox.end) {
+  if (
+    chunkCount === 0 ||
+    chunkCount > sampleCount ||
+    chunkBox.dataStart + 8 + chunkCount * (is64 ? 8 : 4) > chunkBox.end
+  ) {
     return null
   }
   const chunkOffsets = new Float64Array(chunkCount)
@@ -66,8 +59,19 @@ function parseSampleSizesAndOffsets(
     return null
   }
   const stscCount = view.getUint32(stsc.dataStart + 4, false)
-  if (stscCount === 0 || stsc.dataStart + 8 + stscCount * 12 > stsc.end) {
+  if (stscCount === 0 || stscCount > chunkCount || stsc.dataStart + 8 + stscCount * 12 > stsc.end) {
     return null
+  }
+  if (defaultSize === 0 && stsz.dataStart + 12 + sampleCount * 4 > stsz.end) {
+    return null
+  }
+  const sampleSizes = new Uint32Array(sampleCount)
+  if (defaultSize > 0) {
+    sampleSizes.fill(defaultSize)
+  } else {
+    for (let i = 0; i < sampleCount; i += 1) {
+      sampleSizes[i] = view.getUint32(stsz.dataStart + 12 + i * 4, false)
+    }
   }
   const sampleOffsets = new Float64Array(sampleCount)
   let sampleIdx = 0
