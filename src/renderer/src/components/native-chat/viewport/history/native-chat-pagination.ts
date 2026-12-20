@@ -54,8 +54,10 @@ export function prependOlderNativeChatHistoryPage(
     olderLast.id !== heldFirst.id &&
     olderLast.role === 'assistant' &&
     heldFirst.role === 'assistant' &&
-    // Why: only a marked Copilot completion row may be dropped as an echo; ordinary records stand.
-    heldFirst.taskCompleteSummary === true
+    // Why: only a marked Copilot completion row may be dropped as an echo of an ordinary
+    // assistant row; two distinct completion rows both stand, as in a full reverse read.
+    heldFirst.taskCompleteSummary === true &&
+    olderLast.taskCompleteSummary !== true
   ) {
     const text = assistantTextOf(olderLast)
     if (text && text === assistantTextOf(heldFirst)) {

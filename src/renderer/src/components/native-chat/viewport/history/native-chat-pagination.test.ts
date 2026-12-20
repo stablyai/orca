@@ -24,6 +24,15 @@ describe('prependOlderNativeChatHistoryPage', () => {
     ])
   })
 
+  it('keeps two distinct completion rows with the same text across the seam', () => {
+    const page = [{ ...message('tc-1', 'assistant', 'Done'), taskCompleteSummary: true as const }]
+    const held = [{ ...message('tc-2', 'assistant', 'Done'), taskCompleteSummary: true as const }]
+    expect(prependOlderNativeChatHistoryPage(page, held).map((entry) => entry.id)).toEqual([
+      'tc-1',
+      'tc-2'
+    ])
+  })
+
   it('keeps a distinct ordinary assistant record with the same text at the seam', () => {
     const page = [message('a-1', 'assistant', 'Done')]
     const held = [message('a-2', 'assistant', 'Done')]
