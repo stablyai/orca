@@ -18,7 +18,12 @@ import {
   type HostWorkspaceFile
 } from '../../host-files/terminal-host-workspace-file'
 import type { FileOpenFailure } from './terminal-file-open-failure'
-import { getTerminalFileContext } from '../../host-files/terminal-file-path-mapping'
+import {
+  getTerminalFileContext,
+  type TerminalFileContext
+} from '../../host-files/terminal-file-path-mapping'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { appStoreActions } from '@/store/actions'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 
@@ -68,6 +73,27 @@ async function openFolderWithSystem({ folderPath, onFailure }: FolderOpenArgs): 
   }
 }
 
+/** Only the runtime knows its own scratch root, so a folder that merely looks like one is refused. */
+async function isListableScratchFolder(
+  host: TerminalFileContext,
+  folderPath: string
+): Promise<boolean> {
+  const address = chatScratchFileAddress(folderPath)
+  // Why not over SSH: a runtime serves only its own computer's chats.
+  if (!address || !host.sourceHostResolved || host.connectionId) {
+    return false
+  }
+  // A paired host already answered for this folder when the link resolved.
+  if (host.target.kind === 'environment') {
+    return true
+  }
+  const { worktreeSelector: worktree, relativePath } = address
+  return callRuntimeRpc(host.target, 'files.stat', { worktree, relativePath }).then(
+    () => true,
+    () => false
+  )
+}
+
 /** A folder Orca can list opens in the Files panel; any other local folder opens with the OS. */
 export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
   const { folderPath, worktreeId, worktreePath, hostWorkspaceFile, onFailure } = args
@@ -108,12 +134,12 @@ export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
       revealFolderInWorktree(worktreeId, args.sourceHostId, folderPath, onFailure)
       return
     }
-    const state = useAppStore.getState()
     const host = getTerminalFileContext(worktreeId, worktreePath, args.runtimeEnvironmentId)
-    // Why not over SSH: the list reads through a runtime, which serves only its own computer's chats.
-    const listable = host.sourceHostResolved && !host.connectionId
-    if (state.activeWorktreeId && listable && chatScratchFileAddress(folderPath)) {
-      state.showLinkedFolderInExplorer({
+    if (
+      useAppStore.getState().activeWorktreeId &&
+      (await isListableScratchFolder(host, folderPath))
+    ) {
+      appStoreActions.showLinkedFolderInExplorer({
         worktreeId,
         worktreePath,
         runtimeEnvironmentId: args.runtimeEnvironmentId,
