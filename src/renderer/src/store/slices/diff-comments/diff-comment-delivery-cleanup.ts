@@ -42,7 +42,16 @@ export function enqueueDeliveredDiffCommentCleanup(
     }
     const cleanup = createDeliveredCleanup(snapshots)
     const authoritative = new Map(saved.map((note) => [note.id, note]))
+    // A finding the host handed over from a cleaned note takes that note's place.
+    const successors = new Map<string, DiffComment[]>()
+    for (const note of saved) {
+      const from = note.aiReview?.handOver?.from
+      if (from) {
+        successors.set(from, [...(successors.get(from) ?? []), note])
+      }
+    }
     const reconcile = (notes: DiffComment[]): DiffComment[] | null => {
+      const listed = new Set(notes.map((note) => note.id))
       let changed = false
       const next = notes.flatMap((note) => {
         if (!cleanup.touches(note)) {
@@ -50,7 +59,9 @@ export function enqueueDeliveredDiffCommentCleanup(
         }
         changed = true
         const current = authoritative.get(note.id)
-        return current ? [current] : []
+        const handedOver = (successors.get(note.id) ?? []).filter((s) => !listed.has(s.id))
+        handedOver.forEach((s) => listed.add(s.id))
+        return [...(current ? [current] : []), ...handedOver]
       })
       return changed ? next : null
     }

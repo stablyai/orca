@@ -138,4 +138,21 @@ describe('removing delivered review notes', () => {
     ])
     expect(host.notes.map((n) => n.body)).toEqual(['Edited mid-send'])
   })
+  it('shows the finding the host handed over from a note a reviewer joined after capture', async () => {
+    const tag = { runId: 'r', reviewerId: 'x', reviewerLabel: 'X', severity: 'nit', title: 't' }
+    const captured = { ...note('a'), aiReview: tag } as const
+    const joinedTag = {
+      ...tag,
+      also: [{ reviewerId: 'y', reviewerLabel: 'Y', severity: 'nit', title: 'u', body: 'Joined' }]
+    } as const
+    const store = createStore([{ ...captured, aiReview: joinedTag }, note('b')])
+
+    expect(await store.getState().clearDeliveredDiffComments(OWNER, [captured])).toBe(true)
+
+    expect(shown(store).map((n) => [n.id, n.body, n.aiReview?.reviewerId])).toEqual([
+      ['a:1', 'Joined', 'y'],
+      ['b', 'Sample note b', undefined]
+    ])
+    expect(shown(store)).toEqual(host.notes)
+  })
 })
