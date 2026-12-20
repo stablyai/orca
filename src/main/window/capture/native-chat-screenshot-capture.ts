@@ -8,6 +8,7 @@ import { assertTrustedClipboardSender } from '../clipboard/clipboard-ipc-sender-
 
 export const NATIVE_CHAT_SCREENSHOT_CHANNEL = 'nativeChat:captureInteractiveScreenshot'
 export const NATIVE_CHAT_SCREENSHOT_WINDOW_SETTLE_MS = 200
+export const NATIVE_CHAT_SCREENSHOT_TIMEOUT_MS = 10 * 60 * 1000
 
 export type NativeChatScreenshotCaptureResult =
   | { status: 'captured'; png: Uint8Array }
@@ -117,7 +118,7 @@ function defaultEnvironment(): NativeChatScreenshotCaptureEnvironment {
         program: '/usr/sbin/screencapture',
         // Native interactive selection handles drag, Escape, window mode and every display.
         args: ['-i', '-x', outputPath],
-        timeoutMs: null,
+        timeoutMs: NATIVE_CHAT_SCREENSHOT_TIMEOUT_MS,
         maxOutputBytes: 16 * 1024
       }),
     afterWindowsHidden: () =>
@@ -135,14 +136,12 @@ export async function captureNativeChatScreenshot(
   if (environment.platform !== 'darwin') {
     return { status: 'unsupported' }
   }
-  if (permissionDenied(environment)) {
-    return { status: 'permission-denied' }
-  }
   let tempDir: string | undefined
+  let result: NativeChatScreenshotCaptureResult
   try {
     tempDir = await environment.makeTempDir()
     const outputPath = join(tempDir, 'screenshot.png')
-    return await environment.withHiddenWindows(async () => {
+    result = await environment.withHiddenWindows(async () => {
       // Let the WindowServer finish hiding Orca before the native selection UI reads the screen.
       await environment.afterWindowsHidden()
       const process = await environment.runCapture(outputPath)
@@ -151,6 +150,10 @@ export async function captureNativeChatScreenshot(
           return { status: 'permission-denied' }
         }
         return failedCapture(process.stderr.trim() || `screencapture exited with ${process.code}`)
+      }
+      // Electron may report denied before the first request, so only native capture can prompt.
+      if (permissionDenied(environment)) {
+        return { status: 'permission-denied' }
       }
       const size = await environment.fileSize(outputPath)
       if (size === null || size === 0) {
@@ -164,14 +167,16 @@ export async function captureNativeChatScreenshot(
       return { status: 'captured', png }
     })
   } catch (error) {
-    return permissionDenied(environment) ? { status: 'permission-denied' } : failedCapture(error)
-  } finally {
-    if (tempDir) {
-      await environment.removeTempDir(tempDir).catch((error) => {
-        console.warn('[native-chat] Could not remove temporary screenshot files:', error)
-      })
+    result = permissionDenied(environment) ? { status: 'permission-denied' } : failedCapture(error)
+  }
+  if (tempDir) {
+    try {
+      await environment.removeTempDir(tempDir)
+    } catch (error) {
+      return failedCapture(`Could not remove temporary screenshot files: ${errorDetail(error)}`)
     }
   }
+  return result
 }
 
 let activeCapture: Promise<NativeChatScreenshotCaptureResult> | null = null
