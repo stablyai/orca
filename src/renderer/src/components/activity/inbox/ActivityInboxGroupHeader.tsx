@@ -1,6 +1,6 @@
 // A group-by-bot section header in the inbox: the bot (or the no-bot remainder), its unread count, and a
 // chevron that folds its rows away. A plain button, so it stays reachable and operable by keyboard.
-import React from 'react'
+import React, { useLayoutEffect } from 'react'
 import { ChevronDown, ChevronRight, Inbox } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotAvatar } from '@/components/bots/BotAvatar'
@@ -9,12 +9,19 @@ import type { ActivityInboxGroup } from './activity-inbox-grouping'
 export function ActivityInboxGroupHeader({
   group,
   collapsed,
-  onToggle
+  onToggle,
+  onPendingFocusMount
 }: {
   group: ActivityInboxGroup
   collapsed: boolean
   onToggle: (groupKey: string) => void
+  // Set only while this header is the toggled one awaiting focus.
+  onPendingFocusMount?: () => void
 }): React.JSX.Element {
+  // A late mount is a child-only commit the list's own effect never sees, so the header reports it.
+  useLayoutEffect(() => {
+    onPendingFocusMount?.()
+  }, [onPendingFocusMount])
   const t = useTranslate()
   const label = group.bot?.name ?? t('activityInbox.otherActivity', 'Other activity')
   return (

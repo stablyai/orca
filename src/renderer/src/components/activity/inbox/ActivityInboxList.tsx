@@ -102,8 +102,7 @@ export function ActivityInboxList({
     () => (pendingGroupKey === null ? undefined : new Set([`header:${pendingGroupKey}`])),
     [pendingGroupKey]
   )
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- retries every render until focus lands; clearing pending ends the chain
-  useEffect(() => {
+  const restorePendingGroupFocus = useCallback(() => {
     if (pendingGroupKey === null) {
       return
     }
@@ -144,6 +143,11 @@ export function ActivityInboxList({
         return
       }
     }
+  }, [listRef, listRows, pendingGroupKey])
+  // Retries every render until focus lands, and on the header reporting a late child-only mount.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- no deps array is the retry; clearing pending ends the chain
+  useEffect(() => {
+    restorePendingGroupFocus()
   })
   const renderRow = useCallback(
     (row: ActivityInboxListRow) => {
@@ -154,6 +158,9 @@ export function ActivityInboxList({
             group={row.group}
             collapsed={collapsedGroups.has(row.group.key)}
             onToggle={handleToggleGroup}
+            onPendingFocusMount={
+              pendingGroupKey === row.group.key ? restorePendingGroupFocus : undefined
+            }
           />
         )
       }
@@ -175,6 +182,8 @@ export function ActivityInboxList({
     [
       collapsedGroups,
       handleToggleGroup,
+      pendingGroupKey,
+      restorePendingGroupFocus,
       selectedKey,
       popoverItemKey,
       onPopoverOpenChange,
