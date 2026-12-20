@@ -34,17 +34,21 @@ export function useBotHomeStatus(
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const ownedHere = isWorkspaceOwnedByThisWindow(homeWorkspaceId, bot.hostId, ownershipSnapshot)
   const scope = useBotOthersWorkScope(options?.skipHostReads || !ownedHere ? null : bot)
-  const status = useBotWorkspaceActivityStatus(homeWorkspaceId)
   const feedEntries = useBotHomeFeedAgentStatusEntries(bot, homeWorkspaceId, !ownedHere)
-  const localEntries = useAppStore((state) =>
-    selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId)
-  )
-  const titleStatus = useAppStore((state) =>
-    selectWorktreeTitleActivityStatus(state, homeWorkspaceId)
-  )
-  // Ranked for bot rows over terminal titles, from the reader's rows alone.
-  if (ownedHere) {
-    return readersWorktreeStatus(localEntries, scope, titleStatus) ?? status
-  }
-  return rankBotFeedHomeStatus(localEntries, feedEntries, scope, status, titleStatus)
+  return useAppStore((state) => {
+    const localEntries = selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId)
+    const titleStatus = selectWorktreeTitleActivityStatus(state, homeWorkspaceId)
+    // Ranked for bot rows over terminal titles, from the reader's rows alone.
+    if (ownedHere) {
+      return (
+        readersWorktreeStatus(localEntries, scope, titleStatus) ??
+        rankBotHomeStatus(titleStatus, selectWorktreeAgentActivitySummary(state, homeWorkspaceId))
+      )
+    }
+    const status = rankBotHomeStatus(
+      titleStatus,
+      selectWorktreeAgentActivitySummary(state, homeWorkspaceId)
+    )
+    return rankBotFeedHomeStatus(localEntries, feedEntries, scope, status, titleStatus)
+  })
 }

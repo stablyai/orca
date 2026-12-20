@@ -71,7 +71,7 @@
 1 src/renderer/src/components/bots/use-bot-chat-identity.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-chat-tree.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-group-room-read.ts:wildcard
-3 src/renderer/src/components/bots/use-bot-home-status.ts:wildcard
+2 src/renderer/src/components/bots/use-bot-home-status.ts:wildcard
 3 src/renderer/src/components/bots/use-bot-host-label.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-host-read.ts:wildcard
 4 src/renderer/src/components/bots/use-bot-listed-worktree-identities.ts:wildcard
