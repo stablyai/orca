@@ -11,7 +11,7 @@ import { isFullyPushed, pushBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, type Exec } from './orca-cli'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
-import { inspect } from './session-inspection'
+import { inspect, probeTerminal } from './session-inspection'
 import { promptFor, stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
 
 export function createOrcaRunnerWith(
@@ -36,8 +36,7 @@ export function createOrcaRunnerWith(
       return 'dead'
     }
     try {
-      const { terminals } = await setup().cli.terminals()
-      return stateOf(terminals.find((entry) => entry.handle === record.terminalHandle))
+      return await probeTerminal(setup().cli, record)
     } catch {
       return 'cannot-tell'
     }

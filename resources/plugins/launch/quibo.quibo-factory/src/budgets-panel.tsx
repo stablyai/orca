@@ -52,7 +52,7 @@ function refresh(): void {
   void attempt(load)
 }
 
-function save(change: BudgetChange): void {
+function save(change: BudgetChange, card: string): void {
   const organisation = read(view)?.organisation
   if (!organisation) {
     return
@@ -61,20 +61,27 @@ function save(change: BudgetChange): void {
     const { error } = await plugin.request('budgetSave', { ...change, organisation })
     set(failure, error ?? '')
     if (!error) {
-      set(fields, {})
+      // Other cards may hold edits that are not saved yet.
+      const others = Object.entries(read(fields)).filter(([key]) => !key.startsWith(`${card}:`))
+      set(fields, Object.fromEntries(others))
       await load()
     }
   })
 }
 
-function saveBudget(scope: BudgetSummary['scope'], tierText: string, limitText: string): void {
+function saveBudget(
+  card: string,
+  scope: BudgetSummary['scope'],
+  tierText: string,
+  limitText: string
+): void {
   const tiers = tierText.split(',').filter((part) => part.trim()).map(number)
   const limit = number(limitText)
   if (!Number.isFinite(limit) || tiers.some((tier) => !Number.isFinite(tier))) {
     set(failure, 'Enter numbers. Separate warning tiers with commas.')
     return
   }
-  save({ action: 'budget', scope, tiers, limit })
+  save({ action: 'budget', scope, tiers, limit }, card)
 }
 
 function budgetFields(key: string, tiers: string, limit: string) {
@@ -109,7 +116,12 @@ function budgetCard(budget: BudgetSummary) {
         <Button
           disabled={read(busy)}
           onPress={() =>
-            saveBudget(budget.scope, field(`${key}:tiers`, tiers), field(`${key}:limit`, limit))
+            saveBudget(
+              key,
+              budget.scope,
+              field(`${key}:tiers`, tiers),
+              field(`${key}:limit`, limit)
+            )
           }
         >
           Save budget
@@ -139,6 +151,7 @@ function newBudgetCard(targets: BudgetsView['targets']) {
           disabled={read(busy) || !field('new:limit').trim()}
           onPress={() =>
             saveBudget(
+              'new',
               { kind: target.kind, id: target.id },
               field('new:tiers'),
               field('new:limit')
@@ -158,6 +171,14 @@ const CAP_FIELDS: { key: keyof DoctorCap; label: string }[] = [
   { key: 'windowMinutes', label: 'Window in minutes' }
 ]
 
+function saveDoctorCap(cap: DoctorCap): void {
+  if (!Object.values(cap).every(Number.isFinite)) {
+    set(failure, 'Enter numbers in all doctor cap fields.')
+    return
+  }
+  save({ action: 'doctor', ...cap }, 'doctor')
+}
+
 function doctorCard(cap: DoctorCap) {
   const value = (key: keyof DoctorCap) => field(`doctor:${key}`, String(cap[key]))
   return (
@@ -170,8 +191,7 @@ function doctorCard(cap: DoctorCap) {
         <Button
           disabled={read(busy)}
           onPress={() =>
-            save({
-              action: 'doctor',
+            saveDoctorCap({
               maxConcurrent: number(value('maxConcurrent')),
               maxPerWindow: number(value('maxPerWindow')),
               windowMinutes: number(value('windowMinutes'))

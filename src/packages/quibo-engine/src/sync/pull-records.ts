@@ -7,10 +7,12 @@ export type Records = {
   approvals: Row[]
   allowances: Row[]
   doctorRuns: Row[]
+  doctorSettings: Row[]
   spend: Row[]
 }
 
-export const RECORD_TABLES = 'machines, budgets, approvals, machine_allowances, doctor_runs'
+export const RECORD_TABLES =
+  'machines, budgets, approvals, machine_allowances, doctor_runs, doctor_settings'
 
 export async function readRecords(tx: Queryable, ticketIds: (Id | null)[]): Promise<Records> {
   const all = async (from: string, params?: unknown[]): Promise<Row[]> => {
@@ -25,6 +27,7 @@ export async function readRecords(tx: Queryable, ticketIds: (Id | null)[]): Prom
     allowances: await all('machine_allowances t'),
     // A running run stays on its own computer: a restart here marks running ones failed.
     doctorRuns: await all(`doctor_runs t WHERE state <> 'running'`),
+    doctorSettings: await all('doctor_settings t'),
     spend: await all('spend t WHERE ticket_id = ANY($1) ORDER BY id', [ticketIds])
   }
 }
@@ -42,7 +45,9 @@ async function copy(
   const updated = Object.keys(copies[0]).filter(
     (column) => !key.includes(column) && !skip.includes(column)
   )
-  const unsent = key.map((column) => `o.new_row->>'${column}' IS NOT DISTINCT FROM r.${column}`)
+  const unsent = key.map(
+    (column) => `o.new_row->>'${column}' IS NOT DISTINCT FROM r.${column}::text`
+  )
   await tx.query(
     `INSERT INTO ${table} SELECT * FROM jsonb_populate_recordset(NULL::${table}, $1) r
      WHERE NOT EXISTS (
@@ -104,6 +109,14 @@ export async function writeRecords(tx: Queryable, records: Records): Promise<voi
     { key: ['ticket_id', 'case_key'], ticket: true },
     records.doctorRuns
   )
+  await copy(tx, 'doctor_settings', { key: ['singleton'] }, records.doctorSettings)
+  // Central never deletes the cap, so one it does not have was refused there.
+  if (records.doctorSettings.length === 0) {
+    await tx.query(
+      `DELETE FROM doctor_settings
+       WHERE NOT EXISTS (SELECT 1 FROM outbox WHERE table_name = 'doctor_settings')`
+    )
+  }
   await tx.query(
     `INSERT INTO spend (ticket_id, machine_id, amount, at, uid)
      SELECT ticket_id, machine_id, amount, at, uid

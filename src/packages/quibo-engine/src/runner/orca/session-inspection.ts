@@ -1,7 +1,8 @@
 import { stat } from 'node:fs/promises'
-import type { SessionInspection } from '../../contracts'
+import type { SessionInspection, SessionState } from '../../contracts'
 import type { createOrcaCli } from './orca-cli'
 import type { SessionRecord } from './session-records'
+import { stateOf, terminalOf } from './session-view'
 
 async function workspaceOf(path: string): Promise<SessionInspection['workspace']> {
   try {
@@ -15,6 +16,17 @@ async function workspaceOf(path: string): Promise<SessionInspection['workspace']
   }
 }
 
+export async function probeTerminal(
+  cli: ReturnType<typeof createOrcaCli>,
+  record: SessionRecord
+): Promise<SessionState> {
+  const { terminals } = await cli.terminals()
+  const terminal = terminalOf(terminals, record)
+  // Why: an Orca restart reissues handles, and close must address the current one.
+  record.terminalHandle = terminal?.handle ?? record.terminalHandle
+  return stateOf(terminal)
+}
+
 async function progressOf(
   cli: ReturnType<typeof createOrcaCli>,
   record: SessionRecord
@@ -24,7 +36,7 @@ async function progressOf(
     return null
   }
   const [listed, agents] = await Promise.all([cli.terminals(), cli.agents()]).catch(() => [])
-  const terminal = listed?.terminals.find((entry) => entry.handle === record.terminalHandle)
+  const terminal = terminalOf(listed?.terminals ?? [], record)
   const agent = agents?.worktrees
     .find((entry) => entry.worktreeId === record.worktreeId)
     ?.agents.find(
