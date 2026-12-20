@@ -250,17 +250,14 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
 
-      # These wrappers use only Node built-ins. beforePack revalidates both stamps and handles misses.
+      # Only main warms these four files. beforePack checks each stamp and rebuilds on a miss.
       - name: Prebuild macOS Rust helpers during dependency installation
         id: mac-rust
         background: true
         continue-on-error: true
-        shell: bash
-        run: |
-          for helper in orca-terminal-host orca-sidecar; do
-            script="config/scripts/native-build/build-$helper.mjs"
-            if [[ -f "$script" ]]; then node "$script"; fi
-          done
+        uses: ./.github/actions/desktop-rust-cache
+        with:
+          warm: 'true'
 
       # Cache bundled host Node by exact pin without restore keys.
       - name: Locate the pinned Node runtime cache
