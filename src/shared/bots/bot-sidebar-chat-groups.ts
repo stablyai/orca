@@ -20,9 +20,11 @@ export function withViewerChatTabs(
 }
 
 /** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
- *  only with an open tab (an older host doesn't say, so its open chats all list). */
+ *  with an open tab (an older host doesn't say, so its open chats all list) or pinned by the owner. */
 export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
+  return chats.filter(
+    (chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false || chat.pinned === true)
+  )
 }
 
 /** The viewer's own live lines: 0 while one waits on the owner, 1 while one works. */
@@ -173,9 +175,10 @@ export function createWorkspaceOriginChatResolver(
   }
 }
 
-/** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
- *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat is not listed is
- *  left out, unless the viewer's own work in it is live: then it goes under Home Chat too. */
+/** The sidebar's chats (`botSidebarListedChats`): Home, pinned chats, then the rest, each part in the
+ *  panel's order, each with the bot workspaces its workers have, live ones first. One no chat has goes
+ *  under Home Chat; one whose chat is not listed is left out, unless the viewer's own work in it is
+ *  live: then it goes under Home Chat too. */
 export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
@@ -185,9 +188,11 @@ export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   botHostId?: string
 ): BotSidebarChatGroup<T>[] {
   const open = botSidebarListedChats(chats)
+  const side = open.filter((chat) => chat.origin !== 'home')
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
-    ...open.filter((chat) => chat.origin !== 'home')
+    ...side.filter((chat) => chat.pinned === true),
+    ...side.filter((chat) => chat.pinned !== true)
   ]
   const groups = listed.map((chat): BotSidebarChatGroup<T> => ({ chat, workspaces: [] }))
   const byChatId = new Map(groups.map((group) => [group.chat.chatId, group]))

@@ -1,8 +1,8 @@
 // A bot chat row's menu, the same from its ⋯ and a right-click, in the Chats tab and the sidebar:
-// Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
-// Home, where the agent's mail and connectors land, has no Delete.
+// Open, Pin or Unpin where the host keeps pins, then Delete chat (stopping it when it runs), off with
+// the reason while it can't go. The live Home, where the agent's mail and connectors land, has no Delete.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, Pin, PinOff, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -27,6 +27,7 @@ import {
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import type { Bot } from '../../../../shared/bot-types'
 import { botChatOffersDelete, type BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { botChatOffersPin, setBotChatPinned } from './bot-chat-pin'
 
 type MenuKind = 'dropdown' | 'context'
 
@@ -53,6 +54,12 @@ function BotChatMenuItems({
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {botChatOffersPin(bot, chat) ? (
+        <Item onSelect={() => void setBotChatPinned(bot, chat, chat.pinned !== true)}>
+          {chat.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+          {chat.pinned ? t('bots.chats.unpin', 'Unpin chat') : t('bots.chats.pin', 'Pin chat')}
+        </Item>
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />

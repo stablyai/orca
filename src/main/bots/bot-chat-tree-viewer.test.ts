@@ -296,3 +296,42 @@ describe('a teammate’s search of the work under their Home not made yet', () =
     ])
   })
 })
+
+describe('the owner and a teammate reading his tree search the same tree read', () => {
+  const ownerOnly = { pinned: true, unseen: true } as const
+  const treeRead = () => {
+    const chats = [chat('side', { title: 'deploy notes', tab: true, ...ownerOnly })]
+    const tree = buildBotChatTree({ chats, placed: [], workers: new Map() })
+    return { tree, placed: [], workerChats: [], rootOf: (id: string) => id }
+  }
+  const search = (
+    viewer: { person: 'owner'; teammateReads?: true },
+    read: ReturnType<typeof treeRead>
+  ) =>
+    searchBotChats(
+      {
+        bots: () => [makeTestBot({ id: 'bot-1', ...bot })],
+        treeParts: async () => read,
+        contentMatches: async () => [],
+        dispatchWorkers: async () => []
+      },
+      { botId: 'bot-1', query: 'deploy' },
+      viewer
+    ).then((found) => found.chats.find((entry) => entry.chatId === 'side'))
+  const teammate = { person: 'owner' as const, teammateReads: true as const }
+
+  it.each([['owner first'], ['teammate first']])(
+    'each sees their own fields, %s',
+    async (order) => {
+      const read = treeRead()
+      const [ownerRow, teammateRow] =
+        order === 'owner first'
+          ? [await search(owner, read), await search(teammate, read)]
+          : await search(teammate, read).then(async (t) => [await search(owner, read), t])
+      expect(ownerRow).toMatchObject({ tab: true, ...ownerOnly })
+      for (const field of ['tab', ...Object.keys(ownerOnly)]) {
+        expect(teammateRow).not.toHaveProperty(field)
+      }
+    }
+  )
+})

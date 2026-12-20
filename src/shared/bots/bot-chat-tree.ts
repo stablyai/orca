@@ -81,6 +81,12 @@ export type BotChatTreeChat = {
   tab?: boolean
   /** A thread the bot started on its own that the owner has not opened yet. */
   unseen?: boolean
+  /** The owner pinned it: it lists without a tab, never folds as older and never closes on its own.
+   *  Owner reads only; absent from older hosts. */
+  pinned?: true
+  /** A side chat nobody has written in yet (it lists only while its tab is open). Owner reads only;
+   *  absent from older hosts. */
+  empty?: true
   /** A terminal-only automation run, listed as a chat of its own: opening it reveals its terminal. */
   run?: { automationId: string; runId: string; worktreeId?: string; paneKey?: string }
   /** Line 2: the last thing said. */

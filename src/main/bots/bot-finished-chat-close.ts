@@ -30,6 +30,7 @@ import {
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { isBotBackgroundRun } from './bot-background-run-records'
+import { botChatPinnedAgainstAutoClose } from './bot-chat-pin-protection'
 import {
   hasQueuedRecoverableSubmission,
   isProtectedBackgroundRun
@@ -92,8 +93,8 @@ export type CloseableBotChat = {
 }
 
 /** The tabless side chat running `chatId` in the bot's home on this host, unless it is a
- *  Home Chat, group member, protected background run or
- *  thread-linked chat. */
+ *  Home Chat, group member, protected background run, pinned or
+ *  thread-linked chat. A pin holds for every `why`. */
 export function closeableBotChat(
   runtime: OrcaRuntimeService,
   host: StructuredAgentSessionHost,
@@ -123,7 +124,8 @@ export function closeableBotChat(
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
       (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
-    isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
+    isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs) ||
+    botChatPinnedAgainstAutoClose(runtime, bot.id, chatIds)
   ) {
     return null
   }
@@ -263,6 +265,8 @@ export async function closeIdleFinishedChat(
       (!backgroundRun ||
         !isProtectedBackgroundRun(runtime.lookAround, bot.id, live.record, chatIds)) &&
       runtime.botItems?.itemWrites?.value === itemsRev &&
+      // A pin made during the reads above keeps the chat.
+      !botChatPinnedAgainstAutoClose(runtime, bot.id, chatIds) &&
       !isThreadLinkedChat(runtime, chatIds) &&
       sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)
     )

@@ -20,7 +20,7 @@ import {
   type BotSidebarChatView
 } from '../../../../shared/bots/bot-sidebar-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
+import { BotChatPinnedMark, BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd, useBotChatPress } from './BotChatRowControls'
 import type { BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
@@ -393,6 +393,7 @@ function BotSidebarChat({
           >
             {title}
           </span>
+          {chat.pinned ? <BotChatPinnedMark /> : null}
           <BotChatRowEnd
             text={trailing}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
