@@ -1,9 +1,12 @@
+import { createHash } from 'node:crypto'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { journalLifecycleItemMutation } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
+  HISTORY_CATCH_UP_MAX_OPERATIONS,
+  type HistoryCatchUpBatchEntry,
   type HistoryCatchUpPlan
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
@@ -21,6 +24,7 @@ export async function claudeTranscriptImportBatches(input: {
   partial?: true
   sessionId: string
   epoch: string
+  savedLeaf?: string
   providerSessionId: string
   uuids: string[]
   check: () => void
@@ -51,9 +55,11 @@ export async function claudeTranscriptImportBatches(input: {
       !isAgentSessionCompactionRow(row.body) &&
       !dependencies.has(agentJournalItemKey(row.identity))
   )
+  let split = false
+  let group: HistoryCatchUpBatchEntry[] = []
   if (input.rewound !== null && firstCreated && !hasPriorSavedHistory) {
-    batch.push(
-      journalLifecycleItemMutation(
+    group.push({
+      mutation: journalLifecycleItemMutation(
         { turnScope: AGENT_JOURNAL_THREAD_SCOPE },
         {
           provider: 'legacy',
@@ -67,21 +73,72 @@ export async function claudeTranscriptImportBatches(input: {
             )
           : continuedOutsideNotice(input.rewound)
       )
-    )
+    })
   }
-  for (const row of rows) {
-    const existing = saved(agentJournalItemKey(row.identity))
-    if (existing && row.kind === 'item') {
-      batch.revise(row, { canonicalItemId: existing.itemId, revision: existing.revision })
-    } else {
-      batch.push(row)
+  // Keep a prompt and its output in one commit so an interruption cannot strand half a turn.
+  const flush = async () => {
+    const before = batch.size
+    if (group.length <= HISTORY_CATCH_UP_MAX_OPERATIONS) {
+      try {
+        batch.pushGroup(group)
+        group = []
+      } catch (error) {
+        if (!(error instanceof Error && error.message === 'too-large') || batch.size !== before) {
+          throw error
+        }
+      }
     }
+    // A single turn larger than an empty commit still needs the original per-item path.
+    split ||= group.length > 0
+    for (const entry of group) {
+      batch.pushGroup([entry])
+      await batch.pause()
+    }
+    group = []
     await batch.pause()
   }
+  for (const row of rows) {
+    if (
+      row !== rows[0] &&
+      row.body.kind === 'message' &&
+      row.body.role === 'user' &&
+      row.turnScope.kind === 'thread'
+    ) {
+      await flush()
+    }
+    const existing = saved(agentJournalItemKey(row.identity))
+    group.push({
+      mutation: row,
+      ...(existing
+        ? { expected: { canonicalItemId: existing.itemId, revision: existing.revision } }
+        : {})
+    })
+  }
+  await flush()
   input.check()
-  return await batch.finish('claude-history-import', [
+  const plans = await batch.finish('claude-history-import', [
     input.epoch,
     input.providerSessionId,
     input.uuids
   ])
+  const last = plans.at(-1)
+  if (input.savedLeaf && last) {
+    const key = createHash('sha256')
+      .update(JSON.stringify([input.providerSessionId, input.savedLeaf]))
+      .digest('hex')
+    if (input.partial) {
+      if (split && plans.length > 1) {
+        throw new Error('too-large')
+      }
+      for (const plan of plans) {
+        plan.continuity = { key, action: 'window' }
+      }
+    } else {
+      if (split && plans.length > 1) {
+        plans[0].continuity = { key, action: 'begin' }
+      }
+      last.continuity = { key, action: 'finish' }
+    }
+  }
+  return plans
 }

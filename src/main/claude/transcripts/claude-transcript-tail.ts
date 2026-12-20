@@ -62,24 +62,26 @@ export async function readClaudeTranscriptTail(input: {
     input.check()
     const newestFirst: Record<string, unknown>[] = []
     // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
-    const seen: { through?: Record<string, unknown> } = {}
+    const seen: { through?: Record<string, unknown>; parent?: string } = {}
     const fromMessage = (prior?: Record<string, unknown>) => {
       if (!seen.through) {
         return null
       }
-      const parent = parentOf(seen.through)
-      // The same ID under a later prompt is a different reply. Keep looking for the saved one.
-      if (
-        input.throughPrompt &&
-        parent !== input.throughPrompt &&
-        prior?.uuid !== input.throughPrompt
-      ) {
-        if (prior && isClaudeTranscriptRootPrompt(prior)) {
-          delete seen.through
+      // Follow intervening tool results back to the saved prompt without importing those tools again.
+      if (input.throughPrompt && seen.parent !== input.throughPrompt) {
+        if (!prior || !isChainCandidate(prior) || prior.uuid !== seen.parent) {
+          return null
         }
-        return null
+        if (isClaudeTranscriptRootPrompt(prior)) {
+          delete seen.through
+          return null
+        }
+        seen.parent = parentOf(prior)
+        if (seen.parent !== input.throughPrompt) {
+          return null
+        }
       }
-      const tail = mainChain(newestFirst.toReversed(), parent)
+      const tail = mainChain(newestFirst.toReversed(), parentOf(seen.through))
       if (input.throughPrompt) {
         disambiguateBlockIds(tail.rows)
       }
@@ -99,6 +101,7 @@ export async function readClaudeTranscriptTail(input: {
       }
       if (isChainCandidate(row) && claudeRecord(row.message)?.id === input.throughMessage) {
         seen.through = row
+        seen.parent = parentOf(row)
         return null
       }
       return fromMessage(row)
@@ -139,7 +142,7 @@ export async function readClaudeTranscriptTail(input: {
     while (position > 0) {
       input.check()
       if (size - position >= maxBytes) {
-        return (input.throughPrompt ? fromMessage() : null) ?? newestChain()
+        return seen.through && input.throughPrompt ? fromMessage() : newestChain()
       }
       const length = Math.min(CHUNK_BYTES, position, maxBytes - (size - position))
       position -= length
@@ -164,6 +167,7 @@ export async function readClaudeTranscriptTail(input: {
         }
         if (row && isChainCandidate(row)) {
           newestFirst.push(row)
+          // A shorter record-limited window at rest could put older turns after newer ones on open.
           if (maxRecords !== undefined && newestFirst.length > maxRecords) {
             return null
           }

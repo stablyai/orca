@@ -9,7 +9,7 @@ import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
-import { newestClaudeTranscriptWindow } from './claude-transcript-newest-window'
+import { newestClaudeTranscriptWindows } from './claude-transcript-newest-window'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
   claudeTranscriptItemKeys,
@@ -227,6 +227,7 @@ export async function catchUpClaudeTranscript(input: {
         sessionId: input.sessionId,
         providerSessionId: input.providerSessionId,
         epoch: history.cursor().epoch,
+        ...(allowWindow ? { savedLeaf: leaf } : {}),
         items,
         rewound: planned.hasRows || partial ? (tail?.rewound ?? !afterFirstPrompt) : null,
         ...(partial ? { partial: true } : {}),
@@ -283,6 +284,7 @@ export async function catchUpClaudeTranscript(input: {
         windowLeaf = partial ? rows?.at(-1)?.uuid : undefined
         if (
           input.skipEmptyCommit &&
+          !(partial && typeof input.newestWindow === 'function') &&
           (!plans || plans.every((p) => p.serializedMutations.length === 0))
         ) {
           return []
@@ -293,12 +295,18 @@ export async function catchUpClaudeTranscript(input: {
       }
     }
     const stageNewest = async (suffix: ClaudeTranscriptTail) => {
-      const rows = newestClaudeTranscriptWindow(suffix, input.providerSessionId, hasOwnItem)
-      if (!rows.length) {
-        warn('leaf-not-in-tail')
-        return null
+      const windows = newestClaudeTranscriptWindows(suffix, input.providerSessionId, hasOwnItem)
+      for (const rows of windows) {
+        try {
+          return await stage(rows, true)
+        } catch (error) {
+          if (!isOverCaps(error)) {
+            throw error
+          }
+        }
       }
-      return stage(rows, true)
+      warn('leaf-not-in-tail')
+      return null
     }
     if (tail?.partial) {
       return stageNewest(tail)

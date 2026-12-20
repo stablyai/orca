@@ -37,17 +37,17 @@ export function isCompleteClaudeTranscriptTail(tail: ClaudeTranscriptTail): bool
 }
 
 /** Start at a whole turn so a reply never attaches to a prompt across the gap. */
-export function newestClaudeTranscriptWindow(
+export function* newestClaudeTranscriptWindows(
   tail: ClaudeTranscriptTail,
   providerSessionId: string,
   hasOwnItem?: (key: string) => boolean
-): Record<string, unknown>[] {
+): Generator<Record<string, unknown>[]> {
   const { rows } = tail
   if (
     !rows.every((row) => row.sessionId === undefined || row.sessionId === providerSessionId) ||
     !isCompleteClaudeTranscriptTail(tail)
   ) {
-    return []
+    return
   }
   const keys = new Set<string>()
   let start = rows.length
@@ -69,9 +69,11 @@ export function newestClaudeTranscriptWindow(
         claudeTranscriptItemKeys(row, providerSessionId).some(hasOwnItem)
     )
     if (saved > 0 && saved < start) {
-      return rows.slice(saved)
+      yield rows.slice(saved)
     }
   }
   const prompt = rows.findIndex((row, index) => index >= start && isClaudeTranscriptRootPrompt(row))
-  return prompt === -1 ? [] : rows.slice(prompt)
+  if (prompt !== -1) {
+    yield rows.slice(prompt)
+  }
 }

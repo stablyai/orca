@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
-import { journalHistoryResolutionBytes } from '../../agent-session-journal/writing/journal-writer-step'
+import {
+  journalHistoryResolutionBytes,
+  type JournalHistoryResolution
+} from '../../agent-session-journal/writing/journal-writer-step'
 
 export const HISTORY_CATCH_UP_MAX_OPERATIONS = 1_024
 export const HISTORY_CATCH_UP_MAX_BYTES = 16 * 1024 * 1024
@@ -24,6 +27,7 @@ export type HistoryCatchUpPlan = {
   reservedBytes: number
   expectedItems?: readonly ExpectedHistoryItem[]
   expectedCursor?: AgentJournalCursor
+  continuity?: JournalHistoryResolution['continuity']
 }
 
 export type HistoryCatchUpBatchEntry = {

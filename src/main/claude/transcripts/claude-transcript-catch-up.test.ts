@@ -4,7 +4,10 @@ import { readTestJournalItems } from '../../native-chat/agent-session-journal/jo
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { createClaudeAtRestHistoryReconciler } from './claude-at-rest-history'
 import {
+  BASE_CLAUDE_ROWS,
   TEST_PROVIDER,
+  claudeReply,
+  readTexts,
   claudePrompt,
   claudeRepeatedReply,
   claudeRow,
@@ -16,18 +19,18 @@ import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 
 afterEach(cleanupClaudeAtRestHarnesses)
 
-it('recovers whole turns after a gap once and resumes from the last recovered row', async () => {
-  const { transcriptPath, view, journal, logger, configDir } = await setupClaudeAtRestHarness({
-    initialReplyUuid: 'block:msg-a0:0'
-  })
+async function session(options: Parameters<typeof setupClaudeAtRestHarness>[0]) {
+  const { transcriptPath, view, journal, logger, configDir } =
+    await setupClaudeAtRestHarness(options)
   const append = (rows: Record<string, unknown>[]) =>
     appendFile(transcriptPath, rows.map((row) => `${JSON.stringify(row)}\n`).join(''))
   let leafUuid = 'a0'
-  const resume = () =>
+  const resume = (maxBytes?: number) =>
     catchUpClaudeTranscript({
       sessionId: view.sessionId,
       providerSessionId: TEST_PROVIDER,
       leafUuid,
+      maxBytes,
       newestWindow: (leaf) => {
         leafUuid = leaf
       },
@@ -36,6 +39,13 @@ it('recovers whole turns after a gap once and resumes from the last recovered ro
       sink: createAtRestHistorySink(journal, view.currentFence),
       skipEmptyCommit: true
     })
+  return { journal, view, logger, append, resume, leaf: () => leafUuid }
+}
+
+it('recovers whole turns after a gap once and resumes from the last recovered row', async () => {
+  const { view, journal, logger, append, resume, leaf } = await session({
+    initialReplyUuid: 'block:msg-a0:0'
+  })
   const contents = async () =>
     (await readTestJournalItems(journal)).flatMap(({ body }) => {
       if (body.kind === 'message') {
@@ -61,7 +71,7 @@ it('recovers whole turns after a gap once and resumes from the last recovered ro
 
   const before = journal.cursor()
   expect(await resume()).toBe(true)
-  expect(leafUuid).toBe('d2')
+  expect(leaf()).toBe('d2')
   expect(journal.cursor()).toEqual(before)
   await append(claudeTurn('3', 'd2', 30, 'Third prompt', 'Third reply'))
   expect(await resume()).toBe(true)
@@ -71,4 +81,34 @@ it('recovers whole turns after a gap once and resumes from the last recovered ro
     'Third prompt',
     'Third reply'
   ])
+})
+
+it('does not advance past an interrupted turn that has fallen outside the read window', async () => {
+  const rows = [...BASE_CLAUDE_ROWS, claudePrompt('prompt', 'd0', 4, 'Long answer')]
+  let parent = 'prompt'
+  for (let i = 1; i <= 1022; i++) {
+    const id = `part-${i}`
+    rows.push(claudeReply(id, parent, i + 5, `Part ${i}`, i === 1022 ? 'end_turn' : null))
+    parent = id
+  }
+  const { journal, append, resume, leaf } = await session({ rows })
+  const write = journal.appendSteps.bind(journal)
+  const before = journal.cursor()
+  journal.appendSteps = (...args) => {
+    if (journal.cursor().sequence !== before.sequence) {
+      throw new Error('interrupted')
+    }
+    return write(...args)
+  }
+  expect(await resume()).toBe(false)
+  journal.appendSteps = write
+  expect((await readTexts(journal)).at(-1)).toBe('Part 1021')
+
+  await append(claudeTurn('late', parent, 2000, 'Next', 'Later'))
+  expect(await resume(2048)).toBe(false)
+  expect(leaf()).toBe('a0')
+  expect(await resume()).toBe(true)
+  expect((await readTexts(journal)).slice(-3)).toEqual(['Part 1022', 'Next', 'Later'])
+  expect(await resume(2048)).toBe(true)
+  expect(leaf()).toBe('dlate')
 })

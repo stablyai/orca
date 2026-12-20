@@ -52,6 +52,7 @@ export function createClaudeTranscriptImportPlan(input: {
   sessionId: string
   providerSessionId: string
   epoch: string
+  savedLeaf?: string
   items: ClaudeTranscriptItemReader
   /** Whether the divider reads as rewound; null when the chat holds nothing for one to follow. */
   rewound: boolean | null
@@ -290,6 +291,7 @@ export function createClaudeTranscriptImportPlan(input: {
         ...(input.partial ? { partial: true } : {}),
         sessionId: input.sessionId,
         epoch: input.epoch,
+        savedLeaf: input.savedLeaf,
         providerSessionId: input.providerSessionId,
         uuids,
         check: input.check

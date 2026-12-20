@@ -16,6 +16,8 @@ import type { ProviderTimelineSettlementResolution } from '../../agent-session-t
 
 export type JournalHistoryResolution = {
   kind: 'history-catch-up'
+  /** A window cannot skip a turn whose first commit landed without its last. */
+  continuity?: { key: string; action: 'begin' | 'finish' | 'window' }
   expectedCursor: AgentJournalCursor
   expectedItems: readonly { key: string; canonicalItemId: string; revision: number }[]
   /** Each mutation's JSON: main posts strings, not their object graph. */
