@@ -21,6 +21,7 @@ export function publishSpawnAccount(
     | 'antigravityLaunchAccountId'
     | 'antigravityLaunchSelectionRevision'
   > & {
+    routedAgy?: boolean
     deps: Omit<PtySpawnCommitState['deps'], 'runtime'> & {
       runtime?: Pick<
         NonNullable<PtySpawnCommitState['deps']['runtime']>,
@@ -55,7 +56,7 @@ export function publishSpawnAccount(
     return
   }
   const provider =
-    isolatedAgy && antigravityLaunchAccountId !== undefined
+    isolatedAgy && (state.routedAgy || antigravityLaunchAccountId !== undefined)
       ? 'antigravity'
       : resolveLaunchedAgent(state.launchCommand, args.launchAgent)
   const resume =

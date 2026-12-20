@@ -20,6 +20,7 @@ import {
 import {
   ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
   assertCommitted,
+  profileDirectoryIdentity,
   readAntigravityHostPointer,
   requireAntigravityProfile
 } from './antigravity-profile-paths'
@@ -216,6 +217,7 @@ export async function resolveAgyProfileLaunch(
   env.ORCA_AGY_USER_DATA = data
   env.GEMINI_HOME = profile
   await pinAgyWorkerPath(env, capability.binaryPath)
+  const profileIdentity = await profileDirectoryIdentity(profile)
   await pinnedProfile(data, basename(profile), user)
   return {
     program: capability.binaryPath,
@@ -224,6 +226,33 @@ export async function resolveAgyProfileLaunch(
         ? ['acp', '--gemini-dir', profile, '--app-data-dir', app, ...args.slice(1)]
         : ['--gemini_dir', profile, '--app_data_dir', app, ...args],
     env,
-    profileDir: profile
+    profileDir: profile,
+    profileIdentity
   }
+}
+
+export async function resolveAgyAvatarSource(
+  launch: Awaited<ReturnType<typeof resolveAgyProfileLaunch>> | null,
+  inherited: NodeJS.ProcessEnv = process.env,
+  signal?: AbortSignal
+) {
+  const env = launch?.env ?? inherited
+  const userHome = antigravityUserHome(env)
+  const profile = launch?.profileDir
+  if (profile) {
+    assert.equal(await profileDirectoryIdentity(profile), launch.profileIdentity)
+    const app = join(profile, ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME)
+    await profileDirectoryIdentity(app)
+    // The login copier seeds missing IDs. Avatar runs must never repair the source.
+    assert((await privateEntry(join(app, 'installation_id')))?.isFile())
+    return { program: launch.program, source: profile, env }
+  }
+  const result = await probeAgyIsolationCapability({
+    command: launch?.program ?? 'agy',
+    pathEnv: env.PATH ?? env.Path,
+    userHome,
+    signal
+  })
+  assert(result.status === 'supported')
+  return { program: result.binaryPath, source: join(userHome, '.gemini'), env }
 }

@@ -146,17 +146,13 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     env: [env, process.env]
   })
   const initial = rootLaunch?.command ?? viewedCommand
-  const agy = await routeAgyTerminalLaunch(
-    initial,
-    shell,
-    isLocalHostShell,
-    env,
-    args,
-    input.launchConfig
-  )
+  const launchConfig = input.launchConfig ?? args.launchConfig
+  const agy = await routeAgyTerminalLaunch(initial, shell, isLocalHostShell, env, {
+    launchConfig,
+    env: args.env
+  })
   const launchCommand = agy.command
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
-  const startupIngress = getStartupTerminalIngressIntent(args)
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,
     rows: args.rows,
@@ -169,19 +165,10 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     historyIsolationEnabled:
       input.historyIsolationEnabled ?? settings?.terminalScopeHistoryByWorktree ?? true,
     ...(input.isNewSession ? { isNewSession: true } : {}),
-    envToDelete: input.envToDelete,
-    ...(!connectionId && !input.isDaemonHostSpawn
-      ? { codexHomePathOverride: { value: input.selectedCodexHomePath } }
-      : {}),
-    ...(rootLaunch ? { startupNotice: rootLaunch.notice } : {}),
-    ...(args.commandDelivery !== undefined ? { commandDelivery: args.commandDelivery } : {}),
-    ...(args.startupCommandDelivery !== undefined
-      ? { startupCommandDelivery: args.startupCommandDelivery }
-      : {}),
-    ...(launchAgent ? { launchAgent } : {}),
-    ...(args.worktreeId !== undefined ? { worktreeId: args.worktreeId } : {}),
-    ...(input.spawnIntent ? { spawnIntent: input.spawnIntent } : {}),
-    ...(startupIngress ? { startupIngress } : {})
+    envToDelete: input.envToDelete
+  }
+  if (!connectionId && !input.isDaemonHostSpawn) {
+    spawnOptions.codexHomePathOverride = { value: input.selectedCodexHomePath }
   }
   const noDaemonLaunch = planCodexNoDaemonLaunch({
     command: launchCommand,
@@ -198,8 +185,30 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         ? withCodexStartupImageCommand(command, shell)
         : command
   }
+  if (rootLaunch) {
+    spawnOptions.startupNotice = rootLaunch.notice
+  }
+  if (args.commandDelivery !== undefined) {
+    spawnOptions.commandDelivery = args.commandDelivery
+  }
+  if (args.startupCommandDelivery !== undefined) {
+    spawnOptions.startupCommandDelivery = args.startupCommandDelivery
+  }
+  if (launchAgent) {
+    spawnOptions.launchAgent = launchAgent
+  }
+  if (args.worktreeId !== undefined) {
+    spawnOptions.worktreeId = args.worktreeId
+  }
+  if (input.spawnIntent) {
+    spawnOptions.spawnIntent = input.spawnIntent
+  }
+  const startupIngress = getStartupTerminalIngressIntent(args)
+  if (startupIngress) {
+    spawnOptions.startupIngress = startupIngress
+  }
   const trustWrite = applyAgentWorkspaceTrustToSpawn({
-    launchAgent: agy.managedRoute ? 'antigravity' : args.launchAgent,
+    launchAgent: agy.routedAgy ? 'antigravity' : args.launchAgent,
     worktreeId: args.worktreeId,
     trustWorktreeId: args.trustWorktreeId,
     cwd: input.cwd,
@@ -246,14 +255,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         : undefined
     }
   }
-  return {
-    spawnOptions,
-    env,
-    launchCommand,
-    terminalMcp: mcp.pane,
-    antigravityInteractiveRoute: agy.interactiveRoute,
-    inlineEnv: agy.inlineEnv
-  }
+  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane, agy }
 }
 
 export type PtySpawnSizeSeed = {

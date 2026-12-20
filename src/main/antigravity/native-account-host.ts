@@ -1,3 +1,4 @@
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { InFlightPromiseDedupe } from '../../shared/concurrency/in-flight-promise-dedupe'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { join } from 'node:path'
@@ -26,6 +27,7 @@ import { antigravitySignInHoldsNativeLogin } from './antigravity-chat-sign-in'
 const hostBackend = (home: string) => createAntigravityHostCredentialBackend(home)
 let service: AntigravityAccountService | null = null
 let driftSyncDirty = false
+const guestReads = new Map<string, Promise<void>>()
 const wslServices = new Map<string, AntigravityAccountService>()
 let accountSwitchingEnabled = () => false
 
@@ -36,12 +38,16 @@ const rejectReadOnlyWslMutation = async (): Promise<never> => {
 }
 
 class ReadOnlyWslAntigravityAccountService extends AntigravityAccountService {
-  constructor(backend: AntigravityCredentialBackend) {
+  constructor(distro: string) {
+    const backend = createReadOnlyAntigravityWslCredentialBackend(distro)
+    const key = distro.trim().toLowerCase()
+    const read = (signal?: AbortSignal) =>
+      runKeyedSerializedOperation(guestReads, key, () => backend.read(signal))
     const readOnlyStore: AntigravityAccountStore = {
       read: async () => ({ accounts: [], selectedAccountId: null }),
       write: rejectReadOnlyWslMutation
     }
-    super(readOnlyStore, backend, undefined, undefined, () => false)
+    super(readOnlyStore, { ...backend, read, readForUsage: read })
   }
   override readonly addCurrentAccount = rejectReadOnlyWslMutation
   override readonly selectAccount = rejectReadOnlyWslMutation
@@ -139,9 +145,7 @@ export async function getAntigravityAccountService(
   if (target.runtime === 'wsl') {
     const distro = await resolveWslAccountDistro(target.wslDistro)
     if (agyProfileRoutingEnabled()) {
-      return new ReadOnlyWslAntigravityAccountService(
-        createReadOnlyAntigravityWslCredentialBackend(distro)
-      )
+      return new ReadOnlyWslAntigravityAccountService(distro)
     }
     const key = distro.toLowerCase()
     let wslService = wslServices.get(key)

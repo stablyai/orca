@@ -40,6 +40,11 @@ import {
 } from './avatar-image-agent-output'
 
 import { agentArgs, PROMPT_FILE } from './avatar-image-agent-args'
+import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
+import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from '../antigravity/agy-discovery-home'
+import { resolveAgyAvatarSource } from '../antigravity/profiles/agy-profile-launch'
+import { profileDirectoryIdentity as directoryId } from '../antigravity/profiles/antigravity-profile-paths'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { managedAgyHeadlessLaunch } from '../antigravity/profiles/agy-headless-launch'
 
@@ -136,9 +141,10 @@ export async function runAvatarImageAgent(input: {
     return { ok: false, error: 'canceled' }
   }
   const cwd = await mkdtemp(join(tmpdir(), 'orca-avatar-'))
+  let run: Awaited<ReturnType<typeof agyDiscoveryFolder>> | undefined
+  let ownsRun: (() => Promise<boolean>) | undefined
   let cleanup: string[] = []
   let antigravitySnapshot: AntigravityPreRunSnapshot | null = null
-  let antigravityCleanupSnapshot: AntigravityPreRunSnapshot | null = null
   let antigravityOwnedIds: string[] = []
   try {
     if (agent === 'grok') {
@@ -146,22 +152,38 @@ export async function runAvatarImageAgent(input: {
       await writeFile(join(cwd, PROMPT_FILE), prompt, 'utf-8')
     }
     const args = agentArgs(agent, cwd, prompt)
-    const managed =
-      agent === 'antigravity'
-        ? await managedAgyHeadlessLaunch('agy', args, env, signal).catch(() => false as const)
-        : null
-    if (managed === false) {
-      return { ok: false, error: signal.aborted ? 'canceled' : 'failed' }
-    }
+    let managed
     if (agent === 'antigravity') {
-      const privateProfile = managed && 'profileDir' in managed ? managed.profileDir : undefined
-      // Snapshot pre-existing conversations before spawning agy so only newly created ones are owned.
-      antigravitySnapshot = await snapshotAntigravityPreRun(env, privateProfile)
-      if (!antigravitySnapshot.ok) {
-        return { ok: false, error: 'failed' }
+      try {
+        const resolved = await managedAgyHeadlessLaunch('agy', args, env, signal)
+        if (agyProfileRoutingEnabled()) {
+          const login = await resolveAgyAvatarSource(resolved, env, signal)
+          run = await agyDiscoveryFolder(getProfileUserDataPath())
+          const { path } = run
+          const identity = await directoryId(path)
+          const current = async () => (await directoryId(path).catch(() => null)) === identity
+          ownsRun = current
+          const [, home, , app] = await agyDiscoveryHomeArgs(path, login.source, { env: login.env })
+          if (app !== 'antigravity-cli') {
+            return { ok: false, error: 'failed' }
+          }
+          const overrides = { GEMINI_HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+          const homeId = await directoryId(home)
+          managed = {
+            valid: async () =>
+              (await current()) && (await directoryId(home).catch(() => null)) === homeId,
+            program: login.program,
+            // Print mode uses underscores, unlike ACP.
+            args: ['--gemini_dir', home, '--app_data_dir', app, ...args],
+            env: overlayEnvironmentVariables(login.env, overrides, process.platform)
+          }
+        }
+      } catch {
+        return { ok: false, error: signal.aborted ? 'canceled' : 'failed' }
       }
-      if (!agyProfileRoutingEnabled()) {
-        antigravityCleanupSnapshot = antigravitySnapshot
+      antigravitySnapshot = await snapshotAntigravityPreRun(env, managed?.env.GEMINI_HOME)
+      if (!antigravitySnapshot.ok || (managed && !(await managed.valid()))) {
+        return { ok: false, error: 'failed' }
       }
     }
     const launch = { cwd, env: managed?.env ?? env, useCwdForNative: true }
@@ -254,11 +276,11 @@ export async function runAvatarImageAgent(input: {
     if (signal.aborted) {
       return { ok: false, error: 'canceled' }
     }
-    if (exit.kind === 'error') {
-      return { ok: false, error: 'failed' }
+    if (exit.kind !== 'exit') {
+      return { ok: false, error: exit.kind === 'error' ? 'failed' : 'timed-out' }
     }
-    if (exit.kind === 'timed-out') {
-      return { ok: false, error: 'timed-out' }
+    if (managed && !(await managed.valid())) {
+      return { ok: false, error: 'failed' }
     }
     const image = await readGeneratedImage(
       agent,
@@ -281,11 +303,14 @@ export async function runAvatarImageAgent(input: {
     const failure = classifyAvatarAgentFailure(errorText)
     return { ok: false, error: failure === 'failed' ? 'no-image' : failure }
   } finally {
-    if (agent === 'antigravity' && antigravityCleanupSnapshot && antigravityOwnedIds.length > 0) {
-      await cleanupOwnedAntigravityConversations(
-        antigravityCleanupSnapshot,
-        antigravityOwnedIds
-      ).catch(() => {})
+    if (run) {
+      if (await ownsRun?.()) {
+        await run.remove()
+      }
+    } else if (antigravitySnapshot && antigravityOwnedIds.length) {
+      await cleanupOwnedAntigravityConversations(antigravitySnapshot, antigravityOwnedIds).catch(
+        () => {}
+      )
     }
     for (const directory of [cwd, ...cleanup]) {
       void removeTree(directory).catch(() => {})

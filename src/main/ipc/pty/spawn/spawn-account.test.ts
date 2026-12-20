@@ -16,7 +16,7 @@ import {
   ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
   antigravityProfileDir
 } from '../../../antigravity/profiles/antigravity-profile-paths'
-import type * as AgyShell from '../../../../shared/shell/launch/agents/agy-shell-function'
+import * as gate from '../../../../shared/shell/launch/agents/agy-shell-function'
 import { createPersistedPaneAccountOps } from '../../../runtime/terminal/identity/terminal-pane-account-match'
 import {
   flushTerminalPaneAccounts,
@@ -37,16 +37,21 @@ import {
   PANE_KEY,
   PTY_ID
 } from '../../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
+import { grantCodexProjectTrust } from '../../../codex/trust/project-trust/codex-project-trust-transaction'
 import { publishSpawnAccount } from './spawn-account'
 
 let dir: string
-const gate = vi.hoisted(() => ({ enabled: false }))
 vi.mock('../../../../shared/app-lifecycle/app-environment', async (importOriginal) => ({
   ...(await importOriginal<typeof AppEnvironment>()),
   getAppEnvironment: () => ({ getPath: () => dir })
 }))
 vi.mock('../../../codex/configuration/homes/codex-home-paths', () => ({
-  getOrcaUserDataPath: () => dir
+  getOrcaUserDataPath: () => dir,
+  getLocalCodexTrustConfigFiles: () => [join(dir, 'config.toml')]
+}))
+vi.mock('../../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
+  grantCodexProjectTrustOffMain: async (files: string[], ws: string) =>
+    grantCodexProjectTrust(files, ws, join(dir, 'ledger'))
 }))
 vi.mock('../../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => dir
@@ -54,17 +59,13 @@ vi.mock('../../../orca-profiles/profile-storage-paths', () => ({
 vi.mock('../../../antigravity/profiles/agy-headless-launch', () => ({
   appAgyLauncher: () => process.execPath
 }))
-vi.mock('../../../../shared/shell/launch/agents/agy-shell-function', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgyShell>()
-  return { ...actual, agyProfileRoutingEnabled: () => gate.enabled }
-})
 beforeEach(() => {
-  gate.enabled = false
   dir = mkdtempSync(join(tmpdir(), 'orca-spawn-account-'))
 })
 afterEach(async () => {
   await flushTerminalPaneAccounts()
   resetTerminalPaneAccountRegistryForTests()
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   rmSync(dir, { recursive: true, force: true })
 })
@@ -257,7 +258,7 @@ const config = (pin: string) => ({
 })
 
 it('uses the effective IPC pin despite foreign HOME, ADC and a competing launch plan', async () => {
-  gate.enabled = true
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   vi.stubEnv('HOME', dir)
   const ws = join(dir, 'workspace')
   mkdirSync(ws)
@@ -293,10 +294,15 @@ it('uses the effective IPC pin despite foreign HOME, ADC and a competing launch 
     worktreeId: `repo::${ws}`,
     launchConfig: config('default')
   })
+  writeFileSync(join(dir, 'config.toml'), '')
+  ctx.launchCommand = 'agy'
+  ctx.isDaemonHostSpawn = true
+  await buildPtyIpcSpawnOptions(ctx, () => {})
+  ctx.finishTerminalInstall()
+  expect(readFileSync(join(dir, 'config.toml'), 'utf8')).toBe('')
   ctx.effectiveLaunchConfig = config('id:acct-b')
   ctx.launchCommand = 'agy'
   ctx.env = { ORCA_PANE_KEY: PANE_KEY, HOME: join(dir, 'other'), AGY_ADC_AUTH: '1' }
-  ctx.isDaemonHostSpawn = true
   await buildPtyIpcSpawnOptions(ctx, () => {})
   ctx.finishTerminalInstall()
   expect(ctx.launchCommand).toContain('id:acct-b')
@@ -311,7 +317,7 @@ it('uses the effective IPC pin despite foreign HOME, ADC and a competing launch 
 })
 
 it('restores only the matching managed incarnation after a competing plan', async () => {
-  gate.enabled = true
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const noted: string[] = []
   const state = {
     ...spawn('codex', false),
@@ -328,12 +334,9 @@ it('restores only the matching managed incarnation after a competing plan', asyn
   await warmTerminalPaneAccounts()
   expect(peekTerminalPaneAccount(PTY_ID)).toMatchObject({ provider: 'antigravity', accountId: 'b' })
   for (const incarnationId of ['other', 'new']) {
+    const result = { id: PTY_ID, isReattach: true, incarnationId }
     publishSpawnAccount(
-      {
-        ...state,
-        result: { id: PTY_ID, isReattach: true, incarnationId },
-        antigravityLaunchAccountId: 'c'
-      },
+      { ...state, result, antigravityLaunchAccountId: 'c' },
       PANE_KEY,
       false,
       route
@@ -345,15 +348,15 @@ it('restores only the matching managed incarnation after a competing plan', asyn
 it.skipIf(process.platform === 'win32')(
   'runtime attributes only interactive launches on the effective host login',
   async () => {
-    gate.enabled = true
+    vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
     vi.stubEnv('HOME', dir)
     vi.stubEnv('AGY_ADC_AUTH', '')
-    const run = async (command: string, adc = '', launchAgent?: 'antigravity') => {
+    const run = async (command: string, adc = '') => {
       const ctx = createRuntimePtySpawnState(makeRuntimePtySpawnTestDeps(), {
         cols: 80,
         rows: 24,
         command,
-        launchAgent,
+        launchAgent: 'codex',
         launchConfig: config('default')
       })
       ctx.launchCommand = command
@@ -363,7 +366,10 @@ it.skipIf(process.platform === 'win32')(
       ctx.finishTerminalInstall()
       expect(ctx.launchCommand).toContain('__agy-profile default')
       expect(ctx.env?.AGY_ADC_AUTH).toBe(adc)
-      return ctx.antigravityLaunchAccountId
+      const state = { ...ctx, result: { id: PTY_ID, incarnationId: 'new' } }
+      publishSpawnAccount(spawn('codex', false), PANE_KEY, false, route)
+      publishSpawnAccount(state, PANE_KEY, false, route)
+      return peekTerminalPaneAccount(PTY_ID)
     }
     for (const command of [
       'agy -p hi',
@@ -375,12 +381,12 @@ it.skipIf(process.platform === 'win32')(
       'HOME=$OTHER agy',
       'DBUS_SESSION_BUS_ADDRESS=unix:path=/other agy'
     ]) {
-      expect(await run(command), command).toBeUndefined()
+      expect(await run(command), command).toBeNull()
     }
-    expect(await run('agy -p hi', '', 'antigravity')).toBeUndefined()
-    expect(await run('agy --prompt-interactive usage')).toBe('')
-    expect(await run('agy -- -p')).toBe('')
-    expect(await run('env -u AGY_ADC_AUTH agy', '1')).toBe('')
-    expect(await run('agy', '1')).toBeUndefined()
+    const login = { provider: 'antigravity', accountId: null }
+    expect(await run('agy --prompt-interactive usage')).toMatchObject(login)
+    expect(await run('agy -- -p')).toMatchObject(login)
+    expect(await run('env -u AGY_ADC_AUTH agy', '1')).toMatchObject(login)
+    expect(await run('agy', '1')).toBeNull()
   }
 )

@@ -44,63 +44,35 @@ export async function installAgyLauncher(
   return data
 }
 
-export async function routeAgyTerminal(
+type LaunchRoute = {
+  routedAgy: boolean
+  managedRoute?: ManagedAgyTerminalRoute
+  interactiveRoute?: AgyTerminalRoute
+  inlineEnv?: NodeJS.ProcessEnv
+}
+
+export async function routeAgyTerminal(...args: Parameters<typeof routeAgyTerminalLaunch>) {
+  return (await routeAgyTerminalLaunch(...args)).command
+}
+
+export async function routeAgyTerminalLaunch(
   command: string | undefined,
   shell: AgentStartupShell,
   local: boolean,
   env: NodeJS.ProcessEnv,
-  args: {
-    launchConfig?: SleepingAgentLaunchConfig
-    env?: NodeJS.ProcessEnv
-    onRoute?: RouteListener
-  } = {}
+  args: { launchConfig?: SleepingAgentLaunchConfig; env?: NodeJS.ProcessEnv } = {}
 ) {
+  const result: LaunchRoute = { routedAgy: false }
   if (!local) {
     stripAgyHostEnvironment(env, { ...args.launchConfig?.agentEnv, ...args.env })
-    return command
-  }
-  const data = await installAgyLauncher(env)
-  if (!data) {
-    return command
-  }
-  return command && pinAgyCommand(command, shell, data, args.launchConfig, env, args.onRoute)
-}
-
-function findAgyCommandSpan(command: string, shell: AgentStartupShell) {
-  const { start, end } = unwrapAgentCommandSlice(command, shell)
-  const parsed = tokenizeStartupCommand(command.slice(start, end), shell)
-  if (!parsed.ok) {
-    return null
-  }
-  let head = startupProgramTokenIndex(parsed.tokens, shell)
-  while (shell === 'posix' && /^[A-Za-z_][A-Za-z0-9_]*=/.test(parsed.tokens[head])) {
-    head++
-  }
-  if (shell === 'posix' && parsed.tokens[head] === 'env') {
-    head++
-    while (/^(?:-i|--ignore-environment|--unset=\w+|\w+=.*)$/.test(parsed.tokens[head])) {
-      head++
-    }
-    if (parsed.tokens[head] === '--') {
-      head++
+  } else {
+    const data = await installAgyLauncher(env)
+    if (data && command) {
+      command = await pinAgyCommand(command, shell, data, args.launchConfig, env, result)
     }
   }
-  const span = parsed.spans[head]
-  if (!span || span.divergesFromShell || !/^agy(?:\.exe)?$/i.test(parsed.tokens[head])) {
-    return null
-  }
-  return {
-    start,
-    span,
-    argv: parsed.tokens.slice(head + 1),
-    prefix: command.slice(0, start + span.start)
-  }
+  return { command, ...result }
 }
-
-type RouteListener = (
-  route: AgyTerminalRoute,
-  found: NonNullable<ReturnType<typeof findAgyCommandSpan>>
-) => void
 
 function interactive(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
@@ -166,64 +138,42 @@ function defaultOverrides(prefix: string, shell: AgentStartupShell) {
   return envSelectsAgyAdcAuth(overrides) ? null : overrides
 }
 
-export async function routeAgyTerminalLaunch(
-  command: string | undefined,
-  shell: AgentStartupShell,
-  local: boolean,
-  env: NodeJS.ProcessEnv,
-  args: {
-    launchConfig?: SleepingAgentLaunchConfig
-    env?: NodeJS.ProcessEnv
-  } = {},
-  launchConfig: SleepingAgentLaunchConfig | undefined = args.launchConfig
-) {
-  let managedRoute: ManagedAgyTerminalRoute | undefined
-  let interactiveRoute: AgyTerminalRoute | undefined
-  let inlineEnv: NodeJS.ProcessEnv | undefined
-  const routed = await routeAgyTerminal(command, shell, local, env, {
-    launchConfig,
-    env: args.env,
-    onRoute: (route, found) => {
-      managedRoute = route ?? undefined
-      if (!interactive(found.argv)) {
-        return
-      }
-      if (!route) {
-        const overrides = defaultOverrides(found.prefix, shell)
-        if (!overrides) {
-          return
-        }
-        inlineEnv = overrides
-      }
-      interactiveRoute = route
-    }
-  })
-  return { command: routed, managedRoute, interactiveRoute, inlineEnv }
-}
-
 export async function pinAgyCommand(
   command: string,
   shell: AgentStartupShell,
   data: string,
   config?: SleepingAgentLaunchConfig,
   env?: NodeJS.ProcessEnv,
-  onRoute?: RouteListener
+  result?: LaunchRoute
 ) {
-  const found = findAgyCommandSpan(command, shell)
-  if (!found) {
+  const { start, end } = unwrapAgentCommandSlice(command, shell)
+  const parsed = tokenizeStartupCommand(command.slice(start, end), shell)
+  if (!parsed.ok) {
     return command
   }
-  const { start, span } = found
+  let head = startupProgramTokenIndex(parsed.tokens, shell)
+  while (shell === 'posix' && /^[A-Za-z_][A-Za-z0-9_]*=/.test(parsed.tokens[head])) {
+    head++
+  }
+  if (shell === 'posix' && parsed.tokens[head] === 'env') {
+    head++
+    while (/^(?:-i|--ignore-environment|--unset=\w+|\w+=.*)$/.test(parsed.tokens[head])) {
+      head++
+    }
+    if (parsed.tokens[head] === '--') {
+      head++
+    }
+  }
+  const span = parsed.spans[head]
+  if (!span || span.divergesFromShell || !/^agy(?:\.exe)?$/i.test(parsed.tokens[head])) {
+    return command
+  }
   let pin = config?.agentEnv.ORCA_AGY_PIN
   let route: AgyTerminalRoute = null
   if (pin === undefined) {
     const profile = await selectedAgyProfile(data)
-    if (profile) {
-      pin = `id:${profile.accountId}`
-      route = { accountId: profile.accountId, profileDir: profile.profileDir }
-    } else {
-      pin = 'default'
-    }
+    pin = profile ? `id:${profile.accountId}` : 'default'
+    route = profile
   } else if (pin !== 'default') {
     if (!pin.startsWith('id:')) {
       throw new Error('Invalid saved agy account.')
@@ -231,6 +181,19 @@ export async function pinAgyCommand(
     const accountId = pin.slice(3)
     const profileDir = await pinnedProfile(data, accountId, homedir())
     route = { accountId, profileDir }
+  }
+  if (result) {
+    result.routedAgy = true
+    result.managedRoute = route ?? undefined
+    if (interactive(parsed.tokens.slice(head + 1))) {
+      const overrides = route
+        ? undefined
+        : defaultOverrides(command.slice(0, start + span.start), shell)
+      if (overrides !== null) {
+        result.interactiveRoute = route
+        result.inlineEnv = overrides
+      }
+    }
   }
   if (config) {
     config.agentEnv = { ...config.agentEnv, ORCA_AGY_PIN: pin }
@@ -240,7 +203,6 @@ export async function pinAgyCommand(
       throw new Error('Managed agy requires a native Orca launcher.')
     }
     if (shell !== 'powershell') {
-      onRoute?.(route, found)
       return command
     }
   }
@@ -248,10 +210,8 @@ export async function pinAgyCommand(
     if (pin !== 'default') {
       throw new Error('Use PowerShell for managed agy launches.')
     }
-    onRoute?.(route, found)
     return command
   }
-  onRoute?.(route, found)
   const launcher = shell === 'powershell' ? '__OrcaRunAgy' : '"$ORCA_AGY_LAUNCHER" __agy-profile'
   const prefix = command.slice(0, start + (shell === 'powershell' ? 0 : span.start))
   return `${prefix}${launcher} ${pin}${command.slice(start + span.end)}`

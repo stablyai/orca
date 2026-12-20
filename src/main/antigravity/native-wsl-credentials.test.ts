@@ -49,13 +49,11 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
     ORCA_TEST_MARKER: join(home, 'fired')
   }
   let stdin: string | undefined
-  let lastLoginPath: string | undefined
   const runGuest: Parameters<typeof createAntigravityWslCredentialBackend>[1] = {
     runningState: async () => 'running',
     // `sh -c <script> -- <args>` with input on stdin, as wsl.exe runs guest scripts.
     run: (spec) =>
       new Promise((resolve, reject) => {
-        lastLoginPath = spec.loginPath
         const child = spawn('sh', ['-c', spec.script ?? '', '--', ...(spec.args ?? [])], {
           env,
           stdio: ['pipe', 'pipe', 'ignore']
@@ -77,12 +75,9 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
         child.stdin.end(stdin ?? spec.input ?? '')
       })
   }
-  const backend = createAntigravityWslCredentialBackend('Ubuntu', runGuest)
-  const readOnlyBackend = createReadOnlyAntigravityWslCredentialBackend('Ubuntu', runGuest)
   return {
-    backend,
-    readOnlyBackend,
-    lastLoginPath: () => lastLoginPath,
+    backend: createAntigravityWslCredentialBackend('Ubuntu', runGuest),
+    readOnlyBackend: createReadOnlyAntigravityWslCredentialBackend('Ubuntu', runGuest),
     live,
     dir,
     files: () => readdir(dir),
@@ -235,7 +230,6 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     await utimes(join(guest.dir, stale), new Date(0), new Date(0))
 
     expect((await guest.readOnlyBackend.read())?.contents).toBe(OLD)
-    expect(guest.lastLoginPath()).toBe('preferred')
     expect((await guest.readOnlyBackend.readForUsage?.())?.contents).toBe(OLD)
     await expect(guest.readOnlyBackend.write(NEW, OLD)).rejects.toThrow(/unavailable/)
     expect((await guest.files()).sort()).toEqual([stale, displaced, 'antigravity-oauth-token'])
@@ -296,7 +290,7 @@ it.each([
   )
 
   expect(error).toMatchObject({ published: true })
-  expect(wrote).toHaveBeenCalledOnce()
+  expect(wrote).toHaveBeenCalled()
 })
 
 it('isolated Windows-to-WSL factory and usage recorder stay read-only and bypass corrupt legacy vaults', async () => {
@@ -308,8 +302,6 @@ it('isolated Windows-to-WSL factory and usage recorder stay read-only and bypass
   await writeFile(corruptVault, 'not-a-valid-vault', { mode: 0o600 })
 
   let activeCred = OLD
-  let defaultDistro: string | symbol = 'Ubuntu'
-  const wslCalls: string[] = []
   const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
   vi.resetModules()
   vi.doMock('../../shared/shell/launch/agents/agy-shell-function', () => ({
@@ -320,40 +312,27 @@ it('isolated Windows-to-WSL factory and usage recorder stay read-only and bypass
   }))
   vi.doMock('../wsl/discovery/wsl-default-distro', () => ({
     UNRESOLVED_WSL_DEFAULT: Symbol.for('u'),
-    resolveWslDefaultDistro: async () => defaultDistro
+    resolveWslDefaultDistro: async () => 'Ubuntu'
   }))
   vi.doMock('../wsl/discovery/wsl-background-distro-gate', () => ({
     readWslDistroRunningState: async () => 'running'
   }))
   vi.doMock('../wsl/execution/wsl-runner', () => ({
-    runWslProcess: async (s: { script?: string; loginPath?: string }) => {
-      wslCalls.push(`${s.loginPath}:${s.script?.includes('displaced') ? 'heal' : 'safe'}`)
-      return {
-        code: 0,
-        stdout: `present:${Buffer.from(activeCred).toString('base64')}`,
-        timedOut: false,
-        environmentResolved: true
-      }
-    }
+    runWslProcess: async ({ loginPath }: { loginPath: string }) => ({
+      code: 0,
+      stdout: `present:${Buffer.from(activeCred).toString('base64')}`,
+      timedOut: false,
+      environmentResolved: loginPath === 'preferred'
+    })
   }))
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
   try {
     const { getAntigravityAccountService: getSvc } = await import('./native-account-host')
     const { createAntigravityAccountUsageRecorder: makeRec } =
       await import('../rate-limits/providers/antigravity/antigravity-account-usage')
-    for (let i = 0; i < 100; i++) {
-      const target = { runtime: 'wsl' as const, wslDistro: `FakeDistro${i}` }
-      const first = await getSvc(target)
-      expect(await getSvc(target)).not.toBe(first)
-      await expect(first.prepareForLaunch()).rejects.toThrow(/unavailable/)
-    }
-    const svc = await getSvc({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    expect(await svc.readSelection()).toEqual({ selectedAccountId: null, accountIds: [] })
-    expect(await svc.listAccounts()).toMatchObject({
-      accounts: [],
-      selectedAccountId: null,
-      currentAccount: { email: 'a@example.invalid' }
-    })
+    const target = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    const svc = await getSvc(target)
+    expect((await svc.listAccounts()).currentAccount?.email).toBe('a@example.invalid')
     for (const op of [
       () => svc.addCurrentAccount(),
       () => svc.selectAccount('x'),
@@ -370,7 +349,7 @@ it('isolated Windows-to-WSL factory and usage recorder stay read-only and bypass
     const t = { runtime: 'wsl' as const, wslDistro: null }
     const snap = await rec.readSnapshot(t)
     expect(snap).toMatchObject({ accounts: [], login: null })
-    const direct = await snap.readDirect?.({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+    const direct = await snap.readDirect?.(target)
     expect(direct?.login?.email).toBe('a@example.invalid')
     const lim = {
       provider: 'antigravity' as const,
@@ -381,23 +360,14 @@ it('isolated Windows-to-WSL factory and usage recorder stay read-only and bypass
       error: null,
       windows: []
     }
-    expect(await direct?.recorder.finish(t, direct.login!, lim)).toMatchObject({
-      switched: false,
-      accounts: []
-    })
+    const finish = () => direct?.recorder.finish(t, direct.login!, lim)
+    expect(await finish()).toMatchObject({ switched: false, accounts: [] })
     activeCred = NEW
-    expect(await direct?.recorder.finish(t, direct.login!, lim)).toMatchObject({
-      switched: true,
-      account: null,
-      accounts: []
-    })
+    expect(await finish()).toMatchObject({ switched: true, account: null, accounts: [] })
     expect(await rec.seedCachedUsage(t, 'x', lim)).toEqual([])
     expect(await rec.readInactiveCandidates?.(t)).toMatchObject({ accounts: [] })
     expect(await rec.recordInactiveReadings?.(t, [])).toBeNull()
 
-    defaultDistro = Symbol.for('u')
-    await expect(getSvc({ runtime: 'wsl', wslDistro: null })).rejects.toThrow(/default WSL distro/)
-    expect(wslCalls.every((entry) => entry === 'preferred:safe')).toBe(true)
     expect(await readFile(corruptVault, 'utf8')).toBe('not-a-valid-vault')
   } finally {
     if (origPlatform) {

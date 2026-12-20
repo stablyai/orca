@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
   ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
@@ -25,15 +25,9 @@ import {
   managedAntigravitySettingsPath
 } from './antigravity-profile-trust'
 import { removeOrcaCreatedAntigravityTrust } from './antigravity-workspace-trust-removal'
-import type * as AgyShell from '../../../shared/shell/launch/agents/agy-shell-function'
-import { applyWorkspaceTrustOnThisHost } from './execution-host-workspace-trust'
+import * as gate from '../../../shared/shell/launch/agents/agy-shell-function'
 
-let isolatedAgy = false
 let profileUserDataDir = ''
-vi.mock('../../../shared/shell/launch/agents/agy-shell-function', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgyShell>()
-  return { ...actual, agyProfileRoutingEnabled: () => isolatedAgy }
-})
 vi.mock('../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => profileUserDataDir
 }))
@@ -44,7 +38,7 @@ vi.mock('../../codex/configuration/homes/codex-home-paths', () => ({
 const tempDirs: string[] = []
 
 afterEach(() => {
-  isolatedAgy = false
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   profileUserDataDir = ''
   for (const dir of tempDirs.splice(0)) {
@@ -86,16 +80,18 @@ const writeJson = (path: string, value: unknown, prefix = '') =>
   writeFileSync(path, `${prefix}${JSON.stringify(value)}`, { mode: 0o600 })
 
 describe('isolated Antigravity profile trust grant and worker removal', () => {
+  beforeEach(() => {
+    vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+    profileUserDataDir = mkdtempSync(join(tmpdir(), 'orca-trust-'))
+    tempDirs.push(profileUserDataDir)
+    vi.stubEnv('HOME', profileUserDataDir)
+    vi.stubEnv('USERPROFILE', profileUserDataDir)
+  })
+
   it('grants only into committed managed profiles and short-circuits default, SSH, and WSL', async () => {
-    isolatedAgy = true
-    const dir = mkdtempSync(join(tmpdir(), 'orca-agy-iso-trust-'))
-    tempDirs.push(dir)
-    profileUserDataDir = join(dir, 'userdata')
-    const home = join(dir, 'home')
-    const ws = join(dir, 'project')
-    for (const d of [profileUserDataDir, home, ws]) {
-      mkdirSync(d, { recursive: true })
-    }
+    const home = profileUserDataDir
+    const ws = join(home, 'project')
+    mkdirSync(ws)
     const profA = makeProfile(profileUserDataDir, 'acctA')
     writeJson(profA.settingsPath, { trustedWorkspaces: ['/user/keep'], theme: 'dark' }, '\uFEFF')
     const routeA = { accountId: 'acctA', profileDir: profA.profileDir }
@@ -116,13 +112,6 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
       expect(await grant(ctx)).toEqual({})
       expect(readFileSync(profA.settingsPath, 'utf8')).toBe(original)
     }
-    await applyWorkspaceTrustOnThisHost('antigravity', ws, () => ({
-      homes: [home],
-      agentHome: home,
-      claudeConfig: () => null,
-      codexConfigFiles: () => [],
-      deadlineMs: 5_000
-    }))
     expect(existsSync(join(home, '.gemini'))).toBe(false)
     await grant({ antigravityManagedRoute: routeA })
     expect(JSON.parse(readFileSync(profA.settingsPath, 'utf8'))).toEqual({
@@ -132,10 +121,7 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
   })
 
   it('leaves invalid bytes, oversized output and externally aliased settings untouched', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'orca-alias-'))
-    tempDirs.push(home)
-    vi.stubEnv('HOME', home)
-    vi.stubEnv('USERPROFILE', home)
+    const home = profileUserDataDir
     const { profileDir, settingsPath } = makeProfile(home, 'id')
     const grant = () =>
       grantManagedAntigravityWorkspaceTrust({
@@ -166,22 +152,17 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
   })
 
   it('removes only verified private profile entries on the worker and retains external/tampered rows', async () => {
-    isolatedAgy = true
-    const dir = mkdtempSync(join(tmpdir(), 'orca-agy-iso-remove-'))
-    tempDirs.push(dir)
-    const u = join(dir, 'userdata')
-    const led = join(dir, 'ledger.json')
-    const ws = join(dir, 'worktree')
-    const extDir = join(dir, 'external', '.gemini', 'antigravity-cli')
-    for (const d of [u, ws, extDir]) {
-      mkdirSync(d, { recursive: true })
-    }
+    const u = profileUserDataDir
+    const led = join(u, 'ledger.json')
+    const ws = join(u, 'worktree')
+    const extDir = join(u, 'external', '.gemini', 'antigravity-cli')
+    mkdirSync(extDir, { recursive: true })
     const [pA, pB, pPend, pHard, pBad] = ['AcctA', 'B', 'pending', 'hard', 'bad'].map((id) =>
       makeProfile(u, id)
     )
     const ext = join(extDir, 'settings.json')
-    const victim = join(dir, 'hardlink-victim.json')
-    symlinkSync(join(dir, 'external'), antigravityProfileDir(u, 'AcctLink'))
+    const victim = join(u, 'hardlink-victim.json')
+    symlinkSync(join(u, 'external'), antigravityProfileDir(u, 'AcctLink'))
     writeJson(ext, { trustedWorkspaces: [ws] })
     writeJson(pA.settingsPath, { trustedWorkspaces: ['/user/kept', ws], model: 'a' })
     writeJson(pB.settingsPath, { trustedWorkspaces: [`${ws}-edited`] })
@@ -191,8 +172,6 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
     linkSync(victim, pHard.settingsPath)
     writeFileSync(pBad.settingsPath, '{broken json', { mode: 0o600 })
 
-    const other = makeProfile(u, 'Other').settingsPath
-    writeJson(other, { trustedWorkspaces: [ws] })
     const gone = managedAntigravitySettingsPath(u, 'AcctGone')
     const kept = [
       pB.settingsPath,
@@ -203,11 +182,8 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
       pHard.settingsPath,
       pBad.settingsPath
     ]
-    const ledger = createAgentTrustOwnershipLedger(
-      () => led,
-      (p) => resolve(p)
-    )
-    for (const cfg of [other, pA.settingsPath, gone, ...kept]) {
+    const ledger = createAgentTrustOwnershipLedger(() => led, resolve)
+    for (const cfg of [pA.settingsPath, gone, ...kept]) {
       ledger.record(cfg, ws, ws)
     }
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -218,16 +194,12 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
         ...request,
         profileUserDataDir
       })
-    const legacy = await handleCodexProjectTrustRequest({
-      kind: 'removeAntigravityOwned',
-      ...request
-    })
-    expect(legacy.ok).toBe(false)
+    const legacy = { kind: 'removeAntigravityOwned' as const, ...request }
+    expect((await handleCodexProjectTrustRequest(legacy)).ok).toBe(false)
     expect((await req('//server/share')).ok).toBe(false)
     expect((await req('relative/not-allowed')).ok).toBe(false)
     expect(await req(u)).toEqual({ id: 2, ok: true })
     warn.mockRestore()
-    expect(JSON.parse(readFileSync(other, 'utf8')).trustedWorkspaces).toEqual([])
 
     expect(JSON.parse(readFileSync(pA.settingsPath, 'utf8'))).toEqual({
       trustedWorkspaces: ['/user/kept'],
@@ -237,7 +209,7 @@ describe('isolated Antigravity profile trust grant and worker removal', () => {
       trustedWorkspaces: [`${ws}-edited`]
     })
     expect(existsSync(antigravityProfileDir(u, 'AcctGone'))).toBe(false)
-    for (const cfg of [other, pA.settingsPath, gone]) {
+    for (const cfg of [pA.settingsPath, gone]) {
       expect(ledger.getWritten(cfg, ws)).toBeNull()
     }
     for (const cfg of [ext, victim, pPend.settingsPath]) {

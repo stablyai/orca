@@ -60,6 +60,10 @@ function removeEntry(settingsPath: string, entry: string): void {
   }
 }
 
+let rootIndex:
+  | { root: string; generation?: string; names: Set<string>; folded: Set<string> }
+  | undefined
+
 export async function removeOrcaCreatedAntigravityProfileTrust(
   ledgerPath: string,
   workspacePath: string,
@@ -88,12 +92,22 @@ export async function removeOrcaCreatedAntigravityProfileTrust(
     const entry = await privateEntry(root)
     return entry && [entry.dev, entry.ino, entry.ctimeNs, entry.mtimeNs].join('-')
   }
+  let index = rootIndex
+  rootIndex = undefined
   const initial = await generation()
   const checkRoot = async () => assert.equal(await generation(), initial)
   await profileContext(data, homedir())
   await checkRoot()
-  const names = new Set(initial ? await readdir(root) : [])
-  const folded = new Set([...names].map((name) => name.toLowerCase()))
+  if (index?.root !== root || index.generation !== initial) {
+    const entries = initial ? await readdir(root) : []
+    index = {
+      root,
+      generation: initial,
+      names: new Set(entries),
+      folded: new Set(entries.map((name) => name.toLowerCase()))
+    }
+  }
+  const { names, folded } = index
   const forget: CreatedTrustRecord[] = []
   for (const { id, record } of candidates) {
     try {
@@ -117,4 +131,5 @@ export async function removeOrcaCreatedAntigravityProfileTrust(
   }
   await checkRoot()
   ownership.apply({ forget })
+  rootIndex = index
 }
