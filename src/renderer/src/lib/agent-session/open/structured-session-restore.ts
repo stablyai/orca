@@ -19,6 +19,7 @@ import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibilit
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import {
   captureWebSessionCloseIntentSequence,
@@ -114,7 +115,7 @@ export async function revealStructuredSession(target: {
       // A shared agent's host moves only the asking window, never its owner's.
       {
         sessionId: target.sessionId,
-        ...(answersAsTeammateDevice(host) && { navigation: 'caller' })
+        ...((answersAsTeammateDevice(host) || isBotViewWindow()) && { navigation: 'caller' })
       },
       {
         timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,

@@ -15,6 +15,7 @@ export const DEFAULT_SECONDARY_WINDOW_SIZE: Record<
 > = {
   project: { width: 1200, height: 800 },
   bot: { width: 1160, height: 780 },
+  'bot-view': { width: 1160, height: 780 },
   workspace: { width: 1160, height: 780 },
   tab: { width: 1120, height: 740 }
 }

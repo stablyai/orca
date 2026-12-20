@@ -5,6 +5,8 @@ import type { WorkspaceSessionHostRead } from '../../lib/workspace/persistence/w
 import { seedHydratedMainOwnedSessionBaselines } from '../../lib/workspace/persistence/window-layout-copy-state'
 import { collectWslMovedWorkspaceKeysFromSession } from '../../store/repos/wsl-moved-projects'
 import { noteLaunchSessionPanes } from '../../lib/workspace/persistence/launch-session-panes'
+import { isBotViewWindow } from '../../lib/workspace/ownership/window-ownership-identity'
+import { hydrateBotViewWindowStartupState } from '../storage/bot-view-window-persistence'
 import { loadChunkWithRetry } from './lazy-with-retry'
 import type { StartupActions } from './startup-actions-selector'
 import type * as LayoutStreamsModule from './reconcile-hydrated-workspace-tab-models'
@@ -27,6 +29,11 @@ export function hydrateStartupSessionStores(
   sessionRead: WorkspaceSessionHostRead,
   layoutStreams: WorkspaceLayoutStreams
 ): void {
+  if (isBotViewWindow()) {
+    // Independent bot-view windows hydrate from their own window-list payload and never attach to main's shared workspace layout stream.
+    void hydrateBotViewWindowStartupState()
+    return
+  }
   const sessionHydrationOptions = {
     additionalValidWorkspaceKeys: collectFolderWorkspaceKeysFromSession(sessionRead.session),
     wslMovedChatWorkspaceKeys: collectWslMovedWorkspaceKeysFromSession(

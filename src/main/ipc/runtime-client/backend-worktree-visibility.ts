@@ -17,7 +17,7 @@ import { isMainWindowVisible } from '../../window/visibility/main-window-visibil
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export function windowTableRowOf(entry: AppWindowEntry | null): BackendWindowTableRow | undefined {
-  if (!entry || !isFullAppWindowKind(entry.kind)) {
+  if (!entry || !isFullAppWindowKind(entry.kind) || entry.kind === 'bot-view') {
     return undefined
   }
   return {

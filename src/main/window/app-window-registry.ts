@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, type WebContents } from 'electron'
 
-export type FullAppWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
+export type FullAppWindowKind = 'main' | 'project' | 'bot' | 'bot-view' | 'workspace' | 'tab'
 export type CompanionAppWindowKind = 'dashboard' | 'space'
 export type AppWindowKind = FullAppWindowKind | CompanionAppWindowKind
 
@@ -32,6 +32,7 @@ const TRUST_BY_KIND: Record<AppWindowKind, AppWindowTrust> = {
   workspace: 'full',
   project: 'full',
   bot: 'full',
+  'bot-view': 'full',
   tab: 'full',
   dashboard: 'companion',
   space: 'companion'
@@ -46,6 +47,7 @@ export function isFullAppWindowKind(kind: unknown): kind is FullAppWindowKind {
     kind === 'main' ||
     kind === 'project' ||
     kind === 'bot' ||
+    kind === 'bot-view' ||
     kind === 'workspace' ||
     kind === 'tab'
   )

@@ -17,9 +17,11 @@ import { revealSharedBotChat } from '@/lib/agent-session/open/shared-bot-chat-op
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import {
+  isBotViewWindow,
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { openBotViewChatTab } from '@/lib/bot-view/bot-view-local-tabs'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
@@ -65,12 +67,18 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
     'workspaceSessionReady',
     (workspaceSessionReady) => !tracked || (workspaceSessionReady && mirrored)
   )
+  const botView = isBotViewWindow()
   const shown = useAppStore((state) => {
-    if (!tracked) {
+    if (!tracked && !botView) {
       return false
     }
+    const tabs = state.unifiedTabsByWorktree[workspaceId] ?? []
+    // In an independent bot-view window, only seed Home when the bot has no open tabs yet.
+    if (botView) {
+      return tabs.length > 0
+    }
     const hostlessAreLocal = hostlessChatsAreLocal(state, workspaceId)
-    return (state.unifiedTabsByWorktree[workspaceId] ?? []).some(
+    return tabs.some(
       (tab) =>
         isHostedBotChatTab(tab, bot, hostlessAreLocal) &&
         isBotHomeTab(tab, bot) &&
@@ -82,7 +90,8 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   // Only the window that owns the bot's home ensures its Home tab (a tab window holds only side chats).
   const ownsHome =
-    hostId !== null && isWorkspaceOwnedByThisWindow(workspaceId, hostId, ownershipSnapshot)
+    hostId !== null &&
+    (botView || isWorkspaceOwnedByThisWindow(workspaceId, hostId, ownershipSnapshot))
   useEffect(() => {
     if (
       !botId ||
@@ -94,6 +103,41 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
       isPersonWorkspaceKey(workspaceId)
     ) {
       return
+    }
+    if (botView) {
+      const botAgent = bot?.agent
+      if (bot?.chatSessionId) {
+        openBotViewChatTab({
+          worktreeId: workspaceId,
+          executionHostId: hostId,
+          sessionId: bot.chatSessionId,
+          agent: botAgent,
+          activate: true
+        })
+        return
+      }
+      let left = false
+      openBotChat({ hostId, id: botId })
+        .then((opened) => {
+          if (!left) {
+            openBotViewChatTab({
+              worktreeId: workspaceId,
+              executionHostId: hostId,
+              sessionId: opened,
+              agent: botAgent,
+              activate: true
+            })
+          }
+        })
+        .catch((error: unknown) => {
+          console.error('Failed to open the bot chat:', error)
+          if (readAgentSessionErrorRefusal(error)) {
+            toast.error(botErrorMessage(error), { id: `bot-home-refused:${botId}` })
+          }
+        })
+      return () => {
+        left = true
+      }
     }
     // Left the page meanwhile: its tab must not pull the user back.
     let left = false
@@ -114,6 +158,19 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
     return () => {
       left = true
     }
-  }, [botId, hostId, ownsHome, agent, sessionId, ready, shown, down, workspaceId])
+  }, [
+    botId,
+    hostId,
+    ownsHome,
+    agent,
+    sessionId,
+    ready,
+    shown,
+    down,
+    workspaceId,
+    botView,
+    bot?.agent,
+    bot?.chatSessionId
+  ])
   return null
 }

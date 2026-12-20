@@ -1,4 +1,5 @@
 // Store-free so store slices can send; `layout-owner-command` reads the store for other callers.
+import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import {
   runtimeEnvironmentIdForWorkspaceOwner,
   runtimeEnvironmentIdUnlessTwin
@@ -212,13 +213,12 @@ export function sendLayoutApply(
   command: WindowLayoutCommand,
   handlers: LayoutApplyHandlers
 ): boolean {
-  // Use mirror ownership, never server focus: hostless rows are local. Twins retain local-main handling rather than choosing either host, matching terminal creation.
-  const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+  const environmentId = isBotViewWindow() ? null : runtimeEnvironmentIdUnlessTwin(state, worktreeId)
   // A paired server's workspace: its main takes the intent when its frames draw the workspace.
   const server = environmentId
     ? serverLayoutApplyFor(environmentId, worktreeId, command, state)
     : null
-  if (environmentId && !server) {
+  if (isBotViewWindow() || (environmentId && !server)) {
     return false
   }
   const hold =
@@ -321,11 +321,11 @@ export function refusalActsAsToday(
 const keepWindowCopy = (): void => {}
 
 /** Records a change the window already made: drawn as the window made it until main answers. */
-export function recordLayoutApply(
+export const recordLayoutApply = (
   state: Parameters<typeof sendLayoutApply>[0],
   worktreeId: string,
   command: WindowLayoutCommand
-): void {
+): void => {
   sendLayoutApply(state, worktreeId, command, {
     apply: keepWindowCopy,
     asToday: keepWindowCopy,

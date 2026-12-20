@@ -9,6 +9,7 @@ export {
   resolveLocalBotForWorkspaceRef
 } from './app-menu-move-workspace'
 
+export const WINDOW_MENU_OPEN_BOT_VIEW_ID = 'window.openBotInNewWindow'
 export const WINDOW_MENU_MOVE_WORKSPACE_ID = 'window.moveWorkspaceToNewWindow'
 export const WINDOW_MENU_MOVE_TAB_ID = 'window.moveTabToNewWindow'
 export const WINDOW_MENU_MOVE_BACK_ID = 'window.moveBackToMainWindow'
@@ -25,6 +26,8 @@ export type AppWindowMenuItemState = {
 }
 
 export type AppWindowMenuState = {
+  readonly canOpenBotInNewWindow?: boolean
+  readonly onOpenBotInNewWindow?: () => void
   readonly canMoveWorkspaceToNewWindow: boolean
   readonly onMoveWorkspaceToNewWindow: () => void
   readonly canMoveTabToNewWindow: boolean
@@ -53,6 +56,16 @@ export function createAppWindowMenu(
   if (state) {
     submenu.push(
       { type: 'separator' },
+      ...(state.onOpenBotInNewWindow
+        ? [
+            {
+              id: WINDOW_MENU_OPEN_BOT_VIEW_ID,
+              label: translateMain('menu.openBotInNewWindow', 'Open Bot in New Window'),
+              enabled: state.canOpenBotInNewWindow === true,
+              click: () => state.onOpenBotInNewWindow?.()
+            }
+          ]
+        : []),
       {
         id: WINDOW_MENU_MOVE_WORKSPACE_ID,
         label: translateMain('menu.moveWorkspaceToNewWindow', 'Move Workspace to New Window'),
@@ -111,6 +124,7 @@ export function createAppWindowMenu(
 export function syncAppWindowMenuFocusState(params: {
   readonly focusedWindowKey: string | null
   readonly allWindowKeys: readonly string[]
+  readonly canOpenBotInNewWindow?: boolean
   readonly canMoveWorkspaceToNewWindow: boolean
   readonly canMoveTabToNewWindow: boolean
   readonly canMoveBackToMainWindow: boolean
@@ -118,6 +132,10 @@ export function syncAppWindowMenuFocusState(params: {
   const menu = Menu.getApplicationMenu()
   if (!menu) {
     return
+  }
+  const openBotViewItem = menu.getMenuItemById(WINDOW_MENU_OPEN_BOT_VIEW_ID)
+  if (openBotViewItem && params.canOpenBotInNewWindow !== undefined) {
+    openBotViewItem.enabled = params.canOpenBotInNewWindow
   }
   const moveWorkspaceItem = menu.getMenuItemById(WINDOW_MENU_MOVE_WORKSPACE_ID)
   if (moveWorkspaceItem) {

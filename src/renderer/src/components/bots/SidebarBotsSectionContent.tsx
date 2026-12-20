@@ -67,6 +67,7 @@ export function SidebarBotsSectionContent({
   reorderable = false,
   standalone = false,
   windowScoped = false,
+  fillSidebar = false,
   tabScoped = false,
   scopedClaims
 }: SidebarBotsSectionProps & {
@@ -208,8 +209,9 @@ export function SidebarBotsSectionContent({
           'flex min-h-0 flex-col',
           // Keep the section's live region between the header and the scrolling rows.
           !windowScoped &&
+            !fillSidebar &&
             '[[role=status]+&]:contents [&>[data-sidebar-section-header]]:order-first',
-          windowScoped && 'flex-1',
+          (windowScoped || fillSidebar) && 'flex-1',
           tabScoped && 'pt-1',
           searchOpen && 'grow'
         )}

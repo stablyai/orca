@@ -18,7 +18,7 @@ import {
 } from './window-claims'
 import { remapLocalWorkspacePayload } from './window-claim-workspace-migration'
 
-export type RestorableWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
+export type RestorableWindowKind = 'main' | 'project' | 'bot' | 'bot-view' | 'workspace' | 'tab'
 
 /** Structural subset of P4's PersistedWindowRecord so restore pruning stays Electron-free. */
 export type PersistedOwnershipWindowRecord = {
@@ -163,7 +163,7 @@ export function pruneRestoredWindowClaims(
   const seenWindowKeys = new Set<string>()
 
   for (const record of records) {
-    if (record.kind === 'main') {
+    if (record.kind === 'main' || record.kind === 'bot-view') {
       continue
     }
     if (

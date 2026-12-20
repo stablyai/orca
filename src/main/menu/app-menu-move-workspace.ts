@@ -44,7 +44,7 @@ export function canMoveWorkspaceToNewWindowFromFocused(params: {
   readonly focusedWindowKind: string | null
 }): boolean {
   const { ownership, focusedWindowKey, focusedWindowKind } = params
-  if (!ownership || !focusedWindowKey) {
+  if (!ownership || !focusedWindowKey || focusedWindowKind === 'bot-view') {
     return false
   }
   if (focusedWindowKind !== 'bot' && focusedWindowKind !== 'workspace') {
@@ -95,12 +95,13 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
   const {
     ownership,
     focusedWindowKey,
+    focusedWindowKind,
     localBots,
     resolveBotForWorkspace,
     onRemoteFolderWorkspace,
     sendMoveFailed
   } = params
-  if (!ownership || !focusedWindowKey) {
+  if (!ownership || !focusedWindowKey || focusedWindowKind === 'bot-view') {
     return false
   }
   const activeWorkspace = ownership.activeWorkspaceOf(focusedWindowKey)

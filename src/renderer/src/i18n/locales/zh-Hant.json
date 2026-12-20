@@ -3520,7 +3520,8 @@
     "moveWorkspaceToNewWindow": "將工作區移至新視窗",
     "moveTabToNewWindow": "將分頁移至新視窗",
     "moveBackToMainWindow": "移回主視窗",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Orca",
+    "openBotInNewWindow": "在新視窗中開啟 Bot"
   },
   "tray": {
     "openOrca": "開啟 Orca",
@@ -32668,7 +32669,8 @@
       "kindConnector": "{{source}} 聊天",
       "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更多名稱內容來縮小搜尋範圍。",
       "showMoreWorkers_one": "再顯示 {{count}} 個工作者",
-      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。"
+      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。",
+      "openInNewWindow": "在新視窗中開啟"
     },
     "needs": {
       "access": "{{person}} 申請了存取權限",
@@ -34486,7 +34488,9 @@
       "moveBackFailed": "無法將 bot 移回主視窗。",
       "moveBackToMainWindow": "移回主視窗",
       "openCountInNewWindow_one": "在新視窗中開啟 {{count}} 個 bot",
-      "openCountInNewWindow_other": "在新視窗中開啟 {{count}} 個 bot"
+      "openCountInNewWindow_other": "在新視窗中開啟 {{count}} 個 bot",
+      "openBotInNewWindow": "在新視窗中開啟 Bot",
+      "moveToNewWindow": "將 Bot 移至新視窗"
     },
     "batchMenu": {
       "pauseDisabled": "暫停 bots",

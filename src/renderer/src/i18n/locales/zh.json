@@ -2426,7 +2426,8 @@
     "moveWorkspaceToNewWindow": "将工作区移至新窗口",
     "moveTabToNewWindow": "将标签页移至新窗口",
     "moveBackToMainWindow": "移回主窗口",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Orca",
+    "openBotInNewWindow": "在新窗口中打开 Bot"
   },
   "tray": {
     "openOrca": "打开 Orca",
@@ -32075,7 +32076,8 @@
         "everyone": "所有人"
       },
       "kindConnector": "{{source}} 聊天",
-      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
+      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。",
+      "openInNewWindow": "在新窗口中打开"
     },
     "items": {
       "view": {
@@ -34866,7 +34868,9 @@
       "moveBackFailed": "无法将 bot 移回主窗口。",
       "moveBackToMainWindow": "移回主窗口",
       "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个 bot",
-      "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot"
+      "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot",
+      "openBotInNewWindow": "在新窗口中打开 Bot",
+      "moveToNewWindow": "将 Bot 移至新窗口"
     },
     "batchMenu": {
       "pauseDisabled": "暂停 bots",

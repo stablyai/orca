@@ -10,6 +10,7 @@ import {
   type OwnershipAgentLaunchResult,
   type OwnershipReleaseRequest
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import { registerBotViewWindowIpc, type BotViewWindowHost } from './bot-view-window-host'
 import type { MainOwnershipReleaseResponse } from '../../runtime/window-ownership/window-ownership-ports'
 import {
   parseOwnershipReleaseResponse,
@@ -55,6 +56,7 @@ export type DesktopWindowOwnershipIpcCore = Pick<
 
 export function installDesktopWindowOwnershipIpc(deps: {
   readonly core: DesktopWindowOwnershipIpcCore
+  readonly botViewHost?: BotViewWindowHost
 }): {
   readonly requestWindowRelease: (
     windowKey: string,
@@ -63,7 +65,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
   ) => Promise<MainOwnershipReleaseResponse | null>
   readonly dispose: () => void
 } {
-  const { core } = deps
+  const { core, botViewHost } = deps
   const pendingReleases = new Map<string, PendingRelease>()
   const followUpReleases = new Map<string, FollowUpRelease>()
   const launchRouter = createWorkspaceAgentLaunchRouter({
@@ -249,6 +251,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
   )
 
   registerBotOpenRoutingIpc(bindHandler, assertFullTrust)
+  registerBotViewWindowIpc(bindHandler, assertFullTrust, botViewHost)
 
   bindHandler(
     OWNERSHIP_LAUNCH_AGENT_CHANNEL,
@@ -302,17 +305,11 @@ export function installDesktopWindowOwnershipIpc(deps: {
     dispose: () => {
       launchRouter.dispose()
       resetBotOpenRoutingState()
-      for (const pending of pendingReleases.values()) {
-        pending.resolve(null)
-      }
+      pendingReleases.forEach((pending) => pending.resolve(null))
       pendingReleases.clear()
-      for (const entry of followUpReleases.values()) {
-        clearTimeout(entry.timer)
-      }
+      followUpReleases.forEach((entry) => clearTimeout(entry.timer))
       followUpReleases.clear()
-      for (const ch of registeredHandlers) {
-        ipcMain.removeHandler(ch)
-      }
+      registeredHandlers.forEach((ch) => ipcMain.removeHandler(ch))
       ipcMain.removeListener(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
       ipcMain.removeListener('ownership:released', onReleased)
     }

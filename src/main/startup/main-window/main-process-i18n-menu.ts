@@ -34,7 +34,8 @@ import {
   buildWindowMenuState,
   canMoveFocusedTabToNewWindow,
   canMoveFocusedWindowBackToMain,
-  canMoveFocusedWorkspaceToNewWindow
+  canMoveFocusedWorkspaceToNewWindow,
+  canOpenFocusedBotInNewWindow
 } from './main-window-menu-state'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
@@ -56,6 +57,7 @@ function syncWindowMenuFocusInPlace(): void {
   syncAppWindowMenuFocusState({
     focusedWindowKey: focusedEntry?.windowKey ?? null,
     allWindowKeys: keys,
+    canOpenBotInNewWindow: canOpenFocusedBotInNewWindow(),
     canMoveWorkspaceToNewWindow: canMoveFocusedWorkspaceToNewWindow(),
     canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
     canMoveBackToMainWindow: canMoveFocusedWindowBackToMain()

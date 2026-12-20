@@ -4,9 +4,12 @@ import type {
 } from '../../../../../shared/window-ownership/window-claims'
 import { isValidOwnershipSnapshot } from './window-ownership-snapshot-queries'
 import type {
-  WindowDropPoint,
+  BotViewTarget,
   ClaimResult,
-  ClaimTarget
+  ClaimTarget,
+  OpenBotViewResult,
+  WindowBoundsRect,
+  WindowDropPoint
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -85,6 +88,14 @@ export async function focusWindowByKey(windowKey: string): Promise<boolean> {
     windowKey
   })
   return result.focused === true
+}
+
+export function openBotInNewWindow(
+  target: BotViewTarget,
+  options?: { dropPoint?: WindowDropPoint; bounds?: WindowBoundsRect | null }
+): Promise<OpenBotViewResult> {
+  const open = typeof window !== 'undefined' ? window.api?.ownership?.openBotView : undefined
+  return open ? open(target, options) : Promise.resolve({ ok: false, code: 'open_failed' })
 }
 
 let initialOwnershipSync = Promise.resolve()

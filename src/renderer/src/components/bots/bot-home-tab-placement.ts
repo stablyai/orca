@@ -17,6 +17,7 @@ import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-worksp
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
+  isBotViewWindow,
   isWorkspaceOwnedByThisWindow,
   subscribeWindowOwnershipSnapshot,
   workspaceIdentityForRenderer
@@ -121,6 +122,9 @@ export function botHomeTabMove(
 type PlacementScope = ((worktreeId: string) => boolean) | null
 
 function placeBotHomeTabsOnce(store: StoreApi<AppState>, scope: PlacementScope): void {
+  if (isBotViewWindow()) {
+    return
+  }
   const ownershipSnapshot = getWindowOwnershipSnapshot()
   const thisWindowKey = currentWindowKey()
   for (const bot of readBots()) {
