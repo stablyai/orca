@@ -3,53 +3,96 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useHarnessSwitchAvailability } from '../native-chat/session/options/structured/use-harness-switch-availability'
+import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { botGroupDraftAudience } from '../../../../shared/bots/bot-group-mentions'
 import type { NativeChatHarnessSwitchControl } from '../native-chat/session/options/structured/use-native-chat-harness-switch'
 import type { BotGroupSession } from './BotGroupSessionReader'
 
+/** One member chat's latest pick, as it is saved. */
+type PickSave = {
+  activeAgent: string
+  /** Resolves with the host's answer, or at once when a newer pick replaces this one. */
+  done: Promise<boolean>
+  replace: () => void
+  settled: boolean
+}
+
+/** The picks still being saved, or null when there are none; rejects with the words to show when
+ *  one fails. */
+export type BotGroupPicksSaved = () => Promise<void> | null
+
 export function useBotGroupAgentPick(
-  target: RuntimeClientTarget | null,
   worktreeId: string | undefined,
-  chosen: Pick<BotGroupSession, 'harnessSwitch'> | undefined
+  chosen: Pick<BotGroupSession, 'sessionId' | 'harnessSwitch'> | undefined
 ): {
   harnessSwitch: NativeChatHarnessSwitchControl | null
-  /** Waits for a pick still being saved; throws the words to show when the host refused it. */
-  settlePick: () => Promise<void>
+  /** Called as a post starts, for the bots it addresses: a pick that had already failed by then
+   *  is back on the old agent and holds nothing, while one that fails later stops the post. */
+  watchPicks: (text: string, group: BotGroup, bots: readonly Bot[]) => BotGroupPicksSaved
 } {
   const t = useTranslate()
-  const { unavailable } = useHarnessSwitchAvailability(target, true)
-  const savingRef = useRef<{ saved: Promise<boolean>; activeAgent: string } | null>(null)
+  const savesRef = useRef(new Map<string, PickSave>())
   const control = chosen?.harnessSwitch ?? null
-  const harnessSwitch = useMemo(
-    () =>
-      control && {
-        ...control,
-        ...(worktreeId ? { worktreeId } : {}),
-        ...(unavailable ? { unavailable } : {}),
-        switchTo: async (...pick: Parameters<typeof control.switchTo>) => {
-          const saving = { saved: control.switchTo(...pick), activeAgent: control.activeAgent }
-          savingRef.current = saving
-          const saved = await saving.saved
-          if (savingRef.current === saving) {
-            savingRef.current = null
-          }
-          return saved
-        }
-      },
-    [control, unavailable, worktreeId]
-  )
-  const settlePick = useCallback(async () => {
-    const saving = savingRef.current
-    if (saving && !(await saving.saved)) {
-      throw new Error(
-        t(
-          'components.native-chat.failureWords.agentSwitchFailed',
-          "Couldn't switch agents, so this chat stays on {{agent}}.",
-          { agent: structuredAgentLabel(saving.activeAgent) }
-        )
-      )
+  const sessionId = chosen?.sessionId
+  const harnessSwitch = useMemo(() => {
+    if (!control || sessionId === undefined) {
+      return null
     }
-  }, [t])
-  return { harnessSwitch, settlePick }
+    const { activeAgent, switchTo } = control
+    return {
+      ...control,
+      ...(worktreeId ? { worktreeId } : {}),
+      switchTo: (...pick: Parameters<typeof switchTo>): Promise<boolean> => {
+        const saved = switchTo(...pick).catch(() => false)
+        let replace = (): void => {}
+        const replaced = new Promise<boolean>((resolve) => {
+          replace = () => resolve(true)
+        })
+        const save: PickSave = {
+          activeAgent,
+          done: Promise.race([saved, replaced]),
+          replace,
+          settled: false
+        }
+        void saved.then(() => {
+          save.settled = true
+        })
+        savesRef.current.get(sessionId)?.replace()
+        savesRef.current.set(sessionId, save)
+        return saved
+      }
+    }
+  }, [control, sessionId, worktreeId])
+  const watchPicks = useCallback(
+    (text: string, group: BotGroup, bots: readonly Bot[]): BotGroupPicksSaved => {
+      const audience = botGroupDraftAudience(text, group, bots)
+      const addressed =
+        audience === 'invalid'
+          ? []
+          : group.members.filter((member) => audience.ids.includes(member.botId))
+      const latest = (): PickSave[] =>
+        addressed.flatMap((member) => savesRef.current.get(member.sessionId) ?? [])
+      const passed = new Set(latest().filter((save) => save.settled))
+      const next = (): PickSave | undefined => latest().find((save) => !passed.has(save))
+      const settle = async (): Promise<void> => {
+        for (let save = next(); save; save = next()) {
+          const saved = await save.done
+          if (!saved && latest().includes(save)) {
+            throw new Error(
+              t(
+                'components.native-chat.failureWords.agentSwitchFailed',
+                "Couldn't switch agents, so this chat stays on {{agent}}.",
+                { agent: structuredAgentLabel(save.activeAgent) }
+              )
+            )
+          }
+          passed.add(save)
+        }
+      }
+      return () => (next() ? settle() : null)
+    },
+    [t]
+  )
+  return { harnessSwitch, watchPicks }
 }

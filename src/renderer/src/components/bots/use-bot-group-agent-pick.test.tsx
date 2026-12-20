@@ -1,0 +1,183 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '../native-chat/drafts/native-chat-composer-draft-storage'
+import { clearDraftMemoryForTests } from '../native-chat/drafts/native-chat-composer-draft-memory'
+import {
+  hydrateNativeChatComposerDrafts,
+  resetNativeChatComposerDraftLoadForTests
+} from '../native-chat/drafts/native-chat-composer-draft-load'
+import { resetNativeChatComposerDraftPersistenceForTests } from '../native-chat/drafts/native-chat-composer-draft-persistence'
+
+const host = vi.hoisted(() => ({
+  /** Answers each pick still being saved, in the order they were made. */
+  answers: [] as ((ok: boolean) => void)[],
+  posts: [] as string[]
+}))
+
+vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
+  callStructuredAgentSession: () =>
+    new Promise((resolve) => host.answers.push((ok) => resolve({ ok })))
+}))
+
+vi.mock('@/lib/bot-hosts', () => ({
+  botTarget: () => ({ kind: 'local' }),
+  callBotRpc: async (_group: unknown, _method: string, params: { text: string }) => {
+    host.posts.push(params.text)
+    return { message: { id: params.text } }
+  }
+}))
+
+import { useNativeChatHarnessSwitch } from '../native-chat/session/options/structured/use-native-chat-harness-switch'
+import type { BotGroupSession } from './BotGroupSessionReader'
+import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
+
+const LOCAL = { kind: 'local' } as const
+const BOTS = [
+  makeTestBot({ id: 'scout', name: 'Scout' }),
+  makeTestBot({ id: 'sage', name: 'Sage' })
+]
+const ROOM: BotGroup = {
+  id: 'room',
+  hostId: 'local',
+  name: 'Release',
+  folder: 'release',
+  folderWorkspaceId: 'ws-1',
+  replyMode: { kind: 'all' },
+  revision: 1,
+  members: [
+    { botId: 'scout', sessionId: 'scout-chat' },
+    { botId: 'sage', sessionId: 'sage-chat' }
+  ],
+  createdAt: 1
+}
+
+function useMember(sessionId: string) {
+  const harnessSwitch = useNativeChatHarnessSwitch({
+    sessionId,
+    target: LOCAL,
+    activeAgent: 'claude',
+    fence: 1,
+    transportEnabled: true,
+    needsStagedTarget: true
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the transport reads only a member's chat id and switcher here.
+  return { sessionId, harnessSwitch } as BotGroupSession
+}
+
+/** The room's composer over both members' real switchers. */
+function openRoom() {
+  const { result, rerender } = renderHook(
+    ({ to }: { to: 'scout' | 'sage' }) => {
+      const members = { scout: useMember('scout-chat'), sage: useMember('sage-chat') }
+      return useBotGroupComposerTransport({
+        roomId: ROOM.id,
+        threadId: undefined,
+        group: ROOM,
+        bots: BOTS,
+        chosen: members[to],
+        onSent: () => {},
+        onError: () => {}
+      })
+    },
+    { initialProps: { to: 'scout' } }
+  )
+  return {
+    result,
+    address: (to: 'scout' | 'sage') => rerender({ to }),
+    pick: (agent: string) =>
+      act(async () => void result.current.transport.harnessSwitch?.switchTo(agent)),
+    /** Starts a post; `sent` is its outcome once it has one. */
+    post: async (text: string, prepared?: Promise<{ text: string; attachments: [] }>) => {
+      const outcome: { sent?: boolean | 'queued' } = {}
+      await act(async () => {
+        const request = prepared && { prepareAttachments: () => prepared }
+        void Promise.resolve(result.current.transport.send(text, [], request)).then((sent) => {
+          outcome.sent = sent
+        })
+      })
+      return outcome
+    }
+  }
+}
+
+const answer = (index: number, ok: boolean) => act(async () => host.answers[index](ok))
+
+describe('useBotGroupAgentPick', () => {
+  beforeEach(async () => {
+    host.answers.length = 0
+    host.posts.length = 0
+    setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
+    resetNativeChatComposerDraftLoadForTests()
+    await hydrateNativeChatComposerDrafts()
+  })
+
+  afterEach(() => {
+    cleanup()
+    clearDraftMemoryForTests()
+    resetNativeChatComposerDraftPersistenceForTests()
+    setNativeChatComposerDraftStorageForTests(null)
+  })
+
+  it("holds a post for its own bot's pick, whatever another bot's pick does", async () => {
+    const room = openRoom()
+    await room.pick('codex')
+    room.address('sage')
+    await room.pick('codex')
+    await answer(1, true)
+    await room.post('@Sage hello')
+    expect(host.posts).toEqual(['@Sage hello'])
+
+    await room.post('@Scout hello')
+    expect(host.posts).toEqual(['@Sage hello'])
+    await answer(0, true)
+    expect(host.posts).toEqual(['@Sage hello', '@Scout hello'])
+  })
+
+  it('holds a post for the newest pick, without waiting for the one it replaced', async () => {
+    const room = openRoom()
+    await room.pick('codex')
+    const post = await room.post('@Scout hello')
+    await room.pick('pi')
+    await answer(0, true)
+    expect(host.posts).toEqual([])
+    await answer(1, false)
+    expect(host.posts).toEqual([])
+    expect(post.sent).toBe(false)
+
+    await room.pick('codex')
+    await room.post('@Scout again')
+    await room.pick('pi')
+    await answer(3, true)
+    expect(host.posts).toEqual(['@Scout again'])
+  })
+
+  it('stops a post whose pick fails while its files upload', async () => {
+    const room = openRoom()
+    await room.pick('codex')
+    let uploaded!: (value: { text: string; attachments: [] }) => void
+    const post = await room.post('@Scout look', new Promise((resolve) => (uploaded = resolve)))
+    await answer(0, false)
+    await act(async () => uploaded({ text: '@Scout look', attachments: [] }))
+    expect(host.posts).toEqual([])
+    expect(post.sent).toBe(false)
+
+    await room.post('@Scout still Claude')
+    expect(host.posts).toEqual(['@Scout still Claude'])
+  })
+
+  it('hands a post back when the owner dismisses it before its pick is saved', async () => {
+    const room = openRoom()
+    await room.pick('codex')
+    const post = await room.post('@Scout hello')
+    expect(room.result.current.pendingPost?.savingPick).toBe(true)
+    await act(async () => room.result.current.discardPendingPost())
+    expect(post.sent).toBe(false)
+    expect(host.posts).toEqual([])
+  })
+})

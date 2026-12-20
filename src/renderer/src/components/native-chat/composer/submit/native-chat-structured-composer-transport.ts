@@ -49,6 +49,8 @@ export type NativeChatStructuredComposerTransport = {
   optionSnapshot: SessionOptionDescriptor[]
   optionPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
+  /** The chat `harnessSwitch` switches, where it isn't `sessionId`: the bot a room's draft addresses. */
+  switchSessionId?: string
   /** Use host-reported slash commands, falling back to curated catalogs for older hosts. */
   sessionCommands?: readonly AgentSessionSlashCommand[]
   /** Request command refresh; updated choices arrive through sessionCommands. */

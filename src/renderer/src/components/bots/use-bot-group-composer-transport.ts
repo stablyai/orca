@@ -24,10 +24,11 @@ import { useNativeChatHostOutageTexts } from '../native-chat/host-access/use-nat
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
-import { useBotGroupAgentPick } from './use-bot-group-agent-pick'
+import { useBotGroupAgentPick, type BotGroupPicksSaved } from './use-bot-group-agent-pick'
 import { useBotHostLabel } from './use-bot-host-label'
 import {
   type BotGroupPendingPost,
+  holdPostForPicks,
   type PendingUploadControl,
   settlePendingDecision
 } from './bot-group-pending-post'
@@ -104,17 +105,18 @@ export function useBotGroupComposerTransport(props: {
 
   const target = group ? botTarget(group) : null
   const worktreeId = group && folderWorkspaceKey(group.folderWorkspaceId)
-  const { harnessSwitch, settlePick } = useBotGroupAgentPick(target, worktreeId, chosen)
+  const { harnessSwitch, watchPicks } = useBotGroupAgentPick(worktreeId, chosen)
 
   const postToGroup = async (
     sendGroup: BotGroup,
     sendThreadId: string | undefined,
-    messageId: string,
-    text: string,
-    images: readonly string[]
+    post: BotGroupPendingPost,
+    picksSaved: BotGroupPicksSaved
   ): Promise<boolean> => {
     try {
-      await settlePick()
+      if (!(await holdPostForPicks(activeRef.current, picksSaved(), post, setPendingPost))) {
+        return false
+      }
       const { message } = await callBotRpc<{ message: BotGroupMessage }>(
         sendGroup,
         'bots.groups.send',
@@ -122,10 +124,10 @@ export function useBotGroupComposerTransport(props: {
           groupId: sendGroup.id,
           threadId: sendThreadId,
           revision: sendGroup.revision,
-          messageId,
+          messageId: post.id,
           followUps,
-          text,
-          ...(images.length > 0 ? { images } : {})
+          text: post.text,
+          ...(post.images.length > 0 ? { images: post.images } : {})
         }
       )
       onSent(message)
@@ -192,6 +194,7 @@ export function useBotGroupComposerTransport(props: {
     acceptsImages,
     worktreeId,
     harnessSwitch,
+    switchSessionId: chosen?.sessionId,
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
     sendOut,
@@ -209,11 +212,13 @@ export function useBotGroupComposerTransport(props: {
       suppressNextSyntheticErrorRef.current = false
       const messageId = createBrowserUuid()
       const images = attachments.map(({ path }) => path)
+      const picksSaved = watchPicks(text, group, bots)
       const prepareAttachments = request?.prepareAttachments
       if (!prepareAttachments) {
         activeRef.current = { id: messageId, decide: null }
-        setPendingPost({ id: messageId, text, images })
-        const ok = await postToGroup(group, threadId, messageId, text, images)
+        const post = { id: messageId, text, images }
+        setPendingPost(post)
+        const ok = await postToGroup(group, threadId, post, picksSaved)
         clearPending(messageId)
         if (!ok) {
           suppressNextSyntheticErrorRef.current = true
@@ -254,18 +259,9 @@ export function useBotGroupComposerTransport(props: {
           return abortPending(messageId)
         }
         if (outcome.status === 'prepared') {
-          setPendingIfActive(messageId, {
-            id: messageId,
-            text: outcome.text,
-            images: [...outcome.paths]
-          })
-          const ok = await postToGroup(
-            sendGroup,
-            sendThreadId,
-            messageId,
-            outcome.text,
-            outcome.paths
-          )
+          const post = { id: messageId, text: outcome.text, images: [...outcome.paths] }
+          setPendingIfActive(messageId, post)
+          const ok = await postToGroup(sendGroup, sendThreadId, post, picksSaved)
           if (!ok) {
             return abortPending(messageId)
           }

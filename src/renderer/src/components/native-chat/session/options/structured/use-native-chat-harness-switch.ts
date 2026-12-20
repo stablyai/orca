@@ -81,6 +81,8 @@ export function useNativeChatHarnessSwitch(args: {
   stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection | null
   worktreeId?: string
   transportEnabled: boolean
+  /** Set where a send can't carry the pick, so switching needs a host that keeps it. */
+  needsStagedTarget?: boolean
   queuedCards?: readonly QueuedMessageCard[]
   hidePendingSwitchNotice?: boolean
   onSwitched?: () => void
@@ -96,7 +98,8 @@ export function useNativeChatHarnessSwitch(args: {
     queuedCards,
     hidePendingSwitchNotice
   } = args
-  const { released, supported, unavailable } = useHarnessSwitchAvailability(target)
+  const availability = useHarnessSwitchAvailability(target, args.needsStagedTarget)
+  const { released, supported, unavailable } = availability
   const stagedTargetCapability = useStructuredAgentSessionHostCapabilityState(
     target.kind === 'local' ? null : target,
     AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,

@@ -32,7 +32,6 @@ vi.mock('../native-chat/host-access/use-native-chat-host-outage', () => ({
   useNativeChatHostOutage: () => hostOutage.current
 }))
 
-import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 
 const remoteGroup: BotGroup = {
@@ -480,58 +479,5 @@ describe('useBotGroupComposerTransport host outage', () => {
     hostOutage.current = null
     rerender()
     expect(result.current.transport.sendBlockedReason).toBeUndefined()
-  })
-})
-
-describe('useBotGroupComposerTransport agent pick', () => {
-  const renderWithPick = (switchTo: () => Promise<boolean>) => {
-    const onError = vi.fn()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a post reads only the chosen session's switcher here.
-    const chosen = {
-      harnessSwitch: { activeAgent: 'claude', switchTo }
-    } as unknown as BotGroupSession
-    const { result } = renderHook(() =>
-      useBotGroupComposerTransport({
-        roomId: remoteGroup.id,
-        threadId: undefined,
-        group: remoteGroup,
-        bots: [],
-        chosen,
-        onSent: vi.fn(),
-        onError
-      })
-    )
-    return { result, onError }
-  }
-
-  beforeEach(() => {
-    callBotRpcMock.mockReset()
-    capabilityStateMock.mockReturnValue('supported')
-  })
-
-  it.each([
-    { saved: true, posts: 1, error: null },
-    {
-      saved: false,
-      posts: 0,
-      error: "Couldn't switch agents, so this chat stays on Claude."
-    }
-  ])('holds a post until the host answers the pick (saved: $saved)', async (expected) => {
-    let answer!: (saved: boolean) => void
-    const { result, onError } = renderWithPick(() => new Promise((resolve) => (answer = resolve)))
-    callBotRpcMock.mockResolvedValue({ message: makeServerMessage('m1', 'hello', []) })
-    let sent!: Promise<boolean | 'queued'>
-    await act(async () => {
-      void result.current.transport.harnessSwitch?.switchTo('codex')
-      sent = Promise.resolve(result.current.transport.send('hello', []))
-    })
-    expect(callBotRpcMock).not.toHaveBeenCalled()
-
-    await act(async () => {
-      answer(expected.saved)
-      await sent
-    })
-    expect(callBotRpcMock).toHaveBeenCalledTimes(expected.posts)
-    expect(onError).toHaveBeenLastCalledWith(expected.error)
   })
 })
