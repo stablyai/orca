@@ -14,7 +14,7 @@ const VIEWS = {
     tooltip: 'Offline: nothing can be changed or launched'
   },
   'update-required': {
-    label: 'Update Quibo',
+    label: 'Update needed',
     tone: 'warning',
     tooltip: 'This app and the engine differ: update Quibo'
   }
@@ -34,6 +34,7 @@ export function startEngineConnectionStatus(orca, engine) {
   }
   let state = null
   let problem = ''
+  let reason = () => ''
 
   async function paint() {
     const configured = await engine.configured()
@@ -62,7 +63,7 @@ export function startEngineConnectionStatus(orca, engine) {
     // Every retry passes through `connecting`; keeping the last answer avoids flicker.
     if (next !== 'connecting') {
       state = next
-      problem = ''
+      problem = reason()
       repaint()
     }
   })
@@ -71,9 +72,10 @@ export function startEngineConnectionStatus(orca, engine) {
   async function check() {
     try {
       const client = await engine.client()
-      problem = ''
+      reason = () => client?.problem() ?? ''
       const next = client?.state()
       state = !next || next === 'connecting' ? state : next
+      problem = client?.problem() ?? ''
     } catch (error) {
       state = 'offline'
       problem = isEngineError(error) ? error.message : ''
