@@ -347,6 +347,26 @@ jobs:
             (github.event_name == 'pull_request' ||
             (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
           restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      - wait: windows-headers
+      # Build during the mobile wait. The last build leaves its architecture in node_modules for host checks.
+      - name: Build the Windows process-table addons for the desktop template
+        id: windows-process-table
+        background: true
+        if: inputs.build_template && matrix.os == 'windows-2022'
+        shell: bash
+        run: |
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=arm64
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=x64
+          node -e "
+          const { assertWindowsProcessTreeCreationTime } = require(require('node:fs').existsSync('./config/scripts/native-build/windows/windows-process-tree-creation-time.cjs') ? './config/scripts/native-build/windows/windows-process-tree-creation-time.cjs' : './config/scripts/windows-process-tree-creation-time.cjs')
+          const addon = require('./.build/windows-process-tree/x64/windows-process-tree.node')
+          assertWindowsProcessTreeCreationTime({ module: addon })
+          const own = addon.getProcessCreationTime(process.pid)
+          const started = Date.now() - process.uptime() * 1000
+          if (typeof own !== 'number' || Math.abs(own - started) > 5000) throw new Error('creation time ' + own + ' vs ' + started)
+          if (addon.getProcessCreationTime(0x7ffffff0) !== undefined) throw new Error('a missing PID must read undefined')
+          console.log('creation time ok:', own)
+          "
       # A rerun can still see the previous artifact while the producer is replacing it.
       - name: Wait for mobile web bundle
         if: needs.changes.outputs.qualification != 'false'
@@ -430,7 +450,7 @@ jobs:
       - name: Write placeholder mobile web bundle for non-qualification tests
         if: needs.changes.outputs.qualification == 'false' && !inputs.build_template
         run: node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
-      - wait: [windows-cli, windows-headers, orcad-javascript]
+      - wait: [windows-cli, orcad-javascript, windows-process-table]
       - name: Assemble and verify server package
         shell: bash
         run: |
@@ -463,7 +483,6 @@ jobs:
         env:
           ORCA_BUN_ORCAD_SLOT: ${{ steps.bun-orcad.outputs.slot }}
           BUN_EXECUTABLE: ${{ steps.bun-orcad.outputs.executable }}
-      # Keep MSBuild invocations sequential on four-core Windows runners.
       - wait: windows-security
       - name: Save cached Bun orcad for the cross-runtime tests
         if: >-
@@ -478,26 +497,6 @@ jobs:
       - name: Build the host-target desktop server template
         if: runner.os == 'Linux' && (needs.changes.outputs.qualification != 'false' || inputs.build_template)
         run: node "$(if [ -f config/scripts/orcad-distribution/template/build-orcad-template.mjs ]; then printf %s config/scripts/orcad-distribution/template/build-orcad-template.mjs; else printf %s config/scripts/build-orcad-template.mjs; fi)" --targets linux-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}-glibc
-      # Only a Windows runner compiles it; arm64 cross-compiles here.
-      # Before the Node 18 check below: the build script imports TypeScript, which Node 18 cannot load.
-      # orcad's instance lock and stop proof read a PID's creation time through it; the x64 binary this
-      # runner loads must answer it, and answer nothing for a missing PID rather than a stale time.
-      - name: Build the Windows process-table addons for the desktop template
-        if: inputs.build_template && matrix.os == 'windows-2022'
-        shell: bash
-        run: |
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=x64
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=arm64
-          node -e "
-          const { assertWindowsProcessTreeCreationTime } = require(require('node:fs').existsSync('./config/scripts/native-build/windows/windows-process-tree-creation-time.cjs') ? './config/scripts/native-build/windows/windows-process-tree-creation-time.cjs' : './config/scripts/windows-process-tree-creation-time.cjs')
-          const addon = require('./.build/windows-process-tree/x64/windows-process-tree.node')
-          assertWindowsProcessTreeCreationTime({ module: addon })
-          const own = addon.getProcessCreationTime(process.pid)
-          const started = Date.now() - process.uptime() * 1000
-          if (typeof own !== 'number' || Math.abs(own - started) > 5000) throw new Error('creation time ' + own + ' vs ' + started)
-          if (addon.getProcessCreationTime(0x7ffffff0) !== undefined) throw new Error('a missing PID must read undefined')
-          console.log('creation time ok:', own)
-          "
       # orcad's registry readers (WSL install check, managed policy, PATH) need it; slots ship no node_modules/@orca.
       - name: Build the Windows registry addons for the desktop template
         id: windows-registry
