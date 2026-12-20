@@ -47,6 +47,27 @@ describe('terminal file-link line suffix', () => {
   })
 
   it.each([
+    [
+      "C:\\jobs\\deploy.vbs(3, 1) Microsoft VBScript runtime error: Type mismatch: 'CInt'",
+      12,
+      'C:\\jobs\\deploy.vbs',
+      3,
+      1
+    ],
+    ['C:\\my jobs\\a.vbs(13, 5) Deploy tool: No config', 14, 'C:\\my jobs\\a.vbs', 13, 5],
+    [
+      'C:\\jobs\\run.vbs(3, 1) (null): The system cannot find the file specified. ',
+      12,
+      'C:\\jobs\\run.vbs',
+      3,
+      1
+    ],
+    ['C:\\jobs\\job.wsf(3, 2) Microsoft VBScript runtime error: x', 12, 'C:\\jobs\\job.wsf', 3, 2]
+  ])('reads the location cscript prints in %s', (lineText, hoverColumn, pathText, line, column) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+  })
+
+  it.each([
     ['./Photos(3)', 4],
     ['see src/report.pdf(3) for more', 6],
     ['see [src/report.pdf(3)] for more', 7]

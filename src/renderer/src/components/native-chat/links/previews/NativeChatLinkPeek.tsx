@@ -1,12 +1,9 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
 import { PreviewLink, PreviewLinkBinding, type PreviewAnchor } from './PreviewLink'
-import { NativeChatGitHubPeekBody, githubPeekTarget } from './NativeChatGitHubLinkPeek'
-import { NativeChatWebPeekBody } from './NativeChatWebLinkPeek'
-import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
-import { previewableWebUrl } from './native-chat-web-link-preview'
+import { useUrlPeekBody } from './use-url-peek-body'
 import { CARD_OFFSET, sideWithRoom, WINDOW_MARGIN, type PeekSide } from './link-peek-side'
 import { LinkPeekRetryContext, type LinkPeekRetryState } from './link-peek-retry-context'
 import {
@@ -46,34 +43,7 @@ export function NativeChatLinkPeek({
   children: ReactNode
 }): ReactNode {
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
-  const peek = useContext(NativeChatLinkPeekContext)
-  const body = useMemo(() => {
-    const { webPreviews } = peek
-    const webUrl = webPreviews ? previewableWebUrl(href) : null
-    const webBody = webUrl ? (
-      <NativeChatWebPeekBody
-        key={webUrl}
-        url={webUrl}
-        runtimeEnvironmentId={webPreviews?.runtimeEnvironmentId ?? null}
-      />
-    ) : null
-    // With no chat repo on the link's host, as in a folder workspace, another repo on the chat's host
-    // can still answer with its GitHub sign-in. A web page fetch can't read private repos.
-    const github = href ? githubPeekTarget(peek, href) : null
-    if (github) {
-      const { source } = github
-      return (
-        <NativeChatGitHubPeekBody
-          key={`${source.kind}:${source.kind === 'repo' ? source.repo.id : source.authorityKey}:${href}`}
-          source={source}
-          link={github.link}
-          otherRepoFallback={githubFallback ?? (github.ownRepo ? undefined : webBody)}
-          failedFallback={githubFailedFallback}
-        />
-      )
-    }
-    return webBody
-  }, [githubFailedFallback, githubFallback, href, peek])
+  const body = useUrlPeekBody(href, githubFallback, githubFailedFallback)
   if (!body && !imageFile) {
     return children
   }
