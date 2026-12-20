@@ -98,6 +98,23 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       set((state) => ({
         activeView: state.previousViewBeforeSpace
       })),
+    openFactoryPage: () => {
+      if (!isMainWindow()) {
+        routeAppViewToMainWindow({ view: 'factory' })
+        return
+      }
+      get().recordViewVisit('factory')
+      set((state) => ({
+        activeView: 'factory',
+        previousViewBeforeFactory:
+          state.activeView === 'factory' ? state.previousViewBeforeFactory : state.activeView
+      }))
+    },
+    closeFactoryPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeFactory,
+        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'factory')
+      })),
     openSkillsPage: () => {
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'skills' })

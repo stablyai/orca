@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { RailPage } from '@/components/rail-page/RailPage'
+import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
+import { Button } from '@/components/ui/button'
 import { PluginDeclarativeView } from '@/components/plugins/declarative/PluginDeclarativeView'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import type { PluginDeclarativeNode } from '../../../../../../shared/plugins/declarative/plugin-declarative-catalog'
@@ -8,7 +11,7 @@ import type { OrcaPanelModule } from '../../../../../../shared/plugins/declarati
 
 // A glob keeps the plugin's own `orca` typings out of the renderer typecheck.
 const panels = import.meta.glob<OrcaPanelModule>(
-  '../../../../../../../resources/plugins/launch/quibo.quibo-factory/src/factory-panel.tsx'
+  '../../../../../../../resources/plugins/launch/quibo.quibo-factory/src/factory-{,glance-}panel.tsx'
 )
 
 // Invented tickets: column, id, workflow, title, worker, pull request number, usage.
@@ -84,10 +87,29 @@ async function answer(name: string): Promise<unknown> {
   if (name === 'organisations') {
     return { names: ['Acme', 'Demo Labs'], active: 'Acme', sample: false }
   }
+  if (name === 'needs-omar') {
+    const items = [
+      {
+        key: 'a',
+        reason: 'approval',
+        title: 'Approve the merge for DEMO-110',
+        detail: 'Review passed; waiting for you.',
+        ticket: 'DEMO-110'
+      },
+      {
+        key: 'b',
+        reason: 'spec',
+        title: 'Read the spec for DEMO-104',
+        detail: 'Export reports as CSV.',
+        ticket: 'DEMO-104'
+      }
+    ]
+    return { items, total: items.length, warnings: [] }
+  }
   return name === 'outage' ? { offline: [] } : 0
 }
 
-function QuiboFactory() {
+function QuiboFactory({ file = 'factory-panel' }: { file?: string }) {
   const [shown, setShown] = useState<{
     tree: PluginDeclarativeNode | null
     document: string
@@ -121,7 +143,8 @@ function QuiboFactory() {
     })
     // Strict mode mounts twice; only the runtime that stays may run the panel's setup.
     let disposed = false
-    void Object.values(panels)[0]?.().then(async (module) => {
+    const load = Object.entries(panels).find(([path]) => path.endsWith(`/${file}.tsx`))?.[1]
+    void load?.().then(async (module) => {
       if (!disposed) {
         await runtime.boot(module)
       }
@@ -130,7 +153,7 @@ function QuiboFactory() {
       disposed = true
       runtime.dispose()
     }
-  }, [])
+  }, [file])
   return (
     <PluginDeclarativeView
       tree={shown?.tree ?? null}
@@ -170,5 +193,39 @@ export const org = defineFixture({
     await until(() => Boolean(tab()))
     tab()?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
     await until(() => Boolean(frame.textContent?.includes('Budgets')))
+  }
+})
+
+export const main = defineFixture({
+  width: 1440,
+  render: () => (
+    <div className="flex h-[868px] flex-col">
+      <RailPage as="main">
+        <RailPageHeader title="Factory" />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <QuiboFactory />
+        </div>
+      </RailPage>
+    </div>
+  ),
+  interact: async (frame) => {
+    await until(() => Boolean(frame.textContent?.includes('DEMO-115')))
+  }
+})
+
+export const glance = defineFixture({
+  width: 350,
+  render: () => (
+    <>
+      <div className="border-b border-border p-2">
+        <Button size="sm" className="w-full">
+          Open Factory
+        </Button>
+      </div>
+      <QuiboFactory file="factory-glance-panel" />
+    </>
+  ),
+  interact: async (frame) => {
+    await until(() => Boolean(frame.textContent?.includes('Needs you (2)')))
   }
 })

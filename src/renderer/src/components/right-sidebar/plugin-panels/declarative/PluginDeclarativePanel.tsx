@@ -36,6 +36,7 @@ type PluginDeclarativePanelProps = {
   onGuestGone: () => void
   /** Dev folder: saves swap the guest under this panel, keeping its last tree and memory atoms. */
   hotReload?: boolean
+  surface?: 'sidebar' | 'main'
 }
 
 function subscribeDocumentVisibility(onChange: () => void): () => void {
@@ -58,7 +59,8 @@ export function PluginDeclarativePanel({
   sessionToken,
   onUnresponsive,
   onGuestGone,
-  hotReload = false
+  hotReload = false,
+  surface = 'sidebar'
 }: PluginDeclarativePanelProps): React.JSX.Element {
   const frameRef = useRef<PluginFrameElement | null>(null)
   const sendToGuest = useCallback((event: string, payload: unknown) => {
@@ -72,7 +74,7 @@ export function PluginDeclarativePanel({
   const state = usePluginDeclarativeState({
     panelId,
     sessionToken,
-    visible: sidebarOpen && windowVisible,
+    visible: (surface === 'main' || sidebarOpen) && windowVisible,
     sendToGuest,
     hotReload
   })

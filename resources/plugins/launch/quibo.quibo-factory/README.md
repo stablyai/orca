@@ -1,7 +1,8 @@
 # Quibo Factory
 
-Bundled plugin for the factory UI. It contributes one declarative panel, Factory
-(`src/factory-panel.tsx`), with tabs Board, Inbox, Workers, Goals, Org (Members, Workflows, Machines,
+Bundled plugin for the factory UI. It contributes two declarative panels: `factory`
+(`src/factory-glance-panel.tsx`), a compact glance in the right sidebar, and `factory-main`
+(`src/factory-panel.tsx`), the main-area Factory view, with tabs Board, Inbox, Workers, Goals, Org (Members, Workflows, Machines,
 Budgets, Agents) and More (Health, Costs, Projects, Panels). The sections below call each tab a panel;
 a tab starts loading and polling the first time it is opened, and the org switcher sits above the tabs.
 The Inbox groups messages into threads by ticket ID, or by agent pair when there is none
