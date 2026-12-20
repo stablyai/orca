@@ -205,10 +205,10 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      # Server builds use the mobile artifact and only need locales from the renderer.
+      # Intel Mac spends up to a minute on checkout. Keep server locales and use the mobile artifact.
       - uses: actions/checkout@v6
         if: matrix.os == 'macos-15-intel'
-        with: &server-checkout
+        with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -656,7 +656,9 @@ jobs:
             dnf --disablerepo='epel*' install -y git procps-ng unzip which xz
           fi
       - uses: actions/checkout@v6
-        with: *server-checkout
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
       - name: Trust the checked-out workspace
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # A direct install (6-9s) beats restoring the 417 MB store plus a linking install.
@@ -958,7 +960,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-        with: *server-checkout
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - name: Collect every lane's slot
         uses: actions/download-artifact@v8
