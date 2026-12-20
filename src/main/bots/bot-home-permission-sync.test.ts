@@ -10,6 +10,10 @@ import {
   syncDefaultBotHomePermissions
 } from './bot-home-permission-sync'
 import { homesFollowed, type BotHomeFollowChanges } from './bot-controller-store'
+import { readBotGroupPermissionSessions } from './bot-group-permission-sessions'
+import { botGroupRuntimes } from './bot-group-runtime-registry'
+import type { BotGroupRuntime } from './bot-group-runtime'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { RpcContext } from '../runtime/rpc/core'
@@ -592,6 +596,87 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       })
     } finally {
       setStructuredAgentSessionHost(null)
+    }
+  })
+
+  it('preserves picked group entries across stale activeGroupSessionIds and reports unreadable group state (#75373)', async () => {
+    const picked = 'bot-group-member-picked-stale'
+    const removed = 'bot-group-member-removed-stale'
+    const bot: Bot = {
+      ...makeTestBot({ id: 'bot-stale', agent: 'claude', chatSessionId: 'home-stale' }),
+      homePermissionFollowed: {
+        'home-stale': 'ask',
+        [picked]: 'picked',
+        [removed]: 'ask'
+      }
+    }
+    expect(homesFollowed(bot, { entries: {}, activeGroupSessionIds: [] })).toEqual({
+      'home-stale': 'ask',
+      [picked]: 'picked'
+    })
+    expect(homesFollowed(bot, { replace: true, entries: {}, activeGroupSessionIds: [] })).toEqual(
+      undefined
+    )
+
+    // Missing receipts DB reports unreadable instead of an empty readable list.
+    expect(
+      await readBotGroupPermissionSessions({
+        getExistingOrchestrationDbForReceipts: () => null
+      })
+    ).toEqual({ readable: false, byBotId: new Map() })
+
+    // Absent/empty storage reports readable without instantiating a group runtime.
+    const emptyDbRuntime = {
+      getExistingOrchestrationDbForReceipts: () => ({
+        botGroupStorageState: () => 'empty'
+      })
+    }
+    expect(
+      await readBotGroupPermissionSessions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime stub covering only getExistingOrchestrationDbForReceipts.
+        emptyDbRuntime as unknown as Parameters<typeof readBotGroupPermissionSessions>[0]
+      )
+    ).toEqual({ readable: true, byBotId: new Map() })
+
+    // Legacy rows or strict-list errors mark the lookup unreadable so follow entries are not pruned.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WeakMap key stub cleaned up in finally.
+    const fakeKey = {
+      getExistingOrchestrationDbForReceipts: () => null
+    } as unknown as OrcaRuntimeService
+    try {
+      botGroupRuntimes.set(
+        fakeKey,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow BotGroupRuntime stub exercising store.list/legacy.
+        {
+          store: {
+            list: () => [],
+            legacy: () => [{ id: 'legacy-1' }]
+          }
+        } as unknown as BotGroupRuntime
+      )
+      expect(await readBotGroupPermissionSessions(fakeKey)).toEqual({
+        readable: false,
+        byBotId: new Map()
+      })
+
+      botGroupRuntimes.set(
+        fakeKey,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow BotGroupRuntime stub simulating unreadable row error.
+        {
+          store: {
+            list: () => {
+              throw new Error('corrupt row')
+            },
+            legacy: () => []
+          }
+        } as unknown as BotGroupRuntime
+      )
+      expect(await readBotGroupPermissionSessions(fakeKey)).toEqual({
+        readable: false,
+        byBotId: new Map()
+      })
+    } finally {
+      botGroupRuntimes.delete(fakeKey)
     }
   })
 })

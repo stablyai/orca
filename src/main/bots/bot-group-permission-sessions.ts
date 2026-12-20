@@ -1,7 +1,7 @@
 // Lazy-safe lookup of active bot group member sessions for permission sync.
 import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { loadedBotGroups, loadStoredBotGroups } from './bot-group-runtime-registry'
+import { botGroupRuntimes, discoverStoredBotGroups } from './bot-group-runtime-registry'
 
 export type BotGroupPermissionLookup = {
   readonly readable: boolean
@@ -15,7 +15,7 @@ type GroupPermissionRuntime = {
     | Promise<ReadonlyMap<string, readonly string[]>>
 }
 
-/** Collect active group member session IDs per bot without eagerly opening SQLite on profiles without groups. */
+/** Collect active group member session IDs per bot without creating a group runtime or opening SQLite. */
 export async function readBotGroupPermissionSessions(
   runtime: GroupPermissionRuntime
 ): Promise<BotGroupPermissionLookup> {
@@ -27,19 +27,30 @@ export async function readBotGroupPermissionSessions(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only OrcaRuntimeService implements getExistingOrchestrationDbForReceipts on HomePermissionRuntime.
   const orcaRuntime = runtime as OrcaRuntimeService
-  let groups = loadedBotGroups(orcaRuntime)
+  let groups = botGroupRuntimes.get(orcaRuntime) ?? null
   if (!groups) {
     const db = orcaRuntime.getExistingOrchestrationDbForReceipts()
-    if (db?.botGroupStorageState() === 'populated') {
-      groups = await loadStoredBotGroups(orcaRuntime)
+    if (!db) {
+      return { readable: false, byBotId: new Map() }
+    }
+    if (db.botGroupStorageState() !== 'populated') {
+      return { readable: true, byBotId: new Map() }
+    }
+    try {
+      groups = await discoverStoredBotGroups(orcaRuntime, true)
+    } catch (error: unknown) {
+      console.warn('[bots] could not load stored group member sessions for permission sync', error)
+      return { readable: false, byBotId: new Map() }
+    }
+    if (!groups) {
+      return { readable: false, byBotId: new Map() }
     }
   }
-  if (!groups) {
-    return { readable: true, byBotId: new Map() }
-  }
   try {
+    const all = groups.store.list({ strict: true })
+    const hasLegacy = groups.store.legacy().length > 0
     const sets = new Map<string, Set<string>>()
-    for (const group of groups.store.list()) {
+    for (const group of all) {
       for (const { botId, sessionId } of botGroupRoomMembers(group).flat()) {
         let bucket = sets.get(botId)
         if (!bucket) {
@@ -53,7 +64,7 @@ export async function readBotGroupPermissionSessions(
     for (const [botId, sessionIds] of sets) {
       byBotId.set(botId, [...sessionIds])
     }
-    return { readable: true, byBotId }
+    return { readable: !hasLegacy, byBotId }
   } catch (error: unknown) {
     console.warn('[bots] could not read group member sessions for permission sync', error)
     return { readable: false, byBotId: new Map() }
@@ -67,5 +78,5 @@ export function loadedBotGroupMemberBotId(
   if (!isBotGroupMemberSession(sessionId)) {
     return undefined
   }
-  return loadedBotGroups(runtime, sessionId)?.store.memberOf(sessionId)?.member.botId
+  return botGroupRuntimes.get(runtime)?.store.memberOf(sessionId)?.member.botId
 }

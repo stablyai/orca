@@ -194,7 +194,8 @@ export function homesFollowed(
   const kept = Object.entries(entries).filter(
     ([sessionId]) =>
       homes.has(sessionId) ||
-      (isBotGroupMemberSession(sessionId) && (!activeGroups || activeGroups.has(sessionId)))
+      (isBotGroupMemberSession(sessionId) &&
+        (!activeGroups || activeGroups.has(sessionId) || entries[sessionId] === 'picked'))
   )
   return kept.length > 0 ? Object.fromEntries(kept) : undefined
 }
