@@ -1,15 +1,14 @@
 // One Home row per bot or room: drawn live from its computer's answer, or kept from its last one.
 import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
 import { botGroupStatusOf } from '../../../../src/shared/bots/bot-group-status'
-import { foldBotStatus, type BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
+import type { BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import type { BotRowLine, BotRowLineChat } from '../../../../src/shared/bots/bot-row-line'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
-import { agentStatusGroup, listedAgentVerdict } from '../../agents/agent-list-rows'
+import { listedAgentVerdict } from '../../agents/agent-list-rows'
 import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
 import { mobileBotGroupFaces, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { PhoneBot } from '../../bots/host-bots-operations'
@@ -24,19 +23,15 @@ import type { BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { botsOfflineWord } from '../../bots/host-bot-listing'
 import { waitsLine } from './home-bot-row-words'
-import {
-  agentDotState,
-  agentRowTimeAt,
-  formatTimeAgo
-} from '../../worktree/agent-lineage/agent-row-display'
+import { agentRowTimeAt, formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { BotWorkspaceLiveCounts } from '../../../../src/shared/bots/bot-sidebar-workspaces'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
-import { hostBotWorkerCounts, lazyHostBotLineage } from '../../bots/host-bot-worker-lines'
-import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import type { HomeSharedAgentRow } from './use-home-shared-agent-rows'
+import { homeBotActivityAt, homeBotDot } from './home-bot-row-sorting'
+
+export { workersByHome } from './home-bot-row-sorting'
 
 export type HomeRowBase = {
   /** Unique across computers, and the same whichever computer relays a server's bot. */
@@ -59,6 +54,8 @@ export type HomeRowBase = {
   activityAt: number
   /** Kept from before its computer went offline: dimmed, and tapping it says so. */
   offline?: true
+  /** Kept from a cached snapshot while the live read is still pending. */
+  pending?: true
 }
 
 /** A bot, or a group room as the computer's Bots list shows it among its bots. */
@@ -116,43 +113,6 @@ export function ownAgentsByPane(
   return byPane
 }
 
-const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
-
-/** One paired computer's bots' own workers' counts by home worktree id, from Home's worktree read.
- *  Passes lineage stores so stamped and cross-machine workers match the phone's Bots list. */
-export function workersByHome(info: HostWorktreeInfo | undefined, ownInstallationId?: string) {
-  const rows = info?.rows ?? []
-  const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
-  const homes = new Map(
-    rows.flatMap((row) => (hostOf(row) === LOCAL_EXECUTION_HOST_ID ? [[row.worktreeId, row]] : []))
-  )
-  const lineageOf = lazyHostBotLineage(
-    rows,
-    ownInstallationId ? { ownInstallationId, servers: [] } : undefined,
-    hostOf,
-    new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]])
-  )
-  return (homeWorktreeId: string, bot: PhoneBot, others?: BotOthersWork) => {
-    const home = homes.get(homeWorktreeId)
-    return home && hostBotWorkerCounts(home, bot.folderWorkspaceId, lineageOf(), bot.id, others)
-  }
-}
-
-/** The bot's own turn, folded as on its computer's Bots list: needs you, working, else available or paused. */
-function botDot(agents: readonly HomeAgentEntry[], paused: boolean, now: number): BotRowStatus {
-  let status: WorktreeStatus = 'inactive'
-  for (const { agent } of agents) {
-    const group = agentStatusGroup(agentDotState(agent, now))
-    if (group === 'needs-you') {
-      return 'permission'
-    }
-    if (group === 'working') {
-      status = 'working'
-    }
-  }
-  return foldBotStatus(status, paused)
-}
-
 /** Where a row runs, kept apart from which paired computer reached it. */
 export function placeKey(computer: BotComputerAnswer): string {
   return computer.executionHost !== LOCAL_EXECUTION_HOST_ID && computer.installationId
@@ -176,7 +136,7 @@ export function botRow(
   asks: {
     workers?: BotWorkspaceLiveCounts
     access: readonly ConnectorAccessRequest[]
-    own?: { chats?: readonly BotRowLineChat[]; others?: BotOthersWork }
+    own?: { chats?: readonly BotRowLineChat[]; others?: BotOthersWork; lastChatActivityAt?: number }
   },
   t: Translate
 ): HomeBotRow {
@@ -216,7 +176,7 @@ export function botRow(
     hostLabel: place.hostLabel,
     title: bot.name,
     bot,
-    dot: botDot(
+    dot: homeBotDot(
       agents.filter(({ agent }) => readersRows([agent], othersWork).length > 0),
       bot.paused,
       now
@@ -241,7 +201,12 @@ export function botRow(
     age: lineAt === null ? null : formatTimeAgo(lineAt, now, t),
     unread: agents.some((entry) => listedAgentVerdict(entry.agent)?.unread === true),
     needsYou,
-    activityAt: Math.max(lineAt ?? 0, ...rows.map(agentRowTimeAt))
+    activityAt: homeBotActivityAt(
+      lineAt,
+      asks.own?.lastChatActivityAt,
+      bot.createdAt,
+      rows.map(agentRowTimeAt)
+    )
   }
 }
 
@@ -304,7 +269,7 @@ export function keptRows(
       unread: false,
       needsYou: 0,
       activityAt: at,
-      ...(offline ? { offline: true as const } : {})
+      ...(offline ? { offline: true as const } : { pending: true as const })
     }
   }
   const bots = answer.bots

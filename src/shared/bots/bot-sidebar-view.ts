@@ -129,8 +129,8 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
     return shown
   }
   const name = (entry: E): string => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)
+  const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
   if (view.sortBy === 'name') {
-    const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
     return shown
       .map((entry, index) => ({ entry, index }))
       .sort(
@@ -154,6 +154,7 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
       (left, right) =>
         left.priority - right.priority ||
         right.activityAt - left.activityAt ||
+        collator.compare(name(left.entry), name(right.entry)) ||
         left.index - right.index
     )
     .map(({ entry }) => entry)

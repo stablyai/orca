@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import { BoldMatches } from './MobileBotPreviewMatches'
+import { useForeignBotHomePress } from './use-foreign-bot-home-open'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import {
@@ -60,6 +61,7 @@ export function MobileBotHomeRow({
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const now = useSharedNow(30_000)
   const bot = view.botFacts!
+  const handlePress = useForeignBotHomePress(item, bot.botId, onPress)
   // The desktop row's line, from its Chat's and threads' agent rows; waits while nothing works. A
   // search that found the bot by what it's for shows that in its place.
   const line = bot.searchPurpose ? null : mobileBotRowLine(bot, item.agents ?? [], now, t)
@@ -139,7 +141,7 @@ export function MobileBotHomeRow({
       dimmed={view.dimmed}
       divider={view.botDivider === true}
       disabled={isReadOnly}
-      onPress={() => onPress(previewPaneKey)}
+      onPress={() => handlePress(previewPaneKey)}
       onLongPress={onLongPress}
       // The chevron sits inside the row's button, which VoiceOver reads as one element.
       accessibilityAction={

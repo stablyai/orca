@@ -9,9 +9,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
+import { useRpcClientContext } from '../transport/connection/client-context'
 import { subscribeSharedClientEvents } from '../transport/connection/shared-client-events'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { parseForeignPairedBotHostId } from './foreign-paired-bot-host-id'
 import type { HostBotListing } from './host-bot-listing'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { useBotChatFolds } from './bot-chat-fold-store'
@@ -58,6 +60,7 @@ export function useHostBotChatTrees(args: {
   paused?: boolean
 }): HostBotChatTrees {
   const { client, hostCapabilities, listings, opens, pausedOpen, paused = false } = args
+  const rpcClients = useRpcClientContext()
   const [trees, setTrees] = useState<HostBotChatTrees>(NO_TREES)
   const [reads] = useState(() => startBotChatTreeReads(setTrees))
   // The listing each server's bots were last read for: its `bots` list is new only on a read.
@@ -77,10 +80,14 @@ export function useHostBotChatTrees(args: {
         continue
       }
       const { hostId } = listing
+      const foreignPairedHostId = parseForeignPairedBotHostId(hostId)
       const hostClient =
         hostId === LOCAL_EXECUTION_HOST_ID
           ? client
-          : rpcClientForExecutionHost(client, hostCapabilities, hostId)
+          : foreignPairedHostId
+            ? (rpcClients.getAllClients().find((entry) => entry.hostId === foreignPairedHostId)
+                ?.client ?? null)
+            : rpcClientForExecutionHost(client, hostCapabilities, hostId)
       if (!hostClient) {
         continue
       }
@@ -99,7 +106,7 @@ export function useHostBotChatTrees(args: {
     }
     reads.want(wanted)
     reads.readWhere((bot) => reread.includes(bot.hostId))
-  }, [reads, client, hostCapabilities, listings, opens, pausedOpen, paused])
+  }, [reads, client, hostCapabilities, listings, opens, pausedOpen, paused, rpcClients])
 
   useEffect(() => {
     if (!client || paused) {

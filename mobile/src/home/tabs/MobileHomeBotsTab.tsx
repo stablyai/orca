@@ -24,7 +24,8 @@ import type { ForceReconnect } from '../../transport/connection/rpc-client-conte
 import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import { homeBotsNotice } from '../bots/home-bots-notice'
 import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
-import { MobileHomeBotList } from '../bots/MobileHomeBotRow'
+import { MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
+import { homeListStylesSheet } from '../home-list-styles'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
 import {
   MobileSharedAgentRequestRows,
@@ -58,6 +59,7 @@ export function MobileHomeBotsTab(props: {
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
@@ -158,6 +160,12 @@ export function MobileHomeBotsTab(props: {
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, filter),
     [listedRows, query, filter]
+  )
+  // Show machine badges on every non-shared bot when bots span multiple machines, keeping one global sort order.
+  const multiMachine = useMemo(() => spansComputers(listedRows), [listedRows])
+  const named = useMemo(
+    () => (multiMachine ? new Set(shown.map((row) => row.key)) : undefined),
+    [multiMachine, shown]
   )
   const searchable = props.active && rows.length > 0
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
@@ -318,14 +326,16 @@ export function MobileHomeBotsTab(props: {
                     : undefined
                 }
               />
+            ) : shown.length > 0 ? (
+              <View style={[list.group, styles.onlyGroup]}>
+                <MobileHomeBotRows
+                  rows={shown}
+                  grouped
+                  nameComputer={named}
+                  onOpen={props.onOpenBot}
+                />
+              </View>
             ) : null}
-            <MobileHomeBotList
-              rows={shown}
-              listedRows={listedRows}
-              narrowed={narrowed}
-              computers={data.bots.computers}
-              onOpen={props.onOpenBot}
-            />
             {narrowed ? null : (
               <>
                 {notice.lines.length > 0 ? (
@@ -387,5 +397,6 @@ function HomeBotsUpdateRows(props: { entries: readonly HomeBotsUnavailable[] }) 
 const stylesSheet = themedStyleSheet(() => ({
   // Grouped like the Feed's Bots section: inset groups on the grey page.
   content: { paddingHorizontal: layout.screenInset },
+  onlyGroup: { marginTop: spacing.sm },
   empty: { flexGrow: 1 }
 }))

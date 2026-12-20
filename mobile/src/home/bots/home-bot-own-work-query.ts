@@ -21,6 +21,7 @@ const OWN_WORK_KINDS: BotChangeInterest = { kinds: ['chats', 'threads', 'bot', '
 export type HomeBotOwnWork = {
   chats: Readonly<Record<string, readonly BotRowLineChat[]>>
   othersWork?: Readonly<Record<string, BotOthersWork>>
+  lastChatActivityAt?: Readonly<Record<string, number>>
   /** The connection it came over: a failed read keeps it only on that one. */
   epoch: string
 }
@@ -41,7 +42,18 @@ export const homeBotOwnWorkQuery = defineHostQuery<
         return null
       }
       const { chats, othersWork } = read.value
-      return { chats, ...(othersWork ? { othersWork } : {}), epoch }
+      const lastChatActivityAt =
+        'lastChatActivityAt' in read.value &&
+        read.value.lastChatActivityAt &&
+        typeof read.value.lastChatActivityAt === 'object'
+          ? (read.value.lastChatActivityAt as Readonly<Record<string, number>>)
+          : undefined
+      return {
+        chats,
+        ...(othersWork ? { othersWork } : {}),
+        ...(lastChatActivityAt ? { lastChatActivityAt } : {}),
+        epoch
+      }
     } catch (error) {
       // A failed refresh keeps the last answer on the same connection, not a count of every worker.
       if (previous && previous.epoch === epoch) {

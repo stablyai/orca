@@ -1,12 +1,12 @@
 // A paired server's bot and group homes, kept with its bots so their rows still show after a restart while it is away.
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { readKeptBotHostList, type KeptBotHome, type KeptBotHostList } from './bot-host-kept-lists'
 import type { Bot } from '../../../shared/bot-types'
-import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 function keptHome(workspace: FolderWorkspace): KeptBotHome {
   const { id, name, folderPath, executionHostId, projectGroupId, sortOrder } = workspace
@@ -56,7 +56,10 @@ function restoredHome(home: KeptBotHome): FolderWorkspace {
 export function withKeptBotHomes(
   folderWorkspaces: readonly FolderWorkspace[],
   hostIds: readonly ExecutionHostId[],
-  bots: readonly Pick<Bot, 'folderWorkspaceId' | 'name' | 'hostId'>[]
+  bots: readonly Pick<
+    Bot,
+    'folderWorkspaceId' | 'name' | 'hostId' | 'chatStartedAt' | 'createdAt'
+  >[]
 ): readonly FolderWorkspace[] {
   const held = (id: string, hostId: ExecutionHostId, homes: readonly { id: string }[]): boolean =>
     homes.some((home) => home.id === id) ||
@@ -67,19 +70,30 @@ export function withKeptBotHomes(
     const kept = (readKeptBotHostList(hostId)?.homes ?? []).filter(
       (home) => !held(home.id, hostId, [])
     )
-    const shared = sharedBotHostOf(hostId)
-      ? bots
-          .filter((bot) => bot.hostId === hostId && !held(bot.folderWorkspaceId, hostId, kept))
-          .map((bot) => ({
-            id: bot.folderWorkspaceId,
-            name: bot.name,
-            folderPath: '',
-            executionHostId: hostId,
-            projectGroupId: '',
-            sortOrder: 0
-          }))
-      : []
-    return [...kept, ...shared].map(restoredHome)
+    const targetHostId: ExecutionHostId = hostId
+    const fallbackHomes =
+      hostId === LOCAL_EXECUTION_HOST_ID
+        ? []
+        : bots
+            .filter(
+              (bot) => bot.hostId === targetHostId && !held(bot.folderWorkspaceId, hostId, kept)
+            )
+            .map((bot) => ({
+              ...restoredHome({
+                id: bot.folderWorkspaceId,
+                name: bot.name,
+                folderPath: '',
+                executionHostId: hostId,
+                projectGroupId: '',
+                sortOrder: 0
+              }),
+              lastActivityAt: Math.max(
+                typeof bot.chatStartedAt === 'number' ? bot.chatStartedAt : 0,
+                typeof bot.createdAt === 'number' ? bot.createdAt : 0
+              ),
+              createdAt: typeof bot.createdAt === 'number' ? bot.createdAt : 0
+            }))
+    return [...kept.map(restoredHome), ...fallbackHomes]
   })
   return missing.length === 0 ? folderWorkspaces : [...folderWorkspaces, ...missing]
 }

@@ -2,7 +2,7 @@ import { memo, useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { HomeBotRow } from './bots/home-bot-rows'
-import { MobileHomeBotRows } from './bots/MobileHomeBotRow'
+import { MobileHomeBotRows, spansComputers } from './bots/MobileHomeBotRow'
 import { homeListStylesSheet } from './home-list-styles'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -24,17 +24,10 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
   const t = useMobileTranslation()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const shown = useMemo(() => props.rows.slice(0, BOT_ROWS_SHOWN), [props.rows])
-  // Only rows that would read the same name their computer; the Bots tab groups by computer.
+  const multiMachine = useMemo(() => spansComputers(props.rows), [props.rows])
   const named = useMemo(
-    () =>
-      new Set(
-        shown
-          .filter((row) =>
-            shown.some((other) => other.title === row.title && other.placeKey !== row.placeKey)
-          )
-          .map((row) => row.key)
-      ),
-    [shown]
+    () => (multiMachine ? new Set(shown.map((row) => row.key)) : undefined),
+    [multiMachine, shown]
   )
   const total = props.rows.length
   if (total === 0 && !props.placeholder) {
