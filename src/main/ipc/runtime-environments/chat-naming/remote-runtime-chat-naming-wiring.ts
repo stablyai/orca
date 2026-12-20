@@ -27,6 +27,8 @@ import {
 // A hung call must not hold that host's push queue.
 const CHAT_NAMING_PUSH_TIMEOUT_MS = 15_000
 
+const STARTUP_PUBLISH_RETRY_DELAYS_MS = [5_000, 30_000] as const
+
 function capabilitiesOf(result: unknown): readonly string[] | null {
   if (typeof result !== 'object' || result === null || !('capabilities' in result)) {
     return null
@@ -157,12 +159,37 @@ export function registerRemoteRuntimeChatNamingPush(args: {
   )
   // Awaited around the update RPC: a crash after the host applies must not lose the intent,
   // and a confirmed snapshot counts as synced only once this flush has landed.
-  state.persist = createChatNamingPushPersist(args.store, state)
-  // Publish crash-recovered pauses immediately so Settings shows them without any host read.
-  if (state.promotedUncertainHosts.length > 0) {
-    void state.persist().catch((error) => {
+  const flushState = createChatNamingPushPersist(args.store, state)
+  let recoveredPublishPending = state.promotedUncertainHosts.length > 0
+  state.persist = async () => {
+    await flushState()
+    recoveredPublishPending = false
+  }
+  // Publish crash-recovered pauses before any settings snapshot can be served: the synchronous
+  // update makes the served settings include the promoted rows right away, then the durable
+  // flush lands with bounded retries (later persist calls also flush the full current state).
+  if (recoveredPublishPending) {
+    try {
+      args.store.updateSettings?.(
+        {
+          remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
+        },
+        { notifyListeners: true }
+      )
+    } catch (error) {
       console.warn('[remote-hosts] Could not publish recovered chat naming pause state:', error)
-    })
+    }
+    const publishRecovered = (attempt: number): void => {
+      void state.persist?.().catch((error) => {
+        console.warn('[remote-hosts] Could not publish recovered chat naming pause state:', error)
+        const delay = STARTUP_PUBLISH_RETRY_DELAYS_MS[attempt]
+        if (delay !== undefined && recoveredPublishPending) {
+          const timer = setTimeout(() => publishRecovered(attempt + 1), delay)
+          timer.unref?.()
+        }
+      })
+    }
+    publishRecovered(0)
   }
   const depsFor = (environmentId: string) => {
     const call = (method: string, params: unknown) =>

@@ -150,6 +150,15 @@ describe('registerRemoteRuntimeChatNamingPush load publish', () => {
       store: store as never,
       getUserDataPath: () => '/tmp'
     })
+    // Served synchronously during registration, before the durable flush lands.
+    expect(store.updateSettings).toHaveBeenCalledWith(
+      {
+        remoteHostChatNamingPushState: {
+          'remote-x': { pending: true, uncertain: true }
+        }
+      },
+      { notifyListeners: true }
+    )
     await vi.waitFor(() => expect(store.updateSettingsAndFlush).toHaveBeenCalled())
     expect(store.updateSettingsAndFlush).toHaveBeenCalledWith(
       {
@@ -161,6 +170,52 @@ describe('registerRemoteRuntimeChatNamingPush load publish', () => {
     )
   })
 
+  it('serves the recovered row while the startup flush is still in flight', () => {
+    const store = fakeStore({ 'remote-x': { pending: true } })
+    store.updateSettingsAndFlush.mockImplementation(() => new Promise(() => {}))
+    registerRemoteRuntimeChatNamingPush({
+      store: store as never,
+      getUserDataPath: () => '/tmp'
+    })
+    expect(store.updateSettings).toHaveBeenCalledWith(
+      {
+        remoteHostChatNamingPushState: {
+          'remote-x': { pending: true, uncertain: true }
+        }
+      },
+      { notifyListeners: true }
+    )
+  })
+
+  it('retries the startup publish after a transient flush failure', async () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const store = fakeStore({ 'remote-x': { pending: true } })
+      store.updateSettingsAndFlush
+        .mockRejectedValueOnce(new Error('flush failed'))
+        .mockResolvedValue({})
+      registerRemoteRuntimeChatNamingPush({
+        store: store as never,
+        getUserDataPath: () => '/tmp'
+      })
+      expect(store.updateSettings).toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(store.updateSettingsAndFlush).toHaveBeenCalledTimes(2)
+      expect(store.updateSettingsAndFlush).toHaveBeenLastCalledWith(
+        {
+          remoteHostChatNamingPushState: {
+            'remote-x': { pending: true, uncertain: true }
+          }
+        },
+        { notifyListeners: true }
+      )
+    } finally {
+      warn.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it('publishes nothing at registration when no intent was recovered', async () => {
     const store = fakeStore({ 'remote-x': { snapshot: true } })
     registerRemoteRuntimeChatNamingPush({
@@ -169,5 +224,6 @@ describe('registerRemoteRuntimeChatNamingPush load publish', () => {
     })
     await Promise.resolve()
     expect(store.updateSettingsAndFlush).not.toHaveBeenCalled()
+    expect(store.updateSettings).not.toHaveBeenCalled()
   })
 })
