@@ -4,6 +4,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
+import { restoreUnstagedRenameSources } from './restore-unstaged-rename-sources'
 
 // Intent-to-add entries record the empty blob (SHA-1 and SHA-256 repositories).
 const EMPTY_BLOB_OBJECT_NAMES = new Set([
@@ -185,12 +186,13 @@ export async function removeIntentToAddEntries(
   emptyBlobModes: ReadonlyMap<string, string>,
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
+  const repoPrefix = await getRepoRelativePrefix(worktreePath, options)
+  await restoreUnstagedRenameSources(worktreePath, filePaths, repoPrefix, options)
   // Re-check right before index mutation so files staged during validation or tracked restore stay intact.
   const stillIntentToAdd = await listIntentToAddPaths(worktreePath, filePaths, options)
   if (stillIntentToAdd.size === 0) {
     return []
   }
-  const repoPrefix = await getRepoRelativePrefix(worktreePath, options)
   const byRepoPath = new Map<string, EmptyIndexRemovalTarget>()
   for (const filePath of stillIntentToAdd) {
     const reportedPath = gitReportedPath(filePath, worktreePath, options)
