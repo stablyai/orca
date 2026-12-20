@@ -10,6 +10,7 @@ import {
   type AppWindowsChangeEvent
 } from '../../window/app-window-registry'
 import { installDesktopWindowOwnershipAdapter } from '../../window/ownership/desktop-window-ownership-adapter'
+import { resumeRuntimeWindowTracking } from '../../window/runtime-window-lifecycle'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import { mainProcessState as state } from '../main-process-state'
 import { abortMainProcessQuit } from '../quit/main-process-quit'
@@ -38,17 +39,19 @@ export function installWindowOwnershipOnFirstServeWindow(runtime: RuntimeService
     unsubscribe()
     // Install inside this dispatch: listeners added now still see main's registration, as on desktop.
     installProcessWindowOwnershipAdapter(runtime)
-    onAppWindowsChanged(followServePopOutWindow)
+    onAppWindowsChanged((change) => followServePopOutWindow(runtime, change))
   })
 }
 
 // Main's opener and close handler already cover main itself.
-function followServePopOutWindow(change: AppWindowsChangeEvent): void {
+function followServePopOutWindow(runtime: RuntimeService, change: AppWindowsChangeEvent): void {
   const { type, entry } = change
   if (entry.trust !== 'full' || entry.kind === 'main') {
     return
   }
   if (type === 'registered') {
+    // e.g. `orca open --new-window` after every window closed: nothing else re-arms runtime delivery.
+    resumeRuntimeWindowTracking(runtime)
     if (fullAppWindows().length === 1) {
       applyServeDesktopWindowActivationPolicy({ warn: console.warn })
     }
