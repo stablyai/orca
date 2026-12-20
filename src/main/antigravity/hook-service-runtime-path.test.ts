@@ -13,6 +13,7 @@ vi.mock('../agent-hooks/installation/scripts/windows-native-hook-publish', () =>
   publishBundledWindowsNativeHookExecutable: vi.fn(async () => {})
 }))
 
+import { getWindowsWrapperScript } from './hook-script'
 import { AntigravityHookService } from './hook-service'
 
 const originalPlatform = process.platform
@@ -37,6 +38,24 @@ describe('AntigravityHookService Windows runtime path', () => {
 
     await service.refreshManagedScripts()
 
+    expect(provider).not.toHaveBeenCalled()
+  })
+
+  it('refreshes an orphaned Windows event wrapper without creating the core script or resolving runtime path', async () => {
+    const wrapperPath = join(home.dir, '.orca', 'agent-hooks', 'antigravity-pre-tool-use.cmd')
+    mkdirSync(join(home.dir, '.orca', 'agent-hooks'), { recursive: true })
+    writeFileSync(
+      wrapperPath,
+      '@echo off\r\nif /I "%ORCA_ANTIGRAVITY_EVENT%"=="PreToolUse" (\r\n  echo {"decision":"ask"}\r\n)\r\n'
+    )
+    const service = new AntigravityHookService()
+    const provider = vi.fn(async () => 'C:\\relocated\\Orca.exe')
+    service.setWindowsRuntimePathProvider(provider)
+
+    await service.refreshManagedScripts()
+
+    expect(readFileSync(wrapperPath, 'utf8')).toBe(getWindowsWrapperScript('PreToolUse'))
+    expect(existsSync(scriptPath())).toBe(false)
     expect(provider).not.toHaveBeenCalled()
   })
 
