@@ -2,11 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 
 type Announcement = { id: number; message: string }
 
-export function useStatusAnnouncement(): {
+export function useStatusAnnouncement(
+  durationMs = 4000,
+  className = 'sr-only'
+): {
   announce: (message: string) => void
   statusRegion: React.JSX.Element
+  message: string | undefined
+  clear: () => void
 } {
   const [announcement, setAnnouncement] = useState<Announcement | null>(null)
+  const clear = useCallback(() => setAnnouncement(null), [])
   const announce = useCallback((message: string) => {
     setAnnouncement((current) => ({ id: (current?.id ?? 0) + 1, message }))
   }, [])
@@ -15,14 +21,16 @@ export function useStatusAnnouncement(): {
     if (!announcement) {
       return
     }
-    const timer = window.setTimeout(() => setAnnouncement(null), 4000)
+    const timer = window.setTimeout(() => setAnnouncement(null), durationMs)
     return () => window.clearTimeout(timer)
-  }, [announcement])
+  }, [announcement, durationMs])
 
   return {
     announce,
+    message: announcement?.message,
+    clear,
     statusRegion: (
-      <span role="status" className="sr-only">
+      <span role="status" className={announcement ? className : 'sr-only'}>
         {announcement && <span key={announcement.id}>{announcement.message}</span>}
       </span>
     )

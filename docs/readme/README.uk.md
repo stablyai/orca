@@ -24,7 +24,7 @@
 <h3 align="center"><a href="https://orca.dev/download"><ins>Завантажити Orca</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>Дізнатися про ботів →</ins></a></h3>
 
 <p align="center">
-  <img src="../assets/readme-hero.jpg" alt="Настільний застосунок Orca: агент-координатор запускає агентів-виконавців у паралельних робочих просторах; у куті — мобільний застосунок Orca" width="960" />
+  <img src="../assets/readme-hero.jpg" alt="Настільний застосунок Orca з ботами, чатом агента, дифом і списком змінених файлів; на передньому плані мобільний застосунок Orca з тим самим виправленням у чаті з ботом" width="960" />
 </p>
 
 ## Можливості

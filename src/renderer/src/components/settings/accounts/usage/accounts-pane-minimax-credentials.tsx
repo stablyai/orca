@@ -81,7 +81,7 @@ function MiniMaxCookieHelpPopover({
     t('auto.components.settings.AccountsPane.bee4e63e1c', 'Reload the page.'),
     t(
       'auto.components.settings.AccountsPane.87f814af6f',
-      'Filter for remains and select the coding_plan/remains request.'
+      'Filter for remains and select the coding_plan/remains or token_plan/remains_percent request.'
     ),
     t(
       'auto.components.settings.AccountsPane.435df0ee51',

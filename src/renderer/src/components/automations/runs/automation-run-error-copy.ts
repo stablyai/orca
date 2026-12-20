@@ -51,12 +51,10 @@ const COPY: Record<
     translate('automations.runFailures.wslMoveInProgress', EN.wslMoveInProgress),
   wslMoveOwnedByHost: () =>
     translate('automations.runFailures.wslMoveOwnedByHost', EN.wslMoveOwnedByHost),
-  managedHostServer: (params) => {
-    const host = params?.host
-    return typeof host === 'string'
-      ? translate('automations.runFailures.managedHostServer', EN.managedHostServer, { host })
-      : null
-  },
+  managedHostServer: (params) =>
+    withParam(params, 'host', (host) =>
+      translate('automations.runFailures.managedHostServer', EN.managedHostServer, { host })
+    ),
   ...FLEET_RUN_FAILURE_COPY,
   missedGraceWindow: () =>
     translate('automations.runFailures.missedGraceWindow', EN.missedGraceWindow),
@@ -177,18 +175,20 @@ const COPY: Record<
       })
     ),
   watchTimedOut: () => translate('automations.runFailures.watchTimedOut', EN.watchTimedOut),
-  wslDistroStopped: (params) => {
-    const distro = params?.distro
-    return typeof distro === 'string'
-      ? translate('automations.runFailures.wslDistroStopped', EN.wslDistroStopped, { distro })
-      : null
-  },
-  wslBridgeOffline: (params) => {
-    const distro = params?.distro
-    return typeof distro === 'string'
-      ? translate('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
-      : null
-  },
+  wslDistroStopped: (params) =>
+    withParam(params, 'distro', (distro) =>
+      translate('automations.runFailures.wslDistroStopped', EN.wslDistroStopped, { distro })
+    ),
+  wslBridgeOffline: (params) =>
+    withParam(params, 'distro', (distro) =>
+      translate('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
+    ),
+  wslBridgeOfflineDrive: (params) =>
+    withParam(params, 'distro', (distro) =>
+      translate('automations.runFailures.wslBridgeOfflineDrive', EN.wslBridgeOfflineDrive, {
+        distro
+      })
+    ),
   botsOff: () => translate('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: () => translate('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: () => translate('automations.runFailures.botMissing', EN.botMissing),
@@ -235,7 +235,7 @@ function withSeconds(
 /** A named param from the run; without it the caller shows the stored English `error`. */
 function withParam(
   params: AutomationRun['errorParams'],
-  name: 'agent' | 'missingCommandLine',
+  name: 'agent' | 'missingCommandLine' | 'distro' | 'host',
   copy: (value: string) => string
 ): string | null {
   const value = params?.[name]

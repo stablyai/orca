@@ -3,6 +3,7 @@ import type { GlobalSettings } from './global-settings-types'
 export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   // Why: off keeps the cosmetic overlay unmounted for users who never opt in.
   experimentalPet: false,
+  experimentalThreadsView: false,
   experimentalActivity: false,
   experimentalActivityDefaultedOffForAllUsers: true,
   experimentalAgentHibernation: false,
