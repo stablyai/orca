@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { WORKER_FALLBACK_AGENTS_MAX } from '../../orchestration/workers/worker-agent-fallback'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {
@@ -39,6 +40,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      /** Agents after `agent`, in order, that take the same Task over when the worker's agent hits a usage
+       *  limit or waits on a sign-in; empty keeps today's behavior. */
+      fallbackAgents: z.array(z.string().min(1).max(64)).max(WORKER_FALLBACK_AGENTS_MAX).optional(),
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
@@ -80,6 +84,13 @@ export const WorkerStartParams = lazyZodSchema(() =>
           path: ['retryOf'],
           message:
             '--retry-of needs --task <task_id> naming the failed Task; --spec creates a new one'
+        })
+      }
+      if (params.fallbackAgents?.length && (params.on || params.terminal)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['fallbackAgents'],
+          message: `--fallback-agent starts the Task on another agent here, which ${params.on ? '--on' : '--terminal'} cannot do`
         })
       }
     })

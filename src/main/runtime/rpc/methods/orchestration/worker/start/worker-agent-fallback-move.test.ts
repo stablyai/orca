@@ -1,0 +1,170 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import {
+  sendWorkerReport,
+  stopReportId,
+  type WorkerTurnStop
+} from '../../../../../orchestration/workers/turn-stops/worker-turn-stop-report'
+import { workerAgentFallbackHandOff } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
+import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
+
+const usageLimit: Pick<WorkerTurnStop, 'reason' | 'requestError'> = {
+  reason: 'errored',
+  requestError: { text: 'Codex hit its usage limit.', kind: 'usageLimitReached', facts: {} }
+}
+
+function workerHandles(fixture: ReturnType<typeof createWorkerReleaseFixture>) {
+  const { runtime } = fixture
+  let seq = 0
+  vi.mocked(runtime.createTerminal).mockImplementation(async () => {
+    seq += 1
+    return { handle: `term_worker_${seq}`, worktreeId: 'repo::worktree', title: 'worker' }
+  })
+  const pane = (handle: string) => {
+    const match = /^term_worker_(\d+)$/.exec(handle)
+    return match
+      ? `tab_worker_${match[1]}:bbbbbbbb-bbbb-4bbb-8bbb-${match[1].padStart(12, '0')}`
+      : null
+  }
+  const incarnation = (handle: string) => {
+    const match = /^term_worker_(\d+)$/.exec(handle)
+    return match
+      ? `pty-worker-${match[1]}:11111111-1111-4111-8111-${match[1].padStart(12, '0')}`
+      : null
+  }
+  vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    handle === 'term_coord' ? 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' : pane(handle)
+  )
+  vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation(incarnation)
+  vi.mocked(runtime.getOrchestrationDispatchAuthority).mockImplementation((handle) => {
+    const paneKey = pane(handle)
+    const processIncarnation = incarnation(handle)
+    return paneKey && processIncarnation
+      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only these authority fields.
+        ({
+          terminalHandle: handle,
+          paneKey,
+          processIncarnation,
+          hostScope: { kind: 'local', hostId: 'local' }
+        } as never)
+      : null
+  })
+}
+
+async function startWithFallback(
+  fixture: ReturnType<typeof createWorkerReleaseFixture>,
+  extra: Record<string, unknown>
+) {
+  const task = fixture.db.createTask({ spec: 'fallback task', runId: fixture.activeRunId })
+  const started: unknown = await fixture.call('orchestration.workerStart', {
+    task: task.id,
+    from: 'term_coord',
+    agent: 'codex',
+    ...extra
+  })
+  if (!isStartReceipt(started)) {
+    throw new Error(`expected a start receipt, got ${JSON.stringify(started)}`)
+  }
+  return { taskId: task.id, dispatchId: started.dispatchId }
+}
+
+function startOptions(db: OrchestrationDb, dispatchId: string): Record<string, unknown> {
+  return JSON.parse(db.getWorkerDispatch(dispatchId)?.start_options ?? '{}')
+}
+
+describe('worker fallback agents', () => {
+  let db: OrchestrationDb | null = null
+  afterEach(() => {
+    db?.close()
+    db = null
+    vi.restoreAllMocks()
+  })
+
+  it('moves a limited worker to the next agent, in the same workspace and Task, and records it', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, {
+      fallbackAgents: ['codex', 'claude', 'gemini']
+    })
+    // The agent it starts on is dropped from its own list.
+    expect(startOptions(fixture.db, first.dispatchId)).toMatchObject({
+      agent: 'codex',
+      fallbackAgents: ['claude', 'gemini']
+    })
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const deps = {
+      getDb: () => fixture.db,
+      isWaitingForMail: () => false,
+      notify: () => {},
+      agentFallback: workerAgentFallbackHandOff(fixture.runtime)
+    }
+    const usualReport = stopReportId(first.dispatchId, 'usage-limit')
+
+    expect(
+      sendWorkerReport(
+        fixture.db,
+        { kind: 'local', dispatch },
+        { from: 'term_worker_1', lastOutput: undefined, ...usageLimit },
+        usualReport,
+        deps
+      )
+    ).toBe(true)
+
+    await vi.waitFor(() =>
+      expect(
+        fixture.db.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
+      ).toBeDefined()
+    )
+    expect(fixture.db.getMessageById(usualReport)).toBeUndefined()
+    expect(fixture.db.getWorkerDispatch(first.dispatchId)?.state).toBe('stopped')
+    const next = fixture.db.getDispatchContext(first.taskId)!
+    expect(next.id).not.toBe(first.dispatchId)
+    expect(next.retry_of_dispatch_id).toBe(first.dispatchId)
+    expect(fixture.db.getWorkerDispatch(next.id)?.worktree_id).toBe(
+      fixture.db.getWorkerDispatch(first.dispatchId)?.worktree_id
+    )
+    expect(startOptions(fixture.db, next.id)).toMatchObject({
+      agent: 'claude',
+      fallbackAgents: ['gemini'],
+      agentFallback: {
+        fromDispatchId: first.dispatchId,
+        fromAgent: 'codex',
+        trigger: 'usage-limit',
+        ran: ['codex', 'claude']
+      }
+    })
+  })
+
+  it('leaves an ordinary error, an empty list and a named model to the usual report', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const listed = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const plain = await startWithFallback(fixture, {})
+    const pinned = await startWithFallback(fixture, {
+      fallbackAgents: ['claude'],
+      model: 'gpt-5.5'
+    })
+    const handOff = (dispatchId: string, stop: Pick<WorkerTurnStop, 'reason' | 'requestError'>) =>
+      workerAgentFallbackHandOff(fixture.runtime)(
+        fixture.db,
+        fixture.db.getDispatchContextById(dispatchId)!,
+        { from: 'term_worker', lastOutput: undefined, ...stop },
+        () => true
+      )
+
+    expect(
+      handOff(listed.dispatchId, {
+        reason: 'errored',
+        requestError: { text: 'error: build failed', facts: {} }
+      })
+    ).toBe(false)
+    expect(handOff(listed.dispatchId, { reason: 'finished' })).toBe(false)
+    expect(handOff(plain.dispatchId, usageLimit)).toBe(false)
+    expect(handOff(pinned.dispatchId, usageLimit)).toBe(false)
+    for (const { dispatchId } of [listed, plain, pinned]) {
+      expect(fixture.db.getWorkerDispatch(dispatchId)?.state).not.toBe('stopped')
+    }
+  })
+})
