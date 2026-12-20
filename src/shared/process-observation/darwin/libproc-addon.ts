@@ -50,6 +50,8 @@ export type LibprocQuery = {
 export type LibprocAddon = {
   /** True when backed by the out-of-process `orca-process-query` helper (never fall back to ps/lsof on stall). */
   isOutOfProcessHelper?: boolean
+  /** True when the helper currently has an active stall quarantine or unreaped abandoned worker. */
+  isStalled?: () => boolean
   /** Reads process rows via `orca-process-query` (or legacy libuv worker); argv for a whole table costs ~20ms. */
   readProcessTable: (query: LibprocQuery) => Promise<LibprocProcessRow[] | null>
   /** PROC_PIDVNODEPATHINFO and proc_pidpath can block on a dead network mount. */
@@ -141,6 +143,7 @@ function createHelperBackedAddon(): LibprocAddon {
     get isOutOfProcessHelper() {
       return !helperUnavailable
     },
+    isStalled: () => !helperUnavailable && (client.isStalled?.() ?? false),
     readProcessTable: async (query) => {
       if (helperUnavailable) {
         const legacy = loadLegacyPtyAddon()
@@ -257,7 +260,7 @@ export async function readLibprocProcessFilePath(
   try {
     const path = await beforeDeadline(pending, monotonicNow() + PATH_READ_TIMEOUT_MS)
     if (path === DEADLINE_PASSED) {
-      return addon?.isOutOfProcessHelper ? null : undefined
+      return addon?.isStalled?.() ? null : undefined
     }
     return path
   } catch (error) {
