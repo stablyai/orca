@@ -10,7 +10,6 @@ const BUILD_SCRIPTS = [
   'config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs',
   'config/scripts/orcad-distribution/prebuilds/server-build-target.mjs',
   'config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs',
-  'config/scripts/orcad-distribution/qualification/build-orcad-for-qualification.mjs',
   'config/scripts/orcad-distribution/server-bundle/build-orcad.mjs',
   'config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs',
   'config/scripts/orcad-distribution/prebuilds/orcad-windows-prebuild-cache.mjs',
