@@ -153,7 +153,8 @@ export function mergeDiffCommentMutation(
     // unless the writer is itself a person's edit.
     const editedSinceBase = comment.updatedAt !== before.updatedAt
     if (!after) {
-      return editedSinceBase ? [comment] : []
+      // A note sent meanwhile was delivered, so a writer that read it unsent does not remove it.
+      return editedSinceBase || comment.sentAt !== before.sentAt ? [comment] : []
     }
     if (
       editedSinceBase &&

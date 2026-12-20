@@ -50,6 +50,11 @@ describe('mergeDiffCommentMutation', () => {
     expect(mergeDiffCommentMutation([note()], [], [note({ scope: 'branch' })])).toEqual([])
   })
 
+  it('keeps a note marked sent after a stale writer read it unsent', () => {
+    const sent = note({ sentAt: 4 })
+    expect(mergeDiffCommentMutation([note()], [sent], [])).toEqual([sent])
+  })
+
   it('keeps each stored review tag for a writer who does not own the notes', () => {
     const tag = {
       runId: 'r',

@@ -94,10 +94,19 @@ async function uncommittedDiff(cwd: string, options: GitRuntimeOptions): Promise
     untracked,
     patch,
     untrackedBlobs: await hashUntracked(cwd, untracked, options),
-    liveState: (await hidesLiveEdits(cwd, (args) => git(cwd, args, options)).catch(() => true))
+    liveState: (await hidesLiveEdits(
+      cwd,
+      (args) => git(cwd, args, options),
+      fileSystemReaches(cwd, options)
+    ).catch(() => true))
       ? `unread:${randomUUID()}`
       : await headState(cwd, options)
   }
+}
+
+// Git in WSL can run in a POSIX path that this Windows process cannot stat.
+function fileSystemReaches(cwd: string, options: GitRuntimeOptions): boolean {
+  return !options.wslDistro || /^(?:[a-zA-Z]:[\\/]|\\\\)/.test(cwd)
 }
 
 // Unreadable state gets a unique value, so the review runs instead of reusing an earlier one.

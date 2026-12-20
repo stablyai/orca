@@ -28,7 +28,7 @@ export type AiReviewRunRequest = {
 export type AiReviewStartResult = { run: AiReviewRunStatus; skipped?: true }
 
 // A snapshot's tree alone does not fix its diff: a base such as HEAD can move, so the patch is hashed
-// too. The prompt and the reviewer commands are part of it: a run under others reviewed differently.
+// too, and the tree itself, since a moved ref can give the same patch over other files. The prompt and the reviewer commands are part of it: a run under others reviewed differently.
 // A live-checkout review also keys on the files the reviewer can read there (`liveState`).
 function diffHash(
   diff: AiReviewDiff,
@@ -42,6 +42,8 @@ function diffHash(
     .update(diff.untrackedBlobs ?? '')
     .update('\0')
     .update(diff.liveState ?? '')
+    .update('\0')
+    .update(diff.treeOid ?? '')
     .update('\0')
     .update(diff.patch)
     .digest('hex')

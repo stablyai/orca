@@ -8,7 +8,7 @@ type Git = (args: string[]) => Promise<string>
  * file that is on disk, or a submodule with a moved commit or changed content that config hides.
  * Sparse-checkout files absent from disk and uninitialised submodules do not count.
  */
-export async function hidesLiveEdits(cwd: string, git: Git): Promise<boolean> {
+export async function hidesLiveEdits(cwd: string, git: Git, canStat: boolean): Promise<boolean> {
   const skipped: string[] = []
   const submodules: string[] = []
   // `-s -v` lines: "<tag> <mode> <oid> <stage>\t<path>".
@@ -28,7 +28,11 @@ export async function hidesLiveEdits(cwd: string, git: Git): Promise<boolean> {
       submodules.push(file)
     }
   }
-  return (await changedSubmodule(git, submodules)) || anyOnDisk(cwd, skipped)
+  if (await changedSubmodule(git, submodules)) {
+    return true
+  }
+  // Without a path this side can check, a skipped file may be on disk.
+  return skipped.length > 0 && (!canStat || anyOnDisk(cwd, skipped))
 }
 
 // The flag overrides diff.ignoreSubmodules and submodule ignore settings; -uno still reports untracked content inside.
@@ -61,7 +65,8 @@ async function anyOnDisk(cwd: string, files: string[]): Promise<boolean> {
         parentExists
           ? stat(path.join(cwd, relative)).then(
               () => true,
-              () => false
+              // Only a clear "not there" proves absence; any other error may hide a file.
+              (error: NodeJS.ErrnoException) => error.code !== 'ENOENT' && error.code !== 'ENOTDIR'
             )
           : false
       )
