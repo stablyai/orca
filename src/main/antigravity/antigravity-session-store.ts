@@ -2,6 +2,7 @@
 // settings, plugin data, MCP credentials and installation identity, plus recoverable lazy migration
 // from canonical stores.
 
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { ensurePrivateSlot, isProfilePath } from './profiles/antigravity-profile-session'
 import { copyProfileLogin } from './profiles/antigravity-slot-credentials'
 import { randomUUID } from 'node:crypto'
@@ -138,7 +139,7 @@ export function resolveAntigravitySessionSlot(dataDir: string, sessionId: string
     resolve(gemini)
   ]
   const rel = relative(resolvedGemini, desired)
-  if (!isAbsolute(rel)) {
+  if (!isAbsolute(rel) || (agyProfileRoutingEnabled() && !isProfilePath(gemini))) {
     return { appDataArg: rel || '.', slotDir: desired }
   }
   const hash = basename(desired)
@@ -201,6 +202,9 @@ export async function prepareAntigravitySessionStore(input: {
   commitMigration?: () => Promise<void>
   discardMigration?: () => Promise<void>
 }> {
+  if (agyProfileRoutingEnabled() && !isProfilePath(input.geminiDir)) {
+    return { slotDir: antigravityCanonicalAppDataDir(input.geminiDir, input.isOrcaOwnedHome) }
+  }
   const plat = input.platform ?? process.platform
   const { geminiDir, resumeNativeId, assertCurrent } = input
   const { slotDir } = resolveAntigravitySessionSlot(input.dataDirectory, input.sessionId, geminiDir)

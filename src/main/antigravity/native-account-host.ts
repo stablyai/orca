@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type { AntigravityAccountTarget } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
@@ -18,6 +19,7 @@ import {
 } from './native-account-service'
 import { antigravitySignInHoldsNativeLogin } from './antigravity-chat-sign-in'
 
+const hostBackend = (home: string) => createAntigravityHostCredentialBackend(home)
 let service: AntigravityAccountService | null = null
 let driftSyncDirty = false
 const wslServices = new Map<string, AntigravityAccountService>()
@@ -25,6 +27,7 @@ let accountSwitchingEnabled = () => false
 
 export function setAntigravityAccountSwitchingEnabled(read: () => boolean): void {
   accountSwitchingEnabled = read
+  void repairAgyHostPointer()
 }
 
 export function getAntigravityAccountVaultPath(wslDistro?: string): string {
@@ -82,6 +85,10 @@ function notingSelection(store: AntigravityAccountStore): AntigravityAccountStor
 
 // A chat start reads the selection before any account work did.
 AGY_HOST_SELECTION.readWith(async () => {
+  if (agyProfileRoutingEnabled()) {
+    await repairAgyHostPointer()
+    return
+  }
   if (await credentialFileExists(getAntigravityAccountVaultPath())) {
     await (await getAntigravityAccountService({ runtime: 'host' })).readSelection()
   } else {
@@ -119,6 +126,10 @@ export async function getAntigravityAccountService(
   if (target.wslDistro) {
     throw new Error('An Antigravity host account target cannot name a WSL distro.')
   }
+  if (agyProfileRoutingEnabled()) {
+    const { profileService } = await import('./profiles/agy-profile-service')
+    return profileService(hostBackend)
+  }
   if (!service) {
     const syncDrift = () =>
       void service?.syncDriftingAccounts().then(
@@ -131,7 +142,7 @@ export async function getAntigravityAccountService(
         }
       )
     service = createService(
-      createAntigravityHostCredentialBackend(getAppEnvironment().getPath('home')),
+      hostBackend(getAppEnvironment().getPath('home')),
       getAntigravityAccountVaultPath(),
       {
         launchRestore: {
@@ -152,4 +163,22 @@ export async function getAntigravityAccountService(
     AGY_HOST_SELECTION.onDriftingChanged(syncDrift)
   }
   return service
+}
+
+let repair: Promise<void> | undefined
+
+export function repairAgyHostPointer() {
+  if (!agyProfileRoutingEnabled()) {
+    return
+  }
+  return (repair ??= import('./profiles/antigravity-profile-accounts')
+    .then(async ({ profileAccounts }) => {
+      await profileAccounts().rebuildPointer()
+    })
+    .catch((error: unknown) =>
+      console.warn('[antigravity] Could not restore the account pointer', error)
+    )
+    .finally(() => {
+      repair = undefined
+    }))
 }

@@ -1,3 +1,4 @@
+import { prepareProfileHooks } from './agy-profile-hooks'
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import { createHash, randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
@@ -134,7 +135,10 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     ensure(await matches(), 'Incorrect host pointer.')
     sel.note(state)
   }
-  async function tx(change?: (s: ProfileAccounts) => Promise<ProfileAccounts>) {
+  async function tx(
+    change?: (s: ProfileAccounts) => Promise<ProfileAccounts>,
+    metadataOnly = false
+  ) {
     await paths.profileContext(data)
     await paths.privateDirectory(root, true)
     return withProfileLock(root, lock, async () => {
@@ -160,6 +164,12 @@ export function profileAccounts(data = getProfileUserDataPath()) {
         }
       }
       const force = !existing || invalidate || selected?.needsReauth !== prev?.needsReauth
+      if (metadataOnly && !force) {
+        if (changed) {
+          sel.note(state)
+        }
+        return state
+      }
       await publish(state, force, changed).catch((cause: unknown) => {
         throw new auth.ProfilePublicationError('Antigravity pointer publication failed.', { cause })
       })
@@ -188,6 +198,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
         const dir = paths.antigravityProfileDir(data, next.id)
         const ok = next.subject && g.identity?.subject === next.subject && next.profileDir === dir
         ensure(ok, 'Antigravity login changed before saving.')
+        await prepareProfileHooks(dir)
         await tx(async (state) => {
           const ok =
             state.revision === start.revision && isDeepStrictEqual(account(state, next.id), prior)
@@ -209,12 +220,23 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       }
     }
   }
-  async function select(id: string | null) {
+  async function edit(
+    change: (
+      s: ProfileAccounts
+    ) => Partial<Pick<ProfileAccounts, 'accounts' | 'selectedAccountId'>> | undefined
+  ) {
+    return tx(async (state) => {
+      const updates = change(state)
+      return updates ? metadata.parse({ ...state, ...updates, revision: randomUUID() }) : state
+    }, true)
+  }
+  async function select(id: string | null, beforeCommit?: (s: ProfileAccounts) => Promise<void>) {
     let changed = false
     const run = async () => {
       // A read-only repeat avoids invalidating the root listing with a transient lock file.
       const key = id ?? ''
-      const cur = sel.current() === key && sel.target() === key ? await load() : null
+      const cur =
+        !beforeCommit && sel.current() === key && sel.target() === key ? await load() : null
       if (cur && cur.selectedAccountId === id) {
         await (id === null ? 0 : readManagedLogin(cur, id, homedir(), data))
         const p = await paths.readAntigravityHostPointer(data)
@@ -226,6 +248,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       }
       return tx(async (state) => {
         await (id === null ? 0 : readManagedLogin(state, id, homedir(), data))
+        await beforeCommit?.(state)
         changed = id !== state.selectedAccountId
         return changed ? { ...state, selectedAccountId: id, revision: randomUUID() } : state
       })
@@ -233,7 +256,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     const dir = id === null ? null : await paths.requireAntigravityProfile(data, id, homedir())
     return { state: dir ? await withCredentialLock(dir, run) : await run(), changed }
   }
-  return { read, login, select, rebuildPointer: () => tx(async (state) => state) }
+  return { read, login, edit, select, rebuildPointer: () => tx(async (state) => state) }
 }
 export function profileAccountState(state: ProfileAccounts): AntigravityAccountState {
   const s = selectedRow(state)

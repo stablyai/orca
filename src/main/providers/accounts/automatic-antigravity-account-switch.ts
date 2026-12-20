@@ -5,6 +5,8 @@ import {
   readHandledSwitchRoot
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import { profileBackups } from '../../antigravity/profiles/agy-profile-service'
 import { readAgySwitchBackups } from '../../antigravity/agy-quota-group'
 import { antigravityChatSignIn } from '../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
@@ -98,22 +100,22 @@ export async function switchAntigravityAfterLimit(
       boundedSwitchAwait(p, deadlineAt, deps.now).catch((e: unknown) =>
         e === SWITCH_BOUNDED_TIMEOUT ? undefined : Promise.reject(e)
       )
-    const snapshot = await bound(
-      service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
-        readAgySwitchBackups(
-          await store.read(),
-          parseCredential,
-          readPausedAccountIds(settings, 'antigravity'),
-          now
+    const paused = readPausedAccountIds(settings, 'antigravity')
+    const managed = agyProfileRoutingEnabled()
+    const profile = managed ? await bound(profileBackups(paused, now)) : undefined
+    const snapshot = managed
+      ? profile
+      : await bound(
+          service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
+            readAgySwitchBackups(await store.read(), parseCredential, paused, now)
+          )
         )
-      )
-    )
     const env = snapshot && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
     if (!snapshot || !env || !stillValid()) {
       return run.settle()
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
-    const hostHome = antigravityHostAccountHome(homePath)
+    const hostHome = profile?.home ?? antigravityHostAccountHome(homePath)
     // Record verified source cooldowns independently of current selection, backups, or switch outcome.
     settings = recordAgySourceCooldowns(
       eligibleCuts,
@@ -251,6 +253,7 @@ export async function switchAntigravityAfterLimit(
         reasons,
         onwardMeta: onward ? onwardState : undefined,
         waiting,
+        profileRevision: profile?.profileRevision,
         homePath,
         entryDeadlineAt,
         current,

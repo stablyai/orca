@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { UNNAMED_LOGIN } from './agy-login-key'
 import { credentialFileExists } from '../credentials/credential-file-io'
 import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-status/process/agent-process-recognition'
@@ -73,6 +74,9 @@ export async function prepareAntigravityAccountForLaunch(args: {
   /** Skip credential-authority re-check when the caller already verified it for this launch env. */
   authorityVerified?: boolean
 }): Promise<string | null | undefined> {
+  if (agyProfileRoutingEnabled()) {
+    return undefined
+  }
   // Client snapshots never select accounts for a relay or a client-selected distro.
   if (args.connectionId || args.isWsl) {
     return undefined
@@ -163,6 +167,10 @@ export async function restoreSelectedAntigravityAccount(
     explicitCommand?: boolean
   }
 ): Promise<AgyPreparedLogin | { foreign: true }> {
+  if (agyProfileRoutingEnabled()) {
+    const key = await AGY_HOST_SELECTION.atLaunch()
+    return { key, target: key }
+  }
   if (!options?.authorityVerified) {
     const launchEnv = mergeLaunchEnv({ env, envIsComplete: options?.envIsComplete, envToDelete })
     // Decided first: whether saved accounts name this launch's login at all.
@@ -235,6 +243,10 @@ export async function prepareAntigravityAccountForTerminalLaunch(args: {
   if (envSelectsAgyAdcAuth(launchEnv)) {
     return { foreign: true }
   }
+  if (agyProfileRoutingEnabled()) {
+    const key = await AGY_HOST_SELECTION.atLaunch()
+    return { key, target: key }
+  }
   // Skip waiting on foreign-authority probes and vault selection when no saved vault exists.
   if (!(await credentialFileExists(getAntigravityAccountVaultPath()))) {
     return undefined
@@ -299,6 +311,9 @@ export async function prepareAntigravityAccountForSpawnOptions(args: {
 
 // The last agy Orca started on a previous account may have written its login back as it ran.
 AGY_HOST_SELECTION.onOldLoginsGone(() => {
+  if (agyProfileRoutingEnabled()) {
+    return
+  }
   void prepareAntigravityAccountForLaunch({
     launchAgent: 'antigravity',
     envToDelete: ['AGY_ADC_AUTH'],

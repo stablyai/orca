@@ -20,9 +20,11 @@ export function recordProfileAttempt(row: Row) {
     attempts.delete(attempts.keys().next().value!)
   }
 }
+const cache = new Map<string, ProviderRateLimits>()
+let revision: string | undefined
+export const profileReading = (state: profiles.ProfileAccounts, row: Row) =>
+  revision === state.revision ? cache.get(version(row)) : undefined
 export function profileRecorder(legacy: Recorder): Recorder {
-  const cache = new Map<string, ProviderRateLimits>()
-  let revision: string | undefined
   const read = async () => {
     const state = await profiles.profileAccounts().read()
     if (revision !== state.revision) {

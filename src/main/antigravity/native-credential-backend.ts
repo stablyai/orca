@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { lstat, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -13,12 +14,13 @@ import {
   writeAntigravityLinuxCredential
 } from './native-linux-credentials'
 import type { AntigravityCredentialBackend } from './native-account-service'
-import type { AntigravityNativeCredential } from './native-credential-codec'
+import * as codec from './native-credential-codec'
 import {
   createAntigravityWindowsCredentialBackend,
   getAntigravityWindowsHome
 } from './native-windows-credentials'
 import {
+  readAntigravityCredentialFile,
   createAntigravityFileCredentialBackend,
   isAntigravityContainerOrWslHost,
   isAntigravityFileStorageHost
@@ -49,7 +51,7 @@ const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
 
 function hostKeyring(slot: AntigravityCredentialSlot): {
-  read: () => Promise<AntigravityNativeCredential | null>
+  read: () => Promise<codec.AntigravityNativeCredential | null>
   write: (contents: string, beforeWrite?: () => void) => Promise<void>
   /** Only where reading the secret can raise a dialog: the Linux keyring refuses when locked. */
   revision?: () => Promise<AntigravityKeychainRevision | null>
@@ -103,8 +105,18 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
     return createAntigravityWindowsCredentialBackend(getAntigravityWindowsHome(process.env))
   }
   const root = join(home, '.gemini', 'antigravity-cli')
-  const fileFor = (slot: AntigravityCredentialSlot) =>
-    createAntigravityFileCredentialBackend(join(root, antigravityTokenFileForSlot(slot)))
+  const fileFor = (slot: AntigravityCredentialSlot) => {
+    const path = join(root, antigravityTokenFileForSlot(slot))
+    const file = createAntigravityFileCredentialBackend(path)
+    if (!agyProfileRoutingEnabled()) {
+      return file
+    }
+    file.read = async () => {
+      const raw = await readAntigravityCredentialFile(path)
+      return raw === null ? null : codec.parseAntigravityNativeCredential(raw)
+    }
+    return file
+  }
   const files = { legacy: fileFor('legacy'), unified: fileFor('unified') }
   const location = {
     userHome: home,

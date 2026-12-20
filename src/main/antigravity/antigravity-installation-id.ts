@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { randomUUID } from 'node:crypto'
 import { copyFile, lstat, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -47,9 +48,11 @@ export async function shareAntigravityInstallationId(
 ): Promise<void> {
   const source = join(homeAppDataDir, INSTALLATION_ID)
   // A failed seed must not keep an id that already exists from being placed.
-  await seedInstallationId(source).catch((error: unknown) => {
-    console.warn('[antigravity] installation_id could not be seeded:', error)
-  })
+  if (!agyProfileRoutingEnabled()) {
+    await seedInstallationId(source).catch((error: unknown) => {
+      console.warn('[antigravity] installation_id could not be seeded:', error)
+    })
+  }
   await place(source, join(targetAppDataDir, INSTALLATION_ID)).catch((error: unknown) => {
     console.warn('[antigravity] installation_id could not be shared:', error)
   })

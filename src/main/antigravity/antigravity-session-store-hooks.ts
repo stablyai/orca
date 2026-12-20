@@ -1,11 +1,12 @@
 // Connects Antigravity ACP launch and fork/copy hooks to per-chat `--app-data-dir` session slots.
 
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import * as profiles from './profiles/antigravity-profile-session'
 import * as paths from '../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT as transcripts } from './antigravity-transcript-import'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
@@ -133,6 +134,14 @@ export async function prepareAntigravityCopySlot(input: {
   const parent = input.providerSessionId
   const plat = input.platform ?? process.platform
   const canonical = antigravityCanonicalAppDataDir(input.geminiDir, input.isOrcaOwnedHome)
+  if (agyProfileRoutingEnabled() && !profiles.isProfilePath(input.geminiDir)) {
+    return {
+      args: sessionSlotArgs(input.geminiDir, basename(canonical)),
+      slotDir: canonical,
+      finalize: async () => {},
+      cleanup: async () => {}
+    }
+  }
   const parentSlot = resolveAntigravitySessionSlot(
     input.dataDirectory,
     input.sourceSessionId,
@@ -262,6 +271,11 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
   prepareSessionStore: async (input) => {
     const { sessionId, dataDirectory, resumeNativeId, assertCurrent } = input
     const ctx = await resolveAgyStoreContext(input)
+    if (agyProfileRoutingEnabled() && !profiles.isProfilePath(ctx.geminiDir)) {
+      return {
+        args: sessionSlotArgs(ctx.geminiDir, basename(ctx.canonicalAppDataDir))
+      }
+    }
     const { appDataArg } = resolveAntigravitySessionSlot(dataDirectory, sessionId, ctx.geminiDir)
     const { commitMigration, discardMigration } = await prepareAntigravitySessionStore({
       ...ctx,

@@ -1,3 +1,4 @@
+import { AGY_HOST_SELECTION } from '../agy-account-selection'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { antigravityHostAccountHome } from '../antigravity-host-acp'
 import { selectedAgyProfile, rejectAgyDirectoryOverrides } from './agy-profile-launch'
@@ -161,11 +162,12 @@ export function profileAcpSpec(
     scrubEnvironment: (env, inherited) => scrubAgyOrcaHomeEnvironment(env, inherited),
     captureAuthSnapshot: undefined,
     onAuthObserved: undefined,
-    launchGate: undefined,
+    launchGate: agyProfileRoutingEnabled() ? base.launchGate : undefined,
     launchAccount: {
       atLaunch: async () => id,
       current: () => id,
       target: () => id,
+      spawned: agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.spawned : undefined,
       launchedId: () => id
     },
     account: {

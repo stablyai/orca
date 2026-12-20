@@ -1,3 +1,5 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
+import { selectedAgyProfile } from './profiles/agy-profile-launch'
 import * as profiles from './profiles/antigravity-profile-paths'
 import * as fs from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -77,7 +79,7 @@ export function antigravitySessionSlotRoots(
   const primary = antigravitySessionSlotsRoot(dataDir)
   const plat = options?.platform ?? process.platform
   const home = options?.userHome ?? antigravityUserHome(process.env, plat)
-  if (plat !== 'win32' || !home) {
+  if (agyProfileRoutingEnabled() || plat !== 'win32' || !home) {
     return [primary]
   }
   const geminiDir = join(home, '.gemini')
@@ -176,7 +178,14 @@ export async function prepareAntigravitySlotResumeForTerminal(
     return false
   }
   const external = join(userHome, '.gemini', 'antigravity-cli')
-  const profile = input.profileDir
+  const profile =
+    input.profileDir ??
+    (agyProfileRoutingEnabled()
+      ? (await selectedAgyProfile(dataDirectory, userHome))?.profileDir
+      : undefined)
+  if (agyProfileRoutingEnabled() && !profile) {
+    return false
+  }
   if (
     profile &&
     (await profiles.requireAntigravityProfile(dataDirectory, basename(profile), userHome)) !==
