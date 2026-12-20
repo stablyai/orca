@@ -15,6 +15,7 @@ import {
   installTerminalLinkifierHoverResetOnWindowBlur
 } from './terminal-input/terminal-linkifier-hover-reset-on-mouseleave'
 import { installTerminalLinkifierHoverResetOnWrite } from './terminal-input/terminal-linkifier-hover-reset-on-write'
+import { installTerminalOscLinkSpanNormalizer } from './terminal-output/terminal-osc-link-span-normalizer'
 import { attachDomRendererFocusClassSync } from './pane-focus/pane-dom-focus-class-sync'
 import { attachDomBlockFill } from './terminal-rendering/terminal-dom-block-fill'
 import { detachHiddenDomRenderer } from './terminal-rendering/terminal-hidden-dom-renderer'
@@ -73,6 +74,7 @@ export function openTerminal(
   )
   // Invalidate hover cache on output so streamed links under a stationary pointer relink on its next move.
   pane.linkifierHoverResetDisposable = installTerminalLinkifierHoverResetOnWrite(terminal)
+  pane.oscLinkSpanNormalizerDisposable = installTerminalOscLinkSpanNormalizer(terminal)
   pane.linkifierMouseLeaveResetDisposable = installTerminalLinkifierHoverResetOnMouseLeave(
     terminal,
     linkTooltip
@@ -218,6 +220,8 @@ export function disposePane(
   pane.mouseEncodingTrackerDisposable = null
   pane.linkifierHoverResetDisposable?.dispose()
   pane.linkifierHoverResetDisposable = null
+  pane.oscLinkSpanNormalizerDisposable?.dispose()
+  pane.oscLinkSpanNormalizerDisposable = null
   pane.linkifierMouseLeaveResetDisposable?.dispose()
   pane.linkifierMouseLeaveResetDisposable = null
   pane.linkifierWindowBlurResetDisposable?.dispose()

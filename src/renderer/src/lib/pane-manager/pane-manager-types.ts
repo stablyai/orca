@@ -195,6 +195,7 @@ export type ManagedPaneInternal = {
   mouseEncodingTrackerDisposable?: IDisposable | null
   // Dispose the output-driven hover-cache reset with the pane.
   linkifierHoverResetDisposable?: IDisposable | null
+  oscLinkSpanNormalizerDisposable?: IDisposable | null
   // Stored because mouseleave does not bubble from xterm's screen.
   linkifierMouseLeaveResetDisposable?: IDisposable | null
   // Window blur can strand an active link without another mouse event.
