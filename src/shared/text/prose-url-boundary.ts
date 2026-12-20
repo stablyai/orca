@@ -41,8 +41,62 @@ const GLUED_CLOSER_SOURCE = String.raw`\)(?=(?![\0-\x7f])\p{L})`
 const GLUED_CLOSER = new RegExp(GLUED_CLOSER_SOURCE, 'u')
 const PAREN_OR_SCHEME = new RegExp(String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\/`, 'gu')
 
+const CJK_LETTER_SOURCE = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]`
+const CJK_LETTER = new RegExp(CJK_LETTER_SOURCE, 'u')
+const CJK_BOUNDARY_OR_PAREN = new RegExp(`([A-Za-z0-9])(?=${CJK_LETTER_SOURCE})|[()]`, 'gu')
+
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
+}
+
+// Bare URLs need a heuristic; explicit Markdown links retain their complete destination.
+function cjkProseCutIndex(text: string, hostStart: number): number {
+  const body = text.slice(hostStart).split(/[?#]/, 1)[0]
+  const slash = body.indexOf('/')
+  const host = slash === -1 ? body : body.slice(0, slash)
+  let hostEnd = host.length
+  while (hostEnd > 0 && '.,;:!?)'.includes(host[hostEnd - 1])) {
+    hostEnd--
+  }
+  const lastDot = host.lastIndexOf('.', hostEnd - 1)
+  const lastAt = host.lastIndexOf('@')
+  let depth = 0
+  for (const match of body.matchAll(CJK_BOUNDARY_OR_PAREN)) {
+    if (match[0] === '(') {
+      depth++
+    } else if (match[0] === ')') {
+      depth = Math.max(0, depth - 1)
+    } else if (depth === 0) {
+      // A following DNS label or path establishes that CJK belongs to the hostname.
+      const boundary =
+        slash === -1
+          ? body.length === text.length - hostStart && lastDot > lastAt && match.index > lastDot
+          : match.index > slash && /[A-Za-z]/.test(match[1])
+      if (boundary) {
+        return hostStart + match.index + 1
+      }
+    }
+  }
+  return -1
+}
+
+function cutBeforeCjkProse(text: string): string[] {
+  if (!CJK_LETTER.test(text)) {
+    return [text]
+  }
+  let start = 0
+  const pieces: string[] = []
+  // Consume whole candidates so prefixes inside a path never restart a suffix scan.
+  for (const match of text.matchAll(/(https?:\/\/|www\.)[^\s<>"'`]+/gi)) {
+    const relativeCut = cjkProseCutIndex(match[0], match[1].length)
+    if (relativeCut === -1) {
+      continue
+    }
+    const cut = match.index + relativeCut
+    pieces.push(text.slice(start, cut), '')
+    start = cut
+  }
+  return [...pieces, text.slice(start)]
 }
 
 // Why count parens: `(https://x)대로` must end the url after its unbalanced `)`, while a title path
@@ -74,16 +128,22 @@ function cutAfterUnbalancedClosers(text: string): string[] {
   return pieces
 }
 
-/** Index of the first whitespace, terminator or cut after an unbalanced glued `)`, where a url starting the text ends, or -1. */
+/** Index of the first whitespace, terminator, unbalanced glued `)` or glued CJK prose, or -1. */
 export function findProseUrlEnd(text: string): number {
   const end = text.search(PROSE_URL_END)
-  const [url, cut] = cutAfterUnbalancedClosers(end === -1 ? text : text.slice(0, end))
+  const [url, cut] = splitAtProseUrlTerminators(end === -1 ? text : text.slice(0, end))
   return cut === undefined ? end : url.length
 }
 
-/** The text cut around each run of terminators; odd entries are the runs, empty after an unbalanced `)`. */
+/** The text cut around each run of terminators and glued CJK prose; odd entries are the runs, empty after a cut. */
 export function splitAtProseUrlTerminators(text: string): string[] {
   return text
     .split(PROSE_URL_TERMINATOR_RUN)
-    .flatMap((piece, index) => (index % 2 === 1 ? [piece] : cutAfterUnbalancedClosers(piece)))
+    .flatMap((piece, index) =>
+      index % 2 === 1
+        ? [piece]
+        : cutAfterUnbalancedClosers(piece).flatMap((part, partIndex) =>
+            partIndex % 2 === 1 ? [part] : cutBeforeCjkProse(part)
+          )
+    )
 }
