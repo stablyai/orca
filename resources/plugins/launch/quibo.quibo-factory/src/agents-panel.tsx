@@ -159,7 +159,7 @@ function Overview({ data }: { data: AgentOverview }) {
             <FileRef file={agent} />
             <Row justify="between" gap="sm" wrap>
               <Text muted size="sm">{`Model: ${agent.model ?? 'inherited'}`}</Text>
-              <Row gap="sm">
+              <Row gap="sm" wrap>
                 <Button size="sm" variant="outline" onPress={() => void show(agent.path)}>
                   View
                 </Button>
