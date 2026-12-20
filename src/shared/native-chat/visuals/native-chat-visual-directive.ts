@@ -7,7 +7,7 @@ import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-id-pattern'
 export const NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER = '::orca-visual{'
 // ::orca-webhook{hook="wh_…"}: the webhook card. Only the hook id is in the line; the card reads the rest from the host.
 export const NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER = '::orca-webhook{'
-const DIRECTIVE_MARKERS = [
+export const DIRECTIVE_MARKERS = [
   NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
   NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER
 ]
@@ -141,15 +141,30 @@ export function parseNativeChatWebhookDirectiveLine(
   return hookId !== undefined && WEBHOOK_HOOK_ID_PATTERN.test(hookId) ? { hookId } : null
 }
 
-/** Whether a whole line is a visual or webhook directive. */
-export function isNativeChatDirectiveLine(line: string): boolean {
-  if (!line.startsWith('::', leadingSpaceCount(line))) {
-    return false
+export type NativeChatDirective =
+  | { kind: 'visual'; value: NativeChatVisualDirective }
+  | { kind: 'webhook'; value: NativeChatWebhookDirective }
+
+export function parseNativeChatDirectiveLine(line: string): NativeChatDirective | null {
+  const visual = parseNativeChatVisualDirectiveLine(line)
+  if (visual) {
+    return { kind: 'visual', value: visual }
   }
+  const webhook = parseNativeChatWebhookDirectiveLine(line)
+  return webhook ? { kind: 'webhook', value: webhook } : null
+}
+
+export function isNativeChatDirectiveLine(line: string): boolean {
   return (
-    parseNativeChatVisualDirectiveLine(line) !== null ||
-    parseNativeChatWebhookDirectiveLine(line) !== null
+    line.startsWith('::', leadingSpaceCount(line)) && parseNativeChatDirectiveLine(line) !== null
   )
+}
+
+// Bots wrote idea lines in their first message until 2026-11-09.
+export const LEGACY_IDEA_DIRECTIVE_MARKER = '::orca-idea{'
+
+export function parseLegacyNativeChatIdeaDirectiveLine(line: string): string | null {
+  return directiveAttributes(line, LEGACY_IDEA_DIRECTIVE_MARKER)?.get('text')?.trim() || null
 }
 
 /** Hold possible directive tails only while streaming to avoid raw-syntax flashes; even complete-looking tails can grow. Finished replies show them. */
@@ -176,96 +191,4 @@ export function withoutPendingNativeChatVisualDirectiveTail(text: string): strin
   return isPendingNativeChatVisualDirectiveTail(text.slice(lineStart))
     ? text.slice(0, lineStart)
     : text
-}
-
-// CommonMark fences: a backtick opener's info string has no backtick; a closer has no info string.
-const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/
-const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
-
-/** The fence state after a line, and whether the line is fenced code (its fences included). */
-function fenceStep(fence: string | null, bare: string): { fence: string | null; code: boolean } {
-  if (fence) {
-    const closer = FENCE_CLOSE.exec(bare)?.[1]
-    const closes = closer !== undefined && closer[0] === fence[0] && closer.length >= fence.length
-    return { fence: closes ? null : fence, code: true }
-  }
-  const opener = FENCE_OPEN.exec(bare)?.[1]
-  return opener ? { fence: opener, code: true } : { fence: null, code: false }
-}
-
-// Bots wrote ::orca-idea{text="…"} lines in their first message until 2026-11-09; old transcripts still hold them.
-const LEGACY_IDEA_DIRECTIVE_MARKER = '::orca-idea{'
-
-/** Old transcripts' idea lines as plain list lines of their text; fenced code keeps them as written. */
-export function withLegacyNativeChatIdeasAsList(text: string): string {
-  if (!text.includes(LEGACY_IDEA_DIRECTIVE_MARKER)) {
-    return text
-  }
-  let fence: string | null = null
-  return text
-    .split('\n')
-    .map((line) => {
-      const step = fenceStep(fence, line.replace(/\r$/, ''))
-      fence = step.fence
-      const idea = step.code
-        ? undefined
-        : directiveAttributes(line, LEGACY_IDEA_DIRECTIVE_MARKER)?.get('text')?.trim()
-      return idea ? `- ${idea}` : line
-    })
-    .join('\n')
-}
-
-/** Remove visual and webhook directives for plain-text previews/copy/notifications. Preserve fenced code and surrounding indentation/spacing. */
-export function withoutNativeChatVisualDirectiveLines(text: string): string {
-  if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
-    return text
-  }
-  let fence: string | null = null
-  let skipBlank = false
-  const kept: string[] = []
-  for (const line of text.split('\n')) {
-    const bare = line.replace(/\r$/, '')
-    const blank = bare.trim().length === 0
-    if (skipBlank && blank) {
-      // The blank line that separated a removed visual from what follows.
-      skipBlank = false
-      continue
-    }
-    skipBlank = false
-    const step = fenceStep(fence, bare)
-    fence = step.fence
-    if (step.code) {
-      kept.push(line)
-      continue
-    }
-    if (isNativeChatDirectiveLine(line)) {
-      // Drop one blank neighbour too, so the gap closes; every other line keeps its spacing.
-      const previous = kept.at(-1)
-      skipBlank = previous === undefined || previous.replace(/\r$/, '').trim().length === 0
-      continue
-    }
-    kept.push(line)
-  }
-  // Only blank lines the removal left at the very start or end go; indentation is kept.
-  return kept
-    .join('\n')
-    .replace(/^(?:[ \t]*\r?\n)+/, '')
-    .replace(/(?:\r?\n[ \t]*)+$/, '')
-    .replace(/\r$/, '')
-}
-
-/** Collect visual filenames referenced outside fenced code blocks in message text. */
-export function collectNativeChatVisualFiles(text: string, out: Set<string>): void {
-  if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
-    return
-  }
-  let fence: string | null = null
-  for (const line of text.split('\n')) {
-    const step = fenceStep(fence, line.replace(/\r$/, ''))
-    fence = step.fence
-    const parsed = step.code ? null : parseNativeChatVisualDirectiveLine(line)
-    if (parsed) {
-      out.add(parsed.file)
-    }
-  }
 }

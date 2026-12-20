@@ -324,5 +324,3 @@ export function parseMobileMarkdownTree(
 
 /** markdown-it's tokens for the text, as every parse here reads them. */
 export const markdownTokens = (source: string, env: MathEnv): Token[] => markdown.parse(source, env)
-
-export { mobileMarkdownCodeLines } from './mobile-markdown-code-lines'

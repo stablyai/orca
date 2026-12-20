@@ -2,26 +2,14 @@
 
 import type { Node, Paragraph, Root, RootContent } from 'mdast'
 import type { Extension as FromMarkdownExtension } from 'mdast-util-from-markdown'
-import type {
-  Code,
-  Construct,
-  Effects,
-  Extension as MicromarkExtension,
-  State,
-  TokenizeContext
-} from 'micromark-util-types'
 import type { Processor, PluggableList } from 'unified'
 import {
-  NATIVE_CHAT_VISUAL_DIRECTIVE_MAX_LINE_LENGTH,
   NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
-  parseNativeChatVisualDirectiveLine
+  parseNativeChatDirectiveLine
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
-import { nativeChatBotDirectiveCardOf } from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { visualMicromarkExtension } from '../../../../../../shared/native-chat/visuals/native-chat-visual-micromark'
 
 const TOKEN_TYPE = 'nativeChatVisual'
-const COLON = 58
-const HORIZONTAL_TAB = -2
-const VIRTUAL_SPACE = -1
 
 // Hast properties the placeholder carries through sanitize to the React component.
 const NONCE_PROPERTY = 'dataOrcaVisual'
@@ -34,23 +22,6 @@ export const NATIVE_CHAT_VISUAL_PLACEHOLDER_PROPERTIES = [
   TITLE_PROPERTY,
   HOOK_PROPERTY
 ] as const
-
-function parseDirectiveLine(
-  line: string
-): { file: string; title: string | null; hookId: null } | { hookId: string } | null {
-  const visual = parseNativeChatVisualDirectiveLine(line)
-  if (visual) {
-    return { ...visual, hookId: null }
-  }
-  const card = nativeChatBotDirectiveCardOf(line)
-  if (!card) {
-    return null
-  }
-  switch (card.kind) {
-    case 'webhook':
-      return { hookId: card.value.hookId }
-  }
-}
 
 export type NativeChatVisualNode = Node & {
   type: 'nativeChatVisual'
@@ -70,40 +41,6 @@ declare module 'mdast' {
   }
 }
 
-declare module 'micromark-util-types' {
-  // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface.
-  interface TokenTypeMap {
-    nativeChatVisual: 'nativeChatVisual'
-  }
-}
-
-function tokenizeVisualLine(this: TokenizeContext, effects: Effects, ok: State, nok: State): State {
-  let line = ''
-  const inside: State = (code: Code) => {
-    // EOF, or a line ending (the negative codes below the tab/virtual-space codes).
-    if (code === null || code < HORIZONTAL_TAB) {
-      effects.exit(TOKEN_TYPE)
-      return parseDirectiveLine(line) ? ok(code) : nok(code)
-    }
-    if (line.length >= NATIVE_CHAT_VISUAL_DIRECTIVE_MAX_LINE_LENGTH) {
-      return nok(code)
-    }
-    if (code !== VIRTUAL_SPACE) {
-      line += code === HORIZONTAL_TAB ? '\t' : String.fromCharCode(code)
-    }
-    effects.consume(code)
-    return inside
-  }
-  return (code) => {
-    effects.enter(TOKEN_TYPE)
-    return inside(code)
-  }
-}
-
-const visualLineConstruct: Construct = { name: TOKEN_TYPE, tokenize: tokenizeVisualLine }
-
-const visualMicromarkExtension: MicromarkExtension = { flow: { [COLON]: visualLineConstruct } }
-
 const visualFromMarkdown: FromMarkdownExtension = {
   enter: {
     [TOKEN_TYPE](token) {
@@ -117,13 +54,13 @@ const visualFromMarkdown: FromMarkdownExtension = {
     [TOKEN_TYPE](token) {
       const node = this.stack.at(-1)
       const source = this.sliceSerialize(token)
-      const directive = parseDirectiveLine(source)
+      const directive = parseNativeChatDirectiveLine(source)
       if (node?.type === 'nativeChatVisual' && directive) {
-        if (directive.hookId === null) {
-          node.file = directive.file
-          node.title = directive.title
+        if (directive.kind === 'visual') {
+          node.file = directive.value.file
+          node.title = directive.value.title
         } else {
-          node.hookId = directive.hookId
+          node.hookId = directive.value.hookId
         }
         node.source = source
       }

@@ -5,14 +5,79 @@ import { visit } from 'unist-util-visit'
 import { describe, expect, it } from 'vitest'
 import { chatMarkdownRemarkPlugins } from './chat-markdown-pipeline'
 
-function inlineMath(source: string): string[] {
+function chatMarkdown(source: string) {
   const processor = unified().use(remarkParse).use(chatMarkdownRemarkPlugins)
+  return processor.runSync(processor.parse(source), source)
+}
+
+function inlineMath(source: string): string[] {
   const found: string[] = []
-  visit(processor.runSync(processor.parse(source)), 'inlineMath', (node: InlineMath) => {
+  visit(chatMarkdown(source), 'inlineMath', (node: InlineMath) => {
     found.push(node.value)
   })
   return found
 }
+
+describe('chat flow math after a rejected closer', () => {
+  it('keeps consecutive brackets in the paragraph before a later display block', () => {
+    expect(chatMarkdown('\\[ a\n\\[ b\n\\] x\n\n\\[ c\n\\]')).toMatchObject({
+      children: [
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'inlineMath', value: 'a\n\\[ b' },
+            { type: 'text', value: ' x' }
+          ]
+        },
+        { type: 'inlineMath', value: 'c', data: { hName: 'div', mathComplete: true } }
+      ]
+    })
+  })
+
+  it('lets a different dollar run or the rejected dollar closer start a display block', () => {
+    expect(chatMarkdown('$$\n$$$\n$$ x\n$$$')).toMatchObject({
+      children: [
+        { type: 'paragraph' },
+        { type: 'inlineMath', value: '$$ x', data: { hName: 'div', mathComplete: true } }
+      ]
+    })
+    expect(chatMarkdown('$$\n$$ x\n$$')).toMatchObject({
+      children: [
+        { type: 'paragraph' },
+        { type: 'inlineMath', value: 'x', data: { hName: 'div', mathComplete: true } }
+      ]
+    })
+  })
+
+  it('leaves earlier brackets as text and parses a later display block', () => {
+    expect(chatMarkdown('\\[ a\n\n\\[ b\n\n\\] x\n\n\\[ c\n\\]')).toMatchObject({
+      children: [
+        { type: 'paragraph', children: [{ type: 'text', value: '[ a' }] },
+        { type: 'paragraph', children: [{ type: 'text', value: '[ b' }] },
+        { type: 'paragraph', children: [{ type: 'text', value: '] x' }] },
+        { type: 'inlineMath', value: 'c', data: { hName: 'div', mathComplete: true } }
+      ]
+    })
+  })
+
+  it('keeps rejected and unfinished math inside their blockquote boundaries', () => {
+    expect(chatMarkdown('> \\[ a\n> \\[ b\n> \\] x\n\n\\[ c\n\\]')).toMatchObject({
+      children: [
+        { type: 'blockquote', children: [{ type: 'paragraph' }] },
+        { type: 'inlineMath', value: 'c', data: { mathComplete: true } }
+      ]
+    })
+    expect(chatMarkdown('> \\[ a\n> \\[ b\nlazy\n\\] x')).toMatchObject({
+      children: [
+        {
+          type: 'blockquote',
+          children: [{ type: 'inlineMath', value: '\\[ a\n\\[ b', data: { mathComplete: false } }]
+        },
+        { type: 'paragraph', children: [{ value: 'lazy' }, { type: 'break' }, { value: '] x' }] }
+      ]
+    })
+  })
+})
 
 describe('chat inline math dollar delimiters', () => {
   it.each([
