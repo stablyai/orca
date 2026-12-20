@@ -7,3 +7,17 @@ export const Connect = lazyZodSchema(() =>
     token: requiredString('Integration token is required')
   })
 )
+
+export const GetDataSourceSchema = lazyZodSchema(() =>
+  z.object({
+    dataSourceId: requiredString('Database id is required')
+  })
+)
+
+// The mapping store validates the mapping body itself.
+export const SetTaskMapping = lazyZodSchema(() =>
+  z.object({
+    repoId: requiredString('Repo id is required').nullable(),
+    mapping: z.unknown()
+  })
+)

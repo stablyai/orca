@@ -17,6 +17,7 @@ import { getRepositoryIconSectionId } from '../repository-settings-targets'
 import { RepositoryIconPicker } from '../identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from '../RepositoryJiraProjectSection'
+import { RepositoryNotionSection } from '../RepositoryNotionSection'
 import { RepositorySidebarVisibilitySection } from '../RepositorySidebarVisibilitySection'
 import { RepositoryWorkspaceCleanupSection } from '../workspace-cleanup/RepositoryWorkspaceCleanupSection'
 import { RepositoryWorktreeDefaultsSection } from '../worktrees/RepositoryWorktreeDefaultsSection'
@@ -111,6 +112,11 @@ export function ProjectSettingsSubpageView(
               key={`${selectedHostId}:${repo.id}`}
               repo={repo}
               updateRepo={updateSelectedRepo}
+              forceVisible
+            />
+            <RepositoryNotionSection
+              key={`notion:${selectedHostId}:${repo.id}`}
+              repo={repo}
               forceVisible
             />
           </SettingsGroup>

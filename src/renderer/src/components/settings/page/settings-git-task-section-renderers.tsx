@@ -72,7 +72,11 @@ export function renderTasksSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('tasks')}
     >
       {view.isSectionMounted('tasks') ? (
-        <TasksPane settings={model.settings} updateSettings={model.updateSettings} />
+        <TasksPane
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+          hostScope={model.settingsHostScope}
+        />
       ) : null}
     </SettingsSection>
   )

@@ -34,6 +34,17 @@ function getRepositorySearchParts(
     options.isLocalWindowsProject ??
     showsProjectRuntimeSetting(repo, Boolean(options.windowsRuntimeSupported))
 
+  const notion = {
+    title: t('components.RepositoryNotionSection.title', 'Notion database'),
+    description: t(
+      'components.RepositoryNotionSection.description',
+      'Notion database and field mapping for this project. Overrides the workspace default.'
+    ),
+    keywords: [
+      repo.displayName,
+      ...translateSearchKeyword('components.RepositoryNotionSection.keywordNotion', 'notion')
+    ]
+  }
   const jira = {
     title: t('components.RepositoryJiraProjectSection.title', 'Default Jira project'),
     description: t(
@@ -202,6 +213,7 @@ function getRepositorySearchParts(
     agentTrust: getRepositoryAgentTrustSearchEntry(),
     browserProfile: getRepositoryBrowserProfileSearchEntry(t),
     jira,
+    notion,
     displayName,
     icon,
     github,
@@ -234,7 +246,7 @@ export function getRepositoryPaneSearchEntries(
   }
   add('worktrees', getRepositoryFormatterSearchEntry(t))
   add('agents', parts.agentTrust, parts.browserProfile)
-  add('general', parts.jira, parts.displayName, parts.icon)
+  add('general', parts.jira, parts.notion, parts.displayName, parts.icon)
   add('source-control', parts.github, parts.fork)
   add('hosts', parts.projectRuntime)
   if (!isFolderRepo(repo)) {
@@ -260,6 +272,7 @@ export function getRepositoryPaneSearchMetadata(
     parts.agentTrust,
     parts.browserProfile,
     parts.jira,
+    parts.notion,
     parts.displayName,
     parts.icon
   ]

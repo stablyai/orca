@@ -1,5 +1,12 @@
 import type { NotionConnectArgs } from '../../../../shared/notion/notion-types'
+import type {
+  NotionGetDataSourceSchemaArgs,
+  NotionSetTaskMappingArgs,
+  NotionTaskMappings
+} from '../../../../shared/notion/notion-task-source'
 import { connect, disconnect, getStatus, testConnection } from '../../../notion/client'
+import { getDataSourceSchema, listDataSources } from '../../../notion/data-sources'
+import { readNotionTaskMappings, setNotionTaskMapping } from '../../../notion/task-mapping-store'
 
 export class RuntimeNotionCommands {
   async notionConnect(args: NotionConnectArgs): ReturnType<typeof connect> {
@@ -21,5 +28,25 @@ export class RuntimeNotionCommands {
 
   async notionTestConnection(): ReturnType<typeof testConnection> {
     return testConnection()
+  }
+
+  async notionListDataSources(): ReturnType<typeof listDataSources> {
+    return listDataSources()
+  }
+
+  async notionGetDataSourceSchema(
+    args: NotionGetDataSourceSchemaArgs
+  ): ReturnType<typeof getDataSourceSchema> {
+    return getDataSourceSchema(args.dataSourceId)
+  }
+
+  async notionGetTaskMappings(): Promise<NotionTaskMappings> {
+    return readNotionTaskMappings()
+  }
+
+  async notionSetTaskMapping(
+    args: NotionSetTaskMappingArgs
+  ): ReturnType<typeof setNotionTaskMapping> {
+    return setNotionTaskMapping(args)
   }
 }

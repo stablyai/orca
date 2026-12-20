@@ -31,10 +31,12 @@ import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/obse
 import { useTaskSourceProviderReadiness } from './use-task-source-provider-readiness'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { appStoreActions } from '@/store/actions'
 
 type TasksPaneProps = {
+  hostScope: SettingsHostScope
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }
@@ -109,14 +111,18 @@ const PROVIDER_META: Record<
   }
 }
 
-export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.JSX.Element {
+export function TasksPane({
+  settings,
+  updateSettings,
+  hostScope
+}: TasksPaneProps): React.JSX.Element {
   const t = useTranslate()
   const visibleProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders)
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const checkJiraConnection = appStoreActions.checkJiraConnection
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
-  const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders)
+  const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders, hostScope.target)
   useIntegrationProviderStatusRefresh()
 
   // Warn only about started-then-stalled setup; untouched providers are the default.
@@ -236,6 +242,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                 />
               ) : provider === 'notion' ? (
                 <NotionSetupSteps
+                  target={hostScope.target}
                   connected={readiness.connected}
                   checking={readiness.checking}
                   visible={visible}

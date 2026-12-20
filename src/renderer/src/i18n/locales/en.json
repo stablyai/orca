@@ -16918,8 +16918,7 @@
           "globalCustomArgs": "Global custom args"
         },
         "TaskSourceNotionSetup": {
-          "connectTitle": "Connect Notion",
-          "connectUnavailable": "Not connected. Connecting Notion is not available yet."
+          "connectTitle": "Connect Notion"
         }
       },
       "right": {
@@ -27047,6 +27046,40 @@
       "title": "New Claude session on account",
       "current": "Current",
       "note": "The chosen account becomes the current one."
+    },
+    "NotionConnectForm": {
+      "token": "Integration token",
+      "connect": "Connect"
+    },
+    "NotionMappingEditor": {
+      "truncated": "Only the first databases are listed. Share fewer with the integration to see the rest.",
+      "empty": "No databases found. Share a database with your integration in Notion."
+    },
+    "NotionMappingFields": {
+      "notMapped": "Not mapped",
+      "todo": "To do",
+      "inProgress": "In progress",
+      "done": "Done",
+      "database": "Database",
+      "status": "Status property",
+      "assignee": "Assignee property",
+      "priority": "Priority property",
+      "statuses": "Task status for each option"
+    },
+    "RepositoryNotionSection": {
+      "title": "Notion database",
+      "description": "Notion database and field mapping for this project. Overrides the workspace default.",
+      "keywordNotion": "notion",
+      "inherit": "Use workspace default",
+      "connect": "Connect Notion in Tasks settings to choose a database."
+    },
+    "NotionSetupSteps": {
+      "connected": "Connected.",
+      "connectHint": "Paste the token of a Notion internal integration.",
+      "disconnect": "Disconnect",
+      "mappingTitle": "Choose a task database",
+      "mappingDescription": "Default for every project. Override it in project settings.",
+      "noDatabase": "No database"
     }
   },
   "dashboardPopout": {
