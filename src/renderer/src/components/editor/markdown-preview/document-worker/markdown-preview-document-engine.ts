@@ -1,4 +1,4 @@
-import type { Root } from 'hast'
+import type { Nodes as HastNodes, Root } from 'hast'
 import { isPierreHighlightsReady } from '@/lib/syntax-highlighting/pierre-highlights-loader'
 import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
@@ -28,32 +28,77 @@ import {
   type MarkdownPreviewDocumentMatch
 } from './markdown-preview-document-types'
 
-function collectTextNodes(node: Root | Root['children'][number], values: string[]): void {
-  if (
-    node.type === 'element' &&
-    (node.tagName === 'math' ||
-      node.tagName === 'svg' ||
-      (node.tagName === 'code' &&
-        node.properties.className?.toString().includes('language-mermaid')))
-  ) {
-    return
-  }
-  if (node.type === 'element' && node.tagName === 'code') {
-    const text = getMarkdownPreviewTreeText(node, false)
+// The DOM search groups consecutive text nodes by their innermost block container; the worker
+// must count occurrences the same way, or document-only reveal targets the wrong range.
+const WORKER_BLOCK_TAGS = new Set([
+  'p',
+  'li',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'pre',
+  'blockquote',
+  'td',
+  'th',
+  'dd',
+  'dt',
+  'figcaption',
+  'summary',
+  'div'
+])
+
+function groupWorkerSearchValues(tree: HastNodes, values: string[]): void {
+  const frames: { parts: string[] }[] = [{ parts: [] }]
+  const push = (text: string): void => {
     if (text.trim()) {
       values.push(text)
     }
-    return
   }
-  if (node.type === 'text') {
-    if (node.value.trim()) {
-      values.push(node.value)
+  const visit = (node: HastNodes): void => {
+    if (
+      node.type === 'element' &&
+      (node.tagName === 'math' ||
+        node.tagName === 'svg' ||
+        (node.tagName === 'code' &&
+          node.properties.className?.toString().includes('language-mermaid')))
+    ) {
+      return
     }
-  } else if ('children' in node) {
+    if (node.type === 'element' && node.tagName === 'code') {
+      const current = frames.at(-1)!
+      push(current.parts.join(''))
+      current.parts = []
+      push(getMarkdownPreviewTreeText(node, false))
+      return
+    }
+    if (node.type === 'text') {
+      frames.at(-1)!.parts.push(node.value)
+      return
+    }
+    if (!('children' in node)) {
+      return
+    }
+    const inner = frames.at(-1)!
+    if (node.type === 'element' && WORKER_BLOCK_TAGS.has(node.tagName)) {
+      // Text before a nested block ends its own group, in document order.
+      push(inner.parts.join(''))
+      inner.parts = []
+      frames.push({ parts: [] })
+      for (const child of node.children) {
+        visit(child)
+      }
+      push(frames.pop()!.parts.join(''))
+      return
+    }
     for (const child of node.children) {
-      collectTextNodes(child, values)
+      visit(child)
     }
   }
+  visit(tree)
+  push(frames[0]!.parts.join(''))
 }
 
 function hasPreCode(node: Root | Root['children'][number]): boolean {
@@ -136,7 +181,7 @@ export class MarkdownPreviewDocumentEngine {
       throw new Error('Invalid preview block.')
     }
     if (!isMarkdownPreviewBlockTooLarge(source)) {
-      collectTextNodes(
+      groupWorkerSearchValues(
         markdownPreviewBlockHasMath(source)
           ? (this.cache.get(index) ?? this.compile(index)).tree
           : source,

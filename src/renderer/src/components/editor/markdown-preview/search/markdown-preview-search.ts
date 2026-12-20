@@ -32,12 +32,17 @@ const previewHighlights = createDomTextSearchHighlights({
 /** Per-preview identity for the highlight maps; only compared by reference. */
 export type MarkdownPreviewSearchInstance = DomTextSearchInstance
 
+// Queries may span inline elements (bold, links); consecutive text nodes inside one block match as one string.
+const BLOCK_GROUP_SELECTOR =
+  'p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, td, th, dd, dt, figcaption, summary, div'
+
 const DOCUMENT_ONLY_SCOPE: DomTextSearchScope = {
   rejectElement: (element) =>
     element.closest(
-      '.markdown-annotation-controls,[data-orca-export-hide],.code-block-copy-btn,.mermaid-block'
+      '.markdown-annotation-controls,[data-orca-export-hide],.code-block-copy-btn,.mermaid-block,.katex-mathml'
     ) !== null,
-  joinedTextSelector: 'code'
+  joinedTextSelector: 'code',
+  blockGroupSelector: BLOCK_GROUP_SELECTOR
 }
 
 export function clearMarkdownPreviewSearchHighlights(
@@ -52,11 +57,10 @@ export function applyMarkdownPreviewSearchHighlights(
   query: string,
   options: { documentOnly?: boolean } = {}
 ): Range[] {
-  const ranges = findDomTextSearchRanges(
-    root,
-    query,
-    options.documentOnly ? DOCUMENT_ONLY_SCOPE : {}
-  )
+  const scope: DomTextSearchScope = options.documentOnly
+    ? DOCUMENT_ONLY_SCOPE
+    : { blockGroupSelector: BLOCK_GROUP_SELECTOR }
+  const ranges = findDomTextSearchRanges(root, query, scope)
   previewHighlights.setMatches(instanceId, ranges)
   return ranges
 }
