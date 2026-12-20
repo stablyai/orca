@@ -62,7 +62,7 @@ export type BotTurnGiven = BotTurnSkills & {
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
- *  it when `resumed` (so a topic edited while it was stopped is told), and nothing yet of turns. */
+ *  it when `resumed` (so a topic edited while it was stopped is told). */
 export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
@@ -114,7 +114,7 @@ export function launchedBotTurnGiven(launch: {
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
-    scannedThrough: null,
+    scannedThrough: kept?.scannedThrough ?? null,
     turnEpoch: (prior?.turnEpoch ?? 0) + 1,
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,

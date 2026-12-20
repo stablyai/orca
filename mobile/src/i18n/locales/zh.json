@@ -607,7 +607,10 @@
       "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",
       "verifyGoogleAccount": "验证 Google 账户",
       "googleVerificationHelp": "Google 验证帮助",
-      "harnessSwitched": "已从 {{from}} 切换到 {{to}}"
+      "harnessSwitched": "已从 {{from}} 切换到 {{to}}",
+      "changedFromCli": "已从命令行更改 · {{when}}",
+      "changedInChat": "已在此聊天中更改 · {{when}}",
+      "changedAt": "已更改 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失败:",
@@ -1631,6 +1634,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "发送下一条消息时将切换到 {{agent}}",
+      "viaCli": "通过 CLI",
       "queuedMessageSwitchesTo": "排队的消息将切换到 {{agent}}",
       "currentAgent": "当前",
       "pillLabelWithModel": "下一条消息将切换至 {{agent}}，{{model}}",
@@ -3151,7 +3155,9 @@
     "start": {
       "title": "新建",
       "sideChatWith": "发起支线聊天",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "search": "搜索",
+      "noBots": "没有 bots"
     },
     "more": {
       "tasksNeedsComputer": "连接电脑后即可查看该电脑上的任务",
@@ -10317,6 +10323,7 @@
     "closedSummary": "发送保护隐私的报告，帮助我们修复问题",
     "uiErrorNotesPlaceholder": "可选：出现此界面错误前你在做什么？",
     "closedNotesQuestion": "你当时在做什么？（可选）",
+    "notSent": "错误报告未发送。请检查网络连接，然后重试",
     "details": "详情",
     "sendReport": "发送报告",
     "dontSend": "不发送"

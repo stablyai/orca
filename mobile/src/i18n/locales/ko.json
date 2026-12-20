@@ -951,7 +951,10 @@
       "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google 계정 인증",
       "googleVerificationHelp": "Google 인증 도움말",
-      "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨"
+      "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨",
+      "changedFromCli": "명령줄에서 변경됨 · {{when}}",
+      "changedInChat": "이 채팅에서 변경됨 · {{when}}",
+      "changedAt": "변경됨 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 실패:",
@@ -1631,6 +1634,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다",
+      "viaCli": "CLI에서",
       "queuedMessageSwitchesTo": "대기열의 메시지가 {{agent}}(으)로 전환됩니다",
       "currentAgent": "현재",
       "pillLabelWithModel": "다음 메시지에서 {{agent}}(으)로 전환됩니다, {{model}}",
@@ -3151,7 +3155,9 @@
     "start": {
       "title": "시작",
       "sideChatWith": "사이드 채팅 시작",
-      "allBots": "모든 Bots"
+      "allBots": "모든 Bots",
+      "search": "검색",
+      "noBots": "봇 없음"
     },
     "more": {
       "tasksNeedsComputer": "컴퓨터를 연결하면 해당 컴퓨터의 작업을 볼 수 있습니다",
@@ -10317,6 +10323,7 @@
     "closedSummary": "문제를 해결할 수 있도록 개인정보를 보호하는 보고서를 보내 주세요.",
     "uiErrorNotesPlaceholder": "선택 사항: 이 UI 오류가 발생하기 전에 무엇을 하고 있었나요?",
     "closedNotesQuestion": "무엇을 하고 있었나요? (선택 사항)",
+    "notSent": "크래시 보고서가 전송되지 않았습니다. 연결 상태를 확인한 후 다시 시도하세요.",
     "details": "세부 정보",
     "sendReport": "보고서 보내기",
     "dontSend": "보내지 않음"

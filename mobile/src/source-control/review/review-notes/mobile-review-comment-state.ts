@@ -11,7 +11,7 @@ export type DiffCommentActions = {
   busy: boolean
   onAdd: (filePath: string, lineNumber: number, body: string) => Promise<boolean>
   onDelete: (commentId: string) => Promise<void>
-  onCopyAll: () => Promise<void>
+  onCopyAll: () => Promise<boolean>
   onSendAll: () => void
 }
 

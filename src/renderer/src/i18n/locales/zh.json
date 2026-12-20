@@ -10262,7 +10262,6 @@
           "pairingQrError": "无法将此配对码呈现为二维码，请改为将其复制到 Orca Mobile",
           "pairingCodeReady": "配对码已就绪",
           "copyPairingCode": "复制配对码",
-          "diagnosticsCopied": "诊断信息已复制",
           "diagnosticsCopyFailed": "复制诊断信息失败",
           "5e2c7a1f84": "保持手机尺寸以避免重新排版，或恢复桌面尺寸。以后可使用横幅上的“恢复”或“全部恢复”调整大小。",
           "codeRefreshesAutomatically": "配对码会自动刷新。复制的配对码最多可使用 10 分钟",
@@ -16172,7 +16171,6 @@
             "c03d7c952f": "对方添加",
             "5b176fa431": "双方都删除",
             "31f6d46278": "未解决",
-            "2c417432b7": "已在本地解决",
             "f3a8b2c1d0e5": "请输入 {{value0}} 标题",
             "e2b7a1c0d9f4": "创建 {{value0}} 失败",
             "hugeRepoIgnorePrompt": "此存储库的活动更改过多，是否将“{{value0}}”添加到 .gitignore？",
@@ -17812,7 +17810,6 @@
           "4c8bd11c1a": "生成配对码失败",
           "4e1eb5d55c": "撤销设备失败",
           "255372e6e8": "设备已撤销",
-          "diagnosticsCopied": "诊断信息已复制",
           "diagnosticsCopyFailed": "复制诊断信息失败"
         },
         "MobilePageToolbar": {
@@ -30262,9 +30259,6 @@
       "wayBack": "若要暂时从 Windows 打开 WSL 项目，请在设置中关闭 WSL 主机，然后重启 Orca。",
       "restart": "重启 Orca",
       "openSettings": "打开 WSL 主机设置"
-    },
-    "undo": {
-      "spawnFenced": "此项目正在移回本机，其终端将在此处启动。"
     }
   },
   "automations": {

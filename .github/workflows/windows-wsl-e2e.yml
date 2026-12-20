@@ -31,11 +31,17 @@ jobs:
     env:
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
+      - name: Parallelize Windows checkout
+        shell: bash
+        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+      # The guest lives in RUNNER_TEMP. Building its relay only needs the host toolchain.
       - uses: ./.github/actions/setup-wsl-test-runtime
+        id: wsl-runtime
+        background: true
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
@@ -45,6 +51,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Relay build failed' }
           pnpm exec electron-vite build --mode e2e
           if ($LASTEXITCODE -ne 0) { throw 'Electron build failed' }
+      - wait: wsl-runtime
       - name: Exercise real WSL launch and paste
         env:
           SKIP_BUILD: '1'

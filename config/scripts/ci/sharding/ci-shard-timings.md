@@ -46,7 +46,24 @@ age as specs change. Full CI runs on the existing runner classes are required to
 measure elapsed-time and occupancy improvements, including discovery overhead.
 No retries, assertions, coverage exclusions, runner classes or shard counts changed.
 
-## Current unit refresh, December 19, 2026
+## Current unit refresh, December 19, 2026, Bun 1.5.0
+
+The importer averaged five complete first attempts on 32 hosted ARM shards with
+four workers, Node 24.24.0 and Bun 1.5.0. The JSON records the runs and source
+commits. All 160 reports matched their assignments and each full discovery
+listed the same 7,236 paths. The previous weights came from Bun 1.4.5.
+
+Replaying three other runs with their own file durations gives the following
+projected loads for the busiest shard in worker-seconds. Shared imports and
+runner speed affect measured wall time.
+
+| Held-out run | Attempt | Bun   | Previous | Refreshed |
+| ------------ | ------- | ----- | -------: | --------: |
+| 50538199454  | 1       | 1.5.0 |      679 |       595 |
+| 50542061793  | 1       | 1.5.0 |      632 |       565 |
+| 50542136658  | 1       | 1.5.0 |      683 |       560 |
+
+## Historical unit refresh, December 19, 2026, Bun 1.4.5
 
 The importer averaged five complete first attempts on 32 hosted ARM shards with
 four workers, Node 24.24.0 and Bun 1.4.5. The JSON lists the run IDs and source

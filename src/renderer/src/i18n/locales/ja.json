@@ -10301,7 +10301,6 @@
           "pairingQrError": "このペアリングコードを QR コードとして表示できませんでした。代わりに Orca Mobile にコピーしてください。",
           "pairingCodeReady": "ペアリングコードの準備完了",
           "copyPairingCode": "ペアリングコードをコピーする",
-          "diagnosticsCopied": "診断がコピーされました",
           "diagnosticsCopyFailed": "診断情報のコピーに失敗しました",
           "5e2c7a1f84": "スマートフォンのサイズを維持して再配置を防ぐか、デスクトップのサイズに戻します。後から変更するには、バナーの「復元」か「すべて復元」を使います。",
           "codeRefreshesAutomatically": "コードは自動的に更新されます。コピーしたコードは最大10分間有効です。",
@@ -16172,7 +16171,6 @@
             "c03d7c952f": "相手側で追加",
             "5b176fa431": "双方で削除",
             "31f6d46278": "未解決",
-            "2c417432b7": "ローカルで解決済み",
             "f3a8b2c1d0e5": "{{value0}} のタイトルを入力してください。",
             "e2b7a1c0d9f4": "{{value0}} の作成に失敗しました",
             "hugeRepoIgnorePrompt": "このリポジトリにはアクティブな変更が多すぎます。「{{value0}}」を .gitignore に追加しますか？",
@@ -17812,7 +17810,6 @@
           "4c8bd11c1a": "ペアリングコードの生成に失敗しました",
           "4e1eb5d55c": "デバイスの取り消しに失敗しました",
           "255372e6e8": "デバイスが取り消されました",
-          "diagnosticsCopied": "診断がコピーされました",
           "diagnosticsCopyFailed": "診断情報のコピーに失敗しました"
         },
         "MobilePageToolbar": {
@@ -30341,9 +30338,6 @@
       "wayBack": "当面 WSL プロジェクトを Windows から開くには、設定で WSL ホストをオフにしてから Orca を再起動してください。",
       "restart": "Orca を再起動",
       "openSettings": "WSL ホストの設定を開く"
-    },
-    "undo": {
-      "spawnFenced": "このプロジェクトはこのコンピュータへ戻している途中です。ターミナルはここで起動されます。"
     }
   },
   "automations": {

@@ -615,7 +615,10 @@
       "codexModelRerouted": "Codex cambió de modelo: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Verificar cuenta de Google",
       "googleVerificationHelp": "Ayuda de verificación de Google",
-      "harnessSwitched": "Se cambió de {{from}} a {{to}}"
+      "harnessSwitched": "Se cambió de {{from}} a {{to}}",
+      "changedFromCli": "Cambiado desde la línea de comandos · {{when}}",
+      "changedInChat": "Cambiado en este chat · {{when}}",
+      "changedAt": "Cambiado · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI fallando en",
@@ -1681,6 +1684,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Se cambiará a {{agent}} en tu próximo mensaje",
+      "viaCli": "vía CLI",
       "queuedMessageSwitchesTo": "El mensaje en cola cambia a {{agent}}",
       "currentAgent": "Actual",
       "pillLabelWithModel": "Cambia a {{agent}} en tu próximo mensaje, {{model}}",
@@ -3234,7 +3238,9 @@
     "start": {
       "title": "Empezar",
       "sideChatWith": "Chat secundario con",
-      "allBots": "Todos los bots"
+      "allBots": "Todos los bots",
+      "search": "Buscar",
+      "noBots": "No hay bots"
     },
     "more": {
       "tasksNeedsComputer": "Conecta un equipo para ver sus tareas",
@@ -10534,6 +10540,7 @@
     "closedSummary": "Envía un informe que respeta tu privacidad para que podamos solucionarlo.",
     "uiErrorNotesPlaceholder": "Opcional: ¿qué estabas haciendo antes de este error de interfaz?",
     "closedNotesQuestion": "¿Qué estabas haciendo? (opcional)",
+    "notSent": "No se envió el informe de fallo. Comprueba tu conexión e inténtalo de nuevo.",
     "details": "Detalles",
     "sendReport": "Enviar informe",
     "dontSend": "No enviar"

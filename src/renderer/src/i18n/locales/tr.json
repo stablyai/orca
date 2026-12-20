@@ -11411,7 +11411,6 @@
           "pairingQrError": "Bu eşleştirme kodu QR kod olarak oluşturulamadı. Bunun yerine kodu Orca Mobile'a kopyalayın.",
           "pairingCodeReady": "Eşleştirme kodu hazır",
           "copyPairingCode": "Eşleştirme kodunu kopyala",
-          "diagnosticsCopied": "Tanılama bilgileri kopyalandı",
           "diagnosticsCopyFailed": "Tanılama bilgileri kopyalanamadı",
           "5e2c7a1f84": "Düzenin değişmemesi için telefon boyutunu koruyun veya masaüstü boyutuna dönün. Daha sonra boyutlandırmak için bildirim çubuğundaki Geri yükle veya Tümünü geri yükle seçeneklerini kullanın.",
           "codeRefreshesAutomatically": "Kod otomatik olarak yenilenir. Kopyalanan kod en fazla 10 dakika çalışır.",
@@ -17264,7 +17263,6 @@
             "c03d7c952f": "onlar tarafından eklendi",
             "5b176fa431": "her ikisi de silindi",
             "31f6d46278": "Çözülmedi",
-            "2c417432b7": "Yerel olarak çözüldü",
             "f3a8b2c1d0e5": "Bir {{value0}} başlığı girin.",
             "e2b7a1c0d9f4": "{{value0}} oluşturulamadı",
             "hugeRepoIgnorePrompt": "Bu repository çok fazla etkin değişikliğe sahip. \"{{value0}}\" .gitignore'a eklensin mi?",
@@ -18904,7 +18902,6 @@
           "4c8bd11c1a": "Eşleştirme kodu oluşturulamadı",
           "4e1eb5d55c": "Cihaz iptal edilemedi",
           "255372e6e8": "Cihaz iptal edildi",
-          "diagnosticsCopied": "Tanılama bilgileri kopyalandı",
           "diagnosticsCopyFailed": "Tanılama bilgileri kopyalanamadı"
         },
         "MobilePageToolbar": {
@@ -30226,9 +30223,6 @@
       "wayBack": "WSL projelerini şimdilik Windows’tan açmak için Ayarlar’da WSL ana bilgisayarlarını kapatın, ardından Orca’yı yeniden başlatın.",
       "restart": "Orca’yı yeniden başlat",
       "openSettings": "WSL ana bilgisayarı ayarlarını aç"
-    },
-    "undo": {
-      "spawnFenced": "Bu proje bu bilgisayara geri taşınıyor; terminalleri burada başlar."
     }
   },
   "automations": {

@@ -615,7 +615,10 @@
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Verificar conta do Google",
       "googleVerificationHelp": "Ajuda com a verificação do Google",
-      "harnessSwitched": "Mudou de {{from}} para {{to}}"
+      "harnessSwitched": "Mudou de {{from}} para {{to}}",
+      "changedFromCli": "Alterado pela linha de comando · {{when}}",
+      "changedInChat": "Alterado neste chat · {{when}}",
+      "changedAt": "Alterado · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -1681,6 +1684,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Muda para {{agent}} na sua próxima mensagem",
+      "viaCli": "via CLI",
       "queuedMessageSwitchesTo": "A mensagem na fila muda para {{agent}}",
       "currentAgent": "Atual",
       "pillLabelWithModel": "Muda para {{agent}} na sua próxima mensagem, {{model}}",
@@ -3234,7 +3238,9 @@
     "start": {
       "title": "Começar",
       "sideChatWith": "Chat paralelo com",
-      "allBots": "Todos os bots"
+      "allBots": "Todos os bots",
+      "search": "Buscar",
+      "noBots": "Nenhum bot"
     },
     "more": {
       "tasksNeedsComputer": "Conecte um computador para ver as tarefas dele",
@@ -10534,6 +10540,7 @@
     "closedSummary": "Envie um relatório que protege sua privacidade para podermos corrigir isso.",
     "uiErrorNotesPlaceholder": "Opcional: o que você estava fazendo antes deste erro de UI?",
     "closedNotesQuestion": "O que você estava fazendo? (opcional)",
+    "notSent": "O relatório de falha não foi enviado. Verifique sua conexão e tente novamente.",
     "details": "Detalhes",
     "sendReport": "Enviar relatório",
     "dontSend": "Não enviar"

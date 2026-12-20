@@ -11405,7 +11405,6 @@
           "pairingQrError": "Dieser Kopplungscode konnte nicht als QR-Code dargestellt werden. Stattdessen in Orca Mobile kopieren.",
           "pairingCodeReady": "Kopplungscode bereit",
           "copyPairingCode": "Kopplungscode kopieren",
-          "diagnosticsCopied": "Diagnosedaten kopiert",
           "diagnosticsCopyFailed": "Diagnosedaten konnten nicht kopiert werden",
           "5e2c7a1f84": "Smartphone-Größe beibehalten, um Umbrüche zu vermeiden, oder Desktop-Größe wiederherstellen. Später über „Wiederherstellen“ oder „Alle wiederherstellen“ im Banner anpassen.",
           "codeRefreshesAutomatically": "Der Code wird automatisch erneuert. Ein kopierter Code funktioniert bis zu 10 Minuten.",
@@ -17261,7 +17260,6 @@
             "c03d7c952f": "auf Gegenseite hinzugefügt",
             "5b176fa431": "beidseitig gelöscht",
             "31f6d46278": "Ungelöst",
-            "2c417432b7": "Lokal gelöst",
             "f3a8b2c1d0e5": "Titel für {{value0}} eingeben.",
             "e2b7a1c0d9f4": "{{value0}} konnte nicht erstellt werden",
             "hugeRepoIgnorePrompt": "Dieses Repository enthält zu viele aktive Änderungen. „{{value0}}“ zu .gitignore hinzufügen?",
@@ -18901,7 +18899,6 @@
           "4c8bd11c1a": "Kopplungscode konnte nicht generiert werden",
           "4e1eb5d55c": "Gerätezugriff konnte nicht widerrufen werden",
           "255372e6e8": "Gerätezugriff widerrufen",
-          "diagnosticsCopied": "Diagnosedaten kopiert",
           "diagnosticsCopyFailed": "Diagnosedaten konnten nicht kopiert werden"
         },
         "MobilePageToolbar": {
@@ -29516,9 +29513,6 @@
       "wayBack": "Um WSL-Projekte vorerst von Windows aus zu öffnen, deaktiviere WSL-Hosts in den Einstellungen und starte Orca dann neu.",
       "restart": "Orca neu starten",
       "openSettings": "WSL-Host-Einstellungen öffnen"
-    },
-    "undo": {
-      "spawnFenced": "Dieses Projekt wird auf diesen Computer zurückverschoben; seine Terminals starten hier."
     }
   },
   "onboarding": {

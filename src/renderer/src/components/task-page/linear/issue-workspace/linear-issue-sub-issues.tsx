@@ -1,3 +1,4 @@
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useRequiredField } from '@/components/ui/field-error'
 import '@/store/slices/linear/linear-issue-read'
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
@@ -48,6 +49,7 @@ export function LinearIssueSubIssues({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const { announce, statusRegion } = useStatusAnnouncement()
   const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const fetchLinearIssue = appStoreActions.fetchLinearIssue
@@ -156,7 +158,7 @@ export function LinearIssueSubIssues({
             }
             return [...current, child]
           })
-          toast.success(
+          announce(
             translate('auto.components.LinearIssueWorkspace.aeed19d003', 'Created {{value0}}', {
               value0: result.identifier
             })
@@ -185,7 +187,7 @@ export function LinearIssueSubIssues({
           setSubmitting(false)
         }
       })
-  }, [issue, mountedRef, providerSettings, title, titleField])
+  }, [announce, issue, mountedRef, providerSettings, title, titleField])
 
   return (
     <section className="mt-10 max-w-[820px]">
@@ -256,6 +258,7 @@ export function LinearIssueSubIssues({
           </div>
         </PopoverContent>
       </Popover>
+      {statusRegion}
     </section>
   )
 }
