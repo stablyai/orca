@@ -23,6 +23,7 @@ import {
   TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
 } from '../../terminal/quick-commands/terminal-quick-command-capabilities'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../google/google-connect-types'
+import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../skills/capabilities/skill-install-capability'
 import {
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
@@ -58,5 +59,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Renders Discord/Telegram/Lark/iMessage chat origins; without it the host sends `side`.
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
   // Shared Bots UI lists Waiting items; without it the host sends them as In progress.
-  BOTS_ITEM_WAITING_CAPABILITY
+  BOTS_ITEM_WAITING_CAPABILITY,
+  // Shared Skills UI renders status 'cancelled'; without it the host rewrites it to 'failed'.
+  SKILL_INSTALL_RESULT_V2_CAPABILITY
 ] as const
