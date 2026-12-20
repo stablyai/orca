@@ -1169,6 +1169,8 @@
       "slackConnected": "Conectado",
       "enable": "Activar bots",
       "enableDescription": "Muestra bots locales y remotos y permite que los locales reciban mensajes y ejecuten automatizaciones. Desactivarlo oculta los bots, pero conserva archivos, memoria y chats.",
+      "showChatTabAvatars": "Mostrar el avatar del bot en las pestañas de chat",
+      "showChatTabAvatarsDescription": "Muestra la imagen del bot en cada una de sus pestañas de chat. Desactívalo para dejar más espacio a los títulos de las pestañas.",
       "slackStatus": {
         "unknown": "No se puede comprobar",
         "notInstalled": "Sin instalar",

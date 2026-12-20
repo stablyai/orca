@@ -1328,6 +1328,8 @@
       "slackConnected": "接続済み",
       "enable": "ボットを有効にする",
       "enableDescription": "ローカルとリモートのボットを表示し、ローカルのボットのメッセージ受信とオートメーション実行を許可します。オフにしてもファイル、メモリー、チャットは残ります。",
+      "showChatTabAvatars": "チャットタブにボットのアバターを表示する",
+      "showChatTabAvatarsDescription": "各チャットタブにボットの画像を表示します。オフにするとタブのタイトル表示スペースが広がります。",
       "slackStatus": {
         "unknown": "確認できません",
         "notInstalled": "未インストール",

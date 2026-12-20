@@ -2185,6 +2185,8 @@
       "permissionHostUnreadableOnHost": "Default: can’t read {{host}} right now · From {{link}} on {{host}}",
       "enable": "Enable bots",
       "enableDescription": "Show local and remote bots and let local bots receive messages and run automations. Turning this off hides bots but keeps files, memory and chats.",
+      "showChatTabAvatars": "Show bot avatar in chat tabs",
+      "showChatTabAvatarsDescription": "Show the bot’s picture on each of its chat tabs. Turn off to leave more room for tab titles.",
       "slackStatus": {
         "unknown": "Can’t check",
         "notInstalled": "Not installed",

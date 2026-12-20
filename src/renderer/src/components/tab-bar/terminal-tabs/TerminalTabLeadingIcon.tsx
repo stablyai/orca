@@ -22,6 +22,8 @@ type TerminalTabLeadingIconProps = {
   progress?: number
   /** Shown in place of the agent's icon: a bot's tabs show the bot's picture. */
   identity?: React.ReactNode
+  /** Omit the identity icon while keeping live activity and unread indicators visible. */
+  hideIdentity?: boolean
 }
 
 type TerminalTabAgentIdentityIconProps = {
@@ -53,10 +55,11 @@ export function TerminalTabLeadingIcon({
   showUnreadActivity,
   isActive,
   progress,
-  identity
-}: TerminalTabLeadingIconProps): React.JSX.Element {
+  identity,
+  hideIdentity = false
+}: TerminalTabLeadingIconProps): React.JSX.Element | null {
   const t = useTranslate()
-  const identityIcon = identity ? (
+  const identityIcon = hideIdentity ? null : identity ? (
     <span className={cn('inline-flex', !isActive && 'opacity-70')} aria-hidden>
       {identity}
     </span>
@@ -94,6 +97,10 @@ export function TerminalTabLeadingIcon({
         {identityIcon}
       </span>
     )
+  }
+
+  if (hideIdentity) {
+    return null
   }
 
   if (identity) {

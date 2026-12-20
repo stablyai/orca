@@ -1389,6 +1389,8 @@
       "slackConnected": "已连接",
       "enable": "启用 bots",
       "enableDescription": "显示本地和远程 bots，并允许本地 bots 接收消息和运行自动化。关闭后隐藏 bots，但保留文件、记忆和聊天。",
+      "showChatTabAvatars": "在聊天标签页中显示 bot 头像",
+      "showChatTabAvatarsDescription": "在每个聊天标签页上显示 bot 的头像。关闭后可为标签页标题留出更多空间。",
       "slackStatus": {
         "unknown": "无法检查",
         "notInstalled": "未安装",
