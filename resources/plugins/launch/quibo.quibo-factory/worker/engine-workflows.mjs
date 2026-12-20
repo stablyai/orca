@@ -1,0 +1,63 @@
+import { isEngineError } from './engine.mjs'
+import { sampleMode } from './sample-mode.mjs'
+
+const EMPTY = { organisation: null, workflows: [], machines: [], error: null }
+
+async function organisation(orca) {
+  const url = await orca.settings.get('engineUrl')
+  try {
+    return new URL(url).host || null
+  } catch {
+    return null
+  }
+}
+
+const safeMessage = (error) => (isEngineError(error) ? error.message : 'Cannot reach the engine')
+
+/**
+ * @param {import('orca/worker').OrcaWorker} orca
+ * @param {ReturnType<import('./engine.mjs').createEngineSource>} engine
+ */
+export function registerWorkflows(orca, engine) {
+  const connect = async () => ((await sampleMode(orca)) ? null : engine.client())
+
+  orca.panels.handle('workflows', async () => {
+    try {
+      const client = await connect()
+      if (!client) {
+        return EMPTY
+      }
+      const [workflows, machines] = await Promise.all([
+        client.workflows.list(),
+        client.machines.list()
+      ])
+      return {
+        organisation: await organisation(orca),
+        workflows,
+        machines: machines.map(({ id, name }) => ({ id, name })),
+        error: null
+      }
+    } catch (error) {
+      return { ...EMPTY, error: safeMessage(error) }
+    }
+  })
+
+  // The engine validates the workflow and enforces the owner/admin role.
+  orca.panels.handle('workflowSave', async (input) => {
+    try {
+      const client = await connect()
+      if (!client || (await organisation(orca)) !== input?.organisation) {
+        return { error: 'The organisation changed. Refresh and try again.' }
+      }
+      const name = String(input.workflow?.name ?? '').trim()
+      // `save` is an upsert, so creating must not silently replace one.
+      if (input.create && (await client.workflows.list()).some((entry) => entry.name === name)) {
+        return { error: 'A workflow with that name already exists' }
+      }
+      await client.workflows.save({ ...input.workflow, name })
+      return { error: null }
+    } catch (error) {
+      return { error: safeMessage(error) }
+    }
+  })
+}

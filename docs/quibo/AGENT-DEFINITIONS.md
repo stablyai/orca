@@ -4,8 +4,9 @@ Status: implemented, except remote project roots (Q-128d). The reader is in
 `src/packages/quibo/src/agent-definitions/`, the Agents panel in
 `resources/plugins/launch/quibo.quibo-factory/`.
 
-A read-only panel that shows, for the selected project, each agent's prompt, tools, skills and MCP
-config as they exist in the project's files. Changes are made in those files and reviewed in PRs.
+A panel that shows, for the selected project, each agent's prompt, tools, skills and MCP config as
+they exist in the project's files. Agents and skills can be edited there (see Editing below); the
+changes land in those files and are reviewed in PRs.
 
 ## Scope
 
@@ -15,7 +16,7 @@ In:
 - List the project's skills, MCP servers and instruction files, and any read problems.
 - Any project opened through the hub, git or plain folder.
 
-Out: editing, creating or launching agents; reading running agents' live state; user-level
+Out: launching agents; reading running agents' live state; user-level
 definitions under the home directory; mobile.
 
 ## Sources
@@ -105,3 +106,14 @@ The first version took the choice noted on each.
 | Q-128b | Optional `agents` key in the hub schema                          | Done     |
 | Q-128c | Read-only panel with list, detail and "not yet reviewed" marker  | Done     |
 | Q-128d | Remote project roots                                             | Not done |
+
+## Editing (Q-181)
+
+The Agents panel can create, edit, disable and enable agent and skill files of the selected
+project. These are files, not organisation records: the engine has no storage for them.
+
+- Disable renames `x.md` to `x.md.disabled`, so agent tools stop loading it.
+- A change targets only a file the configured patterns match. Links, secret-looking names,
+  files over 16 KiB (the panel's text limit) and files holding a secret are refused.
+- New files go to the first configured `<folder>/*.md` or `<folder>/*/SKILL.md` pattern.
+- Nothing is committed. Share a change through a pull request.

@@ -1,5 +1,12 @@
 import { atom, Badge, Button, Callout, Card, CodeView, EmptyState, Heading, Link, plugin, read, Row, set, Stack, Text } from 'orca'
 import type { AgentDetail, AgentFile, AgentMcpServer, AgentOverview } from './agents-protocol'
+import {
+  DefinitionActions,
+  DefinitionEditor,
+  DisabledDefinitions,
+  editor,
+  newDefinition
+} from './definition-editor'
 
 const overview = atom<AgentOverview | null>(null)
 const detail = atom<AgentDetail | null>(null)
@@ -34,6 +41,11 @@ async function show(path: string): Promise<void> {
   } catch (cause) {
     set(error, cause instanceof Error ? cause.message : String(cause))
   }
+}
+
+function reload(): void {
+  set(detail, null)
+  void load()
 }
 
 export function setup(): void {
@@ -113,6 +125,14 @@ function Detail({ agent }: { agent: AgentDetail }) {
 function Overview({ data }: { data: AgentOverview }) {
   return (
     <Stack gap="md">
+      <Row gap="sm" wrap>
+        <Button size="sm" variant="outline" onPress={() => newDefinition(data.key, 'agent')}>
+          New agent
+        </Button>
+        <Button size="sm" variant="outline" onPress={() => newDefinition(data.key, 'skill')}>
+          New skill
+        </Button>
+      </Row>
       {data.agents.length === 0 ? (
         <EmptyState title="No agents" description="This project has no agent definitions." />
       ) : null}
@@ -122,9 +142,16 @@ function Overview({ data }: { data: AgentOverview }) {
             <FileRef file={agent} />
             <Row justify="between" gap="sm" wrap>
               <Text muted size="sm">{`Model: ${agent.model ?? 'inherited'}`}</Text>
-              <Button size="sm" variant="outline" onPress={() => void show(agent.path)}>
-                View
-              </Button>
+              <Row gap="sm">
+                <Button size="sm" variant="outline" onPress={() => void show(agent.path)}>
+                  View
+                </Button>
+                <DefinitionActions
+                  target={{ key: data.key, kind: 'agent' }}
+                  path={agent.path}
+                  onDone={reload}
+                />
+              </Row>
             </Row>
           </Stack>
         </Card>
@@ -136,11 +163,17 @@ function Overview({ data }: { data: AgentOverview }) {
               <Stack key={skill.path} gap="xs">
                 <Text size="sm">{skill.name}</Text>
                 <FileRef file={skill} />
+                <DefinitionActions
+                  target={{ key: data.key, kind: 'skill' }}
+                  path={skill.path}
+                  onDone={reload}
+                />
               </Stack>
             ))}
           </Stack>
         </Card>
       ) : null}
+      <DisabledDefinitions data={data} onDone={reload} />
       {data.mcpServers.length > 0 ? (
         <Card title="MCP servers">
           <Stack gap="sm">
@@ -186,7 +219,8 @@ export default function Panel() {
         </Button>
       </Row>
       <Text muted size="sm">
-        Read from the project folder on this computer. Change agents in a pull request.
+        Files in this project on this computer, not shared by the organisation. Commit and open a pull
+        request to share a change.
         {data?.base ? ` Review state compares with ${data.base}.` : ''}
       </Text>
       {read(error) ? <Callout tone="danger" title={read(error)} /> : null}
@@ -194,8 +228,9 @@ export default function Panel() {
       {data && !data.project && !data.error ? (
         <EmptyState title="No project selected" description="Pick a project in the Projects panel." />
       ) : null}
-      {agent ? <Detail agent={agent} /> : null}
-      {!agent && data?.project ? <Overview data={data} /> : null}
+      {read(editor) ? <DefinitionEditor onDone={reload} /> : null}
+      {!read(editor) && agent ? <Detail agent={agent} /> : null}
+      {!read(editor) && !agent && data?.project ? <Overview data={data} /> : null}
     </Stack>
   )
 }

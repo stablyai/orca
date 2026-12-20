@@ -14,7 +14,7 @@ export const agentPathsSchema = z.looseObject({
 
 export type AgentPaths = z.infer<typeof agentPathsSchema>
 
-const DEFAULT_PATHS = {
+export const DEFAULT_PATHS = {
   definitions: ['.claude/agents/*.md'],
   skills: ['.claude/skills/*/SKILL.md'],
   mcp: ['.mcp.json']
@@ -62,7 +62,9 @@ function names(value: unknown): string[] | null {
 }
 
 /** Null when the frontmatter cannot be read; the parser error would quote the file. */
-function splitDefinition(source: string): { meta: Record<string, unknown>; body: string } | null {
+export function splitDefinition(
+  source: string
+): { meta: Record<string, unknown>; body: string } | null {
   const content = source.replace(/^\uFEFF/, '')
   if (!/^---\r?\n/.test(content)) {
     return { meta: {}, body: content }

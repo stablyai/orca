@@ -24,6 +24,7 @@ import { startEngineConnectionStatus } from './engine-connection-status.mjs'
 import { registerMachineLabels } from './engine-machine-labels.mjs'
 import { registerMachines } from './engine-machines.mjs'
 import { registerEngineSession } from './engine-session.mjs'
+import { registerWorkflows } from './engine-workflows.mjs'
 
 const TICKET_LIMIT = 500
 
@@ -52,6 +53,7 @@ export default async function activate(orca) {
   startEngineConnectionStatus(orca, engine)
   registerEngineActions(orca, engine)
   registerEngineSession(orca, engine)
+  registerWorkflows(orca, engine)
   registerDetail(orca, engine.openTickets)
 
   async function readTickets(envFile, sample, open = openReader) {
