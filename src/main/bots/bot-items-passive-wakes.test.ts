@@ -299,4 +299,225 @@ describe('passive ORCA:ITEMS wake suppression', () => {
     const owedUids = store.owedMail(0).mails.flatMap((mail) => mail.changes.map((c) => c.item.uid))
     expect(owedUids).toEqual([activeDispatchUid, activeAutoUid])
   })
+
+  it('bots.items.owner.status closes items with no work links in one resolve + one write without viewRows or live-link lookup', async () => {
+    const store = openStore()
+    const bigDescription = 'x'.repeat(20_000)
+    const uids = Array.from(
+      { length: 5 },
+      (_, index) =>
+        store.add(
+          {
+            ownerBotId: BOT.botId,
+            chatId: BOT.chatId,
+            source: { kind: 'home', title: 'Home Chat' },
+            title: `Item ${index + 1}`,
+            description: bigDescription,
+            status: 'working',
+            links: index === 0 ? [{ kind: 'pr', ref: 'org/repo#42' }] : []
+          },
+          BOT,
+          NOW + index
+        ).uid
+    )
+    const firstNumber = String(store.get(uids[0]!)!.number)
+    const calledOps: string[] = []
+    const trackedStore = new Proxy(store, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver)
+        if (typeof value === 'function' && typeof prop === 'string') {
+          return (...args: unknown[]) => {
+            calledOps.push(prop)
+            return value.apply(target, args)
+          }
+        }
+        return value
+      }
+    })
+
+    const join = new BotItemLinkJoin(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readCloseGuardLinkViews is spied on below.
+      { getOrchestrationDb: () => null } as never,
+      () => ({ pr: {}, issue: {} }),
+      () => []
+    )
+    const closeGuardSpy = vi.spyOn(join, 'readCloseGuardLinkViews')
+    const statusMethod = BOT_ITEMS_OWNER_METHODS.find(
+      (method) => method.name === 'bots.items.owner.status'
+    )!
+
+    const result = await statusMethod.handler(
+      {
+        botId: BOT.botId,
+        items: [firstNumber, ...uids.slice(1)],
+        status: 'done'
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only caller, runtime.botItems, and runtime.bots.
+      {
+        caller: 'local',
+        runtime: {
+          botItems: {
+            store: () => trackedStore,
+            join,
+            changed: vi.fn(),
+            sendOwedMail: vi.fn(async () => {})
+          },
+          bots: { assertEnabled: () => {}, list: () => [] }
+        }
+      } as never
+    )
+
+    expect(calledOps).toEqual(['ownerStatusTargets', 'ownerStatus'])
+    expect(closeGuardSpy).not.toHaveBeenCalled()
+    expect(result.items.every((entry) => entry.woke === false)).toBe(true)
+    expect(store.owedMail(0).mails).toEqual([])
+  })
+
+  it('bots.items.owner.status closes items with work links without viewRows, fails closed on lookup errors, and skips work checks on commented closes', async () => {
+    const store = openStore()
+    const bigDescription = 'y'.repeat(20_000)
+    const inactiveUid = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Inactive work',
+        description: bigDescription,
+        status: 'working',
+        links: [
+          { kind: 'dispatch', ref: 'ctx_done' },
+          { kind: 'pr', ref: 'org/repo#99' }
+        ]
+      },
+      BOT,
+      NOW
+    ).uid
+    const activeUid = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Active work',
+        description: bigDescription,
+        status: 'working',
+        links: [{ kind: 'automation', ref: 'auto_on' }]
+      },
+      BOT,
+      NOW + 1
+    ).uid
+    const errorUid = addItem(store, [{ kind: 'dispatch', ref: 'ctx_err' }])
+    const commentedUid = addItem(store, [{ kind: 'dispatch', ref: 'ctx_commented' }])
+
+    const targets = store.ownerStatusTargets([inactiveUid, activeUid], true)
+    expect(targets.items.every((item) => !('description' in item))).toBe(true)
+    expect(targets.workLinks.map((link) => `${link.kind}:${link.ref}`)).toEqual([
+      'dispatch:ctx_done',
+      'automation:auto_on'
+    ])
+
+    const calledOps: string[] = []
+    const trackedStore = new Proxy(store, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver)
+        if (typeof value === 'function' && typeof prop === 'string') {
+          return (...args: unknown[]) => {
+            calledOps.push(prop)
+            return value.apply(target, args)
+          }
+        }
+        return value
+      }
+    })
+
+    const join = new BotItemLinkJoin(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readCloseGuardLinkViews is stubbed directly below.
+      { getOrchestrationDb: () => null } as never,
+      () => ({ pr: {}, issue: {} }),
+      () => []
+    )
+    const closeGuardSpy = vi.spyOn(join, 'readCloseGuardLinkViews').mockResolvedValueOnce([
+      {
+        kind: 'dispatch',
+        ref: 'ctx_done',
+        latest: null,
+        title: 'Done worker',
+        state: 'completed',
+        host: null,
+        startedAt: NOW,
+        settledAt: NOW + 1,
+        report: null,
+        reason: null,
+        pr: null
+      },
+      {
+        kind: 'automation',
+        ref: 'auto_on',
+        name: 'Wait CI',
+        active: true
+      }
+    ])
+
+    const statusMethod = BOT_ITEMS_OWNER_METHODS.find(
+      (method) => method.name === 'bots.items.owner.status'
+    )!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only caller, runtime.botItems, and runtime.bots.
+    const ctx = {
+      caller: 'local',
+      runtime: {
+        botItems: {
+          store: () => trackedStore,
+          join,
+          changed: vi.fn(),
+          sendOwedMail: vi.fn(async () => {})
+        },
+        bots: { assertEnabled: () => {}, list: () => [] }
+      }
+    } as never
+
+    // Commentless close: reads only dispatch/automation links in the same resolve call, never viewRows.
+    const closeResult = await statusMethod.handler(
+      { botId: BOT.botId, items: [inactiveUid, activeUid], status: 'canceled' },
+      ctx
+    )
+    expect(calledOps).toEqual(['ownerStatusTargets', 'ownerStatus'])
+    expect(closeGuardSpy).toHaveBeenCalledTimes(1)
+    expect(closeGuardSpy.mock.calls[0]![0].map((link) => `${link.kind}:${link.ref}`)).toEqual([
+      'dispatch:ctx_done',
+      'automation:auto_on'
+    ])
+    expect(closeResult.items.map(({ uid, woke }) => ({ uid, woke }))).toEqual([
+      { uid: inactiveUid, woke: false },
+      { uid: activeUid, woke: true }
+    ])
+
+    // Lookup error fails closed and still wakes the bot.
+    calledOps.length = 0
+    closeGuardSpy.mockRejectedValueOnce(new Error('orchestration db busy'))
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const errorResult = await statusMethod.handler(
+        { botId: BOT.botId, items: [errorUid], status: 'done' },
+        ctx
+      )
+      expect(calledOps).toEqual(['ownerStatusTargets', 'ownerStatus'])
+      expect(errorResult.items).toEqual([
+        { uid: errorUid, eventId: expect.any(String), woke: true }
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+
+    // Commented close skips work-link lookup completely and wakes the bot.
+    calledOps.length = 0
+    closeGuardSpy.mockClear()
+    const commentedResult = await statusMethod.handler(
+      { botId: BOT.botId, items: [commentedUid], status: 'done', comment: 'Wrapping up' },
+      ctx
+    )
+    expect(calledOps).toEqual(['ownerStatusTargets', 'ownerStatus'])
+    expect(closeGuardSpy).not.toHaveBeenCalled()
+    expect(commentedResult.items).toEqual([
+      { uid: commentedUid, eventId: expect.any(String), woke: true }
+    ])
+  })
 })

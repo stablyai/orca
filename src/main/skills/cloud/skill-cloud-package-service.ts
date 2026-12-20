@@ -35,7 +35,11 @@ function id(value: string): string {
 }
 
 export class SkillCloudService {
-  constructor(private readonly userDataPath: string) {}
+  constructor(
+    private readonly userDataPath: string,
+    /** Names a headless publishing server in refusals; null keeps a desktop's device wording. */
+    readonly publishingServerName: () => string | null = () => null
+  ) {}
 
   async publish(
     request: SkillCloudPublishRequest
@@ -50,10 +54,13 @@ export class SkillCloudService {
       : share
   }
 
+  /** `beforeWrite` runs after sign-in refresh, before the write's first request. */
   publishVersion(
-    request: SkillCloudPublishRequest
+    request: SkillCloudPublishRequest,
+    beforeWrite?: () => Promise<void>
   ): Promise<SkillCloudOperation<SkillCloudVersion>> {
     return this.withAuth(request, async (token, apiUrl) => {
+      await beforeWrite?.()
       let upload: {
         upload: {
           id: string
@@ -153,9 +160,11 @@ export class SkillCloudService {
       pinnedVersionId?: string
       idempotencyKey?: string
       signal?: AbortSignal
-    }
+    },
+    beforeWrite?: () => Promise<void>
   ): Promise<SkillCloudOperation<SkillCloudShare>> {
     return this.withAuth(request, async (token, apiUrl) => {
+      await beforeWrite?.()
       const shared = await skillCloudRequest<{ share: SkillCloudShare }>({
         apiUrl,
         authToken: token,

@@ -7,6 +7,7 @@ import {
 } from '../../shared/bots/bot-items'
 import { linkWords } from './bot-items-input'
 import type { BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
+import type { BotItemOwnerStatusTarget } from './bot-items-view-rows'
 
 export type BotItemOwnerStatusInput = {
   uids: readonly string[]
@@ -57,11 +58,22 @@ export function ownerStatusShouldWake(
   return !(isWait && item.status === 'waiting')
 }
 
-/** Linked dispatches and automations verified inactive for a close without comment. */
-export async function readOwnerCloseInactiveWorkLinks(
+/** Whether an owner status move is a commentless close that must check linked work before staying quiet. */
+export function needsOwnerCloseWorkLinkCheck(params: {
+  status: BotItemStatus
+  comment?: string
+}): boolean {
+  return (params.status === 'done' || params.status === 'canceled') && !params.comment?.trim()
+}
+
+/** Resolves owner-status targets and (for commentless closes) checks any linked work in one store read. */
+export async function readOwnerStatusCloseInputs(
   botItems: {
     store: () => {
-      viewRows: (uids: readonly string[]) => Promise<{ links: Record<string, BotItemLinkRecord[]> }>
+      ownerStatusTargets: (
+        refs: readonly string[],
+        includeWorkLinks: boolean
+      ) => Promise<{ items: BotItemOwnerStatusTarget[]; workLinks: BotItemLinkRecord[] }>
     }
     join: {
       readCloseGuardLinkViews: (
@@ -70,26 +82,55 @@ export async function readOwnerCloseInactiveWorkLinks(
       ) => Promise<BotItemLinkView[]>
     }
   },
-  params: { status: BotItemStatus; comment?: string },
-  uids: readonly string[]
+  params: { botId?: string; items: readonly string[]; status: BotItemStatus; comment?: string },
+  assertOwnership: (botId: string | undefined, items: readonly BotItemOwnerStatusTarget[]) => void
+): Promise<{
+  items: BotItemOwnerStatusTarget[]
+  uids: string[]
+  inactiveWorkLinks: Record<string, string[]> | undefined
+}> {
+  const checkWorkLinks = needsOwnerCloseWorkLinkCheck(params)
+  const { items, workLinks } = await botItems
+    .store()
+    .ownerStatusTargets(params.items, checkWorkLinks)
+  assertOwnership(params.botId, items)
+  const inactiveWorkLinks = checkWorkLinks
+    ? await readOwnerCloseInactiveWorkLinks(botItems.join, workLinks)
+    : undefined
+  return { items, uids: items.map((item) => item.uid), inactiveWorkLinks }
+}
+
+/** Linked dispatches and automations verified inactive for a close without comment. */
+export async function readOwnerCloseInactiveWorkLinks(
+  join: {
+    readCloseGuardLinkViews: (
+      links: readonly BotItemLinkRecord[],
+      options: { pullRequests: boolean; openPrOnly: boolean }
+    ) => Promise<BotItemLinkView[]>
+  },
+  workLinks: readonly BotItemLinkRecord[]
 ): Promise<Record<string, string[]> | undefined> {
-  if ((params.status !== 'done' && params.status !== 'canceled') || params.comment?.trim()) {
-    return undefined
-  }
-  const workLinks = Object.values((await botItems.store().viewRows(uids)).links)
-    .flat()
-    .filter((link) => link.kind === 'dispatch' || link.kind === 'automation')
   if (workLinks.length === 0) {
     return undefined
   }
-  const views = await botItems.join.readCloseGuardLinkViews(workLinks, {
-    pullRequests: false,
-    openPrOnly: false
-  })
+  let views: BotItemLinkView[]
+  try {
+    views = await join.readCloseGuardLinkViews(workLinks, {
+      pullRequests: false,
+      openPrOnly: false
+    })
+  } catch (error) {
+    // Fail closed: if live work state cannot be read, treat linked work as active so close still wakes.
+    console.warn('[bots] items: could not check linked work before owner close', error)
+    return undefined
+  }
   const inactive: Record<string, string[]> = {}
   for (let index = 0; index < workLinks.length; index++) {
     const link = workLinks[index]!
-    const view = views[index]!
+    const view = views[index]
+    if (!view) {
+      continue
+    }
     const live =
       (view.kind === 'dispatch' && isLiveBotItemWorker(view.state)) ||
       (view.kind === 'automation' && view.active)

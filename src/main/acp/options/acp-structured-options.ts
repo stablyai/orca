@@ -1,4 +1,4 @@
-import { acpEffortOption, acpWithCurrentMode } from './acp-select-choices'
+import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
 import * as menu from './acp-model-menu'
 export type { AcpOptionWrite } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
@@ -133,12 +133,18 @@ export class AcpStructuredOptions {
       return false
     }
     const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
-    const current = this.currentValues()
     if (key !== 'model') {
-      return current.effort === native
+      return this.currentValues().effort === native
     }
-    const concrete = this.unobservedCurrent.has('effort') ? current.model : this.concreteModelId()
-    return concrete !== undefined && (current.model === native || concrete === native)
+    return this.unobservedCurrent.has('effort')
+      ? this.currentModel() === native
+      : this.runningModelId(native) !== undefined
+  }
+
+  /** The concrete model running when `model` names it or the current selector (a bare family). */
+  runningModelId(model: string): string | undefined {
+    const concrete = this.concreteModelId()
+    return concrete === model || this.currentModel() === model ? concrete : undefined
   }
 
   adoptSatisfiedWrite(key: string, value: string, write: menu.AcpOptionWrite): boolean {
@@ -354,9 +360,6 @@ export class AcpStructuredOptions {
   }
 
   private select(category: string): SelectOption | null {
-    const option = this.configOptions.find(
-      (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
-    )
-    return option && isSelect(option) ? option : null
+    return acpSelectByCategory(this.configOptions, category)
   }
 }

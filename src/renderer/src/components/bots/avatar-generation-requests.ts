@@ -2,6 +2,7 @@
 // that asked for it, and its picture lands on the bot it was asked for, once, unless a newer choice was
 // made since. A picture for a bot that exists is uploaded here behind the host's revision check; a host
 // without the check gets it from the open picker instead (BotPictureButton), still only while eligible.
+import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { botHostHas } from '@/lib/bot-host-status'
 import { useAppStore } from '@/store'
@@ -91,7 +92,7 @@ function fail(request: Request, failure: AvatarGenerationFailure): void {
 }
 
 function imageBlob(image: GeneratedAvatarImage): Blob {
-  const bytes = Uint8Array.from(atob(image.base64), (char) => char.charCodeAt(0))
+  const bytes = decodeBase64Bytes(image.base64)
   return new Blob([bytes], { type: image.mimeType })
 }
 

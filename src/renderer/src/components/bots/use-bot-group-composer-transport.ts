@@ -1,6 +1,7 @@
 // The group composer's structured transport: routes sends and attachment uploads to the room's host
 // using a stable member session id, and falls back to text-only on older paired servers.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -24,31 +25,17 @@ import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../native-chat/drafts/native-chat-
 import { botErrorText } from './bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotHostLabel } from './use-bot-host-label'
-import type { BotGroupPendingPost } from './bot-group-pending-post'
-
-type PendingUploadControl = {
-  id: string
-  decide: ((choice: 'retry' | 'discard') => void) | null
-}
+import {
+  type BotGroupPendingPost,
+  type PendingUploadControl,
+  settlePendingDecision
+} from './bot-group-pending-post'
 
 const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
   getSnapshot: () => [],
   subscribe: () => () => {},
   setOption: async () => ({ snapshot: [] }),
   invokeAction: async () => ({ snapshot: [] })
-}
-
-function settlePendingDecision(
-  active: PendingUploadControl | null,
-  choice: 'retry' | 'discard'
-): boolean {
-  if (!active?.decide) {
-    return false
-  }
-  const decide = active.decide
-  active.decide = null
-  decide(choice)
-  return true
 }
 
 export function useBotGroupComposerTransport(props: {
@@ -64,6 +51,9 @@ export function useBotGroupComposerTransport(props: {
 }) {
   const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
   const t = useTranslate()
+  const followUps = useAppStoreKey('settings', (settings) =>
+    settings ? (settings.botFollowUps ?? 'steer') : undefined
+  )
   const [pendingPost, setPendingPost] = useState<BotGroupPendingPost | null>(null)
   const activeRef = useRef<PendingUploadControl | null>(null)
   const suppressNextSyntheticErrorRef = useRef(false)
@@ -127,6 +117,7 @@ export function useBotGroupComposerTransport(props: {
           threadId: sendThreadId,
           revision: sendGroup.revision,
           messageId,
+          followUps,
           text,
           ...(images.length > 0 ? { images } : {})
         }

@@ -1,4 +1,3 @@
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { readStampedGitConfig, type StampedGitConfigKey } from '../input-stamps/stamped-git-config'
 import type { GetStatusOptions } from './get-status-options'
@@ -96,7 +95,6 @@ export async function listUntrackedDirectoryFiles(
     wslDistro: options.wslDistro,
     admissionTier: options.admissionTier,
     preferWslDirectGit: true,
-    env: gitOptionalLocksDisabledEnv(),
     signal: options.signal,
     onStdout: (chunk) => {
       const records = (carry + chunk).split('\0')
