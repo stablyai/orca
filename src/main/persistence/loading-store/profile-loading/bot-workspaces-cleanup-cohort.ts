@@ -15,19 +15,14 @@ export function keepBotWorkspacesCleanupOffForExistingProfiles(
   const savedSettings = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
   const missingGlobalChoice = !hasSavedBotWorkspacesChoice(savedSettings?.workspaceCleanupPolicy)
 
-  let rawReposById: Map<string, Record<string, unknown>> | undefined
+  // normalizeLoadedProfileState leaves repo.workspaceCleanupPolicy raw until read hydration, so each row's own rules carry its exact saved choice with zero cross-host collision or map allocations.
   let repos: PersistedState['repos'] | undefined
   for (let index = 0; index < state.repos.length; index += 1) {
     const repo = state.repos[index]
-    if (repo.workspaceCleanupPolicy?.mode !== 'custom') {
-      continue
-    }
-    rawReposById ??= indexRawSavedRepos(savedProfile.repos)
-    const rawSavedRepo = rawReposById.get(repo.id)
-    const rawPolicy = isRecord(rawSavedRepo?.workspaceCleanupPolicy)
-      ? rawSavedRepo.workspaceCleanupPolicy
-      : undefined
-    if (hasSavedBotWorkspacesChoice(rawPolicy?.rules)) {
+    if (
+      repo.workspaceCleanupPolicy?.mode !== 'custom' ||
+      hasSavedBotWorkspacesChoice(repo.workspaceCleanupPolicy.rules)
+    ) {
       continue
     }
     repos ??= [...state.repos]
@@ -71,19 +66,6 @@ function hasSavedBotWorkspacesChoice(policy: unknown): boolean {
     isRecord(policy.botWorkspaces) &&
     typeof policy.botWorkspaces.enabled === 'boolean'
   )
-}
-
-function indexRawSavedRepos(value: unknown): Map<string, Record<string, unknown>> {
-  const map = new Map<string, Record<string, unknown>>()
-  if (!Array.isArray(value)) {
-    return map
-  }
-  for (const entry of value) {
-    if (isRecord(entry) && typeof entry.id === 'string') {
-      map.set(entry.id, entry)
-    }
-  }
-  return map
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

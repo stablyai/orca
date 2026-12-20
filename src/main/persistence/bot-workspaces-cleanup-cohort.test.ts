@@ -8,6 +8,10 @@ import { getOrcaProfileDataFile } from '../orca-profiles/profile-storage-paths'
 import { initializeNewOrcaProfileState } from '../orca-profiles/storage/new-profile-state'
 import { listEnabledWorkspaceCleanupRules } from '../workspaces/cleanup/workspace-cleanup-enabled-rules'
 import { Store } from './loading-store/store'
+import { StoreRuntimeState } from './loading-store/store-runtime-state'
+import { keepBotWorkspacesCleanupOffForExistingProfiles } from './loading-store/profile-loading/bot-workspaces-cleanup-cohort'
+import { LoadedCohortMigrationOperations } from './loading-store/profile-loading/loaded-cohort-migrations'
+import { LoadedStateParsingOperations } from './loading-store/profile-loading/loaded-state-parsing'
 import {
   closeTestStores,
   createSqliteTestStore,
@@ -15,6 +19,7 @@ import {
   dataFile,
   makeRepo,
   readPersistedState,
+  readPersistedStateJson,
   testState,
   writeDataFile,
   writePersistedStateJson
@@ -64,6 +69,16 @@ function resetTestDir(): void {
   rmSync(testState.dir, { recursive: true, force: true })
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-bot-cleanup-cohort-'))
   installFakeAppEnvironment({ getPath: () => testState.dir })
+}
+
+function reloadSavedStateForDirtyCheck() {
+  const runtime = new StoreRuntimeState({ dataFile: dataFile() })
+  const loader = new LoadedStateParsingOperations(
+    runtime,
+    new LoadedCohortMigrationOperations(runtime)
+  )
+  const state = loader.loadFromAuthority(readPersistedStateJson())
+  return { state, loadNeedsSave: runtime.loadNeedsSave }
 }
 
 describe('bot workspaces cleanup existing-profile cohort', () => {
@@ -277,5 +292,144 @@ describe('bot workspaces cleanup existing-profile cohort', () => {
     writeDataFile(telemetryOnlyProfile)
     updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     expect(createStore().getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(true)
+  })
+
+  it('migrates same-id cross-host twin repos independently in both orderings without dirtying reopen', async () => {
+    const repoBotCleanupStates = (repos: ReturnType<Store['getRepos']>) =>
+      repos.map((repo) => [
+        repo.executionHostId,
+        repo.workspaceCleanupPolicy?.mode === 'custom'
+          ? repo.workspaceCleanupPolicy.rules.botWorkspaces.enabled
+          : undefined
+      ])
+
+    for (const sshEnabled of [false, true]) {
+      resetTestDir()
+      const legacyLocal = {
+        ...makeRepo({ id: 'repo-1', path: '/tmp/repo-1-local', executionHostId: 'local' }),
+        workspaceCleanupPolicy: { mode: 'custom', rules: legacyFiveRules }
+      }
+      const explicitSsh = makeRepo({
+        id: 'repo-1',
+        path: '/tmp/repo-1-ssh',
+        connectionId: 'ssh-1',
+        executionHostId: 'ssh:ssh-1',
+        workspaceCleanupPolicy: {
+          mode: 'custom',
+          rules: { ...legacyFiveRules, botWorkspaces: { enabled: sshEnabled } }
+        }
+      })
+
+      writePersistedStateJson(
+        dataFile(),
+        JSON.stringify({
+          ...legacyProfile({
+            workspaceCleanupPolicy: { ...legacyFiveRules, botWorkspaces: { enabled: false } }
+          }),
+          repos: [legacyLocal, explicitSsh]
+        })
+      )
+
+      const store = createStore()
+      expect(repoBotCleanupStates(store.getRepos())).toEqual([
+        ['local', false],
+        ['ssh:ssh-1', sshEnabled]
+      ])
+      if (!sshEnabled) {
+        expect(
+          [...listEnabledWorkspaceCleanupRules(store)].filter((rule) =>
+            rule.endsWith(':botWorkspaces')
+          )
+        ).toEqual([])
+      }
+      await store.flushAsync()
+      await closeTestStores()
+
+      const persisted = readPersistedState()
+      expect(repoBotCleanupStates(persisted.repos)).toEqual([
+        ['local', false],
+        ['ssh:ssh-1', sshEnabled]
+      ])
+
+      const cohortRuntime = { loadNeedsSave: false }
+      const secondPass = keepBotWorkspacesCleanupOffForExistingProfiles(
+        persisted,
+        persisted,
+        cohortRuntime
+      )
+      expect(cohortRuntime.loadNeedsSave).toBe(false)
+      expect(secondPass).toBe(persisted)
+      expect(secondPass.repos).toBe(persisted.repos)
+
+      const secondLoad = reloadSavedStateForDirtyCheck()
+      expect(secondLoad.loadNeedsSave).toBe(false)
+
+      const reopened = createStore()
+      expect(repoBotCleanupStates(reopened.getRepos())).toEqual([
+        ['local', false],
+        ['ssh:ssh-1', sshEnabled]
+      ])
+      await closeTestStores()
+    }
+
+    // Reverse order: earlier explicit local opt-in + later legacy SSH twin.
+    resetTestDir()
+    const explicitLocal = makeRepo({
+      id: 'repo-1',
+      path: '/tmp/repo-1-local',
+      executionHostId: 'local',
+      workspaceCleanupPolicy: {
+        mode: 'custom',
+        rules: { ...legacyFiveRules, botWorkspaces: { enabled: true } }
+      }
+    })
+    const legacySsh = {
+      ...makeRepo({
+        id: 'repo-1',
+        path: '/tmp/repo-1-ssh',
+        connectionId: 'ssh-1',
+        executionHostId: 'ssh:ssh-1'
+      }),
+      workspaceCleanupPolicy: { mode: 'custom', rules: legacyFiveRules }
+    }
+
+    writePersistedStateJson(
+      dataFile(),
+      JSON.stringify({
+        ...legacyProfile({
+          workspaceCleanupPolicy: { ...legacyFiveRules, botWorkspaces: { enabled: false } }
+        }),
+        repos: [explicitLocal, legacySsh]
+      })
+    )
+
+    const store = createStore()
+    expect(repoBotCleanupStates(store.getRepos())).toEqual([
+      ['local', true],
+      ['ssh:ssh-1', false]
+    ])
+    await store.flushAsync()
+    await closeTestStores()
+
+    const persisted = readPersistedState()
+    const cohortRuntime = { loadNeedsSave: false }
+    const secondPass = keepBotWorkspacesCleanupOffForExistingProfiles(
+      persisted,
+      persisted,
+      cohortRuntime
+    )
+    expect(cohortRuntime.loadNeedsSave).toBe(false)
+    expect(secondPass).toBe(persisted)
+    expect(secondPass.repos).toBe(persisted.repos)
+
+    const secondLoad = reloadSavedStateForDirtyCheck()
+    expect(secondLoad.loadNeedsSave).toBe(false)
+
+    const reopened = createStore()
+    expect(repoBotCleanupStates(reopened.getRepos())).toEqual([
+      ['local', true],
+      ['ssh:ssh-1', false]
+    ])
+    await closeTestStores()
   })
 })
