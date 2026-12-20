@@ -5,6 +5,7 @@ import { ProjectedAgentMenuItems } from '../../agent/launch-menu/AgentMenuItems'
 import { OpenAgentSettingsMenuItem } from '../../agent/launch-menu/OpenAgentSettingsMenuItem'
 import { TabBarAgentPickerEntry } from '../create-entry/TabBarAgentPickerEntry'
 import { useTabBarCreateMenuController } from './use-tab-bar-create-menu-controller'
+import { openGitGraph, useGitGraphOffered } from '@/lib/source-control/graph/git-graph-tab'
 import {
   TabBarStaticCreateMenu,
   type TabBarStaticCreateMenuActions
@@ -94,6 +95,10 @@ export const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   sharedBot,
   botGroup
 }: TabBarNewTabMenuBodyProps): React.JSX.Element {
+  const gitGraphOffered = useGitGraphOffered(worktreeId, newTabMenuOpen && !terminalOnly)
+  const onOpenGitGraph = gitGraphOffered
+    ? () => void openGitGraph(worktreeId, () => resolvedGroupId)
+    : undefined
   const createMenu = useTabBarCreateMenuController({
     worktreeId,
     resolvedGroupId,
@@ -118,6 +123,7 @@ export const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewSimulatorTab,
     onNewFileTab,
     onOpenFileTab,
+    onOpenGitGraph,
     queueNewActiveTerminalFocusAfterNewTabMenuClose,
     queueTerminalTabFocusAfterNewTabMenuClose,
     queueFocusAfterNewTabMenuClose
@@ -142,7 +148,8 @@ export const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
-    onOpenFileTab
+    onOpenFileTab,
+    onOpenGitGraph
   }
 
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null

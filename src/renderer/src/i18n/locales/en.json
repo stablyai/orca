@@ -35008,7 +35008,12 @@
     "branchName": "Branch name",
     "invalidBranchName": "This branch name is invalid. Choose a different name.",
     "createBranchFailed": "Orca couldn't create the branch. Check this repository in a terminal, then try again.",
-    "openDiff": "Open diff"
+    "openDiff": "Open diff",
+    "closeDetails": "Close commit details",
+    "keywordGraph": "graph",
+    "keywordHistory": "commit history",
+    "keywordBranches": "branches",
+    "keywordGit": "git"
   },
   "macosUpdateRequirement": {
     "title": "Orca updates now need macOS {{macos}}",

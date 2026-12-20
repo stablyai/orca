@@ -6,4 +6,6 @@ export type GitGraphHistoryView = {
   loading: boolean
   selectedId?: string
   revealId?: string
+  /** The user closed the commit details panel; selecting a commit opens it again. */
+  detailsClosed?: boolean
 }

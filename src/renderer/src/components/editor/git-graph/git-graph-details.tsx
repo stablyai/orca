@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
-import { Copy } from 'lucide-react'
+import { Copy, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -17,12 +17,14 @@ export function GitGraphDetails({
   item,
   commitActions,
   actions,
-  onParent
+  onParent,
+  onClose
 }: {
   item: GitHistoryItem
   commitActions?: ReactNode
   actions: ReturnType<typeof useGitHistoryCommitActions>
   onParent: (id: string) => void
+  onClose: () => void
 }) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -52,7 +54,23 @@ export function GitGraphDetails({
   return (
     <div>
       <div className="space-y-3 p-4">
-        <h2 className="break-words text-sm font-semibold">{item.subject}</h2>
+        <div className="flex items-start gap-2">
+          <h2 className="min-w-0 flex-1 break-words text-sm font-semibold">{item.subject}</h2>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className="-mr-2 -mt-0.5 shrink-0"
+                aria-label={t('gitGraph.closeDetails', 'Close commit details')}
+                onClick={onClose}
+              >
+                <X className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t('gitGraph.closeDetails', 'Close commit details')}</TooltipContent>
+          </Tooltip>
+        </div>
         {commitActions}
         {body && <p className="whitespace-pre-wrap break-words text-xs">{body}</p>}
         <div className="text-xs text-muted-foreground">

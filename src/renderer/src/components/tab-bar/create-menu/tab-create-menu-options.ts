@@ -12,6 +12,7 @@ export type TabCreateMenuOptionKind =
   | 'new-terminal'
   | 'new-terminal-shell'
   | 'open-markdown'
+  | 'open-git-graph'
   | 'new-plugin-file'
 
 /** A plugin's new-file type, as the + menu offers it. */
@@ -38,6 +39,7 @@ export type TabCreateMenuOptionsContext = {
   hasNewBrowser: boolean
   hasNewMarkdown: boolean
   hasOpenMarkdown: boolean
+  hasGitGraph?: boolean
   hasSimulator: boolean
   simulatorIsGoTo: boolean
   terminalOnly: boolean
@@ -163,6 +165,20 @@ export function buildTabCreateMenuOptions(
         t('auto.components.tab.bar.tab.create.menu.options.5f17fb9d0c', 'markdown'),
         t('auto.components.tab.bar.tab.create.menu.options.44caaf7b36', 'md'),
         t('auto.components.tab.bar.tab.create.menu.options.164c394bab', 'open file')
+      ]
+    })
+  }
+
+  if (context.hasGitGraph) {
+    options.push({
+      id: 'open-git-graph',
+      kind: 'open-git-graph',
+      label: t('gitGraph.title', 'Git Graph'),
+      keywords: [
+        t('gitGraph.keywordGraph', 'graph'),
+        t('gitGraph.keywordHistory', 'commit history'),
+        t('gitGraph.keywordBranches', 'branches'),
+        t('gitGraph.keywordGit', 'git')
       ]
     })
   }

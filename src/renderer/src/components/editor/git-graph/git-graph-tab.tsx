@@ -1,10 +1,15 @@
-import { getGitGraphViewport, setGitGraphViewport } from './git-graph-tab-controllers'
+import {
+  closeGitGraphDetails,
+  getGitGraphViewport,
+  setGitGraphViewport
+} from './git-graph-tab-controllers'
 import { useGitCommitActionsSupport } from '@/runtime/source-control/git/git-commit-actions-capability'
 import {
   GitGraphCommitActionControls,
   GitGraphCommitConfirmStrip
 } from './git-graph-commit-action-controls'
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useStore } from 'zustand'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { FileDiff, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -35,12 +40,14 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
   )
   const intlLocale = useIntlLocale()
   const history = useGitGraphHistory(worktreeId)
-  const { result, scope, selectedId, revealId, controller, loading } = history
+  const { result, scope, selectedId, revealId, controller, loading, detailsClosed } = history
   const commitActionSupport = useGitCommitActionsSupport(
     scope?.target ?? null,
     scope?.route.executionHostId ?? undefined
   )
   const workspaces = useGitGraphWorkspaces(scope)
+  // A pending confirmation lives in the details panel, so it reopens the panel.
+  const confirmPending = useStore(controller.actions.view, (state) => state.pending !== undefined)
   const [model] = useState(() => new GitGraphModel())
   const {
     rows,
@@ -103,6 +110,18 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
         .getState()
         .openFiles.some((file) => file.worktreeId === worktreeId && file.mode === 'git-graph'),
     [worktreeId]
+  )
+  // Clicking the selected commit again toggles its details, as the VS Code Git Graph does.
+  const selectRow = useCallback(
+    (id: string) => {
+      const view = controller.view.getState()
+      if (view.selectedId === id && !view.detailsClosed) {
+        closeGitGraphDetails(controller)
+      } else {
+        controller.select(id)
+      }
+    },
+    [controller]
   )
   const actions = useGitHistoryCommitActions({
     activeWorktreeId: worktreeId,
@@ -214,7 +233,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
                   workspaces={workspaces}
                   commitActionSupport={commitActionSupport}
                   actionsController={controller.actions}
-                  onSelect={controller.select}
+                  onSelect={selectRow}
                   onSwitchToWorkspace={controller.switchToWorkspace}
                   onOpenCommitDiff={actions.openHistoryCommitDiff}
                   onHandleCommitAction={actions.handleCommitAction}
@@ -239,34 +258,37 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
             </div>
           )}
         </div>
-        <aside className="w-80 min-w-64 shrink-0 overflow-y-auto border-l border-border scrollbar-sleek">
-          <GitGraphCommitConfirmStrip controller={controller.actions} />
-          {selected && (
-            <GitGraphDetails
-              key={selected.id}
-              item={selected}
-              commitActions={
-                <GitGraphCommitActionControls
-                  item={selected}
-                  controller={controller.actions}
-                  support={commitActionSupport}
-                  leading={
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      onClick={() => void actions.openHistoryCommitDiff(selected)}
-                    >
-                      <FileDiff className="size-3.5" />
-                      {t('gitGraph.openDiff', 'Open diff')}
-                    </Button>
-                  }
-                />
-              }
-              actions={actions}
-              onParent={(id) => void history.reveal(id)}
-            />
-          )}
-        </aside>
+        {((selected && !detailsClosed) || confirmPending) && (
+          <aside className="w-80 min-w-64 shrink-0 overflow-y-auto border-l border-border scrollbar-sleek">
+            <GitGraphCommitConfirmStrip controller={controller.actions} />
+            {selected && !detailsClosed && (
+              <GitGraphDetails
+                key={selected.id}
+                item={selected}
+                onClose={() => closeGitGraphDetails(controller)}
+                commitActions={
+                  <GitGraphCommitActionControls
+                    item={selected}
+                    controller={controller.actions}
+                    support={commitActionSupport}
+                    leading={
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => void actions.openHistoryCommitDiff(selected)}
+                      >
+                        <FileDiff className="size-3.5" />
+                        {t('gitGraph.openDiff', 'Open diff')}
+                      </Button>
+                    }
+                  />
+                }
+                actions={actions}
+                onParent={(id) => void history.reveal(id)}
+              />
+            )}
+          </aside>
+        )}
       </div>
     </div>
   )

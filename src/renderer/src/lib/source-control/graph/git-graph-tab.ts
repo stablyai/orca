@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { captureWorktreeOperationGenerationSnapshot } from '../../workspace/ownership/worktree-operation-generation'
 import { useAppStore } from '@/store/index'
@@ -171,4 +171,27 @@ export async function openGitGraph(
     },
     { reopenId: id, preview: false, targetGroupId: resolveTargetGroupId?.(), placementWorkspaceId }
   )
+}
+
+/** Whether to offer Git Graph for this workspace while `active`; false until the host proves support. */
+export function useGitGraphOffered(worktreeId: string, active: boolean): boolean {
+  const [probe, setProbe] = useState<{ worktreeId: string; supported: boolean }>()
+  useEffect(() => {
+    if (!active) {
+      return
+    }
+    let live = true
+    setProbe({ worktreeId, supported: gitGraphSupport(worktreeId) === true })
+    void probeGitGraphSupport(worktreeId)
+      .then((supported) => {
+        if (live) {
+          setProbe({ worktreeId, supported: supported === true })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [worktreeId, active])
+  return active && probe?.worktreeId === worktreeId && probe.supported
 }

@@ -1,5 +1,5 @@
 import React from 'react'
-import { FilePlus, FileText, Globe, Smartphone, TerminalSquare } from 'lucide-react'
+import { FilePlus, FileText, GitGraph, Globe, Smartphone, TerminalSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/MobileEmulatorTabIntroCallout'
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
@@ -17,6 +17,7 @@ import {
   type NewTabMenuSurface
 } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import {
+  CREATE_ROW_GIT_GRAPH_ID,
   CREATE_ROW_MOBILE_EMULATOR_ID,
   CREATE_ROW_TERMINAL_ID,
   type TabBarCreateRowItem
@@ -35,6 +36,8 @@ export type TabBarStaticCreateMenuActions = Pick<
 > & {
   /** Which + menu this is; the floating panel leads with Markdown and keeps its own layout. */
   newTabMenuSurface?: NewTabMenuSurface
+  /** Set only when this workspace's host can show Git Graph. */
+  onOpenGitGraph?: () => void
 }
 
 export function TabBarStaticCreateMenu({
@@ -70,7 +73,8 @@ export function TabBarStaticCreateMenu({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
-    onOpenFileTab
+    onOpenFileTab,
+    onOpenGitGraph
   } = props
   const pluginNewFiles = usePluginNewFiles()
   // A teammate's emulator streams the host's simulator to their own tab, as a paired desktop's does.
@@ -156,6 +160,17 @@ export function TabBarStaticCreateMenu({
           }
         ]
       : []
+  const gitGraphItems: TabBarCreateRowItem[] =
+    !terminalOnly && onOpenGitGraph
+      ? [
+          {
+            id: CREATE_ROW_GIT_GRAPH_ID,
+            label: t('gitGraph.title', 'Git Graph'),
+            icon: <GitGraph className={ICON_CLASS} />,
+            run: onOpenGitGraph
+          }
+        ]
+      : []
   const simulatorItems: TabBarCreateRowItem[] =
     onNewSimulatorTab && simulatorAvailable
       ? [
@@ -190,6 +205,7 @@ export function TabBarStaticCreateMenu({
           ...openMarkdownItems,
           ...terminalItems,
           ...browserItems,
+          ...gitGraphItems,
           ...simulatorItems
         ]
       : [
@@ -197,6 +213,7 @@ export function TabBarStaticCreateMenu({
           ...browserItems,
           ...markdownItems,
           ...openMarkdownItems,
+          ...gitGraphItems,
           ...simulatorItems
         ]
 

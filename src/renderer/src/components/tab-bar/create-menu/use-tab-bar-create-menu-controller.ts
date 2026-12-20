@@ -45,6 +45,7 @@ export function useTabBarCreateMenuController({
   onNewSimulatorTab,
   onNewFileTab,
   onOpenFileTab,
+  onOpenGitGraph,
   queueNewActiveTerminalFocusAfterNewTabMenuClose,
   queueTerminalTabFocusAfterNewTabMenuClose,
   queueFocusAfterNewTabMenuClose
@@ -74,6 +75,7 @@ export function useTabBarCreateMenuController({
   onNewSimulatorTab?: () => void
   onNewFileTab?: () => void
   onOpenFileTab?: () => void
+  onOpenGitGraph?: () => void
 } & Pick<
   TabBarCreateMenuShell,
   | 'queueNewActiveTerminalFocusAfterNewTabMenuClose'
@@ -139,6 +141,7 @@ export function useTabBarCreateMenuController({
         hasNewBrowser: !terminalOnly && managedBrowserCreationEnabled,
         hasNewMarkdown: !terminalOnly && Boolean(onNewFileTab),
         hasOpenMarkdown: !terminalOnly && Boolean(onOpenFileTab),
+        hasGitGraph: !terminalOnly && Boolean(onOpenGitGraph),
         hasSimulator:
           !terminalOnly &&
           mobileEmulatorEnabled &&
@@ -153,6 +156,7 @@ export function useTabBarCreateMenuController({
       onNewFileTab,
       onNewSimulatorTab,
       onOpenFileTab,
+      onOpenGitGraph,
       terminalOnly,
       windowsShellEntries,
       workspaceHasSimulatorTab
@@ -189,6 +193,9 @@ export function useTabBarCreateMenuController({
         break
       case 'open-markdown':
         onOpenFileTab?.()
+        break
+      case 'open-git-graph':
+        onOpenGitGraph?.()
         break
       case 'new-simulator':
       case 'go-to-simulator':

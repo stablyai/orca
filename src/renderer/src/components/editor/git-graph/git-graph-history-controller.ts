@@ -135,7 +135,7 @@ export class GitGraphHistoryController {
   select = (selectedId: string): void => {
     this.actions.cancel()
     this.navigation++
-    this.view.setState({ selectedId, revealId: undefined })
+    this.view.setState({ selectedId, revealId: undefined, detailsClosed: false })
   }
   clearReveal = (): void => {
     this.view.setState({ revealId: undefined })

@@ -40,3 +40,8 @@ export function getGitGraphViewport(
 ): number {
   return controller[field]
 }
+
+export function closeGitGraphDetails(controller: GitGraphHistoryController): void {
+  controller.actions.cancel()
+  controller.view.setState({ detailsClosed: true })
+}
