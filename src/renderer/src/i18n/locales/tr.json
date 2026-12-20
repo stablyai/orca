@@ -27792,7 +27792,13 @@
       },
       "consentTranscriptIndex": "Arama, oturum ayrıntılarında ve mesaj önizlemelerinde eşleşme arar. Konuşmaların tamamında aramak için tam metin aramasını açın (yerel dökümleri sansürlemeden dizinler). Eşleştirilmiş cihazlar da bunlarda arama yapabilir.",
       "noMatchesToShow": "Gösterilecek eşleşen oturum yok.",
-      "titleMatchesOnly": "Tam metin eşleşmesi yok. Başlığı veya ayrıntıları eşleşen oturumlar gösteriliyor."
+      "titleMatchesOnly": "Tam metin eşleşmesi yok. Başlığı veya ayrıntıları eşleşen oturumlar gösteriliyor.",
+      "sortSessionsWithDirectionAriaLabel": "Oturumları sırala: {{value0}}, {{value1}}",
+      "sortName": "Ad",
+      "sortNewestFirst": "Önce en yeni",
+      "sortOldestFirst": "Önce en eski",
+      "sortAToZ": "A'dan Z'ye",
+      "sortZToA": "Z'den A'ya"
     }
   },
   "sessionHistory": {

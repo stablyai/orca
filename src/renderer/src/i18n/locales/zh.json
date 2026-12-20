@@ -27729,7 +27729,13 @@
       "titleMatchesOnly": "没有全文匹配项。正在显示标题或详细信息匹配的会话",
       "resultCount_one": "{{count}} 个结果",
       "sessionCount_one": "{{count}} 个会话",
-      "sessionsShownOfLoaded_one": "已显示 {{shown}} / {{count}} 个会话"
+      "sessionsShownOfLoaded_one": "已显示 {{shown}} / {{count}} 个会话",
+      "sortSessionsWithDirectionAriaLabel": "会话排序：{{value0}}，{{value1}}",
+      "sortName": "名称",
+      "sortNewestFirst": "最新优先",
+      "sortOldestFirst": "最早优先",
+      "sortAToZ": "A 到 Z",
+      "sortZToA": "Z 到 A"
     }
   },
   "sessionHistory": {

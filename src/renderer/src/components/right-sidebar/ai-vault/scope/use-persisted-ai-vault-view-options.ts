@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   AI_VAULT_AGENTS,
+  defaultAiVaultSortDirection,
   type AiVaultAgent,
   type AiVaultGroup,
   type AiVaultSearchSort,
-  type AiVaultSort
+  type AiVaultSort,
+  type AiVaultSortDirection
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   createDefaultAiVaultViewOptions,
@@ -80,11 +82,13 @@ function updateDisabledAgents(update: (disabledAgents: AiVaultAgent[]) => AiVaul
 export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAgent[]): {
   agents: AiVaultAgent[]
   sort: AiVaultSort
+  sortDirection: AiVaultSortDirection
   searchSort: AiVaultSearchSort
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
   setSort: (sort: AiVaultSort) => void
+  setSortDirection: (sortDirection: AiVaultSortDirection) => void
   setSearchSort: (sort: AiVaultSearchSort) => void
   setGroup: (group: AiVaultGroup) => void
   setHideEmptySessions: (hide: boolean) => void
@@ -96,9 +100,21 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
   // Build batched menu writes on the updated module copy rather than stale rendered options.
   const options = useSyncExternalStore(subscribe, getOptions)
 
+  // A new sort starts in its own direction, so Oldest first never carries over as Z to A.
   const setSort = useCallback(
     (sort: AiVaultSort) =>
-      updateOptions((current) => (current.sort === sort ? current : { ...current, sort })),
+      updateOptions((current) =>
+        current.sort === sort
+          ? current
+          : { ...current, sort, sortDirection: defaultAiVaultSortDirection(sort) }
+      ),
+    []
+  )
+  const setSortDirection = useCallback(
+    (sortDirection: AiVaultSortDirection) =>
+      updateOptions((current) =>
+        current.sortDirection === sortDirection ? current : { ...current, sortDirection }
+      ),
     []
   )
   const setSearchSort = useCallback(
@@ -167,11 +183,13 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
   return {
     agents,
     sort: options.sort,
+    sortDirection: options.sortDirection,
     searchSort: options.searchSort,
     group: options.group,
     hideEmptySessions: options.hideEmptySessions,
     sessionLimit: options.sessionLimit,
     setSort,
+    setSortDirection,
     setSearchSort,
     setGroup,
     setHideEmptySessions,

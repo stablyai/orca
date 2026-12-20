@@ -21,11 +21,13 @@ import {
   type AiVaultScope,
   type AiVaultSession,
   type AiVaultSort,
+  type AiVaultSortDirection,
   aiVaultAgentLabel,
   isAiVaultSessionRecoverableEmpty,
   isAiVaultSessionResumableContent
 } from '../contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { sortAiVaultSessions } from './ai-vault-session-sort'
 import { sessionPreviewSearchText } from './ai-vault-session-display'
 
 // Truly empty only: preview-inferred turns and queued/subagent recovery content keep lost conversations visible.
@@ -48,6 +50,8 @@ export type AiVaultSessionFilterState = {
   agents: readonly AiVaultAgent[]
   scope: AiVaultScope
   sort: AiVaultSort
+  /** Absent means the sort's natural direction (`defaultAiVaultSortDirection`). */
+  sortDirection?: AiVaultSortDirection
   activeWorktreePaths: readonly string[]
   activeProjectKey?: string | null
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
@@ -115,10 +119,7 @@ export function filterAiVaultSessions(
   if (filtered.length < 2) {
     return filtered
   }
-  return filtered
-    .map((session) => ({ session, time: sessionSortTime(session, filters.sort) }))
-    .sort((left, right) => right.time - left.time)
-    .map(({ session }) => session)
+  return sortAiVaultSessions(filtered, filters.sort, filters.sortDirection)
 }
 
 export function groupAiVaultSessions(
@@ -277,11 +278,6 @@ function searchableMatchesTerm(text: SearchableSessionText, term: ComposedSearch
     return false
   }
   return text.composed.includes(term.composed)
-}
-
-function sessionSortTime(session: AiVaultSession, sort: AiVaultSort): number {
-  const value = sort === 'created' ? session.createdAt : session.updatedAt
-  return Date.parse(value ?? session.modifiedAt)
 }
 
 function getGroupIdentity(

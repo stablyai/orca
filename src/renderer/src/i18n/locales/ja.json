@@ -27716,7 +27716,13 @@
       "titleMatchesOnly": "全文検索に一致する結果はありません。タイトルまたは詳細が一致するセッションを表示しています。",
       "resultCount_one": "{{count}} 件の結果",
       "sessionCount_one": "{{count}} 件のセッション",
-      "sessionsShownOfLoaded_one": "{{count}} 件中 {{shown}} 件のセッション"
+      "sessionsShownOfLoaded_one": "{{count}} 件中 {{shown}} 件のセッション",
+      "sortSessionsWithDirectionAriaLabel": "セッションの並べ替え: {{value0}}、{{value1}}",
+      "sortName": "名前",
+      "sortNewestFirst": "最新順",
+      "sortOldestFirst": "古い順",
+      "sortAToZ": "A→Z順",
+      "sortZToA": "Z→A順"
     }
   },
   "sessionHistory": {

@@ -1244,7 +1244,13 @@
       },
       "consentTranscriptIndex": "A busca considera os detalhes das sessões e as prévias das mensagens. Para pesquisar conversas completas, ative a busca em texto completo (indexa as transcrições locais, sem ocultar conteúdo). Dispositivos pareados também podem pesquisá-las.",
       "noMatchesToShow": "Nenhuma sessão correspondente para mostrar.",
-      "titleMatchesOnly": "Nenhuma correspondência no texto completo. Mostrando sessões cujo título ou detalhes correspondem."
+      "titleMatchesOnly": "Nenhuma correspondência no texto completo. Mostrando sessões cujo título ou detalhes correspondem.",
+      "sortSessionsWithDirectionAriaLabel": "Ordenar sessões: {{value0}}, {{value1}}",
+      "sortName": "Nome",
+      "sortNewestFirst": "Mais recentes primeiro",
+      "sortOldestFirst": "Mais antigos primeiro",
+      "sortAToZ": "A a Z",
+      "sortZToA": "Z a A"
     }
   },
   "menu": {
