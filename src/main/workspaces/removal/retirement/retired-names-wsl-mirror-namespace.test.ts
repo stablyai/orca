@@ -1,0 +1,83 @@
+// A drive-path repo whose workspaces mirror into a WSL distro keys retirements by the mirrored path.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as DistroGate from '../../../wsl/discovery/wsl-background-distro-gate'
+import type * as DistroCatalog from '../../../wsl/discovery/distro-catalog'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { RetiredNameRegistry } from '../../../../shared/worktree/naming/retired-name-registry'
+
+vi.mock('../../../wsl/discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroGate>()),
+  readWslDistroRunningState: async () => 'running'
+}))
+vi.mock('../../../wsl/discovery/distro-catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroCatalog>()),
+  getWslHomeAsync: async () => '\\\\wsl.localhost\\Ubuntu\\home\\me'
+}))
+vi.mock('./worktree-retirement-discovery', () => ({
+  discoverRetiredWorktreeNames: async () => []
+}))
+
+import {
+  getRetiredNameRegistryForRepo,
+  retireGeneratedWorktreeName
+} from './worktree-name-retirement'
+
+const platform = process.platform
+beforeEach(() => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+})
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: platform })
+})
+
+function repo(id: string): Repo {
+  return { id, path: `C:\\src\\${id}`, displayName: id, badgeColor: '#000', addedAt: 0 }
+}
+
+function createStore() {
+  const byRepo = new Map<string, string[]>()
+  const byNamespace = new Map<string, string[]>()
+  const registry = (names: string[] | undefined): RetiredNameRegistry => ({
+    names: names ?? [],
+    exhaustedTiers: 0
+  })
+  return {
+    getRetiredWorktreeNameRegistry: (repoId: string) => registry(byRepo.get(repoId)),
+    getRetiredWorktreeNameRegistryForNamespace: (key: string) => registry(byNamespace.get(key)),
+    mergeRetiredWorktreeNames: () => false,
+    addRetiredWorktreeName: (repoId: string, name: string) => {
+      byRepo.set(repoId, [...(byRepo.get(repoId) ?? []), name])
+    },
+    mergeRetiredWorktreeNamesForNamespace: (key: string, names: Iterable<string>) => {
+      byNamespace.set(key, [...(byNamespace.get(key) ?? []), ...names])
+      return true
+    }
+  }
+}
+
+const unmirrored = { nestWorkspaces: false, workspaceDir: 'C:\\orca\\workspaces' }
+const mirrored = { ...unmirrored, wslMirrorDistro: 'Ubuntu' }
+
+it("keeps a removed twin's retired names, including ones stored under the old Windows key", async () => {
+  const store = createStore()
+  await retireGeneratedWorktreeName(store, repo('twin'), unmirrored, 'legacy-name')
+  await retireGeneratedWorktreeName(store, repo('twin'), mirrored, 'mirrored-name')
+
+  const registry = await getRetiredNameRegistryForRepo(store, repo('a'), [repo('a')], mirrored)
+
+  expect([...registry.names].sort()).toEqual(['legacy-name', 'mirrored-name'])
+})
+
+it('shares retired names with a registered twin that mirrors into the same distro', async () => {
+  const { getRetiredWorktreeNameRegistryForNamespace: _namespaces, ...store } = createStore()
+  await retireGeneratedWorktreeName(store, repo('twin'), mirrored, 'peer-name')
+
+  const registry = await getRetiredNameRegistryForRepo(
+    store,
+    repo('a'),
+    [repo('a'), repo('twin')],
+    mirrored
+  )
+
+  expect(registry.names).toEqual(['peer-name'])
+})
