@@ -206,8 +206,10 @@ export async function persistWorkspaceCleanupScanResult(
   snapshotDirectory: string,
   args: WorkspaceCleanupScanArgs,
   result: WorkspaceCleanupScanResult
-): Promise<void> {
+): Promise<WorkspaceCleanupScanResult> {
   const file = sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME)
+  // The scan's reply: it gains a refused repo's kept rows, so the dialog shows what the snapshot keeps.
+  let shown = result
   try {
     await withSidecarSnapshotQueue(file, async () => {
       const filteredResult = excludeRowsPrunedDuringScan(file, result)
@@ -229,7 +231,11 @@ export async function persistWorkspaceCleanupScanResult(
         const withKeptRows = await withRefusedRepoRowsKept(filteredResult, () =>
           readWorkspaceCleanupScanSnapshot(snapshotDirectory)
         )
-        await writeSnapshot(file, excludeRowsPrunedDuringScan(file, withKeptRows))
+        const persisted = excludeRowsPrunedDuringScan(file, withKeptRows)
+        if (withKeptRows !== filteredResult) {
+          shown = persisted
+        }
+        await writeSnapshot(file, persisted)
         lastPersistedScannedAtByFile.set(file, filteredResult.scannedAt)
         prunePersistedScanTimes()
         clearSupersededPrunes(file, result, true)
@@ -249,6 +255,7 @@ export async function persistWorkspaceCleanupScanResult(
   } catch (error) {
     console.warn('[workspace-cleanup] failed to persist scan snapshot:', error)
   }
+  return shown
 }
 
 async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(

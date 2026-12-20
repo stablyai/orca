@@ -5,6 +5,19 @@ function repoKey(repoId: string, executionHostId: string | undefined): string {
   return `${executionHostId ?? 'local'}\0${repoId}`
 }
 
+function refusedRepoKeys(result: WorkspaceCleanupScanResult): Set<string> {
+  return new Set(
+    result.errors
+      .filter((error) => isWslDistroNotRunningRefusal(error.message))
+      .map((error) => repoKey(error.repoId, error.executionHostId))
+  )
+}
+
+/** The scan's reply waits for the snapshot only when it must carry a refused repo's kept rows. */
+export function scanRefusedStoppedWslRepo(result: WorkspaceCleanupScanResult): boolean {
+  return refusedRepoKeys(result).size > 0
+}
+
 /**
  * A repo refused for a stopped WSL distro (E9) was not scanned, so a broad scan keeps its last
  * snapshot rows instead of dropping them. Reads the snapshot only when some repo was refused.
@@ -13,11 +26,7 @@ export async function withRefusedRepoRowsKept(
   result: WorkspaceCleanupScanResult,
   readPrevious: () => Promise<WorkspaceCleanupScanResult | null>
 ): Promise<WorkspaceCleanupScanResult> {
-  const refused = new Set(
-    result.errors
-      .filter((error) => isWslDistroNotRunningRefusal(error.message))
-      .map((error) => repoKey(error.repoId, error.executionHostId))
-  )
+  const refused = refusedRepoKeys(result)
   if (refused.size === 0) {
     return result
   }
