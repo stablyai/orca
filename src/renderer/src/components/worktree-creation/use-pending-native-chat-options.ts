@@ -54,7 +54,9 @@ export function usePendingNativeChatOptions(
   const settings = useAppStoreKey('settings')
   const launchSeed = useMemo(
     () =>
-      target?.kind === 'local' && agent ? structuredLaunchSeedOptions(settings, agent) : undefined,
+      target?.kind === 'local' && agent
+        ? structuredLaunchSeedOptions(settings, agent, 'chat')
+        : undefined,
     [agent, settings, target?.kind]
   )
   const seedsModel = launchSeed?.model !== undefined

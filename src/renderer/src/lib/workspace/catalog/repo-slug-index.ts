@@ -23,6 +23,18 @@ import { createBoundedGenerationMap } from '../../bounded-generation-map'
 
 const slugResolutionInFlight = new Map<string, Promise<string | null>>()
 
+export async function waitForPendingRepoSlugs(keys: ReadonlyMap<string, unknown>): Promise<void> {
+  // A child preview loads before the workspace provider starts its own slug lookup.
+  await Promise.resolve()
+  const pending: Promise<string | null>[] = []
+  for (const [key, resolution] of slugResolutionInFlight) {
+    if (keys.has(key)) {
+      pending.push(resolution)
+    }
+  }
+  await Promise.all(pending)
+}
+
 // Invalidation cannot cancel in-flight writes; gate cache commits by key generation so removed/changed slugs cannot repopulate.
 const slugResolutionGenerations = createBoundedGenerationMap(1024)
 

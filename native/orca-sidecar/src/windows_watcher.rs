@@ -11,14 +11,14 @@ use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-const FILE_LIST_DIRECTORY: u32 = 0x0001;
+pub(crate) const FILE_LIST_DIRECTORY: u32 = 0x0001;
 const FILE_SHARE_ALL: u32 = 0x0000_0007;
 const OPEN_EXISTING: u32 = 3;
 const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
 const INVALID_HANDLE_VALUE: *mut c_void = -1isize as *mut c_void;
 
-const FILE_NOTIFY_FILTER: u32 = 0x0000_0001 // FILE_NAME
+pub(crate) const FILE_NOTIFY_FILTER: u32 = 0x0000_0001 // FILE_NAME
     | 0x0000_0002 // DIR_NAME
     | 0x0000_0004 // ATTRIBUTES
     | 0x0000_0008 // SIZE
@@ -36,21 +36,21 @@ const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_OPERATION_ABORTED: u32 = 995;
-const ERROR_IO_PENDING: u32 = 997;
-const ERROR_NOTIFY_ENUM_DIR: u32 = 1022;
+pub(crate) const ERROR_IO_PENDING: u32 = 997;
+pub(crate) const ERROR_NOTIFY_ENUM_DIR: u32 = 1022;
 
-const WAIT_OBJECT_0: u32 = 0;
-const WAIT_TIMEOUT: u32 = 258;
-const DIR_BUFFER_BYTES: usize = 64 * 1024;
+pub(crate) const WAIT_OBJECT_0: u32 = 0;
+pub(crate) const WAIT_TIMEOUT: u32 = 258;
+pub(crate) const DIR_BUFFER_BYTES: usize = 64 * 1024;
 const ROOT_IDLE_CHECK_MS: u32 = 1000;
 
 #[repr(C)]
-struct Overlapped {
-    internal: usize,
-    internal_high: usize,
-    offset: u32,
-    offset_high: u32,
-    h_event: *mut c_void,
+pub(crate) struct Overlapped {
+    pub(crate) internal: usize,
+    pub(crate) internal_high: usize,
+    pub(crate) offset: u32,
+    pub(crate) offset_high: u32,
+    pub(crate) h_event: *mut c_void,
 }
 
 #[repr(C)]
@@ -78,7 +78,7 @@ extern "system" {
         dw_flags_and_attributes: u32,
         h_template_file: *mut c_void,
     ) -> *mut c_void;
-    fn ReadDirectoryChangesW(
+    pub(crate) fn ReadDirectoryChangesW(
         h_directory: *mut c_void,
         lp_buffer: *mut c_void,
         n_buffer_length: u32,
@@ -88,32 +88,32 @@ extern "system" {
         lp_overlapped: *mut Overlapped,
         lp_completion_routine: *mut c_void,
     ) -> i32;
-    fn CreateEventW(
+    pub(crate) fn CreateEventW(
         lp_event_attributes: *mut c_void,
         b_manual_reset: i32,
         b_initial_state: i32,
         lp_name: *const u16,
     ) -> *mut c_void;
-    fn SetEvent(h_event: *mut c_void) -> i32;
-    fn ResetEvent(h_event: *mut c_void) -> i32;
-    fn WaitForMultipleObjects(
+    pub(crate) fn SetEvent(h_event: *mut c_void) -> i32;
+    pub(crate) fn ResetEvent(h_event: *mut c_void) -> i32;
+    pub(crate) fn WaitForMultipleObjects(
         n_count: u32,
         lp_handles: *const *mut c_void,
         b_wait_all: i32,
         dw_milliseconds: u32,
     ) -> u32;
-    fn GetOverlappedResult(
+    pub(crate) fn GetOverlappedResult(
         h_file: *mut c_void,
         lp_overlapped: *mut Overlapped,
         lp_number_of_bytes_transferred: *mut u32,
         b_wait: i32,
     ) -> i32;
-    fn CancelIoEx(h_file: *mut c_void, lp_overlapped: *mut Overlapped) -> i32;
+    pub(crate) fn CancelIoEx(h_file: *mut c_void, lp_overlapped: *mut Overlapped) -> i32;
     fn GetFileInformationByHandle(
         h_file: *mut c_void,
         lp_file_information: *mut ByHandleFileInformation,
     ) -> i32;
-    fn GetLastError() -> u32;
+    pub(crate) fn GetLastError() -> u32;
     fn CloseHandle(h_object: *mut c_void) -> i32;
 }
 
@@ -128,7 +128,11 @@ fn to_wide_nul(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
 }
 
-fn open_dir_handle(path: &Path, desired_access: u32, overlapped: bool) -> Result<*mut c_void, u32> {
+pub(crate) fn open_dir_handle(
+    path: &Path,
+    desired_access: u32,
+    overlapped: bool,
+) -> Result<*mut c_void, u32> {
     let wide = to_wide_nul(path);
     let flags = if overlapped {
         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED
@@ -171,6 +175,16 @@ fn query_dir_identity(handle: *mut c_void) -> Option<WinDirIdentity> {
     })
 }
 
+/// Volume serial and file index: a replacement changes them even when size and times match.
+pub(crate) fn file_identity(path: &Path) -> Option<(u64, u64)> {
+    // Canonical paths carry the long-path prefix.
+    let native = std::fs::canonicalize(path).ok()?;
+    let handle = HandleGuard(open_dir_handle(&native, 0, false).ok()?);
+    let id = query_dir_identity(handle.0)?;
+    let index = (u64::from(id.index_high) << 32) | u64::from(id.index_low);
+    Some((id.volume_serial.into(), index))
+}
+
 enum RootProbeOutcome {
     Same,
     GoneOrReplaced,
@@ -200,9 +214,11 @@ fn probe_root_identity(native_root: &Path, expected: Option<WinDirIdentity>) -> 
     }
 }
 
-struct HandleGuard(*mut c_void);
-// SAFETY: Win32 kernel HANDLEs are process-global tokens safe to transfer across threads.
+pub(crate) struct HandleGuard(pub(crate) *mut c_void);
+// SAFETY: Win32 kernel HANDLEs are process-global tokens safe to transfer and share across threads.
 unsafe impl Send for HandleGuard {}
+// SAFETY: as above; callers only pass the HANDLE value to thread-safe Win32 calls.
+unsafe impl Sync for HandleGuard {}
 
 impl Drop for HandleGuard {
     fn drop(&mut self) {
