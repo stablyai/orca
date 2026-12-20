@@ -190,7 +190,9 @@ export function useNativeChatHarnessSwitch(args: {
       if (!setNativeChatComposerTargetSelection(scopeKey, nextDraft)) {
         return false
       }
-      if (!stagedTargetSupported) {
+      // The running agent's own picks apply at once when nothing is staged here or on the host.
+      const nothingToClear = !nextDraft && !previousPicked && latestHostStagedRef.current === null
+      if (!stagedTargetSupported || nothingToClear) {
         return true
       }
       const seq = ++requestSeqRef.current
