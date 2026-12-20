@@ -21,6 +21,7 @@ export type MobileNativeChatNotificationRowProps = {
   /** Not taken yet, or waiting: the row is quieter. */
   dimmed?: boolean
   onPress?: () => void
+  onLongPress?: () => void
   accessibilityLabel?: string
   fontScale: number
   testID?: string
@@ -34,6 +35,7 @@ export function MobileNativeChatNotificationRow({
   trailing,
   dimmed = false,
   onPress,
+  onLongPress,
   accessibilityLabel,
   fontScale,
   testID
@@ -45,8 +47,9 @@ export function MobileNativeChatNotificationRow({
       accessibilityLabel={
         accessibilityLabel ?? [title, preview, trailing].filter(Boolean).join(', ')
       }
-      disabled={!onPress}
+      disabled={!onPress && !onLongPress}
       onPress={onPress}
+      onLongPress={onLongPress}
       style={({ pressed }) => [
         styles.row,
         dimmed && styles.dimmed,

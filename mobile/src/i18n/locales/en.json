@@ -2013,7 +2013,9 @@
         "ran": "Ran",
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",
-        "waitOver": "Wait over"
+        "waitOver": "Wait over",
+        "since": "since {{time}}",
+        "showMore": "Show {{count}} more"
       },
       "botRequest": {
         "asked": "Asked",
@@ -4645,7 +4647,9 @@
         "task": "Task from",
         "update": "Update from",
         "message": "Message from",
-        "notSentYet": "not sent yet"
+        "notSentYet": "not sent yet",
+        "notTakenYet": "Not taken yet",
+        "namesAndMore": "{{names}} and {{count}} more"
       },
       "unnamedRecipient": "an agent",
       "recipientName": "{{name}}",

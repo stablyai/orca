@@ -7,15 +7,30 @@ import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-pl
 import { useMobileFoldedRequestMail } from '../bot-cards/mobile-bot-request-folded-mail'
 import { View } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { useThemedStyles } from '../../../../theme/themed-styles'
 import type { MobileNativeChatDisclosureStore } from '../viewport/mobile-native-chat-disclosure-store'
-import { MobileBotUpdateGroupRow, stylesSheet } from '../messages/MobileBotUpdateGroupRow'
+import {
+  MobileBotUpdateCardSegment,
+  MobileBotUpdateGroupRow
+} from '../messages/MobileBotUpdateGroupRow'
 import type { MobileNativeChatTurnDisclosureResult } from '../turn-state/mobile-native-chat-turn-disclosure-types'
 import type { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
-import { mobileBotUpdateGroups, mobileBotUpdateKey } from './mobile-bot-update-groups'
+import {
+  mobileBotUpdateGroups,
+  mobileBotUpdateKey,
+  type MobileBotUpdateGroup
+} from './mobile-bot-update-groups'
 
 const NEVER_SUBSCRIBE = (): (() => void) => () => {}
 const ZERO = (): number => 0
+/** An opened group past this many members shows the first few and "Show N more". */
+const SHOWN_MEMBERS = 5
+
+const allKey = (group: MobileBotUpdateGroup) => `${group.key}:all`
+
+/** How many members an opened group draws; a linked member's group draws them all. */
+function shownMembers(group: MobileBotUpdateGroup, all: boolean): number {
+  return all || group.updates.length <= SHOWN_MEMBERS ? group.updates.length : SHOWN_MEMBERS - 1
+}
 
 export function useMobileBotUpdateList(
   { listMessages, resolveRow, presentation }: MobileNativeChatTurnDisclosureResult,
@@ -43,7 +58,6 @@ export function useMobileBotUpdateList(
     enabled && disclosures.getVersion ? disclosures.getVersion : ZERO,
     enabled && disclosures.getVersion ? disclosures.getVersion : ZERO
   )
-  const styles = useThemedStyles(stylesSheet)
   const foldedMail = useMobileFoldedRequestMail(enabled)
   const groups = useMemo(
     () =>
@@ -89,9 +103,11 @@ export function useMobileBotUpdateList(
       }
       if (
         group &&
-        group.updates[0] !== row &&
         group !== targetGroup &&
-        group.openKeys.length === 0
+        (group.openKeys.length === 0
+          ? group.updates[0] !== row
+          : group.updates.indexOf(row) >=
+            shownMembers(group, disclosures.read(allKey(group)) === true))
       ) {
         return false
       }
@@ -134,33 +150,52 @@ export function useMobileBotUpdateList(
         return renderItem(original)
       }
       const open = targetGroup === group || group.openKeys.length > 0
+      const first = group.updates[0] === item
+      const header = (
+        <MobileBotUpdateGroupRow
+          group={group}
+          fontScale={fontScale}
+          open={open}
+          onToggle={() => {
+            if (open && group === targetGroup) {
+              itemNavigation?.complete('aborted')
+            }
+            if (!open) {
+              releaseFollow()
+              disclosures.write(group.key, true)
+            }
+            for (const key of group.openKeys) {
+              disclosures.write(key, false)
+            }
+            if (open && disclosures.read(allKey(group))) {
+              disclosures.write(allKey(group), false)
+            }
+          }}
+        />
+      )
+      if (!open) {
+        return <View testID={mobileNativeChatRowId(keyOf(item))}>{first ? header : null}</View>
+      }
+      const shown = shownMembers(
+        group,
+        group === targetGroup || disclosures.read(allKey(group)) === true
+      )
+      const last = group.updates.indexOf(item) === shown - 1
       return (
         <View testID={mobileNativeChatRowId(keyOf(item))}>
-          {group.updates[0] === item ? (
-            <MobileBotUpdateGroupRow
-              group={group}
-              fontScale={fontScale}
-              open={open}
-              onToggle={() => {
-                if (open && group === targetGroup) {
-                  itemNavigation?.complete('aborted')
-                }
-                if (!open) {
-                  releaseFollow()
-                  disclosures.write(group.key, true)
-                }
-                for (const key of group.openKeys) {
-                  disclosures.write(key, false)
-                }
-              }}
-            />
-          ) : null}
-          {open ? (
-            <View>
-              <View pointerEvents="none" style={styles.rail} />
-              {renderItem(original)}
-            </View>
-          ) : null}
+          <MobileBotUpdateCardSegment
+            first={first}
+            last={last}
+            more={last ? group.updates.length - shown : 0}
+            onShowMore={() => {
+              releaseFollow()
+              disclosures.write(allKey(group), true)
+            }}
+            fontScale={fontScale}
+          >
+            {first ? header : null}
+            {renderItem(original)}
+          </MobileBotUpdateCardSegment>
         </View>
       )
     },
@@ -172,7 +207,6 @@ export function useMobileBotUpdateList(
       itemNavigation,
       disclosures,
       fontScale,
-      styles,
       keyOf,
       releaseFollow
     ]
