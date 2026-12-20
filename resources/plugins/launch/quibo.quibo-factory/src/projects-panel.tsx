@@ -1,4 +1,5 @@
 import { atom, Badge, Button, Card, Heading, plugin, read, Row, set, Stack, Text } from 'orca'
+import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { pathTail } from './path-tail'
 import type { Projects } from './projects-protocol'
 
@@ -30,6 +31,7 @@ async function switchTo(id: string): Promise<void> {
 
 // Hidden component panels are closed, which ends the polling.
 export function setup(): void {
+  watchOrgSwitcher()
   void load()
   setInterval(() => void load(), POLL_MS)
 }
@@ -59,6 +61,7 @@ export default function Panel() {
   const failed = read(switchError)
   return (
     <Stack gap="md">
+      <OrgSwitcher />
       <Heading>Projects</Heading>
       {current === null ? <Text muted>Loading projects</Text> : null}
       {current?.error ? <Text tone="danger">{current.error}</Text> : null}

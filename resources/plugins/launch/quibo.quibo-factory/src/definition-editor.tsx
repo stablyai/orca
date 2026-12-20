@@ -80,7 +80,7 @@ export function DefinitionActions(props: {
 }) {
   const { target, path, onDone } = props
   return (
-    <Row gap="sm">
+    <Row gap="sm" wrap>
       <Button size="sm" variant="outline" disabled={read(busy)} onPress={() => void open(target, path)}>
         Edit
       </Button>

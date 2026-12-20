@@ -1,9 +1,10 @@
 import { createEngineClient } from './quibo-engine-client.mjs'
 import { createEngineReader, readEngineToken } from './quibo-core.mjs'
+import { activeOrganisation, selectOrganisation } from './organisations.mjs'
 import { openReader } from './reader.mjs'
 
 /**
- * The orgs engine, used when the `engineUrl` setting is filled in.
+ * The active org's engine, when one is configured.
  * @param {import('orca/worker').OrcaWorker} orca
  */
 export function createEngineSource(orca) {
@@ -11,9 +12,8 @@ export function createEngineSource(orca) {
   let revision = 0
   const listeners = new Set()
 
-  async function setting(key) {
-    return String((await orca.settings.get(key)) ?? '').trim()
-  }
+  const active = () => activeOrganisation(orca)
+  const switchListeners = new Set()
 
   function close() {
     if (!current) {
@@ -28,19 +28,20 @@ export function createEngineSource(orca) {
 
   /** Which org is open; card ids like T-1 repeat across orgs. Empty without an engine. */
   async function organisation() {
-    const url = await setting('engineUrl')
-    return url ? `${url} ${await setting('engineTokenFile')}` : ''
+    const org = await active()
+    return org ? `${org.engineUrl} ${org.engineTokenFile}` : ''
   }
 
   /** Null when no engine is configured. An unreachable one fails on its first call. */
   async function client() {
     const asked = await organisation()
-    const url = await setting('engineUrl')
-    if (!url) {
+    const org = await active()
+    if (!org) {
       close()
       return null
     }
-    const token = await readEngineToken(await setting('engineTokenFile'))
+    const url = org.engineUrl
+    const token = await readEngineToken(org.engineTokenFile)
     // A switch while the token was read must not bring the previous org's client back.
     if ((await organisation()) !== asked) {
       return client()
@@ -63,8 +64,19 @@ export function createEngineSource(orca) {
   return {
     client,
     organisation,
+    active,
+    async switchTo(name) {
+      if (!(await selectOrganisation(orca, name))) {
+        return false
+      }
+      close()
+      revision += 1
+      switchListeners.forEach((listener) => listener())
+      return true
+    },
+    onSwitch: (listener) => switchListeners.add(listener),
     async configured() {
-      return Boolean(await setting('engineUrl'))
+      return Boolean(await active())
     },
     /** Sample data wins over the engine, as it does over the factory. */
     async openTickets(envFile, sample) {

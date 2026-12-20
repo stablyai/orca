@@ -30,6 +30,8 @@ import { registerMachines } from './engine-machines.mjs'
 import { registerEngineSession } from './engine-session.mjs'
 import { registerOrgDefinitions } from './engine-definitions.mjs'
 import { registerWorkflows } from './engine-workflows.mjs'
+import { registerOrganisationSwitcher } from './organisation-switcher.mjs'
+import { migrateOrganisations } from './organisations.mjs'
 
 const TICKET_LIMIT = 500
 
@@ -39,6 +41,8 @@ export default async function activate(orca) {
   bindProjects(projects.session)
   registerInbox(orca)
   watchUnread(orca)
+  // A refused write leaves the single-engine settings in use.
+  await migrateOrganisations(orca).catch(() => {})
   const engine = createEngineSource(orca)
   watchNeedsOmar(orca, registerNeedsOmar(orca, engine.openTickets, engine))
   // Sends what was still queued when the worker last stopped.
@@ -54,6 +58,7 @@ export default async function activate(orca) {
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })
   orca.panels.handle('organisation', () => engine.organisation())
+  registerOrganisationSwitcher(orca, engine)
   registerMachineLabels(orca, engine)
   registerMachines(orca, engine)
   registerGoals(orca, engine)
