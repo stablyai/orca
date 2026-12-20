@@ -72,7 +72,8 @@ function openComposer(
       sendHeld: false,
       submission: { send: onSend, messageDelivery: true },
       peekSendClassification: () => 'chat',
-      completeItem: noop
+      completeItem: noop,
+      agentCommands: []
     })
   )
   return {
