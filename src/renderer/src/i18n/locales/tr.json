@@ -35717,6 +35717,11 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "selectAll": "Tümünü seç",
+      "clearAll": "Seçimi kaldır",
+      "required": "En az bir depo seçin.",
+      "search": "Dal arayın veya girin",
+      "useRef": "“{{ref}}” değerini girildiği gibi kullan",
       "title": "Üye temel branch'leri ({{count}})",
       "overrideCount": "{{count}} geçersiz kılındı",
       "usingDefaults": "Proje varsayılanları",

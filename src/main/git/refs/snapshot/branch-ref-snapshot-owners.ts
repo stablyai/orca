@@ -3,9 +3,13 @@ import {
   resolveBranchSnapshotIdentity,
   type BranchSnapshotIdentity
 } from './branch-ref-snapshot-identity'
+import { getErrorCode } from '../../worktrees/worktree-operation-options'
+import { compareCheckoutStamps } from './branch-ref-snapshot-checkout-stamp'
 import type { BranchRef } from './branch-ref-snapshot-data'
 import {
   BRANCH_SNAPSHOT_MAX_BYTES,
+  matchesBranchCapture,
+  type BranchCaptureEvidence,
   type BranchRefSnapshot,
   type BranchSnapshotRetention
 } from './branch-ref-snapshot-read'
@@ -42,6 +46,19 @@ export type Owner = {
 }
 export type BranchSnapshotSignals = {
   subscribe(commonDir: string, listener: () => void): () => void
+}
+
+function checkoutPathChanged(error: unknown): boolean {
+  const code = getErrorCode(error)
+  if (code === 'EINVAL') {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'syscall' in error &&
+      error.syscall === 'readlink'
+    )
+  }
+  return code !== undefined && ['ENOENT', 'ENOTDIR', 'ELOOP', 'ESTALE', 'EISDIR'].includes(code)
 }
 
 export class BranchSnapshotOwners {
@@ -156,14 +173,43 @@ export class BranchSnapshotOwners {
     return created
   }
 
-  async validate(identity: BranchSnapshotIdentity, owner?: Owner): Promise<void> {
-    const current = await resolveBranchSnapshotIdentity(identity.cwd, identity.git)
-    if (!current || current.key !== identity.key || current.checkoutKey !== identity.checkoutKey) {
-      if (owner) {
-        this.retire(owner)
+  async validate(
+    identity: BranchSnapshotIdentity,
+    owner?: Owner,
+    captured?: BranchCaptureEvidence | null
+  ): Promise<void> {
+    let before = identity
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const current = await resolveBranchSnapshotIdentity(before.cwd, before.git).catch(
+        (error: unknown) => {
+          if (before.git.requireCheckoutRoot && checkoutPathChanged(error)) {
+            return null
+          }
+          throw error
+        }
+      )
+      if (!current || current.key !== before.key || current.checkoutKey !== before.checkoutKey) {
+        break
       }
-      throw new BranchSnapshotIdentityChanged()
+      const change = compareCheckoutStamps(before.checkoutStamp, current.checkoutStamp)
+      if (change === 'stable' && before.memberGitDirMtime === current.memberGitDirMtime) {
+        return
+      }
+      // Confirm once. The confirmation itself must span a stable checkout.
+      if (
+        change === 'changed' ||
+        attempt > 0 ||
+        !captured ||
+        !(await matchesBranchCapture(current.cwd, current.git, captured))
+      ) {
+        break
+      }
+      before = current
     }
+    if (owner) {
+      this.retire(owner)
+    }
+    throw new BranchSnapshotIdentityChanged()
   }
 
   reset(): void {
