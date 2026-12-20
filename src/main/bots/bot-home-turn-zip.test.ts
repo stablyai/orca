@@ -206,7 +206,9 @@ async function createBotHomeZipHarness(options?: {
 
 it('delivers the final Home ZIP by its original name and bytes only to a caller with chat access', async () => {
   const harness = await createBotHomeZipHarness()
-  const archive = join(harness.realHome, 'release notes.zip')
+  const nested = join(harness.realHome, 'releases')
+  const archive = join(nested, 'release notes.zip')
+  await mkdir(nested)
   await writeFile(archive, ZIP)
   try {
     await harness.install()
@@ -260,13 +262,17 @@ it('rejects hard-linked outside ZIPs before storing bytes and records a failure 
 })
 
 it.skipIf(process.platform === 'win32')(
-  'rejects no-follow symlink opens before reading bytes',
+  'rejects no-follow symlink opens and symlinked parent directories before reading bytes',
   async () => {
     const harness = await createBotHomeZipHarness()
-    const outside = join(harness.rig.root, 'outside-secret.zip')
+    const outsideDir = join(harness.rig.root, 'outside-dir')
+    const outside = join(outsideDir, 'outside-secret.zip')
     const symlinkPath = join(harness.realHome, 'link.zip')
+    const symlinkParent = join(harness.realHome, 'escaped')
+    await mkdir(outsideDir)
     await writeFile(outside, ZIP)
     await symlink(outside, symlinkPath)
+    await symlink(outsideDir, symlinkParent, 'dir')
     try {
       if (typeof constants.O_NOFOLLOW === 'number') {
         await expect(
@@ -275,6 +281,16 @@ it.skipIf(process.platform === 'win32')(
           code: 'ELOOP'
         })
       }
+      await harness.install()
+      await harness.rig.host.setSessionTabVisibility(CHAT, true)
+      const escapedZip = join(symlinkParent, 'outside-secret.zip')
+      const { replyItemId } = await harness.completeTurnWithPath(escapedZip)
+      await eventually(async () =>
+        expect(await harness.failureNotice(replyItemId)).toBe(
+          'Could not attach outside-secret.zip to this chat.'
+        )
+      )
+      expect(await harness.attachmentPath(replyItemId)).toBe(escapedZip)
     } finally {
       await harness.dispose()
     }

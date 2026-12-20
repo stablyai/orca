@@ -1,5 +1,6 @@
+import { constants } from 'node:fs'
+import { lstat, open, readlink, realpath, type FileHandle } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
-import { lstat, realpath } from 'node:fs/promises'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../shared/agent-session/agent-session-attachments'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
@@ -14,6 +15,9 @@ export type BotHomeZipReadResult =
   | { ok: true; bytes: Buffer }
   | { ok: false; reason: 'failed' | 'too-large' }
 
+const PINNED_DIR_FLAGS =
+  constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0)
+
 function relativeWithinRoot(root: string, candidate: string): string | null {
   const rel = relative(root, candidate)
   if (!rel || isAbsolute(rel) || /^[A-Za-z]:/.test(rel) || rel.split(/[\\/]/).includes('..')) {
@@ -22,7 +26,74 @@ function relativeWithinRoot(root: string, candidate: string): string | null {
   return rel
 }
 
-/** Confines, validates a single-link no-follow handle before reading, and reads bounded ZIP bytes. */
+async function openConfinedZipNoFollow(
+  realRoot: string,
+  relativePath: string
+): Promise<Awaited<ReturnType<typeof openLocalRegularFile>> | null> {
+  const segments = relativePath.split('/').filter(Boolean)
+  if (segments.length === 0 || segments.some((segment) => segment === '.' || segment === '..')) {
+    return null
+  }
+  const parents = segments.slice(0, -1)
+  const leaf = segments.at(-1)!
+  const expected = join(realRoot, ...segments)
+
+  if (process.platform === 'linux') {
+    // Walk every parent directory via pinned /proc/self/fd handles so a parent symlink swap cannot redirect open.
+    let dirHandle: FileHandle
+    try {
+      dirHandle = await open(realRoot, PINNED_DIR_FLAGS)
+    } catch {
+      return null
+    }
+    try {
+      if ((await readlink(`/proc/self/fd/${dirHandle.fd}`).catch(() => null)) !== realRoot) {
+        return null
+      }
+      for (const segment of parents) {
+        const next = await open(join(`/proc/self/fd/${dirHandle.fd}`, segment), PINNED_DIR_FLAGS)
+        await dirHandle.close().catch(() => undefined)
+        dirHandle = next
+      }
+      const opened = await openLocalRegularFile(join(`/proc/self/fd/${dirHandle.fd}`, leaf), {
+        noFollow: true
+      })
+      if ((await readlink(`/proc/self/fd/${opened.handle.fd}`).catch(() => null)) !== expected) {
+        await opened.handle.close().catch(() => undefined)
+        return null
+      }
+      return opened
+    } catch {
+      return null
+    } finally {
+      await dirHandle.close().catch(() => undefined)
+    }
+  }
+
+  // Non-Linux fallback: pin parent handles where O_DIRECTORY exists and verify every parent is symlink-free.
+  const dirHandles: FileHandle[] = []
+  try {
+    let current = realRoot
+    for (const segment of parents) {
+      const step = join(current, segment)
+      if (process.platform !== 'win32' && constants.O_DIRECTORY) {
+        dirHandles.push(await open(step, PINNED_DIR_FLAGS))
+      }
+      const entry = await lstat(step)
+      if (entry.isSymbolicLink() || !entry.isDirectory() || (await realpath(step)) !== step) {
+        return null
+      }
+      current = step
+    }
+    return await openLocalRegularFile(join(current, leaf), { noFollow: true })
+  } catch {
+    return null
+  } finally {
+    await Promise.all(dirHandles.map((handle) => handle.close().catch(() => undefined)))
+  }
+}
+
+/** Confines, opens every parent and leaf without following symlinks, validates single-link identity before read, and reads bounded ZIP bytes. */
 export async function readConfinedBotHomeZip(
   runtime: Pick<OrcaRuntimeService, 'bots' | 'resolveRuntimeFileTarget'>,
   bot: { id: string; folderWorkspaceId: string },
@@ -54,10 +125,8 @@ export async function readConfinedBotHomeZip(
     return { ok: false, reason: 'failed' }
   }
   const source = join(confined.realRoot, confined.relativePath)
-  let opened: Awaited<ReturnType<typeof openLocalRegularFile>>
-  try {
-    opened = await openLocalRegularFile(source, { noFollow: true })
-  } catch {
+  const opened = await openConfinedZipNoFollow(confined.realRoot, confined.relativePath)
+  if (!opened) {
     return { ok: false, reason: 'failed' }
   }
   const { handle, stats } = opened
@@ -70,28 +139,35 @@ export async function readConfinedBotHomeZip(
     if (stats.nlink !== 1) {
       return { ok: false, reason: 'failed' }
     }
-    // Confirm the open handle still matches the confined, symlink-free path before reading.
-    const [current, canonical, linkInfo] = await Promise.all([
-      confineBotShareFolderRead(runtime, scope, params),
-      realpath(source),
-      lstat(source)
-    ]).catch(() => [null, null, null] as const)
+    const current = await confineBotShareFolderRead(runtime, scope, params).catch(() => null)
     if (
       !current ||
       current.realRoot !== confined.realRoot ||
-      current.relativePath !== confined.relativePath ||
-      canonical !== source ||
-      !linkInfo ||
-      linkInfo.isSymbolicLink() ||
-      !linkInfo.isFile() ||
-      linkInfo.nlink !== 1 ||
-      linkInfo.dev !== stats.dev ||
-      linkInfo.ino !== stats.ino ||
-      linkInfo.size !== stats.size ||
-      linkInfo.mtimeMs !== stats.mtimeMs ||
-      linkInfo.ctimeMs !== stats.ctimeMs
+      current.relativePath !== confined.relativePath
     ) {
       return { ok: false, reason: 'failed' }
+    }
+    if (process.platform === 'linux') {
+      if ((await readlink(`/proc/self/fd/${handle.fd}`).catch(() => null)) !== source) {
+        return { ok: false, reason: 'failed' }
+      }
+    } else {
+      const canonical = await realpath(source).catch(() => null)
+      const linkInfo = await lstat(source).catch(() => null)
+      if (
+        canonical !== source ||
+        !linkInfo ||
+        linkInfo.isSymbolicLink() ||
+        !linkInfo.isFile() ||
+        linkInfo.nlink !== 1 ||
+        linkInfo.dev !== stats.dev ||
+        linkInfo.ino !== stats.ino ||
+        linkInfo.size !== stats.size ||
+        linkInfo.mtimeMs !== stats.mtimeMs ||
+        linkInfo.ctimeMs !== stats.ctimeMs
+      ) {
+        return { ok: false, reason: 'failed' }
+      }
     }
     let bytes: Buffer
     try {

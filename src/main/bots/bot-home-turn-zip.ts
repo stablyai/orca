@@ -170,6 +170,11 @@ async function attachBotHomeTurnZipOnce(
     return
   }
   const fail = async (zipPath: string, reason: ZipFailureReason = 'failed') => {
+    // Do not leak a failure notice into a newer context after /clear or rewind.
+    if (journal.cursor().epoch !== epoch) {
+      markTurnChecked(host, checkedKey)
+      return
+    }
     const recorded = await recordZipFailure(
       host,
       journal,
