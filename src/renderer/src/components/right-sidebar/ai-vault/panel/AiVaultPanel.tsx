@@ -300,7 +300,13 @@ export default function AiVaultPanel({
         }
         onQueryChange={setQuery}
         onScopeChange={handleScopeChange}
-        onExecutionHostScopeChange={onExecutionHostScopeChange}
+        onExecutionHostScopeChange={(nextScope) => {
+          onExecutionHostScopeChange(nextScope)
+          // Re-picking the shown host is a person asking for it, which may wake a restored idle host.
+          if (nextScope === executionHostScope && !searching) {
+            void refresh({ force: false })
+          }
+        }}
         onAgentEnabledChange={setAgentEnabled}
         onAllAgentsEnabledChange={setAllAgentsEnabled}
         onGroupChange={setGroup}

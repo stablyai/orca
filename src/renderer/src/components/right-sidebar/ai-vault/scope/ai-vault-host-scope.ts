@@ -71,11 +71,12 @@ export function useAiVaultExecutionHostScope(args: {
 
   const handleExecutionHostScopeChange = (nextScope: ExecutionHostScope): void => {
     noteAiVaultHostScopeChosen(nextScope)
-    // Picking the workspace's own host follows the workspace; All hosts as an unresolved-host fallback is still a pick.
-    const nextSaved =
-      nextScope === defaultExecutionHostScope && nextScope !== ALL_EXECUTION_HOSTS_SCOPE
-        ? null
-        : nextScope
+    // Picking the workspace's own host follows the workspace; a fallback default (no workspace, unresolved host) is still a pick.
+    const pickedWorkspaceHost =
+      args.activeWorktreeId !== null &&
+      nextScope === defaultExecutionHostScope &&
+      nextScope !== ALL_EXECUTION_HOSTS_SCOPE
+    const nextSaved = pickedWorkspaceHost ? null : nextScope
     writeAiVaultSavedHostScope(nextSaved)
     setSavedScope(nextSaved)
   }
