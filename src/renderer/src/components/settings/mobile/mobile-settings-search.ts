@@ -37,7 +37,8 @@ export const getMobileOverviewSearchEntry = createLocalizedCatalog((): SettingsS
     ),
     ...translateSearchKeyword(
       'auto.components.settings.mobile.settings.search.a7eececc1d',
-      'android'
+      'android',
+      { aliases: ['google play', 'play store', 'orca ide'] }
     ),
     ...translateSearchKeyword('auto.components.settings.mobile.settings.search.6bfa001752', 'apk'),
     ...translateSearchKeyword('auto.components.settings.mobile.settings.search.8d4ba0ef09', 'beta'),
