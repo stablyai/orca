@@ -4,14 +4,14 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 import { withFileLabelLocation } from './terminal-file-link-file-label-location'
 import { withoutRspecExampleId } from './terminal-rspec-example-id'
 
-// Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
-// VCS `"path", 12:`;
+// Python `File "path", line 42` (tracemalloc `lineno 42`); PyYAML `in "path", line 12, column 5`;
+// Ansible `in 'path': line 12, column 5`; VCS `"path", 12:`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
 // OCaml spans lines as `lines 5-7`, opened at the first line; IBM XL writes a 1-based `line 12.5:` column.
 // Nu Html Checker prints `"file:/path":5.9-10.5:`, `:12-14:` or `:7.2:`, opened at the first line and column.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
+  /["'](?:(?:, line(?:s|no)? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
