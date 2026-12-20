@@ -15,13 +15,15 @@ const AGENT_PRESENCE_READ_TIMEOUT_MS = 5_000
 // Why: a launching agent can read as a bare shell once; an agent seen running needs no second look.
 const UNSEEN_AGENT_GONE_READS = 2
 
+export type MobileNativeChatAgentPresenceRead = { askedAt: number; running: boolean; gone: boolean }
+
 export type MobileNativeChatAgentPresence = {
   presence: NativeChatAgentPresence
   dismissRestart: () => void
   /** Asks the host again now, e.g. while a restart waits for the agent. */
   readNow: () => void
-  /** When the newest answered read was asked; 0 before any. */
-  lastReadAt: () => number
+  /** The newest answered read: when it was asked, and whether it found the agent running or gone. */
+  lastRead: () => MobileNativeChatAgentPresenceRead
   restart?: MobileNativeChatAgentRestart
   /** The host's watchdog: why the agent left and whether it is resuming it; null on older hosts. */
   watchdog: MobileChatAgentWatchdog | null
@@ -47,7 +49,11 @@ export function useMobileNativeChatAgentPresence(args: {
   }, [args.sessionId])
   const readsRef = useRef({ terminal, seenRunning: false, goneReads: 0 })
   const readNowRef = useRef<() => void>(() => {})
-  const lastReadAtRef = useRef(0)
+  const lastReadRef = useRef<MobileNativeChatAgentPresenceRead>({
+    askedAt: 0,
+    running: false,
+    gone: false
+  })
   const [trackedTerminal, setTrackedTerminal] = useState(terminal)
   if (trackedTerminal !== terminal) {
     setTrackedTerminal(terminal)
@@ -94,7 +100,6 @@ export function useMobileNativeChatAgentPresence(args: {
         return
       }
       appliedRead = sequence
-      lastReadAtRef.current = askedAt
       reads.goneReads = running ? 0 : reads.goneReads + 1
       reads.seenRunning ||= running
       // The host's watchdog saw the exit itself: no second read needed, and its code names the cause.
@@ -102,6 +107,7 @@ export function useMobileNativeChatAgentPresence(args: {
       const agentGone =
         hostSawExit ||
         (!running && reads.goneReads >= (reads.seenRunning ? 1 : UNSEEN_AGENT_GONE_READS))
+      lastReadRef.current = { askedAt, running: running && !hostSawExit, gone: agentGone }
       setWatchdog(chatAgent)
       setPresence((current) =>
         nextNativeChatAgentPresence(current, {
@@ -129,7 +135,7 @@ export function useMobileNativeChatAgentPresence(args: {
     []
   )
   const readNow = useCallback(() => readNowRef.current(), [])
-  const lastReadAt = useCallback(() => lastReadAtRef.current, [])
+  const lastRead = useCallback(() => lastReadRef.current, [])
   // While the host resumes the agent, look more often so sending reopens soon after it is back.
   const hostRestarting = watchdog?.phase === 'restarting'
   useEffect(() => {
@@ -140,7 +146,7 @@ export function useMobileNativeChatAgentPresence(args: {
     return () => clearInterval(timer)
   }, [hostRestarting, active])
   return useMemo(
-    () => ({ presence, dismissRestart, readNow, lastReadAt, watchdog }),
-    [presence, dismissRestart, readNow, lastReadAt, watchdog]
+    () => ({ presence, dismissRestart, readNow, lastRead, watchdog }),
+    [presence, dismissRestart, readNow, lastRead, watchdog]
   )
 }

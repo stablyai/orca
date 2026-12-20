@@ -23,6 +23,16 @@ const AGENT_RESTART_SETTLE_MS = 60_000
 // Longer than the host's own waits: 15 s on its window, then its in-place restart.
 const AGENT_RESTART_REQUEST_TIMEOUT_MS = 30_000
 
+// Per terminal: the history prompt of the newest attempt whose outcome is still open; one prompt waits at most.
+// Kept apart from the hook, which another chat reuses, so a restart there never takes this chat's prompt.
+const heldPromptUndoByTerminal = new Map<string, () => void>()
+
+function dropHeldPrompt(terminal: string): void {
+  const undo = heldPromptUndoByTerminal.get(terminal)
+  heldPromptUndoByTerminal.delete(terminal)
+  undo?.()
+}
+
 /** A restart's refusal, or Restart with history finding no history to carry. */
 export type MobileNativeChatAgentRestartFailure = PaneAgentRestartRefusal | 'history_unavailable'
 
@@ -67,7 +77,7 @@ export function useMobileNativeChatAgentRestart(args: {
   tracked: MobileNativeChatAgentPresence
 }): MobileNativeChatAgentRestart {
   const { client, terminal, agent, shownSessionId, tracked } = args
-  const { presence, readNow, lastReadAt, dismissRestart } = tracked
+  const { presence, readNow, lastRead, dismissRestart } = tracked
   const exited = presence.exit !== null
   // After Orca restarts the chat knows no session; the host's watchdog saved the one its agent ran.
   const sessionId =
@@ -77,8 +87,6 @@ export function useMobileNativeChatAgentRestart(args: {
   const [phase, setPhase] = useState<MobileNativeChatAgentRestartPhase>({ kind: 'idle' })
   // Only the newest request on this terminal may report back.
   const operationRef = useRef(0)
-  // The history prompt of the newest attempt whose outcome is still open; one prompt waits at most.
-  const heldPromptUndoRef = useRef<(() => void) | undefined>(undefined)
   // A new exit drops the last failure; a restart in flight rides through its own stop; a new terminal starts clean.
   const [seen, setSeen] = useState({ exited, terminal })
   if (seen.exited !== exited || seen.terminal !== terminal) {
@@ -106,8 +114,9 @@ export function useMobileNativeChatAgentRestart(args: {
     (mode: PaneAgentRestartMode, prepare?: MobileNativeChatAgentRestartPrepare) => {
       const operation = ++operationRef.current
       // A new attempt replaces the last one's history prompt, so the agent that comes back gets one.
-      heldPromptUndoRef.current?.()
-      heldPromptUndoRef.current = undefined
+      if (terminal) {
+        dropHeldPrompt(terminal)
+      }
       const report = (next: MobileNativeChatAgentRestartPhase): void => {
         if (operationRef.current === operation) {
           setPhase(next)
@@ -143,10 +152,10 @@ export function useMobileNativeChatAgentRestart(args: {
       // A newer action or another terminal takes over while the history loads; this one then commits nothing.
       let undo: (() => void) | void = undefined
       const takeBack = (): void => {
-        undo?.()
-        if (heldPromptUndoRef.current === undo) {
-          heldPromptUndoRef.current = undefined
+        if (terminal && undo && heldPromptUndoByTerminal.get(terminal) === undo) {
+          heldPromptUndoByTerminal.delete(terminal)
         }
+        undo?.()
       }
       void (prepare ? prepare().catch(() => null) : Promise.resolve(() => {}))
         .then((commit) => {
@@ -159,7 +168,9 @@ export function useMobileNativeChatAgentRestart(args: {
             return null
           }
           undo = commit()
-          heldPromptUndoRef.current = undo ?? undefined
+          if (undo) {
+            heldPromptUndoByTerminal.set(terminal, undo)
+          }
           return nativeChatTerminalAgentRestart.request(
             client,
             { terminal, mode, agent, sessionId: target, transcriptPath: null },
@@ -203,14 +214,21 @@ export function useMobileNativeChatAgentRestart(args: {
     }
     const deadline = Date.now() + AGENT_RESTART_SETTLE_MS
     const reads = setInterval(() => {
-      // An unanswered read proves nothing: until one asked after the wait finds the agent gone, no retry is offered.
-      if (lastReadAt() < deadline) {
+      const read = lastRead()
+      // Only a read asked after the wait that finds the agent gone offers a retry; an unanswered one proves nothing.
+      if (read.askedAt < deadline || !(read.gone || read.running)) {
         readNow()
         return
       }
+      if (read.running) {
+        // An agent runs, though the chat does not show the session a resume named: nothing is left to restart.
+        setPhase({ kind: 'idle' })
+        return
+      }
       // Its prompt must not wait for whichever agent comes next.
-      heldPromptUndoRef.current?.()
-      heldPromptUndoRef.current = undefined
+      if (terminal) {
+        dropHeldPrompt(terminal)
+      }
       setPhase({
         kind: 'failed',
         mode: phase.mode,
@@ -219,7 +237,7 @@ export function useMobileNativeChatAgentRestart(args: {
       })
     }, AGENT_RESTART_READ_MS)
     return () => clearInterval(reads)
-  }, [phase, readNow, lastReadAt])
+  }, [phase, readNow, lastRead, terminal])
   const canResume = sessionId !== null && agent !== null && isResumableTuiAgent(agent)
   const stopRetrying = useCallback(() => {
     if (client && terminal) {
