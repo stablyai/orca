@@ -98,6 +98,7 @@ export function refreshAgentModelCatalogListing(input: {
   budget?: AgentModelCatalogListingBudget
   refreshes: Map<string, InFlightListing>
   listingWaiters: AgentModelCatalogListingWaiters
+  stopping: Set<string>
   failed: (error: unknown) => void
   writeSuccess: (
     fingerprint: string,
@@ -118,6 +119,9 @@ export function refreshAgentModelCatalogListing(input: {
     demandAgentModelEfforts(existing, input.selectedModel, input.maxTargets)
     return existing.promise
   }
+  if (input.stopping.has(fingerprint)) {
+    return Promise.resolve(null)
+  }
   const result = Promise.withResolvers<AgentModelCatalogEntry | null>()
   const stopped = new AbortController()
   let expiry: ReturnType<typeof setTimeout> | undefined
@@ -134,7 +138,7 @@ export function refreshAgentModelCatalogListing(input: {
     }
   }
   let flush: (model?: string) => void = () => {}
-  const attempts = createAgentModelCatalogAttempts()
+  const attempts = createAgentModelCatalogAttempts(input.stopping, fingerprint)
   const flight: InFlightListing = {
     agent,
     restartIfSlow: attempts.restartIfSlow,

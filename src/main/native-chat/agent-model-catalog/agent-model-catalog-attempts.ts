@@ -14,32 +14,39 @@ type Observation = {
 
 /** The abort reason travels through composed signals, including the ACP launch gate. */
 export class AgentModelCatalogRestart extends AgentModelCatalogListingStoppedError {
-  blocked = false
+  private readonly pending = new Set<() => void>()
 
-  static prevent(signal?: AbortSignal): void {
-    if (signal?.reason instanceof AgentModelCatalogRestart) {
-      signal.reason.blocked = true
+  constructor(private readonly finished: () => void) {
+    super('Model listing restart requested')
+  }
+
+  get blocked(): boolean {
+    return this.pending.size > 0
+  }
+
+  waitForExit(result: unknown, onExit: (release: () => void) => void): void {
+    const evidence = result && typeof result === 'object' ? result : null
+    if (evidence && 'tree' in evidence && evidence.tree != null && evidence.tree !== 'exited') {
+      // A later root exit alone cannot settle a separately observed tree.
+      this.hold()
+    } else if (!evidence || !('root' in evidence) || evidence.root !== 'exited') {
+      onExit(this.hold())
     }
   }
 
-  static checkClose(signal: AbortSignal | undefined, result: unknown): void {
-    if (!(signal?.reason instanceof AgentModelCatalogRestart)) {
-      return
+  hold(): () => void {
+    const release = (): void => {
+      if (this.pending.delete(release) && !this.blocked) {
+        this.finished()
+      }
     }
-    if (
-      !result ||
-      typeof result !== 'object' ||
-      !('root' in result) ||
-      result.root !== 'exited' ||
-      ('tree' in result && result.tree != null && result.tree !== 'exited')
-    ) {
-      signal.reason.blocked = true
-    }
+    this.pending.add(release)
+    return release
   }
 }
 
 /** One listing's successive processes: a restart replaces only the process, never its readers. */
-export function createAgentModelCatalogAttempts() {
+export function createAgentModelCatalogAttempts(stopping: Set<string>, fingerprint: string) {
   let attempt: { startedAt: number; restart: () => void } | undefined
   return {
     restartIfSlow(): void {
@@ -60,11 +67,19 @@ export function createAgentModelCatalogAttempts() {
     }): Promise<AgentModelCatalogSuccess> {
       for (;;) {
         const restart = new AbortController()
+        let release: (() => void) | undefined
         attempt = {
           startedAt: Date.now(),
           restart: () => {
+            if (restart.signal.aborted) {
+              return
+            }
+            // Invalidation can retire this listing before its processes finish closing.
+            stopping.add(fingerprint)
+            const reason = new AgentModelCatalogRestart(() => stopping.delete(fingerprint))
+            release = reason.hold()
             input.defer(undefined)
-            restart.abort(new AgentModelCatalogRestart('Model listing restart requested'))
+            restart.abort(reason)
           }
         }
         const signal = AbortSignal.any([input.stopped, restart.signal])
@@ -95,6 +110,7 @@ export function createAgentModelCatalogAttempts() {
           }
         } finally {
           attempt = undefined
+          release?.()
         }
         const reason: unknown = restart.signal.reason
         if (reason instanceof AgentModelCatalogRestart && reason.blocked) {

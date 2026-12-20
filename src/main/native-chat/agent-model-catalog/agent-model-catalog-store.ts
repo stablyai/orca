@@ -65,6 +65,7 @@ export class AgentModelCatalogStore {
   private readonly entries = new Map<string, AgentModelCatalogEntry>()
   readonly failures: AgentModelCatalogFailures
   private readonly refreshes = new Map<string, InFlightListing>()
+  private readonly stopping = new Set<string>()
   private readonly listingWaiters = new AgentModelCatalogListingWaiters(
     (fingerprint) => this.get(fingerprint),
     (fingerprint) => this.refreshes.has(fingerprint)
@@ -281,6 +282,7 @@ export class AgentModelCatalogStore {
       budget,
       refreshes: this.refreshes,
       listingWaiters: this.listingWaiters,
+      stopping: this.stopping,
       failed: (error) => {
         if (this.entries.has(fingerprint)) {
           this.dueEntries.add(fingerprint)
@@ -324,18 +326,16 @@ export class AgentModelCatalogStore {
     return this.listingWaiters.wait(...wait)
   }
 
-  shouldRefresh(fingerprint: string): boolean {
-    if (this.isListing(fingerprint) || this.hasActiveFailure(fingerprint)) {
+  shouldRefresh(key: string): boolean {
+    if (this.isListing(key) || this.stopping.has(key) || this.hasActiveFailure(key)) {
       return false
     }
-    const entry = this.entries.get(fingerprint)
-    return !this.partialAttempts.has(fingerprint) && (!entry || this.isStale(entry))
+    const entry = this.entries.get(key)
+    return !this.partialAttempts.has(key) && (!entry || this.isStale(entry))
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */
-  heldReasonDue(fingerprint: string): boolean {
-    return this.failures.unavailableDue(fingerprint)
-  }
+  heldReasonDue = (key: string): boolean => this.failures.unavailableDue(key)
 
   probeDue(fingerprint: string): boolean {
     return (

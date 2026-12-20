@@ -41,6 +41,7 @@ async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
     spec.signal?.aborted ||
     (remaining !== null && remaining <= 0)
   ) {
+    spec.onTreeTerminationVerified?.()
     throw new Error('Version worker unavailable or deadline expired')
   }
   return runProcess({

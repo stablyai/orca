@@ -92,13 +92,15 @@ export async function readAgentCliVersion(
   }
   let result
   let terminated = false
+  let release: (() => void) | undefined
   try {
     result = await (windowsDiscovery?.runVersion ?? runProcess)({
       ...launch,
       args: [...prefixArgs, '--version'],
       terminationBarrier: true,
-      onChildTerminated: () => {
+      onTreeTerminationVerified: () => {
         terminated = true
+        release?.()
       },
       signal: operation?.signal,
       timeoutMs:
@@ -132,8 +134,9 @@ export async function readAgentCliVersion(
     warnRefused(input.program, `did not start (${String(error)})`)
     return { version: null, started: false }
   } finally {
-    if (!terminated) {
-      AgentModelCatalogRestart.prevent(operation?.signal)
+    const reason: unknown = operation?.signal?.reason
+    if (!terminated && reason instanceof AgentModelCatalogRestart) {
+      release = reason.hold()
     }
   }
   assertStructuredAgentResolutionCurrent(operation)

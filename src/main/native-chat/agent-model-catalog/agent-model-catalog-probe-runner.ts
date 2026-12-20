@@ -244,6 +244,7 @@ export type AgentModelCatalogReady<T> = (cleanup: () => Promise<unknown>, partia
 
 export type AgentModelCatalogProbeConnection = {
   readonly lastCloseResult?: ProviderProcessCloseResult | null
+  onExit?(listener: () => void): void
   close(): Promise<unknown>
 }
 
@@ -255,7 +256,12 @@ async function closeProbe(
   try {
     closed = await connection.close()
   } finally {
-    AgentModelCatalogRestart.checkClose(signal, connection.lastCloseResult ?? closed)
+    const reason: unknown = signal?.reason
+    if (reason instanceof AgentModelCatalogRestart) {
+      reason.waitForExit(connection.lastCloseResult ?? closed, (release) =>
+        connection.onExit?.(release)
+      )
+    }
   }
 }
 

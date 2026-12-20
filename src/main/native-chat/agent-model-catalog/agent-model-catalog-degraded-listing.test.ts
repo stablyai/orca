@@ -177,27 +177,37 @@ it('does not replace a listing when its agent received a kill but never confirme
     const { store } = catalog()
     const opened = Promise.withResolvers<void>()
     let retrying = false
-    const listing = store.refresh('fp', 'antigravity', async (_models, owner) => {
-      if (retrying) {
-        return { models: FULL, origin: 'probe' }
-      }
-      return runAgentModelCatalogSession(
-        () => ({
-          lastCloseResult: { root: 'unverifiable', tree: null, killDelivered: true },
-          close: async () => true
-        }),
-        async () => {
-          opened.resolve()
-          return new Promise<never>(() => {})
-        },
-        { label: 'antigravity', signal: owner.signal, timeoutMs: null }
-      )
-    })
+    let exited: (() => void) | undefined
+    const read = () =>
+      store.refresh('fp', 'antigravity', async (_models, owner) => {
+        if (retrying) {
+          return { models: FULL, origin: 'probe' }
+        }
+        return runAgentModelCatalogSession(
+          () => ({
+            lastCloseResult: { root: 'unverifiable', tree: null, killDelivered: true },
+            onExit: (listener) => {
+              exited = listener
+            },
+            close: async () => true
+          }),
+          async () => {
+            opened.resolve()
+            return new Promise<never>(() => {})
+          },
+          { label: 'antigravity', signal: owner.signal, timeoutMs: null }
+        )
+      })
+    const listing = read()
     await opened.promise
     vi.setSystemTime(Date.now() + MINUTE)
     retrying = true
     store.relistScope('fp')
     expect(await listing).toBeNull()
+    store.relistScope('fp')
+    expect(await read()).toBeNull()
+    exited?.()
+    expect((await read())?.models.map((model) => model.id)).toContain('gemini-4-neon')
   } finally {
     vi.useRealTimers()
   }
