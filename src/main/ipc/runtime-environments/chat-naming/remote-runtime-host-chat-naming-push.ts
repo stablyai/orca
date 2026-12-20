@@ -245,6 +245,14 @@ export function pushRemoteRuntimeHostChatNaming(
         throw new Error(response.error.message)
       }
       recordSnapshot(state, push.environmentId, antigravityChatNaming)
+      // The confirmed snapshot must be durable before this push counts as synced; a failed
+      // flush keeps the intent uncertain instead of silently scheduling the save.
+      try {
+        await state.persist?.()
+      } catch (error) {
+        markUncertain(state, push.environmentId)
+        throw error
+      }
       clearPending(state, push.environmentId)
       clearUncertain(state, push.environmentId)
       const after = await push.readHostNaming().catch(() => undefined)
@@ -260,4 +268,54 @@ export function pushRemoteRuntimeHostChatNaming(
     },
     retryDelaysMs
   )
+}
+
+/**
+ * Explicit user resync for a host paused by an uncertain push. Re-reads the host first:
+ * a host back at the agreed value clears the pause and pushes normally; a host still at the
+ * pending target is accepted as agreed (the host value is kept, never overwritten); any other
+ * host value is a divergent per-host edit and is adopted sticky. Nothing here confirms a
+ * timed-out push by value equality alone — only this deliberate action settles the ambiguity.
+ */
+export async function reconcileRemoteRuntimeHostChatNamingPush(
+  push: RemoteRuntimeHostChatNamingPush,
+  readNaming: () => RemoteRuntimeHostChatNaming,
+  state: RemoteRuntimeHostChatNamingPushState = defaultState,
+  retryDelaysMs: readonly number[] = WSL_HOST_PUSH_RETRY_DELAYS_MS
+): Promise<void> {
+  const { environmentId } = push
+  if (state.divergentHosts.has(environmentId)) {
+    return
+  }
+  const pending = state.pendingIntents.get(environmentId)
+  const uncertain = state.uncertainHosts.has(environmentId)
+  if (pending === undefined && !uncertain) {
+    return pushRemoteRuntimeHostChatNaming(push, readNaming, retryDelaysMs, state)
+  }
+  const verdict = await push.hostSupports(HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY)
+  if (verdict === 'unknown') {
+    throw new Error('The host did not report its capabilities.')
+  }
+  if (verdict === 'unsupported') {
+    return
+  }
+  const hostValue = await readKnownHostValue(push)
+  const agreed = state.snapshots.get(environmentId) ?? HOST_FALLBACK
+  if (hostValue === agreed) {
+    clearPending(state, environmentId)
+    clearUncertain(state, environmentId)
+    await state.persist?.()
+    return pushRemoteRuntimeHostChatNaming(push, readNaming, retryDelaysMs, state)
+  }
+  if (pending !== undefined && hostValue === pending) {
+    recordSnapshot(state, environmentId, hostValue)
+    clearPending(state, environmentId)
+    clearUncertain(state, environmentId)
+    await state.persist?.()
+    return
+  }
+  adoptDivergent(state, environmentId, hostValue)
+  clearPending(state, environmentId)
+  clearUncertain(state, environmentId)
+  await state.persist?.()
 }

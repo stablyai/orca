@@ -1,4 +1,5 @@
 /** Desktop state a paired remote host is given: the Antigravity chat naming switch, on connect and on change. */
+import { ipcMain } from 'electron'
 import {
   getPreferredPairedRuntimeConnection,
   isListedRemoteServer
@@ -16,8 +17,10 @@ import { callRuntimeEnvironment } from '../requests/runtime-environment-transpor
 import {
   createRemoteRuntimeHostChatNamingPushState,
   pushRemoteRuntimeHostChatNaming,
+  reconcileRemoteRuntimeHostChatNamingPush,
   serializeRemoteRuntimeHostChatNamingPushState,
-  type RemoteRuntimeHostCapabilityVerdict
+  type RemoteRuntimeHostCapabilityVerdict,
+  type RemoteRuntimeHostChatNamingPushState
 } from './remote-runtime-host-chat-naming-push'
 
 // A hung call must not hold that host's push queue.
@@ -72,13 +75,39 @@ export async function readHostNaming(
   return readHostOwnedSetting(response.result.settings, 'antigravityChatNaming')
 }
 
+type ChatNamingPushStore = Pick<
+  Store,
+  'getSettings' | 'onSettingsChanged' | 'updateSettings' | 'updateSettingsAndFlush'
+>
+
+/** Durable flush of the push state. No scheduled-write fallback: without a flush the push aborts. */
+export function createChatNamingPushPersist(
+  store: Pick<ChatNamingPushStore, 'updateSettingsAndFlush'>,
+  state: RemoteRuntimeHostChatNamingPushState
+): () => Promise<void> {
+  return async () => {
+    if (typeof store.updateSettingsAndFlush !== 'function') {
+      throw new Error('This device cannot durably save chat naming push state.')
+    }
+    await store.updateSettingsAndFlush({
+      remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
+    })
+  }
+}
+
 let stopPrevious: (() => void) | null = null
+let activeReconcile: ((environmentId: string) => Promise<void>) | null = null
+
+/** User-initiated resync for one host paused by an uncertain push; see the core reconcile doc. */
+export async function reconcileRemoteRuntimeChatNamingPush(environmentId: string): Promise<void> {
+  if (!activeReconcile) {
+    throw new Error('Chat naming push state is not ready yet.')
+  }
+  await activeReconcile(environmentId)
+}
 
 export function registerRemoteRuntimeChatNamingPush(args: {
-  store: Pick<
-    Store,
-    'getSettings' | 'onSettingsChanged' | 'updateSettings' | 'updateSettingsAndFlush'
-  >
+  store: ChatNamingPushStore
   getUserDataPath: () => string
 }): void {
   stopPrevious?.()
@@ -94,16 +123,10 @@ export function registerRemoteRuntimeChatNamingPush(args: {
       }
     }
   )
-  // Awaited before the update RPC: a crash after the host applies must not lose the intent.
-  state.persist = async () => {
-    const persisted = serializeRemoteRuntimeHostChatNamingPushState(state)
-    if (typeof args.store.updateSettingsAndFlush === 'function') {
-      await args.store.updateSettingsAndFlush({ remoteHostChatNamingPushState: persisted })
-    } else {
-      args.store.updateSettings?.({ remoteHostChatNamingPushState: persisted })
-    }
-  }
-  const pushTo = (environmentId: string): void => {
+  // Awaited around the update RPC: a crash after the host applies must not lose the intent,
+  // and a confirmed snapshot counts as synced only once this flush has landed.
+  state.persist = createChatNamingPushPersist(args.store, state)
+  const depsFor = (environmentId: string) => {
     const call = (method: string, params: unknown) =>
       callRuntimeEnvironment(
         args.getUserDataPath(),
@@ -112,20 +135,32 @@ export function registerRemoteRuntimeChatNamingPush(args: {
         params,
         CHAT_NAMING_PUSH_TIMEOUT_MS
       )
-    void pushRemoteRuntimeHostChatNaming(
-      {
+    return {
+      push: {
         environmentId,
         call,
         readHostNaming: () => readHostNaming(call),
-        hostSupports: (capability) => remoteRuntimeHostSupports(capability, call)
+        hostSupports: (capability: string) => remoteRuntimeHostSupports(capability, call)
       },
-      () => ({
+      readNaming: () => ({
         antigravityChatNaming: args.store.getSettings().antigravityChatNaming === true
-      }),
-      undefined,
-      state
-    )
+      })
+    }
   }
+  const pushTo = (environmentId: string): void => {
+    const { push, readNaming } = depsFor(environmentId)
+    void pushRemoteRuntimeHostChatNaming(push, readNaming, undefined, state)
+  }
+  activeReconcile = async (environmentId: string) => {
+    const { push, readNaming } = depsFor(environmentId)
+    await reconcileRemoteRuntimeHostChatNamingPush(push, readNaming, state)
+  }
+  ipcMain.handle(
+    'runtimeEnvironments:reconcileChatNamingPush',
+    async (_event, request: { environmentId: string }) => {
+      await reconcileRemoteRuntimeChatNamingPush(request.environmentId)
+    }
+  )
   const pushToReadyListed = async (): Promise<void> => {
     const environments = await listEnvironments(args.getUserDataPath()).catch(() => [])
     for (const environment of environments) {

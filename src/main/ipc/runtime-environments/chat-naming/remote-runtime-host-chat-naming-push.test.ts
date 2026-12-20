@@ -3,6 +3,7 @@ import { RUNTIME_CAPABILITIES } from '../../../../shared/remote-runtime/protocol
 import {
   createRemoteRuntimeHostChatNamingPushState,
   pushRemoteRuntimeHostChatNaming,
+  reconcileRemoteRuntimeHostChatNamingPush,
   serializeRemoteRuntimeHostChatNamingPushState,
   type RemoteRuntimeHostChatNamingPushState
 } from './remote-runtime-host-chat-naming-push'
@@ -402,6 +403,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     return {
       call,
       pushWith,
+      getHostValue: () => hostValue,
       setHostValue: (value: boolean) => {
         hostValue = value
       },
@@ -569,6 +571,108 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
       state
     )
 
-    expect(order).toEqual(['persist-start', 'persist-end', 'rpc'])
+    expect(order).toEqual(['persist-start', 'persist-end', 'rpc', 'persist-start', 'persist-end'])
+  })
+
+  it('keeps the intent uncertain when the post-ack flush fails, then resumes on retry', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let hostValue = false
+    const call = vi.fn(async (_method: string, params: unknown) => {
+      hostValue = (params as { antigravityChatNaming: boolean }).antigravityChatNaming
+      return {
+        id: 'push',
+        ok: true as const,
+        result: {},
+        _meta: { runtimeId: 'remote-ack-flush' }
+      }
+    })
+    let persistCalls = 0
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    state.persist = async () => {
+      persistCalls += 1
+      if (persistCalls === 2) {
+        throw new Error('flush failed')
+      }
+    }
+    const push = () =>
+      pushRemoteRuntimeHostChatNaming(
+        {
+          environmentId: 'remote-ack-flush',
+          call,
+          readHostNaming: async () => hostValue,
+          hostSupports: async () => 'supported'
+        },
+        () => ({ antigravityChatNaming: true }),
+        [],
+        state
+      )
+
+    await push()
+    expect(hostValue).toBe(true)
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-ack-flush': { snapshot: true, pending: true, uncertain: true }
+    })
+
+    await push()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-ack-flush': { snapshot: true }
+    })
+    warn.mockRestore()
+  })
+
+  it('resync accepts the host value when the user reconciles a paused host', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const host = timeoutHost('remote-reconcile-accept', false, false)
+    host.setDesktop(true)
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    await host.pushWith(state)()
+    host.setHostValue(true) // host now differs from the agreed fallback, matching the pending target
+
+    host.call.mockClear()
+    await reconcileRemoteRuntimeHostChatNamingPush(
+      {
+        environmentId: 'remote-reconcile-accept',
+        call: host.call,
+        readHostNaming: async () => host.getHostValue(),
+        hostSupports: async () => 'supported'
+      },
+      () => ({ antigravityChatNaming: false }),
+      state
+    )
+    expect(host.call).not.toHaveBeenCalled()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-reconcile-accept': { snapshot: true }
+    })
+
+    host.setDesktop(false)
+    await host.pushWith(state)()
+    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: false })
+    warn.mockRestore()
+  })
+
+  it('resync resumes pushing when the host returned to the agreed value', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const host = timeoutHost('remote-reconcile-resume', false, true)
+    host.setDesktop(true)
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    await host.pushWith(state)()
+    host.setHostValue(false)
+
+    host.call.mockClear()
+    await reconcileRemoteRuntimeHostChatNamingPush(
+      {
+        environmentId: 'remote-reconcile-resume',
+        call: host.call,
+        readHostNaming: async () => host.getHostValue(),
+        hostSupports: async () => 'supported'
+      },
+      () => ({ antigravityChatNaming: true }),
+      state
+    )
+    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-reconcile-resume': { snapshot: true }
+    })
+    warn.mockRestore()
   })
 })

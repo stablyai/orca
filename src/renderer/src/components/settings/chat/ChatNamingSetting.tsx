@@ -6,7 +6,8 @@ import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generat
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { Button } from '@/components/ui/button'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SourceControlActionRecipeRow } from '../source-control/SourceControlActionRecipeRow'
 import { useGlobalTextActionRecipeDraft } from '../source-control/use-global-text-action-recipe-draft'
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
@@ -174,6 +175,21 @@ export function ChatNamingSetting({
     '{{host}} uses this computer’s setting. Select this computer in the Host menu to edit it.',
     { host: hostLabel }
   )
+  const namingPushPaused =
+    environmentId !== null &&
+    !followsThisComputer &&
+    settings.remoteHostChatNamingPushState?.[environmentId]?.uncertain === true
+  const resyncChatNaming = async (): Promise<void> => {
+    if (!environmentId) {
+      return
+    }
+    try {
+      await window.api.runtimeEnvironments.reconcileChatNamingPush?.({ environmentId })
+    } catch (error) {
+      console.error('Failed to resync chat naming', error)
+      toast.error(t('settings.chat.names.resyncFailed', 'Could not resync chat naming.'))
+    }
+  }
   // Skip the whole group, not just its row, so a filtered-out row leaves no titled empty card.
   if (!forceVisible && !dirty && !matchesSettingsSearch(query, [searchEntry])) {
     return null
@@ -242,6 +258,27 @@ export function ChatNamingSetting({
             antigravityNaming.readOnly
           }
           onChange={() => void antigravityNaming.update(!antigravityEnabled)}
+        />
+      ) : null}
+<      {namingPushPaused ? (
+        <SettingsRow
+          label={t('settings.chat.names.uncertainLabel', 'Naming sync paused')}
+          description={t(
+            'settings.chat.names.uncertainDescription',
+            'The last Antigravity naming update to {{host}} was not confirmed, so this computer is not overwriting its setting. Resync re-reads the host: this computer then keeps the host value or resumes pushing.',
+            { host: hostLabel }
+          )}
+          control={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!window.api.runtimeEnvironments.reconcileChatNamingPush}
+              onClick={() => void resyncChatNaming()}
+            >
+              {t('settings.chat.names.resync', 'Resync now')}
+            </Button>
+          }
         />
       ) : null}
       {enabled || dirty ? (

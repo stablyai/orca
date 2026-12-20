@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { readHostNaming } from './remote-runtime-chat-naming-wiring'
+import { describe, expect, it, vi } from 'vitest'
+import { createChatNamingPushPersist, readHostNaming } from './remote-runtime-chat-naming-wiring'
+import { createRemoteRuntimeHostChatNamingPushState } from './remote-runtime-host-chat-naming-push'
 
 const succeed = (result: unknown) => async () => ({
   id: 'settings.get',
@@ -40,5 +41,36 @@ describe('readHostNaming', () => {
       error: { code: 'internal', message: 'host unavailable' }
     })
     await expect(readHostNaming(fail)).rejects.toThrow('host unavailable')
+  })
+})
+
+describe('createChatNamingPushPersist', () => {
+  it('fails visibly when the store has no durable flush', async () => {
+    const state = createRemoteRuntimeHostChatNamingPushState({ 'remote-x': { pending: true } })
+    const persist = createChatNamingPushPersist({} as never, state)
+    await expect(persist()).rejects.toThrow('cannot durably save')
+  })
+
+  it('flushes the serialized state through updateSettingsAndFlush', async () => {
+    const state = createRemoteRuntimeHostChatNamingPushState({
+      'remote-x': { snapshot: false, pending: true }
+    })
+    const updateSettingsAndFlush = vi.fn(async () => ({}))
+    const persist = createChatNamingPushPersist({ updateSettingsAndFlush } as never, state)
+    await persist()
+    expect(updateSettingsAndFlush).toHaveBeenCalledWith({
+      remoteHostChatNamingPushState: {
+        'remote-x': { snapshot: false, pending: true, uncertain: true }
+      }
+    })
+  })
+
+  it('propagates flush failures instead of scheduling silently', async () => {
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    const updateSettingsAndFlush = vi.fn(async () => {
+      throw new Error('flush failed')
+    })
+    const persist = createChatNamingPushPersist({ updateSettingsAndFlush } as never, state)
+    await expect(persist()).rejects.toThrow('flush failed')
   })
 })
