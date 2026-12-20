@@ -17,8 +17,6 @@ type Slot = {
   fields: DraftFields
   // Fields set on this page, cleared ones included; a read that lands later never overwrites them.
   touched: Set<string>
-  // The shortest JSON length found over the store's cap: longer text is not encoded again on every save.
-  overCap: number
   listeners: Set<() => void>
   row: DurableDraftRow
 }
@@ -40,7 +38,6 @@ function slotFor(key: string): Slot {
   const slot: Slot = {
     fields: {},
     touched: new Set(),
-    overCap: Infinity,
     listeners: new Set(),
     row: durableDraftRow(key, {
       backend: () => pageDraftRowBackend(key),
@@ -49,15 +46,7 @@ function slotFor(key: string): Slot {
         if (Object.keys(slot.fields).length === 0) {
           return null
         }
-        const length = JSON.stringify(slot.fields).length
-        if (length >= slot.overCap) {
-          return null
-        }
-        if (fitsDeviceStore(slot.fields)) {
-          return slot.fields
-        }
-        slot.overCap = length
-        return null
+        return fitsDeviceStore(slot.fields) ? slot.fields : null
       },
       restore: (saved) => {
         const parsed = savedFieldsSchema.safeParse(saved)
