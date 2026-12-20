@@ -290,10 +290,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     orderedHostIds,
     hostDrag,
     repoDrag,
-    projectGroupDrag: {
-      state: projectGroupDrag.state,
-      onHandlePointerDown: projectGroupDrag.onHandlePointerDown
-    },
+    projectGroupDrag,
     sidebarRepoHeaderIdsByBucket,
     sidebarProjectGroupHeaderIdsByBucket,
     repoHeaderIndexByRepoId,

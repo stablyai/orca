@@ -12,7 +12,7 @@ import {
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
@@ -100,7 +100,6 @@ export function useBotSidebarReorder(
     })
   }
 
-  const [batch, setBatch] = useState<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
@@ -116,17 +115,7 @@ export function useBotSidebarReorder(
               ) {
                 return true
               }
-              const keys = batch.keys
-              if (batch.clearSelection && keys.every((key) => dragItemById.has(key))) {
-                dropInBotFolders(
-                  event,
-                  id,
-                  listRef.current,
-                  { ...folderDrag, clearSelection: batch.clearSelection },
-                  keys,
-                  canReorder
-                )
-              }
+              dropInBotFolders(event, id, listRef.current, folderDrag, entries)
               return true
             }
             return outside(event, id)
@@ -134,26 +123,6 @@ export function useBotSidebarReorder(
         : undefined,
     getScrollContainer: () => listRef.current
   })
-  useBotFolderDrag(
-    listRef,
-    folderDrag ? drag.state.draggingGroupId : null,
-    drag.sessionRef,
-    canReorder
-  )
-  function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
-    const selected = folderDrag?.selectedEntries
-    const keys = selected?.some((entry) => entry.id === id)
-      ? selected.map((entry) => entry.id)
-      : [id]
-    const session = drag.onHandlePointerDown(event, id, keys.length, listRef.current)
-    if (session) {
-      setBatch({ keys, clearSelection: folderDrag?.clearSelection })
-    }
-  }
-  return {
-    state: drag.state,
-    draggedKeys: batch.keys,
-    onHandlePointerDown,
-    offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined
-  }
+  useBotFolderDrag(listRef, folderDrag ? drag.state.draggingGroupId : null)
+  return { ...drag, offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined }
 }

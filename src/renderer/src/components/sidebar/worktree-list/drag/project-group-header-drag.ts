@@ -276,9 +276,6 @@ export function useProjectGroupHeaderDrag({
 
   const onHandlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLElement>, groupId: string) => {
-      if (dragSessionRef.current) {
-        return null
-      }
       const session = createProjectGroupHeaderDragSession({
         event,
         allowWindowDrop: Boolean(windowDropRef.current),
@@ -289,14 +286,13 @@ export function useProjectGroupHeaderDrag({
         getScrollContainer: getContainerRef.current
       })
       if (!session) {
-        return null
+        return
       }
       dragSessionRef.current = session
       setSessionArmed(true)
-      return session
     },
     []
   )
 
-  return { state, onHandlePointerDown, sessionRef: dragSessionRef }
+  return { state, onHandlePointerDown }
 }

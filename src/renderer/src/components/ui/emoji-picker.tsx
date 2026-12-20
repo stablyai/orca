@@ -3,7 +3,6 @@ import { Search } from 'lucide-react'
 import { getStandardEmojiShortcodeEntries } from '../../../../shared/text/emoji-shortcode-catalog'
 import '@/lib/workspace/display/workspace-emoji-shortcode-dataset-eager'
 import { cn } from '@/lib/class-names'
-import { PICKER_CONTENT_CLASS, PICKER_SCROLL_CLASS } from './picker-scroll-class'
 
 type EmojiOption = {
   emoji: string
@@ -12,6 +11,7 @@ type EmojiOption = {
   searchText: string
 }
 
+const COLUMNS = 8
 const OVERSCAN_ROWS = 4
 let cachedOptions: readonly EmojiOption[] | null = null
 
@@ -81,8 +81,6 @@ type EmojiPickerProps = {
   width?: number | string
   autoFocusSearch?: boolean
   compact?: boolean
-  /** Nine square cells per row; the scrollbar sits in a 20px gutter the caller provides. */
-  roomy?: boolean
   surface?: 'card' | 'popover' | 'transparent'
   showPreview?: boolean
   selectedEmoji?: string
@@ -95,7 +93,6 @@ export function EmojiPicker({
   width = '100%',
   autoFocusSearch = false,
   compact = false,
-  roomy = false,
   surface = compact ? 'transparent' : 'card',
   showPreview = false,
   selectedEmoji
@@ -121,9 +118,8 @@ export function EmojiPicker({
     )
   }, [query])
 
-  const columns = roomy ? 9 : 8
-  const rowCount = Math.ceil(filtered.length / columns)
-  const rowHeight = compact && !roomy ? 30 : 36
+  const rowCount = Math.ceil(filtered.length / COLUMNS)
+  const rowHeight = compact ? 30 : 36
   const totalHeight = rowCount * rowHeight
   const visibleRows = Math.ceil(height / rowHeight)
   const startRow = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN_ROWS)
@@ -139,14 +135,13 @@ export function EmojiPicker({
     <div
       className={cn(
         'flex flex-col overflow-hidden',
-        roomy && '@container',
         surface === 'card' && 'bg-card text-card-foreground',
         surface === 'popover' && 'bg-popover text-popover-foreground',
         surface === 'transparent' && 'bg-transparent text-popover-foreground'
       )}
       style={{ height, width }}
     >
-      <div className={cn('shrink-0', compact ? 'pb-1.5' : 'p-2 pb-1.5', roomy && 'pr-5 pb-3')}>
+      <div className={cn('shrink-0', compact ? 'pb-1.5' : 'p-2 pb-1.5')}>
         <div className="relative flex items-center">
           <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
           <input
@@ -161,8 +156,7 @@ export function EmojiPicker({
             autoFocus={autoFocusSearch}
             className={cn(
               'w-full rounded-md border border-border bg-input/60 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-ring',
-              compact && !roomy ? 'h-7' : 'h-8',
-              roomy && 'bg-transparent dark:bg-input/30'
+              compact ? 'h-7' : 'h-8'
             )}
           />
         </div>
@@ -172,8 +166,7 @@ export function EmojiPicker({
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         className={cn(
           'scrollbar-sleek min-h-0 flex-1 overflow-y-auto',
-          compact ? 'px-0' : 'px-1.5',
-          roomy && PICKER_SCROLL_CLASS
+          compact ? 'px-0' : 'px-1.5'
         )}
       >
         {filtered.length === 0 ? (
@@ -181,23 +174,15 @@ export function EmojiPicker({
             <Search className="size-5" />
           </div>
         ) : (
-          <div
-            className={cn('relative w-full', roomy && PICKER_CONTENT_CLASS)}
-            style={{ height: totalHeight }}
-          >
+          <div className="relative w-full" style={{ height: totalHeight }}>
             {Array.from({ length: Math.max(0, endRow - startRow) }, (_, offset) => {
               const rowIndex = startRow + offset
-              const startIndex = rowIndex * columns
-              const rowItems = filtered.slice(startIndex, startIndex + columns)
+              const startIndex = rowIndex * COLUMNS
+              const rowItems = filtered.slice(startIndex, startIndex + COLUMNS)
               return (
                 <div
                   key={rowIndex}
-                  className={cn(
-                    'absolute left-0 top-0 grid w-full',
-                    roomy
-                      ? 'grid-cols-[repeat(9,minmax(0,2rem))] content-start justify-between'
-                      : 'grid-cols-8'
-                  )}
+                  className="absolute left-0 top-0 grid w-full grid-cols-8"
                   style={{
                     height: rowHeight,
                     transform: `translateY(${rowIndex * rowHeight}px)`
@@ -214,8 +199,7 @@ export function EmojiPicker({
                       onFocus={() => setHovered(option)}
                       className={cn(
                         'flex items-center justify-center rounded-md leading-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
-                        compact && !roomy ? 'text-[18px]' : 'text-[20px]',
-                        roomy && 'size-8 max-w-full',
+                        compact ? 'text-[18px]' : 'text-[20px]',
                         normalizedSelectedEmoji !== '' &&
                           normalizedSelectedEmoji === option.normalizedEmoji &&
                           'bg-accent'

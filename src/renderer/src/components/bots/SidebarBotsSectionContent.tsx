@@ -1,4 +1,3 @@
-import { FolderMinus } from 'lucide-react'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
 import { BotFolderRow } from './BotFolderRow'
@@ -125,11 +124,10 @@ export function SidebarBotsSectionContent({
     foldersEnabled
   )
   const { entries, arranged, grouped, rows, facts, layout } = list
-  const canReorder = list.manual && !searchOpen
-  const draggable = canReorder || (!searchOpen && layout.folders.length > 0)
-  const canDragFolders = !searchOpen && layout.folders.length > 1
+  // Only the saved order can be dragged, as for workspaces.
+  const draggable = list.manual && !searchOpen
   const review = useReviewFolder(onOpenBot)
-  const { selectionForEntry, selectedEntries, clearSelection } = useBotSidebarSelection({
+  const selectionForEntry = useBotSidebarSelection({
     entries,
     activeWorkspaceId: botWorkspaceId,
     activeGroupId
@@ -154,12 +152,9 @@ export function SidebarBotsSectionContent({
   const drag = useBotSidebarReorder(
     entries,
     listRef,
-    canReorder,
-    grouped && draggable ? { layout, savedEntries, selectedEntries, clearSelection } : undefined
+    draggable,
+    grouped && draggable ? { layout, savedEntries, selection: selectionForEntry } : undefined
   )
-  const draggingId = drag.state.draggingGroupId
-  const showNoFolder =
-    draggingId && grouped && drag.draggedKeys.some((key) => grouped.byKey.has(key))
   const listShown = !collapsed && rows.length > 0
   const onlyBot = windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
@@ -286,12 +281,10 @@ export function SidebarBotsSectionContent({
                         recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
                       }
                       entries={rows}
-                      draggingId={draggingId}
+                      draggingId={drag.state.draggingGroupId}
                       revealId={revealId}
                       previewId={keyboardPreview?.botEntryKey}
                       renderEntry={(entry, index, fallback, previewRef) => {
-                        const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
-                          drag.onHandlePointerDown(event, entry.id)
                         if (entry.kind === 'folder') {
                           return (
                             <BotFolderRow
@@ -300,8 +293,12 @@ export function SidebarBotsSectionContent({
                               onReview={review}
                               filtered={entry.folder.keys.some((key) => list.savedIds.has(key))}
                               showFilterHint={arranged.length > 0}
-                              dragging={draggingId === entry.id}
-                              onPointerDown={canDragFolders ? onPointerDown : undefined}
+                              dragging={drag.state.draggingGroupId === entry.id}
+                              onPointerDown={
+                                draggable
+                                  ? (event) => drag.onHandlePointerDown(event, entry.id)
+                                  : undefined
+                              }
                             />
                           )
                         }
@@ -310,22 +307,15 @@ export function SidebarBotsSectionContent({
                           draggable || (windowDrag && entry.kind === 'bot')
                             ? {
                                 index,
-                                dragging: draggingId === entry.id,
-                                settling: draggingId !== null,
+                                dragging: drag.state.draggingGroupId === entry.id,
+                                settling: drag.state.draggingGroupId !== null,
                                 offset: drag.offsets?.get(entry.id) ?? 0,
-                                onPointerDown
+                                onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
                               }
                             : undefined
                         const rename = renameProps(entry.id)
-                        const folder = grouped?.byKey.get(entry.id)
                         const wrap = (child: React.ReactNode) =>
-                          folder ? (
-                            <div data-bot-parent-folder={folder.id} className="pl-3">
-                              {child}
-                            </div>
-                          ) : (
-                            child
-                          )
+                          grouped?.byKey.has(entry.id) ? <div className="pl-3">{child}</div> : child
                         if (entry.kind === 'group') {
                           return wrap(
                             <BotSidebarDragFrame id={entry.id} drag={entryDrag} rowRef={rowRef}>
@@ -378,16 +368,9 @@ export function SidebarBotsSectionContent({
                       bot={bot}
                     />
                   ))}
-                  {showNoFolder && (
-                    <div
-                      data-bot-no-folder=""
-                      className="sticky bottom-0 z-10 flex h-8 shrink-0 items-center justify-center gap-2 rounded-md border border-dashed border-worktree-sidebar-border bg-worktree-sidebar text-sm text-worktree-sidebar-foreground"
-                    >
-                      <FolderMinus className="size-4" />
-                      {t('bots.folders.none', 'No folder')}
-                    </div>
-                  )}
-                  {!grouped && draggingId !== null && drag.state.dropIndicatorY !== null ? (
+                  {!grouped &&
+                  drag.state.draggingGroupId !== null &&
+                  drag.state.dropIndicatorY !== null ? (
                     <WorktreeSidebarDropIndicator y={drag.state.dropIndicatorY} />
                   ) : null}
                 </>
