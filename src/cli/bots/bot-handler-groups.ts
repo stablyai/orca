@@ -175,5 +175,19 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'slack attach'
     ],
     load: async () => (await import('../slack/slack.js')).SLACK_HANDLERS
+  },
+  {
+    name: 'lark',
+    keys: [
+      'lark find',
+      'lark check',
+      'lark read',
+      'lark post',
+      'lark attach',
+      'lark react',
+      'lark edit',
+      'lark delete'
+    ],
+    load: async () => (await import('../lark/lark.js')).LARK_HANDLERS
   }
 ]

@@ -1,12 +1,29 @@
-// Scoped-source validation and cloud find-match filtering for `connector.act`.
-import type { ConnectorActionResponse } from '../../../../shared/connector-action-contract'
+// Scoped-source validation, cloud find-match filtering, and local desktop delivery for `connector.act`.
+import type { Bot } from '../../../../shared/bot-types'
+import type {
+  ConnectorActionArgs,
+  ConnectorActionResponse,
+  ConnectorActionVerb
+} from '../../../../shared/connector-action-contract'
 import { isRefOf } from '../../../../shared/connector-place-names'
 import {
   explicitRefSourceOf,
+  isLocalChatAppSource,
+  refSourceOf,
   wrongSourceRefusal
 } from '../../../../shared/connectors/chat-app-registry'
-import type { ConnectorSource } from '../../../../shared/connectors/external-conversation-link'
+import {
+  CONNECTOR_SOURCE_NAMES,
+  type ConnectorSource
+} from '../../../../shared/connectors/external-conversation-link'
+import type { BotActingTurn } from '../../../bots/bot-request-asker'
+import { botTurnFor } from '../../../bots/bot-turn-for'
+import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
+import { getLocalChatActions, runLocalChatAction } from '../../../local-connectors/chat-actions'
+import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
+import type { RpcContext } from '../core'
 import { ConnectorActError } from './connector-act-error'
+import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 
 /** Refuses any ref or explicit cross-app --workspace before dispatching; never guesses on bare workspace names. */
 export function enforceScopedSource(
@@ -53,4 +70,69 @@ export function scopeCloudResponse(
       )
     }
   }
+}
+
+/** Dispatches a local desktop connector action without requiring Orca Cloud, or returns null for cloud sources. */
+export async function dispatchLocalConnectorAction(
+  input: {
+    bot: Bot
+    sessionId: string
+    source: ConnectorSource | undefined
+    verb: ConnectorActionVerb
+    ref: string | undefined
+    args: ConnectorActionArgs
+  },
+  context: RpcContext,
+  turn?: BotActingTurn
+): Promise<ConnectorActionResponse | null> {
+  const effectiveSource: ConnectorSource | null =
+    input.source ??
+    (input.ref ? refSourceOf(input.ref) : null) ??
+    (input.args.workspace ? explicitRefSourceOf(input.args.workspace) : null)
+  if (!effectiveSource || !isLocalChatAppSource(effectiveSource)) {
+    return null
+  }
+  const adapter = getLocalChatActions(effectiveSource)
+  if (!adapter) {
+    return {
+      ok: false,
+      refusal: 'unsupported',
+      message: `${CONNECTOR_SOURCE_NAMES[effectiveSource]} actions aren't available on this host yet. Nothing sent.`
+    }
+  }
+  const { runtime } = context
+  const signal = context.signal ?? new AbortController().signal
+  const target =
+    runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ?? null
+  const actsFor = await botTurnFor(
+    runtime,
+    input.sessionId,
+    { verifiedSessionId: sessionCallerOf(context.orchestrationCaller)?.sessionId },
+    turn
+  )
+  const turnFor =
+    input.verb === 'post' ||
+    input.verb === 'reply' ||
+    input.verb === 'attach' ||
+    actsFor === 'owner'
+      ? actsFor
+      : undefined
+  const answer = await runLocalChatAction(
+    adapter,
+    { verb: input.verb, ref: input.ref, args: input.args },
+    {
+      bot: input.bot,
+      sessionId: input.sessionId,
+      runtime,
+      wakingTarget: target,
+      actsFor: turnFor,
+      signal
+    }
+  )
+  if (input.verb === 'post' && answer.ok) {
+    await noteBotRequestPost(runtime, input.sessionId, input.ref).catch((error: unknown) =>
+      console.warn('[bots] could not note a post for a bot request', error)
+    )
+  }
+  return answer
 }

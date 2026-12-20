@@ -14,6 +14,11 @@ import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
 import { botOfSession } from '../../../bots/bot-session-tabs'
+import {
+  listLocalChatActions,
+  type LocalChatActionRuntime,
+  type LocalChatCapabilitiesView
+} from '../../../local-connectors/chat-actions'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
 
@@ -46,14 +51,52 @@ const CapabilitiesResult = lazyZodSchema(() =>
   })
 )
 
+function localStateFromAdapter(caps: LocalChatCapabilitiesView): LocalChatConnectorState {
+  const verbs = Object.entries(caps.verbs)
+    .filter(([, entry]) => entry && (entry.status === 'yes' || entry.status === 'partial'))
+    .map(([verb]) => verb)
+  const partialNotes = Object.entries(caps.verbs)
+    .filter(([, entry]) => entry?.status === 'partial' && entry.reason)
+    .map(([verb, entry]) => `${verb}: ${entry!.reason}`)
+  const restrictions = [...(caps.restrictions ?? []), ...partialNotes]
+  return {
+    source: caps.source,
+    tool: caps.command ? `orca ${caps.command}` : 'orca bot post --to owner',
+    actsAs: caps.source === 'imessage' ? 'owner' : 'bot',
+    available: caps.available,
+    ...(caps.unavailableReason ? { unavailableReason: caps.unavailableReason } : {}),
+    ...(verbs.length > 0 ? { verbs } : {}),
+    ...(restrictions.length > 0 ? { restrictions } : {})
+  }
+}
+
 async function readLocalChatConnectors(
   bot: Bot,
-  imessageHost?: { ownerPlace(botId: string): Promise<{ externalId: string } | null> } | null
+  runtime: LocalChatActionRuntime
 ): Promise<{ services: LocalChatConnectorState[]; workspaces: BotConnectorWorkspace[] }> {
+  const adapters = listLocalChatActions()
+  const covered = new Set<string>()
   const services: LocalChatConnectorState[] = []
   const workspaces: BotConnectorWorkspace[] = []
+  const results = await Promise.all(
+    adapters.map(async (adapter) => ({
+      source: adapter.source,
+      caps: await adapter.capabilities(bot, runtime).catch(() => null),
+      places: await adapter.places(bot, runtime).catch(() => [])
+    }))
+  )
+  for (const { source, caps, places } of results) {
+    if (caps) {
+      covered.add(source)
+      services.push(localStateFromAdapter(caps))
+    }
+    if (places.length > 0) {
+      covered.add(source)
+      workspaces.push(...places)
+    }
+  }
   const larkApps = botLarkApps(bot)
-  if (larkApps.length > 0) {
+  if (!covered.has('lark') && larkApps.length > 0) {
     const pairedOwner = larkApps.some((app) => Boolean(app.ownerOpenId))
     services.push({
       source: 'lark',
@@ -73,7 +116,7 @@ async function readLocalChatConnectors(
     )
   }
   const telegramBots = botTelegramBots(bot)
-  if (telegramBots.length > 0) {
+  if (!covered.has('telegram') && telegramBots.length > 0) {
     const pairedOwner = telegramBots.some((tb) => Boolean(tb.ownerTelegramUserId))
     services.push({
       source: 'telegram',
@@ -93,8 +136,8 @@ async function readLocalChatConnectors(
       }))
     )
   }
-  if (imessageHost) {
-    const ownerPlace = await imessageHost.ownerPlace(bot.id).catch(() => null)
+  if (!covered.has('imessage') && runtime.imessageHost) {
+    const ownerPlace = await runtime.imessageHost.ownerPlace(bot.id).catch(() => null)
     if (ownerPlace) {
       services.push({
         source: 'imessage',
@@ -135,7 +178,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
       readGhSignIn(),
       act('capabilities').catch((error: unknown) => (error instanceof Error ? error : null)),
       act('places').catch((error: unknown) => (error instanceof Error ? error : null)),
-      readLocalChatConnectors(bot, runtime.imessageHost)
+      readLocalChatConnectors(bot, runtime)
     ])
     const sources =
       capabilities && !(capabilities instanceof Error) && capabilities.ok

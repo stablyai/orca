@@ -18,6 +18,7 @@ import {
   parseLarkConversationExternalId,
   parseLarkOwnerOpenIdContainer
 } from './lark-message-text'
+import { formatLarkMessageRef } from './lark-action-refs'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -77,6 +78,12 @@ export function buildConnectorAsker(
     ...(name ? { name } : {}),
     role: routed.role,
     text: routed.text,
+    messageRef: formatLarkMessageRef(
+      routed.app.appId,
+      routed.event.chatId,
+      routed.event.messageId,
+      routed.event.threadId
+    ),
     place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
     context:
       options?.context ??
