@@ -2,19 +2,30 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../../wsl/discovery/wsl-background-distro-gate'
 import type * as DistroCatalog from '../../../wsl/discovery/distro-catalog'
+import type * as RuntimeGitOptions from '../../execution-host/project-runtime-git-options'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RetiredNameRegistry } from '../../../../shared/worktree/naming/retired-name-registry'
 
+const runningDistros = new Set(['Ubuntu'])
+// The waking probe: wslHomeUnlessStopped only reaches it for a running distro.
+const getWslHomeAsync = vi.fn(async (distro: string) => `\\\\wsl.localhost\\${distro}\\home\\me`)
+
 vi.mock('../../../wsl/discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
-  readWslDistroRunningState: async () => 'running'
+  readWslDistroRunningState: async (distro: string) =>
+    runningDistros.has(distro) ? 'running' : 'stopped'
 }))
 vi.mock('../../../wsl/discovery/distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
-  getWslHomeAsync: async () => '\\\\wsl.localhost\\Ubuntu\\home\\me'
+  getWslHomeAsync: (distro: string) => getWslHomeAsync(distro)
 }))
 vi.mock('./worktree-retirement-discovery', () => ({
-  discoverRetiredWorktreeNames: async () => []
+  discoverRetiredWorktreeNames: async () => ({ names: [], complete: true })
+}))
+vi.mock('../../execution-host/project-runtime-git-options', async (importOriginal) => ({
+  ...(await importOriginal<typeof RuntimeGitOptions>()),
+  getWorktreeMirrorDistro: (_store: unknown, repo: Repo) =>
+    repo.id === 'debian-peer' ? 'Debian' : undefined
 }))
 
 import {
@@ -42,6 +53,7 @@ function createStore() {
     exhaustedTiers: 0
   })
   return {
+    namespaceKeys: () => [...byNamespace.keys()],
     getRetiredWorktreeNameRegistry: (repoId: string) => registry(byRepo.get(repoId)),
     getRetiredWorktreeNameRegistryForNamespace: (key: string) => registry(byNamespace.get(key)),
     mergeRetiredWorktreeNames: () => false,
@@ -80,4 +92,28 @@ it('shares retired names with a registered twin that mirrors into the same distr
   )
 
   expect(registry.names).toEqual(['peer-name'])
+})
+
+it("never starts a peer's stopped mirror distro while creating a workspace", async () => {
+  const store = createStore()
+  store.addRetiredWorktreeName('debian-peer', 'peer-name')
+
+  await getRetiredNameRegistryForRepo(store, repo('x'), [repo('x'), repo('debian-peer')], mirrored)
+
+  expect(getWslHomeAsync).not.toHaveBeenCalledWith('Debian')
+})
+
+it('writes to the mirrored key once a distro listed while stopped has started', async () => {
+  runningDistros.delete('Ubuntu')
+  const store = createStore()
+  await getRetiredNameRegistryForRepo(store, repo('later'), [repo('later')], mirrored, {
+    passive: true
+  })
+  runningDistros.add('Ubuntu')
+
+  await retireGeneratedWorktreeName(store, repo('later'), mirrored, 'new-name')
+
+  expect(store.namespaceKeys()).toEqual([
+    'local:windows:\\\\wsl.localhost\\ubuntu\\home\\me\\orca\\workspaces\\orca-retirement-probe'
+  ])
 })

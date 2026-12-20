@@ -238,7 +238,8 @@ export async function getRetiredNameRegistryForRepo(
         candidate,
         withMirrorDistro(store, candidate, settings),
         lookup,
-        readHome
+        // A peer's distro is no part of this act: never start it to compare keys (E9).
+        wslHomeUnlessStopped
       )) !== collisionKey
     ) {
       continue
