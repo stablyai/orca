@@ -33666,7 +33666,7 @@
       "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。",
       "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。",
       "attachmentsHostUnreachable": "{{host}} に接続できません。オンラインで接続されていることを確認してから、もう一度お試しください。",
-      "needsTwo": "グループを作成するには、ボットを 2 つ以上作成してください。"
+      "needsTwoBots": "グループには 2 つ以上のボットが必要です。"
     },
     "import": {
       "nudgeOne": "{{app}} にボットが見つかりました。",

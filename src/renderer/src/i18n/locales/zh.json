@@ -33147,7 +33147,7 @@
       "pickLocalBot": "选择本机上的 bot",
       "claimWindowFailed": "无法将此分组添加到此窗口。",
       "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。",
-      "needsTwo": "请先创建至少两个 bot，再创建群组。"
+      "needsTwoBots": "群组至少需要两个 bot。"
     },
     "settingsView": {
       "project": "项目",
