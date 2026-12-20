@@ -299,7 +299,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
         if (!machineId || stopping || inFlight.has(ticket.id) || !context.runner.adopt) {
           return
         }
-        const actor = engineActor((await findHost()).host)
+        const actor = engineActor((await findHost(context, engineActor, options())).host)
         const lapsed = await takeBackRun(context, actor, ticket, machineId)
         if (lapsed) {
           follow({ actor, ...lapsed, readopt: true })
