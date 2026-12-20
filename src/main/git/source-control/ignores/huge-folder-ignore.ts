@@ -34,7 +34,10 @@ export async function findKnownHugeFolderPathsToIgnore(
   if (existing.length === 0) {
     return []
   }
-  const ignored = new Set(await checkIgnoredPaths(worktreePath, existing, options).catch(() => []))
+  // --no-index: a directory may have tracked children even while its rules ignore new files.
+  const ignored = new Set(
+    await checkIgnoredPaths(worktreePath, existing, { ...options, noIndex: true }).catch(() => [])
+  )
   return existing.filter((name) => !ignored.has(name))
 }
 

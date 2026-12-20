@@ -10,7 +10,9 @@ import {
 } from '../../host-files/terminal-file-path-mapping'
 import {
   getTerminalPathExistsCacheKey,
+  getTerminalRepoMarkerCacheKey,
   readTerminalPathExistence,
+  readTerminalPathExistenceIgnoringTtl,
   readTerminalPathExistenceOrExpiry,
   type TerminalPathExistsCache
 } from './terminal-path-exists-cache'
@@ -43,12 +45,14 @@ function gitMarkerTarget(
     column: null,
     fileContext,
     isRemoteRuntimePath,
-    cacheKey: getTerminalPathExistsCacheKey({
-      absolutePath,
-      connectionId: fileContext.connectionId,
-      isRemoteRuntimePath,
-      runtimeEnvironmentId
-    }),
+    cacheKey: getTerminalRepoMarkerCacheKey(
+      getTerminalPathExistsCacheKey({
+        absolutePath,
+        connectionId: fileContext.connectionId,
+        isRemoteRuntimePath,
+        runtimeEnvironmentId
+      })
+    ),
     isKnownWorktreeRoot: false
   }
 }
@@ -92,7 +96,9 @@ function cachedRepoRoot(
 ): FileLinkHost {
   const nested =
     cache &&
-    candidates.nested.find(({ gitMarker }) => readTerminalPathExistence(cache, gitMarker.cacheKey))
+    candidates.nested.find(({ gitMarker }) =>
+      readTerminalPathExistenceIgnoringTtl(cache, gitMarker.cacheKey)
+    )
   return nested ? nested.folder : candidates.workspaceRoot
 }
 

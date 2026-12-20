@@ -2,6 +2,7 @@ import { openingFence } from './markdown-code-fence'
 import {
   BLANK_BEFORE_ATTRIBUTE,
   ITEM_BLOCKS_ATTRIBUTE,
+  LIST_RUN_ATTRIBUTE,
   renderInline,
   SOURCE_BREAK_ATTRIBUTE,
   WRAP_INDENT_ATTRIBUTE
@@ -34,12 +35,15 @@ function itemContent(item: ParsedListItem, renderBlocks: (markdown: string) => s
 }
 
 // Render one list per same-kind run; disable task checkboxes under read-only surface or user toggles would go unrecorded.
+// `sourceLine` ids a top-level list's runs so saving rejoins only runs split from that one list.
 export function renderListItems(
   scope: RichMarkdownEditorScope,
   items: ParsedListItem[],
-  renderBlocks: (markdown: string) => string
+  renderBlocks: (markdown: string) => string,
+  sourceLine?: number
 ): string {
   const html: string[] = []
+  let run = ''
   let index = 0
   while (index < items.length) {
     const kind = listKind(items[index]!)
@@ -47,6 +51,9 @@ export function renderListItems(
     while (index < items.length && listKind(items[index]!) === kind) {
       group.push(items[index]!)
       index += 1
+    }
+    if (sourceLine !== undefined && !html.length && index < items.length) {
+      run = ` ${LIST_RUN_ATTRIBUTE}="${sourceLine}"`
     }
     const tag = kind === 'ol' ? 'ol' : 'ul'
     const attrs =
@@ -65,8 +72,10 @@ export function renderListItems(
           (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
         if (kind === 'task') {
           const checked = item.task === true
+          const numberAttr =
+            item.orderedNumber === null ? '' : ` data-list-number="${item.orderedNumber}"`
           return (
-            `<li data-checked="${String(checked)}"${blockAttrs}><label contenteditable="false">` +
+            `<li data-checked="${String(checked)}"${numberAttr}${blockAttrs}><label contenteditable="false">` +
             `<input type="checkbox" ${checked ? 'checked ' : ''}${scope.editable ? '' : 'disabled '}/>` +
             `</label><div>${itemContent(item, renderBlocks)}${children}</div></li>`
           )
@@ -78,7 +87,7 @@ export function renderListItems(
         return `<li${orderedAttrs}${blockAttrs}>${itemContent(item, renderBlocks)}${children}</li>`
       })
       .join('')
-    html.push(`<${tag}${attrs}>${rendered}</${tag}>`)
+    html.push(`<${tag}${attrs}${run}>${rendered}</${tag}>`)
   }
   return html.join('')
 }

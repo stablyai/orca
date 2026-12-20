@@ -28,6 +28,7 @@ import {
   agentErrorSchema,
   agentPromptSentSchema,
   agentStartedSchema,
+  activityBarPositionChangedSchema,
   appOpenedSchema,
   appStarredOrcaSchema,
   featureInteractionUsageBucketReachedSchema,
@@ -160,7 +161,6 @@ import {
 import {
   wslMoveHostHealthSchema,
   wslMoveOrchestratorSchema,
-  wslMoveUndoSchema,
   wslMoveSchema
 } from './schemas/telemetry-wsl-move-event-schemas'
 
@@ -170,6 +170,7 @@ export const eventSchemas = {
   agent_dashboard_enabled: agentDashboardEnabledSchema,
   agent_dashboard_opened: agentDashboardOpenedSchema,
   app_opened: appOpenedSchema,
+  activity_bar_position_changed: activityBarPositionChangedSchema,
   app_starred_orca: appStarredOrcaSchema,
   star_nag_outcome: starNagOutcomeEventSchema,
   feature_interaction_usage_bucket_reached: featureInteractionUsageBucketReachedSchema,
@@ -299,7 +300,6 @@ export const eventSchemas = {
 
   wsl_move: wslMoveSchema,
   wsl_move_orchestrator: wslMoveOrchestratorSchema,
-  wsl_move_undo: wslMoveUndoSchema,
   wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_usage_snapshot: wslUsageSnapshotSchema,

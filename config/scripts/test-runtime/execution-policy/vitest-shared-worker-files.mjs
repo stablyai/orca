@@ -94,3 +94,26 @@ export function filesSafeToShareWorker(root, files, aliases = []) {
     .filter((file) => isFile(file) && !requiresIsolation(file))
     .map((file) => relative(root, file).replaceAll('\\', '/'))
 }
+
+// Vitest checks every path against every pattern. Keep the root literal so it can prune other trees.
+export function workerFilePatterns(files) {
+  const patterns = []
+  const byRoot = Map.groupBy(files, (file) => file.slice(0, file.indexOf('/') + 1))
+  for (const [root, paths] of byRoot) {
+    for (let i = 0; i < paths.length; i += 128) {
+      const batch = paths.slice(i, i + 128)
+      const choices = batch.map((file) => file.slice(root.length)).join(',')
+      // Keep metacharacters and patterns near picomatch's 64 KiB limit out of brace expansion.
+      if (
+        batch.length === 1 ||
+        choices.length > 32_768 ||
+        batch.some((file) => !/^[\w./-]+$/.test(file) || file.includes('..'))
+      ) {
+        patterns.push(...batch)
+      } else {
+        patterns.push(`${root}{${choices}}`)
+      }
+    }
+  }
+  return patterns
+}
