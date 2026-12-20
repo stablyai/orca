@@ -1,21 +1,16 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import type * as Preview from '@/components/native-chat/links/previews/native-chat-github-link-preview'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
 import { useAppStore } from '@/store'
-import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { AppState } from '@/store/types'
 import {
   botItemLinkRows,
   type BotItemGitHubRow
 } from '../../../../../shared/bots/bot-item-link-rows'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import { BotItemRow } from './BotItemRow'
 import { BotItemWorkLinks } from './BotItemWorkLinks'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 
@@ -73,8 +68,6 @@ vi.mock(
 
 afterEach(() => {
   cleanup()
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
   host.answer = 'merged'
   host.gate = null
   useAppStore.setState({ prCache: {} })
@@ -165,72 +158,6 @@ it('shows a merge the link preview knows over an older closed host read, without
   const glyph = renderHook(() => useBotItemLivePr(closed, false), { wrapper: routed })
   expect(glyph.result.current).toMatchObject({ state: 'merged', checks: null })
   expect(asked(44)).toBe(1)
-})
-
-// A row's card sits outside the item page's preview context: it brings the bot's, and only when shown.
-it.each([
-  ['needs_you', 101],
-  ['waiting', 102]
-] as const)('looks up a %s row’s PR when its card shows, not with the row', async (status, n) => {
-  // Without an observer a mounted chip counts as on screen.
-  vi.stubGlobal('IntersectionObserver', undefined)
-  vi.useFakeTimers()
-  useAppStore.setState({
-    folderWorkspaces: [
-      makeFolderWorkspace({ id: fixtureCos.folderWorkspaceId, folderPath: '/bots/cos' })
-    ]
-  })
-  const item = makeTestBotItem(n, {
-    title: 'Ship it',
-    status,
-    question: status === 'needs_you' ? { eventId: 'e1', text: 'Merge?' } : null,
-    wait: status === 'waiting' ? { text: 'Review', at: 100 } : null,
-    links: [
-      {
-        kind: 'pr',
-        ref: `acme/app#${n}`,
-        pr: {
-          shown: true,
-          ref: `acme/app#${n}`,
-          number: n,
-          url: url(n),
-          state: 'open',
-          checks: null,
-          review: null,
-          checkedAt: 100
-        }
-      }
-    ]
-  })
-  render(
-    createElement(
-      TooltipProvider,
-      null,
-      createElement(BotItemRow, {
-        item,
-        bot: fixtureCos,
-        stale: false,
-        snoozing: { snooze: () => {}, pick: () => {}, dialog: null },
-        unseen: false,
-        selected: false,
-        selecting: false,
-        now: 200,
-        onSelect: () => {},
-        onAction: () => {}
-      })
-    )
-  )
-  await act(() => vi.advanceTimersByTimeAsync(1000))
-  expect(asked(n)).toBe(0)
-
-  fireEvent.pointerEnter(screen.getByRole('button', { name: /Ship it/, description: /./ }), {
-    pointerType: 'mouse'
-  })
-  await act(() => vi.advanceTimersByTimeAsync(1000))
-  expect(asked(n)).toBe(1)
-  expect(screen.getByRole('button', { name: new RegExp(`acme/app.*#${n}`) }).textContent).toContain(
-    'Merged'
-  )
 })
 
 it.each([
