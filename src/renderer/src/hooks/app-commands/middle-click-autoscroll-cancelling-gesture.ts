@@ -6,6 +6,7 @@ type CancellingGesture = {
   // First intervening same-button pointer; its compat follow-ups must not touch ownership.
   foreignPointerId: number | null
   foreignReleased: boolean
+  foreignCompatPressed: boolean
   foreignCompatReleased: boolean
 }
 let cancellingGesture: CancellingGesture | null = null
@@ -17,6 +18,7 @@ export function setCancellingGesture(button: number, pointerId: number | null): 
     sawRelease: false,
     foreignPointerId: null,
     foreignReleased: false,
+    foreignCompatPressed: false,
     foreignCompatReleased: false
   }
 }
@@ -44,11 +46,26 @@ export function consumeCancellingEvent(event: MouseEvent, terminalFollowup: bool
       if (event.type === 'pointerup') {
         cancellingGesture.foreignReleased = true
       }
+      if (event.type === 'click' || event.type === 'auxclick') {
+        // A PointerEvent click ends the foreign gesture; reset so a repeat tap is foreign again.
+        cancellingGesture.foreignPointerId = null
+        cancellingGesture.foreignReleased = false
+        cancellingGesture.foreignCompatPressed = false
+        cancellingGesture.foreignCompatReleased = false
+      }
       return false
     }
     if (cancellingGesture.pointerId !== null && pointerId !== cancellingGesture.pointerId) {
       return false
     }
+  } else if (
+    event.type === 'mousedown' &&
+    cancellingGesture.foreignPointerId !== null &&
+    !cancellingGesture.foreignCompatPressed
+  ) {
+    // Claiming a pointerdown prevents the owner compat mousedown, and a mousedown claim consumes its own, so this first pointerId-less mousedown after a foreign press is the foreign one.
+    cancellingGesture.foreignCompatPressed = true
+    return false
   } else if (cancellingGesture.foreignReleased) {
     // The foreign pointer's compat mouseup/click carry no pointerId; pass them without touching ownership.
     if (event.type === 'mouseup' && !cancellingGesture.foreignCompatReleased) {
@@ -61,6 +78,7 @@ export function consumeCancellingEvent(event: MouseEvent, terminalFollowup: bool
     ) {
       cancellingGesture.foreignPointerId = null
       cancellingGesture.foreignReleased = false
+      cancellingGesture.foreignCompatPressed = false
       cancellingGesture.foreignCompatReleased = false
       return false
     }
@@ -70,6 +88,7 @@ export function consumeCancellingEvent(event: MouseEvent, terminalFollowup: bool
     cancellingGesture.sawRelease = true
     cancellingGesture.foreignPointerId = null
     cancellingGesture.foreignReleased = false
+    cancellingGesture.foreignCompatPressed = false
     cancellingGesture.foreignCompatReleased = false
   }
   if (terminalFollowup) {

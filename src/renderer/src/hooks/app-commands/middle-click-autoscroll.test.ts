@@ -215,6 +215,7 @@ describe('cancelling gesture', () => {
       bubbles: true,
       cancelable: true,
       button: buttonNumber,
+      detail: 1,
       pointerType,
       pointerId
     })
@@ -271,6 +272,98 @@ describe('cancelling gesture', () => {
 
     expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(true)
     expect(fire(button, 'click', 0).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+  })
+
+  it('lets the foreign pointer compat mousedown pass before its release while the owner stays consumed', () => {
+    const { button, seen } = setup()
+    for (const type of ['pointerdown', 'pointerup'] as const) {
+      button.addEventListener(type, () => {
+        seen.push(type)
+      })
+    }
+
+    // The mouse press cancels on pointerdown; claiming it prevents the owner
+    // compat mousedown in Chromium, so there is none to consume. The pen press
+    // is independent, so its compat mousedown (before its pointerup, with no
+    // pointerId to identify it) must pass untouched too.
+    expect(firePointerWithId(button, 'pointerdown', 0, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(firePointerWithId(button, 'pointerdown', 0, 'pen', 22).defaultPrevented).toBe(false)
+    expect(fire(button, 'mousedown', 0).defaultPrevented).toBe(false)
+    expect(firePointerWithId(button, 'pointerup', 0, 'pen', 22).defaultPrevented).toBe(false)
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(false)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(false)
+    expect(seen).toEqual(['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+    seen.length = 0
+
+    // The cancelling mouse follow-ups stay consumed through the click.
+    expect(firePointerWithId(button, 'pointerup', 0, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(true)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+  })
+
+  it('lets a foreign compat mousedown pass for a mousedown canceller too', () => {
+    const { button, seen } = setup()
+    for (const type of ['pointerdown', 'pointerup'] as const) {
+      button.addEventListener(type, () => {
+        seen.push(type)
+      })
+    }
+
+    // A compat-mousedown canceller has already consumed its own mousedown, so
+    // the pen's later pointerId-less mousedown is the foreign one and passes.
+    expect(fire(button, 'mousedown', 0).defaultPrevented).toBe(true)
+    expect(firePointerWithId(button, 'pointerdown', 0, 'pen', 22).defaultPrevented).toBe(false)
+    expect(fire(button, 'mousedown', 0).defaultPrevented).toBe(false)
+    expect(firePointerWithId(button, 'pointerup', 0, 'pen', 22).defaultPrevented).toBe(false)
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(false)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(false)
+    expect(seen).toEqual(['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+    seen.length = 0
+
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(true)
+    expect(fire(button, 'click', 0).defaultPrevented).toBe(true)
+    expect(seen).toEqual([])
+  })
+
+  it('lets a repeat foreign tap pass after its PointerEvent click while the owner stays held', () => {
+    const { button, seen } = setup()
+    for (const type of ['pointerdown', 'pointerup'] as const) {
+      button.addEventListener(type, () => {
+        seen.push(type)
+      })
+    }
+
+    // The mouse press cancels on pointerdown and stays held; the pen taps
+    // twice. In Chromium its click is a PointerEvent carrying its pointerId,
+    // which must end the foreign gesture so the second tap is foreign again.
+    expect(firePointerWithId(button, 'pointerdown', 0, 'mouse', 11).defaultPrevented).toBe(true)
+    for (let tap = 0; tap < 2; tap++) {
+      expect(firePointerWithId(button, 'pointerdown', 0, 'pen', 22).defaultPrevented).toBe(false)
+      expect(fire(button, 'mousedown', 0).defaultPrevented).toBe(false)
+      expect(firePointerWithId(button, 'pointerup', 0, 'pen', 22).defaultPrevented).toBe(false)
+      expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(false)
+      expect(firePointerWithId(button, 'click', 0, 'pen', 22).defaultPrevented).toBe(false)
+    }
+    expect(seen).toEqual([
+      'pointerdown',
+      'mousedown',
+      'pointerup',
+      'mouseup',
+      'click',
+      'pointerdown',
+      'mousedown',
+      'pointerup',
+      'mouseup',
+      'click'
+    ])
+    seen.length = 0
+
+    // The cancelling mouse follow-ups stay consumed through the click.
+    expect(firePointerWithId(button, 'pointerup', 0, 'mouse', 11).defaultPrevented).toBe(true)
+    expect(fire(button, 'mouseup', 0).defaultPrevented).toBe(true)
+    expect(firePointerWithId(button, 'click', 0, 'mouse', 11).defaultPrevented).toBe(true)
     expect(seen).toEqual([])
   })
 
