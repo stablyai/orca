@@ -79,14 +79,7 @@ export function useBotFolderDrag(
     }
     let marked: HTMLElement | undefined
     let pointer: PointerEvent | null = null
-    let frame: number | undefined
-    function scheduleDraw() {
-      if (frame === undefined) {
-        frame = requestAnimationFrame(draw)
-      }
-    }
     function draw() {
-      frame = undefined
       if (!list || !id || !pointer) {
         return
       }
@@ -104,18 +97,15 @@ export function useBotFolderDrag(
     function move(event: PointerEvent) {
       if (session && matchesDragPointerMove(session, event)) {
         pointer = event
-        scheduleDraw()
+        draw()
       }
     }
     window.addEventListener('pointermove', move)
-    list.addEventListener('scroll', scheduleDraw)
+    list.addEventListener('scroll', draw)
     return () => {
-      if (frame !== undefined) {
-        cancelAnimationFrame(frame)
-      }
       marked?.removeAttribute('data-bot-folder-drop')
       window.removeEventListener('pointermove', move)
-      list.removeEventListener('scroll', scheduleDraw)
+      list.removeEventListener('scroll', draw)
     }
   }, [id, listRef, manual, sessionRef])
 }

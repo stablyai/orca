@@ -80,5 +80,9 @@ export function useFloatingProjectGroupHeaderDrag(
     },
     [onHandlePointerDown]
   )
-  return { state: drag.state, onHandlePointerDown: onFloatingHandlePointerDown }
+  return {
+    state: drag.state,
+    sessionRef: drag.sessionRef,
+    onHandlePointerDown: onFloatingHandlePointerDown
+  }
 }

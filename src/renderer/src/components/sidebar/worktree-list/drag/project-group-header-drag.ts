@@ -298,5 +298,5 @@ export function useProjectGroupHeaderDrag({
     []
   )
 
-  return { state, onHandlePointerDown }
+  return { state, onHandlePointerDown, sessionRef: dragSessionRef }
 }

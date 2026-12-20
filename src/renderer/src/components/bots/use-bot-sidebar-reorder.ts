@@ -12,10 +12,9 @@ import {
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
-import type { DragPointerSession } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import {
   ROOT_PROJECT_GROUP_HEADER_BUCKET,
@@ -105,8 +104,7 @@ export function useBotSidebarReorder(
     })
   }
 
-  const sessionRef = useRef<DragPointerSession | null>(null)
-  const draggedKeys = useRef<string[]>([])
+  const [batch, setBatch] = useState<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
@@ -118,22 +116,34 @@ export function useBotSidebarReorder(
               if (
                 !id.startsWith('folder:') &&
                 window.api?.ownership?.dropTarget &&
-                outside(event, id, draggedKeys.current.length)
+                outside(event, id, batch.keys.length)
               ) {
                 return true
               }
-              const keys = draggedKeys.current
-              if (keys.every((key) => dragItemById.has(key))) {
-                dropInBotFolders(event, id, listRef.current, folderDrag, keys, canReorder)
+              const keys = batch.keys
+              if (batch.clearSelection && keys.every((key) => dragItemById.has(key))) {
+                dropInBotFolders(
+                  event,
+                  id,
+                  listRef.current,
+                  { ...folderDrag, clearSelection: batch.clearSelection },
+                  keys,
+                  canReorder
+                )
               }
               return true
             }
-            return outside(event, id, draggedKeys.current.length)
+            return outside(event, id, batch.keys.length)
           }
         : undefined,
     getScrollContainer: () => listRef.current
   })
-  useBotFolderDrag(listRef, folderDrag ? drag.state.draggingGroupId : null, sessionRef, canReorder)
+  useBotFolderDrag(
+    listRef,
+    folderDrag ? drag.state.draggingGroupId : null,
+    drag.sessionRef,
+    canReorder
+  )
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = folderDrag?.selectedEntries
     const keys = selected?.some((entry) => entry.id === id)
@@ -141,12 +151,12 @@ export function useBotSidebarReorder(
       : [id]
     const session = drag.onHandlePointerDown(event, id, keys.length)
     if (session) {
-      sessionRef.current = session
-      draggedKeys.current = keys
+      setBatch({ keys, clearSelection: folderDrag?.clearSelection })
     }
   }
   return {
     state: drag.state,
+    draggedKeys: batch.keys,
     onHandlePointerDown,
     offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined
   }
