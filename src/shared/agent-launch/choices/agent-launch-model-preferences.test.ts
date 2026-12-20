@@ -88,6 +88,29 @@ describe('checkAgentLaunchModelPreferences for the Grok effort ladder', () => {
   })
 })
 
+describe('checkAgentLaunchModelPreferences for the Antigravity effort ladder', () => {
+  it('accepts xhigh for a model Orca does not seed and launches it unchanged', () => {
+    expect(
+      checkAgentLaunchModelPreferences({
+        agent: 'antigravity',
+        model: 'gemini-helium',
+        effort: 'xhigh'
+      })
+    ).toEqual({ preferences: { model: 'gemini-helium', effort: 'xhigh' } })
+    expect(
+      resolveAgentSessionOptionLaunch(
+        'antigravity',
+        { model: 'gemini-helium', effort: 'xhigh' },
+        [],
+        false
+      )
+    ).toMatchObject({
+      args: ['--model', 'gemini-helium', '--effort', 'xhigh'],
+      appliedValues: { model: 'gemini-helium', effort: 'xhigh' }
+    })
+  })
+})
+
 describe('checkAgentLaunchModelPreferences for OpenCode efforts', () => {
   it('accepts OpenCode variant efforts without leaking static picker options or argv claims', () => {
     for (const effort of ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'default']) {

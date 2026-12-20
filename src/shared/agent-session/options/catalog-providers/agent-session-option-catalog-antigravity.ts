@@ -123,6 +123,7 @@ export const ANTIGRAVITY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     midSession: { kind: 'agent-picker', command: '/model' }
   },
   unknownModelOptions: [ANTIGRAVITY_EFFORT],
+  unknownModelLaunchOnlyEfforts: ['none', 'minimal', 'xhigh', 'max'],
   composeModelValue: (modelId, values) => composeAntigravityLaunchModel(modelId, values.effort)
 }
 
