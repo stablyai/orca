@@ -13,6 +13,7 @@ import { normalizeFeatureInteractions } from '../../../../../shared/feature-educ
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { omitPairingLocalUiFields } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
+import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import {
   clipboardHasImage,
   readClipboardImageThumbnail,
@@ -83,7 +84,7 @@ export function createWebUiApi(): WebUiApi {
     hostUI: PairedUiState,
     environmentId: string | undefined,
     reconcile: ReturnType<typeof captureQuotaState>,
-    beforeReplay?: PairedUiState
+    beforeReplay?: PersistedUIState
   ) => {
     const local = readLocalWebUIState()
     if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
