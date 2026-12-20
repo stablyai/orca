@@ -1,4 +1,7 @@
 // @orca-isolated-worker -- Committing uninstall permanently blocks provider startup in this worker.
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { OrcaUninstallPlan } from '../../shared/uninstall/orca-uninstall-types'
 import { isDeferredAdmissionFenced } from '../daemon/providers/lifecycle/daemon-provider-lazy-fences'
@@ -7,6 +10,7 @@ import {
   registerDeferredDaemonProviderInitializer
 } from '../daemon/providers/lifecycle/daemon-provider-lazy-init'
 import { isHostUninstallFenced } from '../startup/quit/host-shutdown-state'
+import { buildOrcaUninstallPlan, runOrcaUninstallStep } from './orca-uninstall-cleanup'
 import {
   commitOrcaUninstall,
   prepareUninstallQuit,
@@ -204,4 +208,34 @@ it('keeps completed cleanup during repeated unverified probes until a new target
   const changed = await verifyUninstallDaemon(retry.preview, host)
   expect(changed.status).toBe('reconfirm')
   expect(changed.preview.plan.terminalDaemon?.state).toBe('present')
+})
+
+it('plans and removes userData agent-hooks when the home script dir is absent', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-uninstall-hook-scripts-'))
+  try {
+    const homeDir = join(root, 'home')
+    const userDataPath = join(root, 'userData')
+    const runtimeDir = join(userDataPath, 'agent-hooks')
+    mkdirSync(runtimeDir, { recursive: true })
+    writeFileSync(join(runtimeDir, 'endpoint.cmd'), 'endpoint')
+
+    const host = daemonHost()
+    host.platform = 'win32'
+    host.homeDir = homeDir
+    host.userDataPath = userDataPath
+    host.getCliStatus = async () => null
+    host.listHosts = async () => []
+    host.runServiceManager = async () => ({ code: 0, out: '' })
+
+    const plan = await buildOrcaUninstallPlan(host)
+    expect(plan.hookScripts).toMatchObject({ state: 'present' })
+    expect(plan.hookScripts?.location).toContain(runtimeDir)
+
+    // The agent-hooks step runs first and clears the entries that would keep the scripts.
+    const result = await runOrcaUninstallStep({ ...plan, agents: [] }, 'hook-scripts', host)
+    expect(result.hookScripts).toMatchObject({ state: 'removed', detail: null })
+    expect(existsSync(runtimeDir)).toBe(false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

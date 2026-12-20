@@ -94,7 +94,13 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
   }))
   const cli = await host.getCliStatus().catch(() => null)
   const scripts = join(host.homeDir, '.orca', 'agent-hooks')
-  const scriptsMissing = await access(scripts).catch(() => true)
+  const runtime = join(host.userDataPath, 'agent-hooks')
+  // The endpoint server creates userData/agent-hooks independently of hook-script
+  // installation, so either directory alone still needs the hook-scripts step.
+  const [scriptsMissing, runtimeMissing] = await Promise.all([
+    access(scripts).catch(() => true),
+    access(runtime).catch(() => true)
+  ])
   return {
     installKind: host.identity.installKind,
     agents: [...registryAgents, ...pluginAgents],
@@ -109,9 +115,14 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
         }
       : null,
     backgroundService: await serviceEntry(host),
-    hookScripts: !scriptsMissing
-      ? { location: collapseHomePath(scripts, host.homeDir), state: 'present', detail: null }
-      : null,
+    hookScripts:
+      !scriptsMissing || !runtimeMissing
+        ? {
+            location: collapseHomePath(!scriptsMissing ? scripts : runtime, host.homeDir),
+            state: 'present',
+            detail: null
+          }
+        : null,
     hosts: await host.listHosts(),
     terminalDaemon: await terminalDaemonEntry(host),
     otherOrcaBuildName: host.identity.otherOrcaBuildName,
@@ -242,7 +253,7 @@ async function runHookScripts(
     return { ...entry, state: 'kept-shared', detail: stillUsedByAgentsDetail(names) }
   }
   try {
-    await removeOrcaOwnedAgentHookDirs({ homeDir: host.homeDir })
+    await removeOrcaOwnedAgentHookDirs({ homeDir: host.homeDir, userDataPath: host.userDataPath })
     return { ...entry, state: 'removed', detail: null }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }
