@@ -133,7 +133,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       botStructuredSessionWiring
     )
     const promptSuggestionFallback = createStructuredPromptSuggestionFallback(
-      () => context.requireStore().getSettings(),
+      () => context.requireStore(),
       {
         resolveWorkspace,
         getAgentEnvResolvers: () => context.getCommitMessageAgentEnvironmentResolvers(),
@@ -141,14 +141,6 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       },
       logger
     )
-    context.requireStore().onSettingsChanged?.((updates) => {
-      if (
-        'nativeChatPromptSuggestions' in updates ||
-        'nativeChatPromptSuggestionsFallback' in updates
-      ) {
-        promptSuggestionFallback.settingsChanged()
-      }
-    })
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(
         () => context.requireStore(),

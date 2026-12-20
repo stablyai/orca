@@ -11,7 +11,12 @@ import {
 export { createPromptSuggestionFallbackController, type PromptSuggestionFallbackDeps }
 
 export function createStructuredPromptSuggestionFallback(
-  getSettings: PromptSuggestionFallbackDeps['getSettings'],
+  getStore: () => {
+    getSettings: PromptSuggestionFallbackDeps['getSettings']
+    onSettingsChanged?: (
+      listener: (updates: ReturnType<PromptSuggestionFallbackDeps['getSettings']>) => void
+    ) => unknown
+  },
   runtime: {
     resolveWorkspace: PromptSuggestionFallbackDeps['resolveWorkspace']
     getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
@@ -19,8 +24,8 @@ export function createStructuredPromptSuggestionFallback(
   },
   logger: StructuredAgentSessionLogger
 ) {
-  return createPromptSuggestionFallbackController({
-    getSettings,
+  const controller = createPromptSuggestionFallbackController({
+    getSettings: () => getStore().getSettings(),
     getRecord: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? undefined,
     isBotHome: runtime.isBotHome,
@@ -53,4 +58,13 @@ export function createStructuredPromptSuggestionFallback(
     },
     onWarn: (message, context) => logger.warn(message, { scope: 'prompt-suggestion', ...context })
   })
+  getStore().onSettingsChanged?.((updates) => {
+    if (
+      'nativeChatPromptSuggestions' in updates ||
+      'nativeChatPromptSuggestionsFallback' in updates
+    ) {
+      controller.settingsChanged()
+    }
+  })
+  return controller
 }
