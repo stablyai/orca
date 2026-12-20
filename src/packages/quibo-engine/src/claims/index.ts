@@ -37,8 +37,10 @@ function mayActFor(actor: Actor, machineId: Id): boolean {
   return actor.role !== 'viewer' && (anyMachine || actor.machineId === machineId)
 }
 
-export function createClaimService(context: EngineContext): ClaimService {
-  const now = (): Date => context.clock.now()
+export function createClaimService(
+  context: Pick<EngineContext, 'db' | 'events' | 'clock'>,
+  readNow: (db: Queryable) => Promise<Date> = async () => context.clock.now()
+): ClaimService {
   const leaseEnd = (from: Date): Date => new Date(from.getTime() + CLAIM_LEASE_MS)
 
   /** The row behind `ref` if the actor may use it, expired or not. */
@@ -50,7 +52,9 @@ export function createClaimService(context: EngineContext): ClaimService {
     )
     return row && mayActFor(actor, row.machine_id) ? row : null
   }
-  const isLive = (row: ClaimRow): boolean => row.expires_at > now()
+  // Callers lock the row first, so the time is read after any wait for it.
+  const isLive = async (db: Queryable, row: ClaimRow): Promise<boolean> =>
+    row.expires_at > (await readNow(db))
   const lost = (ref: ClaimRef): EngineError =>
     new EngineError('claim-lost', `Claim ${ref.claimNumber} on ${ref.ticketId} is no longer held`)
 
@@ -87,7 +91,7 @@ export function createClaimService(context: EngineContext): ClaimService {
           [ticketId]
         )
         // Refused for the holder too: a second start must not fence its own running agent.
-        if (current && isLive(current)) {
+        if (current && (await isLive(tx, current))) {
           return null
         }
         const [{ claim_number }] = await tx.query<{ claim_number: number }>(
@@ -100,7 +104,7 @@ export function createClaimService(context: EngineContext): ClaimService {
              lease_id = excluded.lease_id, claim_number = excluded.claim_number,
              expires_at = excluded.expires_at
            RETURNING ${COLUMNS}`,
-          [ticketId, machineId, randomUUID(), claim_number, leaseEnd(now())]
+          [ticketId, machineId, randomUUID(), claim_number, leaseEnd(await readNow(tx))]
         )
         await context.events.append(tx, {
           ticketId,
@@ -115,12 +119,12 @@ export function createClaimService(context: EngineContext): ClaimService {
     heartbeat: (actor, ref) =>
       context.db.transaction(async (tx) => {
         const held = await find(tx, actor, ref)
-        if (!held || !isLive(held)) {
+        if (!held || !(await isLive(tx, held))) {
           throw lost(ref)
         }
         const [row] = await tx.query<ClaimRow>(
           `UPDATE claims SET expires_at = $2 WHERE ticket_id = $1 RETURNING ${COLUMNS}`,
-          [ref.ticketId, leaseEnd(now())]
+          [ref.ticketId, leaseEnd(await readNow(tx))]
         )
         return toClaim(row)
       }),
@@ -129,7 +133,7 @@ export function createClaimService(context: EngineContext): ClaimService {
       context.db.transaction(async (tx) => {
         const held = await find(tx, actor, ref)
         // Recovery, as the engine, clears expired claims.
-        if (!held || !(isLive(held) || actor.kind === 'engine')) {
+        if (!held || !(actor.kind === 'engine' || (await isLive(tx, held)))) {
           throw lost(ref)
         }
         await tx.query('DELETE FROM claims WHERE ticket_id = $1', [ref.ticketId])
@@ -143,13 +147,13 @@ export function createClaimService(context: EngineContext): ClaimService {
 
     holds: async (actor, ref) => {
       const row = await find(context.db, actor, ref)
-      return row !== null && isLive(row)
+      return row !== null && (await isLive(context.db, row))
     },
 
     get: async (_actor, ticketId) => {
       const [row] = await context.db.query<ClaimRow>(
         `SELECT ${COLUMNS} FROM claims WHERE ticket_id = $1 AND expires_at > $2`,
-        [ticketId, now()]
+        [ticketId, await readNow(context.db)]
       )
       return row ? toClaim(row) : null
     },
@@ -159,7 +163,7 @@ export function createClaimService(context: EngineContext): ClaimService {
         `SELECT ${COLUMNS} FROM claims
          WHERE expires_at > $1 AND ($2::text IS NULL OR machine_id = $2)
          ORDER BY ticket_id`,
-        [now(), machineId ?? null]
+        [await readNow(context.db), machineId ?? null]
       )
       return rows.map(toClaim)
     },
@@ -167,7 +171,7 @@ export function createClaimService(context: EngineContext): ClaimService {
     expired: async () => {
       const rows = await context.db.query<ClaimRow>(
         `SELECT ${COLUMNS} FROM claims WHERE expires_at <= $1 ORDER BY expires_at`,
-        [now()]
+        [await readNow(context.db)]
       )
       return rows.map(toClaim)
     }

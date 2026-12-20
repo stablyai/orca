@@ -39,7 +39,12 @@ function queryable(client: Pool | PoolClient): Queryable {
 export function createDatabase(context: { config: Pick<EngineConfig, 'dsn'> }): Database {
   const { dsn } = context.config
   assertUsableDsn(dsn)
-  const pool = new Pool({ connectionString: dsn, types: numberTypes })
+  const pool = new Pool({
+    connectionString: dsn,
+    types: numberTypes,
+    // An unreachable central host must read as offline, not hang.
+    connectionTimeoutMillis: 10_000
+  })
   // Without a listener a dropped idle connection crashes the process.
   pool.on('error', (error) => console.error('quibo-engine database:', error.message))
   let closing: Promise<void> | undefined
