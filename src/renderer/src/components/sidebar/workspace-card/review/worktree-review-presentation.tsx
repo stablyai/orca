@@ -58,5 +58,8 @@ export function getProviderName(review: WorktreeCardPrDisplay): string {
   if (review.provider === 'gitea') {
     return 'Gitea'
   }
+  if (review.provider === 'gitcode') {
+    return 'GitCode'
+  }
   return 'GitHub'
 }
