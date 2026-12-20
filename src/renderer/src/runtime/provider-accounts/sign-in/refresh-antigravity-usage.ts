@@ -13,7 +13,7 @@ import type { ProviderAccountsSnapshot } from '../observations/runtime-provider-
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { readAgyListState, type RefreshAgyAccountListOptions } from './agy-account-list-store'
-import { resolveConcreteAntigravitySelectTarget } from './runtime-antigravity-accounts-client'
+import { resolveConcreteAntigravityTarget } from './runtime-antigravity-accounts-client'
 import { attemptedDistroForTarget } from './pinned-wsl-distros'
 
 const HOST_TARGET_TTL_MS = 90_000
@@ -199,17 +199,30 @@ export function refreshAfterFailedAntigravityAction(
   })
 }
 
-/** Concrete Select target plus the distro it attempts; a failed preflight propagates so Select never retries it unpinned. */
-export async function resolveAntigravitySelectTarget(
+/** Concrete mutation target plus the distro it attempts; a failed preflight propagates so a mutation never dispatches unpinned. */
+export async function resolveAntigravityMutationTarget(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
   fallbackDistro: string | null | undefined
 ): Promise<{ target: AntigravityAccountTarget; attemptedDistro: string | undefined }> {
-  const selectTarget = await resolveConcreteAntigravitySelectTarget(owner, target)
+  const mutationTarget = await resolveConcreteAntigravityTarget(owner, target)
   return {
-    target: selectTarget,
-    attemptedDistro: attemptedDistroForTarget(selectTarget, fallbackDistro)
+    target: mutationTarget,
+    attemptedDistro: attemptedDistroForTarget(mutationTarget, fallbackDistro)
   }
+}
+
+/** Pins a mutation to its concrete distro, recording it on attempt (cleared before the preflight, so a failure recovers unpinned). */
+export async function resolvePinnedAntigravityTarget(
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget,
+  attempt: { distro: string | undefined }
+): Promise<AntigravityAccountTarget> {
+  const fallbackDistro = attempt.distro
+  attempt.distro = undefined
+  const resolved = await resolveAntigravityMutationTarget(owner, target, fallbackDistro)
+  attempt.distro = resolved.attemptedDistro
+  return resolved.target
 }
 
 /** Recovery List after a failed mutation action; other actions need none. */

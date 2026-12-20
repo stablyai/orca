@@ -14,7 +14,7 @@ import {
   recoverAfterFailedAntigravityAction,
   refreshAntigravityUsage,
   refreshHostAfterAddCurrent,
-  resolveAntigravitySelectTarget
+  resolvePinnedAntigravityTarget
 } from '@/runtime/provider-accounts/sign-in/refresh-antigravity-usage'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
@@ -190,7 +190,7 @@ export function AntigravityAccountsSection({
     }
     return runWithFinally(
       async () => {
-        let attemptedDistro = attemptedDistroForTarget(target, state?.resolvedWslDistro)
+        const attempt = { distro: attemptedDistroForTarget(target, state?.resolvedWslDistro) }
         try {
           if (action === 'List') {
             const listed = await refresh({
@@ -211,14 +211,9 @@ export function AntigravityAccountsSection({
           const startedAt = captureSequence()
           if (action === 'Select' && accountId) {
             setSelectingId(accountId)
-            const previous = state
-            const fallbackDistro = attemptedDistro
-            attemptedDistro = undefined
-            const resolved = await resolveAntigravitySelectTarget(owner, target, fallbackDistro)
-            attemptedDistro = resolved.attemptedDistro
             const next = await selectAntigravityAccount(
               owner,
-              resolved.target,
+              await resolvePinnedAntigravityTarget(owner, target, attempt),
               accountId,
               readAntigravityRunningSessionsPolicy()
             )
@@ -227,7 +222,7 @@ export function AntigravityAccountsSection({
               handleRunningAntigravityTerminalsAfterSelect({
                 owner,
                 target,
-                previous,
+                previous: state,
                 next,
                 accountId
               }) !== 'handled'
@@ -236,14 +231,18 @@ export function AntigravityAccountsSection({
             }
             return
           }
+          const mutationTarget =
+            action === 'Remove' || action === 'AddCurrent' || action === 'Reorder'
+              ? await resolvePinnedAntigravityTarget(owner, target, attempt)
+              : target
           const next =
             action === 'Reorder'
               ? await reorderAntigravityAccounts(
                   owner,
-                  target,
+                  mutationTarget,
                   typeof argument === 'object' ? argument : []
                 )
-              : await callAntigravityAccounts(owner, target, action, accountId)
+              : await callAntigravityAccounts(owner, mutationTarget, action, accountId)
           apply(next, startedAt)
           // Saving the unsaved host login retires its null-id host reading; on a WSL
           // live lane nothing else re-reads the host entry, so refresh it now. A failed
@@ -253,7 +252,7 @@ export function AntigravityAccountsSection({
           if (action === 'Select') {
             announceAntigravityAccountSwitchFailure(cause)
           }
-          await recoverAfterFailedAntigravityAction(action, refresh, target, attemptedDistro)
+          await recoverAfterFailedAntigravityAction(action, refresh, target, attempt.distro)
           // A background re-read fails quietly, and a failed switch says why in its toast.
           if (mounted.current && !keepShown && action !== 'Select') {
             setActionError({

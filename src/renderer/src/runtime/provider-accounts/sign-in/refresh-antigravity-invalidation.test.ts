@@ -67,7 +67,8 @@ import {
   recoverAfterFailedAntigravityAction,
   refreshHostAfterAddCurrent,
   requestHostAntigravityTarget,
-  resolveAntigravitySelectTarget
+  resolveAntigravityMutationTarget,
+  resolvePinnedAntigravityTarget
 } from './refresh-antigravity-usage'
 
 const LOCAL = { kind: 'local' } as const
@@ -116,7 +117,7 @@ describe('WSL List invalidation concrete-distro pinning', () => {
     )
     mocks.callRuntimeRpc.mockResolvedValue(listed)
     await expect(
-      resolveAntigravitySelectTarget(LOCAL, { runtime: 'wsl', wslDistro: null }, 'Old')
+      resolveAntigravityMutationTarget(LOCAL, { runtime: 'wsl', wslDistro: null }, 'Old')
     ).resolves.toEqual({
       target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
       attemptedDistro: 'Ubuntu'
@@ -126,7 +127,7 @@ describe('WSL List invalidation concrete-distro pinning', () => {
   it('propagates a select preflight that cannot resolve a distro instead of retrying unpinned', async () => {
     mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: undefined })
     await expect(
-      resolveAntigravitySelectTarget(LOCAL, { runtime: 'wsl', wslDistro: null }, 'Old')
+      resolveAntigravityMutationTarget(LOCAL, { runtime: 'wsl', wslDistro: null }, 'Old')
     ).rejects.toThrow('could not determine')
     expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(1)
   })
@@ -136,7 +137,7 @@ describe('WSL List invalidation concrete-distro pinning', () => {
     mocks.callRuntimeRpc
       .mockRejectedValueOnce(new Error('preflight failed'))
       .mockResolvedValue({ ...listed, resolvedWslDistro: 'Ubuntu-C' })
-    await expect(resolveAntigravitySelectTarget(LOCAL, target, 'Old')).rejects.toThrow(
+    await expect(resolveAntigravityMutationTarget(LOCAL, target, 'Old')).rejects.toThrow(
       'preflight failed'
     )
     await recoverAfterFailedAntigravityAction(
@@ -144,6 +145,139 @@ describe('WSL List invalidation concrete-distro pinning', () => {
       (options) => refreshAgyAccountList(LOCAL, target, options),
       target,
       undefined
+    )
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
+    expect(mocks.callRuntimeRpc.mock.calls.map((call) => call[1])).toEqual([
+      'accounts.antigravityList',
+      'accounts.antigravityList'
+    ])
+  })
+
+  it('resolves a mutation target from the preflight B instead of the snapshot A', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: 'Ubuntu-B' })
+    await expect(
+      resolveAntigravityMutationTarget(LOCAL, { runtime: 'wsl', wslDistro: null }, 'Ubuntu-A')
+    ).resolves.toEqual({
+      target: { runtime: 'wsl', wslDistro: 'Ubuntu-B' },
+      attemptedDistro: 'Ubuntu-B'
+    })
+  })
+
+  it('does not preflight an already-pinned mutation target', async () => {
+    const attempt = { distro: 'Ubuntu-Pinned' }
+    await expect(
+      resolvePinnedAntigravityTarget(LOCAL, { runtime: 'wsl', wslDistro: 'Ubuntu-Pinned' }, attempt)
+    ).resolves.toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu-Pinned' })
+    expect(attempt.distro).toBe('Ubuntu-Pinned')
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('sends a failed Remove and its recovery to the preflight B, never A or recovery C', async () => {
+    const target = { runtime: 'wsl', wslDistro: null } as const
+    mocks.callRuntimeRpc
+      .mockResolvedValueOnce({ ...listed, resolvedWslDistro: 'Ubuntu-B' })
+      .mockRejectedValueOnce(new Error('remove failed'))
+      .mockResolvedValueOnce({ ...listed, resolvedWslDistro: 'Ubuntu-C' })
+    const attempt = { distro: 'Ubuntu-A' }
+    const pinned = await resolvePinnedAntigravityTarget(LOCAL, target, attempt)
+    await expect(callAntigravityAccounts(LOCAL, pinned, 'Remove', 'a1')).rejects.toThrow(
+      'remove failed'
+    )
+    await recoverAfterFailedAntigravityAction(
+      'Remove',
+      (options) => refreshAgyAccountList(LOCAL, target, options),
+      target,
+      attempt.distro
+    )
+    expect(mocks.callRuntimeRpc.mock.calls[1]?.[2]).toEqual({
+      target: { runtime: 'wsl', wslDistro: 'Ubuntu-B' },
+      accountId: 'a1'
+    })
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu-B']])
+    expect(mocks.callRuntimeRpc.mock.calls.map((call) => call[1])).toEqual([
+      'accounts.antigravityList',
+      'accounts.antigravityRemove',
+      'accounts.antigravityList'
+    ])
+  })
+
+  it('sends a failed AddCurrent and its recovery to the preflight B, never A or recovery C', async () => {
+    const target = { runtime: 'wsl', wslDistro: null } as const
+    mocks.callRuntimeRpc
+      .mockResolvedValueOnce({ ...listed, resolvedWslDistro: 'Ubuntu-B' })
+      .mockRejectedValueOnce(new Error('add failed'))
+      .mockResolvedValueOnce({ ...listed, resolvedWslDistro: 'Ubuntu-C' })
+    const attempt = { distro: 'Ubuntu-A' }
+    const pinned = await resolvePinnedAntigravityTarget(LOCAL, target, attempt)
+    await expect(callAntigravityAccounts(LOCAL, pinned, 'AddCurrent')).rejects.toThrow('add failed')
+    await recoverAfterFailedAntigravityAction(
+      'AddCurrent',
+      (options) => refreshAgyAccountList(LOCAL, target, options),
+      target,
+      attempt.distro
+    )
+    expect(mocks.callRuntimeRpc.mock.calls[1]?.[2]).toEqual({
+      runtime: 'wsl',
+      wslDistro: 'Ubuntu-B'
+    })
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu-B']])
+    expect(mocks.callRuntimeRpc.mock.calls.map((call) => call[1])).toEqual([
+      'accounts.antigravityList',
+      'accounts.antigravityAddCurrent',
+      'accounts.antigravityList'
+    ])
+  })
+
+  it('sends a failed Reorder and its recovery to the preflight B, never A or recovery C', async () => {
+    const target = { runtime: 'wsl', wslDistro: null } as const
+    mocks.callRuntimeRpc
+      .mockResolvedValueOnce({ ...listed, resolvedWslDistro: 'Ubuntu-B' })
+      .mockRejectedValueOnce(new Error('reorder failed'))
+      .mockResolvedValueOnce({ ...listed, resolvedWslDistro: 'Ubuntu-C' })
+    const attempt = { distro: 'Ubuntu-A' }
+    const pinned = await resolvePinnedAntigravityTarget(LOCAL, target, attempt)
+    await expect(reorderAntigravityAccounts(LOCAL, pinned, ['a2', 'a1'])).rejects.toThrow(
+      'reorder failed'
+    )
+    await recoverAfterFailedAntigravityAction(
+      'Reorder',
+      (options) => refreshAgyAccountList(LOCAL, target, options),
+      target,
+      attempt.distro
+    )
+    expect(mocks.invalidateWsl.mock.calls).toEqual([['Ubuntu-B']])
+    expect(mocks.callRuntimeRpc.mock.calls.map((call) => call[1])).toEqual([
+      'accounts.antigravityList',
+      'accounts.antigravityReorder',
+      'accounts.antigravityList'
+    ])
+  })
+
+  it('propagates a mutation preflight that cannot resolve a distro instead of dispatching unpinned', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue({ ...listed, resolvedWslDistro: undefined })
+    await expect(
+      resolveAntigravityMutationTarget(LOCAL, { runtime: 'wsl', wslDistro: null }, 'Ubuntu-A')
+    ).rejects.toThrow('could not determine')
+    expect(mocks.callRuntimeRpc.mock.calls.map((call) => call[1])).toEqual([
+      'accounts.antigravityList'
+    ])
+  })
+
+  it('does not force-invalidate the recovery distro after a failed mutation preflight', async () => {
+    const target = { runtime: 'wsl', wslDistro: null } as const
+    mocks.callRuntimeRpc
+      .mockRejectedValueOnce(new Error('preflight failed'))
+      .mockResolvedValue({ ...listed, resolvedWslDistro: 'Ubuntu-C' })
+    const attempt = { distro: 'Ubuntu-A' }
+    await expect(resolvePinnedAntigravityTarget(LOCAL, target, attempt)).rejects.toThrow(
+      'preflight failed'
+    )
+    expect(attempt.distro).toBeUndefined()
+    await recoverAfterFailedAntigravityAction(
+      'Remove',
+      (options) => refreshAgyAccountList(LOCAL, target, options),
+      target,
+      attempt.distro
     )
     expect(mocks.invalidateWsl).not.toHaveBeenCalled()
     expect(mocks.callRuntimeRpc.mock.calls.map((call) => call[1])).toEqual([

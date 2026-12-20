@@ -133,8 +133,8 @@ export {
   reorderAntigravityAccounts
 } from './runtime-antigravity-account-edit-client'
 
-/** Concrete target for a local default-distro WSL Select, from the preflight List Select uses. */
-export async function resolveConcreteAntigravitySelectTarget(
+/** Concrete target for a local default-distro WSL mutation, from a preflight List. */
+export async function resolveConcreteAntigravityTarget(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget
 ): Promise<AntigravityAccountTarget> {
@@ -166,7 +166,7 @@ export async function selectAntigravityAccount(
     owner.kind === 'local' && !isWebClientLocation()
       ? { movesRunningSessions: true as const }
       : { runningSessions }
-  const selectTarget = await resolveConcreteAntigravitySelectTarget(owner, target)
+  const selectTarget = await resolveConcreteAntigravityTarget(owner, target)
   let resolvedDistro: string | null =
     selectTarget.runtime === 'wsl' ? selectTarget.wslDistro?.trim() || null : null
   try {
