@@ -2,8 +2,6 @@
 // pushes itself, and phones paired to this desktop register their push here. So this desktop follows
 // each paired server's notifications stream and repeats its owner notices as its own, tagged with the
 // server so a tap opens the item there.
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayHostWatch
@@ -14,15 +12,16 @@ import {
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OwnerNotice } from './runtime-mobile-notification-controller'
+import { readServerOwnerNotice } from './paired-server-owner-notice-event'
+
+export { readServerOwnerNotice } from './paired-server-owner-notice-event'
 
 // A server in contact whose stream dropped is retried at this pace, doubling to the cap.
 const RETRY_MS = 30_000
 const RETRY_CAP_MS = 10 * 60_000
 const SEEN_LIMIT = 500
-// A notice older than this is history the stream replayed, not news.
-const STALE_MS = 10 * 60_000
 
-type ServerHost = `runtime:${string}`
+export type ServerHost = `runtime:${string}`
 
 export type RelayedOwnerNotice = OwnerNotice & { executionHost: ServerHost }
 
@@ -40,54 +39,6 @@ type ServerWatch = {
   opening: boolean
   lastSeq: number | null
   lastEpoch: string | null
-}
-
-const ServerNoticeEvent = lazyZodSchema(() =>
-  z.object({
-    type: z.string(),
-    notificationId: z.string().min(1),
-    executionHost: z.unknown().optional(),
-    source: z.string().optional(),
-    attentionKey: z.string().optional(),
-    title: z.string().optional(),
-    body: z.string().optional(),
-    emittedAt: z.number().optional(),
-    worktreeId: z.string().optional(),
-    paneKey: z.string().optional()
-  })
-)
-
-/** A server's own owner notice: what `dispatchOwnerNotice` sends, never one it relays itself. */
-export function readServerOwnerNotice(
-  event: unknown,
-  executionHost: ServerHost,
-  now: number
-): RelayedOwnerNotice | { dismiss: string } | null {
-  const parsed = ServerNoticeEvent.safeParse(event)
-  if (!parsed.success || parsed.data.executionHost !== undefined) {
-    return null
-  }
-  const { type, notificationId: id, title, emittedAt, worktreeId, paneKey } = parsed.data
-  if (type === 'dismiss') {
-    return { dismiss: id }
-  }
-  if (
-    type !== 'notification' ||
-    parsed.data.source !== 'plugin' ||
-    parsed.data.attentionKey !== id ||
-    !title ||
-    (emittedAt !== undefined && now - emittedAt > STALE_MS)
-  ) {
-    return null
-  }
-  return {
-    id,
-    title,
-    body: parsed.data.body ?? '',
-    executionHost,
-    ...(worktreeId ? { worktreeId } : {}),
-    ...(paneKey ? { paneKey } : {})
-  }
 }
 
 export class PairedServerOwnerNotices {
@@ -256,13 +207,22 @@ export class PairedServerOwnerNotices {
       if (rec.type === 'ready' && typeof rec.epoch === 'string') {
         const { lastSeq, lastEpoch } = server
         server.lastEpoch = rec.epoch
+        if (lastEpoch !== rec.epoch) {
+          server.lastSeq = null
+        }
         if (lastSeq !== null && lastEpoch !== null) {
           void this.replayMissed(environmentId, server, executionHost, lastSeq, lastEpoch)
+        } else if (typeof rec.lastSeq === 'number' && Number.isSafeInteger(rec.lastSeq)) {
+          server.lastSeq = Math.max(server.lastSeq ?? 0, rec.lastSeq)
         }
         return
       }
-      if (typeof rec.seq === 'number' && Number.isFinite(rec.seq)) {
-        server.lastSeq = Math.max(server.lastSeq ?? 0, rec.seq)
+      if (
+        rec.notificationEpoch === server.lastEpoch &&
+        typeof rec.notificationSeq === 'number' &&
+        Number.isSafeInteger(rec.notificationSeq)
+      ) {
+        server.lastSeq = Math.max(server.lastSeq ?? 0, rec.notificationSeq)
       }
     }
     const notice = readServerOwnerNotice(event, executionHost, this.deps.now?.() ?? Date.now())
@@ -273,7 +233,13 @@ export class PairedServerOwnerNotices {
       this.deps.dismiss(notice.dismiss, executionHost)
       return
     }
-    const key = `${executionHost}\0${notice.id}`
+    const { sequence, epoch, emittedAt, ...relayed } = notice
+    const key = JSON.stringify([
+      executionHost,
+      epoch ?? server.lastEpoch,
+      sequence ?? notice.id,
+      sequence === undefined ? emittedAt : undefined
+    ])
     if (this.seen.has(key)) {
       return
     }
@@ -281,7 +247,7 @@ export class PairedServerOwnerNotices {
     if (this.seen.size > SEEN_LIMIT) {
       this.seen.delete(this.seen.values().next().value!)
     }
-    this.deps.notify(notice)
+    this.deps.notify(relayed)
   }
 
   private async replayMissed(
@@ -303,8 +269,8 @@ export class PairedServerOwnerNotices {
       return
     }
     const res = reply.result as { notifications?: unknown[]; epoch?: string } | null
-    if (typeof res?.epoch === 'string') {
-      server.lastEpoch = res.epoch
+    if (typeof res?.epoch === 'string' && res.epoch !== server.lastEpoch) {
+      return
     }
     for (const missed of res?.notifications ?? []) {
       this.receive(environmentId, server, executionHost, missed)

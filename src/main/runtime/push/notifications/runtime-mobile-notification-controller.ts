@@ -228,6 +228,10 @@ export class RuntimeMobileNotificationController {
     return this.replay.getMissedSince(lastSeenSeq, epoch)
   }
 
+  getLastSequence(): number {
+    return this.replay.lastSequence
+  }
+
   getEpoch(): string {
     return this.replay.epoch
   }

@@ -43,6 +43,7 @@ export type RuntimeServiceCommandSurface = {
   closeNotificationDismissals: RuntimeMobileNotificationController['closeDismissals']
   reconcileDismissedPushes: RuntimeMobileNotificationController['reconcileDismissedPushes']
   getMobileNotificationEpoch: RuntimeMobileNotificationController['getEpoch']
+  getMobileNotificationLastSequence: RuntimeMobileNotificationController['getLastSequence']
   dismissMobileNotification: RuntimeMobileNotificationController['dismiss']
   liveMobileNotificationDeliveries: RuntimeMobileNotificationController['liveDeliveries']
   retireNotificationAttention: RuntimeMobileNotificationController['acknowledgeAttention']
@@ -164,6 +165,7 @@ export function installRuntimeServiceCommandSurface(
     closeNotificationDismissals: notifications.closeDismissals.bind(notifications),
     reconcileDismissedPushes: notifications.reconcileDismissedPushes.bind(notifications),
     getMobileNotificationEpoch: notifications.getEpoch.bind(notifications),
+    getMobileNotificationLastSequence: notifications.getLastSequence.bind(notifications),
     dismissMobileNotification: notifications.dismiss.bind(notifications),
     liveMobileNotificationDeliveries: notifications.liveDeliveries,
     retireNotificationAttention: notifications.acknowledgeAttention.bind(notifications),

@@ -26,6 +26,10 @@ export class MobileNotificationReplayBuffer {
     return this.epochId
   }
 
+  get lastSequence(): number {
+    return this.seq
+  }
+
   record(event: MobileNotificationEvent): number {
     const seq = ++this.seq
     this.buffer.push({ ...event, notificationSeq: seq, notificationEpoch: this.epochId })
