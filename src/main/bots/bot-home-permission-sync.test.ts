@@ -679,4 +679,90 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       botGroupRuntimes.delete(fakeKey)
     }
   })
+
+  it('guards storage checks and reads populated DB without creating a group runtime (#75373)', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(
+        await readBotGroupPermissionSessions({
+          getExistingOrchestrationDbForReceipts: () => {
+            throw new Error('receipts getter failed')
+          }
+        })
+      ).toEqual({ readable: false, byBotId: new Map() })
+
+      const throwingStateRuntime = {
+        getExistingOrchestrationDbForReceipts: () => ({
+          botGroupStorageState: () => {
+            throw new Error('storage state failed')
+          }
+        })
+      }
+      expect(
+        await readBotGroupPermissionSessions(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime stub covering throwing botGroupStorageState.
+          throwingStateRuntime as unknown as Parameters<typeof readBotGroupPermissionSessions>[0]
+        )
+      ).toEqual({ readable: false, byBotId: new Map() })
+
+      const strictCalls: (boolean | undefined)[] = []
+      const groupRecord = {
+        members: [{ botId: 'bot-a', sessionId: 'bot-group-member-main' }],
+        threads: [{ members: [{ botId: 'bot-a', sessionId: 'bot-group-member-thread' }] }]
+      }
+      const populatedDbRuntime = {
+        getExistingOrchestrationDbForReceipts: () => ({
+          botGroupStorageState: () => 'populated' as const,
+          listBotGroups: (strict?: boolean) => {
+            strictCalls.push(strict)
+            return [groupRecord]
+          },
+          listLegacyBotGroups: () => []
+        })
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WeakMap key stub checked for non-creation.
+      const populatedKey = populatedDbRuntime as unknown as OrcaRuntimeService
+      expect(await readBotGroupPermissionSessions(populatedKey)).toEqual({
+        readable: true,
+        byBotId: new Map([['bot-a', ['bot-group-member-main', 'bot-group-member-thread']]])
+      })
+      expect(strictCalls).toEqual([true])
+      expect(botGroupRuntimes.has(populatedKey)).toBe(false)
+
+      const legacyDbRuntime = {
+        getExistingOrchestrationDbForReceipts: () => ({
+          botGroupStorageState: () => 'populated' as const,
+          listBotGroups: () => [groupRecord],
+          listLegacyBotGroups: () => [{ id: 'legacy-1' }]
+        })
+      }
+      expect(
+        await readBotGroupPermissionSessions(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime stub covering populated legacy row detection.
+          legacyDbRuntime as unknown as Parameters<typeof readBotGroupPermissionSessions>[0]
+        )
+      ).toEqual({
+        readable: false,
+        byBotId: new Map([['bot-a', ['bot-group-member-main', 'bot-group-member-thread']]])
+      })
+
+      const failingListRuntime = {
+        getExistingOrchestrationDbForReceipts: () => ({
+          botGroupStorageState: () => 'populated' as const,
+          listBotGroups: () => {
+            throw new Error('corrupt row')
+          },
+          listLegacyBotGroups: () => []
+        })
+      }
+      expect(
+        await readBotGroupPermissionSessions(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime stub covering throwing listBotGroups.
+          failingListRuntime as unknown as Parameters<typeof readBotGroupPermissionSessions>[0]
+        )
+      ).toEqual({ readable: false, byBotId: new Map() })
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
 })
