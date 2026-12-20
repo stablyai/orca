@@ -29,6 +29,7 @@ export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connec
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
+export const BACKEND_RUNTIME_WINDOW_QUIT_METHOD = 'runtime-quit.freeze'
 export const BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD = 'runtime-ipc.notify'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
 export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
@@ -230,6 +231,23 @@ export const BackendRuntimeCoreIpcInvokeParamsSchema = lazyZodSchema(() =>
 export type BackendRuntimeCoreIpcInvokeParams = z.infer<
   typeof BackendRuntimeCoreIpcInvokeParamsSchema
 >
+
+export function parseBackendCoreInvoke(
+  method: string,
+  params: unknown
+): BackendRuntimeCoreIpcInvokeParams | null {
+  if (method === BACKEND_RUNTIME_WINDOW_QUIT_METHOD) {
+    return {
+      channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
+      senderId: 0,
+      args: [{ call: 'quitFreeze', args: params }]
+    }
+  }
+  return method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD
+    ? BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+    : null
+}
+
 export const BackendRuntimeCoreIpcNotifyParamsSchema = ipcParams(BACKEND_CORE_IPC_NOTIFY_CHANNELS)
 export type BackendRuntimeCoreIpcNotifyParams = z.infer<
   typeof BackendRuntimeCoreIpcNotifyParamsSchema

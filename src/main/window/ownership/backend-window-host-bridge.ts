@@ -1,5 +1,5 @@
 import { webContents, type BrowserWindow } from 'electron'
-import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import * as runtime from '../../../shared/backend/backend-runtime-contract'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   WindowOwnershipSnapshotSchema,
@@ -71,11 +71,13 @@ export function createBackendWindowHostBridge(
   setWindowOwnershipReader(reader)
 
   const invoke = (call: BackendWindowHostCoreCall): Promise<unknown> =>
-    deps.backend.callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
-      channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
-      senderId: 0,
-      args: [call]
-    })
+    call.call === 'quitFreeze'
+      ? deps.backend.callRuntimeControl(runtime.BACKEND_RUNTIME_WINDOW_QUIT_METHOD, call.args)
+      : deps.backend.callRuntimeControl(runtime.BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+          channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
+          senderId: 0,
+          args: [call]
+        })
   let connected = false
   let quitSync: Promise<unknown> | undefined
   let retryQuitSync: NodeJS.Timeout | undefined

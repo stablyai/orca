@@ -240,7 +240,12 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       return null
     }
     if (call === 'quitFreeze') {
-      openGeneration = req.args.openGeneration ?? 0
+      const generation = req.args.openGeneration ?? 0
+      // A reconnect can deliver the cancellation without the freeze that would expire pending opens.
+      if (!req.args.frozen && generation !== openGeneration) {
+        own.cancelPendingWindowOpens()
+      }
+      openGeneration = generation
       if (req.args.frozen) {
         own.freezeForQuit()
         store?.markQuitPending?.()

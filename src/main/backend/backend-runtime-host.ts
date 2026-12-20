@@ -15,7 +15,6 @@ import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BACKEND_RUNTIME_JIRA_IMAGE_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
@@ -24,7 +23,7 @@ import {
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   BackendRuntimeCallParamsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
-  BackendRuntimeCoreIpcInvokeParamsSchema,
+  parseBackendCoreInvoke,
   BackendRuntimeCoreIpcNotifyParamsSchema,
   BackendRuntimeSubscribeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
@@ -209,8 +208,8 @@ export async function startDesktopBackendRuntimeHost(args: {
         }
         return null
       }
-      if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
-        const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+      const invoke = parseBackendCoreInvoke(method, params)
+      if (invoke) {
         return coreIpcHost.invoke(invoke, signal)
       }
       if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {

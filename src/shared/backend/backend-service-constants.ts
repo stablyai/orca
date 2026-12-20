@@ -141,6 +141,8 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     'runtime-cleanup': 64,
     'runtime-terminal': 256,
     'runtime-ipc': 256,
+    // A busy renderer must leave room for Quit and its cancellation.
+    'runtime-quit': 64,
     secrets: 64
   }
 }
