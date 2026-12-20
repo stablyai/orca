@@ -19,12 +19,12 @@ import {
 import { antigravitySessionSlotDir } from '../antigravity-session-store'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS as stores } from '../antigravity-session-store-hooks'
 import { credential } from '../native-account-test-fixtures'
-import { AntigravityHookService, readAntigravityHookStatus } from '../hook-service'
+import { AntigravityHookService, readAntigravityHookStatus, profileHooks } from '../hook-service'
 import { profileAccounts } from './antigravity-profile-accounts'
 import { runProfileLogin } from './antigravity-profile-login'
 import { removeProfile } from './agy-profile-service'
 import { antigravityProfileDir } from './antigravity-profile-paths'
-import { verified, reconcileProfileHooks } from './agy-profile-hooks'
+import { verified } from './agy-profile-hooks'
 
 vi.mock('./agy-isolation-capability', () => ({
   probeAgyIsolationCapability: async () => ({
@@ -236,12 +236,12 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
 
 it('reuses verified hooks and retains no installation content after a cancelled install', async () => {
   const { dir } = await login('refresh')
-  await reconcileProfileHooks('install')
-  expect((await reconcileProfileHooks('refresh')).state).toBe('installed')
-  expect((await reconcileProfileHooks('install')).state).toBe('installed')
+  await profileHooks.reconcile('install')
+  expect((await profileHooks.reconcile('refresh')).state).toBe('installed')
+  expect((await profileHooks.reconcile('install')).state).toBe('installed')
   await fs.writeFile(join(dir, 'config', 'hooks.json'), JSON.stringify({ pad: 'x'.repeat(65536) }))
-  await reconcileProfileHooks('refresh')
-  await reconcileProfileHooks('install', () => false)
+  await profileHooks.reconcile('refresh')
+  await profileHooks.reconcile('install', () => false)
   expect(verified.get(dir)).toBeDefined()
   expect(verified.get(dir)).not.toHaveProperty('install')
 })

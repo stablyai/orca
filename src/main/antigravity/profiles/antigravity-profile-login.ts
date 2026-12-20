@@ -212,8 +212,8 @@ export function runProfileLogin(
         }
         await rm(pending)
         if (agyProfileRoutingEnabled()) {
-          const hooks = await import('./agy-profile-hooks.js')
-          await hooks.profileHooksAfterLogin(userDataDir, target).catch((error: unknown) => {
+          const { profileHooks } = await import('../hook-service.js')
+          await profileHooks.afterLogin(userDataDir, target).catch((error: unknown) => {
             console.warn('[antigravity] Could not reconcile profile hooks:', error)
           })
         }

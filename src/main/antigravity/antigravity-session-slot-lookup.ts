@@ -1,5 +1,5 @@
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
-import { preparePrivateLogin } from './antigravity-default-store'
+import { prepareLogin } from './antigravity-default-store'
 import { selectedAgyProfile, terminalStore } from './profiles/agy-profile-launch'
 import * as profiles from './profiles/antigravity-profile-paths'
 import * as fs from 'node:fs/promises'
@@ -236,7 +236,7 @@ export async function prepareAntigravitySlotResumeForTerminal(
         }
       }
       const login = { userHome, canonicalAppDataDir: external, isGoogleLogin: true }
-      await preparePrivateLogin(login, canonical)
+      await prepareLogin(login, canonical)
       return changed
     }
     const staged = await stageAntigravitySessionMigration(slot, canonical, convId, !profile, plat)

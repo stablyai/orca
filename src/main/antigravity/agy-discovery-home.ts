@@ -1,10 +1,10 @@
 import { stagedNonGoogle } from './agy-non-google-auth'
 import { envSelectsAgyAdcAuth as adc, envValue } from './antigravity-chat-credential'
-import { isProfilePath } from './profiles/antigravity-profile-session'
+import * as profiles from './profiles/antigravity-profile-paths'
 import { copyProfileLogin as login } from './profiles/antigravity-slot-credentials'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { chmod, copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
 import {
   fileTooLargeError,
@@ -127,7 +127,12 @@ export async function agyDiscoveryHomeArgs(
   }
 ): Promise<string[]> {
   const route = agyProfileRoutingEnabled()
-  const managed = sourceHome && route && isProfilePath(sourceHome)
+  const managed =
+    sourceHome &&
+    route &&
+    isAbsolute(sourceHome) &&
+    basename(dirname(sourceHome)) === profiles.ANTIGRAVITY_PROFILES_DIR_NAME &&
+    profiles.isValidAntigravityAccountId(basename(sourceHome))
   const personal = sourceHome && basename(sourceHome) === '.gemini'
   const gateway = options?.includeUserGatewayConfig ?? personal
   const probe = route && personal && gateway

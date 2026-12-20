@@ -252,7 +252,6 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
 // settings. agy's Google login still serves it (shared keyring, or a copy of its login file).
 const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
   ...ANTIGRAVITY_AGY_LAUNCH_SPEC,
-
   dialectForAuth: undefined,
   authMethod: undefined,
   authMethodBeforeSession: undefined,

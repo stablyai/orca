@@ -1,6 +1,6 @@
 import { forceFileStorage, hostEnv } from './agy-discovery-home'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
-import { isSystemStore } from './antigravity-default-store'
+import { isLiveStore } from './antigravity-default-store'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 // Connects Antigravity ACP launch and fork/copy hooks to per-chat `--app-data-dir` session slots.
 
@@ -158,7 +158,7 @@ export async function prepareAntigravityCopySlot(input: {
   if (!isSafeAntigravityConversationId(input.providerSessionId) || slotDir === parentSlot) {
     throw new Error('Antigravity fork requires a separate slot')
   }
-  const privateFork = isSystemStore(input)
+  const privateFork = isLiveStore(input)
   const acquired = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   const turn = withAntigravitySlotTurn(slotDir, async () => {
@@ -286,7 +286,7 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
     const store = await prepareAntigravitySessionStore({ ...input, ...ctx })
     const { slotDir, commitMigration, discardMigration } = store
     const live = slotDir === ctx.canonicalAppDataDir
-    if (isSystemStore(ctx) && !live) {
+    if (isLiveStore(ctx) && !live) {
       forceFileStorage(input.env)
     }
     return {
@@ -297,7 +297,7 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
   },
   prepareCopyStore: async (input) => {
     const ctx = await resolveAgyStoreContext(input)
-    if (isSystemStore(ctx) || ctx.isOrcaOwnedHome) {
+    if (isLiveStore(ctx) || ctx.isOrcaOwnedHome) {
       forceFileStorage(input.env)
     }
     return prepareAntigravityCopySlot({ ...input, ...ctx })

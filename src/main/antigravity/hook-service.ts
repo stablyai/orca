@@ -1,9 +1,8 @@
 import type { Node } from 'jsonc-parser'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
-import { reconcileProfileHooks } from './profiles/agy-profile-hooks'
+import { createProfileHooks } from './profiles/agy-profile-hooks'
 import { readFile } from 'node:fs/promises'
 import type { SFTPWrapper } from 'ssh2'
-import { hookStatus } from './hooks-json-status'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { readHooksJsonWithRaw } from '../agent-hooks/installation/configuration/hooks-json-read'
@@ -51,16 +50,11 @@ import {
   removeLocalAntigravityTuiStateSettings
 } from './tui-state-settings'
 
+type Snapshot = ReturnType<typeof readHooksJsonWithRaw>
 const MAX_INSTALL_CAS_ATTEMPTS = 3
 
 function antigravityErrorStatus(configPath: string, detail: string): AgentHookInstallStatus {
-  return {
-    agent: 'antigravity',
-    state: 'error',
-    configPath,
-    managedHooksPresent: false,
-    detail
-  }
+  return { agent: 'antigravity', state: 'error', configPath, managedHooksPresent: false, detail }
 }
 
 export class AntigravityHookService {
@@ -105,8 +99,7 @@ export class AntigravityHookService {
       )
     }
     if (agyProfileRoutingEnabled()) {
-      await reconcileProfileHooks('refresh')
-      return
+      return void (await profileHooks.reconcile('refresh'))
     }
     const configPath = getAntigravityHookConfigPath()
     const raw = await readFile(configPath, 'utf8').catch(() => null)
@@ -151,38 +144,49 @@ export class AntigravityHookService {
     const configPath = getAntigravityHookConfigPath()
     return AntigravityHookService.configStatus(configPath, readHooksJsonWithRaw(configPath))
   }
-  static configStatus(
-    configPath: string,
-    { config, raw }: ReturnType<typeof readHooksJsonWithRaw>,
-    tree?: Node
-  ): AgentHookInstallStatus {
+  static configStatus(configPath: string, { config, raw }: Snapshot, tree?: Node) {
     const scriptPath = getAntigravityManagedScriptPath()
     if (!config) {
       return antigravityErrorStatus(configPath, 'Could not parse Antigravity hooks.json')
     }
 
     const bundle = getBundle(config)
-    const isManagedCommand = createAntigravityManagedCommandMatcher()
+    const match = createAntigravityManagedCommandMatcher()
     const currentCommands = new Set(
       ANTIGRAVITY_EVENTS.map((event) => getAntigravityManagedCommand(scriptPath, event))
     )
-    const rawIndex = indexRawAntigravityBundleFields(raw, tree)
-    const stale = bundleHasStaleManagedCommand(bundle, isManagedCommand, currentCommands, rawIndex)
+    const index = indexRawAntigravityBundleFields(raw, tree)
+    const staleManagedPresent = bundleHasStaleManagedCommand(bundle, match, currentCommands, index)
     const missing: string[] = []
     let presentCount = 0
     for (const event of ANTIGRAVITY_EVENTS) {
-      const definitions = Array.isArray(bundle[event.eventName])
-        ? (bundle[event.eventName] as HookDefinition[])
-        : []
+      const entries = bundle[event.eventName]
+      const definitions: HookDefinition[] = Array.isArray(entries) ? entries : []
       const cmd = getAntigravityManagedCommand(scriptPath, event)
-      if (hasManagedCommand(definitions, cmd, rawIndex?.get(event.eventName))) {
+      if (hasManagedCommand(definitions, cmd, index?.get(event.eventName))) {
         presentCount += 1
       } else {
         missing.push(event.eventName)
       }
     }
 
-    return hookStatus(configPath, missing, presentCount, stale)
+    const managedHooksPresent = presentCount > 0 || staleManagedPresent
+    let state: AgentHookInstallStatus['state']
+    let detail: string | null
+    if (missing.length === 0 && !staleManagedPresent) {
+      state = 'installed'
+      detail = null
+    } else if (presentCount === 0 && !staleManagedPresent) {
+      state = 'not_installed'
+      detail = null
+    } else {
+      state = 'partial'
+      detail =
+        missing.length > 0
+          ? `Managed hook missing for events: ${missing.join(', ')}`
+          : 'Stale managed hook entries need cleanup'
+    }
+    return { agent: 'antigravity' as const, state, configPath, managedHooksPresent, detail }
   }
 
   private writeLocalManagedScripts(scriptPath: string, runtimePath: string | undefined): void {
@@ -214,11 +218,11 @@ export class AntigravityHookService {
       process.platform === 'win32' ? await this.getWindowsRuntimePath() : undefined
     // A disable that removed the hooks during the await must not be undone by this write.
     if (options?.shouldContinue && !options.shouldContinue()) {
-      return agyProfileRoutingEnabled() ? reconcileProfileHooks('status') : this.getStatus()
+      return agyProfileRoutingEnabled() ? profileHooks.reconcile('status') : this.getStatus()
     }
     if (agyProfileRoutingEnabled()) {
       this.writeLocalManagedScripts(getAntigravityManagedScriptPath(), runtimePath)
-      return reconcileProfileHooks('install', options?.shouldContinue)
+      return profileHooks.reconcile('install', options?.shouldContinue)
     }
     const configPath = getAntigravityHookConfigPath()
     const scriptPath = getAntigravityManagedScriptPath()
@@ -269,17 +273,15 @@ export class AntigravityHookService {
 
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
     if (agyProfileRoutingEnabled()) {
-      return antigravityErrorStatus(
-        '',
-        'Managed profile hooks are unavailable on this remote host.'
-      )
+      const detail = 'Managed profile hooks are unavailable on this remote host.'
+      return antigravityErrorStatus('', detail)
     }
     return await installAntigravityHooksRemote(sftp, remoteHome, getAntigravityPosixManagedCommand)
   }
 
   async remove(): Promise<AgentHookInstallStatus> {
     if (agyProfileRoutingEnabled()) {
-      return reconcileProfileHooks('remove')
+      return profileHooks.reconcile('remove')
     }
     const configPath = getAntigravityHookConfigPath()
     const status = await withHooksJsonPathLock(configPath, async () => {
@@ -311,6 +313,7 @@ export class AntigravityHookService {
   }
 }
 
+export const profileHooks = createProfileHooks(AntigravityHookService.configStatus)
 export const antigravityHookService = new AntigravityHookService()
 export const readAntigravityHookStatus = () =>
-  agyProfileRoutingEnabled() ? reconcileProfileHooks('status') : antigravityHookService.getStatus()
+  agyProfileRoutingEnabled() ? profileHooks.reconcile('status') : antigravityHookService.getStatus()

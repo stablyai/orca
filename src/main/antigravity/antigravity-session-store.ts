@@ -1,20 +1,18 @@
+import assert from 'node:assert/strict'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
-import * as system from './antigravity-default-store'
+import { hasCode, statSafe, syncCopy, isLiveStore, prepareLogin } from './antigravity-default-store'
 // Per-chat `--app-data-dir` slots for `agy acp`: isolated conversation stores with shared auth,
 // settings, plugin data, MCP credentials and installation identity, plus recoverable lazy migration
 // from canonical stores.
 
 import { ensurePrivateSlot, isProfilePath } from './profiles/antigravity-profile-session'
 import { copyProfileLogin } from './profiles/antigravity-slot-credentials'
-import { randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { KEYRING_MARKER, keepAgySessionKeyringFallback } from './agy-credential-presence'
-import { KEYRING_FALLBACK_FUTURE_SKEW_MS } from './native-credential-backend'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
 import { antigravitySessionSlotsRoot } from './agy-stranded-login'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
@@ -23,7 +21,7 @@ import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import { linkAntigravitySlotPluginBin } from './antigravity-plugin-bin'
 import {
   removeStagedMigrationFiles,
-  stageAntigravitySessionMigration as stage
+  stageAntigravitySessionMigration
 } from './antigravity-session-migration'
 import {
   findAntigravitySlotForConversation,
@@ -34,8 +32,6 @@ import {
 } from './antigravity-session-slot-lookup'
 
 const FB = ['EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS', 'EACCES'] as const
-const hasCode = (e: unknown, ...c: readonly string[]) =>
-  typeof e === 'object' && e !== null && 'code' in e && c.includes(String(e.code))
 const ignore =
   (...c: readonly string[]) =>
   (e: unknown) => {
@@ -43,9 +39,6 @@ const ignore =
       throw e
     }
   }
-const statSafe = <T>(p: Promise<T>): Promise<T | null> =>
-  p.catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
-
 /** Links a slot's copy of shared agy state to the canonical file. `seed` creates a missing canonical
  *  MCP token file; `linkMissing` links even without a canonical file, so the first writer creates
  *  it through the link and every slot keeps sharing it. */
@@ -97,35 +90,6 @@ async function linkSharedFile(
   await fs
     .link(src, dst)
     .catch(fb(() => fs.symlink(src, dst, 'file').catch(fb(() => fs.copyFile(src, dst)))))
-}
-
-export async function syncCopy(
-  src: string,
-  dst: string,
-  plat: NodeJS.Platform,
-  keepTime = false
-): Promise<void> {
-  const st = await statSafe(keepTime ? fs.lstat(src) : fs.stat(src))
-  if (!st?.isFile() || (keepTime && Date.now() - st.mtimeMs < -KEYRING_FALLBACK_FUTURE_SKEW_MS)) {
-    return fs.rm(dst, { force: true })
-  }
-  const cur = await statSafe(fs.lstat(dst))
-  if (cur?.isFile() && cur.size === st.size && Math.trunc(cur.mtimeMs) === Math.trunc(st.mtimeMs)) {
-    return
-  }
-  await fs.mkdir(dirname(dst), { recursive: true, mode: 0o700 })
-  const tmp = `${dst}.${process.pid}-${randomUUID()}.tmp`
-  try {
-    await fs.copyFile(src, tmp, constants.COPYFILE_EXCL)
-    if (!keepTime && plat !== 'win32') {
-      await fs.chmod(tmp, 0o600)
-    }
-    await fs.utimes(tmp, st.atimeMs / 1000, st.mtimeMs / 1000)
-    await fs.rename(tmp, dst)
-  } catch (e) {
-    await fs.rm(tmp, { force: true }).catch(() => undefined)
-    throw e
-  }
 }
 
 export { antigravitySessionSlotsRoot, withAntigravitySlotTurn }
@@ -210,7 +174,7 @@ export async function prepareAntigravitySessionStore(input: {
     input.isConversationOwnedByOtherChat ??
     ((id: string) =>
       isAntigravityConversationOwnedOrUnknown(id, input.dataDirectory, input.sessionId))
-  const live = system.isSystemStore(input)
+  const live = isLiveStore(input)
   const canAdoptFromSlot = async (id: string) =>
     (live ? isSafeAntigravityConversationId(id) : !(await isOwnedElsewhere(id))) &&
     !(await hasCommittedAntigravityConversationDb(slotDir, id)) &&
@@ -228,14 +192,29 @@ export async function prepareAntigravitySessionStore(input: {
   const run = async () => {
     input.assertCurrent?.()
     if (live) {
-      return system.prepareDefaultStore(input, slotDir, preSlotSource, canAdoptFromSlot)
+      const id = resumeNativeId
+      assert(id === undefined || isSafeAntigravityConversationId(id))
+      const source = input.forkSlotReserved
+        ? (input.sourceSlotDir ?? canon)
+        : preSlotSource && id && (await canAdoptFromSlot(id)) && preSlotSource
+      const committed = hasCommittedAntigravityConversationDb
+      if (!id || (!source && !(await committed(slotDir, id)))) {
+        return { slotDir: canon }
+      }
+      if (source) {
+        assert(await committed(source, id), 'Missing Antigravity conversation database')
+        await stageAntigravitySessionMigration(source, slotDir, id, false, plat, assertCurrent)
+        assert(await committed(slotDir, id), 'Missing Antigravity conversation database')
+      }
+      assertCurrent?.()
+      return prepareLogin(input, slotDir)
     }
     if (managed && input.canonicalAppDataDir !== antigravityCanonicalAppDataDir(geminiDir, false)) {
       throw new Error('Unexpected Antigravity profile store')
     }
     const identity = managed ? await ensurePrivateSlot(slotDir) : undefined
     if (input.isOrcaOwnedHome && agyProfileRoutingEnabled()) {
-      return system.preparePrivateLogin(input, slotDir, migrate)
+      return prepareLogin(input, slotDir, migrate)
     }
     await fs.mkdir(join(slotDir, 'conversations'), { recursive: true, mode: 0o700 })
     if (plat !== 'win32') {
@@ -301,8 +280,15 @@ export async function prepareAntigravitySessionStore(input: {
     if (move) {
       await sweepStaleAntigravityMigrations(srcDir, slotDir, resumeNativeId, assertCurrent)
     }
-    const migration = resumeNativeId
-      ? await stage(srcDir, slotDir, resumeNativeId, move, plat, assertCurrent)
+    const migration = input.resumeNativeId
+      ? await stageAntigravitySessionMigration(
+          srcDir,
+          slotDir,
+          input.resumeNativeId,
+          move,
+          plat,
+          input.assertCurrent
+        )
       : undefined
     if (managed) {
       await copyProfileLogin(geminiDir, slotDir, assertCurrent, identity)
