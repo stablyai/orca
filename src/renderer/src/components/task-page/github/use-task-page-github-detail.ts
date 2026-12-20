@@ -13,7 +13,6 @@ import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { startGitHubListScrollRestore } from './listing/task-page-github-list-scroll-restore'
 import { appStoreActions } from '@/store/actions'
-import { armGitHubItemOpenWake } from '@/lib/work-items/github/github-item-open-wake'
 
 function getTaskPageScrollTop(
   scrollRef: React.RefObject<HTMLElement | null>,
@@ -190,7 +189,6 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
         scrollTop
       }
       useAppStore.getState().setTaskListPosition(taskListPositionRef.current)
-      armGitHubItemOpenWake(item)
       openTaskPage(
         {
           taskSource: 'github',

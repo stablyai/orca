@@ -10,7 +10,7 @@ import type {
 import { setRendererUiLanguage, translate } from '@/i18n/i18n'
 import { touchWorkItemDetailsCache, workItemDetailsCache } from './work-item-details-cache'
 import { useGitHubWorkItemDetails } from './use-github-work-item-details'
-import { armGitHubItemOpenWake } from '@/lib/work-items/github/github-item-open-wake'
+import { useAppStore } from '@/store'
 import {
   resolveWorkItemDetailsError,
   settleWorkItemDetailsFetch
@@ -69,13 +69,16 @@ let root: ReturnType<typeof createRoot>
 let commits: Commit[]
 let rereads: { retryStartingWsl: () => void; invalidate: () => void }
 
-function Harness({ wakeOnOpen = false }: { wakeOnOpen?: boolean }): null {
+type Opened = { wakeOnOpen?: boolean; openAct?: number; repoId?: string | null }
+
+function Harness({ wakeOnOpen = false, openAct, repoId = 'fixture-repo' }: Opened): null {
   const state = useGitHubWorkItemDetails({
     workItem: item,
     repoPath: '/fixture/sample-repo',
-    effectiveRepoId: 'fixture-repo',
+    effectiveRepoId: repoId,
     sourceContext: null,
-    wakeOnOpen
+    wakeOnOpen,
+    openAct
   })
   rereads = {
     retryStartingWsl: state.retryStartingWsl,
@@ -94,8 +97,15 @@ function Harness({ wakeOnOpen = false }: { wakeOnOpen?: boolean }): null {
   return null
 }
 
-async function mount(wakeOnOpen = false): Promise<void> {
-  await act(async () => root.render(<Harness wakeOnOpen={wakeOnOpen} />))
+async function mount(wakeOnOpen = false, opened: Omit<Opened, 'wakeOnOpen'> = {}): Promise<void> {
+  await act(async () => root.render(<Harness wakeOnOpen={wakeOnOpen} {...opened} />))
+}
+
+async function remount(wakeOnOpen: boolean, opened: Omit<Opened, 'wakeOnOpen'>): Promise<void> {
+  act(() => root.unmount())
+  workItemDetailsCache.clear()
+  root = createRoot(container)
+  await mount(wakeOnOpen, opened)
 }
 
 const wakes = () => loadDetails.mock.calls.map(([args]) => args.wakeWslDistro)
@@ -104,6 +114,7 @@ beforeEach(() => {
   commits = []
   workItemDetailsCache.clear()
   loadDetails.mockReset()
+  useAppStore.setState({ consumedGitHubOpenAct: 0 })
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -201,28 +212,37 @@ describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
 
   it("wakes an opened item's first read only", async () => {
     loadDetails.mockResolvedValue(details('Sample description'))
-    armGitHubItemOpenWake(item)
-    await mount(true)
+    await mount(true, { openAct: 1 })
     await act(async () => rereads.invalidate())
     expect(wakes()).toEqual([true, false])
   })
 
-  it('keeps the PR page passive even after an open act', async () => {
+  it('keeps the PR page passive even for an open act', async () => {
     loadDetails.mockResolvedValue(details('Sample description'))
-    armGitHubItemOpenWake(item)
-    await mount(false)
+    await mount(false, { openAct: 1 })
     expect(wakes()).toEqual([false])
   })
 
-  it('reads passively when a remount finds its open token already taken', async () => {
+  it('reads passively when a remount finds its open act already spent', async () => {
     loadDetails.mockResolvedValue(details('Sample description'))
-    armGitHubItemOpenWake(item)
-    await mount(true)
-    act(() => root.unmount())
-    workItemDetailsCache.clear()
-    root = createRoot(container)
-    await mount(true)
+    await mount(true, { openAct: 1 })
+    await remount(true, { openAct: 1 })
     expect(wakes()).toEqual([true, false])
+  })
+
+  it('wakes once for a second open of the shown item, and not on a later remount', async () => {
+    loadDetails.mockRejectedValue(new Error("WSL distro 'Ubuntu' is not running."))
+    await mount(true, { openAct: 1 })
+    await mount(true, { openAct: 2 })
+    await remount(true, { openAct: 2 })
+    expect(wakes()).toEqual([true, true, false])
+  })
+
+  it('spends an open act on a pass that reads nothing, so a later mount stays passive', async () => {
+    loadDetails.mockResolvedValue(details('Sample description'))
+    await mount(true, { openAct: 1, repoId: null })
+    await remount(true, { openAct: 1 })
+    expect(wakes()).toEqual([false])
   })
 
   it('ends a warm open with its first pass, so a later mutation re-read does not wake', async () => {
@@ -239,8 +259,7 @@ describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
       fetchedAt: 1_000_000,
       pending: undefined
     })
-    armGitHubItemOpenWake(item)
-    await mount(true)
+    await mount(true, { openAct: 1 })
     expect(loadDetails).not.toHaveBeenCalled()
     await act(async () => rereads.invalidate())
     vi.useRealTimers()

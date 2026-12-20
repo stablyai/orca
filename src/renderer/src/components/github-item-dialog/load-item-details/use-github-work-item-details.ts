@@ -44,7 +44,8 @@ export function useGitHubWorkItemDetails({
   projectOrigin,
   onReviewRequestsChange,
   onRefreshAccepted,
-  wakeOnOpen = false
+  wakeOnOpen = false,
+  openAct
 }: GitHubWorkItemDetailsArgs) {
   const t = useTranslate()
   const [tab, setTab] = useState<ItemDialogTab>(() => normalizeItemDialogTab(workItem, initialTab))
@@ -157,7 +158,8 @@ export function useGitHubWorkItemDetails({
       repoPath,
       effectiveRepoId,
       detailsCacheKey,
-      wakeOnOpen
+      wakeOnOpen,
+      openAct
     })
 
   // Invalidation keeps shown details without changing fetch dependencies; a tick starts the one owed read.
@@ -173,13 +175,14 @@ export function useGitHubWorkItemDetails({
   }, [workItem, detailsCacheKey, cachedEntry])
 
   useEffect(() => {
+    // Spent before any guard, so a pass that reads nothing never leaves the act for a later mount.
+    const openWake = claimOpenWake()
     if (!workItem || !effectiveRepoId || !detailsCacheKey || !canUseDetailsRepoContext) {
       return
     }
     if (invalidOpenedItem) {
       return
     }
-    const openWake = claimOpenWake()
     ensureWorkItemDetailsFetch(
       detailsCacheKey,
       () =>

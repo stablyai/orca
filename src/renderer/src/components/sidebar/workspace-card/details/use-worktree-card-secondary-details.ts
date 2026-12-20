@@ -24,7 +24,6 @@ import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { armGitHubItemOpenWake } from '@/lib/work-items/github/github-item-open-wake'
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -128,7 +127,6 @@ export function useWorktreeCardSecondaryDetails({
         author: null,
         repoId: repo.id
       }
-      armGitHubItemOpenWake(item)
       openTaskPage({ taskSource: 'github', preselectedRepoId: repo.id, openGitHubWorkItem: item })
     },
     [hoverIssue, openTaskPage, repo]
@@ -152,7 +150,6 @@ export function useWorktreeCardSecondaryDetails({
         headSha: 'headSha' in review ? review.headSha : undefined,
         repoId: repo.id
       }
-      armGitHubItemOpenWake(item)
       openTaskPage({ taskSource: 'github', preselectedRepoId: repo.id, openGitHubWorkItem: item })
     },
     [hoverReview, openTaskPage, repo]

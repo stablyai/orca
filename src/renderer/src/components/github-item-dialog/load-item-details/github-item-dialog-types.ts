@@ -20,8 +20,10 @@ export type GitHubWorkItemDetailsArgs = {
     itemKey: { id: string; repoId: string },
     reviewRequests: GitHubAssignableUser[]
   ) => void
-  /** Opened by a click, so its first read may start a stopped WSL distro (E9). */
+  /** A dialog (not the PR page): its user's open act may start a stopped WSL distro (E9). */
   wakeOnOpen?: boolean
+  /** The user's open act that showed this item; each new act wakes once. */
+  openAct?: number
 }
 
 export type GitHubItemDialogProps = {
@@ -41,6 +43,8 @@ export type GitHubItemDialogProps = {
   onClose: () => void
   /** Optional Project-origin context; when set, edits route via slug-addressed IPCs against the row's repo (slug routing wins for writes). */
   projectOrigin?: GitHubItemDialogProjectOrigin
+  /** The user's open act that showed this item (E9). */
+  openAct?: number
 }
 
 export type GitHubItemDialogEditSectionProps = {

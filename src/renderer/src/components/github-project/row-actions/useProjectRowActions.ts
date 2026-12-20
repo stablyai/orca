@@ -20,13 +20,15 @@ import { resolveSelectedProjectRowRepo } from '../view/project-row-filtering'
 import { buildProjectWorkItem } from './project-work-item'
 import { useProjectRowMutations } from './useProjectRowMutations'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { armGitHubItemOpenWake } from '@/lib/work-items/github/github-item-open-wake'
+import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 
 type DialogRepoItem = {
   workItem: GitHubWorkItem
   repoPath: string
   repoId: string
   origin: GitHubItemDialogProjectOrigin
+  /** The row click that opened it (E9). */
+  openAct: number
 }
 
 export function useProjectRowActions({
@@ -176,12 +178,12 @@ export function useProjectRowActions({
       } else if (resolution.status === 'selected_match' && table) {
         const workItem = buildProjectWorkItem(row, resolution.repo, table.project.host)
         if (workItem) {
-          armGitHubItemOpenWake(workItem)
           setDialogRepoItem({
             workItem,
             repoPath: resolution.repo.path,
             repoId: resolution.repo.id,
-            origin
+            origin,
+            openAct: nextGitHubItemOpenAct()
           })
         }
       }

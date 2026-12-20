@@ -3,6 +3,7 @@ import '../github-item-dialog/load-item-details/work-item-details-cache'
 import PullRequestPage from '@/components/pull-request-page/page/surface'
 import GitHubItemDialog from '@/components/github-item-dialog/open-dialog/github-item-dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import ProjectViewWrapper from '@/components/github-project/ProjectViewWrapper'
 import { TaskPageGitHubList } from './github/listing/List'
 import { TaskPageGitLabTodoList } from './gitlab/TodoList'
@@ -14,6 +15,7 @@ export function TaskPageContent({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const openAct = useAppStoreKey('taskPageData').openGitHubOpenAct
   const {
     repoSelection,
     taskSource,
@@ -48,6 +50,7 @@ export function TaskPageContent({
     ) : (
       <GitHubItemDialog
         workItem={dialogWorkItem}
+        openAct={openAct}
         initialTab={dialogInitialTab}
         repoPath={dialogRepoPath}
         repoId={dialogWorkItem.repoId}

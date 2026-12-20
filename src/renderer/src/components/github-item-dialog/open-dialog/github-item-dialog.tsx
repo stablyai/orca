@@ -42,6 +42,7 @@ function GitHubItemDialogItem({
   backLabel = 'Back',
   repoLabel = null,
   projectOrigin,
+  openAct,
   onUse,
   onReviewRequestsChange,
   onClose
@@ -130,7 +131,8 @@ function GitHubItemDialogItem({
     projectOrigin,
     onRefreshAccepted: (item: GitHubWorkItem) => setLocalLabels(item.labels),
     onReviewRequestsChange,
-    wakeOnOpen: true
+    wakeOnOpen: true,
+    openAct
   })
   const { linkCopied, setLinkCopyButtonRef, handleCopyWorkItemLink } =
     useGitHubItemDialogLinkCopy(workItem)

@@ -85,6 +85,8 @@ export type TaskPageData = {
   openGitHubWorkItem?: GitHubWorkItem
   openGitHubSourceContext?: TaskSourceContext | null
   openGitHubInitialTab?: 'conversation' | 'checks' | 'files'
+  /** Bumped by each user open of the item; its dialog may wake a stopped WSL distro once per act (E9). */
+  openGitHubOpenAct?: number
   openGitLabWorkItem?: GitLabWorkItem
   openGitLabSourceContext?: TaskSourceContext | null
   openLinearIssue?: LinearIssue
@@ -200,6 +202,10 @@ export type UISliceCore = {
   setTaskListPosition: (position: UISliceCore['taskListPosition']) => void
   githubTaskDrawerWorkItem: GitHubWorkItem | null
   setGithubTaskDrawerWorkItem: (item: GitHubWorkItem | null) => void
+  /** The newest open act a dialog has spent; a remount at or below it reads passively (E9). */
+  consumedGitHubOpenAct: number
+  /** True once per act: the first dialog pass that sees it spends it. */
+  consumeGitHubOpenAct: (act: number) => boolean
   newWorkspaceDraft: NewWorkspaceDraft | null
   openTaskPage: (
     data?: UISliceCore['taskPageData'],
