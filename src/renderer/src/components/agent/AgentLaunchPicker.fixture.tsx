@@ -148,16 +148,17 @@ function HandOffField({ entries = ENTRIES }: { entries?: AgentPickerEntry[] }): 
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 200))
 const click = (selector: string) => document.querySelector<HTMLElement>(selector)?.click()
-// The prompt composer is lazy; wait for it so the card has its full height.
-const composerLoaded = async () => {
-  for (
-    let i = 0;
-    i < 50 && !document.querySelector('[data-agent-launch-card] [contenteditable]');
-    i++
-  ) {
+const waitForLauncherElement = async (selector: string) => {
+  for (let i = 0; i < 50; i++) {
+    const element = document.querySelector<HTMLElement>(selector)
+    if (element) {
+      return element
+    }
     await settle()
   }
+  throw new Error(`Launcher fixture timed out waiting for ${selector}`)
 }
+const composerLoaded = () => waitForLauncherElement('[data-agent-launch-card] [contenteditable]')
 const openDropdown = async () => {
   const trigger = document.querySelector<HTMLElement>('[data-agent-launch-picker-trigger]')
   trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
@@ -362,8 +363,9 @@ export const newTabSubmenuCodexModels = defineFixture({
   interact: async () => {
     click('[aria-label="Configure Codex"]')
     await composerLoaded()
-    click('[data-agent-launch-card] [aria-haspopup="dialog"]')
-    await settle()
+    const button = await waitForLauncherElement('[data-agent-launch-card] [aria-haspopup="dialog"]')
+    button.click()
+    await waitForLauncherElement('[role="dialog"] [cmdk-input]')
   }
 })
 

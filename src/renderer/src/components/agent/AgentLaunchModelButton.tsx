@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronDown, Zap } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,7 @@ export function AgentLaunchModelButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const interactedOutside = useRef(false)
   const state = useAgentLaunchSetupState(entry, draft, disabled, true)
   useDemandSetupModelEfforts(entry, state.currentModel)
   const { model, level, fast } = agentLaunchSetupSummaryParts(entry, state)
@@ -70,9 +71,15 @@ export function AgentLaunchModelButton({
         aria-label={t('agentPicker.configure', 'Configure {{agent}}', { agent: entry.label })}
         // Above the submenu that holds the card, as the prompt's own menus are.
         className="z-[70] flex max-h-(--radix-popover-content-available-height) w-104 max-w-[calc(100vw-1rem)] flex-col"
+        onInteractOutside={() => {
+          interactedOutside.current = true
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          onClosed()
+          if (!interactedOutside.current) {
+            onClosed()
+          }
+          interactedOutside.current = false
         }}
       >
         <AgentLaunchSetupPanel
