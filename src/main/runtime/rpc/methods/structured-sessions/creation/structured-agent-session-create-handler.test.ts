@@ -95,36 +95,6 @@ describe('handleStructuredAgentSessionCreateSupport', () => {
     )
   })
 
-  it('forwards worktree to structuredAgentSessionLaunchSeedOptions only when not resuming (#73013)', async () => {
-    const { ctx } = makeCreateSupportCtx(undefined, () => ({
-      permissionMode: 'auto'
-    }))
-
-    await handleStructuredAgentSessionCreateSupport(
-      { worktree: 'id:folder:bot-home-1', agent: 'claude' },
-      ctx
-    )
-    expect(ctx.runtime.structuredAgentSessionLaunchSeedOptions).toHaveBeenLastCalledWith(
-      'claude',
-      'chat',
-      'id:folder:bot-home-1'
-    )
-
-    await handleStructuredAgentSessionCreateSupport(
-      {
-        worktree: 'id:folder:bot-home-1',
-        agent: 'copilot',
-        resumeFrom: { providerSessionId: 'session-1' }
-      },
-      ctx
-    )
-    expect(ctx.runtime.structuredAgentSessionLaunchSeedOptions).toHaveBeenLastCalledWith(
-      'copilot',
-      'configured',
-      undefined
-    )
-  })
-
   it.each([
     {
       name: 'resumeFrom',

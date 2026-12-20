@@ -1,17 +1,14 @@
 // The model and options a bot's new conversation starts on.
 import type { Bot } from '../../shared/bot-types'
 import {
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode,
   newChatPermissionModeForSettings,
   type NewChatPermissionSettings
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
-import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-scope'
 import {
   explicitStructuredLaunchSeedOptions,
-  STRUCTURED_LAUNCH_SEED_OPTION_IDS,
-  structuredLaunchSeedOptions
+  STRUCTURED_LAUNCH_SEED_OPTION_IDS
 } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { unpickedFastModeIsOff } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
@@ -59,41 +56,6 @@ export function botEffectivePermissionMode(
       ? newChatPermissionMode(bot.agent, bot.permissionMode)
       : newChatPermissionModeForSettings(bot.agent, settings)) ?? undefined
   )
-}
-
-/** Seed a bot's pinned permissionMode when creating a chat directly in its home folder workspace. */
-export function withBotHomePermissionSeedOptions(
-  bots: readonly Pick<Bot, 'folderWorkspaceId' | 'permissionMode'>[],
-  worktree: string | undefined,
-  agent: string,
-  options: Record<string, string> | undefined
-): Record<string, string> | undefined {
-  const folderId = worktree ? folderIdOfSelector(worktree) : undefined
-  const bot = folderId ? bots.find((entry) => entry.folderWorkspaceId === folderId) : undefined
-  const mode = bot?.permissionMode ? newChatPermissionMode(agent, bot.permissionMode) : null
-  return mode ? { ...options, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: mode } : options
-}
-
-/** Resolve new-chat seed options for a workspace, applying a bot home's pinned permissionMode unless resuming. */
-export function resolveWorktreeLaunchSeedOptions(
-  store: {
-    getSettings: () => Parameters<typeof structuredLaunchSeedOptions>[0]
-    getBots?: () => readonly Pick<Bot, 'folderWorkspaceId' | 'permissionMode'>[]
-  },
-  agent: string,
-  source: 'chat' | 'configured',
-  worktree?: string,
-  resuming = false
-): Record<string, string> | undefined {
-  const settings = store.getSettings()
-  const base = structuredLaunchSeedOptions(
-    resuming ? { ...settings, agentLaunchChoices: undefined } : settings,
-    agent,
-    source
-  )
-  return resuming
-    ? base
-    : withBotHomePermissionSeedOptions(store.getBots?.() ?? [], worktree, agent, base)
 }
 
 export function botLaunchOptionsMatch(
