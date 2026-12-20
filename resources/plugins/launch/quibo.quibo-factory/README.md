@@ -39,8 +39,7 @@ shows status and latency for the selected hub's Postgres, MCP server and heartbe
 beat, which is its last poll time.
 The worker reads tickets and messages through `worker/quibo-core.mjs`, a generated copy of `@quibo/core`'s
 read-only reader, MCP client and project switcher. `worker/quibo-herdr.mjs` is generated the same way from the herdr adapter:
-run `pnpm generate:quibo-factory-core` after changing either, then update the `contentHash` in
-`../bundled-plugins.json`.
+run `pnpm generate:quibo-factory-core` after changing either.
 
 Each worker has a Chat button (`factory-workers:chat`): it opens that local worker in a terminal of the
 focused workspace with the Chat view, and lets you send text to that worker's pane only. Turn the Chat
@@ -74,7 +73,8 @@ the Workers panel invented agents. No database, hub, MCP server, terminal host o
 Without either, set **Database env file**; on macOS only, an empty setting falls back to the Keychain
 entry `quibo-factory-dsn`.
 
-After editing any file here, update this plugin's `contentHash` in `../bundled-plugins.json`.
+After editing any file here, run `pnpm generate:quibo-factory-core`: it writes the `contentHash` values in
+`../bundled-plugins.json`.
 
 Cards show the ticket's `id`, `title` and `flow`, plus whatever its `body` JSON carries: `worker` (or
 `assignee`, `owner`), `prs` (URL strings or `{url, repo, number}`), `tokens` and `costUsd`. Absent
