@@ -2,10 +2,7 @@ import type { GitHistoryExecutor, GitHistoryItemRef, GitHistoryRefs } from './gi
 import { gitHistoryRefFromFullName } from './git-history-log-parser'
 
 export function isGitHistoryRefName(name: string): boolean {
-  return (
-    /^refs\/(heads|remotes|tags)\/[^\s~^:?*[\\]+$/.test(name) &&
-    [...name].every((character) => character.charCodeAt(0) > 32 && character.charCodeAt(0) !== 127)
-  )
+  return /^refs\/(heads|remotes|tags)\/[^\s~^:?*[\\]+$/.test(name) && !/[\x00-\x1f\x7f]/.test(name)
 }
 
 export function validateHistoryRefs(refs: GitHistoryRefs): void {
