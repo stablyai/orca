@@ -39,6 +39,8 @@ private struct Snapshot: Decodable {
   let template: Bool
   let tooltip: String
   let menu: [Item]
+  /** Left click reports the icon frame instead of opening the menu. */
+  let panel: Bool?
 }
 private struct Command: Decodable {
   let type: String
@@ -50,6 +52,8 @@ private struct Command: Decodable {
 
 private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var statusItem: NSStatusItem?
+  private var installedMenu: NSMenu?
+  private var panelMode = false
   private var sequence = 0
   private var pending: Command?
   private var tracking = false
@@ -121,38 +125,73 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
     statusItem?.button?.image = image
     statusItem?.button?.toolTip = snapshot.tooltip
-    statusItem?.menu = menu
+    installedMenu = menu
+    panelMode = snapshot.panel == true
+    if panelMode {
+      // An attached menu would swallow the left click; right/control click pops it up instead.
+      statusItem?.menu = nil
+      statusItem?.button?.target = self
+      statusItem?.button?.action = #selector(clicked(_:))
+      statusItem?.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    } else {
+      statusItem?.button?.action = nil
+      statusItem?.menu = menu
+    }
     emit(["type": "applied", "id": id])
+  }
+
+  // The click went to the helper, so it hands activation to Orca (macOS 14 cooperative activation).
+  private func activateParent() {
+    guard let parent = NSRunningApplication(processIdentifier: getppid()) else { return }
+    if #available(macOS 14.0, *) {
+      NSApp.yieldActivation(to: parent)
+      parent.activate(from: NSRunningApplication.current, options: [])
+    } else {
+      parent.activate(options: [.activateIgnoringOtherApps])
+    }
   }
 
   @objc private func selected(_ item: NSMenuItem) {
     guard item.isEnabled, let action = item.representedObject as? String, actions.contains(action) else { return }
-    // The click went to the helper, so it hands activation to Orca (macOS 14 cooperative activation),
-    // including Quit, whose unsaved-work or running-terminal prompt must not open behind the front app.
+    // Includes Quit, whose unsaved-work or running-terminal prompt must not open behind the front app.
     // QA-hook invocations carry no user click and must not take focus.
-    if !invokingForQA,
-      let parent = NSRunningApplication(processIdentifier: getppid()) {
-      if #available(macOS 14.0, *) {
-        NSApp.yieldActivation(to: parent)
-        parent.activate(from: NSRunningApplication.current, options: [])
-      } else {
-        parent.activate(options: [.activateIgnoringOtherApps])
-      }
-    }
+    if !invokingForQA { activateParent() }
     sequence += 1
     emit(["type": "action", "sequence": sequence, "action": action])
+  }
+
+  @objc private func clicked(_ sender: NSStatusBarButton) {
+    let event = NSApp.currentEvent
+    if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+      // Orca's panel lives in another process and sees no blur from this menu; tell it to close first.
+      sequence += 1
+      emit(["type": "menu", "sequence": sequence])
+      // Attach the menu only for this click so AppKit places it exactly as a classic status menu.
+      statusItem?.menu = installedMenu
+      sender.performClick(nil)
+      return
+    }
+    guard let frame = sender.window?.frame, let primary = NSScreen.screens.first else { return }
+    // No activation here: Orca's panel is non-activating, so the user's front app and Orca's main
+    // window stay put until a row in the panel is chosen.
+    sequence += 1
+    // AppKit's origin is the primary screen's bottom-left; Electron's is its top-left.
+    emit(["type": "click", "sequence": sequence, "x": frame.minX, "y": primary.frame.maxY - frame.maxY,
+      "width": frame.width, "height": frame.height])
   }
 
   func menuWillOpen(_ menu: NSMenu) { tracking = true }
   func menuDidClose(_ menu: NSMenu) {
     tracking = false
+    // Panel mode: detach again so the next left click reaches Orca instead of reopening the menu.
+    if panelMode { statusItem?.menu = nil }
     // Orca stops watching a deferred update; this re-arms its deadline before the status-item write.
     if let id = pending?.id, id > 0 { emit(["type": "applying", "id": id]) }
     RunLoop.main.perform(inModes: [.default]) { self.applyPending() }
   }
 
   private func qa(_ command: Command) {
-    guard let menu = statusItem?.menu else { emit(["type": "qa", "error": "No installed menu"]); return }
+    guard let menu = installedMenu else { emit(["type": "qa", "error": "No installed menu"]); return }
     if command.operation == "invoke", let action = command.action,
       let index = menu.items.firstIndex(where: { ($0.representedObject as? String) == action && $0.isEnabled }) {
       invokingForQA = true

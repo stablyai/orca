@@ -2,6 +2,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { killMenuBarChild, spawnMenuBarChild } from './mac-menu-bar-child'
 import {
   FRAME_LIMIT,
+  deliverPanelInput,
   MenuBarOutput,
   MenuBarQARequest,
   type MenuBarGeneration as Generation,
@@ -195,15 +196,18 @@ export class MacMenuBarProcess {
           }
           this.flush()
         } else if (
-          message.type === 'action' &&
+          (message.type === 'action' || message.type === 'click' || message.type === 'menu') &&
           generation.ready &&
           generation.appliedRevision > 0
         ) {
+          // Panel clicks share the action sequence, so a replayed one is dropped the same way.
           if (message.sequence <= generation.sequence) {
             continue
           }
           generation.sequence = message.sequence
-          if (
+          if (message.type !== 'action') {
+            deliverPanelInput(message, this.options)
+          } else if (
             this.desired?.menu.some((item) => item.id === message.action && item.enabled !== false)
           ) {
             this.options.onAction(message.action)
