@@ -7,6 +7,9 @@ export type SleepingAgentLaunchConfig = {
   ompResumeFilePath?: string
   /** The launch's chosen model flags, which a plain resume leaves out; a pane's own restart puts them back. */
   launchModelArgs?: string
+  /** Recorded with `launchModelArgs`: `agentCommand` up to the agent's own arguments, so the model goes among them
+   *  and never before a wrapper's words (`env '--' codex`). */
+  agentCommandHead?: string
   /** Claude only: the session its fork opened from; a fork nothing was sent in writes no transcript to resume (#72389). */
   forkParentSessionId?: string
 }
@@ -17,6 +20,7 @@ export function buildSleepingAgentLaunchConfig(args: {
   agentEnv?: Record<string, string> | null
   ompResumeFilePath?: string | null
   launchModelArgs?: string | null
+  agentCommandHead?: string | null
   forkParentSessionId?: string | null
 }): SleepingAgentLaunchConfig {
   return {
@@ -26,6 +30,7 @@ export function buildSleepingAgentLaunchConfig(args: {
     agentEnv: args.agentEnv ? { ...args.agentEnv } : {},
     ...(args.ompResumeFilePath?.trim() ? { ompResumeFilePath: args.ompResumeFilePath.trim() } : {}),
     ...(args.launchModelArgs?.trim() ? { launchModelArgs: args.launchModelArgs.trim() } : {}),
+    ...(args.agentCommandHead?.trim() ? { agentCommandHead: args.agentCommandHead } : {}),
     ...(args.forkParentSessionId?.trim()
       ? { forkParentSessionId: args.forkParentSessionId.trim() }
       : {})
@@ -53,7 +58,13 @@ export function withLaunchModelArgs(
   if (!agentCommand) {
     return { ...config, agentArgs: placedArgs }
   }
-  // The agent's own arguments start where the recorded args do; before them is the user's command (`env '--' codex`).
+  // The agent's own arguments start after the head the launch recorded; before them is the user's command.
+  const recordedHead = config.agentCommandHead
+  if (recordedHead && agentCommand.startsWith(`${recordedHead} `)) {
+    const placed = beforeTerminator(agentCommand.slice(recordedHead.length + 1), model)
+    return { ...config, agentCommand: `${recordedHead} ${placed}`, agentArgs: placedArgs }
+  }
+  // An older record: the recorded args, when there are any, mark the same start (`env '--' codex`).
   if (agentArgs && agentCommand.endsWith(` ${agentArgs}`)) {
     const head = agentCommand.slice(0, -agentArgs.length)
     return { ...config, agentCommand: `${head}${placedArgs}`, agentArgs: placedArgs }

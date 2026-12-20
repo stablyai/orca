@@ -47,6 +47,7 @@ function parseDaemonLaunchNote(raw: unknown): DaemonLaunchNote | null {
     agentCommand,
     ompResumeFilePath,
     launchModelArgs,
+    agentCommandHead,
     forkParentSessionId
   } = config
   if (
@@ -55,6 +56,7 @@ function parseDaemonLaunchNote(raw: unknown): DaemonLaunchNote | null {
     (agentCommand !== undefined && !isString(agentCommand)) ||
     (ompResumeFilePath !== undefined && !isString(ompResumeFilePath)) ||
     (launchModelArgs !== undefined && !isString(launchModelArgs)) ||
+    (agentCommandHead !== undefined && !isString(agentCommandHead)) ||
     (forkParentSessionId !== undefined && !isString(forkParentSessionId))
   ) {
     return null
@@ -67,6 +69,7 @@ function parseDaemonLaunchNote(raw: unknown): DaemonLaunchNote | null {
       ...(agentCommand ? { agentCommand } : {}),
       ...(ompResumeFilePath ? { ompResumeFilePath } : {}),
       ...(launchModelArgs ? { launchModelArgs } : {}),
+      ...(agentCommandHead ? { agentCommandHead } : {}),
       ...(forkParentSessionId ? { forkParentSessionId } : {})
     }
   }

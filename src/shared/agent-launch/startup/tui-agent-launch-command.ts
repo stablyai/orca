@@ -73,7 +73,12 @@ export type ResolvedAgentLaunchCommand =
   | {
       ok: true
       command: string
-      resumeLaunch: { agentCommand: string; agentArgs?: string; launchModelArgs?: string }
+      resumeLaunch: {
+        agentCommand: string
+        agentArgs?: string
+        launchModelArgs?: string
+        agentCommandHead?: string
+      }
       appliedSessionOptions: Record<string, SessionOptionValue>
       startupEnv?: Readonly<Record<string, string>>
     }
@@ -195,7 +200,8 @@ export function resolveAgentLaunchCommand(args: {
       resumeOptionArgs.length > 0
         ? { agentArgs: resumeArgs }
         : {}),
-      ...(launchModelArgs ? { launchModelArgs } : {})
+      // Where the agent's own arguments start, so a restored model goes among them, not into the command head.
+      ...(launchModelArgs ? { launchModelArgs, agentCommandHead: command } : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
     ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
