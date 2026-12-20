@@ -11,6 +11,10 @@ export type ClaudeAttachmentReadStore = Pick<
   'rootDir' | 'whenWritten' | 'claimingSessions'
 >
 
+function hasParentTraversalSegment(filePath: string): boolean {
+  return filePath.split(/[\\/]/).includes('..')
+}
+
 /** Return the target path when a Read call points lexically into the attachment store. */
 export function candidateSessionAttachmentReadPath(
   toolName: string,
@@ -21,7 +25,11 @@ export function candidateSessionAttachmentReadPath(
     return null
   }
   const filePath = input.file_path
-  if (typeof filePath !== 'string' || !isAbsolute(filePath)) {
+  if (
+    typeof filePath !== 'string' ||
+    !isAbsolute(filePath) ||
+    hasParentTraversalSegment(filePath)
+  ) {
     return null
   }
   return isAgentSessionAttachmentStorePath(filePath) ||
@@ -36,6 +44,9 @@ export async function isClaudeSessionClaimedAttachmentRead(
   sessionId: string,
   store: ClaudeAttachmentReadStore
 ): Promise<boolean> {
+  if (hasParentTraversalSegment(filePath)) {
+    return false
+  }
   try {
     await store.whenWritten(filePath)
     const [realRoot, realFile] = await Promise.all([realpath(store.rootDir), realpath(filePath)])
