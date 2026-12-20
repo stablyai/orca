@@ -12,6 +12,7 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import type { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
+import type { CodexSessionAuthState } from '../launch/codex-auth-retirement'
 import type {
   CodexCliFreshnessSnapshot,
   CodexLaunchedCli
@@ -160,6 +161,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
+  /** Auth retirement epoch and status captured when this child launched. */
+  auth?: CodexSessionAuthState
   /** CLI binary/version identity captured at launch for upgrade detection. */
   launchedCli?: CodexLaunchedCli
   /** Whether this thread was opened with async compaction; absent on reattached kept threads. */
@@ -226,13 +229,15 @@ export function mintCodexAcquisitionGeneration(deps: CodexStructuredSessionAdapt
 
 export function codexSessionLifecycle(
   fence: number,
-  acquisitionGeneration: string
-): Pick<CodexSession, 'ended' | 'fence' | 'acquisitionGeneration' | 'turnOpenWaits'> {
+  acquisitionGeneration: string,
+  auth?: CodexSessionAuthState
+): Pick<CodexSession, 'ended' | 'fence' | 'acquisitionGeneration' | 'turnOpenWaits' | 'auth'> {
   return {
     ended: false,
     fence,
     acquisitionGeneration,
-    turnOpenWaits: createCodexTurnOpenWaits()
+    turnOpenWaits: createCodexTurnOpenWaits(),
+    ...(auth ? { auth } : {})
   }
 }
 
@@ -259,6 +264,7 @@ export function requireLiveCodexSession(
 export type CodexAcquisitionAttempt = {
   window: CodexAcquisitionWindow
   readonly freshness: CodexCliFreshnessSnapshot
+  auth?: CodexSessionAuthState
   acquisitionGeneration?: string
   open?: StructuredAgentSessionProviderOpen
   dispose?: () => void
