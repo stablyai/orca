@@ -1,4 +1,5 @@
 import { EngineError, type Database } from '../contracts'
+export { createCentralMemberService } from './central-members'
 import { centralOrg, linkedOrg, refuseOtherOrg, requireSameSchema } from './link'
 import { pull } from './pull'
 import { push, type SyncConflict } from './push'
