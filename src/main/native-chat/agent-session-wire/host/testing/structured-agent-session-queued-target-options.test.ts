@@ -27,36 +27,39 @@ afterEach(async () => {
 
 const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
 
-it('persists the target override before dispatching a cross-agent queued turn', async () => {
-  rig = await createQueuedMessageTestRig({
-    agent: 'claude',
-    restartable: true,
-    hostDeps: {
-      isProviderSwitchReleased: () => true,
-      resolveSwitchAccountHome: async () => codexHome,
-      configuredPermissionMode: createConfiguredPermissionMode({
-        botOfRecord: () => null,
-        getSettings: () => ({
-          agentPermissionDefault: 'full-access',
-          agentPermissionOverrides: { codex: 'own' }
+it.each([undefined, 'full-access'])(
+  'persists the target override when the client carries %s',
+  async (permissionMode) => {
+    rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome,
+        configuredPermissionMode: createConfiguredPermissionMode({
+          botOfRecord: () => null,
+          getSettings: () => ({
+            agentPermissionDefault: 'full-access',
+            agentPermissionOverrides: { codex: 'own' }
+          })
         })
-      })
-    }
-  })
-  await rig.store.replaceSessionOptions({
-    sessionId: SESSION,
-    fence: rig.store.getConversation(SESSION)!.currentFence,
-    permissionMode: 'full-access',
-    now: 1_700_000_000_000
-  })
-  expect(
-    await rig.send('Continue on Codex', undefined, {
-      targetSelection: { agent: 'codex' }
-    }).result
-  ).toMatchObject({ ok: true })
-  await eventually(() => expect(rig!.store.getRecord(SESSION)?.provider).toBe('codex'))
-  expect(rig.store.getRecord(SESSION)?.permissionMode).toBe('own')
-})
+      }
+    })
+    await rig.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: rig.store.getConversation(SESSION)!.currentFence,
+      permissionMode: 'full-access',
+      now: 1_700_000_000_000
+    })
+    expect(
+      await rig.send('Continue on Codex', undefined, {
+        targetSelection: { agent: 'codex', ...(permissionMode ? { permissionMode } : {}) }
+      }).result
+    ).toMatchObject({ ok: true })
+    await eventually(() => expect(rig!.store.getRecord(SESSION)?.provider).toBe('codex'))
+    expect(rig.store.getRecord(SESSION)?.permissionMode).toBe('own')
+  }
+)
 
 async function switchingRig(
   resolveSwitchAccountHome: (...args: unknown[]) => Promise<typeof codexHome> = async () =>

@@ -64,7 +64,13 @@ export function switchedChatPermissionMode(
     : undefined
   const acceptsPick =
     isAgentChatPermissionChoice(pickedMode) &&
-    (pickedMode === 'own' || support.modes.some((mode) => mode === pickedMode))
+    (pickedMode === 'own' || support.modes.some((mode) => mode === pickedMode)) &&
+    !(
+      agent !== current.provider &&
+      configured?.agentOverride &&
+      configured.mode === 'own' &&
+      pickedMode === 'full-access'
+    )
   return acceptsPick &&
     PERMISSION_BREADTH.indexOf(pickedMode) <= Math.max(PERMISSION_BREADTH.indexOf(bound ?? ''), 0)
     ? pickedMode

@@ -37,6 +37,8 @@ it('keeps a chat that asks on its own mode, whatever is configured', () => {
 
 it.each([
   ['full-access', 'own', undefined, 'own'],
+  ['full-access', 'own', 'full-access', 'own'],
+  ['own', 'own', 'full-access', 'own'],
   ['auto', 'own', undefined, 'auto'],
   ['ask', 'own', undefined, 'ask'],
   ['accept-edits', 'own', undefined, 'ask'],

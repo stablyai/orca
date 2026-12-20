@@ -335,7 +335,7 @@ export function NativeChatComposerPermissionPicker({
       appearance="icon"
       modes={modes}
       activeValue={descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined}
-      agent={switchAgent ?? agent ?? descriptor.kind.settingsAgent ?? null}
+      agent={switchSupport ? switchAgent : (agent ?? descriptor.kind.settingsAgent ?? null)}
       disabled={!descriptor.settable}
       onSelect={(mode) => {
         // The report can match a new explicit pick while the chat still follows agent settings.
