@@ -37,7 +37,7 @@ export function registerEngineSession(orca, engine) {
       if (!client) {
         return fail('Set the engine URL in settings to watch remote runs')
       }
-      const [tickets, projects] = await Promise.all([client.tickets.list(), client.projects.list()])
+      const [tickets, projects] = await Promise.all([client.tickets.list(), client.members.projects()])
       const ticket = tickets.find((candidate) => engineCardId(candidate) === input?.ticketId)
       const project = ticket && projects.find((candidate) => candidate.id === ticket.projectId)
       if (!project) {
