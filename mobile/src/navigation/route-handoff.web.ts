@@ -5,6 +5,7 @@ import {
   BRIDGE_ROUTE_HREF_PATTERN
 } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import {
+  BRIDGE_ATTACHMENT_FILE_SHARE_GRANT,
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
   BRIDGE_SESSION_PANE_RETURN_GRANT
 } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
@@ -67,6 +68,17 @@ export function createRefusalReporter(): (reason: RouteHandoffRefusal, target: s
   }
 }
 
+function targetSearchParams(href: string): URLSearchParams | null {
+  const queryStart = href.indexOf('?')
+  if (queryStart === -1) {
+    return null
+  }
+  const hashStart = href.indexOf('#', queryStart)
+  const search =
+    hashStart === -1 ? href.slice(queryStart + 1) : href.slice(queryStart + 1, hashStart)
+  return new URLSearchParams(search)
+}
+
 // Require listed patterns and grant coverage because local targets retain the opener’s authority. Missing pairs preserve older shells; a present list lacking this target cannot justify a local hop.
 export function servedHere(client: BridgeRpcClient, target: string): boolean {
   const pathname = pathnameOf(target)
@@ -85,8 +97,15 @@ export function servedHere(client: BridgeRpcClient, target: string): boolean {
   if (declared === undefined) {
     return false
   }
+  // Chat-attachment previews bind attachment sharing to shell route params; hand them off to a dedicated preview session while keeping ordinary workspace previews in-document.
+  const isChatAttachment = targetSearchParams(target)?.get('source') === 'chatAttachment'
+  if (isChatAttachment && declared.grants.includes(BRIDGE_ATTACHMENT_FILE_SHARE_GRANT)) {
+    return false
+  }
   const held = session?.grants.native ?? []
-  return declared.grants.every((grant) => held.includes(grant))
+  return declared.grants.every(
+    (grant) => grant === BRIDGE_ATTACHMENT_FILE_SHARE_GRANT || held.includes(grant)
+  )
 }
 
 // 'local' leaves the navigation to the caller; anything else has already gone to the shell or been refused.
@@ -102,14 +121,10 @@ export function handOffRoute(
 const GROUP_ROUTE_PATHNAME = /^\/h\/[^/]+\/group\/[^/]+\/?$/
 
 function isRelayedGroupHref(href: string): boolean {
-  const queryStart = href.indexOf('?')
-  if (queryStart === -1 || !GROUP_ROUTE_PATHNAME.test(href.slice(0, queryStart))) {
-    return false
-  }
-  const hashStart = href.indexOf('#', queryStart)
-  const search =
-    hashStart === -1 ? href.slice(queryStart + 1) : href.slice(queryStart + 1, hashStart)
-  return Boolean(new URLSearchParams(search).get('executionHost'))
+  const pathname = pathnameOf(href)
+  return (
+    GROUP_ROUTE_PATHNAME.test(pathname) && Boolean(targetSearchParams(href)?.get('executionHost'))
+  )
 }
 
 function postRouteToShell(

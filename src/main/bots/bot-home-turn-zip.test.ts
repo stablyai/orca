@@ -65,6 +65,7 @@ async function createBotHomeZipHarness(options?: {
     ensureStructuredAgentSessionHost: async () => rig.host
   } as unknown as OrcaRuntimeService
   const hooks = botSessionHooks(runtime)
+  let liveRepliedEnabled = true
   const install = async (subscribe = options?.subscribe !== false) => {
     setStructuredAgentSessionHost(rig.host)
     installAgentSessionAttachments({
@@ -76,13 +77,20 @@ async function createBotHomeZipHarness(options?: {
     if (subscribe) {
       subscribeTurnContextFeeds(
         rig.host,
-        { turnReplied: hooks.turnReplied, turnRestored: hooks.turnRestored },
+        {
+          turnReplied: (sessionId, turnId) => {
+            if (liveRepliedEnabled) {
+              hooks.turnReplied(sessionId, turnId)
+            }
+          },
+          turnRestored: hooks.turnRestored
+        },
         async () => {}
       )
     }
   }
   let turnSeq = 0
-  const completeTurnWithPath = async (zipPath: string) => {
+  const completeTurnWithText = async (text: string) => {
     turnSeq += 1
     const turnId = `zip-turn-${turnSeq}`
     const requestId = await rig.workingSend({ personsMessage: true })
@@ -117,9 +125,7 @@ async function createBotHomeZipHarness(options?: {
       {
         kind: 'message',
         role: 'assistant',
-        blocks: [
-          { type: 'text', text: `Here is the ZIP.\n\n${formatNativeChatFileReference(zipPath)}` }
-        ]
+        blocks: [{ type: 'text', text }]
       },
       { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) } }
     )
@@ -135,8 +141,10 @@ async function createBotHomeZipHarness(options?: {
     )
     events.publish()
     await rig.host.flushStreamedEvents(CHAT)
-    return { replyItemId: agentJournalItemKey(reply) }
+    return { turnItemId: agentJournalItemKey(turn), replyItemId: agentJournalItemKey(reply) }
   }
+  const completeTurnWithPath = (zipPath: string) =>
+    completeTurnWithText(`Here is the ZIP.\n\n${formatNativeChatFileReference(zipPath)}`)
   const attachmentPath = async (replyItemId: string) => {
     const row = await (await rig.host.journalReads(CHAT)).item(replyItemId)
     return row?.body.kind === 'message'
@@ -145,15 +153,15 @@ async function createBotHomeZipHarness(options?: {
         )[0]
       : undefined
   }
-  const failureNotice = async (replyItemId: string) => {
-    const row = await (
-      await rig.host.journalReads(CHAT)
-    ).item(
+  const failureNoticeRow = async (replyItemId: string) =>
+    (await rig.host.journalReads(CHAT)).item(
       agentJournalItemKey({
         provider: 'orca',
         clientMessageId: `bot-home-zip-failed:${replyItemId}`
       })
     )
+  const failureNotice = async (replyItemId: string) => {
+    const row = await failureNoticeRow(replyItemId)
     return row?.body.kind === 'status' ? row.body.text : undefined
   }
   const downloadBytes = async (botId: string, path: string) => {
@@ -196,9 +204,14 @@ async function createBotHomeZipHarness(options?: {
     realHome,
     registeredHome,
     install,
+    setLiveRepliedEnabled: (enabled: boolean) => {
+      liveRepliedEnabled = enabled
+    },
     completeTurnWithPath,
+    completeTurnWithText,
     attachmentPath,
     failureNotice,
+    failureNoticeRow,
     downloadBytes,
     dispose
   }
@@ -355,55 +368,110 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('recovers an interrupted ZIP capture after host restart when the session reopens', async () => {
+it('fails closed on restart without rereading a replaced ZIP and avoids duplicate notices across restarts', async () => {
   const harness = await createBotHomeZipHarness({ subscribe: false })
   const archive = join(harness.realHome, 'release notes.zip')
+  const replacement = Buffer.from('replaced-secret-zip-bytes')
   await writeFile(archive, ZIP)
   try {
-    // Turn completes and persists, then the host stops before capture runs.
+    // Turn completes and persists, then the host stops before capture runs and the file is replaced on disk.
     await harness.install(false)
     await harness.rig.host.setSessionTabVisibility(CHAT, true)
-    const { replyItemId } = await harness.completeTurnWithPath(archive)
+    const { turnItemId, replyItemId } = await harness.completeTurnWithPath(archive)
     expect(await harness.attachmentPath(replyItemId)).toBe(archive)
+    await writeFile(archive, replacement)
 
     await harness.rig.crashRestartHostFromDisk()
     await harness.install(true)
     const reopened = await harness.rig.host.history({ sessionId: CHAT, direction: 'tail' })
     expect(reopened.ok).toBe(true)
 
+    const expectedText =
+      'Could not attach release notes.zip to this chat because delivery was interrupted before it finished.'
     await eventually(async () =>
-      expect(await harness.attachmentPath(replyItemId)).toContain('agent-session-attachments')
+      expect(await harness.failureNotice(replyItemId)).toBe(expectedText)
     )
-    await unlink(archive)
-    const path = (await harness.attachmentPath(replyItemId))!
-    const { bytes } = await harness.downloadBytes(harness.bot.id, path)
-    expect(bytes.equals(ZIP)).toBe(true)
+    expect((await harness.failureNoticeRow(replyItemId))?.turnScope).toEqual({
+      kind: 'turn',
+      turnItemId
+    })
+    expect(await harness.attachmentPath(replyItemId)).toBe(archive)
+    const storedEntries = await readdir(join(harness.rig.root, 'agent-session-attachments')).catch(
+      () => []
+    )
+    expect(storedEntries).toEqual([])
+
+    // A second restart must not duplicate the interrupted notice or reread the replacement file.
+    await harness.rig.crashRestartHostFromDisk()
+    await harness.install(true)
+    const reopenedAgain = await harness.rig.host.history({
+      sessionId: CHAT,
+      direction: 'tail',
+      limit: 50
+    })
+    expect(reopenedAgain.ok).toBe(true)
+    const notices = (reopenedAgain.ok ? reopenedAgain.page.items : []).filter(
+      (item) => item.body.kind === 'status' && item.body.text === expectedText
+    )
+    expect(notices).toHaveLength(1)
+    expect(await harness.attachmentPath(replyItemId)).toBe(archive)
   } finally {
     await harness.dispose()
   }
 })
 
-it('records an explicit failure notice when an interrupted ZIP source is missing on restart', async () => {
+it('flags an earlier interrupted ZIP after a later turn without rereading disk or overwriting existing live failure notices on restart', async () => {
   const harness = await createBotHomeZipHarness({ subscribe: false })
-  const archive = join(harness.realHome, 'release notes.zip')
-  await writeFile(archive, ZIP)
+  const firstArchive = join(harness.realHome, 'first.zip')
+  const outside = join(harness.rig.root, 'outside-secret.zip')
+  const hardlink = join(harness.realHome, 'leak.zip')
+  await writeFile(firstArchive, ZIP)
+  await writeFile(outside, ZIP)
+  await link(outside, hardlink)
   try {
-    await harness.install(false)
+    // Turn 1 finishes with a live failure notice (hard-linked ZIP), Turn 2 is interrupted before capture,
+    // and Turn 3 completes after Turn 2 so Turn 3 is latestRequest on reopen.
+    await harness.install(true)
     await harness.rig.host.setSessionTabVisibility(CHAT, true)
-    const { replyItemId } = await harness.completeTurnWithPath(archive)
-    await unlink(archive)
+    const liveFailedTurn = await harness.completeTurnWithPath(hardlink)
+    await eventually(async () =>
+      expect(await harness.failureNotice(liveFailedTurn.replyItemId)).toBe(
+        'Could not attach leak.zip to this chat.'
+      )
+    )
+
+    harness.setLiveRepliedEnabled(false)
+    const interruptedTurn = await harness.completeTurnWithPath(firstArchive)
+    await harness.completeTurnWithText('Follow-up summary without any archive.')
+    harness.setLiveRepliedEnabled(true)
 
     await harness.rig.crashRestartHostFromDisk()
     await harness.install(true)
-    const reopened = await harness.rig.host.history({ sessionId: CHAT, direction: 'tail' })
+    const reopened = await harness.rig.host.history({
+      sessionId: CHAT,
+      direction: 'tail',
+      limit: 50
+    })
     expect(reopened.ok).toBe(true)
 
+    const interruptedText =
+      'Could not attach first.zip to this chat because delivery was interrupted before it finished.'
     await eventually(async () =>
-      expect(await harness.failureNotice(replyItemId)).toBe(
-        'Could not attach release notes.zip to this chat.'
-      )
+      expect(await harness.failureNotice(interruptedTurn.replyItemId)).toBe(interruptedText)
     )
-    expect(await harness.attachmentPath(replyItemId)).toBe(archive)
+    expect((await harness.failureNoticeRow(interruptedTurn.replyItemId))?.turnScope).toEqual({
+      kind: 'turn',
+      turnItemId: interruptedTurn.turnItemId
+    })
+    // Existing live failure notice is preserved verbatim without duplication.
+    expect(await harness.failureNotice(liveFailedTurn.replyItemId)).toBe(
+      'Could not attach leak.zip to this chat.'
+    )
+    expect(await harness.attachmentPath(interruptedTurn.replyItemId)).toBe(firstArchive)
+    const storedEntries = await readdir(join(harness.rig.root, 'agent-session-attachments')).catch(
+      () => []
+    )
+    expect(storedEntries).toEqual([])
   } finally {
     await harness.dispose()
   }

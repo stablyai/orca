@@ -91,7 +91,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         requestTurnEnded: (sessionId, turnId, ended) =>
           this.botSessions.turnEnded(sessionId, turnId, ended),
         turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
-        turnRestored: (sessionId, turnId) => this.botSessions.turnRestored(sessionId, turnId),
+        turnRestored: (sessionId) => this.botSessions.turnRestored(sessionId),
         recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
         unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
         botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),

@@ -26,6 +26,30 @@ function relativeWithinRoot(root: string, candidate: string): string | null {
   return rel
 }
 
+/** Syntactically matches a candidate ZIP path against the bot workspace root or its canonical alias without opening the candidate. */
+export async function resolveBotHomeWorkspaceZipRelativePath(
+  runtime: Pick<OrcaRuntimeService, 'resolveRuntimeFileTarget'>,
+  bot: { folderWorkspaceId: string },
+  zipPath: string
+): Promise<{ worktree: string; relativePath: string } | null> {
+  if (zipPath.split(/[\\/]/).includes('..')) {
+    return null
+  }
+  const worktree = folderWorkspaceKey(bot.folderWorkspaceId)
+  const target = await runtime.resolveRuntimeFileTarget(worktree).catch(() => null)
+  if (!target || target.executionHostId !== 'local') {
+    return null
+  }
+  const root = target.worktree.path
+  const relativePath =
+    relativeWithinRoot(root, zipPath) ??
+    (await realpath(root).then(
+      (realRoot) => relativeWithinRoot(realRoot, zipPath),
+      () => null
+    ))
+  return relativePath ? { worktree, relativePath } : null
+}
+
 async function openConfinedZipNoFollow(
   realRoot: string,
   relativePath: string
@@ -70,22 +94,62 @@ async function openConfinedZipNoFollow(
     }
   }
 
-  // Non-Linux fallback: pin parent handles where O_DIRECTORY exists and verify every parent is symlink-free.
+  // Non-Linux fallback: pin parent directory handles where O_DIRECTORY exists and verify every parent identity before and after opening the leaf.
   const dirHandles: FileHandle[] = []
+  const pinnedSteps: { step: string; dev: number; ino: number }[] = []
+  const pinDirs = process.platform !== 'win32' && Boolean(constants.O_DIRECTORY)
   try {
-    let current = realRoot
-    for (const segment of parents) {
-      const step = join(current, segment)
-      if (process.platform !== 'win32' && constants.O_DIRECTORY) {
-        dirHandles.push(await open(step, PINNED_DIR_FLAGS))
+    const checkDir = async (step: string) => {
+      const handle = pinDirs ? await open(step, PINNED_DIR_FLAGS) : null
+      if (handle) {
+        dirHandles.push(handle)
       }
       const entry = await lstat(step)
-      if (entry.isSymbolicLink() || !entry.isDirectory() || (await realpath(step)) !== step) {
+      const fdStat = handle ? await handle.stat() : null
+      if (
+        entry.isSymbolicLink() ||
+        !entry.isDirectory() ||
+        (await realpath(step)) !== step ||
+        (fdStat && (fdStat.dev !== entry.dev || fdStat.ino !== entry.ino))
+      ) {
+        return false
+      }
+      pinnedSteps.push({ step, dev: entry.dev, ino: entry.ino })
+      return true
+    }
+    if (!(await checkDir(realRoot))) {
+      return null
+    }
+    let current = realRoot
+    for (const segment of parents) {
+      current = join(current, segment)
+      if (!(await checkDir(current))) {
         return null
       }
-      current = step
     }
-    return await openLocalRegularFile(join(current, leaf), { noFollow: true })
+    const leafPath = join(current, leaf)
+    if (process.platform === 'win32') {
+      const preLeaf = await lstat(leafPath)
+      if (preLeaf.isSymbolicLink() || !preLeaf.isFile() || preLeaf.nlink !== 1) {
+        return null
+      }
+    }
+    const opened = await openLocalRegularFile(leafPath, { noFollow: true })
+    for (const { step, dev, ino } of pinnedSteps) {
+      const afterDir = await lstat(step).catch(() => null)
+      if (
+        !afterDir ||
+        afterDir.isSymbolicLink() ||
+        !afterDir.isDirectory() ||
+        afterDir.dev !== dev ||
+        afterDir.ino !== ino ||
+        (await realpath(step).catch(() => null)) !== step
+      ) {
+        await opened.handle.close().catch(() => undefined)
+        return null
+      }
+    }
+    return opened
   } catch {
     return null
   } finally {
@@ -99,25 +163,11 @@ export async function readConfinedBotHomeZip(
   bot: { id: string; folderWorkspaceId: string },
   zipPath: string
 ): Promise<BotHomeZipReadResult> {
-  if (zipPath.split(/[\\/]/).includes('..')) {
+  const located = await resolveBotHomeWorkspaceZipRelativePath(runtime, bot, zipPath)
+  if (!located) {
     return { ok: false, reason: 'failed' }
   }
-  const worktree = folderWorkspaceKey(bot.folderWorkspaceId)
-  const target = await runtime.resolveRuntimeFileTarget(worktree).catch(() => null)
-  if (!target || target.executionHostId !== 'local') {
-    return { ok: false, reason: 'failed' }
-  }
-  const root = target.worktree.path
-  // Accept both the registered workspace spelling and its canonical alias without resolving untrusted target paths.
-  const relativePath =
-    relativeWithinRoot(root, zipPath) ??
-    (await realpath(root).then(
-      (realRoot) => relativeWithinRoot(realRoot, zipPath),
-      () => null
-    ))
-  if (!relativePath) {
-    return { ok: false, reason: 'failed' }
-  }
+  const { worktree, relativePath } = located
   const requestedRelativePath = relativePath.split(/[\\/]/).filter(Boolean).join('/')
   const params = { worktree, relativePath }
   const scope = { botId: bot.id }

@@ -23,7 +23,7 @@ import { botOfSession } from './bot-session-tabs'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { botSessionAgent } from './bot-preamble'
 import { noteBotGroupMemberReply } from './bot-group-latest'
-import { attachBotHomeTurnZip } from './bot-home-turn-zip'
+import { attachBotHomeTurnZip, reportInterruptedBotHomeTurnZips } from './bot-home-turn-zip'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -116,15 +116,15 @@ function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: 
     })
 }
 
-/** A bot session's latest completed reply was restored from disk: recover any interrupted Home Chat ZIP capture. */
-function botTurnRestored(runtime: OrcaRuntimeService, sessionId: string, turnId: string): void {
+/** A bot session was restored from disk: fail closed on any interrupted Home Chat ZIP captures without rereading disk. */
+function botTurnRestored(runtime: OrcaRuntimeService, sessionId: string): void {
   if (isBotGroupMemberSession(sessionId)) {
     return
   }
   const host = getStructuredAgentSessionHost()
   if (host && runtime.bots.enabled()) {
-    void attachBotHomeTurnZip(runtime, host, sessionId, turnId).catch((error: unknown) =>
-      console.warn('[bots] could not recover the Home Chat ZIP', error)
+    void reportInterruptedBotHomeTurnZips(runtime, host, sessionId).catch((error: unknown) =>
+      console.warn('[bots] could not report interrupted Home Chat ZIPs', error)
     )
   }
 }
@@ -133,7 +133,7 @@ function botTurnRestored(runtime: OrcaRuntimeService, sessionId: string, turnId:
 export type BotSessionHooks = {
   turnEnded: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
   turnReplied: (sessionId: string, turnId: string) => void
-  turnRestored: (sessionId: string, turnId: string) => void
+  turnRestored: (sessionId: string) => void
   /** A chat's request failed; only a bot's tells its senders why. */
   requestFailed: (failure: StructuredAgentSessionRequestFailure) => void
   groupRoomOf: (sessionId: string) => BotGroupRoomOfSession | null
@@ -189,7 +189,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
     turnReplied: (sessionId, turnId) => botTurnReplied(runtime, sessionId, turnId),
-    turnRestored: (sessionId, turnId) => botTurnRestored(runtime, sessionId, turnId),
+    turnRestored: (sessionId) => botTurnRestored(runtime, sessionId),
     requestFailed: (failure) =>
       void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))

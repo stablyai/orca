@@ -70,13 +70,8 @@ export function subscribeTurnContextFeeds(
             onState: ({ sessionId }) => {
               void readState?.(sessionId).then(
                 (state) => {
-                  const latest = state?.latestRequest
-                  if (
-                    latest?.kind === 'turn' &&
-                    latest.turnState === 'completed' &&
-                    latest.outcome === 'success'
-                  ) {
-                    turnRestored(sessionId, latest.id)
+                  if (state?.latestRequest) {
+                    turnRestored(sessionId)
                   }
                 },
                 () => {}

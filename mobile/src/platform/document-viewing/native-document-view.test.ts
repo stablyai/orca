@@ -511,6 +511,16 @@ it('separates route authorization from shell compatibility across host-area navi
   } as unknown as Parameters<typeof servedHere>[0]
   expect(servedHere(fakeHostAreaClient, '/h/host-1/session/wt-1')).toBe(true)
   expect(servedHere(fakeHostAreaClient, '/h/host-1/files/wt-1')).toBe(true)
+  // Ordinary workspace previews remain in-document while chat-attachment previews hand off to their dedicated route session.
+  expect(
+    servedHere(
+      fakeHostAreaClient,
+      '/h/host-1/files/preview/wt-1?source=worktree&relativePath=README.md'
+    )
+  ).toBe(true)
+  expect(
+    servedHere(fakeHostAreaClient, '/h/host-1/files/preview/wt-1?relativePath=README.md')
+  ).toBe(true)
   expect(
     servedHere(
       fakeHostAreaClient,
@@ -633,6 +643,19 @@ it('separates route authorization from shell compatibility across host-area navi
 
   const otherZipAttachment =
     '/profile/agent-session-attachments/12345678-1234-1234-1234-123456789abc/other.zip'
+  const fakeChatAttachmentClient = {
+    getShellSession: () => ({
+      pageRoutes: previewView.pageRoutes,
+      pageRouteGrants: previewView.pageRouteGrants,
+      grants: { native: chatAttachmentPreviewGranted }
+    })
+  } as unknown as Parameters<typeof servedHere>[0]
+  expect(
+    servedHere(
+      fakeChatAttachmentClient,
+      `/h/host-1/files/preview/wt-1?source=chatAttachment&absolutePath=${encodeURIComponent(otherZipAttachment)}`
+    )
+  ).toBe(false)
   await expect(
     serveNative('req-2', 'native.file.share', {
       action: 'open',
