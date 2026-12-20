@@ -1,4 +1,4 @@
-type GitStdoutRunner = (args: string[]) => Promise<{ stdout: string }>
+import type { GitCommandRunner } from './git-effective-upstream'
 
 // Fetch fork PR/MR heads from hosting origin; otherwise accept only a lone remote rather than guessing a contributor fork.
 export function pickPreferredGitRemote(remotes: readonly string[]): string {
@@ -15,16 +15,11 @@ export function pickPreferredGitRemote(remotes: readonly string[]): string {
   throw new Error(`Repo has multiple remotes (${cleaned.join(', ')}) and no default is configured.`)
 }
 
-/** Git's default remote for a first publish with no push remote configured: origin, else the sole remote. */
-export async function resolveGitDefaultPushRemote(runGit: GitStdoutRunner): Promise<string> {
+// Why: mirrors Git's remotes_remote_for_branch so ambiguous layouts surface Git's own error.
+export async function resolveGitDefaultPushRemote(runGit: GitCommandRunner): Promise<string> {
   const remotes = (await runGit(['remote'])).stdout
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-  if (remotes.length > 1 && !remotes.includes('origin')) {
-    throw new Error(
-      `Repo has multiple remotes (${remotes.join(', ')}) and no default is configured. Run \`git config remote.pushDefault <remote>\` to choose one.`
-    )
-  }
-  return pickPreferredGitRemote(remotes)
+  return remotes.length === 1 ? remotes[0]! : 'origin'
 }

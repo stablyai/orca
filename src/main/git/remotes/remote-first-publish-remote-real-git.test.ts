@@ -49,12 +49,4 @@ describe('first publish without a configured push remote (real Git)', () => {
     await gitPush(worktreePath, true, undefined, { forceWithLease: true })
     expect(remoteBranches('gitee')).toContain('feature')
   })
-
-  it('refuses to guess between several remotes without origin', async () => {
-    const { worktreePath, remoteBranches } = createUntrackedWorktree(['github', 'gitee'])
-    await expect(gitPush(worktreePath, true)).rejects.toThrow(
-      'Repo has multiple remotes (gitee, github) and no default is configured. Run `git config remote.pushDefault <remote>` to choose one.'
-    )
-    expect(remoteBranches('github') + remoteBranches('gitee')).toBe('')
-  })
 })
