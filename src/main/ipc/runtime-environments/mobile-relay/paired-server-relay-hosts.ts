@@ -30,6 +30,7 @@ import { watchRuntimeEnvironmentRegistry } from '../catalog/runtime-environment-
 import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-changes'
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
 import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { withExactEnvironmentLookups } from '../../../../shared/remote-runtime/host-store/runtime-environment-exact-lookups'
 
 type StatusListener = Parameters<MobileDesktopRelayHosts['onStatusChanged']>[0]
 
@@ -85,7 +86,7 @@ export function createPairedServerRelayHosts(options: {
   onReachChanged?: (listener: StatusListener) => () => void
 }): PairedServerRelayHosts {
   const { userDataPath, listRelayable, findRelayable } = options
-  return {
+  const hosts: PairedServerRelayHosts = {
     list: async () => {
       const relayable = await listRelayable()
       const relayableById = new Map<string, RelayableEnvironmentEntry>()
@@ -248,6 +249,19 @@ export function createPairedServerRelayHosts(options: {
         },
         callbacks
       })
+  }
+  // Every lookup these make, nested and queued ones included (tunnels, status owners, retries),
+  // matches ids only: a relayed request never reaches a server named like a removed one's id.
+  return {
+    ...hosts,
+    resolve: (...args) => withExactEnvironmentLookups(() => hosts.resolve(...args)),
+    call: (...args) => withExactEnvironmentLookups(() => hosts.call(...args)),
+    serverStateForOpening: async (environmentId) =>
+      await withExactEnvironmentLookups(
+        async () => await hosts.serverStateForOpening!(environmentId)
+      ),
+    watchChanges: (...args) =>
+      withExactEnvironmentLookups(async () => await hosts.watchChanges(...args))
   }
 }
 
