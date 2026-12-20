@@ -13,6 +13,7 @@ import { startDeferredSessionReattachUnlessHiddenAgentResume } from '../spawn/hi
 import { isPureClientPairedPane, mainStartsLocalPane } from '../spawn/main-starts-pane'
 import { startPaneThroughMainThenAttach } from '../spawn/main-pane-start-request'
 import { attachMainStartedPane } from '../attach/main-pane-attach'
+import { passiveFreshStartOptions } from '../spawn/wsl-distro-stopped-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function attachExistingLivePanePty(
@@ -222,7 +223,11 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
         void startPaneThroughMainThenAttach(session, () => session.startFreshSpawn())
       } else {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
-        session.startFreshSpawn()
+        // A restored pane's start is passive unless the user's own act brought it here (E9).
+        session.startFreshSpawn(
+          undefined,
+          session.deps.restoredLeafId ? passiveFreshStartOptions(session) : {}
+        )
       }
     }
   }

@@ -1,4 +1,5 @@
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
@@ -33,10 +34,16 @@ export function triggerTerminalSpawnPushTargetMaterialization(
   }
   const gitOptions = localGitOptionsForTerminalSpawn(store, repo)
   const worktree = worktreeId ? hostWorktreeTarget({ id: worktreeId, hostId }) : undefined
-  // Lazy: only deferred fork remotes reach the worktree-remote stack.
-  import('../../../ipc/worktrees/worktree-remote')
-    .then(({ materializeWorktreePushTargetRemote }) =>
-      materializeWorktreePushTargetRemote(
+  // A restore's spawn is no user act (E9): a stopped distro skips it; remoteCreated stays false, so a later spawn retries.
+  void blockedWslDistroForPath(worktreePath, gitOptions.wslDistro)
+    .then(async (blocked) => {
+      if (blocked) {
+        return
+      }
+      // Lazy: only deferred fork remotes reach the worktree-remote stack.
+      const { materializeWorktreePushTargetRemote } =
+        await import('../../../ipc/worktrees/worktree-remote')
+      await materializeWorktreePushTargetRemote(
         worktreePath,
         pushTarget,
         store,
@@ -44,7 +51,7 @@ export function triggerTerminalSpawnPushTargetMaterialization(
         gitOptions,
         worktree
       )
-    )
+    })
     .catch((error: unknown) => {
       console.warn(
         `[terminal-spawn] failed to materialize push target remote for ${worktreePath}:`,
