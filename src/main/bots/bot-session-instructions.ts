@@ -4,6 +4,12 @@ import type { Bot } from '../../shared/bot-types'
 import { botSessionPreamble, type BotRulesOwner } from './bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import type { BotTurnContext } from './bot-turn-context'
+import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
+import {
+  appendBotBoundProjectInstructions,
+  buildBotBoundProjectInstructions
+} from './bot-project-session-context'
+import { isStructuredWorkerSession } from '../runtime/orchestration/addressing/orchestration-party'
 
 function startsFresh(record: BotSessionLaunch): boolean {
   return record.instructionsEachStart || record.providerHandleChain.length === 0
@@ -88,4 +94,33 @@ export async function botSessionInstructions(
     startsFresh(record) || (neverLinked && linkedSkills === null)
   )
   return linkedSkills ? `${preamble}\n\n${linkedSkills}` : preamble
+}
+
+/** Launch instructions for a bot home session; dispatched workers get only skills and bound project. */
+export async function resolveBotHomeSessionInstructions(
+  context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
+  bot:
+    | (BotRulesOwner &
+        Pick<Bot, 'id' | 'agent' | 'folderWorkspaceId'> &
+        Partial<Pick<Bot, 'skillProjects' | 'projectId'>>)
+    | null,
+  record: BotSessionLaunch,
+  launchDirectory: string,
+  linkedSkills: string | null,
+  store: BotProjectRuntimeEnvStore | undefined,
+  isWorker = isStructuredWorkerSession(record.sessionId, null)
+): Promise<string | null> {
+  if (bot && isWorker) {
+    const projectBlock = bot.projectId ? await buildBotBoundProjectInstructions(bot, store) : null
+    const parts = [linkedSkills, projectBlock].filter((part): part is string => Boolean(part))
+    return parts.length > 0 ? parts.join('\n\n') : null
+  }
+  const base = await botSessionInstructions(
+    context,
+    bot ? [bot] : [],
+    record,
+    launchDirectory,
+    linkedSkills
+  )
+  return appendBotBoundProjectInstructions(base, bot, store)
 }

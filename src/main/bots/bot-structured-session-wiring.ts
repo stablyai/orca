@@ -29,7 +29,7 @@ import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders } from './bot-own-skills'
-import { botSessionInstructions } from './bot-session-instructions'
+import { resolveBotHomeSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -47,10 +47,7 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from './bot-project-runtime-env'
-import {
-  appendBotBoundProjectInstructions,
-  getBotMcpWorkspaceKey
-} from './bot-project-session-context'
+import { getBotMcpWorkspaceKey } from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -92,6 +89,8 @@ export function botStructuredSessionWiring(
     clientName?: (installationId: string) => string | null
     /** Moves saved values an older Orca left behind out of reach; a launch waits for it. */
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
+    /** Whether a session belongs to a structured orchestration worker rather than a bot chat. */
+    isWorkerSession?: (record: Pick<AgentSessionRecord, 'sessionId' | 'location'>) => boolean
   }
 ): Required<
   Pick<
@@ -204,17 +203,16 @@ export function botStructuredSessionWiring(
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
   return {
-    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
-      const bot = ownSkills.noteSession(record)
-      const base = await botSessionInstructions(
+    resolveSessionInstructions: (record, launchDirectory, linkedSkills, eachStart) =>
+      resolveBotHomeSessionInstructions(
         turnContext,
-        bot ? [bot] : [],
+        ownSkills.noteSession(record),
         { ...record, instructionsEachStart: eachStart },
         launchDirectory,
-        linkedSkills
-      )
-      return appendBotBoundProjectInstructions(base, bot, deps.store())
-    },
+        linkedSkills,
+        deps.store(),
+        deps.isWorkerSession?.(record)
+      ),
     resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {

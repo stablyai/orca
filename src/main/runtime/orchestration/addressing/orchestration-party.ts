@@ -62,6 +62,22 @@ export function resolveOrcaSessionParty(
   return party
 }
 
+/** Orchestration's own answer: a structured worker's party carries its handle; a lost one throws. */
+export function isStructuredWorkerSession(
+  sessionId: string,
+  db: SessionPartyReader | null | undefined,
+  store?: Parameters<typeof canonicalOrcaSessionId>[1]
+): boolean {
+  if (!isOrcaSessionId(sessionId)) {
+    return false
+  }
+  try {
+    return resolveOrcaSessionParty(sessionId, db, store).terminalHandle !== null
+  } catch {
+    return true
+  }
+}
+
 export function sessionPartyFromWorkerIdentity(
   id: OrcaSessionId,
   worker: Pick<StructuredWorkerIdentity, 'handle' | 'paneKey'> | null,

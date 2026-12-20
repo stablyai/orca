@@ -24,6 +24,8 @@ import {
 } from '../../shared/execution-host/execution-host'
 import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
+import { isStructuredWorkerSession } from './orchestration/addressing/orchestration-party'
+import { readAgentSessionRecordStore } from './orchestration/addressing/session-lineage/structured-session-lineage'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
@@ -96,7 +98,13 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
         pairedBotRosters: this.pairedBotRosters.read,
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
+        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
+        isWorkerSession: (record) =>
+          isStructuredWorkerSession(
+            record.sessionId,
+            this.getOrchestrationDbIfAvailable(),
+            readAgentSessionRecordStore() ?? undefined
+          )
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
