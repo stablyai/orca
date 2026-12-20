@@ -24,6 +24,7 @@ import {
   googleAccountChoices,
   googleSignInChoices,
   googleReadinessFixer,
+  useGoogleAdminCopy,
   useRecheckWhileBroken
 } from './google-account-readiness'
 import { GoogleAddServiceDialog } from './GoogleAddServiceDialog'
@@ -86,10 +87,12 @@ export function GoogleAccountRow({
     problems[0] ??
     null
   useRecheckWhileBroken(target, connected && problem?.readiness.state === 'api-disabled')
+  const admin = useGoogleAdminCopy(app.clientId)
   const fix = googleReadinessFixer({
     target,
     account,
-    ...app,
+    projectId: app.projectId,
+    onCopyForAdmin: admin.copyForAdmin,
     onAllowAgain: (services) => signIn?.(services, account.email)
   })
   const face = problem ? googleReadinessFace(problem.readiness) : null
@@ -166,6 +169,7 @@ export function GoogleAccountRow({
         ) : (
           <p className="truncate text-xs text-muted-foreground">{servicesLine}</p>
         )}
+        {admin.statusRegion}
         {!connected && account.googleError ? (
           <p className="text-xs break-words text-muted-foreground">{account.googleError}</p>
         ) : null}
@@ -177,8 +181,15 @@ export function GoogleAccountRow({
           </Button>
         ) : null
       ) : problem && fixLabel ? (
-        <Button size="sm" variant="outline" onClick={() => fix(problem.readiness)}>
-          {googleFixLabel(fixLabel)}
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={fixLabel === 'copy-for-admin' && !app.clientId}
+          onClick={() => fix(problem.readiness)}
+        >
+          {fixLabel === 'copy-for-admin' && admin.copiedLabel
+            ? admin.copiedLabel
+            : googleFixLabel(fixLabel)}
         </Button>
       ) : null}
       {canSetDefault && !isDefault ? (

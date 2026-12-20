@@ -1,14 +1,15 @@
 import React, { useId } from 'react'
-import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ChevronRight, MessageSquare, X } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   canHideWslMovedEntry,
   selectListedWslMovedChatWorkspaces,
-  selectWslMovedChatWorkspaces
+  selectWslMovedChatWorkspaces,
+  wslMovedProjectHasHostRow
 } from '@/store/repos/wsl-moved-projects'
 import { selectStableWslMovedTabs } from './wsl-moved-section-tabs'
 import { activateWslMovedWorkspace } from '@/lib/workspace/activation/wsl-moved-chat-activation'
@@ -27,28 +28,30 @@ function chatLabel(tab: Tab): string {
 }
 
 function hideMovedProject(project: WslMovedProject, t: ReturnType<typeof useTranslate>): void {
-  useAppStore.getState().hideWslMovedProject(project)
+  const state = useAppStore.getState()
+  state.hideWslMovedProject(project)
   toast.info(
     t('sidebar.wslMoved.hiddenToast', '{{name}} hidden from this list', {
       name: project.displayName
     }),
-    {
-      description: t(
-        'sidebar.wslMoved.hiddenToastStillOnHost',
-        'It stays listed under the {{distro}} host.',
-        { distro: project.distro }
-      )
-    }
+    // Why: a project deleted on its host is hideable too, and is not listed there.
+    wslMovedProjectHasHostRow(state, project)
+      ? {
+          description: t(
+            'sidebar.wslMoved.hiddenToastStillOnHost',
+            'It stays listed under the {{distro}} host.',
+            { distro: project.distro }
+          )
+        }
+      : undefined
   )
 }
 
 const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSectionSurface() {
   const t = useTranslate()
-  // Own language subscription: this memo boundary would otherwise keep the boot language.
-  useTranslation()
   const listId = useId()
-  const collapsed = useAppStore((state) => state.wslMovedSectionCollapsed)
-  const hiddenKeys = useAppStore((state) => state.hiddenWslMovedProjectKeys)
+  const collapsed = useAppStoreKey('wslMovedSectionCollapsed')
+  const hiddenKeys = useAppStoreKey('hiddenWslMovedProjectKeys')
   const catalog = useAppStore(
     useShallow((state) =>
       // Why: with nothing moved, tab and catalog churn must not re-render this section.
@@ -58,26 +61,27 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
             wslMovedProjects: state.wslMovedProjects,
             worktreesByRepo: selectWorktreesByRepo(state),
             folderWorkspaces: selectFolderWorkspaces(state),
-            repos: state.repos,
-            runtimeEnvironments: state.runtimeEnvironments,
-            projectGroups: state.projectGroups
+            runtimeEnvironments: state.runtimeEnvironments
           }
     )
   )
   // Why: only the moved workspaces' tab lists feed the section; other tab churn keeps this object.
-  const movedTabs = useAppStore((state) =>
+  const movedTabs = useAppStoreFields(['wslMovedProjects', 'unifiedTabsByWorktree'], (state) =>
     state.wslMovedProjects.length === 0
       ? null
       : selectStableWslMovedTabs(state.wslMovedProjects, state.unifiedTabsByWorktree)
   )
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
-  const activeTabId = useAppStore((state) => {
-    const key = state.activeWorktreeId
-    const groupId = key ? state.activeGroupIdByWorktree[key] : undefined
-    return key
-      ? (state.groupsByWorktree[key]?.find((g) => g.id === groupId)?.activeTabId ?? null)
-      : null
-  })
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeTabId = useAppStoreFields(
+    ['activeWorktreeId', 'activeGroupIdByWorktree', 'groupsByWorktree'],
+    (state) => {
+      const key = state.activeWorktreeId
+      const groupId = key ? state.activeGroupIdByWorktree[key] : undefined
+      return key
+        ? (state.groupsByWorktree[key]?.find((g) => g.id === groupId)?.activeTabId ?? null)
+        : null
+    }
+  )
   const groups = React.useMemo(() => {
     if (!catalog || !movedTabs) {
       return []

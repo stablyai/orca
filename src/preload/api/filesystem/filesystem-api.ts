@@ -1,3 +1,4 @@
+import type { ReadPreviewRange } from '../../../shared/file-preview/preview-range-read-types'
 import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
 import type { PathStat } from '../../../shared/file-access/path-stat'
@@ -18,6 +19,7 @@ import type {
   StagedRuntimeUploadSource as StagedExternalImportSource,
   RuntimeUploadFileStreamRequest
 } from '../../../shared/file-import/runtime-upload-staging-contract'
+import type { FileWatchApi } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -56,7 +58,7 @@ export type ExportApi = {
 }
 
 export type FilesystemApi = {
-  fs: {
+  fs: FileWatchApi & {
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {
@@ -95,15 +97,8 @@ export type FilesystemApi = {
       mimeType?: string
       fileIdentity?: string
     }>
-    /** A PDF or image preview's bytes, for the renderer that minted its orca-media URL only.
-     *  `pin` proves the range is of the returned `version`; passing that back rejects once the file has changed. */
-    readPreviewRange: (args: {
-      url: string
-      offset: number
-      length: number
-      version?: string
-      pin?: boolean
-    }) => Promise<{ bytes: Uint8Array; version: string }>
+    /** A PDF or image preview's bytes, for the renderer that minted its orca-media URL only. */
+    readPreviewRange: ReadPreviewRange
     grantRuntimeFilePreview: (args: RemoteFilePreviewAddress) => Promise<{
       content: string
       isBinary: true
@@ -202,7 +197,8 @@ export type FilesystemApi = {
       connectionId?: string
       access?: LocalFileAccess
       wakeWslDistro?: boolean
-    }) => Promise<PathStat>
+      includeFileIdentity?: boolean
+    }) => Promise<PathStat & { fileIdentity?: string }>
     /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
     saveConvertedImage: (args: {
       name: string
@@ -217,6 +213,11 @@ export type FilesystemApi = {
       path: string
       which: 'first' | 'deepest'
     }) => Promise<string | null>
+    /** Local only, per file: where a symlinked file below `rootPath` points when its target is inside the root, in the root's spelling; else null. */
+    resolveSymlinkedFiles: (args: {
+      rootPath: string
+      filePaths: string[]
+    }) => Promise<(string | null)[]>
     pathsExist?: (args: {
       filePaths: string[]
       connectionId?: string

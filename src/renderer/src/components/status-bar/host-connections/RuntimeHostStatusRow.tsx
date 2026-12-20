@@ -66,7 +66,7 @@ function runtimeStatusTone(state: RuntimeHostConnectionState): string {
     state === 'workspace-window-closed' ||
     state === 'runtime-unavailable'
   ) {
-    return 'text-yellow-500'
+    return 'text-status-warning-text'
   }
   return 'text-muted-foreground'
 }
@@ -241,7 +241,7 @@ export function RuntimeHostStatusRow({
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12px] font-medium">{label}</div>
         <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
-          <span>
+          <span className="shrink-0">
             {t('auto.components.status.bar.SshStatusSegment.remote_server', 'Remote Server')}
           </span>
           <span aria-hidden="true">·</span>

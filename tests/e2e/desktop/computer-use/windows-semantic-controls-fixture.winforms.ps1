@@ -56,12 +56,15 @@ $combo.SelectedIndex = 0
 $list = New-Object System.Windows.Forms.ListBox
 $list.Bounds = New-Object System.Drawing.Rectangle(204, 212, 188, 60)
 for ($i = 0; $i -lt 100; $i++) { [void]$list.Items.Add("Row $i") }
-$form.Controls.AddRange(@($press, $check, $combo, $list))
+$confirm = New-Object System.Windows.Forms.Button
+$confirm.Text = "Semantic confirm"
+$confirm.Bounds = New-Object System.Drawing.Rectangle(290, 176, 104, 28)
+$form.Controls.AddRange(@($press, $check, $combo, $list, $confirm))
 # Why: put each caret at the end, so typed text lands after the seed wherever the field's caret starts.
 $name.Select($name.Text.Length, 0)
 $notes.Select($notes.Text.Length, 0)
 
-$state = [ordered]@{ ready = $false; activations = 0; active = $false; name = $name.Text; notes = $notes.Text; presses = 0; checked = $false; combo = "Alpha"; listTop = 0; events = @() }
+$state = [ordered]@{ ready = $false; activations = 0; active = $false; name = $name.Text; notes = $notes.Text; presses = 0; checked = $false; combo = "Alpha"; listTop = 0; dialog = "closed"; confirms = 0; events = @() }
 # Why: a failed activation check prints this log, which says what ran just before the window was activated.
 $clock = [Diagnostics.Stopwatch]::StartNew()
 function Add-FixtureEvent([string]$Name) {
@@ -92,6 +95,34 @@ $form.Add_Deactivate({ $state.active = $false; Add-FixtureEvent "deactivated"; S
 $name.Add_TextChanged({ $state.name = $name.Text; Add-FixtureEvent "name changed"; Save-FixtureState })
 $notes.Add_TextChanged({ $state.notes = $notes.Text; Add-FixtureEvent "notes changed"; Save-FixtureState })
 $press.Add_Click({ $state.presses++; Add-FixtureEvent "pressed"; Save-FixtureState })
+# Why: a message box is a #32770 dialog the form owns; it disables the form until a key or click answers it.
+# Why: the dialog starts behind the holder's window, so only --restore-window can bring it forward.
+$sendBehind = New-Object System.Windows.Forms.Timer
+$sendBehind.Interval = 200
+$sendBehind.Add_Tick({
+    if ([OrcaFixtureForeground]::Title() -ne $HolderTitle) {
+        Add-FixtureEvent "dialog send behind $([OrcaFixtureForeground]::Give($HolderTitle))"
+        return
+    }
+    $sendBehind.Stop()
+    $state.dialog = "behind"
+    Add-FixtureEvent "dialog behind"
+    Save-FixtureState
+})
+$confirm.Add_Click({
+    # Why: once raised, the dialog must keep the foreground until it is answered.
+    $handBack.Stop()
+    $state.dialog = "open"
+    Add-FixtureEvent "dialog opened"
+    Save-FixtureState
+    $sendBehind.Start()
+    $answer = [System.Windows.Forms.MessageBox]::Show($form, "Apply the change?", "$Title dialog", [System.Windows.Forms.MessageBoxButtons]::OKCancel)
+    $sendBehind.Stop()
+    $state.dialog = "closed"
+    if ($answer -eq [System.Windows.Forms.DialogResult]::OK) { $state.confirms++ }
+    Add-FixtureEvent "dialog answered $answer"
+    Save-FixtureState
+})
 $check.Add_CheckedChanged({ $state.checked = $check.Checked; Add-FixtureEvent "checked"; Save-FixtureState })
 $combo.Add_SelectedIndexChanged({ $state.combo = [string]$combo.SelectedItem; Add-FixtureEvent "combo"; Save-FixtureState })
 # Why: a list box raises no event when it scrolls, so its top row is polled.

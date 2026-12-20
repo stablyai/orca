@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -29,6 +30,7 @@ import { useRuntimeEnvironmentCatalog } from './use-runtime-environment-catalog'
 import { useRuntimeEnvironmentConnectionActions } from './use-runtime-environment-connection-actions'
 import { useRuntimeEnvironmentMutationActions } from './use-runtime-environment-mutation-actions'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
+import { appStoreActions } from '@/store/actions'
 
 type RuntimeEnvironmentsPaneProps = {
   settings: GlobalSettings
@@ -51,8 +53,8 @@ export function RuntimeEnvironmentsPane({
   const switchTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [pendingRemove, setPendingRemove] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const remoteServerUpdates = useRemoteServerUpdates()
-  const remoteServerUpdatesRunning = useAppStore((state) => state.remoteServerUpdatesRunning)
-  const refreshRemoteServerUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
+  const remoteServerUpdatesRunning = useAppStoreKey('remoteServerUpdatesRunning')
+  const refreshRemoteServerUpdates = appStoreActions.refreshRemoteServerUpdates
   const consumedAddServerIntentSignalRef = useRef(0)
   const {
     environments,
@@ -122,9 +124,7 @@ export function RuntimeEnvironmentsPane({
   }, [environmentIdsKey, refreshRemoteServerUpdates])
   // A managed update leaves the server's update entry describing the old build. The store owes the
   // re-check until a running check or update settles, even if Settings closes first.
-  const requestRemoteServerUpdatesRecheck = useAppStore(
-    (state) => state.requestRemoteServerUpdatesRecheck
-  )
+  const requestRemoteServerUpdatesRecheck = appStoreActions.requestRemoteServerUpdatesRecheck
   useEffect(() => {
     if (
       !addServerIntentSignal ||

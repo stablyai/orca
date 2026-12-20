@@ -41,7 +41,7 @@ describe('windows tree kill tracker', () => {
     const killRoot = vi.fn()
     const kill = startWindowsTreeKill(child, 1234, killRoot)
 
-    expect(launch).toHaveBeenCalledWith(1234)
+    expect(launch).toHaveBeenCalledWith(1234, child)
     expect(kill.verdict()).toBe('live')
     launched[0].emit('close', 0)
 

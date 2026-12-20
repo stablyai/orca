@@ -1,3 +1,4 @@
+import { restartStoppedAttach } from '../host-guest/lifecycle/browser-page-deferred-attach'
 import { issueBrowserGuestNavigation } from '../host-guest/metadata/browser-guest-metadata-cache'
 import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
@@ -83,8 +84,14 @@ export function navigateBrowserPageToUrl({
       ? { committed: false, started: false, targetUrl: normalizedBrowserModelUrl }
       : null
     if (webview.dataset.orcaAttachWaiting) {
-      queueKagiPrivateInitialNavigation(browserTabId, targetUrl)
-      webview.dataset.orcaAttachRequestedUrl = normalizedBrowserModelUrl
+      queueKagiPrivateInitialNavigation(
+        browserTabId,
+        targetUrl,
+        webview.getAttribute('partition') ?? ''
+      )
+      if (!restartStoppedAttach(webview, normalizedBrowserModelUrl)) {
+        webview.dataset.orcaAttachRequestedUrl = normalizedBrowserModelUrl
+      }
     }
     issueBrowserGuestNavigation(webview, () => {
       webview.src = targetUrl

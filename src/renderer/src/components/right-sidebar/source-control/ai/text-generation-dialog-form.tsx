@@ -12,15 +12,16 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
-import { commitMessagePickerModel } from '@/components/feature-wall/commit-pr-settings/ai-commit-pr-picker'
-import type { AgentPickerEntry } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
+import {
+  buildCommitMessageBaseEntries,
+  useCommitMessagePickerDetection
+} from '@/components/feature-wall/commit-pr-settings/ai-commit-pr-picker'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { planSourceControlTextGeneration } from '@/lib/source-control/ai/source-control-generation-plan'
 import {
   CUSTOM_AGENT_ID,
-  isCustomAgentId,
-  listCommitMessageAgentCapabilities
+  isCustomAgentId
 } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { formatLinkedIssueTemplateValue } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
@@ -28,7 +29,6 @@ import type { SourceControlTextActionId } from '../../../../../../shared/source-
 import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
 import type { SourceControlRenderSettings } from '../listing/use-worktree-context'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { toast } from 'sonner'
 import { SourceControlActionVariableChips } from '../../../source-control/SourceControlActionVariableChips'
 import { buildBasePromptPreview } from './text-generation-prompt-preview'
@@ -51,7 +51,7 @@ type SourceControlTextGenerationDialogFormProps = {
   actionId: SourceControlTextActionId
   generateLabel: string
   settings: SourceControlRenderSettings | null
-  repo: Pick<Repo, 'id' | 'sourceControlAi'> | null
+  repo: Pick<Repo, 'id' | 'sourceControlAi' | 'connectionId' | 'executionHostId'> | null
   baseParams: ResolvedSourceControlAiGenerationParams | null
   /** Omitted by workspace-less callers (Settings dry-run); `null` means "linked to nothing". */
   linkedIssue?: number | null
@@ -78,10 +78,6 @@ export function getDefaultSourceControlTextGenerationSaveTargetKey(
   return defaultTarget ? sourceControlTextGenerationSaveTargetKey(defaultTarget.target) : 'global'
 }
 
-function agentLabel(agentId: TuiAgent): string {
-  return getAgentCatalog().find((agent) => agent.id === agentId)?.label ?? agentId
-}
-
 export function SourceControlTextGenerationDialogForm({
   actionId,
   generateLabel,
@@ -95,22 +91,12 @@ export function SourceControlTextGenerationDialogForm({
   onSaveDefaults
 }: SourceControlTextGenerationDialogFormProps): React.JSX.Element {
   const t = useTranslate()
-  const entries = useMemo<AgentPickerEntry[]>(
-    () =>
-      listCommitMessageAgentCapabilities(actionId).map((capability) => ({
-        agent: capability.id,
-        label: agentLabel(capability.id),
-        rows: [{ agent: capability.id, kind: 'cli' }],
-        surfaces: ['terminal'],
-        defaultSurface: 'terminal',
-        terminal: {},
-        structured: {},
-        catalog: { origin: 'unknown' },
-        arguments: ''
-      })),
-    [actionId]
+  const baseEntries = useMemo(() => buildCommitMessageBaseEntries(actionId), [actionId])
+  const { entries, model: pickerModel } = useCommitMessagePickerDetection(
+    baseEntries,
+    repo ? getRepoExecutionHostId(repo) : 'local',
+    true
   )
-  const pickerModel = useMemo(() => commitMessagePickerModel(entries), [entries])
   const showCustomAgent = Boolean(
     baseParams && (isCustomAgentId(baseParams.agentId) || baseParams.customAgentCommand?.trim())
   )
@@ -177,6 +163,10 @@ export function SourceControlTextGenerationDialogForm({
     )
   )
   const showSaveRecipeControl = Boolean(selectedSaveTarget && !allSaveTargetsAlreadySaved)
+  const recipeText = t(
+    'auto.components.right.sidebar.SourceControlTextGenerationDialogForm.d91b0a189d',
+    'Save recipe'
+  )
 
   const saveCurrentDefaults = useCallback(
     async (
@@ -354,7 +344,7 @@ export function SourceControlTextGenerationDialogForm({
               )}
             </Label>
             <Select value={saveTargetKey} onValueChange={setSaveTargetKey}>
-              <SelectTrigger size="sm" className="h-8 w-full text-xs">
+              <SelectTrigger size="sm" density="compact" className="w-full" aria-label={recipeText}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

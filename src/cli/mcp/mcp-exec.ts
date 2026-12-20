@@ -10,7 +10,7 @@ import {
   readInjectedBotToken
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { McpCommandNotFoundError, prepareMcpCommandLaunch } from './mcp-command-launch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { mcpCallerWorkspace } from './mcp-caller-workspace'
@@ -64,7 +64,7 @@ async function commandServer({ flags, client, cwd }: HandlerContext): Promise<Co
   const id = getRequiredStringFlag(flags, 'id')
   const agent = getRequiredStringFlag(flags, 'agent')
   const workspaceId = await mcpCallerWorkspace(client, cwd, {
-    workspace: getOptionalStringFlag(flags, 'workspace'),
+    workspace: getPresentNonBlankStringFlag(flags, 'workspace'),
     outside: flags.get('outside-workspace') === true
   })
   if (workspaceId === undefined) {

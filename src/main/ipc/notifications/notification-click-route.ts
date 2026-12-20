@@ -1,10 +1,12 @@
-import { app } from 'electron'
-import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
-import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
-import { getTrustedUIRendererWindow } from '../ui'
+import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
+import { selectWorkspace } from '../../window/ownership/workspace-selection'
+import { botItemUidOfPaneKey } from '../../../shared/bots/bot-notification-pane-keys'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
 
 export type NotificationClickRoute = {
   worktreeId: string
@@ -43,55 +45,70 @@ export function resolveChatNoticeClickRoute(
     : null
 }
 
-export function openNotificationClickRoute(route: NotificationClickRoute): void {
+/** An owner-notice click opens its chat, or its bot's item or home through the bot-open path. */
+export type OwnerNoticeClickTarget =
+  | { kind: 'route'; route: NotificationClickRoute }
+  | { kind: 'bot'; request: BotOpenRequest }
+
+export function resolveOwnerNoticeClickTarget(notice: {
+  worktreeId?: string
+  paneKey?: string
+  botId?: string
+}): OwnerNoticeClickTarget | null {
+  const { worktreeId, paneKey, botId } = notice
+  const chat = resolveChatNoticeClickRoute(worktreeId, paneKey)
+  if (chat) {
+    return { kind: 'route', route: chat }
+  }
+  const itemUid = botItemUidOfPaneKey(paneKey)
+  if (!botId || !worktreeId || (paneKey && !itemUid)) {
+    return null
+  }
+  // Owner notices come from this desktop's own runtime, so the bot is a local one. The bot-open
+  // path opens its home the way the bot's own page does, never as a plain folder with a terminal.
+  return {
+    kind: 'bot',
+    request: {
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      homeWorkspaceKey: worktreeId,
+      botId,
+      target: itemUid ? { kind: 'item', uid: itemUid } : { kind: 'home' }
+    }
+  }
+}
+
+export async function openNotificationClickRoute(
+  route: NotificationClickRoute,
+  workspaceIdentity?: WorkspaceIdentity | null
+): Promise<void> {
   const { worktreeId, repoId, paneKey, paneTarget, isChat } = route
-  const win = getTrustedUIRendererWindow()
-  if (!win || win.isDestroyed()) {
-    return
-  }
-  const background = isBackgroundLaunch()
-  if (process.platform === 'darwin' && !background) {
-    app.focus({ steal: true })
-  }
-  safelyRevealWindow(win)
-  // On Linux (Wayland/X11) and Windows, request app activation after the window is visible, then refocus and raise it.
-  if (process.platform !== 'darwin' && !background) {
-    try {
-      app.focus()
-    } catch {
-      // Best-effort; BrowserWindow focus below may still work.
-    }
-    if (!win.isDestroyed()) {
-      win.focus()
-      try {
-        win.moveTop?.()
-      } catch {
-        // Best-effort z-order raise on X11/Windows.
+  // Route by the tab without revealing it: a tab moved to its own window is drawn there, and afterSelect focuses the notified leaf.
+  await selectWorkspace(workspaceIdentity ?? workspaceIdentityFor(worktreeId), {
+    focus: true,
+    ...(repoId !== null ? { repoId } : {}),
+    ...(paneTarget ? { ownerTabId: paneTarget.tabId } : {}),
+    afterSelect: (win) => {
+      if (!paneTarget) {
+        return
       }
+      if (isChat) {
+        win.webContents.send('ui:focusEditorTab', {
+          tabId: paneTarget.tabId,
+          worktreeId,
+          paneKey,
+          userInitiated: true
+        })
+        return
+      }
+      // Stable leaf IDs select the exact split pane.
+      win.webContents.send('ui:focusTerminal', {
+        tabId: paneTarget.tabId,
+        worktreeId,
+        leafId: paneTarget.leafId,
+        ackPaneKeyOnSuccess: paneKey,
+        flashFocusedPane: true,
+        scrollToBottomIfOutputSinceLastView: true
+      })
     }
-  }
-  if (repoId !== null) {
-    win.webContents.send('ui:activateWorktree', { repoId, worktreeId })
-  }
-  if (!paneTarget) {
-    return
-  }
-  if (isChat) {
-    win.webContents.send('ui:focusEditorTab', {
-      tabId: paneTarget.tabId,
-      worktreeId,
-      paneKey,
-      userInitiated: true
-    })
-    return
-  }
-  // Stable leaf IDs select the exact split pane.
-  win.webContents.send('ui:focusTerminal', {
-    tabId: paneTarget.tabId,
-    worktreeId,
-    leafId: paneTarget.leafId,
-    ackPaneKeyOnSuccess: paneKey,
-    flashFocusedPane: true,
-    scrollToBottomIfOutputSinceLastView: true
   })
 }

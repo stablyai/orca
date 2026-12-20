@@ -12,6 +12,7 @@ import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-files
 const MAX_PENDING_EXTRACTIONS = 64
 const MAX_EXTRACTION_JOURNAL_BYTES = 64 * 1024
 const OWNER_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const EXTRACTION_ROOT_PREFIX = '.orca-skill-extract-'
 
 export type SkillExtractionJournalV1 = {
   schemaVersion: 1
@@ -27,6 +28,13 @@ export type SkillExtractionRecoveryReport = {
   recovered: number
   failures: { journalKey: string; code: string }[]
   truncated: boolean
+}
+
+export function isSkillExtractionRootName(name: string): boolean {
+  return (
+    name.startsWith(EXTRACTION_ROOT_PREFIX) &&
+    OWNER_TOKEN.test(name.slice(EXTRACTION_ROOT_PREFIX.length))
+  )
 }
 
 function journalPath(stateDirectory: string, ownerToken: string): string {
@@ -53,7 +61,7 @@ function isJournal(value: unknown, ownerToken: string): value is SkillExtraction
     journal.destinationRoot.length <= 32_768 &&
     journal.extractionPath.length <= 32_768 &&
     normalized(dirname(journal.extractionPath)) === normalized(journal.destinationRoot) &&
-    basename(journal.extractionPath) === `.orca-skill-extract-${ownerToken}` &&
+    basename(journal.extractionPath) === `${EXTRACTION_ROOT_PREFIX}${ownerToken}` &&
     (journal.wslDistro === undefined ||
       (typeof journal.wslDistro === 'string' &&
         journal.wslDistro.length > 0 &&
@@ -82,7 +90,7 @@ export async function beginSkillExtractionRecovery(
     operation: 'extract',
     ownerToken,
     destinationRoot,
-    extractionPath: join(destinationRoot, `.orca-skill-extract-${ownerToken}`),
+    extractionPath: join(destinationRoot, `${EXTRACTION_ROOT_PREFIX}${ownerToken}`),
     ...(wslDistro ? { wslDistro } : {})
   }
   await writeSkillStateFile(journalPath(stateDirectory, ownerToken), journal)
