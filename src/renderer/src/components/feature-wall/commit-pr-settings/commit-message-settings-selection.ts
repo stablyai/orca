@@ -8,6 +8,7 @@ import {
   type CommitMessageAgentChoice,
   type CommitMessageModelCapability
 } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { resolveImplicitFallbackTextGenerationModel } from '../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 
 export const EMPTY_COMMIT_MESSAGE_AI_SETTINGS: CommitMessageAiSettings = {
@@ -41,7 +42,10 @@ export function resolveCommitMessageSelectedModel(
       return found
     }
   }
-  return capability.models.find((m) => m.id === capability.defaultModelId) ?? capability.models[0]
+  return (
+    resolveImplicitFallbackTextGenerationModel(capability.models, capability.defaultModelId) ??
+    capability.models[0]
+  )
 }
 
 export function resolveCommitMessageSelectedThinking(

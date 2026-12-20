@@ -23,6 +23,7 @@ import {
   getFreshAccountModelListing,
   getTextGenerationModels,
   listsAccountModels,
+  resolveImplicitFallbackTextGenerationModel,
   resolveThinkingLevel,
   resolveUnchosenWorkspaceAgent,
   selectPersistedModelId,
@@ -253,13 +254,13 @@ export function resolveSourceControlAiForOperation(
     (runsUnlistedPicks && persistedModelId
       ? getCommitMessageModel(resolvedAgent, persistedModelId)
       : undefined)
-  // An account listing without Orca's default runs the listing's own default, else its first model.
+  // An account listing without Orca's default runs the listing's own default, else its first concrete model.
   const model =
     pickedModel ??
-    models.find((candidate) => candidate.id === spec.defaultModelId) ??
     (listing
-      ? (listing.find((candidate) => candidate.isDefault) ?? listing[0])
-      : getCommitMessageModel(resolvedAgent, spec.defaultModelId))
+      ? resolveImplicitFallbackTextGenerationModel(models, spec.defaultModelId)
+      : (models.find((candidate) => candidate.id === spec.defaultModelId) ??
+        getCommitMessageModel(resolvedAgent, spec.defaultModelId)))
   if (!model) {
     return resolveFailure(textGenerationFailure('noModelForAgent', { label: spec.label }))
   }
