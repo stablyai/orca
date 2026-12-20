@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
   getLiveItem,
@@ -41,6 +42,18 @@ async function settle(end: (read: Read) => void): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
+let leaves: (() => void)[] = []
+function showRow(uid: string, listener: () => void = () => {}): () => void {
+  const leave = subscribeLiveItem(bot, uid, listener)
+  leaves.push(leave)
+  return leave
+}
+
+afterEach(() => {
+  leaves.forEach((leave) => leave())
+  leaves = []
+})
+
 beforeEach(() => {
   host.reads = []
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -48,21 +61,21 @@ beforeEach(() => {
 
 it('takes no answer on a kept item until its reread lands, nor after one that fails', async () => {
   const key = liveItemKey(bot, 'kept')
-  const leave = subscribeLiveItem(bot, 'kept', () => {})
+  const leave = showRow('kept')
   expect(isLiveItemFresh(key)).toBe(false)
   await settle((read) => read.land(waitingOn('e4')))
   expect(isLiveItemFresh(key)).toBe(true)
   leave()
 
   const row = vi.fn()
-  const leaveAgain = subscribeLiveItem(bot, 'kept', row)
+  const leaveAgain = showRow('kept', row)
   expect(getLiveItem(key)?.waitingAsk).toBe('e4')
   expect(isLiveItemFresh(key)).toBe(false)
   await settle((read) => read.fail())
   expect(isLiveItemFresh(key)).toBe(false)
   leaveAgain()
 
-  subscribeLiveItem(bot, 'kept', row)
+  showRow('kept', row)
   await settle((read) => read.land(waitingOn('e4')))
   expect(isLiveItemFresh(key)).toBe(true)
   // The same item read again still tells the row it may answer.
@@ -71,17 +84,41 @@ it('takes no answer on a kept item until its reread lands, nor after one that fa
 
 it('does not count a read that was under way when the row left', async () => {
   const key = liveItemKey(bot, 'under-way')
-  subscribeLiveItem(bot, 'under-way', () => {})()
-  subscribeLiveItem(bot, 'under-way', () => {})
+  showRow('under-way')()
+  showRow('under-way')
   await settle((read) => read.land(waitingOn('e4')))
   expect(isLiveItemFresh(key)).toBe(false)
   await settle((read) => read.land(waitingOn('e6')))
   expect(isLiveItemFresh(key)).toBe(true)
 })
 
+it('takes no answer from the notice of a change until the read after it, not one it overtook', async () => {
+  const named = { kinds: ['items' as const], itemUids: { 'bot-1': ['overtaken'] } }
+  const key = liveItemKey(bot, 'overtaken')
+  const leave = showRow('overtaken')
+  emitBotsChangedWindowEvent('local', named)
+  await settle((read) => read.land(waitingOn('e4')))
+  expect(isLiveItemFresh(key)).toBe(false)
+  await settle((read) => read.land(waitingOn('e6')))
+  expect(isLiveItemFresh(key)).toBe(true)
+  emitBotsChangedWindowEvent('local', named)
+  expect(isLiveItemFresh(key)).toBe(false)
+  await settle((read) => read.land(waitingOn('e8')))
+  expect(isLiveItemFresh(key)).toBe(true)
+  leave()
+
+  // A notice that names no item, such as after a reconnect, during the reread of a row shown again.
+  showRow('overtaken')
+  emitBotsChangedWindowEvent('local', { kinds: ['items'] })
+  await settle((read) => read.land(waitingOn('e8')))
+  expect(isLiveItemFresh(key)).toBe(false)
+  await settle((read) => read.land(waitingOn('e10')))
+  expect(isLiveItemFresh(key)).toBe(true)
+})
+
 it('takes no answer between a refusal and the read it causes', async () => {
   const key = liveItemKey(bot, 'refused')
-  subscribeLiveItem(bot, 'refused', () => {})
+  showRow('refused')
   await settle((read) => read.land(waitingOn('e4')))
   rereadLiveItem(bot, 'refused')
   expect(isLiveItemFresh(key)).toBe(false)
@@ -92,7 +129,7 @@ it('takes no answer between a refusal and the read it causes', async () => {
 it('keeps a taken answer through older reads, and drops it once a read shows its ask ended', async () => {
   const key = liveItemKey(bot, 'taken')
   const row = vi.fn()
-  subscribeLiveItem(bot, 'taken', row)
+  showRow('taken', row)
   await settle((read) => read.land(waitingOn('e4')))
   row.mockClear()
   rememberTakenAnswer(bot, 'taken', 'e4', 'CSV')

@@ -31,6 +31,8 @@ export type BotItemPendingComment = {
   uploadState?: 'uploading' | 'failed'
   uploadFailureReason?: 'stalled'
   mayHaveArrived?: true
+  /** Its sender's cleanup once the host has it, whichever read shows that. */
+  delivered?: (entry: BotItemPendingComment) => void
 }
 
 export type BotItemPendingPreparedUpload = {

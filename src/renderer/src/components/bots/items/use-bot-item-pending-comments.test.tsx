@@ -41,6 +41,7 @@ import { rereadBotItemView, useBotItemView } from './use-bot-item-view'
 import {
   getTakenAnswer,
   liveItemKey,
+  rereadLiveItem,
   subscribeLiveItem
 } from '../../native-chat/bot-items/bot-item-live-cache'
 
@@ -331,6 +332,33 @@ it("tells the ask's chat row its answer was taken when the item's read shows it 
   await waitFor(() => expect(item.result.current.pending.shown).toEqual([]))
   expect(getTakenAnswer(liveItemKey(bot, uid), 'e2')).toBe('Yes')
   expect(row).toHaveBeenCalled()
+  leave()
+})
+
+it("clears a chat row's answer the host stored though its reply was lost, by the row's own read", async () => {
+  const uid = 'lost-reply'
+  hostAsks(uid, askEvent('e2', 'Merge PR #22?'))
+  const leave = subscribeLiveItem(bot, uid, () => {})
+  await waitFor(() => expect(reads(uid)).toBe(1))
+  const drafts = botItemOtherDraftsScope(bot, uid, 'e2')
+  writeNativeChatDraftCache(drafts, writeBotItemLineDrafts(YES_NO, [{ words: 'Yes' }]))
+  const row = renderHook(() => useBotItemPendingComments(bot, uid, null))
+  act(() => row.result.current.send('Yes', [], 'e2', 'e2', false, [], [], yesTo('e2')))
+  await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1))
+  await act(async () => settle!.refuse('unavailable'))
+  expect(row.result.current.shown[0]?.failed).toBe(true)
+
+  const requestId = String(host.commentOnBotItem.mock.calls[0]?.[4])
+  items.get(uid)!.events.push({
+    id: 'e3',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Yes', requestId },
+    at: NOW
+  })
+  act(() => rereadLiveItem(bot, uid))
+  await waitFor(() => expect(row.result.current.shown).toEqual([]))
+  expect(readNativeChatDraftCache(drafts)).toBe('')
   leave()
 })
 

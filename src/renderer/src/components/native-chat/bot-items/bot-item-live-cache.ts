@@ -2,9 +2,11 @@
 // every mounted row and chip, plus notice tracking for folded legacy asks that still depend on status.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import { isBotItemViewOpen } from '@/components/bots/items/use-bot-item-view'
 import { showBotItem } from '@/components/bots/items/use-bot-items'
-import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemHostWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { reconcileBotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
+import { hasBotItemAskEnded } from '../../../../../shared/bots/bot-item-question-answers'
 import { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
 
 type LiveItem = {
@@ -15,7 +17,7 @@ type LiveItem = {
   again: boolean
   // True while a notice listener has kept this entry current since its last read started.
   current: boolean
-  // `item` is from a read that landed while the entry was current, so its ask may take an answer.
+  // `item` is from a read that landed current, with no change named since: its ask may take an answer.
   fresh: boolean
   // Answers the host took, by ask, until a read shows the ask ended.
   taken: Map<string, string>
@@ -62,25 +64,10 @@ export function setAskResolved(askKey: string, done: boolean): void {
   }
 }
 
-/** Whether a read reaches past the ask and no longer waits on it; no later read can wait on it again. */
-export function hasLiveAskEnded(
-  live: Pick<BotItem, 'status' | 'waitingAsk' | 'lastEventId'>,
-  askId: string
-): boolean {
-  const askEvent = parseBotItemEventId(askId)
-  if (askEvent !== null) {
-    const liveEvent = live.lastEventId ? parseBotItemEventId(live.lastEventId) : null
-    if (liveEvent === null || liveEvent < askEvent) {
-      return false
-    }
-  }
-  return botItemHostWaitingAsk(live) !== askId
-}
-
 /** An answer the host took: reads that still show its ask waiting are older. */
 export function rememberTakenAnswer(bot: BotRef, uid: string, askId: string, text: string): void {
   const entry = liveItems.get(liveItemKey(bot, uid))
-  if (!entry || (entry.item && hasLiveAskEnded(entry.item, askId))) {
+  if (!entry || (entry.item && hasBotItemAskEnded(entry.item, askId))) {
     return
   }
   entry.taken.set(askId, text)
@@ -184,15 +171,21 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
     if (isWatchedLegacyItem(bot, uid)) {
       readLegacyKeys.add(liveItemKey(bot, uid))
     }
+    // An open view of the item does this with its own read, so a sent comment never blinks out of it.
+    if (!isBotItemViewOpen(bot, uid)) {
+      reconcileBotItemPendingComments(liveItemKey(bot, uid), page.events)
+    }
     for (const askId of entry.taken.keys()) {
-      if (hasLiveAskEnded(page.item, askId)) {
+      if (hasBotItemAskEnded(page.item, askId)) {
         entry.taken.delete(askId)
       }
     }
     const changed = !sameForRows(entry.item, page.item)
-    // Marked stale during this read, it may already be out of date.
-    const refreshed = entry.fresh !== entry.current
-    entry.fresh = entry.current
+    // Not when a newer read is due, or the row left during this one: it may be out of date already.
+    const refreshed = !entry.again && entry.fresh !== entry.current
+    if (refreshed) {
+      entry.fresh = entry.current
+    }
     if (changed) {
       entry.item = page.item
     }
@@ -247,9 +240,12 @@ function listenForBotNotices(bot: BotRef, liveBot: LiveBot): () => void {
       for (const uid of named) {
         const entry = liveBot.shown.get(uid)
         if (entry) {
+          markEntryStale(entry)
           void readLiveItem(entry, bot, uid)
         } else if (liveBot.legacy.has(uid) && hasTrackedLegacyRead(bot, uid)) {
-          void readLiveItem(ensureLiveItem(liveItemKey(bot, uid)), bot, uid)
+          const unshown = ensureLiveItem(liveItemKey(bot, uid))
+          markEntryStale(unshown)
+          void readLiveItem(unshown, bot, uid)
         }
       }
     },

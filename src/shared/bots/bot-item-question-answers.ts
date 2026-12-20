@@ -328,3 +328,18 @@ export function botItemWaitingLine(
       }
     : null
 }
+
+/** Whether a read reaches past the ask and no longer waits on it; no later read can wait on it again. */
+export function hasBotItemAskEnded(
+  item: Pick<BotItem, 'status' | 'waitingAsk' | 'lastEventId'>,
+  askId: string
+): boolean {
+  const askEvent = parseBotItemEventId(askId)
+  if (askEvent !== null) {
+    const itemEvent = item.lastEventId ? parseBotItemEventId(item.lastEventId) : null
+    if (itemEvent === null || itemEvent < askEvent) {
+      return false
+    }
+  }
+  return botItemHostWaitingAsk(item) !== askId
+}

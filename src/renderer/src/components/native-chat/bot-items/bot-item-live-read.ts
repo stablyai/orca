@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
 import { botItemLastRead } from '@/components/bots/items/use-bot-items'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { hasBotItemAskEnded } from '../../../../../shared/bots/bot-item-question-answers'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import {
   nativeChatBotNoteAskedItems,
@@ -12,7 +13,6 @@ import {
 import {
   getLiveItem,
   getTakenAnswer,
-  hasLiveAskEnded,
   hasResolvedAsk,
   isLiveItemFresh,
   liveItemKey,
@@ -69,7 +69,7 @@ export function isBotAskedItemWaiting(
   if (!item.questionId) {
     return live.status === 'needs_you'
   }
-  return !hasLiveAskEnded(live, item.questionId)
+  return !hasBotItemAskEnded(live, item.questionId)
 }
 
 type WatchedAsk = {
