@@ -72,13 +72,17 @@ it('wakes the refused source on Retry and never on typing', async () => {
   expect(builds.at(-1)).toEqual({ query: 'bugs', wake: false })
 })
 
-it('drops the wake of a Retry typed away from or closed before its search ran', async () => {
+it('drops the wake of a Retry typed away from before its search ran', async () => {
   const search = await renderRefusedSearch()
 
   act(() => search.result.current.retryTaskSearch())
   search.rerender({ query: 'bugs', visible: true })
   search.rerender({ query: 'bug', visible: true })
   expect(builds.at(-1)).toEqual({ query: 'bug', wake: false })
+})
+
+it('drops the wake of a Retry closed before its search ran', async () => {
+  const search = await renderRefusedSearch()
 
   act(() => search.result.current.retryTaskSearch())
   search.rerender({ query: 'bug', visible: false })
