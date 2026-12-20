@@ -1,14 +1,12 @@
-import { useAppStoreFields } from '../../use-app-store-keys'
-import { selectMaximizedGroupId } from './tab-group-maximize'
-
-const MAXIMIZED_GROUP_KEYS = [
-  'maximizedGroupIdByWorktree',
-  'activeGroupIdByWorktree',
-  'layoutByWorktree'
-] as const
+import { useAppStoreEntry } from '../../use-app-store-keys'
 
 export function useMaximizedGroupId(worktreeId: string): string | undefined {
-  return useAppStoreFields(MAXIMIZED_GROUP_KEYS, (state) =>
-    selectMaximizedGroupId(state, worktreeId)
-  )
+  const maximizedGroupId = useAppStoreEntry('maximizedGroupIdByWorktree', worktreeId)
+  const activeGroupId = useAppStoreEntry('activeGroupIdByWorktree', worktreeId)
+  const layout = useAppStoreEntry('layoutByWorktree', worktreeId)
+  return maximizedGroupId !== undefined &&
+    activeGroupId === maximizedGroupId &&
+    layout?.type === 'split'
+    ? maximizedGroupId
+    : undefined
 }

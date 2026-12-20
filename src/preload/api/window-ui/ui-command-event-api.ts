@@ -173,7 +173,9 @@ export type UiCommandEventApi = {
   }) => void
   onBrowserPageTabShortcut: (callback: (input: BrowserPageTabShortcut) => void) => () => void
   onToggleProjectsCollapse: (callback: () => void) => () => void
-  onToggleTabGroupMaximize: (callback: (payload: { worktreeId?: string }) => void) => () => void
+  onToggleTabGroupMaximize: (
+    callback: (payload: { worktreeId?: string; browserWorkspaceId?: string }) => void
+  ) => () => void
   onFocusBrowserAddressBar: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onShowBrowserHistory: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onFindInBrowserPage: (source: BrowserFindSource, callback: () => void) => () => void

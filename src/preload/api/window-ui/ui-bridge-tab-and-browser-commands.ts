@@ -72,10 +72,12 @@ export const uiTabAndBrowserCommandsApi = {
     return subscribeToIpc('ui:toggleProjectsCollapse', listener)
   },
   onToggleTabGroupMaximize: (
-    callback: (payload: { worktreeId?: string }) => void
+    callback: (payload: { worktreeId?: string; browserWorkspaceId?: string }) => void
   ): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: { worktreeId?: string }) =>
-      callback(payload)
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { worktreeId?: string; browserWorkspaceId?: string }
+    ) => callback(payload)
     return subscribeToIpc('ui:toggleTabGroupMaximize', listener)
   },
   onFocusBrowserAddressBar: (

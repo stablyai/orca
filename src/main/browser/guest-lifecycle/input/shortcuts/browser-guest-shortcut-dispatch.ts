@@ -162,12 +162,14 @@ function sendOrcaAction(
     return true
   }
   if (
+    !mayBeAltGraph(input) &&
     !textInputOwnsComposition(input) &&
     keybindingMatchesAction('tabGroup.toggleMaximize', input, process.platform, keybindings)
   ) {
-    // The renderer owns tab-group layout; name the guest's workspace so a floating panel zooms itself.
+    // The renderer owns tab-group layout; name the guest's workspace and browser tab so focus shifts target the invoked split.
     renderer.send('ui:toggleTabGroupMaximize', {
-      worktreeId: ctx.resolveWorktreeId?.(ctx.browserTabId) ?? undefined
+      worktreeId: ctx.resolveWorktreeId?.(ctx.browserTabId) ?? undefined,
+      browserWorkspaceId: page ? ctx.resolveWorkspaceId?.(ctx.browserTabId) || undefined : undefined
     })
     return true
   }
@@ -276,7 +278,8 @@ export function forwardGuestShortcutInput(
     const claimsRepeat =
       dictates ||
       action?.type === 'toggleLeftSidebar' ||
-      (!textInputOwnsComposition(input) &&
+      (!mayBeAltGraph(input) &&
+        !textInputOwnsComposition(input) &&
         keybindingMatchesAction('tabGroup.toggleMaximize', input, process.platform, keybindings)) ||
       replaysInRenderer()
     if (claimsRepeat) {

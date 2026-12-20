@@ -62,9 +62,6 @@ function resolveShownEntries(
   }
   const wantedTabIds = new Set<string>()
   for (const group of groups) {
-    if (options.maximizedGroupId !== undefined && group.id !== options.maximizedGroupId) {
-      continue
-    }
     if (group.activeTabId) {
       wantedTabIds.add(group.activeTabId)
     }
@@ -113,9 +110,6 @@ function resolveShownEntries(
   const hasSplitGroups = groups.length > 1 && options.maximizedGroupId === undefined
   let needsOwnerInputs = false
   for (const group of groups) {
-    if (options.maximizedGroupId !== undefined && group.id !== options.maximizedGroupId) {
-      continue
-    }
     if (!group.activeTabId) {
       continue
     }
@@ -130,14 +124,18 @@ function resolveShownEntries(
     if (!owner) {
       continue
     }
+    // Keep sibling chats mounted in hidden slots so maximizing another group preserves composer state.
+    const visibleInSplit =
+      options.maximizedGroupId === undefined || group.id === options.maximizedGroupId
+    const isActive = options.isActive && visibleInSplit
     entries.push({
       worktreeId,
       tab,
       groupId: group.id,
       owner,
-      isActive: options.isActive,
-      isFocusedGroup: options.isActive && group.id === activeGroupId,
-      preparingHandoff: options.preparingHandoff,
+      isActive,
+      isFocusedGroup: isActive && group.id === activeGroupId,
+      preparingHandoff: options.preparingHandoff && visibleInSplit,
       hasSplitGroups,
       handoffId: options.handoffId
     })

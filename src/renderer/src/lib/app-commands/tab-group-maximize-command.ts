@@ -1,4 +1,5 @@
 import type { KeybindingActionId } from '../../../../shared/keybindings/types'
+import { appStoreActions } from '../../store/actions'
 import { useAppStore } from '../../store/index'
 
 type Claim = (actionId: KeybindingActionId, run: () => void) => boolean
@@ -16,11 +17,12 @@ export function tabGroupMaximizeCommandEntry(
         return false
       }
       const worktreeId = state.activeWorktreeId
-      const store = useAppStore.getState()
-      if (store.layoutByWorktree[worktreeId]?.type !== 'split') {
+      if (useAppStore.getState().layoutByWorktree[worktreeId]?.type !== 'split') {
         return false
       }
-      return claim('tabGroup.toggleMaximize', () => store.toggleTabGroupMaximize(worktreeId))
+      return claim('tabGroup.toggleMaximize', () =>
+        appStoreActions.toggleTabGroupMaximize(worktreeId)
+      )
     }
   ]
 }

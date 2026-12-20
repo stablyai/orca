@@ -258,6 +258,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Maximize / restore tab group',
     group: 'Tabs',
     scope: 'tabs',
+    conflictGroups: ['tabs', 'editor'],
     searchKeywords: [
       'shortcut',
       'tab',
