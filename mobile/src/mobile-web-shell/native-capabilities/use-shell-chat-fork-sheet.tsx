@@ -21,6 +21,7 @@ import {
 import { useNativeDeviceVerbs, type NativeDeviceVerb } from '../../platform/use-native-device-verbs'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { pageRouteWorkspace } from '../page-storage/page-storage-keys'
+import { hostDocumentSession } from '../../notifications/delivery-policy/notification-viewing-policy'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -71,9 +72,18 @@ export function useShellChatForkSheet(
       if (open.current || running.current) {
         return Promise.reject(new Error('a Fork sheet is already open'))
       }
-      // The shell relays only from the workspace it shows, not one the page names instead.
-      const shown = pageRouteWorkspace(routePathname)
-      if (shown?.hostId !== hostId || shown.worktreeId !== read.worktreeId) {
+      // The shell relays only from the workspace it shows: its route's, or the session its host
+      // document reported opening inside itself.
+      const routed = pageRouteWorkspace(routePathname)
+      const shown =
+        routed === null
+          ? routePathname === `/h/${encodeURIComponent(hostId)}`
+            ? hostDocumentSession(hostId)
+            : undefined
+          : routed.hostId === hostId
+            ? routed
+            : undefined
+      if (!shown || !('worktreeId' in shown) || shown.worktreeId !== read.worktreeId) {
         return Promise.reject(new Error('a fork must come from the workspace on screen'))
       }
       return new Promise((settle) => {
