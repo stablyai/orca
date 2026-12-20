@@ -6,6 +6,7 @@ import type {
   AiReviewNoteTag,
   AiReviewSeverity
 } from './ai-review-types'
+import { AI_REVIEW_HAND_OVER_REVIEWER_LIMIT } from './ai-review-types'
 
 const SEVERITY_RANK: Record<AiReviewSeverity, number> = {
   blocker: 3,
@@ -143,16 +144,22 @@ function withoutReviewer(
       : { ...note, aiReview: withAlso(tag, also) }
   }
   const [next, ...rest] = also
-  // A new id: a person's edit of the note as it was must not land on another finding's text.
   if (!next) {
     return null
   }
+  // A new id: a person's edit of the note as it was must not land on another finding's text. The record
+  // stays bounded: the chain's first note, a hand-over count, and each reviewer that took it over once.
+  const root = tag.handOver?.root ?? note.id
+  const count = (tag.handOver?.count ?? 0) + 1
+  const reviewerIds = [
+    ...(tag.handOver?.reviewerIds ?? []).filter((id) => id !== next.reviewerId),
+    next.reviewerId
+  ].slice(-AI_REVIEW_HAND_OVER_REVIEWER_LIMIT)
   const promoted = promote(note, next, rest)
-  const handedOver = [...(tag.handedOver ?? []), { from: note.id, reviewerId: next.reviewerId }]
   return {
     ...promoted,
-    id: `${note.id}:${next.reviewerId}`,
-    aiReview: { ...promoted.aiReview, handedOver }
+    id: `${root}:${count}`,
+    aiReview: { ...promoted.aiReview, handOver: { root, count, reviewerIds } }
   }
 }
 

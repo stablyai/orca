@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { AI_REVIEW_SEVERITIES } from './ai-review-types'
+import { AI_REVIEW_HAND_OVER_REVIEWER_LIMIT, AI_REVIEW_SEVERITIES } from './ai-review-types'
 
 function severity() {
   return z.enum(AI_REVIEW_SEVERITIES)
@@ -31,9 +31,12 @@ export const AiReviewNoteTagSchema = lazyZodSchema(() =>
         })
       )
       .optional(),
-    handedOver: z
-      .array(z.object({ from: z.string().min(1), reviewerId: z.string().min(1) }))
-      .max(64)
+    handOver: z
+      .object({
+        root: z.string().min(1),
+        count: z.number().int().positive(),
+        reviewerIds: z.array(z.string().min(1)).max(AI_REVIEW_HAND_OVER_REVIEWER_LIMIT)
+      })
       .optional()
   })
 )

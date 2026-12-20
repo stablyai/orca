@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DiffComment } from '../file-review/diff-comment-types'
 import { mergeDiffCommentMutation } from '../file-review/diff-comment-mutation'
+import { DiffCommentSchema } from '../file-review/diff-comment-schema'
 import { parseAiReviewOutput } from './ai-review-findings-parser'
 import { applyReviewerFindings, findingToNote } from './ai-review-note-merge'
 import type { AiReviewFinding } from './ai-review-types'
@@ -155,5 +156,17 @@ describe('a person’s stale edit of a note whose joined findings were handed ov
     const lookalike = { ...x, id: `${x.id}:codex`, aiReview: undefined }
     const [kept] = mergeDiffCommentMutation(joined, [joined[0], lookalike], [edited])
     expect(kept.aiReview?.also).toHaveLength(2)
+  })
+
+  it('keeps the hand-over record and note id bounded while two reviewers keep alternating', () => {
+    let notes = applyReviewerFindings([note('x')], 'y', [note('y')], 'uncommitted')
+    for (let round = 0; round < 70; round++) {
+      const leaving = notes[0].aiReview!.reviewerId
+      notes = applyReviewerFindings(notes, leaving, [note(leaving)], 'uncommitted')
+    }
+    expect(notes).toHaveLength(1)
+    expect(DiffCommentSchema.safeParse(notes[0]).success).toBe(true)
+    expect(notes[0].id.length).toBeLessThan(16)
+    expect(notes[0].aiReview?.handOver?.reviewerIds).toHaveLength(2)
   })
 })

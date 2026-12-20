@@ -85,11 +85,14 @@ export type AiReviewNoteTag = {
   /** The primary reviewer's own severity when `severity` was raised by another reviewer's finding. */
   ownSeverity?: AiReviewSeverity
   also?: AiReviewAlsoFlagged[]
-  /** Each hand-over that led to this note: the note it left and the reviewer that took it over. */
-  handedOver?: AiReviewHandOver[]
+  /** Set once the note was handed over: every note in this chain is newer than `root`'s. */
+  handOver?: AiReviewHandOver
 }
 
-export type AiReviewHandOver = { from: string; reviewerId: string }
+export const AI_REVIEW_HAND_OVER_REVIEWER_LIMIT = 64
+
+/** The chain's first note id, how many hand-overs it took, and each reviewer that took it over. */
+export type AiReviewHandOver = { root: string; count: number; reviewerIds: string[] }
 
 export type AiReviewFinding = {
   filePath: string

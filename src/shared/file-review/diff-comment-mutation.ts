@@ -114,20 +114,20 @@ function copyField<K extends keyof DiffComment>(to: DiffComment, from: DiffComme
   to[key] = from[key]
 }
 
-// A reviewer whose contribution a tagged note took over, by a recorded hand-over from a kept old note
-// or a later one in that chain, no longer belongs to the old note.
+// A kept old note no longer carries a reviewer that a tagged newer note of its chain was handed over to.
 function withoutMovedContributions(notes: DiffComment[]): DiffComment[] {
   return notes.map((note) => {
     const tag = note.aiReview
     if (!tag?.also?.length) {
       return note
     }
+    const root = tag.handOver?.root ?? note.id
+    const count = tag.handOver?.count ?? 0
     const moved = new Set<string>()
     for (const other of notes) {
-      const chain = other.aiReview?.handedOver ?? []
-      const start = chain.findIndex((step) => step.from === note.id)
-      if (other !== note && start !== -1) {
-        chain.slice(start).forEach((step) => moved.add(step.reviewerId))
+      const handOver = other.aiReview?.handOver
+      if (handOver?.root === root && handOver.count > count) {
+        handOver.reviewerIds.forEach((id) => moved.add(id))
       }
     }
     const also = tag.also.filter((entry) => !moved.has(entry.reviewerId))
