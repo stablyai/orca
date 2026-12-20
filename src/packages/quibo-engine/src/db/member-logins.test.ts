@@ -324,6 +324,21 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database logins for members', () =>
     await manager.query('UPDATE machine_allowances SET used_at = NULL')
   })
 
+  it('stops an admin deleting an owner machine or restoring a removed member', async () => {
+    await central.db.query(
+      `INSERT INTO members (id, name, role, removed_at) VALUES ('gone', 'G', 'member', now())`
+    )
+    await central.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents)
+       VALUES ('bm', 'boss', 'B', 'computer', false)`
+    )
+    const manager = by('admin').db
+    expect(await manager.query(`DELETE FROM machines WHERE id = 'bm' RETURNING id`)).toEqual([])
+    await expect(
+      manager.query(`UPDATE members SET removed_at = NULL WHERE id = 'gone'`)
+    ).rejects.toMatchObject(REFUSED)
+  })
+
   it('cuts off a removed member: login, open session and machine token', async () => {
     const leaver = by('leaver')
     await leaver.db.query('SELECT 1 FROM tickets')
