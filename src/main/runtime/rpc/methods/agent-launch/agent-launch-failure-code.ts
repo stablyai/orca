@@ -22,6 +22,7 @@ import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launc
 import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/folder-workspace-create-refusal'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
+import { WorkspaceGitNotFoundError } from '../../../workspaces/catalog/workspace-selector-git-missing'
 
 /** Long enough for every code this path raises, with room for one a later guard adds. */
 const LAUNCH_FAILURE_CODE_MAX_LENGTH = 128
@@ -32,7 +33,11 @@ const REFUSAL_TEXT_MAX_LENGTH = 4096 + LAUNCH_FAILURE_CODE_MAX_LENGTH
  * Do not impose the bound in row validation: rejecting a row this build wrote loses the entire store. */
 export function agentLaunchFailureCode(error: unknown): string {
   const code =
-    error instanceof OrchestrationError ? error.code : error instanceof Error ? error.message : ''
+    error instanceof OrchestrationError || error instanceof WorkspaceGitNotFoundError
+      ? error.code
+      : error instanceof Error
+        ? error.message
+        : ''
   return code.length > 0
     ? sliceAtCodeUnitLimit(code, LAUNCH_FAILURE_CODE_MAX_LENGTH)
     : 'agent_launch_failed'
@@ -46,6 +51,7 @@ export function agentLaunchFailureMessage(
   return (
     formatTerminalStartFailure(error) ??
     (error instanceof OrchestrationError ||
+    error instanceof WorkspaceGitNotFoundError ||
     (error instanceof RuntimeLineageError &&
       error.code === LINEAGE_PARENT_AMBIGUOUS &&
       targetKind === 'create-worktree')
@@ -96,6 +102,9 @@ export function launchFailureWithoutEffectsCode(
   }
   if (error instanceof AgentLaunchSessionAlreadyExistsError && targetKind === 'existing') {
     return AGENT_LAUNCH_SESSION_ALREADY_EXISTS_CODE
+  }
+  if (error instanceof WorkspaceGitNotFoundError && targetKind === 'existing') {
+    return error.code
   }
   if (terminalSpawn.failedBeforeDispatch(error) && targetKind === 'existing') {
     return agentLaunchFailureCode(error)

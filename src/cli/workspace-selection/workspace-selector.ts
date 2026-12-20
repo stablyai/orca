@@ -80,6 +80,13 @@ export async function resolveCurrentWorktreeSelection(
     purpose
   )
   if (!selection) {
+    try {
+      await client.call('worktree.show', { worktree: buildCurrentWorktreeSelector(cwd) })
+    } catch (error) {
+      if (error instanceof RuntimeClientError && error.code === 'git_not_found') {
+        throw error
+      }
+    }
     throw new RuntimeClientError(
       'selector_not_found',
       `No Orca workspace contains the current directory: ${resolvePath(cwd)}`
