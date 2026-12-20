@@ -1,6 +1,6 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { mobileNativeChatMarkdownImageBlock } from './mobile-native-chat-markdown-image-block'
-import { useCallback } from 'react'
+import { useCallback, useContext } from 'react'
 import { Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
@@ -17,6 +17,7 @@ import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../s
 import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { ImageAttachment } from './MobileNativeChatImageAttachment'
+import { MobileNativeChatMediaContext } from '../../media/mobile-native-chat-media-context'
 import { scaledType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import type { MobileNativeChatVisualRender } from '../../visual/mobile-native-chat-visual-context'
@@ -103,6 +104,12 @@ export function Prose({
     },
     [fontScale, onLongPress]
   )
+  const Media = useContext(MobileNativeChatMediaContext)
+  const renderMedia = useCallback(
+    (pathText: string): React.ReactNode =>
+      Media ? <Media pathText={pathText} fontScale={fontScale} onLongPress={onLongPress} /> : null,
+    [Media, fontScale, onLongPress]
+  )
   if (isTextBlock(block)) {
     if (isAgentSessionHostStatusPresentation(block.presentation)) {
       return (
@@ -129,6 +136,7 @@ export function Prose({
           {...prose}
           onLongPress={onLongPress}
           renderImage={renderImage}
+          renderMedia={Media ? renderMedia : undefined}
         />
       ) : null
     }
@@ -149,6 +157,7 @@ export function Prose({
           {...prose}
           onLongPress={onLongPress}
           renderImage={renderImage}
+          renderMedia={Media ? renderMedia : undefined}
         />
       </MobileNativeChatMarkdownRowKeyContext.Provider>
     )

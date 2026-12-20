@@ -12,6 +12,7 @@ import { CircleAlert } from 'lucide-react-native'
 import { MobileBrowserTabBody } from '../browser/MobileBrowserTabBody'
 import { TerminalPaneView } from '../terminal/session/pane-layout/TerminalPaneView'
 import { MountedTerminalPanes } from '../terminal/session/pane-layout/mounted-terminal-lru'
+import { MobileNativeChatMedia } from './native-chat/media/MobileNativeChatMedia'
 import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlayVisibility'
 import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobile-native-chat-host-outage'
 import { MobileAgentMessageProvider } from './native-chat/transcript/agent-messages/MobileAgentMessageProvider'
@@ -338,6 +339,7 @@ export function MobileSessionActiveContent(props: {
                     connState={controller.connState}
                     activeSessionTabId={controller.activeSessionTab?.id}
                     onOpenFile={handleNativeChatFileTap}
+                    mediaPlayer={MobileNativeChatMedia}
                     images={nativeChatImages}
                     structuredComposer={nativeChatStructuredComposer}
                     onMicPress={dictationEnabled ? handleDictationToggle : undefined}

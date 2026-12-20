@@ -25362,7 +25362,13 @@
         "remoteImageCopied": "URL copiée",
         "copyRemoteImageUrl": "Copier l’URL de l’image",
         "loadRemoteImage": "Charger l’image",
-        "openRemoteImageInBrowser": "Ouvrir dans le navigateur"
+        "openRemoteImageInBrowser": "Ouvrir dans le navigateur",
+        "openInViewer": "Ouvrir dans la visionneuse",
+        "playerFailed": "Impossible de charger ce fichier.",
+        "playerUnsupported": "Ce fichier ne peut pas être lu ici. Son format n’est peut-être pas pris en charge.",
+        "playerMissing": "Fichier introuvable.",
+        "playerTooLarge": "Trop volumineux pour être lu dans le chat (plus de {{max}}).",
+        "loadPlayer": "Charger"
       },
       "steer": {
         "notAnswered": "Sans réponse",

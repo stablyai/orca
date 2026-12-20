@@ -1717,6 +1717,15 @@
       "waitingOnCommands_other": "正在等待 {{count}} 個命令完成",
       "waitingOnTasks_one": "正在等待 {{count}} 個背景任務完成",
       "waitingOnTasks_other": "正在等待 {{count}} 個背景任務完成"
+    },
+    "nativeChatMedia": {
+      "missing": "找不到檔案",
+      "failed": "無法載入檔案",
+      "retry": "{{problem}} · 點一下重試",
+      "loadHint": "載入播放器",
+      "play": "播放",
+      "pause": "暫停",
+      "position": "位置"
     }
   },
   "common": {
@@ -5255,6 +5264,11 @@
       "bots": "機器人",
       "title": "共用連結",
       "description": "你發布的連結。"
+    },
+    "nativeChatMedia": {
+      "heading": "影片和音訊",
+      "footer": "關閉時，聊天會顯示縮圖，點一下才載入檔案。自動載入會使用更多數據流量。",
+      "loadAutomatically": "自動載入"
     }
   },
   "sourceControl": {

@@ -25488,7 +25488,13 @@
         "remoteImageCopied": "URL kopyalandı",
         "copyRemoteImageUrl": "Görsel URL'sini kopyala",
         "loadRemoteImage": "Görseli yükle",
-        "openRemoteImageInBrowser": "Tarayıcıda aç"
+        "openRemoteImageInBrowser": "Tarayıcıda aç",
+        "openInViewer": "Görüntüleyicide aç",
+        "playerFailed": "Bu dosya yüklenemedi.",
+        "playerUnsupported": "Bu dosya burada oynatılamıyor. Biçimi desteklenmiyor olabilir.",
+        "playerMissing": "Dosya bulunamadı.",
+        "playerTooLarge": "Sohbette oynatmak için çok büyük ({{max}} üzeri).",
+        "loadPlayer": "Yükle"
       },
       "steer": {
         "notAnswered": "Yanıtlanmadı",

@@ -126,6 +126,13 @@ export function rememberCachedMobileMediaUri(
   return handle
 }
 
+// The page's CSP blocks fetching blob URLs, so readers take the blob itself.
+const blobsByUri = new Map<string, Blob>()
+
+export function mobileMediaBlob(uri: string): Blob | undefined {
+  return blobsByUri.get(uri)
+}
+
 export function createMobileMediaSink(_relativePath: string, mimeType: string): MobileMediaSink {
   let parts: Uint8Array<ArrayBuffer>[] = []
   let uri: string | null = null
@@ -142,13 +149,16 @@ export function createMobileMediaSink(_relativePath: string, mimeType: string): 
       )
     },
     finish: () => {
-      uri = URL.createObjectURL(new Blob(parts, { type: blobType }))
+      const blob = new Blob(parts, { type: blobType })
+      uri = URL.createObjectURL(blob)
+      blobsByUri.set(uri, blob)
       parts = []
       return uri
     },
     dispose: () => {
       if (uri) {
         URL.revokeObjectURL(uri)
+        blobsByUri.delete(uri)
         uri = null
       }
       parts = []

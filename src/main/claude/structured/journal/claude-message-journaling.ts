@@ -49,6 +49,7 @@ import { journalClaudeCompaction } from './claude-journal-compactions'
 import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import { writeClaudeUnseenToolResult } from './claude-unseen-tool-result'
+import { claudeToolOutputFiles } from './claude-tool-output-files'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -237,7 +238,11 @@ export function journalClaudeMessage(
     const seen = ctx.tools.get(result.toolUseId)
     const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
-    const resultBody = claudeToolBody({ tool, result })
+    const resultBody = {
+      ...claudeToolBody({ tool, result }),
+      // Only a live session captures apps; an import stores nothing either.
+      ...claudeToolOutputFiles(tool, result, ctx.mcpApps !== undefined)
+    }
     const resultOptions = stamp(resultIdentity, resultBody)
     const written = { ...resultOptions, lifecycle: true }
     if (seen) {

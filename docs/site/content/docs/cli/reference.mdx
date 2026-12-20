@@ -327,9 +327,12 @@ orca bot chats open <chat-id> --bot <name> --json
 ```bash
 orca chat rename --session <sessionId> --name "Release notes" --json
 orca chat rename --name "Migrate auth"
+orca chat show ./demo.mp4
 ```
 
-Renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
+`chat rename` renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
+
+`chat show` puts a video, audio clip or image in the chat the calling agent runs in. It plays audio and video up to 256 MB, and reads the file where it is, so keep it in place. It works only from an agent in an Orca chat on the same machine.
 
 ## Files
 

@@ -1717,6 +1717,15 @@
       "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
       "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
       "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
+    },
+    "nativeChatMedia": {
+      "missing": "找不到文件",
+      "failed": "无法加载文件",
+      "retry": "{{problem}} · 点按重试",
+      "loadHint": "加载播放器",
+      "play": "播放",
+      "pause": "暂停",
+      "position": "位置"
     }
   },
   "common": {
@@ -5255,6 +5264,11 @@
       "title": "分享链接",
       "bots": "Bots",
       "description": "你发布的链接"
+    },
+    "nativeChatMedia": {
+      "heading": "视频和音频",
+      "footer": "关闭后，聊天会显示缩略图，点按时才加载文件。自动加载会使用更多流量。",
+      "loadAutomatically": "自动加载"
     }
   },
   "sourceControl": {

@@ -269,6 +269,7 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   // Its name is a fallback, but a given input stands.
   const input = body.input ?? saved.input
   const images = body.outputImagePaths ?? saved.outputImagePaths
+  const media = body.outputMediaPaths ?? saved.outputMediaPaths
   const mcpApp = body.mcpApp ?? saved.mcpApp
   const merged = {
     ...body,
@@ -276,6 +277,7 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
     input,
     ...(output ? { output } : {}),
     ...(images ? { outputImagePaths: images } : {}),
+    ...(media ? { outputMediaPaths: media } : {}),
     ...(mcpApp ? { mcpApp } : {})
   }
   return { ...resolution, body: merged }

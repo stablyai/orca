@@ -18,12 +18,12 @@ import {
 } from '../row-content/native-chat-row-content'
 import { isStoppedBeforeStartBlock } from '../pending-sends/native-chat-stopped-before-start'
 import { nativeChatRowRendersProse } from './native-chat-trailing-run'
+import { nativeChatCallOutlivesTurn } from '../../media/native-chat-output-files'
 import { isGeneratedImageOperation, isImageOperation } from '../images/native-chat-generated-image'
 import { hasNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
 import {
   isBackgroundTaskBlock,
-  isToolCallBlock,
   isSubagentGroupBlock,
   type NativeChatBlock,
   type NativeChatMessage,
@@ -118,7 +118,6 @@ function deriveTurnFoldRow(
     draws:
       hasReceipt || isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
     // Use raw roster blocks: empty rosters render no block, making their plain-text twin the sole spawn record.
-    // An MCP App is the call's result the person works in, so it stays out too.
     outlivesTurn:
       isNativeChatOrcaCard(message) ||
       message.blocks.some(
@@ -126,7 +125,7 @@ function deriveTurnFoldRow(
           isSubagentGroupBlock(block) ||
           isBackgroundTaskBlock(block) ||
           isStoppedBeforeStartBlock(block) ||
-          (isToolCallBlock(block) && block.mcpApp !== undefined)
+          nativeChatCallOutlivesTurn(block)
       ),
     // A row about Orca's own stop is stored red for clients that predate it; it reports no failure.
     reportsFailure: message.blocks.some(

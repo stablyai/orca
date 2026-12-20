@@ -2,7 +2,7 @@ import { CodexTurnOrdinals } from './codex-turn-ordinals'
 import { CodexOpenTextItems } from './codex-open-text-items'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { codexJournalItem } from '../items/codex-structured-item-translation'
+import { codexJournalItemFrom } from '../items/codex-tool-output-files'
 import {
   codexItemIdentity,
   readCodexThreadItem,
@@ -136,7 +136,7 @@ export class CodexJournalItems {
           : { state: 'running' }
     const translated = withItemLifecycle(
       codexCompletedItem(
-        codexJournalItem(item, this.helperName, active?.item),
+        codexJournalItemFrom(source, item, this.helperName, active?.item),
         active,
         this.streams
       ),
@@ -315,8 +315,8 @@ export class CodexJournalItems {
 }
 
 function withItemLifecycle(
-  item: ReturnType<typeof codexJournalItem>,
+  item: ReturnType<typeof codexJournalItemFrom>,
   state: JournalReasoningLifecycle
-): ReturnType<typeof codexJournalItem> {
+): ReturnType<typeof codexJournalItemFrom> {
   return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }

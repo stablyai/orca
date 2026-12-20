@@ -39,6 +39,7 @@ import { MobileMarkdownDetails } from './MobileMarkdownDetails'
 import { MobileMarkdownTable } from './MobileMarkdownEdgeFadeScroll'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 import { drawnBlock } from './mobile-markdown-drawn-blocks'
+import { withMedia } from './mobile-markdown-media'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { pressedStyle, type MobilePalette } from '../../../theme/mobile-theme'
 
@@ -69,6 +70,8 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   /** Linked images, rows of images and images in headings draw as a document lays them out. */
   documentImages: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
+  /** Draws a player under the paragraph that names an audio or video file. */
+  renderMedia?: (pathText: string) => ReactNode
   mermaidOccurrences: Map<string, number>
 }
 
@@ -420,9 +423,8 @@ export function renderBlocks(
   text: ParagraphText,
   depth = 0
 ): ReactNode[] {
-  return nodes.map((node, index) =>
-    depth === 0
-      ? drawnBlock(node, ctx, text, () => renderBlock(node, index, ctx, text, 0))
-      : renderBlock(node, index, ctx, text, depth)
-  )
+  return nodes.map((node, index) => {
+    const draw = () => withMedia(renderBlock(node, index, ctx, text, depth), node, index, ctx)
+    return depth === 0 ? drawnBlock(node, ctx, text, draw) : draw()
+  })
 }

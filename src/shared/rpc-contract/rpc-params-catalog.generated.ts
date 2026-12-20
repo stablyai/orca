@@ -1138,6 +1138,7 @@ import {
   EarlierOperationsParams,
   SendRecordedParams
 } from './structured-agent-session/structured-agent-session-send-recorded-params'
+import { ShowFileParams } from './structured-agent-session/structured-agent-session-show-file-params'
 import {
   LiveTextShownParams,
   SubscribeParams
@@ -1440,6 +1441,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.sendRecorded': SendRecordedParams,
   'agentSession.setOption': SetOptionParams,
   'agentSession.setTargetSelection': SetTargetSelectionParams,
+  'agentSession.showFile': ShowFileParams,
   'agentSession.signInEnv': OptionsParams,
   'agentSession.skipAsyncQuestions': SkipAsyncQuestionsParams,
   'agentSession.sleepWorkspace': SleepWorkspaceParams,

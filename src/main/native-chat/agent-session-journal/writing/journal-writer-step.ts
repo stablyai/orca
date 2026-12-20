@@ -2,7 +2,8 @@ import type { AgentJournalOrcaCardItem } from '../../../../shared/agent-journal-
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalPlainStatusItem,
-  AgentJournalRenderItem
+  AgentJournalRenderItem,
+  AgentJournalToolCallItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalItemAppendInput,
@@ -67,8 +68,8 @@ export type JournalWriterStep =
       kind: 'creation-fact'
       epoch: string
       reservedBytes: number
-      /** Orca's own cards and status lines; each named once by its identity. */
-      body: AgentJournalOrcaCardItem | AgentJournalPlainStatusItem
+      /** Orca's own cards, status lines and shown files; each named once by its identity. */
+      body: AgentJournalOrcaCardItem | AgentJournalPlainStatusItem | AgentJournalToolCallItem
     })
   | {
       kind: 'resolved-item'

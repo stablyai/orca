@@ -4,13 +4,24 @@ import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ComponentType
+} from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
 import { useMobileNativeChatDockedTaskList } from './input/tasks/use-mobile-native-chat-docked-task-list'
 import type { MobileNativeChatImageAttachments } from './composer/attachments/use-mobile-native-chat-image-attachments'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
+import {
+  MobileNativeChatMediaProvider,
+  type MobileNativeChatMediaProps
+} from './media/mobile-native-chat-media-context'
 import { useMobileNativeChatFiles } from './links/use-mobile-native-chat-files'
 import type { MobileNativeChatStructuredComposer } from './composer/commands/mobile-native-chat-structured-composer'
 import { useMobileNativeChatControllerTray } from './composer/menus/use-mobile-native-chat-controller-tray'
@@ -51,6 +62,8 @@ export type MobileNativeChatOverlayProps = {
   activeSessionTabId?: string | null
   /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
   onOpenFile: (pathText: string, cwd?: string) => void
+  /** Draws files replies link; absent where the phone can't open the chat's files. */
+  mediaPlayer?: ComponentType<MobileNativeChatMediaProps>
   images: MobileNativeChatImageAttachments
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
@@ -93,6 +106,7 @@ export function MobileNativeChatOverlayContent({
   connState,
   activeSessionTabId,
   onOpenFile,
+  mediaPlayer,
   images,
   structuredComposer = null,
   onMicPress,
@@ -147,13 +161,15 @@ export function MobileNativeChatOverlayContent({
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
   const detailSource = useMobileNativeChatDetailSource(itemSource, fullContent.detail)
-  const { mentionFiles, markdownLinks, openFile } = useMobileNativeChatFiles({
+  const { mentionFiles, markdownLinks, openFile, mediaSource } = useMobileNativeChatFiles({
     controller,
     hostId,
     executionHost,
     worktreePath,
     worktreeHostId,
     imageSource,
+    sessionId,
+    activeSessionTabId,
     connState,
     onOpenFile
   })
@@ -381,7 +397,9 @@ export function MobileNativeChatOverlayContent({
     <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
       <MobileNativeChatLiveSheetProvider>
         <MobileNativeChatLaunchedTasksProvider rows={session.messages}>
-          {chat}
+          <MobileNativeChatMediaProvider player={mediaPlayer} source={mediaSource}>
+            {chat}
+          </MobileNativeChatMediaProvider>
         </MobileNativeChatLaunchedTasksProvider>
       </MobileNativeChatLiveSheetProvider>
       {accounts.sheets}

@@ -4,9 +4,14 @@ import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import {
+  saveNativeChatMediaLoad,
+  useNativeChatMediaLoad
+} from '../session/native-chat/preferences/native-chat-media-load'
 import {
   resetNativeChatTextSettings,
   updateNativeChatTextSettings,
@@ -49,6 +54,7 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const t = useMobileTranslation()
   const router = useRouter()
   const { settings, stored } = useNativeChatTextSettingsSnapshot()
+  const mediaLoad = useNativeChatMediaLoad()
   const [fontPickerOpen, setFontPickerOpen] = useState(false)
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
   const size = draggedSize ?? settings.size
@@ -112,6 +118,30 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
               testIDPrefix="chat-text-spacing-"
             />
           </StackedRow>
+        </SettingsSection>
+
+        <SettingsSection
+          title={t('settings.nativeChatMedia.heading', 'Video and audio')}
+          footer={t(
+            'settings.nativeChatMedia.footer',
+            'When off, chat shows a thumbnail and loads the file when you tap it. Loading automatically uses more data.'
+          )}
+        >
+          <ListRow
+            key="media-load"
+            title={t('settings.nativeChatMedia.loadAutomatically', 'Load automatically')}
+            accessory={
+              <MobileSwitch
+                value={mediaLoad === 'auto'}
+                testID="chat-media-load"
+                accessibilityLabel={t(
+                  'settings.nativeChatMedia.loadAutomatically',
+                  'Load automatically'
+                )}
+                onValueChange={(on) => void saveNativeChatMediaLoad(on ? 'auto' : 'tap')}
+              />
+            }
+          />
         </SettingsSection>
 
         {stored ? (

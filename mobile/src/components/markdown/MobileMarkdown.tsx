@@ -55,6 +55,8 @@ type Props = {
   /** Auto-load remote https images without tap-to-load (opt-in for GitHub PR/Issue surfaces only). */
   autoLoadRemoteImages?: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
+  /** Chat text only: draws a player under a paragraph that names an audio or video file. */
+  renderMedia?: (pathText: string) => ReactNode
   // Close incomplete streaming markup like desktop; diagrams remain code until text stops.
   growing?: boolean
   /** The text may end mid-path: chat file links show only answers already known. */
@@ -101,6 +103,7 @@ function MobileMarkdownContent({
   fontFamily,
   onOpenFile,
   renderVisual,
+  renderMedia,
   renderImage,
   autoLoadRemoteImages = false,
   documentImages = false,
@@ -177,6 +180,7 @@ function MobileMarkdownContent({
     directives,
     cards,
     renderVisual,
+    renderMedia,
     renderImage: renderImage ?? (autoLoadRemoteImages ? renderRemoteImage : renderGatedRemoteImage),
     documentImages,
     mermaidOccurrences: new Map()

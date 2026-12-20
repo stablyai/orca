@@ -4,6 +4,7 @@ import {
 } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { formatFileLinkLocation } from '../../../../../shared/file-links/file-link-location'
 import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
+import { nativeChatMediaPath } from '../../../../../shared/native-chat/media/native-chat-inline-media'
 import {
   authoredNativeChatLinkUrl,
   isDetectedNativeChatPathLink
@@ -24,7 +25,7 @@ const NETWORK_PATH_PATTERN = /^[\\/]{2}/
 
 type FileRewrite = { link: string; image: string }
 
-/** Set on a link whose image is drawn under its paragraph, so no hover card repeats it. */
+/** Set on a link whose file is drawn under its paragraph, so no hover card repeats it. */
 export const NATIVE_CHAT_PREVIEWED_LINK_PROPERTY = 'dataNativeChatImagePreviewed'
 
 /** A definition's destination, resolved once however many references share it. */
@@ -42,8 +43,12 @@ function containsImage(node: MarkdownNode): boolean {
   return isImageNode(node) || (node.children ?? []).some(containsImage)
 }
 
-/** The host file a destination names, as the literal chat file href images read it through. */
-function hostImageHref(url: string | undefined): string | null {
+/** The image, audio or video a destination names on the host, as the literal href previews read. */
+function hostPreviewHref(url: string | undefined): string | null {
+  const media = nativeChatMediaPath(url)
+  if (media) {
+    return createNativeChatFileHref(media, 'literal')
+  }
   const route = routeNativeChatHref(url)
   return route.kind === 'file' &&
     !NETWORK_PATH_PATTERN.test(route.pathText) &&
@@ -58,16 +63,16 @@ function previewHref(
 ): string | null {
   return definition
     ? definition.previewHref
-    : hostImageHref(authoredNativeChatLinkUrl(node) ?? node.url)
+    : hostPreviewHref(authoredNativeChatLinkUrl(node) ?? node.url)
 }
 
 /**
- * Agents usually name the images they make as links. A paragraph's authored links to image files on
- * the chat's host get a following paragraph with those images; the links stay as written. Only the
+ * Agents usually name the images and recordings they make as links. A paragraph's authored links to
+ * those files on the chat's host get a following paragraph showing them; the links stay as written. Only the
  * written destination decides, so the transcript and whole-message image discovery (which does not
  * linkify plain-text paths) select the same images.
  */
-function linkedImagePreviews(
+function linkedFilePreviews(
   paragraph: MarkdownNode,
   definitions: Map<string, ResolvedDefinition>
 ): MarkdownNode | null {
@@ -99,7 +104,7 @@ function linkedImagePreviews(
     }
   }
   visit(paragraph)
-  // Every collected link's image is drawn: below, or already in the paragraph.
+  // Every collected link's file is drawn: below, or already in the paragraph.
   for (const node of links) {
     node.data = {
       ...node.data,
@@ -158,7 +163,7 @@ function rewriteFileDestinations(
   // One pass builds the new child list, so many previewing paragraphs stay linear.
   let children: MarkdownNode[] | undefined
   node.children.forEach((child, index) => {
-    const previews = child.type === 'paragraph' ? linkedImagePreviews(child, definitions) : null
+    const previews = child.type === 'paragraph' ? linkedFilePreviews(child, definitions) : null
     rewriteFileDestinations(child, definitions)
     if (previews && !children) {
       children = node.children!.slice(0, index)
@@ -183,7 +188,7 @@ export function remarkNativeChatFileDestinations(): (tree: MarkdownNode) => void
         if (!definitions.has(identifier)) {
           definitions.set(identifier, {
             title: node.title,
-            previewHref: hostImageHref(node.url),
+            previewHref: hostPreviewHref(node.url),
             rewrite: fileRewrite(node.url)
           })
         }

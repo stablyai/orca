@@ -1772,6 +1772,15 @@
       "waitingOnTasks_one": "Esperando a que termine {{count}} tarea en segundo plano",
       "waitingOnTasks_other": "Esperando a que terminen {{count}} tareas en segundo plano",
       "waitingOnTasks_many": "Esperando a que terminen {{count}} tareas en segundo plano"
+    },
+    "nativeChatMedia": {
+      "missing": "Archivo no encontrado",
+      "failed": "No se pudo cargar el archivo",
+      "retry": "{{problem}} · Toca para reintentar",
+      "loadHint": "Carga el reproductor",
+      "play": "Reproducir",
+      "pause": "Pausar",
+      "position": "Posición"
     }
   },
   "common": {
@@ -5396,6 +5405,11 @@
       "title": "Enlaces compartidos",
       "bots": "Bots",
       "description": "Enlaces que has publicado."
+    },
+    "nativeChatMedia": {
+      "heading": "Vídeo y audio",
+      "footer": "Si está desactivado, el chat muestra una miniatura y carga el archivo al tocarla. La carga automática usa más datos.",
+      "loadAutomatically": "Cargar automáticamente"
     }
   },
   "sourceControl": {

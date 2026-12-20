@@ -24395,7 +24395,13 @@
         "remoteImageCopied": "URL 복사됨",
         "copyRemoteImageUrl": "이미지 URL 복사",
         "loadRemoteImage": "이미지 불러오기",
-        "openRemoteImageInBrowser": "브라우저에서 열기"
+        "openRemoteImageInBrowser": "브라우저에서 열기",
+        "openInViewer": "뷰어에서 열기",
+        "playerFailed": "이 파일을 불러오지 못했습니다.",
+        "playerUnsupported": "여기서는 이 파일을 재생할 수 없습니다. 지원되지 않는 형식일 수 있습니다.",
+        "playerMissing": "파일을 찾을 수 없습니다.",
+        "playerTooLarge": "너무 커서 채팅에서 재생할 수 없습니다({{max}} 초과).",
+        "loadPlayer": "불러오기"
       },
       "steer": {
         "notAnswered": "응답 없음",

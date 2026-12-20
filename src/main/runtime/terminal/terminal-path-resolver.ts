@@ -16,6 +16,7 @@ import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-contain
 import { NOT_A_REGULAR_FILE_MESSAGE } from '../../filesystem/local-file-io/local-regular-file-read'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 import type { RuntimeTerminalArtifacts } from './artifacts/terminal-artifacts'
+import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
 
 type RuntimeTerminalPathHost = Pick<
@@ -236,6 +237,8 @@ export class RuntimeTerminalPathResolver {
           isDirectory: stats.isDirectory()
         }
       }
+      // A tool result's bytes may still be landing in the store.
+      await getAgentSessionAttachmentStore()?.whenWritten(absolutePath)
       // Why: any caller allowed this method can already run commands as this host's user, so no path is off limits.
       return await this.artifacts.resolveAbsoluteFileGrant({
         worktreeId: worktree.id,

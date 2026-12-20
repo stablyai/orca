@@ -15,6 +15,7 @@ import type { NativeChatMessage } from '../../../../../shared/native-chat/native
 import { deriveNativeChatRowContent } from '../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { commentMarkdownRemarkPlugins } from '../../../../../shared/markdown/comment-markdown-remark-plugins'
 import { remarkChatMath } from '../../../../../shared/markdown/chat-markdown-math'
+import { nativeChatMediaPath } from '../../../../../shared/native-chat/media/native-chat-inline-media'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 
 const EMPTY_SOURCES: readonly string[] = Object.freeze([])
@@ -52,7 +53,7 @@ function sourceReader(visuals: boolean) {
         typeof node.properties.src === 'string'
       ) {
         const source = commentMarkdownUrlTransform(node.properties.src, 'src', node)
-        if (source) {
+        if (source && !nativeChatMediaPath(source)) {
           images.push(source)
         }
       }

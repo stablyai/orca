@@ -24395,7 +24395,13 @@
         "remoteImageCopied": "URL をコピーしました",
         "copyRemoteImageUrl": "画像の URL をコピー",
         "loadRemoteImage": "画像を読み込む",
-        "openRemoteImageInBrowser": "ブラウザで開く"
+        "openRemoteImageInBrowser": "ブラウザで開く",
+        "openInViewer": "ビューアで開く",
+        "playerFailed": "このファイルを読み込めませんでした。",
+        "playerUnsupported": "このファイルはここでは再生できません。対応していない形式の可能性があります。",
+        "playerMissing": "ファイルが見つかりません。",
+        "playerTooLarge": "大きすぎるためチャットでは再生できません（{{max}} 超）。",
+        "loadPlayer": "読み込む"
       },
       "steer": {
         "notAnswered": "未回答",

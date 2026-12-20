@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -59,6 +59,8 @@ type Props = {
   client: MobileFilePreviewRpcSender | null
   connected?: boolean
   title: string
+  /** Replaces the browser's player for audio, which then downloads whole. */
+  audioPlayer?: ComponentType<{ uri: string; title: string }>
   refreshTerminalArtifactSource?: (
     source: MobileTerminalArtifactPreviewSource,
     refusal: RpcFailure['error'],
@@ -89,6 +91,7 @@ function MediaDownload({
   client,
   connected = client !== null,
   title,
+  audioPlayer,
   refreshTerminalArtifactSource
 }: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
@@ -97,6 +100,8 @@ function MediaDownload({
   const locale = useMobileUiLocale()
   const mimeType = media.mimeType
   const isImage = mimeType.startsWith('image/')
+  const AudioPlayer = mimeType.startsWith('audio/') ? audioPlayer : undefined
+  const streams = !isImage && !AudioPlayer && isProgressiveMp4Candidate(mimeType)
   const mediaPath = mobileFileMediaPath(media)
   const mediaRef = useRef(media)
   const refreshRef = useRef(refreshTerminalArtifactSource)
@@ -179,7 +184,7 @@ function MediaDownload({
               setState({ uri })
             }
           }
-          if (!forceFullDownload && !isImage && isProgressiveMp4Candidate(mimeType)) {
+          if (!forceFullDownload && streams) {
             const liveClient: MobileFilePreviewRpcSender = {
               sendRequest: (...args) => (clientRef.current ?? activeClient).sendRequest(...args)
             }
@@ -320,7 +325,7 @@ function MediaDownload({
       activeStream?.dispose()
       releaseOwned()
     }
-  }, [forceFullDownload, mediaKey, mediaPath, mimeType, isImage, attempt])
+  }, [forceFullDownload, mediaKey, mediaPath, mimeType, isImage, streams, attempt])
   if (!isSettledMediaState(state) && (!client || (!connected && !('error' in state)))) {
     return (
       <View style={styles.state}>
@@ -356,6 +361,9 @@ function MediaDownload({
           />
         </View>
       )
+    }
+    if (AudioPlayer) {
+      return <AudioPlayer key={state.uri} uri={state.uri} title={title} />
     }
     return <MobileMediaPlayback key={state.uri} uri={state.uri} mimeType={mimeType} title={title} />
   }

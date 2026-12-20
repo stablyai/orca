@@ -1,3 +1,6 @@
+/** Largest audio or video file that plays inside a chat or on a phone. */
+export const MEDIA_PREVIEW_MAX_BYTES = 256 * 1024 * 1024
+
 export const MEDIA_FILE_MIME_TYPES: Record<string, string> = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',

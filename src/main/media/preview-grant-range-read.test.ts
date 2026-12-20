@@ -51,7 +51,7 @@ describe('readPreviewGrantRange', () => {
     return result?.mediaUrl ?? ''
   }
 
-  it('serves image and PDF grants only to their owning renderer and rejects non-document grants', async () => {
+  it('serves image, PDF and audio grants only to their owning renderer and rejects video grants', async () => {
     const pngUrl = await mint('logo.png', ONE_BY_ONE_PNG)
     const videoUrl = await mint('clip.mp4', Buffer.from([0, 0, 0, 24]))
 
@@ -63,6 +63,11 @@ describe('readPreviewGrantRange', () => {
 
     await expect(
       readPreviewGrantRange({ ...sender, id: sender.id + 1 }, pngUrl, 0, 16)
+    ).rejects.toThrow('Preview is no longer available')
+    const audioUrl = await mint('voice.mp3', Buffer.from([1, 2, 3, 4]))
+    expect(Array.from(await readPreviewGrantRange(sender, audioUrl, 1, 2))).toEqual([2, 3])
+    await expect(
+      readPreviewGrantRange({ ...sender, id: sender.id + 1 }, audioUrl, 0, 4)
     ).rejects.toThrow('Preview is no longer available')
     await expect(readPreviewGrantRange(sender, videoUrl, 0, 4)).rejects.toThrow(
       'Preview is no longer available'

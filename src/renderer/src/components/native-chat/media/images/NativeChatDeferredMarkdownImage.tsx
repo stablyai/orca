@@ -2,17 +2,27 @@ import { useEffect, useRef, useState } from 'react'
 import { basename } from '@/lib/path'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { NativeChatMarkdownImage } from './NativeChatMarkdownImage'
+import { nativeChatMediaPath } from '../../../../../../shared/native-chat/media/native-chat-inline-media'
+import { NativeChatInlineMedia } from '../player/NativeChatInlineMedia'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
+
+type MarkdownImageProps = { src?: string; alt?: string }
+
+/** Markdown image syntax, and links to files the chat shows, reach here for audio and video too. */
+export function NativeChatDeferredMarkdownImage(props: MarkdownImageProps): React.JSX.Element {
+  return props.src && nativeChatMediaPath(props.src) ? (
+    <NativeChatInlineMedia key={props.src} href={props.src} title={props.alt} />
+  ) : (
+    <DeferredMarkdownImage {...props} />
+  )
+}
 
 /**
  * A reply can name hundreds of images. Each preview is a full component (lightbox, actions, lease),
  * so mounting them all at once stalls the row; mount each one the first time it nears the viewport.
  * It then stays mounted, so an open preview never loses its trigger while the transcript moves.
  */
-export function NativeChatDeferredMarkdownImage(props: {
-  src?: string
-  alt?: string
-}): React.JSX.Element {
+function DeferredMarkdownImage(props: MarkdownImageProps): React.JSX.Element {
   const placeholderRef = useRef<HTMLSpanElement>(null)
   const [near, setNear] = useState(false)
   useEffect(() => {

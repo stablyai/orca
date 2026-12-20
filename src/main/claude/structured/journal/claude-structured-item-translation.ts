@@ -25,7 +25,12 @@ export type ClaudeMessageEnvelope = {
 }
 
 export type ClaudeToolUse = { id: string; name: string; input: unknown }
-export type ClaudeToolResult = { toolUseId: string; output: string; failed: boolean }
+export type ClaudeToolResult = {
+  toolUseId: string
+  output: string
+  failed: boolean
+  content: unknown
+}
 
 export function claudeRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -166,7 +171,8 @@ export function claudeToolResults(envelope: ClaudeMessageEnvelope): ClaudeToolRe
               part.type === 'tool_result'
                 ? resultText(part.content)
                 : claudeToolResultText(part.content),
-            failed: claudeToolResultFailed(part)
+            failed: claudeToolResultFailed(part),
+            content: part.content
           }
         ]
       : []

@@ -1772,6 +1772,15 @@
       "waitingOnTasks_one": "En attente de la fin de {{count}} tâche en arrière-plan",
       "waitingOnTasks_other": "En attente de la fin de {{count}} tâches en arrière-plan",
       "waitingOnTasks_many": "En attente de la fin de {{count}} tâches en arrière-plan"
+    },
+    "nativeChatMedia": {
+      "missing": "Fichier introuvable",
+      "failed": "Impossible de charger le fichier",
+      "retry": "{{problem}} · Touchez pour réessayer",
+      "loadHint": "Charge le lecteur",
+      "play": "Lire",
+      "pause": "Pause",
+      "position": "Position"
     }
   },
   "common": {
@@ -5396,6 +5405,11 @@
       "title": "Liens partagés",
       "bots": "Bots",
       "description": "Liens que vous avez publiés."
+    },
+    "nativeChatMedia": {
+      "heading": "Vidéo et audio",
+      "footer": "Si cette option est désactivée, le chat affiche une miniature et charge le fichier quand vous la touchez. Le chargement automatique utilise plus de données.",
+      "loadAutomatically": "Charger automatiquement"
     }
   },
   "sourceControl": {

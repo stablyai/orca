@@ -91,6 +91,7 @@ For supported agents, mobile can open the session in **Chat UI** instead of the 
 - **Device default** — on first launch, mobile asks how sessions should open on this phone. Change it later under **Settings → Chat UI → Open sessions in Chat UI**. The default is terminal until you choose Chat UI.
 - **Per-session** — long-press a session tab and choose **Switch to chat view** or **Switch to terminal view**. That override sticks for that tab without changing the device default.
 - **Composer** — type a reply, `@` mention workspace files or folders, use agent-aware `/` slash commands from the shared catalog (Claude vs Codex sets, with descriptions), attach a photo, or dictate. Attached images appear as removable thumbnails and ride along on send (including image-only sends and multi-image attachments).
+- **Video and audio** — a file an agent links in its reply, shows with `orca chat show` or gets back from a tool appears as a card you tap to load, with a thumbnail for MP4 and MOV videos. To load files without tapping, turn on **Settings → Chat → Video and audio → Load automatically**; this uses more data.
 - **Model and session options** — the composer shows a pill row for the current model and session options. Tap it to pick a model or option (including direct Codex model selection and provider-aware **Fast mode** when the active model supports it) without dropping into the raw terminal.
 - **Desktop still owns the agent** — Chat UI is a view over the paired desktop session, not a separate cloud agent.
 

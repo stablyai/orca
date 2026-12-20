@@ -25485,7 +25485,13 @@
         "remoteImageCopied": "已複製網址",
         "copyRemoteImageUrl": "複製圖片網址",
         "loadRemoteImage": "載入圖片",
-        "openRemoteImageInBrowser": "在瀏覽器中開啟"
+        "openRemoteImageInBrowser": "在瀏覽器中開啟",
+        "openInViewer": "在檢視器中開啟",
+        "playerFailed": "無法載入此檔案。",
+        "playerUnsupported": "此檔案無法在此處播放，可能是格式不受支援。",
+        "playerMissing": "找不到檔案。",
+        "playerTooLarge": "檔案過大，無法在聊天中播放（超過 {{max}}）。",
+        "loadPlayer": "載入"
       },
       "steer": {
         "notAnswered": "尚未回覆",

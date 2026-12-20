@@ -6,6 +6,7 @@ import { useMobileStructuredSessionLaunchDirectory } from '../agent-session/use-
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
 import type { MobileNativeChatImageSource } from '../visual/mobile-native-chat-image-preview'
 import { useCachedKnownWorkspaceRoots } from '../../tabs/use-cached-host-worktrees'
+import type { MobileNativeChatMediaSource } from '../media/mobile-native-chat-media-file'
 import { useMobileNativeChatMarkdownLinks } from './use-mobile-native-chat-markdown-links'
 
 /** A chat's file wiring: `@` picks, transcript links and taps, all read from the folder the host
@@ -17,6 +18,8 @@ export function useMobileNativeChatFiles({
   worktreePath,
   worktreeHostId,
   imageSource,
+  sessionId,
+  activeSessionTabId,
   connState,
   onOpenFile
 }: {
@@ -26,6 +29,8 @@ export function useMobileNativeChatFiles({
   worktreePath: string | null
   worktreeHostId?: string | null
   imageSource: MobileNativeChatImageSource | undefined
+  sessionId: string | null
+  activeSessionTabId?: string | null
   connState: ConnectionState
   onOpenFile: (pathText: string, cwd?: string) => void
 }) {
@@ -73,5 +78,21 @@ export function useMobileNativeChatFiles({
     (pathText: string) => onOpenFile(pathText, pathBase ?? undefined),
     [onOpenFile, pathBase]
   )
-  return { mentionFiles, markdownLinks, openFile }
+  const connected = connState === 'connected'
+  const mediaSource = useMemo<MobileNativeChatMediaSource | undefined>(
+    () =>
+      imageSource?.worktreeId
+        ? {
+            client: imageSource.client,
+            worktreeId: imageSource.worktreeId,
+            connected,
+            ...(pathBase ? { cwd: pathBase } : {}),
+            ...(sessionId && activeSessionTabId
+              ? { nativeChatContext: { tabId: activeSessionTabId, sessionId } }
+              : {})
+          }
+        : undefined,
+    [imageSource, connected, pathBase, sessionId, activeSessionTabId]
+  )
+  return { mentionFiles, markdownLinks, openFile, mediaSource }
 }

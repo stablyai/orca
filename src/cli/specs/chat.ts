@@ -15,5 +15,17 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
       'orca chat rename --name "Migrate auth to OAuth"',
       'orca chat rename --session <sessionId> --name "Release notes" --json'
     ]
+  },
+  {
+    path: ['chat', 'show'],
+    summary: 'Show a video, audio clip or image in the chat this runs in',
+    usage: 'orca chat show <file> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'file'],
+    positionalArgs: ['file'],
+    notes: [
+      'Run it from an agent in an Orca chat. The chat draws a player or the picture right away, on the desktop and on paired phones.',
+      'The file is read where it is, not copied, so keep it in place. Audio and video play up to 256 MB.'
+    ],
+    examples: ['orca chat show ./demo.mp4', 'orca chat show /tmp/voice.mp3 --json']
   }
 ]

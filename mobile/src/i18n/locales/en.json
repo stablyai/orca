@@ -260,6 +260,11 @@
       "title": "Shared links",
       "bots": "Bots",
       "description": "Links you’ve published."
+    },
+    "nativeChatMedia": {
+      "heading": "Video and audio",
+      "footer": "When off, chat shows a thumbnail and loads the file when you tap it. Loading automatically uses more data.",
+      "loadAutomatically": "Load automatically"
     }
   },
   "common": {
@@ -5379,6 +5384,15 @@
       "waitingOnCommands_other": "Waiting on {{count}} commands",
       "waitingOnTasks_one": "Waiting on {{count}} background task",
       "waitingOnTasks_other": "Waiting on {{count}} background tasks"
+    },
+    "nativeChatMedia": {
+      "missing": "File not found",
+      "failed": "Couldn't load file",
+      "retry": "{{problem}} · Tap to retry",
+      "loadHint": "Loads the player",
+      "play": "Play",
+      "pause": "Pause",
+      "position": "Position"
     }
   },
   "sourceControl": {

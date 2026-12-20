@@ -26436,7 +26436,13 @@
         "remoteImageCopied": "URL скопирован",
         "copyRemoteImageUrl": "Копировать URL изображения",
         "loadRemoteImage": "Загрузить изображение",
-        "openRemoteImageInBrowser": "Открыть в браузере"
+        "openRemoteImageInBrowser": "Открыть в браузере",
+        "openInViewer": "Открыть в просмотрщике",
+        "playerFailed": "Не удалось загрузить этот файл.",
+        "playerUnsupported": "Этот файл нельзя воспроизвести здесь. Возможно, его формат не поддерживается.",
+        "playerMissing": "Файл не найден.",
+        "playerTooLarge": "Слишком большой файл для воспроизведения в чате (более {{max}}).",
+        "loadPlayer": "Загрузить"
       },
       "steer": {
         "notAnswered": "Без ответа",

@@ -17,7 +17,7 @@ import { getFloatingWorkspaceFileRoots } from '../../worktrees/floating-workspac
 import { isDeviceNamespacePath, isNetworkSharePath } from './automatic-load-path-text'
 import { isWindowsReservedDeviceName } from '../../../filesystem/windows-entry-name'
 import { NOT_A_REGULAR_FILE_MESSAGE } from '../../../filesystem/local-file-io/local-regular-file-read'
-import { isChatImageTarget } from './chat-image-target'
+import { assertChatFileTarget, writtenChatFile } from './chat-image-target'
 import {
   realpathAcrossWslDriveMount,
   windowsFsPath
@@ -27,8 +27,6 @@ import { resolveProjectFolderLinkPath } from '../../shell/project-folder-link-pa
 const USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE =
   'Access denied: a file opened by name needs an absolute path.'
 const USER_FILE_ACCESS: LocalFileAccess = { kind: 'user-file' }
-
-const CHAT_IMAGE_TYPE_MESSAGE = 'Access denied: a chat can only show local image files.'
 
 export async function resolveDesktopAuthorizedPath(
   targetPath: string,
@@ -117,12 +115,16 @@ async function resolveDocumentResourcePath(
   return realTarget
 }
 
-/** Chat accepts absolute images by real target type; network shares are readable only inside registered project roots. */
-async function resolveChatImagePath(targetPath: string, store: RuntimeStore): Promise<string> {
+/** Chat accepts absolute files by real target type; network shares are readable only inside registered project roots. */
+async function resolveChatFilePath(
+  targetPath: string,
+  store: RuntimeStore,
+  kind: 'chat-image' | 'chat-media'
+): Promise<string> {
   if (typeof targetPath !== 'string' || !isAbsolute(targetPath)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  const resolvedTarget = resolve(targetPath)
+  const resolvedTarget = await writtenChatFile(resolve(targetPath))
   if (isRefusedAutomaticLoadPath(resolvedTarget)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
@@ -138,9 +140,7 @@ async function resolveChatImagePath(targetPath: string, store: RuntimeStore): Pr
     await resolveDesktopAuthorizedPath(realTarget, store)
   }
   // A .png symlink to a secret is not an image.
-  if (!(await isChatImageTarget(realTarget))) {
-    throw new Error(CHAT_IMAGE_TYPE_MESSAGE)
-  }
+  await assertChatFileTarget(kind, realTarget)
   return realTarget
 }
 
@@ -193,8 +193,8 @@ function parseLocalFileAccess(access: unknown): LocalFileAccess | undefined {
   if (access.kind === 'user-file') {
     return { kind: 'user-file' }
   }
-  if (access.kind === 'chat-image') {
-    return { kind: 'chat-image' }
+  if (access.kind === 'chat-image' || access.kind === 'chat-media') {
+    return { kind: access.kind }
   }
   if (
     access.kind === 'document-folder' &&
@@ -242,8 +242,9 @@ function declaredKindRule(
         ? (targetPath) => resolveDocumentResourcePath(targetPath, fileAccess.documentPath)
         : undefined
     case 'chat-image':
+    case 'chat-media':
       return operation === 'read'
-        ? (targetPath) => resolveChatImagePath(targetPath, store)
+        ? (targetPath) => resolveChatFilePath(targetPath, store, fileAccess.kind)
         : undefined
     case 'document-folder':
       return operation === 'import-into'
@@ -276,7 +277,7 @@ export async function resolveLocalRequestPath(
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   // Device names must be refused before any automatic load, even inside projects.
-  const automaticLoad = fileAccess.kind === 'document-resource' || fileAccess.kind === 'chat-image'
+  const automaticLoad = ['document-resource', 'chat-image', 'chat-media'].includes(fileAccess.kind)
   if (automaticLoad && isRefusedAutomaticLoadPath(resolve(targetPath))) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }

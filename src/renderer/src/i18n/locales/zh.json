@@ -24299,7 +24299,13 @@
         "remoteImageCopied": "已复制 URL",
         "copyRemoteImageUrl": "复制图片 URL",
         "loadRemoteImage": "加载图片",
-        "openRemoteImageInBrowser": "在浏览器中打开"
+        "openRemoteImageInBrowser": "在浏览器中打开",
+        "openInViewer": "在查看器中打开",
+        "playerFailed": "无法加载此文件。",
+        "playerUnsupported": "此文件无法在此处播放，可能是格式不受支持。",
+        "playerMissing": "找不到文件。",
+        "playerTooLarge": "文件过大，无法在聊天中播放（超过 {{max}}）。",
+        "loadPlayer": "加载"
       },
       "steer": {
         "notAnswered": "未回复",

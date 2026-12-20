@@ -28,7 +28,12 @@ import { NativeChatToolRunMemberList } from './NativeChatToolRunMemberList'
 import { NativeChatBrowserRunPageButton } from './NativeChatBrowserPageButton'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatMcpApps } from '../../mcp-apps/NativeChatMcpApps'
-import { nativeChatToolRunViewedImages } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
+import { NativeChatInlineMedia } from '../../media/player/NativeChatInlineMedia'
+import { absolutePathToFileUri } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import {
+  nativeChatToolRunMedia,
+  nativeChatToolRunViewedImages
+} from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
 /** Insert keyed asides before their block or after the final block. */
@@ -131,6 +136,7 @@ export function NativeChatToolRun({
     [activeTurnIsWorking, blocks, trailing]
   )
   const viewedImages = useMemo(() => nativeChatToolRunViewedImages(headerBlocks), [headerBlocks])
+  const returnedMedia = useMemo(() => nativeChatToolRunMedia(headerBlocks), [headerBlocks])
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
   const showsHeader = !hasAskCall || callCount > 0
@@ -225,6 +231,9 @@ export function NativeChatToolRun({
         runtimeContext={runtimeContext}
         className="mb-0 mt-1"
       />
+      {returnedMedia.map((path) => (
+        <NativeChatInlineMedia key={path} href={absolutePathToFileUri(path)} />
+      ))}
       <NativeChatMcpApps blocks={headerBlocks} />
       <NativeChatExpandable deferMount={deferToolRunMount} open={open && showsHeader}>
         <NativeChatToolRunMemberList

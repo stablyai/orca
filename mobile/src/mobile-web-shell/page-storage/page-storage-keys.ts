@@ -33,6 +33,8 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminalLinkOpenMode',
   /** Chat text size, font and spacing, so an open chat follows Settings too. */
   'orca:nativeChatText',
+  /** Whether chat video and audio loads by itself, so an open chat follows Settings. */
+  'orca:nativeChatMediaLoad',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
   'orca:fileExplorerCompactFolders',
@@ -64,6 +66,8 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminalFontStyle',
   /** Chat text size, font and spacing; a pinch in a chat saves here. */
   'orca:nativeChatText',
+  /** Whether chat video and audio loads by itself or at a tap. */
+  'orca:nativeChatMediaLoad',
   /** The New Tab sheet's Chat or CLI pick. */
   'orca:newAgentSurface',
   /** Whether usage bars show the percentage used or remaining. */
@@ -91,6 +95,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalSplitLayout',
   'orca:terminalFontStyle',
   'orca:nativeChatText',
+  'orca:nativeChatMediaLoad',
   'orca:newAgentSurface',
   'orca:usagePercentageDisplay',
   'orca:fileExplorerCompactFolders',

@@ -32,6 +32,7 @@ import {
   NativeChatMarkdownImageLinkContext,
   NativeChatMarkdownImage
 } from '../media/images/NativeChatMarkdownImage'
+import { nativeChatMediaPath } from '../../../../../shared/native-chat/media/native-chat-inline-media'
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
 import {
   CommentMarkdownCarouselImageContext,
@@ -235,6 +236,10 @@ function NativeChatMarkdownImageFallback({
   const insideLink = useContext(NativeChatMarkdownImageLinkContext) !== undefined
   if (!src) {
     return alt ? <span>{alt}</span> : null
+  }
+  // The link above a drawn file already names it.
+  if (!alt && nativeChatMediaPath(src)) {
+    return null
   }
   const label = alt || src
   if (insideLink) {
