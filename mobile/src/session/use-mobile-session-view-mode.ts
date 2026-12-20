@@ -2,7 +2,7 @@ import { settleSessionPreferenceRead } from './session-preference-read'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import {
-  loadDefaultSessionView,
+  readDefaultSessionViewPreference,
   readSessionViewOverridesPreference,
   updateSessionViewOverride,
   type MobileSessionView,
@@ -118,10 +118,11 @@ export function useMobileSessionViewMode(args: {
   useFocusEffect(
     useCallback(() => {
       let active = true
-      void settleSessionPreferenceRead(loadDefaultSessionView()).then((view) => {
+      void settleSessionPreferenceRead(readDefaultSessionViewPreference()).then((preference) => {
         if (active) {
-          if (view) {
-            setDefaultView(view)
+          if (preference?.loaded) {
+            // Opening an existing tab must not change the launch mode sent to the host.
+            setDefaultView(preference.value ?? 'chat')
           }
           setDefaultViewReady(true)
         }

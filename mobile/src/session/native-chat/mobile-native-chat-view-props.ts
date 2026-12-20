@@ -29,6 +29,8 @@ export type MobileNativeChatInputLockReason = 'disconnected' | 'unreachable' | '
 
 export type MobileNativeChatViewProps = MobileNativeChatSendProps &
   Omit<ComponentProps<typeof MobileNativeChatPromptCard>, 'answering' | 'requiresTerminal'> & {
+    terminalOutput?: React.JSX.Element | null
+    terminalFooter?: React.JSX.Element
     // Keep raw messages to distinguish loading from a loaded transcript filtered to empty.
     itemNavigation?: MobileSessionItemNavigation | null
     /** Workers' open prompts for a coordinator chat; shown above the chat's own prompt. */

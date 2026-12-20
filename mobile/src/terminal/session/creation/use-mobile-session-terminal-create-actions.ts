@@ -191,7 +191,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
       if (prev) {
         unsubscribeTerminal(prev)
       }
-      if (sourceFork || options?.terminalView) {
+      if (!agent || sourceFork || options?.terminalView) {
         scope.nativeChatController.setTabView(created.id, 'terminal')
       }
       pendingSelectionRef.current = { kind: 'tab', tabId: created.id }

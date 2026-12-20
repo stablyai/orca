@@ -59,7 +59,10 @@ export function useMobileSessionController() {
     useMobileSessionNativeChatDictation(feedbackCapabilities, sendLiveTerminalInput, itemLink)
   )
   // Chat covers a split, so only its own terminal stays visible; this is the ref's one writer per commit.
-  if (nativeChatDictation.showNativeChat) {
+  if (nativeChatDictation.readOnlyTerminalHandle) {
+    // Automatic viewing needs neither the terminal WebView nor an input lease.
+    nativeChatDictation.visibleTerminalHandles = []
+  } else if (nativeChatDictation.showNativeChat) {
     nativeChatDictation.visibleTerminalHandles = nativeChatDictation.activeHandle
       ? [nativeChatDictation.activeHandle]
       : []

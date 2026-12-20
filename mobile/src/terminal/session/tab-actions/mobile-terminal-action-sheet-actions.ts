@@ -13,7 +13,7 @@ export function getMobileTerminalActionSheetActions<
   target: Target | null
   tabs: readonly Tab[]
   isTabChatView: (tabId: string) => boolean
-  nativeChatTranscriptIsLocalReadable: boolean
+  readOnly: boolean
   onToggleChat: (tabId: string) => void
   /** Continue in chat, for a terminal whose conversation a chat can take over. */
   chatContinuationActions: ActionSheetAction[]
@@ -27,16 +27,19 @@ export function getMobileTerminalActionSheetActions<
   if (!target) {
     return []
   }
+  const chatActions = getMobileNativeChatToggleActions({
+    terminalHandle: target.handle,
+    tabs: args.tabs,
+    isTabChatView: args.isTabChatView,
+    onToggle: args.onToggleChat,
+    t
+  })
+  if (args.readOnly) {
+    return chatActions
+  }
   const phoneMode = args.isPhoneMode(target.handle)
   return [
-    ...getMobileNativeChatToggleActions({
-      terminalHandle: target.handle,
-      tabs: args.tabs,
-      isTabChatView: args.isTabChatView,
-      nativeChatTranscriptIsLocalReadable: args.nativeChatTranscriptIsLocalReadable,
-      onToggle: args.onToggleChat,
-      t
-    }),
+    ...chatActions,
     ...args.chatContinuationActions,
     {
       id: 'toggleDisplayMode',

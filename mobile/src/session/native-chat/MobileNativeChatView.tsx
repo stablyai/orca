@@ -63,6 +63,8 @@ type Props = ComposerTrayProps & MobileNativeChatMicProps & MobileNativeChatView
 
 export function MobileNativeChatView({
   itemNavigation,
+  terminalOutput,
+  terminalFooter,
   messages,
   folded,
   status,
@@ -127,28 +129,17 @@ export function MobileNativeChatView({
   structuredComposer: structured = null,
   ask,
   askKey,
-  onDismissAsk,
-  onAnswerAsk,
-  askPending,
-  askSendSource,
   askRequiresTerminal = false,
-  onAnswerInTerminal,
-  onCancelAsk,
-  onCancelPrompt,
-  onCollapseAsk,
-  onCollapsePrompt,
   collapsedPrompt,
   question,
-  onAnswerQuestion,
-  questionAttachTo,
   permission,
   workerDock,
   workerApprovals,
   promptKey,
-  onRespondPermission,
   composerTray: { content: trayContent, composerInputRef: inputRef, ...tray } = NO_COMPOSER_TRAY,
   onOpenFile,
-  keyboardInset = 0
+  keyboardInset = 0,
+  ...promptCardProps
 }: Props): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -186,9 +177,11 @@ export function MobileNativeChatView({
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
-    held: structuredActivityUi
-      ? status !== 'ready'
-      : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null,
+    held:
+      terminalFooter != null ||
+      (structuredActivityUi
+        ? status !== 'ready'
+        : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null),
     send: onSend,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
@@ -326,12 +319,10 @@ export function MobileNativeChatView({
       <MobileNativeChatPromptCard
         key={promptKey ?? undefined}
         answering={promptOwnsInput && keyboardInset > 0}
-        {...{ askPending, askSendSource, ask, askKey, onDismissAsk, onAnswerAsk }}
-        {...{ onCancelAsk, onCancelPrompt, onCollapseAsk }}
-        requiresTerminal={askRequiresTerminal}
-        {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
-        {...{ questionAttachTo, onAnswerInTerminal, notice }}
+        {...promptCardProps}
+        {...{ ask, askKey, permission, question, notice }}
         collapsedPrompt={collapsed}
+        requiresTerminal={askRequiresTerminal}
       />
       <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
         <MobileNativeChatDraftComposer
@@ -362,12 +353,15 @@ export function MobileNativeChatView({
     </>
   )
 
-  if (readFailedFinally && emptyStateView) {
+  if (!terminalOutput && readFailedFinally && emptyStateView) {
     return <View style={rootStyle}>{emptyStateView}</View>
   }
 
+  // Filtering can leave no rows even when the host returned transcript events.
   const body =
-    status === 'loading' && messages.length === 0 ? (
+    terminalOutput && (folded.length === 0 || list.rows.length === 0 || status === 'error') ? (
+      terminalOutput
+    ) : status === 'loading' && messages.length === 0 ? (
       <MobileStateView
         loading
         title={t('session.nativeChatView.loading', 'Loading conversation…')}
@@ -408,9 +402,14 @@ export function MobileNativeChatView({
       <GestureHandlerRootView style={styles.gestureRoot}>
         <MobileNativeChatComposerMenuHost testID="native-chat-view" style={rootStyle}>
           {body}
-          <MobileNativeChatLowerRegion scopeKey={sendSurfaceId} composerPresent={!promptOwnsInput}>
-            {lowerContent}
-          </MobileNativeChatLowerRegion>
+          {terminalFooter ?? (
+            <MobileNativeChatLowerRegion
+              scopeKey={sendSurfaceId}
+              composerPresent={!promptOwnsInput}
+            >
+              {lowerContent}
+            </MobileNativeChatLowerRegion>
+          )}
         </MobileNativeChatComposerMenuHost>
       </GestureHandlerRootView>
     </MobileNativeChatOpenFileContext>

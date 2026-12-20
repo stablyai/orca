@@ -1,6 +1,6 @@
 import { readListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import Constants from 'expo-constants'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { readRuntimeStatusProbe } from '../transport/connection/runtime-status-probe'
@@ -102,6 +102,18 @@ export function useMobileSessionNativeChatDictation(
     onSendResolved: nativeChatSendError.clear
   })
   const { toggleTabChatView, showNativeChat, showNativeChatRef } = nativeChatController
+  const terminalOutputHandle =
+    activeSessionTab?.type === 'terminal' &&
+    activeSessionTab.terminal === activeHandle &&
+    nativeChatController.isTabChatView(activeSessionTab.id)
+      ? activeHandle
+      : null
+  const readOnlyTerminalHandle =
+    !showNativeChat || nativeChatController.guardedTerminalChat ? terminalOutputHandle : null
+  const readOnlyTerminalHandleRef = useRef(readOnlyTerminalHandle)
+  useLayoutEffect(() => {
+    readOnlyTerminalHandleRef.current = readOnlyTerminalHandle
+  }, [readOnlyTerminalHandle])
   nativeChatSendError.bannerMountedRef.current = showNativeChat
   nativeChatSendError.keepWhile(nativeChatController.nativeChatCommandRefusalCauses)
   const nativeChatOverlayInputLockReason = mobileNativeChatOverlayInputLockReason(
@@ -112,7 +124,7 @@ export function useMobileSessionNativeChatDictation(
   const routeKey = nativeChatScopeKey ?? `${hostId}\0${worktreeId}`
   const getSendCompletionGeneration = useMobileSendCompletionGeneration({
     onBlur: resetLiveInputFocus,
-    surfaceKey: JSON.stringify([routeKey, activeHandle, showNativeChat])
+    surfaceKey: JSON.stringify([routeKey, activeHandle, showNativeChat, readOnlyTerminalHandle])
   })
 
   const paneKey = sessionTabPaneKey(activeSessionTab)
@@ -153,7 +165,12 @@ export function useMobileSessionNativeChatDictation(
     nativeChatController,
     getSendCompletionGeneration,
     toggleTabChatView,
-    showNativeChat,
+    terminalOutputHandle,
+    readOnlyTerminalHandle,
+    readOnlyTerminalHandleRef,
+    canSend: scope.canSend && !readOnlyTerminalHandle,
+    canCompose: scope.canCompose && !readOnlyTerminalHandle,
+    showNativeChat: showNativeChat || readOnlyTerminalHandle !== null,
     showNativeChatRef,
     ...sessionDictation
   }

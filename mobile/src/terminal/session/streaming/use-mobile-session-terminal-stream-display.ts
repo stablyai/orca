@@ -26,7 +26,7 @@ export function useMobileSessionTerminalStreamDisplay(
   } = scope
   const nativeChatStream = useMobileNativeChatTerminalStream({
     showNativeChat,
-    activeHandle,
+    activeHandle: scope.readOnlyTerminalHandle ? null : activeHandle,
     activeTabType: activeSessionTab?.type ?? null,
     leaseReady: nativeChatInputLeaseReady,
     streamRevision: coveredStreamRevision,

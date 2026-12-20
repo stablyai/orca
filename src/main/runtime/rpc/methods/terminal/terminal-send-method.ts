@@ -1,3 +1,4 @@
+import { sendTerminalChatFollowUp } from './terminal-chat-follow-up'
 import {
   isTerminalInputPaused,
   TerminalInputPausedError
@@ -51,9 +52,11 @@ export const TERMINAL_SEND_METHODS = [
     share: 'not-shared',
     params: TerminalSend,
     handler: withTerminalInputSequence(
-      async (
-        params,
-        {
+      async function sendTerminalInput(params, context, assertSequenceBinding) {
+        if (params.chatFollowUp) {
+          return sendTerminalChatFollowUp(params, context)
+        }
+        const {
           runtime,
           caller,
           clientId,
@@ -63,9 +66,7 @@ export const TERMINAL_SEND_METHODS = [
           recordMutationReceipt,
           markMutationEffectPossible,
           replayedMutationReceipt
-        },
-        assertSequenceBinding
-      ) => {
+        } = context
         const inputSource = terminalInputSourceForClient(params.client, caller)
         await assertTerminalSendTextsWithinLimit(params)
         if (params.text) {

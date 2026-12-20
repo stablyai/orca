@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export type RuntimeTerminalWriteOptions = {
+  liveOnly?: true
   inputSource?: TerminalInputSource
   inputKind: TerminalInputKind
   /** Exempts Orca-internal writes whose exact bytes must not be rewritten by plugin hooks. */

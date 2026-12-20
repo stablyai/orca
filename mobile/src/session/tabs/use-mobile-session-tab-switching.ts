@@ -14,6 +14,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     worktreeId,
     client,
     sessionTabs,
+    nativeChatController: { isTabChatView },
     setActiveHandle,
     setSplitTerminalHandles,
     setActiveSessionTabId,
@@ -76,7 +77,10 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       ) {
         unsubscribeTerminal(handle)
       }
-      subscribeToTerminal(handle, { intent: 'user' })
+      // A warm WebView can claim the terminal before the next render parks it.
+      if (!matchingTab || !isTabChatView(matchingTab.id)) {
+        subscribeToTerminal(handle, { intent: 'user' })
+      }
       if (client) {
         if (matchingTab) {
           void activateMobileSessionTab(client, {
@@ -95,6 +99,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       client,
       reportActivation,
       sessionTabs,
+      isTabChatView,
       setSplitTerminalHandles,
       subscribeToTerminal,
       unsubscribeTerminal,

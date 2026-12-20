@@ -27,6 +27,7 @@ export type MobileNativeChatIdentity = {
 
 export type MobileNativeChatTab = {
   type: string
+  viewMode?: 'terminal' | 'chat'
   launchAgent?: string | null
   agentStatus?: AgentStatusEntry | null
   nativeChatIdentity?: MobileNativeChatIdentity

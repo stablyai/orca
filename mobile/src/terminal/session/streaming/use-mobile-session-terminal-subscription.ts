@@ -49,6 +49,9 @@ export function useMobileSessionTerminalSubscription(
   } = scope
   const subscribeToTerminal = useCallback(
     (handle: string, options?: MobileTerminalSubscribeOptions): boolean => {
+      if (scope.readOnlyTerminalHandleRef.current === handle) {
+        return false
+      }
       noteExplicitTerminalOpen(scope, handle, options, subscribeToTerminal)
       const { viewportRef, viewportMeasuredRef, terminalFrameRef } =
         getTerminalPaneViewport?.(handle) ?? scope
@@ -312,9 +315,7 @@ export function useMobileSessionTerminalSubscription(
       signalTerminalInventoryRecovery
     ]
   )
-  return {
-    subscribeToTerminal
-  }
+  return { subscribeToTerminal }
 }
 
 export type MobileSessionTerminalSubscriptionModel =
