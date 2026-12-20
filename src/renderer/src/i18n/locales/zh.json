@@ -31904,6 +31904,8 @@
       "copyPath": "复制路径",
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
+      "unreadMessages_one": "{{count}} 条未读消息",
+      "unreadMessages_other": "{{count}} 条未读消息",
       "delete": "删除 bot",
       "settings": "Bot 设置…",
       "share": "共享…",
@@ -33449,6 +33451,7 @@
       "hideSleepingWorkers": "隐藏休眠的工作者",
       "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区",
       "hideShared": "隐藏共享智能体",
+      "showUnreadMessageCounts": "显示未读消息数",
       "hideSleepingBots": "隐藏休眠的 bots",
       "noneMatch": "没有符合这些筛选条件的 bots。",
       "hidePoppedOut": "隐藏已弹出到独立窗口的 bots"

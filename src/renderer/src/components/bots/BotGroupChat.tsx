@@ -1,3 +1,6 @@
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { readBotRow, useBotMessageCount } from './bot-message-counts'
+import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
 import { BotGroupStart } from './BotGroupChatStart'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botGroupReplyDraft } from '../../../../shared/bots/bot-group-mentions'
@@ -97,6 +100,21 @@ export function BotGroupChat({
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
+  const rowKey = placeGroup ? botSidebarEntryKey(placeGroup) : ''
+  const unreadMessages = useBotMessageCount(rowKey, true)
+  useEffect(() => {
+    if (!isVisible || !data || !unreadMessages || !rowKey) {
+      return
+    }
+    const mark = () => {
+      if (isOrcaWindowForegroundFocused()) {
+        readBotRow(rowKey, roomId)
+      }
+    }
+    mark()
+    window.addEventListener('focus', mark)
+    return () => window.removeEventListener('focus', mark)
+  }, [data, isVisible, roomId, rowKey, unreadMessages])
   const loaded = data?.messages ?? EMPTY_MESSAGES
   const messages = useMemo(
     () => botGroupRoomTimeline(loaded, data?.replies),

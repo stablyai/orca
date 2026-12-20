@@ -24,7 +24,11 @@ import { codexBrowserCompletionTitle } from '../../../shared/agent-session/journ
 import { antigravityUserDisplayText } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
-import { resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
+import {
+  isQuietAssistantRow,
+  rootAssistantProse
+} from '../../../shared/agent-session/requests/structured-agent-session-assistant-prose'
+import { markerFollowsWork, resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
 
 export type JournalRequestStatus = {
   hasRequest: boolean
@@ -33,6 +37,7 @@ export type JournalRequestStatus = {
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
+  botReplyCount?: number
 }
 
 type Candidate = JournalStatusItem | Pick<JournalStatusItem, 'position'>
@@ -61,6 +66,31 @@ function* newestCandidates(...populations: Iterable<Candidate>[]): Iterable<Jour
     }
     next[winner] = iterators[winner]!.next()
   }
+}
+
+/** The journal projects one final row per message, regardless of stream revisions. */
+function countBotReplies(
+  select: JournalSqlStatusContext['select'],
+  turnItemId: string,
+  floor: number,
+  commands: Pick<ReadonlySet<string>, 'has'>
+): number {
+  let count = 0
+  for (const { item, position } of select({ kind: 'assistant-prose', turnItemId, floor })) {
+    if (isStructuredAgentSessionCommandRow(item, commands)) {
+      continue
+    }
+    const prose = rootAssistantProse(item)
+    if (!prose.trim() || isQuietAssistantRow(item, prose)) {
+      continue
+    }
+    // Prose before a tool is commentary. A completed background teardown is transparent.
+    if (markerFollowsWork(select({ kind: 'tools', after: position, turnItemId }))) {
+      break
+    }
+    count++
+  }
+  return count
 }
 
 /** Named populations preserve whole-history existence/prompt and strict current-context verdicts. */
@@ -189,6 +219,12 @@ export function readJournalSqlRequestStatus(
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
+    ...(botSession &&
+    latestTurnOrdinal &&
+    latestRequest?.outcome === 'success' &&
+    !resolved.quietAnswer
+      ? { botReplyCount: countBotReplies(selects, latestTurnOrdinal.itemId, floor, commands) }
+      : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {})
   }
 }

@@ -1,3 +1,4 @@
+import { BotMessageBadge } from './BotMessageBadge'
 import React, { useState } from 'react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
@@ -220,7 +221,12 @@ export function BotSidebarRow({
           <BotSidebarRowPicture
             picture={avatar}
             pictureStyle={botAvatarBadgeCutout(badge)}
-            mark={<BotAvatarStatusBadge {...badge} />}
+            mark={
+              <>
+                <BotAvatarStatusBadge {...badge} />
+                <BotMessageBadge entryKey={entryKey} />
+              </>
+            }
             windowMarker={isWindowMarker}
           />
           {/* Opens on pointer rest like Activity's cards, so sweeping across rows doesn't flash them.

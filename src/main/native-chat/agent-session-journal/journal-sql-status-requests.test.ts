@@ -160,6 +160,27 @@ it('treats multi-block quiet markers as quiet and keeps quietAnswer across a new
     ])
   ).toMatchObject({ quietAnswer: true, lastAssistantMessage: 'Earlier.' })
 
+  const work: Row = {
+    itemId: 'tool',
+    turnItemId: 't',
+    scope: turnScope('t'),
+    body: { kind: 'tool-call', name: 'read', state: 'completed', input: {} }
+  }
+  expect(
+    run([
+      turn('t'),
+      reply('progress', 't', 'Looking it up.'),
+      work,
+      reply('a', 't', 'First ', 'message.'),
+      reply('b', 't', 'Second.'),
+      reply(
+        agentJournalItemKey({ provider: 'codex', threadId: 'chat', turnId: 't', ordinal: 5 }),
+        't',
+        MARKER
+      )
+    ]).botReplyCount
+  ).toBe(2)
+
   const outside = run([turn('t1'), reply('a1', 't1', 'NO_REPLY'), prompt('u2', 'Next mail')])
   expect(outside.quietAnswer).toBe(true)
   expect(outside.lastAssistantMessage).toBeUndefined()

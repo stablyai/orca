@@ -331,6 +331,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
           }
         : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
+      ...(state.botReplyCount !== undefined ? { botReplyCount: state.botReplyCount } : {}),
       ...(state.quiet ? { quiet: true as const } : {})
     }
   }

@@ -1,5 +1,5 @@
 import React from 'react'
-import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { Bell, FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
@@ -135,6 +135,13 @@ export function BotSidebarOptionsMenu({
         choices={choices}
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
+      />
+      <DropdownMenuSeparator />
+      <FilterToggleRow
+        icon={<Bell className="size-3.5" />}
+        label={t('bots.options.showUnreadMessageCounts', 'Show unread message counts')}
+        checked={view.showUnreadMessageCounts === true}
+        onChange={(showUnreadMessageCounts) => setView({ showUnreadMessageCounts })}
       />
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />

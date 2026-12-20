@@ -2063,6 +2063,8 @@
       "replying": "Replying",
       "replyingIn": "Replying in {{place}}",
       "replyingOn": "Replying on {{place}}",
+      "unreadMessages_one": "{{count}} unread message",
+      "unreadMessages_other": "{{count}} unread messages",
       "waitingCount": "Waiting on {{count}} events",
       "waitingFor": "Waiting for {{label}}",
       "waitingForUntil": "Waiting for {{label}} · until {{time}}"
