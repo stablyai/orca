@@ -244,30 +244,35 @@ async function send(
   }
 }
 
-/** A role lowered while offline must not wedge the outbox: the refusal goes to history. */
+/** Rolls back what central's row security rejects, so a lowered role never wedges the outbox. */
+export async function unlessRefused<T>(
+  tx: Queryable,
+  run: () => Promise<T>,
+  refused: () => T | Promise<T>
+): Promise<T> {
+  await tx.query('SAVEPOINT refusable')
+  try {
+    const result = await run()
+    await tx.query('RELEASE SAVEPOINT refusable')
+    return result
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === '42501')) {
+      throw error
+    }
+    await tx.query('ROLLBACK TO SAVEPOINT refusable')
+    return refused()
+  }
+}
+
 export async function pushRecord(
   tx: Queryable,
   table: RecordTable,
   before: Row | null,
   after: Row
 ): Promise<SyncConflict[]> {
-  await tx.query('SAVEPOINT record')
-  try {
-    const conflicts = await send(tx, table, before, after)
-    await tx.query('RELEASE SAVEPOINT record')
-    return conflicts
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === '42501')) {
-      throw error
-    }
-    await tx.query('ROLLBACK TO SAVEPOINT record')
-    return [
-      {
-        ticketId: idOf(after.ticket_id),
-        field: table,
-        kept: null,
-        rejected: after
-      }
-    ]
-  }
+  return unlessRefused(
+    tx,
+    () => send(tx, table, before, after),
+    () => [{ ticketId: idOf(after.ticket_id), field: table, kept: null, rejected: after }]
+  )
 }

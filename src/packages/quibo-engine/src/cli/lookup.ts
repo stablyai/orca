@@ -1,4 +1,11 @@
-import { EngineError, type Id, type Machine, type Project, type Ticket } from '../contracts'
+import {
+  EngineError,
+  type Id,
+  type Machine,
+  type Member,
+  type Project,
+  type Ticket
+} from '../contracts'
 import type { EngineConnection } from './engine-connection'
 
 /** Accepts the short number people see, or the id. */
@@ -28,6 +35,10 @@ function findNamed<T extends { id: Id; name: string }>(kind: string, all: T[], r
 
 export async function findMachine(engine: EngineConnection, ref: string): Promise<Machine> {
   return findNamed('machine', await engine.call('machines', 'list'), ref)
+}
+
+export async function findMember(engine: EngineConnection, ref: string): Promise<Member> {
+  return findNamed('member', await engine.call('members', 'list'), ref)
 }
 
 /** Without a name, the only project there is. */

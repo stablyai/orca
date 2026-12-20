@@ -126,6 +126,9 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('database logins for members', () =>
   })
 
   it('is not fooled by a temporary table standing in for the login map', async () => {
+    // Logins have no TEMP by default; an operator may grant it back.
+    const database = new URL(admin.dsn).pathname.slice(1)
+    await admin.db.query(`GRANT TEMPORARY ON DATABASE ${database} TO PUBLIC`)
     const viewer = by('viewer')
     const spoofed = viewer.db.transaction(async (tx) => {
       await tx.query(

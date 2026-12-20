@@ -52,6 +52,14 @@ for db in acme globex; do
 done
 ```
 
+Keep `--create`. It restores the database-level grants: PUBLIC has no `CONNECT` or `TEMPORARY`, and
+each member login has `CONNECT`. Restoring into a database you created yourself exits with no error
+and silently loses them. See [Repair database grants](#repair-database-grants).
+
+Restore the roles even if you think you do not need them. Without them `pg_restore` reports errors
+such as `role "..." does not exist` and leaves the database half restored: drop it, load
+`globals.sql`, and restore again.
+
 - `ERROR: role "postgres" already exists` is expected. Any other error is not.
 - `globals.sql` also sets the superuser's password to the **old** server's password.
 - Member passwords do not change.
@@ -66,6 +74,16 @@ for p in 55461 55462; do $PGBIN/psql -X -At -h 127.0.0.1 -p $p -U postgres -d po
 diff $S/roles-55461.txt $S/roles-55462.txt
 ```
 
+PUBLIC must not be able to connect to, or create temporary tables in, any organization database:
+
+```sh
+for db in acme globex; do
+  $PGBIN/psql -X -At -h 127.0.0.1 -p 55462 -U postgres -d $db \
+    -c "select has_database_privilege('public', current_database(), 'connect'), has_database_privilege('public', current_database(), 'temp')"
+done
+# f|f for each. A t means the database grants were lost.
+```
+
 Sign in with a member's login (`$LOGIN` and `$PASSWORD`, here a member of `globex`):
 
 ```sh
@@ -73,6 +91,22 @@ PGPASSWORD="$PASSWORD" $PGBIN/psql -X -At -h 127.0.0.1 -p 55462 -U "$LOGIN" -d g
 # member|2
 PGPASSWORD="$PASSWORD" $PGBIN/psql -X -At -h 127.0.0.1 -p 55462 -U "$LOGIN" -d acme -c "select count(*) from tickets"
 # ERROR:  permission denied for table tickets
+```
+
+### Repair database grants
+
+Run this in every organization database that was restored without `--create` (or copied some other
+way), as the database owner or a superuser. Any other role only gets a warning and nothing changes.
+Running it again is harmless. Starting the engine or running `quibo-engine init` does **not** repair
+this, because the migration that set the grants has already run.
+
+```sh
+cat > $S/repair.sql <<'SQL'
+SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()) \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), l.login)
+  FROM member_logins l JOIN pg_roles r ON r.rolname = l.login \gexec
+SQL
+$PGBIN/psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55462 -U postgres -d acme -f $S/repair.sql
 ```
 
 ## 4. Point the engine at the new server
@@ -92,6 +126,12 @@ Right after the restore, both servers matched on database owners, every table's 
 password hashes and memberships, row-level security policies, table and function grants, and what
 each of the six logins could see and change. On the new server the engine then created a ticket, a
 comment and a new login, and removing a member disabled their restored login.
+
+A second rehearsal with all migrations up to 0020 (one organization, `acme`, owned by a non-superuser
+with `CREATEROLE`, two member logins) compared policies, table and function grants, database grants
+and role hashes. They were identical after the restore above, and after a restore without `--create`
+followed by the repair. On both restored servers the database owner could still revoke a login and
+create a new one.
 
 Not rehearsed: managed (hosted) Postgres, a different Postgres major version or superuser name, a
 local synced copy (`QUIBO_ENGINE_CENTRAL_DSN`), the installed launchd service, Linux and Windows.
