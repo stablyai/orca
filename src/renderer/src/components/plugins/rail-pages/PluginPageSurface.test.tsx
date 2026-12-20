@@ -27,9 +27,9 @@ it("names the plugin in the page's heading when it would read as Orca's own page
   })
   usePluginPanelsStore.getState().setPlugins([
     {
-      pluginKey: 'acme.tasks',
+      pluginKey: 'acme.fleet',
       consentFingerprint: 'test',
-      name: 'TASKS',
+      name: 'Fleet',
       version: '1.0.0',
       publisher: 'acme',
       status: 'idle',
@@ -38,7 +38,7 @@ it("names the plugin in the page's heading when it would read as Orca's own page
       official: false,
       bundled: false,
       capabilities: [],
-      panels: [{ id: 'home', title: 'Tasks', tabKey: 'plugin:acme.tasks/home', page: true }],
+      panels: [{ id: 'home', title: 'Tasks', tabKey: 'plugin:acme.fleet/home', page: true }],
       commands: [],
       hasWorker: false,
       restarts: 0
@@ -46,9 +46,9 @@ it("names the plugin in the page's heading when it would read as Orca's own page
   ])
   render(
     <TooltipProvider>
-      <PluginPageSurface tabKey="plugin:acme.tasks/home" />
+      <PluginPageSurface tabKey="plugin:acme.fleet/home" />
     </TooltipProvider>
   )
   // In the heading, because the muted text beside it is hidden in a narrow window.
-  expect(screen.getByRole('heading').textContent).toBe('Tasks (acme.tasks)')
+  expect(screen.getByRole('heading').textContent).toBe('Tasks (acme.fleet)')
 })

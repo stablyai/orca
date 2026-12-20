@@ -39,10 +39,7 @@ export default function PluginPageSurface({
   useMobilePageEscape(tabKey === null ? null : closePluginPage)
   const title = panel?.title ?? ''
   // In the heading, since the muted text beside it is hidden in a narrow window.
-  const heading =
-    panel && [title, panel.pluginName].every((name) => isOrcaRailName(name, t))
-      ? `${title} (${panel.pluginKey})`
-      : title
+  const heading = panel && isOrcaRailName(title, t) ? `${title} (${panel.pluginKey})` : title
   // Without naming Esc: a press inside the page stays in the page.
   const closeLabel = t('auto.components.plugins.railPages.close', 'Close page')
   return (
