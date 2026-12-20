@@ -92,10 +92,13 @@ export async function connectTarget(
     return admitConnect(targetId, true, options.quiet === true)
   }
   clearSshCredentialDeclined(targetId)
-  // Only explicit user connects may lift the re-pair and crash-loop caps.
-  const managedEnvironmentId = getManagedOrcadFenceEnvironmentId(
-    getSshTargetRegistryStore()?.getTarget(targetId)
-  )
+  // Only explicit user connects may lift the re-pair, crash-loop, and cached unavailable gates.
+  const registry = getSshTargetRegistryStore()
+  const target = registry?.getTarget(targetId)
+  if (target?.managedServerUnavailable) {
+    registry?.updateTarget(targetId, { managedServerUnavailable: undefined })
+  }
+  const managedEnvironmentId = getManagedOrcadFenceEnvironmentId(target)
   if (managedEnvironmentId) {
     noteRuntimeEnvironmentConnectRequested(managedEnvironmentId)
   }

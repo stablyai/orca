@@ -11,13 +11,11 @@ import {
   type OrcadProfilePreflightResponse
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { assertPosixOrcadHost } from './orcad-remote-host-support'
+import { orcadWindowsNodeCommandLine, orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
 import {
-  orcadWindowsNodeCommandLine,
-  orcadWindowsSlotOpCommand,
-  readOrcadWindowsEncodedAnswer
-} from './orcad-remote-windows-node'
-import { readWindowsOrcadSlotEntry } from './orcad-remote-launch-windows'
-import { ORCAD_WINDOWS_RUNTIME_MARKER } from '../host-state/orcad-windows-host-script'
+  readWindowsOrcadSlotEntry,
+  readWindowsOrcadSlotRuntime
+} from './orcad-remote-launch-windows'
 import { orcadNodeSlotRuntimeCommand, selectOrcadSlotEntryCommand } from './orcad-remote-runtime'
 import { execCommand, isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { SYSTEM_SSH_TRANSPORT_EXIT_CODE } from '../../ssh/system-transport/system-ssh-operation-lifecycle'
@@ -108,6 +106,8 @@ export async function preflightInstalledOrcad(options: {
   )
 }
 
+const POSIX_SHELL_COMMAND_NOT_FOUND_EXIT = 127
+
 async function execPreflightCommand(
   conn: OrcadHostTransport,
   command: string,
@@ -117,9 +117,10 @@ async function execPreflightCommand(
   try {
     return await execCommand(conn, command, options)
   } catch (error) {
-    // Only the remote command's own exit is the host's answer; OpenSSH exits 255 for itself.
+    // Only the remote command's own exit is the host's answer; OpenSSH exits 255 for itself and shells exit 127 before running the candidate.
     const hostExited =
       isSshCommandExitError(error) &&
+      error.exitCode !== POSIX_SHELL_COMMAND_NOT_FOUND_EXIT &&
       !(systemSsh && error.exitCode === SYSTEM_SSH_TRANSPORT_EXIT_CODE)
     if (hostExited || options.signal?.aborted) {
       throw error
@@ -145,10 +146,7 @@ async function windowsOrcadProfilePreflightCommand(
     orcadWindowsSlotOpCommand(host, remoteInstallDir, 'slot-runtime', [remoteInstallDir]),
     { signal: options.signal, wrapCommand: false }
   )
-  const runtime = readOrcadWindowsEncodedAnswer(slotAnswer, ORCAD_WINDOWS_RUNTIME_MARKER)
-  if (!runtime) {
-    throw new Error('The Windows host did not name the runtime this orcad slot needs.')
-  }
+  const runtime = readWindowsOrcadSlotRuntime(slotAnswer)
   const slotEntry = readWindowsOrcadSlotEntry(slotAnswer, host, remoteInstallDir)
   return orcadWindowsNodeCommandLine(runtime, [
     ...(slotEntry ? [slotEntry] : []),

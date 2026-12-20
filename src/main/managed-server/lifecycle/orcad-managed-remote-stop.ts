@@ -5,7 +5,10 @@ import {
   selectOrcadSlotEntryCommand,
   selectOrcadSlotRuntimeCommand
 } from '../install/orcad-remote-runtime'
-import { readWindowsOrcadSlotEntry } from '../install/orcad-remote-launch-windows'
+import {
+  readWindowsOrcadSlotEntry,
+  readWindowsOrcadSlotRuntime
+} from '../install/orcad-remote-launch-windows'
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
@@ -17,10 +20,8 @@ import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-r
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import {
   orcadWindowsNodeCommandLine,
-  orcadWindowsSlotOpCommand,
-  readOrcadWindowsEncodedAnswer
+  orcadWindowsSlotOpCommand
 } from '../install/orcad-remote-windows-node'
-import { ORCAD_WINDOWS_RUNTIME_MARKER } from '../host-state/orcad-windows-host-script'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { parseOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-instance-lock-record'
 import {
@@ -204,10 +205,7 @@ async function runWindowsSlotCommand(
     options,
     orcadWindowsSlotOpCommand(options.host, slotDir, 'slot-runtime', [slotDir])
   )
-  const runtime = readOrcadWindowsEncodedAnswer(slotAnswer, ORCAD_WINDOWS_RUNTIME_MARKER)
-  if (!runtime) {
-    throw new Error('The Windows host did not name the runtime this orcad slot needs.')
-  }
+  const runtime = readWindowsOrcadSlotRuntime(slotAnswer)
   const entry = readWindowsOrcadSlotEntry(slotAnswer, options.host, slotDir)
   const staged = joinRemotePath(options.host, slotDir, `.orcad-stop-command-${randomUUID()}.json`)
   let removeStaged = true

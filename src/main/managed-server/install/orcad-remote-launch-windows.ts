@@ -11,6 +11,7 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/windows-breakaway-launch'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
+  normalizeWindowsDrivePath,
   orcadWindowsNodeCommandLine,
   orcadWindowsSlotOpCommand,
   readOrcadWindowsEncodedAnswer
@@ -60,7 +61,7 @@ export function readWindowsOrcadSlotRuntime(output: string): string {
   if (!runtime) {
     throw new Error('The Windows host did not name the runtime this orcad slot needs.')
   }
-  return runtime
+  return normalizeWindowsDrivePath(runtime)
 }
 
 /** Older host scripts omit entry, implying the legacy single-file launcher. */
@@ -69,10 +70,10 @@ export function readWindowsOrcadSlotEntry(
   host: RemoteHostPlatform,
   slotDir: string
 ): string {
-  return (
+  const entry =
     readOrcadWindowsEncodedAnswer(output, ORCAD_WINDOWS_ENTRY_MARKER) ??
     joinRemotePath(host, slotDir, 'orcad.js')
-  )
+  return entry ? normalizeWindowsDrivePath(entry) : entry
 }
 
 export function windowsOrcadLaunchCommand(
@@ -83,7 +84,7 @@ export function windowsOrcadLaunchCommand(
 ): string {
   const dir = spec.remoteInstallDir
   return orcadWindowsNodeCommandLine(slotRuntime, [
-    ...(slotEntry ? [slotEntry] : []),
+    ...(slotEntry ? [normalizeWindowsDrivePath(slotEntry)] : []),
     WINDOWS_BREAKAWAY_LAUNCH_FLAG,
     // CREATE_ALWAYS removes stale readiness before the launcher returns.
     WINDOWS_BREAKAWAY_STDOUT_FLAG,
