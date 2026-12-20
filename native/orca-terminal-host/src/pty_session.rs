@@ -201,6 +201,15 @@ struct QueuedWrite {
 }
 
 #[cfg(unix)]
+impl Drop for QueuedWrite {
+    fn drop(&mut self) {
+        if let Some(reply) = self.reply.take() {
+            reply(Err("Foreground PTY write interrupted".to_string()));
+        }
+    }
+}
+
+#[cfg(unix)]
 struct WriteQueue {
     chunks: VecDeque<QueuedWrite>,
     queued_bytes: usize,
@@ -792,12 +801,12 @@ impl PtySession {
                             }
                         }
                     };
-                    let Some(chunk) = maybe_chunk else {
+                    let Some(mut chunk) = maybe_chunk else {
                         return;
                     };
 
                     let mut offset = 0usize;
-                    // An unresponsive terminal must not submit after the phone's 10 s RPC expires.
+                    // Bound the native drain independently of the caller's connection and RPC budget.
                     let deadline = chunk
                         .reply
                         .as_ref()
@@ -873,7 +882,7 @@ impl PtySession {
                             }
                         }
                     }
-                    if let Some(reply) = chunk.reply {
+                    if let Some(reply) = chunk.reply.take() {
                         reply(if offset == 0 {
                             Ok(false)
                         } else if offset == chunk.bytes.len() {
@@ -1016,10 +1025,12 @@ impl PtySession {
         let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
         #[cfg(unix)]
         {
-            queue.chunks.clear();
+            let pending = std::mem::take(&mut queue.chunks);
             queue.queued_bytes = 0;
             queue.draining = false;
             queue.overflow_warned = false;
+            drop(queue);
+            drop(pending);
         }
         #[cfg(windows)]
         {

@@ -97,7 +97,7 @@ export async function inspectTerminalHostProcess(args: {
   const incarnationMatches = !expected || expected === session.incarnationId
   if (args.foregroundOnly === true) {
     const requestedAt = Date.now()
-    const guardedInput = session.inputWrites
+    const guardedInput = session.guardedInputRevision
     const sample = incarnationMatches
       ? await session.observeForeground()
       : { verdict: 'unverifiable' as const, reason: 'incarnation_mismatch' }

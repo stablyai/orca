@@ -108,6 +108,10 @@ export abstract class SessionProcessInspection {
     return this._inputWrites
   }
 
+  get guardedInputRevision(): number | undefined {
+    return this.subprocess.writeToForeground ? this.inputWrites : undefined
+  }
+
   get lastActivityAt(): number {
     return this._lastActivityAt
   }
@@ -118,14 +122,15 @@ export abstract class SessionProcessInspection {
   }
 
   protected writeInput(data: string, expectedGroup?: number): boolean | Promise<boolean> {
-    this.noteInputWritten()
-    if (expectedGroup && this.subprocess.writeToForeground) {
+    if (expectedGroup !== undefined) {
+      if (!this.subprocess.writeToForeground) {
+        return false
+      }
+      this.noteInputWritten()
       return this.subprocess.writeToForeground(expectedGroup, data)
     }
+    this.noteInputWritten()
     this.subprocess.write(data)
-    if (expectedGroup && this.subprocess.isInputClosed?.()) {
-      throw new Error('PTY input closed during foreground write')
-    }
     return true
   }
 

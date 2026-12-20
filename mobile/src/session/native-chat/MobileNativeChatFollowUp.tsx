@@ -219,7 +219,7 @@ function FollowUpField({
               )
             : t(
                 'session.nativeChatToggleAction.unknown',
-                'Delivery unknown. Check the terminal before sending again.'
+                'Delivery unknown. Your message may still arrive. Check the terminal before resending.'
               )
       })
     }

@@ -123,7 +123,7 @@ export class LocalPtyProvider implements IPtyProvider {
         ? WRITE_ACCEPTED
         : writeRefused('provider_refused_write')
     }
-    return this.writeWithSettlement(id, data)
+    return writeRefused('provider_cannot_settle')
   }
 
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
@@ -211,7 +211,9 @@ export class LocalPtyProvider implements IPtyProvider {
           ptyId: id,
           ptyIncarnationId: incarnation,
           authorityGeneration: this.foregroundAuthority,
-          guardedInput: 'in-process',
+          ...('writeToForeground' in proc && typeof proc.writeToForeground === 'function'
+            ? { guardedInput: 'in-process' as const }
+            : {}),
           observationEpoch: ++this.foregroundEpoch,
           capturedAgeMs: Math.max(0, Date.now() - requestedAt)
         }
