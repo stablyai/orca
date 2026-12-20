@@ -74,12 +74,8 @@ export function useBotSidebarReorder(
     },
     [entries]
   )
-  function outside(event: PointerEvent, id: string, count: number) {
+  function outside(event: PointerEvent, id: string) {
     return dropOutsideWindow(event, (target, dropPoint) => {
-      // Window claims transfer one bot. Reject the whole batch with the standard drop error.
-      if (count > 1) {
-        return Promise.resolve(false)
-      }
       const entry = entries.find((candidate) => candidate.id === id)
       if (entry?.kind !== 'bot' || readBotHostState(entry.bot.hostId) !== 'live') {
         return
@@ -116,7 +112,7 @@ export function useBotSidebarReorder(
               if (
                 !id.startsWith('folder:') &&
                 window.api?.ownership?.dropTarget &&
-                outside(event, id, batch.keys.length)
+                outside(event, id)
               ) {
                 return true
               }
@@ -133,7 +129,7 @@ export function useBotSidebarReorder(
               }
               return true
             }
-            return outside(event, id, batch.keys.length)
+            return outside(event, id)
           }
         : undefined,
     getScrollContainer: () => listRef.current
@@ -149,7 +145,7 @@ export function useBotSidebarReorder(
     const keys = selected?.some((entry) => entry.id === id)
       ? selected.map((entry) => entry.id)
       : [id]
-    const session = drag.onHandlePointerDown(event, id, keys.length)
+    const session = drag.onHandlePointerDown(event, id, keys.length, listRef.current)
     if (session) {
       setBatch({ keys, clearSelection: folderDrag?.clearSelection })
     }

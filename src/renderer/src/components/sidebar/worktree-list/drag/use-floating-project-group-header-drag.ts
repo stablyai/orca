@@ -9,10 +9,32 @@ import {
 
 type FloatingDrag = {
   draggedCount: number
+  batchBounds?: DOMRect
+  badge?: HTMLElement | null
   sourceRow: HTMLElement
   pointer: { pointerX: number; pointerY: number }
   shown: ReturnType<typeof createSidebarDragPreview> | null
   release: () => void
+}
+
+function positionPreview(floating: FloatingDrag) {
+  if (!floating.shown) {
+    return
+  }
+  const { badge, batchBounds: bounds, pointer } = floating
+  if (badge && bounds) {
+    // Outside the list, a window transfer takes only the grabbed row.
+    const inside =
+      pointer.pointerX >= bounds.left &&
+      pointer.pointerX < bounds.right &&
+      pointer.pointerY >= 0 &&
+      pointer.pointerY < window.innerHeight
+    const display = inside ? '' : 'none'
+    if (badge.style.display !== display) {
+      badge.style.display = display
+    }
+  }
+  updateSidebarDragPreviewPosition({ ...floating.shown, ...pointer })
 }
 
 /** A header drag that carries a floating copy of its row, as workspace rows do, with the others sliding open. */
@@ -34,15 +56,26 @@ export function useFloatingProjectGroupHeaderDrag(
       ...floating.pointer,
       draggedCount: floating.draggedCount
     })
-    updateSidebarDragPreviewPosition({ ...floating.shown, ...floating.pointer })
+    if (floating.draggedCount > 1) {
+      floating.badge = floating.shown.preview.querySelector<HTMLElement>(
+        '[data-worktree-sidebar-drag-count]'
+      )
+    }
+    positionPreview(floating)
     return () => {
       floating.shown?.preview.remove()
       floating.shown = null
+      floating.badge = null
     }
   }, [draggingGroupId])
   useEffect(() => () => floatingRef.current?.release(), [])
   const onFloatingHandlePointerDown = useCallback(
-    (event: ReactPointerEvent<HTMLElement>, groupId: string, draggedCount = 1) => {
+    (
+      event: ReactPointerEvent<HTMLElement>,
+      groupId: string,
+      draggedCount = 1,
+      batchScope: HTMLElement | null = null
+    ) => {
       const session = onHandlePointerDown(event, groupId)
       if (!session) {
         return null
@@ -53,9 +86,7 @@ export function useFloatingProjectGroupHeaderDrag(
           return
         }
         floating.pointer = { pointerX: move.clientX, pointerY: move.clientY }
-        if (floating.shown) {
-          updateSidebarDragPreviewPosition({ ...floating.shown, ...floating.pointer })
-        }
+        positionPreview(floating)
       }
       const release = (end?: PointerEvent): void => {
         if (end && !matchesDragPointerEnd(session, end)) {
@@ -67,6 +98,7 @@ export function useFloatingProjectGroupHeaderDrag(
       }
       const floating: FloatingDrag = {
         draggedCount,
+        batchBounds: draggedCount > 1 ? batchScope?.getBoundingClientRect() : undefined,
         sourceRow: event.currentTarget,
         pointer: { pointerX: event.clientX, pointerY: event.clientY },
         shown: null,

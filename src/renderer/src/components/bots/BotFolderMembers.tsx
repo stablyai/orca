@@ -1,14 +1,13 @@
+import { Users } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
-import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useBotComputerLabel, useBotHostLabels } from './use-bot-host-label'
 import { BotAvatar } from './BotAvatar'
-import { BotGroupFaces } from './BotGroupFaces'
 import { BotPickFilter, BotPickNoMatches, BotPickRow } from './BotPickList'
 import { FolderGlyph } from './BotFolderMenu'
 import { folderNameKey, type BotFolder } from './bot-sidebar-folders'
@@ -63,7 +62,6 @@ export function BotFolderMembers({
         return {
           entry,
           parent,
-          members,
           detail,
           search: folderNameKey([owner.name, parent?.name, host, about].filter(Boolean).join(' '))
         }
@@ -114,7 +112,7 @@ export function BotFolderMembers({
             getRowKey={rowKey}
             scrollElement={scroll}
             estimateRowHeightPx={ROW_HEIGHT_PX}
-            renderRow={({ entry, parent, members, detail }) => (
+            renderRow={({ entry, parent, detail }) => (
               <BotPickRow
                 key={entry.id}
                 role="checkbox"
@@ -130,11 +128,7 @@ export function BotFolderMembers({
                   entry.kind === 'bot' ? (
                     <BotAvatar bot={entry.bot} className="size-7 rounded-md text-xs" />
                   ) : (
-                    <BotGroupFaces
-                      faces={botGroupFaces(members, botRefKey)}
-                      className="size-7"
-                      slot={28}
-                    />
+                    <Users className="size-7 text-muted-foreground" />
                   )
                 }
                 name={ownerOf(entry).name}
