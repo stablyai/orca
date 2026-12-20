@@ -5,7 +5,7 @@ import type {
   RateLimitWindow
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { validResetAt } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { getWindowSections } from '../../../status-bar/usage/provider-usage-panel'
+import { getWindowSections } from '../../../status-bar/usage/provider-usage-labels'
 
 export const SESSION_WINDOW_MINUTES = 300
 

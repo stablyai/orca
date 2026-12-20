@@ -278,16 +278,15 @@ export async function initializeAcpStructuredSession(
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
   const steering = spec.dialect.sessionSteering
+  const steeringSupported = steering?.supported(initialized) === true
   child.turns = new AcpStructuredTurns({
-    steering: steering?.supported(initialized)
-      ? { sessionId: started.sessionId, protocol: steering }
-      : undefined,
+    steering: steeringSupported ? { sessionId: started.sessionId, protocol: steering } : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
-    ...acpTurnsDialectDeps(launch, child.cwd, started.sessionId),
+    ...acpTurnsDialectDeps(launch, child, started.sessionId, now),
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
@@ -306,7 +305,8 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    ...(spec.dialect.steerCommand && options.hasSteerCommand
+    ...((spec.dialect.steerCommand && options.hasSteerCommand) ||
+    (steering?.live && steeringSupported)
       ? { steering: 'inject' as const }
       : {}),
     catalogListing: options.startListing(),

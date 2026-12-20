@@ -1,7 +1,8 @@
 import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { MobileSessionItemNavigation } from '../../../mobile-session-item-target'
 import { MobileNativeChatInBotChatContext } from '../../mobile-native-chat-bot-identity'
-import { useCallback, useMemo, useContext, useLayoutEffect } from 'react'
+import { useCallback, useMemo, useContext, useLayoutEffect, useSyncExternalStore } from 'react'
+import { recomputeOn } from '../../../../hooks/recompute-on'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileFoldedRequestMail } from '../bot-cards/mobile-bot-request-folded-mail'
 import { View } from 'react-native'
@@ -12,6 +13,9 @@ import { MobileBotUpdateGroupRow, stylesSheet } from '../messages/MobileBotUpdat
 import type { MobileNativeChatTurnDisclosureResult } from '../turn-state/mobile-native-chat-turn-disclosure-types'
 import type { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
 import { mobileBotUpdateGroups, mobileBotUpdateKey } from './mobile-bot-update-groups'
+
+const NEVER_SUBSCRIBE = (): (() => void) => () => {}
+const ZERO = (): number => 0
 
 export function useMobileBotUpdateList(
   { listMessages, resolveRow, presentation }: MobileNativeChatTurnDisclosureResult,
@@ -34,21 +38,37 @@ export function useMobileBotUpdateList(
   }
 ) {
   const enabled = useContext(MobileNativeChatInBotChatContext)
+  const disclosureVersion = useSyncExternalStore(
+    enabled && disclosures.subscribeVersion ? disclosures.subscribeVersion : NEVER_SUBSCRIBE,
+    enabled && disclosures.getVersion ? disclosures.getVersion : ZERO,
+    enabled && disclosures.getVersion ? disclosures.getVersion : ZERO
+  )
   const styles = useThemedStyles(stylesSheet)
   const foldedMail = useMobileFoldedRequestMail(enabled)
   const groups = useMemo(
     () =>
-      enabled
-        ? mobileBotUpdateGroups(
-            listMessages,
-            resolveRow,
-            workerReceipts,
-            workerDock,
-            foldedMail,
-            disclosures.read
-          )
-        : null,
-    [enabled, listMessages, resolveRow, workerReceipts, workerDock, foldedMail, disclosures]
+      recomputeOn([disclosureVersion], () =>
+        enabled
+          ? mobileBotUpdateGroups(
+              listMessages,
+              resolveRow,
+              workerReceipts,
+              workerDock,
+              foldedMail,
+              disclosures.read
+            )
+          : null
+      ),
+    [
+      enabled,
+      listMessages,
+      resolveRow,
+      workerReceipts,
+      workerDock,
+      foldedMail,
+      disclosures,
+      disclosureVersion
+    ]
   )
   const target = itemNavigation?.target.itemId
   const targetGroup = target ? groups?.get(target) : undefined

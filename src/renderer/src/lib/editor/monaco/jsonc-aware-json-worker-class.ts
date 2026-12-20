@@ -13,28 +13,80 @@ function safeDecode(value: string): string {
   }
 }
 
-function extractLogicalPathFromUri(uri: string): string {
-  if (uri.startsWith('diff:')) {
-    // Monaco serializes path colons as `%3A`; decode before splitting `diff:<side>:<owner>:<key>`.
-    const parts = safeDecode(uri.slice('diff:'.length)).split(':')
-    const rawKey = parts[2] ?? ''
-    const decoded = safeDecode(rawKey.replace(/~([0-9a-fA-F]{2})/g, '%$1'))
-    return decoded.replace(/:(?:original|modified)(?::.*)?$/i, '')
+// Editor and diff tab ids lead with the worktree id, whose root may itself end in `.jsonc`; other keys (absolute file paths) count whole.
+function diffTabKeyPathPieces(key: string): string[] {
+  const fileId = key.replace(/^external-change-compare:/, '')
+  if (/^editor(?:-diff)?:/.test(fileId)) {
+    // `editor:<worktree>:<runtime>:<path>` and `editor-diff:<worktree>:<runtime>:<source>:<path>`, each piece URI-encoded.
+    return fileId.split(':').slice(2).map(safeDecode)
   }
-  if (uri.startsWith('diff-section:')) {
-    const parts = safeDecode(uri.slice('diff-section:'.length)).split(':')
-    return safeDecode(parts[1] ?? '')
+  const diffMarker = fileId.indexOf('::diff::')
+  if (diffMarker === -1) {
+    return fileId.split(':')
   }
-  return safeDecode(uri)
+  // `<worktree>::diff::<source>::<path>`
+  return fileId.slice(diffMarker).split(':')
 }
+
+function isJsoncModel(uri: string): boolean {
+  if (!DIFF_MODEL_URI.test(uri)) {
+    return JSONC_MODEL_PATH.test(safeDecode(uri))
+  }
+  const pieces = safeDecode(uri).split(':')
+  if (uri.startsWith('diff-section:')) {
+    // `diff-section:<worktree>:<area>:<path>:<generation>:<side>`; Monaco unescapes the worktree's colons, so read the path from the end.
+    return JSONC_MODEL_PATH.test(pieces.at(-3) ?? '')
+  }
+  // `diff:<side>:<owner key>:<model key>`, with each key's `%` escapes written as `~`.
+  return pieces
+    .slice(2)
+    .some((piece) =>
+      diffTabKeyPathPieces(safeDecode(piece.replace(/~([0-9a-fA-F]{2})/g, '%$1'))).some((part) =>
+        JSONC_MODEL_PATH.test(part)
+      )
+    )
+}
+
+type Validation = ReturnType<JSONWorker['doValidation']>
 
 /** Monaco applies one JSON diagnostics setting to every model; JSONC models get VS Code's JSONC severities. */
 export class JsoncAwareJSONWorker extends JSONWorker {
-  override async doValidation(
-    uri: string
-  ): Promise<{ code?: number | string; severity?: number; message?: string }[]> {
+  private readonly manifests = new Map<string, { latest: Validation; pending: number }>()
+
+  // Monaco publishes each result by URI, even if a newer validation finished first.
+  override async doValidation(uri: string): Validation {
+    const request = this.validateDocument(uri)
+    if (!this._languageSettings.orcaManifests?.[uri]) {
+      return request
+    }
+    const group = this.manifests.get(uri) ?? { latest: request, pending: 0 }
+    if (group.pending) {
+      // One transient resolution failure would otherwise reject every overlapping validation.
+      const latest: Validation = request.catch(() =>
+        group.latest === latest ? this.validateDocument(uri) : group.latest
+      )
+      group.latest = latest
+    }
+    group.pending++
+    this.manifests.set(uri, group)
+    try {
+      for (;;) {
+        const latest = group.latest
+        const diagnostics = await latest
+        if (latest === group.latest) {
+          return diagnostics
+        }
+      }
+    } finally {
+      if (--group.pending === 0) {
+        this.manifests.delete(uri)
+      }
+    }
+  }
+
+  private async validateDocument(uri: string): Validation {
     const isDiff = DIFF_MODEL_URI.test(uri)
-    const isJsonc = JSONC_MODEL_PATH.test(extractLogicalPathFromUri(uri))
+    const isJsonc = isJsoncModel(uri)
     if (!isJsonc && !isDiff) {
       return super.doValidation(uri)
     }
