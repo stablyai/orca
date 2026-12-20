@@ -23,7 +23,7 @@ import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/co
 const loadDetails = vi.hoisted(() =>
   vi.fn<
     (args: {
-      item: { number: number }
+      item: { number: number; repoHostId?: string }
       wakeWslDistro?: boolean
     }) => Promise<GitHubWorkItemDetails | null>
   >()
@@ -59,6 +59,8 @@ const repo: Repo = {
   addedAt: 0,
   kind: 'git'
 }
+// The same repo id on an SSH host; unstamped items resolve to the local row listed last.
+const twinRepo: Repo = { ...repo, path: '/twin/sample-repo', executionHostId: 'ssh:twin' }
 const itemFor = (type: 'issue' | 'pr', number: number): GitHubWorkItem => ({
   id: `fixture-${type}-${number}`,
   type,
@@ -78,7 +80,7 @@ function Harness(): React.JSX.Element | null {
   const detail = useTaskPageGitHubDetail({
     pageData,
     openTaskPage: noop,
-    repos: [repo],
+    repos: [twinRepo, repo],
     selectedRepos: [repo],
     primaryRepo: repo,
     setGithubMode: noop,
@@ -185,4 +187,18 @@ it.each([
   )
   expect(reads()[0]).toEqual([7, true])
   expect(reads().slice(1)).not.toContainEqual([7, true])
+})
+
+it('wakes a same-id twin on another host opened over the refused local one', async () => {
+  const local = itemFor('issue', 7)
+  const twin: GitHubWorkItem = { ...local, repoHostId: toSshExecutionHostId('twin') }
+  await act(async () => useAppStore.getState().openTaskPage({ openGitHubWorkItem: local }))
+  await act(async () => useAppStore.getState().openTaskPage({ openGitHubWorkItem: twin }))
+  const byHost = loadDetails.mock.calls.map(([args]) => [
+    args.item.repoHostId ?? 'local',
+    args.wakeWslDistro
+  ])
+  expect(byHost[0]).toEqual(['local', true])
+  expect(byHost.slice(1)).not.toContainEqual(['local', true])
+  expect(byHost.filter(([host]) => host === twin.repoHostId)).toEqual([[twin.repoHostId, true]])
 })
