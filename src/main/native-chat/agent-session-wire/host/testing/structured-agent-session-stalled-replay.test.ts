@@ -26,11 +26,13 @@ afterEach(async () => {
   installProviderRelayRoute(null)
 })
 
-it.each([false, true])(
+it.each(['none', 'before-publish', 'parked-recovery'] as const)(
   'retains one send across replay and advancement (transient acquisition failure: %s)',
   async (transient) => {
     let retained = false
     let acquisitions = 0
+    let cursorAvailable = true
+    let recoveringFromPark = false
     const tail = {
       ...relay('exited-tail', { code: 143, signal: null }),
       chatKey: SESSION,
@@ -41,7 +43,7 @@ it.each([false, true])(
     registerReattachableProviderRelayAgent(tail.agent!, { provider: 'codex', opensEnded: true })
     installProviderRelayRoute({
       current: async () => client,
-      all: async () => [client],
+      all: async () => (cursorAvailable ? [client] : []),
       appVersion: 'test',
       idleStopMs: () => null
     })
@@ -50,6 +52,10 @@ it.each([false, true])(
       wrapAdapter: (adapter) => ({
         ...adapter,
         acquire: async (input) => {
+          if (recoveringFromPark) {
+            recoveringFromPark = false
+            cursorAvailable = true
+          }
           const child = await adapter.acquire(input)
           if (!retained || input.identity.sessionId !== SESSION) {
             return child
@@ -85,7 +91,7 @@ it.each([false, true])(
     const queued = rig.send('waiting for replay', undefined, { internal: true })
     await queued.result
     await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
-    if (transient) {
+    if (transient === 'before-publish') {
       rig.failNextStart(
         new AgentSessionAcquisitionExitProvenError(
           Object.assign(new Error('temporary launch pressure'), { code: 'EAGAIN' })
@@ -121,16 +127,36 @@ it.each([false, true])(
     const delivered = () => rig!.dispatch.mock.calls.map(([input]) => input.clientMessageId)
     expect(delivered()).toEqual([other.id])
 
+    let recovered = 0
+    if (transient === 'parked-recovery') {
+      const ending = sessions.get(SESSION)!.lastEndedChild
+      cursorAvailable = false
+      recoveringFromPark = true
+      rig.failNextStart(
+        new AgentSessionAcquisitionExitProvenError(
+          Object.assign(new Error('temporary launch pressure'), { code: 'EAGAIN' })
+        )
+      )
+      await conversationDelivery.loop.wake(SESSION)
+      expect(recoveringFromPark).toBe(false)
+      expect(sessions.get(SESSION)!.lastEndedChild).toBe(ending)
+      await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+      expect(acquisitions).toBe(3)
+      await exit(true)
+      expect(acquisitions).toBe(3)
+      recovered = 1
+    }
+
     tail.ackedSeq++
     await conversationDelivery.loop.wake(SESSION)
-    expect(acquisitions).toBe(3)
+    expect(acquisitions).toBe(3 + recovered)
     await exit(true)
-    expect(acquisitions).toBe(3)
+    expect(acquisitions).toBe(3 + recovered)
     tail.nextSeq++
     await conversationDelivery.loop.wake(SESSION)
-    expect(acquisitions).toBe(4)
+    expect(acquisitions).toBe(4 + recovered)
     await exit(true)
-    expect(acquisitions).toBe(4)
+    expect(acquisitions).toBe(4 + recovered)
     retained = false
     await conversationDelivery.loop.wake(SESSION)
     await eventually(async () =>

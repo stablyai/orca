@@ -44,6 +44,8 @@ export async function stalledStructuredAgentReplay(
       previous.ending !== ended
     if (!stalled && cursor !== null) {
       session.replayProgress = { submissionId, cursor, ending: ended }
+    } else if (cursor === null && previous?.submissionId === submissionId) {
+      previous.ending = ended
     }
     return stalled
   })
