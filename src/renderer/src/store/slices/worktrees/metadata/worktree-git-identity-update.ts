@@ -64,19 +64,44 @@ export function createUpdateWorktreeGitIdentity(
     const nextHeadFor = (worktree: Worktree): string => identity.head ?? worktree.head
     const nextBranchFor = (worktree: Worktree): string =>
       identity.branch === null ? '' : (identity.branch ?? worktree.branch)
-    const initial = worktreeGitRows(get(), worktreeId, ownerHostId).row
-    if (
-      !initial ||
-      (nextHeadFor(initial) === initial.head && nextBranchFor(initial) === initial.branch)
-    ) {
+    const targets = worktreeGitRows(get(), worktreeId, ownerHostId)
+    const worktree = targets.row
+    if (!worktree) {
+      return
+    }
+    const identityChanged = (row: Worktree): boolean =>
+      nextHeadFor(row) !== row.head || nextBranchFor(row) !== row.branch
+    const changed = identityChanged(worktree)
+    if (!changed && (!targets.detectedRow || !identityChanged(targets.detectedRow))) {
       return
     }
 
     set((s) => {
-      const targets = worktreeGitRows(s, worktreeId, ownerHostId)
-      const worktree = targets.row
-      if (!worktree) {
-        return s
+      const detected = selectDetectedWorktreesByRepo(s)?.[repoId]
+      const mirrorDetected = (patch: <T extends Worktree>(row: T) => T) =>
+        detected && targets.detectedRow
+          ? {
+              detectedWorktreesByRepo: replaceRecordEntries(selectDetectedWorktreesByRepo(s), [
+                [
+                  repoId,
+                  {
+                    ...detected,
+                    worktrees: detected.worktrees.map((row) =>
+                      row === targets.detectedRow ? patch(row) : row
+                    )
+                  }
+                ]
+              ])
+            }
+          : {}
+      // A late detected listing must not replay a visible branch transition or clear a newer review.
+      if (!changed) {
+        return mirrorDetected((row) => ({
+          ...row,
+          head: worktree.head,
+          branch: worktree.branch,
+          displayName: worktree.displayName
+        }))
       }
       const nextHead = nextHeadFor(worktree)
       const nextBranch = nextBranchFor(worktree)
@@ -154,7 +179,6 @@ export function createUpdateWorktreeGitIdentity(
         ...(clear ? normalizeWorkspaceAttachmentUpdate(row, clear) : {})
       })
       const current = s.worktreesByRepo[repoId]
-      const detected = selectDetectedWorktreesByRepo(s)?.[repoId]
       const visible = current?.includes(worktree)
       return {
         ...(visible && {
@@ -163,20 +187,7 @@ export function createUpdateWorktreeGitIdentity(
           ]),
           sortEpoch: s.sortEpoch + 1
         }),
-        ...(detected &&
-          targets.detectedRow && {
-            detectedWorktreesByRepo: replaceRecordEntries(selectDetectedWorktreesByRepo(s), [
-              [
-                repoId,
-                {
-                  ...detected,
-                  worktrees: detected.worktrees.map((row) =>
-                    row === targets.detectedRow ? patch(row) : row
-                  )
-                }
-              ]
-            ])
-          })
+        ...mirrorDetected(patch)
       }
     })
     if (!shouldPersistHostedReviewClear || clearedBranch === null) {

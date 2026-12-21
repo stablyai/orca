@@ -17,7 +17,7 @@ it('reads and updates a detected SSH companion without changing its visible loca
         authoritative: true,
         source: 'git',
         worktrees: [
-          { ...row, visible: true, ownership: 'external', selectedCheckout: false },
+          { ...row, head: 'stale', visible: true, ownership: 'external', selectedCheckout: false },
           {
             ...row,
             hostId: 'ssh:remote',
@@ -42,6 +42,9 @@ it('reads and updates a detected SSH companion without changing its visible loca
     branch: 'refs/heads/remote',
     visible: false
   })
+  update(row.id, { head: row.head }, 'local')
+  expect(store.getState().detectedWorktreesByRepo.repo.worktrees[0].head).toBe(row.head)
+  expect(store.getState().worktreesByRepo.repo[0]).toBe(row)
   update(row.id, { head: 'abc123', branch: 'refs/heads/local' }, 'local')
   expect(
     store.getState().detectedWorktreesByRepo.repo.worktrees.map((entry) => entry.branch)
