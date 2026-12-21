@@ -128,7 +128,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       preview,
       previewSource.source === 'terminalArtifact'
         ? previewSource.readOnly === true
-        : !routeWritesFiles
+        : !routeWritesFiles || previewParams?.readOnly === '1'
     )
   const isMarkdownPreview = preview.status === 'ready' && preview.kind === 'markdown'
   // Rendered Markdown artifacts open to read (with an Edit button); plain text artifacts open in the editor.

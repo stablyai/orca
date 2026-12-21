@@ -133,6 +133,7 @@ export function normalizeMobileFilePreviewRouteParams(
       worktreeId,
       relativePath,
       source: 'worktree',
+      readOnly: singleParam(params.readOnly) === '1' ? '1' : undefined,
       line: optionalSingleParam(params.line),
       column: optionalSingleParam(params.column),
       name: optionalSingleParam(params.name),
