@@ -59,6 +59,34 @@ export function forgottenPathsReleasedByImport(
     : {}
 }
 
+/** The import list a client read before choosing paths: main then applies only its change. */
+export type ExternalWorktreeImportBase = { importedExternalWorktreePathsBase?: string[] }
+
+/**
+ * Applies an import-list write to the saved row. With its base, only the paths the write adds or
+ * drops apply, so a stale copy cannot re-add a checkout forgotten since. Newly imported paths
+ * leave the forgotten list.
+ */
+export function applyExternalWorktreeImport(
+  repo: Pick<Repo, 'forgottenWorktreePaths' | 'importedExternalWorktreePaths'>,
+  updates: Pick<Repo, 'importedExternalWorktreePaths' | 'forgottenWorktreePaths'> &
+    ExternalWorktreeImportBase
+): void {
+  const base = updates.importedExternalWorktreePathsBase
+  delete updates.importedExternalWorktreePathsBase
+  const next = updates.importedExternalWorktreePaths
+  if (base && next) {
+    updates.importedExternalWorktreePaths = subtractExternalWorktreeInboxPaths(
+      mergeExternalWorktreeInboxPaths(
+        repo.importedExternalWorktreePaths,
+        subtractExternalWorktreeInboxPaths(next, base)
+      ),
+      subtractExternalWorktreeInboxPaths(base, next)
+    )
+  }
+  Object.assign(updates, forgottenPathsReleasedByImport(repo, updates))
+}
+
 export function getHiddenExternalWorktrees(
   detected: DetectedWorktreeListResult | undefined
 ): DetectedWorktree[] {

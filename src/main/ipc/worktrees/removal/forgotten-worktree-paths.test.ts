@@ -92,3 +92,17 @@ it('keeps an earlier forgotten path when a repo with other imports forgets anoth
   rememberForgottenWorktreePaths(store, store.getRepo('r1')!, '/wt/a', undefined)
   expect(store.getRepo('r1')?.forgottenWorktreePaths).toEqual(['/wt/x', '/wt/a'])
 })
+
+it('keeps a checkout forgotten when a client imports another from a copy read before the forget', () => {
+  const store = createStore()
+  store.addRepo(makeRepo({ importedExternalWorktreePaths: ['/wt/a', '/wt/d'] }))
+  rememberForgottenWorktreePaths(store, store.getRepo('r1')!, '/wt/a', undefined)
+  store.updateRepo(store.getRepo('r1')!, {
+    importedExternalWorktreePaths: ['/wt/a', '/wt/d', '/wt/c'],
+    importedExternalWorktreePathsBase: ['/wt/a', '/wt/d']
+  })
+  const repo = store.getRepo('r1')
+  expect(repo?.importedExternalWorktreePaths).toEqual(['/wt/d', '/wt/c'])
+  expect(repo?.forgottenWorktreePaths).toEqual(['/wt/a'])
+  expect(repo).not.toHaveProperty('importedExternalWorktreePathsBase')
+})

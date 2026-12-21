@@ -56,8 +56,9 @@ export function rememberForgottenWorktreePaths(
   repo: Repo,
   worktreePath: string,
   members: readonly TaskFolderMemberCheckout[] | undefined
-): void {
-  for (const [target, paths] of localGitCheckoutPathsByRepo(store, repo, worktreePath, members)) {
+): boolean {
+  const pathsByRepo = localGitCheckoutPathsByRepo(store, repo, worktreePath, members)
+  for (const [target, paths] of pathsByRepo) {
     store.updateRepo(target, {
       forgottenWorktreePaths: mergeExternalWorktreeInboxPaths(target.forgottenWorktreePaths, paths),
       // An earlier import would otherwise keep showing it.
@@ -71,6 +72,7 @@ export function rememberForgottenWorktreePaths(
         : {})
     })
   }
+  return pathsByRepo.size > 0
 }
 
 /** Orca creating a checkout again at a forgotten path brings it back. */
