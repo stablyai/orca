@@ -31,7 +31,7 @@ function connection(pid: number): WslOrcadConnection {
 }
 
 /** `foreignPort`: another uid's orcad (S2's) answers the slot's port once ours is gone. */
-function harness(visible: boolean, foreignPort = false) {
+function harness(visible: boolean, foreignPort = false, firesBelowMs = FIRES_BELOW_MS) {
   let clock = 0
   // `dead`: the orcad is gone. `refusal`: what each launch throws (null launches orcad).
   const host: { dead: boolean; refusal: Error | null } = { dead: false, refusal: null }
@@ -76,7 +76,7 @@ function harness(visible: boolean, foreignPort = false) {
     monotonicNow: () => clock,
     schedule: (delayMs, task) => {
       let cancelled = false
-      if (delayMs < FIRES_BELOW_MS) {
+      if (delayMs < firesBelowMs) {
         queueMicrotask(() => {
           if (!cancelled) {
             clock += delayMs
@@ -98,16 +98,18 @@ function harness(visible: boolean, foreignPort = false) {
       exitWatch(1)
     }
   }
-  return { supervisor, host, published, launches, settled, kill }
+  return { supervisor, host, published, launches, settled, kill, retired: () => retired }
 }
 
 describe('WSL liveness after a lasting launch refusal', () => {
   it('launches nothing more for background work until the user connects', async () => {
-    const { supervisor, published, launches, settled, kill } = harness(true)
+    const { supervisor, published, launches, settled, kill, retired } = harness(true)
     await supervisor.connect(DISTRO)
     kill()
     await settled()
     expect(published.at(-1)).toMatchObject({ state: 'failed', reason: S2.message })
+    // A dial into the dead server's bridge would spawn wsl.exe on every client reconnect.
+    await vi.waitFor(() => expect(retired()).toBe(true))
 
     launches.length = 0
     published.length = 0
@@ -119,6 +121,27 @@ describe('WSL liveness after a lasting launch refusal', () => {
     const userNoBoot = { noBoot: true, requireRunning: async () => true }
     await expect(supervisor.connect(DISTRO, userNoBoot)).rejects.toBe(S2)
     expect(launches).toEqual([DISTRO])
+    await supervisor.dispose()
+  })
+
+  it('keeps the listener a successful recovery relaunched into', async () => {
+    const { supervisor, settled, kill, retired } = harness(true)
+    await supervisor.connect(DISTRO)
+    kill(null)
+    await settled(['ready'])
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(retired()).toBe(false)
+    await supervisor.dispose()
+  })
+
+  it('retires the listener once the relaunch ladder gives up', async () => {
+    // Every ladder wait fires, up to its 30 s cap; heartbeats still never do.
+    const { supervisor, published, settled, kill, retired } = harness(true, false, 60_000)
+    await supervisor.connect(DISTRO)
+    kill(new Error('connection refused'))
+    await settled()
+    expect(published.at(-1)).toMatchObject({ state: 'failed', reasonCode: 'restartGaveUp' })
+    await vi.waitFor(() => expect(retired()).toBe(true))
     await supervisor.dispose()
   })
 

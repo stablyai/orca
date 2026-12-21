@@ -168,13 +168,16 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       return null
     }))
   if (!isBotHomeTabOwnedLocally(bot)) {
-    const routingIntent = options?.requireHome ? watchChatOpenIntent() : undefined
+    const confirmation = options?.requireHome ? new AbortController() : undefined
+    const routingIntent = confirmation
+      ? watchChatOpenIntent(undefined, () => confirmation.abort())
+      : undefined
     try {
       const routed = await routeBotHomeTabToOwner(
         bot,
         readChatSessionId,
         () => options?.current?.() !== false && !routingIntent?.moved(),
-        { draft: options?.draft, requireHome: options?.requireHome }
+        { draft: options?.draft, confirmation: confirmation?.signal }
       )
       if (routed !== null) {
         return routed

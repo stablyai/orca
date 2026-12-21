@@ -1,10 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 import { canRevealRightSidebar } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
-import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
+import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import {
   findPluginCommandForKeybinding,
@@ -45,6 +43,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '../../components/dashboard/terminal-preview/agent-terminal-preview-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { routePairedWebBotShortcut } from './paired-web-bot-shortcut'
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
 export function useGlobalKeybindings(args: {
@@ -245,11 +244,7 @@ export function useGlobalKeybindings(args: {
         )
         if (pluginCommand) {
           input.preventDefault()
-          void executePluginCommand(pluginCommand, 'plugin-keybinding').catch(() => {
-            toast.error(
-              translate('auto.App.pluginCommandFailed', 'Could not run the plugin command.')
-            )
-          })
+          runPluginCommandFromKeybinding(pluginCommand)
           return
         }
       }
@@ -276,6 +271,9 @@ export function useGlobalKeybindings(args: {
     const onSecondaryWindowKeyDown = (e: KeyboardEvent): void =>
       routeSecondaryWindowShortcut?.(e, doubleTapReader.readKeyDown(e), shortcutStateRef.current)
     const onKeyDown = (e: KeyboardEvent & { doubleTapModifier?: PhysicalModifierToken }): void => {
+      if (routePairedWebBotShortcut(e, shortcutStateRef.current, notifyTerminalCapture)) {
+        return
+      }
       const detected = doubleTapReader.readKeyDown(e)
       if (e.repeat) {
         return

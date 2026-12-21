@@ -33,8 +33,12 @@ export type BotOpenTarget =
       readonly sessionId: string
       readonly draft?: string
       readonly itemId?: string
+      readonly confirmActivation?: true
     }
+  | { readonly kind: 'groupRoom'; readonly roomId: string }
+  | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
+  | { readonly kind: 'home' }
   | { readonly kind: 'item'; readonly uid: string }
   | { readonly kind: 'itemNumber'; readonly number: number }
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
@@ -61,6 +65,7 @@ export type BotOpenRequest = {
   readonly homeWorkspaceKey: string
   readonly botId: string
   readonly target: BotOpenTarget
+  readonly reviewId?: string
 }
 
 const MAX_FILE_PATH_LENGTH = 4096
@@ -115,15 +120,25 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       if (raw.itemId !== undefined && !isNonEmptyString(raw.itemId)) {
         return null
       }
+      if (raw.confirmActivation !== undefined && raw.confirmActivation !== true) {
+        return null
+      }
       return {
         kind: 'chat',
         sessionId: raw.sessionId,
         ...(raw.draft !== undefined ? { draft: raw.draft } : {}),
-        ...(raw.itemId !== undefined ? { itemId: raw.itemId } : {})
+        ...(raw.itemId !== undefined ? { itemId: raw.itemId } : {}),
+        ...(raw.confirmActivation === true ? { confirmActivation: true } : {})
       }
     }
+    case 'groupRoom':
+      return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
+    case 'needsYou':
+      return { kind: 'needsYou' }
     case 'newChat':
       return { kind: 'newChat' }
+    case 'home':
+      return { kind: 'home' }
     case 'item':
       return isNonEmptyString(raw.uid) ? { kind: 'item', uid: raw.uid } : null
     case 'itemNumber':
@@ -185,7 +200,20 @@ export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
     return null
   }
   const target = parseBotOpenTarget(raw.target)
+  const reviewId = raw.reviewId
+  if (reviewId !== undefined && (!isNonEmptyString(reviewId) || reviewId.length > 64)) {
+    return null
+  }
+  if (target?.kind === 'chat' && target.confirmActivation && !reviewId) {
+    return null
+  }
   return target
-    ? { hostId, homeWorkspaceKey: raw.homeWorkspaceKey, botId: raw.botId, target }
+    ? {
+        hostId,
+        homeWorkspaceKey: raw.homeWorkspaceKey,
+        botId: raw.botId,
+        target,
+        ...(reviewId ? { reviewId } : {})
+      }
     : null
 }

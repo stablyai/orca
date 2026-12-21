@@ -27,7 +27,7 @@ export function useBotSearchShortcutTargets(
 }
 
 export function useBotShortcutTargets(
-  entries: ReturnType<typeof useBotSidebarModel>['entries'],
+  entries: ReturnType<typeof useBotSidebarModel>['list']['entries'],
   collapsed: boolean,
   onOpenBot: () => void
 ): void {
@@ -56,8 +56,8 @@ export function BotShortcutModel({
   tabScoped?: boolean
   scopedClaims?: readonly BotWindowClaim[]
 }): null {
-  const { entries } = useBotSidebarModel(windowScoped, tabScoped, scopedClaims)
+  const { list } = useBotSidebarModel(windowScoped, tabScoped, scopedClaims)
   const collapsed = useAppStoreKey('collapsedGroups', (s) => !tabScoped && s.has(BOTS_GROUP_KEY))
-  useBotShortcutTargets(entries, collapsed, onOpenBot)
+  useBotShortcutTargets(list.entries, collapsed, onOpenBot)
   return null
 }

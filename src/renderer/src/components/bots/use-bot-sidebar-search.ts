@@ -202,8 +202,8 @@ export function useBotSidebarSearch({
         return
       }
       void openBotGroup(entry.group).then(
-        () => {
-          if (session === generation.current) {
+        (roomId) => {
+          if (roomId !== null && session === generation.current) {
             onOpenBot()
             complete(entry.id)
           }

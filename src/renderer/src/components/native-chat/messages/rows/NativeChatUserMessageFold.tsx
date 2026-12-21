@@ -117,6 +117,7 @@ export function NativeChatUserMessageFold({
             type="button"
             variant="ghost"
             size="xs"
+            className="h-auto min-h-6 max-w-full whitespace-normal wrap-anywhere"
             aria-expanded={open}
             aria-controls={clipId}
             onClick={() => {

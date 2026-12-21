@@ -17,6 +17,7 @@ type OpenWatch = {
   users: number
   navigating: boolean
   observers?: Set<(state: AppState) => void>
+  onRetired?: () => void
   unsubscribe?: () => void
 }
 
@@ -36,6 +37,7 @@ function retire(watch: OpenWatch): void {
     active = undefined
     watch.observers?.clear()
     watch.unsubscribe?.()
+    watch.onRetired?.()
   }
 }
 
@@ -58,12 +60,12 @@ export function cancelPendingChatOpen(): void {
 }
 
 /** A newer open or workspace navigation replaces the current intent. Duplicate opens share it. */
-export function watchChatOpenIntent(key?: string): ChatOpenIntent {
+export function watchChatOpenIntent(key?: string, onRetired?: () => void): ChatOpenIntent {
   const links = botThreadOpenRevision()
   if (active && (key === undefined || active.key !== key || active.links !== links)) {
     cancelPendingChatOpen()
   }
-  const watch = (active ??= { key, links, users: 0, navigating: false })
+  const watch = (active ??= { key, links, users: 0, navigating: false, onRetired })
   if (!watch.unsubscribe) {
     watch.unsubscribe = useAppStore.subscribe((state, previous) => {
       const workspace = state.activeWorktreeId
@@ -79,7 +81,9 @@ export function watchChatOpenIntent(key?: string): ChatOpenIntent {
         !botThreadPaneHoverIsFocusing()
       if (
         !watch.navigating &&
-        (state.activeView !== previous.activeView ||
+        ((previous.activeOrcaProfileId != null &&
+          state.activeOrcaProfileId !== previous.activeOrcaProfileId) ||
+          state.activeView !== previous.activeView ||
           state.activeWorktreeId !== previous.activeWorktreeId ||
           (state.activeWorkspaceKey ?? state.activeWorktreeId) !==
             (previous.activeWorkspaceKey ?? previous.activeWorktreeId) ||

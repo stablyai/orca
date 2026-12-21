@@ -31,6 +31,8 @@ import {
   windowShortcutActionCapturesTerminal,
   type WindowShortcutAction
 } from '../../../../shared/keybindings/window-shortcut-policy'
+import { findPluginCommandForKeybinding } from '@/lib/plugins/commands/plugin-command-keybindings'
+import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
 import { createBareOrShiftOnlyKeybindingMatcher } from './global-keybinding-fast-path'
 import {
   jumpToBotIndexFromShortcut,
@@ -123,7 +125,7 @@ function markdownEditorOwnsShortcut(event: KeyboardEvent): boolean {
 
 type ShortcutState = Pick<
   AppShortcutState,
-  'keybindings' | 'terminalShortcutPolicy' | 'floatingWorkspaceShortcutsActive'
+  'keybindings' | 'terminalShortcutPolicy' | 'floatingWorkspaceShortcutsActive' | 'pluginCommands'
 >
 
 export type SecondaryWindowShortcutRouter = (
@@ -170,6 +172,26 @@ export function createSecondaryWindowShortcutRouter(
     event.preventDefault()
     event.stopImmediatePropagation()
     if (decision === 'consume') {
+      return true
+    }
+    // Why here, as in main's router: only a global plugin command (hasActiveWorktree=false) replaces what Orca would run.
+    const pluginCommand = findPluginCommandForKeybinding(
+      state.pluginCommands,
+      input,
+      shortcutPlatform,
+      state.keybindings,
+      false,
+      {
+        context,
+        terminalShortcutPolicy: normalizeTerminalShortcutPolicy(state.terminalShortcutPolicy)
+      },
+      state.floatingWorkspaceShortcutsActive
+    )
+    if (pluginCommand) {
+      // A held key runs the command once.
+      if (!event.repeat) {
+        runPluginCommandFromKeybinding(pluginCommand)
+      }
       return true
     }
     const actionId = getWindowShortcutActionId(action)

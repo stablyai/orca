@@ -43,7 +43,7 @@ export class TerminalLaunchInputAttempt {
 export function installTerminalLaunchInputAttempt(session: ConnectPanePtySession): void {
   type ProcessExitState = {
     startup: PtyPaneStartup
-    detector: GitBashConsoleCapacityDetector
+    detector: GitBashConsoleCapacityDetector | undefined
     wslDistroNotFound: WslDistroNotFoundDetector | undefined
     inputAttempt: TerminalLaunchInputAttemptOwner
   }
@@ -53,7 +53,10 @@ export function installTerminalLaunchInputAttempt(session: ConnectPanePtySession
     session.pendingLaunchInputAttempt ??= new TerminalLaunchInputAttempt().claim()
     return {
       startup,
-      detector: createGitBashConsoleCapacityDetector(),
+      detector:
+        session.isNativeWindowsConpty && session.runtimeEnvironmentId === null
+          ? createGitBashConsoleCapacityDetector()
+          : undefined,
       wslDistroNotFound: createPaneWslDistroNotFoundDetector(session.projectRuntime),
       inputAttempt: session.pendingLaunchInputAttempt
     }

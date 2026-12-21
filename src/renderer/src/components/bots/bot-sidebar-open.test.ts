@@ -8,6 +8,8 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
+import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
+import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 
 const mocks = vi.hoisted(() => {
   const openBotWorkspacePromises: Promise<boolean>[] = []
@@ -128,6 +130,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // Cancel any focus request still waiting for a composer before happy-dom removes the document.
+  document.dispatchEvent(new Event('pointerdown'))
   endSharedBotPendingOpen()
   clearRuntimeCompatibilityCache()
 })
@@ -187,16 +191,20 @@ describe('bot sidebar and workspace open', () => {
     }
   )
 
-  it.each([true, false])(
-    'does not complete numbered Home from a delivery receipt (newer navigation: %s)',
-    async (superseded) => {
+  it.each(['opened', 'failed', 'superseded'])(
+    'settles numbered Home from owner activation or cancellation (%s)',
+    async (outcome) => {
       const bot = { ...BOT, chatSessionId: null }
       const lookup = Promise.withResolvers<{ sessionId: string }>()
       mocks.rpc.mockImplementation(async (_host, method) =>
         method === 'bots.chat.open' ? lookup.promise : { bots: [bot] }
       )
       const previousApi = window.api
-      const openBot = vi.fn().mockResolvedValue({ ok: true })
+      const delivered = Promise.withResolvers<BotOpenRequest>()
+      const openBot = vi.fn(async (request: BotOpenRequest) => {
+        delivered.resolve(request)
+        return { ok: true }
+      })
       Object.defineProperty(window, 'api', {
         configurable: true,
         value: { ...previousApi, ownership: { openBot } }
@@ -211,14 +219,24 @@ describe('bot sidebar and workspace open', () => {
           { hydrated: true }
         )
         const opening = openBotHomeTab(bot, { requireHome: true })
-        if (superseded) {
-          useAppStore.setState({ activeWorktreeId: OTHER_HOME_KEY })
-        }
         lookup.resolve({ sessionId: 'home-chat' })
-
-        await expect(opening).resolves.toBe(false)
-        expect(openBot).toHaveBeenCalledTimes(superseded ? 0 : 1)
-        if (superseded) {
+        const request = await delivered.promise
+        expect(request.reviewId).toBeTruthy()
+        const activation = Promise.withResolvers<boolean>()
+        const ownerStarted = Promise.withResolvers<undefined>()
+        const owner = receiveReviewOpen(request.reviewId!, (signal) => {
+          ownerStarted.resolve(undefined)
+          return activation.promise.then((opened) => opened && !signal.aborted)
+        })
+        await ownerStarted.promise
+        if (outcome === 'superseded') {
+          useAppStore.setState({ activeWorktreeId: OTHER_HOME_KEY })
+        } else {
+          activation.resolve(outcome === 'opened')
+        }
+        await expect(opening).resolves.toBe(outcome === 'opened')
+        await owner
+        if (outcome === 'superseded') {
           expect(useAppStore.getState().activeWorktreeId).toBe(OTHER_HOME_KEY)
         }
       } finally {

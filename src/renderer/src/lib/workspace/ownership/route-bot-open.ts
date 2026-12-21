@@ -2,6 +2,7 @@ import { structuredAgentSessionTabId } from '../../../../../shared/agent-session
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { deliver } from './review-bot-open'
 import {
   isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow,
@@ -39,7 +40,7 @@ export function routeBotOpen(
   bot: RoutableBotHome,
   target: BotOpenTarget,
   onResult?: (ok: boolean) => void,
-  fallbackToWorkspace = true
+  reviewId?: string
 ): boolean {
   if (ownerRoutingDepth > 0) {
     return false
@@ -66,15 +67,18 @@ export function routeBotOpen(
       reason: target.kind === 'web' ? 'delivery_failed' : reason
     })
     // Keep the sender's link error visible.
-    if (fallbackToWorkspace && target.kind !== 'file' && target.kind !== 'web') {
+    if (!reviewId && target.kind !== 'file' && target.kind !== 'web') {
       routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
     }
     onResult?.(false)
   }
-  void openBot({ hostId: bot.hostId, homeWorkspaceKey, botId: bot.id, target }).then(
-    (result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')),
-    fail
-  )
+  void openBot({
+    hostId: bot.hostId,
+    homeWorkspaceKey,
+    botId: bot.id,
+    target,
+    ...(reviewId ? { reviewId } : {})
+  }).then((result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')), fail)
   return true
 }
 
@@ -104,7 +108,11 @@ export async function routeBotHomeTabToOwner(
   bot: RoutableBotHome & { readonly chatSessionId?: string | null },
   resolveSessionId: () => Promise<string | null>,
   isCurrent?: () => boolean,
-  options?: { readonly draft?: string; readonly itemId?: string; readonly requireHome?: boolean }
+  options?: {
+    readonly draft?: string
+    readonly itemId?: string
+    readonly confirmation?: AbortSignal
+  }
 ): Promise<boolean | null> {
   if (isBotHomeTabOwnedLocally(bot)) {
     return null
@@ -114,25 +122,34 @@ export async function routeBotHomeTabToOwner(
   if (isCurrent?.() === false) {
     return false
   }
-  if (isBotHomeTabOwnedLocally({ ...bot, chatSessionId })) {
+  const home = { ...bot, chatSessionId }
+  if (isBotHomeTabOwnedLocally(home)) {
     return null
   }
-  const draft = options?.draft && options.draft.length > 0 ? options.draft : undefined
-  const itemId = options?.itemId && options.itemId.length > 0 ? options.itemId : undefined
   if (chatSessionId) {
     const target: BotOpenTarget = {
       kind: 'chat',
       sessionId: chatSessionId,
-      ...(draft ? { draft } : {}),
-      ...(itemId ? { itemId } : {})
+      ...(options?.draft ? { draft: options.draft } : {}),
+      ...(options?.itemId ? { itemId: options.itemId } : {})
     }
-    if (options?.requireHome) {
-      // The main-process receipt only confirms delivery or buffering, not Home activation.
-      routeBotOpen(bot, target, undefined, false)
-      return false
-    } else if (routeBotOpen(bot, target)) {
+    if (options?.confirmation) {
+      let nowLocal = false
+      const activated = await deliver(
+        bot,
+        { ...target, confirmActivation: true },
+        options.confirmation,
+        async () => {
+          nowLocal = isBotHomeTabOwnedLocally(home)
+          return false
+        },
+        isCurrent
+      )
+      return nowLocal ? null : activated
+    }
+    if (routeBotOpen(bot, target)) {
       return true
     }
   }
-  return !options?.requireHome && routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
+  return !options?.confirmation && routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
 }
