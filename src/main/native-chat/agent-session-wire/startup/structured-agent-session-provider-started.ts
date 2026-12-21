@@ -1,3 +1,4 @@
+import { agentChatPermissionModeCopy } from '../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import type { StructuredAgentSessionOptionsReportedEvent } from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionHostDeps,
@@ -22,7 +23,8 @@ import { applyStructuredAgentSessionPermissionPick } from '../options/structured
 import {
   canFirstStartAutoFallBack,
   lowerFirstStartAutoToAsk,
-  recordHandshakeAutoFallback
+  recordHandshakeAutoFallback,
+  recordPermissionFallbackNotice
 } from './structured-agent-session-refused-auto-fallback'
 import { AgentSessionStartFailure } from './structured-agent-session-start-failure'
 import {
@@ -124,6 +126,37 @@ function settleReady(
         return ending ?? 'stale'
       }
       local.started = true
+      const fallback = event.permissionFallback
+      if (fallback && fallback !== 'ask') {
+        const { sessionId, fence } = event
+        const record = context.deps.store.getRecord(sessionId)
+        if (record?.permissionMode === fallback.from) {
+          try {
+            await context.deps.store.replaceSessionOptions({
+              sessionId,
+              fence,
+              permissionMode: fallback.to,
+              now: context.now()
+            })
+          } catch (error) {
+            context.deps.logger.warn('saving the adopted permission mode failed', {
+              scope: 'agent-start',
+              sessionId,
+              error
+            })
+            return refusedStart()
+          }
+          const label = agentChatPermissionModeCopy(record.provider, fallback.to).label
+          await recordPermissionFallbackNotice(
+            current,
+            `This imported conversation keeps its existing permission mode (${label}).`,
+            `adopted-permission:${event.acquisitionGeneration}`,
+            fence,
+            context.deps.logger,
+            sessionId
+          )
+        }
+      }
       const fallbackOutcome =
         event.permissionFallback === 'ask' &&
         canFirstStartAutoFallBack(context.deps, event.sessionId)
@@ -154,7 +187,7 @@ function settleReady(
       }
       if (
         !context.runtimeState.startupAttempts.onClock(event.sessionId, child) ||
-        !markProviderChildStarted(current, child, event.permissionFallback)
+        !markProviderChildStarted(current, child, fallback === 'ask' ? fallback : fallback?.to)
       ) {
         return 'stale'
       }

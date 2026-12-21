@@ -38,12 +38,11 @@ function autoFallbackNoticeText(agent: string, reason: AutoFallbackReason): stri
     : `${name} doesn't offer ${autoLabel} on this computer or account, so this chat uses ${askLabel}.`
 }
 
-async function recordAutoFallbackNotice(
+export async function recordPermissionFallbackNotice(
   session: StructuredAgentSessionHostSession | undefined,
-  agent: string,
-  reason: AutoFallbackReason,
+  text: string,
+  clientMessageId: string,
   fence: number,
-  key: string,
   logger: StructuredAgentSessionHostDeps['logger'],
   sessionId: string
 ): Promise<void> {
@@ -52,17 +51,17 @@ async function recordAutoFallbackNotice(
   }
   try {
     await session.journal.appendItem(
-      { provider: 'orca', clientMessageId: `auto-permission-fallback:${key}` },
+      { provider: 'orca', clientMessageId },
       {
         kind: 'status',
-        text: autoFallbackNoticeText(agent, reason),
+        text,
         tone: 'warning',
         presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
       },
       { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
   } catch (error) {
-    logger.warn('recording the Auto-to-Ask fallback notice failed', {
+    logger.warn('recording the permission fallback notice failed', {
       scope: 'agent-start',
       sessionId,
       error
@@ -192,12 +191,11 @@ export async function recordHandshakeAutoFallback(
     sessionId,
     agent: record.provider
   })
-  await recordAutoFallbackNotice(
+  await recordPermissionFallbackNotice(
     session,
-    record.provider,
-    { kind: 'omitted' },
+    autoFallbackNoticeText(record.provider, { kind: 'omitted' }),
+    `auto-permission-fallback:${key}`,
     fence,
-    key,
     context.deps.logger,
     sessionId
   )
@@ -247,12 +245,11 @@ export async function fallBackFromRefusedAuto(
       sessionId,
       agent: record.provider
     })
-    await recordAutoFallbackNotice(
+    await recordPermissionFallbackNotice(
       session,
-      record.provider,
-      reason,
+      autoFallbackNoticeText(record.provider, reason),
+      `auto-permission-fallback:${opened?.generation ?? `fence:${record.lease.runtimeFence}`}`,
       record.lease.runtimeFence,
-      opened?.generation ?? `fence:${record.lease.runtimeFence}`,
       context.deps.logger,
       sessionId
     )
