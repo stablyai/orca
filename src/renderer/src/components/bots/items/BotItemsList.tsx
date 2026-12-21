@@ -12,6 +12,7 @@ import {
   type BotItem,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
+import type { BotItemSearchMatch } from '../../../../../shared/bots/bot-items-search'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
@@ -73,6 +74,10 @@ export type BotItemsListProps = {
   scroller?: React.RefObject<HTMLDivElement | null>
   /** Each row's person before its age (`botItemPersonMark`): the list shows everyone's. */
   personMark?: ((item: BotItem) => string | null) | null
+  /** Active search matches keyed by item uid; null when not searching. */
+  searchMatches?: ReadonlyMap<string, BotItemSearchMatch> | null
+  /** Full pre-search items, so `--bot-item-number-chars` stays stable while filtering. */
+  numberItems?: readonly BotItem[]
 }
 
 const NO_ASKS: BotNeedsYouAsks = { needs: [], stoppedForSignIn: [], itemOf: () => null }
@@ -86,14 +91,15 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const [anchor, setAnchor] = useState<string | null>(null)
   const ordered = useMemo(() => BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]), [groups])
   // Every row's number column fits the widest number, so titles start in one column at #100 too.
+  const numberSource = props.numberItems ?? ordered
   const numberColumn = useMemo(
     (): React.CSSProperties & { '--bot-item-number-chars': number } => ({
-      '--bot-item-number-chars': ordered.reduce(
+      '--bot-item-number-chars': numberSource.reduce(
         (widest, item) => Math.max(widest, formatBotItemNumber(item.number).length),
         0
       )
     }),
-    [ordered]
+    [numberSource]
   )
   const selectedItems = useMemo(
     () => ordered.filter((item) => selected.has(item.uid)),
@@ -224,7 +230,8 @@ function BotItemGroup({
   asks = NO_ASKS,
   offline = false,
   focusFallback,
-  viewport
+  viewport,
+  searchMatches = null
 }: BotItemsListProps & {
   id: BotItemGroupId
   viewport: BotItemsViewport
@@ -238,9 +245,11 @@ function BotItemGroup({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const items = groups[id]
+  const searching = searchMatches !== null
   const fold = useBotPanelFold(owner.foldKey, foldId(id))
   const foldedByDefault = BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
-  const open = foldedByDefault ? !fold.open : fold.open
+  const savedOpen = foldedByDefault ? !fold.open : fold.open
+  const open = searching ? true : savedOpen
   const setOpen = (next: boolean): void => fold.onOpenChange(foldedByDefault ? !next : next)
   // Back's row, taken as the list mounts: past the five shown rows, the group shows down to it.
   const [focusIndex] = useState(() =>
@@ -251,12 +260,12 @@ function BotItemGroup({
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group
   // into another): they measure again before it's painted. A folded group's count changes nothing;
   // other height changes reach them through the list's resize, a frame later.
-  const total = id === 'closed' ? Math.max(closedTotal, items.length) : items.length
-  const listed = Math.min(items.length, shownRowCount(total, shown))
+  const total = !searching && id === 'closed' ? Math.max(closedTotal, items.length) : items.length
+  const listed = searching ? items.length : Math.min(items.length, shownRowCount(total, shown))
   const drawnRows = open ? (id === 'needs_you' ? items.length : listed) : -1
   const present = items.length > 0
   const hasAllClear = allClear != null
-  useLayoutEffect(() => viewport.flush(), [drawnRows, present, hasAllClear, viewport])
+  useLayoutEffect(() => viewport.flush(), [drawnRows, present, hasAllClear, searching, viewport])
   // Only an open window draws rows: a folded group, or Needs you, copies none.
   const shownItems = useMemo(
     () => (open && id !== 'needs_you' ? items.slice(0, listed) : []),
@@ -276,7 +285,8 @@ function BotItemGroup({
   const [reading, setReading] = useState(false)
   const needsYou = id === 'needs_you'
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
-  const count = needsYou ? botNeedsYouCount(asks.needs.length, items.length) : total
+  const activeAsks = searching ? NO_ASKS : asks
+  const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
   // A group's Needs you also says what its bots need elsewhere, which its count leaves out.
   if (count === 0) {
     return null
@@ -284,6 +294,7 @@ function BotItemGroup({
   const row = (item: BotItem, tabbable?: boolean): React.JSX.Element => (
     <BotItemRow
       key={item.uid}
+      bot={owner.botOf(item)}
       item={item}
       stale={id === 'stale'}
       snoozed={id === 'snoozed'}
@@ -300,6 +311,7 @@ function BotItemGroup({
       // In a window, the window's slot is the list item and the Tab stop is chosen there.
       tabbable={tabbable}
       listItem={tabbable === undefined}
+      searchMatch={searchMatches?.get(item.uid)}
     />
   )
   const fresh =
@@ -323,10 +335,12 @@ function BotItemGroup({
     <section ref={section} className="flex flex-col gap-0.5">
       <BotPanelSectionHeader
         title={botItemGroupName(id, t)}
-        fold={{ open, onOpenChange: setOpen }}
-        // Open, the rows count themselves; folded, nothing else says what it hides.
+        fold={searching ? undefined : { open, onOpenChange: setOpen }}
+        // Open, the rows count themselves; folded or searching, the count shows beside the title.
         summary={
-          open ? null : (
+          searching ? (
+            count
+          ) : open ? null : (
             <>
               {count}
               {fresh.length > 0 ? (
@@ -339,7 +353,7 @@ function BotItemGroup({
           )
         }
         actions={
-          onCancelAll && items.length > 0 ? (
+          onCancelAll && !searching && items.length > 0 ? (
             <Button variant="ghost" size="xs" className="h-6" onClick={() => setConfirming(true)}>
               {t('bots.items.stale.cancelAll', 'Cancel all')}
             </Button>
@@ -384,11 +398,12 @@ function BotItemGroup({
           <BotNeedsYouSection
             backRow={backItem ? { uid: backItem.uid, ref: backRowRef } : null}
             bot={owner.needBot}
-            asks={asks}
+            asks={activeAsks}
             items={items}
             renderItem={row}
             revealUid={focusUid}
             offline={offline}
+            showAll={searching}
             focusFallback={focusFallback}
           />
         </div>
