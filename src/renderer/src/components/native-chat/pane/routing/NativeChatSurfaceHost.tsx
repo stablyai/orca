@@ -137,13 +137,13 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   onFocusEntry
 }: {
   entry: ShownNativeChatSurfaceEntry
-  onFocusEntry?: (entry: ShownNativeChatSurfaceEntry) => void
+  onFocusEntry?: (entry: ShownNativeChatSurfaceEntry) => boolean
 }): React.JSX.Element | null {
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
   const focusGroup = appStoreActions.focusGroup
   const focusOwningGroup = useCallback(
-    () => (onFocusEntry ? onFocusEntry(entry) : focusGroup(worktreeId, groupId)),
-    [onFocusEntry, entry, focusGroup, worktreeId, groupId]
+    () => focusGroup(worktreeId, groupId),
+    [focusGroup, worktreeId, groupId]
   )
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   const effectsConnected = isActive || preparingHandoff
@@ -166,8 +166,8 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
       isVisible={isActive}
       unfocusedSplitGroup={entry.hasSplitGroups && !isFocusedGroup}
       data-structured-agent-session-overlay-tab-id={tab.id}
-      onFocusOwningGroup={focusOwningGroup}
-      onPointerDownCapture={onFocusEntry ? focusOwningGroup : undefined}
+      onFocusOwningGroup={onFocusEntry ? undefined : focusOwningGroup}
+      onActivate={onFocusEntry && !isFocusedGroup ? () => onFocusEntry(entry) : undefined}
       onShown={takeChatPaneFlash}
     >
       <PaneCard>
@@ -380,7 +380,7 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   activeWorktreeId: string | null
   isTerminalViewActive: boolean
   entriesOverride?: readonly ShownNativeChatSurfaceEntry[] | null
-  onFocusEntry?: (entry: ShownNativeChatSurfaceEntry) => void
+  onFocusEntry?: (entry: ShownNativeChatSurfaceEntry) => boolean
 }): React.JSX.Element {
   const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
   const shownEntries = useAppStore(
