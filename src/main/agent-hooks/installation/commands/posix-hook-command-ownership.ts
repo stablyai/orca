@@ -52,7 +52,7 @@ export type PosixCommandParsers = {
   parseDirectShell: (
     command: string,
     scriptNames: ReadonlySet<string>
-  ) => { env: Record<string, string> } | null
+  ) => { env: Record<string, string>; envEntries: [string, string][] } | null
 }
 
 function parseOrcaPosixFallback(fallback: string): ParsedPosixFallback | null {
@@ -137,8 +137,9 @@ function parseOrcaRuntimeHomeWindowsBranch(
 
 function parseManagedPosixIfWrapper(
   command: string,
-  scriptNames: ReadonlySet<string>,
-  parsers: PosixCommandParsers
+  ctx: ManagedPathOwnershipContext,
+  parsers: PosixCommandParsers,
+  options: { runtimeHome?: boolean } = {}
 ): { env: Record<string, string>; fallback: ParsedPosixFallback } | null {
   const trimmed = command.trim()
   if (!trimmed.startsWith('if ') || !trimmed.endsWith('; fi')) {
@@ -148,6 +149,7 @@ function parseManagedPosixIfWrapper(
   let isFirst = true
   let hasManagedBranch = false
   const env: Record<string, string> = {}
+  const allowBarePaneKey = ctx.agentName === 'codex'
   while (rest.length > 0) {
     if (!isFirst && rest.startsWith('; else ')) {
       const fallback = hasManagedBranch
@@ -173,10 +175,13 @@ function parseManagedPosixIfWrapper(
     const nextIdx =
       nextElif !== -1 && (nextElse === -1 || nextElif < nextElse) ? nextElif : nextElse
     const body = nextIdx === -1 ? afterThen : afterThen.slice(0, nextIdx)
-    const parsedBody = parsers.parseDirectShell(body, scriptNames)
+    const parsedBody = parsers.parseDirectShell(body, ctx.scriptNames)
     if (
-      !isOrcaPosixCondition(condition, (p) => parsers.isManagedScriptPath(p, scriptNames)) ||
-      !parsedBody
+      !isOrcaPosixCondition(condition, (p) => parsers.isManagedScriptPath(p, ctx.scriptNames), {
+        allowBarePaneKey
+      }) ||
+      !parsedBody ||
+      !ctx.isAllowedEnv(parsedBody.envEntries, options)
     ) {
       return null
     }
@@ -264,7 +269,9 @@ export function isManagedPosixWrapperCommand(
     }
     const homeFallback = parseOrcaRuntimeHomeFallback(runtimeHomeMatch[1])
     const windowsBranch = parseOrcaRuntimeHomeWindowsBranch(runtimeHomeMatch[2], ctx, parsers)
-    const posixBranch = parseManagedPosixIfWrapper(runtimeHomeMatch[3], ctx.scriptNames, parsers)
+    const posixBranch = parseManagedPosixIfWrapper(runtimeHomeMatch[3], ctx, parsers, {
+      runtimeHome: true
+    })
     if (
       !homeFallback ||
       !windowsBranch ||
@@ -281,7 +288,7 @@ export function isManagedPosixWrapperCommand(
       runtimeHome: true
     })
   }
-  const parsedIf = parseManagedPosixIfWrapper(stripped.rest, ctx.scriptNames, parsers)
+  const parsedIf = parseManagedPosixIfWrapper(stripped.rest, ctx, parsers)
   if (!parsedIf) {
     return false
   }

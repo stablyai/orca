@@ -16,11 +16,7 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcessSync } from '@orca/process-host'
-import {
-  insertAfterPosixPaneEarlyExit,
-  POSIX_HOOK_ASYNC_FLAG,
-  wrapPosixHookCommand
-} from '../commands/posix-hook-command'
+import { POSIX_HOOK_ASYNC_FLAG, wrapPosixHookCommand } from '../commands/posix-hook-command'
 import { wrapWindowsHookCommand } from '../commands/windows-hook-command'
 import { writeHooksJson } from '../configuration/hooks-json-write'
 import type { HooksConfig } from '../configuration/hook-config-schema'
@@ -489,15 +485,14 @@ describe('wrapRuntimeHomeHookCommand', () => {
       }
 
       const lifecycle = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
-      const asyncPermission = insertAfterPosixPaneEarlyExit(lifecycle, POSIX_HOOK_ASYNC_FLAG)
+      const asyncPermission = `${POSIX_HOOK_ASYNC_FLAG}${lifecycle}`
       const statusLine = wrapRuntimeHomeHookCommand('claude-statusline')
       const postCompact = wrapRuntimeHomePosixHookCommand('claude-hook')
 
       const envCases: { env: Record<string, string>; shellPrefix: string }[] = [
         { env: buildIsolatedEnv(tmpDir), shellPrefix: '' },
         { env: buildIsolatedEnv(tmpDir), shellPrefix: 'unset HOME; ' },
-        { env: buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' }), shellPrefix: "HOME=''; " },
-        { env: buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' }), shellPrefix: '' }
+        { env: buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' }), shellPrefix: "HOME=''; " }
       ]
 
       for (const { env, shellPrefix } of envCases) {
@@ -512,6 +507,16 @@ describe('wrapRuntimeHomeHookCommand', () => {
           expect(res.stdout).toBe(expectedStdout)
           expect(res.stderr).toBe('')
         }
+      }
+      const msysEnv = buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' })
+      for (const cmd of [statusLine, postCompact]) {
+        const res = await runShWithHeldOpenStdin(cmd, msysEnv)
+        expect(res).toEqual({ code: 0, stdout: '', stderr: '' })
+      }
+      rmSync(join(hookDir, 'claude-hook.cmd'))
+      for (const cmd of [lifecycle, asyncPermission]) {
+        const res = await runShWithHeldOpenStdin(cmd, msysEnv)
+        expect(res).toEqual({ code: 0, stdout: '{}\n', stderr: '' })
       }
       expect(existsSync(markerPath)).toBe(false)
     }

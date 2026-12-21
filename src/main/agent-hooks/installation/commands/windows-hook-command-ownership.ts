@@ -57,6 +57,10 @@ export type ManagedPathOwnershipContext = {
   agentName: string
   nativeExeSuffix: RegExp
   isManagedScriptPathValue: (pathValue: string, scriptNames: ReadonlySet<string>) => boolean
+  isAllowedEnv: (
+    envEntries: readonly (readonly [string, string])[],
+    options?: { runtimeHome?: boolean }
+  ) => boolean
 }
 
 /** Case-sensitive check that a neutral/historical reply belongs to this agent and invocation. */
@@ -258,30 +262,29 @@ export function parseManagedPowerShellEncodedCommand(
   let rest = decoded.replace(POWERSHELL_PROGRESS_PREFIX, '')
   let hasPaneGuard = false
   let paneGuardReply: string | undefined
-  const consumePaneGuard = (): void => {
-    if (hasPaneGuard) {
-      return
+  for (const prefix of [null, POWERSHELL_POLICY_PREFIX, POWERSHELL_UTF8_PREFIX]) {
+    if (prefix) {
+      rest = rest.replace(prefix, '')
     }
-    const stripped = stripPowerShellPaneGuard(rest)
-    rest = stripped.rest
-    hasPaneGuard = stripped.hasPaneGuard
-    paneGuardReply = stripped.paneGuardReply
+    if (!hasPaneGuard) {
+      ;({ rest, hasPaneGuard, paneGuardReply } = stripPowerShellPaneGuard(rest))
+    }
   }
-  consumePaneGuard()
-  rest = rest.replace(POWERSHELL_POLICY_PREFIX, '')
-  consumePaneGuard()
-  rest = rest.replace(POWERSHELL_UTF8_PREFIX, '')
-  consumePaneGuard()
   const env: Record<string, string> = {}
-  for (;;) {
-    const envMatch = rest.match(POWERSHELL_ENV_ASSIGNMENT)
-    if (!envMatch) {
-      break
-    }
-    env[envMatch[1]] = envMatch[2].replaceAll("''", "'")
+  const envEntries: [string, string][] = []
+  for (
+    let envMatch = rest.match(POWERSHELL_ENV_ASSIGNMENT);
+    envMatch;
+    envMatch = rest.match(POWERSHELL_ENV_ASSIGNMENT)
+  ) {
+    const value = envMatch[2].replaceAll("''", "'")
+    env[envMatch[1]] = value
+    envEntries.push([envMatch[1], value])
     rest = rest.slice(envMatch[0].length)
   }
-  return matchManagedPowerShellScript(rest, ctx, { hasPaneGuard, paneGuardReply, env })
+  return ctx.isAllowedEnv(envEntries)
+    ? matchManagedPowerShellScript(rest, ctx, { hasPaneGuard, paneGuardReply, env })
+    : null
 }
 
 export function isManagedPowerShellEncodedCommand(

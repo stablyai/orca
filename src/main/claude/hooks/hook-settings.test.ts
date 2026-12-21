@@ -18,10 +18,7 @@ import {
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
 } from './hook-settings'
-import {
-  POSIX_HOOK_ASYNC_FLAG,
-  POSIX_PANE_EARLY_EXIT_PREFIXES
-} from '../../agent-hooks/installation/commands/posix-hook-command'
+import { POSIX_HOOK_ASYNC_FLAG } from '../../agent-hooks/installation/commands/posix-hook-command'
 import {
   POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND,
   POSIX_HOOK_STDIN_DRAIN_COMMAND
@@ -138,14 +135,8 @@ describe('POSIX Claude-compatible async PermissionRequest ownership', () => {
           timeout: 10
         })
       ])
-      // Pane guard must precede the async export so outside-Orca runs exit before exporting.
-      const exitPrefix = POSIX_PANE_EARLY_EXIT_PREFIXES.find((p) =>
-        installedAsync?.command.startsWith(p)
-      )
-      expect(exitPrefix).toBeDefined()
-      expect(
-        installedAsync?.command.slice(exitPrefix!.length).startsWith(POSIX_HOOK_ASYNC_FLAG)
-      ).toBe(true)
+      // Leading export keeps the async PermissionRequest entry recognized by older Orca builds.
+      expect(installedAsync?.command.startsWith(POSIX_HOOK_ASYNC_FLAG)).toBe(true)
       expect(removeManagedHooks(installed, scriptFileName).config.hooks).toEqual({
         PermissionRequest: [userDefinition]
       })

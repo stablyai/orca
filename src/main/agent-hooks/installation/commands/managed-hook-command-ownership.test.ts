@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createManagedCommandMatcher, removeManagedCommands } from './managed-hook-command-matching'
-import {
-  insertAfterPosixPaneEarlyExit,
-  POSIX_HOOK_ASYNC_FLAG,
-  wrapPosixHookCommand
-} from './posix-hook-command'
+import { POSIX_HOOK_ASYNC_FLAG, wrapPosixHookCommand } from './posix-hook-command'
 import {
   wrapRuntimeHomeHookCommand,
   wrapRuntimeHomePosixHookCommand
@@ -36,6 +32,7 @@ import { getManagedStatusLineCommand } from '../../../claude/hooks/statusline-sc
 import { getJcodeManagedCommand } from '../../../jcode/hook-settings'
 import { getAntigravityPosixManagedCommand } from '../../../antigravity/hook-command'
 import { ANTIGRAVITY_EVENTS } from '../../../antigravity/hook-events'
+import { removeInstalledConfig } from '../../../antigravity/hooks-json-bundle'
 import { getAntigravityTuiStatePosixCommand } from '../../../antigravity/tui-state-settings'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -193,10 +190,12 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     expect(matchesClaude(wrapRuntimeHomeHookCommand('claude-hook'))).toBe(true)
     expect(matchesClaude(currentClaude)).toBe(true)
     expect(matchesClaude(wrapRuntimeHomePosixHookCommand('claude-hook'))).toBe(true)
-    const claudeAsync = insertAfterPosixPaneEarlyExit(currentClaude, POSIX_HOOK_ASYNC_FLAG)
+    const claudeAsync = `${POSIX_HOOK_ASYNC_FLAG}${currentClaude}`
     expect(matchesClaude(claudeAsync)).toBe(true)
     expect(matchesClaude(`${claudeAsync}; echo user`)).toBe(false)
-    expect(matchesClaude(`${POSIX_HOOK_ASYNC_FLAG}${currentClaude}`)).toBe(false)
+    expect(
+      matchesClaude(`${POSIX_HOOK_ASYNC_FLAG}${wrapRuntimeHomePosixHookCommand('claude-hook')}`)
+    ).toBe(false)
 
     // Genuine frozen historical Claude forms from ffe5f7c74e4 (both inner pane predicates) and v1.4.316 stay owned.
     const historicalClaudeNoExec = FFE5_CLAUDE_LIFECYCLE.replaceAll(
@@ -382,7 +381,11 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       )
     ).toHaveLength(1)
 
-    const wrongReplyOnClaude = currentClaude.replace("'{}'", `'{"continue":true}'`)
+    const wrongReplyOnClaude = currentClaude.replace(
+      "printf '{}\\n'",
+      `printf '%s\\n' '{"continue":true}'`
+    )
+    expect(wrongReplyOnClaude).not.toBe(currentClaude)
     expect(matchesClaude(wrongReplyOnClaude)).toBe(false)
     expect(
       removeManagedCommands(
@@ -455,5 +458,66 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     const matchesQwen = createManagedCommandMatcher('qwen-code-hook.cmd')
     const runtimeHomePostDrain = `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { Write-Output '{}'; exit 0 }; $scriptPath = Join-Path $env:USERPROFILE '.orca\\agent-hooks\\qwen-code-hook.cmd'; if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }; [Console]::In.ReadToEnd() | Out-Null; Write-Output '{}'; exit 0`
     expect(matchesQwen(runtimeHomePostDrain)).toBe(true)
+  })
+
+  it('preserves user-added environment variable overrides on Claude, Antigravity, and PowerShell hooks', () => {
+    const echo = { type: 'command' as const, command: 'echo unrelated' }
+
+    const matchesClaude = createManagedCommandMatcher('claude-hook.sh')
+    const genuineClaude = wrapRuntimeHomeHookCommand('claude-hook', {
+      neutralJsonWhenMissing: true
+    })
+    const editedClaude = genuineClaude.replace(
+      '/bin/sh "${HOME-}/.orca/agent-hooks/claude-hook.sh"',
+      'TEAM_MODE=custom /bin/sh "${HOME-}/.orca/agent-hooks/claude-hook.sh"'
+    )
+    expect(editedClaude).not.toBe(genuineClaude)
+    expect(matchesClaude(editedClaude)).toBe(false)
+    const cleanedClaude = removeManagedCommands(
+      [
+        {
+          hooks: [
+            { type: 'command', command: genuineClaude },
+            { type: 'command', command: editedClaude },
+            echo
+          ]
+        }
+      ],
+      matchesClaude
+    )
+    expect(cleanedClaude[0]?.hooks?.map((h) => h.command)).toEqual([editedClaude, echo.command])
+
+    const stopEvent = ANTIGRAVITY_EVENTS.find((e) => e.eventName === 'Stop')!
+    const genuineStop = getAntigravityPosixManagedCommand(
+      '/Users/dev/.orca/agent-hooks/antigravity-hook.sh',
+      stopEvent
+    )
+    const editedStop = genuineStop.replace(
+      'ORCA_ANTIGRAVITY_EVENT=',
+      'MY_TEAM=review ORCA_ANTIGRAVITY_EVENT='
+    )
+    expect(editedStop).not.toBe(genuineStop)
+    expect(createManagedCommandMatcher('antigravity-hook.sh')(editedStop)).toBe(false)
+    const agyConfig = {
+      'orca-status': {
+        Stop: [
+          { type: 'command', command: genuineStop },
+          { type: 'command', command: editedStop },
+          echo
+        ]
+      }
+    }
+    expect(removeInstalledConfig(agyConfig, JSON.stringify(agyConfig))).toBe(true)
+    expect(agyConfig['orca-status'].Stop.map((h) => h.command)).toEqual([editedStop, echo.command])
+
+    const editedPowerShell = wrapWindowsPowerShellEncodedCommand(
+      buildWindowsHookPowerShellCommand(
+        'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
+        { MY_TEAM: 'review', ORCA_CURSOR_HOOK_RESPONSE: '{}' },
+        { fallbackStdout: '{}', includePaneGuard: false }
+      ),
+      { paneGuardFallback: '{}' }
+    )
+    expect(isCursorManagedCommand(editedPowerShell)).toBe(false)
   })
 })

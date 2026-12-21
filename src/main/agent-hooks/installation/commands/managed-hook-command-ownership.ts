@@ -9,6 +9,15 @@ import {
   type ManagedPathOwnershipContext
 } from './windows-hook-command-ownership'
 
+const ANTIGRAVITY_EVENT_NAMES = new Set([
+  'PreInvocation',
+  'PostInvocation',
+  'PreToolUse',
+  'PostToolUse',
+  'Stop'
+])
+const COPILOT_EVENT_NAME = /^[A-Za-z][A-Za-z0-9_]*$/
+
 const SHELL_METACHAR_PATTERN = /[;&|<>\r\n`]|(?:\$\()/
 const DIRECT_POSIX_SHELL_PREFIX = /^(?:\/bin\/sh|sh|bash)[ \t]+/
 const SIMPLE_ENV_ASSIGNMENT =
@@ -35,28 +44,31 @@ function isManagedScriptPath(rawPath: string, scriptNames: ReadonlySet<string>):
 function parseManagedDirectShellCommand(
   command: string,
   scriptNames: ReadonlySet<string>
-): { env: Record<string, string> } | null {
+): { env: Record<string, string>; envEntries: [string, string][] } | null {
   let rest = command.trim()
   if (rest.startsWith(HOOK_PARENT_CAPTURE)) {
     rest = rest.slice(HOOK_PARENT_CAPTURE.length).trimStart()
   }
   const env: Record<string, string> = {}
+  const envEntries: [string, string][] = []
   for (;;) {
     const envMatch = rest.match(SIMPLE_ENV_ASSIGNMENT)
     if (!envMatch) {
       break
     }
     const unquoted = unquoteSinglePosixToken(envMatch[2])
-    if (unquoted !== null) {
-      env[envMatch[1]] = unquoted
+    if (unquoted === null) {
+      return null
     }
+    env[envMatch[1]] = unquoted
+    envEntries.push([envMatch[1], unquoted])
     rest = rest.slice(envMatch[0].length)
   }
   if (rest.endsWith(' || :')) {
     rest = rest.slice(0, -' || :'.length).trimEnd()
   }
   const withoutShell = rest.replace(DIRECT_POSIX_SHELL_PREFIX, '')
-  return isManagedScriptPath(withoutShell, scriptNames) ? { env } : null
+  return isManagedScriptPath(withoutShell, scriptNames) ? { env, envEntries } : null
 }
 
 function isManagedNativeExecutableCommand(command: string, agentName: string): boolean {
@@ -91,20 +103,54 @@ function isManagedNativeExecutableCommand(command: string, agentName: string): b
   return args.length === 1 || (args.length === 2 && /^[A-Za-z0-9_.-]+$/.test(args[1]))
 }
 
+function isAllowedManagedHookEnv(
+  envEntries: readonly (readonly [string, string])[],
+  scriptNames: ReadonlySet<string>,
+  agentName: string,
+  options: { runtimeHome?: boolean } = {}
+): boolean {
+  if (envEntries.length === 0) {
+    return true
+  }
+  if (options.runtimeHome || envEntries.length > 1) {
+    return false
+  }
+  const [key, value] = envEntries[0]
+  if (agentName === 'cursor') {
+    return (
+      key === 'ORCA_CURSOR_HOOK_RESPONSE' &&
+      (value === '{}' || value === '{"continue":true}' || value === '{"permission":"allow"}')
+    )
+  }
+  if (agentName === 'copilot') {
+    return key === 'ORCA_COPILOT_HOOK_EVENT' && COPILOT_EVENT_NAME.test(value)
+  }
+  if (agentName === 'antigravity' && scriptNames.has('antigravity-hook.sh')) {
+    return key === 'ORCA_ANTIGRAVITY_EVENT' && ANTIGRAVITY_EVENT_NAMES.has(value)
+  }
+  return false
+}
+
 /** True only when Orca owns the entire command string, never for composite user commands. */
 export function isOwnedManagedHookCommand(
   command: string,
   scriptNames: ReadonlySet<string>,
   agentName: string
 ): boolean {
+  const isAllowedEnv = (
+    envEntries: readonly (readonly [string, string])[],
+    options?: { runtimeHome?: boolean }
+  ): boolean => isAllowedManagedHookEnv(envEntries, scriptNames, agentName, options)
   const ctx: ManagedPathOwnershipContext = {
     scriptNames,
     agentName,
     nativeExeSuffix: NATIVE_EXE_SUFFIX,
-    isManagedScriptPathValue
+    isManagedScriptPathValue,
+    isAllowedEnv
   }
+  const direct = parseManagedDirectShellCommand(command, scriptNames)
   return (
-    parseManagedDirectShellCommand(command, scriptNames) !== null ||
+    (direct !== null && isAllowedEnv(direct.envEntries)) ||
     isManagedNativeExecutableCommand(command, agentName) ||
     isManagedWindowsCmdCommand(command, ctx) ||
     isManagedPowerShellEncodedCommand(command, ctx) ||
