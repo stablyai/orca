@@ -78,9 +78,8 @@ export function getProjectHeaderHostRepos(args: {
   group: WorktreeGroupEntry
   repoMap: Map<string, Repo>
   repoOf: RepoOfWorktree
-  /** Notice rows carry their own registration, which can differ from repoMap's for a shared repo id. */
-  noticeRepoOf: (repoId: string) => readonly Repo[]
-  hasPendingCreation: (repoId: string) => boolean
+  /** Notices and in-progress creations can belong to a different copy of the project. */
+  extraReposOf: (repoId: string) => readonly Repo[]
   defaultHostId: ExecutionHostId
 }): Map<ExecutionHostId, Repo> | undefined {
   const { group, defaultHostId } = args
@@ -100,16 +99,9 @@ export function getProjectHeaderHostRepos(args: {
   }
   if (!hasForeignHost) {
     for (const repoId of group.repoIds) {
-      if (args.hasPendingCreation(repoId)) {
-        const repo = args.repoMap.get(repoId)
-        if (repo && hostOf(repo) !== groupHostId) {
-          hasForeignHost = true
-          break
-        }
-      }
-      const noticeRepos = args.noticeRepoOf(repoId)
-      for (let i = 0; i < noticeRepos.length; i += 1) {
-        if (hostOf(noticeRepos[i]) !== groupHostId) {
+      const extraRepos = args.extraReposOf(repoId)
+      for (let i = 0; i < extraRepos.length; i += 1) {
+        if (hostOf(extraRepos[i]) !== groupHostId) {
           hasForeignHost = true
           break
         }
@@ -135,14 +127,10 @@ export function getProjectHeaderHostRepos(args: {
     const repo = args.repoMap.get(repoId)
     if (repo) {
       registrations.push(repo)
-      // Pending rows resolve their repo by id, so they land on that registration's host.
-      if (args.hasPendingCreation(repoId)) {
-        rowHostIds.add(hostOf(repo))
-      }
     }
-    for (const noticeRepo of args.noticeRepoOf(repoId)) {
-      registrations.push(noticeRepo)
-      rowHostIds.add(hostOf(noticeRepo))
+    for (const extra of args.extraReposOf(repoId)) {
+      registrations.push(extra)
+      rowHostIds.add(hostOf(extra))
     }
   }
   const projectRepoIds = new Set(group.repoIds)

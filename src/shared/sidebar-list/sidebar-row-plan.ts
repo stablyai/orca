@@ -132,7 +132,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   )
   const hideEmptyGroups = groupBy === 'repo' && projectGroups.length > 0 && filterRepoIds.length > 0
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
-  const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
+  const repoOf: RepoOfWorktree = repoOfWorktree ?? ((worktree) => repoMap.get(worktree.repoId))
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).
   const renderableFolderWorkspaces = getRenderableFolderWorkspaces(folderWorkspaces, projectGroups)
   const pendingByRepo = groupPendingCreationsByRepo(pendingCreations)
@@ -200,7 +200,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     const result: Row[] = []
     if (groupBy !== 'repo') {
       for (const creation of pendingCreations) {
-        result.push(buildPendingCreationRow(creation, repoMap))
+        result.push(buildPendingCreationRow(creation, repoMap, repoOf))
       }
     }
     // Include pinned-only rows when testing mixed hosts or pinned remotes lose host labels.

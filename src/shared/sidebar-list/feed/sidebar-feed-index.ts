@@ -10,6 +10,7 @@ import { buildExecutionHostRegistry } from '../../execution-host/execution-host-
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../repository/repo-types'
 import {
+  composeWorktreeHostIdentity,
   getWorktreeHostIdentity,
   type HostScopedWorktreeKey
 } from '../../worktree/host-qualified-identity'
@@ -25,6 +26,7 @@ import {
 import { sortWorktreesByStamps } from '../sorting/smart-sort'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import type { PairedServerWorkspaceRow } from '../feed-facts/paired-server-rows'
+import type { WorkspaceCreation } from '../feed-facts/workspace-creations'
 import type { WorkspaceRow } from '../feed-facts/workspace-rows'
 import {
   resolveFeedLineageParentIdentities,
@@ -190,6 +192,25 @@ export function indexSidebarFeed(
     repoOf: createHostScopedRepoOf(repos, repoMap),
     lineageParentIdentities: resolveFeedLineageParentIdentities(domains, workspaces, lineagePolicy)
   }
+}
+
+export function isWorkspaceCreationListed(
+  { hostId, worktreeId }: WorkspaceCreation,
+  byIdentity: ReadonlyMap<string, SidebarFeedWorkspace>,
+  workspaces: readonly SidebarFeedWorkspace[]
+): boolean {
+  if (worktreeId === undefined) {
+    return false
+  }
+  if (!hostId) {
+    return workspaces.some(({ worktree }) => worktree.id === worktreeId)
+  }
+  // Unstamped local rows have an unqualified key.
+  return (
+    byIdentity.has(composeWorktreeHostIdentity(hostId, worktreeId)) ||
+    (hostId === LOCAL_EXECUTION_HOST_ID &&
+      byIdentity.has(composeWorktreeHostIdentity(undefined, worktreeId)))
+  )
 }
 
 /** Host identities in the owning hosts' stamp order for the sort mode; reads no clock. */

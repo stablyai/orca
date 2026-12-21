@@ -194,6 +194,26 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
   return next
 }
 
+export function isCreationInProjectWindow(
+  creation: Pick<Worktree, 'repoId' | 'hostId'>,
+  scope?: ProjectWindowScope
+): boolean {
+  if (scope?.kind !== 'project') {
+    return scope?.kind !== 'pending'
+  }
+  return creation.repoId === scope.repoId && (!creation.hostId || creation.hostId === scope.hostId)
+}
+
+/** A detached project has no host sections to correct a same-id header from another host. */
+export function projectWindowRepoMap(
+  repoMap: Map<string, Repo>,
+  repoOf: RepoOfWorktree,
+  scope?: ProjectWindowScope
+): Map<string, Repo> {
+  const repo = scope?.kind === 'project' ? repoOf(scope) : undefined
+  return repo && repoMap.get(repo.id) !== repo ? new Map(repoMap).set(repo.id, repo) : repoMap
+}
+
 /** Filter repos to the exact (hostId, repoId) target(s) claimed by a scoped window. */
 export function filterReposForProjectWindow(
   repos: readonly Repo[],

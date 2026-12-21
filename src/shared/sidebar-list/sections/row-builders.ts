@@ -1,7 +1,10 @@
 import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
-import { getWorktreeExecutionHostId } from '../../execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  getWorktreeExecutionHostId
+} from '../../execution-host/execution-host'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import { getWorktreeLineageGroupKey } from './group-keys'
 import { buildWorktreeLineageRanges, type WorktreeLineageSource } from '../worktree-lineage-range'
@@ -45,15 +48,29 @@ export function groupPendingCreationsByRepo(
   return pendingByRepo
 }
 
+export function pendingCreationRepo(
+  creation: PendingCreationRef,
+  repoMap: Map<string, Repo>,
+  repoOf: RepoOfWorktree
+): Repo | undefined {
+  if (!creation.hostId) {
+    return repoMap.get(creation.repoId)
+  }
+  const repo = repoOf(creation)
+  return repo && getRepoExecutionHostId(repo) === creation.hostId ? repo : undefined
+}
+
 export function buildPendingCreationRow(
   creation: PendingCreationRef,
-  repoMap: Map<string, Repo>
+  repoMap: Map<string, Repo>,
+  repoOf: RepoOfWorktree
 ): PendingCreationRow {
   return {
     type: 'pending-creation',
     key: `pending:${creation.creationId}`,
     creationId: creation.creationId,
-    repo: repoMap.get(creation.repoId)
+    hostId: creation.hostId,
+    repo: pendingCreationRepo(creation, repoMap, repoOf)
   }
 }
 

@@ -44,10 +44,7 @@ import {
   sidebarHostSemantics,
   createSidebarHostLabelsSelector
 } from '../controls/sidebar-host-options'
-import {
-  selectPendingWorktreeCreationKeys,
-  toPendingCreationRefs
-} from './pending-worktree-creation-keys'
+import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
@@ -121,14 +118,9 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     defaultHostId
   })
 
-  // Why: subscribe on a flat key array (useShallow) so progress ticks don't rebuild the whole row model.
-  const pendingCreationKeys = useAppStoreFields(
+  const pendingCreations = useAppStoreFields(
     ['pendingWorktreeCreations'],
     useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations))
-  )
-  const pendingCreations = useMemo(
-    () => toPendingCreationRefs(pendingCreationKeys),
-    [pendingCreationKeys]
   )
   const hostLabelOverrides = useMemo(
     () => getHostDisplayLabelOverrides(args.settings),

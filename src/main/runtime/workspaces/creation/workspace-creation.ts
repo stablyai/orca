@@ -17,7 +17,6 @@ import { invalidateAuthorizedRootsCacheForRepo } from '../../../ipc/worktrees/re
 import type { RuntimeWorkspaceCreateEvents } from '../../../workspaces/creation/workspace-create-telemetry'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { WorkspaceCreationHandle } from '../lifecycle/workspace-lifecycle-creations'
-import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
@@ -71,7 +70,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       const creation = this.workspaceLifecycle?.openCreate({
         creationId: request.creationId,
         repoId: repo.id,
-        keyOf: (worktreeId) => workspaceLifecycleKey(getRepoExecutionHostId(repo), worktreeId)
+        hostId: getRepoExecutionHostId(repo)
       })
       return this.createInResolvedProject(request, repo, creation, rearm, events).finally(() =>
         creation?.close()

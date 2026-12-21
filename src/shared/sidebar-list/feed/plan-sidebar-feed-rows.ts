@@ -22,6 +22,7 @@ import {
   buildFeedHostOptions,
   feedPairedDeviceIdsByEnvironment,
   feedWorktreeHostId,
+  isWorkspaceCreationListed,
   type SidebarFeedIndex
 } from './sidebar-feed-index'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
@@ -45,6 +46,8 @@ import { resolveFeedFolderScope } from '../project-window-folder-scope'
 import {
   filterRepoCandidateMapForProjectWindow,
   filterReposForProjectWindow,
+  isCreationInProjectWindow,
+  projectWindowRepoMap,
   scopeWorktreesForProjectWindow,
   type ProjectWindowScope
 } from '../project-window-scope'
@@ -228,16 +231,15 @@ export function planSidebarFeedRows(
   })
   const visibleFolderWorkspaces = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
   const { visibleProjectGroups } = folderScope
-  const listed = new Set(workspaces.map((entry) => entry.worktree.id))
-  const pendingCreations =
-    projectWindowScope?.kind === 'pending'
-      ? []
-      : [...domains.creations].flatMap(([creationId, creation]) =>
-          (creation.worktreeId !== undefined && listed.has(creation.worktreeId)) ||
-          (projectWindowScope?.kind === 'project' && creation.repoId !== projectWindowScope.repoId)
-            ? []
-            : [{ creationId, repoId: creation.repoId }]
-        )
+  const pendingCreations = [...domains.creations].flatMap(([creationId, creation]) => {
+    if (
+      !isCreationInProjectWindow(creation, projectWindowScope) ||
+      isWorkspaceCreationListed(creation, byIdentity, workspaces)
+    ) {
+      return []
+    }
+    return [{ creationId, repoId: creation.repoId, hostId: creation.hostId }]
+  })
   const hostOptions = buildFeedHostOptions(domains, repos, view)
   const placeholderRepoIds = projectWindowScope
     ? new Set<string>()
@@ -253,7 +255,7 @@ export function planSidebarFeedRows(
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
-    repoMap,
+    repoMap: projectWindowRepoMap(repoMap, index.repoOf, projectWindowScope),
     repos,
     repoOfWorktree: index.repoOf,
     prGroupOf: (worktree) =>

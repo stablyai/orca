@@ -1,9 +1,12 @@
 import * as z from 'zod'
+import { normalizedExecutionHostIdSchema } from '../../execution-host/execution-host-id-schema'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { salvagedOptional } from '../../validation/zod-salvage'
 
 const WorkspaceCreationSchema = lazyZodSchema(() =>
   z.object({
     repoId: z.string(),
+    hostId: salvagedOptional('hostId', normalizedExecutionHostIdSchema),
     /** Set after persistence, before announcement; readers listing this workspace replace its creation without a gap or duplicate. */
     worktreeId: z.string().optional()
   })

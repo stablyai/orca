@@ -20,7 +20,7 @@ import type { WorktreeLineage } from '../worktree/lineage-types'
 import type { Worktree } from '../worktree/types'
 import { planSidebarFeedRows } from './feed/plan-sidebar-feed-rows'
 import type { SidebarFeedDomains } from './feed/sidebar-feed-domains'
-import type { SidebarFeedIndex } from './feed/sidebar-feed-index'
+import { createHostScopedRepoOf, type SidebarFeedIndex } from './feed/sidebar-feed-index'
 import type { SidebarLineageParentIdentities } from './lineage/worktree-lineage-projection'
 import {
   filterCollapsedGroupsForProjectWindow,
@@ -100,7 +100,7 @@ function buildProjectWindowRows(args: {
   groupBy?: 'repo' | 'none' | 'workspace-status'
 }): Row[] {
   const repoMap = new Map(args.repos.map((r) => [r.id, r]))
-  const repoOf = (worktree: Worktree) => repoMap.get(worktree.repoId)
+  const repoOf = createHostScopedRepoOf(args.repos, repoMap)
   const worktreeMap = new Map(args.worktrees.map((w) => [w.id, w]))
   const lineageById = args.lineageById ?? {}
 
