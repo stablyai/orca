@@ -216,7 +216,7 @@ export async function handleSettingsSet(
   } else {
     result = store.updateSettings(sanitizedArgs, updateOptions)
   }
-  const saved = hooks ? await hooks.finish(result) : undefined
+  const saved = hooks?.finish(result)
   if (saved) {
     before = saved.before
   }
@@ -227,6 +227,7 @@ export async function handleSettingsSet(
   await applySettingsUpdateSideEffects({
     store,
     sanitizedArgs,
+    managedHooksDispatched: !!saved,
     heldProof: proof,
     before,
     result

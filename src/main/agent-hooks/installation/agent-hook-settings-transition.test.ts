@@ -3,6 +3,9 @@ import { existsSync, mkdtempDisposableSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AGENT_HOOK_WRITE_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+import { kimiHookService } from '../../kimi/hook-service'
 import { profileStateDatabaseFile } from '../../../shared/orca-profiles/profile-state-storage-paths'
 import {
   closeTestStores,
@@ -83,8 +86,7 @@ it('compares inherited preferences only for Chat-capable agents and keeps plugin
   expect(global.targets).not.toContain('prime-agent')
   store.updateSettings({ agentDefaultSurface: 'terminal', nativeChatProviders: { pi: true } })
   const saved = await saveAgentHookEdit(store, { nativeChatProviders: {} })
-  expect(saved.hookResult.targets).toEqual(['pi'])
-  expect(saved.hookResult.statuses).toEqual([])
+  expect(await saved.hookResult).toEqual([])
   expect(readPersistedState().settings.agentHookAdmission).toEqual({
     version: 3,
     phase: 'settled',
@@ -93,38 +95,113 @@ it('compares inherited preferences only for Chat-capable agents and keeps plugin
   expect(agentHookTransition(saved.result, { nativeChatProviders: { pi: true } }).patch).toEqual({})
 })
 
-it('allows a committed CLI switch to finish after switching back to Chat and removes only its row', async () => {
+function kimiStore() {
   const store = chatStore()
   const command = join(home.path, process.platform === 'win32' ? 'kimi.cmd' : 'kimi')
   writeFileSync(command, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n', {
     mode: 0o755
   })
   store.updateSettings({ agentCmdOverrides: { kimi: command, cursor: command } })
+  return store
+}
+
+it.each<'waiting' | 'settled'>(['waiting', 'settled'])(
+  'keeps unrelated hooks when disabling an agent during %s automatic off',
+  async (phase) => {
+    const store = chatStore()
+    store.updateSettings({ agentHookAdmission: { version: 3, phase, autoOff: true } })
+    expect(kimiHookService.install().state).toBe('installed')
+    const runtime = new RuntimeClientSettingsController(store)
+    await runtime.update({ disabledTuiAgents: ['amp'] })
+    await serializeManagedAgentHookWork(store.getSettings(), async () => {})
+    expect(kimiHookService.getStatus().state).toBe('installed')
+    await runtime.update({ disabledTuiAgents: ['kimi'] })
+    await serializeManagedAgentHookWork(store.getSettings(), async () => {})
+    expect(kimiHookService.getStatus().state).toBe('not_installed')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'probes the newly selected CLI only once in a mixed runtime save',
+  async () => {
+    const store = chatStore()
+    const command = join(home.path, 'claude')
+    const probes = join(home.path, 'orca.versions')
+    writeFileSync(
+      command,
+      '#!/bin/sh\necho "$1" >> "$ORCA_USER_DATA_PATH.versions"\necho "2.1.339 (Claude Code)"\n',
+      { mode: 0o755 }
+    )
+    store.updateSettings({
+      claudeSubagentNavigationEnabled: false,
+      agentCmdOverrides: { claude: command },
+      nativeChatProviders: Object.fromEntries(
+        AGENT_HOOK_WRITE_TARGETS.filter((id) => id !== 'claude').map((id) => [id, true])
+      )
+    })
+    await new RuntimeClientSettingsController(store).update({
+      agentDefaultSurface: 'terminal',
+      disabledTuiAgents: ['amp']
+    })
+    await serializeManagedAgentHookWork(store.getSettings(), async () => {})
+    expect(readFileSync(probes, 'utf8')).toBe('--version\n')
+  }
+)
+
+it('queues master removal before a later switch while Agent View is busy', async () => {
+  const store = kimiStore()
+  expect(kimiHookService.install().state).toBe('installed')
+  store.updateSettings({
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['claude', 'kimi'] }
+  })
+  const gate = Promise.withResolvers<void>()
+  const paused = Promise.withResolvers<void>()
+  const view = vi.spyOn(getClaudeAgentViewService(), 'reconcile').mockImplementationOnce(() => {
+    paused.resolve()
+    return gate.promise
+  })
+  const off = new RuntimeClientSettingsController(store).update({ agentStatusHooksEnabled: false })
+  try {
+    await paused.promise
+    const removed = serializeManagedAgentHookWork(
+      store.getSettings(),
+      async () => kimiHookService.getStatus().state
+    )
+    const saved = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
+    await saved.hookResult
+    expect(await removed).toBe('not_installed')
+  } finally {
+    gate.resolve()
+    view.mockRestore()
+    await off
+  }
+  expect(kimiHookService.getStatus().state).toBe('installed')
+})
+
+it('returns the saved choice behind blocked startup and lets the CLI write finish after switching back to Chat', async () => {
+  const store = kimiStore()
   const gate = Promise.withResolvers<void>()
   const startup = serializeManagedAgentHookWork(store.getSettings(), () => gate.promise)
-  const committed = Promise.withResolvers<void>()
-  const unsubscribe = store.onSettingsChanged((updates) => {
-    if (updates.agentStatusHooksEnabled) {
-      committed.resolve()
-    }
-  })
-  const install = saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
+  const config = join(home.path, '.kimi-code', 'config.toml')
+  const saved = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
   try {
-    await committed.promise
-    unsubscribe()
+    expect(readPersistedState().settings.agentStatusHooksEnabled).toBe(true)
+    expect(existsSync(config)).toBe(false)
     await saveAgentHookEdit(store, { nativeChatProviders: {} })
   } finally {
     gate.resolve()
   }
   await startup
-  expect((await install).hookResult.statuses).toMatchObject([{ agent: 'kimi', state: 'installed' }])
-  const config = join(home.path, '.kimi-code', 'config.toml')
+  expect(await saved.hookResult).toEqual([])
   expect(readFileSync(config, 'utf8')).toContain('orca-managed-kimi-hooks')
   expect(existsSync(join(home.path, '.cursor', 'hooks.json'))).toBe(false)
   writeFileSync(config, 'model = "keep"\n')
-  await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: true })
+  const retry = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: true })
+  await retry.hookResult
   expect(readFileSync(config, 'utf8')).toContain('orca-managed-kimi-hooks')
-  await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: false })
+  const removal = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: false })
+  await removal.hookResult
   expect(
     existsSync(config) && readFileSync(config, 'utf8').includes('orca-managed-kimi-hooks')
   ).toBe(false)

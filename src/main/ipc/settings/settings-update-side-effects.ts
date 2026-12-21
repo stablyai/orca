@@ -59,6 +59,7 @@ function hermesRepairCurrent(
 
 export async function applySettingsUpdateSideEffects(args: {
   store: Store
+  managedHooksDispatched?: boolean
   heldProof?: Promise<void> | null
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
@@ -123,7 +124,12 @@ export async function applySettingsUpdateSideEffects(args: {
         !isAgentStatusHooksEnabledForAgent(latestSettings, 'claude')))
   ) {
     const { getClaudeAgentViewService } = await import('../../claude/agent-view/agent-view-service')
-    await getClaudeAgentViewService().reconcile(admitted ? store.getSettings() : latestSettings)
+    const view = getClaudeAgentViewService().reconcile(
+      admitted ? store.getSettings() : latestSettings
+    )
+    if (!args.managedHooksDispatched) {
+      await view
+    }
   }
   const hookDirectionCurrent =
     !birthProof ||
@@ -133,7 +139,7 @@ export async function applySettingsUpdateSideEffects(args: {
         (hermesRepairCurrent(before, result, latestSettings) &&
           (!quittingAfterProof || latestSettings.agentStatusHooksEnabled === false) &&
           claimHeldHermesRepair(birthProof, store, latestSettings))))
-  if ((hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
+  if (!args.managedHooksDispatched && (hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
     try {
       const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
         await Promise.all([

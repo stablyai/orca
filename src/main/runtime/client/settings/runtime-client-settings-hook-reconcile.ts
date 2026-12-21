@@ -17,7 +17,10 @@ import {
   hermesLaunchNeedsPlugin,
   releaseHeldHermesRepair
 } from '../../../hermes/hermes-arguments-profile'
-import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  isWslHostOrcadProcess,
+  isWslHostOrcadProcessAsync
+} from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   buildRuntimeClientSettingsPatch,
@@ -55,7 +58,12 @@ export function saveRuntimeSettings(
   const patch = buildRuntimeClientSettingsPatch(before, updates, process.platform)
   if (before.agentHookAdmission?.version === 3 && editsAgentHooks(updates)) {
     return import('../../../agent-hooks/installation/agent-hook-settings-transition').then(
-      async ({ saveAgentHookEdit }) => (await saveAgentHookEdit(store, patch)).before
+      async ({ saveAgentHookEdit }) =>
+        (
+          await saveAgentHookEdit(store, patch, undefined, {
+            keepSharedEntries: await isWslHostOrcadProcessAsync()
+          })
+        ).before
     )
   }
   store.updateSettings?.(patch, { notifyListeners: true })
@@ -117,7 +125,10 @@ export function reconcileAgentView(
   birthProof = pendingAgentHookBirthProof()
 ): Promise<void> {
   if (!birthProof) {
-    return getClaudeAgentViewService().reconcile(after)
+    const view = getClaudeAgentViewService().reconcile(after)
+    return before.agentHookAdmission?.version === 3 && editsAgentHooks(updates)
+      ? Promise.resolve()
+      : view
   }
   const relevant =
     settingsUpdateHookReconcile(before, after, updates) === 'all' ||
@@ -146,6 +157,9 @@ export function settingsUpdateHookReconcile(
   after: HookReconcileSettings,
   updates: RuntimeClientSettingsUpdate
 ): 'all' | 'hermes' | null {
+  if (before.agentHookAdmission?.version === 3 && editsAgentHooks(updates)) {
+    return null
+  }
   if (
     // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.
     updates.agentStatusHooksEnabled === true ||

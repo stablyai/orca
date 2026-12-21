@@ -59,6 +59,7 @@ export type BirthProofStore = {
 export function editsAgentHooks(edit: object): boolean {
   return (
     'agentStatusHooksEnabled' in edit ||
+    'disabledTuiAgents' in edit ||
     'nativeChatProviders' in edit ||
     'agentDefaultSurface' in edit
   )
