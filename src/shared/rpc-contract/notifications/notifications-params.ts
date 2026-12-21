@@ -77,7 +77,9 @@ export const NotificationPushCoverageParams = lazyZodSchema(() =>
       .array(z.string().min(1).max(MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS))
       .max(NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS),
     /** The alert's burst-cooldown subject on the host: its attention key, else its workspace id. */
-    subject: z.string().min(1).max(4096)
+    subject: z.string().min(1).max(4096),
+    /** The asking alert's notification id: coverage past the cooldown covers only this alert. */
+    alertKey: z.string().min(1).max(4096).optional()
   })
 )
 

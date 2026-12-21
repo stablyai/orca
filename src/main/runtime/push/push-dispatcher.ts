@@ -110,7 +110,8 @@ export class PushDispatcher {
       .ask(executionHost, {
         // Phones past the cap are not asked about, so they keep this desktop's copy.
         tokenDigests: tokenDigests.slice(0, NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS),
-        subject: pushBurstSubject(event)
+        subject: pushBurstSubject(event),
+        alertKey: event.notificationId
       })
       .catch((error: unknown) => {
         console.warn('[push] Could not ask the execution host which phones it pushes:', error)
@@ -153,7 +154,8 @@ export class PushDispatcher {
                 slot,
                 queued.then((ids) =>
                   ids.has(registration.registrationId) ? registration.tokenDigest : undefined
-                )
+                ),
+                event.type === 'notification' ? event.notificationId : undefined
               )
             }
           }

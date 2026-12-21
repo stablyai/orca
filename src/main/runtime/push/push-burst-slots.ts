@@ -15,6 +15,9 @@ function slotKey(holder: string, subject: string): string {
 
 const digestHolder = (tokenDigest: string): string => `digest:${tokenDigest}`
 
+// Beyond the cooldown, one delivered push per slot survives for late mirroring desktops.
+const MAX_DELIVERED = 128
+
 /** Room for a host's 2 s send retry after a fast failure; the asker adds network headroom on top. */
 export const PUSH_COVERAGE_ANSWER_BUDGET_MS = 3_000
 
@@ -39,6 +42,10 @@ export class PushBurstSlots {
   private readonly reservedAt = new Map<string, number>()
   // Per held slot: the token digest of the phone registration the gateway took its push for.
   private readonly deliveries = new Map<string, Promise<string | undefined>>()
+  // Beyond the cooldown, the delivered push per slot: which alert it was and when its slot was
+  // reserved. Late mirroring desktops still see that alert; a later alert of the same subject
+  // stays uncovered and a clock step backwards still releases the record.
+  private readonly delivered = new Map<string, { alertKey: string; reservedAt: number }>()
 
   /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
   reserve(holder: string, subject: string, at: number): string | null {
@@ -47,6 +54,7 @@ export class PushBurstSlots {
       return null
     }
     this.deliveries.delete(slot)
+    this.delivered.delete(slot)
     // Bounded by the cooldown map, which forgets expired slots.
     for (const key of this.deliveries.keys()) {
       if (!this.reservedAt.has(key)) {
@@ -56,8 +64,40 @@ export class PushBurstSlots {
     return slot
   }
 
-  recordDelivery(slot: string, deliveredDigest: Promise<string | undefined>): void {
+  recordDelivery(
+    slot: string,
+    deliveredDigest: Promise<string | undefined>,
+    alertKey?: string
+  ): void {
+    // Bind the completion to its reservation: a push that lost its slot to a newer reservation
+    // must not write the record the newer push will answer from.
+    const generation = this.reservedAt.get(slot)
+    if (generation === undefined) {
+      return
+    }
     this.deliveries.set(slot, deliveredDigest)
+    void deliveredDigest.then(
+      (digest) => {
+        // An unidentified alert keeps coverage only inside the cooldown: retention without an
+        // identity would hide later alerts of the same subject from mirroring desktops.
+        if (
+          digest === undefined ||
+          alertKey === undefined ||
+          this.reservedAt.get(slot) !== generation
+        ) {
+          return
+        }
+        this.delivered.delete(slot)
+        if (this.delivered.size >= MAX_DELIVERED) {
+          const oldest = this.delivered.keys().next().value
+          if (oldest !== undefined) {
+            this.delivered.delete(oldest)
+          }
+        }
+        this.delivered.set(slot, { alertKey, reservedAt: generation })
+      },
+      () => {}
+    )
   }
 
   /** Of the asked phones, those a push the gateway took holds the subject's slot for. */
@@ -80,9 +120,28 @@ export class PushBurstSlots {
     try {
       const answers = asked.map(async (digest) => {
         const slot = slotKey(digestHolder(digest), request.subject)
-        const at = this.reservedAt.get(slot)
-        const held = isNotificationCooldownActive(at, now)
-        return held && (await Promise.race([this.deliveries.get(slot), late])) === digest
+        const reserved = this.reservedAt.get(slot)
+        const deliveredRecord = this.delivered.get(slot)
+        // Two-sided like the cooldown itself: a backwards clock step past the reservation
+        // releases both the held slot and any retained record.
+        const releasedByClock =
+          reserved !== undefined
+            ? now < reserved
+            : deliveredRecord !== undefined && now < deliveredRecord.reservedAt
+        if (releasedByClock) {
+          return []
+        }
+        if (isNotificationCooldownActive(reserved, now)) {
+          // Inside the cooldown: the held slot answers for whichever push it took.
+          return (await Promise.race([
+            this.deliveries.get(slot) ?? Promise.resolve(undefined),
+            late
+          ])) === digest
+            ? [digest]
+            : []
+        }
+        // Past the cooldown: only the alert the retained push was taken for stays covered.
+        return request.alertKey !== undefined && deliveredRecord?.alertKey === request.alertKey
           ? [digest]
           : []
       })
