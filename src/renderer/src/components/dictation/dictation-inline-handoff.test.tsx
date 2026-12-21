@@ -291,7 +291,7 @@ describe('hold-to-talk window release scoping', () => {
     }
   })
 
-  it('rejects stale hold-ID stops once a newer recording owns the controller', () => {
+  it('rejects stale hold-ID stops and keeps a newer hold when an unkeyed start fails', () => {
     const owner = createDictationHoldOwnership()
     owner.claim(1)
     expect(owner.owns(1)).toBe(true)
@@ -300,6 +300,11 @@ describe('hold-to-talk window release scoping', () => {
     owner.claim(undefined)
     expect(owner.owns(1)).toBe(false)
     expect(owner.owns(undefined)).toBe(true)
+
+    // A superseded keyboard start failing with release(undefined) must not clear a newer pointer hold.
+    owner.claim(2)
+    owner.release(undefined)
+    expect(owner.owns(2)).toBe(true)
   })
 })
 
@@ -309,10 +314,10 @@ describe('held Enter across inline-to-editor transition', () => {
     chatRoot.setAttribute('data-native-chat-root', '')
     chatRoot.tabIndex = 0
     const editor = document.createElement('textarea')
-    const editorEnters: boolean[] = []
+    const editorPlainEnters: boolean[] = []
     editor.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        editorEnters.push(event.repeat)
+      if (event.key === 'Enter' && !event.shiftKey) {
+        editorPlainEnters.push(event.repeat)
       }
     })
     const barHost = document.createElement('div')
@@ -350,7 +355,17 @@ describe('held Enter across inline-to-editor transition', () => {
     unmount()
     editor.focus()
 
+    // A modifier repeat (e.g. Shift+Enter) must not disarm the guard before Enter keyup.
     act(() => {
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true
+        })
+      )
       editor.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'Enter',
@@ -360,7 +375,7 @@ describe('held Enter across inline-to-editor transition', () => {
         })
       )
     })
-    expect(editorEnters).toEqual([])
+    expect(editorPlainEnters).toEqual([])
 
     // After keyup, a fresh intentional Enter reaches the editor normally.
     act(() => {
@@ -374,7 +389,7 @@ describe('held Enter across inline-to-editor transition', () => {
         })
       )
     })
-    expect(editorEnters).toEqual([false])
+    expect(editorPlainEnters).toEqual([false])
   })
 })
 
@@ -414,13 +429,26 @@ describe('failed-recording target retention after draft handover', () => {
       expect(captured).toEqual({ target, inherited: true })
       expect(resolveReadyDictationInsertionTarget(captured, 'error', keptRef)).toBe(target)
 
-      // If focus moves to another chat while model readiness waits, drop the inherited target.
+      // If focus moves to another chat's editable while model readiness waits, drop the inherited target
+      // instead of capturing the newly focused editable.
       const otherChat = document.createElement('div')
       otherChat.setAttribute('data-native-chat-root', '')
-      otherChat.tabIndex = 0
+      const otherComposer = document.createElement('div')
+      const otherInput = document.createElement('textarea')
+      otherComposer.append(otherInput)
+      otherChat.append(otherComposer)
       document.body.append(otherChat)
-      otherChat.focus()
-      expect(resolveReadyDictationInsertionTarget(captured, 'error', keptRef)).toBeNull()
+      const unregisterOther = registerDictationComposerTarget(
+        otherComposer,
+        () => true,
+        'agent-session:other'
+      )
+      try {
+        otherInput.focus()
+        expect(resolveReadyDictationInsertionTarget(captured, 'error', keptRef)).toBeNull()
+      } finally {
+        unregisterOther()
+      }
     } finally {
       releaseHost()
       unregister()

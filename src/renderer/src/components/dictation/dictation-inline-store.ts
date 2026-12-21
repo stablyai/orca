@@ -205,7 +205,7 @@ export function resolveReadyDictationInsertionTarget(
   if (!initial.inherited || !initial.target) {
     return initial.target
   }
-  return captureDictationInsertionTarget(phase, keptRef).target
+  return phase === 'error' ? retainFailedComposerTarget(keptRef) : null
 }
 
 /** Keeps the inline dictation store synced with the active composer scope while dictation runs. */

@@ -26,7 +26,7 @@ export function createDictationHoldOwnership(): DictationHoldOwnership {
     },
     owns: (holdId) => holdId === undefined || activeHoldId === holdId,
     release: (holdId) => {
-      if (holdId === undefined || activeHoldId === holdId) {
+      if (activeHoldId === (holdId ?? null)) {
         activeHoldId = null
       }
     },
@@ -51,15 +51,17 @@ export function swallowHeldPlainEnterUntilKeyUp(): void {
     if (event.key !== 'Enter') {
       return
     }
+    if (!event.repeat) {
+      stop()
+      return
+    }
     if (
-      !event.repeat ||
       event.shiftKey ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
       isImeOwnedKeyboardEvent(event)
     ) {
-      stop()
       return
     }
     event.preventDefault()
