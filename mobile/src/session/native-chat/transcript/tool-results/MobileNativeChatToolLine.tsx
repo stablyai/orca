@@ -47,6 +47,7 @@ import {
   mobileNativeChatSubagentReport
 } from './mobile-native-chat-step-words'
 import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
+import { nativeChatToolOutputText } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-output'
 
 function subagentPrompt(input: unknown): string | null {
   if (typeof input !== 'object' || input === null) {
@@ -64,7 +65,7 @@ const ERROR_LINE = /\b(?:FAIL|ERR!?|Error|error|fatal|failed|cannot|No such file
  *  last line. A long output is only its head plus a "… (2143 bytes)" marker, whose last line is just
  *  where the cut fell, so then only a line that names an error is shown. */
 function failureLine(output: string | undefined): string | null {
-  const all = (output ?? '')
+  const all = nativeChatToolOutputText(output ?? '')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.length > 0)

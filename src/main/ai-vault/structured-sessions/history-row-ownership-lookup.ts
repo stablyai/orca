@@ -4,6 +4,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import type { StructuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-registration-types'
+import { ORCA_CLI_BASENAME } from '../../../shared/cli/orca-cli-invocations'
 import { commandName, commandProgramIndex, shellCommands } from './shell-command-words'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -66,7 +67,7 @@ export function historyRowOwnershipLookup():
     const found = owners.flatMap((owner) => {
       const key = ownershipKey({ provider: owner, providerSessionId: row.sessionId })
       const owned = store
-        .conversationsKeyedBy(ownershipKeys, key)
+        .conversationsKeyedBy(ownershipKeys, key.toLowerCase())
         .flatMap((view) => ownedBy(view).get(key) ?? [])
       return owned.find((ownership) => ownership.role === 'head') ?? owned[0] ?? []
     })
@@ -173,7 +174,7 @@ const ownershipKeys: AgentSessionConversationKeys = ({ provider, providerHandleC
   const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
   return history
     ? providerHandleChain.map((link) =>
-        ownershipKey({ provider, providerSessionId: history.rowSessionId(link) })
+        ownershipKey({ provider, providerSessionId: history.rowSessionId(link) }).toLowerCase()
       )
     : []
 }
@@ -214,6 +215,22 @@ type ResumeInvocation = StructuredAgentResumeInvocation & {
   history: StructuredAgentSessionHistory
 }
 
+/** Exact CLI targets can share History's index. Titles, prefixes and paths may need every row. */
+export function resumeCommandOwners(invocations: readonly ResumeInvocation[]) {
+  const store = getStructuredAgentSessionHost()?.deps.store
+  if (!store) {
+    return []
+  }
+  const [one] = invocations
+  if (invocations.length === 1 && one?.target && !one.history.resumeTargetMatches) {
+    const key = ownershipKey({ provider: one.provider, providerSessionId: one.target })
+    return listStructuredProviderSessionOwnership(
+      store.conversationsKeyedBy(ownershipKeys, key.toLowerCase())
+    )
+  }
+  return listStructuredProviderSessionOwnership(store.listConversations())
+}
+
 export function resumesOwnedSession(
   invocation: ResumeInvocation,
   ownership: StructuredProviderSessionOwnership
@@ -233,7 +250,7 @@ function sameIdInAnyCase(target: string, rowSessionId: string): boolean {
   return target.toLowerCase() === rowSessionId.toLowerCase()
 }
 
-export function parseResumeInvocations(command: string): ResumeInvocation[] {
+export function parseResumeInvocations(command: string | readonly string[]): ResumeInvocation[] {
   // One binary can run the chats of several agents; a resume of it is checked against each.
   const binaries = new Map<string, StructuredAgentRuntimeMetadata[]>()
   for (const registration of STRUCTURED_AGENT_RUNTIME_METADATA) {
@@ -243,10 +260,12 @@ export function parseResumeInvocations(command: string): ResumeInvocation[] {
   }
   // Match programs only; agent names in arguments and prompts cannot resume sessions.
   const invocations: ResumeInvocation[] = []
-  for (const words of shellCommands(command)) {
-    const program = commandProgramIndex(words)
-    const args = words.slice(program + 1)
-    for (const registration of binaries.get(commandName(words[program] ?? '')) ?? []) {
+  for (const words of typeof command === 'string' ? shellCommands(command) : [command]) {
+    const program = commandProgramIndex(words, process.platform === 'win32')
+    const binary = commandName(words[program] ?? '')
+    const teams = words[program + 1] === 'claude-teams' && ORCA_CLI_BASENAME.test(binary)
+    const args = words.slice(program + (teams ? 2 : 1))
+    for (const registration of binaries.get(teams ? 'claude' : binary) ?? []) {
       const history = registration.sessionHistory
       const resumeArgs = history.parseResumeAfterTerminator
         ? args

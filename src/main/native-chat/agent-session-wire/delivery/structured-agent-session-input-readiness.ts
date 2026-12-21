@@ -1,3 +1,6 @@
+import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
+import { sendReplayAccount } from '../startup/structured-agent-session-send-account'
+import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
 import type {
   StructuredAgentSessionProviderChild,
@@ -151,12 +154,17 @@ export async function assertStructuredAgentSessionInputReady(input: {
     })
   }
   const selection = session.restartSelection
+  const replayAccount = sendReplayAccount(session.journal, next.clientMessageId)
   if (
-    selection?.messageId === next.clientMessageId &&
-    !selection.current(
-      binding.accountTarget ?? binding.accountKey,
-      deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
-    )
+    (replayAccount &&
+      (!replayAccountIdentityCurrent(replayAccount) ||
+        !binding.accountHome ||
+        !agentSessionAccountHomesEqual(replayAccount, binding.accountHome))) ||
+    (selection?.messageId === next.clientMessageId &&
+      !selection.current(
+        binding.accountTarget ?? binding.accountKey,
+        deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
+      ))
   ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',

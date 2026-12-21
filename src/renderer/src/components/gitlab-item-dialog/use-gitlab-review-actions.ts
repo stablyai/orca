@@ -43,7 +43,11 @@ export function useGitLabReviewActions(
     setReviewerOptionsLoading(true)
     const ownsResult = claimDetailsOwner()
     try {
-      const users = await gitLabApiFor(repoSelector).listAssignableUsers(repoSelector)
+      // Opened by the user's reviewer-picker click, so it may start a stopped WSL distro (E9).
+      const users = await gitLabApiFor(repoSelector).listAssignableUsers({
+        ...repoSelector,
+        wakeWslDistro: true
+      })
       if (ownsResult()) {
         setReviewerOptions(dedupeGitLabUsers(users))
       }

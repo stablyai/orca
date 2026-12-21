@@ -129,6 +129,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     effectiveBaseRef,
     fallbackGitHubPRNumber,
     getHostedReviewCreationEligibility,
+    hasHostedReviewCreation: hostedReviewCreation !== null,
     hasUncommittedEntries,
     isBranchVisible,
     isCreatePrIntentInFlight,

@@ -38,6 +38,7 @@ import {
   recordShellPageFault,
   useOfferPageCrashOnFailure
 } from './diagnostics/shell-page-fault-record'
+import { usePeerBoundPageRoute } from './routing/use-peer-bound-page-route'
 import { isStandaloneSessionHref } from '../navigation/host-stack-navigation'
 import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-return'
 import { useShellNativeVerbs } from './use-shell-native-verbs'
@@ -48,10 +49,7 @@ import {
   useReportedShellOverlayLoad,
   type ShellOverlayLoad
 } from './presentation/shell-overlay-load'
-import {
-  pageSafeAreaInsets,
-  usePublishedSafeAreaInsets
-} from './page-geometry/page-safe-area-insets'
+import { pageSafeAreaInsets, usePublishedPageInsets } from './page-geometry/page-safe-area-insets'
 import { usePageFoldDivision, usePublishedFoldDivision } from './page-geometry/page-fold-division'
 import { usePublishedShellKeyRail, useShellKeyRail } from './terminal-controls/use-shell-key-rail'
 import { useShellPageUsageRail } from '../rail-usage/use-shell-usage-rail'
@@ -233,7 +231,7 @@ export function MobileWebShellScreen({
     openNatively: openPageRoute,
     onRouteParamClear
   })
-  const pageRoute = openTarget.pageRoute
+  const pageRoute = usePeerBoundPageRoute(openTarget.pageRoute, hostId)
   const holdPageLocation = usePageLocationOnFold(
     isWideLayout,
     () => navigation.isFocused(),
@@ -319,9 +317,7 @@ export function MobileWebShellScreen({
   useShellPageStorageAndSideRelease(refreshStorage, bridge.publishStorage, overlay, routeGrants)
   useEffect(() => bridge.publishRoute(pageRoute), [bridge.publishRoute, pageRoute])
 
-  usePublishedSafeAreaInsets(bridge.publishSafeAreaInsets, pageInsets)
-  const publishKeyboardInset = bridge.publishKeyboardInset
-  useEffect(() => publishKeyboardInset(keyboardInset), [publishKeyboardInset, keyboardInset])
+  usePublishedPageInsets(bridge, pageInsets, keyboardInset)
   usePublishedFoldDivision(bridge.publishFoldDivision, pageFold.division)
   usePublishedShellKeyRail(keyRail.keys, bridge, keyRail.inputOwner, keyRail.toolbar)
 

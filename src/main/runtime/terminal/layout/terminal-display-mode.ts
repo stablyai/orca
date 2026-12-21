@@ -9,6 +9,9 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
     const subscriberRecord = subscriber && inner ? inner.get(subscriber.clientId) : null
 
     if (mode === 'desktop') {
+      if (this.savedPhoneFitBaseline(ptyId)) {
+        return this.reclaimTerminalForDesktop(ptyId)
+      }
       // Clear fitted flags for future auto toggles, but retain them for rollback if resize fails.
       const clearedFitSubscribers = inner
         ? [...inner.values()].filter((sub) => sub.wasResizedToPhone)
@@ -32,16 +35,7 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
           }
         }
       } else {
-        // Nothing was fitted or held — emit a mode-change resize event so
-        // the mobile client still learns the toggle landed.
-        const size = this.getTerminalSize(ptyId)
-        this.notifyTerminalResize(ptyId, {
-          cols: size?.cols ?? 0,
-          rows: size?.rows ?? 0,
-          displayMode: 'desktop',
-          reason: 'mode-change',
-          seq: this.layouts.get(ptyId)?.seq
-        })
+        this.notifyMobileModeChange(ptyId, mode)
       }
     } else {
       // Auto fits only a measured subscriber that has not yet been fitted.
@@ -53,17 +47,20 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
           return !this.terminalFitOverrides.has(ptyId)
         }
       }
-      // Publish mode changes even at identical geometry, carrying current seq for mobile stale-event filtering.
-      const size = this.getTerminalSize(ptyId)
-      this.notifyTerminalResize(ptyId, {
-        cols: size?.cols ?? 0,
-        rows: size?.rows ?? 0,
-        displayMode: 'auto',
-        reason: 'mode-change',
-        seq: this.layouts.get(ptyId)?.seq
-      })
+      this.notifyMobileModeChange(ptyId, mode)
     }
     return !this.terminalFitOverrides.has(ptyId)
+  }
+
+  protected notifyMobileModeChange(ptyId: string, displayMode: 'desktop' | 'auto' | 'phone'): void {
+    const size = this.getTerminalSize(ptyId)
+    this.notifyTerminalResize(ptyId, {
+      cols: size?.cols ?? 0,
+      rows: size?.rows ?? 0,
+      displayMode,
+      reason: displayMode === 'phone' ? 'restore-failed' : 'mode-change',
+      seq: this.layouts.get(ptyId)?.seq
+    })
   }
 
   // Mirror accepted external PTY geometry so hidden-output restore parses at the same width.
@@ -93,7 +90,28 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
     }
     // Trusted pane measurements must also update deferred host reclaim targets after a viewer leaves during phone-fit.
     this.remoteDesktopFloor.updateHostReclaimTarget(ptyId, cols, rows)
+    const prior = this.lastRendererSizes.get(ptyId)
     this.refreshRendererGeometry(ptyId, cols, rows)
+    if (prior?.cols === cols && prior.rows === rows) {
+      return
+    }
+    const held = this.terminalFitOverrides.get(ptyId)
+    if (held) {
+      held.previousCols = cols
+      held.previousRows = rows
+      if (this.getAutoRestoreFitMs() == null) {
+        this.notePaneGrid(ptyId, held.cols, held.rows)
+      }
+    } else if (!this.layouts.has(ptyId)) {
+      const size = this.getTerminalSize(ptyId)
+      if (size && this.savedPhoneFitBaseline(ptyId, size)) {
+        this.paneGridRecorder().record(ptyId, {
+          cols: size.cols,
+          rows: size.rows,
+          desktopBeforePhone: { cols, rows }
+        })
+      }
+    }
   }
 
   protected refreshRendererGeometry(ptyId: string, cols: number, rows: number): void {

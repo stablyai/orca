@@ -53,6 +53,7 @@ import {
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
+import { installBackendDesktopSync } from './backend-desktop-sync'
 import { installBackendWindowHost } from './backend-window-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
@@ -162,9 +163,6 @@ export async function startDesktopBackendRuntimeHost(args: {
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
-  // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
-  const { httpProxyUrl, httpProxyBypassRules } = store.getSettings()
-  void notifyHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
@@ -190,6 +188,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     }
   })
   registerCleanup(registerBackendCatalogIpcHandlers(ipcOptions))
+  registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
   registerCleanup(installBackendWindowHost(ipcOptions).dispose)
   registerBackendIntegrationIpcHandlers({
     ...ipcOptions,

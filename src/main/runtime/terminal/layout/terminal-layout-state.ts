@@ -33,9 +33,12 @@ export type LayoutQueueEntry = {
 }
 
 export type PendingSoftLeaverEntry = {
+  reportFocusLost?: () => void
   clientId: string
   timer: ReturnType<typeof setTimeout>
   record: {
+    presenceOwner?: AbortSignal
+    reportFocusLost?: () => void
     clientId: string
     viewport: { cols: number; rows: number } | null
     wasResizedToPhone: boolean

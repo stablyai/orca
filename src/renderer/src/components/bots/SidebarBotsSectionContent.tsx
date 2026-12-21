@@ -389,8 +389,8 @@ export function SidebarBotsSectionContent({
                       {t('bots.folders.none', 'No folder')}
                     </div>
                   )}
-                  {!grouped && draggingId !== null && drag.state.dropIndicatorY !== null ? (
-                    <WorktreeSidebarDropIndicator y={drag.state.dropIndicatorY} />
+                  {!grouped && draggingId !== null && drag.dropIndicatorY !== null ? (
+                    <WorktreeSidebarDropIndicator y={drag.dropIndicatorY} />
                   ) : null}
                 </>
               )}
