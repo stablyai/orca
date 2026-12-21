@@ -25,6 +25,18 @@ import { hasPendingSessionPatchDeltaFor } from '../../../shared/workspace-layout
 import { onOwnershipItemGone } from '../window-ownership-item-gone'
 import type { ProfileStateAuthority } from '../loading-store/profile-writing/profile-state-authority'
 import { Store } from '../loading-store/store'
+import { registerHostCatalogHandlers } from '../../ipc/worktrees/listing/register-host-catalog-handlers'
+import {
+  removeDeletedCheckoutMetadataAndTransientState,
+  removeWorktreeMetadataAndTransientState
+} from '../../ipc/worktrees/removal/worktree-removal-ownership'
+import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
+import {
+  WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+  projectIdentityOf,
+  type WindowClaim
+} from '../../../shared/window-ownership/window-claims'
+import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { dropWorkspacesTheListingInvalidates } from './invalid-workspace-layout-purge'
 import { removeWorkspaceSessionOwner, removeWorkspaceSessionOwners } from './session-owner-removal'
 
@@ -436,12 +448,23 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     })
   })
 
-  it('removeWorktreeMetaBatch resolves distinct owners before deletion and notifies ownership once per pair after cleanup', () => {
+  it('scan cleanup leaves window claims open while confirmed delete and explicit forget close them', async () => {
     const sshHost: ExecutionHostId = 'ssh:box-2'
     const state = getDefaultPersistedState('/tmp/orca-meta-gone')
-    const localNoTabs = 'repo-a::/wt/no-tabs'
-    const sharedPathId = 'repo-a::/wt/shared-path'
-    const sshNoPartition = 'repo-b::/wt/ssh-only'
+    state.repos = [
+      {
+        id: 'repo-scan',
+        path: '/remote/repo-scan',
+        displayName: 'Remote Scan Repo',
+        badgeColor: '#000000',
+        addedAt: 1,
+        connectionId: 'box-2',
+        executionHostId: sshHost
+      }
+    ]
+    const scannedSshId = 'repo-scan::/wt/scanned'
+    const deletedLocalId = 'repo-a::/wt/deleted-no-tabs'
+    const forgottenSshId = 'repo-a::/wt/shared-path'
     const unhostedId = 'repo-c::/wt/unhosted'
 
     const metaRow = (
@@ -464,26 +487,29 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     })
 
     state.worktreeMeta = {
-      [localNoTabs]: metaRow('local-no-tabs', LOCAL_EXECUTION_HOST_ID, 'inst-local-no-tabs'),
-      [sharedPathId]: metaRow('local-keeper', LOCAL_EXECUTION_HOST_ID, 'inst-local-keeper'),
+      [scannedSshId]: metaRow('scanned-ssh', sshHost, 'inst-scanned-ssh'),
+      [deletedLocalId]: metaRow('local-no-tabs', LOCAL_EXECUTION_HOST_ID, 'inst-local-delete'),
+      [forgottenSshId]: metaRow('local-keeper', LOCAL_EXECUTION_HOST_ID, 'inst-local-keeper'),
       [unhostedId]: metaRow('unhosted', undefined, 'inst-unhosted')
     }
     state.worktreeIdentityAliases = {
-      [composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, localNoTabs)]: ['id-local-no-tabs'],
-      [composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, sharedPathId)]: ['id-local-keeper'],
-      [composeWorktreeHostIdentity(sshHost, sharedPathId)]: ['id-ssh-shared']
+      [composeWorktreeHostIdentity(sshHost, scannedSshId)]: ['id-scanned-ssh'],
+      [composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, deletedLocalId)]: ['id-local-delete'],
+      [composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, forgottenSshId)]: ['id-local-keeper'],
+      [composeWorktreeHostIdentity(sshHost, forgottenSshId)]: ['id-ssh-forget']
     }
     state.worktreeMetaByIdentity = {
-      'id-local-no-tabs': metaRow('local-no-tabs', LOCAL_EXECUTION_HOST_ID, 'inst-local-no-tabs'),
+      'id-scanned-ssh': metaRow('scanned-ssh', sshHost, 'inst-scanned-ssh'),
+      'id-local-delete': metaRow('local-no-tabs', LOCAL_EXECUTION_HOST_ID, 'inst-local-delete'),
       'id-local-keeper': metaRow('local-keeper', LOCAL_EXECUTION_HOST_ID, 'inst-local-keeper'),
-      'id-ssh-shared': metaRow('ssh-shared', sshHost, 'inst-ssh-shared')
+      'id-ssh-forget': metaRow('ssh-forget', sshHost, 'inst-ssh-forget')
     }
     state.workspaceSession.tabsByWorktree = {
-      [sharedPathId]: [
+      [forgottenSshId]: [
         {
           id: 'tab-local-keeper',
           ptyId: null,
-          worktreeId: sharedPathId,
+          worktreeId: forgottenSshId,
           title: 'Local Keeper',
           customTitle: null,
           color: null,
@@ -495,6 +521,98 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     // Intentionally leave sshHost without a persisted workspaceSessionsByHostId partition.
 
     const store = createInMemoryStore(state)
+    const closedWindows: string[] = []
+    const liveWindows = new Set([
+      'main',
+      'win-scanned-ssh',
+      'win-deleted-local',
+      'win-forgotten-ssh',
+      'win-local-keeper'
+    ])
+    const ownership = new WindowOwnershipService({
+      windows: {
+        isLive: (key) => liveWindows.has(key),
+        isReady: (key) => liveWindows.has(key),
+        openWindow: () => true,
+        waitUntilReady: async () => true,
+        destroyWindow: (key) => void liveWindows.delete(key),
+        closeWindow: (key) => {
+          liveWindows.delete(key)
+          closedWindows.push(key)
+        },
+        focusWindow: () => true,
+        requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} }),
+        notifyReleaseAborted: () => {},
+        broadcastChanged: () => {},
+        sendMoved: () => {},
+        sendMoveFailed: () => {},
+        getBounds: () => null,
+        listRegisteredWindowKeys: () => [...liveWindows]
+      },
+      catalog: {
+        getMembershipInput: () => ({ rows: [] }),
+        getRestoreCatalogSnapshot: () => ({
+          registeredProjects: new Set([
+            projectIdentityOf(sshHost, 'repo-scan'),
+            projectIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo-a'),
+            projectIdentityOf(sshHost, 'repo-a')
+          ]),
+          existingFolderWorkspaces: new Set()
+        }),
+        hasProject: () => true,
+        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
+        getMainActiveWorkspace: () => null,
+        getMainActiveRepoId: () => null
+      }
+    })
+    const persistedRecord = (windowKey: string, claim: WindowClaim) => ({
+      windowKey,
+      kind: 'workspace' as const,
+      payload: {
+        v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+        claims: [claim],
+        view: { activeWorkspace: null, activeRepoId: null }
+      }
+    })
+    await ownership.beginRestore(
+      Promise.resolve([
+        persistedRecord('win-scanned-ssh', {
+          kind: 'workspace',
+          hostId: sshHost,
+          workspaceKey: scannedSshId,
+          instanceId: 'inst-scanned-ssh'
+        }),
+        persistedRecord('win-deleted-local', {
+          kind: 'workspace',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          workspaceKey: deletedLocalId,
+          instanceId: 'inst-local-delete'
+        }),
+        persistedRecord('win-forgotten-ssh', {
+          kind: 'workspace',
+          hostId: sshHost,
+          workspaceKey: forgottenSshId,
+          instanceId: 'inst-ssh-forget'
+        }),
+        persistedRecord('win-local-keeper', {
+          kind: 'workspace',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          workspaceKey: forgottenSshId,
+          instanceId: 'inst-local-keeper'
+        })
+      ])
+    )
+
+    const ipcHandlers = new Map<string, Parameters<IpcHandleRegistrar['handle']>[1]>()
+    registerHostCatalogHandlers(
+      { store },
+      {
+        handle: (channel, handler) => {
+          ipcHandlers.set(channel, handler)
+        }
+      }
+    )
+
     const gone: {
       hostId: ExecutionHostId
       workspaceKey: string
@@ -502,26 +620,52 @@ describe('batched session owner & worktree metadata removal invariants', () => {
       localMetaPresentDuringNotify: boolean
     }[] = []
     const unsub = onOwnershipItemGone((event) => {
+      ownership.itemGone(event)
       if (event.kind === 'workspace') {
         gone.push({
           hostId: event.hostId,
           workspaceKey: event.workspaceKey,
           ...(event.instanceId !== undefined ? { instanceId: event.instanceId } : {}),
-          localMetaPresentDuringNotify: store.getWorktreeMeta(localNoTabs) !== undefined
+          localMetaPresentDuringNotify: store.getWorktreeMeta(deletedLocalId) !== undefined
         })
       }
     })
+    const runtimeStub = { releaseRemovedWorktreeHostSessions: () => {} }
     try {
-      store.removeWorktreeMetaBatch([
-        hostWorktreeTarget({ id: localNoTabs, hostId: LOCAL_EXECUTION_HOST_ID }),
-        // Duplicate pair in the same batch must notify only once.
-        hostWorktreeTarget({ id: localNoTabs, hostId: LOCAL_EXECUTION_HOST_ID }),
-        // Explicit SSH owner ahead of conflicting local legacy stamp.
-        hostWorktreeTarget({ id: sharedPathId, hostId: sshHost }),
-        // No metadata and no session partition on SSH host must still notify.
-        hostWorktreeTarget({ id: sshNoPartition, hostId: sshHost })
-      ])
+      // 1. Scan-based remote cleanup must NOT release window ownership or close the window.
+      const forgetRemoved = ipcHandlers.get('worktrees:forgetRemovedForExecutionHost')
+      expect(forgetRemoved).toBeDefined()
+      expect(
+        Reflect.apply(forgetRemoved!, undefined, [
+          undefined,
+          {
+            repoId: 'repo-scan',
+            executionHostId: sshHost,
+            worktreeIds: [scannedSshId]
+          }
+        ])
+      ).toEqual({ forgottenWorktreeIds: [scannedSshId] })
+      await ownership.waitForOwnershipSettled()
+      expect(store.peekWorktreeMetaForHost(scannedSshId, sshHost)).toBeUndefined()
+      expect(gone).toEqual([])
+      expect(closedWindows).toEqual([])
+      expect(ownership.claimsSnapshot().claims.map((c) => c.windowKey)).toContain('win-scanned-ssh')
+
+      // 2. Confirmed local delete releases the claim and closes the solo window even without saved tabs.
+      await removeDeletedCheckoutMetadataAndTransientState(
+        { store, runtime: runtimeStub },
+        deletedLocalId,
+        LOCAL_EXECUTION_HOST_ID
+      )
+      // 3. Explicit forget on SSH host overrides conflicting local legacy stamp and closes only SSH's window.
+      await removeWorktreeMetadataAndTransientState(
+        { store, runtime: runtimeStub },
+        forgottenSshId,
+        sshHost
+      )
+      // 4. Unresolved owner never notifies ownership.
       expect(store.removeUnhostedWorktreeMeta(unhostedId)).toBe(true)
+      await ownership.waitForOwnershipSettled()
     } finally {
       unsub()
     }
@@ -529,28 +673,28 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     expect(gone).toEqual([
       {
         hostId: LOCAL_EXECUTION_HOST_ID,
-        workspaceKey: localNoTabs,
-        instanceId: 'inst-local-no-tabs',
+        workspaceKey: deletedLocalId,
+        instanceId: 'inst-local-delete',
         localMetaPresentDuringNotify: false
       },
       {
         hostId: sshHost,
-        workspaceKey: sharedPathId,
-        instanceId: 'inst-ssh-shared',
-        localMetaPresentDuringNotify: false
-      },
-      {
-        hostId: sshHost,
-        workspaceKey: sshNoPartition,
+        workspaceKey: forgottenSshId,
+        instanceId: 'inst-ssh-forget',
         localMetaPresentDuringNotify: false
       }
     ])
+    expect(closedWindows).toEqual(['win-deleted-local', 'win-forgotten-ssh'])
+    expect(ownership.claimsSnapshot().claims.map((c) => c.windowKey)).toEqual([
+      'win-scanned-ssh',
+      'win-local-keeper'
+    ])
     // Same-ID workspace on the surviving local host retains both metadata and session tabs.
-    expect(store.peekWorktreeMetaForHost(sharedPathId, LOCAL_EXECUTION_HOST_ID)?.instanceId).toBe(
+    expect(store.peekWorktreeMetaForHost(forgottenSshId, LOCAL_EXECUTION_HOST_ID)?.instanceId).toBe(
       'inst-local-keeper'
     )
     expect(
-      store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabsByWorktree[sharedPathId]
+      store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabsByWorktree[forgottenSshId]
     ).toHaveLength(1)
   })
 })

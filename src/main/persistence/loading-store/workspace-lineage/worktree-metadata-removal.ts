@@ -3,13 +3,10 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { worktreeMetaHostFor } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import * as saved from '../../profile-save-domains'
-import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
 import { workspaceSessionPartitionIdsFor } from '../../restoring-sessions/session-owner-removal'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
 import type { StoreRuntimeState } from '../store-runtime-state'
@@ -19,26 +16,11 @@ import {
   partitionOwnsWorktreeTabs,
   removeWorkspaceSessionOwnersInPartition
 } from '../workspace-sessions/session-host-partitions'
-import {
-  peekWorktreeMetaForHost,
-  removeWorktreeMetadataForTargets
-} from '../worktree-metadata/worktree-identity-metadata'
+import { removeWorktreeMetadataForTargets } from '../worktree-metadata/worktree-identity-metadata'
 
 export type WorktreeMetadataRemovalTarget = {
   worktreeId: string
   hostId: ExecutionHostId | undefined
-}
-
-function readUnambiguousInstanceId(
-  runtime: Pick<StoreRuntimeState, 'state'>,
-  worktreeId: string,
-  hostId: ExecutionHostId
-): string | undefined {
-  const alias = composeWorktreeHostIdentity(worktreeMetaHostFor(worktreeId, hostId), worktreeId)
-  if ((runtime.state.worktreeIdentityAliases?.[alias]?.length ?? 0) > 1) {
-    return undefined
-  }
-  return peekWorktreeMetaForHost(runtime, worktreeId, hostId)?.instanceId
 }
 
 export function removeWorktreeMetaRowsBatch(
@@ -53,24 +35,10 @@ export function removeWorktreeMetaRowsBatch(
   const { state } = runtime
   const ownerKeysByPartition = new Map<WorkspaceSessionPartitionId, Set<string>>()
   const ownerPartitionKeysByPartition = new Map<WorkspaceSessionPartitionId, Set<string>>()
-  const goneTargets = new Map<
-    string,
-    { hostId: ExecutionHostId; worktreeId: string; instanceId?: string }
-  >()
 
   for (const { worktreeId, hostId } of targets) {
     const persistedOwner = state.worktreeMeta[worktreeId]?.hostId
     const owner = hostId ?? persistedOwner
-    if (owner) {
-      const goneKey = composeWorktreeHostIdentity(owner, worktreeId)
-      if (!goneTargets.has(goneKey)) {
-        goneTargets.set(goneKey, {
-          hostId: owner,
-          worktreeId,
-          instanceId: readUnambiguousInstanceId(runtime, worktreeId, owner)
-        })
-      }
-    }
     const preservesDifferentPersistedOwner = Boolean(
       hostId && persistedOwner && persistedOwner !== hostId
     )
@@ -157,7 +125,4 @@ export function removeWorktreeMetaRowsBatch(
   scheduleSave(scheduling, saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
     removedWorktreeMetaIds: new Set(targets.map((target) => target.worktreeId))
   })
-  for (const target of goneTargets.values()) {
-    notifyWorkspaceOwnershipGone(target.hostId, target.worktreeId, target.instanceId)
-  }
 }
