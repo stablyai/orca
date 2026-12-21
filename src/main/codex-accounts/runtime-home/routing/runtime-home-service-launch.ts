@@ -56,7 +56,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
       if (
-        options?.assertHome &&
+        options?.reusePreparedLaunch &&
         !this.accountHistoryPasses.isPreparedForLaunch(
           selfContainedAccount.managedHomePath,
           isCodexHistorySharedAcrossAccounts(this.store.getSettings())
@@ -95,7 +95,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     // Keep large history scans off the launch path.
     if (
-      !options?.assertHome &&
+      !options?.reusePreparedLaunch &&
       isCodexHistorySharedAcrossAccounts(this.store.getSettings()) &&
       !this.isHostHistorySourceInWsl()
     ) {
@@ -135,7 +135,8 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
-    if (options?.assertHome) {
+    options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
+    if (options?.reusePreparedLaunch) {
       if (target?.runtime === 'wsl') {
         throw launchAccountFencedError()
       }
@@ -152,6 +153,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         if (!accountHome || `${accountHome}\0${shared}` === prepared) {
           break
         }
+        options?.assertHome?.(accountHome)
         await this.prepareAccountHistory(accountHome, { forLaunch: true })
         prepared = `${accountHome}\0${shared}`
       }

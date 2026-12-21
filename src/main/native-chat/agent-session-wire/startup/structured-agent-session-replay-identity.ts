@@ -11,3 +11,7 @@ export function replayAccountIdentityCurrent(home: Home, required = false): bool
   const marked = 'replayIdentityRequired' in home && home.replayIdentityRequired === true
   return identities.get(home)?.() ?? !(required || marked)
 }
+
+export function hasReplayAccountIdentity(home: Home | undefined): boolean {
+  return home !== undefined && identities.has(home)
+}

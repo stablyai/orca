@@ -63,13 +63,14 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       const runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, {
         unavailableManagedHomePath: launchContext?.unavailableManagedHomePath,
         assertHome: launchContext?.assertHome,
-        deferConfigSync: launchContext?.assertHome
+        reusePreparedLaunch: launchContext?.reusePreparedLaunch,
+        deferConfigSync: launchContext?.reusePreparedLaunch
           ? undefined
           : (homes) => {
               mirrorHomes = homes
             }
       })
-      if (launchContext?.assertHome) {
+      if (launchContext?.reusePreparedLaunch) {
         configComplete = true
         return runtimeHomePath
       }

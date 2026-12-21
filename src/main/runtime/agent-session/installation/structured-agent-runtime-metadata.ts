@@ -1,3 +1,4 @@
+import { hasReplayAccountIdentity } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
@@ -168,7 +169,7 @@ async function resolveCodexAccountHomePath(
     resolveLaunchHome:
       purpose === 'launch' ? services.prepareCodexLaunchHome : services.readCodexLaunchHome
   })
-  if (purpose === 'launch' && workspacePath && !request.accountFence) {
+  if (purpose === 'launch' && workspacePath && !hasReplayAccountIdentity(request.accountFence)) {
     await applyStructuredChatWorkspaceTrust('codex', {
       workspacePath: await workspacePath(),
       launchEnv,

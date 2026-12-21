@@ -23,7 +23,7 @@ export function orcadCodexAccountHomes(
       return null
     }
     context?.assertHome?.(home)
-    if (context?.assertHome) {
+    if (context?.reusePreparedLaunch) {
       return home
     }
     const isEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
