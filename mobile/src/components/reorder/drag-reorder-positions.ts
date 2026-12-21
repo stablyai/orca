@@ -29,12 +29,24 @@ export function clampDragReorderIndex(index: number, count: number): number {
 export function moveDragReorderKey(
   positions: DragReorderPositions,
   key: string,
-  toIndex: number
+  toIndex: number,
+  /** Rows that never leave their slots: the others move around them. */
+  fixedKeys: readonly string[] = []
 ): DragReorderPositions {
   'worklet'
   const fromIndex = positions[key]
   if (fromIndex === undefined || fromIndex === toIndex) {
     return positions
+  }
+  if (fixedKeys.length > 0) {
+    const slots = orderedKeysFromDragReorderPositions(positions)
+    const movable = slots.filter((slot) => !fixedKeys.includes(slot) && slot !== key)
+    const before = slots.slice(0, toIndex).filter((slot) => !fixedKeys.includes(slot)).length
+    movable.splice(before, 0, key)
+    let at = 0
+    return dragReorderPositionsFromKeys(
+      slots.map((slot) => (fixedKeys.includes(slot) ? slot : movable[at++]!))
+    )
   }
   const next: DragReorderPositions = {}
   for (const currentKey of Object.keys(positions)) {
@@ -89,12 +101,16 @@ export function dragReorderTarget(
   sizes: Record<string, number>,
   layout: DragReorderLayout,
   key: string,
-  top: number
+  top: number,
+  fixedKeys: readonly string[] = []
 ): number {
   'worklet'
   const from = positions[key] ?? 0
   let target = from
   for (const other of layout.keys) {
+    if (fixedKeys.includes(other)) {
+      continue
+    }
     const height = sizes[other] ?? 0
     const index = positions[other] ?? 0
     const midpoint = (layout.tops[other] ?? 0) + height / 2

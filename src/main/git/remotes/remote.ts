@@ -12,6 +12,7 @@ import {
   resolveEffectiveGitUpstream
 } from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
+import { resolveGitDefaultPushRemote } from '../../../shared/git/remotes/preferred-git-remote'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 
 import {
@@ -66,12 +67,12 @@ export async function gitPush(
     if (pushTarget) {
       await validateGitPushTarget(worktreePath, pushTarget, options)
     }
-    // Honor configured fork push targets; use origin/HEAD only for first publication.
+    const runGit: GitCommandRunner = (args) =>
+      gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    // Honor configured fork push targets; Git's default remote applies only to first publication.
     const resolution = pushTarget
       ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
-      : await resolveConfiguredGitPushTarget((args) =>
-          gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-        )
+      : await resolveConfiguredGitPushTarget(runGit)
     if (resolution.kind === 'rejected') {
       throw new Error(resolution.message)
     }
@@ -87,11 +88,14 @@ export async function gitPush(
       '--end-of-options',
       ...(resolution.kind === 'target'
         ? [resolution.remote, resolution.refspec]
-        : [resolution.remote ?? 'origin', 'HEAD'])
+        : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
     ]
-    await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    await runGit(args)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
+  } finally {
+    statusReadLeaseOwner.invalidate()
+    invalidateGitUpstreamStatusReads()
   }
 }
 
@@ -212,10 +216,19 @@ async function gitPullWithArgs(
         }
       }
       if (status.hasPatchIdCollision) {
-        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
+        // The twin merge overrides pull.rebase; keep honoring pull.ff=only.
+        const ffOnly = status.pullFastForwardOnly ? ['--ff-only'] : []
+        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...ffOnly, ...pullArgs]
       }
     }
     const pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)
+    // git pull strips --end-of-options before invoking child git fetch; reject option-like names.
+    if (
+      pullTarget &&
+      (pullTarget.remoteName.startsWith('-') || pullTarget.branchName.startsWith('-'))
+    ) {
+      throw new Error('Cannot pull from a remote or branch name starting with "-".')
+    }
     const ref = pullTarget ? ['--end-of-options', pullTarget.remoteName, pullTarget.branchName] : []
     const pullStderr = await runPullWithDivergenceFallback(effectivePullArgs, async (args) => {
       const { stderr } = await gitExecFileAsync(['pull', ...args, ...ref], execOptions)
@@ -229,7 +242,7 @@ async function gitPullWithArgs(
   } finally {
     gitDiffReadDedupe.clear()
     invalidateGitStatusReads([worktreePath])
-    nativeAndWslGitUpstreamStatusReadOwner.invalidate()
+    invalidateGitUpstreamStatusReads()
     // Pull fetches and can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
     await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
   }

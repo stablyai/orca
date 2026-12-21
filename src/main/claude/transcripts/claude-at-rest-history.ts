@@ -10,10 +10,8 @@ import {
   isAgentSessionProviderHandleInNamespace
 } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
-import type {
-  StructuredAgentSessionExternalHistoryAdvanceInput as Advance,
-  StructuredAgentSessionGoneRun
-} from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type { StructuredAgentSessionExternalHistoryAdvanceInput as Advance } from '../../native-chat/agent-session-wire/host/structured-agent-session-idle-child-history-refresh'
 import {
   buildAtRestHistoryIdentityKey,
   createAtRestHistorySourceCache,

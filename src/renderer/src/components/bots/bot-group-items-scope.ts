@@ -1,32 +1,38 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { botRefKey } from '@/lib/bot-hosts'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import {
   botActivityRowChat,
   botNeedChat,
-  botWorkerChatMap
+  botWorkerChatMap,
+  type BotGroupItemsScope
 } from '../../../../shared/bots/bot-group-items-scope'
 import {
   botItemsByDispatch,
-  botItemsClosedInTimeOrder,
-  botItemsNeedingOwner
+  botItemsNeedingOwner,
+  type BotItemFilter
 } from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { botActivityRowWaitsOnOwner, botNeedsYouCount } from '../../../../shared/bots/bot-now'
 import { scopeBotActivityForStatus } from '../../../../shared/bots/bot-others-work'
 import { botAutomationCardRows, botNextRun } from './bot-automation-card'
-import type {
-  BotItemsClosedPage,
-  BotItemsShownList,
-  BotItemsShownReadState
-} from './items/use-bot-items-shown-list'
+import type { OwnerCheckResult } from './items/use-bot-item-view'
+import type { BotItemsShownList, BotItemsShownReadState } from './items/use-bot-items-shown-list'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'
 import type { BotHostReadState } from './use-bot-host-read'
 import { useBotNeedsYouCount, useBotNow, type BotNeedView } from './use-bot-now'
+import {
+  groupClosedReports,
+  useGroupClosedPageLoad,
+  type GroupClosedMemberRead,
+  type GroupClosedPaging,
+  type GroupClosedReports
+} from './bot-group-closed-page-load'
 
 export type ResolvedNeedChat = { chatId: string | null; chat: BotChatTreeChat | null }
 
@@ -151,93 +157,147 @@ export function useScopedMemberNow(
   )
 }
 
-type GroupClosedMemberRead = {
-  bot: Bot
-  list: Pick<BotItemsShownList, 'closedEndAt' | 'closedEnded' | 'items' | 'loadMoreClosed'>
+export type GroupItemOwner = {
+  uid: string
+  botId: string
+  hostId?: string
+  listed?: boolean
+  replaced?: string
+}
+
+// A list refresh and the detail's not_found can arrive in either order. Share their UID lookup.
+export function useGroupItemOwnerCheck(
+  uid: string | null,
+  bot: Bot | null,
+  missing: boolean,
+  onMoved: (owner: GroupItemOwner) => void
+): (() => Promise<OwnerCheckResult>) | null {
+  const hostId = bot?.hostId
+  const botId = bot?.id
+  const pending = useRef<Promise<OwnerCheckResult> | null>(null)
+  useLayoutEffect(
+    () => () => {
+      pending.current = null
+    },
+    [uid, hostId, botId]
+  )
+  const check = useCallback((): Promise<OwnerCheckResult> => {
+    if (!uid || !hostId || !botId) {
+      return Promise.resolve('failed')
+    }
+    if (pending.current) {
+      return pending.current
+    }
+    const request = callBotRpc<{ item: BotItem }>({ hostId }, 'bots.items.owner.show', {
+      item: uid,
+      newest: true
+    })
+      .then(({ item }): OwnerCheckResult => {
+        if (pending.current === request && item.owner.botId !== botId) {
+          onMoved({
+            uid,
+            hostId,
+            botId: item.owner.botId,
+            replaced: botRefKey({ hostId, id: botId })
+          })
+        }
+        return 'present'
+      })
+      .catch((error: unknown): OwnerCheckResult =>
+        error instanceof RuntimeRpcCallError && error.code === 'not_found' ? 'deleted' : 'failed'
+      )
+      .finally(() => {
+        if (pending.current === request) {
+          pending.current = null
+        }
+      })
+    pending.current = request
+    return request
+  }, [botId, hostId, uid, onMoved])
+  useEffect(() => {
+    if (missing) {
+      void check()
+    }
+  }, [missing, check])
+  return uid && hostId ? check : null
 }
 
 export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
   shownReads: readonly T[],
-  members: readonly Bot[],
+  memberScopes: ReadonlyMap<string, string>,
+  filter: Pick<BotItemFilter, 'botIds' | 'needsYou'> & { view: BotGroupItemsScope },
   botByUid: ReadonlyMap<string, Bot>,
   memberClosed: (read: T) => { closed: BotItem[]; more: boolean; endAt: number | null }
-): {
-  loadMoreClosed: (() => Promise<BotItemsClosedPage>) | null
+): GroupClosedPaging & {
   botOfUid: (uid: string) => Bot | null
 } {
   // Whose each paged item is, before its member's read reports it: pruned once incorporated into botByUid.
   const pagedOwners = useRef(new Map<string, Bot>())
-  const memberKeys = useMemo(() => new Set(members.map(botRefKey)), [members])
-  const memberKeysRef = useRef(memberKeys)
-  const loadMoreClosed = useMemo(() => {
-    if (!shownReads.some((read) => read.list.loadMoreClosed)) {
-      return null
-    }
-    return async (): Promise<BotItemsClosedPage> => {
-      const settled = await Promise.allSettled(
-        shownReads.map(async (read) => {
-          const closed = memberClosed(read)
-          if (!read.list.loadMoreClosed) {
-            return { ...closed, bot: read.bot, fetched: null }
-          }
-          const page = await read.list.loadMoreClosed()
-          return {
-            closed: [...closed.closed, ...page.items],
-            more: page.more,
-            endAt: null,
-            bot: read.bot,
-            fetched: page.items
-          }
-        })
-      )
-      // Fail if any still-present member failed (without committing partial ownership); ignore departed members.
-      const activePages: {
-        closed: BotItem[]
-        more: boolean
-        endAt: number | null
-        bot: Bot
-        fetched: readonly BotItem[] | null
-      }[] = []
-      for (let i = 0; i < settled.length; i += 1) {
-        const read = shownReads[i]!
-        const outcome = settled[i]!
-        if (!memberKeysRef.current.has(botRefKey(read.bot))) {
-          continue
-        }
-        if (outcome.status === 'rejected') {
-          throw outcome.reason
-        }
-        activePages.push(outcome.value)
-      }
-      for (const page of activePages) {
-        page.fetched?.forEach((item) => pagedOwners.current.set(item.uid, page.bot))
-      }
-      return {
-        items: botItemsClosedInTimeOrder(activePages),
-        more: activePages.some((member) => member.more)
-      }
-    }
-  }, [shownReads, memberClosed])
-  useEffect(() => {
-    memberKeysRef.current = memberKeys
+  const filterKey = JSON.stringify([filter.view, filter.botIds?.toSorted(), filter.needsYou])
+  const generation = useMemo(() => ({ filterKey }), [filterKey])
+  const visible = useRef<{
+    generation: typeof generation
+    memberScopes: typeof memberScopes
+    reports: GroupClosedReports<T>
+  } | null>(null)
+  const activeLoadsRef = useRef(new Set<() => void>())
+  const paging = useGroupClosedPageLoad(
+    shownReads,
+    memberClosed,
+    generation,
+    visible,
+    activeLoadsRef,
+    pagedOwners
+  )
+  useLayoutEffect(() => {
+    const previous = visible.current
+    const reports = groupClosedReports(
+      memberScopes,
+      shownReads,
+      filter.botIds,
+      previous?.generation === generation ? previous.reports : undefined
+    )
+    visible.current = { generation, memberScopes, reports }
     for (const [uid, owner] of pagedOwners.current) {
-      if (botByUid.has(uid) || !memberKeys.has(botRefKey(owner))) {
+      const key = botRefKey(owner)
+      if (
+        botByUid.has(uid) ||
+        previous?.generation !== generation ||
+        !memberScopes.has(key) ||
+        memberScopes.get(key) !== previous.memberScopes.get(key)
+      ) {
         pagedOwners.current.delete(uid)
       }
     }
-  }, [botByUid, memberKeys])
-  useEffect(() => {
+    for (const reconcile of Array.from(activeLoadsRef.current)) {
+      reconcile()
+    }
+  }, [botByUid, memberScopes, generation, shownReads, filter.botIds])
+  useLayoutEffect(() => {
     const owners = pagedOwners.current
+    const activeLoads = activeLoadsRef.current
     return () => {
-      memberKeysRef.current = new Set()
+      visible.current = null
       owners.clear()
+      for (const reconcile of Array.from(activeLoads)) {
+        reconcile()
+      }
+      activeLoads.clear()
     }
   }, [])
   return {
-    loadMoreClosed,
+    ...paging,
     botOfUid: (uid) => {
+      const listed = botByUid.get(uid)
       const paged = pagedOwners.current.get(uid)
-      return botByUid.get(uid) ?? (paged && memberKeys.has(botRefKey(paged)) ? paged : null)
+      const current = visible.current
+      if (listed || !paged || current?.generation !== generation) {
+        return listed ?? null
+      }
+      const key = botRefKey(paged)
+      return memberScopes.has(key) && current.memberScopes.get(key) === memberScopes.get(key)
+        ? paged
+        : null
     }
   }
 }

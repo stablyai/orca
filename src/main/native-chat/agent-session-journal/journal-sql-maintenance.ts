@@ -11,6 +11,7 @@ import {
 } from './journal-legacy-retirement-state'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './database/journal-legacy-source-receipt'
 import { JOURNAL_LEGACY_REVISIONS_KEPT } from './database/journal-legacy-reconcile'
+import { journalDatabaseHoldsAgentSessions } from './database/journal-database'
 import { JOURNAL_LEGACY_CONVERTED_BY } from './database/journal-host-database'
 import { rekeyWslDriveUncChats } from '../../wsl/filesystem/wsl-drive-unc-chat-rekey'
 import type { JournalForkStageOperation, JournalForkStageResult } from './journal-fork-stages'
@@ -200,11 +201,13 @@ export function applyJournalSqlMaintenance(
     case 'wsl-workspace-rekey':
       return rekeyWslDriveUncChats(db, operation.worktreeIds)
     case 'records-install': {
+      const hasSavedChats = journalDatabaseHoldsAgentSessions(db)
       const records = installAgentSessionStoreRows(db)
       return {
         kind: 'records',
         records: {
           ...records,
+          hasSavedChats,
           deletedChats: readDeletedChats(db),
           sessionTabs: records.sessionTabs?.entries() ?? null,
           backgroundSessions: storedAgentSessionBackground(records.sessionTabs)

@@ -8,6 +8,8 @@ import { Suspense, useState, type JSX } from 'react'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
+import { AppRailIntroHost } from '../../components/app-rail/intro/AppRailIntroHost'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { NotificationCardStack } from '../../components/notifications/NotificationCardStack'
 import { StarNagCard } from '../../components/star-nag/StarNagCard'
 import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/removal/run/WorkspaceCleanupRunCard'
@@ -108,49 +110,61 @@ export function AppNotificationCards({
   const suppressStandardCliToast = useAppStoreKey('statusBarVisible')
   const mountCliCard = cliCard !== null && (!suppressStandardCliToast || cliCard !== 'standard')
 
+  const compact = useMediaQuery('(max-width: 48rem), (max-height: 30rem)')
+  const stackIntro = useAppStoreKey('appRailIntroStage', (stage) => compact && stage === 'intro')
+  const intro = mainWindow ? (
+    <OverlayBoundary boundaryId="overlay.app-rail-intro" resetKey={activeView}>
+      <AppRailIntroHost stacked={stackIntro} />
+    </OverlayBoundary>
+  ) : null
+
   return (
-    <NotificationCardStack>
-      {mainWindow && chatUiHereCornerCardOpen ? (
-        <Suspense fallback={null}>
-          <OverlayBoundary boundaryId="overlay.chat-ui-here-corner-card" resetKey={activeView}>
-            <ChatUiHereCornerCard onClose={onChatUiHereCornerCardClose} />
-          </OverlayBoundary>
-        </Suspense>
-      ) : null}
-      {mountCliCard && cliCard ? (
-        <Suspense fallback={null}>
-          <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
-            <AgentCliUpdateCard gate={cliCard} inviteOnly={suppressStandardCliToast} />
-          </OverlayBoundary>
-        </Suspense>
-      ) : null}
-      {mainWindow && shouldMountUpdateCard ? (
-        <Suspense fallback={null}>
-          <OverlayBoundary boundaryId="overlay.update-card" resetKey={activeView}>
-            <UpdateCard />
-          </OverlayBoundary>
-        </Suspense>
-      ) : null}
-      {mainWindow ? (
-        <Suspense fallback={null}>
-          <OverlayBoundary boundaryId="overlay.unexpected-signout" resetKey={activeView}>
-            <UnexpectedSignoutCard />
-          </OverlayBoundary>
-        </Suspense>
-      ) : null}
-      <OverlayBoundary boundaryId="overlay.workspace-cleanup-run" resetKey={activeView}>
-        <WorkspaceCleanupRunCard />
-      </OverlayBoundary>
-      {mainWindow ? (
-        <OverlayBoundary boundaryId="overlay.star-nag" resetKey={activeView}>
-          <StarNagCard />
+    <>
+      {!stackIntro ? intro : null}
+      <NotificationCardStack>
+        {stackIntro ? intro : null}
+        {mainWindow && chatUiHereCornerCardOpen ? (
+          <Suspense fallback={null}>
+            <OverlayBoundary boundaryId="overlay.chat-ui-here-corner-card" resetKey={activeView}>
+              <ChatUiHereCornerCard onClose={onChatUiHereCornerCardClose} />
+            </OverlayBoundary>
+          </Suspense>
+        ) : null}
+        {mountCliCard && cliCard ? (
+          <Suspense fallback={null}>
+            <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
+              <AgentCliUpdateCard gate={cliCard} inviteOnly={suppressStandardCliToast} />
+            </OverlayBoundary>
+          </Suspense>
+        ) : null}
+        {mainWindow && shouldMountUpdateCard ? (
+          <Suspense fallback={null}>
+            <OverlayBoundary boundaryId="overlay.update-card" resetKey={activeView}>
+              <UpdateCard />
+            </OverlayBoundary>
+          </Suspense>
+        ) : null}
+        {mainWindow ? (
+          <Suspense fallback={null}>
+            <OverlayBoundary boundaryId="overlay.unexpected-signout" resetKey={activeView}>
+              <UnexpectedSignoutCard />
+            </OverlayBoundary>
+          </Suspense>
+        ) : null}
+        <OverlayBoundary boundaryId="overlay.workspace-cleanup-run" resetKey={activeView}>
+          <WorkspaceCleanupRunCard />
         </OverlayBoundary>
-      ) : null}
-      {mainWindow ? (
-        <OverlayBoundary boundaryId="overlay.codex-shared-settings-notice" resetKey={activeView}>
-          <CodexSharedSettingsNoticeCard />
-        </OverlayBoundary>
-      ) : null}
-    </NotificationCardStack>
+        {mainWindow ? (
+          <OverlayBoundary boundaryId="overlay.star-nag" resetKey={activeView}>
+            <StarNagCard />
+          </OverlayBoundary>
+        ) : null}
+        {mainWindow ? (
+          <OverlayBoundary boundaryId="overlay.codex-shared-settings-notice" resetKey={activeView}>
+            <CodexSharedSettingsNoticeCard />
+          </OverlayBoundary>
+        ) : null}
+      </NotificationCardStack>
+    </>
   )
 }

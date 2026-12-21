@@ -1,4 +1,5 @@
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
@@ -7,8 +8,30 @@ import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import type { RefreshOpenAtRestHistoryContext } from './structured-agent-session-at-rest-history-refresh'
+import type { StructuredAgentSessionGoneRun } from './structured-agent-session-conversation-open'
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import { sameProviderChild } from './structured-agent-session-provider-child'
+
+/** Memory-only boundary of the latest terminal provider turn commit on an open handle. */
+export type StructuredAgentSessionTurnCommit = {
+  readonly epoch: string
+  readonly turns: readonly { itemId: string; turnId: string; userItemId?: string }[]
+  dispatchBlocked?: () => boolean
+  journalIdle?: () => boolean | undefined
+  readonly committedAt: number
+  readonly fence: number
+  readonly generation: string | null
+}
+
+export type DispatchWorkCheck = (
+  record: Pick<AgentSessionRecord, 'sessionId' | 'location' | 'conversationCommand'>,
+  settlement?: StructuredAgentSessionTurnCommit
+) => boolean
+
+/** Read-only check for whether an idle child's external transcript provably advanced. */
+export type StructuredAgentSessionExternalHistoryAdvanceInput = StructuredAgentSessionGoneRun & {
+  settlement: StructuredAgentSessionTurnCommit
+}
 
 function sourceKey(view: AgentSessionConversationView) {
   return JSON.stringify([

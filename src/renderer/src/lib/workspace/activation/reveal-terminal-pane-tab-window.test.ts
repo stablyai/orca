@@ -35,7 +35,7 @@ const reveal = (tabId: string): boolean =>
   revealTerminalPane({ worktreeId, tabId, leafId, executionHostId: null })
 
 function expectFocusedHere(tabId: string): void {
-  expect(local.activateAndRevealWorkspace).toHaveBeenCalledWith(worktreeId, undefined)
+  expect(local.activateAndRevealWorkspace).toHaveBeenCalledWith(worktreeId, {})
   expect(local.activateTabAndFocusPane).toHaveBeenCalledWith(tabId, leafId, {
     flashFocusedPane: true
   })

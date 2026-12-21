@@ -373,3 +373,14 @@ const PAUSED_DEMO_ACCOUNTS: SampleAccount[] = [
 export const pausedAccount = switcherFixture(PAUSED_DEMO_ACCOUNTS, false, false, false, false, [
   'back0001'
 ])
+
+export const pausedAccountKeyboard = defineFixture({
+  ...pausedAccount,
+  interact: async (frame) => {
+    await pausedAccount.interact?.(frame)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const row = frame.ownerDocument.querySelector<HTMLElement>('[data-paused] [role="menuitem"]')
+    row?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    row?.focus()
+  }
+})

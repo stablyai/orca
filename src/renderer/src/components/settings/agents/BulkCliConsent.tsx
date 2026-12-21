@@ -123,7 +123,7 @@ export function BulkCliConsent({ fleet, labels }: Props) {
                   </Button>
                 </div>
                 {open && (
-                  <ul className="max-h-56 overflow-y-auto scrollbar-sleek pb-2">
+                  <ul className="max-h-56 overflow-y-auto overscroll-contain scrollbar-sleek scrollbar-sleek-persistent pb-2">
                     {results.map(({ machine, outcome }) => (
                       <li key={machine.key} className="flex justify-between gap-3 py-1">
                         <span className="truncate text-foreground" title={machine.name}>

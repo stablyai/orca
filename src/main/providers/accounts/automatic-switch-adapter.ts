@@ -1,11 +1,105 @@
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import type { AccountQuotaDemand } from '../../../shared/agent-accounts/next-account-in-order'
+import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { hostSelectionId } from './host-account-mutation-queue'
+import type {
+  AutomaticAccountSwitchSkipReason,
+  ManagedAccountLane
+} from './automatic-switch-reason'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  createProviderRecoveryCheck,
+  DEFAULT_ACCOUNT_COOLDOWN_MS
+} from '../../../shared/settings/account-fallback-cooldowns'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
-import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason'
+
+export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
+  claude: {
+    provider: 'claude',
+    accounts: (s) => s.claudeManagedAccounts,
+    hostId: (s) => hostSelectionId('claude', s)
+  },
+  codex: {
+    provider: 'codex',
+    accounts: (s) => s.codexManagedAccounts,
+    hostId: (s) => hostSelectionId('codex', s)
+  }
+}
+
+export const agyCutAccount = ({
+  record,
+  cut,
+  launchedAccountId,
+  sourceProof
+}: AutomaticAccountSwitchCut) => {
+  if (sourceProof?.kind === 'unknown') {
+    return undefined
+  }
+  if (!record) {
+    return launchedAccountId
+  }
+  const launch = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
+  return launch.route === 'unknown' ? undefined : launch.accountId
+}
+
+export const isProvenChargeCut = (cut: Pick<AutomaticAccountSwitchCut, 'sourceProof'>): boolean =>
+  cut.sourceProof === undefined ||
+  cut.sourceProof.kind === 'managed' ||
+  cut.sourceProof.kind === 'system'
+
+export function switchCutMatchesSelection(cut: AutomaticAccountSwitchCut, id: string | null) {
+  const { sourceProof, launchedAccountId } = cut
+  return sourceProof?.kind === 'managed'
+    ? sourceProof.accountId === id
+    : launchedAccountId === undefined ||
+        (sourceProof?.kind !== 'system' && launchedAccountId === id)
+}
+
+export function provenManagedSwitchCooldown(
+  provider: OrderedAccountProvider,
+  affected: readonly AutomaticAccountSwitchCut[],
+  onward: boolean,
+  now: number,
+  sourcePayer: () => codec.CooldownPayer | undefined,
+  recovery?: {
+    rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
+    hasRecoveredAfter?: (key: string, since: number) => boolean
+  }
+): { explicit: Record<string, number>; guessed: Record<string, number>; resetAt: number } {
+  if (onward) {
+    return { explicit: {}, guessed: {}, resetAt: 0 }
+  }
+  const proven = affected.filter(isProvenChargeCut)
+  const resetSource = proven.length > 0 ? proven : affected
+  const hasEx = (e: AutomaticAccountSwitchCut) =>
+    e.cut.resetsAt !== undefined || Boolean(e.cut.blockers?.some((b) => b.resetsAt !== undefined))
+  const ex = resetSource.filter(hasEx)
+  const ds = ex.length > 0 ? ex : resetSource
+  const acc: Record<'explicit' | 'guessed', Record<string, number>> = { explicit: {}, guessed: {} }
+  const fallback = proven.length ? sourcePayer() : undefined
+  for (const entry of proven) {
+    const payer = entry.sourceProof?.kind === 'system' ? ({ kind: 'system' } as const) : fallback
+    if (payer) {
+      codec.mergeCooldownUpdates(acc, codec.cooldownUpdatesFromCut(provider, payer, entry.cut, now))
+    }
+  }
+  const ge = recovery ? Object.entries(acc.guessed) : []
+  if (ge.length > 0 && recovery) {
+    const obs = recovery.rateLimits?.cachedAccountUsage(provider, true)
+    const rec = createProviderRecoveryCheck(provider, obs, recovery.hasRecoveredAfter)
+    ge.forEach(([k, u]) => rec(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS) && delete acc.guessed[k])
+  }
+  const resetAt = Math.max(0, ...ds.map((e) => codec.effectiveCutCooldownResetAt(e.cut, now)))
+  return { ...acc, resetAt }
+}
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
 
@@ -20,6 +114,12 @@ export type AutomaticAccountSwitchTerminalSubject = {
   resumes: boolean
 }
 
+export type AutomaticAccountSwitchSourceProof =
+  | { kind: 'managed'; accountId: string }
+  | { kind: 'system' }
+  | { kind: 'legacy' }
+  | { kind: 'unknown' }
+
 export type AutomaticAccountSwitchCut = {
   id: string
   record?: AgentSessionRecord
@@ -27,6 +127,8 @@ export type AutomaticAccountSwitchCut = {
   cut: HostUsageLimitCut & { turnEndedAt: number }
   home: AgentSessionAccountHome
   launchedAccountId?: string
+  /** Explicit attribution proof; `legacy` and `unknown` may route by home but never mark cooldowns. */
+  sourceProof?: AutomaticAccountSwitchSourceProof
   /** Set when hopping onward from a switched-to account that failed on continue. */
   onward?: {
     accountId: string
@@ -80,8 +182,7 @@ export type AutomaticSwitchTerminalPane = {
   cannotFollow?: boolean
 }
 
-export type AutomaticSwitchTerminalLimit = {
-  resetsAt?: number
+export type AutomaticSwitchTerminalLimit = AgentSessionUsageLimit & {
   group?: string
   cause?: 'quota' | 'prediction-denied'
 }
@@ -92,14 +193,24 @@ export type AutomaticSwitchTerminalAdapter = {
   ptyIds?(): Iterable<string>
   sessionRowPaneKeys?(sessionId: string): Iterable<string>
   paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
+  warm?(): Promise<boolean>
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
+  accountRevision?(): number
   hostAccount(): string | null
-  noteOffHostLimit?(accountId: string | null, resetAt: number, now: number): void
+  noteOffHostLimit?(
+    accountId: string | null,
+    resetAt: number,
+    now: number,
+    group?: string,
+    limit?: AutomaticSwitchTerminalLimit,
+    turnEndedAt?: number
+  ): void
   isAccountSpent?(
     accountId: string | null,
     cooldowns: Readonly<Record<string, number>> | undefined,
-    now: number
+    now: number,
+    group?: string
   ): boolean
   resumes: boolean
   continueBeforePaste?(
@@ -116,6 +227,12 @@ export type AutomaticSwitchTerminalAdapter = {
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
+  /** Undefined when available, null when spent with no known reset. */
+  targetHold?(
+    account: string | null | undefined,
+    group: string | AccountQuotaDemand | undefined,
+    now: number
+  ): number | null | undefined
   label: string
   after(): number
   idle(): boolean

@@ -1,4 +1,5 @@
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
+import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
 import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
 import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-cache'
@@ -7,15 +8,18 @@ import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtim
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
 import { installWindowOwnershipSelectionSync } from '@/runtime/window-ownership/window-ownership-selection-sync'
 import { registerWindowOwnershipMovedToast } from '@/runtime/window-ownership/window-ownership-moved-toast'
 import { installMainWindowViewRoutingListener } from '@/runtime/window-ownership/open-app-view-in-main-window'
-import { installBotOpenRoutingListener } from '@/runtime/window-ownership/bot-open-routing-listener'
 import { installSetWindowSelectionSync } from '@/runtime/window-ownership/set-window-selection-sync'
 import { installWindowOwnershipCreatedElsewhereToast } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
-import { installWindowOwnershipAgentLaunchListener } from '@/runtime/window-ownership/window-ownership-agent-launch-listener'
-import { selectRevealedTabInWorktree } from '@/runtime/window-ownership/window-ownership-tab-reveal'
+import {
+  installBotOpenRoutingListener,
+  installWindowOwnershipAgentLaunchListener
+} from '@/runtime/window-ownership/window-ownership-routed-listeners'
+import * as tabReveal from '@/runtime/window-ownership/window-ownership-tab-reveal'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -37,7 +41,6 @@ import {
   registerBrowserRequestIpcBridge,
   signalBrowserTabRequestsReadyAfterRestore
 } from './browser/browser-request-ipc-bridge'
-import { registerBrowserTabActivateIpcBridge } from './browser/browser-tab-activate-ipc-bridge'
 import { registerBrowserStateIpcBridge } from './browser/browser-state-ipc-bridge'
 import { registerContentCreationIpcBridge } from '../../lib/simulator/launch/content-creation-ipc-bridge'
 import { registerDirectSshStateIpcBridge } from './direct-ssh/direct-ssh-state-ipc-bridge'
@@ -95,7 +98,10 @@ function remountTerminalTabsAwaitingHostHydration(): void {
 }
 
 export function installAppLifetimeIpcEvents(): () => void {
-  const unsubs: (() => void)[] = [installBrowserInitializationPresentationLifetime()]
+  const unsubs = [
+    installBrowserInitializationPresentationLifetime(),
+    installAppBrowserClientHostReclaim()
+  ]
   if (window.api.ui.onSleepingMailChanged) {
     unsubs.push(window.api.ui.onSleepingMailChanged(applySleepingMailWorktrees))
     // Changes sent while no listener was attached were lost; start from the whole set.
@@ -214,48 +220,49 @@ export function installAppLifetimeIpcEvents(): () => void {
   installWindowOwnershipAgentLaunchListener(unsubs)
   unsubs.push(
     window.api.ui.onActivateWorktree((request) => {
-      const { repoId, worktreeId, executionHostId, tabId, setup, startup, defaultTabs } = request
-      const { providesInitialSurface } = request
+      const folder = tabReveal.prepareFolderReveal(request)
+      if (request.portUrl) {
+        void import('@/lib/workspace-ports/workspace-port-actions')
+          .then(({ openRoutedWorkspacePort }) => openRoutedWorkspacePort(request))
+          .catch(() => false)
+          .then((opened) => opened || showBrowserOpenFailure(null))
+        return
+      }
+      const { repoId, worktreeId, executionHostId, tabId, providesInitialSurface } = request
       if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
         useAppStore.getState().setActiveView('terminal')
-        if (selectRevealedTabInWorktree(worktreeId, tabId)) {
+        if (tabReveal.selectRevealedTabInWorktree(worktreeId, tabId)) {
           return
         }
       }
+      const reveal = (activated = true) => {
+        if (activated) {
+          folder.reveal?.()
+        }
+        if (tabId) {
+          tabReveal.selectRevealedTabInWorktree(worktreeId, tabId)
+        }
+      }
       if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
-        activateAndRevealWorkspace(worktreeId, {
+        const activated = activateAndRevealWorkspace(worktreeId, {
           ...(executionHostId ? { executionHostId } : {}),
           ...(providesInitialSurface ? { providesInitialSurface } : {}),
           fromOwnerRouting: true
         })
-        if (tabId) {
-          selectRevealedTabInWorktree(worktreeId, tabId)
-        }
+        reveal(Boolean(activated))
         return
       }
-      const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
       void worktreeRuntime
         .activateNotifiedWorktree(
+          { ...request, type: 'activateWorktree', repoId },
           {
-            type: 'activateWorktree',
-            repoId,
-            worktreeId,
-            ...(setup ? { setup } : {}),
-            ...(startup ? { startup } : {}),
-            ...(defaultTabs ? { defaultTabs } : {}),
-            ...(providesInitialSurface ? { providesInitialSurface } : {})
-          },
-          {
-            allowRuntimeEnvironment,
+            isCurrent: folder.isCurrent,
+            allowRuntimeEnvironment: Boolean(executionHostId?.startsWith('runtime:')),
             ...(executionHostId ? { executionHostId } : {}),
             fromOwnerRouting: true
           }
         )
-        .then(() => {
-          if (tabId) {
-            selectRevealedTabInWorktree(worktreeId, tabId)
-          }
-        })
+        .then(() => reveal())
         .catch((error) => console.error('Failed to activate CLI-created worktree:', error))
     })
   )
@@ -275,7 +282,6 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerContentCreationIpcBridge(unsubs, isRuntimeEnvironmentActive)
   registerBrowserRequestIpcBridge(unsubs)
   signalBrowserTabRequestsReadyAfterRestore(unsubs)
-  registerBrowserTabActivateIpcBridge(unsubs)
   registerTabLifecycleIpcBridge(unsubs)
   registerRateLimitIpcBridge(unsubs)
   registerPluginViewIpcBridge(unsubs)
