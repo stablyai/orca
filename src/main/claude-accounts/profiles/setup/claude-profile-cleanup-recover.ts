@@ -1,5 +1,6 @@
 import * as fsp from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import * as mk from '../claude-profile-marker'
 import * as paths from '../claude-profile-paths'
 import * as io from './claude-profile-cleanup-io'
@@ -10,7 +11,12 @@ import * as ps from './claude-profile-settings'
 type Desc = paths.ClaudeProfileDescriptor
 type Tx = io.TxRecord | null
 type Ctx = io.OwnedTxIdentity
+type Lk = Awaited<ReturnType<typeof io.openCleanupSession>>
+type Live = () => Promise<void>
+const RC = 'retained-conflict' as const
 const stN = (p: string) => fsp.lstat(p, { bigint: true }).catch(() => null)
+const absErr = (e: unknown) =>
+  isDefinitiveAbsence(e) ? null : Promise.reject(io.surfErr(RC, 'Retire slot'))
 const rdN = (p: string, m?: number) => io.readVerifiedFile(p, m).catch(() => null)
 const reg1 = (s: Awaited<ReturnType<typeof stN>>) => Boolean(mk.isFile(s) && s.nlink === 1n)
 const dId = (d: string) => io.assertRealDir(d).catch(() => '')
@@ -44,35 +50,32 @@ export function seedSyncRaw(tRaw?: Buffer, sRaw?: Buffer, yRaw?: Buffer): Buffer
   }
   return chg ? Buffer.from(JSON.stringify(next), 'utf8') : yRaw
 }
-export async function recoverRetireItem(
-  lk: Awaited<ReturnType<typeof io.openCleanupSession>>,
-  profile: Desc,
-  cv: number | null,
-  rec: Tx,
-  live: () => Promise<void>
-): Promise<void> {
-  const c: Ctx = lk
-  const [home, item] = [profile.home, join(lk.retireDir, 'item')]
-  const cur = reg1(await stN(item)) ? await rdN(item) : null
-  if (!cur?.raw) {
+export const txAbsent = (home: string) =>
+  fsp.lstat(join(dirname(home), '.cleanup-tx', 'tx.json')).then(() => false, isDefinitiveAbsence)
+export async function recoverRetireItem(lk: Lk, p: Desc, cv: number | null, rec: Tx, live: Live) {
+  const [home, item] = [p.home, join(lk.retireDir, 'item')]
+  const st = await fsp.lstat(item, { bigint: true }).catch(absErr)
+  if (!st) {
     return
   }
+  const cur = reg1(st) ? await rdN(item) : null
+  mk.req(Boolean(cur?.raw), RC, 'Retire slot occupied')
   const [op, doneV] = [rec?.op, (cv ?? 0) >= paths.CLAUDE_PROFILE_CLEANUP_VERSION]
-  let ok = Boolean(op?.stage === 'disarming' && op.stageSnap && cur.snap === op.stageSnap)
+  let ok = Boolean(op?.stage === 'disarming' && op.stageSnap && cur!.snap === op.stageSnap)
   if (!ok && op && (op.step === 'sync' || op.stage === 'committed')) {
     const tB = rec!.baseline[op.surface].target
-    ok = io.isPresent(tB) && cur.snap === tB
-    if (!ok && op.step === 'sync' && op.stage === 'committed' && cur.snap === op.expectedSync) {
+    ok = io.isPresent(tB) && cur!.snap === tB
+    if (!ok && op.step === 'sync' && op.stage === 'committed' && cur!.snap === op.expectedSync) {
       const yCur = await rdN(io.slotsFor(home, lk.dir, op.surface)[3])
       ok = Boolean(yCur?.raw?.equals(Buffer.from(`${JSON.stringify(op.nextSync)}\n`)))
     }
   }
-  const pTx = !ok ? txOf(cur.raw, lk.homeId) : null
+  const pTx = !ok ? txOf(cur!.raw!, lk.homeId) : null
   ok = ok || Boolean(pTx && ((pTx.status === 'done' && doneV) || ownTx(pTx, rec)))
-  if (ok || ((rec?.status === 'done' || doneV) && cur.raw.equals(mkB(profile)))) {
-    const [dOk, st2] = (await live(), await Promise.all([sameD(c), stN(item)]))
-    await (dOk && reg1(st2) && mk.idOf(st2!) === cur.fileId && fsp.unlink(item))
-  }
+  mk.req(ok || ((rec?.status === 'done' || doneV) && cur!.raw!.equals(mkB(p))), RC, 'Retire')
+  const [dOk, st2] = (await live(), await Promise.all([sameD(lk), stN(item)]))
+  mk.req(dOk && reg1(st2) && mk.idOf(st2!) === cur!.fileId, RC, 'Retire item changed')
+  await fsp.unlink(item)
 }
 export async function reclaimTxStage(c: Ctx, txP: string, hId: string, rec: Tx) {
   const [sp, st] = [`${txP}.stage`, await stN(`${txP}.stage`)]

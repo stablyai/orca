@@ -14,13 +14,12 @@ import { parseStrictProfileJson } from './claude-profile-legacy-filter'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 
 const cleanups: (() => void)[] = []
-afterEach(
-  () =>
-    void cleanups
-      .splice(0)
-      .toReversed()
-      .forEach((fn) => fn())
-)
+const runCleanups = () =>
+  void cleanups
+    .splice(0)
+    .toReversed()
+    .forEach((fn) => fn())
+afterEach(runCleanups)
 const eq = (a: unknown, b: unknown) => expect(a).toEqual(b)
 const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
 const ex = fs.existsSync
@@ -64,11 +63,10 @@ function makeFakeSpawner() {
     const [, lockPath = '', ...paths] = spec.args ?? []
     let closed = false
     const fin = (code: number | null) => {
-      if (!closed) {
-        closed = true
-        held.delete(lockPath)
-        queueMicrotask(() => child.emit('close', code))
+      if (closed) {
+        return
       }
+      void ((closed = true), held.delete(lockPath), queueMicrotask(() => child.emit('close', code)))
     }
     const child = new FakeChild(() => fin(null))
     if (held.has(lockPath)) {
@@ -84,15 +82,8 @@ function makeFakeSpawner() {
         const m = /^move (\d+) (\d+)$/.exec(buf.slice(0, nl).trim())
         buf = buf.slice(nl + 1)
         const [f, t] = m ? [paths[Number(m[1])], paths[Number(m[2])]] : ['', '']
-        const mv = () => (ren(f, t), 'ok\n')
-        const r = !m
-          ? 'err other EINVAL\n'
-          : ex(t)
-            ? 'err occupied EEXIST\n'
-            : !ex(f)
-              ? 'err other ENOENT\n'
-              : mv()
-        child.stdout.write(r)
+        const err = !m ? 'other EINVAL' : ex(t) ? 'occupied EEXIST' : !ex(f) ? 'other ENOENT' : ''
+        child.stdout.write(err ? `err ${err}\n` : (ren(f, t), 'ok\n'))
       }
     })
     return child
@@ -108,29 +99,15 @@ function makeFx(local = false) {
   void (mkd(defaultHome), mkd(profile.home))
   const marker = claudeProfileMarkerPath(profile)
   wrJ(marker, { version: 1, accountId: 'acct-1', runtime: 'host' })
-  const [parent, home] = [dirname(profile.home), profile.home]
-  const txDir = join(parent, '.cleanup-tx')
-  const [pSet, mSet] = [join(defaultHome, 'settings.json'), join(home, 'settings.json')]
-  const [pLoc, mLoc] = [join(defaultHome, 'settings.local.json'), join(home, 'settings.local.json')]
+  const [parent, home, d] = [dirname(profile.home), profile.home, defaultHome]
+  const [txDir, s, l] = [join(parent, '.cleanup-tx'), 'settings.json', 'settings.local.json']
+  const [pSet, mSet, pLoc, mLoc] = [join(d, s), join(home, s), join(d, l), join(home, l)]
   const [sSet, sLoc] = [
     join(parent, 'settings-sync.json'),
     join(parent, 'settings.local-sync.json')
   ]
-  return {
-    root,
-    dataRoot,
-    userHome,
-    defaultHome,
-    profile,
-    marker,
-    txDir,
-    pSet,
-    mSet,
-    pLoc,
-    mLoc,
-    sSet,
-    sLoc
-  }
+  const a = { root, dataRoot, userHome, defaultHome, profile, marker, txDir }
+  return { ...a, pSet, mSet, pLoc, mLoc, sSet, sLoc }
 }
 type Fx = ReturnType<typeof makeFx>
 const HOOK_OK = {
@@ -163,6 +140,15 @@ const onceStep =
 const boom = (msg: string): never => {
   throw new Error(msg)
 }
+const failUnlinkOnce = async (target: string, fn: () => Promise<unknown>) => {
+  const realUnl = fsp.unlink
+  let hit = false
+  const spy = (p: fs.PathLike) =>
+    !hit && String(p) === target ? ((hit = true), boom('ret')) : realUnl(p)
+  using _u = vi.spyOn(fsp, 'unlink').mockImplementation(spy)
+  await fn()
+}
+const calls = (f: { mock: { calls: unknown[] } }) => f.mock.calls.length
 const ALL_SUBPHASES =
   'after-arm after-hold after-install after-commit after-sync-arm after-sync-hold after-sync-install after-sync-commit after-delete-hold beforeMarker'.split(
     ' '
@@ -192,10 +178,8 @@ describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
 
   it('preserves changed targets, frozen sync ledgers, empty-{} edits, and absent local/dir', async () => {
     const c = { program: process.execPath, spawn: makeFakeSpawner().spawn }
-    const [orig, ownB] = [
-      { apiKeyHelper: 'old', model: 'a' },
-      { apiKeyHelper: 'own', model: 'b' }
-    ]
+    const orig = { apiKeyHelper: 'old', model: 'a' }
+    const ownB = { apiKeyHelper: 'own', model: 'b' }
     const fx1 = makeFx()
     void (wr(fx1.pSet, '{bad'), wrJ(fx1.mSet, { theme: 'light' }))
     eq((await run(fx1, { cleanup: c })).surfaces['settings.json'], 'failed')
@@ -217,7 +201,9 @@ describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
         const [pF, mF, sF] = isLoc ? [fx.pLoc, fx.mLoc, fx.sLoc] : [fx.pSet, fx.mSet, fx.sSet]
         void (wrJ(pF, orig), wrJ(mF, orig), mode !== 'no-ledger' && wrJ(sF, {}))
         if (mode === 'chmod') {
+          wr(join(fx.defaultHome, 'CLAUDE.md'), 'm\n')
           await deny(mF, () => run(fx, { cleanup: c }))
+          eq(ex(join(fx.profile.home, 'CLAUDE.md')), true)
           wrJ(mF, ownB)
         } else {
           await run(fx, { cleanup: { ...c, onStep: onceStep('after-arm', () => wrJ(mF, ownB)) } })
@@ -240,7 +226,7 @@ describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
     rm(fx3.defaultHome)
     const r3 = await run(fx3, { cleanup: c, hooks })
     eq(
-      [r3.warnings, ver(fx3), hooks.mock.calls.length, rdJ(fx3.mLoc)],
+      [r3.warnings, ver(fx3), calls(hooks), rdJ(fx3.mLoc)],
       [[], 1, 1, { theme: 'light', model: 'mine' }]
     )
   })
@@ -262,10 +248,8 @@ describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
       await run(fx, { cleanup: { ...c, onStep: onceStep('after-hold', () => boom('h')) } })
       rm(txF(fx, stg))
       const want = isLoc ? { model: 'new', only: 'unique' } : { model: 'a', only: 'unique' }
-      eq(
-        [(await run(fx, { cleanup: c })).warnings, ver(fx), rdJ(isLoc ? fx.mLoc : fx.mSet)],
-        [[], 1, want]
-      )
+      const r = await run(fx, { cleanup: c })
+      eq([r.warnings, ver(fx), rdJ(isLoc ? fx.mLoc : fx.mSet)], [[], 1, want])
     }
     const fSpecs =
       'after-install:b after-sync-install:c after-sync-install:b after-sync-commit:c after-sync-commit:b'.split(
@@ -279,7 +263,7 @@ describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
       const chk = async () => {
         const r = await run(fx, { cleanup: c, hooks: hk })
         eq(
-          [r.surfaces['settings.json'], hk.mock.calls.length, ver(fx), ex(txF(fx, 'tx.json'))],
+          [r.surfaces['settings.json'], calls(hk), ver(fx), ex(txF(fx, 'tx.json'))],
           ['failed', 0, undefined, true]
         )
       }
@@ -290,10 +274,7 @@ describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
         await chk()
         void (savedY === null ? rm(fx.sSet) : wr(fx.sSet, savedY))
       }
-      eq(
-        [(await run(fx, { cleanup: c, hooks: hk })).warnings, ver(fx), hk.mock.calls.length],
-        [[], 1, 1]
-      )
+      eq([(await run(fx, { cleanup: c, hooks: hk })).warnings, ver(fx), calls(hk)], [[], 1, 1])
     }
     const fx2 = makeFx()
     seed(fx2, src, src, { theme: sha('old') })
@@ -323,36 +304,31 @@ describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
     eq([r4a.surfaces['settings.json'], ex(fx4.mSet)], ['failed', false])
     eq([(await run(fx4, { cleanup: c })).warnings, rdJ(fx4.mSet)], [[], { model: 'new' }])
     for (const spec of ['dir:after-hold', 'sym:after-hold', 'dir:beforeMarker']) {
-      const [[kind, at], fx, hk, repl] = [
-        spec.split(':'),
-        makeFx(),
-        vi.fn(),
-        join(makeRoot('orca-repl-'), 't')
-      ]
-      void (
-        mkd(repl),
-        wr(join(fx.defaultHome, 'CLAUDE.md'), 'm\n'),
-        wr(join(fx.defaultHome, 'history.jsonl'), '{}\n'),
-        seed(fx, orig, orig)
-      )
+      const [[kind, at], fx, hk] = [spec.split(':'), makeFx(), vi.fn()]
+      const repl = join(makeRoot('orca-repl-'), 't')
+      void (mkd(repl), wr(join(fx.defaultHome, 'CLAUDE.md'), 'm\n'), seed(fx, orig, orig))
+      wr(join(fx.defaultHome, 'history.jsonl'), '{}\n')
       const swap = () => (
         ren(fx.profile.home, join(fx.root, 'p')),
         void (kind === 'sym'
           ? fs.symlinkSync(repl, fx.profile.home, 'junction')
           : mkd(fx.profile.home))
       )
-      await run(fx, {
-        cleanup:
-          at === 'beforeMarker'
-            ? { ...c, beforeMarker: swap }
-            : { ...c, onStep: onceStep(at, swap) },
-        hooks: hk
-      })
+      const swC =
+        at === 'beforeMarker' ? { ...c, beforeMarker: swap } : { ...c, onStep: onceStep(at, swap) }
+      await run(fx, { cleanup: swC, hooks: hk })
       const chk = kind === 'sym' ? repl : fx.profile.home
-      eq([fs.readdirSync(chk), hk.mock.calls.length], [[], at === 'beforeMarker' ? 1 : 0])
+      eq([fs.readdirSync(chk), calls(hk)], [[], at === 'beforeMarker' ? 1 : 0])
       hk.mockClear()
+      await deny(txF(fx, 'tx.json'), async () => {
+        for (let i = 0; i < 2; i++) {
+          const r = await run(fx, { cleanup: c, hooks: hk })
+          eq([hasC(r, 'unreadable'), fs.readdirSync(chk), calls(hk)], [kind === 'dir', [], 0])
+          eq([ver(fx), ex(txF(fx, 'tx.json'))], [undefined, true])
+        }
+      })
       await run(fx, { cleanup: c, hooks: hk })
-      eq([fs.readdirSync(chk), hk.mock.calls.length], [[], 0])
+      eq([fs.readdirSync(chk), calls(hk), ver(fx)], [[], 0, undefined])
     }
     const [fxTx, foreign] = [makeFx(), join(makeRoot('orca-foreign-'), 'foreign')]
     void (mkd(foreign), wr(join(foreign, 'tx.json'), 's-tx'), wr(join(foreign, 'tx.lock'), 's-lk'))
@@ -403,14 +379,7 @@ describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
     await run(fxP, { cleanup: { ...c, beforeMarker: crashMk } }).catch(() => {})
     eq([(await run(fxP, { cleanup: c })).warnings, ver(fxP), ex(mStage)], [[], 1, false])
     const retItem = join(dirname(fxR.profile.home), '.cleanup-retire', 'item')
-    {
-      const realUnl = fsp.unlink
-      let hitU = false
-      const spyU = (p: fs.PathLike) =>
-        !hitU && String(p) === retItem ? ((hitU = true), boom('ret')) : realUnl(p)
-      using _u = vi.spyOn(fsp, 'unlink').mockImplementation(spyU)
-      await run(fxR, { cleanup: c })
-    }
+    await failUnlinkOnce(retItem, () => run(fxR, { cleanup: c }))
     eq(ex(retItem), true)
     eq([(await run(fxR, { cleanup: c })).warnings, ver(fxR), ex(retItem)], [[], 1, false])
     const [fxF1, fxF2, fxF3] = [makeFx(), makeFx(), makeFx()]
@@ -423,14 +392,31 @@ describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
     const rDir3 = join(dirname(fxF3.profile.home), '.cleanup-retire')
     void (seed(fxF3, orig, orig), mkd(rDir3), wr(join(rDir3, 'item'), 'FOREIGN-RET'))
     const rF3 = await run(fxF3, { cleanup: c })
-    eq([hasC(rF3, 'retained-conflict'), rd(join(rDir3, 'item'))], [true, 'FOREIGN-RET'])
+    eq(
+      [hasC(rF3, 'retained-conflict'), rd(join(rDir3, 'item')), ver(fxF3)],
+      [true, 'FOREIGN-RET', undefined]
+    )
+    for (const isLoc of [false, true]) {
+      const [fx, hk] = [makeFx(), vi.fn()]
+      void (isLoc ? seedL(fx, orig, orig) : seed(fx, orig, orig))
+      const item = join(dirname(fx.profile.home), '.cleanup-retire', 'item')
+      await failUnlinkOnce(item, () => run(fx, { cleanup: c }))
+      for (const body of [JSON.stringify({ apiKeyHelper: 'own', model: 'b' }), 'FOREIGN-RET']) {
+        wr(item, body)
+        const r = await run(fx, { cleanup: c, hooks: hk })
+        eq([hasC(r, 'retained-conflict'), calls(hk), ver(fx)], [true, 0, undefined])
+        eq([ex(txF(fx, 'tx.json')), rd(item)], [true, body])
+      }
+    }
     const [fx5, hooks5, before] = [makeFx(), vi.fn(), fake.count()]
     const resP = await run(fx5, { cleanup: c, resume: true, hooks: hooks5 })
-    eq([resP.outcome, resP.warnings[0]?.code, hooks5.mock.calls.length], ['refused', 'locked', 0])
-    eq(fake.count(), before)
+    eq(
+      [resP.outcome, resP.warnings[0]?.code, calls(hooks5), fake.count()],
+      ['refused', 'locked', 0, before]
+    )
     wrJ(fx5.marker, { version: 1, accountId: 'acct-1', runtime: 'host', cleanupVersion: 1 })
     const resD = await run(fx5, { cleanup: c, hooks: hooks5 })
-    eq([resD.outcome, hooks5.mock.calls.length, fake.count()], ['prepared', 1, before])
+    eq([resD.outcome, calls(hooks5), fake.count()], ['prepared', 1, before])
   })
 
   it.runIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST === '1' && process.platform === 'linux')(

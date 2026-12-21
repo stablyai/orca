@@ -24,10 +24,8 @@ export type CleanupResult = {
 type Surf = flt.LegacySurface
 type OpK = io.ActiveOp['kind']
 const { readVerifiedFile: rdV, retireHold: retH, snapsEqual: eqS, surfErr: sErr, SURFACES } = io
-const [parseJ, dirId] = [
-  flt.parseStrictProfileJson,
-  (d: string) => io.assertRealDir(d).catch(() => '')
-]
+const parseJ = flt.parseStrictProfileJson
+const dirId = (d: string) => io.assertRealDir(d).catch(() => '')
 const mkOp = (
   s: Surf,
   k: OpK,
@@ -69,7 +67,8 @@ export async function runLegacySettingsCleanup(
     try {
       lk = await io.openCleanupSession(home, opts)
     } catch (e) {
-      return ((homeLost = homeLost || !(await dirId(home))), await fin(blk(e)))
+      const lost = !(await dirId(home)) || !(await recM.txAbsent(home))
+      return ((homeLost = homeLost || lost), await fin(blk(e)))
     }
     const { dir, txPath, session, homeId, retireDir, retireDirId } = lk
     const ctx: io.OwnedTxIdentity = lk
@@ -79,7 +78,7 @@ export async function runLegacySettingsCleanup(
       homeLost = homeLost || h !== homeId
       mk.req(h === homeId && ok, 'retained-conflict', 'Profile home or tx directory changed')
     }
-    let afterRan = false
+    let [afterRan, homeVerified] = [false, false]
     try {
       await live()
       const mRead = await rdV(paths.claudeProfileMarkerPath(profile))
@@ -89,6 +88,10 @@ export async function runLegacySettingsCleanup(
       let txFileId = txRead.fileId ?? ''
       const rawTx = txRead.raw ? parseJ(txRead.raw) : null
       const parsed = rawTx ? io.parseTxRecord(rawTx, homeId) : null
+      if (txRead.raw && !parsed) {
+        return ((homeLost = true), await fin(blk(sErr('retained-conflict', 'Bad'))))
+      }
+      homeVerified = true
       await recM.recoverRetireItem(lk, profile, cv.cleanupVersion, parsed, live)
       if ((cv.cleanupVersion ?? 0) >= paths.CLAUDE_PROFILE_CLEANUP_VERSION) {
         const ret = parsed?.status === 'done' && txFileId
@@ -99,11 +102,7 @@ export async function runLegacySettingsCleanup(
       let rec: io.TxRecord
       const save = async () =>
         void (await live(), (txFileId = await io.writePrivateJsonAtomic(ctx, txPath, rec)))
-      if (txRead.raw) {
-        if (!parsed) {
-          const badH = typeof rawTx?.homeIdentity === 'string' && rawTx.homeIdentity !== homeId
-          return ((homeLost = homeLost || badH), await fin(blk(sErr('retained-conflict', 'Bad'))))
-        }
+      if (parsed) {
         await recM.reclaimTxStage(ctx, txPath, homeId, (rec = parsed))
         void (rec.status === 'done' && SURFACES.forEach((s) => handled.add(s)))
       } else {
@@ -253,7 +252,7 @@ export async function runLegacySettingsCleanup(
       if (afterRan) {
         throw e
       }
-      return await fin(blk(e))
+      return ((homeLost = homeLost || !homeVerified), await fin(blk(e)))
     } finally {
       await session.close().catch(() => {})
     }
