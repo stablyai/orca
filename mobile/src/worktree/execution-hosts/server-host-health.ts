@@ -1,6 +1,10 @@
 // A relayed server's health as its workspace pill says it; no transport, so list builders can read it.
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { ExecutionHostHealth } from '../../../../src/shared/execution-host/execution-host-health'
+import {
+  getExecutionHostHealthLabel,
+  getExecutionHostVmStateHealth,
+  type ExecutionHostHealth
+} from '../../../../src/shared/execution-host/execution-host-health'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
@@ -22,10 +26,17 @@ export function serverHostDesktopReach(host: MobileRelayHost): ServerHostDesktop
 // Why: a phone never starts or connects the desktop's own WSL host, so the badge says where to.
 export function serverHostHealthLabel(host: MobileRelayHost): string | undefined {
   const reach = serverHostDesktopReach(host)
-  if (reach === undefined) {
-    return undefined
+  if (reach !== undefined) {
+    return reach === 'stopped' ? 'Start on computer' : 'Open on computer'
   }
-  return reach === 'stopped' ? 'Start on computer' : 'Open on computer'
+  if (host.vmState !== undefined && host.relay !== 'ready') {
+    return getExecutionHostHealthLabel(
+      getExecutionHostVmStateHealth(host.vmState),
+      undefined,
+      host.vmState
+    )
+  }
+  return undefined
 }
 
 export function serverHostHealthLabels(
