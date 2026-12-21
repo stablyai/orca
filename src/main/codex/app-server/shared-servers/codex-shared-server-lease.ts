@@ -24,6 +24,7 @@ export const CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES = 20_000
 
 /** One chat's view of a shared app-server: its threads' frames, its own backpressure and close. */
 export class CodexSharedServerLease implements CodexAppServerConnection {
+  skillGeneration = 0
   readonly threads = new Set<string>()
   /** Threads this server has loaded (opened, or sent a frame for); a helper named only in history
    *  never ran here, so a close sends it nothing. */
@@ -166,10 +167,9 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   }
 
   notify(method: string, params?: Record<string, unknown>): void {
-    if (this.state !== 'open' || method === 'initialized') {
-      return
+    if (this.open && method !== 'initialized') {
+      this.host.connection.notify(method, params)
     }
-    this.host.connection.notify(method, params)
   }
 
   respond(id: number | string, result: unknown): boolean {
