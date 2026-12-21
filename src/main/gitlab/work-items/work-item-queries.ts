@@ -248,7 +248,7 @@ export async function listTodos(
       updated_at?: string
       state?: string
     }
-    const data = JSON.parse(stdout) as RESTTodo[]
+    const data = parseGlabJsonList<RESTTodo>(stdout)
     return data.map<GitLabTodo>((t) => ({
       id: t.id ?? 0,
       actionName: t.action_name ?? '',

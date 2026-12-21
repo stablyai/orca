@@ -131,3 +131,8 @@ it('fails a todos read glab could not make, rather than reporting no todos', asy
   glab.execFile.mockRejectedValueOnce(new Error(UNAUTHORIZED))
   await expect(listTodos('C:\\src\\app')).resolves.toEqual([])
 })
+
+it('reads an error body glab printed with exit 0 as that error, so a 401 still means no todos', async () => {
+  glab.execFile.mockResolvedValueOnce({ stdout: '{"message":"401 Unauthorized"}', stderr: '' })
+  await expect(listTodos('C:\\src\\app')).resolves.toEqual([])
+})
