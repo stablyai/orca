@@ -79,6 +79,23 @@ describe('Unselected System default Codex usage', () => {
     expect(headers.get('originator')).toBe('orca')
   })
 
+  it('keeps the 30-day window that Free and Go plans report', async () => {
+    httpFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          plan_type: 'free',
+          rate_limit: { primary_window: { used_percent: 12, limit_window_seconds: 2_592_000 } }
+        })
+      )
+    )
+    const result = await fetchCodexRateLimits({
+      codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
+      backendUsageOnly: true
+    })
+    expect(result.session).toMatchObject({ usedPercent: 12, windowMinutes: 43_200 })
+    expect(result.weekly).toBeNull()
+  })
+
   it.each([
     ['an expired access token', chatgptAuth(NOW_SECONDS - 60), 0],
     ['a rejected access token inside refresh window', chatgptAuth(NOW_SECONDS + 4 * 60), 1]

@@ -47,3 +47,18 @@ describe('buildUsageFormatValues reset placeholders', () => {
     }
   )
 })
+
+describe('buildUsageFormatValues window placeholders', () => {
+  it('reads a 30-day session window as {30d} and not {5h}', () => {
+    const values = buildUsageFormatValues(
+      {
+        ...limits(null),
+        provider: 'codex',
+        session: { usedPercent: 12, windowMinutes: 43_200, resetsAt: null, resetDescription: null }
+      },
+      OPTIONS
+    )
+    expect(values['30d']).toBe('12%')
+    expect(values['5h']).toBe('')
+  })
+})
