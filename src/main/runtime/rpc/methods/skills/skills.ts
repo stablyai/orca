@@ -121,6 +121,10 @@ export const SKILL_METHODS = [
     share: 'not-shared',
     params: SkillsPreviewFileParams,
     handler: async ({ skillId, relativePath }, { runtime }) => {
+      // Native discovery on Windows can include WSL shares, even through mapped drives.
+      if (process.platform === 'win32') {
+        return { content: null }
+      }
       const target = await resolveDiscoveryTarget({}, runtime, { refuseStoppedWslDistro: true })
       if (target.kind !== 'native-host') {
         throw new Error('Skill preview unavailable')
