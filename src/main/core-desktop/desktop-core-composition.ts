@@ -305,11 +305,7 @@ export async function composeDesktopCore(
       return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
     }
   })
-  const sendToWindows = (channel: string, payload: unknown) =>
-    void import('../window/app-window-routing').then((m) =>
-      m.sendToAllFullWindows(channel, payload)
-    )
-  bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice, sendToWindows })
+  bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice })
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   await repairDuplicatePtyPanesOnStart(store, runtime)

@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { appStoreActions } from '@/store/actions'
@@ -26,14 +25,11 @@ function openAgentStatusHooksSetting(): void {
   appStoreActions.openSettingsPage()
 }
 
-// Confirm only a committed save; a failed one keeps the notice so Turn off stays available.
+// A committed save retires the notice; a failed one keeps it so Turn off stays available.
 function turnOffCliHooks(): void {
-  void appStoreActions.updateSettingsOrThrow({ agentStatusHooksEnabled: false }).then(
-    () => {
-      toast.success(translate('agentHooks.disabledAll', 'Disabled CLI hooks'))
-    },
-    (error: unknown) => console.error('Failed to update settings:', error)
-  )
+  void appStoreActions
+    .updateSettingsOrThrow({ agentStatusHooksEnabled: false })
+    .catch((error: unknown) => console.error('Failed to update settings:', error))
 }
 
 function CliHooksOnCard(): React.JSX.Element {

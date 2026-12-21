@@ -3,10 +3,7 @@ import {
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import {
-  AGENT_HOOK_NOTICE_CHANNEL,
-  type AgentHookNotice
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import {
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
@@ -15,7 +12,6 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
-import { readAgentHookFailures } from './agent-hook-outcomes'
 
 type NoticeSettings = NonNullable<AgentStatusHooksSettings> &
   Partial<Pick<GlobalSettings, 'agentHookAdmission' | 'agentDefaultSurface'>>
@@ -40,13 +36,10 @@ let desktop:
   | {
       store: FirstCliLaunchStore
       sendToPty: (ptyId: string, notice: AgentHookNotice) => boolean
-      sendToWindows: (channel: string, payload: unknown) => unknown
     }
   | undefined
 let settling = false
 let globalEdits = 0
-// One failure toast per agent per app session; the phase stays armed for a later hook.
-const failureShown = new Set<string>()
 
 /** Only the desktop app binds its profile and windows; serve mode and headless hosts never show the notice. */
 export function bindFirstCliLaunch(deps: NonNullable<typeof desktop>): void {
@@ -104,21 +97,6 @@ export function firstLocalCliHookListener(
   return isAwaitingLaunch(settings) ? noteFirstLocalCliHook : undefined
 }
 
-/** Startup and post-onboarding installs, already recorded: while the first hook is awaited, each failed agent's toast shows once. */
-export function noteFirstLaunchInstall(statuses: readonly AgentHookInstallStatus[]): void {
-  const bound = desktop
-  if (!bound || !isAwaitingLaunch(bound.store.getSettings())) {
-    return
-  }
-  for (const { status } of readAgentHookFailures(bound.store.getSettings())) {
-    if (!failureShown.has(status.agent) && statuses.some((s) => s.agent === status.agent)) {
-      failureShown.add(status.agent)
-      const notice: AgentHookNotice = { kind: 'failed', status }
-      bound.sendToWindows(AGENT_HOOK_NOTICE_CHANNEL, notice)
-    }
-  }
-}
-
 /**
  * A desktop Settings edit that installed hooks. Call when it commits; the returned step takes its result.
  * Only a global switch from Chat to CLI that installed every targeted agent shows the notice; failures stay on their rows.
@@ -160,5 +138,4 @@ export function noteAgentHookSettingsEdit(
 export function resetFirstCliLaunchHookNoticeForTesting(): void {
   desktop = undefined
   settling = false
-  failureShown.clear()
 }

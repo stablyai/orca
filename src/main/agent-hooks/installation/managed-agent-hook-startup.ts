@@ -19,18 +19,12 @@ import {
   runAfterAgentHookBirthProof,
   type BirthProofStore
 } from './agent-hook-birth-proof'
-import { noteFirstLaunchInstall } from './first-cli-launch-hook-notice'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { recordAgentHookOutcomes } from './agent-hook-outcomes'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
-
-function recordStartupOutcomes(statuses: AgentHookInstallStatus[]): void {
-  recordAgentHookOutcomes(statuses, false)
-  noteFirstLaunchInstall(statuses)
-}
 
 /** Codex's pass reports no status: its write error, else a skip when it installed nothing (no CLI or answer). */
 function codexStartupOutcome(status: AgentHookInstallStatus): AgentHookInstallStatus {
@@ -73,7 +67,7 @@ export function reconcileStartupManagedAgentHooks(host: {
         shouldContinue: (agent) =>
           !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
       })
-      recordStartupOutcomes(statuses)
+      recordAgentHookOutcomes(statuses, false)
     })
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
@@ -116,7 +110,7 @@ export function startDesktopAgentHooks(host: {
     readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
       ? import('../../codex/hooks/installation/hook-service')
           .then(({ codexHookService }) =>
-            recordStartupOutcomes([codexStartupOutcome(codexHookService.getStatus())])
+            recordAgentHookOutcomes([codexStartupOutcome(codexHookService.getStatus())], false)
           )
           .catch((error: unknown) => console.warn('[agent-hooks] Codex status read failed:', error))
       : undefined

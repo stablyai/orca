@@ -1,12 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readAgentHookAdmission } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import {
-  AGENT_HOOK_NOTICE_CHANNEL,
-  type AgentHookNotice
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { paneKeyPtyId, ptyPaneKey, rememberPaneKeyForPty } from '../../ipc/pty/pane/key-state'
@@ -19,16 +13,11 @@ import {
   postHookEvent
 } from '../server/testing/server.test-fixtures'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
-import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
-import { _internals as codexReconcile } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { applyHookSettings, hookServerSettings } from './agent-hook-host-settings'
-import { startDesktopAgentHooks } from './managed-agent-hook-startup'
-import { recordAgentHookOutcomes } from './agent-hook-outcomes'
 import {
   bindFirstCliLaunch,
   firstLocalCliHookListener,
   noteAgentHookSettingsEdit,
-  noteFirstLaunchInstall,
   resetFirstCliLaunchHookNoticeForTesting,
   type FirstCliLaunchStore
 } from './first-cli-launch-hook-notice'
@@ -48,7 +37,6 @@ class FixtureServer extends AgentHookServer {
 type Settings = Partial<GlobalSettings>
 let server: FixtureServer
 let notices: { ptyId: string; notice: AgentHookNotice }[]
-let broadcasts: [string, unknown][]
 let ownerWindowOpen: boolean
 
 /** The profile as main sees it: writes judged against the current record; listeners re-apply hook settings. */
@@ -77,8 +65,7 @@ function profile(settings: Settings) {
         notices.push({ ptyId, notice })
       }
       return ownerWindowOpen
-    },
-    sendToWindows: (channel, payload) => broadcasts.push([channel, payload])
+    }
   })
   return store
 }
@@ -97,7 +84,6 @@ async function startServer(settings: Settings): Promise<void> {
 
 beforeEach(() => {
   notices = []
-  broadcasts = []
   ownerWindowOpen = true
   resetFirstCliLaunchHookNoticeForTesting()
   rememberPaneKeyForPty('pty-local', PANE)
@@ -153,10 +139,9 @@ it('shows nothing for a remote host or its panes, WSL guest or chat hooks, only 
   // A chat session's pane key has no local terminal behind it.
   await postHookEvent(server, sessionStart(FRESH_PANE))
   expect(store.calls.writes).toBe(0)
-  expect([notices, broadcasts]).toEqual([[], []])
+  expect(notices).toEqual([])
   await postHookEvent(server, sessionStart(PANE))
   await vi.waitFor(() => expect(notices).toHaveLength(1))
-  expect(broadcasts).toEqual([])
 })
 
 it('stays armed through a hook that applies no status row', async () => {
@@ -227,60 +212,6 @@ it('shows no Chat to CLI notice and stays armed when its settle write fails', as
   expect(sent).toEqual([])
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
   vi.restoreAllMocks()
-})
-
-it('shows a startup install failure once per agent while the first hook is awaited', async () => {
-  profile(awaiting())
-  const failed: AgentHookInstallStatus = {
-    agent: 'claude',
-    state: 'error',
-    configPath: '/qa/.claude/settings.json',
-    managedHooksPresent: false,
-    detail: 'Could not parse settings.json'
-  }
-  recordAgentHookOutcomes([failed], false)
-  noteFirstLaunchInstall([failed])
-  noteFirstLaunchInstall([failed])
-  expect(broadcasts).toEqual([[AGENT_HOOK_NOTICE_CHANNEL, { kind: 'failed', status: failed }]])
-})
-
-it('shows a Codex-only startup install failure while the first hook is awaited', async () => {
-  const home = mkdtempSync(join(tmpdir(), 'orca-first-launch-codex-'))
-  vi.stubEnv('HOME', home)
-  vi.stubEnv('USERPROFILE', home)
-  vi.stubEnv('CODEX_HOME', '')
-  mkdirSync(join(home, '.codex'))
-  writeFileSync(join(home, '.codex', 'hooks.json'), '{ not json')
-  vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(home, 'bin', 'codex'))
-  vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue(hashes.CODEX_ANSWER_AWAITED)
-  const store = profile({
-    ...awaiting(),
-    agentHookAdmission: { version: 3, phase: 'awaiting_launch', selectedHookIds: ['codex'] }
-  })
-  try {
-    startDesktopAgentHooks({
-      store: { ...store, profileBornThisLoad: false },
-      providerMaintenanceReady: Promise.resolve(),
-      isPackaged: false,
-      installManagedHooks: false,
-      isQuitting: () => false,
-      resolveCodexAccountHomes: () => [],
-      resolveCodexLaunchHome: () => null
-    })
-    await codexReconcile.settledForTesting()
-    await vi.waitFor(() =>
-      expect(broadcasts).toContainEqual([
-        AGENT_HOOK_NOTICE_CHANNEL,
-        { kind: 'failed', status: expect.objectContaining({ agent: 'codex', state: 'error' }) }
-      ])
-    )
-  } finally {
-    codexReconcile.resetForTesting()
-    hashes._internals.resetForTesting()
-    vi.restoreAllMocks()
-    vi.unstubAllEnvs()
-    rmSync(home, { recursive: true, force: true })
-  }
 })
 
 it('does not show it again after a restart once settled', async () => {
