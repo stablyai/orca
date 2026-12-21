@@ -377,8 +377,7 @@ describe.skipIf(process.platform === 'win32')(
       ).resolves.toBeUndefined()
     })
 
-    it('refuses a forced preflight with explicit adminDir when a dirty parent has an unpushed nested submodule commit', async () => {
-      await writeFile(join(worktree, 'dirty.txt'), 'dirty\n')
+    it('refuses a forced preflight with explicit adminDir when a clean parent has an unpushed nested submodule commit', async () => {
       git(['checkout', '-q', '-b', 'nested-local'], nested)
       git(['commit', '-q', '--allow-empty', '-m', 'nested only'], nested)
       const commit = git(['rev-parse', 'HEAD'], nested)
@@ -393,6 +392,26 @@ describe.skipIf(process.platform === 'win32')(
           scratch
         )
       ).toBe('commit')
+    })
+
+    it('propagates ENOENT instead of a submodule refusal when a forced worktree admin dir is missing', async () => {
+      const plainRepo = join(scratch, 'plain-repo')
+      const orphanWorktree = join(scratch, 'orphan-feature')
+      await initRepo(plainRepo)
+      git(['worktree', 'add', '-q', orphanWorktree, '-b', 'orphan-feature'], plainRepo)
+      await rm(join(plainRepo, '.git', 'worktrees', 'orphan-feature'), {
+        recursive: true,
+        force: true
+      })
+
+      const caught = await assertWorktreeCleanForRemoval(orphanWorktree, true).catch(
+        (error: unknown) => error
+      )
+      expect(caught).toBeInstanceOf(Error)
+      if (caught instanceof Error) {
+        expect(caught.message).not.toContain(SUBMODULE_REMOVAL_REFUSAL)
+        expect('code' in caught ? caught.code : undefined).toBe('ENOENT')
+      }
     })
   }
 )

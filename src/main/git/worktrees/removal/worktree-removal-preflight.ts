@@ -1,3 +1,4 @@
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
@@ -15,6 +16,7 @@ import type {
 } from '../worktree-operation-options'
 import {
   WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
+  getErrorCode,
   gitExecOptions
 } from '../worktree-operation-options'
 import { hasWorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
@@ -50,7 +52,7 @@ export async function assertWorktreeCleanForRemoval(
       }
     : hostExecution
   if (force) {
-    let gitDir: string
+    let gitDir: string | undefined
     let hasSubmodule: boolean
     try {
       gitDir = adminDirectory ?? (await resolveGitDir(worktreePath, gitOptions))
@@ -58,6 +60,15 @@ export async function assertWorktreeCleanForRemoval(
     } catch (error) {
       if (execution.signal?.aborted) {
         throw error
+      }
+      if (gitDir) {
+        try {
+          await lstat(gitDir)
+        } catch (statError) {
+          if (getErrorCode(statError) === 'ENOENT') {
+            throw statError
+          }
+        }
       }
       throw new Error(SUBMODULE_REMOVAL_REFUSAL)
     }

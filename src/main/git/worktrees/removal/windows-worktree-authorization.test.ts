@@ -325,3 +325,15 @@ it('runs forced preflight only before teardown and without discardSubmoduleWork'
   await expect(removeWindowsCheckout('C:/repo', root, true, {})).resolves.toBeUndefined()
   expect(clean).not.toHaveBeenCalled()
 })
+
+it('skips forced preflight for unregistered orphaned checkouts on Windows', async () => {
+  graph.mockResolvedValue([])
+
+  await expect(authorizeWindowsCheckout('C:/repo', root, true, {}, true)).resolves.toBe(true)
+  expect(clean).not.toHaveBeenCalled()
+
+  await expect(
+    authorizeUnregisteredWindowsRemoval(false, 'C:/repo', root, true, {}, false)
+  ).resolves.toBeUndefined()
+  expect(clean).not.toHaveBeenCalled()
+})
