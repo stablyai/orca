@@ -59,6 +59,7 @@ function hermesRepairCurrent(
 
 export async function applySettingsUpdateSideEffects(args: {
   store: Store
+  heldProof?: Promise<void> | null
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
   result: GlobalSettings
@@ -107,10 +108,11 @@ export async function applySettingsUpdateSideEffects(args: {
     'claudeSubagentNavigationEnabled' in sanitizedArgs ||
     before.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR !==
       result.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
-  const birthProof = pendingAgentHookBirthProof()
+  const birthProof = args.heldProof ?? pendingAgentHookBirthProof()
   if (birthProof && (agentViewRelevant || hermesOnly)) {
     await birthProof
   }
+  const admitted = result.agentHookAdmission?.version === 3
   const latestSettings = birthProof ? store.getSettings() : result
   const quittingAfterProof = Boolean(birthProof && isHookStartupQuitting(store))
   if (
@@ -121,7 +123,7 @@ export async function applySettingsUpdateSideEffects(args: {
         !isAgentStatusHooksEnabledForAgent(latestSettings, 'claude')))
   ) {
     const { getClaudeAgentViewService } = await import('../../claude/agent-view/agent-view-service')
-    await getClaudeAgentViewService().reconcile(latestSettings)
+    await getClaudeAgentViewService().reconcile(admitted ? store.getSettings() : latestSettings)
   }
   const hookDirectionCurrent =
     !birthProof ||
@@ -148,7 +150,7 @@ export async function applySettingsUpdateSideEffects(args: {
           shouldHydrateShellPath: app.isPackaged,
           onInstallError: recordManagedHookInstallFailure,
           shouldContinue: (agent) =>
-            (!birthProof || quittingAfterProof || !isHookStartupQuitting(store)) &&
+            ((!birthProof && !admitted) || quittingAfterProof || !isHookStartupQuitting(store)) &&
             isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
         }
       )
