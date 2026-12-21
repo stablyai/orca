@@ -111,7 +111,6 @@ export function AccountsPane({
   const accountRuntimeSentenceLabel = isRemoteAccountScope
     ? accountRuntime.label
     : getRuntimeSentenceLabel(accountRuntime)
-  const localAccountRuntimeSentenceLabel = getRuntimeSentenceLabel(localAccountRuntime)
   const roster = useAccountsPaneRoster(scopeEnvironmentId)
   const remoteRateLimits =
     scopeEnvironmentId && roster.ownerUsage?.environmentId === scopeEnvironmentId
@@ -236,7 +235,8 @@ export function AccountsPane({
     },
     pausedAccounts: automaticSwitching?.pausedAccounts,
     accountOwner,
-    detectedAgentIds: roster.detectedAgentIds,
+    agentInventory: roster.agentInventory,
+    refreshAgentInventory: roster.refreshAgentInventory,
     updateSettings,
     updateSettingsOrThrow,
     onAccountLocationChange,
@@ -247,7 +247,7 @@ export function AccountsPane({
     wslDistros,
     wslCapabilitiesLoading,
     localAccountRuntime,
-    localAccountRuntimeSentenceLabel,
+    localAccountRuntimeSentenceLabel: getRuntimeSentenceLabel(localAccountRuntime),
     isRemoteAccountScope,
     remoteServerName,
     accountRuntime,
@@ -301,8 +301,8 @@ export function AccountsPane({
     roster
   })
   const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
-  const { pausedAccounts, detectedAgentIds } = model
-  const managedData = { target: accountOwner, pausedAccounts, detectedAgentIds }
+  const { pausedAccounts, agentInventory } = model
+  const managedData = { target: accountOwner, pausedAccounts, agentInventory }
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
   const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)

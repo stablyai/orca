@@ -1,8 +1,7 @@
 import { useEffect, useReducer, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toast } from 'sonner'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AccountAgentInventory } from './accounts-pane-types'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
 import {
   emptyClaudeAccountsState,
@@ -20,7 +19,8 @@ import type {
   RateLimitState
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameUsageSlot } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AccountAgentInventory } from './accounts-pane-types'
 
 export type RemoteMergedUsageProvider =
   | 'claude'
@@ -133,9 +133,24 @@ export function stampTargetUsageReading(
   }
 }
 
+type HostAgentInventory = { agents: TuiAgent[]; unknownAgents?: TuiAgent[] }
+
+function accountAgentInventory(result: HostAgentInventory | null): AccountAgentInventory {
+  // Older hosts omit inconclusive probes, so an empty list alone cannot prove absence.
+  if (!Array.isArray(result?.agents) || !Array.isArray(result.unknownAgents)) {
+    return null
+  }
+  const ids = [...result.agents, ...result.unknownAgents]
+  return ids.every((id) => typeof id === 'string' && id.length > 0) ? new Set(ids) : null
+}
+
 export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   const [rosterRevision, reloadRoster] = useReducer((revision: number) => revision + 1, 0)
-  const [detectedAgentIds, setDetectedAgentIds] = useState<AccountAgentInventory>('checking')
+  const [agentInventory, setAgentInventory] = useState<AccountAgentInventory>('checking')
+  const [inventoryRevision, refreshAgentInventory] = useReducer(
+    (revision: number) => revision + 1,
+    0
+  )
   const [rosterFailed, setRosterFailed] = useState(false)
   const [ownerCodexAccounts, setCodexAccounts] =
     useState<CodexRateLimitAccountsState>(emptyCodexAccountsState)
@@ -154,19 +169,26 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   })
 
   useEffect(() => {
-    const owner: RuntimeClientTarget = scopeEnvironmentId
-      ? { kind: 'environment', environmentId: scopeEnvironmentId }
-      : { kind: 'local' }
-    // Ask the account owner once, including disabled agents and chat-only installations.
+    window.addEventListener('focus', refreshAgentInventory)
+    return () => window.removeEventListener('focus', refreshAgentInventory)
+  }, [])
+
+  useEffect(() => {
+    const owner = runtimeTargetForOwnerEnvironment(scopeEnvironmentId)
     const controller = new AbortController()
     const options = { background: true, signal: controller.signal }
-    void callRuntimeRpc<{ agents: TuiAgent[] }>(owner, 'preflight.installedAgents', {}, options)
+    void callRuntimeRpc<HostAgentInventory>(owner, 'preflight.installedAgents', {}, options)
       .catch(() => null)
       .then((result) => {
         if (!controller.signal.aborted) {
-          setDetectedAgentIds(Array.isArray(result?.agents) ? result.agents : null)
+          setAgentInventory(accountAgentInventory(result))
         }
       })
+    return () => controller.abort()
+  }, [scopeEnvironmentId, rosterRevision, inventoryRevision])
+
+  useEffect(() => {
+    const owner = runtimeTargetForOwnerEnvironment(scopeEnvironmentId)
     // Keep remote watchers open for streamed usage after the initial snapshot; local watchers resolve once.
     const watcher = watchProviderAccounts(owner, {
       onSnapshot: (snapshot) => {
@@ -203,10 +225,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
         )
       }
     })
-    return () => {
-      controller.abort()
-      watcher.close()
-    }
+    return () => watcher.close()
   }, [scopeEnvironmentId, rosterRevision])
 
   const applyRemoteUsageSnapshot = (
@@ -234,7 +253,8 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   }
 
   return {
-    detectedAgentIds,
+    agentInventory,
+    refreshAgentInventory,
     ownerCodexAccounts,
     setCodexAccounts,
     codexAccountsLoaded,

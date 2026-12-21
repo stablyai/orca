@@ -147,6 +147,8 @@ export type ClaudeRateLimitAccountsState = {
   systemDefaultHome?: string
   /** An older Orca's copy-based switching once wrote an account's login into System default. */
   systemDefaultMayBeCopied?: boolean
+  /** The host found usable login credentials or alternate auth. Omitted when unknown. */
+  systemDefaultHasAuth?: true
   /** The host's System default Claude login is missing, expired, or refused as signed out. */
   systemDefaultNeedsSignIn?: ClaudeSystemDefaultSignInIssue
 }

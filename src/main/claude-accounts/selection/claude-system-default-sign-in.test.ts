@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getClaudeSystemDefaultAuthWarning } from '../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { readClaudeSystemDefaultSignInIssue } from './claude-system-default-sign-in'
+import {
+  withClaudeSystemDefaultSignInStatus,
+  type ClaudeSystemDefaultSignInCheckDeps
+} from './claude-system-default-sign-in'
 
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
@@ -47,7 +50,33 @@ function claudeReading(
   }
 }
 
-describe('readClaudeSystemDefaultSignInIssue', () => {
+async function readClaudeSystemDefaultSignInIssue(
+  dir: string,
+  systemDefaultEmail: string | undefined,
+  deps: ClaudeSystemDefaultSignInCheckDeps
+) {
+  const state = await withClaudeSystemDefaultSignInStatus(
+    { accounts: [], activeAccountId: null, systemDefaultEmail },
+    () => dir,
+    deps
+  )
+  return state.systemDefaultNeedsSignIn
+}
+
+describe('withClaudeSystemDefaultSignInStatus', () => {
+  it('reports auth on an empty roster only for positive evidence and never sends tokens', async () => {
+    const dir = makeConfigDir()
+    const state = { accounts: [], activeAccountId: null }
+    const read = (deps: ClaudeSystemDefaultSignInCheckDeps) =>
+      withClaudeSystemDefaultSignInStatus(state, () => dir, deps)
+    const configured = { ...state, systemDefaultHasAuth: true }
+    expect(await read({ ...baseDeps, platform: 'darwin' })).toEqual(state)
+    expect(await read(baseDeps)).toEqual({ ...state, systemDefaultNeedsSignIn: 'missing' })
+    expect(await read({ ...baseDeps, isNonSubscriptionAuth: async () => true })).toEqual(configured)
+    writeCredentials(dir, { claudeAiOauth: { accessToken: 'synthetic', expiresAt: 500_000 } })
+    expect(await read(baseDeps)).toEqual(configured)
+  })
+
   it('never flags macOS Keychain users from absent or stale files, nor non-subscription or secure-storage setups', async () => {
     const dir = makeConfigDir()
     const darwinDeps = { ...baseDeps, platform: 'darwin' as const }

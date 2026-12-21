@@ -78,6 +78,7 @@ function CodexAccounts({
     <AccountProvider
       id="accounts-codex"
       name={name}
+      searchTitle={t('auto.components.settings.AccountsPane.bd16d363ed', 'Codex accounts')}
       setupStatus={managedAccountSetupStatus(model, 'codex')}
       count={summary.count}
       current={summary.current}
@@ -95,13 +96,7 @@ function CodexAccounts({
         </span>
       }
     >
-      <div
-        data-settings-search-title={t(
-          'auto.components.settings.AccountsPane.bd16d363ed',
-          'Codex accounts'
-        )}
-        className="@container"
-      >
+      <div className="@container">
         {activeCodexAuthWarning ? (
           <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />

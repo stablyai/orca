@@ -5,17 +5,19 @@ export type AccountSetupStatus = 'checking' | 'uninstalled'
 
 /** Unknown inventory (including older servers) cannot establish that an agent is missing. */
 export function accountSetupStatus(
-  agents: AccountAgentInventory | undefined,
+  inventory: AccountAgentInventory | undefined,
   provider: 'claude' | 'codex' | 'opencode' | 'devin'
 ): AccountSetupStatus | undefined {
-  if (agents === 'checking') {
+  if (inventory === 'checking') {
     return 'checking'
   }
+  if (!inventory) {
+    return undefined
+  }
   if (
-    !agents ||
-    agents.includes(provider) ||
-    (provider === 'claude' && agents.includes('claude-agent-teams')) ||
-    (provider === 'opencode' && agents.includes('opencode2'))
+    inventory.has(provider) ||
+    (provider === 'claude' && inventory.has('claude-agent-teams')) ||
+    (provider === 'opencode' && inventory.has('opencode2'))
   ) {
     return undefined
   }
@@ -30,7 +32,7 @@ export function managedAccountSetupStatus(
   if (model.accountRuntime.runtime !== 'host') {
     return undefined
   }
-  const status = accountSetupStatus(model.detectedAgentIds, provider)
+  const status = accountSetupStatus(model.agentInventory, provider)
   if (!status) {
     return undefined
   }
@@ -50,6 +52,7 @@ export function managedAccountSetupStatus(
       return undefined
     }
   } else if (
+    model.claudeAccounts.systemDefaultHasAuth ||
     model.claudeAccounts.systemDefaultEmail ||
     model.claudeAccounts.systemDefaultNeedsSignIn === 'expired'
   ) {

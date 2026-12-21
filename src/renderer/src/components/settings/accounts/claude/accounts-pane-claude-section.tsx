@@ -113,6 +113,7 @@ function ClaudeAccounts({
     <AccountProvider
       id="accounts-claude"
       name={name}
+      searchTitle={t('auto.components.settings.AccountsPane.89b9a151c3', 'Claude accounts')}
       setupStatus={managedAccountSetupStatus(model, 'claude')}
       count={summary.count}
       current={summary.current}
@@ -130,13 +131,7 @@ function ClaudeAccounts({
         </span>
       }
     >
-      <div
-        data-settings-search-title={t(
-          'auto.components.settings.AccountsPane.89b9a151c3',
-          'Claude accounts'
-        )}
-        className="@container"
-      >
+      <div className="@container">
         {!summary.loaded ? (
           <AccountRosterStatus model={model} />
         ) : (

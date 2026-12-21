@@ -37,12 +37,12 @@ function accountSearchText(account: ManagedDataAccountSummary): string {
 export function ManagedDataAccountsSection({
   provider,
   target,
-  detectedAgentIds,
+  agentInventory,
   pausedAccounts
 }: {
   provider: ManagedDataAccountProvider
   target: RuntimeClientTarget
-  detectedAgentIds?: AccountAgentInventory
+  agentInventory?: AccountAgentInventory
   /** Present only while automatic switching is on for this owner. */
   pausedAccounts?: AccountsPanePaused
 }): React.JSX.Element {
@@ -200,7 +200,7 @@ export function ManagedDataAccountsSection({
       }
       setupStatus={
         state?.activeAccountId === null && !error && !accounts.length
-          ? accountSetupStatus(detectedAgentIds, provider)
+          ? accountSetupStatus(agentInventory, provider)
           : undefined
       }
       configured={accounts.length > 0 || Boolean(error)}

@@ -26,6 +26,7 @@ export function AccountProvider({
   id,
   name,
   title,
+  searchTitle,
   current,
   count,
   matchedCount,
@@ -44,6 +45,7 @@ export function AccountProvider({
   id: string
   name: string
   title: ReactNode
+  searchTitle?: string
   current?: string | null
   count?: number
   matchedCount?: number
@@ -157,7 +159,7 @@ export function AccountProvider({
               </div>
             </div>
             <Collapse id={panelId} open={open} keepMounted>
-              <div className="@min-[440px]/providers:pl-6">
+              <div data-settings-search-title={searchTitle} className="@min-[440px]/providers:pl-6">
                 <AccountSignInTransition
                   form={signIn ?? directory.signIn(id)}
                   open={open && visible}

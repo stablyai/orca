@@ -183,7 +183,12 @@ export function AccountDirectory({
               placeholder={narrow ? t('accounts.directory.searchShort', 'Search accounts') : label}
               aria-label={label}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                if (!filter && event.target.value.trim()) {
+                  model.refreshAgentInventory?.()
+                }
+                setQuery(event.target.value)
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && query) {
                   event.preventDefault()
@@ -243,6 +248,7 @@ export function AccountDirectory({
                   onClick={() => {
                     setAll(!all)
                     if (!all) {
+                      model.refreshAgentInventory?.()
                       revealHeader(
                         body.current?.querySelector<HTMLElement>('[data-provider-setup]') ?? null,
                         true

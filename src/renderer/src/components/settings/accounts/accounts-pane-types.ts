@@ -114,7 +114,8 @@ export type ClaudeAccountActionRunner = (
   actionRuntime?: ProviderAccountRuntimeView
 ) => Promise<void>
 
-export type AccountAgentInventory = readonly TuiAgent[] | 'checking' | null
+/** Include inconclusive probes. Only absence from both lists rules out an installation. */
+export type AccountAgentInventory = ReadonlySet<TuiAgent> | 'checking' | null
 
 export type AccountsPaneSectionModel = {
   settings: GlobalSettings
@@ -122,7 +123,8 @@ export type AccountsPaneSectionModel = {
   pausedAccounts?: AccountsPanePaused
   /** Host whose accounts the pane lists and mutates. */
   accountOwner: RuntimeClientTarget
-  detectedAgentIds?: AccountAgentInventory
+  agentInventory?: AccountAgentInventory
+  refreshAgentInventory?: () => void
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
   updateSettingsOrThrow: (updates: Partial<GlobalSettings>) => Promise<void> | void
   onAccountLocationChange?: () => void
