@@ -24,6 +24,11 @@ export const RepoIssueCommandRead = lazyZodSchema(() =>
   RepoSelector.extend({ wakeWslDistro: OptionalBoolean })
 )
 
+/** `github.repoSlug` / `repoUpstream`: `wakeWslDistro` marks the user's own pick; older hosts drop it. */
+export const RepoIdentityRead = lazyZodSchema(() =>
+  RepoSelector.extend({ wakeWslDistro: OptionalBoolean })
+)
+
 export const SlugRepo = lazyZodSchema(() =>
   z.object({
     owner: requiredString('Missing owner'),

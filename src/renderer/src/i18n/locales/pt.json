@@ -409,11 +409,6 @@
       "failedTitle": "{{count}} segredo(s) obrigatório(s) falharam ao resolver",
       "attentionTitle": "{{count}} segredo(s) obrigatório(s) precisam de atenção",
       "configure": "Configurar"
-    },
-    "forcePushConfirm": {
-      "title": "Force Push",
-      "description": "Isso pode sobrescrever commits de outras pessoas em {{upstream}}.",
-      "descriptionRemote": "Isso pode sobrescrever commits de outras pessoas no remoto."
     }
   },
   "githubChecks": {
@@ -3117,8 +3112,7 @@
         "automation": "Excluir uma automação",
         "title": "Confirmações",
         "running": "Fechar um chat ou terminal em execução",
-        "chat": "Excluir um chat",
-        "forcePush": "Fazer force push de um branch"
+        "chat": "Excluir um chat"
       },
       "pages": {
         "folder": "Pasta do espaço de trabalho",
@@ -3163,8 +3157,7 @@
           "orcaUpdates": "Atualizações do Orca",
           "aboutTitle": "Sobre",
           "nest": "aninhar",
-          "nonOrca": "fora do Orca",
-          "force_push": "force push"
+          "nonOrca": "fora do Orca"
         }
       },
       "cli": {
@@ -4301,6 +4294,8 @@
         "notSetUp": "Não configurado",
         "manage": "Gerenciar",
         "setUp": "Configurar",
+        "saveFailed": "Não foi possível salvar as configurações do provedor. Tente novamente.",
+        "disconnectFailed": "Não foi possível desconectar o provedor. Tente novamente.",
         "cloudSandboxesConnect": "Sandboxes na nuvem:"
       },
       "env": {
@@ -4479,6 +4474,7 @@
           "disableTitle": "Reiniciar para restaurar o runtime padrão",
           "readyTitle": "Runtime Bun AOT pronto",
           "downloadTitle": "Baixando runtime Bun AOT",
+          "pausedTitle": "Runtime Bun AOT pausado",
           "disableDesc": "O Orca voltará para o runtime auxiliar padrão do Electron ao reiniciar.",
           "readyDesc": "Reinicie o Orca para iniciar os auxiliares em segundo plano com o runtime Bun AOT compilado.",
           "downloadDesc": "Baixando o binário auxiliar nativo Bun AOT para sua máquina. Você pode cancelar quando quiser para permanecer no runtime padrão."
@@ -4491,6 +4487,10 @@
         "later": "Reiniciar depois",
         "escapeHatch": "Cancelar e usar runtime padrão",
         "retry": "Tentar baixar novamente",
+        "bundledCopy": "Use o runtime nativo Bun AOT incluído para iniciar os processos auxiliares em segundo plano mais rapidamente e usar menos memória. Reinicie para aplicar. Desative para voltar ao Electron.",
+        "killSwitched": "Pausado temporariamente por uma política de segurança remota. O Orca usará o runtime padrão do Electron.",
+        "disabledAfterFailure": "Pausado automaticamente nesta versão após uma falha ao iniciar um processo auxiliar. Ative novamente para tentar de novo.",
+        "stayOnStandard": "Continuar com o runtime padrão",
         "kw": {
           "bun": "bun",
           "aot": "aot",
@@ -11333,6 +11333,10 @@
           "plainClickLabel": "Clique simples",
           "plainClickDescriptionV2": "Escolha o que um clique faz. Cmd/Ctrl+clique sempre abre o link diretamente.",
           "plainClickAriaLabelV2": "Comportamento dos links com clique simples",
+          "requireCmdClickForFilesLabel": "Exigir ⌘+clique para abrir arquivos",
+          "requireCtrlClickForFilesLabel": "Exigir Ctrl+clique para abrir arquivos",
+          "plainClickNoneWebLinkHintMac": "Os links da web no terminal também exigem ⌘+clique. Nos chats, os links da web continuam abrindo com um clique simples.",
+          "plainClickNoneWebLinkHintNonMac": "Os links da web no terminal também exigem Ctrl+clique. Nos chats, os links da web continuam abrindo com um clique simples.",
           "middleClickLabel": "Clique do meio",
           "middleClickDescription": "Escolha o que um clique da roda do mouse faz em uma URL detectada no terminal.",
           "middleClickAriaLabel": "Clique do meio",
@@ -26931,7 +26935,8 @@
           "botWorkActiveBlocker": "Trabalho do bot em andamento",
           "botWorkspaceSharedBlocker": "Necessário para um bot",
           "botStorageUnverifiedBlocker": "Estado do bot não verificado",
-          "openPrBlocker": "Pull request aberto"
+          "openPrBlocker": "Pull request aberto",
+          "wslStoppedBlocker": "Distribuição WSL indisponível"
         },
         "confirm": {
           "title_one": "Excluir {{count}} espaço de trabalho?",
@@ -26968,7 +26973,8 @@
           "uncommittedFiles_other": "{{count}} arquivos não confirmados",
           "uncommittedFiles_many": "{{count}} arquivos não confirmados",
           "couldntCheck": "Não foi possível verificar alterações",
-          "unreachableReconnectOnly": "Não é possível alcançar {{host}}. Reconecte para excluir."
+          "unreachableReconnectOnly": "Não é possível alcançar {{host}}. Reconecte para excluir.",
+          "wslStopped": "Não é possível verificar o estado do Git enquanto a distribuição WSL estiver indisponível."
         },
         "group": {
           "nothingLocal": "Nada local"
@@ -27447,7 +27453,9 @@
             "save": "Salvar"
           },
           "saveFailed": "Não foi possível salvar a revisão por IA.",
-          "noAgent": "Nenhum agente pode executar a revisão por IA. Escolha um abaixo.",
+          "noAgent": "Escolha um agente disponível abaixo.",
+          "defaultUnavailable": "O agente padrão não está disponível. Sua seleção foi mantida.",
+          "missingCommand": "Insira um comando personalizado ou escolha outro agente.",
           "title": "Revisão",
           "label": "Revisão por IA",
           "description": "Envie texto, nunca áudio, para {{agent}} corrigir pontuação, números e correções faladas.",
@@ -32690,7 +32698,6 @@
         "loading": "Carregando item…",
         "previous": "Item anterior",
         "next": "Próximo item",
-        "subWhere": "Item {{number}} · {{chat}}",
         "activity": "Atividade",
         "canceledNote": "Cancelado:",
         "doneNote": "Concluído:",
@@ -33599,7 +33606,7 @@
       },
       "claimWindowFailed": "Não foi possível adicionar este grupo a esta janela.",
       "attachmentsHostUnreachable": "Não é possível alcançar {{host}}. Verifique se ele está online e conectado e tente novamente.",
-      "needsTwo": "Crie pelo menos dois bots para formar um grupo."
+      "needsTwoBots": "Um grupo precisa de pelo menos dois bots."
     },
     "host": {
       "botWorkspaceUnavailable": "O espaço de trabalho deste agente não está disponível aqui agora, então a página não pode ser aberta nele.",
@@ -36720,5 +36727,9 @@
     "agentIcon": "Ícone do agente",
     "timestamp": "Horário da última atividade",
     "status": "Indicador de status"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "A distribuição WSL '{{distro}}' não está em execução.",
+    "startAndRetry": "Iniciar e tentar novamente"
   }
 }
