@@ -34,6 +34,10 @@ import {
   isManagedAgentCli,
   managedAgentCli
 } from '../../../managed-agent-cli/managed-agent-cli-registry'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
 import type {
   StructuredAgentAccountHomeRequest,
   StructuredAgentChatProgram,
@@ -51,6 +55,7 @@ function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
   return {
     resolve: async (shellEnv, commandSettings) => {
       const env = { ...shellEnv, ...spec.env }
+      inheritWindowsDiscoveryPath(shellEnv, env)
       const options = { commandSettings, dataDirectory: getProfileUserDataPath() }
       return { ...(await resolveAcpLaunchCommandAsync(spec, env, options)), env }
     },
@@ -71,7 +76,7 @@ function cliChatProgram(agent: 'claude' | 'codex'): StructuredAgentChatProgram {
   return {
     resolve: async (env, commandSettings) => {
       const homePath = env.HOME ?? env.USERPROFILE
-      const pathEnv = env.PATH ?? env.Path ?? null
+      const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
       const options = { pathEnv, ...(homePath ? { homePath } : {}) }
       return { ...(await resolveStructuredAgentCommandAsync(agent, commandSettings, options)), env }
     },
@@ -103,6 +108,7 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
           launchCheck: {
             resolveLaunch: async (shellEnv, commandSettings) => {
               const env = { ...shellEnv, ...spec.env }
+              inheritWindowsDiscoveryPath(shellEnv, env)
               const invocation = await resolveAcpLaunchCommandAsync(spec, env, {
                 commandSettings,
                 dataDirectory: null

@@ -8,6 +8,7 @@ export type TaskPageGitHubLandingRefreshModel = Pick<
   | 'workItemsInvalidationNonce'
   | 'selectedRepos'
   | 'taskSource'
+  | 'visibleTaskProviders'
   | 'taskResumeApplied'
   | 'githubMode'
   | 'appliedTaskSearch'

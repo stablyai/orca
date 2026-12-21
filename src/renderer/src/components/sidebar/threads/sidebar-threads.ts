@@ -1,4 +1,5 @@
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
+import type { SidebarThread } from './thread-record'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -11,6 +12,17 @@ import { terminalTabFromAgentSessionTab } from '../../activity/events/activity-e
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import {
+  applyTabDropAsToday,
+  dropTabThroughLayoutOwner
+} from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
+import {
+  structuredAgentSessionOwnerForTab,
+  resolveStructuredAgentSessionOwner
+} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { createThreadOwnerChangeCheck } from './start-thread'
+import { useAppStore } from '@/store'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 
 // Activity starts at the first status event. Keep new chats and launched CLIs reachable before then.
 export function sidebarThreads(
@@ -20,7 +32,7 @@ export function sidebarThreads(
   isBotWorkspace: (workspace: Worktree) => boolean
 ) {
   const owners = getTerminalTabOwners(storeData.tabsByWorktree)
-  const threads = allThreads.filter(
+  const threads: SidebarThread[] = allThreads.filter(
     (thread) =>
       chatPaneKeySessionId(thread.paneKey) ||
       thread.currentAgentState ||
@@ -47,6 +59,7 @@ export function sidebarThreads(
       ? findIndexedRepoOwnerForHost(storeData.repos, worktree.repoId, owner)
       : (storeData.repoMap.get(worktree.repoId) ?? null)
     keys.add(paneKey)
+    const title = tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle)
     threads.push({
       tab,
       paneKey,
@@ -56,7 +69,8 @@ export function sidebarThreads(
       paneEntry,
       paneTitle: paneEntry
         ? paneTitleForEntry(paneEntry, tab, storeData.generatedTitlesEnabled)
-        : tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle) || newTitle,
+        : title || newTitle,
+      untitledChat: !paneEntry && !title && !!chatPaneKeySessionId(paneKey),
       currentAgentState: null,
       currentAgentEntry: null,
       latestTimestamp: paneEntry?.stateStartedAt ?? tab.createdAt,
@@ -142,4 +156,51 @@ export function sidebarThreads(
         !thread.events.some((event) => event.entry.orchestration)
     )
     .sort((a, b) => b.latestTimestamp - a.latestTimestamp)
+}
+
+export function placeUntitledChat(
+  thread: AgentPaneThread,
+  host: ExecutionHostId,
+  moves: Map<string, { forget: () => void }>
+) {
+  const { worktreeId, id: tabId } = thread.tab
+  const sessionId = chatPaneKeySessionId(thread.paneKey)
+  const initial = useAppStore.getState()
+  const profile = initial.activeOrcaProfileId
+  const destination = initial.groupsByWorktree[worktreeId]?.find((group) => group.activeTabId)
+  const source = initial.activeGroupIdByWorktree[worktreeId]
+  if (!source || !destination?.activeTabId || source === destination.id) {
+    return
+  }
+
+  const { id: groupId, activeTabId, tabOrder } = destination
+  const stale = createThreadOwnerChangeCheck(host)
+  const current = () => {
+    const state = useAppStore.getState()
+    const tab = selectFrontTab(state)
+    const live = state.groupsByWorktree[worktreeId]
+    return (
+      !stale() &&
+      tab?.contentType === 'agent-session' &&
+      tab.worktreeId === worktreeId &&
+      tab.id === tabId &&
+      tab.entityId === sessionId &&
+      tab.groupId === source &&
+      structuredAgentSessionOwnerForTab(state, tab) === host &&
+      resolveStructuredAgentSessionOwner(state, worktreeId) === host &&
+      live.some((group) => group.id === source && group.tabOrder.includes(tabId)) &&
+      live.some(
+        (group) => group.id === groupId && group.activeTabId && !group.tabOrder.includes(tabId)
+      )
+    )
+  }
+  if (!current()) {
+    return
+  }
+  const key = JSON.stringify([profile, host, worktreeId, sessionId, tabId, source, groupId])
+  const index = tabOrder.indexOf(activeTabId) + 1
+  const drop = { kind: 'move', tabId, groupId, index } as const
+  if (!dropTabThroughLayoutOwner(worktreeId, drop, undefined, { moves, key, current })) {
+    applyTabDropAsToday(worktreeId, drop)
+  }
 }

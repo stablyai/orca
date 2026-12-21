@@ -486,6 +486,7 @@
         "neverHeading_other": "Nunca guardar en {{count}} sitios",
         "neverHeading_many": "Nunca guardar en {{count}} sitios",
         "removeNever": "Quitar",
+        "importBlockedByTeam": "Tu equipo desactivó la importación de contraseñas.",
         "importFailed": "No se pudieron importar las contraseñas",
         "importDuplicates": "Ya guardadas: {{count}}",
         "importConflicts": "Conservadas porque hay otra contraseña guardada: {{count}}",
@@ -1061,6 +1062,14 @@
         "hooksStillPresent": "Los hooks de Orca siguen en este archivo.",
         "otherBuildUsesHooks": "{{otherBuild}} todavía usa estos hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} todavía los usa.",
+        "daemonsUnverified": "No se pudo verificar qué servicios del terminal están en ejecución.",
+        "daemonStopUnconfirmed": "No se pudo confirmar que el proceso en segundo plano del terminal se detuviera.",
+        "daemonReplaced": "Se inició otro servicio del terminal. Revisa de nuevo el plan de desinstalación.",
+        "retiredMacServiceStopUnconfirmed": "No se pudo confirmar que el antiguo servicio de terminal de macOS se hubiera detenido.",
+        "daemonStillRunning": "El proceso en segundo plano del terminal sigue en ejecución.",
+        "macServicePidUnverified": "No se pudo verificar el PID del servicio de terminal de macOS",
+        "macServicesTooMany": "Hay demasiados servicios de terminal de macOS para recuperarlos de forma segura",
+        "macServiceReleaseFailed": "No se pudo anular el registro del servicio de terminal de macOS.",
         "stillInstalledUnits": "Todavía instalado: {{units}}",
         "stillUsedByAgents": "Todavía en uso por {{names}}.",
         "unverifiedDaemon": "Orca no pudo verificar el ID del proceso. Detén manualmente el proceso en segundo plano del terminal."
@@ -24750,6 +24759,9 @@
           "hostUnreachable": "Orca no pudo confirmar si el host de este chat puede guardar nombres. Inténtalo de nuevo cuando esté conectado.",
           "windowOnly": "Renombrado solo en esta ventana",
           "windowOnlyUnavailable": "Guardar nombres de chat no está disponible en este host o las versiones de Orca son incompatibles, por lo que otras ventanas y dispositivos conservan el nombre anterior."
+        },
+        "chatTab": {
+          "newChat": "Nuevo chat"
         }
       }
     },
@@ -26313,7 +26325,8 @@
         "ghostHostLine": "{{host}} ya no es un host guardado. Sus archivos se quedan en él.",
         "disconnectedHostLine": "{{host}} no está conectado. Sus archivos se quedan en el host.",
         "filesStayLine": "Sus archivos se quedan en {{host}}.",
-        "removing": "Quitando…"
+        "removing": "Quitando…",
+        "wslOfflineLine": "{{name}} tiene archivos en {{distro}}, que Orca ya no abre desde Windows. Orca detiene sus terminales y lo olvida, dejando cada archivo donde está."
       }
     },
     "terminal": {
@@ -30952,6 +30965,10 @@
       "remove": "Quitar de Orca…",
       "refusal": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
       "driveRefusal": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
+      "driveProjectRefusal": "Este espacio de trabajo está dentro de {{distro}}, que Orca ya no abre desde Windows. Quítalo de Orca (sus archivos se quedan en {{distro}}) o ábrelo desde una terminal de WSL.",
+      "hostRefusal": "Orca en el equipo anfitrión no puede abrir este espacio de trabajo mientras {{distro}} esté sin conexión allí. Quítalo de Orca en ese equipo.",
+      "workspaceTitle": "Sin conexión: en {{distro}}",
+      "workspaceWhy": "Orca ya no abre carpetas dentro de WSL desde Windows. Quítalo de Orca (sus archivos se quedan en WSL) o ábrelo desde una terminal de WSL.",
       "folderRestartWhy": "Los hosts de WSL están desactivados. Reinicia Orca para volver a abrir estos espacios de trabajo de carpeta desde Windows, o quítalos de Orca. Tus archivos se quedan donde están.",
       "restartWhy": "Los hosts de WSL están desactivados. Reinicia Orca para volver a abrir este proyecto desde Windows, o quítalo de Orca. Tus archivos se quedan donde están.",
       "folderWsl1": "{{distro}} usa WSL 1, que no puede ejecutar un host de Orca. Conviértelo con {{command}} y luego mueve estos espacios de trabajo de carpeta a su host, o quítalos de Orca.",
@@ -33285,7 +33302,12 @@
         "pick": "Asignado: {{name}}",
         "paused": "En pausa"
       },
-      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo."
+      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo.",
+      "search": {
+        "label": "Buscar elementos",
+        "placeholder": "Buscar elementos…",
+        "noMatches": "Ningún elemento coincide con «{{query}}»."
+      }
     },
     "search": {
       "open": "Buscar bots",
@@ -33513,7 +33535,7 @@
         "copyLink": "Copiar enlace",
         "linkUntil": "(de un solo uso, válido hasta {{time}}).",
         "linkOnce": "(funciona una sola vez).",
-        "tryIt": "Pruébalo en cualquier canal o mensaje directo",
+        "tryIt": "Menciona a @{{name}} en cualquier canal o mensaje directo",
         "preview": {
           "label": "Menciona a @{{name}} en Slack para preguntarle.",
           "now": "ahora",
@@ -36389,7 +36411,8 @@
       "selected_one": "{{count}} de {{total}}",
       "selected_many": "{{count}} de {{total}}",
       "selected_other": "{{count}} de {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "«{{member}}» está en {{memberPlace}}, pero la carpeta de este espacio de trabajo está en {{rootPlace}}, donde su checkout no funcionaría. Elige una carpeta de espacios de trabajo en {{memberPlace}} en la configuración de este proyecto, o deja fuera «{{member}}», y vuelve a intentarlo."
   },
   "orchestration": {
     "progressNote": {
@@ -36659,6 +36682,10 @@
   },
   "projectSetup": {
     "absolutePath": "La ruta del proyecto debe ser una ruta absoluta",
+    "folderDoesNotExist": "La carpeta no existe: {{path}}. Elige una carpeta existente.",
+    "pathNotFolder": "La ruta no es una carpeta: {{path}}. Elige una carpeta.",
+    "sourceIdentityUnconfirmed": "No se pudo confirmar la identidad del proyecto en el host de origen.",
+    "folderInaccessible": "No se puede acceder a la carpeta: {{path}}. Comprueba sus permisos y vuelve a intentarlo.",
     "folderAlreadyLinked": "Esta carpeta ya está vinculada a otro proyecto.",
     "folderRequired": "Un proyecto de carpeta debe vincularse a una carpeta del host seleccionado.",
     "ambiguousSourceFolder": "No se puede identificar una única carpeta de origen. Vuelve a seleccionar el proyecto.",

@@ -21,6 +21,11 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     })
     return
   }
+  if (entry === 'tasks' || entry.kind === 'task-detail') {
+    // Back/Forward is the user's entry into Tasks (E9).
+    const state = useAppStore.getState()
+    state.recordTaskOpenAct(entry === 'tasks' ? state.taskPageData.taskSource : entry.source)
+  }
   if (entry === 'tasks') {
     useAppStore.setState((state) => ({
       activeView: 'tasks',

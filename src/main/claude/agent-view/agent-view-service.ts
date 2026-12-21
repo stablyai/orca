@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -18,6 +19,7 @@ type NavigationSettings = Partial<
     GlobalSettings,
     | 'claudeSubagentNavigationEnabled'
     | 'agentStatusHooksEnabled'
+    | 'agentHookAdmission'
     | 'disabledTuiAgents'
     | 'agentDefaultEnv'
     | 'agentCmdOverrides'
@@ -66,9 +68,21 @@ export class ClaudeAgentViewService {
   ) {}
 
   reconcile(settings: NavigationSettings): Promise<void> {
-    const enabled =
-      settings.claudeSubagentNavigationEnabled !== false &&
-      isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    const admission = settings.agentHookAdmission
+    const navigation = settings.claudeSubagentNavigationEnabled !== false
+    const enabled = navigation && isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    if (
+      pendingAgentHookBirthProof() ||
+      (admission?.version === 3 &&
+        navigation &&
+        (admission.phase === 'waiting' ||
+          (!enabled &&
+            !this.enabled &&
+            !settings.disabledTuiAgents?.includes('claude') &&
+            (admission.autoOff || settings.agentStatusHooksEnabled !== false))))
+    ) {
+      return this.tail
+    }
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
     const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {
