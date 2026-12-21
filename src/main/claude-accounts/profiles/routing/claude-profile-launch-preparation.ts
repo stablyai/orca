@@ -47,10 +47,10 @@ export async function runClaudeProfileSetup(
   if (proof) {
     await proof
   }
+  await envReady
   const settings = args.getSettings()
   const allowed = isAgentHookWriteAllowed(settings, 'claude')
   const hooks = allowed && isAgentStatusHooksEnabledForAgent(settings, 'claude')
-  await envReady
   const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
   const report = await (args.runSetup ?? runClaudeProfileSetupInWorker)({
     dataRoot: args.dataRoot,

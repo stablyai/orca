@@ -1,12 +1,11 @@
-import {
-  isAgentHookWriteAllowed,
-  readAgentHookAdmissionPhase,
-  type AgentHookWriteSettings
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import {
+  isAgentHookWriteAllowed,
+  type AgentHookWriteSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
@@ -71,39 +70,15 @@ export class ClaudeAgentViewService {
     }
   ) {}
 
-  private getSettings?: () => NavigationSettings
-  private admittedSettings?: NavigationSettings
-
-  setSettingsReader(read: () => NavigationSettings): void {
-    this.getSettings = read
-  }
-
-  private canEnable(): boolean {
-    if (!this.admittedSettings) {
-      return true
-    }
-    const live = this.getSettings?.() ?? this.admittedSettings
-    return live.claudeSubagentNavigationEnabled !== false && isAgentHookWriteAllowed(live, 'claude')
-  }
-
   reconcile(settings: NavigationSettings): Promise<void> {
-    const phase = readAgentHookAdmissionPhase(settings)
-    this.admittedSettings = phase !== null ? settings : undefined
     const enabled =
       settings.claudeSubagentNavigationEnabled !== false &&
       isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    if (enabled && !isAgentHookWriteAllowed(settings, 'claude')) {
+      return Promise.resolve()
+    }
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
-    const key = JSON.stringify(
-      enabled && phase !== null
-        ? [
-            enabled,
-            customConfig,
-            phase,
-            settings.agentDefaultSurface,
-            settings.nativeChatProviders?.claude
-          ]
-        : [enabled, customConfig]
-    )
+    const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {
       return this.tail
     }
@@ -112,13 +87,6 @@ export class ClaudeAgentViewService {
     this.pluginRoot = undefined
     const generation = ++this.generation
     return this.enqueue(async () => {
-      if (enabled && phase !== null && !this.canEnable()) {
-        if (generation === this.generation) {
-          this.key = undefined
-          this.writesConfig = false
-        }
-        return
-      }
       const env = enabled ? await this.deps.loginEnv() : process.env
       // Without Claude, leave its config untouched: neither add the binding nor remove one.
       const writesConfig = !enabled || (await this.deps.claudeOnPath(settings).catch(() => false))
@@ -155,7 +123,7 @@ export class ClaudeAgentViewService {
     }
     this.configs.add(dir)
     return this.enqueue(async () => {
-      if (this.writesConfig && (!this.enabled || this.canEnable())) {
+      if (this.writesConfig) {
         await this.deps.reconcileConfig(join(dir, 'settings.json'), this.enabled)
       }
     })
@@ -174,7 +142,6 @@ export class ClaudeAgentViewService {
     if (
       args.settings?.claudeSubagentNavigationEnabled === false ||
       !isAgentStatusHooksEnabledForAgent(args.settings, 'claude') ||
-      !isAgentHookWriteAllowed(args.settings, 'claude') ||
       args.isWsl ||
       (args.launchAgent
         ? args.launchAgent !== 'claude'
@@ -186,7 +153,7 @@ export class ClaudeAgentViewService {
   }
 
   read(configDir = this.defaultConfig): { pluginDir: string; configDir: string } | undefined {
-    return this.pluginRoot && this.canEnable() && this.configs.has(resolve(configDir))
+    return this.pluginRoot && this.configs.has(resolve(configDir))
       ? { pluginDir: this.pluginRoot, configDir }
       : undefined
   }

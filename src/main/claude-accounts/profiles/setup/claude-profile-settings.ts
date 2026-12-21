@@ -256,10 +256,7 @@ export function syncClaudeProfileSettings(
       digests.statusLine = deferred
       delete settings.statusLine
     }
-    if (
-      (digests.statusLine === deferred || retryStatusLine) &&
-      Object.hasOwn(account, 'statusLine')
-    ) {
+    if ((skipManagedHooks || retryStatusLine) && Object.hasOwn(account, 'statusLine')) {
       settings.statusLine = account.statusLine
     }
     const unchanged =

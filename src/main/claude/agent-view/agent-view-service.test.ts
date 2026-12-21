@@ -8,33 +8,26 @@ import { ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
 import { ClaudeAgentViewService } from './agent-view-service'
 
 let root: string
-let bindings: string
-let onPath: boolean
-let service: ClaudeAgentViewService
 type Settings = Parameters<ClaudeAgentViewService['reconcile']>[0]
 const cli: Settings = {
   agentHookAdmission: { version: 3, phase: 'settled' },
   agentDefaultSurface: 'terminal'
 }
 const chat: Settings = { ...cli, agentDefaultSurface: 'chat' }
-let live: Settings
 
+let service: ClaudeAgentViewService
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'orca-view-'))
-  bindings = join(root, 'keybindings.json')
   vi.stubEnv('HOME', root)
   vi.stubEnv('USERPROFILE', root)
   vi.stubEnv('CLAUDE_CONFIG_DIR', root)
-  onPath = true
-  live = cli
   service = new ClaudeAgentViewService(root, {
     loginEnv: async () => ({ CLAUDE_CONFIG_DIR: root }),
-    claudeOnPath: async () => onPath,
+    claudeOnPath: async () => true,
     listProfiles: async () => [],
     reconcileConfig: reconcileClaudeAgentViewConfig,
     ensurePlugin: ensureClaudeAgentViewPluginAsync
   })
-  service.setSettingsReader(() => live)
 })
 
 afterEach(() => {
@@ -42,36 +35,20 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-it('rejects an older settings completion after switching to Chat and permits a later CLI enable', async () => {
-  live = chat
+it('skips Chat enables without queuing and still cleans up a queued CLI home in Chat', async () => {
+  const idle = service.ready()
   await service.reconcile(chat)
-  await service.reconcile(cli)
-  expect(existsSync(bindings)).toBe(false)
+  expect(service.ready()).toBe(idle)
+  expect(existsSync(join(root, 'keybindings.json'))).toBe(false)
   expect(existsSync(join(root, 'claude-agent-view'))).toBe(false)
-  live = cli
-  await service.reconcile(cli)
-  expect(readFileSync(bindings, 'utf8')).toContain(CLAUDE_AGENT_VIEW_COMMAND)
-  live = chat
-  expect(service.read(root)).toBeUndefined()
-})
 
-it('finishes an existing user’s queued disable even when an immediate enable cannot find Claude', async () => {
-  live = {}
-  await service.reconcile(live)
-  expect(readFileSync(bindings, 'utf8')).toContain(CLAUDE_AGENT_VIEW_COMMAND)
-  onPath = false
-  const disabling = service.reconcile({ claudeSubagentNavigationEnabled: false })
-  await Promise.all([disabling, service.reconcile(live)])
-  expect(readFileSync(bindings, 'utf8')).not.toContain(CLAUDE_AGENT_VIEW_COMMAND)
-})
-
-it('runs a legacy enable before disable and cleans up its newly discovered custom home', async () => {
   const custom = join(root, 'custom')
   const shortcut = join(custom, 'keybindings.json')
-  live = { agentDefaultEnv: { claude: { CLAUDE_CONFIG_DIR: custom } } }
-  const enabling = service.reconcile(live)
-  live = { claudeSubagentNavigationEnabled: false }
-  const disabling = service.reconcile(live)
+  const enabling = service.reconcile({
+    ...cli,
+    agentDefaultEnv: { claude: { CLAUDE_CONFIG_DIR: custom } }
+  })
+  const disabling = service.reconcile({ ...chat, claudeSubagentNavigationEnabled: false })
   await enabling
   expect(readFileSync(shortcut, 'utf8')).toContain(CLAUDE_AGENT_VIEW_COMMAND)
   await disabling

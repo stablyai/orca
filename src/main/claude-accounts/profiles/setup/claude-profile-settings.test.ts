@@ -1,3 +1,4 @@
+import { runClaudeProfileSetup } from '../routing/claude-profile-launch-preparation'
 import { describeClaudeProfile, claudeProfileMarkerPath } from '../claude-profile-paths'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 import { ClaudeHookService } from '../../../claude/hook-service'
@@ -243,4 +244,45 @@ it('inherits the deferred status line and installs hooks on CLI refresh with unc
   const settings = JSON.parse(readFileSync(target, 'utf8'))
   expect(settings.statusLine).toEqual(statusLine)
   expect(settings.hooks.Stop.length).toBeGreaterThan(0)
+})
+
+it('respects hooks switched off while account setup waits for the login environment', async () => {
+  const { userHome, profile } = accountFixture()
+  vi.stubEnv('HOME', userHome)
+  vi.stubEnv('USERPROFILE', userHome)
+  vi.stubEnv('CLAUDE_CONFIG_DIR', join(userHome, '.claude'))
+  expect(homedir()).toBe(userHome)
+  let agentStatusHooksEnabled = true
+  const envReady = Promise.resolve().then(() => {
+    agentStatusHooksEnabled = false
+  })
+  const report = await runClaudeProfileSetup(
+    profile,
+    {
+      dataRoot: dir,
+      getSettings: () => ({ agentStatusHooksEnabled }),
+      runSetup: (job) =>
+        provisionClaudeAccountProfile({
+          ...job,
+          installHooks: job.hooks ? (options) => new ClaudeHookService().install(options) : null
+        })
+    },
+    envReady,
+    { userHome, userConfigDir: () => undefined }
+  )
+  expect(report.surfaces.hooks).toBe('absent')
+})
+
+it('preserves an account status line through personal removal and replacement in Chat', async () => {
+  const { source, target, setup } = accountFixture()
+  writeFileSync(source, JSON.stringify({ statusLine }))
+  await setup(false)
+  writeFileSync(source, '{}')
+  await setup(true)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ statusLine })
+  const account = { statusLine: command('account') }
+  writeFileSync(target, JSON.stringify(account))
+  writeFileSync(source, JSON.stringify({ statusLine: command('personal') }))
+  await setup(true)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
 })
