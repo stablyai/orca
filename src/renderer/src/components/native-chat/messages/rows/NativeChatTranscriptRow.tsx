@@ -20,6 +20,7 @@ import type {
   NativeChatDiffTarget
 } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { NativeChatRewindContext } from '../actions/native-chat-rewind-context'
+import { NativeChatStoppedTurnRevert } from '../actions/NativeChatStoppedTurnRevert'
 import { nativeChatRowOffersRewind } from '../../../../../../shared/native-chat/transcript/turns/native-chat-rewind-eligibility'
 import { NativeChatForkContext } from '../actions/native-chat-fork-context'
 import { nativeChatSlotOffersFork } from '../actions/native-chat-side-chat-fork-point'
@@ -145,12 +146,28 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     newRowsMarkerBelow,
     timedRowsBelow: members.some((member) => (context.timedRows?.get(member.id)?.length ?? 0) > 0)
   })
+  const rowRewind =
+    nativeChatRowOffersRewind(message, { depth: 0, turnKey }, deliveryNotice !== undefined) &&
+    (!rewind?.eligibleItemIds || rewind.eligibleItemIds.has(message.id))
+      ? rewind
+      : undefined
+  // 'superseded' is a steer, not a Stop: its next turn already answers.
+  const revertsStoppedTurn =
+    rowRewind !== undefined &&
+    status?.verdict === 'cancellation' &&
+    status.workedSeconds != null &&
+    turnKey === context.latestTurnKey
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}
       startedAt={status.startedAt}
       workedSeconds={status.workedSeconds}
       verdict={status.verdict}
+      actions={
+        revertsStoppedTurn ? (
+          <NativeChatStoppedTurnRevert itemId={message.id} rewind={rowRewind} />
+        ) : undefined
+      }
       joinsBelow={joinsBelow}
       expanded={expanded === true}
       onToggleExpanded={
@@ -246,16 +263,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           onOpenSubagent={context.onOpenSubagent}
           runtimeContext={context.runtimeContext}
           structuredAttachments={context.structuredAttachments}
-          rewind={
-            nativeChatRowOffersRewind(
-              message,
-              { depth: 0, turnKey },
-              deliveryNotice !== undefined
-            ) &&
-            (!rewind?.eligibleItemIds || rewind.eligibleItemIds.has(message.id))
-              ? rewind
-              : undefined
-          }
+          rewind={rowRewind}
           fork={
             fork &&
             nativeChatSlotOffersFork(slot, { chat: fork, latestTurnKey: context.latestTurnKey })

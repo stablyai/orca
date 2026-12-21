@@ -9,6 +9,8 @@ export type NativeChatRewindSurface = {
   disabledReason: string | null
   eligibleItemIds?: ReadonlySet<string>
   request: (itemId: string, confirm: ConfirmationDialogContextValue) => Promise<void>
+  /** Rewinds with no dialog and keeps files on disk. */
+  revert: (itemId: string) => Promise<void>
 }
 
 export type NativeChatRewindHost = {
