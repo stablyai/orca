@@ -15,7 +15,7 @@ export type HostOrg = {
 export type HostEntry = {
   id: string
   name: string
-  connection: 'local' | 'tailscale'
+  connection: 'local' | 'ssh' | 'tailscale'
   online: boolean
   owner: 'self' | 'other'
   orgs: HostOrg[]

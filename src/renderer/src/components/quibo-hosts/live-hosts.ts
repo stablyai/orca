@@ -14,6 +14,10 @@ type LiveHostsInput = {
   ) => readonly Pick<Worktree, 'id' | 'displayName' | 'isArchived'>[] | undefined
   folders: readonly Pick<FolderWorkspace, 'id' | 'name' | 'connectionId'>[]
   sshTargetLabels: ReadonlyMap<string, string>
+  /** Labels of removed targets, so their leftover workspaces keep a readable host name. */
+  removedSshTargetLabels?: ReadonlyMap<string, string>
+  /** Whether an SSH target is connected right now. */
+  isSshConnected?: (targetId: string) => boolean
   /** The live agent status of a workspace, as its sidebar card shows it. */
   statusOf?: (workspaceId: string) => WorktreeStatus | undefined
 }
@@ -39,9 +43,13 @@ export function buildLiveHosts(input: LiveHostsInput): HostEntry[] {
     if (!host) {
       host = {
         id,
-        name: connectionId ? (input.sshTargetLabels.get(connectionId) ?? connectionId) : 'Local',
-        connection: connectionId ? 'tailscale' : 'local',
-        online: true,
+        name: connectionId
+          ? (input.sshTargetLabels.get(connectionId) ??
+            input.removedSshTargetLabels?.get(connectionId) ??
+            connectionId)
+          : 'Local',
+        connection: connectionId ? 'ssh' : 'local',
+        online: connectionId ? (input.isSshConnected?.(connectionId) ?? false) : true,
         owner: 'self',
         orgs: []
       }

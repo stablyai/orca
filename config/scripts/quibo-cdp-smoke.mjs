@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Walks every Factory tab over CDP and fails on any uncaught page or console error.
-// Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800]
+// Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800] [--theme dark|light]
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -19,9 +19,12 @@ export const FACTORY_TABS = [
 export const SMOKE_STEPS = [
   { name: 'Factory', kind: 'button', label: 'Factory' },
   ...FACTORY_TABS.map((name) => ({ name, kind: 'tab', label: name })),
-  { name: 'Close Factory', kind: 'button', label: 'Close Factory' },
-  { name: 'Library', kind: 'button', label: 'Library' }
+  { name: 'Library', kind: 'button', label: 'Library' },
+  { name: 'Workspaces', kind: 'button', label: 'Workspaces' }
 ]
+
+export const SMOKE_VIEWPORT = { width: 1400, height: 900 }
+const THEMES = ['dark', 'light']
 
 export function parseSmokeArgs(argv) {
   const { values } = parseArgs({
@@ -29,7 +32,8 @@ export function parseSmokeArgs(argv) {
     options: {
       port: { type: 'string', default: '9229' },
       'out-dir': { type: 'string' },
-      'settle-ms': { type: 'string', default: '800' }
+      'settle-ms': { type: 'string', default: '800' },
+      theme: { type: 'string' }
     }
   })
   const port = Number(values.port)
@@ -40,7 +44,10 @@ export function parseSmokeArgs(argv) {
   if (!Number.isInteger(settleMs) || settleMs < 0) {
     throw new Error(`--settle-ms must be a non-negative integer, got "${values['settle-ms']}"`)
   }
-  return { port, outDir: values['out-dir'], settleMs }
+  if (values.theme !== undefined && !THEMES.includes(values.theme)) {
+    throw new Error(`--theme must be dark or light, got "${values.theme}"`)
+  }
+  return { port, outDir: values['out-dir'], settleMs, theme: values.theme }
 }
 
 export async function listTargets(port, fetchImpl = fetch) {
@@ -114,8 +121,28 @@ export function buildClickExpression({ kind, label }) {
       return exact ? text === want : text.startsWith(want)
     })
     if (!hit) return false
+    // Radix tabs select on mousedown, so a bare click() leaves the old tab showing.
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+      const Event = type.startsWith('pointer') ? PointerEvent : MouseEvent
+      hit.dispatchEvent(new Event(type, { bubbles: true, cancelable: true, button: 0 }))
+    }
     hit.click()
     return true
+  })()`
+}
+
+export function buildSelectedTabExpression(label) {
+  return `[...document.querySelectorAll('[role="tab"][aria-selected="true"]')].some((node) =>
+    (node.textContent || '').trim().startsWith(${JSON.stringify(label)}))`
+}
+
+export function buildThemeExpression(theme) {
+  return `(async () => {
+    const store = window.__store
+    if (!store) return 'no __store: run a dev build or set VITE_EXPOSE_STORE'
+    await store.getState().updateSettings({ theme: ${JSON.stringify(theme)} })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    return document.documentElement.classList.contains(${JSON.stringify(theme)}) ? 'ok' : 'theme class not applied'
   })()`
 }
 
@@ -196,6 +223,7 @@ export async function runSmoke({
   port,
   outDir,
   settleMs,
+  theme,
   log = console.log,
   fetchImpl = fetch,
   connect = openCdpSession
@@ -219,19 +247,39 @@ export async function runSmoke({
     await session.opened
     await session.send('Runtime.enable')
     await session.send('Log.enable')
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      ...SMOKE_VIEWPORT,
+      deviceScaleFactor: 1,
+      mobile: false
+    })
+    if (theme) {
+      currentStep = `theme ${theme}`
+      const applied = await evaluate(session, buildThemeExpression(theme))
+      steps.push({ name: currentStep, ok: applied === 'ok' })
+      log(
+        `${applied === 'ok' ? 'PASS' : 'FAIL'} ${currentStep}${applied === 'ok' ? '' : ` (${applied})`}`
+      )
+    }
     for (const step of SMOKE_STEPS) {
       currentStep = step.name
       const clicked = (await evaluate(session, buildClickExpression(step))) === true
       await sleep(settleMs)
-      steps.push({ name: step.name, ok: clicked })
-      log(`${clicked ? 'PASS' : 'FAIL'} ${step.name}${clicked ? '' : ' (not found)'}`)
+      const selected =
+        !clicked || step.kind !== 'tab'
+          ? clicked
+          : (await evaluate(session, buildSelectedTabExpression(step.label))) === true
+      steps.push({ name: step.name, ok: selected })
+      const reason = !clicked ? ' (not found)' : selected ? '' : ' (tab did not become selected)'
+      log(`${selected ? 'PASS' : 'FAIL'} ${step.name}${reason}`)
       if (outDir) {
         const { data } = await session.send('Page.captureScreenshot', { format: 'png' })
-        const file = join(outDir, `${step.name.toLowerCase().replace(/\s+/g, '-')}.png`)
+        const prefix = theme ? `${theme}-` : ''
+        const file = join(outDir, `${prefix}${step.name.toLowerCase().replace(/\s+/g, '-')}.png`)
         writeFileSync(file, Buffer.from(data, 'base64'))
       }
     }
   } finally {
+    await session.send('Emulation.clearDeviceMetricsOverride').catch(() => {})
     session.close()
   }
 

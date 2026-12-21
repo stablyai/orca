@@ -16,6 +16,8 @@ const STATE_DOT: Record<HostAgentState, string> = {
   blocked: 'bg-destructive'
 }
 
+const CONNECTION_LABEL = { ssh: 'SSH', tailscale: 'Tailscale' } as const
+
 function AgentRow({ agent }: { agent: HostAgent }): React.JSX.Element {
   return (
     <div className="flex h-6 items-center gap-2 rounded-md pr-2 pl-10 text-xs text-foreground">
@@ -48,11 +50,11 @@ function HostBlock({ host }: { host: HostEntry }): React.JSX.Element {
         <Chevron open={open} />
         <HostIcon className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate">{host.name}</span>
-        {host.connection === 'tailscale' ? (
+        {host.connection === 'local' ? null : (
           <span className="ml-auto shrink-0 text-2xs text-muted-foreground">
-            {host.online ? 'Tailscale' : 'Offline'}
+            {host.online ? CONNECTION_LABEL[host.connection] : 'Offline'}
           </span>
-        ) : null}
+        )}
       </button>
       {open
         ? host.orgs.map((org) => (

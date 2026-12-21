@@ -10,6 +10,8 @@ export function LiveHostsTree(): React.JSX.Element | null {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const folders = useAppStoreKey('folderWorkspaces')
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const removedSshTargetLabels = useAppStoreKey('removedSshTargetLabels')
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
   const workspaceIds = useMemo(
     () => [
       ...repos.flatMap((repo) => (worktreesByRepo[repo.id] ?? []).map((w) => w.id)),
@@ -25,9 +27,19 @@ export function LiveHostsTree(): React.JSX.Element | null {
         worktreesOf: (repoId) => worktreesByRepo[repoId],
         folders,
         sshTargetLabels,
+        removedSshTargetLabels,
+        isSshConnected: (targetId) => sshConnectionStates.get(targetId)?.status === 'connected',
         statusOf: (id) => statuses.get(id)
       }),
-    [repos, worktreesByRepo, folders, sshTargetLabels, statuses]
+    [
+      repos,
+      worktreesByRepo,
+      folders,
+      sshTargetLabels,
+      removedSshTargetLabels,
+      sshConnectionStates,
+      statuses
+    ]
   )
   return <HostsTree hosts={hosts} />
 }
