@@ -1,9 +1,12 @@
 import { CrewChanges } from '../crew/crew-changes'
 import Database from '../../../sqlite/sync-database'
+import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
+import { isUnusableDatabaseError } from '../../../sqlite/versioned-cache-database'
 import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
+import { setAsideUnusableOrchestrationDb } from './orchestration-db-file'
 import { backfillFederatedStubHomeRuns } from './federation/federated-stub-home-run-backfill'
 import { migratePairedServerAccessFromAllowances } from './federation/paired-server-access-migration'
 import type { OrchestrationDbMethods } from './orchestration-db-methods'
@@ -35,14 +38,15 @@ import { installOrchestrationCacheRevisions } from './cache-revisions/orchestrat
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
+import { registerOrchestrationDbClass } from './orchestration-db-class'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
-  db: Database.Database
-  // Keep the 32 MiB page cache warm across active read-heavy periods; shrink after 5m of write idleness.
-  private readonly idleShrink = new SqliteIdleShrinkTimer(5 * 60_000)
+  db!: Database.Database
+  // Keep the 32 MiB page cache warm across active reads and writes; shrink after 60s of idleness.
+  private readonly idleShrink = new SqliteIdleShrinkTimer(60_000)
   private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
-  readonly workerDockSources: WorkerDockSourcePresence
+  workerDockSources!: WorkerDockSourcePresence
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined
@@ -85,7 +89,34 @@ class OrchestrationDbCore {
   readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
 
   constructor(dbPath: (string & {}) | ':memory:') {
-    this.db = new Database(dbPath)
+    try {
+      this.open(dbPath)
+    } catch (error) {
+      if (dbPath === ':memory:' || !(isSqliteCorruption(error) || isUnusableDatabaseError(error))) {
+        this.db?.close()
+        throw error
+      }
+      // Every later access would throw too and quit the app at each launch; keep the bytes for recovery.
+      const aside = setAsideUnusableOrchestrationDb(dbPath, () => this.db?.close())
+      console.warn(
+        `[orchestration] unreadable database moved to ${aside}; starting a new one`,
+        error
+      )
+      const failed = this.db
+      try {
+        this.open(dbPath)
+      } catch (retryError) {
+        // The replacement may have opened before init failed; the caller never receives it to close.
+        if (this.db !== failed) {
+          this.db?.close()
+        }
+        throw retryError
+      }
+    }
+  }
+
+  private open(dbPath: string): void {
+    this.db = new Database(dbPath, { timeout: 5000 })
     // First, so opening beside another connection's checkpoint waits rather than failing.
     // auto_vacuum before WAL and any table so a new file returns free pages in bounded steps.
     // Truncate WAL back to 8 MiB after checkpoint; temp_store=MEMORY avoids temp-dir failures (#38123).
@@ -99,6 +130,8 @@ class OrchestrationDbCore {
       PRAGMA journal_size_limit = 8388608;
       PRAGMA temp_store = MEMORY;
       PRAGMA cache_size = -32768;
+      PRAGMA analysis_limit = 400;
+      PRAGMA optimize = 0x10002;
     `)
     createTables.call(this as unknown as OrchestrationDb)
     // Read before migrate, which drops the capture triggers it may need to rebuild around.
@@ -148,6 +181,7 @@ class OrchestrationDbCore {
       }
     )
     hardenOrchestrationDatabaseFiles(dbPath)
+    this.db.onActivity(() => this.idleShrink.noteActivity(this.getShrinkableDb))
     this.idleShrink.schedule(this.getShrinkableDb)
   }
 
@@ -205,6 +239,10 @@ class OrchestrationDbCore {
     })
   }
 
+  get isClosed(): boolean {
+    return this.closed
+  }
+
   /** Runs once, just before the connection closes; returns its removal. */
   onClose(listener: () => void): () => void {
     this.closeListeners.add(listener)
@@ -213,6 +251,7 @@ class OrchestrationDbCore {
 
   close(): void {
     this.closed = true
+    this.db.onActivity(null)
     this.idleShrink.clear()
     for (const listener of this.closeListeners) {
       listener()
@@ -235,3 +274,5 @@ attachOrchestrationDbMethods(OrchestrationDbCore)
 export const OrchestrationDb = OrchestrationDbCore as new (
   dbPath: (string & {}) | ':memory:'
 ) => OrchestrationDb
+
+registerOrchestrationDbClass(OrchestrationDb)

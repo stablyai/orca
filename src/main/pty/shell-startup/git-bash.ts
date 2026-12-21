@@ -1,19 +1,21 @@
 import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { win32 as pathWin32 } from 'node:path'
 import {
   isWindowsGitBashShell,
   resolveAvailableWindowsTerminalShell
 } from '../../../shared/shell/launch/windows-terminal-shell'
+import { clearGitForWindowsLauncherMemo } from './git-bash-launcher'
 import {
-  GIT_FOR_WINDOWS_BASH_LAUNCHER_PATTERN,
+  classifyWindowsGitBashShellRequest,
   getGitBashCandidatePaths,
   isGitForWindowsBashPath
 } from './git-bash-paths'
 
+export { isGitForWindowsBashLauncherPathAsync } from './git-bash-launcher'
 export {
   getGitBashCandidatePaths,
   isGitForWindowsBashPath,
+  isPotentialWindowsGitBashShell,
   isWindowsGitBashShellPath
 } from './git-bash-paths'
 
@@ -30,13 +32,37 @@ export type AsyncGitBashPathOptions = {
 }
 
 const GIT_BASH_AVAILABILITY_CACHE_TTL_MS = 30_000
-let cachedGitBashAvailability: { available: boolean; checkedAt: number } | null = null
-let gitBashProbeInFlight: Promise<boolean> | null = null
+let cachedGitBash: { path: string | null; checkedAt: number } | null = null
+let gitBashProbeInFlight: Promise<string | null> | null = null
+let gitBashFreshProbeInFlight: Promise<string | null> | null = null
 let gitBashCacheGeneration = 0
 
+function isDefaultAsyncProbeOptions(options: AsyncGitBashPathOptions): boolean {
+  return (
+    options.env === undefined &&
+    options.pathExists === undefined &&
+    (options.platform === undefined || options.platform === process.platform)
+  )
+}
+
+function isCacheFresh(checkedAt: number): boolean {
+  const age = Date.now() - checkedAt
+  return age >= 0 && age < GIT_BASH_AVAILABILITY_CACHE_TTL_MS
+}
+
+function cachedAvailable(): boolean | undefined {
+  return cachedGitBash === null ? undefined : cachedGitBash.path !== null
+}
+
+function pathExists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false
+  )
+}
+
 export function resolveGitBashPath(options: GitBashPathOptions = {}): string | null {
-  const platform = options.platform ?? process.platform
-  if (platform !== 'win32') {
+  if ((options.platform ?? process.platform) !== 'win32') {
     return null
   }
   const exists = options.exists ?? existsSync
@@ -48,48 +74,53 @@ export function resolveGitBashPath(options: GitBashPathOptions = {}): string | n
   return null
 }
 
-function isDefaultAsyncProbeOptions(options: AsyncGitBashPathOptions): boolean {
-  return (
-    options.env === undefined && options.pathExists === undefined && options.platform === undefined
-  )
-}
-
 export function isGitBashAvailable(): boolean {
-  const available = resolveGitBashPath() !== null
+  const path = resolveGitBashPath()
+  seedDefaultGitBashAvailability(path)
+  return path !== null
+}
+
+export function seedDefaultGitBashAvailability(path: string | null): void {
   gitBashCacheGeneration += 1
-  cachedGitBashAvailability = { available, checkedAt: Date.now() }
-  return available
+  cachedGitBash = { path, checkedAt: Date.now() }
+  gitBashProbeInFlight = null
+  gitBashFreshProbeInFlight = null
 }
 
-async function probeGitBashAvailabilityAsync(
-  options: AsyncGitBashPathOptions = {},
-  generation = gitBashCacheGeneration
-): Promise<boolean> {
-  const platform = options.platform ?? process.platform
-  if (platform !== 'win32') {
-    return false
+async function scanGitBashPathAsync(options: AsyncGitBashPathOptions = {}): Promise<string | null> {
+  if ((options.platform ?? process.platform) !== 'win32') {
+    return null
   }
-  const available = (await resolveGitBashPathAsync(options)) !== null
-  if (isDefaultAsyncProbeOptions(options) && generation === gitBashCacheGeneration) {
-    cachedGitBashAvailability = { available, checkedAt: Date.now() }
+  const checkPathExists = options.pathExists ?? pathExists
+  for (const candidate of getGitBashCandidatePaths(options.env ?? process.env)) {
+    if (isGitForWindowsBashPath(candidate) && (await checkPathExists(candidate))) {
+      return candidate
+    }
   }
-  return available
+  return null
 }
 
-/** Warm or refresh the async Git Bash probe without blocking the event loop. */
-export function warmGitBashAvailabilityCache(): Promise<boolean> {
+async function probeDefaultGitBashPathAsync(generation: number): Promise<string | null> {
+  const path = await scanGitBashPathAsync()
+  if (generation === gitBashCacheGeneration) {
+    cachedGitBash = { path, checkedAt: Date.now() }
+  }
+  return path
+}
+
+function warmGitBashPathCache(): Promise<string | null> {
   if (process.platform !== 'win32') {
-    return Promise.resolve(false)
+    return Promise.resolve(null)
   }
-  if (
-    cachedGitBashAvailability &&
-    Date.now() - cachedGitBashAvailability.checkedAt < GIT_BASH_AVAILABILITY_CACHE_TTL_MS
-  ) {
-    return Promise.resolve(cachedGitBashAvailability.available)
+  if (cachedGitBash && isCacheFresh(cachedGitBash.checkedAt)) {
+    return Promise.resolve(cachedGitBash.path)
+  }
+  if (gitBashFreshProbeInFlight) {
+    return gitBashFreshProbeInFlight
   }
   if (!gitBashProbeInFlight) {
     const generation = gitBashCacheGeneration
-    const inFlight = probeGitBashAvailabilityAsync({}, generation).finally(() => {
+    const inFlight = probeDefaultGitBashPathAsync(generation).finally(() => {
       if (gitBashProbeInFlight === inFlight) {
         gitBashProbeInFlight = null
       }
@@ -99,6 +130,35 @@ export function warmGitBashAvailabilityCache(): Promise<boolean> {
   return gitBashProbeInFlight
 }
 
+/** Warm or refresh the async Git Bash probe without blocking the event loop. */
+export function warmGitBashAvailabilityCache(): Promise<boolean> {
+  return warmGitBashPathCache().then((path) => path !== null)
+}
+
+/** Fresh async availability check for explicit IPC/RPC capability reads; joins concurrent requests. */
+export async function refreshGitBashAvailabilityAsync(
+  options: AsyncGitBashPathOptions = {}
+): Promise<boolean> {
+  if (!isDefaultAsyncProbeOptions(options)) {
+    return (await scanGitBashPathAsync(options)) !== null
+  }
+  if (process.platform !== 'win32') {
+    return false
+  }
+  if (!gitBashFreshProbeInFlight) {
+    gitBashCacheGeneration += 1
+    gitBashProbeInFlight = null
+    const generation = gitBashCacheGeneration
+    const inFlight = probeDefaultGitBashPathAsync(generation).finally(() => {
+      if (gitBashFreshProbeInFlight === inFlight) {
+        gitBashFreshProbeInFlight = null
+      }
+    })
+    gitBashFreshProbeInFlight = inFlight
+  }
+  return (await gitBashFreshProbeInFlight) !== null
+}
+
 /** Warm the Git Bash cache up to `timeoutMs`; a slow probe continues in the background. */
 export function warmGitBashAvailabilityWithin(timeoutMs: number): Promise<boolean | undefined> {
   if (process.platform !== 'win32') {
@@ -106,14 +166,14 @@ export function warmGitBashAvailabilityWithin(timeoutMs: number): Promise<boolea
   }
   const probe = warmGitBashAvailabilityCache()
   if (timeoutMs <= 0) {
-    return Promise.resolve(cachedGitBashAvailability?.available)
+    return Promise.resolve(cachedAvailable())
   }
   return new Promise((resolve) => {
     let settled = false
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true
-        resolve(cachedGitBashAvailability?.available)
+        resolve(cachedAvailable())
       }
     }, timeoutMs)
     timer.unref?.()
@@ -132,46 +192,38 @@ export function readCachedGitBashAvailability(): boolean | undefined {
   if (process.platform !== 'win32') {
     return false
   }
-  if (
-    !cachedGitBashAvailability ||
-    Date.now() - cachedGitBashAvailability.checkedAt >= GIT_BASH_AVAILABILITY_CACHE_TTL_MS
-  ) {
+  if (!cachedGitBash || !isCacheFresh(cachedGitBash.checkedAt)) {
     void warmGitBashAvailabilityCache()
   }
-  return cachedGitBashAvailability?.available
+  return cachedAvailable()
 }
 
-export function setGitBashAvailabilityCacheForTests(available: boolean | null): void {
+export function setGitBashAvailabilityCacheForTests(
+  available: boolean | null,
+  path: string | null = 'C:\\Program Files\\Git\\bin\\bash.exe'
+): void {
   gitBashCacheGeneration += 1
-  cachedGitBashAvailability = available === null ? null : { available, checkedAt: Date.now() }
+  cachedGitBash =
+    available === null ? null : { path: available ? path : null, checkedAt: Date.now() }
   gitBashProbeInFlight = null
+  gitBashFreshProbeInFlight = null
+  clearGitForWindowsLauncherMemo()
 }
 
-/** resolveGitBashPath without blocking the event loop. */
+/** resolveGitBashPath without blocking the event loop; default calls reuse the 30s single-flight cache. */
 export async function resolveGitBashPathAsync(
   options: AsyncGitBashPathOptions = {}
 ): Promise<string | null> {
-  const platform = options.platform ?? process.platform
-  if (platform !== 'win32') {
-    return null
-  }
-  const checkPathExists = options.pathExists ?? pathExists
-  for (const candidate of getGitBashCandidatePaths(options.env ?? process.env)) {
-    if (isGitForWindowsBashPath(candidate) && (await checkPathExists(candidate))) {
-      return candidate
-    }
-  }
-  return null
+  return isDefaultAsyncProbeOptions(options)
+    ? warmGitBashPathCache()
+    : scanGitBashPathAsync(options)
 }
 
 /** isGitBashAvailable without blocking the event loop; default calls reuse the 30s single-flight cache. */
 export async function isGitBashAvailableAsync(
   options: AsyncGitBashPathOptions = {}
 ): Promise<boolean> {
-  if (isDefaultAsyncProbeOptions(options)) {
-    return warmGitBashAvailabilityCache()
-  }
-  return probeGitBashAvailabilityAsync(options)
+  return (await resolveGitBashPathAsync(options)) !== null
 }
 
 /** Resolve a saved `git-bash` preference from the non-blocking availability cache. */
@@ -190,49 +242,11 @@ export async function resolveEffectiveWindowsTerminalShellAsync(
   shell: string | undefined,
   options: AsyncGitBashPathOptions = {}
 ): Promise<string | undefined> {
-  const platform = options.platform ?? process.platform
-  if (platform !== 'win32' || !isWindowsGitBashShell(shell)) {
+  if ((options.platform ?? process.platform) !== 'win32' || !isWindowsGitBashShell(shell)) {
     return shell
   }
-  const available = await isGitBashAvailableAsync(options)
-  return resolveAvailableWindowsTerminalShell(shell, available) ?? shell
-}
-
-function pathExists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false
-  )
-}
-
-/** Distinguish Git for Windows install roots from Cygwin/MSYS2 using Git-specific launchers. */
-const GIT_FOR_WINDOWS_ROOT_MARKERS = [
-  ['usr', 'bin', 'bash.exe'],
-  ['cmd', 'git.exe'],
-  ['git-bash.exe']
-] as const
-
-/** bin/bash.exe launches usr/bin/bash.exe; unknown install names need layout-based detection. */
-export function isGitForWindowsBashLauncherPath(
-  shellPath: string,
-  options: Pick<GitBashPathOptions, 'exists'> = {}
-): boolean {
-  const normalized = pathWin32.normalize(shellPath)
-  if (GIT_FOR_WINDOWS_BASH_LAUNCHER_PATTERN.test(normalized.toLowerCase())) {
-    return true
-  }
-  const binDirectory = pathWin32.dirname(normalized)
-  if (
-    pathWin32.basename(normalized).toLowerCase() !== 'bash.exe' ||
-    pathWin32.basename(binDirectory).toLowerCase() !== 'bin'
-  ) {
-    return false
-  }
-  // `usr\bin\bash.exe` lands here too, and is refused because no install root sits inside `usr`.
-  const installRoot = pathWin32.dirname(binDirectory)
-  const exists = options.exists ?? existsSync
-  return GIT_FOR_WINDOWS_ROOT_MARKERS.every((marker) =>
-    exists(pathWin32.join(installRoot, ...marker))
+  return (
+    resolveAvailableWindowsTerminalShell(shell, await isGitBashAvailableAsync(options)) ?? shell
   )
 }
 
@@ -240,30 +254,29 @@ export function resolveWindowsGitBashShellPath(
   shell: string,
   options: GitBashPathOptions = {}
 ): string | null {
-  const trimmed = shell.trim()
-  if (!trimmed) {
+  const request = classifyWindowsGitBashShellRequest(shell)
+  if (request.kind === 'none') {
     return null
   }
-  if (isWindowsGitBashShell(trimmed)) {
+  if (request.kind === 'default') {
     return resolveGitBashPath(options)
   }
+  // Reject stale configured paths before setup commits to a shell the PTY cannot spawn.
+  const exists = options.exists ?? existsSync
+  return exists(request.candidate) ? request.candidate : null
+}
 
-  // Accept both spellings used by resolveWindowsShellStartupFamily so launch and quoting agree.
-  const shellBasename = pathWin32.basename(trimmed).toLowerCase()
-  if (shellBasename !== 'bash.exe' && shellBasename !== 'bash') {
+export async function resolveWindowsGitBashShellPathAsync(
+  shell: string,
+  options: AsyncGitBashPathOptions = {}
+): Promise<string | null> {
+  const request = classifyWindowsGitBashShellRequest(shell)
+  if (request.kind === 'none') {
     return null
   }
-
-  if (pathWin32.isAbsolute(trimmed) || trimmed.includes('\\') || trimmed.includes('/')) {
-    // Reject stale configured paths before setup commits to a shell the PTY cannot spawn.
-    const exists = options.exists ?? existsSync
-    if (shellBasename === 'bash') {
-      // Git for Windows ships bash.exe; confirm the synthesized extensionless-path target exists.
-      const candidate = `${trimmed}.exe`
-      return isGitForWindowsBashPath(candidate) && exists(candidate) ? candidate : null
-    }
-    return isGitForWindowsBashPath(trimmed) && exists(trimmed) ? trimmed : null
+  if (request.kind === 'default') {
+    return resolveGitBashPathAsync(options)
   }
-
-  return resolveGitBashPath(options)
+  const checkPathExists = options.pathExists ?? pathExists
+  return (await checkPathExists(request.candidate)) ? request.candidate : null
 }
