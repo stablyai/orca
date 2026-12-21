@@ -134,7 +134,10 @@ export function computeTabCounts(
   return { mine, sprint, open, all: items.length }
 }
 
-export function computeStatusChips(items: readonly NormalizedTaskItem[]): TaskStatusChip[] {
+export function computeStatusChips(
+  items: readonly NormalizedTaskItem[],
+  allLabel: string
+): TaskStatusChip[] {
   const byStatus = new Map<string, { category: NormalizedStatusCategory; count: number }>()
   for (const item of items) {
     const label = item.status?.trim() || 'No status'
@@ -156,7 +159,7 @@ export function computeStatusChips(items: readonly NormalizedTaskItem[]): TaskSt
     return a[0].localeCompare(b[0])
   })
   return [
-    { key: '__all__', label: 'All', category: 'all', count: items.length },
+    { key: '__all__', label: allLabel, category: 'all', count: items.length },
     ...sorted.map(([label, meta]) => ({
       key: label,
       label,

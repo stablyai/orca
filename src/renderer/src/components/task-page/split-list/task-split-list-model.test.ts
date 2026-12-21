@@ -66,7 +66,7 @@ describe('task-split-list-model', () => {
   })
 
   it('computes ordered status chips with counts', () => {
-    const chips = computeStatusChips(SAMPLE)
+    const chips = computeStatusChips(SAMPLE, 'All')
     expect(chips.map((c) => [c.label, c.count])).toEqual([
       ['All', 3],
       ['Not started', 1],

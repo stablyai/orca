@@ -1234,7 +1234,7 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
-9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
+10 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them; +1 one-shot Orca→Quibo userData import; must finish before any Quibo state is written (#340)
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 2 src/main/startup/diagnostics/startup-diagnostics.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
@@ -1247,7 +1247,7 @@
 1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
-23 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe
+24 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 configureOrcaUserDataPathEnv runs the one-shot Orca→Quibo userData import; must finish before any Quibo state is written (#340)
 7 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard for backend-owned desktop mode
 13 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
@@ -1264,6 +1264,7 @@
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
 10 src/main/startup/pty-startup/main-process-pty-startup.ts
+4 src/main/startup/quibo-orca-data-migration.ts # one-shot Orca→Quibo userData import; must finish before any Quibo state is written (#340)
 4 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net -2 across quit/crashpad); Node exit hook requires sync /proc reads (#18200)
 5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts

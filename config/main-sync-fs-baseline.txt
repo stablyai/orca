@@ -444,6 +444,7 @@
 2 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 5 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
 2 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
+14 src/main/startup/quibo-orca-data-migration.ts # one-shot Orca→Quibo userData import; must finish before any Quibo state is written (#340)
 4 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net 0); Node exit hook requires sync /proc & mount stat reads (#18200)
 5 src/main/startup/windows-install-permissions/windows-install-dir-acl-poison-marker.ts
 1 src/main/startup/windows-install-permissions/windows-install-dir-acl-probe.ts

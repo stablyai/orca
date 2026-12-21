@@ -44,7 +44,8 @@ export type MainProcessRuntimeLaunchOptions = {
 /** Construct the runtime RPC server with serve-specific bind and port exposure settings. */
 function installRuntimeRpc(
   runtime: RuntimeService,
-  serveOptions: ServeOptions | null
+  serveOptions: ServeOptions | null,
+  pinnedBindHost: string | undefined
 ): OrcaRuntimeRpcServer {
   // Migrate pairing credentials from late-resolved userData before switching to the canonical path.
   migrateMobilePairingDataToCanonicalUserDataPath(app.getPath('userData'))
@@ -57,11 +58,6 @@ function installRuntimeRpc(
   }
   // STA-1511: separate dev port from packaged Orca so pairing/repro URLs do not fall back unpredictably.
   const devWsPort = !app.isPackaged && !isE2E ? 6769 : undefined
-  const pinnedBindHost = resolveServePinnedBindHost({
-    orcadSidecar: isOrcadSidecarLaunch(),
-    serveOptions,
-    userDataPath: getCanonicalUserDataPath()
-  })
   const installRemoteHooks = state.core.installRemoteManagedAgentHooks
   const runtimeRpc = new OrcaRuntimeRpcServer({
     runtime,
@@ -245,7 +241,12 @@ export async function initializeMainProcessRuntimeLaunch(
   }
   state.serveOptions = serveOptions
   installCloudSessionShutdownFlush()
-  const runtimeRpc = installRuntimeRpc(runtime, serveOptions)
+  const pinnedBindHost = await resolveServePinnedBindHost({
+    orcadSidecar: isOrcadSidecarLaunch(),
+    serveOptions,
+    userDataPath: getCanonicalUserDataPath()
+  })
+  const runtimeRpc = installRuntimeRpc(runtime, serveOptions, pinnedBindHost)
   installMainProcessConnectorCloud(serveOptions !== null)
   const shellPathReady = shellPathHydration ? shellPathHydration.whenReady() : Promise.resolve()
   // Publish the same shell-PATH generation to renderer Git and terminal startup barriers.

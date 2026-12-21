@@ -19,6 +19,7 @@ import { TaskPreviewPane, priorityBadgeClass, statusDotClass } from './TaskPrevi
 import { TaskSplitListToolbar } from './TaskSplitListToolbar'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function TaskSplitList({
   title,
@@ -63,6 +64,7 @@ export function TaskSplitList({
   onOpenExternal: (url: string) => void
   onStartWorkspace?: (task: NormalizedTaskItem) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [activeTab, setActiveTab] = useState<TaskViewTab>('all')
   const [selectedStatus, setSelectedStatus] = useState<string>('__all__')
   const [grouped, setGrouped] = useState(true)
@@ -77,7 +79,10 @@ export function TaskSplitList({
     () => filterByViewTab(items, activeTab, currentUser),
     [items, activeTab, currentUser]
   )
-  const statusChips = useMemo(() => computeStatusChips(tabFiltered), [tabFiltered])
+  const statusChips = useMemo(
+    () => computeStatusChips(tabFiltered, t('auto.components.TaskPage.splitTabAll', 'All')),
+    [tabFiltered, t]
+  )
 
   const effectiveStatus = statusChips.some((c) => c.key === selectedStatus)
     ? selectedStatus
@@ -264,7 +269,7 @@ export function TaskSplitList({
         >
           <span>{error}</span>
           <Button variant="outline" size="sm" onClick={onReload}>
-            Retry
+            {t('auto.components.TaskPage.notionRetry', 'Retry')}
           </Button>
         </div>
       ) : null}
@@ -277,28 +282,30 @@ export function TaskSplitList({
               onClick={() => handleSort('title')}
               className="flex items-center gap-1 text-left hover:text-foreground"
             >
-              Title {renderSortIcon('title')}
+              {t('auto.components.TaskPage.splitColumnTitle', 'Title')} {renderSortIcon('title')}
             </button>
             <button
               type="button"
               onClick={() => handleSort('priority')}
               className="flex items-center gap-1 text-left hover:text-foreground"
             >
-              Priority {renderSortIcon('priority')}
+              {t('auto.components.TaskPage.splitColumnPriority', 'Priority')}{' '}
+              {renderSortIcon('priority')}
             </button>
             <button
               type="button"
               onClick={() => handleSort('assignee')}
               className="flex items-center gap-1 text-left hover:text-foreground"
             >
-              Assignee {renderSortIcon('assignee')}
+              {t('auto.components.TaskPage.splitColumnAssignee', 'Assignee')}{' '}
+              {renderSortIcon('assignee')}
             </button>
             <button
               type="button"
               onClick={() => handleSort('edited')}
               className="flex items-center justify-end gap-1 text-right hover:text-foreground"
             >
-              Edited {renderSortIcon('edited')}
+              {t('auto.components.TaskPage.splitColumnEdited', 'Edited')} {renderSortIcon('edited')}
             </button>
           </div>
 
@@ -314,7 +321,10 @@ export function TaskSplitList({
             ) : visibleItems.length === 0 ? (
               error ? null : (
                 <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-                  No tasks match the current filters.
+                  {t(
+                    'auto.components.TaskPage.splitNoMatches',
+                    'No tasks match the current filters.'
+                  )}
                 </p>
               )
             ) : grouped ? (
@@ -355,7 +365,7 @@ export function TaskSplitList({
               <div className="flex justify-center border-t border-border/40 py-3">
                 <Button variant="outline" size="sm" onClick={onLoadMore} disabled={loadingMore}>
                   {loadingMore ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
-                  Load more
+                  {t('auto.components.TaskPage.splitLoadMore', 'Load more')}
                 </Button>
               </div>
             ) : null}
@@ -363,10 +373,16 @@ export function TaskSplitList({
 
           <div className="flex flex-none items-center justify-between border-t border-border/40 bg-muted/20 px-3 py-1 text-2xs text-muted-foreground">
             <span>
-              {visibleItems.length} of {items.length} tasks
+              {t('auto.components.TaskPage.splitShownCount', '{{value0}} of {{value1}} tasks', {
+                value0: visibleItems.length,
+                value1: items.length
+              })}
             </span>
             <span className="hidden sm:inline">
-              j/k navigate · / search · Enter open · Esc close
+              {t(
+                'auto.components.TaskPage.splitKeyboardHint',
+                'j/k navigate · / search · Enter open · Esc close'
+              )}
             </span>
           </div>
         </div>

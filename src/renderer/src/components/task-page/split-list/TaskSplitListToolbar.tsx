@@ -5,12 +5,13 @@ import { statusDotClass } from './TaskPreviewPane'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 
-const VIEW_TABS: { id: TaskViewTab; label: string }[] = [
-  { id: 'mine', label: 'Mine' },
-  { id: 'sprint', label: 'Sprint' },
-  { id: 'open', label: 'Open' },
-  { id: 'all', label: 'All' }
+const viewTabs = (t: Translate): { id: TaskViewTab; label: string }[] => [
+  { id: 'mine', label: t('auto.components.TaskPage.splitTabMine', 'Mine') },
+  { id: 'sprint', label: t('auto.components.TaskPage.splitTabSprint', 'Sprint') },
+  { id: 'open', label: t('auto.components.TaskPage.splitTabOpen', 'Open') },
+  { id: 'all', label: t('auto.components.TaskPage.splitTabAll', 'All') }
 ]
 
 export function TaskSplitListToolbar({
@@ -48,14 +49,19 @@ export function TaskSplitListToolbar({
   loading: boolean
   onReload: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <>
       <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-b border-border/50 bg-muted/35 px-3 py-1.5">
-        <div className="flex min-w-0 items-center gap-1" role="tablist" aria-label="Task views">
+        <div
+          className="flex min-w-0 items-center gap-1"
+          role="tablist"
+          aria-label={t('auto.components.TaskPage.splitTaskViews', 'Task views')}
+        >
           <span className="mr-2 hidden truncate text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground sm:inline">
             {title}
           </span>
-          {VIEW_TABS.map((tab) => {
+          {viewTabs(t).map((tab) => {
             const active = activeTab === tab.id
             return (
               <button
@@ -86,8 +92,11 @@ export function TaskSplitListToolbar({
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
               maxLength={200}
-              placeholder="Search titles (/)"
-              aria-label="Search titles"
+              placeholder={t(
+                'auto.components.TaskPage.splitSearchPlaceholder',
+                'Search titles (/)'
+              )}
+              aria-label={t('auto.components.TaskPage.splitSearchTitles', 'Search titles')}
               density="compact"
               inset="leadingIcon"
               className="w-48"
@@ -99,18 +108,20 @@ export function TaskSplitListToolbar({
             className="h-7 px-2 text-xs"
             onClick={onToggleGrouped}
             aria-pressed={grouped}
-            title="Group by status"
+            title={t('auto.components.TaskPage.splitGroupByStatus', 'Group by status')}
           >
             <Layers className="size-3.5" />
-            <span className="hidden md:inline">Group</span>
+            <span className="hidden md:inline">
+              {t('auto.components.TaskPage.splitGroup', 'Group')}
+            </span>
           </Button>
           <Button
             variant={compact ? 'secondary' : 'ghost'}
             size="icon-sm"
             onClick={onToggleCompact}
             aria-pressed={compact}
-            aria-label="Toggle compact rows"
-            title="Compact rows"
+            aria-label={t('auto.components.TaskPage.splitToggleCompact', 'Toggle compact rows')}
+            title={t('auto.components.TaskPage.splitCompactRows', 'Compact rows')}
           >
             <Rows3 className="size-3.5" />
           </Button>
@@ -119,7 +130,7 @@ export function TaskSplitListToolbar({
             size="icon-sm"
             onClick={onReload}
             disabled={loading}
-            aria-label="Refresh"
+            aria-label={t('auto.components.TaskPage.splitRefresh', 'Refresh')}
           >
             <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
           </Button>
@@ -130,7 +141,7 @@ export function TaskSplitListToolbar({
         <div
           className="flex flex-none flex-wrap items-center gap-1.5 border-b border-border/50 bg-muted/15 px-3 py-1.5"
           role="group"
-          aria-label="Filter by status"
+          aria-label={t('auto.components.TaskPage.splitFilterByStatus', 'Filter by status')}
         >
           {statusChips.map((chip) => {
             const active = effectiveStatus === chip.key

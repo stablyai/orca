@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 
@@ -17,13 +17,15 @@ function sanitize(raw: unknown): string | undefined {
 }
 
 /** Reads runtimeBindHost from <userData>/quibo-settings.json; missing or invalid files give undefined. */
-export function readPersistedRuntimeBindHost(userDataPath: string | undefined): string | undefined {
+export async function readPersistedRuntimeBindHost(
+  userDataPath: string | undefined
+): Promise<string | undefined> {
   if (!userDataPath) {
     return undefined
   }
   try {
     const parsed: unknown = JSON.parse(
-      readFileSync(join(userDataPath, QUIBO_SETTINGS_FILE), 'utf8')
+      await readFile(join(userDataPath, QUIBO_SETTINGS_FILE), 'utf8')
     )
     return parsed && typeof parsed === 'object'
       ? sanitize((parsed as { runtimeBindHost?: unknown }).runtimeBindHost)
@@ -48,12 +50,13 @@ function localAddresses(): Set<string> {
  * Wildcards are rejected. An IP not on this machine yet (e.g. Tailscale still starting at login)
  * falls back to loopback rather than all interfaces, so the app never widens exposure.
  */
-export function resolveQuiboRuntimeBindHost(
+export async function resolveQuiboRuntimeBindHost(
   env: Record<string, string | undefined> = process.env,
   userDataPath?: string,
   addresses: () => Set<string> = localAddresses
-): string | undefined {
-  const host = sanitize(env.QUIBO_RUNTIME_BIND_HOST) ?? readPersistedRuntimeBindHost(userDataPath)
+): Promise<string | undefined> {
+  const host =
+    sanitize(env.QUIBO_RUNTIME_BIND_HOST) ?? (await readPersistedRuntimeBindHost(userDataPath))
   if (!host) {
     return undefined
   }

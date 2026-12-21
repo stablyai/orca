@@ -1,4 +1,5 @@
-import { mkdirSync, readdirSync, watch, type FSWatcher } from 'node:fs'
+import { watch, type FSWatcher } from 'node:fs'
+import { mkdir, readdir } from 'node:fs/promises'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import type { PluginDataArea } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { PluginKvStore } from './plugin-storage-store'
@@ -45,18 +46,8 @@ export function watchPluginDataFiles(
 ): () => void {
   const snapshots = new Map<string, Snapshot>()
   const timers = new Map<string, NodeJS.Timeout>()
-  try {
-    mkdirSync(pluginsDataDir, { recursive: true, mode: 0o700 })
-    for (const pluginKey of readdirSync(pluginsDataDir)) {
-      if (isQualifiedPluginKey(pluginKey)) {
-        for (const file of Object.keys(AREA_BY_FILE)) {
-          snapshots.set(`${pluginKey}/${file}`, readSnapshot(pluginsDataDir, pluginKey, file))
-        }
-      }
-    }
-  } catch (error) {
-    console.warn('[plugins] Could not read plugin data for change watching:', error)
-  }
+  let watcher: FSWatcher | null = null
+  let disposed = false
 
   const flush = (pluginKey: string, file: string): void => {
     const id = `${pluginKey}/${file}`
@@ -69,26 +60,51 @@ export function watchPluginDataFiles(
     }
   }
 
-  let watcher: FSWatcher | null = null
-  try {
-    watcher = watch(pluginsDataDir, { recursive: true, persistent: false }, (_event, filename) => {
-      const target = filename ? parseWatchedPath(filename.toString()) : null
-      if (!target) {
-        return
-      }
-      const id = `${target.pluginKey}/${target.file}`
-      clearTimeout(timers.get(id))
-      timers.set(
-        id,
-        setTimeout(() => flush(target.pluginKey, target.file), DEBOUNCE_MS)
+  const startWatching = (): void => {
+    try {
+      watcher = watch(
+        pluginsDataDir,
+        { recursive: true, persistent: false },
+        (_event, filename) => {
+          const target = filename ? parseWatchedPath(filename.toString()) : null
+          if (!target) {
+            return
+          }
+          const id = `${target.pluginKey}/${target.file}`
+          clearTimeout(timers.get(id))
+          timers.set(
+            id,
+            setTimeout(() => flush(target.pluginKey, target.file), DEBOUNCE_MS)
+          )
+        }
       )
-    })
-    watcher.on('error', (error) => console.warn('[plugins] Plugin data watcher failed:', error))
-  } catch (error) {
-    console.warn('[plugins] Could not watch plugin data:', error)
+      watcher.on('error', (error) => console.warn('[plugins] Plugin data watcher failed:', error))
+    } catch (error) {
+      console.warn('[plugins] Could not watch plugin data:', error)
+    }
   }
 
+  // Why: directory setup stays off the startup path; the watcher starts once baselines exist.
+  void (async () => {
+    try {
+      await mkdir(pluginsDataDir, { recursive: true, mode: 0o700 })
+      for (const pluginKey of await readdir(pluginsDataDir)) {
+        if (isQualifiedPluginKey(pluginKey)) {
+          for (const file of Object.keys(AREA_BY_FILE)) {
+            snapshots.set(`${pluginKey}/${file}`, readSnapshot(pluginsDataDir, pluginKey, file))
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('[plugins] Could not read plugin data for change watching:', error)
+    }
+    if (!disposed) {
+      startWatching()
+    }
+  })()
+
   return () => {
+    disposed = true
     watcher?.close()
     for (const timer of timers.values()) {
       clearTimeout(timer)

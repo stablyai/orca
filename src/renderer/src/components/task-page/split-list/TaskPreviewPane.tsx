@@ -9,6 +9,7 @@ import {
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function statusDotClass(category: NormalizedStatusCategory | 'all'): string {
   switch (category) {
@@ -61,6 +62,7 @@ export function TaskPreviewPane({
   onStartWorkspace?: (task: NormalizedTaskItem) => void
   onOpenFull?: (taskId: string) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const [showLinks, setShowLinks] = useState(false)
   const relatedLinks = useMemo(
     () => (preview.state === 'ready' ? extractRelatedLinks(preview.markdown) : []),
@@ -75,12 +77,12 @@ export function TaskPreviewPane({
 
   return (
     <aside
-      aria-label="Task preview"
+      aria-label={t('auto.components.TaskPage.splitTaskPreview', 'Task preview')}
       className="flex min-h-0 w-[44%] min-w-[320px] max-w-[580px] shrink-0 flex-col border-l border-border/50 bg-background"
     >
       <div className="flex flex-none items-center justify-between gap-2 border-b border-border/50 bg-muted/25 px-4 py-2">
         <span className="text-2xs font-medium uppercase tracking-[0.1em] text-muted-foreground">
-          Preview
+          {t('auto.components.TaskPage.splitPreview', 'Preview')}
         </span>
         <div className="flex items-center gap-1">
           {task.url ? (
@@ -91,12 +93,14 @@ export function TaskPreviewPane({
               onClick={() => onOpenExternal(task.url)}
             >
               <ExternalLink className="size-3" />
-              Open in {sourceLabel}
+              {t('auto.components.TaskPage.splitOpenIn', 'Open in {{value0}}', {
+                value0: sourceLabel
+              })}
             </Button>
           ) : null}
           {onStartWorkspace ? (
             <Button size="sm" className="h-7 px-2 text-xs" onClick={() => onStartWorkspace(task)}>
-              Start
+              {t('auto.components.TaskPage.splitStart', 'Start')}
               <ArrowRight className="size-3" />
             </Button>
           ) : null}
@@ -105,8 +109,8 @@ export function TaskPreviewPane({
               variant="ghost"
               size="icon-sm"
               onClick={() => onOpenFull(task.id)}
-              aria-label="Open full task view"
-              title="Open full view"
+              aria-label={t('auto.components.TaskPage.splitOpenFullTask', 'Open full task view')}
+              title={t('auto.components.TaskPage.splitOpenFullView', 'Open full view')}
             >
               <Maximize2 className="size-3.5" />
             </Button>
@@ -115,8 +119,8 @@ export function TaskPreviewPane({
             variant="ghost"
             size="icon-sm"
             onClick={onClose}
-            aria-label="Close preview"
-            title="Close preview (Esc)"
+            aria-label={t('auto.components.TaskPage.splitClosePreview', 'Close preview')}
+            title={t('auto.components.TaskPage.splitClosePreviewEsc', 'Close preview (Esc)')}
           >
             <X className="size-3.5" />
           </Button>
@@ -148,7 +152,9 @@ export function TaskPreviewPane({
           ) : null}
           {task.editedAt ? (
             <span className="text-2xs text-muted-foreground">
-              edited {formatCompactRelativeTime(task.editedAt)}
+              {t('auto.components.TaskPage.splitEditedAgo', 'edited {{value0}}', {
+                value0: formatCompactRelativeTime(task.editedAt)
+              })}
             </span>
           ) : null}
         </div>
@@ -161,7 +167,11 @@ export function TaskPreviewPane({
               className="inline-flex items-center gap-1.5 text-xs text-sky-400 hover:underline"
             >
               <Link2 className="size-3.5" />
-              {relatedLinks.length} related {relatedLinks.length === 1 ? 'link' : 'links'}
+              {relatedLinks.length === 1
+                ? t('auto.components.TaskPage.splitRelatedLink', '1 related link')
+                : t('auto.components.TaskPage.splitRelatedLinks', '{{value0}} related links', {
+                    value0: relatedLinks.length
+                  })}
             </button>
             {showLinks ? (
               <ul className="mt-1.5 space-y-1 pl-4 text-xs">
@@ -188,14 +198,14 @@ export function TaskPreviewPane({
               aria-busy="true"
             >
               <LoaderCircle className="size-4 animate-spin" />
-              Loading page content...
+              {t('auto.components.TaskPage.splitLoadingContent', 'Loading page content...')}
             </div>
           ) : preview.state === 'error' ? (
             <div role="alert" className="flex flex-col items-start gap-2 py-4">
               <p className="text-xs text-destructive">{preview.error}</p>
               {onReload ? (
                 <Button variant="outline" size="sm" onClick={onReload}>
-                  Retry
+                  {t('auto.components.TaskPage.notionRetry', 'Retry')}
                 </Button>
               ) : null}
             </div>
@@ -204,12 +214,20 @@ export function TaskPreviewPane({
               <CommentMarkdown content={preview.markdown} variant="document" expandImages />
               {preview.truncated ? (
                 <p className="mt-4 text-2xs text-muted-foreground">
-                  This page is long. Open in {sourceLabel} to read the rest.
+                  {t(
+                    'auto.components.TaskPage.splitTruncated',
+                    'This page is long. Open in {{value0}} to read the rest.',
+                    {
+                      value0: sourceLabel
+                    }
+                  )}
                 </p>
               ) : null}
             </>
           ) : (
-            <p className="text-xs text-muted-foreground">This page has no content.</p>
+            <p className="text-xs text-muted-foreground">
+              {t('auto.components.TaskPage.notionNoContent', 'This page has no content.')}
+            </p>
           )}
         </div>
       </div>
