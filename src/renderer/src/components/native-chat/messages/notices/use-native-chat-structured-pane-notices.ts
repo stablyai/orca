@@ -116,7 +116,7 @@ export function useNativeChatStructuredPaneNotices({
   // The host names which account is signed out; a managed-account sign-in can't fix the system one.
   // Failures are status and turn rows, so a streamed reply's text revision keeps the last walk.
   const structureRows = rowsBesideStreamedText(controller.journalItems)
-  const account = useMemo(
+  const { account, failedItemId } = useMemo(
     () =>
       nativeChatSignInAccount({
         unavailable,
@@ -139,6 +139,7 @@ export function useNativeChatStructuredPaneNotices({
     ...props,
     worktreeId: ownerWorktreeId,
     account,
+    failedItemId,
     hasSignInNotice,
     failure: provisionalLaunch.failure,
     startFailures,

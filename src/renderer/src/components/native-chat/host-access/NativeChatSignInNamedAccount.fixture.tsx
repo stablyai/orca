@@ -74,6 +74,16 @@ function NamedAccountNotices() {
       </section>
       <section className="space-y-2">
         <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Ran on another account · Claude not signed in
+        </h3>
+        <Composer
+          agentLabel="Claude"
+          account="managed"
+          setup={{ ...managedBase, signInAccountLabel: 'Work', nextAccountLabel: 'Personal' }}
+        />
+      </section>
+      <section className="space-y-2">
+        <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
           Auto-switched · Codex managed account
         </h3>
         <Composer

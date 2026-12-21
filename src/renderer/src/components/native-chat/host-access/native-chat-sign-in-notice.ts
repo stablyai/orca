@@ -32,11 +32,19 @@ export function nativeChatNotSignedInSentence(
   t: Translate = translate,
   setup?: Pick<
     NativeChatHostSetup,
-    'signInAccountLabel' | 'switchedToSignInAccount' | 'hostLabel'
+    'signInAccountLabel' | 'nextAccountLabel' | 'switchedToSignInAccount' | 'hostLabel'
   > | null
 ): string {
   const account = setup?.signInAccountLabel?.trim()
   if (account) {
+    const nextAccount = setup?.nextAccountLabel?.trim()
+    if (nextAccount) {
+      return t(
+        'components.native-chat.signInNotice.notSignedInNextAccount',
+        "{{agent}} isn't signed in on {{account}}. Your next message uses {{nextAccount}}.",
+        { agent: agentName, account, nextAccount }
+      )
+    }
     if (setup?.switchedToSignInAccount) {
       return t(
         'components.native-chat.signInNotice.switchedAccountNotSignedIn',

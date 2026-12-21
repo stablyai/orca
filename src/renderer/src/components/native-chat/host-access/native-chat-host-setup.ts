@@ -35,8 +35,10 @@ import { didLatestAutomaticSwitchMoveTo } from '../../../../../shared/agent-sess
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   activeManagedSignInAccountId,
-  activeSignInAccountLabel
+  activeSignInAccountLabel,
+  launchedManagedSignInAccountId
 } from './native-chat-sign-in-account'
+import { useNativeChatFailedTurnAccountId } from './use-native-chat-failed-turn-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
 import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agent-session-host-label'
 
@@ -100,6 +102,8 @@ export type NativeChatHostSetup = {
   signInInComposer?: boolean
   /** The saved account this chat's sign-in targets, when known. */
   signInAccountLabel?: string
+  /** The selected account, when the failed turn ran on another one: a person's next message uses it. */
+  nextAccountLabel?: string
   /** True when this chat's latest automatic-switch note moved it to `signInAccountLabel`. */
   switchedToSignInAccount?: boolean
   /** Host display name so a not-signed-in notice says which host's login was checked. */
@@ -119,6 +123,8 @@ type NativeChatHostSetupInput = {
   worktreeId: string | null
   groupId?: string
   account: AgentSessionAccountKind | undefined
+  /** The transcript line that reports the failure `account` came from. */
+  failedItemId?: string
   /** True only when a sign-in notice can render; skips switch-note scans during normal turns. */
   hasSignInNotice?: boolean
   failure: unknown
@@ -266,10 +272,21 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   // Why local only: the hidden sign-in runs on this device, and local chats run on its host.
   // Codex only when the failure names its managed account, as mobile's notice does.
   const t = useTranslate()
-  const accountId = useAppStoreKey('settings', (settings) =>
+  const selectedAccountId = useAppStoreKey('settings', (settings) =>
     activeManagedSignInAccountId(settings, input)
   )
+  const failedTurnAccountId = useNativeChatFailedTurnAccountId(input)
+  const launchedAccountId = useAppStoreKey('settings', (settings) =>
+    launchedManagedSignInAccountId(settings, input.agent, failedTurnAccountId)
+  )
+  // The next message relaunches on the selection, but the failure is the account that turn ran on.
+  const accountId = launchedAccountId ?? selectedAccountId
   const rawSignInAccountLabel = useAppStore((s) => activeSignInAccountLabel(s, input, accountId))
+  const nextAccountLabel = useAppStore((s) =>
+    accountId === selectedAccountId
+      ? undefined
+      : activeSignInAccountLabel(s, input, selectedAccountId)
+  )
   const hostLabel = useAppStore((s) =>
     input.hasSignInNotice ? nativeChatSignInHostLabel(s, input.target, t) : null
   )
@@ -295,6 +312,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       host: input.target,
       unresolvedFailureRows,
       ...(signInAccountLabel ? { signInAccountLabel } : {}),
+      ...(nextAccountLabel ? { nextAccountLabel } : {}),
       ...(switchedToSignInAccount ? { switchedToSignInAccount } : {}),
       ...(hostLabel ? { hostLabel } : {})
     }),
@@ -305,6 +323,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       input.target,
       unresolvedFailureRows,
       signInAccountLabel,
+      nextAccountLabel,
       switchedToSignInAccount,
       hostLabel
     ]
