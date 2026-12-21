@@ -10,7 +10,6 @@ import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { preloadSidebarActivityList } from '@/components/activity/sidebar/sidebar-activity-list-preload'
 import { Bell } from 'lucide-react'
-import { cn } from '@/lib/class-names'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { appStoreActions } from '@/store/actions'
@@ -93,9 +92,13 @@ const SidebarHeader = React.memo(function SidebarHeader({
   )
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
+  const threadsEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalThreadsView === true
+  )
   const sidebarTitle = inboxShowing
     ? t('appRail.activity', 'Activity')
-    : groupBy === 'repo'
+    : groupBy === 'repo' && (scopedWindow || agentsViewActive || !threadsEnabled)
       ? t('dashboard.sidebar.projects', 'Projects')
       : t('dashboard.sidebar.workspaces', 'Workspaces')
   const activityLabel = t(
@@ -128,12 +131,14 @@ const SidebarHeader = React.memo(function SidebarHeader({
       flushTop={flushTop}
       fold={fold}
       tourTarget={groupBy === 'repo' && !inboxShowing ? 'projects-collapse-all' : undefined}
-      // WorktreeList portals the collapse-all toggle here; it owns the rendered project rows.
+      // Removing the portal target also dismisses the collapse-all tour when folded.
       titleAccessory={
-        <div
-          ref={projectsCollapseTarget}
-          className="relative flex shrink-0 items-center empty:hidden"
-        />
+        projectsCollapsed ? null : (
+          <div
+            ref={projectsCollapseTarget}
+            className="relative flex shrink-0 items-center empty:hidden"
+          />
+        )
       }
       summary={
         inboxShowing ? (
@@ -164,13 +169,9 @@ const SidebarHeader = React.memo(function SidebarHeader({
                       <PopoverAnchor asChild>
                         <Button
                           type="button"
-                          variant="ghost-muted"
+                          variant={agentsViewActive ? 'muted-field-icon' : 'ghost-muted'}
                           size="icon-xs"
-                          className={cn(
-                            'relative',
-                            agentsViewActive &&
-                              'bg-foreground/10 text-foreground hover:bg-foreground/15 dark:hover:bg-foreground/15'
-                          )}
+                          className="relative"
                           onPointerEnter={preloadSidebarActivityList}
                           onFocus={preloadSidebarActivityList}
                           aria-label={activityLabel}

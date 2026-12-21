@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
+import { agentCliUpdateCommand, agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
 
 const NPM_CODEX = '/home/dev/.npm-global/lib/node_modules/@openai/codex/bin/codex.js'
 
@@ -91,5 +91,48 @@ describe('agentCliUpdaterEnvironment', () => {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('the command shown for an npm or bun install', () => {
+  const npmInstall = { runnable: false, command: 'npm install -g omp@latest' } as const
+  const shown = (over: object, plan: Parameters<typeof agentCliUpdateCommand>[1]) =>
+    agentCliUpdateCommand(
+      {
+        command: 'omp',
+        packageManager: {
+          kind: 'npm',
+          link: '/opt/bin/omp',
+          commandOnPath: true,
+          managerOnPath: true,
+          ...over
+        }
+      },
+      plan
+    )
+
+  it('is the plain one where PATH leads to the owning npm', () => {
+    expect(shown({}, npmInstall)).toBe('npm install -g omp@latest')
+    expect(shown({ commandOnPath: false }, npmInstall)).toBe('npm install -g omp@latest')
+  })
+
+  it("leads with the owning folder for an updater behind the user's own link", () => {
+    expect(shown({ commandOnPath: false }, { runnable: true, args: ['update'] })).toBe(
+      'PATH=/opt/bin:"$PATH" omp update'
+    )
+  })
+
+  it("is bun's for a bun install", () => {
+    expect(shown({ kind: 'bun' }, npmInstall)).toBe('bun add -g omp@latest')
+  })
+
+  it('leads with the owning folder, quoted, where PATH leads elsewhere', () => {
+    const elsewhere = { link: '/opt/a "$b"!/bin/omp; x', managerOnPath: false }
+    const folder = `PATH='/opt/a "$b"!/bin':"$PATH"`
+    expect(shown(elsewhere, npmInstall)).toBe(`${folder} npm install -g omp@latest`)
+    expect(shown(elsewhere, { runnable: true, args: ['update'] })).toBe(`${folder} 'omp; x' update`)
+    expect(shown(elsewhere, { runnable: false, command: 'https://example.com' })).toBe(
+      'https://example.com'
+    )
   })
 })

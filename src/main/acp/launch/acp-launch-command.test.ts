@@ -10,6 +10,7 @@ import {
   resolveAcpLaunchCommandAsync
 } from './acp-launch-command'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import { acpLaunchSpecFor } from './acp-launch-registry'
 import { prepareAcpLaunch } from './acp-structured-launch-preparation'
 
 describe('findHostProgram', () => {
@@ -196,6 +197,36 @@ describe('Antigravity Command override resolution', () => {
 
       const backend = await acpHostBackendInput(ANTIGRAVITY_LAUNCH_SPEC, envNoPath, stateDir, {})
       expect(backend?.command).toBe(geminiAgy)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('OpenCode Command override resolution', () => {
+  // OpenCode 2's `acp` refuses `--standalone`, which its terminal Command carries.
+  it.each(['opencode', 'opencode2'])('drops --standalone before %s acp', async (agent) => {
+    const dir = mkdtempSync(join(tmpdir(), 'acp-opencode-override-'))
+    try {
+      const program = join(dir, process.platform === 'win32' ? `${agent}.cmd` : agent)
+      writeFileSync(program, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n')
+      chmodSync(program, 0o755)
+      const spec = acpLaunchSpecFor(agent)
+      if (!spec) {
+        throw new Error(`no ACP launch spec for ${agent}`)
+      }
+      const env = { HOME: dir, USERPROFILE: dir, PATH: join(dir, 'empty-bin') }
+      const settings = { agentCmdOverrides: { [agent]: `"${program}" --print-logs --standalone` } }
+      const options = { commandSettings: settings, dataDirectory: null }
+      const args = spec.args({ fullAccess: false, pluginDirs: [] })
+
+      for (const resolved of [
+        resolveAcpLaunchCommand(spec, env, options),
+        await resolveAcpLaunchCommandAsync(spec, env, options)
+      ]) {
+        expect(resolved.command).toBe(program)
+        expect([...resolved.prefixArgs, ...args]).toEqual(['--print-logs', 'acp'])
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

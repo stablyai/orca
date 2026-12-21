@@ -30,7 +30,8 @@ export type JournalDomainHistoryMetadata = {
 export function journalDomainHistoryMetadata(
   item: AgentJournalRenderItem,
   payloadJson?: string,
-  displayed = item
+  displayed = item,
+  payloadSource?: 'serializedItem'
 ): JournalDomainHistoryMetadata {
   const root = isRootAgentJournalItem(item)
   const block = item.body.kind === 'message' ? subagentItemBlock(item.body) : null
@@ -42,7 +43,7 @@ export function journalDomainHistoryMetadata(
     turnMarker: Number(
       readAgentJournalTurn(item.body) !== null || isAgentSessionContextClear(item.body)
     ),
-    ...journalDomainItemWire(item, payloadJson, displayed)
+    ...journalDomainItemWire(item, payloadJson, displayed, payloadSource)
   }
 }
 

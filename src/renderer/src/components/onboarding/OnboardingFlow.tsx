@@ -24,7 +24,6 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useScrollEdgeFades } from '@/lib/list-interaction/use-scroll-edge-fades'
 import { AgentSurfaceStep } from './AgentSurfaceStep'
-import { AgentSurfaceTreatment } from './AgentSurfaceTreatment'
 import { OnboardingLanguageLoading } from './OnboardingLanguageLoading'
 import { stepCopy } from './onboarding-step-copy'
 import { OnboardingStepper } from './OnboardingStepper'
@@ -44,7 +43,6 @@ export default function OnboardingFlow({
   const continueShortcutModifierLabel = getScreenSubmitModifierLabel()
   const { currentStep, stepIndex, busyLabel } = flow
   const { canNavigate, waitingForSettings } = flow
-  const showTreatment = flow.isTreatment && currentStep.id === 'agent_surface'
   const noChatAgentDetected =
     !flow.isDetectingAgents && flow.chatDetected !== null && flow.chatDetected.length === 0
   const copy =
@@ -150,18 +148,12 @@ export default function OnboardingFlow({
           aria-label={t('auto.components.onboarding.OnboardingFlow.277ba45540', 'Orca onboarding')}
           aria-modal="true"
           data-onboarding-modal
-          data-agent-surface-treatment={showTreatment || undefined}
           className={cn(
             'relative flex h-[calc(100vh-2rem)] max-h-[960px] min-h-0 w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)] transition-[max-width] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
             'max-w-[1100px]'
           )}
         >
-          <div
-            className={cn(
-              'relative flex h-full min-h-0 flex-col px-6 pb-6 pt-8 sm:px-8 sm:pb-8 sm:pt-9',
-              showTreatment && '[@media(max-height:560px)]:pt-4 [@media(max-height:560px)]:pb-3'
-            )}
-          >
+          <div className="relative flex h-full min-h-0 flex-col px-6 pb-6 pt-8 sm:px-8 sm:pb-8 sm:pt-9">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 text-base font-semibold tracking-tight">
                 <img
@@ -176,46 +168,28 @@ export default function OnboardingFlow({
                 offer={languageOffer}
                 open={languagePickerOpen}
                 onOpenChange={setLanguagePickerOpen}
-                muted={showTreatment}
               />
             </div>
 
-            <div
-              className={cn(
-                'mt-10 flex items-center gap-2 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-                showTreatment && '[@media(max-height:560px)]:mt-4'
-              )}
-            >
+            <div className="mt-10 flex items-center gap-2 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none">
               <OnboardingStepper
                 progressSteps={flow.progressSteps}
                 stepIndex={stepIndex}
                 progressStepIndex={flow.progressStepIndex}
-                bare={showTreatment}
                 onJump={flow.jumpToStep}
               />
             </div>
 
-            <div
-              className={cn('mt-8 shrink-0', showTreatment && '[@media(max-height:560px)]:mt-4')}
-            >
-              {stepIndex === 0 && !showTreatment && (
+            <div className="mt-8 shrink-0">
+              {stepIndex === 0 && (
                 <div className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
                   {t('auto.components.onboarding.OnboardingFlow.1b5e182e9f', 'Welcome to Orca')}
                 </div>
               )}
-              <h1
-                className={cn(
-                  'font-semibold leading-[1.15] tracking-tight text-foreground',
-                  showTreatment ? 'text-2xl sm:text-3xl' : 'text-[34px]'
-                )}
-              >
+              <h1 className="text-[34px] font-semibold leading-[1.15] tracking-tight text-foreground">
                 {copy.title}
               </h1>
-              {showTreatment ? (
-                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                  {t('components.onboarding.theme.changeAnyTime', 'Change any time in Settings.')}
-                </p>
-              ) : copy.subtitle ? (
+              {copy.subtitle ? (
                 <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
                   {copy.subtitle}
                 </p>
@@ -224,31 +198,21 @@ export default function OnboardingFlow({
 
             <div
               ref={stepFades.ref}
-              data-agent-surface-scroll={showTreatment || undefined}
               className={cn(
                 'min-h-0 flex-1 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
                 // Agent permissions stay outside the capped grid scroll; other steps use the outer scroller.
                 currentStep.id === 'agent'
                   ? 'mt-10 flex flex-col overflow-hidden'
-                  : showTreatment
-                    ? cn('mt-10', stepFades.className)
-                    : cn('scrollbar-sleek overflow-y-auto pr-1', 'mt-10', stepFades.className),
-                showTreatment && '[@media(max-height:560px)]:mt-4'
+                  : cn('scrollbar-sleek mt-10 overflow-y-auto pr-1', stepFades.className)
               )}
             >
-              {showTreatment ? (
-                <AgentSurfaceTreatment
-                  agentSurface={flow.agentSurface}
-                  onSelect={flow.setAgentSurface}
-                  noChatAgentDetected={noChatAgentDetected}
-                />
-              ) : currentStep.id === 'agent_surface' ? (
+              {currentStep.id === 'agent_surface' && (
                 <AgentSurfaceStep
                   agentSurface={flow.agentSurface}
                   onSelect={flow.setAgentSurface}
                   noChatAgentDetected={noChatAgentDetected}
                 />
-              ) : null}
+              )}
               {currentStep.id === 'agent' && (
                 <AgentStep
                   agentSurface={flow.agentSurface}

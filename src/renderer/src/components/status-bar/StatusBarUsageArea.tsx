@@ -1,4 +1,4 @@
-import React, { useId } from 'react'
+import React, { useId, useRef } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -14,8 +14,7 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-c
 import { GeminiAppChip } from './usage/GeminiAppUsageRow'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
-import { isUsageDialogTarget } from './usage/ProviderDetailsMenu'
-import { isUsageOptionsMenuTarget } from './usage/UsageOptionsMenu'
+import { isUsageDialogTarget, isUsageOptionsMenuTarget } from './usage/status-bar-menu-handoff'
 import {
   ClippedRowProviderSegment,
   ProviderSegment,
@@ -106,6 +105,8 @@ export function StatusBarUsageArea({
     .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
+  const usageTriggerRef = useRef<HTMLButtonElement>(null)
+  const lastMenuInputWasPointerRef = useRef(false)
 
   // Why: usage gives way first, but keeps enough width to stay clickable; its popover holds
   // every provider. Its form is chosen from widths measured off-layout (see useUsageRowWidths).
@@ -132,6 +133,7 @@ export function StatusBarUsageArea({
             >
               <DropdownMenuTrigger asChild>
                 <button
+                  ref={usageTriggerRef}
                   type="button"
                   data-usage-trigger=""
                   onPointerEnter={StatusBarUsageMenuPanel.preload}
@@ -205,7 +207,23 @@ export function StatusBarUsageArea({
                   }
                   usageMenuFocusHandoff.onPointerDownOutside()
                 }}
-                onCloseAutoFocus={usageMenuFocusHandoff.onCloseAutoFocus}
+                onPointerDown={() => {
+                  lastMenuInputWasPointerRef.current = true
+                }}
+                onKeyDown={() => {
+                  lastMenuInputWasPointerRef.current = false
+                }}
+                onCloseAutoFocus={(event) => {
+                  usageMenuFocusHandoff.onCloseAutoFocus(event)
+                  const closedByPointer = lastMenuInputWasPointerRef.current
+                  lastMenuInputWasPointerRef.current = false
+                  if (event.defaultPrevented || !closedByPointer) {
+                    return
+                  }
+                  // Why: Radix's restore makes Chromium draw a focus ring after a mouse pick; keep it for keyboard closes only.
+                  event.preventDefault()
+                  usageTriggerRef.current?.focus({ preventScroll: true, focusVisible: false })
+                }}
               >
                 <RecoverableRenderErrorBoundary
                   boundaryId="status-bar.usage-menu"

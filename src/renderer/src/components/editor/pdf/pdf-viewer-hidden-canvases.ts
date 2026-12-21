@@ -1,4 +1,4 @@
-import type { EventBus, PDFViewer as PdfJsViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
+import { type EventBus, PDFViewer as PdfJsViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 
 const PAGE_WIDTH_REFIT_SETTLE_MS = 150
 // Drop non-visible cached pages quickly while keeping the visible pages live and interactive for short tab switches.
@@ -6,36 +6,23 @@ const HIDDEN_OFFSCREEN_CANVAS_RELEASE_MS = 2_000
 // Drop the remaining visible page canvases after a longer hidden idle (e.g. dirty PDFs that cannot be parked).
 const HIDDEN_ACTIVE_CANVAS_RELEASE_MS = 20_000
 
-function readVisiblePageIndices(viewer: InstanceType<typeof PdfJsViewer>): Set<number> | null {
-  const result = new Set<number>()
-  const visible =
-    '_getVisiblePages' in viewer && typeof viewer._getVisiblePages === 'function'
-      ? viewer._getVisiblePages()
-      : null
-  if (visible && 'views' in visible && Array.isArray(visible.views)) {
-    for (const entry of visible.views) {
-      if (
-        entry &&
-        typeof entry === 'object' &&
-        'id' in entry &&
-        typeof entry.id === 'number' &&
-        Number.isInteger(entry.id) &&
-        entry.id >= 1
-      ) {
-        result.add(entry.id - 1)
-      }
+// PDF.js computes a fresh one-based ID set before dispatching updateviewarea.
+export class CanvasTrackingPdfViewer extends PdfJsViewer {
+  visiblePageIds: ReadonlySet<number> = new Set([1])
+
+  override _getVisiblePages(): object {
+    const visible = super._getVisiblePages()
+    if ('ids' in visible && visible.ids instanceof Set && visible.ids.size > 0) {
+      this.visiblePageIds = visible.ids
     }
+    return visible
   }
-  if (result.size === 0 && viewer.currentPageNumber >= 1) {
-    result.add(viewer.currentPageNumber - 1)
-  }
-  return result.size > 0 ? result : null
 }
 
 /** Watches container visibility to refit page-width on resize and release GPU canvases in two stages while hidden. */
 export function attachPdfViewerViewportLifecycle(args: {
   container: HTMLDivElement
-  viewer: InstanceType<typeof PdfJsViewer>
+  viewer: CanvasTrackingPdfViewer
   eventBus: InstanceType<typeof EventBus>
   signal: AbortSignal
   isCancelled: () => boolean
@@ -45,7 +32,7 @@ export function attachPdfViewerViewportLifecycle(args: {
 } {
   const { container, viewer, eventBus, signal, isCancelled } = args
   let lastVisibleScroll: { top: number; left: number } | null = null
-  let lastVisiblePageIndices = new Set<number>([0])
+  let awaitingViewUpdate = false
   const renderedCanvases = new WeakMap<object, WeakRef<HTMLCanvasElement>>()
   let refitTimer: ReturnType<typeof setTimeout> | null = null
   let offscreenReleaseTimer: ReturnType<typeof setTimeout> | null = null
@@ -53,15 +40,21 @@ export function attachPdfViewerViewportLifecycle(args: {
   let hiddenStage: 'visible' | 'offscreen-released' | 'all-released' = 'visible'
 
   const rememberVisibleScroll = (): void => {
+    lastVisibleScroll = { top: container.scrollTop, left: container.scrollLeft }
+    awaitingViewUpdate = false
+  }
+
+  const handleScroll = (): void => {
     if (container.clientWidth > 0 && container.clientHeight > 0) {
-      lastVisibleScroll = { top: container.scrollTop, left: container.scrollLeft }
-      const visiblePages = readVisiblePageIndices(viewer)
-      if (visiblePages) {
-        lastVisiblePageIndices = visiblePages
+      const top = container.scrollTop
+      const left = container.scrollLeft
+      if (lastVisibleScroll?.top !== top || lastVisibleScroll.left !== left) {
+        lastVisibleScroll = { top, left }
+        awaitingViewUpdate = true
       }
     }
   }
-  container.addEventListener('scroll', rememberVisibleScroll, { passive: true, signal })
+  container.addEventListener('scroll', handleScroll, { passive: true, signal })
 
   const clearReleaseTimers = (): void => {
     if (offscreenReleaseTimer !== null) {
@@ -101,7 +94,7 @@ export function attachPdfViewerViewportLifecycle(args: {
       return
     }
     for (let pageIndex = 0; pageIndex < viewer.pagesCount; pageIndex += 1) {
-      if (keepPages?.has(pageIndex)) {
+      if (keepPages?.has(pageIndex + 1)) {
         continue
       }
       resetPageCanvas(pageIndex)
@@ -111,7 +104,7 @@ export function attachPdfViewerViewportLifecycle(args: {
 
   const isDisallowedHiddenPage = (pageIndex: number): boolean =>
     hiddenStage === 'all-released' ||
-    (hiddenStage === 'offscreen-released' && !lastVisiblePageIndices.has(pageIndex))
+    (hiddenStage === 'offscreen-released' && !viewer.visiblePageIds.has(pageIndex + 1))
 
   const parseEventPageIndex = (evt: { pageNumber?: number }): number | null => {
     if (
@@ -159,7 +152,7 @@ export function attachPdfViewerViewportLifecycle(args: {
       renderedCanvases.set(evt.source, new WeakRef(evt.source.canvas))
     }
     if (container.clientWidth > 0 && container.clientHeight > 0) {
-      rememberVisibleScroll()
+      handleScroll()
       return
     }
     const pageIndex = parseEventPageIndex(evt)
@@ -191,7 +184,10 @@ export function attachPdfViewerViewportLifecycle(args: {
       if (hiddenStage === 'visible' && offscreenReleaseTimer === null) {
         offscreenReleaseTimer = setTimeout(() => {
           offscreenReleaseTimer = null
-          releasePageCanvases(lastVisiblePageIndices)
+          // A hide can beat PDF.js's scroll frame. Don't discard potentially visible pages then.
+          if (!awaitingViewUpdate) {
+            releasePageCanvases(viewer.visiblePageIds)
+          }
         }, HIDDEN_OFFSCREEN_CANVAS_RELEASE_MS)
       }
       if (hiddenStage !== 'all-released' && activeReleaseTimer === null) {
@@ -202,8 +198,9 @@ export function attachPdfViewerViewportLifecycle(args: {
       }
       return
     }
+    const hiddenBeforeUpdate = activeReleaseTimer !== null && awaitingViewUpdate
     clearReleaseTimers()
-    if (hiddenStage !== 'visible') {
+    if (hiddenStage !== 'visible' || hiddenBeforeUpdate) {
       hiddenStage = 'visible'
       // Restore scroll offset if display:none reset it before triggering pdf.js to re-render missing pages.
       if (

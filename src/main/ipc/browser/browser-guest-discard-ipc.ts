@@ -1,3 +1,4 @@
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   noteBrowserGuestIdleDiscard,
   setBrowserGuestSemanticVisibility,
@@ -32,6 +33,7 @@ import {
   deferBrowserPageAttach,
   waitForBrowserPageRestore
 } from '../../browser/guest-lifecycle/browser-page-attach'
+import { resolveBrowserPageAttachReferrer } from '../../browser/guest-lifecycle/browser-page-initial-referrer'
 import {
   CookieClearInProgress,
   CookieRestoreTimeout
@@ -45,7 +47,7 @@ import { setGuestHtmlFullscreenVisibility } from '../../window/presentation/webv
 
 const completedDiscards = new WeakMap<Electron.WebContents, Map<number, string>>()
 
-export function registerBrowserGuestDiscardHandlers(): void {
+export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistrar): void {
   const scheduler = getBrowserPageIdleDiscard()
   ipcMain.removeAllListeners('browser:reportGuestVisibility')
   ipcMain.on('browser:reportGuestVisibility', (event, report: BrowserGuestVisibilityReport) => {
@@ -92,89 +94,81 @@ export function registerBrowserGuestDiscardHandlers(): void {
       scheduler.refuse(request.browserPageId, request.webContentsId, request.policyToken)
     }
   })
-  ipcMain.removeHandler('browser:preparePageAttach')
-  ipcMain.handle(
-    'browser:preparePageAttach',
-    async (
-      event,
-      args: {
-        browserPageId?: unknown
-        partition?: unknown
-        url?: unknown
-        waited?: unknown
-        retry?: unknown
-        requested?: unknown
-      }
-    ) => {
-      if (
-        !isTrustedBrowserRenderer(event.sender) ||
-        typeof args?.browserPageId !== 'string' ||
-        typeof args.partition !== 'string' ||
-        typeof args.url !== 'string'
-      ) {
-        throw new Error('Invalid browser page attach')
-      }
-      const url = normalizeBrowserGuestSrc(args.url)
-      if (!url) {
-        throw new Error('Invalid browser page URL')
-      }
-      const isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
-      if (
-        isRoute &&
-        (isBrowserRoutePartitionRetiring(args.partition) ||
-          (!browserRouteSessionRegistry.isAllowedPartition(args.partition) &&
-            !isLocalSshBrowserPartition(args.partition)))
-      ) {
-        throw new Error('browser_page_partition_unavailable')
-      }
-      const marker = prepareBrowserPageAttach(
-        args.browserPageId,
-        event.sender.id,
-        args.partition,
-        url,
-        args.requested === true
-      )
-      try {
-        if (args.waited !== true) {
-          if (!isRoute) {
-            await browserSessionRegistry.ensureSessionInitialized(args.partition, {
-              retryWait: args.retry === true
-            })
-          }
-          const { whenBrowserPartitionReadyForPage } =
-            await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
-          // Do not start extensions if the page was already closed while session init waited.
-          if (!hasOpenBrowserPages(args.partition) || event.sender.isDestroyed()) {
-            return marker
-          }
-          await whenBrowserPartitionReadyForPage(args.partition, { skipSessionInit: true })
-        }
-        // A cookie clear can start while extensions are loading or between prepares.
-        if (!isRoute && browserSessionRegistry.needsSessionInitialization(args.partition)) {
-          await browserSessionRegistry.ensureSessionInitialized(args.partition)
-        }
-        return marker
-      } catch (error) {
-        if (error instanceof CookieClearInProgress) {
-          deferBrowserPageAttach(marker, error.cleared)
-        } else if (error instanceof CookieRestoreTimeout) {
-          deferBrowserPageAttach(marker, error.restore)
-        } else {
-          throw error
-        }
-        return { pendingRestore: marker }
-      }
+  registrar.handle('browser:preparePageAttach', async (event, args: Record<string, unknown>) => {
+    if (
+      !isTrustedBrowserRenderer(event.sender) ||
+      typeof args?.browserPageId !== 'string' ||
+      typeof args.partition !== 'string' ||
+      typeof args.url !== 'string'
+    ) {
+      throw new Error('Invalid browser page attach')
     }
-  )
-  ipcMain.removeHandler('browser:waitForPageRestore')
-  ipcMain.handle('browser:waitForPageRestore', (event, marker: unknown) =>
+    const url = normalizeBrowserGuestSrc(args.url)
+    if (!url) {
+      throw new Error('Invalid browser page URL')
+    }
+    const isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
+    if (
+      isRoute &&
+      (isBrowserRoutePartitionRetiring(args.partition) ||
+        (!browserRouteSessionRegistry.isAllowedPartition(args.partition) &&
+          !isLocalSshBrowserPartition(args.partition)))
+    ) {
+      throw new Error('browser_page_partition_unavailable')
+    }
+    const req = args.requested === true
+    const ref = resolveBrowserPageAttachReferrer(args.referrerToken, event.sender.id, url, req)
+    const marker = prepareBrowserPageAttach(
+      args.browserPageId,
+      event.sender.id,
+      args.partition,
+      url,
+      req,
+      ref.httpReferrer
+    )
+    try {
+      if (args.waited !== true) {
+        if (!isRoute) {
+          await browserSessionRegistry.ensureSessionInitialized(args.partition, {
+            retryWait: args.retry === true
+          })
+        }
+        const { whenBrowserPartitionReadyForPage } =
+          await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
+        // Do not start extensions if the page was already closed while session init waited.
+        if (!hasOpenBrowserPages(args.partition) || event.sender.isDestroyed()) {
+          ref.consume()
+          return marker
+        }
+        await whenBrowserPartitionReadyForPage(args.partition, { skipSessionInit: true })
+      }
+      // A cookie clear can start while extensions are loading or between prepares.
+      if (!isRoute && browserSessionRegistry.needsSessionInitialization(args.partition)) {
+        await browserSessionRegistry.ensureSessionInitialized(args.partition)
+      }
+      ref.consume()
+      return marker
+    } catch (error) {
+      if (error instanceof CookieClearInProgress) {
+        ref.release()
+        deferBrowserPageAttach(marker, error.cleared)
+      } else if (error instanceof CookieRestoreTimeout) {
+        ref.release()
+        deferBrowserPageAttach(marker, error.restore)
+      } else {
+        ref.consume()
+        throw error
+      }
+      return { pendingRestore: marker }
+    }
+  })
+  registrar.handle('browser:waitForPageRestore', (event, marker: unknown) =>
     isTrustedBrowserRenderer(event.sender) && typeof marker === 'string'
       ? waitForBrowserPageRestore(marker, event.sender.id)
       : false
   )
   ipcMain.removeAllListeners('browser:reserveGuestDiscard')
-  ipcMain.removeHandler('browser:reserveGuestDiscard')
-  ipcMain.handle(
+  registrar.handle(
     'browser:reserveGuestDiscard',
     async (
       event,
@@ -249,8 +243,7 @@ export function registerBrowserGuestDiscardHandlers(): void {
     }
   )
   ipcMain.removeAllListeners('browser:acknowledgeGuestRemoval')
-  ipcMain.removeHandler('browser:acknowledgeGuestRemoval')
-  ipcMain.handle(
+  registrar.handle(
     'browser:acknowledgeGuestRemoval',
     (event, args: { browserPageId?: unknown; webContentsId?: unknown }) => {
       if (
@@ -271,8 +264,7 @@ export function registerBrowserGuestDiscardHandlers(): void {
         : false
     }
   )
-  ipcMain.removeHandler('browser:wakeClientPage')
-  ipcMain.handle(
+  registrar.handle(
     'browser:wakeClientPage',
     (event, args: { browserPageId?: unknown; pageHostGeneration?: unknown }) => {
       const gen = args?.pageHostGeneration
@@ -287,8 +279,7 @@ export function registerBrowserGuestDiscardHandlers(): void {
       return wakeBrowserClientPage(args.browserPageId, event.sender.id, gen)
     }
   )
-  ipcMain.removeHandler('browser:getGuestDiscardProtection')
-  ipcMain.handle(
+  registrar.handle(
     'browser:getGuestDiscardProtection',
     (event, args: { browserPageId: string; webContentsId: number }) => {
       if (!isTrustedBrowserRenderer(event.sender) || typeof args?.browserPageId !== 'string') {

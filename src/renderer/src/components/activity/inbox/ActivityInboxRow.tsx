@@ -64,8 +64,8 @@ export function ActivityInboxRow({
   context: React.ReactNode
   /** A short tag by the time, for a row that stays until you act on it, unlike the read-or-clear rest. */
   badge?: string
-  /** News draws unread (semibold title) or read (medium title), at full colour either way, as the agent list
-   *  does; to-dos pass nothing and always draw unread. */
+  /** Unread draws a bold title and full-colour text; read draws title, line and time in one grey, even when
+   *  selected. To-dos pass nothing and always draw unread. */
   readState?: 'unread' | 'read'
   /** Read by screen readers with the row; news rows only. */
   readLabel?: string
@@ -210,6 +210,8 @@ export function ActivityInboxRow({
         data-activity-inbox-item-row={isPopupRow ? 'true' : undefined}
         data-worktree-card-surface="true"
         data-worktree-card-active={selected ? 'primary' : undefined}
+        // Why: borderless fill-only selection, independent of the sidebar card style.
+        data-worktree-card-v2-active-paint=""
         // Why: no data-worktree-card-selected; the checkbox alone marks a picked row, so Select All
         // doesn't draw the card surface's multi-select rim on every card.
         className="relative flex w-full flex-col gap-1 rounded-lg border border-transparent px-1.5 py-1.5 text-left outline-none worktree-sidebar-card-hover focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -229,7 +231,7 @@ export function ActivityInboxRow({
               <span
                 className={cn(
                   'block min-w-0 flex-1 truncate text-[13px] leading-5',
-                  read ? 'font-medium text-foreground' : 'font-semibold text-foreground'
+                  read ? 'font-normal text-foreground/70' : 'font-bold text-foreground'
                 )}
               >
                 {title}
@@ -243,12 +245,18 @@ export function ActivityInboxRow({
               {timestamp === undefined ? null : (
                 <RowTime
                   timestamp={timestamp}
+                  read={read}
                   coveredOnHover={actions !== undefined && insetActions}
                 />
               )}
             </span>
             {line ? (
-              <span className="line-clamp-2 min-w-0 break-words text-[13px] leading-5 text-foreground/80">
+              <span
+                className={cn(
+                  'line-clamp-2 min-w-0 break-words text-[13px] leading-5',
+                  read ? 'text-foreground/70' : 'text-foreground'
+                )}
+              >
                 {line}
               </span>
             ) : null}
@@ -309,9 +317,11 @@ export function RowTimeLeft({
 // Plain text, not EventTime's button: the whole row is the button, and buttons can't nest.
 function RowTime({
   timestamp,
+  read,
   coveredOnHover
 }: {
   timestamp: number
+  read: boolean
   coveredOnHover: boolean
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -322,7 +332,8 @@ function RowTime({
       dateTime={new Date(timestamp).toISOString()}
       title={formatAbsoluteDate(timestamp, intlLocale)}
       className={cn(
-        'shrink-0 whitespace-nowrap py-0.5 text-xs font-medium tabular-nums text-foreground/60',
+        'shrink-0 whitespace-nowrap py-0.5 text-xs font-medium tabular-nums',
+        read ? 'text-foreground/70' : 'text-foreground',
         coveredOnHover &&
           'group-focus-within/inbox-row:invisible group-hover/inbox-row:invisible group-data-[picking=true]/inbox:!visible'
       )}
