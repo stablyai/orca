@@ -101,10 +101,40 @@ export async function adoptLoginShellAgentHomes(
   )
 }
 
-type LoginShellAgentHomeProbe =
+export type LoginShellAgentHomeProbe =
   | { status: 'set'; value: string }
   | { status: 'unset' }
   | { status: 'unknown' }
+
+export type LoginShellAgentHomeProbeResult = {
+  code: number | null
+  signal: NodeJS.Signals | null
+  stdout: string
+  stderr: string
+  timedOut: boolean
+  outputTruncated?: boolean
+}
+
+export function parseLoginShellAgentHomeProbeResult(
+  result: LoginShellAgentHomeProbeResult
+): LoginShellAgentHomeProbe {
+  if (result.timedOut || result.outputTruncated || result.signal !== null) {
+    return { status: 'unknown' }
+  }
+  if (result.code === 1) {
+    return result.stdout.length === 0 && result.stderr.length === 0
+      ? { status: 'unset' }
+      : { status: 'unknown' }
+  }
+  if (result.code !== 0 || result.stdout.length === 0) {
+    return { status: 'unknown' }
+  }
+  if (result.stdout === '\n' || result.stdout === '\r\n') {
+    return result.stderr.length === 0 ? { status: 'unset' } : { status: 'unknown' }
+  }
+  const normalized = normalizeAgentHome(result.stdout.replace(/\r?\n$/, ''))
+  return normalized ? { status: 'set', value: normalized } : { status: 'unknown' }
+}
 
 async function probeLoginShellAgentHomeForBirthProof(
   envName: AgentHomeEnvName,
@@ -121,20 +151,16 @@ async function probeLoginShellAgentHomeForBirthProof(
     const mode = shellName === 'sh' || shellName === 'dash' ? '-c' : '-lc'
     const result = await runProcess({
       program: shell,
-      args: [mode, `printenv ${envName} | head -c ${AGENT_HOME_MAX_LENGTH + 1}`],
+      args: [mode, `printenv ${envName}`],
       timeoutMs,
       maxOutputBytes: AGENT_HOME_MAX_LENGTH * 2,
+      killOnOutputLimit: true,
       ...(signal ? { signal } : {})
     })
-    if (signal?.aborted || result.timedOut || result.code !== 0) {
+    if (signal?.aborted) {
       return { status: 'unknown' }
     }
-    const firstLine = result.stdout.split(/\r?\n/, 1)[0] ?? ''
-    if (firstLine.length === 0) {
-      return { status: 'unset' }
-    }
-    const normalized = normalizeAgentHome(firstLine)
-    return normalized ? { status: 'set', value: normalized } : { status: 'unknown' }
+    return parseLoginShellAgentHomeProbeResult(result)
   } catch {
     return { status: 'unknown' }
   }

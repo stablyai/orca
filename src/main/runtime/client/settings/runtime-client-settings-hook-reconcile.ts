@@ -9,12 +9,9 @@ import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shap
 type HookReconcileSettings = AgentLaunchProfileSettings & NonNullable<AgentStatusHooksSettings>
 type AgentViewSettings = Parameters<ReturnType<typeof getClaudeAgentViewService>['reconcile']>[0]
 
-/** Runs `run` directly when no birth proof is pending, or after the pending proof settles. */
-export function afterBirthProof<T>(run: () => Promise<T>): () => Promise<T> {
-  return () => {
-    const birthProof = pendingAgentHookBirthProof()
-    return birthProof ? birthProof.then(run) : run()
-  }
+/** Resolves immediately when idle, or waits for a pending birth proof to settle. */
+export function waitForBirthProof(): Promise<void> | undefined {
+  return pendingAgentHookBirthProof() ?? undefined
 }
 
 /** Reconciles Agent View with `settings` when idle, or with fresh settings after a pending proof. */

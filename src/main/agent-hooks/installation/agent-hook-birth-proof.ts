@@ -46,7 +46,12 @@ function trackAgentHookBirthProof(proof: Promise<void>): Promise<void> {
 
 export type BirthProofStore = {
   profileBornThisLoad: boolean
-  updateSettings: (updates: { agentHookAdmission: AgentHookAdmission }) => unknown
+  updateSettingsAndFlush: (
+    updates: { agentHookAdmission: AgentHookAdmission },
+    options?: {
+      shouldUpdate?: (current: { agentHookAdmission?: AgentHookAdmission }) => boolean
+    }
+  ) => Promise<unknown>
 }
 
 export type BirthProofAdoptOptions = {
@@ -140,11 +145,16 @@ export function startAgentHookBirthProof(
     withinWait(
       (signal) => readFootprintAfterLoginShellHomes(waitMs, signal, adoptHomes, readFootprint),
       waitMs
-    ).then((footprint) => {
+    ).then(async (footprint) => {
       // Reached only for a profile created by this launch with no Orca folder around it.
       console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
       if (footprint === 'absent') {
-        store.updateSettings({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
+        await store.updateSettingsAndFlush(
+          { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION },
+          {
+            shouldUpdate: (current) => current.agentHookAdmission === undefined
+          }
+        )
       }
     })
   )
