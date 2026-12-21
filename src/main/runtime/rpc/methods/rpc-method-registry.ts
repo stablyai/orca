@@ -23,6 +23,7 @@ import { LINEAR_METHODS } from './integrations/linear/linear'
 import { LINEAR_AGENT_ACCESS_METHODS } from './integrations/linear/linear-agent-access'
 import { JIRA_METHODS } from './integrations/jira/jira'
 import { NOTION_METHODS } from './integrations/notion/notion'
+import { QUIBO_CONTROL_ROOM_METHODS } from './quibo/control-room'
 import { COMPUTER_METHODS } from './computer/computer'
 import { AUTOMATION_METHODS } from './automations/automations'
 import { AUTOMATIC_WORK_METHODS } from './automations/automatic-work'
@@ -150,6 +151,7 @@ const SERVICE_RPC_METHODS = [
   ...LINEAR_AGENT_ACCESS_METHODS,
   ...JIRA_METHODS,
   ...NOTION_METHODS,
+  ...QUIBO_CONTROL_ROOM_METHODS,
   ...COMPUTER_METHODS,
   ...AUTOMATIC_WORK_METHODS,
   ...SKILL_METHODS,

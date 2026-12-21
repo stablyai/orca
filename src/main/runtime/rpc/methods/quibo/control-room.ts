@@ -1,0 +1,51 @@
+import {
+  QuiboDecideApprovalParams,
+  QuiboGetOrgSnapshotParams,
+  QuiboLaunchTicketParams
+} from '../../../../../shared/rpc-contract/quibo/control-room-params'
+import {
+  decideQuiboApproval,
+  getQuiboMachineHealth,
+  getQuiboOrgSnapshot,
+  listQuiboOrgs,
+  launchQuiboTicket
+} from '../../../../quibo-control-room/control-room-service'
+import { defineMethod } from '../../core'
+
+export const QUIBO_CONTROL_ROOM_METHODS = [
+  defineMethod({
+    name: 'quibo.listOrgs',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async () => listQuiboOrgs()
+  }),
+  defineMethod({
+    name: 'quibo.getOrgSnapshot',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboGetOrgSnapshotParams,
+    handler: async (params, { runtime }) => getQuiboOrgSnapshot(params.orgName, runtime)
+  }),
+  defineMethod({
+    name: 'quibo.decideApproval',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboDecideApprovalParams,
+    handler: async (params) => decideQuiboApproval(params)
+  }),
+  defineMethod({
+    name: 'quibo.launchTicket',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboLaunchTicketParams,
+    handler: async (params) => launchQuiboTicket(params)
+  }),
+  defineMethod({
+    name: 'quibo.getMachineHealth',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, { runtime }) => getQuiboMachineHealth(runtime)
+  })
+]

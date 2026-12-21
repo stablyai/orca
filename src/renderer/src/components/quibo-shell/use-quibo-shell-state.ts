@@ -1,0 +1,260 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type {
+  QuiboActionResult,
+  QuiboMachineHealth,
+  QuiboOrgSnapshot,
+  QuiboOrgSummary
+} from '../../../../shared/quibo/control-room-types'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  decideQuiboApprovalRpc,
+  getQuiboClaudeLimitsRpc,
+  getQuiboMachineHealthRpc,
+  getQuiboOrgSnapshotRpc,
+  launchQuiboTicketRpc,
+  listQuiboAutomationsRpc,
+  listQuiboOrgsRpc
+} from './quibo-runtime-client'
+import type {
+  QuiboAutomationSummary,
+  QuiboClaudeLimits,
+  QuiboComputerOption,
+  QuiboSectionId
+} from './quibo-shell-types'
+
+const POLL_MS = 10_000
+const LOCAL_ID = 'local'
+
+const EMPTY_CLAUDE_LIMITS: QuiboClaudeLimits = {
+  fiveHourPercent: null,
+  fiveHourReset: null,
+  weeklyPercent: null,
+  weeklyReset: null
+}
+
+function pickDefaultOrg(orgs: readonly QuiboOrgSummary[], current: string | null): string | null {
+  if (current && orgs.some((o) => o.name === current)) {
+    return current
+  }
+  const lh = orgs.find((o) => o.name.toLowerCase().includes('learning heroes'))
+  return lh?.name ?? orgs[0]?.name ?? null
+}
+
+export function useQuiboShellState() {
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const [selectedHostId, setSelectedHostId] = useState<string>(LOCAL_ID)
+  const [selectedOrgName, setSelectedOrgName] = useState<string | null>(null)
+  const [section, setSection] = useState<QuiboSectionId>('home')
+  const [orgs, setOrgs] = useState<QuiboOrgSummary[]>([])
+  const [orgsLoading, setOrgsLoading] = useState(true)
+  const [orgsError, setOrgsError] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<QuiboOrgSnapshot | null>(null)
+  const [health, setHealth] = useState<QuiboMachineHealth | null>(null)
+  const [automations, setAutomations] = useState<QuiboAutomationSummary[]>([])
+  const [claudeLimits, setClaudeLimits] = useState<QuiboClaudeLimits>(EMPTY_CLAUDE_LIMITS)
+  const [busyActionId, setBusyActionId] = useState<string | null>(null)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
+  const autoSwitchedRemoteRef = useRef(false)
+
+  const computers = useMemo<QuiboComputerOption[]>(() => {
+    const list: QuiboComputerOption[] = [
+      {
+        id: LOCAL_ID,
+        label: 'This Mac',
+        subtitle: 'local',
+        target: { kind: 'local' },
+        online: true,
+        isLocal: true,
+        address: null
+      }
+    ]
+    for (const env of runtimeEnvironments ?? []) {
+      if (!env?.id) {
+        continue
+      }
+      const addr = (env as { endpoint?: string; address?: string }).address ?? null
+      const label = env.name || env.id
+      list.push({
+        id: env.id,
+        label,
+        subtitle: 'connected via Tailscale',
+        target: { kind: 'environment', environmentId: env.id },
+        online: true,
+        isLocal: false,
+        address: addr
+      })
+    }
+    return list
+  }, [runtimeEnvironments])
+
+  const activeComputer = useMemo(
+    () => computers.find((c) => c.id === selectedHostId) ?? computers[0],
+    [computers, selectedHostId]
+  )
+  const target: RuntimeClientTarget = activeComputer.target
+
+  const refreshAll = useCallback(async () => {
+    try {
+      const [nextOrgs, nextHealth, nextAutomations, nextLimits] = await Promise.all([
+        listQuiboOrgsRpc(target),
+        getQuiboMachineHealthRpc(target).catch(() => null),
+        listQuiboAutomationsRpc(target).catch(() => []),
+        getQuiboClaudeLimitsRpc(target).catch(() => EMPTY_CLAUDE_LIMITS)
+      ])
+      setOrgs(nextOrgs)
+      setOrgsError(null)
+      setOrgsLoading(false)
+      if (nextHealth) {
+        setHealth(nextHealth)
+      }
+      setAutomations(nextAutomations)
+      setClaudeLimits(nextLimits)
+      setLastSyncedAt(Date.now())
+
+      // If local Mac has no orgs configured but a paired remote host exists, auto-select it once.
+      if (
+        nextOrgs.length === 0 &&
+        selectedHostId === LOCAL_ID &&
+        !autoSwitchedRemoteRef.current &&
+        computers.length > 1
+      ) {
+        autoSwitchedRemoteRef.current = true
+        setSelectedHostId(computers[1].id)
+        return
+      }
+
+      const chosenOrg = pickDefaultOrg(nextOrgs, selectedOrgName)
+      if (chosenOrg !== selectedOrgName) {
+        setSelectedOrgName(chosenOrg)
+      }
+      if (chosenOrg) {
+        const snap = await getQuiboOrgSnapshotRpc(target, chosenOrg).catch(() => null)
+        if (snap) {
+          setSnapshot(snap)
+        }
+      } else {
+        setSnapshot(null)
+      }
+    } catch {
+      setOrgsLoading(false)
+      setOrgsError(
+        'Could not reach the selected computer. Make sure Quibo is running there and try again.'
+      )
+    }
+  }, [target, selectedHostId, selectedOrgName, computers])
+
+  useEffect(() => {
+    setOrgsLoading(true)
+    setSnapshot(null)
+    void refreshAll()
+    const uninstall = installWindowVisibilityInterval({
+      run: () => void refreshAll(),
+      intervalMs: POLL_MS,
+      slowWhileUnfocused: true
+    })
+    return () => uninstall()
+  }, [refreshAll])
+
+  const selectComputer = useCallback((hostId: string) => {
+    setSelectedHostId(hostId)
+    setSelectedOrgName(null)
+    setSnapshot(null)
+    setOrgs([])
+    setOrgsError(null)
+  }, [])
+
+  const selectOrg = useCallback(
+    (orgName: string) => {
+      setSelectedOrgName(orgName)
+      void getQuiboOrgSnapshotRpc(target, orgName)
+        .then((snap) => setSnapshot(snap))
+        .catch(() => {})
+    },
+    [target]
+  )
+
+  const decideApproval = useCallback(
+    async (approvalId: string, decision: 'approved' | 'rejected'): Promise<QuiboActionResult> => {
+      if (!selectedOrgName) {
+        return { ok: false, error: 'Select an organisation first.' }
+      }
+      setBusyActionId(approvalId)
+      setActionNotice(null)
+      try {
+        const result = await decideQuiboApprovalRpc(target, {
+          orgName: selectedOrgName,
+          approvalId,
+          decision
+        })
+        if (result.ok) {
+          setActionNotice(decision === 'approved' ? 'Approved.' : 'Rejected.')
+          await refreshAll()
+        } else if (result.error) {
+          setActionNotice(result.error)
+        }
+        return result
+      } finally {
+        setBusyActionId(null)
+      }
+    },
+    [target, selectedOrgName, refreshAll]
+  )
+
+  const launchTicket = useCallback(
+    async (ticketId: string): Promise<QuiboActionResult> => {
+      if (!selectedOrgName) {
+        return { ok: false, error: 'Select an organisation first.' }
+      }
+      setBusyActionId(ticketId)
+      setActionNotice(null)
+      try {
+        const result = await launchQuiboTicketRpc(target, {
+          orgName: selectedOrgName,
+          ticketId
+        })
+        if (result.ok) {
+          setActionNotice('Launched ticket.')
+          await refreshAll()
+        } else if (result.error) {
+          setActionNotice(result.error)
+        }
+        return result
+      } finally {
+        setBusyActionId(null)
+      }
+    },
+    [target, selectedOrgName, refreshAll]
+  )
+
+  const activeOrg = useMemo(
+    () => orgs.find((o) => o.name === selectedOrgName) ?? orgs[0] ?? null,
+    [orgs, selectedOrgName]
+  )
+
+  return {
+    computers,
+    activeComputer,
+    target,
+    selectComputer,
+    orgs,
+    orgsLoading,
+    orgsError,
+    activeOrg,
+    selectOrg,
+    section,
+    setSection,
+    snapshot,
+    health,
+    automations,
+    claudeLimits,
+    busyActionId,
+    actionNotice,
+    lastSyncedAt,
+    refreshAll,
+    decideApproval,
+    launchTicket
+  }
+}

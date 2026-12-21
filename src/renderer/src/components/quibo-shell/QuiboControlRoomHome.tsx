@@ -1,0 +1,284 @@
+import type React from 'react'
+import { RefreshCw } from 'lucide-react'
+import type {
+  QuiboMachineHealth,
+  QuiboOrgSnapshot,
+  QuiboOrgSummary
+} from '../../../../shared/quibo/control-room-types'
+import { ControlRoomBottomCards } from './ControlRoomBottomCards'
+import type {
+  QuiboAutomationSummary,
+  QuiboClaudeLimits,
+  QuiboComputerOption,
+  QuiboSectionId
+} from './quibo-shell-types'
+
+type RunningSessionItem = {
+  id: string
+  title: string
+  subtitle: string
+  detail: string
+  onOpen: () => void
+}
+
+type QuiboControlRoomHomeProps = {
+  activeComputer: QuiboComputerOption
+  activeOrg: QuiboOrgSummary | null
+  snapshot: QuiboOrgSnapshot | null
+  health: QuiboMachineHealth | null
+  automations: readonly QuiboAutomationSummary[]
+  claudeLimits: QuiboClaudeLimits
+  runningSessions: readonly RunningSessionItem[]
+  busyActionId: string | null
+  actionNotice: string | null
+  onNavigate: (section: QuiboSectionId) => void
+  onApprove: (approvalId: string) => void
+  onRefresh: () => void
+}
+
+function relativeAge(iso: string): string {
+  const ms = Date.now() - Date.parse(iso)
+  if (!Number.isFinite(ms) || ms < 60_000) {
+    return 'just now'
+  }
+  const mins = Math.round(ms / 60_000)
+  if (mins < 60) {
+    return `${mins}m ago`
+  }
+  const hrs = Math.round(mins / 60)
+  if (hrs < 24) {
+    return `${hrs}h ago`
+  }
+  return `${Math.round(hrs / 24)}d ago`
+}
+
+export function QuiboControlRoomHome({
+  activeComputer,
+  activeOrg,
+  snapshot,
+  health,
+  automations,
+  claudeLimits,
+  runningSessions,
+  busyActionId,
+  actionNotice,
+  onNavigate,
+  onApprove,
+  onRefresh
+}: QuiboControlRoomHomeProps): React.JSX.Element {
+  const tickets = snapshot?.tickets ?? []
+  const approvals = snapshot?.approvals ?? []
+  const needsHumanTickets = tickets.filter(
+    (t) => t.status === 'needs-approval' || t.status === 'needs-owner'
+  )
+  const needsYouCount = Math.max(approvals.length, needsHumanTickets.length)
+  const hostDisplay = health?.address
+    ? `${health.hostname || activeComputer.label} (${health.address})`
+    : health?.hostname || activeComputer.label
+
+  return (
+    <div
+      data-testid="quibo-control-room-home"
+      className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto scrollbar-sleek bg-[#0b0b0c] p-5 text-[#ececef]"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-[18px] font-semibold tracking-[-0.02em] text-[#ececef]">
+            Control room
+          </h1>
+          <span className="text-[12.5px] text-[#6e6e77]">
+            {activeOrg?.name ?? 'Select an organisation'}
+          </span>
+        </div>
+        <div className="flex items-center gap-3 text-[11.5px] text-[#6e6e77]">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className={
+                snapshot?.online
+                  ? 'size-[7px] rounded-full bg-[#34d399]'
+                  : 'size-[7px] rounded-full bg-[#71717a]'
+              }
+            />
+            <span>
+              {hostDisplay} · {snapshot?.online ? 'Engine synced' : 'Waiting for engine'}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="inline-flex items-center gap-1 rounded border border-[#232327] bg-[#131316] px-2 py-1 text-[11px] text-[#a1a1aa] transition-colors hover:border-[#2f2f36] hover:text-[#ececef]"
+          >
+            <RefreshCw className="size-3" />
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {actionNotice ? (
+        <div className="rounded-lg border border-[#2f2f36] bg-[#131316] px-3.5 py-2 text-[12px] text-[#ececef]">
+          {actionNotice}
+        </div>
+      ) : null}
+
+      {snapshot?.error ? (
+        <div className="rounded-lg border border-[#f59e0b]/30 bg-[#f59e0b]/10 px-3.5 py-2.5 text-[12.5px] text-[#ececef]">
+          {snapshot.error}
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+        <section className="flex flex-col rounded-[10px] border border-[#232327] bg-[#131316] p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#ececef]">
+              <span className="size-[7px] rounded-full bg-[#f59e0b]" />
+              <span>Needs you</span>
+              <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full border border-[#f59e0b]/30 bg-[#f59e0b]/15 px-1.5 font-mono text-[11px] font-medium text-[#f59e0b]">
+                {needsYouCount}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('needs-you')}
+              className="text-[11.5px] text-[#6e6e77] transition-colors hover:text-[#ececef]"
+            >
+              Open queue →
+            </button>
+          </div>
+
+          <div className="flex flex-1 flex-col gap-2">
+            {approvals.length === 0 && needsHumanTickets.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center rounded-lg border border-[#1c1c20] bg-[#101012] p-6 text-center text-[12.5px] text-[#6e6e77]">
+                All clear — nothing is waiting for your approval right now.
+              </div>
+            ) : approvals.length > 0 ? (
+              approvals.slice(0, 3).map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-3 rounded-lg border border-[#1c1c20] bg-[#101012] p-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 truncate text-[12.5px] font-medium text-[#ececef]">
+                      <span className="font-mono text-[11.5px] text-[#6e6e77]">{item.cardId}</span>
+                      <span className="truncate">{item.ticketTitle}</span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11.5px] text-[#6e6e77]">
+                      {item.summary} · {relativeAge(item.createdAt)}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('needs-you')}
+                      className="rounded-md border border-[#2f2f36] bg-[#1c1c20] px-2.5 py-1 text-[11.5px] font-medium text-[#ececef] transition-colors hover:bg-[#222226]"
+                    >
+                      Review
+                    </button>
+                    {item.canDecide ? (
+                      <button
+                        type="button"
+                        disabled={busyActionId === item.id}
+                        onClick={() => onApprove(item.id)}
+                        className="rounded-md bg-[#ececef] px-2.5 py-1 text-[11.5px] font-semibold text-[#0b0b0c] transition-opacity hover:opacity-90 disabled:opacity-50"
+                      >
+                        {busyActionId === item.id ? 'Saving…' : 'Approve'}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ))
+            ) : (
+              needsHumanTickets.slice(0, 3).map((ticket) => (
+                <div
+                  key={ticket.id}
+                  className="flex items-center gap-3 rounded-lg border border-[#1c1c20] bg-[#101012] p-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 truncate text-[12.5px] font-medium text-[#ececef]">
+                      <span className="font-mono text-[11.5px] text-[#6e6e77]">
+                        {ticket.cardId}
+                      </span>
+                      <span className="truncate">{ticket.title}</span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11.5px] text-[#6e6e77]">
+                      {ticket.reason || ticket.status} · {relativeAge(ticket.updatedAt)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('needs-you')}
+                    className="rounded-md border border-[#2f2f36] bg-[#1c1c20] px-2.5 py-1 text-[11.5px] font-medium text-[#ececef] transition-colors hover:bg-[#222226]"
+                  >
+                    Review
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="flex flex-col rounded-[10px] border border-[#232327] bg-[#131316] p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#ececef]">
+              <span className="size-[7px] rounded-full bg-[#34d399]" />
+              <span>Agents running</span>
+              <span className="inline-flex h-[18px] items-center gap-1 rounded-full border border-[#34d399]/30 bg-[#34d399]/15 px-2 font-mono text-[11px] font-medium text-[#34d399]">
+                <span className="size-1.5 rounded-full bg-[#34d399]" />
+                {runningSessions.length} active
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('agents')}
+              className="text-[11.5px] text-[#6e6e77] transition-colors hover:text-[#ececef]"
+            >
+              All sessions →
+            </button>
+          </div>
+
+          <div className="flex flex-1 flex-col gap-2.5">
+            {runningSessions.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center rounded-lg border border-[#1c1c20] bg-[#101012] p-6 text-center text-[12.5px] text-[#6e6e77]">
+                No agents running right now. Launch a task or open Agents to start a session.
+              </div>
+            ) : (
+              runningSessions.slice(0, 3).map((session) => (
+                <div
+                  key={session.id}
+                  className="flex flex-col gap-2 rounded-lg border border-[#1c1c20] bg-[#101012] p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-semibold text-[#ececef]">
+                      <span className="text-[#d97757]">✳</span>
+                      <span className="truncate">{session.title}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={session.onOpen}
+                      className="shrink-0 rounded-md border border-[#2f2f36] bg-[#1c1c20] px-2.5 py-1 text-[11.5px] font-medium text-[#ececef] transition-colors hover:bg-[#222226]"
+                    >
+                      Open terminal
+                    </button>
+                  </div>
+                  <div className="text-[11.5px] text-[#6e6e77]">{session.subtitle}</div>
+                  <div className="truncate rounded border border-[#1c1c20] bg-[#141416] px-2.5 py-1.5 font-mono text-[11px] text-[#a1a1aa]">
+                    &gt; {session.detail}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      </div>
+
+      <ControlRoomBottomCards
+        tickets={tickets}
+        notionConnected={Boolean(snapshot?.notionConnected)}
+        automations={automations}
+        health={health}
+        claudeLimits={claudeLimits}
+        activeComputer={activeComputer}
+        onNavigate={onNavigate}
+      />
+    </div>
+  )
+}

@@ -949,6 +949,11 @@ import {
   RepoSparsePresetSave,
   RepoUpdate
 } from './projects/repo-params'
+import {
+  QuiboDecideApprovalParams,
+  QuiboGetOrgSnapshotParams,
+  QuiboLaunchTicketParams
+} from './quibo/control-room-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
 import { OpenFileTab } from './session-tabs/session-tab-open-file-params'
@@ -2435,6 +2440,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.list': null,
   'projectHostSetup.setupExistingFolder': ProjectHostSetupExistingFolder,
   'projectHostSetup.update': ProjectHostSetupUpdate,
+  'quibo.decideApproval': QuiboDecideApprovalParams,
+  'quibo.getMachineHealth': null,
+  'quibo.getOrgSnapshot': QuiboGetOrgSnapshotParams,
+  'quibo.launchTicket': QuiboLaunchTicketParams,
+  'quibo.listOrgs': null,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,
   'repo.add': RepoPath,

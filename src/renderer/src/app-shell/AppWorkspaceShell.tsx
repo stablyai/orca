@@ -10,6 +10,10 @@ import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import Sidebar from '../components/sidebar/index'
 import { ContextSidebar } from '../components/quibo-sidebars/ContextSidebar'
+import {
+  QuiboWorkspaceHost,
+  shouldUseQuiboShell
+} from '../components/quibo-shell/QuiboWorkspaceHost'
 import { useFactoryOrganisations } from '../components/quibo-sidebars/use-factory-organisations'
 import {
   contextSidebarKindForView,
@@ -189,6 +193,17 @@ export function AppWorkspaceShell(props: {
 
   const contextKind = contextSidebarKindForView(layout.activeView)
   const organisations = useFactoryOrganisations(contextKind === 'factory')
+  if (shouldUseQuiboShell(capturingPluginShot)) {
+    return (
+      <QuiboWorkspaceHost
+        layout={layout}
+        shouldMountRightSidebar={shouldMountRightSidebar}
+        floatingWorkspace={floatingWorkspace}
+        onToggleFloating={toggleFloatingWorkspace}
+      />
+    )
+  }
+
   return (
     // Avoid active-worktree reset keys that remount whole surfaces during wake.
     <RecoverableRenderErrorBoundary

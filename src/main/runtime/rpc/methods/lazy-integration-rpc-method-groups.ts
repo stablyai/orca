@@ -94,6 +94,10 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
     async () => (await import('./integrations/notion/notion')).NOTION_METHODS
   ),
   prefixRpcMethodGroup(
+    ['quibo.'],
+    async () => (await import('./quibo/control-room')).QUIBO_CONTROL_ROOM_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['jira.'],
     async () => (await import('./integrations/jira/jira')).JIRA_METHODS,
     { streamingNames: ['jira.attachmentImage', 'jira.getIssueStream', 'jira.issueCommentsStream'] }
