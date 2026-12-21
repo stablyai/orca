@@ -80,32 +80,6 @@ function readEnvironmentRules(environmentId: string): Promise<WorkspaceCleanupHo
   )
 }
 
-type ReadyHostRules = Extract<WorkspaceCleanupHostRules, { state: 'ready' }>
-
-// Settings keeps visited pages mounted, so the Bots and Workspace Cleanup panes must share each save.
-const remoteRulesListeners = new Map<string, Set<(hostRules: ReadyHostRules) => void>>()
-
-function subscribeRemoteRules(
-  environmentId: string,
-  listener: (hostRules: ReadyHostRules) => void
-): () => void {
-  const listeners = remoteRulesListeners.get(environmentId) ?? new Set()
-  listeners.add(listener)
-  remoteRulesListeners.set(environmentId, listeners)
-  return () => {
-    listeners.delete(listener)
-    if (listeners.size === 0) {
-      remoteRulesListeners.delete(environmentId)
-    }
-  }
-}
-
-function publishRemoteRules(environmentId: string, hostRules: ReadyHostRules): void {
-  for (const listener of remoteRulesListeners.get(environmentId) ?? []) {
-    listener(hostRules)
-  }
-}
-
 /** The rules belong to the host that owns the repos, so this reads and writes that host's settings. */
 export function useWorkspaceCleanupHostRules(
   owner: RuntimeClientTarget | null,
@@ -131,11 +105,6 @@ export function useWorkspaceCleanupHostRules(
       return
     }
     let current = true
-    const unsubscribe = subscribeRemoteRules(environmentId, (hostRules) => {
-      // A confirmed save or fresh read supersedes this mount's pending initial read.
-      current = false
-      setRemote({ environmentId, hostRules })
-    })
     void readEnvironmentRules(environmentId).then((hostRules) => {
       if (current) {
         setRemote({ environmentId, hostRules })
@@ -143,7 +112,6 @@ export function useWorkspaceCleanupHostRules(
     })
     return () => {
       current = false
-      unsubscribe()
     }
   }, [environmentId, attempt])
 
@@ -202,12 +170,8 @@ export function useWorkspaceCleanupHostRules(
         )
         return null
       }
-      if (hostRules.state !== 'ready') {
-        setRemote({ environmentId, hostRules })
-        return null
-      }
-      publishRemoteRules(environmentId, hostRules)
-      return hostRules.rules
+      setRemote({ environmentId, hostRules })
+      return hostRules.state === 'ready' ? hostRules.rules : null
     },
     reload,
     update: async (rules) => {
@@ -223,12 +187,7 @@ export function useWorkspaceCleanupHostRules(
           },
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
         )
-        const hostRules = readWorkspaceCleanupHostRules(result.settings)
-        if (hostRules.state === 'ready') {
-          publishRemoteRules(environmentId, hostRules)
-        } else {
-          setRemote({ environmentId, hostRules })
-        }
+        setRemote({ environmentId, hostRules: readWorkspaceCleanupHostRules(result.settings) })
         return true
       } catch (error) {
         reportFailure(error)
