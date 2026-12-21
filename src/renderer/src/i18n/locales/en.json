@@ -25545,6 +25545,9 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "groupMember": {
+        "sendInRoom": "Send messages in the group chat."
       }
     },
     "tab": {
