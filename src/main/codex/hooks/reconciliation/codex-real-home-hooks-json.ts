@@ -45,7 +45,7 @@ export class HooksJsonChangedError extends Error {
 
 export function readRealHomeHooksFileProblem(): { detail: string; unparsable: boolean } | null {
   const hooksJsonPath = getRealHomeHooksJsonPath()
-  const { raw, config } = readHooksJsonWithRaw(hooksJsonPath)
+  const { raw, config, unparsable } = readHooksJsonWithRaw(hooksJsonPath)
   if (raw === null) {
     return null
   }
@@ -53,18 +53,8 @@ export function readRealHomeHooksFileProblem(): { detail: string; unparsable: bo
     ? null
     : {
         detail: `Orca cannot add its hook to ${hooksJsonPath}, so Orca shows no status for ~/.codex`,
-        unparsable: config === null && !isJsonText(raw)
+        unparsable: unparsable === true
       }
-}
-
-// Valid JSON of the wrong shape (such as []) is not a syntax error.
-function isJsonText(raw: string): boolean {
-  try {
-    JSON.parse(raw.replace(/^\uFEFF/, ''))
-    return true
-  } catch {
-    return false
-  }
 }
 
 // Reject shapes Codex skips so adding Orca hooks cannot clobber unsupported user data.

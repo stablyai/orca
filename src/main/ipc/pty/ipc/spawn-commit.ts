@@ -17,7 +17,7 @@ import {
 } from '../../../runtime/terminal/output/terminal-model-query-authority'
 
 export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawnOutcome> {
-  return commitPtyWithOpenCodePromptIntent(ctx, async () => {
+  return commitPtyWithOpenCodePromptIntent(ctx, () => {
     const args = ctx.args
     // IPC workspace identity is untrusted; the actual provider result supplies memory identity.
     const worktreeId =
@@ -36,8 +36,7 @@ export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawn
           : undefined
       recordPtyEffectiveShell(ctx.result.id, shellToRecord)
     }
-    const launchedAgent = freshSpawn ? resolveLaunchedAgent(args.command, args.launchAgent) : null
-    const outcome = await commitPtySpawn({
+    return commitPtySpawn({
       state: ctx,
       nativeWindowsConptySpawn: ctx.nativeWindowsConptySpawn,
       seedPaneKey: ctx.validatedPaneKey,
@@ -55,7 +54,7 @@ export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawn
           hasStablePaneOwner: ctx.stablePaneOwner !== null,
           incarnationId: ctx.result.incarnationId
         }),
-        launchedAgent,
+        launchedAgent: freshSpawn ? resolveLaunchedAgent(args.command, args.launchAgent) : null,
         freshSpawn
       },
       preAllocatedHandle: ctx.preAllocatedHandle,
@@ -72,13 +71,6 @@ export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawn
       hiddenDelivery: 'renderer-scoped',
       response
     })
-    if (outcome.kind === 'committed') {
-      ctx.deps.runtime?.noteCliAgentLaunch(ctx.result.id, launchedAgent, {
-        ...args,
-        wslDistro: ctx.result.wslDistro
-      })
-    }
-    return outcome
   })
 }
 

@@ -26,16 +26,12 @@ import {
   agentHookFailureLine
 } from './AgentHookInstallFailedDialog'
 
-// Placeholder rows while a cold local detection runs, so the open list does not jump.
-const LOADING_ROW_COUNT = 3
-
 export function AgentStatusHooksSetting({
   settings
 }: {
   settings: GlobalSettings
 }): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
   const enabled = settings.agentStatusHooksEnabled !== false
   // Only a profile born on this desktop edits hooks per agent; every other profile keeps main's one switch.
   const listed = readAgentHookAdmission(settings) !== undefined && !isPairedWebClientWindow()
@@ -44,67 +40,102 @@ export function AgentStatusHooksSetting({
     // Confirm only a committed save; a failed one leaves the switch on its saved value.
     void appStoreActions.updateSettingsOrThrow({ agentStatusHooksEnabled: !enabled }).then(
       () => {
-        setOpen(false)
         if (listed && enabled) {
           toast.success(t('agentHooks.disabledAll', 'Disabled CLI hooks'))
         }
       },
-      (error: unknown) => console.error('Failed to update settings:', error)
+      () =>
+        toast.error(
+          t('settings.agents.localSaveFailed', 'Agent settings could not be saved. Try again.')
+        )
     )
   }
+  return listed && enabled ? (
+    <AgentHookList settings={settings} title={title} onToggle={toggle} />
+  ) : (
+    <SettingsSwitchRow
+      label={title}
+      description={getAgentStatusHooksDescription(t)}
+      checked={enabled}
+      onChange={toggle}
+      ariaLabel={title}
+    />
+  )
+}
+
+function AgentHookList({
+  settings,
+  title,
+  onToggle
+}: {
+  settings: GlobalSettings
+  title: string
+  onToggle: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
   return (
     <>
       <SettingsSwitchRow
         label={
-          listed && enabled ? (
-            <button
-              type="button"
-              aria-expanded={open}
-              aria-label={title}
-              onClick={() => setOpen(!open)}
-              className="-mx-1 -my-0.5 inline-flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-            >
-              {title}
-              <ChevronRight
-                aria-hidden
-                className={cn(
-                  'size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
-                  open && 'rotate-90'
-                )}
-              />
-            </button>
-          ) : (
-            title
-          )
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={title}
+            onClick={() => setOpen(!open)}
+            className="-mx-1 -my-0.5 inline-flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+          >
+            {title}
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+                open && 'rotate-90'
+              )}
+            />
+          </button>
         }
         description={getAgentStatusHooksDescription(t)}
-        checked={enabled}
-        onChange={toggle}
+        checked
+        onChange={onToggle}
         ariaLabel={title}
       />
-      {listed && enabled && open ? <AgentHookRows settings={settings} /> : null}
+      {open ? <DetectedAgentHookRows settings={settings} /> : null}
     </>
   )
 }
 
-function setAgentHookEnabled(args: { agent: string; enabled: boolean; retry?: boolean }): void {
-  void window.api.settings
-    .setAgentHookEnabled?.(args)
-    .catch((error: unknown) => console.error('Failed to save agent hooks:', error))
+// Reads the inventory only while open; rows mount once it is known so they never shift.
+function DetectedAgentHookRows({
+  settings
+}: {
+  settings: GlobalSettings
+}): React.JSX.Element | null {
+  const { detectedIds } = useDetectedAgents({ kind: 'local' }, 'all')
+  return detectedIds ? <AgentHookRows settings={settings} detectedIds={detectedIds} /> : null
 }
 
-/** Main keeps each agent's latest failed install; an open list reads it and follows its updates. */
+/** Main keeps each agent's latest failed hook write; an open list reads it and follows its updates. */
 function useAgentHookInstallFailures(): ReadonlyMap<string, AgentHookInstallStatus> {
   const [failures, setFailures] = useState<ReadonlyMap<string, AgentHookInstallStatus>>(new Map())
   useEffect(() => {
     let live = true
+    let updated = false
     const apply = (list: AgentHookInstallStatus[]): void => {
       if (live) {
         setFailures(new Map(list.map((status) => [status.agent, status])))
       }
     }
-    const unsubscribe = window.api.settings.onAgentHookInstallFailures?.(apply)
-    void window.api.settings.getAgentHookInstallFailures?.().then(apply)
+    const unsubscribe = window.api.settings.onAgentHookInstallFailures?.((list) => {
+      updated = true
+      apply(list)
+    })
+    // An update that lands first is newer than this snapshot.
+    void window.api.settings.getAgentHookInstallFailures?.().then((list) => {
+      if (!updated) {
+        apply(list)
+      }
+    })
     return () => {
       live = false
       unsubscribe?.()
@@ -113,24 +144,35 @@ function useAgentHookInstallFailures(): ReadonlyMap<string, AgentHookInstallStat
   return failures
 }
 
-function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.Element {
+type RowSave = { request: number; retry?: boolean }
+let rowSaveRequests = 0
+const nextRowSaveRequest = (): number => ++rowSaveRequests
+
+function AgentHookRows({
+  settings,
+  detectedIds
+}: {
+  settings: GlobalSettings
+  detectedIds: readonly string[]
+}): React.JSX.Element {
   const t = useTranslate()
-  const { detectedIds } = useDetectedAgents({ kind: 'local' }, 'all')
   const failures = useAgentHookInstallFailures()
+  // Each row's latest save request, with the choice Try again sends once it fails.
+  const [saves, setSaves] = useState<ReadonlyMap<string, RowSave>>(new Map())
   const [details, setDetails] = useState<string | null>(null)
-  if (!detectedIds) {
-    return (
-      <SettingsGroupNestedRows className="pb-3">
-        <div aria-hidden>
-          {Array.from({ length: LOADING_ROW_COUNT }, (_, index) => (
-            <div key={index} className="flex min-h-7 items-center gap-2.5 py-0.5">
-              <span className="size-4 shrink-0 rounded-sm bg-muted" />
-              <span className="h-2 w-24 rounded-sm bg-muted" />
-              <span className="ml-auto h-5 w-9 shrink-0 rounded-full bg-muted" />
-            </div>
-          ))}
-        </div>
-      </SettingsGroupNestedRows>
+  const save = (args: { agent: string; enabled: boolean; retry?: boolean }): void => {
+    const request = nextRowSaveRequest()
+    const settle = (failed: boolean): void =>
+      setSaves((current) =>
+        // An older request's result never overwrites a newer one's.
+        (current.get(args.agent)?.request ?? request) === request
+          ? new Map(current).set(args.agent, { request, retry: failed ? args.enabled : undefined })
+          : current
+      )
+    setSaves((current) => new Map(current).set(args.agent, { request }))
+    void window.api.settings.setAgentHookEnabled?.(args).then(
+      () => settle(false),
+      () => settle(true)
     )
   }
   const agents = getAgentCatalog().filter(
@@ -144,8 +186,30 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
   return (
     <SettingsGroupNestedRows className="pb-3">
       {agents.map((entry) => {
-        const checked = isAgentStatusHooksEnabledForAgent(settings, entry.id)
-        const failure = checked ? failures.get(entry.id) : undefined
+        const selected = isAgentStatusHooksEnabledForAgent(settings, entry.id)
+        const failure = failures.get(entry.id)
+        // Main keeps a failed install only while selected and a failed removal only while not, so either flips the row.
+        const checked = selected !== Boolean(failure)
+        const saveError = saves.get(entry.id)?.retry
+        const saveLine = t(
+          'settings.agents.localSaveFailedAgent',
+          '{{agent}} settings could not be saved. Try again.',
+          { agent: entry.label }
+        )
+        const box =
+          saveError !== undefined
+            ? {
+                line: saveLine,
+                label: saveLine,
+                open: () => save({ agent: entry.id, enabled: saveError })
+              }
+            : failure && selected
+              ? {
+                  line: agentHookFailureLine(failure, t),
+                  label: agentHookFailedTitle(entry.label, t),
+                  open: () => setDetails(entry.id)
+                }
+              : null
         return (
           <div key={entry.id} className="flex min-h-7 items-start gap-2.5 py-0.5 text-sm">
             <span className="flex h-5 shrink-0 items-center">
@@ -153,17 +217,15 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
             </span>
             <div className="min-w-0 flex-1">
               <div className="leading-5 [overflow-wrap:anywhere]">{entry.label}</div>
-              {failure ? (
+              {box ? (
                 <button
                   type="button"
-                  aria-label={agentHookFailedTitle(entry.label, t)}
-                  onClick={() => setDetails(entry.id)}
+                  aria-label={box.label}
+                  onClick={box.open}
                   className="mt-0.5 mb-1.5 flex w-fit max-w-full items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-left text-xs text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   <TriangleAlert className="mt-px size-3.5 shrink-0 text-destructive" />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">
-                    {agentHookFailureLine(failure, t)}
-                  </span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{box.line}</span>
                   <ChevronRight
                     aria-hidden
                     className="mt-px size-3.5 shrink-0 text-muted-foreground"
@@ -174,7 +236,7 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
             <Switch
               checked={checked}
               aria-label={entry.label}
-              onCheckedChange={(next) => setAgentHookEnabled({ agent: entry.id, enabled: next })}
+              onCheckedChange={(next) => save({ agent: entry.id, enabled: next })}
             />
           </div>
         )
@@ -184,9 +246,7 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
           status={detailsFailure}
           label={detailsEntry.label}
           onClose={() => setDetails(null)}
-          onTryAgain={() =>
-            setAgentHookEnabled({ agent: detailsEntry.id, enabled: true, retry: true })
-          }
+          onTryAgain={() => save({ agent: detailsEntry.id, enabled: true, retry: true })}
         />
       ) : null}
     </SettingsGroupNestedRows>

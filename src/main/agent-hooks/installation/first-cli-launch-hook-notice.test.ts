@@ -1,164 +1,144 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readAgentHookAdmission } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { TerminalRunFactsRegister } from '../../runtime/terminal/lifecycle/terminal-run-facts'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { paneKeyPtyId, ptyPaneKey, rememberPaneKeyForPty } from '../../ipc/pty/pane/key-state'
+import { AgentHookServer } from '../server/agent-hook-server'
 import {
-  noteCommittedCliAgentLaunch,
+  buildBody,
+  FRESH_PANE,
+  GOOD_PANE,
+  PANE,
+  postHookEvent
+} from '../server/testing/server.test-fixtures'
+import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
+import { applyHookSettings, hookServerSettings } from './agent-hook-host-settings'
+import {
+  bindFirstCliLaunch,
+  firstLocalCliHookListener,
   resetFirstCliLaunchHookNoticeForTesting,
-  type CliLaunch,
-  type FirstCliLaunchStore,
-  type FirstCliLaunchVerdict
+  type FirstCliLaunchStore
 } from './first-cli-launch-hook-notice'
 
-type Settings = ReturnType<FirstCliLaunchStore['getSettings']>
-type TestStore = FirstCliLaunchStore & {
-  settings: Settings
-  writes: number
-  commit: (edit: (current: Settings) => Settings | null) => Promise<void>
+class FixtureServer extends AgentHookServer {
+  constructor() {
+    super()
+    this._setOpenCodeBinderDepsForTests({
+      dbPath: () => ':memory:',
+      listSessions: async () => [],
+      listPanes: () => [],
+      sweep: async () => []
+    })
+  }
 }
 
-/** Mirrors the profile's durable queue: one mutation at a time, each judged against the record as it lands. */
-function profileStore(settings: Settings): TestStore {
-  let queue = Promise.resolve()
-  const store: TestStore = {
+type Settings = Partial<GlobalSettings>
+let server: FixtureServer
+let notices: { ptyId: string; notice: AgentHookNotice }[]
+
+/** The profile as main sees it: writes judged against the current record; listeners re-apply hook settings. */
+function profile(settings: Settings) {
+  const calls = { reads: 0, writes: 0 }
+  const store = {
     settings,
-    writes: 0,
-    getSettings: () => store.settings,
-    commit: (edit) => {
-      const run = queue.then(async () => {
-        await Promise.resolve()
-        const next = edit(store.settings)
-        if (next) {
-          store.settings = next
-          store.writes += 1
-        }
-      })
-      queue = run
-      return run
+    calls,
+    getSettings: () => {
+      calls.reads += 1
+      return store.settings
     },
-    updateSettingsAndFlush: (_updates, options) =>
-      store.commit((current) =>
-        options.shouldUpdate(current) ? { ...current, ...options.deriveUpdates(current) } : null
-      )
-  }
+    updateSettingsAndFlush: async (_updates, options) => {
+      calls.writes += 1
+      await Promise.resolve()
+      if (options.shouldUpdate(store.settings)) {
+        store.settings = { ...store.settings, ...options.deriveUpdates(store.settings) }
+        applyHookSettings(server, store.settings)
+      }
+    }
+  } satisfies FirstCliLaunchStore & { settings: Settings; calls: typeof calls }
+  bindFirstCliLaunch({ store, sendToPty: (ptyId, notice) => notices.push({ ptyId, notice }) })
   return store
 }
 
 const awaiting = (): Settings => ({
-  agentHookAdmission: { version: 3, phase: 'awaiting_launch', selectedHookIds: ['codex', 'claude'] }
+  agentStatusHooksEnabled: true,
+  agentHookAdmission: { version: 3, phase: 'awaiting_launch', selectedHookIds: ['claude'] }
+})
+const sessionStart = (paneKey: string) =>
+  buildBody({ hook_event_name: 'SessionStart', session_id: 's1' }, { paneKey })
+
+async function startServer(settings: Settings): Promise<void> {
+  server = new FixtureServer()
+  await server.start(hookServerSettings(settings, () => null))
+}
+
+beforeEach(() => {
+  notices = []
+  resetFirstCliLaunchHookNoticeForTesting()
+  rememberPaneKeyForPty('pty-local', PANE)
+  rememberPaneKeyForPty('pty-wsl', GOOD_PANE)
+  wslLocalPtyPresence.noteLive('pty-wsl', 'Ubuntu')
 })
 
-const parseFailure: AgentHookInstallStatus = {
-  agent: 'codex',
-  state: 'error',
-  configPath: '/tmp/hooks.json',
-  managedHooksPresent: false,
-  detail: 'Could not parse Codex hooks.json'
-}
+afterEach(() => {
+  server.stop()
+  wslLocalPtyPresence.noteExited('pty-wsl')
+  paneKeyPtyId.clear()
+  ptyPaneKey.clear()
+})
 
-const register = new TerminalRunFactsRegister()
-register.recordSpawnCommit({ id: 'fresh', incarnationId: 'a' })
-register.recordSpawnCommit({ id: 'cold', incarnationId: 'b', coldRestore: {} })
-register.recordSpawnCommit({ id: 'attached', incarnationId: 'c', isReattach: true })
+it('shows the notice once, to the pane owner, on the first local CLI hook', async () => {
+  const store = profile(awaiting())
+  await startServer(store.settings)
+  await Promise.all([
+    postHookEvent(server, sessionStart(PANE)),
+    postHookEvent(server, sessionStart(PANE))
+  ])
+  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
+  await postHookEvent(server, sessionStart(PANE))
+  expect(store.calls.writes).toBe(1)
+  expect(notices).toHaveLength(1)
+})
 
-function launch(
-  store: FirstCliLaunchStore,
-  verify: () => Promise<FirstCliLaunchVerdict>,
-  sent: AgentHookNotice[],
-  launchRequest: CliLaunch = {},
-  ptyId = 'fresh'
-): Promise<boolean> {
-  return noteCommittedCliAgentLaunch(
-    {
-      agent: 'codex',
-      launch: launchRequest,
-      run: register.read(ptyId, undefined),
-      send: (notice) => sent.push(notice)
-    },
-    { store, verify }
+it('ignores remote, WSL guest and chat hooks, staying armed for a local one', async () => {
+  const store = profile(awaiting())
+  await startServer(store.settings)
+  server.ingestRemote(
+    { paneKey: PANE, source: 'claude', payload: { agentType: 'claude', state: 'working' } },
+    'ssh-host'
   )
-}
+  await postHookEvent(server, sessionStart(GOOD_PANE))
+  // A chat session's pane key has no local terminal behind it.
+  await postHookEvent(server, sessionStart(FRESH_PANE))
+  expect(store.calls.writes).toBe(0)
+  await postHookEvent(server, sessionStart(PANE))
+  await vi.waitFor(() => expect(notices).toHaveLength(1))
+})
 
-describe('first CLI launch hooks notice', () => {
-  beforeEach(() => resetFirstCliLaunchHookNoticeForTesting())
+it('does not show it again after a restart once settled', async () => {
+  const store = profile(awaiting())
+  await startServer(store.settings)
+  await postHookEvent(server, sessionStart(PANE))
+  await vi.waitFor(() => expect(notices).toHaveLength(1))
+  server.stop()
+  resetFirstCliLaunchHookNoticeForTesting()
+  const restarted = profile(JSON.parse(JSON.stringify(store.settings)))
+  await startServer(restarted.settings)
+  await postHookEvent(server, sessionStart(PANE))
+  expect(restarted.calls).toEqual({ reads: 0, writes: 0 })
+  expect(notices).toHaveLength(1)
+})
 
-  it('settles only the phase, so a durable edit made during verification survives', async () => {
-    const store = profileStore(awaiting())
-    let finish!: (verdict: FirstCliLaunchVerdict) => void
-    const sent: AgentHookNotice[] = []
-    const result = launch(store, () => new Promise((resolve) => (finish = resolve)), sent)
-    await store.commit((current) => ({
-      ...current,
-      agentHookAdmission: { version: 3, phase: 'awaiting_launch', selectedHookIds: ['codex'] }
-    }))
-    finish('installed')
-    expect(await result).toBe(true)
-    expect(store.settings.agentHookAdmission).toEqual({
-      version: 3,
-      phase: 'settled',
-      selectedHookIds: ['codex']
-    })
-    expect(sent).toEqual([{ kind: 'on' }])
-
-    resetFirstCliLaunchHookNoticeForTesting()
-    const off = profileStore(awaiting())
-    const offSent: AgentHookNotice[] = []
-    const pending = launch(off, () => new Promise((resolve) => (finish = resolve)), offSent)
-    await off.commit((current) => ({ ...current, agentStatusHooksEnabled: false }))
-    finish('installed')
-    expect(await pending).toBe(false)
-    expect(readAgentHookAdmission(off.settings)?.phase).toBe('awaiting_launch')
-    expect(offSent).toEqual([])
-  })
-
-  it.each([100, 1000])('runs one verification for %i concurrent launches', async (count) => {
-    for (const verdict of [parseFailure, 'installed'] as const) {
-      resetFirstCliLaunchHookNoticeForTesting()
-      const store = profileStore(awaiting())
-      let verifications = 0
-      const verify = async () => {
-        verifications += 1
-        return verdict
-      }
-      const sent: AgentHookNotice[] = []
-      const results = await Promise.all(
-        Array.from({ length: count }, () => launch(store, verify, sent))
-      )
-      expect(verifications).toBe(1)
-      expect(store.writes).toBe(verdict === 'installed' ? 1 : 0)
-      expect(results.filter(Boolean)).toHaveLength(verdict === 'installed' ? 1 : 0)
-      expect(sent).toEqual([
-        verdict === 'installed' ? { kind: 'on' } : { kind: 'failed', status: parseFailure }
-      ])
-    }
-  })
-
-  it('never counts a restored, reopened, attached or remote launch, even after a restart', async () => {
-    const store = profileStore(awaiting())
-    let verifications = 0
-    const verify = async () => {
-      verifications += 1
-      return 'installed' as const
-    }
-    const sent: AgentHookNotice[] = []
-    for (const [request, ptyId] of [
-      [{ reopensPane: true }, 'fresh'],
-      [{ spawnIntent: 'automatic-restore' }, 'fresh'],
-      [{ resumeProviderSession: { id: 's' } }, 'fresh'],
-      [{ wslDistro: 'Ubuntu' }, 'fresh'],
-      [{ connectionId: 'ssh-1' }, 'fresh'],
-      [{}, 'cold'],
-      [{}, 'attached']
-    ] as const) {
-      expect(await launch(store, verify, sent, request, ptyId)).toBe(false)
-    }
-    expect(verifications).toBe(0)
-    expect(await launch(store, verify, sent)).toBe(true)
-
-    resetFirstCliLaunchHookNoticeForTesting()
-    const reopened = profileStore(JSON.parse(JSON.stringify(store.settings)))
-    expect(await launch(reopened, verify, sent)).toBe(false)
-    expect(sent).toEqual([{ kind: 'on' }])
-  })
+it('gives existing and already-shown profiles no listener, so their hooks never touch the profile', async () => {
+  const settled: Settings = {
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
+  }
+  expect(firstLocalCliHookListener(settled)).toBeUndefined()
+  expect(firstLocalCliHookListener({ agentStatusHooksEnabled: true })).toBeUndefined()
+  const store = profile(settled)
+  await startServer(store.settings)
+  await postHookEvent(server, sessionStart(PANE))
+  expect(store.calls).toEqual({ reads: 0, writes: 0 })
+  expect(notices).toEqual([])
 })

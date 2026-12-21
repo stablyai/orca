@@ -199,7 +199,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     source: AgentHookSource,
     aliasedBody: unknown
   ): NormalizedLocalHook['event'] {
-    if (!this.acceptsHook(source, aliasedBody)) {
+    if (!this.acceptsHook(source, aliasedBody, true)) {
       return null
     }
     const normalized = this.normalizeLocalHookPayload(source, aliasedBody)

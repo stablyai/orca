@@ -113,6 +113,13 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
   }
 
   protected hookPaneAgent: HookServerStartOptions['hookPaneAgent']
+  protected firstLocalHook: HookServerStartOptions['firstLocalHook']
+
+  protected takeLocalHookOptions(options: HookServerStartOptions | undefined): void {
+    this.hookPaneAgent = options?.hookPaneAgent
+    this.allowLocalHook = options?.allowLocalHook
+    this.firstLocalHook = options?.firstLocalHook
+  }
 
   // OpenClaude shares Claude's route. Replay can precede restoration of the terminal title.
   private claudeHookAgent(body: unknown, paneKey?: string) {
@@ -145,15 +152,20 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     return this.allowLocalHook?.('claude', this.hookPaneKey(body)) !== false
   }
 
-  protected acceptsHook(source: AgentHookSource, body: unknown): boolean {
+  /** `live`: a hook just received over HTTP, not a replay or a recheck. */
+  protected acceptsHook(source: AgentHookSource, body: unknown, live = false): boolean {
     if (!this.allowLocalHook) {
       return true
     }
     const paneKey = this.hookPaneKey(body)
     const agent = source === 'claude' ? this.claudeHookAgent(body, paneKey) : source
-    return agent
+    const accepted = agent
       ? this.allowLocalHook(agent, paneKey)
       : this.allowLocalHook('claude', paneKey) || this.allowLocalHook('openclaude', paneKey)
+    if (accepted && live && paneKey) {
+      this.firstLocalHook?.(paneKey)
+    }
+    return accepted
   }
 
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {

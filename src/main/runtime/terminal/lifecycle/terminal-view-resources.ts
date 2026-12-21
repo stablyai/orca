@@ -2,11 +2,6 @@ import { optionCatalogAgent } from '../../../../shared/agent-session/options/opt
 import type { EndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
-import {
-  noteCommittedCliAgentLaunch,
-  type CliLaunch
-} from '../../../agent-hooks/installation/first-cli-launch-hook-notice'
-import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   TerminalIdentityRawInputs,
@@ -339,8 +334,6 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     getPty: (ptyId) => this.ptysById.get(ptyId) ?? null,
     touchSnapshot: (ptyId) => this.touchMobileSessionSnapshotsForPty(ptyId),
     pendingAttach: (ptyId) => this.mainDaemonAttachments.pending(ptyId),
-    typedInputRevision: (ptyId) => this.terminalRunFacts.readTypedInputRevision(ptyId),
-    onTypedAgentLaunch: (ptyId, agent) => this.noteCliAgentLaunch(ptyId, agent, 'typed'),
     finishDelayedSnapshot: (ptyId, changed) => {
       if (this.mobileSessionTabListeners.size > 0) {
         this.mobileSessionTabsAgentStatusHeartbeat.observeSemanticTitle(ptyId)
@@ -357,21 +350,6 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     hasMobileSubscribers: (ptyId) => (this.mobileSubscribers.get(ptyId)?.size ?? 0) > 0,
     ensureProviderAttach: (ptyId) => this.mainDaemonAttachments.ensure(ptyId)
   })
-
-  /** A committed CLI agent launch, passed through; the first fresh local one shows the hooks notice. */
-  noteCliAgentLaunch<A extends string | null>(ptyId: string, agent: A, launch: CliLaunch): A {
-    const pty = this.ptysById.get(ptyId)
-    const run = this.terminalRunFacts.read(ptyId, pty?.incarnationId)
-    if (!pty?.connectionId && !this.wslDistroByPtyId.has(ptyId)) {
-      if (!agent && launch !== 'typed' && run.freshSpawn) {
-        // A new bare shell starts idle: an agent typed in it later is the user's own launch.
-        this.ptyForegroundAgent.noteIdleShell(ptyId)
-      }
-      const send = (notice: AgentHookNotice) => this.notifier?.agentHookNotice?.(ptyId, notice)
-      void noteCommittedCliAgentLaunch({ agent, launch, run, send })
-    }
-    return agent
-  }
 
   /** The window hears of a terminal's driver only for a terminal it shows. */
   protected notifyWindowOfTerminalDriver(ptyId: string, next: RuntimeTerminalDriverState): void {

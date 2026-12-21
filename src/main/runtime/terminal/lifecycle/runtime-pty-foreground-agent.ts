@@ -17,10 +17,6 @@ type Dependencies = {
   finishDelayedSnapshot(ptyId: string, changed: boolean): void
   /** Main's attach of a surviving session, while in flight; it can restore the launch's agent. */
   pendingAttach(ptyId: string): Promise<unknown> | undefined
-  /** Typed (non-pointer) driving input on the PTY's process; Orca's own and orchestration writes don't count. */
-  typedInputRevision?(ptyId: string): number
-  /** An agent appeared in a shell main saw idle, after the user typed there. */
-  onTypedAgentLaunch?(ptyId: string, agent: TerminalAgent): void
 }
 
 const NATIVE_CLAUDE_VERSION_NAME = /^\d+\.\d+\.\d+$/
@@ -40,8 +36,6 @@ export class RuntimePtyForegroundAgent {
   // Dropped when a load() read or forget() supersedes the PTY's foreground, so an older scan cannot write.
   // Identify reads never write foregroundAgent, so they leave a running scan's answer standing.
   private readonly foregroundEpochs = new Map<string, object>()
-  // Typed input count when a scan or a fresh spawn last showed the shell idle.
-  private readonly idleTypedRevision = new Map<string, number>()
 
   constructor(private readonly deps: Dependencies) {}
 
@@ -167,7 +161,6 @@ export class RuntimePtyForegroundAgent {
     this.delayedTitles.delete(ptyId)
     this.confirmedByPtyId.delete(ptyId)
     this.foregroundEpochs.delete(ptyId)
-    this.idleTypedRevision.delete(ptyId)
   }
 
   private async load(ptyId: string, afterTitle: number): Promise<boolean> {
@@ -187,37 +180,14 @@ export class RuntimePtyForegroundAgent {
       result.controller !== this.deps.getController() ||
       this.deps.getPty(ptyId) !== pty ||
       !pty.connected ||
-      pty.launchAgent
+      pty.launchAgent ||
+      pty.foregroundAgent === agent
     ) {
-      return false
-    }
-    this.noteTypedLaunch(ptyId, agent)
-    if (pty.foregroundAgent === agent) {
       return false
     }
     pty.foregroundAgent = agent
     this.deps.touchSnapshot(ptyId)
     return true
-  }
-
-  /** Baselines typed input while the shell is idle; an agent already running at attach never counts. */
-  noteIdleShell(ptyId: string): void {
-    const typed = this.deps.typedInputRevision?.(ptyId)
-    if (typed !== undefined) {
-      this.idleTypedRevision.set(ptyId, typed)
-    }
-  }
-
-  private noteTypedLaunch(ptyId: string, agent: TerminalAgent | null): void {
-    if (!agent) {
-      this.noteIdleShell(ptyId)
-      return
-    }
-    const idle = this.idleTypedRevision.get(ptyId)
-    this.idleTypedRevision.delete(ptyId)
-    if (idle !== undefined && (this.deps.typedInputRevision?.(ptyId) ?? 0) > idle) {
-      this.deps.onTypedAgentLaunch?.(ptyId, agent)
-    }
   }
 
   /** The agent now in the PTY's foreground, whoever launched it. */

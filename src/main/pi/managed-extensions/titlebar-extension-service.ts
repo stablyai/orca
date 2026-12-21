@@ -1,5 +1,4 @@
 import { materializeOmpFreshConfig } from '../../../shared/agent-launch/startup/omp-fresh-config'
-import { notePluginStatusWrite } from '../../agent-hooks/installation/plugin-status-write'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -127,9 +126,6 @@ export class PiTitlebarExtensionService {
     options?: { includeStatusExtension?: boolean }
   ): PiManagedExtensionEnv {
     const includeStatusExtension = options?.includeStatusExtension !== false
-    if (includeStatusExtension) {
-      notePluginStatusWrite(kind, false)
-    }
     if (kind === 'prime-agent' && !includeStatusExtension) {
       return { sourceAgentDir }
     }
@@ -159,14 +155,17 @@ export class PiTitlebarExtensionService {
     const statusExtensionPath = join(extensionsDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
     const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
     const statusResult = this.writeManagedExtension(statusExtensionPath, statusSource)
-    const writtenPath =
-      statusResult === 'written'
-        ? statusExtensionPath
-        : kind === 'omp'
-          ? this.writeOmpFallbackStatusExtension(statusSource)
-          : undefined
-    notePluginStatusWrite(kind, writtenPath !== undefined)
-    return { extensionDir: extensionsDir, sourceAgentDir, statusExtensionPath: writtenPath }
+
+    return {
+      extensionDir: extensionsDir,
+      sourceAgentDir,
+      statusExtensionPath:
+        statusResult === 'written'
+          ? statusExtensionPath
+          : kind === 'omp'
+            ? this.writeOmpFallbackStatusExtension(statusSource)
+            : undefined
+    }
   }
 
   buildFreshOmpEnv(): Record<string, string> {
@@ -203,11 +202,9 @@ export class PiTitlebarExtensionService {
     // Bare shells must not recreate deleted agent homes (#10196) or write into one whose CLI is gone (#43445).
     const materializeDefaultHome = options?.materializeDefaultHome !== false
     if (!materializeDefaultHome && (options?.cliOnPath === false || !existsSync(sourceAgentDir))) {
-      notePluginStatusWrite(kind, false)
       if (kind === 'omp' && includeStatusExtension) {
         const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
         const statusExtensionPath = this.writeOmpFallbackStatusExtension(statusSource)
-        notePluginStatusWrite(kind, statusExtensionPath !== undefined)
         return statusExtensionPath
           ? { ...freshConfigEnv, ORCA_OMP_STATUS_EXTENSION: statusExtensionPath }
           : freshConfigEnv

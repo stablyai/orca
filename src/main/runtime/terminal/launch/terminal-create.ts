@@ -247,7 +247,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             )
             this.rememberSavedTerminalLaunchResult(result.id, result)
           }
-          this.watchLaunchedAgent(pty, this.noteCliAgentLaunch(result.id, launched, launchOpts))
+          this.watchLaunchedAgent(pty, launched)
           recordPtySurface(id, pty)
         }
         const handle = pty ? this.issuePtyHandle(pty) : preAllocatedHandle

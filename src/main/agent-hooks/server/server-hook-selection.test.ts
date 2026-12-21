@@ -1,5 +1,5 @@
 import { tmuxInnerSubject } from '../../../shared/agent-hook-listener/presence/tmux-selected-status'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentHookServer } from './agent-hook-server'
 import {
   buildBody,
@@ -50,8 +50,17 @@ const select = (
     agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds }
   })
 
+const START = Date.parse('2026-01-01T00:00:00Z')
+
 let server: FixtureServer
-afterEach(() => server.stop())
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(START)
+})
+afterEach(() => {
+  server.stop()
+  vi.useRealTimers()
+})
 
 it('blocks cached local hooks after deselection while accepting the selected sibling and relay posts', async () => {
   server = new FixtureServer()
@@ -69,7 +78,7 @@ it('blocks cached local hooks after deselection while accepting the selected sib
     connectionId: 'wsl:Ubuntu'
   }
   await postHookEvent(server, denied, '/hook/pi')
-  await server.replay({ ...denied, source: 'pi', receivedAt: Date.now() })
+  await server.replay({ ...denied, source: 'pi', receivedAt: START })
   expect(server.getStatusSnapshotForPane(GOOD_PANE)).toEqual([])
   const sibling = buildBody(
     { hook_event_name: 'SessionStart', sessionID: 'ses-live' },
@@ -83,7 +92,7 @@ it('blocks cached local hooks after deselection while accepting the selected sib
     paneKey: FRESH_PANE,
     tabId: 'tab-fresh',
     source: 'pi',
-    receivedAt: Date.now()
+    receivedAt: START
   })
   expect(server.getStatusSnapshotForPane(FRESH_PANE)[0]?.agentType).toBe('pi')
   server.setStatusHooksEnabled(true, select('claude'))
@@ -115,7 +124,7 @@ it('admits unattributed shared posts when either Claude agent is selected', asyn
     ...body,
     payload: { ...body.payload, prompt: 'replay' },
     source: 'claude',
-    receivedAt: Date.now()
+    receivedAt: START
   })
   expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('replay')
 })
@@ -144,7 +153,7 @@ it('separates OpenClaude and Claude on their shared live and replay route', asyn
         { paneKey: FRESH_PANE, tabId: 'tab-fresh' }
       ),
       source: 'claude',
-      receivedAt: Date.now()
+      receivedAt: START
     })
   await replay('claude')
   expect(server.getStatusSnapshotForPane(FRESH_PANE)).toEqual([])

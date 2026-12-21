@@ -139,13 +139,14 @@ export function registerSettingsHandlers(
     if (hookResult) {
       void Promise.all([
         import('../../agent-hooks/installation/agent-hook-enable-result'),
-        import('../../agent-hooks/installation/first-cli-launch-hook-notice'),
-        hookResult
-      ]).then(([{ publishAgentHookResult }, { noteGlobalCliDefault }, statuses]) => {
-        publishAgentHookResult(store, statuses)
-        return noteGlobalCliDefault(store, before, result, statuses, (notice) => {
+        import('../../agent-hooks/installation/first-cli-launch-hook-notice')
+      ]).then(async ([{ publishAgentHookResult, readAgentHookInstallFailures }, notice]) => {
+        const finish = notice.noteAgentHookSettingsEdit(store, before, result)
+        const statuses = await hookResult
+        publishAgentHookResult(store)
+        await finish(statuses, readAgentHookInstallFailures(store), (next) => {
           if (!event.sender.isDestroyed()) {
-            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, notice)
+            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
           }
         })
       })
