@@ -1,3 +1,4 @@
+import { BOT_ANSWER_CORRECTION } from '../../../rpc/methods/orchestration/messaging/bot-request-answer'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { PeerMailRelayPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -64,13 +65,22 @@ export function storePeerReply(
     },
     // The reply and the question it settles commit together, so a replay finds both done.
     onFirstStore: () => {
-      if (payload.botAnswer) {
-        const { requestId } = payload.botAnswer
-        retireBotRequestNotice(db, requestId, payload.threadId ?? requestId, {
-          conversationId: conversation.conversation_id
-        })
-      }
       settlePeerQuestionsOut(db, conversation.conversation_id, payload)
+      if (!payload.botAnswer) {
+        return undefined
+      }
+      const { requestId, view } = payload.botAnswer
+      const seen = retireBotRequestNotice(db, requestId, payload.threadId ?? requestId, {
+        conversationId: conversation.conversation_id
+      })
+      return seen
+        ? {
+            payload: JSON.stringify({
+              requestId,
+              botAnswer: { ...view, correction: BOT_ANSWER_CORRECTION }
+            })
+          }
+        : undefined
     }
   })
   return stored.duplicate ? undefined : stored.message

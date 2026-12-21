@@ -15,6 +15,8 @@ import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/
 import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
 
+export const BOT_ANSWER_CORRECTION = 'This answer supersedes the earlier notice about this request.'
+
 /** The payload a reply to a request carries: what the sender does with the answer. */
 export function botAnswerPayload(
   db: OrchestrationDb,
@@ -62,7 +64,7 @@ export function botAnswerOf(
   // and the card shows the newest. Only the first records the outcome.
   const view = botAnswerView(record, answer?.posted ?? false, shownInRoom)
   if (answer?.supersededNotice) {
-    view.correction = 'This answer supersedes the earlier notice that this request went unanswered.'
+    view.correction = BOT_ANSWER_CORRECTION
   }
   return { botAnswer: { requestId: original.id, view } }
 }

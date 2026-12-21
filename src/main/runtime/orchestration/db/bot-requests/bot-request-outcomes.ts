@@ -59,14 +59,11 @@ export function recordBotAnswer(
   settleAwaitedQuestion(this, messageId)
   if (before === 'unanswered' || before === 'dropped') {
     const request = this.getMessageById(messageId)
-    const route = this.getPeerMailMessage(messageId)
-    const peer = route && this.getPeerMailConversation(route.conversation_id)?.role === 'peer'
     if (
-      peer ||
-      (request &&
-        retireBotRequestNotice(this, messageId, request.thread_id ?? messageId, {
-          sender: request.to_handle
-        }))
+      request &&
+      retireBotRequestNotice(this, messageId, request.thread_id ?? messageId, {
+        sender: request.to_handle
+      })
     ) {
       return { posted: false, supersededNotice: true }
     }
@@ -207,7 +204,7 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
   })
 }
 
-/** A bot's replies carry an answer payload. Its terminal notice alone names the request without one. */
+/** Only a notice the asker already read needs a correction. Later answers follow a payload, not a notice. */
 export function retireBotRequestNotice(
   db: OrchestrationDb,
   requestId: string,
@@ -215,19 +212,20 @@ export function retireBotRequestNotice(
   route: { sender: string } | { conversationId: string }
 ): boolean {
   const notice = db.db
-    .prepare(`SELECT m.id FROM messages m INDEXED BY idx_thread
+    .prepare(`SELECT m.id, m.read, m.payload IS NULL AS is_notice FROM messages m INDEXED BY idx_thread
     LEFT JOIN peer_mail_messages peer ON peer.message_id=m.id
-    WHERE m.thread_id=? AND m.reply_to=? AND m.payload IS NULL AND m.type='status'
-      AND peer.conversation_id IS ? AND (peer.conversation_id IS NOT NULL OR m.from_handle=?)`)
+    WHERE m.thread_id=? AND m.reply_to=? AND m.type='status'
+      AND peer.conversation_id IS ? AND (peer.conversation_id IS NOT NULL OR m.from_handle=?)
+    ORDER BY m.rowid DESC LIMIT 1`)
     .get(
       threadId,
       requestId,
       'conversationId' in route ? route.conversationId : null,
       'sender' in route ? route.sender : null
     )
-  if (typeof notice?.id !== 'string') {
+  if (typeof notice?.id !== 'string' || notice.is_notice !== 1) {
     return false
   }
   db.markAsReadAndDelivered([notice.id], { kind: 'reply' })
-  return true
+  return notice.read === 1
 }
