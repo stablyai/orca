@@ -32,6 +32,13 @@ export function openBotConnectorPage(rowKey: string | null): void {
   listeners.forEach((listener) => listener())
 }
 
+/** Moves a page to its connector's new key, unless another page was opened since. */
+export function followBotConnectorPage(from: string, to: string): void {
+  if (openPage === from) {
+    openBotConnectorPage(to)
+  }
+}
+
 export function forgetBotConnectorPage(rowKey: string): void {
   if (openPage === rowKey) {
     openBotConnectorPage(null)

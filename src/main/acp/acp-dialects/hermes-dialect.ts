@@ -129,5 +129,6 @@ export const HERMES_ACP_DIALECT: AcpDialect = {
   request: decisionRequest,
   requestEndsWithPrompt,
   reopenMovesSession: true,
+  keepStricterAdoptedMode: true,
   modeChangeBusy: (error) => error.code === -32603 && MODE_CHANGE_BUSY.test(error.message)
 }

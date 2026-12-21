@@ -124,8 +124,6 @@ export function commitOwnershipTransferSync(params: {
   readonly insideLayoutWrite?: boolean
   /** Re-resolve holders of these workspaces even when no claim changed (a layout command moved tabs across owners). */
   readonly forceHolderSync?: readonly WorkspaceIdentity[]
-  /** Optional synchronous veto on the exact windows about to close before state mutation. */
-  readonly canCloseWindows?: (windowsToClose: readonly string[]) => boolean
 }): CommitOwnershipTransferResult {
   const { state, ports } = params
   const deliveredHeldPtys = params.deliveredHeldPtys ?? new Set<string>()
@@ -168,10 +166,6 @@ export function commitOwnershipTransferSync(params: {
     batches: applicableBatches
   }
   const windowsToClose = params.skipCloseWindows ? [] : mutation.windowsToClose
-  if (params.canCloseWindows && !params.canCloseWindows(mutation.windowsToClose)) {
-    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
-    return { ok: false, code: 'commit_failed' }
-  }
   if (
     mutation.affectedWindowKeys.length === 0 &&
     applicableChanges.length === 0 &&
@@ -179,6 +173,7 @@ export function commitOwnershipTransferSync(params: {
     !params.forceHolderSync
   ) {
     deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
+    state.rememberAppliedClaims(plan.claimByWorkspace, plan.diff)
     return { ok: true, appliedChanges: [] }
   }
 
@@ -277,6 +272,7 @@ export function commitOwnershipTransferSync(params: {
     state.holderByPty.set(ptyId, to)
     movedPtys.push({ ptyId, fromWindowKey: from })
   }
+  state.rememberAppliedClaims(plan.claimByWorkspace, plan.diff)
   // Deliver any remaining heldInput for PTYs whose ownership settled on their current owner.
   deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
 

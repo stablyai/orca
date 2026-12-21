@@ -76,8 +76,6 @@ export type WindowOwnershipWindowPort = {
   onBotMovesCommitted?(moves: readonly BotFoldMove[]): void
   getBounds(windowKey: string): WindowBoundsRect | null
   getWindowId?(windowKey: string): number | null
-  hasProtectedClientPages?(windowKey: string): Promise<boolean>
-  hasSyncProtectedClientPages?(windowKey: string): boolean
   listRegisteredWindowKeys(): readonly string[]
 }
 
@@ -145,8 +143,12 @@ export type WindowOwnershipPersistencePort = {
 }
 
 /** Catalog and membership facts supplied by OrcaRuntimeService. */
+export type WindowMembershipInput = ProjectMembershipInput & {
+  readonly unavailableWorktrees?: ReadonlySet<WorkspaceIdentity>
+}
+
 export type WindowOwnershipCatalogPort = {
-  getMembershipInput(): ProjectMembershipInput
+  getMembershipInput(): WindowMembershipInput
   getRestoreCatalogSnapshot(): RestoreCatalogSnapshot
   hasProject(hostId: ExecutionHostId, repoId: string): boolean
   hasBot?(hostId: ExecutionHostId, homeWorkspaceKey: string, botId: string): boolean

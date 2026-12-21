@@ -1,7 +1,4 @@
-import type {
-  BrowserClientPageWakeOutcome,
-  BrowserGuestIdleDiscardToken
-} from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserGuestIdleDiscardToken } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import type {
   BrowserClientPageRendererOutcome,
   BrowserClientPageRendererRequest,
@@ -96,12 +93,11 @@ export async function freeBrowserClientPage(
   return entry.promise
 }
 
-/** Asks main to remake a freed page or relocate a live one into this window, then calls back once mounted. */
+/** Asks main to remake a page Memory Saver freed and calls back once that guest is mounted again. */
 export function wakeBrowserClientPage(
   page: PageKey,
   onMounted: () => void,
-  onUnavailable: (outcome: Exclude<BrowserClientPageWakeOutcome, 'woken'>) => void,
-  options?: { force?: boolean }
+  onUnavailable: () => void
 ): () => void {
   let active = true
   let wakeSettled = false
@@ -134,20 +130,19 @@ export function wakeBrowserClientPage(
   void (
     window.api?.browser.wakeClientPage?.({
       browserPageId: page.browserPageId,
-      pageHostGeneration: page.pageHostGeneration,
-      ...(options?.force ? { force: true } : {})
-    }) ?? Promise.resolve<BrowserClientPageWakeOutcome>('unavailable')
+      pageHostGeneration: page.pageHostGeneration
+    }) ?? Promise.resolve(false)
   )
-    .catch((): BrowserClientPageWakeOutcome => 'unavailable')
-    .then((outcome) => {
+    .catch(() => false)
+    .then((woken) => {
       if (!active) {
         return
       }
       wakeSettled = true
       if (activeRendererPageRegistry?.hasAttachedPage?.(page)) {
-        completeMount(outcome === 'woken')
+        completeMount(woken)
       } else {
-        onUnavailable(outcome === 'protected' ? 'protected' : 'unavailable')
+        onUnavailable()
       }
     })
   return stop
