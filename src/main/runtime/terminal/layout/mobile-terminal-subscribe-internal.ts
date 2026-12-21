@@ -45,7 +45,9 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     const prior = inner.get(clientId) ?? softLeaverRecord
     const someoneAlreadyFitted = [...inner.values()].some((s) => s.wasResizedToPhone)
     const currentSize = this.getTerminalSize(ptyId)
-    const rendererSize = this.lastRendererSizes.get(ptyId)
+    // A saved grid supplies Restore dimensions, never permission for a passive viewer to drive.
+    const rendererSize =
+      this.lastRendererSizes.get(ptyId) ?? this.savedPhoneFitBaseline(ptyId, currentSize)
     const freshDesktopCols = someoneAlreadyFitted
       ? null
       : (rendererSize?.cols ?? currentSize?.cols ?? null)

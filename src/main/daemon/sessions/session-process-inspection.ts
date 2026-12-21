@@ -179,7 +179,10 @@ export abstract class SessionProcessInspection {
     return this.subprocess.foregroundAgent?.() ?? null
   }
 
-  async confirmForegroundProcess(context?: { decision?: boolean }): Promise<string | null> {
+  async confirmForegroundProcess(context?: {
+    decision?: boolean
+    onCommandLines?: (lines: readonly string[] | undefined) => void
+  }): Promise<string | null> {
     return (
       this.subprocess.confirmForegroundProcess?.(context) ?? this.subprocess.getForegroundProcess()
     )

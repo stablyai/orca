@@ -184,13 +184,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     if (!this.hasOpenApproval()) {
       return false
     }
-    for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
-      if (this.hasOpenApproval(paneKey)) {
-        return true
-      }
-    }
-    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
-    return Boolean(ptyPaneKey && this.hasOpenApproval(ptyPaneKey))
+    return [...this.collectPaneKeysForPtyWithRaw(ptyId)].some((key) => this.hasOpenApproval(key))
   }
 
   protected isPtyAwaitingUserInput(ptyId: string): boolean {
@@ -201,11 +195,16 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     )
   }
 
-  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, or fail-closed agy signal/screen. */
+  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, Claude subagent view,
+   *  or fail-closed agy signal/screen. */
   protected readPtyDeliveryInputHold(ptyId: string): Exclude<PtyDeliveryHold, 'draft'> {
-    return this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)
-      ? 'prompt'
-      : this.readAntigravityDeliveryScreenHold(ptyId)
+    if (this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)) {
+      return 'prompt'
+    }
+    if (this.isClaudeOpenSubagentHoldingPty(ptyId)) {
+      return 'open-subagent'
+    }
+    return this.readAntigravityDeliveryScreenHold(ptyId)
   }
 
   protected isPtyBlockedForMailDelivery(ptyId: string): boolean {

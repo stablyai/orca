@@ -45,6 +45,10 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   /** Anchor a settings deep link can scroll to and highlight. */
   sectionId?: string
   source?: SourceControlAiSettings
+  /** Paired remote host environment ID when editing that host's text action (#72122). */
+  remoteEnvironmentId?: string
+  hostDefaultTuiAgent?: TuiAgent | 'blank' | null
+  hostDisabledTuiAgents?: TuiAgent[]
   /** Lets the text picker save model lists the CLI reports. */
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   onTextModelChoiceChange?: (
@@ -98,6 +102,9 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   actionId,
   sectionId,
   source,
+  remoteEnvironmentId,
+  hostDefaultTuiAgent,
+  hostDisabledTuiAgents,
   onTextModelChoiceChange,
   writeSourceControlAiSettings,
   setupDiscardSignal,
@@ -190,6 +197,9 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
               actionId={actionId}
               agent={selectedAgent}
               source={source}
+              remoteEnvironmentId={remoteEnvironmentId}
+              hostDefaultTuiAgent={hostDefaultTuiAgent}
+              hostDisabledTuiAgents={hostDisabledTuiAgents}
               draft={draftValue}
               draftScope={draftScope}
               disabled={isSavingTemplate}

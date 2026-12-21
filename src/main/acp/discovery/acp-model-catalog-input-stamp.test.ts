@@ -64,6 +64,34 @@ describe('ACP model catalog stamp follows the files an agent lists models from',
       ]
     },
     {
+      name: 'mimo-code',
+      agent: 'mimo-code',
+      env: (): Record<string, string> => ({
+        HOME: home,
+        USERPROFILE: home,
+        XDG_CONFIG_HOME: join(home, 'xdg'),
+        MIMOCODE_CONFIG_DIR: join(home, 'mimo-dir'),
+        MIMOCODE_CONFIG: 'custom.json'
+      }),
+      files: () => [
+        ...['config.json', 'mimocode.jsonc'].map((name) => join(home, 'xdg', 'mimocode', name)),
+        join(home, 'mimo-dir', 'mimocode.json'),
+        join(home, 'project', 'custom.json'),
+        join(home, '.mimocode', 'mimocode.json')
+      ]
+    },
+    {
+      name: 'mimo-code with MIMOCODE_HOME',
+      agent: 'mimo-code',
+      env: (): Record<string, string> => ({
+        HOME: home,
+        USERPROFILE: home,
+        MIMOCODE_HOME: join(home, 'mimo-home')
+      }),
+      files: () =>
+        ['config.json', 'mimocode.json'].map((name) => join(home, 'mimo-home', 'config', name))
+    },
+    {
       name: 'hermes',
       agent: 'hermes',
       env: (): Record<string, string> => ({

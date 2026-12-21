@@ -3,6 +3,7 @@ import type {
   AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AcpOptionWriteBound } from './acp-session-option-write'
+import { acpNonSelectorModeTakesLive } from '../launch/acp-launch-permission-modes'
 import {
   type AcpDeferredPermissionHooks,
   acpModeTakesLive,
@@ -99,7 +100,7 @@ export function applyAcpPermissionModeWithDeferral(
         new Error(`${session.spec.agent} requires a restart to switch to ${mode}`)
       )
     }
-    if (!session.launchArgsGrantFullAccess) {
+    if (acpNonSelectorModeTakesLive(session, mode)) {
       session.permission = mode
       session.options.applied.set('permissionMode', mode === 'full-access' ? 'full-access' : 'ask')
     }

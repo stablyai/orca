@@ -14,3 +14,11 @@ export function highestUsageKey(totals: ReadonlyMap<string, number>): string | n
   }
   return bestKey
 }
+
+export function highestUsageProjectLabel(
+  totals: ReadonlyMap<string, number>,
+  rows: readonly { projectKey: string; projectLabel: string }[]
+): string | null {
+  const key = highestUsageKey(totals)
+  return rows.find((row) => row.projectKey === key)?.projectLabel ?? null
+}

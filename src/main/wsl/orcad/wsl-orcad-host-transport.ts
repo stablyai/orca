@@ -17,6 +17,11 @@ import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-direct
 import { wrapWslCommandProcess } from '../execution/wsl-command-channel'
 import { WSL_COMMAND_LOOP_ARGV0, WSL_COMMAND_LOOP_SCRIPT } from '../execution/wsl-command-loop'
 import {
+  isWslRunningWitnessWanted,
+  onWslRunningWitnessDemandEnded,
+  registerWslRunningWitness
+} from '../execution/wsl-running-witness'
+import {
   createWslCommandLoopPool,
   type WslCommandLoopPoolOptions
 } from '../execution/wsl-command-loop-pool'
@@ -42,10 +47,10 @@ export type WslOrcadHostTransport = OrcadHostTransport & {
   dispose(): void
   /**
    * Runs `check` right before every wsl.exe this transport (or one derived from it) starts; a throw
-   * refuses the spawn. A command's own wsl.exe first awaits `prove`, which a loop's sync start
-   * cannot. Returns the unregister.
+   * refuses the spawn. Before that, the command that asks for the wsl.exe (its own, or a new loop's)
+   * awaits `prove` with when it asked (performance.now()). Returns the unregister.
    */
-  gateSpawns(check: () => void, prove?: () => Promise<void>): () => void
+  gateSpawns(check: () => void, prove?: (requestedAt: number) => Promise<void>): () => void
 }
 
 export type WslOrcadHostTransportOptions = {
@@ -99,7 +104,13 @@ export function createWslOrcadHostTransport(
     return commandLineLength([program, ...args]) <= MAX_COMMAND_LINE_CHARS
   }
   const spawnGates = new Set<() => void>()
-  const spawnProofs = new Set<() => Promise<void>>()
+  const spawnProofs = new Set<(requestedAt: number) => Promise<void>>()
+  // Sequential, one anchor: a later proof reuses a probe an earlier one started after it.
+  const proveSpawn = async (requestedAt: number): Promise<void> => {
+    for (const prove of spawnProofs) {
+      await prove(requestedAt)
+    }
+  }
   const spawnWsl = (shellArgs: string[]) => {
     // Checked at the spawn itself: a command can wait (e.g. on a loop self-test) after its caller's
     // own check, and a stop heard meanwhile must not let this wsl.exe boot the distro again.
@@ -146,8 +157,14 @@ export function createWslOrcadHostTransport(
             }
           },
           spawnRefused: (error) =>
-            isNoBootRefusal(error) || (error instanceof Error && error.name === 'AbortError')
+            isNoBootRefusal(error) || (error instanceof Error && error.name === 'AbortError'),
+          proveSpawn: (requestedAt) => (spawnProofs.size > 0 ? proveSpawn(requestedAt) : null),
+          keepWarm: () => isWslRunningWitnessWanted(target.distro)
         })
+  // A live loop witnesses the distro runs while its unasked exit notes a stop: on a gated transport.
+  const unregisterWitness = loops
+    ? registerWslRunningWitness(target.distro, () => spawnGates.size > 0 && loops.hasWitnessLoop())
+    : null
   const open = async (
     shellArgs: string[],
     execOptions?: SshExecOptions,
@@ -156,8 +173,8 @@ export function createWslOrcadHostTransport(
     if (execOptions?.signal?.aborted || options.signal?.aborted) {
       throw createSshOperationAbortError()
     }
-    for (const prove of spawnProofs) {
-      await prove()
+    if (spawnProofs.size > 0) {
+      await proveSpawn(performance.now())
     }
     const child = spawnWsl(shellArgs)
     const channel = wrapWslCommandProcess(child)
@@ -215,7 +232,19 @@ export function createWslOrcadHostTransport(
             )
       },
       // The base transport owns the loops; a fenced one shares them.
-      dispose: () => (fence ? undefined : loops?.dispose()),
+      dispose: () => {
+        if (!fence) {
+          // A held background fence keeps one loop as its dials' witness until the last fence ends.
+          if (loops?.dispose()) {
+            onWslRunningWitnessDemandEnded(target.distro, () => {
+              loops.releaseWarm()
+              unregisterWitness?.()
+            })
+          } else {
+            unregisterWitness?.()
+          }
+        }
+      },
       withCommandFence: (next) => build(next),
       gateSpawns: (check, prove) => {
         spawnGates.add(check)

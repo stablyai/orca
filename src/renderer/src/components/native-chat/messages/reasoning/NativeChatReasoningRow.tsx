@@ -56,7 +56,7 @@ export function NativeChatReasoningRow({
   }
   const label = t('components.native-chat.reasoning', 'Reasoning')
   const headline = translatedHeadline(
-    nativeChatReasoningHeadline(message, { live: turnIsWorking }),
+    nativeChatReasoningHeadline(message, { live: turnIsWorking }, t),
     t
   )
 

@@ -36,6 +36,7 @@ export type WorktreeCardPrDisplay =
       provider: LinkedReviewMetadataProvider
       number: number
       title: string
+      isPlaceholder?: true
       state?: HostedReviewInfo['state']
       inMergeQueue?: HostedReviewInfo['inMergeQueue']
       url?: string
@@ -90,6 +91,7 @@ function makeLinkedReviewFallback(
   return {
     provider,
     number,
+    isPlaceholder: true,
     // Persisted review links must remain visible while provider details warm up.
     title: review === null ? unavailable : loading
   }

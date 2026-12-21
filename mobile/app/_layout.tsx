@@ -52,6 +52,7 @@ import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
+import { MobileCrashReportPrompt } from '../src/diagnostics/crash/MobileCrashReportPrompt'
 import {
   NativeScreenErrorBoundary,
   NativeScreenRecovery
@@ -103,19 +104,40 @@ function NotificationViewingTracker() {
   const {
     hostId,
     worktreeId,
-    executionHost: routeExecutionHost
+    executionHost: routeExecutionHost,
+    expectedPeerFingerprint,
+    environmentId,
+    sessionId
   } = useGlobalSearchParams<{
     hostId?: string
     worktreeId?: string
     executionHost?: string
+    expectedPeerFingerprint?: string | string[]
+    environmentId?: string
+    sessionId?: string
   }>()
   const executionHost = readWorkspaceRouteExecutionHost(routeExecutionHost)
   useEffect(() => {
     setNotificationViewingWorkspace(
-      notificationViewingOfRoute(pathname, { hostId, worktreeId, executionHost })
+      notificationViewingOfRoute(pathname, {
+        hostId,
+        worktreeId,
+        executionHost,
+        expectedPeerFingerprint,
+        environmentId,
+        sessionId
+      })
     )
     return () => setNotificationViewingWorkspace(null)
-  }, [pathname, hostId, worktreeId, executionHost])
+  }, [
+    pathname,
+    hostId,
+    worktreeId,
+    executionHost,
+    expectedPeerFingerprint,
+    environmentId,
+    sessionId
+  ])
   return null
 }
 
@@ -313,6 +335,8 @@ export default function RootLayout() {
             </ThemeProvider>
             {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}
           </NativeScreenErrorBoundary>
+          {/* Outside the boundary: it asks over the recovery screen a failed render leaves. */}
+          <MobileCrashReportPrompt />
         </View>
       </OrcaQueryProvider>
     </RpcClientProvider>

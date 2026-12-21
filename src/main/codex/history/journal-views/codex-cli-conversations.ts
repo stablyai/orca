@@ -10,7 +10,7 @@ import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
-import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
+import { findCodexThreadRollout } from '../rollouts/codex-store-rollout'
 
 const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
@@ -21,8 +21,8 @@ const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
     getOrcaManagedCodexHomePath(),
     getSystemCodexHomePath()
   ],
-  findTranscript: ({ providerSessionId, store, strictErrors }) =>
-    findCodexStoreRollout(store, providerSessionId, { strictErrors })
+  findTranscript: ({ providerSessionId, store, launchEnv, strictErrors }) =>
+    findCodexThreadRollout(store, providerSessionId, { launchEnv, strictErrors })
 })
 
 const CODEX_SESSION_HISTORY: StructuredAgentSessionHistory = {

@@ -17,6 +17,7 @@ import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
+import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
 import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
@@ -102,7 +103,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         ...(bot.launch ? { launch: bot.launch } : {})
       }))
   if (launchChanged && prior.setup) {
-    await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
+    const changedBy = botUpdateChangeOriginOf(context, params)
+    await syncBotLaunchOptions(context.runtime, bot.id, bot, prior.setup, changedBy)
   }
   if (params.updates.permissionMode !== undefined) {
     await syncBotHomePermission(context.runtime, bot.id)
