@@ -88,16 +88,50 @@ describe('per-host front door (DIRECTOR_FRONT_DOOR_HOSTS)', () => {
     expect(hosts('').config?.frontDoorHosts).toEqual(new Set())
   })
 
+  it('reads the common paste forms: a JSON array of strings, surrounding quotes, semicolons', () => {
+    const both = { config: expect.objectContaining({ frontDoorHosts: new Set([LISTED, LISTED_2]) }), problems: [] }
+    expect(hosts(JSON.stringify([LISTED, LISTED_2]))).toEqual(both)
+    expect(hosts(`[ "${LISTED}", "${LISTED_2}" ]`)).toEqual(both)
+    expect(hosts(`"${LISTED},${LISTED_2}"`)).toEqual(both)
+    expect(hosts(`'${LISTED}; ${LISTED_2}'`)).toEqual(both)
+    expect(hosts(`${LISTED};${LISTED_2};`)).toEqual(both)
+  })
+
+  it('a non-string binding is reported and treated as unset, never thrown', () => {
+    for (const value of [[LISTED], { [LISTED]: true }, 42, true]) {
+      expect(parseDirectorConfig({ ...VALID, DIRECTOR_FRONT_DOOR_HOSTS: value })).toEqual({
+        config: expect.objectContaining({ frontDoorHosts: new Set() }),
+        problems: ['director_front_door_hosts_not_text']
+      })
+      expect(parseDirectorConfig({ ...VALID, DIRECTOR_ALTERNATES: value })).toEqual({
+        config: expect.objectContaining({ alternates: 'off' }),
+        problems: ['director_alternates_not_text']
+      })
+    }
+    // Any director binding: a non-string required one turns the endpoints off, reported.
+    expect(parseDirectorConfig({ ...VALID, DIRECTOR_EDGE_URL: [EDGE_URL] })).toEqual({ config: null, problems: ['director_edge_url_not_text', 'edge_url_invalid'] })
+    expect(parseDirectorConfig({ ...VALID, DIRECTOR_HOSTNAME: { host: DIRECTOR_HOST } })).toEqual({ config: null, problems: ['director_hostname_not_text'] })
+  })
+
+  it('hosts only: with DIRECTOR_FRONT_DOOR_COUNTRIES empty no country maps, listed hosts still do', () => {
+    const only = hosts(LISTED, { DIRECTOR_FRONT_DOOR_COUNTRIES: '' })
+    expect(only.problems).toEqual([])
+    expect(only.config?.frontDoorCountries).toEqual([])
+    expect(directorCellUrl(only.config!, UNLISTED, 'CN')).toBe(EDGE_URL)
+    expect(directorFrontDoorFor(only.config!, LISTED, 'CN')).toEqual({ url: FRONT_DOOR_URL, byCountry: false })
+    expect(directorLocationHint(directorFrontDoorFor(only.config!, LISTED, 'CN'), 'us-central1')).toBe('enam')
+  })
+
   it('a bad entry is reported and left out; the rest stay listed and the endpoints stay on', () => {
     for (const bad of ['short', `${LISTED}X`, 'AAAAAAAA.AAAAAAA', 'https://edge']) {
       expect(hosts(`${bad},${LISTED}`)).toEqual({ config: expect.objectContaining({ hostname: DIRECTOR_HOST, frontDoorHosts: new Set([LISTED]) }), problems: ['front_door_hosts_invalid'] })
     }
-    // Over the cap: the first 1000 are kept.
-    const many = Array.from({ length: 1001 }, (_, i) => i.toString(16).padStart(16, '0'))
+    // Over the cap (the 5 KB secret size bounds it anyway): the first 300 are kept.
+    const many = Array.from({ length: 301 }, (_, i) => i.toString(16).padStart(16, '0'))
     const capped = hosts(many.join(','))
     expect(capped.problems).toEqual(['front_door_hosts_too_many'])
-    expect(capped.config?.frontDoorHosts.size).toBe(1000)
-    expect(capped.config?.frontDoorHosts.has(many[1000])).toBe(false)
+    expect(capped.config?.frontDoorHosts.size).toBe(300)
+    expect(capped.config?.frontDoorHosts.has(many[300])).toBe(false)
     // Without a front door: reported, and nobody is listed.
     const noDoor = parseDirectorConfig({ DIRECTOR_HOSTNAME: DIRECTOR_HOST, DIRECTOR_EDGE_URL: EDGE_URL, DIRECTOR_FRONT_DOOR_HOSTS: LISTED })
     expect(noDoor).toEqual({ config: expect.objectContaining({ frontDoorHosts: new Set() }), problems: ['front_door_hosts_without_front_door'] })

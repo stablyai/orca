@@ -10,7 +10,8 @@
 //                                  DIRECTOR_HOSTNAME keep answering.
 //   DIRECTOR_EDGE_URL              the edge's public origin handed to hosts and phones
 //   DIRECTOR_FRONT_DOOR_URL        optional: the front door origin for the countries below
-//   DIRECTOR_FRONT_DOOR_COUNTRIES  optional, comma-separated ISO codes (default 'CN')
+//   DIRECTOR_FRONT_DOOR_COUNTRIES  optional, comma-separated ISO codes (default 'CN'; empty: no
+//                                  country is mapped, only DIRECTOR_FRONT_DOOR_HOSTS)
 //   DIRECTOR_FRONT_DOOR_AUTH       optional, 'on' or 'off' (default): with 'on', an assign answered
 //                                  with the front door carries authOrigin = the front door, for an
 //                                  ask carrying front-door-auth-v1 (as the legacy director's
@@ -18,8 +19,9 @@
 //                                  door also serves the token endpoints. Any other value is
 //                                  reported and treated as 'off'; the endpoints stay on.
 //   DIRECTOR_FRONT_DOOR_HOSTS      optional (a Worker secret: host ids are never committed): host ids
-//                                  (comma or whitespace separated, each 16 of [A-Za-z0-9_-], at most
-//                                  1000) answered the front door whatever their country, as the
+//                                  (comma, semicolon or whitespace separated, or a JSON array of
+//                                  strings; each 16 of [A-Za-z0-9_-], at most 300: the 5 KB secret
+//                                  size bounds it) answered the front door whatever their country, as the
 //                                  legacy director's director/edge.json frontDoor.hosts: an
 //                                  operator's rescue for a host whose network blocks the edge but
 //                                  reaches the front door. Listed by id is not listed by country:
@@ -27,7 +29,8 @@
 //                                  with DIRECTOR_FRONT_DOOR_URL. A bad entry is reported and left
 //                                  out (the rest stay listed: a wrongly listed host still reaches
 //                                  the edge through the front door, a dropped one may not); over
-//                                  1000, the first 1000 are kept. Never turns the endpoints off.
+//                                  300, the first 300 are kept. Never turns the endpoints off, and
+//                                  the ids are never logged or put in a metric.
 //   DIRECTOR_ALTERNATES            optional, 'off' (default), 'listed' or 'country': which hosts get
 //                                  AssignmentResponse.alternateCellUrls, for an ask carrying
 //                                  origin-alternates-v1 (as the legacy director's edge.json
@@ -64,7 +67,9 @@ export type DirectorAlternates = 'off' | 'listed' | 'country'
 const ALTERNATES: readonly string[] = ['off', 'listed', 'country'] satisfies DirectorAlternates[]
 // As the legacy director's frontDoor.hosts schema.
 const FRONT_DOOR_HOST_ID = /^[A-Za-z0-9_-]{16}$/
-export const FRONT_DOOR_HOSTS_MAX = 1_000
+// The platform caps a secret's value at 5 KB: about 300 ids comma separated (17 bytes each), about
+// 270 as a JSON array (19 each). The cap is that bound, made explicit (the legacy flag allows 1000).
+export const FRONT_DOOR_HOSTS_MAX = 300
 
 function isAlternates(value: string): value is DirectorAlternates {
   return ALTERNATES.includes(value)
@@ -95,9 +100,41 @@ function canonicalHttpsOrigin(value: string | undefined): string | null {
   return url.protocol === 'https:' && url.origin === value ? value : null
 }
 
-export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECTOR_HOSTNAME_ALIASES' | 'DIRECTOR_EDGE_URL' | 'DIRECTOR_FRONT_DOOR_URL' | 'DIRECTOR_FRONT_DOOR_COUNTRIES' | 'DIRECTOR_FRONT_DOOR_AUTH' | 'DIRECTOR_FRONT_DOOR_HOSTS' | 'DIRECTOR_ALTERNATES' | 'DIRECTOR_TAKE_BACK'>): { config: DirectorConfig | null; problems: string[] } {
+const DIRECTOR_VARS = [
+  'DIRECTOR_HOSTNAME',
+  'DIRECTOR_HOSTNAME_ALIASES',
+  'DIRECTOR_EDGE_URL',
+  'DIRECTOR_FRONT_DOOR_URL',
+  'DIRECTOR_FRONT_DOOR_COUNTRIES',
+  'DIRECTOR_FRONT_DOOR_AUTH',
+  'DIRECTOR_FRONT_DOOR_HOSTS',
+  'DIRECTOR_ALTERNATES',
+  'DIRECTOR_TAKE_BACK'
+] as const satisfies readonly (keyof Env)[]
+type DirectorVar = (typeof DIRECTOR_VARS)[number]
+
+// Bindings are typed as strings but are whatever was deployed (a JSON var is an object or array).
+// A non-string one is reported and treated as unset, so parsing never throws: directorConfig runs
+// on every request, and a throw would fail the whole Worker.
+function textVars(env: Partial<Record<DirectorVar, unknown>>): { vars: Partial<Record<DirectorVar, string>>; notText: string[] } {
+  const vars: Partial<Record<DirectorVar, string>> = {}
+  const notText: string[] = []
+  for (const key of DIRECTOR_VARS) {
+    const value = env[key]
+    if (typeof value === 'string') { vars[key] = value } else if (value !== undefined && value !== null) { notText.push(`${key.toLowerCase()}_not_text`) }
+  }
+  return { vars, notText }
+}
+
+// DIRECTOR_FRONT_DOOR_HOSTS entries: ids never contain these, so commas, semicolons, whitespace,
+// quotes and brackets all separate. A JSON array of strings (["id1","id2"]) and a value pasted
+// with its surrounding quotes therefore read as the plain list.
+const FRONT_DOOR_HOSTS_SEPARATORS = /[\s,;"'\[\]]+/
+
+export function parseDirectorConfig(input: Partial<Record<DirectorVar, unknown>>): { config: DirectorConfig | null; problems: string[] } {
+  const { vars: env, notText } = textVars(input)
   const hostname = env.DIRECTOR_HOSTNAME?.trim().toLowerCase() ?? ''
-  if (!hostname) { return { config: null, problems: [] } }
+  if (!hostname) { return { config: null, problems: notText } }
   const edgeUrl = canonicalHttpsOrigin(env.DIRECTOR_EDGE_URL?.trim())
   const frontDoorRaw = env.DIRECTOR_FRONT_DOOR_URL?.trim()
   const frontDoorUrl = frontDoorRaw ? canonicalHttpsOrigin(frontDoorRaw) : null
@@ -105,7 +142,7 @@ export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECT
   const frontDoorAuthRaw = env.DIRECTOR_FRONT_DOOR_AUTH?.trim() ?? ''
   const takeBackRaw = env.DIRECTOR_TAKE_BACK?.trim() ?? ''
   const alternatesRaw = env.DIRECTOR_ALTERNATES?.trim() ?? ''
-  const hostsRaw = (env.DIRECTOR_FRONT_DOOR_HOSTS ?? '').split(/[\s,]+/).filter(Boolean)
+  const hostsRaw = (env.DIRECTOR_FRONT_DOOR_HOSTS ?? '').split(FRONT_DOOR_HOSTS_SEPARATORS).filter(Boolean)
   const hostsValid = [...new Set(hostsRaw.filter((id) => FRONT_DOOR_HOST_ID.test(id)))]
   const problems = [
     HOSTNAME.test(hostname) ? '' : 'hostname_invalid',
@@ -136,10 +173,10 @@ export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECT
   ].filter(Boolean)
   const frontDoorHosts: ReadonlySet<string> = new Set(frontDoorUrl ? hostsValid.slice(0, FRONT_DOOR_HOSTS_MAX) : [])
   const alternates: DirectorAlternates = isAlternates(alternatesRaw) ? alternatesRaw : 'off'
-  if (problems.length > 0 || !edgeUrl) { return { config: null, problems: [...problems, ...soft] } }
+  if (problems.length > 0 || !edgeUrl) { return { config: null, problems: [...notText, ...problems, ...soft] } }
   return {
     config: { hostname, aliases, edgeUrl, frontDoorUrl, frontDoorCountries: countries, frontDoorAuth: frontDoorAuthRaw === 'on', frontDoorHosts, alternates, takeBack: takeBackRaw === '1' },
-    problems: soft
+    problems: [...notText, ...soft]
   }
 }
 

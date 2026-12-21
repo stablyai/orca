@@ -326,6 +326,23 @@ describe('desktop and phone: a host listed in DIRECTOR_FRONT_DOOR_HOSTS', () => 
     expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 4 })
   })
 
+  // A legacy push never clears the URL this endpoint recorded: until the next edge assign, resolve
+  // and invites answer that URL at the pushed epoch (both URLs reach this object). The next edge
+  // assign keeps the pushed epoch when it hands the same URL, and bumps it once when not.
+  it('a legacy push landing after the edge recorded a URL keeps that URL, and the pushed epoch', async () => {
+    const d = director(LISTED)
+    expect(await assign(d, { fetch: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1 })
+    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 5 })
+    await pairPhone(d)
+    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 5 })
+    expect(await assign(d, { fetch: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 5 })
+    // The same object under a Worker without the listing: the changed-URL path, phones kept.
+    const env = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS, HOST_RELAY: d.hosts.namespace }
+    const unlisted = async (input: RequestInfo | URL, init?: RequestInit) => worker.fetch(Object.assign(new Request(input, init), { cf: { country: 'US' } }), env)
+    expect(await assign(d, { fetch: unlisted })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 6 })
+    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: unlisted })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 6 })
+  })
+
   it('an invite for a listed host moves the phone to the front door', async () => {
     const d = director(LISTED)
     await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
