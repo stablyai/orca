@@ -9,6 +9,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from '../../db/worker-terminal/worker-terminal-release-attempt'
 import type { SweptDeadWorkerTerminalRelease } from '../../db/worker-terminal/worker-terminal-still-owned-listing'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import { noticeLostKeptOpenWorkerTerminals } from './kept-open-worker-terminal-loss-sweep'
 
 // Rows handled between yields, so a long backlog never holds main for long.
 const ROWS_PER_SLICE = 500
@@ -34,6 +35,11 @@ export function sweepStoppedWorkerTerminals(
       },
       (error: unknown) =>
         console.warn('[orchestration] exited worker terminal release failed', { error })
+    )
+    // A kept-open one stays owned; its coordinator hears it is gone.
+    .then(() => noticeLostKeptOpenWorkerTerminals(runtime, stopped))
+    .catch((error: unknown) =>
+      console.warn('[orchestration] kept-open worker terminal loss check failed', { error })
     )
     .finally(() => activeSweeps.delete(runtime))
   activeSweeps.set(runtime, sweep)
