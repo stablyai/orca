@@ -9,15 +9,7 @@ export function hasCustomCodexHomeOverride(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  return Boolean(
-    resolveCustomCodexHome(
-      {
-        CODEX_HOME: readOwnEnvValue(env, 'CODEX_HOME', platform),
-        ORCA_CODEX_HOME: readOwnEnvValue(env, 'ORCA_CODEX_HOME', platform)
-      },
-      platform
-    )
-  )
+  return Boolean(resolveCustomCodexHome(env, platform))
 }
 
 export function hasCustomCodexHomeOverrideForLaunch(
@@ -82,16 +74,6 @@ function findOwnEnvKey(
   }
   const upper = key.toUpperCase()
   return Object.keys(launchEnv).find((candidate) => candidate.toUpperCase() === upper)
-}
-
-// An own key explicitly set to undefined is a clear, so it wins over any alias.
-function readOwnEnvValue(
-  env: NodeJS.ProcessEnv,
-  key: LaunchEnvKey,
-  platform: NodeJS.Platform
-): string | undefined {
-  const matchedKey = findOwnEnvKey(env, key, platform)
-  return matchedKey === undefined ? undefined : env[matchedKey]
 }
 
 function getLaunchEnvValue(

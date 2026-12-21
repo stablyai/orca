@@ -43,8 +43,8 @@ const CODEX_SYSTEM_RESOURCE_ENTRIES = [
   CODEX_GLOBAL_INSTRUCTIONS_ENTRY
 ] as const
 
-export function getSystemCodexHomePath(home: string = homedir()): string {
-  return resolveCustomCodexHome(process.env, process.platform, home) ?? join(home, '.codex')
+export function getSystemCodexHomePath(home = homedir(), env = process.env): string {
+  return resolveCustomCodexHome(env, process.platform, home) ?? join(home, '.codex')
 }
 
 /** Path only; use when a read-only caller must not materialize the mirror. */
@@ -61,15 +61,14 @@ export function getOrcaManagedCodexHomePath(): string {
 /** Config files an Orca-launched local Codex reads trust from, in the hook installer's lock order. */
 export function getLocalCodexTrustConfigFiles(
   agentHome: string,
+  env: NodeJS.ProcessEnv,
   launchCodexHome?: string | null
 ): string[] {
-  const files = [
-    join(getOrcaManagedCodexHomePath(), 'config.toml'),
-    // Managed accounts launch on their own CODEX_HOME, the only config that launch reads (#27235).
-    ...(launchCodexHome ? [join(launchCodexHome, 'config.toml')] : []),
-    join(getSystemCodexHomePath(agentHome), 'config.toml')
+  // Orca injects the selected account after pre-trust, overriding the child's environment.
+  const home = launchCodexHome || getSystemCodexHomePath(agentHome, env)
+  return [
+    ...new Set([join(getOrcaManagedCodexHomePath(), 'config.toml'), join(home, 'config.toml')])
   ]
-  return [...new Set(files)]
 }
 
 export function getCodexSessionBackfillStateDirPath(): string {

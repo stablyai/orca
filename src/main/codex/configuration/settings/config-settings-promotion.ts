@@ -1,5 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { codexHomeStateKey } from '../homes/codex-home-state'
+import { emptyPromotionPlan, planCodexSourceChange } from './config-settings-source-change'
 import { observeAgentStateFile } from '../codex-path-observation'
 import { resolvePromotionWriteTarget } from './config-settings-promotion-write-target'
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
@@ -41,6 +43,7 @@ export type CodexSettingsBaselineSnapshotOptions = {
   mirroredMcpServers?: ReadonlySet<string>
   mirroredMcpServerRoot?: boolean
   nativeSource?: boolean
+  systemHomePath?: string
   /** Source config whose native-source mark this pass trusted without resolving it. */
   confirmNativeSource?: string
 }
@@ -76,6 +79,7 @@ export function snapshotCodexRuntimeSettingsBaseline(
         : new Map(),
       mcpServers: options.mirroredMcpServers ?? new Set(),
       mcpServerRoot: options.mirroredMcpServerRoot ?? false,
+      sourceHomeKey: codexHomeStateKey(options.systemHomePath ?? getSystemCodexHomePath()),
       nativeSource: options.nativeSource
     })
     if (options.confirmNativeSource) {
@@ -103,6 +107,7 @@ export type CodexSettingsPromotionPlan = {
   mirroredMcpServerRoot: boolean
   /** A pass found ~/.codex outside any WSL distro; the baseline records it to skip that check later. */
   nativeSource?: boolean
+  systemHomePath?: string
   confirmNativeSource?: string
   /** Raw runtime config observed when this promotion plan was computed (null when absent). */
   observedRuntimeConfig?: string | null
@@ -124,7 +129,7 @@ export function promoteCodexRuntimeSettingsToSystem(
     for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
       const plan = promoteCodexRuntimeSettingsToSystemUnsafe(promotionHomes)
       if (plan) {
-        return plan
+        return { ...plan, systemHomePath: promotionHomes.systemHomePath }
       }
     }
     throw new ConcurrentFileEditError(join(promotionHomes.systemHomePath, 'config.toml'))
@@ -159,9 +164,12 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     recoverInterruptedGuardedFileOperation(getCodexSettingsBaselinePath(runtimeHomePath))
     baselineObservation = observeCodexSettingsBaseline(runtimeHomePath)
   }
+  const baseline = baselineObservation.kind === 'present' ? baselineObservation.baseline : null
+  const changedSource =
+    baseline && (baseline.sourceHomeKey ?? '') !== codexHomeStateKey(systemHomePath)
   const knownNative =
-    baselineObservation.kind === 'present' &&
-    baselineObservation.baseline.nativeSource === true &&
+    !changedSource &&
+    baseline?.nativeSource === true &&
     !isCodexNativeSourceCheckPending(runtimeHomePath)
   // A host ~/.codex linked into a distro is that distro's file; resolved only when this pass can need it.
   const resolveHostSource = (): HostSource => {
@@ -187,7 +195,9 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     // An unreadable baseline cannot authorize mirroring over possible runtime edits.
     throw new Error('Codex settings baseline could not be read')
   }
-  const baseline = baselineObservation.kind === 'present' ? baselineObservation.baseline : null
+  if (changedSource) {
+    return planCodexSourceChange(baseline, runtimeTomlObservation.value)
+  }
   if (baseline?.guestCarryForward && !isGuestCarryForwardEmpty(baseline.guestCarryForward)) {
     // Redo the pass on the files this just rewrote; the next one finds nothing left to carry.
     migrateGuestCarryForward(
@@ -324,14 +334,5 @@ class CodexConfigLinkedIntoWslError extends Error {
     super(
       `Codex settings sync paused: ${systemTomlPath} links into a WSL distro. Tab edits stay pending; edit that file in the distro or point ~/.codex at a Windows folder.`
     )
-  }
-}
-
-function emptyPromotionPlan(): CodexSettingsPromotionPlan {
-  return {
-    conflicts: new Map(),
-    runtimeValuesToPreserve: new Map(),
-    mirroredMcpServers: new Set(),
-    mirroredMcpServerRoot: false
   }
 }

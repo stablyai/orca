@@ -27,7 +27,7 @@ it('retries the mirror when a save prevents the daemon guard from reaching the m
     mkdirSync(runtimeHomePath)
     mkdirSync(systemHomePath)
     writeFileSync(runtimeConfig, 'model = "previous"\n')
-    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath, { systemHomePath })).toBe(true)
     const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
     const baseline = readFileSync(baselinePath, 'utf8')
 

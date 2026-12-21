@@ -11,8 +11,10 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import {
   getOrcaManagedCodexHomePath,
-  getOrcaUserDataPath
+  getOrcaUserDataPath,
+  getSystemCodexHomePath
 } from '../../codex/configuration/homes/codex-home-paths'
+import { codexHomeStateFile } from '../../codex/configuration/homes/codex-home-state'
 import type { CodexMirroredHomeStatus } from './runtime-home-service-types'
 import { CodexRuntimeHomeState } from './runtime-home-service-state'
 
@@ -56,7 +58,10 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
   }
 
   protected getSystemDefaultSnapshotPath(): string {
-    return join(this.getRuntimeMetadataDir(), 'system-default-auth.json')
+    return join(
+      this.getRuntimeMetadataDir(),
+      codexHomeStateFile(getSystemCodexHomePath(), 'system-default-auth')
+    )
   }
 
   protected getRuntimeLogoutMarkerPath(): string {

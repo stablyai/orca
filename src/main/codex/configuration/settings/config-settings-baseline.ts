@@ -56,6 +56,7 @@ export type CodexSettingsBaseline = {
   guestCarryForward?: CodexGuestCarryForward
   /** Set once a pass found ~/.codex outside any WSL distro, so clean passes need not resolve it again. */
   nativeSource?: boolean
+  sourceHomeKey?: string
 }
 
 type StoredGuestCarryForward = {
@@ -72,6 +73,7 @@ type StoredSettingsBaseline = {
   mcpServerRoot?: boolean
   guestCarryForward?: StoredGuestCarryForward
   nativeSource?: boolean
+  sourceHomeKey?: string
 }
 
 /** Unreadable baselines stall the mirror; absent or invalid baselines can be rebuilt. */
@@ -129,6 +131,7 @@ function readParsedCodexSettingsBaseline(
       mcpServerRoot: parsed.mcpServers === undefined || parsed.mcpServerRoot === true,
       // Version 3 came with registration tracking.
       tracksRegistrations: parsed.version === 3,
+      sourceHomeKey: parsed.sourceHomeKey,
       nativeSource: parsed.nativeSource === true,
       ...(parsed.guestCarryForward !== undefined && {
         guestCarryForward: readStoredGuestCarryForward(parsed.guestCarryForward)
@@ -218,6 +221,7 @@ export function writeCodexSettingsBaseline(
 ): void {
   const file: StoredSettingsBaseline = {
     version: 3,
+    sourceHomeKey: baseline.sourceHomeKey,
     settings: Object.fromEntries(baseline.settings),
     mcpServers: [...baseline.mcpServers]
   }
@@ -283,6 +287,7 @@ function isStoredSettingsBaseline(value: unknown): value is StoredSettingsBaseli
   const candidate = value as Partial<StoredSettingsBaseline>
   return (
     (candidate.version === 1 || candidate.version === 2 || candidate.version === 3) &&
+    (candidate.sourceHomeKey === undefined || typeof candidate.sourceHomeKey === 'string') &&
     !!candidate.settings &&
     typeof candidate.settings === 'object' &&
     !Array.isArray(candidate.settings)

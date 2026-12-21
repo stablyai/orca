@@ -30,7 +30,7 @@ it('keeps a system setting saved after promotion planned a different value', () 
     mkdirSync(systemHomePath)
     writeFileSync(runtimeConfig, 'model = "original"\n')
     writeFileSync(systemConfig, 'model = "original"\n')
-    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath, { systemHomePath })).toBe(true)
     writeFileSync(runtimeConfig, 'model = "tab"\n')
 
     beforeMkdir.mockImplementation((path) => {
@@ -45,6 +45,34 @@ it('keeps a system setting saved after promotion planned a different value', () 
     expect(readFileSync(runtimeConfig, 'utf8')).toContain('model = "newer"')
   } finally {
     beforeMkdir.mockReset()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('keeps a pending approval edit with its original home across a source switch', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-codex-source-'))
+  try {
+    const runtimeHomePath = join(root, 'managed')
+    const first = join(root, 'first')
+    const second = join(root, 'second')
+    const original = 'approval_policy = "on-request"\n'
+    const edited = 'approval_policy = "never"\n'
+    const sync = (systemHomePath: string) =>
+      syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath })
+    mkdirSync(runtimeHomePath)
+    for (const home of [first, second]) {
+      mkdirSync(home)
+      writeFileSync(join(home, 'config.toml'), original)
+    }
+    expect(sync(first)).toBe(true)
+    writeFileSync(join(runtimeHomePath, 'config.toml'), edited)
+    expect(sync(second)).toBe(false)
+    expect(readFileSync(join(second, 'config.toml'), 'utf8')).toBe(original)
+    expect(sync(first)).toBe(true)
+    expect(readFileSync(join(first, 'config.toml'), 'utf8')).toBe(edited)
+    expect(sync(second)).toBe(true)
+    expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain(original.trim())
+  } finally {
     rmSync(root, { recursive: true, force: true })
   }
 })

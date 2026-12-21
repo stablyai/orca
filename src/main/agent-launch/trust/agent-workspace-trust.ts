@@ -112,7 +112,8 @@ export async function applyAgentWorkspaceTrust(
           claudeAuth: context.claudeAuth,
           wslDistro: context.wslDistro
         }),
-      codexConfigFiles: () => getLocalCodexTrustConfigFiles(agentHome, context.codexHome),
+      codexConfigFiles: () =>
+        getLocalCodexTrustConfigFiles(agentHome, effectiveEnv, context.codexHome),
       kimiHome: readEnvironmentVariable(effectiveEnv, 'KIMI_CODE_HOME', process.platform),
       agentEnv: effectiveEnv,
       // Codex shares its config lock queue with hook installs.

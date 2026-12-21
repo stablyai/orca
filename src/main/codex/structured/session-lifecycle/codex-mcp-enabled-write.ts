@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { observeAgentStateFile } from '../../configuration/codex-path-observation'
+import { codexHomeStateKey } from '../../configuration/homes/codex-home-state'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { observeCodexSettingsBaseline } from '../../configuration/settings/config-settings-baseline'
 import { readMcpServerTomlOwnership } from '../../configuration/toml/config-toml-mcp-servers'
@@ -38,7 +39,10 @@ export function codexMirrorSourceDeclaring(codexHome: string, server: string): s
   if (baseline.kind === 'indeterminate' || config.kind === 'indeterminate') {
     throw new Error("Orca couldn't read your Codex settings. Try again.")
   }
-  if (config.kind === 'absent') {
+  if (
+    config.kind === 'absent' ||
+    (baseline.baseline.sourceHomeKey ?? '') !== codexHomeStateKey(source)
+  ) {
     return null
   }
   const owner = readMcpServerTomlOwnership(config.value)

@@ -1,6 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getLocalCodexTrustConfigFiles } from './codex-home-paths'
 import {
   hasCustomCodexHomeOverride,
   hasCustomCodexHomeOverrideForLaunch
@@ -60,4 +62,22 @@ describe('Codex custom home override Windows env case sensitivity', () => {
       )
     ).toBe(false)
   })
+})
+
+it('pre-trusts the launch home without granting trust to an unrelated inherited home', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-trust-home-'))
+  try {
+    vi.stubEnv('ORCA_USER_DATA_PATH', root)
+    vi.stubEnv('CODEX_HOME', join(root, 'parent'))
+    const env = { CODEX_HOME: join(root, '.codex') }
+    const files = getLocalCodexTrustConfigFiles(root, env)
+    expect(files).toContain(join(root, '.codex', 'config.toml'))
+    expect(files).not.toContain(join(root, 'parent', 'config.toml'))
+    const managed = getLocalCodexTrustConfigFiles(root, process.env, join(root, 'managed'))
+    expect(managed).toContain(join(root, 'managed', 'config.toml'))
+    expect(managed).not.toContain(join(root, 'parent', 'config.toml'))
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  }
 })

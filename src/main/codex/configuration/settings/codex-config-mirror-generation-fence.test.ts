@@ -57,7 +57,7 @@ it('refuses to mirror over an existing runtime config edited between promotion a
     mkdirSync(systemHomePath)
     realFs.writeFileSync(runtimeConfig, 'model = "original"\n')
     realFs.writeFileSync(systemConfig, 'model = "original"\n')
-    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath, { systemHomePath })).toBe(true)
     const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
     const baselineBefore = readFileSync(baselinePath, 'utf-8')
     // System adds a setting so mirror will write; without the generation fence, mirror overwrites tab-newer with original.
@@ -142,7 +142,7 @@ it('retries promotion when system config symlink retargets before atomic publish
       return
     }
     realFs.writeFileSync(runtimeConfig, 'model = "original"\n')
-    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath, { systemHomePath })).toBe(true)
     realFs.writeFileSync(runtimeConfig, 'model = "promoted"\n')
 
     hooks.onWrite = (path) => {
@@ -175,7 +175,7 @@ it('retries promotion when a newer runtime edit lands before canonical publish',
     mkdirSync(systemHomePath)
     realFs.writeFileSync(runtimeConfig, 'model = "A"\n')
     realFs.writeFileSync(systemConfig, 'model = "A"\n')
-    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath, { systemHomePath })).toBe(true)
     const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
     realFs.writeFileSync(runtimeConfig, 'model = "B"\n')
 

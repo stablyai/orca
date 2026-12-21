@@ -7,6 +7,7 @@ import {
   getOrcaUserDataPath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
+import { codexHomeStateFile } from '../../configuration/homes/codex-home-state'
 import { resolveHostCodexSessionSourceHome } from '../rollouts/codex-session-source-home'
 import { isCodexAccountHistoryWorkStopping } from '../shared-store/codex-account-history-index'
 import { importCodexHistory } from './codex-history-import'
@@ -20,8 +21,12 @@ const PUBLISH_HEAL_DELAY_MS = 2_000
 const PUBLISH_HEAL_INTERVAL_MS = 60_000
 // Names this run's staged copies, so a sweep never removes one still to be published.
 const IMPORT_RUN_ID = randomUUID().replaceAll('-', '').slice(0, 12)
-const IMPORT_LEDGER_PATH = (): string =>
-  join(getOrcaUserDataPath(), 'codex-account-history', 'import-ledger.json')
+const importLedgerPath = (storeHome: string): string =>
+  join(
+    getOrcaUserDataPath(),
+    'codex-account-history',
+    codexHomeStateFile(storeHome, 'import-ledger')
+  )
 
 export type CodexHistoryImportSettings = Pick<
   GlobalSettings,
@@ -89,19 +94,23 @@ export class CodexHistoryImportRunner {
     if (!importHome) {
       return
     }
-    const key = normalizeRuntimePathForComparison(importHome)
+    const storeHome = getSystemCodexHomePath()
+    const ledgerPath = importLedgerPath(storeHome)
+    const key = JSON.stringify([ledgerPath, normalizeRuntimePathForComparison(importHome)])
     if (Date.now() - (this.importedAt.get(key) ?? -Infinity) < IMPORT_INTERVAL_MS) {
       return
     }
     try {
       const copied = await importCodexHistory({
         importHome,
-        storeHome: getSystemCodexHomePath(),
-        ledgerPath: IMPORT_LEDGER_PATH(),
+        storeHome,
+        ledgerPath,
         indexPendingDir: this.host.indexPendingDir(),
         runId: IMPORT_RUN_ID,
         isCurrent: () =>
-          !isCodexAccountHistoryWorkStopping() && resolveImportHome(getSettings()) === importHome,
+          !isCodexAccountHistoryWorkStopping() &&
+          getSystemCodexHomePath() === storeHome &&
+          resolveImportHome(getSettings()) === importHome,
         waitForLaunches: this.host.waitForLaunches,
         publish: async (job) => {
           const published = await this.host.publish(job)

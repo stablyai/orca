@@ -3,6 +3,7 @@ import { installFakeAppEnvironment } from '../../../../../config/scripts/test-ru
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
+import { codexHomeStateFile } from '../../../codex/configuration/homes/codex-home-state'
 import { createSettings } from '../runtime-home-settings-test-fixtures'
 import {
   createCodexAccountRecord,
@@ -13,6 +14,7 @@ import {
   getRuntimeCodexHomePath,
   getSharedRuntimeAuthProvenancePath,
   getSystemCodexAuthPath,
+  getSystemCodexHomePath,
   setupRuntimeHomeTest,
   teardownRuntimeHomeTest,
   testState
@@ -101,17 +103,7 @@ describe('CodexRuntimeHomeService', () => {
     const managedHomePath = createManagedAuth(testState.userDataDir, 'account-1', managedAuth)
     const settings = createSettings({
       codexManagedAccounts: [
-        {
-          id: 'account-1',
-          email: 'user@example.com',
-          managedHomePath,
-          providerAccountId: 'acct-1',
-          workspaceLabel: null,
-          workspaceAccountId: 'acct-1',
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
+        createCodexAccountRecord('account-1', 'user@example.com', 'acct-1', managedHomePath)
       ],
       activeCodexManagedAccountId: 'account-1'
     })
@@ -126,24 +118,29 @@ describe('CodexRuntimeHomeService', () => {
     expect(existsSync(runtimeAuthPath)).toBe(false)
   })
 
-  it('repairs a corrupt system-default snapshot from the live ~/.codex auth on deselect', async () => {
+  it('never restores the previous home’s credentials into an empty custom home', async () => {
+    const store = asStore(createStore(createSettings()))
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const auth = createCodexAuthJson('first@example.com', 'acct-1', 'first')
+    writeFileSync(getSystemCodexAuthPath(), auth)
+    new CodexRuntimeHomeService(store)
+    expect(readFileSync(getRuntimeCodexAuthPath(), 'utf8')).toBe(auth)
+
+    rmSync(getRuntimeCodexAuthPath())
+    process.env.CODEX_HOME = join(testState.fakeHomeDir, 'second')
+    mkdirSync(process.env.CODEX_HOME)
+    new CodexRuntimeHomeService(store)
+    expect(existsSync(getRuntimeCodexAuthPath())).toBe(false)
+  })
+
+  it('repairs a corrupt system-default snapshot from the current system home on deselect', async () => {
     const runtimeAuthPath = getRuntimeCodexAuthPath()
     writeFileSync(getSystemCodexAuthPath(), '{"account":"system"}\n', 'utf-8')
     const managedAuth = createCodexAuthJson('user@example.com', 'acct-1', 'managed')
     const managedHomePath = createManagedAuth(testState.userDataDir, 'account-1', managedAuth)
     const settings = createSettings({
       codexManagedAccounts: [
-        {
-          id: 'account-1',
-          email: 'user@example.com',
-          managedHomePath,
-          providerAccountId: 'acct-1',
-          workspaceLabel: null,
-          workspaceAccountId: 'acct-1',
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
+        createCodexAccountRecord('account-1', 'user@example.com', 'acct-1', managedHomePath)
       ],
       activeCodexManagedAccountId: null
     })
@@ -157,7 +154,7 @@ describe('CodexRuntimeHomeService', () => {
     const snapshotPath = join(
       testState.userDataDir,
       'codex-runtime-home',
-      'system-default-auth.json'
+      codexHomeStateFile(getSystemCodexHomePath(), 'system-default-auth')
     )
     writeFileSync(snapshotPath, '{not valid json', 'utf-8')
     settings.activeCodexManagedAccountId = null

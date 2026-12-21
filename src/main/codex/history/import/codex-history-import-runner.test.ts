@@ -1,0 +1,50 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { CodexHistoryImportRunner } from './codex-history-import-runner'
+
+it('imports into each home once and preserves deletions when returning to a home', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-import-home-'))
+  try {
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'data'))
+    const source = join(root, 'source')
+    const first = join(root, 'first')
+    const second = join(root, 'second')
+    const name = 'rollout-2026-11-18T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a51.jsonl'
+    const file = (home: string) => join(home, 'archived_sessions', name)
+    mkdirSync(join(source, 'archived_sessions'), { recursive: true })
+    writeFileSync(file(source), 'history\n')
+    const runner = new CodexHistoryImportRunner({
+      indexPendingDir: () => join(root, 'pending'),
+      publish: (job) => job(),
+      waitForLaunches: async () => {},
+      requestIndexHeal: () => {},
+      imported: () => {}
+    })
+    const run = (home: string, settingChanged = false) => {
+      vi.stubEnv('CODEX_HOME', home)
+      return runner.importHistory(() => ({ codexSessionSourceHome: { host: source } }), {
+        settingChanged
+      })
+    }
+    await run(first)
+    rmSync(file(first))
+    await run(second)
+    expect(readFileSync(file(second), 'utf8')).toBe('history\n')
+    utimesSync(join(source, 'archived_sessions'), 1, 1)
+    await run(first, true)
+    expect(existsSync(file(first))).toBe(false)
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
