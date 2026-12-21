@@ -49,4 +49,58 @@ describe('withNativeChatVisualDirectiveTitles', () => {
       hasNativeChatVisualDirective('```\n::orca-visual{file="chart.html" title="Code"}\n```')
     ).toBe(false)
   })
+
+  it('handles list-contained fences without hiding following directives', () => {
+    const withClosedListFence = [
+      '- ```',
+      '  example',
+      '  ::orca-visual{file="inside.html" title="Inside"}',
+      '  ```',
+      '',
+      '::orca-visual{file="chart.html" title="1. Revenue"}'
+    ].join('\n')
+
+    expect(hasNativeChatVisualDirective(withClosedListFence)).toBe(true)
+    expect(withNativeChatVisualDirectiveTitles(withClosedListFence)).toBe(
+      [
+        '- ```',
+        '  example',
+        '  ::orca-visual{file="inside.html" title="Inside"}',
+        '  ```',
+        '',
+        '1. Revenue'
+      ].join('\n')
+    )
+
+    const insideListFenceOnly = [
+      '- ```',
+      '  ::orca-visual{file="inside.html" title="Inside"}',
+      '  ```'
+    ].join('\n')
+    expect(hasNativeChatVisualDirective(insideListFenceOnly)).toBe(false)
+
+    const crlf = withClosedListFence.replace(/\n/g, '\r\n')
+    expect(hasNativeChatVisualDirective(crlf)).toBe(true)
+    expect(withNativeChatVisualDirectiveTitles(crlf)).toBe(
+      [
+        '- ```',
+        '  example',
+        '  ::orca-visual{file="inside.html" title="Inside"}',
+        '  ```',
+        '',
+        '1. Revenue'
+      ].join('\r\n')
+    )
+
+    const unclosedListFence = [
+      '- ```',
+      '  example',
+      '',
+      '::orca-visual{file="after.html" title="After"}'
+    ].join('\n')
+    expect(hasNativeChatVisualDirective(unclosedListFence)).toBe(true)
+    expect(withNativeChatVisualDirectiveTitles(unclosedListFence)).toBe(
+      ['- ```', '  example', '', 'After'].join('\n')
+    )
+  })
 })

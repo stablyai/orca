@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BotItemClampedText } from './BotItemClampedText'
+import { BotItemClampedText } from './comments/BotItemClampedText'
 import type { BotItemVisualSource } from './BotItemInlineVisual'
 
 afterEach(cleanup)

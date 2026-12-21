@@ -38,7 +38,7 @@ import {
   showsBotItemSenderHeader
 } from '../../../../../../shared/bots/items/bot-item-actor-name'
 import {
-  botItemQuestionLine,
+  botItemQuestionDisplayLine,
   botItemQuestionShape
 } from '../../../../../../shared/bots/items/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../../shared/bots/items/bot-item-answer-lines'
@@ -237,7 +237,7 @@ export function BotItemCommentCard({
             <>
               <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
               <span className="min-w-0 truncate font-medium text-foreground">
-                {botItemQuestionLine(shape.decisions[0]!.question)}
+                {botItemQuestionDisplayLine(shape.decisions[0]!.question)}
               </span>
             </>
           ) : (

@@ -11,8 +11,8 @@ import {
   resolveNativeChatVisualAttachmentPath,
   type NativeChatVisualAttachmentDocument
 } from '../../../../src/shared/native-chat/visuals/native-chat-visual-attachment'
-import { botItemCommentFiles } from '../../../../src/shared/bots/bot-item-comment-files'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import { botItemCommentFiles } from '../../../../src/shared/bots/items/bot-item-comment-files'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import { createMobileChatAttachmentReader } from '../../files/attachments/mobile-chat-attachment-read'
 import {
   MobileNativeChatVisual,
@@ -188,7 +188,12 @@ export const MobileBotItemVisual = memo(function MobileBotItemVisual({
   const title = directive.title ?? t('chat.nativeChatVisual.defaultTitle', 'Visualization')
   if (attachmentPath !== null) {
     return (
-      <MobileBotItemAttachmentVisual client={source.client} path={attachmentPath} title={title} />
+      <MobileBotItemAttachmentVisual
+        key={attachmentCacheKey(source.client, attachmentPath)}
+        client={source.client}
+        path={attachmentPath}
+        title={title}
+      />
     )
   }
   if (source.sessionId !== null) {
