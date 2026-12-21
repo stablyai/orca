@@ -9,7 +9,9 @@ import type { AppState } from '../../types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
 import {
+  loadWorkspaceGridViewHostIdById,
   loadWorkspaceGridViewMemberIds,
+  saveWorkspaceGridViewHostIdById,
   saveWorkspaceGridViewMemberIds
 } from './workspace-grid-view-storage'
 
@@ -18,7 +20,7 @@ export type WorkspaceGridViewSlice = {
    *  sent to paired hosts or mobile clients. */
   workspaceGridViewMemberIds: readonly string[]
   /** The host each member was last shown on. Ids omit the host (STA-4343), so an unfocused cell
-   *  would otherwise fall back to another host's copy. Kept for this session only. */
+   *  would otherwise fall back to another host's copy. Saved per device with the membership. */
   workspaceGridViewHostIdById: Readonly<Record<string, ExecutionHostId>>
   addWorkspaceToGridView: (workspaceId: string, executionHostId?: ExecutionHostId) => void
   removeWorkspaceFromGridView: (workspaceId: string) => void
@@ -64,11 +66,13 @@ export const createWorkspaceGridViewSlice: StateCreator<
     )
     set({ workspaceGridViewMemberIds: next, workspaceGridViewHostIdById: hostIdById })
     saveWorkspaceGridViewMemberIds(next)
+    saveWorkspaceGridViewHostIdById(hostIdById)
   }
+  const restoredMemberIds = loadWorkspaceGridViewMemberIds()
 
   return {
-    workspaceGridViewMemberIds: loadWorkspaceGridViewMemberIds(),
-    workspaceGridViewHostIdById: {},
+    workspaceGridViewMemberIds: restoredMemberIds,
+    workspaceGridViewHostIdById: loadWorkspaceGridViewHostIdById(restoredMemberIds),
 
     addWorkspaceToGridView: (workspaceId, executionHostId) => {
       const state = get()
@@ -97,12 +101,9 @@ export const createWorkspaceGridViewSlice: StateCreator<
       ) {
         return
       }
-      set({
-        workspaceGridViewHostIdById: {
-          ...workspaceGridViewHostIdById,
-          [workspaceId]: executionHostId
-        }
-      })
+      const hostIdById = { ...workspaceGridViewHostIdById, [workspaceId]: executionHostId }
+      set({ workspaceGridViewHostIdById: hostIdById })
+      saveWorkspaceGridViewHostIdById(hostIdById)
     }
   }
 }

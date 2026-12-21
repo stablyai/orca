@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 
 const STORAGE_KEY = 'orca.workspace-grid-view.members.v1'
+const HOSTS_STORAGE_KEY = 'orca.workspace-grid-view.hosts.v1'
 
 function createMemoryStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial))
@@ -116,5 +117,16 @@ describe('createWorkspaceGridViewSlice', () => {
     expect(store.getState().workspaceGridViewHostIdById).toEqual({ a: 'ssh:a' })
     store.getState().removeWorkspaceFromGridView('c')
     expect(store.getState().workspaceGridViewHostIdById).toEqual({})
+    expect(storage.values.has(HOSTS_STORAGE_KEY)).toBe(false)
+  })
+
+  it("keeps each member's host across a restart", () => {
+    const store = makeStore('a')
+    store.getState().addWorkspaceToGridView('b', 'runtime:b')
+    expect(JSON.parse(storage.values.get(HOSTS_STORAGE_KEY) ?? '{}')).toEqual({ b: 'runtime:b' })
+
+    // Hosts of workspaces that are no longer members, and values that are not hosts, are dropped.
+    storage.values.set(HOSTS_STORAGE_KEY, JSON.stringify({ b: 'runtime:b', gone: 'ssh:x', a: 7 }))
+    expect(makeStore('a').getState().workspaceGridViewHostIdById).toEqual({ b: 'runtime:b' })
   })
 })

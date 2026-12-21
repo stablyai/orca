@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import { isKnownGridViewWorkspace } from '@/store/slices/workspace-grid-view/workspace-grid-view'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { activateAndRevealWorkspaceWithOutcome } from '../activation/worktree-activation'
 import { getResolvedExecutionHostIdForWorktree } from '../ownership/resolved-worktree-execution-host'
 import {
@@ -10,14 +11,15 @@ import {
 
 /**
  * Activates a member on the host its cell shows; a host that no longer lists it falls back to the
- * default owner. Returns whether the member became active: a checkout still being created "opens"
- * its creation progress without becoming the active workspace.
+ * default owner. 'active' only once the member is the active workspace (a checkout still being
+ * created "opens" its creation progress instead); 'routed' when another window owns it and was asked
+ * to show it, a handoff already under way.
  */
 function activateGridViewMember(
   workspaceId: string,
   executionHostId: ExecutionHostId | undefined,
   { fallBackToDefaultHost = true }: { fallBackToDefaultHost?: boolean } = {}
-): boolean {
+): 'active' | 'routed' | 'failed' {
   let outcome = executionHostId
     ? activateAndRevealWorkspaceWithOutcome(workspaceId, { executionHostId })
     : null
@@ -26,7 +28,10 @@ function activateGridViewMember(
   if (!outcome || (pinnedCopyMissing && fallBackToDefaultHost)) {
     outcome = activateAndRevealWorkspaceWithOutcome(workspaceId)
   }
-  return 'opened' in outcome && useAppStore.getState().activeWorktreeId === workspaceId
+  if ('refused' in outcome) {
+    return outcome.refused.reason === 'owned-by-other-window' ? 'routed' : 'failed'
+  }
+  return useAppStore.getState().activeWorktreeId === workspaceId ? 'active' : 'failed'
 }
 
 /** Adds a workspace and opens the grid view when the user is looking at a workspace outside it. */
@@ -45,7 +50,11 @@ export function addWorkspaceToGridViewAndShow(
       workspaceId,
       executionHostId
     ) === 'other-host-copy'
-  before.addWorkspaceToGridView(workspaceId, executionHostId)
+  // A row without an explicit host still pins the copy it resolves to, so a later restart keeps it.
+  before.addWorkspaceToGridView(
+    workspaceId,
+    executionHostId ?? getResolvedExecutionHostIdForWorktree(before, workspaceId) ?? undefined
+  )
   // The member that was active keeps its host: the remembering effect only sees whoever is active
   // next, and the switch below can happen before it runs.
   const after = useAppStore.getState()
@@ -63,7 +72,7 @@ export function addWorkspaceToGridViewAndShow(
     !activeWorktreeId ||
     !workspaceGridViewMemberIds.includes(activeWorktreeId)
   ) {
-    const opened = activateGridViewMember(workspaceId, executionHostId)
+    const opened = activateGridViewMember(workspaceId, executionHostId) === 'active'
     // A refused switch leaves the old copy focused, so its cell keeps the old host.
     if (!opened && switchesFocusedCopy && previousHostId) {
       useAppStore.getState().rememberWorkspaceGridViewHost(workspaceId, previousHostId)
@@ -76,10 +85,14 @@ export function removeWorkspaceFromGridViewKeepingFocus(workspaceId: string): vo
   const state = useAppStore.getState()
   // Why only resolvable members: activating a removed or still-reconnecting one fails, which would
   // leave focus on the workspace just taken out and hide the rest of the grid view.
+  // Why a pin for folders: without one, the only resolvable copy may be another host's (STA-4343).
   const candidateIds =
     state.activeWorktreeId === workspaceId
       ? state.workspaceGridViewMemberIds.filter(
-          (id) => id !== workspaceId && isKnownGridViewWorkspace(state, id)
+          (id) =>
+            id !== workspaceId &&
+            isKnownGridViewWorkspace(state, id) &&
+            (parseWorkspaceKey(id)?.type !== 'folder' || state.workspaceGridViewHostIdById[id])
         )
       : []
   // Read before removing: a grid view left with one member is cleared, hosts included.
@@ -88,9 +101,11 @@ export function removeWorkspaceFromGridViewKeepingFocus(workspaceId: string): vo
   // A known member can still refuse, e.g. a blocked folder path; the next one keeps the grid view up.
   // No default-host fallback: an automatic handoff must not pick another host's copy for the user.
   for (const candidateId of candidateIds) {
-    if (
-      activateGridViewMember(candidateId, hostIdById[candidateId], { fallBackToDefaultHost: false })
-    ) {
+    // A member another window owns was asked to show itself; that handoff is already under way.
+    const handoff = activateGridViewMember(candidateId, hostIdById[candidateId], {
+      fallBackToDefaultHost: false
+    })
+    if (handoff !== 'failed') {
       return
     }
   }
