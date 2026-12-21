@@ -286,19 +286,18 @@ export class TelegramHostService {
     ;[this.clients, this.retries, this.botsCache].forEach((m) => m.delete(telegramBotId))
     this.recentContext.clearBot(telegramBotId)
     this.router.clearTeammateContext(telegramBotId)
+    await this.replies.discard(telegramBotId)
     await this.poller.stopBot(telegramBotId) // else a running handler rewrites purged state
     await this.credentialStore.deleteBot(telegramBotId)
     await this.stateStore.purgeBot(telegramBotId).catch(() => {})
-    await this.replies.discard(telegramBotId)
     this.deps.onStateChanged?.()
   }
 
   async forgetBot(botId: string): Promise<void> {
-    for (const c of [...this.botsCache.values()].filter((e) => e.botId === botId)) {
-      await this.detachBot(c.telegramBotId)
-    }
+    const active = [...this.botsCache.values()].filter((e) => e.botId === botId)
+    await Promise.all(active.map((c) => this.detachBot(c.telegramBotId)))
     const ids = await this.credentialStore.deleteBotsForBot(botId).catch(() => [])
-    await Promise.all(ids.map((id) => this.replies.discard(id)))
+    await Promise.all(ids.map((id) => this.replies.discard(id, null)))
   }
 
   retryPoller(telegramBotId: string): boolean {

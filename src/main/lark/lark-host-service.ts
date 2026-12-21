@@ -222,31 +222,30 @@ export class LarkHostService {
 
   async disconnectApp(appId: string, options: { deleteCredentials?: boolean } = {}): Promise<void> {
     this.teardownAppMemory(appId)
+    await this.replies.discard(appId)
     if (options.deleteCredentials) {
       await this.credentialStore.deleteApp(appId)
       this.stateStore.purgeApp(appId)
     }
-    await this.replies.discard(appId)
     this.deps.onStateChanged?.()
   }
 
   async forgetBot(botId: string): Promise<string[]> {
-    const activeIds = [...this.appsCache.values()]
-      .filter((e) => e.botId === botId)
-      .map((e) => e.appId)
-    activeIds.forEach((appId) => this.teardownAppMemory(appId))
+    const active = [...this.appsCache.values()].filter((e) => e.botId === botId).map((e) => e.appId)
+    active.forEach((appId) => this.teardownAppMemory(appId))
+    await Promise.all(active.map((appId) => this.replies.discard(appId)))
     let storedIds: string[] = []
     try {
       storedIds = await this.credentialStore.deleteAppsForBot(botId)
     } finally {
-      for (const appId of new Set([...activeIds, ...storedIds])) {
+      for (const appId of new Set([...active, ...storedIds])) {
         this.teardownAppMemory(appId)
         this.stateStore.purgeApp(appId)
-        await this.replies.discard(appId)
+        await this.replies.discard(appId, null)
       }
       this.deps.onStateChanged?.()
     }
-    return [...new Set([...activeIds, ...storedIds])]
+    return [...new Set([...active, ...storedIds])]
   }
 
   get domainOverride(): string | undefined {

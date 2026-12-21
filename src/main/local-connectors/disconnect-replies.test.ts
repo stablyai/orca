@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BotSchema, type Bot } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { makeTestBot } from '../bots/bot.test-fixture'
@@ -123,24 +123,45 @@ function fillAnswer(db: Database, account: string, deliveryId: string, prose: st
   )
 }
 
-function makeTelegramBot(id: string, name: string): Bot {
-  return BotSchema.parse({
-    id,
-    name,
-    hostId: 'local',
-    folder: name.toLowerCase(),
-    folderWorkspaceId: `ws-${id}`,
-    agent: 'claude',
-    avatar: null,
-    paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members: [],
-    slack: null,
-    linear: null,
-    github: null,
-    createdAt: FIXED_NOW_MS,
-    updatedAt: FIXED_NOW_MS
+function makeGate() {
+  let resolve!: () => void
+  const promise = new Promise<void>((r) => {
+    resolve = r
   })
+  return { promise, resolve }
+}
+
+function makeSeam(db: Database) {
+  const cancels: unknown[] = []
+  const started: {
+    externalId: string
+    deliveryId: string
+    account: string
+    bindingId?: string
+  }[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real-wiring seam stub recording deliveries into SQLite.
+  const seam = {
+    receipts: { known: () => false },
+    watch: () => () => {},
+    linkedChat: () => null,
+    start: async (
+      _h: unknown,
+      key: { source: 'lark' | 'telegram'; externalId: string },
+      deliveryId: string,
+      input: { reply?: { account: string; bindingId?: string } }
+    ) => {
+      const { account, bindingId } = input.reply!
+      started.push({ externalId: key.externalId, deliveryId, account, bindingId })
+      recordDelivery(db, `sess-${deliveryId}`, account, deliveryId, key, bindingId)
+      return { conversation: key, initial: { outcome: 'accepted' as const } }
+    },
+    send: async () => ({ outcome: 'accepted' as const }),
+    cancel: async (...args: unknown[]) => {
+      cancels.push(args)
+      return { outcome: 'accepted' as const }
+    }
+  } as unknown as ExternalConversationSeam
+  return { seam, started, cancels }
 }
 
 describe('local connector disconnect reply discard', () => {
@@ -162,45 +183,21 @@ describe('local connector disconnect reply discard', () => {
     recordDelivery(db, 's1', account, 'd-open', conv, 'inst-1')
     recordDelivery(db, 's1', account, 'd-filled', conv, 'inst-1')
     recordDelivery(db, 's2', otherAccount, 'd-other', otherConv, 'inst-other')
-    fillJournalConnectorReplies(
-      db,
-      [
-        {
-          account,
-          deliveryId: 'd-filled',
-          outcome: 'answered',
-          answerDeliveryId: 'd-filled',
-          prose: 'old answer'
-        },
-        {
-          account: otherAccount,
-          deliveryId: 'd-other',
-          outcome: 'answered',
-          answerDeliveryId: 'd-other',
-          prose: 'other answer'
-        }
-      ],
-      FIXED_NOW_MS
-    )
+    fillAnswer(db, account, 'd-filled', 'old answer')
+    fillAnswer(db, otherAccount, 'd-other', 'other answer')
 
     expect(discardJournalConnectorReplies(db, account)).toBe(2)
     expect(readJournalConnectorReplies(db).map((r) => r.deliveryId)).toEqual(['d-other'])
 
     // Verify dropStaleBindingReplies drops old bindingId rows while keeping current and untagged rows.
-    recordDelivery(db, 's3', account, 'd-stale', conv, 'inst-old')
-    recordDelivery(db, 's3', account, 'd-current', conv, 'inst-new')
-    recordDelivery(db, 's3', account, 'd-legacy', conv)
-    fillJournalConnectorReplies(
-      db,
-      ['d-stale', 'd-current', 'd-legacy'].map((deliveryId) => ({
-        account,
-        deliveryId,
-        outcome: 'answered' as const,
-        answerDeliveryId: deliveryId,
-        prose: deliveryId
-      })),
-      FIXED_NOW_MS
-    )
+    for (const [id, binding] of [
+      ['d-stale', 'inst-old'],
+      ['d-current', 'inst-new'],
+      ['d-legacy', undefined]
+    ] as const) {
+      recordDelivery(db, 's3', account, id, conv, binding)
+      fillAnswer(db, account, id, id)
+    }
     const owed = await journal.readOwed(account, null, 10)
     const kept = await dropStaleBindingReplies(journal, owed, 'inst-new')
     expect(kept?.map((r) => r.deliveryId)).toEqual(['d-current', 'd-legacy'])
@@ -226,35 +223,7 @@ describe('local connector disconnect reply discard', () => {
     cleanups.push(() => server.close())
 
     const { db, journal } = makeSqliteJournal(cleanups)
-    const cancels: unknown[] = []
-    const started: {
-      externalId: string
-      deliveryId: string
-      account: string
-      bindingId?: string
-    }[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real-wiring seam stub recording deliveries into SQLite.
-    const seam = {
-      watch: () => () => {},
-      linkedChat: () => null,
-      start: async (
-        _h: unknown,
-        key: { source: 'lark'; externalId: string },
-        deliveryId: string,
-        input: { reply?: { account: string; bindingId?: string } }
-      ) => {
-        const account = input.reply!.account
-        const bindingId = input.reply!.bindingId
-        started.push({ externalId: key.externalId, deliveryId, account, bindingId })
-        recordDelivery(db, `sess-${deliveryId}`, account, deliveryId, key, bindingId)
-        return { conversation: key, initial: { outcome: 'accepted' as const } }
-      },
-      send: async () => ({ outcome: 'accepted' as const }),
-      cancel: async (...args: unknown[]) => {
-        cancels.push(args)
-        return { outcome: 'accepted' as const }
-      }
-    } as unknown as ExternalConversationSeam
+    const { seam, started, cancels } = makeSeam(db)
 
     const bots: Bot[] = [
       makeTestBot({ id: 'bot-atlas', name: 'Atlas' }),
@@ -278,16 +247,17 @@ describe('local connector disconnect reply discard', () => {
       return svc
     }
 
-    const service1 = makeService()
-    const cred1 = await service1.credentialStore.saveApp({
+    const larkCred = (botId: string, botName: string) => ({
       appId: LARK_APP_ID,
       appSecret: 'sec_alpha',
-      region: 'lark',
-      botId: 'bot-atlas',
+      region: 'lark' as const,
+      botId,
       ownerOpenId: LARK_OWNER_ID,
       botOpenId: LARK_BOT_OPEN_ID,
-      botName: 'Atlas'
+      botName
     })
+    const service1 = makeService()
+    const cred1 = await service1.credentialStore.saveApp(larkCred('bot-atlas', 'Atlas'))
     await service1.start()
     await server.waitForClient(LARK_APP_ID)
 
@@ -379,15 +349,7 @@ describe('local connector disconnect reply discard', () => {
     expect(readJournalConnectorReplies(db).every((r) => Boolean(r.bindingId))).toBe(true)
 
     // 4) Reconnect same app to the SAME bot -> fresh installationId, nothing old is posted.
-    const cred2 = await service1.credentialStore.saveApp({
-      appId: LARK_APP_ID,
-      appSecret: 'sec_alpha',
-      region: 'lark',
-      botId: 'bot-atlas',
-      ownerOpenId: LARK_OWNER_ID,
-      botOpenId: LARK_BOT_OPEN_ID,
-      botName: 'Atlas'
-    })
+    const cred2 = await service1.credentialStore.saveApp(larkCred('bot-atlas', 'Atlas'))
     expect(cred2.installationId).not.toBe(cred1.installationId)
     await service1.connectApp(cred2)
     await server.waitForClient(LARK_APP_ID)
@@ -425,15 +387,7 @@ describe('local connector disconnect reply discard', () => {
       cred2.installationId
     )
     fillAnswer(db, larkReplyAccount(LARK_APP_ID), 'om_late_race_2', 'STALE DIFFERENT BOT ANSWER')
-    const cred3 = await service1.credentialStore.saveApp({
-      appId: LARK_APP_ID,
-      appSecret: 'sec_alpha',
-      region: 'lark',
-      botId: 'bot-nova',
-      ownerOpenId: LARK_OWNER_ID,
-      botOpenId: LARK_BOT_OPEN_ID,
-      botName: 'Nova'
-    })
+    const cred3 = await service1.credentialStore.saveApp(larkCred('bot-nova', 'Nova'))
     await service1.connectApp(cred3)
     await server.waitForClient(LARK_APP_ID)
     await service1.bridge.drainReplies(LARK_APP_ID)
@@ -471,14 +425,47 @@ describe('local connector disconnect reply discard', () => {
     )
     expect(JSON.stringify(server.ops)).not.toContain('STALE ACROSS RESTART')
 
-    // 7) forgetBot also discards pending replies.
+    // 7) Overlapping reconnect while disconnectApp is awaiting deleteApp keeps the new connection's reply.
+    const larkDeleteEntered = makeGate()
+    const larkDeleteGate = makeGate()
+    const realLarkDelete = service2.credentialStore.deleteApp.bind(service2.credentialStore)
+    vi.spyOn(service2.credentialStore, 'deleteApp').mockImplementationOnce(async (id) => {
+      const removed = await realLarkDelete(id)
+      larkDeleteEntered.resolve()
+      await larkDeleteGate.promise
+      return removed
+    })
+    const overlappingLarkDisconnect = service2.disconnectApp(LARK_APP_ID, {
+      deleteCredentials: true
+    })
+    await larkDeleteEntered.promise
+    const cred4 = await service2.credentialStore.saveApp(larkCred('bot-nova', 'Nova'))
+    await service2.connectApp(cred4)
+    await server.waitForClient(LARK_APP_ID)
+    larkDeleteGate.resolve()
+    await overlappingLarkDisconnect
+    await queueLocalReply(journal, {
+      paneKey: 'chat:sess-overlap-lark',
+      replyId: 'lark-overlap-reply',
+      key: { source: 'lark', externalId: dmExternalId },
+      text: 'OVERLAP LARK NEW CONNECTION REPLY',
+      turnId: FIXED_NOW_MS + 2
+    })
+    service2.repliesFilled()
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => JSON.stringify(op).includes('OVERLAP LARK NEW CONNECTION REPLY'))
+      ).toBe(true)
+    )
+
+    // 8) forgetBot also discards pending replies.
     recordDelivery(
       db,
       'sess-forget',
       larkReplyAccount(LARK_APP_ID),
       'om_forget_1',
       { source: 'lark', externalId: dmExternalId },
-      cred3.installationId
+      cred4.installationId
     )
     await service2.forgetBot('bot-nova')
     expect(readJournalConnectorReplies(db)).toHaveLength(0)
@@ -500,38 +487,12 @@ describe('local connector disconnect reply discard', () => {
     cleanups.push(() => fake.close())
 
     const { db, journal } = makeSqliteJournal(cleanups)
-    const cancels: unknown[] = []
-    const started: {
-      externalId: string
-      deliveryId: string
-      account: string
-      bindingId?: string
-    }[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real-wiring seam stub recording deliveries into SQLite.
-    const seam = {
-      receipts: { known: () => false },
-      watch: () => () => {},
-      linkedChat: () => null,
-      start: async (
-        _h: unknown,
-        key: { source: 'telegram'; externalId: string },
-        deliveryId: string,
-        input: { reply?: { account: string; bindingId?: string } }
-      ) => {
-        const account = input.reply!.account
-        const bindingId = input.reply!.bindingId
-        started.push({ externalId: key.externalId, deliveryId, account, bindingId })
-        recordDelivery(db, `sess-${deliveryId}`, account, deliveryId, key, bindingId)
-        return { conversation: key, initial: { outcome: 'accepted' as const } }
-      },
-      send: async () => ({ outcome: 'accepted' as const }),
-      cancel: async (...args: unknown[]) => {
-        cancels.push(args)
-        return { outcome: 'accepted' as const }
-      }
-    } as unknown as ExternalConversationSeam
+    const { seam, started, cancels } = makeSeam(db)
 
-    const bots = [makeTelegramBot('bot-atlas', 'Atlas'), makeTelegramBot('bot-nova', 'Nova')]
+    const bots = [
+      makeTestBot({ id: 'bot-atlas', name: 'Atlas' }),
+      makeTestBot({ id: 'bot-nova', name: 'Nova' })
+    ]
     const credPath = join(dir, 'bots.enc')
     const statePath = join(dir, 'state.json')
     const makeHost = () => {
@@ -762,14 +723,46 @@ describe('local connector disconnect reply discard', () => {
     )
     expect(JSON.stringify(fake.recordedCalls)).not.toContain('STALE TG ACROSS RESTART')
 
-    // 7) forgetBot also discards pending replies (both active and stored-only).
+    // 7) Overlapping attachBot while detachBot is still awaiting keeps the new connection's reply.
+    const tgPurgeEntered = makeGate()
+    const tgPurgeGate = makeGate()
+    const realTgPurge = host2.stateStore.purgeBot.bind(host2.stateStore)
+    vi.spyOn(host2.stateStore, 'purgeBot').mockImplementationOnce(async (id) => {
+      await realTgPurge(id)
+      tgPurgeEntered.resolve()
+      await tgPurgeGate.promise
+    })
+    const overlappingTgDetach = host2.detachBot(TG_BOT_ID)
+    await tgPurgeEntered.promise
+    await host2.attachBot(baseCred('bot-nova'))
+    tgPurgeGate.resolve()
+    await overlappingTgDetach
+    await queueLocalReply(journal, {
+      paneKey: 'chat:sess-overlap-tg',
+      replyId: 'tg-overlap-reply',
+      key: { source: 'telegram', externalId: dmExternalId },
+      text: 'OVERLAP TG NEW CONNECTION REPLY',
+      turnId: FIXED_NOW_MS + 2
+    })
+    host2.repliesFilled()
+    await vi.waitFor(() =>
+      expect(
+        fake.recordedCalls.some(
+          (c) =>
+            c.method === 'sendMessage' &&
+            String(c.body.text).includes('OVERLAP TG NEW CONNECTION REPLY')
+        )
+      ).toBe(true)
+    )
+
+    // 8) forgetBot also discards pending replies (both active and stored-only).
     recordDelivery(
       db,
       'sess-tg-forget',
       telegramReplyAccount(TG_BOT_ID),
       `tg:${TG_BOT_ID}:${TG_OWNER_ID}:203`,
       { source: 'telegram', externalId: dmExternalId },
-      install3
+      host2.getCredential(TG_BOT_ID)?.installationId
     )
     await host2.forgetBot('bot-nova')
     expect(readJournalConnectorReplies(db)).toHaveLength(0)
@@ -787,14 +780,11 @@ describe('local connector disconnect reply discard', () => {
       chatId: TG_OWNER_ID,
       kind: 'dm'
     })
-    let releaseTgRead!: () => void
-    const tgReadPaused = new Promise<void>((resolve) => {
-      releaseTgRead = resolve
-    })
+    const tgReadGate = makeGate()
     const gatedTgJournal: DiscardableReplyJournal = {
       ...journal,
       readOwed: async (account, after, limit) => {
-        await tgReadPaused
+        await tgReadGate.promise
         return journal.readOwed(account, after, limit)
       }
     }
@@ -811,7 +801,7 @@ describe('local connector disconnect reply discard', () => {
       getClient: () => activeTgClient,
       client: tgClient1,
       stateStore: new TelegramStateStore(join(dir, 'tg-state.json')),
-      getBot: () => makeTelegramBot('bot-atlas', 'Atlas'),
+      getBot: () => makeTestBot({ id: 'bot-atlas', name: 'Atlas' }),
       finishSlot: async () => undefined,
       progress: new TelegramAnswerProgress(),
       now: () => FIXED_NOW_MS
@@ -827,7 +817,7 @@ describe('local connector disconnect reply discard', () => {
       'tg-inst-2'
     )
     fillAnswer(db, tgAccount, `tg:${TG_BOT_ID}:${TG_OWNER_ID}:901`, 'NEW TG ANSWER')
-    releaseTgRead()
+    tgReadGate.resolve()
     expect(await tgDrain).toBe(false)
     expect(readJournalConnectorReplies(db).map((r) => r.deliveryId)).toEqual([
       `tg:${TG_BOT_ID}:${TG_OWNER_ID}:901`
@@ -836,14 +826,11 @@ describe('local connector disconnect reply discard', () => {
     // 2) Lark: disconnect + reconnect while readOwed is in flight must not delete new installation's row.
     const larkAccount = larkReplyAccount(LARK_APP_ID)
     const larkExternalId = larkConversationExternalId(LARK_APP_ID, LARK_DM_CHAT_ID)
-    let releaseLarkRead!: () => void
-    const larkReadPaused = new Promise<void>((resolve) => {
-      releaseLarkRead = resolve
-    })
+    const larkReadGate = makeGate()
     const gatedLarkJournal: DiscardableReplyJournal = {
       ...journal,
       readOwed: async (account, after, limit) => {
-        await larkReadPaused
+        await larkReadGate.promise
         return journal.readOwed(account, after, limit)
       }
     }
@@ -872,7 +859,7 @@ describe('local connector disconnect reply discard', () => {
       'lark-inst-2'
     )
     fillAnswer(db, larkAccount, 'om_new_install_901', 'NEW LARK ANSWER')
-    releaseLarkRead()
+    larkReadGate.resolve()
     await larkDrain
     expect(readJournalConnectorReplies(db).map((r) => r.deliveryId)).toContain('om_new_install_901')
   })

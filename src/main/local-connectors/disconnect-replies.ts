@@ -31,7 +31,13 @@ export function createLocalReplyBinding(
         activeBindings.set(accountOf(id), { bindingId, owner })
       }
     },
-    discard: (id: string) => discardLocalReplies(journal, accountOf(id), owner),
+    discard(id: string, expected?: string | null): Promise<void> {
+      const account = accountOf(id)
+      if (expected !== undefined && (activeBindings.get(account)?.bindingId ?? null) !== expected) {
+        return Promise.resolve()
+      }
+      return discardLocalReplies(journal, account, owner)
+    },
     clear(): void {
       for (const [account, entry] of activeBindings) {
         if (entry.owner === owner) {
