@@ -104,6 +104,7 @@ export async function sendUsageLimitProviderFallback(args: {
     if (result.ok) {
       attempts.set(id, { ...attempt, sent: true })
       deps.publish(id)
+      void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
       return 'sent'
     }
     fallback.abort(id)
