@@ -241,11 +241,12 @@ describe('bot question notices', () => {
     await harness.observe(ENDED)
     const notice = (id: string) =>
       harness.db.getAllMessages(harness.askerMailbox).find((row) => row.reply_to === id)
+    const mailbox = { to: harness.askerMailbox, runId: harness.askerRunId }
     expect(notice(first)?.read).toBe(0)
-    expect(harness.db.recordBotAnswer(first)?.supersededNotice).toBeUndefined()
+    expect(harness.db.recordBotAnswer(first, mailbox)?.supersededNotice).toBeUndefined()
     expect(notice(first)?.read).toBe(1)
     expect(notice(second)?.read).toBe(0)
     harness.db.markAsRead([notice(second)!.id], { kind: 'orca' })
-    expect(harness.db.recordBotAnswer(second)?.supersededNotice).toBe(true)
+    expect(harness.db.recordBotAnswer(second, mailbox)?.supersededNotice).toBe(true)
   })
 })

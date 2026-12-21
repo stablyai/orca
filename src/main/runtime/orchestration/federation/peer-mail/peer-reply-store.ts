@@ -52,32 +52,36 @@ export function storePeerReply(
     { kind: 'peer_mail', ...payload, sender },
     snapshotOptions
   )
+  const mailbox = {
+    to: recipient.ok ? recipient.to : handle,
+    runId: recipient.ok ? recipient.runId : undefined
+  }
   const stored = db.insertPeerMailMessage({
     conversationId: conversation.conversation_id,
     remoteParty: payload.fromAddress,
     message: {
       id: messageId,
       from,
-      to: recipient.ok ? recipient.to : handle,
+      ...mailbox,
       subject: payload.subject,
       body,
       threadId: payload.threadId ?? undefined,
       replyTo: payload.replyTo,
-      runId: recipient.ok ? recipient.runId : undefined,
       ...(payload.notice ? { payload: botRequestNoticePayload(payload.notice.requestId) } : {}),
       ...carried
     },
     // The reply and the question it settles commit together, so a replay finds both done.
     onFirstStore: () => {
       settlePeerQuestionsOut(db, conversation.conversation_id, payload)
-      if (!payload.botAnswer) {
+      if (!payload.botAnswer || payload.notice || !payload.threadId) {
         return undefined
       }
       const { requestId, view } = payload.botAnswer
       if (payload.replyTo !== undefined && payload.replyTo !== requestId) {
         return undefined
       }
-      const seen = retireBotRequestNotice(db, requestId, payload.threadId ?? requestId, {
+      const seen = retireBotRequestNotice(db, requestId, payload.threadId, {
+        ...mailbox,
         conversationId: conversation.conversation_id
       })
       return seen

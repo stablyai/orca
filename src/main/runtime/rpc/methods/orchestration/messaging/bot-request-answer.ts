@@ -21,9 +21,10 @@ export const BOT_ANSWER_CORRECTION = 'This answer supersedes the earlier notice 
 export function botAnswerPayload(
   db: OrchestrationDb,
   original: MessageRow,
-  shownInRoom = false
+  shownInRoom = false,
+  mailbox?: { to: string; runId?: string }
 ): string | undefined {
-  const answer = botAnswerOf(db, original, shownInRoom).botAnswer
+  const answer = botAnswerOf(db, original, shownInRoom, mailbox).botAnswer
   return answer
     ? JSON.stringify({ requestId: answer.requestId, botAnswer: answer.view })
     : undefined
@@ -33,7 +34,8 @@ export function botAnswerPayload(
 export function botAnswerOf(
   db: OrchestrationDb,
   original: MessageRow,
-  shownInRoom = false
+  shownInRoom = false,
+  mailbox?: { to: string; runId?: string }
 ): { botAnswer?: { requestId: string; view: Record<string, string> } } {
   const record = botRequestRecord(db, original.id)
   if (!record) {
@@ -46,7 +48,7 @@ export function botAnswerOf(
       `That was status from ${botRequestSenderName(record, original.from_handle)}, for your information, so there is nothing to answer and nothing was sent.`
     )
   }
-  const answer = db.recordBotAnswer(original.id)
+  const answer = db.recordBotAnswer(original.id, mailbox)
   // A group room's request is answered once, as its room shows it.
   if (!answer && record.group) {
     throw new OrchestrationError(

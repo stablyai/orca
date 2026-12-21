@@ -118,9 +118,15 @@ describe('questions asked of an agent on a paired computer', () => {
       botAnswer
     })
     expect(db.getMessageById('msg_notice')?.read).toBe(0)
-    storePeerReply(runtime, db, conversation, 'msg_answer', { ...reply, botAnswer })
+    storePeerReply(runtime, db, conversation, 'msg_answer', {
+      ...reply,
+      replyTo: undefined,
+      botAnswer
+    })
     expect(db.getMessageById('msg_notice')?.read).toBe(1)
     expect(db.getMessageById('msg_status')?.read).toBe(0)
+    const result = storePeerReply(runtime, db, conversation, 'msg_result', { ...reply, botAnswer })
+    expect(JSON.parse(result!.payload!).botAnswer.correction).toBeUndefined()
   })
 
   const open = () =>
