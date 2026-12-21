@@ -8,7 +8,8 @@ import { diffWorkspaceOwners } from '../../../shared/window-ownership/window-own
 import { applyRestoreReserveToState } from './window-ownership-lifecycle'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
-import { normalizeMembershipInput, planWindowMembership } from './window-ownership-validation'
+import { planWindowMembership } from './window-ownership-membership'
+import { normalizeMembershipInput } from './window-ownership-validation'
 
 const INITIAL_ROWS_RESTORE_TIMEOUT_MS = 5_000
 

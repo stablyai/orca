@@ -29,7 +29,8 @@ import {
   type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
-import { normalizeMembershipInput, planWindowMembership } from './window-ownership-validation'
+import { planWindowMembership } from './window-ownership-membership'
+import { normalizeMembershipInput } from './window-ownership-validation'
 import {
   persistedParentOf,
   splitByWorkspaceOf,

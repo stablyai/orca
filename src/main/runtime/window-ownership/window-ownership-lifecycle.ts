@@ -17,7 +17,8 @@ import { diffWorkspaceOwners } from '../../../shared/window-ownership/window-own
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
-import { normalizeMembershipInput, planWindowMembership } from './window-ownership-validation'
+import { planWindowMembership } from './window-ownership-membership'
+import { normalizeMembershipInput } from './window-ownership-validation'
 import { groupOwnersOfClaims } from './window-group-ownership'
 import type { WindowGroupOwnership } from './window-group-service'
 

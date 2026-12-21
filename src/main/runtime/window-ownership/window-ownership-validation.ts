@@ -4,15 +4,9 @@ import {
   parseRoutableExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
-import {
-  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
-  resolveWindowClaimMembershipRoots
-} from '../../../shared/window-ownership/project-membership-roots'
 import { admitsClaim } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
-  claimItemIdentity,
-  hasMembershipClaim,
   isFloatingTerminalWindowClaim,
   isTabWindowClaims,
   parseWindowClaim,
@@ -20,14 +14,10 @@ import {
   type BotWindowClaim,
   type Stage1WindowClaim,
   type WindowClaim,
-  type WindowClaims,
   type WindowOwnershipView,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import {
-  desiredOwners,
-  type WorkspaceOwnerDiff
-} from '../../../shared/window-ownership/window-owner-resolution'
+import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
 import type {
   ClaimRefusalCode,
   ClaimTarget
@@ -38,7 +28,6 @@ import type {
   WindowOwnershipCatalogPort,
   WindowOwnershipPorts
 } from './window-ownership-ports'
-import type { WindowOwnershipState } from './window-ownership-state'
 
 export function createNoopWindowOwnershipPorts(): WindowOwnershipPorts {
   return {
@@ -100,6 +89,7 @@ export function mergeWindowOwnershipPorts(
       : base.catalog
   }
 }
+
 export function normalizeMembershipInput(input: WindowMembershipInput): {
   readonly membershipInput: WindowMembershipInput
   readonly rows: readonly Worktree[]
@@ -110,36 +100,6 @@ export function normalizeMembershipInput(input: WindowMembershipInput): {
     rows.push(row.hostId === hostId ? row : { ...row, hostId })
   }
   return { membershipInput: { ...input, rows }, rows }
-}
-
-export function planWindowMembership(
-  windows: readonly WindowClaims[],
-  input: WindowMembershipInput,
-  state: Pick<WindowOwnershipState, 'applied' | 'claimByItem'>
-) {
-  const roots = hasMembershipClaim(windows)
-    ? resolveWindowClaimMembershipRoots(input, windows)
-    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-  const desired = desiredOwners(windows, input.rows, roots)
-  if (input.unavailableWorktrees?.size) {
-    // An existing project can move to a new window while its worktrees are unavailable.
-    const targetByPreviousWindow = new Map<string, string>()
-    for (const { windowKey, claims } of windows) {
-      const project = claims.find((claim) => claim.kind === 'project')
-      const previous = project && state.claimByItem.get(claimItemIdentity(project))
-      if (previous) {
-        targetByPreviousWindow.set(previous, windowKey)
-      }
-    }
-    for (const identity of input.unavailableWorktrees) {
-      const previous = state.applied.get(identity)
-      const target = previous && targetByPreviousWindow.get(previous)
-      if (target && !desired.has(identity)) {
-        desired.set(identity, target)
-      }
-    }
-  }
-  return { roots, desired }
 }
 
 export type ClaimableWindowClaim = Stage1WindowClaim | BotWindowClaim
