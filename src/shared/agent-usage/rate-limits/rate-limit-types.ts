@@ -122,7 +122,12 @@ export type UsageRateLimitMetadata = {
   signedOutAt?: number
   /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */
   apiKeyBilling?: true
+  /** Antigravity: chats on this host sign in with this, so they bill Google Cloud per use; the
+   *  reading then carries no plan windows. Older hosts omit it. */
+  chatBilledMethod?: AntigravityChatBilledMethod
 }
+
+export type AntigravityChatBilledMethod = 'gemini-api-key' | 'agent-platform'
 
 /** Today's local usage for an API-key-billed reading; costUsd is null when nothing was priced. */
 export type ProviderApiSpend = {
@@ -151,6 +156,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'mistral-vibe'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -290,6 +296,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  mistralVibe: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */

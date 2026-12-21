@@ -88,12 +88,15 @@ export class WorkspaceCleanupRunner {
     })
   }
 
-  start(): void {
+  /** `afterRuleLessStartup`: started late, as a runner from a startup with nothing on would be by now. */
+  start(afterRuleLessStartup = false): void {
     if (this.unsubscribe) {
       return
     }
-    this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
-    this.oldOrcaChats.rememberEnabledParts()
+    if (!afterRuleLessStartup) {
+      this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
+      this.oldOrcaChats.rememberEnabledParts()
+    }
     this.unsubscribe = this.deps.runtime.onClientEvent(
       (event) => {
         if (isWorkspaceCleanupRulesChangeEvent(event)) {
@@ -112,6 +115,9 @@ export class WorkspaceCleanupRunner {
         this.schedule(delayMs, 'startup')
       }
     })
+    if (afterRuleLessStartup) {
+      this.noteRulesChanged()
+    }
   }
 
   stop(): void {
@@ -161,9 +167,7 @@ export class WorkspaceCleanupRunner {
   async report(): Promise<WorkspaceCleanupReport> {
     const runs = await readWorkspaceCleanupRunHistory(this.deps.historyDirectory)
     const running = this.isRunning()
-    if (running) {
-      this.runGate.reportedRunning = true
-    }
+    this.runGate.reportedRunning ||= running
     return {
       runs,
       running,

@@ -1,7 +1,11 @@
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import { applyClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environment'
+import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { readShellStartupEnvVar } from '../../pty/shell-startup/shell-startup-env'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import {
+  textGenerationFailure,
+  type TextGenerationFailureFields
+} from '../../../shared/text-generation/text-generation-failure-copy'
 import {
   processEnvWithoutAgentSession,
   stripInheritedAgentSessionEnv
@@ -110,7 +114,7 @@ export async function prepareLocalCommitMessageAgentEnv(
   agentId: string,
   resolvers: CommitMessageAgentEnvironmentResolvers | undefined,
   spawnTarget?: CommitMessageAgentRuntimeTarget
-): Promise<{ ok: true; env?: NodeJS.ProcessEnv } | { ok: false; error: string }> {
+): Promise<{ ok: true; env?: NodeJS.ProcessEnv } | ({ ok: false } & TextGenerationFailureFields)> {
   const target: CommitMessageAgentRuntimeTarget = spawnTarget ?? { runtime: 'host' }
   // Host agents need shell proxies/tokens; WSL resolves them in the guest.
   const hostBase = target.runtime === 'wsl' ? undefined : await resolveHostBaseEnv(resolvers)
@@ -157,15 +161,13 @@ export async function prepareLocalCommitMessageAgentEnv(
 
     if (agentId === 'claude' && resolvers.prepareForClaudeLaunch) {
       const preparation = await resolvers.prepareForClaudeLaunch(target)
-      const env = applyClaudeEnvPatch({ ...base }, preparation.envPatch)
+      const env = { ...base }
+      applyClaudeLaunchPreparation(env, preparation)
       return { ok: true, env }
     }
   } catch (error) {
     console.error('[commit-message] Failed to prepare agent environment:', error)
-    return {
-      ok: false,
-      error: 'Failed to prepare the selected agent account for commit message generation.'
-    }
+    return { ok: false, ...textGenerationFailure('agentAccountPrepareFailed') }
   }
 
   return hostBase || agentId === 'claude' ? { ok: true, env: base } : { ok: true }

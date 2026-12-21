@@ -62,6 +62,7 @@ export const dispatchMutations: ReadonlySet<keyof OrchestrationDb> = new Set([
   'settleRemoteAttachmentStop',
   'markRemoteAttachmentStopUnknown',
   'requestRemoteAttachmentTerminalRelease',
+  'settleDeadRemoteAttachmentTerminalRelease',
   'settleRemoteAttachmentInRelayTransaction'
 ])
 

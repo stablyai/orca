@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractLarkMessageText } from './lark-message-text'
+import { extractLarkMessageText, replaceLarkMentionPlaceholders } from './lark-message-text'
 
 const post = (nodes: unknown[]) => JSON.stringify({ title: '', content: [nodes] })
 
@@ -14,6 +14,21 @@ describe('extractLarkMessageText', () => {
     expect(extractLarkMessageText(type, content, [])).toBeNull()
   })
 
+  it('treats a post with only an attachment after removing the bot mention as unreadable', () => {
+    const mentions = [{ key: '@_user_1', openId: 'ou_bot' }]
+    const content = post([
+      { tag: 'at', user_id: '@_user_1' },
+      { tag: 'text', text: ' ' },
+      { tag: 'media', file_key: 'file_v2_fixture', image_key: 'img_v2_fixture' }
+    ])
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBeNull()
+  })
+
+  it('treats an image-only post like a standalone image', () => {
+    const content = post([{ tag: 'img', image_key: 'img_v2_fixture' }])
+    expect(extractLarkMessageText('post', content, [])).toBeNull()
+  })
+
   it.each([
     ['interactive', '{"title":"Deploy","elements":[[{"tag":"text","text":"ship it"}]]}'],
     ['share_chat', '{"chat_id":"oc_fixture"}'],
@@ -22,14 +37,62 @@ describe('extractLarkMessageText', () => {
     expect(extractLarkMessageText(type, content, [])).toBe(content)
   })
 
-  it('removes only the complete bot mention key and keeps line breaks', () => {
+  it('removes only the complete bot mention key, replaces other placeholders with names, and keeps line breaks', () => {
     const mentions = [
       { key: '@_user_1', openId: 'ou_bot', name: 'Scout' },
       { key: '@_user_10', openId: 'ou_maya', name: 'Maya' }
     ]
     const content = JSON.stringify({ text: '@_user_1 hi @_user_10\n  if ready:\n    run()' })
     expect(extractLarkMessageText('text', content, mentions, 'ou_bot')).toBe(
-      'hi @_user_10\n  if ready:\n    run()'
+      'hi @Maya\n  if ready:\n    run()'
+    )
+  })
+
+  it('substitutes all mention placeholders when botOpenId is omitted (topic history path)', () => {
+    const mentions = [
+      { key: '@_user_1', openId: 'ou_bot', name: 'Scout' },
+      { key: '@_user_2', openId: 'ou_pip', name: 'Pip' }
+    ]
+    const content = JSON.stringify({ text: '@_user_1 hand off to @_user_2' })
+    expect(extractLarkMessageText('text', content, mentions)).toBe('@Scout hand off to @Pip')
+  })
+
+  it('leaves @all alone and leaves placeholders unchanged when mentions are missing or unnamed', () => {
+    const withAll = [
+      { key: '@all', openId: 'all', name: 'All' },
+      { key: '@_user_1', openId: 'ou_maya', name: 'Maya' }
+    ]
+    expect(
+      extractLarkMessageText('text', JSON.stringify({ text: '@all ask @_user_1' }), withAll)
+    ).toBe('@all ask @Maya')
+    expect(
+      extractLarkMessageText(
+        'text',
+        JSON.stringify({ text: '@_all check in' }),
+        [{ key: '@_all', openId: 'all', name: 'Everyone' }],
+        'ou_bot'
+      )
+    ).toBe('@all check in')
+    expect(
+      extractLarkMessageText('text', JSON.stringify({ text: '@all @_user_1 check in' }), [])
+    ).toBe('@all @_user_1 check in')
+    expect(
+      extractLarkMessageText(
+        'text',
+        JSON.stringify({ text: '@_user_1 check in' }),
+        [{ key: '@_user_1', openId: 'ou_maya' }],
+        'ou_bot'
+      )
+    ).toBe('@_user_1 check in')
+  })
+
+  it('replaces placeholders in one pass without cascading rewrites or $ expansion', () => {
+    const mentions = [
+      { key: '@_user_1', openId: 'ou_first', name: 'Cost $1 $& @_user_2' },
+      { key: '@_user_2', openId: 'ou_second', name: 'Pip' }
+    ]
+    expect(replaceLarkMentionPlaceholders('@_user_1 and @_user_2', mentions)).toBe(
+      '@Cost $1 $& @_user_2 and @Pip'
     )
   })
 })
@@ -93,11 +156,11 @@ describe('extractLarkMessageText post anchors', () => {
 
 describe('extractLarkMessageText post mentions', () => {
   const mentions = [
-    { key: '@_user_1', openId: 'ou_bot' },
-    { key: '@_user_2', openId: 'ou_maya' }
+    { key: '@_user_1', openId: 'ou_bot', name: 'Scout' },
+    { key: '@_user_2', openId: 'ou_maya', name: 'Maya' }
   ]
 
-  it('keeps people a post mentions and removes only the bot', () => {
+  it('replaces people a post mentions with names and removes only the bot', () => {
     const content = post([
       { tag: 'at', user_id: '@_user_1', user_name: '' },
       { tag: 'text', text: ' ask ' },
@@ -105,7 +168,7 @@ describe('extractLarkMessageText post mentions', () => {
       { tag: 'text', text: ' about the deploy' }
     ])
     expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe(
-      'ask @_user_2 about the deploy'
+      'ask @Maya about the deploy'
     )
   })
 
@@ -123,7 +186,7 @@ describe('extractLarkMessageText post mentions', () => {
       { tag: 'at', user_id: '@_user_2', user_name: '' },
       { tag: 'text', text: 'hi' }
     ])
-    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe('@_user_2 hi')
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe('@Maya hi')
   })
 
   it('keeps punctuation that follows a person mention attached to it', () => {
@@ -132,8 +195,14 @@ describe('extractLarkMessageText post mentions', () => {
       { tag: 'at', user_id: '@_user_2', user_name: '' },
       { tag: 'text', text: ', please' }
     ])
-    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe(
-      'thanks @_user_2, please'
-    )
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe('thanks @Maya, please')
+  })
+
+  it('leaves post placeholders unchanged when mentions metadata is missing', () => {
+    const content = post([
+      { tag: 'text', text: 'ask ' },
+      { tag: 'at', user_id: '@_user_2', user_name: '' }
+    ])
+    expect(extractLarkMessageText('post', content, [], 'ou_bot')).toBe('ask @_user_2')
   })
 })
