@@ -325,7 +325,7 @@ export function BotItemRowsWindow({
     }
   }, [stop, stopIndex, focused, focusedIndex, target, targetIndex, refocus])
   const tabStop = Math.max(0, stopIndex)
-  const rowsTakeFocus = disabled && !all
+  const rowsTakeFocus = disabled && (!all || searchArrows)
   const pinned = useMemo(
     () =>
       [tabStop, focusedIndex, targetIndex, backIndex].filter(
@@ -414,7 +414,7 @@ export function BotItemRowsWindow({
                 data-bot-item-index={index}
                 data-bot-item-row={item.uid}
                 data-bot-item-tall={tallKey[index] === '1' ? '' : undefined}
-                tabIndex={rowsTakeFocus ? (index === tabStop ? 0 : -1) : undefined}
+                tabIndex={rowsTakeFocus ? (!all && index === tabStop ? 0 : -1) : undefined}
                 className="pb-0.5"
                 ref={
                   index === targetIndex ? focusTarget : index === backIndex ? focusBack : undefined
