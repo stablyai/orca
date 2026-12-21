@@ -251,4 +251,19 @@ describe('reconcileCodexHookEntriesInHome', () => {
       })
     }
   )
+
+  it('returns a failed pass to its caller and keeps nothing once a later pass completes', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const home = createHome('unwritable')
+    mkdirSync(home.tomlPath)
+    const args = { hashes: HASHES, isEnabled: () => true, convertOlderForms: true }
+
+    const failed = await reconcileCodexHookEntriesInHome(home, args)
+    expect(failed?.hooksJsonPath).toBe(home.hooksJsonPath)
+    expect(failed?.detail).toContain('EISDIR')
+
+    rmSync(home.tomlPath, { recursive: true })
+    expect(await reconcileCodexHookEntriesInHome(home, args)).toBeUndefined()
+    vi.restoreAllMocks()
+  })
 })

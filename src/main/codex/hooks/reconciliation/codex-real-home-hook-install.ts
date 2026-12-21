@@ -70,23 +70,21 @@ type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 // Allow pruning, settlement and concurrent-save retries without looping indefinitely.
 const MAX_PASSES = 4
 
-// The latest failed pass per hooks.json, until that home's next pass completes.
-const writeErrors = new Map<string, { path: string; detail: string }>()
-
-export function readCodexHookWriteError(hooksJsonPath: string) {
-  return writeErrors.get(hooksJsonPath) ?? null
-}
+/** A pass that could not reconcile a home: its hooks.json and the file and reason that failed. */
+export type CodexHookWriteError = { hooksJsonPath: string; path: string; detail: string }
 
 /** Approve before writing entries; roll back approvals if the entry write fails. */
-export async function reconcileRealHomeCodexHookEntries(args: ReconcileArgs): Promise<void> {
-  await reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
+export function reconcileRealHomeCodexHookEntries(
+  args: ReconcileArgs
+): Promise<CodexHookWriteError | undefined> {
+  return reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
 }
 
 export async function reconcileCodexHookEntriesInHome(
   home: CodexHookHome,
   args: ReconcileArgs,
   options: { pristineBackup: boolean } = { pristineBackup: false }
-): Promise<void> {
+): Promise<CodexHookWriteError | undefined> {
   try {
     await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
       if (!args.isEnabled()) {
@@ -133,19 +131,20 @@ export async function reconcileCodexHookEntriesInHome(
       }
       throw new Error(`Orca entries in ${home.homePath} did not settle`)
     })
-    writeErrors.delete(home.hooksJsonPath)
+    return undefined
   } catch (error) {
-    writeErrors.set(home.hooksJsonPath, {
+    console.warn(
+      `[codex-real-home-hooks] could not reconcile Orca entries in ${home.homePath}:`,
+      error
+    )
+    return {
+      hooksJsonPath: home.hooksJsonPath,
       path:
         error instanceof Error && 'path' in error && typeof error.path === 'string'
           ? error.path
           : home.hooksJsonPath,
       detail: error instanceof Error ? error.message : String(error)
-    })
-    console.warn(
-      `[codex-real-home-hooks] could not reconcile Orca entries in ${home.homePath}:`,
-      error
-    )
+    }
   }
 }
 

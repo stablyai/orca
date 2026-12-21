@@ -12,7 +12,7 @@ import {
   startCodexHooks,
   reconcileCodexHooks
 } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
-import { readCodexHookWriteError } from '../../codex/hooks/reconciliation/codex-real-home-hook-install'
+import type { CodexHookWriteError } from '../../codex/hooks/reconciliation/codex-real-home-hook-install'
 import {
   ensureAgentHookBirthProof,
   isHookStartupQuitting,
@@ -27,9 +27,11 @@ import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
 /** Codex's pass reports no status: its write error, else a skip when it installed nothing (no CLI or answer). */
-function codexStartupOutcome(status: AgentHookInstallStatus): AgentHookInstallStatus {
-  const failed = readCodexHookWriteError(status.configPath)
-  if (failed) {
+function codexStartupOutcome(
+  status: AgentHookInstallStatus,
+  failed: CodexHookWriteError | undefined
+): AgentHookInstallStatus {
+  if (failed?.hooksJsonPath === status.configPath) {
     return { ...status, state: 'error', configPath: failed.path, detail: failed.detail }
   }
   return status.state === 'not_installed' ? { ...status, state: 'skipped' } : status
@@ -106,11 +108,14 @@ export function startDesktopAgentHooks(host: {
     )
   }
   // Codex installs outside the registry, so its result is read once its pass settles.
-  const recordCodex = () =>
+  const recordCodex = (failed: CodexHookWriteError | undefined) =>
     readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
       ? import('../../codex/hooks/installation/hook-service')
           .then(({ codexHookService }) =>
-            recordAgentHookOutcomes([codexStartupOutcome(codexHookService.getStatus())], false)
+            recordAgentHookOutcomes(
+              [codexStartupOutcome(codexHookService.getStatus(), failed)],
+              false
+            )
           )
           .catch((error: unknown) => console.warn('[agent-hooks] Codex status read failed:', error))
       : undefined
