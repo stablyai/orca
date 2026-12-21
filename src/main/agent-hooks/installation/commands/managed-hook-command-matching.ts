@@ -105,7 +105,10 @@ function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandP
   if (!isPlainObject(hook) || typeof hook.command !== 'string') {
     return false
   }
-  const args = Array.isArray(hook.args) ? hook.args : []
+  if (hook.args !== undefined && !Array.isArray(hook.args)) {
+    return false
+  }
+  const args = hook.args ?? []
   if (args.length === 0) {
     return matches(hook.command)
   }
@@ -157,6 +160,10 @@ export function withPreviousManagedAsync(
   return async === undefined ? hook : { ...hook, async }
 }
 
+export function hasNonEmptySiblingArgs(record: Record<string, unknown>): boolean {
+  return record.args !== undefined && !(Array.isArray(record.args) && record.args.length === 0)
+}
+
 function directDefinitionKeyIsManaged(
   definition: HookDefinition,
   key: 'command' | 'bash' | 'powershell',
@@ -167,7 +174,7 @@ function directDefinitionKeyIsManaged(
     return false
   }
   // Orca never writes sibling `args` on top-level definitions; preserve any definition that carries them.
-  if (key === 'command' && Array.isArray(definition.args) && definition.args.length > 0) {
+  if (hasNonEmptySiblingArgs(definition)) {
     return false
   }
   return isManagedCommand(value)

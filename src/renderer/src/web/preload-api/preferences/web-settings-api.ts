@@ -113,6 +113,8 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         delete localUpdates.nativeChatAutoContinueAfterUsageLimit
         if (runtimeEnvironment) {
           delete localUpdates.worktreeVisibilityDefaults
+          delete localUpdates.workspaceDir
+          delete localUpdates.nestWorkspaces
         }
         const next = mergeSettings(stored, localUpdates, {
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates
@@ -129,7 +131,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           activeRuntimeEnvironmentId
         })
         writeStoredSettings(next, activeRuntimeEnvironmentId)
-        return next
+        return settingsForActiveVisibilityOwner(next)
       },
       updatePRBotAuthorOverride: (args) => updateRuntimePRBotAuthorOverride(args),
       listFonts: () => Promise.resolve([]),
@@ -149,6 +151,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           active: false
         }
       },
+      needsScreenOn: async () => false,
       onChanged: () => noopUnsubscribe
     }
   }

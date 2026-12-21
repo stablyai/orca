@@ -165,6 +165,41 @@ static int set_cloexec(int fd, int enabled) {
 #define SYS_close_range __NR_close_range
 #endif
 
+// Closes every fd from first_fd upward immediately, because the subreaper and watcher never exec.
+static void close_inherited_fds_from(unsigned first_fd) {
+#if defined(SYS_close_range)
+    if (syscall(SYS_close_range, first_fd, ~0U, 0U) == 0) {
+        return;
+    }
+    if (errno != ENOSYS && errno != EINVAL && errno != EPERM) {
+        return;
+    }
+#endif
+    DIR *dir = opendir("/proc/self/fd");
+    if (dir != NULL) {
+        int dir_fd = dirfd(dir);
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != NULL) {
+            unsigned fd;
+            if (parse_ms(entry->d_name, INT_MAX, &fd) == 0 && fd >= first_fd && (int)fd != dir_fd) {
+                // Linux always releases the descriptor on close(2), even when returning EINTR/EIO.
+                (void)close((int)fd);
+            }
+        }
+        closedir(dir);
+        return;
+    }
+    long max_fd = sysconf(_SC_OPEN_MAX);
+    if (max_fd <= 0) {
+        max_fd = 1024;
+    } else if (max_fd > 65536) {
+        max_fd = 65536;
+    }
+    for (long fd = (long)first_fd; fd < max_fd; fd++) {
+        (void)close((int)fd);
+    }
+}
+
 // Marks every fd above 2 close-on-exec; walks /proc where close_range is missing or filtered.
 static int cloexec_inherited_fds(void) {
 #if defined(SYS_close_range)
@@ -2136,6 +2171,10 @@ int main(int argc, char *argv[]) {
             return EXIT_BOOTSTRAP;
         }
     }
+#if defined(__linux__)
+    // Drop Electron/Chromium descriptors above INPUT_FD before forking the watcher or execing the CLI.
+    close_inherited_fds_from(INPUT_FD + 1);
+#endif
 
     struct watcher watcher = {
         .stdin_end_grace_ms = stdin_end_grace_ms,

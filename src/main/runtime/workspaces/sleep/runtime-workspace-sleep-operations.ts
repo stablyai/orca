@@ -21,7 +21,6 @@ import {
 } from '../lifecycle/workspace-lifecycle-commands'
 import { getRuntimeWorktreeRemovalOptionsKey } from '../catalog/runtime-worktree-selection'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type {
@@ -33,7 +32,11 @@ import type { RecipeEnvironmentDescription } from '../../../../shared/remote-run
 export type RecipeWorkspaceRemovalHooks = {
   owns: (params: RecipeWorkspaceRemoveParams) => boolean
   remove: (params: RecipeWorkspaceRemoveParams) => Promise<RecipeWorkspaceRemoval>
-  describe: (hostId: string) => ReadonlyMap<string, RecipeEnvironmentDescription>
+  describe: (
+    hostId: string
+  ) =>
+    | ReadonlyMap<string, RecipeEnvironmentDescription>
+    | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>>
 }
 
 export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce {
@@ -60,7 +63,9 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   /** The recipe environments a phone's delete sheet names, by workspace id, for one host. */
   describeRecipeWorkspaceEnvironments(
     hostId: string
-  ): ReadonlyMap<string, RecipeEnvironmentDescription> {
+  ):
+    | ReadonlyMap<string, RecipeEnvironmentDescription>
+    | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>> {
     return this.recipeWorkspaceRemoval?.describe(hostId) ?? new Map()
   }
 
@@ -199,7 +204,6 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   wakeWindowHibernatedAgents(worktreeId: string): void {
     const records = this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey
     if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
       Object.values(records ?? {}).some(
         (record) =>
           worktreeIdsEqual(record.worktreeId, worktreeId) &&

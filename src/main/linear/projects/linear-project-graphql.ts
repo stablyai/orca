@@ -113,6 +113,7 @@ export const ORCA_ISSUE_FIELDS = `
   url
   priority
   estimate
+  dueDate
   updatedAt
   labelIds
   state {

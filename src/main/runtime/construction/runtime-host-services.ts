@@ -113,6 +113,8 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     | HostBindings['retireAgentHookCompatibilityAuthority']
     | null
 
+  protected retireUserClosedPaneResumeFn: HostBindings['retireUserClosedPaneResume'] | null = null
+
   protected readonly checkHookAgentPresenceFn!: HostBindings['checkHookAgentPresence'] | null
 
   protected readonly reconcileAgentStatusForEndedProcessFn!:
@@ -153,8 +155,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly agentSessionCreateOperations = new Map<string, AgentSessionCreateOperation>()
 
-  protected readonly agentPromptSubmissionTailByPtyId = new Map<string, Promise<void>>()
-
   protected readonly agentPromptLifecycleByPtyId = new Map<
     string,
     { status: AgentStatus | null; workingSequence: number; updatedAt: number }
@@ -179,6 +179,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     )
 
   protected readonly legacyWorkerRecovery = new RuntimeLegacyWorkerTerminalRecoveryController({
+    getExistingOrchestrationDb: () => this.getExistingOrchestrationDbForReceipts(),
     preparePlan: (dispatchIds) => this.legacyWorkerRecoveryPersistence.prepare(dispatchIds),
     resolveWorkspace: async (candidate) => {
       const scope = await this.resolveTerminalWorkspaceLaunchScope(`id:${candidate.worktreeId}`)
@@ -341,7 +342,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly workspaceSessions = new RuntimeWorkspaceSessionController({
     getStore: () => this.store,
-    resolveFolderConnectionId: (workspace) => this.resolveFolderWorkspaceConnectionId(workspace),
     hasRuntimeOwnedPtyCandidate: (...args) =>
       this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(...args),
     collectRecentExpiredSshLeaseTabIdsByWorktree: () =>

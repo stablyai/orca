@@ -54,7 +54,7 @@ export type PosixCommandParsers = {
   parseDirectShell: (
     command: string,
     ctx: PowerShellOwnershipDeps,
-    options?: { runtimeHome?: boolean }
+    options?: { runtimeHome?: boolean; exactRawPath?: string }
   ) => { env: ManagedHookEnvPair | null } | null
 }
 
@@ -127,7 +127,7 @@ function parseManagedPosixIfWrapper(
   command: string,
   ctx: PowerShellOwnershipDeps,
   parsers: PosixCommandParsers,
-  options: { runtimeHome?: boolean } = {}
+  options: { runtimeHome?: boolean; exactRawPath?: string } = {}
 ) {
   const trimmed = command.trim()
   if (!trimmed.startsWith('if ') || !trimmed.endsWith('; fi')) {
@@ -139,6 +139,10 @@ function parseManagedPosixIfWrapper(
   let hasPaneGuard = false
   let env: ManagedHookEnvPair | null = null
   const allowBarePaneKey = ctx.agentName === 'codex'
+  const pathMatches =
+    options.exactRawPath !== undefined
+      ? (path: string) => path === options.exactRawPath
+      : (path: string) => parsers.isManagedScriptPath(path, ctx.scriptNames)
   while (rest.length > 0) {
     if (!isFirst && rest.startsWith('; else ')) {
       const fallback = hasManagedBranch
@@ -164,7 +168,7 @@ function parseManagedPosixIfWrapper(
       options
     )
     if (
-      !isOrcaPosixCondition(condition, (p) => parsers.isManagedScriptPath(p, ctx.scriptNames), {
+      !isOrcaPosixCondition(condition, pathMatches, {
         allowBarePaneKey
       }) ||
       !parsedBody
@@ -241,7 +245,7 @@ export function isManagedPosixWrapperCommand(
   }
   const rt = parseOrcaRuntimeHomeCommand(stripped.rest)
   if (rt) {
-    const [missing, winScript, psInv, psFb, winFallback, posix] = rt
+    const [missing, winScript, psInv, psFb, winFallback, posix, scriptBase] = rt
     if (stripped.nonRuntimeHomeOnly || !parsers.isManagedScriptPath(winScript, ctx.scriptNames)) {
       return false
     }
@@ -250,7 +254,10 @@ export function isManagedPosixWrapperCommand(
       parseOrcaPosixFallback(psFb),
       parseOrcaPosixFallback(winFallback)
     )
-    const posixBranch = parseManagedPosixIfWrapper(posix, ctx, parsers, { runtimeHome: true })
+    const posixBranch = parseManagedPosixIfWrapper(posix, ctx, parsers, {
+      runtimeHome: true,
+      exactRawPath: `"\${HOME-}/.orca/agent-hooks/${scriptBase}.sh"`
+    })
     const fb = sameRuntimeHomeFallbacks(
       sameRuntimeHomeFallbacks(homeFb, winFb),
       posixBranch?.fallback ?? null

@@ -1,18 +1,10 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
-import {
-  checkingRemoteServerUpdateEntry,
-  inspectRemoteServerUpdate,
-  runRemoteServerUpdate,
-  type RemoteServerUpdateEntry
-} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
-import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
-
-const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
+import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-entry'
+import { checkingRemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-checking-entry'
+import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
 
 export type RemoteServerUpdateCheck = {
   revision: number
@@ -39,23 +31,26 @@ export type RemoteServerUpdatesSlice = {
   refreshRemoteServerUpdates: (
     options?: UpdateCheckOptions
   ) => Promise<RemoteServerUpdateCheck | undefined>
+  /** `updateAnyway` sends a held row's confirmation; Update all (no ids) skips held rows. */
   startRemoteServerUpdates: (
     environmentIds?: readonly string[],
-    expectedCheck?: RemoteServerUpdateCheck
+    expectedCheck?: RemoteServerUpdateCheck,
+    options?: { updateAnyway?: true }
   ) => Promise<void>
 }
 
 type SliceCreator = StateCreator<AppState, [], [], RemoteServerUpdatesSlice>
+export type RemoteServerUpdatesSet = Parameters<SliceCreator>[0]
 
 /** Kept per store, so separate stores (and tests) never share a running check or batch. */
-type InFlight = {
+export type RemoteServerUpdatesInFlight = {
   /** The running check's track (no `options` on the default one); the stored options lag behind it. */
   runningCheck?: { options?: UpdateCheckOptions }
   /** Servers in the running batch, with the pairing revision its calls are pinned to. */
   batchPairings: Map<string, number>
 }
 
-function runOwedRecheck(get: () => AppState, set: Parameters<SliceCreator>[0]): void {
+export function runOwedRecheck(get: () => AppState, set: RemoteServerUpdatesSet): void {
   const state = get()
   if (
     state.remoteServerUpdatesRecheckOwed &&
@@ -71,248 +66,84 @@ export const createRemoteServerUpdatesSlice: SliceCreator = (set, get) =>
   createSlice(set, get, { batchPairings: new Map() })
 
 const createSlice = (
-  set: Parameters<SliceCreator>[0],
+  set: RemoteServerUpdatesSet,
   get: () => AppState,
-  inFlight: InFlight
-): RemoteServerUpdatesSlice => ({
-  remoteServerUpdates: new Map(),
-  remoteServerUpdateCheckOptions: null,
-  remoteServerUpdatesCheckRevision: 0,
-  remoteServerUpdatesChecking: false,
-  remoteServerUpdatesRunning: false,
-  remoteServerUpdateDialogOpen: false,
-  remoteServerUpdateDialogOpeningId: 0,
-  remoteServerUpdatesLastCheckedAt: null,
-  remoteServerUpdatesRecheckOwed: false,
+  inFlight: RemoteServerUpdatesInFlight
+): RemoteServerUpdatesSlice => {
+  // Check and update runs load on first use; warm calls stay synchronous, so the checking and
+  // running flags still guard re-entry before the first await.
+  const runs = createLazyActionGroup(() =>
+    import('./remote-server-update-runs').then(({ createRemoteServerUpdateRuns }) =>
+      createRemoteServerUpdateRuns(set, get, inFlight)
+    )
+  )
+  return {
+    remoteServerUpdates: new Map(),
+    remoteServerUpdateCheckOptions: null,
+    remoteServerUpdatesCheckRevision: 0,
+    remoteServerUpdatesChecking: false,
+    remoteServerUpdatesRunning: false,
+    remoteServerUpdateDialogOpen: false,
+    remoteServerUpdateDialogOpeningId: 0,
+    remoteServerUpdatesLastCheckedAt: null,
+    remoteServerUpdatesRecheckOwed: false,
 
-  requestRemoteServerUpdatesRecheck: () => {
-    set({ remoteServerUpdatesRecheckOwed: true })
-    runOwedRecheck(get, set)
-  },
-
-  setRemoteServerUpdateDialogOpen: (open) =>
-    set((state) => ({
-      remoteServerUpdateDialogOpen: open,
-      remoteServerUpdateDialogOpeningId:
-        state.remoteServerUpdateDialogOpeningId +
-        (open === state.remoteServerUpdateDialogOpen ? 0 : 1),
-      ...(open ? {} : { remoteServerUpdateCheckOptions: null })
-    })),
-
-  refreshRemoteServerUpdates: async (options) => {
-    if (get().remoteServerUpdatesChecking || get().remoteServerUpdatesRunning) {
-      return
-    }
-    const checkOptions = options
-      ? {
-          includePrerelease: Boolean(options.includePrerelease),
-          includePerfPrerelease: Boolean(options.includePerfPrerelease),
-          ...(options.ignoreUpdateDelay !== undefined
-            ? { ignoreUpdateDelay: Boolean(options.ignoreUpdateDelay) }
-            : {})
-        }
-      : undefined
-    inFlight.runningCheck = { options: checkOptions }
-    // Even a failed re-check invalidates the last successful check's targets.
-    const previousCheckOptions = get().remoteServerUpdateCheckOptions
-    const revision = get().remoteServerUpdatesCheckRevision + 1
-    set({
-      remoteServerUpdatesChecking: true,
-      remoteServerUpdatesCheckRevision: revision,
-      ...(checkOptions ? { remoteServerUpdateCheckOptions: checkOptions } : {})
-    })
-    try {
-      const listed = await window.api.runtimeEnvironments.list()
-      const environments = listed.filter(isListedRemoteServer)
-      get().setRuntimeEnvironments(listed)
-      const previous = get().remoteServerUpdates
-      const initial = new Map(
-        environments.map((environment) => {
-          const existing = previous.get(environment.id)
-          return [
-            environment.id,
-            existing
-              ? { ...existing, name: environment.name }
-              : checkingRemoteServerUpdateEntry(environment)
-          ]
-        })
-      )
-      set({ remoteServerUpdates: initial })
-      const clientVersion = await window.api.updater.getVersion()
-      await Promise.allSettled(
-        environments.map(async (environment) => {
-          const own = initial.get(environment.id)!
-          const entry = await inspectRemoteServerUpdate(
-            environment,
-            clientVersion,
-            createTransport(undefined, ownsEntry(get, own)),
-            checkOptions
-          )
-          const previousEntry = previous.get(environment.id)
-          // Only an explicit check or a changed offer retires a failed update and its error.
-          const keepFailure =
-            !checkOptions &&
-            entry.phase === 'available' &&
-            previousEntry?.phase === 'failed' &&
-            previousEntry.targetVersion === entry.targetVersion
-          replaceOwnEntry(
-            get,
-            set,
-            own,
-            keepFailure ? { ...entry, phase: 'failed', error: previousEntry.error } : entry
-          )
-        })
-      )
-      set({
-        remoteServerUpdatesLastCheckedAt: Date.now(),
-        // After a default check, the dialog must dispatch for the targets it now displays.
-        ...(checkOptions ? {} : { remoteServerUpdateCheckOptions: null })
-      })
-      return { revision, options: checkOptions }
-    } catch (error) {
-      // A failed check kept the old targets. Restore their track unless the dialog cleared it.
-      if (checkOptions && get().remoteServerUpdateCheckOptions === checkOptions) {
-        set({ remoteServerUpdateCheckOptions: previousCheckOptions })
-      }
-      throw error
-    } finally {
-      inFlight.runningCheck = undefined
-      set({ remoteServerUpdatesChecking: false })
+    requestRemoteServerUpdatesRecheck: () => {
+      set({ remoteServerUpdatesRecheckOwed: true })
       runOwedRecheck(get, set)
-    }
-  },
+    },
 
-  startRemoteServerUpdates: async (environmentIds, expectedCheck) => {
-    // A check in flight is about to replace the targets; starting now would act on a stale cohort.
-    const state = get()
-    if (
-      state.remoteServerUpdatesRunning ||
-      state.remoteServerUpdatesChecking ||
-      (expectedCheck && expectedCheck.revision !== state.remoteServerUpdatesCheckRevision)
-    ) {
-      return
-    }
-    const selected = new Set(environmentIds ?? [])
-    const checkOptions = expectedCheck
-      ? expectedCheck.options
-      : state.remoteServerUpdateCheckOptions
-    const entries = [...state.remoteServerUpdates.values()].filter(
-      (entry) =>
-        (entry.phase === 'available' || entry.phase === 'failed') &&
-        (selected.size === 0 || selected.has(entry.environmentId)) &&
-        !isRuntimeHostPairingRefused(state.runtimeStatusByEnvironmentId.get(entry.environmentId))
-    )
-    if (entries.length === 0) {
-      return
-    }
-    const pairings = new Map(
-      state.runtimeEnvironments.map((item) => [item.id, item.pairingRevision ?? item.createdAt])
-    )
-    const queued = new Map(
-      entries.map((entry): [string, RemoteServerUpdateEntry] => [
-        entry.environmentId,
-        { ...entry, phase: 'queued', error: null }
-      ])
-    )
-    set((state) => ({
-      remoteServerUpdates: new Map([...state.remoteServerUpdates, ...queued]),
-      remoteServerUpdatesRunning: true
-    }))
-    // Every row the batch owns, queued or finished, not just the ones running right now.
-    for (const entry of entries) {
-      const pinned = pairings.get(entry.environmentId)
-      if (pinned !== undefined) {
-        inFlight.batchPairings.set(entry.environmentId, pinned)
-      }
-    }
-    try {
-      await runRemoteServerUpdateBatch(
-        entries,
-        MAX_CONCURRENT_REMOTE_SERVER_UPDATES,
-        async (entry) => {
-          let shown = queued.get(entry.environmentId)!
-          await runRemoteServerUpdate(
-            entry,
-            createTransport(pairings),
-            (progress) => {
-              replaceOwnEntry(get, set, shown, progress)
-              shown = progress
-            },
-            checkOptions ? { checkOptions } : undefined
-          )
+    setRemoteServerUpdateDialogOpen: (open) =>
+      set((state) => ({
+        remoteServerUpdateDialogOpen: open,
+        remoteServerUpdateDialogOpeningId:
+          state.remoteServerUpdateDialogOpeningId +
+          (open === state.remoteServerUpdateDialogOpen ? 0 : 1),
+        ...(open ? {} : { remoteServerUpdateCheckOptions: null })
+      })),
+
+    refreshRemoteServerUpdates: runs((actions) => actions.refreshRemoteServerUpdates),
+    startRemoteServerUpdates: runs((actions) => actions.startRemoteServerUpdates),
+
+    forgetRemoteServerUpdates: (environmentIds) => {
+      const entries = new Map(get().remoteServerUpdates)
+      const restarted: [AppState['runtimeEnvironments'][number], RemoteServerUpdateEntry][] = []
+      for (const id of environmentIds.filter((item) => entries.has(item))) {
+        const environment = get().runtimeEnvironments.find((item) => item.id === id)
+        const pinned = inFlight.batchPairings.get(id)
+        if (
+          environment &&
+          pinned !== undefined &&
+          (environment.pairingRevision ?? environment.createdAt) <= pinned
+        ) {
+          // No newer than the pairing a running update is pinned to: an out-of-order list, not a
+          // re-pair. The update keeps its row so its result still lands.
+          continue
         }
+        if (environment && isListedRemoteServer(environment)) {
+          // Still listed, so re-paired: the new pairing starts from its own check.
+          const own = checkingRemoteServerUpdateEntry(environment)
+          entries.set(id, own)
+          restarted.push([environment, own])
+        } else {
+          entries.delete(id)
+        }
+      }
+      if (entries.size === get().remoteServerUpdates.size && restarted.length === 0) {
+        return
+      }
+      set({ remoteServerUpdates: entries })
+      // The track the other rows are on, or are being checked on, so Update installs what this row
+      // shows.
+      const checkOptions =
+        (inFlight.runningCheck
+          ? inFlight.runningCheck.options
+          : get().remoteServerUpdateCheckOptions) ?? undefined
+      // A tick later, a check that published this re-pair itself, or a newer re-pair, has taken the
+      // row over. Whoever no longer owns it sends nothing, so one check per server is in flight.
+      void runs((actions) => actions.recheckRepairedServers)(restarted, checkOptions).catch(
+        () => {}
       )
-    } finally {
-      inFlight.batchPairings.clear()
-      set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
-      runOwedRecheck(get, set)
     }
-  },
-
-  forgetRemoteServerUpdates: (environmentIds) => {
-    const entries = new Map(get().remoteServerUpdates)
-    const restarted: [AppState['runtimeEnvironments'][number], RemoteServerUpdateEntry][] = []
-    for (const id of environmentIds.filter((item) => entries.has(item))) {
-      const environment = get().runtimeEnvironments.find((item) => item.id === id)
-      const pinned = inFlight.batchPairings.get(id)
-      if (
-        environment &&
-        pinned !== undefined &&
-        (environment.pairingRevision ?? environment.createdAt) <= pinned
-      ) {
-        // No newer than the pairing a running update is pinned to: an out-of-order list, not a
-        // re-pair. The update keeps its row so its result still lands.
-        continue
-      }
-      if (environment && isListedRemoteServer(environment)) {
-        // Still listed, so re-paired: the new pairing starts from its own check.
-        const own = checkingRemoteServerUpdateEntry(environment)
-        entries.set(id, own)
-        restarted.push([environment, own])
-      } else {
-        entries.delete(id)
-      }
-    }
-    if (entries.size === get().remoteServerUpdates.size && restarted.length === 0) {
-      return
-    }
-    set({ remoteServerUpdates: entries })
-    // The track the other rows are on, or are being checked on, so Update installs what this row
-    // shows.
-    const checkOptions =
-      (inFlight.runningCheck
-        ? inFlight.runningCheck.options
-        : get().remoteServerUpdateCheckOptions) ?? undefined
-    // A tick later, a check that published this re-pair itself, or a newer re-pair, has taken the
-    // row over. Whoever no longer owns it sends nothing, so one check per server is in flight.
-    void Promise.resolve()
-      .then(async () => {
-        const owned = restarted.filter(([, own]) => ownsEntry(get, own)())
-        // Async, so a synchronous throw also rejects into each row's catch.
-        const clientVersion =
-          owned.length > 0 ? (async () => window.api.updater.getVersion())() : undefined
-        await Promise.all(
-          owned.map(async ([environment, own]) => {
-            let next: RemoteServerUpdateEntry
-            try {
-              next = await inspectRemoteServerUpdate(
-                environment,
-                (await clientVersion) ?? '',
-                createTransport(undefined, ownsEntry(get, own)),
-                checkOptions
-              )
-            } catch (error) {
-              // A failed read would otherwise leave the row on "checking" until the next full check.
-              next = {
-                ...own,
-                phase: 'offline',
-                error: error instanceof Error ? error.message : String(error)
-              }
-            }
-            replaceOwnEntry(get, set, own, next)
-          })
-        )
-      })
-      .catch(() => {})
   }
-})
+}
