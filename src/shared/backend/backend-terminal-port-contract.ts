@@ -1,5 +1,5 @@
-import type { BackendPort } from './backend-port-rpc'
-import type { BackendDocumentBinding } from './backend-service-contract'
+import type { BackendPort } from './backend-port-rpc-core'
+import type { BackendDocumentBinding } from './backend-service-constants'
 
 export type BackendStreamFrame = { t: 'pty' | 'tp'; c: string; p?: unknown }
 type Direction = 'toBackend' | 'toRenderer'
@@ -24,7 +24,8 @@ const channels = {
     'pty:setHiddenRendererPty',
     'pty:setPtyDeliveryInterest',
     'pty:serializeBuffer:response',
-    'terminalPreview:ack'
+    'terminalPreview:ack',
+    'terminalPreview:unsubscribe'
   ]),
   toRenderer: new Set([
     'pty:data',
@@ -53,8 +54,7 @@ const directMethods = new Set([
   'pty:sleepAdmitted',
   'terminalPreview:connect',
   'terminalPreview:input',
-  'terminalPreview:fit',
-  'terminalPreview:unsubscribe'
+  'terminalPreview:fit'
 ])
 
 export function allowsTerminalChannel(binding: BackendDocumentBinding, channel: string): boolean {

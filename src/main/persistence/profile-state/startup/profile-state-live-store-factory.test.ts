@@ -108,6 +108,42 @@ function profileFixture(
 }
 
 describe('live profile state store deferred integrity verification', () => {
+  it('rejects a competing commit between writer initialization and the ready reply', async () => {
+    const { root, dataFile, databaseFile, profileId } = profileFixture()
+    const competingWorker = join(root, 'competing-worker.cjs')
+    await build({
+      stdin: {
+        resolveDir: resolve('src/main/persistence/profile-state'),
+        contents: `
+          const { ProfileStateSqliteAuthority } = require('./profile-state-sqlite-authority')
+          const { databasePath, profileId } = require('node:worker_threads').workerData
+          const initialize = ProfileStateSqliteAuthority.prototype.initializeFromRevision
+          ProfileStateSqliteAuthority.prototype.initializeFromRevision = function (revision) {
+            initialize.call(this, revision)
+            const other = new ProfileStateSqliteAuthority(databasePath, profileId)
+            try {
+              other.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
+            } finally {
+              other.close()
+            }
+          }
+          require('./writer/profile-state-writer-worker-entry')
+        `
+      },
+      outfile: competingWorker,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs'
+    })
+
+    await expect(
+      createLiveProfileStateStore(
+        { dataFile, databaseFile, profileId },
+        { workerPath: competingWorker }
+      )
+    ).rejects.toMatchObject({ code: 'profile-state-revision-conflict' })
+  })
+
   it('wraps worker quick_check corruption in ProfileStateRecoveryRequiredError without writing .authority', async () => {
     const { dataFile, databaseFile, profileId } = profileFixture({ corruptUnusedTable: true })
 

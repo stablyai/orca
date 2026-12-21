@@ -119,7 +119,7 @@ export function useBotTranscriptFollow({
   const recordAnchor = useBotTranscriptReaderAnchor({
     scrollRef,
     contentRef,
-    readerAtEnd: scroll.readerAtEnd,
+    followingEnd: scroll.isFollowingEnd,
     scrollTo,
     enabled: !disableReaderAnchor
   })
@@ -173,6 +173,7 @@ export function useBotTranscriptFollow({
     toolRunScroll,
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
+    repinIfFollowing: scroll.repinIfFollowing,
     readerAtEnd: scroll.readerAtEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,

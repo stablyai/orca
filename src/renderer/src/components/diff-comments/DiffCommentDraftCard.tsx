@@ -1,3 +1,4 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
@@ -7,11 +8,9 @@ import { CornerDownLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { toast } from 'sonner'
+import { FAILED_DRAFT_TOAST_ACTION_CLASS } from './diff-comment-draft-submit'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
 
 export type DiffCommentDraftCardProps = {
@@ -139,31 +138,26 @@ export function DiffCommentDraftCard({
       if (!card || (target instanceof Node && card.contains(target))) {
         return
       }
-      // Keep a non-empty draft alive when the user clicks another line's add button.
-      if (/\S/u.test(bodyRef.current)) {
+      // Canceling an empty successor would promote the failed draft before the toast click.
+      if (target instanceof Element && target.closest(`.${FAILED_DRAFT_TOAST_ACTION_CLASS}`)) {
+        return
+      }
+      // Pending image markers aren't part of the draft body yet.
+      if (imagePending.pendingRef.current || /\S/u.test(bodyRef.current)) {
         return
       }
       onCancel()
     }
     document.addEventListener('mousedown', onDocumentMouseDown)
     return () => document.removeEventListener('mousedown', onDocumentMouseDown)
-  }, [onCancel])
+  }, [imagePending.pendingRef, onCancel])
 
   const handleSubmit = async (): Promise<void> => {
     if (submitting || imagePending.pendingRef.current) {
       return
     }
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty') {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        t(
-          'auto.components.diff.comments.DiffCommentPopover.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready') {
       return
     }
     // Park focus before disabling the button; the zone restores Monaco focus only while its card owns focus.
@@ -208,7 +202,8 @@ export function DiffCommentDraftCard({
     }
   }
 
-  const canSubmit = !imagePending.pending && !submitting && hasBoundedCommentBodyText(body)
+  const field = useCommentField(body)
+  const canSubmit = !imagePending.pending && !submitting && field.canSubmit
 
   return (
     <div
@@ -226,7 +221,9 @@ export function DiffCommentDraftCard({
 
         {/* Textarea */}
         <ImeTextarea
+          {...field.props}
           ref={setTextareaRef}
+          readOnly={submitting}
           className="orca-diff-comment-popover-textarea"
           placeholder={
             placeholder ??
@@ -244,6 +241,7 @@ export function DiffCommentDraftCard({
           }}
           onKeyDown={handleKeyDown}
         />
+        {field.hint}
 
         {/* Footer */}
         <div className="orca-diff-comment-popover-footer">

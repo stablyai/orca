@@ -180,6 +180,7 @@ export async function catchUpCodexThread(input: {
       if (input.helper?.inherited?.size) {
         view.covered = new Set([...(view.covered ?? []), ...input.helper.inherited])
       }
+      const expectedCursor = view.physicalCursor
       const missing = paginate
         ? await discoverCodexHistory(read, view, input.helper !== undefined)
         : {
@@ -258,7 +259,7 @@ export async function catchUpCodexThread(input: {
         }
         const plan = staging.finish()
         restoreHelpers = staging.restoreHelpers
-        return plan ? { ...plan, expectedCursor: view.physicalCursor } : null
+        return plan ? { ...plan, expectedCursor } : null
       } finally {
         staging.dispose()
       }

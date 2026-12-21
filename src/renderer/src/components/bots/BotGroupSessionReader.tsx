@@ -2,6 +2,10 @@ import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useStat
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
+  structuredAgentSessionHostExecutionArgs,
+  useStructuredAgentSessionHostExecution
+} from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
+import {
   createBotGroupJournalIndexer,
   type BotGroupLiveReader,
   type BotGroupTurn
@@ -11,6 +15,7 @@ import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/trans
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
+  agent: string
   groupTurnItems: BotGroupLiveReader
 }
 
@@ -86,12 +91,16 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): null {
+  const hostExecution = useStructuredAgentSessionHostExecution(turn.sessionId, target)
+  const activeAgent = hostExecution.agent ?? turn.agent
   const controller = useStructuredAgentSession({
     sessionId: turn.sessionId,
-    agent: turn.agent,
+    agent: activeAgent,
     target,
     isVisible: visible,
-    queueFollowUps: true
+    readRailOutline: false,
+    queueFollowUps: true,
+    ...structuredAgentSessionHostExecutionArgs(hostExecution)
   })
   const structure = rowsBesideStreamedText(controller.journalItems)
   const turnAnchors = useMemo(
@@ -138,7 +147,10 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     retainHistory: controller.retainHistory,
     trimHistory: controller.trimHistory
   })
-  const session = useMemo(() => ({ ...controller, groupTurnItems: journal }), [controller, journal])
+  const session = useMemo(
+    () => ({ ...controller, agent: activeAgent, groupTurnItems: journal }),
+    [controller, activeAgent, journal]
+  )
   useEffect(() => {
     report(turn.sessionId, session)
   }, [turn.sessionId, report, session])

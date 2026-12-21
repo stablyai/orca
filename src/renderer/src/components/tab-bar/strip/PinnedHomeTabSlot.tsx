@@ -24,7 +24,8 @@ export function PinnedHomeTabSlot({
         // narrower, Home drops its label (hidden whole once it no longer fits), then its color dot, down to the usual 40px tab floor.
         // No overflow-hidden so the drop marker centered in the gap after Home is never clipped; sr-only keeps "Home" as the accessible name.
         // Thresholds measure the content box (excluding pl-tab-strip-inset): 114 = 84 idle titled tab + 16 working/unread dot + 14 color dot; 74 = 44 icon tab + 16 + 14.
-        className="@container/pinned-home group/tab-strip flex h-full min-h-0 min-w-10 shrink grow-0 basis-[calc(116px_+_var(--tab-strip-inset))] items-center pl-tab-strip-inset [&>[data-tab-strip-slot]]:w-full [&>[data-tab-strip-slot]]:max-w-none [&>[data-tab-strip-slot]]:min-w-0 @max-[114px]/pinned-home:[&_.tab-label]:sr-only @max-[74px]/pinned-home:[&_[data-tab-color-dot]]:hidden"
+        // Home never scrolls, so its pill can claim no-drag directly without leaking past the strip.
+        className="@container/pinned-home group/tab-strip flex h-full min-h-0 min-w-10 shrink grow-0 basis-[calc(116px_+_var(--tab-strip-inset))] items-center pl-tab-strip-inset [&>[data-tab-strip-slot]]:w-full [&>[data-tab-strip-slot]]:max-w-none [&>[data-tab-strip-slot]]:min-w-0 [&_[data-tab-id]]:[-webkit-app-region:no-drag] @max-[114px]/pinned-home:[&_.tab-label]:sr-only @max-[74px]/pinned-home:[&_[data-tab-color-dot]]:hidden"
       >
         <TabStripTooltipProvider>{children}</TabStripTooltipProvider>
       </div>

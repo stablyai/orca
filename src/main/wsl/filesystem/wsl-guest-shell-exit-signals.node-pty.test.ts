@@ -123,12 +123,14 @@ function startShell(shell: string, wsl: boolean) {
     },
     kill: (): void => proc.kill('SIGKILL'),
     printed: (text: string): Promise<void> => until(() => output.includes(text) || !!ended),
-    /** `text` printed after the first `anchor`, or the shell ended. */
-    printedAfter: (anchor: string, text: string): Promise<void> =>
-      until(() => {
-        const at = output.indexOf(anchor)
-        return (at !== -1 && output.includes(text, at + anchor.length)) || !!ended
-      }),
+    /** Only fresh output can prove the shell survived the signal. */
+    nextPromptAfter: (anchor: string, prompt: string): Promise<void> => {
+      const start = output.length
+      return until(() => {
+        const at = output.indexOf(anchor, start)
+        return (at !== -1 && output.includes(prompt, at + anchor.length)) || !!ended
+      })
+    },
     output: (): string => output,
     ended: async (): Promise<Ended> => {
       await until(() => !!ended)
@@ -169,12 +171,13 @@ async function signalAfterFailure(shell: string, wsl: boolean, signal: NodeJS.Si
   const handlers = /HANDLERS<([\s\S]*?)>END/.exec(pane.output())![1]
   pane.write(IDLE_PROMPT_AFTER_FAILURE[shell])
   await pane.printed('PROMPT> ')
+  const survivedOrEnded = pane.nextPromptAfter('AFTER', 'PROMPT> ')
   pane.signal(signal)
   pane.write("printf 'AF%sER\\n' T")
   // A shell can defer a fatal signal and still run this line, already queued, before dying of it
   // (bash under load). Only its next prompt means it survived the signal; killing it on AFTER
   // alone raced that deferred death.
-  await pane.printedAfter('AFTER', 'PROMPT> ')
+  await survivedOrEnded
   if (pane.isRunning()) {
     pane.kill()
   }

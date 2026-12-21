@@ -43,10 +43,7 @@ vi.mock('../../ai-vault/discovery/ai-vault-session-sources-registry', () => ({
 }))
 vi.mock('../lazy-native-chat-handlers', () => ({ registerLazyNativeChatHandlers: vi.fn() }))
 vi.mock('../notifications/notifications', () => ({ registerNotificationHandlers: vi.fn() }))
-vi.mock('../browser/browser', () => ({
-  setAgentBrowserBridgeRef: vi.fn(),
-  registerBrowserHandlers: vi.fn()
-}))
+vi.mock('../browser/lazy-browser-hub-ipc', () => ({ registerLazyBrowserHubHandlers: vi.fn() }))
 vi.mock('../browser/browser-renderer-trust', () => ({
   setTrustedBrowserRendererWebContentsId: vi.fn()
 }))
@@ -103,7 +100,9 @@ vi.mock('./lazy-account-and-diagnostic-ipc-handlers', () => ({
 vi.mock('./lazy-secondary-ipc-handlers', () => ({ registerLazySecondaryIpcHandlers: vi.fn() }))
 vi.mock('./lazy-setup-ipc-handlers', () => ({ registerLazySetupIpcHandlers: vi.fn() }))
 vi.mock('../wsl/wsl-move-driver-wiring', () => ({ registerWslMoveWiring: vi.fn() }))
-vi.mock('../wsl/wsl-drive-project-handlers', () => ({ registerWslDriveProjectHandlers: vi.fn() }))
+vi.mock('../wsl/lazy-wsl-drive-project-handlers', () => ({
+  registerLazyWslDriveProjectHandlers: vi.fn()
+}))
 
 it('registers the channel a window uses to report an unregistered WSL distro', async () => {
   const stub = {

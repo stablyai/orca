@@ -4,10 +4,7 @@ import type { PreflightStatus } from '../../../../../preload/api/preflight/prefl
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { TaskSourceHostAvailability } from './task-source-context-summary'
 
-type ProviderToolStatus = {
-  installed: boolean
-  authenticated: boolean
-}
+type ProviderToolStatus = PreflightStatus['gh']
 
 type ProviderAvailabilityStatus = ProviderToolStatus | 'unsupported'
 
@@ -42,6 +39,9 @@ function getProviderReason(
 ): TaskSourceHostAvailability['reason'] | null {
   if (status === 'unsupported') {
     return 'unsupported-provider'
+  }
+  if (status.fromWslCache || status.authTimedOut) {
+    return null
   }
   if (!status.installed) {
     return 'unavailable-source-tool'

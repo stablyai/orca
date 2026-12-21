@@ -28,8 +28,15 @@ export const LINEAR_IPC_CHANNELS = [
 ] as const
 
 export function registerLazyLinearHandlers(): void {
-  registerLazyIpcHandleGroup(LINEAR_IPC_CHANNELS, async (ipc) => {
-    const { registerLinearHandlers } = await import('./register-handlers')
-    registerLinearHandlers(ipc)
+  registerLazyIpcHandleGroup(['linear:status'], async (ipc) => {
+    const { getStatus } = await import('../../linear/accounts/linear-account-client')
+    ipc.handle('linear:status', () => getStatus())
   })
+  registerLazyIpcHandleGroup(
+    LINEAR_IPC_CHANNELS.filter((channel) => channel !== 'linear:status'),
+    async (ipc) => {
+      const { registerLinearHandlers } = await import('./register-handlers')
+      registerLinearHandlers(ipc)
+    }
+  )
 }
