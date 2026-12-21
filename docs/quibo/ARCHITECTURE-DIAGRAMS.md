@@ -458,28 +458,28 @@ LH AI keeps running; the adapter copies only ET-99xx canary tickets into Quibo.
 
 ## Git or database?
 
-| Git (reviewed, versioned) | Database (live, personal, secret) |
-|---|---|
-| Workflows (workflows/*.yaml) | Live tickets, runs, logs |
-| Role packs, skills, rules | Costs, approvals, audit |
-| Knowledge, specs, retros | Members, roles, personal settings, caps |
-| env.example (key names only) | Hosts, environments, vault |
-| Code | Library search index (rebuildable cache) |
+| Git (reviewed, versioned)    | Database (live, personal, secret)        |
+| ---------------------------- | ---------------------------------------- |
+| Workflows (workflows/*.yaml) | Live tickets, runs, logs                 |
+| Role packs, skills, rules    | Costs, approvals, audit                  |
+| Knowledge, specs, retros     | Members, roles, personal settings, caps  |
+| env.example (key names only) | Hosts, environments, vault               |
+| Code                         | Library search index (rebuildable cache) |
 
 ## Glossary
 
-| Word | Meaning |
-|---|---|
-| Host | A machine running a Quibo engine, its Postgres and workers |
-| Engine | Decides what runs, where and with which keys |
-| Org | A team with its own database, config and secrets |
-| Org config repo | Optional GitHub repo: workflows, roles, skills, rules, knowledge |
-| Workflow | The steps a ticket goes through, e.g. bugfix.yaml |
-| Router | Picks the workflow from ticket type and size |
-| Role pack | Prompt, skills, knowledge, model, tools and environment for a role |
-| Gate | A check before moving on: tests, evals, human OK |
-| Environment | Where an agent works: Demo, Staging, Prod |
-| Vault | Encrypted secrets on the host |
-| Adapter | Connects an existing factory: Watch, Sync or Native |
-| Library | Searchable index of the org's know-how in git |
-| Stage 1 / 2 | Now: one DB per person. Later: plus a central cloud DB |
+| Word            | Meaning                                                            |
+| --------------- | ------------------------------------------------------------------ |
+| Host            | A machine running a Quibo engine, its Postgres and workers         |
+| Engine          | Decides what runs, where and with which keys                       |
+| Org             | A team with its own database, config and secrets                   |
+| Org config repo | Optional GitHub repo: workflows, roles, skills, rules, knowledge   |
+| Workflow        | The steps a ticket goes through, e.g. bugfix.yaml                  |
+| Router          | Picks the workflow from ticket type and size                       |
+| Role pack       | Prompt, skills, knowledge, model, tools and environment for a role |
+| Gate            | A check before moving on: tests, evals, human OK                   |
+| Environment     | Where an agent works: Demo, Staging, Prod                          |
+| Vault           | Encrypted secrets on the host                                      |
+| Adapter         | Connects an existing factory: Watch, Sync or Native                |
+| Library         | Searchable index of the org's know-how in git                      |
+| Stage 1 / 2     | Now: one DB per person. Later: plus a central cloud DB             |
