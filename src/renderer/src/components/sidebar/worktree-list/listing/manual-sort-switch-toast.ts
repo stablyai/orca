@@ -55,7 +55,11 @@ export function switchListSortToManualAfterDrop<SortBy extends string>(
               }
             ),
             onClick: (event) => {
-              if (retired || restoring) {
+              if (restoring) {
+                event?.preventDefault?.()
+                return
+              }
+              if (retired) {
                 return
               }
               const result = config.onRestore?.()

@@ -269,17 +269,22 @@ it('keeps Undo active when folder restore fails and skips switching sort if sort
   expect(useAppStore.getState().botSidebarView.sortBy).toBe('recent')
   expect(toastMocks.info).not.toHaveBeenCalled()
 
-  // Now test Undo restore failure keeping sort at Manual and toast open for retry.
+  // Now test Undo restore failure keeping sort at Manual and toast open for retry, including repeated clicks while restoring.
   localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(initial))
   useAppStore.setState({ botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'name' } })
-  let failNextSave = false
+  const pendingRestoreRejects: ((error: Error) => void)[] = []
+  let holdNextSave = false
+  let restoreLockCalls = 0
   Object.defineProperty(navigator, 'locks', {
     configurable: true,
     value: {
       request: (_name: string, cb: () => boolean) => {
-        if (failNextSave) {
-          failNextSave = false
-          return Promise.reject(new Error('quota exceeded'))
+        if (holdNextSave) {
+          holdNextSave = false
+          restoreLockCalls += 1
+          return new Promise<boolean>((_resolve, reject) => {
+            pendingRestoreRejects.push(reject)
+          })
         }
         return Promise.resolve(cb())
       }
@@ -297,16 +302,23 @@ it('keeps Undo active when folder restore fails and skips switching sort if sort
   )
   await vi.waitFor(() => expect(toastMocks.info).toHaveBeenCalledTimes(1))
 
-  const preventDefault = vi.fn()
-  failNextSave = true
+  const firstPreventDefault = vi.fn()
+  const repeatPreventDefault = vi.fn()
+  holdNextSave = true
   const onClick = toastMocks.info.mock.calls[0]?.[1]?.action?.onClick
-  onClick?.({ preventDefault })
+  onClick?.({ preventDefault: firstPreventDefault })
+  // A second click while restoring still prevents toast dismissal without starting a duplicate save.
+  onClick?.({ preventDefault: repeatPreventDefault })
+  expect(firstPreventDefault).toHaveBeenCalledTimes(1)
+  expect(repeatPreventDefault).toHaveBeenCalledTimes(1)
+  expect(restoreLockCalls).toBe(1)
+
+  pendingRestoreRejects[0]?.(new Error('quota exceeded'))
   await vi.waitFor(() => expect(toastMocks.error).toHaveBeenCalledTimes(1))
-  expect(preventDefault).toHaveBeenCalledTimes(1)
   expect(useAppStore.getState().botSidebarView.sortBy).toBe('manual')
 
   // Retry succeeds and restores both layout and previous sort.
-  onClick?.({ preventDefault })
+  onClick?.({ preventDefault: firstPreventDefault })
   await vi.waitFor(() => expect(useAppStore.getState().botSidebarView.sortBy).toBe('name'))
   expect(readFolderLayout(localStorage.getItem(BOT_FOLDER_KEY)).folders.map((f) => f.id)).toEqual([
     'work',
