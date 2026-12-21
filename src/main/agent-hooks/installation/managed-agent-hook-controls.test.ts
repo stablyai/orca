@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
 import { join, resolve, sep } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_HOOK_BIRTH_ADMISSION,
@@ -376,6 +377,16 @@ describe('managed hook selection', () => {
     expect(readFileSync(runtimeHooks, 'utf8')).toContain('keep-me')
   })
 
+  it('strips a relocated managed command from a previously prepared account on Off', async () => {
+    const { runtimeHomePath, runtimeHooks, retired } = codexHomes()
+    writeFileSync(runtimeHooks, retired)
+    const settings = { ...allSelected, agentStatusHooksEnabled: false }
+    startAccount(runtimeHomePath, () => settings)
+    await reconciliation.settledForTesting()
+    await applyAgentStatusHooksEnabled(false, settings, { agents: ['codex'] })
+    expect(readFileSync(runtimeHooks, 'utf8')).not.toContain('/old/')
+  })
+
   it('does not rewrite the selected account when managed startup finishes after Codex', async () => {
     const { runtimeHomePath, runtimeHooks } = codexHomes()
     const settings = {
@@ -410,6 +421,25 @@ describe('managed hook selection', () => {
     expect(status.managedHooksPresent).toBe(true)
     expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
     expect(readFileSync(systemHooks, 'utf8')).not.toContain('/old/')
+  })
+
+  it('releases a pinned real-home launch while account repair is suspended', async () => {
+    const { runtimeHomePath } = codexHomes()
+    let settings = admitted
+    startAccount(runtimeHomePath, () => settings)
+    await reconciliation.settledForTesting()
+    settings = allSelected
+    const gate = suspension()
+    installGate = gate
+    const repair = codexHookService.reconcileHooks()
+    const launch = reconcileCodexHooksForLaunch()
+    try {
+      await gate.entered
+      expect(await Promise.race([launch.then(() => true), setImmediate(false)])).toBe(true)
+    } finally {
+      gate.release()
+      await Promise.all([repair, launch])
+    }
   })
 
   it('keeps a real-home launch held and prepares the selected account on enable', async () => {
