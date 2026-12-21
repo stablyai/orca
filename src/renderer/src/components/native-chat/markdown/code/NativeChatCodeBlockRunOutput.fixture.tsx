@@ -215,3 +215,48 @@ export const exitedAfterInteract = defineFixture({
     />
   )
 })
+
+/** The block finished as a reply went out: the host refused it, and the line and refusal stay under the exit. */
+function EndsWhileReplying(): React.JSX.Element {
+  const [done, setDone] = React.useState(false)
+  const lateInput = React.useMemo(
+    () => ({
+      send: async () => {
+        setDone(true)
+        throw new Error('code_block_run_input_refused')
+      },
+      interrupt: async () => {}
+    }),
+    []
+  )
+  const output = 'Continue? [y/N]'
+  return (
+    <Block
+      ptyId={null}
+      state={
+        done
+          ? { status: 'done', output, exitCode: 0 }
+          : { status: 'running', output, input: lateInput, waiting: true }
+      }
+    />
+  )
+}
+
+export const replyRefusedAfterExit = defineFixture({
+  width: 560,
+  render: () => <EndsWhileReplying />,
+  interact: async (frame) => {
+    const field = frame.querySelector<HTMLInputElement>('input[type="text"]')
+    if (!field) {
+      throw new Error('A run waiting with no terminal shows the reply line')
+    }
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, 'y')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const kept = frame.querySelector<HTMLInputElement>('input[type="text"]')
+    if (kept?.value !== 'y' || !frame.textContent?.includes('did not take the reply')) {
+      throw new Error('The unsent reply and its refusal must outlive the run')
+    }
+  }
+})

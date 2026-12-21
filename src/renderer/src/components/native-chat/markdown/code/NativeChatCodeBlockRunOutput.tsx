@@ -80,6 +80,12 @@ export function NativeChatCodeBlockRunOutput({
   const live = state.status === 'running' && ptyId !== null
   const keysStayInside = useTerminalKeysStayInside()
   const waiting = state.status === 'running' && state.waiting === true
+  const input = state.status === 'running' ? state.input : undefined
+  // Once shown, the reply row stays mounted past the run's end, so an unsent line or refusal stays.
+  const [replyShown, setReplyShown] = React.useState(false)
+  if (input && !replyShown) {
+    setReplyShown(true)
+  }
   // The terminal opens at a prompt or on Interact and stays until the run ends; plain runs keep the text.
   if (live && waiting && !opened) {
     setOpened(true)
@@ -166,9 +172,9 @@ export function NativeChatCodeBlockRunOutput({
         </span>
       </div>
       {/* Hidden, not unmounted, while folded: a reply being typed survives the fold. */}
-      {state.status === 'running' && state.input ? (
+      {replyShown ? (
         <div className={cn(hidden && 'hidden')}>
-          <NativeChatCodeBlockRunInput input={state.input} onInteract={live ? interact : null} />
+          <NativeChatCodeBlockRunInput input={input ?? null} onInteract={live ? interact : null} />
         </div>
       ) : null}
     </div>

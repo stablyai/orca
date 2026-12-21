@@ -7,21 +7,22 @@ const ACTION_CLASS =
   'flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-sans text-xs text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** Answers a running block's prompt. With its terminal shown, Interact hands that the keyboard;
- *  an older host gets a reply line instead: Enter sends the line. Stop sends Ctrl+C. */
+ *  an older host gets a reply line instead: Enter sends the line. Stop sends Ctrl+C.
+ *  Once the run ended (`input` null), only an unsent line and a refusal stay, read-only. */
 export function NativeChatCodeBlockRunInput({
   input,
   onInteract
 }: {
-  input: CodeBlockRunInput
+  input: CodeBlockRunInput | null
   onInteract: (() => void) | null
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const [line, setLine] = useState('')
   const [sending, setSending] = useState(false)
   // What the terminal did not take; a refused reply also stays in the box.
   const [refused, setRefused] = useState<'reply' | 'stop' | null>(null)
   const send = (): void => {
-    if (sending) {
+    if (sending || !input) {
       return
     }
     setSending(true)
@@ -34,11 +35,16 @@ export function NativeChatCodeBlockRunInput({
   }
   const stop = (): void => {
     setRefused(null)
-    void input.interrupt().catch(() => setRefused('stop'))
+    void input?.interrupt().catch(() => setRefused('stop'))
+  }
+  if (!input && !line && !refused) {
+    return null
   }
   return (
     <div className="mt-1.5 flex items-center gap-2">
-      {onInteract ? (
+      {!input && !line ? (
+        <span className="flex-1" />
+      ) : onInteract ? (
         <>
           <span className="flex-1" />
           <button type="button" onClick={onInteract} className={ACTION_CLASS}>
@@ -51,6 +57,7 @@ export function NativeChatCodeBlockRunInput({
           type="text"
           value={line}
           disabled={sending}
+          readOnly={!input}
           onChange={(event) => setLine(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -73,9 +80,11 @@ export function NativeChatCodeBlockRunInput({
             : t('components.native-chat.runStopRefused', 'The terminal did not take Stop')}
         </span>
       ) : null}
-      <button type="button" onClick={stop} className={ACTION_CLASS}>
-        {t('components.native-chat.runStop', 'Stop')}
-      </button>
+      {input ? (
+        <button type="button" onClick={stop} className={ACTION_CLASS}>
+          {t('components.native-chat.runStop', 'Stop')}
+        </button>
+      ) : null}
     </div>
   )
 }

@@ -156,16 +156,8 @@ export async function runCodeBlockScript(args: {
       ptyId: created.terminal.ptyId ?? null
     }
     const input: CodeBlockRunInput = {
-      // A reply after the block finished would run at the shell prompt, so it is refused like one
-      // the host did not take: the caller keeps the line.
+      // The host refuses a reply once the block finished, so the caller keeps the line.
       send: async (line) => {
-        const read = await call<TerminalRead>('terminal.read', { terminal, limit: 50 })
-        if (
-          read.terminal.status === 'exited' ||
-          codeBlockRunOutput(read.terminal.tail, mark, true).exitCode !== null
-        ) {
-          throw new Error('code_block_run_input_refused')
-        }
         assertAccepted(
           await call<SentInput>('terminal.send', { terminal, text: line, enter: true })
         )
@@ -182,16 +174,14 @@ export async function runCodeBlockScript(args: {
       (waiting || Date.now() - changedAt < QUIET_TIMEOUT_MS)
     ) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS))
-      if (!started) {
-        // The host scans the run's output stream for the mark, which a read loses past its buffer.
-        // A failed answer proves nothing, so the next poll asks again; the marks in the reads below still count.
-        started = await call<{ started?: boolean }>('terminal.codeBlockRunStarted', {
-          terminal: handle,
-          mark
-        })
-          .then((answer) => answer.started === true)
-          .catch(() => false)
-      }
+      // The host scans the run's output stream for its marks, which a read loses past its buffer.
+      // A failed answer proves nothing, so the next poll asks again; the marks in the reads below still count.
+      const host = await call<{ started?: boolean; exitCode?: number }>(
+        'terminal.codeBlockRunStarted',
+        { terminal: handle, mark }
+      ).catch(() => ({ started: false, exitCode: undefined }))
+      started ||= host.started === true
+      // Read after the host's answer, so a finished run's output is all there.
       const read = await call<TerminalRead>('terminal.read', { terminal: handle, limit: 1000 })
       const result = codeBlockRunOutput(read.terminal.tail, mark, started)
       if (result.output !== output) {
@@ -199,8 +189,9 @@ export async function runCodeBlockScript(args: {
       }
       output = result.output
       started = result.started
-      if (result.exitCode !== null) {
-        onUpdate({ status: 'done', output, exitCode: result.exitCode })
+      const exitCode = typeof host.exitCode === 'number' ? host.exitCode : result.exitCode
+      if (exitCode !== null) {
+        onUpdate({ status: 'done', output, exitCode })
         return
       }
       if (read.terminal.status === 'exited') {

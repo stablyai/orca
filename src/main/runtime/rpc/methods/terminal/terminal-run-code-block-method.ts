@@ -62,8 +62,8 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
         mark
       )
       // Expected before the spawn: the shell types the line once ready, which may beat createTerminal's return.
-      const starts = runtime.codeBlockRunStarts
-      starts.expect(mark)
+      const runs = runtime.codeBlockRuns
+      runs.expect(mark)
       // The workspace and directory checked above: a floating one gone meanwhile fails, not falls back.
       const terminal = await runtime
         .createTerminal(`id:${workspace.id}`, {
@@ -80,15 +80,15 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
           presentation: 'background'
         })
         .catch((error: unknown) => {
-          starts.forget(mark)
+          runs.forget(mark)
           throw error
         })
       if (terminal.ptyId) {
-        starts.bind(mark, terminal.ptyId)
+        runs.bind(mark, terminal.ptyId)
       }
       // The host's own cap: a client that reloaded or lost its link mid-run never closes the terminal.
       setTimeout(() => {
-        starts.forget(mark)
+        runs.forget(mark)
         void runtime.closeTerminal(terminal.handle).catch(() => {})
       }, CODE_BLOCK_RUN_HOST_CAP_MS).unref()
       // A local desktop views the run's PTY by its id for Interact; others go through the handle.
@@ -102,8 +102,9 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
     params: TerminalCodeBlockRunStarted,
     handler: async (params, { runtime }) => {
       // Resolved as terminal.read resolves it: an unknown handle is not started, a stale one throws.
+      // exitCode once the done mark printed, which a tail read can lose behind a descendant's output.
       const ptyId = runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId
-      return { started: ptyId ? runtime.codeBlockRunStarts.startedOn(params.mark, ptyId) : false }
+      return ptyId ? runtime.codeBlockRuns.stateOn(params.mark, ptyId) : { started: false }
     }
   })
 ]
