@@ -226,6 +226,7 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
       state: await readRateLimits(false)
     }),
     refreshClaudeForTarget: refreshClaudeRateLimits,
+    claudeTargetRefreshIncludesInactive: true,
     fetchInactiveClaudeAccounts: async (): Promise<void> => {
       await refreshClaudeRateLimits()
     },

@@ -1,78 +1,96 @@
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits as Limits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
-import {
-  consumeExplicitClaudeFreshDenial,
-  getClaudeInactiveSweepRetryAtMs,
-  getClaudeUsageHostDenialSeq,
-  noteClaudeInactiveSweepRateLimit
-} from '../providers/claude/claude-usage-admission'
-import type { ClaudeUsageAdmissionOutcome } from '../providers/claude/claude-usage-holds'
+import { getClaudeUsageHostDenialSeq } from '../providers/claude/claude-usage-admission'
+import type { ClaudeUsageAdmissionOutcome as Out } from '../providers/claude/claude-usage-holds'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import { INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
 
 export const INACTIVE_CLAUDE_PACING_MS = 2_000
-
+type Def = PromiseWithResolvers<void>
 type ActivePass = {
   promise: Promise<void>
   generation: number
   nativeChatPreview: boolean
   isAborted: () => boolean
+  abort: () => void
 }
-type QueuedPass = {
-  nativeChatPreview: boolean
-  force: boolean
-  deferred: PromiseWithResolvers<void>
+type QueuedPass = { nativeChatPreview: boolean; force: boolean; deferred: Def }
+type CycleRef = { controller: AbortController | null; signal: AbortSignal | null }
+
+export type InactiveClaudeCoordinatorState = {
+  activePass: ActivePass | null
+  queuedForce: QueuedPass | null
+  lastFetchGen: number
+  sweepRetryAtMs: number
+  explicitRunId: number
+  explicitFreshDenial: { runId: number; at: number } | null
 }
-type SignalRef = { signal: AbortSignal | null }
+export const createInactiveClaudeCoord = (): InactiveClaudeCoordinatorState => ({
+  activePass: null,
+  queuedForce: null,
+  lastFetchGen: -1,
+  sweepRetryAtMs: 0,
+  explicitRunId: 0,
+  explicitFreshDenial: null
+})
+
+const noteSweepRetry = (c: InactiveClaudeCoordinatorState, ms?: number) =>
+  void (ms && ms > c.sweepRetryAtMs && (c.sweepRetryAtMs = ms))
+
+export function bindActiveClaudeOutcome(
+  c: InactiveClaudeCoordinatorState,
+  explicit: boolean
+): (outcome: Out, retryAtMs?: number) => void {
+  if (explicit && c.explicitFreshDenial?.runId !== c.explicitRunId) {
+    c.explicitFreshDenial = null
+  }
+  return (o, r) => {
+    void ((o === 'cached-429-hold' || o === 'fresh-http-denial') && noteSweepRetry(c, r))
+    if (explicit && o === 'fresh-http-denial') {
+      c.explicitFreshDenial = { runId: c.explicitRunId, at: Date.now() }
+    }
+  }
+}
 
 export type InactiveClaudeFetchHost = {
+  coord: InactiveClaudeCoordinatorState
   isEnabled: (nativeChatPreview: boolean) => boolean
   isStopped: () => boolean
   getLastFetchAt: () => number
   setLastFetchAt: (at: number) => void
   resolveAccounts: () => InactiveClaudeAccount[]
-  isRetryAfterActive: (limits: ProviderRateLimits | null) => boolean
+  isRetryAfterActive: (limits: Limits | null) => boolean
   getGeneration: () => number
   beginCycle: () => { controller: AbortController; signal: AbortSignal }
   finishCycle: (controller: AbortController) => void
-  readsByHome: () => Map<string, Promise<ProviderRateLimits>>
+  readsByHome: () => Map<string, Promise<Limits>>
   allowUsagePanelSupplement: () => boolean
   networkProxySettings: () => NetworkProxySettings | undefined
-  cache: Map<string, ProviderRateLimits>
+  cache: Map<string, Limits>
   fetching: Set<string>
-  mergeFetch: (
-    fresh: ProviderRateLimits,
-    before: ProviderRateLimits | null,
-    current: ProviderRateLimits | null,
-    startedAt: number
-  ) => ProviderRateLimits
-  recordReading: (limits: ProviderRateLimits, accountId: string) => void
+  mergeFetch: (f: Limits, b: Limits | null, c: Limits | null, at: number) => Limits
+  recordReading: (limits: Limits, accountId: string) => void
   pushToRenderer: () => void
-  getActivePass: () => ActivePass | null
-  setActivePass: (pass: ActivePass | null) => void
-  takeQueuedForce: () => QueuedPass | null
-  setQueuedForce: (queued: QueuedPass | null) => void
 }
 
-const sameCachedError = (p: ProviderRateLimits | null, f: ProviderRateLimits): boolean =>
+const sameCachedError = (p: Limits | null, f: Limits): boolean =>
   p?.status === 'error' &&
   f.status === 'error' &&
   p.error === f.error &&
   p.usageMetadata?.failureKind === f.usageMetadata?.failureKind &&
   p.usageMetadata?.retryAtMs === f.usageMetadata?.retryAtMs
-
-const makeActivePass = (
-  host: InactiveClaudeFetchHost,
-  deferred: PromiseWithResolvers<void>,
-  nativeChatPreview: boolean,
-  signalRef: SignalRef
-): ActivePass => ({
-  promise: deferred.promise,
-  generation: host.getGeneration(),
-  nativeChatPreview,
-  isAborted: () => signalRef.signal?.aborted === true
+const hasActiveDenial = (c: InactiveClaudeCoordinatorState, now: number) =>
+  c.explicitFreshDenial !== null &&
+  now >= c.explicitFreshDenial.at &&
+  now - c.explicitFreshDenial.at < INACTIVE_FETCH_DEBOUNCE_MS
+const mkPass = (h: InactiveClaudeFetchHost, d: Def, p: boolean, r: CycleRef): ActivePass => ({
+  promise: d.promise,
+  generation: h.getGeneration(),
+  nativeChatPreview: p,
+  isAborted: () => r.signal?.aborted === true,
+  abort: () => r.controller?.abort()
 })
 
 function pruneInactiveMaps(host: InactiveClaudeFetchHost, ids: ReadonlySet<string>): boolean {
@@ -90,73 +108,66 @@ export async function runInactiveClaudeAccountsCoordinator(
   if (!host.isEnabled(nativeChatPreview) || host.isStopped()) {
     return
   }
-  const active = host.getActivePass()
+  const active = host.coord.activePass
   if (active) {
     // Same-generation, compatible, non-aborted passes join regardless of force.
-    const compatible =
-      !active.isAborted() &&
-      active.generation === host.getGeneration() &&
-      (!active.nativeChatPreview || nativeChatPreview)
-    if (compatible) {
-      void (force && consumeExplicitClaudeFreshDenial())
-      await active.promise
-      return
+    const same = !active.isAborted() && active.generation === host.getGeneration()
+    if (same && (!active.nativeChatPreview || nativeChatPreview)) {
+      return active.promise
     }
-    const queued = host.takeQueuedForce() ?? {
+    const q = host.coord.queuedForce ?? {
       nativeChatPreview,
       force,
       deferred: Promise.withResolvers<void>()
     }
-    void ((queued.nativeChatPreview &&= nativeChatPreview), (queued.force ||= force))
-    host.setQueuedForce(queued)
-    await queued.deferred.promise
-    return
+    q.nativeChatPreview &&= nativeChatPreview
+    q.force ||= force
+    host.coord.queuedForce = q
+    return q.deferred.promise
   }
-  const [deferred, signalRef]: [PromiseWithResolvers<void>, SignalRef] = [
-    Promise.withResolvers<void>(),
-    { signal: null }
-  ]
-  host.setActivePass(makeActivePass(host, deferred, nativeChatPreview, signalRef))
-  void runInactiveClaudeFetchLoop(host, nativeChatPreview, force, deferred, signalRef)
-  await deferred.promise
+  const deferred = Promise.withResolvers<void>()
+  const cycleRef: CycleRef = { controller: null, signal: null }
+  host.coord.activePass = mkPass(host, deferred, nativeChatPreview, cycleRef)
+  void runInactiveClaudeFetchLoop(host, nativeChatPreview, force, deferred, cycleRef)
+  return deferred.promise
 }
 
 async function runInactiveClaudeFetchLoop(
   host: InactiveClaudeFetchHost,
-  initialPreview: boolean,
-  initialForce: boolean,
-  initialDeferred: PromiseWithResolvers<void>,
-  signalRef: SignalRef
+  preview: boolean,
+  force: boolean,
+  deferred: Def,
+  cycleRef: CycleRef
 ): Promise<void> {
-  let [preview, force, deferred] = [initialPreview, initialForce, initialDeferred]
   try {
     for (;;) {
-      signalRef.signal = null
+      ;[cycleRef.controller, cycleRef.signal] = [null, null]
+      const startSeq = getClaudeUsageHostDenialSeq()
       let stoppedByDenial = false
       try {
-        ;({ stoppedByDenial } = await runInactiveClaudeAccountsPass(
-          host,
-          preview,
-          force,
-          signalRef
-        ))
+        ;({ stoppedByDenial } = await runInactiveClaudeAccountsPass(host, preview, force, cycleRef))
       } catch (error) {
         console.warn('[rate-limits] Inactive Claude accounts refresh failed:', error)
       } finally {
         deferred.resolve()
       }
-      const queued = host.takeQueuedForce()
-      if (!queued || host.isStopped() || stoppedByDenial) {
-        void (stoppedByDenial && consumeExplicitClaudeFreshDenial(), queued?.deferred.resolve())
-        host.setActivePass(null)
-        return
+      const queued = host.coord.queuedForce
+      host.coord.queuedForce = null
+      const denied =
+        stoppedByDenial ||
+        getClaudeUsageHostDenialSeq() !== startSeq ||
+        host.coord.sweepRetryAtMs > Date.now()
+      if (!queued || host.isStopped() || denied) {
+        return void (queued?.deferred.resolve(), (host.coord.activePass = null))
       }
       ;[preview, force, deferred] = [queued.nativeChatPreview, queued.force, queued.deferred]
-      host.setActivePass(makeActivePass(host, deferred, preview, signalRef))
+      host.coord.activePass = mkPass(host, deferred, preview, cycleRef)
     }
   } catch (error) {
     console.warn('[rate-limits] Inactive Claude accounts coordinator failed:', error)
-    void (deferred.resolve(), host.setActivePass(null), host.takeQueuedForce()?.deferred.resolve())
+    const queued = host.coord.queuedForce
+    void (deferred.resolve(), (host.coord.activePass = null), (host.coord.queuedForce = null))
+    queued?.deferred.resolve()
   }
 }
 
@@ -164,7 +175,7 @@ export async function runInactiveClaudeAccountsPass(
   host: InactiveClaudeFetchHost,
   nativeChatPreview: boolean,
   force: boolean,
-  activeSignalRef?: SignalRef
+  activeCycleRef?: CycleRef
 ): Promise<{ stoppedByDenial: boolean }> {
   const [now, lastFetchAt] = [Date.now(), host.getLastFetchAt()]
   const debounced =
@@ -172,7 +183,7 @@ export async function runInactiveClaudeAccountsPass(
   if (!host.isEnabled(nativeChatPreview) || host.isStopped() || debounced) {
     return { stoppedByDenial: false }
   }
-  if (getClaudeInactiveSweepRetryAtMs() > now || (force && consumeExplicitClaudeFreshDenial())) {
+  if (host.coord.sweepRetryAtMs > now || (force && hasActiveDenial(host.coord, now))) {
     return { stoppedByDenial: true }
   }
   const allAccounts = host.resolveAccounts()
@@ -180,36 +191,44 @@ export async function runInactiveClaudeAccountsPass(
   const pruned = pruneInactiveMaps(host, currentIds)
   const accounts = allAccounts.filter((a) => !host.isRetryAfterActive(host.cache.get(a.id) ?? null))
   if (accounts.length === 0) {
-    void (pruned && host.pushToRenderer())
-    return { stoppedByDenial: false }
+    return (void (pruned && host.pushToRenderer()), { stoppedByDenial: false })
   }
-  const [fetchGeneration, startDenialSeq] = [host.getGeneration(), getClaudeUsageHostDenialSeq()]
+  const [gen, startSeq] = [host.getGeneration(), getClaudeUsageHostDenialSeq()]
   const { controller, signal } = host.beginCycle()
-  void (activeSignalRef && (activeSignalRef.signal = signal))
+  if (activeCycleRef) {
+    ;[activeCycleRef.controller, activeCycleRef.signal] = [controller, signal]
+  }
   const readsByHome = host.readsByHome()
   const isCancelled = () =>
     signal.aborted ||
     host.isStopped() ||
-    fetchGeneration !== host.getGeneration() ||
+    gen !== host.getGeneration() ||
     !host.isEnabled(nativeChatPreview)
-  const hasHostDenial = () =>
-    getClaudeUsageHostDenialSeq() !== startDenialSeq ||
-    getClaudeInactiveSweepRetryAtMs() > Date.now()
-
-  let [stoppedByDenial, pacedAbort] = [false, false]
-  let [lastRealDispatchAt, activeId]: [number | null, string | null] = [null, null]
-  const checkStop = (sig: AbortSignal) =>
-    isCancelled() || sig.aborted
-      ? (pacedAbort = true)
-      : hasHostDenial()
-        ? (stoppedByDenial = pacedAbort = true)
-        : false
+  const hasDenial = () =>
+    getClaudeUsageHostDenialSeq() !== startSeq || host.coord.sweepRetryAtMs > Date.now()
+  let [stoppedByDenial, pacedAbort, batchMarked] = [false, false, false]
+  let [lastRealDispatchAt, currentIndex]: [number | null, number] = [null, 0]
+  const checkStop = (sig?: AbortSignal): boolean => {
+    const denied = hasDenial()
+    void (denied && (stoppedByDenial = true))
+    return denied || isCancelled() || Boolean(sig?.aborted) ? ((pacedAbort = true), true) : false
+  }
   const paceBeforeDispatch = async (readSignal: AbortSignal): Promise<boolean> => {
     if (checkStop(readSignal)) {
       return false
     }
-    if (activeId && !host.fetching.has(activeId)) {
-      void (host.fetching.add(activeId), host.pushToRenderer())
+    if (!batchMarked) {
+      batchMarked = true
+      let added = false
+      for (let i = currentIndex; i < accounts.length; i++) {
+        const id = accounts[i]!.id
+        void (
+          currentIds.has(id) &&
+          !host.fetching.has(id) &&
+          (host.fetching.add(id), (added = true))
+        )
+      }
+      void (added && host.pushToRenderer())
     }
     if (lastRealDispatchAt !== null) {
       const waitMs = Math.min(
@@ -219,9 +238,7 @@ export async function runInactiveClaudeAccountsPass(
       if (waitMs > 0) {
         await delayUnlessAborted(waitMs, readSignal)
       }
-      if (checkStop(readSignal)) {
-        return false
-      }
+      return !checkStop(readSignal)
     }
     return true
   }
@@ -229,21 +246,20 @@ export async function runInactiveClaudeAccountsPass(
   try {
     const { fetchInactiveClaudeAccountUsage } =
       await import('../providers/claude/claude-managed-account-usage')
-    for (const account of accounts) {
-      if (isCancelled() || (hasHostDenial() && (stoppedByDenial = true))) {
+    for (let i = 0; i < accounts.length; i++) {
+      const account = accounts[i]!
+      currentIndex = i
+      if ((hasDenial() && (stoppedByDenial = true)) || isCancelled()) {
         break
       }
       if (!currentIds.has(account.id)) {
         continue
       }
-      let outcome: ClaudeUsageAdmissionOutcome | undefined
-      let outcomeRetryAtMs: number | undefined
+      let outcome: Out | undefined
+      let retryAt: number | undefined
       let rowChanged = false
-      ;[activeId, pacedAbort] = [account.id, false]
+      pacedAbort = false
       const before = host.cache.get(account.id) ?? null
-      if (!before) {
-        void (host.fetching.add(account.id), host.pushToRenderer())
-      }
       try {
         const startedAt = Date.now()
         const fresh = await fetchInactiveClaudeAccountUsage(account, {
@@ -251,50 +267,46 @@ export async function runInactiveClaudeAccountsPass(
           networkProxySettings: host.networkProxySettings(),
           readsByHome,
           paceBeforeDispatch,
-          onAdmissionOutcome: (next, retryAtMs) =>
-            void ((outcome = next), (outcomeRetryAtMs = retryAtMs)),
+          shouldCancelBeforeSend: () => checkStop(signal),
+          onAdmissionOutcome: (n, r) => void ((outcome = n), (retryAt = r)),
           signal
         })
-        if (isCancelled()) {
+        if (isCancelled() || !currentIds.has(account.id)) {
           break
         }
         if (outcome === 'cached-429-hold' || outcome === 'fresh-http-denial') {
-          if (
-            outcome === 'cached-429-hold' ||
-            fresh.usageMetadata?.failureKind === 'rate-limited'
-          ) {
-            noteClaudeInactiveSweepRateLimit(outcomeRetryAtMs ?? fresh.usageMetadata?.retryAtMs)
-          }
+          const isRl =
+            outcome === 'cached-429-hold' || fresh.usageMetadata?.failureKind === 'rate-limited'
+          void (isRl && noteSweepRetry(host.coord, retryAt ?? fresh.usageMetadata?.retryAtMs))
           stoppedByDenial = true
         } else if (outcome === 'network-dispatched') {
           lastRealDispatchAt = Date.now()
         }
-        if (!pacedAbort) {
+        if (!pacedAbort && !(outcome === 'pre-dispatch-error' && hasDenial())) {
           const current = host.cache.get(account.id) ?? null
           const isHeld = outcome === 'cached-auth-or-400-hold' || outcome === 'cached-429-hold'
-          if (!(isHeld && sameCachedError(current, fresh))) {
-            const applied = host.mergeFetch(fresh, before, current, startedAt)
-            if (!isIdenticalClaudeObservation(current, applied)) {
-              void (host.cache.set(account.id, applied), host.recordReading(applied, account.id))
-              rowChanged = true
-            }
+          const applied =
+            isHeld && sameCachedError(current, fresh)
+              ? current
+              : host.mergeFetch(fresh, before, current, startedAt)
+          if (applied && !isIdenticalClaudeObservation(current, applied)) {
+            void (host.cache.set(account.id, applied), host.recordReading(applied, account.id))
+            rowChanged = true
           }
         }
       } catch {
         // Isolate each account's Keychain/network failure so siblings continue.
       }
       void ((host.fetching.delete(account.id) || rowChanged) && host.pushToRenderer())
-      if (stoppedByDenial || hasHostDenial()) {
+      if (stoppedByDenial || hasDenial()) {
         stoppedByDenial = true
         break
       }
     }
     void (!isCancelled() && host.setLastFetchAt(Date.now()))
   } finally {
-    if (host.fetching.size > 0) {
-      void (host.fetching.clear(), host.pushToRenderer())
-    }
+    void (host.fetching.size > 0 && (host.fetching.clear(), host.pushToRenderer()))
     host.finishCycle(controller)
   }
-  return { stoppedByDenial }
+  return { stoppedByDenial: stoppedByDenial || hasDenial() }
 }

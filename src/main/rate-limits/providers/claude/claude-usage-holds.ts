@@ -13,11 +13,21 @@ import { isSameClaudeUsageReset } from './claude-usage-window'
 
 type Ep = 'base' | 'grant' | 'reset-post'
 type Held = 'cached-429-hold' | 'cached-auth-or-400-hold'
-type Live = 'network-dispatched' | 'cache-hit' | 'coalesced' | 'fresh-http-denial'
+type Live =
+  | 'network-dispatched'
+  | 'cache-hit'
+  | 'coalesced'
+  | 'fresh-http-denial'
+  | 'pre-dispatch-error'
 export type ClaudeUsageAdmissionOutcome = Live | Held
 type HIn = { configDir?: string | null; runtime?: 'host' | 'wsl'; wslDistro?: string | null }
 export type ClaudeHomeIn = HIn
 type Hold = { outcome: Held; error: OAuthUsageError; retryAtMs?: number }
+export class ClaudeDispatchCancelledError extends Error {
+  constructor() {
+    super('Claude usage dispatch cancelled before send')
+  }
+}
 export class ClaudeAdmissionHeldError extends OAuthUsageError {
   readonly admissionOutcome: Held
   readonly retryAtMs?: number
@@ -43,22 +53,32 @@ type Rate = { at: number; n: number; seq: number } | null
 type B4 = { b400?: Map<string, number>; c400?: Set<string> }
 type Home = B4 & { rate: Rate; blk: Map<string, Blk>; res: number; resBlk: number }
 const byHome = new Map<string, Home>()
-let [nextRateExp, rand] = [Infinity, Math.random]
-let [hostDenialSeq, sweepRateLimitUntilMs] = [0, 0]
-let explicitFreshDenialPending = false
+let [nextRateExp, rand, hostDenialSeq] = [Infinity, Math.random, 0]
 export const hashClaudeUsageToken = (t: string) => createHash('sha256').update(t).digest('hex')
 export const getClaudeRateLimitSeq = (k: string) => byHome.get(k)?.rate?.seq ?? 0
 export const getClaudeUsageHostDenialSeq = () => hostDenialSeq
-export const getClaudeInactiveSweepRetryAtMs = () => sweepRateLimitUntilMs
-export const noteClaudeInactiveSweepRateLimit = (retryAtMs?: number) =>
-  void (retryAtMs && retryAtMs > sweepRateLimitUntilMs && (sweepRateLimitUntilMs = retryAtMs))
-export const noteExplicitClaudeOutcome = (outcome: ClaudeUsageAdmissionOutcome) =>
-  void (explicitFreshDenialPending = outcome === 'fresh-http-denial')
-export const clearExplicitClaudeFreshDenial = () => void (explicitFreshDenialPending = false)
-export function consumeExplicitClaudeFreshDenial(): boolean {
-  const hit = explicitFreshDenialPending
-  explicitFreshDenialPending = false
-  return hit
+export const clearClaudeUsageHomeHolds = (k: string) => {
+  const h = byHome.get(k)
+  if (h) {
+    void ((h.rate = null), h.blk.clear(), syncHome(k, h))
+  }
+}
+export function clearUnsharedClaudeHomeHolds<T>(
+  removed: T,
+  others: readonly T[],
+  toHome: (item: T) => ClaudeHomeIn,
+  systemDirs: readonly (string | undefined)[] = []
+): void {
+  const h = toHome(removed)
+  const k = h.configDir ? resolveClaudeUsageHomeKey(h) : null
+  const hit = (x: ClaudeHomeIn) => Boolean(x.configDir && resolveClaudeUsageHomeKey(x) === k)
+  if (
+    k &&
+    !systemDirs.some((d) => Boolean(d && hit({ configDir: d }))) &&
+    !others.some((o) => hit(toHome(o)))
+  ) {
+    clearClaudeUsageHomeHolds(k)
+  }
 }
 export const setClaudeUsageAdmissionRandomForTests = (fn: (() => number) | null) =>
   void (rand = fn ?? Math.random)
@@ -170,9 +190,6 @@ export function recordClaudeHttpDenialSync(k: string, d: string, ep: Ep, st: num
     const b = Math.max(p ?? 0, FLOORS[n - 1])
     const j = Math.floor(Math.min(1, Math.max(0, rand())) * Math.min(Math.floor(b * 0.2), 120_000))
     const at = Math.max(h?.rate?.at ?? 0, t + Math.min(MAX_HOLD, b + j))
-    if (at > sweepRateLimitUntilMs) {
-      sweepRateLimitUntilMs = at
-    }
     void (h && ((h.rate = { at, n, seq: (h.rate?.seq ?? 0) + 1 }), syncHome(k, h, t)))
     return { retryAtMs: at, enrich: (_m: string) => {} }
   }
@@ -189,13 +206,7 @@ export const recordClaudeResponseDenial = (k: string, d: string, ep: Ep, res: Re
   return h ? createOAuthUsageError(res).then(onE, () => {}) : Promise.resolve()
 }
 export const resetClaudeUsageHolds = () =>
-  void (
-    byHome.clear(),
-    (nextRateExp = Infinity),
-    (rand = Math.random),
-    (hostDenialSeq = sweepRateLimitUntilMs = 0),
-    (explicitFreshDenialPending = false)
-  )
+  void (byHome.clear(), (nextRateExp = Infinity), (rand = Math.random), (hostDenialSeq = 0))
 export const clearClaudeBadRequestHold = (k: string, ep: 'base' | 'grant', d: string) => {
   const [h, bk] = [byHome.get(k), `${ep}\0${d}`]
   if (h?.blk.delete(bk)) {

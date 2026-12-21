@@ -34,6 +34,10 @@ import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
+import {
+  createInactiveClaudeCoord,
+  type InactiveClaudeCoordinatorState
+} from './service-inactive-claude-fetch'
 import type * as claudeFresh from './service-claude-freshness'
 
 export abstract class RateLimitServiceState {
@@ -192,17 +196,13 @@ export abstract class RateLimitServiceState {
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
   protected claudeResetInFlight = false
   protected inactiveClaudeFetching = new Set<string>()
-  protected inactiveClaudeActivePass: {
-    promise: Promise<void>
-    generation: number
-    nativeChatPreview: boolean
-    isAborted: () => boolean
-  } | null = null
-  protected inactiveClaudeQueuedForce: {
-    nativeChatPreview: boolean
-    force: boolean
-    deferred: PromiseWithResolvers<void>
-  } | null = null
+  protected inactiveClaudeCoord: InactiveClaudeCoordinatorState = createInactiveClaudeCoord()
+  protected get inactiveClaudeQueuedForce() {
+    return this.inactiveClaudeCoord.queuedForce
+  }
+  protected set inactiveClaudeQueuedForce(q) {
+    this.inactiveClaudeCoord.queuedForce = q
+  }
   protected inactiveCodexFetching = new Set<string>()
   protected inactiveCodexFetchInFlight = false
   protected lastInactiveClaudeFetchAt = 0

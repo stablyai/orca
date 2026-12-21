@@ -2,6 +2,7 @@ import { RateLimitServiceFullCycleApplication } from './service-full-cycle-appli
 import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
+import { bindActiveClaudeOutcome } from './service-inactive-claude-fetch'
 import type { AntigravityFetchOptions } from './antigravity-reading-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -162,6 +163,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     if (isAborted()) {
       return
     }
+    const explicit = options?.explicit === true
+    const onAdmissionOutcome = bindActiveClaudeOutcome(this.inactiveClaudeCoord, explicit)
     const claude = await import('../providers/claude/claude-active-usage-fetch')
       .then(({ fetchActiveClaudeRateLimits }) =>
         claudeSignal.aborted
@@ -171,9 +174,10 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
               allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
               networkProxySettings: this.networkProxySettingsResolver?.(),
-              explicit: options?.explicit === true,
+              explicit,
               requestedAt: options?.requestedAt,
               previousReading: previousState.claude,
+              onAdmissionOutcome,
               signal: claudeSignal
             })
       )

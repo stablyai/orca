@@ -80,8 +80,9 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
     const store = useAppStore.getState()
     const liveTarget =
       provider === 'claude' ? store.rateLimits.claudeTarget : store.rateLimits.codexTarget
+    const isLiveTarget = isSameRateLimitTarget(liveTarget, target)
     // Only refresh the desktop's live target directly; otherwise read without retargeting desktop polling.
-    const activeRefresh = isSameRateLimitTarget(liveTarget, target)
+    const activeRefresh = isLiveTarget
       ? provider === 'claude'
         ? store.refreshClaudeRateLimitsForTarget(target)
         : store.refreshCodexRateLimitsForTarget(target)
@@ -93,7 +94,9 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
         })
     if (provider === 'claude') {
       await Promise.allSettled([activeRefresh])
-      await Promise.allSettled([store.fetchInactiveClaudeAccountUsage(false, true)])
+      if (!(isLiveTarget && window.api.rateLimits.claudeTargetRefreshIncludesInactive)) {
+        await Promise.allSettled([store.fetchInactiveClaudeAccountUsage(false, true)])
+      }
     } else {
       await Promise.allSettled([activeRefresh, store.fetchInactiveCodexAccountUsage(true)])
     }

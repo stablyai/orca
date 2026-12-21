@@ -1,5 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { createStore, type StateCreator } from 'zustand'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { createRateLimitSlice, type RateLimitSlice } from '../../../store/slices/usage/rate-limits'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createRateLimitsApi } from './web-rate-limits-api'
@@ -102,4 +104,38 @@ it('shares one pendingClaudeRefresh for paired Claude actions separate from broa
     ],
     ['accounts.list', { refreshUsage: true, displayedAccounts: ['claude'] }, 30_000]
   ])
+})
+
+it('sends one combined Claude RPC through the real store on web while keeping desktop sequential', async () => {
+  const api = createRateLimitsApi()
+  expect(api.claudeTargetRefreshIncludesInactive).toBe(true)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createRateLimitSlice reads and updates only its own RateLimitSlice fields.
+  const store = createStore(createRateLimitSlice as unknown as StateCreator<RateLimitSlice>)
+  try {
+    vi.stubGlobal('window', { api: { rateLimits: api } })
+    await store.getState().refreshProviderUsage('claude')
+    expect(vi.mocked(callRuntimeResult).mock.calls).toEqual([
+      [
+        'accounts.list',
+        { refreshUsage: true, refreshProvider: 'claude', displayedAccounts: ['claude'] },
+        30_000
+      ]
+    ])
+    await store.getState().refreshProviderUsage('claude')
+    expect(vi.mocked(callRuntimeResult)).toHaveBeenCalledTimes(2)
+
+    const order: string[] = []
+    vi.stubGlobal('window', {
+      api: {
+        rateLimits: {
+          refreshClaudeForTarget: async () => (order.push('active'), createEmptyRateLimitState()),
+          fetchInactiveClaudeAccounts: async () => void order.push('inactive')
+        }
+      }
+    })
+    await store.getState().refreshProviderUsage('claude')
+    expect(order).toEqual(['active', 'inactive'])
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

@@ -1,6 +1,5 @@
 import { RateLimitServiceCursorRefresh } from './service-cursor-refresh'
 import * as cf from './service-claude-freshness'
-import { clearExplicitClaudeFreshDenial } from '../providers/claude/claude-usage-admission'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import {
@@ -295,7 +294,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   ): Promise<RateLimitState> {
     this.claudeUsageAbortController.abort()
     this.claudeUsageAbortController = new AbortController()
-    clearExplicitClaudeFreshDenial()
+    this.inactiveClaudeCoord.explicitFreshDenial = null
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const same = this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
     this.claudeFetchTarget = nextTarget

@@ -9,6 +9,13 @@ import { createEmptyRateLimitState } from '../../shared/agent-usage/rate-limits/
 import { ClaudeAccountSelection } from './selection/claude-account-selection'
 import { ClaudeAccountService } from './service'
 import { claudeStateFile } from './sign-in/claude-account-folder'
+import {
+  checkClaudeEndpointHold,
+  hashClaudeUsageToken,
+  recordClaudeHttpDenialSync,
+  resetClaudeUsageHolds,
+  resolveClaudeUsageHomeKey
+} from '../rate-limits/providers/claude/claude-usage-holds'
 
 // Listing accounts must never reach the real Keychain.
 vi.mock('../macos-keychain/generic-password', async (importOriginal) => ({
@@ -168,3 +175,77 @@ it.each([false, true])(
     }
   }
 )
+
+it('evicts inactive Claude cache before async syncForCurrentSelection and clears holds only for unshared deleted folders', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-selection-remove-'))
+  roots.push(root)
+  resetClaudeUsageHolds()
+  try {
+    let settings: GlobalSettings = {
+      ...getDefaultSettings('/tmp'),
+      claudeManagedAccounts: [
+        account,
+        { ...account, id: 'b', email: 'b@example.test', updatedAt: 2 },
+        { ...account, id: 'b-shared', email: 'b2@example.test', updatedAt: 3 }
+      ],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: {} }
+    }
+    const events: string[] = []
+    const syncGate = Promise.withResolvers<void>()
+    let postSaveSyncStarted = false
+    const accountHome = (id: string) => join(root, id === 'b-shared' ? 'b' : id, 'home')
+    const selection = new ClaudeAccountSelection(
+      {
+        getSettings: () => settings,
+        updateSettings: (p) => {
+          settings = { ...settings, ...p }
+          void (p.claudeManagedAccounts && events.push('saveSettings'))
+        }
+      },
+      {
+        evictInactiveClaudeCache: (id) => void events.push(`evict:${id}`),
+        refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
+      },
+      {
+        router: {
+          accountHome,
+          userConfigDir: () => join(root, 'personal'),
+          systemDefaultHome: () => join(root, 'personal'),
+          copiedLoginIntoSystemDefault: () => false,
+          coveredBySystemDefault: () => false
+        },
+        syncForCurrentSelection: vi.fn(async () => {
+          if (!settings.claudeManagedAccounts.some((e) => e.id === 'a') && !postSaveSyncStarted) {
+            postSaveSyncStarted = true
+            events.push('postSaveSync')
+            await syncGate.promise
+          }
+        }),
+        publishAll: vi.fn(async () => {}),
+        prepareAccountFolder: vi.fn(),
+        removeAccountFolder: vi.fn(async () => {})
+      }
+    )
+    const dig = hashClaudeUsageToken('tok-x')
+    const [keyA, keyB] = ['a', 'b'].map((id) =>
+      resolveClaudeUsageHomeKey({ configDir: accountHome(id) })
+    )
+    recordClaudeHttpDenialSync(keyA!, dig, 'base', 401)
+    recordClaudeHttpDenialSync(keyB!, dig, 'base', 401)
+
+    const removingA = selection.remove('a')
+    for (let i = 0; i < 6 && !postSaveSyncStarted; i++) {
+      await Promise.resolve()
+    }
+    expect(events).toEqual(['saveSettings', 'evict:a', 'postSaveSync'])
+    syncGate.resolve()
+    await removingA
+    expect(checkClaudeEndpointHold(keyA!, dig, 'base', false)).toBeNull()
+
+    await selection.remove('b')
+    expect(checkClaudeEndpointHold(keyB!, dig, 'base', false)).not.toBeNull()
+  } finally {
+    resetClaudeUsageHolds()
+  }
+})

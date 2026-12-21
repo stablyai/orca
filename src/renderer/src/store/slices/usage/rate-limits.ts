@@ -61,7 +61,9 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
     const actions: Partial<Record<ProviderRateLimits['provider'], () => Promise<void>>> = {
       claude: async () => {
         await state.refreshClaudeRateLimitsForTarget(state.rateLimits.claudeTarget)
-        await state.fetchInactiveClaudeAccountUsage(false, true)
+        if (!window.api.rateLimits.claudeTargetRefreshIncludesInactive) {
+          await state.fetchInactiveClaudeAccountUsage(false, true)
+        }
       },
       codex: async () => {
         await Promise.all([

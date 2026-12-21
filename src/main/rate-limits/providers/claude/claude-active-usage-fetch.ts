@@ -44,15 +44,9 @@ async function readActiveClaudeRateLimits(
   const exp = options?.explicit === true
   const emitOutcome = (outcome: H.ClaudeUsageAdmissionOutcome, retryAtMs?: number) => {
     options?.onAdmissionOutcome?.(outcome, retryAtMs)
-    if (exp) {
-      H.noteExplicitClaudeOutcome(outcome)
-    }
   }
   const usageError = options?.authPreparation?.usageError
   if (usageError) {
-    if (exp) {
-      H.clearExplicitClaudeFreshDenial()
-    }
     return makeClaudeUsageResult('error', usageError, {
       failureKind:
         usageError === CLAUDE_PROFILE_MISSING_MESSAGE ||
@@ -100,9 +94,6 @@ async function readActiveClaudeRateLimits(
     !credentials.hasSubscriptionRecord &&
     metadata.authProvenance === 'system'
   ) {
-    if (exp) {
-      H.clearExplicitClaudeFreshDenial()
-    }
     if (options?.authPreparation?.runtime !== 'wsl') {
       const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
       if (
@@ -131,9 +122,6 @@ async function readActiveClaudeRateLimits(
     })
   }
   if (!credentials.token) {
-    if (exp) {
-      H.clearExplicitClaudeFreshDenial()
-    }
     return makeClaudeUsageResult(
       'error',
       credentials.unavailable
@@ -152,9 +140,6 @@ async function readActiveClaudeRateLimits(
       return abortedClaudeRateLimitResult()
     }
     if (copiedMismatch) {
-      if (exp) {
-        H.clearExplicitClaudeFreshDenial()
-      }
       return makeClaudeUsageResult(
         'error',
         `System default credentials match ${copiedMismatch.email}. Sign in to System default again.`,
@@ -180,6 +165,7 @@ async function readActiveClaudeRateLimits(
     ...req,
     ep: 'base',
     pace: options?.paceBeforeDispatch,
+    shouldCancelBeforeSend: options?.shouldCancelBeforeSend,
     grant: options?.includeResetGrants !== false && auth?.runtime !== 'wsl',
     run: async (s, h) => {
       const value = await fetchClaudeOAuthUsage(tok, s, proxy, h)

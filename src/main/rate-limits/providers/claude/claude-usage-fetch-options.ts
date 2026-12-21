@@ -13,6 +13,7 @@ export type ClaudeRateLimitFetchOptions = {
   requestedAt?: number
   previousReading?: ProviderRateLimits | null
   paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
+  shouldCancelBeforeSend?: () => boolean
   onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome, retryAtMs?: number) => void
   signal?: AbortSignal
 }
@@ -24,6 +25,7 @@ export type ClaudeManagedAccountUsageOptions = {
   readsByHome?: Map<string, Promise<ProviderRateLimits>>
   requestedAt?: number
   paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
+  shouldCancelBeforeSend?: () => boolean
   onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome, retryAtMs?: number) => void
   signal?: AbortSignal
 }

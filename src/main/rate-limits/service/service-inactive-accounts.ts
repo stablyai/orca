@@ -16,15 +16,20 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false, force = false): Promise<void> {
     await runInactiveClaudeAccountsCoordinator(
       {
+        coord: this.inactiveClaudeCoord,
         isEnabled: (preview) =>
           this.isClaudeOAuthUsageEnabled() &&
           (preview
             ? this.providerUsageGate.getPolicy('claude', false, true) !== 'disabled'
             : this.isProviderUsageEnabled('claude')),
         isStopped: () => this.publicationStopped,
-        getLastFetchAt: () => this.lastInactiveClaudeFetchAt,
+        getLastFetchAt: () =>
+          this.inactiveClaudeCoord.lastFetchGen === this.inactiveClaudeAccountsGeneration
+            ? this.lastInactiveClaudeFetchAt
+            : 0,
         setLastFetchAt: (at) => {
           this.lastInactiveClaudeFetchAt = at
+          this.inactiveClaudeCoord.lastFetchGen = this.inactiveClaudeAccountsGeneration
         },
         resolveAccounts: () => this.inactiveClaudeAccountsResolver?.() ?? [],
         isRetryAfterActive: (limits) => this.isRetryAfterActive(limits),
@@ -42,19 +47,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         mergeFetch: (fresh, before, current, startedAt) =>
           this.mergeInactiveClaudeFetch(fresh, before, current, startedAt),
         recordReading: (limits, accountId) => this.recordUsageReading(limits, accountId),
-        pushToRenderer: () => this.pushToRenderer(),
-        getActivePass: () => this.inactiveClaudeActivePass,
-        setActivePass: (pass) => {
-          this.inactiveClaudeActivePass = pass
-        },
-        takeQueuedForce: () => {
-          const queued = this.inactiveClaudeQueuedForce
-          this.inactiveClaudeQueuedForce = null
-          return queued
-        },
-        setQueuedForce: (queued) => {
-          this.inactiveClaudeQueuedForce = queued
-        }
+        pushToRenderer: () => this.pushToRenderer()
       },
       nativeChatPreview,
       force
@@ -194,6 +187,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   evictInactiveClaudeCache(accountId: string): void {
     this.inactiveClaudeAccountsGeneration += 1
     this.lastInactiveClaudeFetchAt = 0
+    this.inactiveClaudeCoord.explicitFreshDenial = null
+    this.inactiveClaudeCoord.activePass?.abort()
     this.inactiveClaudeCache.delete(accountId)
     this.inactiveClaudeFetching.delete(accountId)
     this.pushToRenderer()

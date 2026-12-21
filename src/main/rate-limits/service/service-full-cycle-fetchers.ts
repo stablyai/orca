@@ -5,6 +5,10 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
+import {
+  bindActiveClaudeOutcome,
+  type InactiveClaudeCoordinatorState
+} from './service-inactive-claude-fetch'
 import type { GrokAuthReadResult } from '../providers/grok/grok-auth'
 import type { OpenCodeGoApiKeyResolution } from '../providers/opencode-go/opencode-go-api-key-source'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -101,6 +105,7 @@ export type StartFullCycleProviderFetchesArgs = {
   claudeAuthPreparation: ClaudeRuntimeAuthPreparation | undefined
   allowClaudePtyFallback: boolean
   allowClaudeUsagePanelSupplement: boolean
+  inactiveClaudeCoord?: InactiveClaudeCoordinatorState
   codexDisabled: boolean
   codexFetchGated: boolean
   codexHomePath: string | null
@@ -242,6 +247,9 @@ export function startFullCycleProviderFetches(
                   explicit: args.explicit === true,
                   requestedAt: args.requestedAt,
                   previousReading: previousState.claude,
+                  onAdmissionOutcome: args.inactiveClaudeCoord
+                    ? bindActiveClaudeOutcome(args.inactiveClaudeCoord, args.explicit === true)
+                    : undefined,
                   signal: args.claudeFetchSignal
                 })
         ),
