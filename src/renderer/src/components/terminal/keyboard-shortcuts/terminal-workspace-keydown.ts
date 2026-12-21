@@ -18,6 +18,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import { getKeybindingContext } from '../workbench/terminal-workspace-model'
 import { isAgentTerminalPreviewTarget } from '../../dashboard/terminal-preview/agent-terminal-preview-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { blocksWorkspaceTabShortcut } from '@/lib/keyboard/workspace-tab-shortcut-focus'
 import { resolveTerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import {
@@ -44,13 +45,7 @@ export function handleTerminalWorkspaceKeyDown(
     mobileEmulatorEnabled,
     terminalShortcutPolicy
   } = controller
-  // Inactive headers and refused pane hosts must not target the active workspace.
-  // The Settings recorder also owns its keystrokes.
-  if (
-    event.target instanceof Element &&
-    (event.target.hasAttribute('data-pane-activation-guard') ||
-      event.target.closest('[data-inactive-chat-header], [data-shortcut-recorder-active]'))
-  ) {
+  if (blocksWorkspaceTabShortcut(event.target)) {
     return
   }
   const context = getKeybindingContext(event.target)
