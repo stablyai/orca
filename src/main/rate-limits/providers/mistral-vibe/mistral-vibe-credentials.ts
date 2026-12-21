@@ -125,23 +125,29 @@ export function parseMistralVibeOidcTokens(raw: string): MistralVibeCredential |
   }
 }
 
-async function readKeyringCredential(
-  signal?: AbortSignal
-): Promise<MistralVibeCredentialRead | null> {
+type KeyringCredentialProbe =
+  | { kind: 'aborted' }
+  | { kind: 'tool-missing' }
+  | { kind: 'settled'; result: Extract<MistralVibeCredentialRead, { status: 'ok' | 'missing' }> }
+
+async function readKeyringCredential(signal?: AbortSignal): Promise<KeyringCredentialProbe> {
   for (const service of API_KEY_SERVICES) {
     const lookup = await readMistralVibeKeyring(service, API_KEY_ENV, signal)
     if (lookup.status === 'aborted') {
-      return null
+      return { kind: 'aborted' }
     }
     if (lookup.status === 'tool-missing') {
-      return { status: 'missing' }
+      return { kind: 'tool-missing' }
     }
     if (lookup.status === 'found') {
       const value = lookup.value.trim()
       if (value && API_KEY_SHAPE.test(value)) {
         return {
-          status: 'ok',
-          credential: { kind: 'api-key', apiKey: value, source: 'keyring' }
+          kind: 'settled',
+          result: {
+            status: 'ok',
+            credential: { kind: 'api-key', apiKey: value, source: 'keyring' }
+          }
         }
       }
     }
@@ -150,23 +156,30 @@ async function readKeyringCredential(
   if (process.platform === 'darwin') {
     const lookup = await readMacOSKeychain(OIDC_SERVICE, OIDC_ENTRY, true, signal)
     if (lookup.status === 'aborted') {
-      return null
+      return { kind: 'aborted' }
     }
-    return lookup.status === 'found'
-      ? { status: 'ok', credential: { kind: 'oidc-unreadable' } }
-      : { status: 'missing' }
+    return {
+      kind: 'settled',
+      result:
+        lookup.status === 'found'
+          ? { status: 'ok', credential: { kind: 'oidc-unreadable' } }
+          : { status: 'missing' }
+    }
   }
   const lookup = await readMistralVibeKeyring(OIDC_SERVICE, OIDC_ENTRY, signal)
   if (lookup.status === 'aborted') {
-    return null
+    return { kind: 'aborted' }
+  }
+  if (lookup.status === 'tool-missing') {
+    return { kind: 'tool-missing' }
   }
   if (lookup.status === 'found') {
     const oidc = parseMistralVibeOidcTokens(lookup.value)
     if (oidc) {
-      return { status: 'ok', credential: oidc }
+      return { kind: 'settled', result: { status: 'ok', credential: oidc } }
     }
   }
-  return { status: 'missing' }
+  return { kind: 'settled', result: { status: 'missing' } }
 }
 
 /** Mirror Vibe's precedence: process env, then VIBE_HOME/.env, then the keyring; OIDC sign-in last. */
@@ -202,25 +215,28 @@ export async function readMistralVibeCredential(
     }
   }
   const generation = ++keyringProbeGeneration
-  let outcome: MistralVibeCredentialRead
+  let probe: KeyringCredentialProbe
   try {
-    const keyringResult = await readKeyringCredential(signal)
-    if (keyringResult === null || signal?.aborted) {
-      return { status: 'error' }
-    }
-    outcome = keyringResult
+    probe = await readKeyringCredential(signal)
   } catch {
     // A process error can include the keyring's output; never cache transient failures or clear confirmed state.
     return { status: 'error' }
   }
-  if (generation === keyringProbeGeneration && outcome.status !== 'error') {
+  if (probe.kind === 'aborted' || signal?.aborted) {
+    return { status: 'error' }
+  }
+  if (probe.kind === 'tool-missing') {
+    // Missing secret-tool is lookup unavailability, not proof of sign-out; avoid overwriting confirmed state.
+    return { status: 'missing' }
+  }
+  if (generation === keyringProbeGeneration) {
     keyringProbeCache = {
       home,
       entry:
-        outcome.status === 'ok'
+        probe.result.status === 'ok'
           ? { kind: 'confirmed' }
           : { kind: 'missing', fingerprint: homeFingerprint }
     }
   }
-  return outcome
+  return probe.result
 }

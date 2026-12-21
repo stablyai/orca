@@ -127,14 +127,7 @@ async function readLinuxKeyring(
   if (result === 'tool-missing') {
     return { status: 'tool-missing' }
   }
-  if (result.timedOut || result.signal || result.outputTruncated) {
-    throw new Error('The Linux keyring could not be read')
-  }
-  if (result.code !== 0) {
-    // secret-tool exits 1 when nothing matches.
-    if (result.code === 1 && !result.stdout.trim()) {
-      return { status: 'missing' }
-    }
+  if (result.code !== 0 || result.timedOut || result.signal || result.outputTruncated) {
     throw new Error('The Linux keyring could not be read')
   }
   const secret = /^secret = (.*)$/m.exec(result.stdout)?.[1]

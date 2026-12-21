@@ -84,7 +84,8 @@ describe('Mistral Vibe keyring discovery budget', () => {
     const root = await makeTempDir()
     const env = { VIBE_HOME: join(root, 'missing-linux') }
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-    vi.mocked(runProcess).mockResolvedValue(missResult(1))
+    // secret-tool search exits 0 with empty stdout when nothing matches.
+    vi.mocked(runProcess).mockResolvedValue(missResult(0))
 
     expect(await readMistralVibeCredential({ env, force: false })).toEqual({ status: 'missing' })
     expect(await readMistralVibeCredential({ env, force: false })).toEqual({ status: 'missing' })
@@ -102,6 +103,17 @@ describe('Mistral Vibe keyring discovery budget', () => {
     })
     expect(runProcess).toHaveBeenCalledTimes(4)
 
+    // A failed secret-tool search (exit 1) is a transient error, never a cached miss overwriting confirmed state.
+    vi.mocked(runProcess).mockResolvedValueOnce({
+      code: 1,
+      signal: null,
+      stdout: '',
+      stderr: 'secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY',
+      timedOut: false
+    })
+    expect(await readMistralVibeCredential({ env, force: false })).toEqual({ status: 'error' })
+    expect(runProcess).toHaveBeenCalledTimes(5)
+
     vi.mocked(runProcess).mockResolvedValueOnce(
       hitResult(`[/org/freedesktop/secrets/item/1]\nsecret = ${VALID_API_KEY}\n`)
     )
@@ -109,14 +121,14 @@ describe('Mistral Vibe keyring discovery budget', () => {
       status: 'ok',
       credential: { kind: 'api-key', apiKey: VALID_API_KEY, source: 'keyring' }
     })
-    expect(runProcess).toHaveBeenCalledTimes(5)
+    expect(runProcess).toHaveBeenCalledTimes(6)
   })
 
   it('caches keyring misses for an unchanged VIBE_HOME and re-probes on explicit refresh or config.toml changes', async () => {
     const vibeHome = await makeTempDir()
     const env = { VIBE_HOME: vibeHome }
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-    vi.mocked(runProcess).mockResolvedValue(missResult(1))
+    vi.mocked(runProcess).mockResolvedValue(missResult(0))
 
     // First automatic poll probes once because VIBE_HOME exists.
     expect(await readMistralVibeCredential({ env, force: false })).toEqual({ status: 'missing' })
@@ -146,10 +158,10 @@ describe('Mistral Vibe keyring discovery budget', () => {
     expect(runProcess).toHaveBeenCalledTimes(7)
   })
 
-  it('stops after one ENOENT when secret-tool is absent and avoids keyring processes from fetchMistralVibeRateLimits', async () => {
+  it('stops after one ENOENT without caching unavailability and avoids keyring processes from fetchMistralVibeRateLimits', async () => {
     const vibeHome = await makeTempDir()
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-    vi.mocked(runProcess).mockRejectedValue(
+    vi.mocked(runProcess).mockRejectedValueOnce(
       Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })
     )
 
@@ -158,8 +170,20 @@ describe('Mistral Vibe keyring discovery budget', () => {
     )
     expect(runProcess).toHaveBeenCalledTimes(1)
 
+    // Installing secret-tool later recovers automatically without requiring a manual refresh.
+    vi.mocked(runProcess).mockResolvedValueOnce(
+      hitResult(`[/org/freedesktop/secrets/item/1]\nsecret = ${VALID_API_KEY}\n`)
+    )
+    expect(await readMistralVibeCredential({ env: { VIBE_HOME: vibeHome }, force: false })).toEqual(
+      {
+        status: 'ok',
+        credential: { kind: 'api-key', apiKey: VALID_API_KEY, source: 'keyring' }
+      }
+    )
+    expect(runProcess).toHaveBeenCalledTimes(2)
+
     // Unconfigured fetchMistralVibeRateLimits without VIBE_HOME returns unavailable with 0 spawns.
-    vi.mocked(runProcess).mockReset().mockResolvedValue(missResult(1))
+    vi.mocked(runProcess).mockReset().mockResolvedValue(missResult(0))
     const originalVibeHome = process.env.VIBE_HOME
     const originalApiKey = process.env.MISTRAL_API_KEY
     process.env.VIBE_HOME = join(vibeHome, 'does-not-exist')
