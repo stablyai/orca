@@ -58,7 +58,7 @@ function createFieldOrderIndex(field: GitHubProjectField): ReadonlyMap<string, n
     field.kind === 'iteration'
       ? (field.iterations ?? [])
       : field.kind === 'single-select'
-        ? (field.options ?? [])
+        ? (field.issueFieldOptions ?? field.options ?? [])
         : []
   const indices = new Map<string, number>()
   entries.forEach((entry, index) => {

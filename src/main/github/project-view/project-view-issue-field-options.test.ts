@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import { buildBoardColumns } from '../../../shared/github/projects/project-board-columns'
 import { groupRowsByField, sortRows } from '../../../shared/github/projects/project-group-sort'
 import { projectRelationsTableFixture } from '../../../shared/github/projects/project-relations.test-fixture'
 import type { GitHubProjectField } from '../../../shared/github/projects/project-types'
@@ -72,6 +71,8 @@ it('orders rows by an issue-field single select whose project options are empty'
       return value?.kind === 'single-select' ? value.name : null
     })
 
+  // IFSSO_ ids are not updateProjectV2ItemFieldValue targets, so write surfaces must stay empty.
+  expect(view.groupByFields[0]).toMatchObject({ options: [] })
   expect(names(priority, sortRows({ ...fixture, selectedView: view, rows }, rows))).toEqual([
     'Low',
     'Medium',
@@ -84,13 +85,5 @@ it('orders rows by an issue-field single select whose project options are empty'
     'High',
     'Medium',
     'Low'
-  ])
-  // Issue-field option ids are not project item write targets; only the clear bucket accepts drops.
-  expect(buildBoardColumns(view.groupByFields[0], rows).map((column) => column.dropValue)).toEqual([
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    null
   ])
 })

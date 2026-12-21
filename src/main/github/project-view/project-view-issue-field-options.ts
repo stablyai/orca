@@ -63,6 +63,7 @@ export function parseIssueFieldOptions(owner: RawIssueFieldsOwner): IssueFieldOp
   return byName
 }
 
+// Separate from the view-config query so a failure on GitHub's issue-field surface can't break the view.
 async function fetchIssueFieldOptions(
   owner: string,
   ownerType: GitHubProjectOwnerType,
@@ -86,7 +87,11 @@ async function fetchIssueFieldOptions(
     return parseIssueFieldOptions(res.data[root] ?? null)
   }
   // Transient failures retry next load; hosts without issue fields (GHES) or access keep view order.
-  return res.error.type === 'network_error' || res.error.type === 'rate_limited' ? null : new Map()
+  const transient =
+    res.error.type === 'network_error' ||
+    res.error.type === 'rate_limited' ||
+    res.error.reason === 'request_failed'
+  return transient ? null : new Map()
 }
 
 /** One shared request per owner and TTL; never rejects. */
@@ -103,7 +108,7 @@ export function getIssueFieldOptions(
   const options = fetchIssueFieldOptions(owner, ownerType, host)
     .catch(() => null)
     .then((byName) => {
-      if (!byName) {
+      if (!byName && issueFieldOptionsByOwner.get(key)?.options === options) {
         issueFieldOptionsByOwner.delete(key)
       }
       return byName ?? new Map()
@@ -120,7 +125,7 @@ function withIssueFieldOptions(
     return field
   }
   const options = byName.get(field.name)
-  return options ? { ...field, options, optionsReadOnly: true } : field
+  return options ? { ...field, issueFieldOptions: options } : field
 }
 
 export function fillIssueFieldOptions(

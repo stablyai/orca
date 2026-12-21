@@ -58,8 +58,8 @@ export type GitHubProjectField =
       name: string
       dataType: 'SINGLE_SELECT'
       options: GitHubProjectSingleSelectOption[]
-      /** Org issue-field options: for ordering only, not project item write targets. */
-      optionsReadOnly?: boolean
+      /** Org issue-field options for sort/group order only; not project item write targets. */
+      issueFieldOptions?: GitHubProjectSingleSelectOption[]
     }
   | {
       kind: 'iteration'

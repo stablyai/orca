@@ -41,9 +41,7 @@ export function buildBoardColumns(
         key: option.id,
         label: option.name,
         color: option.color || null,
-        dropValue: field.optionsReadOnly
-          ? undefined
-          : { kind: 'single-select', optionId: option.id },
+        dropValue: { kind: 'single-select', optionId: option.id },
         rows: bucketsByKey.get(option.id)?.rows ?? []
       })
       bucketsByKey.delete(option.id)
