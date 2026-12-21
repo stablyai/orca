@@ -22,7 +22,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
     name: 'agentTeams.prepareLaunch',
     ...notShared('workspace'),
     params: AgentTeamsPrepareLaunch,
-    handler: async ({ paneKey, env, argv, prepareAuth }, { runtime }) => {
+    handler: async ({ paneKey, env, argv, cwd, prepareAuth }, { runtime }) => {
       // A launcher typed directly into a shell never passes through terminal.send.
       const admit = async (ptyId: string) => {
         const token = env?.ORCA_AGENT_LAUNCH_TOKEN
@@ -58,7 +58,9 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
               : 'agent_session_conflict'
           )
         }
-        await assertTerminalStartAllowed(runtime, command, admission ? restore : undefined)
+        await assertTerminalStartAllowed(runtime, command, admission ? restore : undefined, () =>
+          runtime.resolveTerminalResumeScopeByPtyId?.(ptyId, cwd)
+        )
       }
       return {
         launch: await runtime.prepareClaudeAgentTeamsLeader({

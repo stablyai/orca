@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -47,6 +50,187 @@ it('blocks an Agent Teams lead from writing a chat-owned Claude session but allo
       ensure
     )
   ).rejects.toThrow('agent_session_conflict')
+})
+
+it('allows targetless claude --continue in unrelated workspaces while blocking matching dirs, symlinks, and bucket collisions', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-claude-continue-scope-'))
+  try {
+    const dirA = join(root, 'ws_a')
+    const dirACollide = join(root, 'ws-a')
+    const dirB = join(root, 'ws-b')
+    const subA = join(dirA, 'sub')
+    const linkA = join(root, 'link-a')
+    mkdirSync(dirA)
+    mkdirSync(subA)
+    mkdirSync(dirACollide)
+    mkdirSync(dirB)
+    symlinkSync(dirA, linkA)
+
+    installOwnership({
+      provider: 'claude',
+      workspaceId: 'folder:ws-a',
+      resolveWorkspacePath: async (id) => {
+        if (id === 'folder:ws-a') {
+          return dirA
+        }
+        throw new Error('not_found')
+      }
+    })
+    const ensure = async () => undefined
+    const scopeB = { cwd: dirB, wslDistro: null }
+
+    await assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, scopeB)
+    await assertLegacyAiVaultResumeCommandAllowed('claude -c "fix tests"', ensure, scopeB)
+    await assertLegacyAiVaultResumeCommandAllowed(
+      'env FOO=1 orca-ide claude-teams --continue',
+      ensure,
+      scopeB
+    )
+    // Existing subdirectory does not fall back to workspace root.
+    await assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
+      cwd: subA,
+      missingCwdFallback: dirA,
+      wslDistro: null
+    })
+
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
+        cwd: dirA,
+        wslDistro: null
+      })
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
+        cwd: linkA,
+        wslDistro: null
+      })
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
+        cwd: dirACollide,
+        wslDistro: null
+      })
+    ).rejects.toThrow('agent_session_conflict')
+    // Nonexistent cwd collapses dot-segments and checks missing-dir fallback into owned workspace.
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
+        cwd: join(root, 'missing-dir', '..', 'ws_a'),
+        wslDistro: null
+      })
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
+        cwd: join(root, 'does-not-exist'),
+        missingCwdFallback: dirA,
+        wslDistro: null
+      })
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
+        cwd: join(root, 'does-not-exist'),
+        missingCwdFallback: null,
+        wslDistro: null
+      })
+    ).rejects.toThrow('agent_session_conflict')
+    // Extra candidate cwd (e.g. PTY live cwd alongside caller cwd) still blocks when either collides.
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
+        cwd: dirB,
+        additionalCwds: [dirA],
+        wslDistro: null
+      })
+    ).rejects.toThrow('agent_session_conflict')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('fails closed when cwd-changing launchers, flags, unknown scope, or non-Claude providers are used', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-claude-continue-guard-'))
+  try {
+    const dirA = join(root, 'ws-a')
+    const dirB = join(root, 'ws-b')
+    mkdirSync(dirA)
+    mkdirSync(dirB)
+
+    installOwnership({
+      provider: 'claude',
+      workspaceId: '__orca_floating__',
+      launchDirectory: dirA
+    })
+    const ensure = async () => undefined
+    const scopeB = { cwd: dirB, wslDistro: null }
+
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(`cd '${dirA}' && claude --continue`, ensure, scopeB)
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(`env -C '${dirA}' claude --continue`, ensure, scopeB)
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(
+        `env -ufoo_u -C${dirA} claude --continue`,
+        ensure,
+        scopeB
+      )
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(
+        `npm exec --prefix=${dirA} claude --continue`,
+        ensure,
+        scopeB
+      )
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(
+        `npm exec -p --prefix=${dirA} claude --continue`,
+        ensure,
+        scopeB
+      )
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(
+        `pnpm exec -C${dirA} claude --continue`,
+        ensure,
+        scopeB
+      )
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(
+        'pnpm exec --filter=pkg claude --continue',
+        ensure,
+        scopeB
+      )
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue -wother', ensure, scopeB)
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(
+        `claude --continue --resume ${PROVIDER_SESSION}`,
+        ensure,
+        scopeB
+      )
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --resume', ensure, scopeB)
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure)
+    ).rejects.toThrow('agent_session_conflict')
+
+    // CodeBuddy keeps global targetless refusal because its bucket layout differs from Claude's.
+    installOwnership({
+      provider: 'codebuddy',
+      workspaceId: `repo-a::${dirA}`,
+      handle: { transport: 'acp', agent: 'codebuddy', nativeId: PROVIDER_SESSION }
+    })
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed('codebuddy --continue', ensure, scopeB)
+    ).rejects.toThrow('agent_session_conflict')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 it('lists a Cursor ACP session only as its owning chat, previewed from the last turn', () => {
