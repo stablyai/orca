@@ -35,7 +35,7 @@ import {
 } from './profile-loading/legacy-opencode-go-api-key-migration'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { createInitialFolderWorkspaceState } from '../../../shared/folder-workspaces/initial-folder-workspace-state'
+import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace-state'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
   beginProfileStateMaintenance,
@@ -78,6 +78,7 @@ export class Store {
   private readonly runtime: StoreRuntimeState
   private readonly domains: StoreDomains
   private readonly state: PersistedState
+  readonly profileBornThisLoad: boolean
 
   constructor(options: StoreOptions = {}) {
     if (options.profileStateAuthority !== undefined && options.serializedState !== undefined) {
@@ -136,9 +137,10 @@ export class Store {
     let initialState = movedReadMarks
     // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
     if (options.initialHomeProject && !profileDocumentExisted) {
-      initialState = createInitialFolderWorkspaceState(initialState, options.initialHomeProject)
+      initialState = createInitialHomeWorkspaceState(initialState, options.initialHomeProject)
       this.runtime.loadNeedsSave = true
     }
+    this.profileBornThisLoad = !imported && !profileDocumentExisted
     this.state = initialState
     this.runtime.state = this.state
     this.runtime.activeViewPreference = new ActiveViewPreference(
@@ -266,6 +268,10 @@ export class Store {
 
   isAutomationStorageUnverified(): boolean {
     return this.runtime.automationRunsChanges.isLoadUnverified()
+  }
+
+  isWritesFrozen(): boolean {
+    return this.runtime.quitFlushStarted || this.runtime.writesFrozen
   }
 
   freezeWrites(): void {

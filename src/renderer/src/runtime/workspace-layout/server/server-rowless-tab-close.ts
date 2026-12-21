@@ -20,6 +20,9 @@ export function closesOnServerLayout(
   if (!layout || !tab) {
     return false
   }
+  if (tab.kind === 'room') {
+    return true
+  }
   if (
     tab.kind === 'browser' &&
     layout.browserTabs.some(
