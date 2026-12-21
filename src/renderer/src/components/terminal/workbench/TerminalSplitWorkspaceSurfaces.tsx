@@ -5,14 +5,7 @@ import { WorktreeSplitSurface } from './TerminalWorktreeSplitSurface'
 import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
 import { hasPendingBackgroundMounts } from '../workspace-mounting/activation-deferred-tab-admission'
 import type { TerminalController } from './use-terminal-controller'
-import { useMemo } from 'react'
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import {
-  createWorkspaceChatSplitSelector,
-  workspaceChatSplitFields,
-  useWorkspaceChatSplitStore
-} from '@/components/native-chat/workspace-split/workspace-chat-split'
+import { useWorkspaceChatSplitEntries } from '@/components/native-chat/workspace-split/use-workspace-chat-split-entries'
 import { WorkspaceChatSplitLayout } from '@/components/native-chat/workspace-split/WorkspaceChatSplitLayout'
 import { focusWorkspaceChatSplitPane } from '@/components/native-chat/workspace-split/workspace-chat-split-actions'
 
@@ -42,18 +35,7 @@ export function TerminalSplitWorkspaceSurfaces({
   } = controller
   // Every browser guest has this and TerminalSurface as ancestors; both must allow compositing for remote control to receive frames.
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!effectiveActiveLayout)
-  const split = useWorkspaceChatSplitStore((state) => state.split)
-  const ownership = useWindowOwnershipSnapshot()
-  const selectSplitEntries = useMemo(
-    () => createWorkspaceChatSplitSelector(split, ownership),
-    [split, ownership]
-  )
-  const splitEntries = useAppStoreFieldsWhen(
-    !!split,
-    workspaceChatSplitFields,
-    selectSplitEntries,
-    null
-  )
+  const { split, entries: splitEntries } = useWorkspaceChatSplitEntries()
   if (!anyMountedWorktreeHasLayout) {
     return null
   }

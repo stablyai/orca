@@ -8,6 +8,7 @@ import type { RepoHostTarget } from '../../../shared/repository/repo-host-identi
 
 import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/worktree/visibility/external-worktree-visibility'
 import { applyExternalWorktreeImport } from '../../../shared/worktree/visibility/external-worktree-inbox'
+import type { ExternalWorktreeImportBase } from '../../../shared/worktree/visibility/external-worktree-inbox'
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
@@ -132,8 +133,7 @@ export class RepoUpdatePersistenceOperations {
       hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
       browserProfileId?: string | null
-      importedExternalWorktreePathsBase?: string[]
-    }
+    } & ExternalWorktreeImportBase
   ): Repo | null {
     const repo = findRepoRowForHostScopedWrite(
       this.state.repos,

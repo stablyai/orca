@@ -229,3 +229,39 @@ it('spends an entry made with no repos, so a repo arriving later reads passively
   await settled()
   expect(wakes()).toEqual([undefined])
 })
+
+const repoB = (): Repo => ({ ...repoRow(), id: 'repo-b', path: '\\\\wsl.localhost\\Ubuntu\\b' })
+const useList = ({ repos }: { repos: Repo[] }) =>
+  useTaskPageGitLabLoading({
+    ...model(repos.map((repo) => `${repo.id}@${repo.path}`).join(',')),
+    selectedRepos: repos
+  })
+const pathRewritten = { ...repoRow(), path: '\\\\wsl.localhost\\Ubuntu\\a' }
+
+it.each([
+  ['a repo removed elsewhere', [repoRow(), repoB()], [[repoB()]]],
+  ['a repo path rewritten', [repoRow()], [[pathRewritten]]],
+  ['the only repo removed, then another added', [repoRow()], [[], [repoB()]]]
+])('reads passively when the repo set changes without a pick: %s', async (_case, first, later) => {
+  const view = renderHook(useList, { initialProps: { repos: first } })
+  await settled()
+  for (const repos of later) {
+    view.rerender({ repos })
+  }
+  await waitFor(() => expect(listIssues.mock.calls.length).toBe(first.length + 1))
+  await settled()
+  expect(wakes().every((wake) => wake === undefined)).toBe(true)
+})
+
+it("wakes once for the user's pick of a one-repo list", async () => {
+  const view = renderHook(useList, { initialProps: { repos: [repoRow(), repoB()] } })
+  await settled()
+  useAppStore.getState().recordTaskRepoPick()
+  view.rerender({ repos: [repoB()] })
+  await waitFor(() => expect(listIssues.mock.calls.length).toBe(3))
+  await settled()
+  view.rerender({ repos: [{ ...repoB(), path: '\\\\wsl.localhost\\Debian\\b' }] })
+  await waitFor(() => expect(listIssues.mock.calls.length).toBe(4))
+  await settled()
+  expect(wakes()).toEqual([undefined, undefined, true, undefined])
+})

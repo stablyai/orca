@@ -102,6 +102,7 @@ export class LarkRestClient {
   authedGet(path: string): Promise<LarkRawRecord> {
     return this.transport.authedJson('GET', path)
   }
+  authedPut = (path: string, body: unknown) => this.transport.authedJson('PUT', path, body)
 
   async getBotInfo(): Promise<LarkBotInfo> {
     const raw = await this.transport.authedJson('GET', '/open-apis/bot/v3/info')
@@ -177,12 +178,14 @@ export class LarkRestClient {
     pageSize?: number
     pageToken?: string
     maxRateLimitRetries?: number
+    cardMsgContentType?: 'user_card_content'
   }): Promise<PageResult<LarkListedMessage>> {
     const q = pageQuery(
       {
         container_id_type: input.containerIdType ?? 'chat',
         container_id: input.containerId,
         ...(input.sortType ? { sort_type: input.sortType } : {}),
+        ...(input.cardMsgContentType ? { card_msg_content_type: input.cardMsgContentType } : {}),
         page_size: String(input.pageSize ?? 20)
       },
       input.pageToken

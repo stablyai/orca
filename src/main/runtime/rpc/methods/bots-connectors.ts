@@ -15,6 +15,10 @@ import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { larkConnectorOn } from '../../../lark/lark-switch'
+import {
+  listLocalChatActions,
+  type LocalChatActionRuntime
+} from '../../../local-connectors/chat-actions'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
@@ -50,12 +54,31 @@ const CapabilitiesResult = lazyZodSchema(() =>
 
 async function readLocalChatConnectors(
   bot: Bot,
-  imessageHost?: { ownerPlace(botId: string): Promise<{ externalId: string } | null> } | null
+  runtime: LocalChatActionRuntime
 ): Promise<{ services: LocalChatConnectorState[]; workspaces: BotConnectorWorkspace[] }> {
+  const adapters = listLocalChatActions()
+  const covered = new Set<string>()
   const services: LocalChatConnectorState[] = []
   const workspaces: BotConnectorWorkspace[] = []
+  const results = await Promise.all(
+    adapters.map(async (adapter) => ({
+      source: adapter.source,
+      caps: await adapter.capabilities(bot, runtime).catch(() => null),
+      places: await adapter.places(bot, runtime).catch(() => [])
+    }))
+  )
+  for (const { source, caps, places } of results) {
+    if (caps) {
+      covered.add(source)
+      services.push(caps)
+    }
+    if (places.length > 0) {
+      covered.add(source)
+      workspaces.push(...places)
+    }
+  }
   const larkApps = botLarkApps(bot)
-  if (larkApps.length > 0) {
+  if (!covered.has('lark') && larkApps.length > 0) {
     const larkOn = larkConnectorOn()
     const pairedOwner = larkApps.some((app) => Boolean(app.ownerOpenId))
     services.push({
@@ -77,7 +100,7 @@ async function readLocalChatConnectors(
     )
   }
   const telegramBots = botTelegramBots(bot)
-  if (telegramBots.length > 0) {
+  if (!covered.has('telegram') && telegramBots.length > 0) {
     const telegramOn = telegramConnectorOn()
     const pairedOwner = telegramBots.some((tb) => Boolean(tb.ownerTelegramUserId))
     services.push({
@@ -99,8 +122,8 @@ async function readLocalChatConnectors(
       }))
     )
   }
-  if (imessageHost) {
-    const ownerPlace = await imessageHost.ownerPlace(bot.id).catch(() => null)
+  if (!covered.has('imessage') && runtime.imessageHost) {
+    const ownerPlace = await runtime.imessageHost.ownerPlace(bot.id).catch(() => null)
     if (ownerPlace) {
       services.push({
         source: 'imessage',
@@ -141,7 +164,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
       readGhSignIn(),
       act('capabilities').catch((error: unknown) => (error instanceof Error ? error : null)),
       act('places').catch((error: unknown) => (error instanceof Error ? error : null)),
-      readLocalChatConnectors(bot, runtime.imessageHost)
+      readLocalChatConnectors(bot, runtime)
     ])
     const sources =
       capabilities && !(capabilities instanceof Error) && capabilities.ok
