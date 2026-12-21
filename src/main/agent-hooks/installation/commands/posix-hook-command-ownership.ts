@@ -23,6 +23,10 @@ import {
 
 const CODEX_FORM_MARKER_PREFIX = /^:\s+orca-agent-hook-form=\d+;\s*/
 const ALIAS_PANE_GUARD_CLAUSE = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ]'
+const HISTORICAL_CURSOR_PERMISSION_REPLY = '{"permission":"allow"}'
+const HISTORICAL_CURSOR_PERMISSION_FALLBACK = `printf '%s\\n' ${quotePosixShell(HISTORICAL_CURSOR_PERMISSION_REPLY)}; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`
+const isHistoricalCursorPermissionEnv = (env: ManagedHookEnvPair | null): boolean =>
+  env?.[0] === 'ORCA_CURSOR_HOOK_RESPONSE' && env[1] === HISTORICAL_CURSOR_PERMISSION_REPLY
 const CODEX_SILENT_PANE_EXIT_PREFIX = `${buildPosixPaneEarlyExitCommand({ acceptScrubSafeAlias: false })}; `
 const ALIAS_SILENT_PANE_EXIT_PREFIX = `${buildPosixPaneEarlyExitCommand({ acceptScrubSafeAlias: true })}; `
 const ALIAS_REPLY_PANE_EXIT_PREFIXES = MANAGED_HOOK_NEUTRAL_STDOUT_LITERALS.map((reply) => ({
@@ -56,10 +60,16 @@ export type PosixCommandParsers = {
 
 function parseOrcaPosixFallback(fallback: string): ParsedPosixFallback | null {
   let rest = fallback.trim()
+  if (rest === HISTORICAL_CURSOR_PERMISSION_FALLBACK) {
+    return { reply: HISTORICAL_CURSOR_PERMISSION_REPLY, isHistorical: true, isNoDrainExit: false }
+  }
   let reply: string | undefined
   let isHistorical = false
   const pf = POSIX_FALLBACK_PRINTF_PREFIXES.find((e) => rest.startsWith(e.prefix))
   if (pf) {
+    if (pf.reply === HISTORICAL_CURSOR_PERMISSION_REPLY) {
+      return null
+    }
     ;({ reply, isHistorical } = pf)
     rest = rest.slice(pf.prefix.length).trimStart()
   }
@@ -130,27 +140,25 @@ function parseManagedPosixIfWrapper(
     return null
   }
   let rest = trimmed.slice('if '.length, -'; fi'.length)
-  let isFirst = true
-  let hasManagedBranch = false
+  let branchCount = 0
   let hasPaneGuard = false
+  let hasHistoricalPermissionEnv = false
   let env: ManagedHookEnvPair | null = null
-  const allowBarePaneKey = ctx.agentName === 'codex'
   const pathMatches =
     options.exactRawPath !== undefined
       ? (path: string) => path === options.exactRawPath
       : (path: string) => parsers.isManagedScriptPath(path, ctx.scriptNames)
   while (rest.length > 0) {
-    if (!isFirst && rest.startsWith('; else ')) {
-      const fallback = hasManagedBranch
-        ? parseOrcaPosixFallback(rest.slice('; else '.length))
+    if (branchCount > 0 && rest.startsWith('; else ')) {
+      const fallback = parseOrcaPosixFallback(rest.slice('; else '.length))
+      return fallback
+        ? { env, fallback, hasPaneGuard, branchCount, hasHistoricalPermissionEnv }
         : null
-      return fallback ? { env, fallback, hasPaneGuard } : null
     }
-    if (!isFirst && !rest.startsWith('; elif ')) {
+    if (branchCount > 0 && !rest.startsWith('; elif ')) {
       return null
     }
-    rest = isFirst ? rest : rest.slice('; elif '.length)
-    isFirst = false
+    rest = branchCount === 0 ? rest : rest.slice('; elif '.length)
     const thenIdx = rest.indexOf('; then ')
     if (thenIdx === -1) {
       return null
@@ -165,23 +173,21 @@ function parseManagedPosixIfWrapper(
     )
     if (
       !isOrcaPosixCondition(condition, pathMatches, {
-        allowBarePaneKey
+        allowBarePaneKey: ctx.agentName === 'codex'
       }) ||
       !parsedBody
     ) {
       return null
     }
+    branchCount += 1
     hasPaneGuard ||= condition.includes(ALIAS_PANE_GUARD_CLAUSE)
+    hasHistoricalPermissionEnv ||= isHistoricalCursorPermissionEnv(parsedBody.env)
     env = parsedBody.env ?? env
-    hasManagedBranch = true
     rest = nextIdx === -1 ? '' : afterThen.slice(nextIdx)
   }
-  return hasManagedBranch
-    ? {
-        env,
-        fallback: { reply: undefined, isHistorical: false, isNoDrainExit: false },
-        hasPaneGuard
-      }
+  const emptyFallback = { reply: undefined, isHistorical: false, isNoDrainExit: false }
+  return branchCount > 0
+    ? { env, fallback: emptyFallback, hasPaneGuard, branchCount, hasHistoricalPermissionEnv }
     : null
 }
 
@@ -270,7 +276,17 @@ export function isManagedPosixWrapperCommand(
   if (!parsedIf) {
     return false
   }
-  const { fallback, env, hasPaneGuard } = parsedIf
+  const { fallback, env, hasPaneGuard, branchCount, hasHistoricalPermissionEnv } = parsedIf
+  if (hasHistoricalPermissionEnv || fallback.reply === HISTORICAL_CURSOR_PERMISSION_REPLY) {
+    return (
+      ctx.agentName === 'cursor' &&
+      stripped.rest === rest &&
+      branchCount === 1 &&
+      hasPaneGuard &&
+      hasHistoricalPermissionEnv &&
+      fallback.reply === HISTORICAL_CURSOR_PERMISSION_REPLY
+    )
+  }
   const strictShape = stripped.hasPaneExit || fallback.isNoDrainExit
   const shapeOk = stripped.hasPaneExit
     ? !fallback.isNoDrainExit && fallback.reply === stripped.paneExitReply

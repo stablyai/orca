@@ -506,6 +506,8 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     const caseArm = curC.replace('case "${HOME-}" in ', 'case "${HOME-}" in custom) echo user ;; ')
     const perm = '{"permission":"allow"}'
     const curPermEnvPrefix = `ORCA_CURSOR_HOOK_RESPONSE='${perm}' `
+    const curPermBranch = curPermPosix.slice('if '.length, curPermPosix.indexOf('; else '))
+    const curPermElif = `if ${curPermBranch}; elif ${curPermBranch.replace(curPermEnvPrefix, "ORCA_CURSOR_HOOK_RESPONSE='{}' ")}; else printf '%s\\n' '{}'; ${dr}; fi`
     const userEdited: [string, (c: string | undefined) => boolean, string][] = [
       ['-n/-z gemini', mG, flip(gem)],
       ['-n/-z claude', mC, flip(curC)],
@@ -554,6 +556,8 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
         `${p0}${mkIf('cursor-hook.sh', '', curPermEnvPrefix, `printf '%s\\n' '${perm}'; ${dr}`)}`
       ],
       ['Cursor perm no-drain exit 0', isCursorManagedCommand, curPermPosix.replace(dr, 'exit 0')],
+      ['Cursor perm no-drain colon', isCursorManagedCommand, curPermPosix.replace(dr, ':')],
+      ['Cursor perm elif override', isCursorManagedCommand, curPermElif],
       ['case arm', mC, caseArm],
       ['Qwen alias removed', mQ, qwen('$env:ORCA_PANE_KEY')]
     ]
