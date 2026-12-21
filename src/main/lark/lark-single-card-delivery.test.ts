@@ -216,3 +216,131 @@ it.each(['shared', 'missing', 'legacy', 'other', 'disabled', 'oversize', 'restar
     }
   }
 )
+
+it.each(['retry', 'quiet', 'direct', 'unpersisted', 'files', 'report', 'late end'] as const)(
+  'keeps the original live card for %s',
+  async (mode) => {
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'bot-1')
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_APP_ID', APP)
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_CHAT_ID', 'oc_group')
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_ENABLED', '1')
+    const { bridge, routed, store, owed, sent, raw, endTurn, close, startTurn, externalId } = setup(
+      { outcome: 'accepted' },
+      false,
+      mode === 'direct'
+    )
+    try {
+      store.upsertThread({
+        appId: APP,
+        threadId: 'oc_dm',
+        rootMessageId: 'om_root',
+        chatId: 'oc_group',
+        botId: 'bot-1',
+        now: 1
+      })
+      const [a, b, c] = [1, 2, 3].map((i) => answeredRow(i, 'oc_dm'))
+      for (const row of [a, b, c]) {
+        const msg = routed(row.deliveryId)
+        Object.assign(msg, {
+          isGroup: true,
+          mentionedBot: true,
+          existingThreadId: 'oc_dm',
+          existingRootMessageId: 'om_root'
+        })
+        Object.assign(msg.event, { chatType: 'group', chatId: 'oc_group' })
+        await bridge.dispatchInbound(msg)
+        if (row === a) {
+          startTurn(101, a.deliveryId)
+          if (mode === 'report') {
+            const report = answeredRow(9, 'oc_dm', 'report:test')
+            report.deliveryId = 'report:test'
+            report.fill!.turnStartedAt = 101
+            owed.push(report)
+            await bridge.drainReplies(APP)
+            expect(sent.has(report.deliveryId)).toBe(true)
+            expect(raw.replyMessage).toHaveBeenCalledTimes(1)
+            owed.push(a)
+            await bridge.drainReplies(APP)
+            const result = JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))
+            expect(result).toContain('answer 9')
+            expect(result).toContain('answer 1')
+            const late = answeredRow(8, 'oc_dm', 'report:late')
+            late.deliveryId = 'report:late'
+            late.fill!.turnStartedAt = 101
+            owed.push(late)
+            await bridge.drainReplies(APP)
+            const updated = JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))
+            expect(updated).toContain('answer 8')
+            expect(updated).toContain('answer 1')
+            return
+          }
+          if (mode === 'late end') {
+            endTurn({ turnId: 99, answerDeliveryId: 'old' })
+            await new Promise((resolve) => setImmediate(resolve))
+            await bridge.dispatchInbound({
+              ...msg,
+              event: { ...msg.event, messageId: b.deliveryId }
+            })
+            expect(raw.replyMessage).toHaveBeenCalledTimes(1)
+            expect(raw.patchCardMessage).not.toHaveBeenCalled()
+            expect(store.hasPendingStatusCard(APP, 'om_reply_1')).toBe(true)
+            return
+          }
+          if (mode === 'files') {
+            expect(bridge.blocksFiles(externalId, 102)).toBe(false)
+            owed.push(a)
+            await bridge.drainReplies(APP)
+            expect(await bridge.sendFiles(externalId, 'file', [])).toEqual({
+              sent: 0,
+              failed: 'rejected'
+            })
+            return
+          }
+          continue
+        }
+        if (row === b) {
+          if (mode === 'direct' || mode === 'unpersisted') {
+            endTurn({
+              stateOnly: false,
+              origin: 'delivery',
+              at: 123,
+              turnId: 101,
+              answerDeliveryId: a.deliveryId,
+              lastAssistantMessage: 'partial direct'
+            })
+            await vi.waitFor(() =>
+              expect(JSON.stringify(raw.patchCardMessage.mock.calls)).toContain('partial direct')
+            )
+            expect(store.getPendingStatusCard(APP, 'om_reply_1')?.singleCardReplies).toHaveLength(1)
+            break
+          }
+          if (mode === 'retry') {
+            raw.patchCardMessage.mockRejectedValueOnce(new Error('offline'))
+          }
+          owed.push(a)
+          await bridge.drainReplies(APP)
+          if (mode === 'quiet') {
+            b.fill!.outcome = 'quiet'
+            owed.push(b)
+            await bridge.drainReplies(APP)
+            const last = JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))
+            expect(last).toContain('without a public result')
+            expect(last).toContain('answer 1')
+            break
+          }
+          expect(sent.has(a.deliveryId)).toBe(false)
+        } else {
+          await bridge.drainReplies(APP)
+          expect(sent.has(a.deliveryId)).toBe(true)
+          expect(store.getPendingStatusCard(APP, 'om_reply_1')?.singleCardReplies).toHaveLength(1)
+        }
+      }
+      expect(raw.replyMessage).toHaveBeenCalledTimes(1)
+      expect(raw.sendMessage).not.toHaveBeenCalled()
+      expect(raw.deleteMessage).not.toHaveBeenCalled()
+    } finally {
+      close()
+      vi.unstubAllEnvs()
+    }
+  }
+)

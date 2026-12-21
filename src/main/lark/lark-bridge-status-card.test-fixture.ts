@@ -112,7 +112,11 @@ function memoryJournal(owed: JournalConnectorReplyRow[]) {
   return { journal, sent }
 }
 
-export function setup(send: { outcome: 'accepted'; inTurn?: boolean }, handoff = false) {
+export function setup(
+  send: { outcome: 'accepted'; inTurn?: boolean },
+  handoff = false,
+  noJournal = false
+) {
   const { client, deleted, raw } = fakeClient()
   const listeners = new Set<ConversationWatchListener>()
   const linked = new Set<string>()
@@ -159,7 +163,7 @@ export function setup(send: { outcome: 'accepted'; inTurn?: boolean }, handoff =
       }
       return ['Waiting']
     },
-    replyJournal: () => journal,
+    replyJournal: () => (noJournal ? null : journal),
     now: () => nowMs
   })
   const bot = makeTestBot({ id: 'bot-1', name: 'Scout' })

@@ -40,7 +40,8 @@ export type LarkReplyDrainerDeps = {
     client: LarkRestClient,
     externalId: string,
     deliveryIds: readonly string[],
-    answerDeliveryId: string
+    answerDeliveryId: string,
+    turnStartedAt?: number
   ) => Promise<ClaimedLarkStatusCard | undefined>
   /** Recalls the live status card of the turn that answers these delivery ids when no reply card is sent. */
   recallStatusCard: (
@@ -211,9 +212,9 @@ export class LarkReplyDrainer {
     row: FilledRow,
     deliveryIds: readonly string[]
   ): Promise<boolean> {
-    const { answerDeliveryId } = row.fill
+    const { answerDeliveryId, turnStartedAt } = row.fill
     const { externalId } = row.conversation
-    const { stateStore, getBotNameForApp } = this.deps
+    const { stateStore, getBotNameForApp, claimStatusCard } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
     const target =
       markdown !== null
@@ -223,8 +224,8 @@ export class LarkReplyDrainer {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return false
     }
-    const claimed = this.deps.claimStatusCard
-      ? await this.deps.claimStatusCard(client, externalId, deliveryIds, answerDeliveryId)
+    const claimed = claimStatusCard
+      ? await claimStatusCard(client, externalId, deliveryIds, answerDeliveryId, turnStartedAt)
       : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
     try {
       const root = claimed?.singleCard ? await this.handoffs.findRoot(row) : undefined

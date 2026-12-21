@@ -82,9 +82,10 @@ export class SingleCardHandoffs {
       'abort',
       () => {
         this.singleCardWatches.delete(key)
-        if (controller.signal.reason === 'settled') {
-          delete card.singleCardRoot
-          stateStore.upsertPendingStatusCard(card)
+        const current = stateStore.getPendingStatusCard(appId, messageId)
+        if (controller.signal.reason === 'settled' && current) {
+          delete current.singleCardRoot
+          stateStore.upsertPendingStatusCard(current)
         }
       },
       { once: true }
@@ -92,26 +93,29 @@ export class SingleCardHandoffs {
     // 只更新本任务原卡，通知使用同一原话题，身份只取该卡首次授权事件。
     const update = async (status: string, done: boolean) => {
       const client = getClient(appId)
+      const current = stateStore.getPendingStatusCard(appId, messageId)
       if (
         !client ||
         this.deps.getSingleCardBotId?.(appId) !== process.env.ORCA_LARK_SINGLE_CARD_BOT_ID ||
-        !stateStore.hasPendingStatusCard(appId, messageId)
+        !current
       ) {
         controller.abort()
         return
       }
-      if (controller.signal.aborted || !status || status === card.singleCardStatus) {
+      if (controller.signal.aborted || !status || status === current.singleCardStatus) {
         return
       }
-      const mention = done ? await reserveSingleCardMention(stateStore, card) : []
+      const mention = done ? await reserveSingleCardMention(stateStore, current) : []
       if (controller.signal.aborted) {
         return
       }
       const result = makeCard(mention)
-      appendSingleCardResults(result, card, status)
+      appendSingleCardResults(result, current, status)
       await client.patchCardMessage(messageId, result)
-      card.singleCardStatus = status
-      stateStore.upsertPendingStatusCard(card)
+      const latest = stateStore.getPendingStatusCard(appId, messageId)
+      if (latest && !controller.signal.aborted) {
+        stateStore.upsertPendingStatusCard({ ...latest, singleCardStatus: status })
+      }
     }
     void readSingleCardProgress(externalId, singleCardRoot, {
       controller,

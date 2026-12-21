@@ -16,11 +16,23 @@ export type ReadSingleCardProgress = (
 
 // 交接后允许同一事项转派，仅信任本地事件中从原负责人连续转出的记录。
 async function readAssignedItem(store: BotItemsRemote, uid: string, owner: string) {
-  const item = await store.get(uid)
+  let item = await store.get(uid)
   if (!item || item.ownerBotId === owner) {
     return item
   }
-  const events = await store.events(uid, 0, -1)
+  // 读取事件期间可能再次转派，版本变化时重新取同一版本的历史。
+  let events
+  for (;;) {
+    events = await store.events(uid, 0, -1)
+    const latest = await store.get(uid)
+    if (!latest || latest.ownerBotId === owner) {
+      return latest
+    }
+    if (latest.version === item.version) {
+      break
+    }
+    item = latest
+  }
   let current = owner
   for (const event of events) {
     if (event.kind !== 'reassigned') {
@@ -77,26 +89,22 @@ export async function readSingleCardProgress(
     canceled: 'Canceled'
   }
   const states: string[] = []
-  const completed = new Set<string>()
+  let completed = 0
   let unresolved = false
-  const active = new Map<
-    string,
-    { original: string; owner: string; version: number; index: number }
-  >()
+  const active = new Map<number, { uid: string; owner: string; version: number }>()
   for (const row of rows) {
     const item =
       store && typeof row.uid === 'string' && typeof row.to_bot_id === 'string'
         ? await readAssignedItem(store, row.uid, row.to_bot_id)
         : null
-    if (item && typeof row.to_bot_id === 'string') {
+    if (item) {
       if (item.status === 'done') {
-        completed.add(item.uid)
+        completed++
       } else if (item.status !== 'canceled') {
-        active.set(item.uid, {
-          original: row.to_bot_id,
+        active.set(states.length, {
+          uid: item.uid,
           owner: item.ownerBotId,
-          version: item.version,
-          index: states.length
+          version: item.version
         })
       }
       states.push(`Item ${item.number} · ${labels[item.status]}`)
@@ -113,27 +121,27 @@ export async function readSingleCardProgress(
   let last = ''
   let queue = Promise.resolve()
   const refresh = async () => {
-    for (const [uid, track] of active) {
-      const item = await readAssignedItem(store!, uid, track.original)
+    for (const [index, track] of active) {
+      const item = await readAssignedItem(store!, track.uid, track.owner)
       if (!item) {
         unresolved = true
-        states[track.index] = 'Owner changed, status unknown'
-        active.delete(uid)
+        states[index] = 'Owner changed, status unknown'
+        active.delete(index)
       } else if (item.version > track.version) {
         track.owner = item.ownerBotId
         track.version = item.version
-        states[track.index] = `Item ${item.number} · ${labels[item.status]}`
+        states[index] = `Item ${item.number} · ${labels[item.status]}`
         if (item.status === 'done') {
-          completed.add(uid)
+          completed++
         }
         if (item.status === 'done' || item.status === 'canceled') {
-          active.delete(uid)
+          active.delete(index)
         }
       }
     }
     const status = states.join(', ')
     if (!controller.signal.aborted && status !== last) {
-      await update(status, completed.size === states.length)
+      await update(status, completed === states.length)
       last = status
     }
     if (!active.size) {
@@ -143,8 +151,8 @@ export async function readSingleCardProgress(
   const stop = runtime.onClientEvent((event) => {
     if (
       event.type !== 'botsChanged' ||
-      ![...active].some(
-        ([uid, { owner }]) =>
+      ![...active.values()].some(
+        ({ uid, owner }) =>
           botChangeConcerns(event, { botId: owner, kinds: ['items'] }) &&
           (event.itemUids?.[owner]?.includes(uid) ?? true)
       )

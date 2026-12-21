@@ -28,10 +28,12 @@ function collectAnswered(
     if (!cardId || !s.deliveryIds.some((id) => answered.has(id))) {
       continue
     }
+    // 部分结果写入成功前保留原交付，防止新请求加入时覆盖重试所需的 ID。
+    if (s.meta.singleCard && answerId && s.deliveryIds.some((id) => !answered.has(id))) {
+      continue
+    }
     if (turnUi.trimSlotDeliveries(s, answered)) {
-      if (!s.meta.singleCard || !answerId) {
-        void turnUi.persist(s)
-      }
+      void turnUi.persist(s)
       continue
     }
     turnUi.shiftTurn(externalId, s)
@@ -62,6 +64,12 @@ function collectAnswered(
           singleCard: true,
           alreadyPatched: replay,
           partialIds: [...deliveryIds],
+          onPartialSent: () => {
+            const slot = turnUi.turns.get(externalId)?.find((s) => s.statusRef === card.messageId)
+            if (slot) {
+              turnUi.trimSlotDeliveries(slot, answered)
+            }
+          },
           createdAt: card.createdAt
         })
         continue
@@ -109,10 +117,26 @@ export function bindStatusCardDrainerCallbacks(turnUi: LarkTurnUi, stateStore: L
       client: LarkRestClient,
       extId: string,
       ids: readonly string[],
-      answerId: string
+      answerId: string,
+      turnStartedAt?: number
     ): Promise<ClaimedLarkStatusCard | undefined> => {
       // 先核对入站卡，再裁剪已处理的交付。主动报告没有对应的入站消息。
       const parsed = parseLarkConversationExternalId(extId)
+      // 主动报告有独立的交付 ID，只能按确切的回合绑定追加到原卡。
+      if (parsed && turnStartedAt !== undefined && isLocalDirectDeliveryId(ids[0])) {
+        const card = stateStore
+          .listPendingStatusCards(parsed.appId, extId)
+          .find((c) => c.singleCardTurnId === turnStartedAt)
+        if (card) {
+          return {
+            messageId: card.messageId,
+            singleCard: true,
+            partialIds: [...ids],
+            alreadyPatched: card.singleCardReplies?.some((r) => r.id === answerId) ?? false,
+            release: acquireStatusCardUpdate(stateStore, parsed.appId, card.messageId)
+          }
+        }
+      }
       if (parsed && isSingleCardApp(parsed.appId) && !isLocalDirectDeliveryId(ids[0])) {
         const thread = stateStore.findThread(parsed.appId, { threadId: parsed.containerId })
         const pending = stateStore.listPendingStatusCards(parsed.appId, extId)

@@ -123,6 +123,7 @@ function findPendingCard(
 }
 
 type CardPatchState = {
+  singleCardStatus?: string
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
   patchFolded?: boolean
@@ -164,6 +165,7 @@ export async function updateOrRecallStatusCard(
   card: LarkCard2,
   options: {
     answerDeliveryId?: string
+    singleCardStatus?: string
     folded?: boolean
     partial?: { id: string; ids: string[]; text: string }
     releaseClaim?: () => void
@@ -205,6 +207,7 @@ export async function updateOrRecallStatusCard(
         await setCardPatchState(stateStore, appId, messageId, {
           patchedAnswerDeliveryId: answerDeliveryId,
           patchConfirmed: true,
+          ...(options.singleCardStatus ? { singleCardStatus: options.singleCardStatus } : {}),
           ...(folded ? { patchFolded: true } : {})
         })
       } else {
@@ -279,15 +282,9 @@ export async function deletePendingStatusCard(
     if (!isSingleCardStatus(stateStore, existing)) {
       return
     }
-    await updateOrRecallStatusCard(
-      client,
-      stateStore,
-      appId,
-      messageId,
-      makeCard([
-        { tag: 'div', text: { tag: 'plain_text', content: 'Turn ended without a public result.' } }
-      ])
-    )
+    const result = makeCard([])
+    appendSingleCardResults(result, existing, 'Turn ended without a public result.')
+    await updateOrRecallStatusCard(client, stateStore, appId, messageId, result)
     return
   }
   inFlight.add(key)

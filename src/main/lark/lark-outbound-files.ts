@@ -69,6 +69,26 @@ export async function uploadLarkFileKey(
   return (await client.uploadFile({ fileName: file.name, fileType, bytes })).fileKey
 }
 
+// 结果写入后回合仍可能继续发附件。新回合按自身绑定判断，旧卡不影响普通请求。
+export function blocksLarkFiles(store: LarkStateStore, externalId: string, turnId?: number) {
+  const parsed = parseLarkConversationExternalId(externalId)
+  if (!parsed) {
+    return false
+  }
+  const cards = store.listPendingStatusCards(parsed.appId, externalId)
+  const bound =
+    turnId === undefined ? undefined : cards.findLast((c) => c.singleCardTurnId === turnId)
+  if (bound) {
+    return true
+  }
+  const latest = cards.at(-1)
+  return Boolean(
+    latest?.singleCard &&
+    !latest.singleCardTurnEnded &&
+    (turnId === undefined || latest.singleCardTurnId === undefined)
+  )
+}
+
 export async function sendLarkFiles(input: {
   stateStore: LarkStateStore
   getClient: (id: string) => LarkRestClient | null
@@ -77,6 +97,7 @@ export async function sendLarkFiles(input: {
   drainReplies: (appId: string) => Promise<void>
   externalId: string
   replyId: string
+  turnId?: number
   files: readonly OutboundFileItem[]
 }): Promise<OutboundFileSendResult> {
   const { externalId, replyId, files, replyInThreadDisabled } = input
@@ -89,12 +110,7 @@ export async function sendLarkFiles(input: {
     return { sent: 0, failed: 'unreachable' }
   }
   // 文件会单独发消息，单卡模式在上传前拒绝。
-  if (
-    target.isGroup &&
-    input.stateStore
-      .listPendingStatusCards(parsed.appId, externalId)
-      .findLast((card) => !card.patchedAnswerDeliveryId)?.singleCard
-  ) {
+  if (target.isGroup && blocksLarkFiles(input.stateStore, externalId, input.turnId)) {
     return { sent: 0, failed: 'rejected' }
   }
   await input.drainReplies(parsed.appId)

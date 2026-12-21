@@ -1,28 +1,23 @@
+import type { LarkBridgeDeps } from './lark-host-service-types'
 import { bindStatusCardDrainerCallbacks } from './lark-status-card-claims'
 // Bridges LarkRouter events to ExternalConversationSeam and delegates reply outbox draining.
-import type { ReadSingleCardProgress } from './lark-single-card-progress'
-import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
   ConversationSnapshot
 } from '../external-conversations/external-conversation-events'
-import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
-import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
 import { notifyLarkDispatchFailed, shouldUseSingleCard } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
-import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
+import { isLarkSendPermissionError } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
-import { sendLarkFiles } from './lark-outbound-files'
+import { blocksLarkFiles, sendLarkFiles } from './lark-outbound-files'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
-import type { LarkRestClient } from './lark-rest-client'
-import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
-import type { LarkStateStore } from './lark-state-store'
+import type { LarkPendingPrompt, LarkRoutedMessage } from './lark-router'
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation, settleLarkTurnEnd } from './lark-status-card-updater'
 import {
@@ -37,28 +32,9 @@ import {
   openOrReuseLarkContainer
 } from './lark-topic-turn'
 
+export type { LarkBridgeDeps } from './lark-host-service-types'
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
 const ACK_REACTION_EMOJI = 'OnIt'
-
-export type LarkBridgeDeps = {
-  seam: () => ExternalConversationSeam | null
-  host: () => ExternalConversationHost
-  stateStore: LarkStateStore
-  getClient: (appId: string) => LarkRestClient | null
-  listConnectedAppIds: () => string[]
-  getBotNameForApp: (appId: string) => string
-  resolveLocalBotName?: (appId: string) => string | undefined
-  resolveActorName?: (appId: string, openId: string) => string
-  getRouter: () => LarkRouter
-  replyJournal?: () => ConnectorReplyJournal | null
-  onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
-  now?: () => number
-  patchThrottleMs?: number
-  outboxRetryBaseMs?: number
-  getSingleCardBotId?: (appId: string) => string | undefined
-  readSingleCardProgress?: ReadSingleCardProgress
-  topicHistoryTimeoutMs?: number
-}
 
 export class LarkBridge {
   private readonly deps: LarkBridgeDeps
@@ -135,13 +111,21 @@ export class LarkBridge {
 
   drainReplies = (onlyAppId?: string): Promise<void> => this.drainer.drain(onlyAppId)
 
-  sendFiles = (externalId: string, replyId: string, files: readonly OutboundFileItem[]) =>
+  blocksFiles = (externalId: string, turnId: number) =>
+    blocksLarkFiles(this.deps.stateStore, externalId, turnId)
+  sendFiles = (
+    externalId: string,
+    replyId: string,
+    files: readonly OutboundFileItem[],
+    turnId?: number
+  ) =>
     sendLarkFiles({
       ...this.deps,
       replyInThreadDisabled: this.replyInThreadDisabled,
       drainReplies: (id) => this.drainReplies(id),
       externalId,
       replyId,
+      turnId,
       files
     })
 
@@ -266,6 +250,15 @@ export class LarkBridge {
     }
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
+      const slot = this.turnUi.turns.get(externalId)?.find((s) => s.turnId === event.at)
+      if (slot?.meta.singleCard && slot.statusRef) {
+        const card = this.deps.stateStore.getPendingStatusCard(parsed.appId, slot.statusRef)
+        if (card) {
+          card.singleCardTurnId = event.at
+          card.singleCardTurnEnded = false
+          this.deps.stateStore.upsertPendingStatusCard(card)
+        }
+      }
     }
     const client = this.deps.getClient(parsed.appId)
     if (
@@ -303,6 +296,13 @@ export class LarkBridge {
       return
     }
     if (event.kind === 'turn-ended') {
+      const card = this.deps.stateStore
+        .listPendingStatusCards(parsed.appId, externalId)
+        .find((c) => c.singleCardTurnId !== undefined && c.singleCardTurnId === event.turnId)
+      if (card) {
+        card.singleCardTurnEnded = true
+        this.deps.stateStore.upsertPendingStatusCard(card)
+      }
       await settleLarkTurnEnd(
         this.turnUi,
         this.ackReactions,

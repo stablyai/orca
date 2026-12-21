@@ -41,6 +41,7 @@ export type ActiveLarkTurnUi = LarkDeliveryTarget &
     /** Delivery ids (inbound Lark message ids) of the messages this turn answers. */
     deliveryIds: string[]
     statusMessageId?: string
+    partialIds?: string[]
     lastPatchedAt: number
     startedAt: number
   }

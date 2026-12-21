@@ -122,3 +122,66 @@ it('ignores stale item revisions and detaches after completion', async () => {
     vi.unstubAllEnvs()
   }
 })
+
+it.each(['race', 'two rows'])('follows reassigned work through %s', async (mode) => {
+  vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'owner')
+  vi.stubEnv('ORCA_LARK_SINGLE_CARD_CHAT_ID', 'group')
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec(
+      'CREATE TABLE bot_requests(from_bot_id TEXT,to_bot_id TEXT,purpose TEXT,record TEXT,root_key TEXT)'
+    )
+    for (const bot of mode === 'race' ? ['a'] : ['a', 'b']) {
+      db.prepare("INSERT INTO bot_requests VALUES('owner',?,'handoff',?,'turn')").run(
+        bot,
+        JSON.stringify({
+          conversation: { source: 'lark', externalId: 'topic' },
+          originPlace: { source: 'lark', placeId: 'group' },
+          item: '1'
+        })
+      )
+    }
+    let item = { uid: '1', ownerBotId: 'b', number: 1, version: 2, status: 'working' }
+    const events = async () => {
+      if (mode === 'race' && item.version === 2) {
+        item = { ...item, ownerBotId: 'c', version: 3 }
+      }
+      return (
+        mode === 'race'
+          ? [
+              ['a', 'b'],
+              ['b', 'c']
+            ]
+          : [['a', 'b']]
+      ).map(([from, to]) => ({
+        kind: 'reassigned',
+        data: { from: { kind: 'bot', botId: from }, to: { kind: 'bot', botId: to } }
+      }))
+    }
+    const onClientEvent = vi.fn((_listener: (event: unknown) => void) => vi.fn())
+    const update = vi.fn(async (_text: string, _done: boolean) => {})
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the handoff database, item store and event listener are used.
+    const runtime = {
+      getOrchestrationDb: () => ({ db }),
+      botItems: { existingStore: async () => ({ get: async () => item, events }) },
+      onClientEvent
+    } as never
+    const controller = new AbortController()
+    await readSingleCardProgress(runtime, 'topic', 'turn', { controller, update })
+    expect(controller.signal.aborted).toBe(false)
+    item = { ...item, status: 'done', version: 4 }
+    onClientEvent.mock.calls[0][0]({
+      type: 'botsChanged',
+      kinds: ['items'],
+      botIds: [item.ownerBotId]
+    })
+    await vi.waitFor(() => expect(controller.signal.aborted).toBe(true))
+    expect(update.mock.calls.at(-1)).toEqual([
+      mode === 'race' ? 'Item 1 · Completed' : 'Item 1 · Completed, Item 1 · Completed',
+      true
+    ])
+  } finally {
+    db.close()
+    vi.unstubAllEnvs()
+  }
+})

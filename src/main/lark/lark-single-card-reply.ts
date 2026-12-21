@@ -1,3 +1,4 @@
+import { isLocalDirectDeliveryId } from '../external-conversations/local-connector-replies'
 import type { deliverLarkTurnReply } from './lark-status-card-updater'
 import { isSingleCardStatus, reserveSingleCardMention } from './lark-single-card-scope'
 import { resolveLarkSettledTurnFields } from './lark-turn-progress'
@@ -19,6 +20,7 @@ export async function deliverSingleCardReply(
   }
   if (claimed.alreadyPatched) {
     await stateStore.flush({ throwOnError: true })
+    claimed.onPartialSent?.()
     return
   }
   const { tookMs } = resolveLarkSettledTurnFields(fill, claimed)
@@ -33,9 +35,19 @@ export async function deliverSingleCardReply(
   const title = tookMs === undefined ? label : `${label} · ${Math.round(tookMs / 1000)}s`
   const mention =
     success && !claimed.partialIds ? await reserveSingleCardMention(stateStore, card) : []
-  const text = success ? `${title}\n${markdown}` : title
+  const text =
+    claimed.partialIds && isLocalDirectDeliveryId(answerDeliveryId)
+      ? markdown
+      : success
+        ? `${title}\n${markdown}`
+        : title
   const answer = makeCard(mention)
-  const visible = appendSingleCardResults(answer, card, text)
+  // 同轮迟到的主动报告不能覆盖已经确认的结果。
+  const visible = appendSingleCardResults(
+    answer,
+    card,
+    card.singleCardStatus ? [card.singleCardStatus, text].join('\n\n') : text
+  )
   const updated = await updateOrRecallStatusCard(
     client,
     stateStore,
@@ -44,6 +56,7 @@ export async function deliverSingleCardReply(
     answer,
     {
       answerDeliveryId: patchId,
+      singleCardStatus: card.singleCardTurnId !== undefined && !params.handedOff ? text : undefined,
       partial: claimed.partialIds
         ? { id: answerDeliveryId, ids: claimed.partialIds, text }
         : undefined
@@ -52,6 +65,7 @@ export async function deliverSingleCardReply(
   if (!updated) {
     throw new Error('Single-card reply was not delivered')
   }
+  claimed.onPartialSent?.()
   if (success) {
     recordLarkSentReply(card.messageId, visible)
   }

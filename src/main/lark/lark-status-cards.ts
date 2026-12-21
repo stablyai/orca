@@ -23,6 +23,7 @@ export type ClaimedLarkStatusCard = {
   messageId: string
   singleCard?: boolean
   partialIds?: string[]
+  onPartialSent?: () => void
   alreadyPatched: boolean
   alreadyFolded?: boolean
   createdAt?: number
@@ -112,6 +113,7 @@ export function createLarkTurnUi(p: {
         .filter(
           (c) =>
             !c.singleCardRoot &&
+            (c.singleCardTurnId === undefined || c.singleCardTurnEnded) &&
             (!c.singleCard ||
               c.patchConfirmed ||
               (!c.patchedAnswerDeliveryId && !c.singleCardReplies?.length))
