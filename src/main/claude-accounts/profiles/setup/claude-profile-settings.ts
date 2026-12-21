@@ -220,15 +220,16 @@ export function syncClaudeProfileSettings(
       ? digestValue(input.value.env)
       : undefined
   const lastSync = readClaudeProfileObject(record)
-  if (mode === 'resume' && getStatusLineSlotState(defaults) !== 'managed') {
+  const previousStatusLine = lastSync.kind === 'present' ? lastSync.value.statusLine : undefined
+  const retryStatusLine =
+    typeof previousStatusLine === 'string' &&
+    previousStatusLine.startsWith('deferred:') &&
+    getStatusLineSlotState(defaults) === 'managed'
+  if (mode === 'resume' && !retryStatusLine) {
     return 'unchanged'
   }
   const digests = digestSettings(defaults)
   const deferred = `deferred:${digests.statusLine}`
-  const retryStatusLine = lastSync.kind === 'present' && lastSync.value.statusLine === deferred
-  if (mode === 'resume' && !retryStatusLine) {
-    return 'unchanged'
-  }
   // Hooks have their own installer. Only the inherited status line needs a deferred retry.
   if (skipManagedHooks && retryStatusLine) {
     digests.statusLine = deferred

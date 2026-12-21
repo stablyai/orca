@@ -131,7 +131,7 @@ export class ClaudeProfileSetup {
     }
     const run = this.runSetup(profile, resumeHooksOnly).finally(() => {
       jobs.delete(profile.accountId)
-      if (this.deferredHooks.has(profile.accountId)) {
+      if (!resumeHooksOnly && this.deferredHooks.has(profile.accountId)) {
         this.resumeDeferredHooks()
       }
     })
@@ -170,9 +170,6 @@ export class ClaudeProfileSetup {
     ) {
       return { outcome: 'refused', surfaces: {}, warnings: [] }
     }
-    if (!skipManagedHooks) {
-      this.deferredHooks.delete(profile.accountId)
-    }
     try {
       const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
         dataRoot: this.args.dataRoot,
@@ -186,6 +183,9 @@ export class ClaudeProfileSetup {
       })
       if (report.outcome === 'prepared') {
         if (!skipManagedHooks) {
+          if (report.surfaces.hooks === 'merged') {
+            this.deferredHooks.delete(profile.accountId)
+          }
           await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
         } else if (!this.removalLock.wait(profile.accountId)) {
           this.deferredHooks.add(profile.accountId)

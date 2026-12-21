@@ -378,6 +378,42 @@ it('resumes only deferred hook work for the selected account', async () => {
   expect(enabled.hooks.Stop.length).toBeGreaterThan(0)
 })
 
+it('retries a failed hook release on the next trigger', async () => {
+  const { router, settings, installed, target } = selectedAccountFixture()
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+  await router.prepareAccount('account')
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
+  const failed = Promise.withResolvers<void>()
+  using _installer = vi.spyOn(ClaudeHookService.prototype, 'install').mockImplementationOnce(() => {
+    setImmediate(failed.resolve)
+    throw new Error('hook installation failed')
+  })
+  router.resumeDeferredHooks()
+  await failed.promise
+  expect(JSON.parse(readFileSync(target, 'utf8')).hooks).toBeUndefined()
+  router.resumeDeferredHooks()
+  await installed.promise
+  expect(JSON.parse(readFileSync(target, 'utf8')).hooks.Stop.length).toBeGreaterThan(0)
+})
+
+it.each([undefined, command('account')])(
+  'resumes the latest managed status line with account slot %j',
+  (own) => {
+    const source = join(dir, 'personal.json')
+    const target = join(dir, 'account.json')
+    const record = join(dir, 'settings-sync.json')
+    const latest = command('/home/other/.orca/agent-hooks/claude-statusline.sh')
+    writeFileSync(source, JSON.stringify({ statusLine }))
+    syncClaudeProfileSettings(source, target, record, 'defer')
+    if (own) {
+      writeFileSync(target, JSON.stringify({ statusLine: own }))
+    }
+    writeFileSync(source, JSON.stringify({ statusLine: latest }))
+    syncClaudeProfileSettings(source, target, record, 'resume')
+    expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(own ?? latest)
+  }
+)
+
 it('refreshes ordinary files when setup arrives during deferred hook installation', async () => {
   const { router, settings, userHome, profile } = selectedAccountFixture()
   const source = join(userHome, '.claude', 'Current.txt')
