@@ -117,39 +117,43 @@ export function collectDismissalEntryDiff(
   previous: readonly RecordEntry[],
   next: readonly RecordEntry[]
 ): { dirtyKeys: string[]; reinsertedKeys: string[] } {
-  const prevByKey = new Map<string, RecordEntry>()
   const prevIndexByKey = new Map<string, number>()
+  // Within one epoch the composite keys all have the same suffix.
+  const epoch = previous[0]?.notificationEpoch ?? next[0]?.notificationEpoch
+  const sameEpoch = (row: RecordEntry) => row.notificationEpoch === epoch
+  const oneEpoch = previous.every(sameEpoch) && next.every(sameEpoch)
   for (let i = 0; i < previous.length; i += 1) {
     const entry = previous[i]!
-    const key = dismissalEntryKey(entry)
-    prevByKey.set(key, entry)
+    const key = oneEpoch ? entry.notificationId : dismissalEntryKey(entry)
     prevIndexByKey.set(key, i)
   }
-  const nextKeys = new Set<string>()
+  const retained = new Uint8Array(previous.length)
   const dirtyKeys: string[] = []
   const reinsertedKeys: string[] = []
   let maxPrevIndex = -1
   for (const entry of next) {
-    const key = dismissalEntryKey(entry)
-    nextKeys.add(key)
-    const prevEntry = prevByKey.get(key)
-    const prevIdx = prevIndexByKey.get(key)
+    const lookup = oneEpoch ? entry.notificationId : dismissalEntryKey(entry)
+    const prevIdx = prevIndexByKey.get(lookup)
+    if (prevIdx !== undefined) {
+      retained[prevIdx] = 1
+    }
     const movedToTail = prevIdx !== undefined && prevIdx < maxPrevIndex
     if (prevIdx !== undefined && prevIdx > maxPrevIndex) {
       maxPrevIndex = prevIdx
     }
-    if (prevEntry !== entry || movedToTail) {
+    if (prevIdx === undefined || previous[prevIdx] !== entry || movedToTail) {
+      const key = oneEpoch ? dismissalEntryKey(entry) : lookup
       dirtyKeys.push(key)
-      if (movedToTail || prevEntry === undefined) {
+      if (movedToTail || prevIdx === undefined) {
         reinsertedKeys.push(key)
       }
     }
   }
-  for (const key of prevByKey.keys()) {
-    if (!nextKeys.has(key)) {
-      dirtyKeys.push(key)
+  prevIndexByKey.forEach((position, key) => {
+    if (!retained[position]) {
+      dirtyKeys.push(oneEpoch ? dismissalEntryKey(previous[position]!) : key)
     }
-  }
+  })
   return { dirtyKeys, reinsertedKeys }
 }
 
