@@ -81,6 +81,46 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     expect(result.scannedAt).toBe(42)
   })
 
+  it.skipIf(process.platform !== 'linux')(
+    'sends linked text once without grep and preserves newline paths',
+    async () => {
+      const base = await mkdtemp(join(tmpdir(), 'orca-wsl-links-'))
+      const tools = join(base, 'bin')
+      await mkdir(tools)
+      for (const tool of [
+        'find',
+        'realpath',
+        'stat',
+        'head',
+        'base64',
+        'tr',
+        'awk',
+        'mktemp',
+        'mkfifo',
+        'rm',
+        'rmdir'
+      ]) {
+        const { stdout } = await run(posixSh, ['-c', `command -v ${tool}`])
+        await symlink(stdout.trim(), join(tools, tool))
+      }
+      const present = join(base, 'skills')
+      const linked = join(base, 'linked\nroot')
+      const folder = join(present, "quote' [*]\\")
+      await mkdir(folder, { recursive: true })
+      await writeFile(join(folder, 'SKILL.md'), '---\nname: shared\n---\n')
+      await symlink(present, linked)
+      const roots = [root('first', present), root('second', linked)]
+      const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)], {
+        env: { ...process.env, PATH: tools }
+      })
+      const text = Buffer.from('---\nname: shared\n---\n').toString('base64')
+      expect(stdout.split(text).length - 1).toBe(1)
+      expect(
+        readWslSkillDiscoveryObservation(stdout, roots, 42).rows.map((row) => row.skill.name)
+      ).toEqual(['shared', 'shared'])
+    }
+  )
+
   it('keeps only requested skills, by folder or frontmatter name', async () => {
     const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-names-'))
     const write = async (folder: string, text: string): Promise<void> => {
