@@ -50,9 +50,9 @@ const CMD_INLINE_PS_PREFIX =
   /^\(if\s+not\s+defined\s+ORCA_PANE_KEY\s+if\s+not\s+defined\s+ORCA_AGENT_PANE\s+(?:exit\s+0|\(echo\s+(\{\}|\{"continue":true\})&\s+exit\s+0\))\)\s+&\s+/i
 const LEGACY_KIRO_PS_PREFIX = /^if\s+defined\s+ORCA_PANE_KEY\s+/i
 const CANONICAL_POWERSHELL_EXE =
-  /^(?:powershell\.exe|"[A-Za-z]:[\\/][^"\r\n]*[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe"|[A-Za-z]:[\\/][^;&|<>\r\n"']*[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|"\$\{SYSTEMROOT-\}\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe")$/i
+  /^(?:powershell\.exe|"[A-Za-z]:[\\/](?:[^"\r\n]*[\\/])?System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe"|[A-Za-z]:[\\/](?:[^;&|<>\r\n"']*[\\/])?System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|"\$\{SYSTEMROOT-\}\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe")$/i
 const POWERSHELL_ENCODED_COMMAND =
-  /^("(?:[^"\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?"|'(?:[^'\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?'|[A-Za-z]:[\\/][^;&|<>\r\n"']*[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|(?:[^\s;&|<>\r\n"']*[\\/])?(?:powershell|pwsh)(?:\.exe)?)((?:\s+-[A-Za-z]+(?:\s+[A-Za-z]+)?)*)\s+-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i
+  /^("(?:[^"\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?"|'(?:[^'\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?'|[A-Za-z]:[\\/](?:[^;&|<>\r\n"']*[\\/])?System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|(?:[^\s;&|<>\r\n"']*[\\/])?(?:powershell|pwsh)(?:\.exe)?)((?:\s+-[A-Za-z]+(?:\s+[A-Za-z]+)?)*)\s+-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i
 const POWERSHELL_PANE_GUARD_PREFIX =
   /^if\s*\(\s*-not\s*\(\s*\$env:ORCA_PANE_KEY\s*-or\s*\$env:ORCA_AGENT_PANE\s*\)\s*\)\s*\{\s*(?:Write-Output\s+'((?:[^']|'')*)';\s*)?exit\s+0\s*\};\s*/i
 const POWERSHELL_STRIP_PREFIXES = [
@@ -81,12 +81,17 @@ const isAllowedPaneGuardOutput = (out: string | null | undefined, a: string): bo
   out === '{}' ||
   (out === '{"continue":true}' && a === 'cursor') ||
   (out === '{"decision":""}' && isAgy(a))
-const isAllowedHookEnvAssignment = (name: string, val: string, deps: PowerShellOwnershipDeps) =>
+const isAllowedHookEnvAssignment = (
+  name: string,
+  val: string,
+  deps: PowerShellOwnershipDeps,
+  guarded: boolean
+) =>
   name === 'ORCA_CURSOR_HOOK_RESPONSE'
     ? deps.agentName === 'cursor' && (val === '{}' || val === '{"continue":true}')
     : name === 'ORCA_COPILOT_HOOK_EVENT'
       ? deps.agentName === 'copilot' && deps.isAllowedBatchArg('copilot', val)
-      : isAgy(deps.agentName) && /^[A-Za-z_]+$/.test(val)
+      : !guarded && isAgy(deps.agentName) && /^[A-Za-z_]+$/.test(val)
 
 type ReplyState = string | null | undefined | false
 const mergeReply = (cur: ReplyState, next: string | null, a: string): ReplyState =>
@@ -145,7 +150,11 @@ export function isManagedPowerShellScript(
     }
     const sm = norm.match(STRICT_ORCA_SCRIPT_PATH)
     if (deps.nativeExeSuffix.test(norm)) {
-      return arg === deps.agentName && sm?.[1].toLowerCase() === WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
+      return (
+        (pane !== null || requireStrictRoot) &&
+        arg === deps.agentName &&
+        sm?.[1].toLowerCase() === WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
+      )
     }
     const ok =
       pane !== null || requireStrictRoot
@@ -177,17 +186,20 @@ export function isManagedPowerShellEncodedCommand(
     return false
   }
   let rest = Buffer.from(match[3], 'base64').toString('utf16le').trim()
+  let hasInnerPane = false
   for (const prefix of POWERSHELL_STRIP_PREFIXES) {
     rest = rest.replace(prefix, '')
     const pane = rest.match(POWERSHELL_PANE_GUARD_PREFIX)
     if (pane) {
       reply = mergeReply(reply, pane[1]?.replaceAll("''", "'") ?? null, deps.agentName)
+      hasInnerPane = true
       guarded = true
       rest = rest.slice(pane[0].length)
     }
   }
   if (
     reply === false ||
+    (deps.agentName === 'cursor' && (inline !== null) !== hasInnerPane) ||
     (guarded &&
       (!CANONICAL_POWERSHELL_EXE.test(match[1]) || match[2].trim().toLowerCase() !== '-noprofile'))
   ) {
@@ -200,7 +212,7 @@ export function isManagedPowerShellEncodedCommand(
     m = rest.match(POWERSHELL_ENV_ASSIGNMENT)
   ) {
     const val = m[2].replaceAll("''", "'")
-    if (!isAllowedHookEnvAssignment(m[1], val, deps)) {
+    if (!isAllowedHookEnvAssignment(m[1], val, deps, guarded)) {
       return false
     }
     if (m[1].toUpperCase() === 'ORCA_CURSOR_HOOK_RESPONSE') {

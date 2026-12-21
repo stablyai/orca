@@ -62,7 +62,11 @@ function isManagedScriptPath(rawPath: string, scriptNames: ReadonlySet<string>):
   return unquoted !== null && isManagedScriptPathValue(unquoted, scriptNames)
 }
 
-function isManagedDirectShellCommand(command: string, scriptNames: ReadonlySet<string>): boolean {
+function isManagedDirectShellCommand(
+  command: string,
+  scriptNames: ReadonlySet<string>,
+  exactRawPath?: string
+): boolean {
   let rest = command.trim()
   if (rest.startsWith(HOOK_PARENT_CAPTURE)) {
     rest = rest.slice(HOOK_PARENT_CAPTURE.length).trimStart()
@@ -74,7 +78,9 @@ function isManagedDirectShellCommand(command: string, scriptNames: ReadonlySet<s
     rest = rest.slice(0, -' || :'.length).trimEnd()
   }
   const withoutShell = rest.replace(DIRECT_POSIX_SHELL_PREFIX, '')
-  return isManagedScriptPath(withoutShell, scriptNames)
+  return exactRawPath !== undefined
+    ? withoutShell === exactRawPath
+    : isManagedScriptPath(withoutShell, scriptNames)
 }
 
 function isManagedNativeExecutableCommand(command: string, agentName: string): boolean {
@@ -145,7 +151,11 @@ function isOrcaRuntimeHomeFallback(fallback: string): boolean {
   )
 }
 
-function isManagedPosixIfWrapper(command: string, scriptNames: ReadonlySet<string>): boolean {
+function isManagedPosixIfWrapper(
+  command: string,
+  scriptNames: ReadonlySet<string>,
+  exactRawPath?: string
+): boolean {
   const trimmed = command.trim()
   if (!trimmed.startsWith('if ') || !trimmed.endsWith('; fi')) {
     return false
@@ -172,9 +182,13 @@ function isManagedPosixIfWrapper(command: string, scriptNames: ReadonlySet<strin
     const afterThen = rest.slice(thenIdx + '; then '.length)
     const nextIdx = afterThen.search(/; (?:elif|else) /)
     const body = nextIdx === -1 ? afterThen : afterThen.slice(0, nextIdx)
+    const pathMatches =
+      exactRawPath !== undefined
+        ? (path: string) => path === exactRawPath
+        : (path: string) => isManagedScriptPath(path, scriptNames)
     if (
-      !isOrcaPosixCondition(condition, (path) => isManagedScriptPath(path, scriptNames)) ||
-      !isManagedDirectShellCommand(body, scriptNames)
+      !isOrcaPosixCondition(condition, pathMatches) ||
+      !isManagedDirectShellCommand(body, scriptNames, exactRawPath)
     ) {
       return false
     }
@@ -198,14 +212,15 @@ function isManagedPosixWrapperCommand(command: string, deps: PowerShellOwnership
   }
   const runtimeHome = parseOrcaRuntimeHomeCommand(rest)
   if (runtimeHome) {
-    const [missing, winScript, psInv, psFb, winFb, posix] = runtimeHome
+    const [missing, winScript, psInv, psFb, winFb, posix, scriptBase] = runtimeHome
+    const exactPosixOperand = `"\${HOME-}/.orca/agent-hooks/${scriptBase}.sh"`
     return (
       isOrcaRuntimeHomeFallback(missing) &&
       isManagedScriptPath(winScript, deps.scriptNames) &&
       isManagedPowerShellEncodedCommand(psInv, deps) &&
       isOrcaPosixFallback(psFb) &&
       isOrcaPosixFallback(winFb) &&
-      isManagedPosixIfWrapper(posix, deps.scriptNames)
+      isManagedPosixIfWrapper(posix, deps.scriptNames, exactPosixOperand)
     )
   }
   return isManagedPosixIfWrapper(rest, deps.scriptNames)

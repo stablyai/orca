@@ -157,6 +157,10 @@ export function withPreviousManagedAsync(
   return async === undefined ? hook : { ...hook, async }
 }
 
+export function hasNonEmptySiblingArgs(record: Record<string, unknown>): boolean {
+  return record.args !== undefined && !(Array.isArray(record.args) && record.args.length === 0)
+}
+
 function directDefinitionKeyIsManaged(
   definition: HookDefinition,
   key: 'command' | 'bash' | 'powershell',
@@ -167,7 +171,7 @@ function directDefinitionKeyIsManaged(
     return false
   }
   // Orca never writes sibling `args` on top-level definitions; preserve any definition that carries them.
-  if (key === 'command' && Array.isArray(definition.args) && definition.args.length > 0) {
+  if (hasNonEmptySiblingArgs(definition)) {
     return false
   }
   return isManagedCommand(value)
