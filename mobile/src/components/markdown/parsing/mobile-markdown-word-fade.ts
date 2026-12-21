@@ -61,6 +61,19 @@ function markFading(node: Nodes, end: number, from: number, starts: Map<Nodes, n
   return end
 }
 
+/** Whether `node`'s first words are in the fade window, so what draws with them fades too. */
+export function mobileMarkdownStartsInFade(
+  node: Nodes,
+  fade: MobileMarkdownWordFade | undefined
+): boolean {
+  let first: Nodes | undefined = node
+  while (first && first.type !== 'text' && first.type !== 'inlineCode') {
+    first = 'children' in first ? first.children[0] : undefined
+  }
+  const start = first && fade?.starts.get(first)
+  return start !== undefined && start >= fade!.steps[0]!
+}
+
 /** The words drawn in the last fade window, while text grows on the page. New text lands at the
  *  end, so they are the drawing's last characters. Text there on the first growing draw (a reply
  *  mounted mid-stream) and text drawn settled (history) never fade; nor does anything under
