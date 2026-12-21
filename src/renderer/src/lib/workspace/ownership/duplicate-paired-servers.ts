@@ -10,7 +10,7 @@ import { getWorktreeRemovalAmbiguousError } from '@/store/slices/worktrees/listi
 
 type DuplicateServerEnvironment = Pick<
   PublicKnownRuntimeEnvironment,
-  'id' | 'name' | 'hostKeyFingerprint' | 'orcadDeployment'
+  'id' | 'name' | 'hostKeyFingerprint'
 >
 
 type WorkspaceOwnerRow = { id: string; hostId?: string; runtimeOwnerEnvironmentId?: string }
@@ -28,47 +28,20 @@ export type DuplicateServerState = {
   projectGroups?: readonly { id: string; executionHostId?: string | null }[]
 }
 
-const EMPTY_DUPLICATE_PARTNERS: ReadonlyMap<string, DuplicateServerEnvironment> = new Map()
-const duplicatePartnerIndexes = new WeakMap<
-  readonly DuplicateServerEnvironment[],
-  ReadonlyMap<string, DuplicateServerEnvironment>
->()
-
-/** Maps each duplicated server's id to the first other server sharing its host key, once per catalog. */
-export function firstDuplicatePairedServerById(
-  environments: readonly DuplicateServerEnvironment[]
-): ReadonlyMap<string, DuplicateServerEnvironment> {
-  const cached = duplicatePartnerIndexes.get(environments)
-  if (cached) {
-    return cached
-  }
-  const firstTwo = new Map<string, [DuplicateServerEnvironment, DuplicateServerEnvironment?]>()
-  let hasDuplicate = false
-  for (const env of environments) {
-    if (!env.hostKeyFingerprint) {
-      continue
-    }
-    const pair = firstTwo.get(env.hostKeyFingerprint)
-    if (!pair) {
-      firstTwo.set(env.hostKeyFingerprint, [env])
-    } else if (!pair[1] && pair[0].id !== env.id) {
-      pair[1] = env
-      hasDuplicate = true
-    }
-  }
-  if (!hasDuplicate) {
-    duplicatePartnerIndexes.set(environments, EMPTY_DUPLICATE_PARTNERS)
-    return EMPTY_DUPLICATE_PARTNERS
-  }
-  const partners = new Map<string, DuplicateServerEnvironment>()
-  for (const env of environments) {
-    const pair = env.hostKeyFingerprint ? firstTwo.get(env.hostKeyFingerprint) : undefined
-    if (pair?.[1] && !partners.has(env.id)) {
-      partners.set(env.id, pair[0].id === env.id ? pair[1] : pair[0])
-    }
-  }
-  duplicatePartnerIndexes.set(environments, partners)
-  return partners
+export function duplicatePairedServerNames(
+  environments: readonly DuplicateServerEnvironment[],
+  environmentId: string
+): string[] {
+  const self = environments.find((environment) => environment.id === environmentId)
+  const key = self?.hostKeyFingerprint
+  return key
+    ? environments
+        .filter(
+          (environment) =>
+            environment.id !== environmentId && environment.hostKeyFingerprint === key
+        )
+        .map((environment) => environment.name)
+    : []
 }
 
 type PublisherRow = { hostId?: string | null; runtimeOwnerEnvironmentId?: string }

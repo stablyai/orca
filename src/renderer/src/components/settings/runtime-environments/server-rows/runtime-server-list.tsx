@@ -1,4 +1,4 @@
-import { useMemo, type ComponentProps } from 'react'
+import type { ComponentProps } from 'react'
 import {
   getOrcadSshDeployment,
   type PublicKnownRuntimeEnvironment
@@ -8,9 +8,7 @@ import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-ru
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { firstDuplicatePairedServerById } from '@/lib/workspace/ownership/duplicate-paired-servers'
-import { resolveRuntimeEnvironmentDisplayLabel } from '../../../sidebar/host-lifecycle/host-rename-remove'
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { duplicatePairedServerNames } from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import { migrationPhaseLabel } from '../managed-servers/managed-server-copy'
@@ -61,8 +59,6 @@ type RuntimeServerListProps = {
   onChanged: () => void
 }
 
-const selectLabelFields = <T,>(state: T): T => state
-
 export function RuntimeServerList({
   environments,
   detailsByEnvironmentId,
@@ -87,29 +83,6 @@ export function RuntimeServerList({
 }: RuntimeServerListProps): React.JSX.Element {
   const t = useTranslate()
   const { api, pending, targets, resumingId, resume, reload } = managedCatalog
-  const firstDuplicateById = firstDuplicatePairedServerById(environments)
-  const duplicateLabelState = useAppStoreFieldsWhen(
-    firstDuplicateById.size > 0,
-    ['settings', 'runtimeEnvironments', 'sshTargetLabels'],
-    selectLabelFields,
-    null
-  )
-  const duplicateNamesByEnvironmentId = useMemo(() => {
-    if (firstDuplicateById.size === 0 || !duplicateLabelState) {
-      return null
-    }
-    const labelByOtherId = new Map<string, readonly [string]>()
-    const byEnvId = new Map<string, readonly [string]>()
-    for (const [environmentId, other] of firstDuplicateById) {
-      let names = labelByOtherId.get(other.id)
-      if (!names) {
-        names = [resolveRuntimeEnvironmentDisplayLabel(duplicateLabelState, other)]
-        labelByOtherId.set(other.id, names)
-      }
-      byEnvId.set(environmentId, names)
-    }
-    return byEnvId
-  }, [firstDuplicateById, duplicateLabelState])
 
   if (environments.length === 0 && pending.length === 0) {
     // The Servers caption above already holds Add server, so the empty list is one quiet line.
@@ -134,7 +107,7 @@ export function RuntimeServerList({
       {environments.map((environment) => {
         const rowProps = {
           environment,
-          duplicateOfNames: duplicateNamesByEnvironmentId?.get(environment.id),
+          duplicateOfNames: duplicatePairedServerNames(environments, environment.id),
           details: detailsByEnvironmentId[environment.id],
           isActive: activeRuntimeEnvironmentId === environment.id,
           remoteUpdate: remoteServerUpdates.get(environment.id),
