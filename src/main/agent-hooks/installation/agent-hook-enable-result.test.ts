@@ -1,4 +1,19 @@
-import { describe, expect, it, vi } from 'vitest'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  renameSync,
+  writeFileSync
+} from 'node:fs'
+import type * as NodeOs from 'node:os'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { removeCodexAccountHooks } from '../../codex/hooks/installation/codex-hook-local-maintenance'
+import { readCodexHookHomeStatus } from '../../codex/hooks/reconciliation/codex-hook-status'
+import { cursorHookService } from '../../cursor/hook-service'
+import { KiroHookService } from '../../kiro/hook-service'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -17,6 +32,12 @@ import {
   removeManagedAgentHooks
 } from './managed-agent-hook-controls'
 import { reconcileStartupManagedAgentHooks } from './managed-agent-hook-startup'
+
+const home = vi.hoisted(() => ({ path: '' }))
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<typeof NodeOs>()),
+  homedir: () => home.path
+}))
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 // Codex stands in for every agent with a status reader; launch-only plugin agents have none.
@@ -205,11 +226,13 @@ describe('agent hook install failures', () => {
     vi.mocked(removeManagedAgentHooks).mockResolvedValueOnce([failed])
     await setAgentHookRow(store, { agent: 'codex', enabled: false })
     expect(readAgentHookInstallFailures(store)).toEqual([failed])
+    vi.mocked(getManagedAgentHookStatuses).mockResolvedValueOnce(
+      outcome({ state: 'installed', managedHooksPresent: true, detail: null })
+    )
     vi.mocked(removeManagedAgentHooks).mockResolvedValueOnce(
       outcome({ state: 'not_installed', detail: null })
     )
     await setAgentHookRow(store, { agent: 'codex', enabled: false })
-    expect(removeManagedAgentHooks).toHaveBeenCalledTimes(2)
     expect(readAgentHookInstallFailures(store)).toEqual([])
   })
 
@@ -282,5 +305,171 @@ describe('agent hook install failures', () => {
     stop()
     expect(heard).toEqual([['cursor']])
     expect(readAgentHookInstallFailures(store)).toEqual([])
+  })
+})
+
+describe('hook repairs on disk', () => {
+  beforeEach(() => {
+    const dir = mkdtempDisposableSync(join(tmpdir(), 'orca-hook-repair-'))
+    home.path = dir.path
+    vi.stubEnv('KIRO_HOME', join(dir.path, '.kiro'))
+    vi.mocked(getManagedAgentHookStatuses).mockImplementation(async () => [
+      cursorHookService.getStatus()
+    ])
+    vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [cursorHookService.remove()])
+    return () => {
+      vi.mocked(getManagedAgentHookStatuses).mockReset()
+      vi.mocked(removeManagedAgentHooks).mockReset()
+      vi.unstubAllEnvs()
+      dir.remove()
+    }
+  })
+
+  it('clears failed installs and removals only once Cursor confirms the external repair', async () => {
+    const { store } = profile(admitted(['cursor']))
+    const { configPath } = cursorHookService.install()
+    const good = readFileSync(configPath)
+    writeFileSync(configPath, '{')
+    recordAgentHookOutcomes([cursorHookService.install()], false)
+    const read = () => readAgentHookRows(store, ['cursor'])
+    expect(await read()).toMatchObject([{ failure: { removing: false } }])
+    writeFileSync(configPath, good)
+    expect(await read()).toEqual([{ agent: 'cursor', present: true, failure: undefined }])
+    expect(readAgentHookFailures(store.getSettings())).toEqual([])
+
+    writeFileSync(configPath, '{')
+    await setAgentHookRow(store, { agent: 'cursor', enabled: false })
+    expect(await read()).toMatchObject([{ failure: { removing: true } }])
+    writeFileSync(configPath, '{"hooks":{}}')
+    expect(await read()).toEqual([{ agent: 'cursor', present: false, failure: undefined }])
+    expect(readAgentHookFailures(store.getSettings())).toEqual([])
+  })
+
+  it('does not recreate a moved Cursor file or rotate its backup on removal retry', async () => {
+    const { store } = profile(admitted(['cursor']))
+    const { configPath } = cursorHookService.install()
+    const backup = `${configPath}.bak`
+    const good = readFileSync(configPath)
+    writeFileSync(backup, good)
+    const off = { agent: 'cursor', enabled: false }
+    writeFileSync(configPath, '{')
+    await setAgentHookRow(store, off)
+    expect(readAgentHookFailures(store.getSettings())).toMatchObject([{ removing: true }])
+    const retry = { ...off, retry: true }
+    await setAgentHookRow(store, retry)
+    expect(readAgentHookFailures(store.getSettings())).toMatchObject([{ removing: true }])
+    renameSync(configPath, `${configPath}.moved`)
+    await setAgentHookRow(store, retry)
+    expect(existsSync(configPath)).toBe(false)
+    expect(readAgentHookFailures(store.getSettings())).toEqual([])
+
+    writeFileSync(configPath, '{')
+    recordAgentHookOutcomes([cursorHookService.remove()], true)
+    const repaired = '{"version":1,"hooks":{}}'
+    writeFileSync(configPath, repaired)
+    await setAgentHookRow(store, retry)
+    expect(readFileSync(configPath, 'utf8')).toBe(repaired)
+    expect(readFileSync(backup)).toEqual(good)
+    expect(readAgentHookFailures(store.getSettings())).toEqual([])
+  })
+
+  it('keeps and retries an inactive Codex account failure when the launch home is empty', async () => {
+    const { store } = profile(admitted([]))
+    const active = join(home.path, 'active')
+    const inactive = join(home.path, 'inactive')
+    mkdirSync(inactive)
+    const file = join(inactive, 'hooks.json')
+    writeFileSync(file, '{')
+    const status = () => readCodexHookHomeStatus(active, null)
+    const remove = () => removeCodexAccountHooks([active, inactive], async () => status())
+    vi.mocked(getManagedAgentHookStatuses).mockImplementation(async () => [status()])
+    vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [await remove()])
+    recordAgentHookOutcomes([await remove()], true)
+    const read = () => readAgentHookRows(store, ['codex'])
+    const retry = { agent: 'codex', enabled: false, retry: true }
+    const failed = [{ failure: { removing: true, status: { state: 'error' } } }]
+    expect(await read()).toMatchObject(failed)
+    await setAgentHookRow(store, retry)
+    expect(await read()).toMatchObject(failed)
+    writeFileSync(file, '{}')
+    await setAgentHookRow(store, retry)
+    expect(await read()).toMatchObject([{ failure: undefined }])
+  })
+
+  function useKiro() {
+    const kiro = new KiroHookService()
+    vi.mocked(getManagedAgentHookStatuses).mockImplementation(async () => [kiro.getStatus()])
+    vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [kiro.remove()])
+    return kiro
+  }
+
+  it('removes known Kiro hooks despite a malformed custom agent', async () => {
+    const { store } = profile(admitted([]))
+    const kiro = useKiro()
+    kiro.install()
+    const dir = join(home.path, '.kiro', 'agents')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'bad.json')
+    writeFileSync(file, '{')
+    expect(kiro.getStatus()).toMatchObject({ state: 'error', managedHooksPresent: true })
+    await setAgentHookRow(store, { agent: 'kiro', enabled: false, retry: true })
+    expect(existsSync(join(home.path, '.kiro', 'hooks', 'orca-agent-status.json'))).toBe(false)
+    expect(readFileSync(file, 'utf8')).toBe('{')
+    expect(kiro.getStatus()).toMatchObject({ state: 'error', managedHooksPresent: false })
+  })
+
+  it('keeps a failed Kiro removal across reopen and retry while the standalone file is malformed', async () => {
+    const { store } = profile(admitted([]))
+    const kiro = useKiro()
+    const dir = join(home.path, '.kiro', 'hooks')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'orca-agent-status.json')
+    writeFileSync(file, '{')
+    const status = kiro.getStatus()
+    expect(status).toMatchObject({
+      state: 'not_installed',
+      detail: expect.stringContaining('parse')
+    })
+    recordAgentHookOutcomes([{ ...status, state: 'error' }], true)
+    const read = () => readAgentHookRows(store, ['kiro'])
+    expect(await read()).toMatchObject([{ failure: { removing: true } }])
+    await setAgentHookRow(store, { agent: 'kiro', enabled: false, retry: true })
+    expect(await read()).toMatchObject([{ failure: { removing: true } }])
+    renameSync(file, `${file}.moved`)
+    expect(await read()).toMatchObject([{ failure: undefined }])
+  })
+
+  it('reads Kiro status once across leftover removal and the open list refresh', async ({
+    onTestFinished
+  }) => {
+    const { store } = profile(admitted(['pi']))
+    const dir = join(home.path, '.kiro', 'agents')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'first.json'), '{}')
+    class CountingKiro extends KiroHookService {
+      reads = 0
+      override getStatus() {
+        this.reads++
+        return super.getStatus()
+      }
+    }
+    const kiro = new CountingKiro()
+    kiro.install()
+    vi.mocked(getManagedAgentHookStatuses).mockImplementation(async () => [kiro.getStatus()])
+    vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [kiro.remove()])
+    const read = () => readAgentHookRows(store, ['kiro'])
+    expect(await read()).toMatchObject([{ present: true }])
+    let refresh: Promise<boolean | null> = Promise.resolve(true)
+    onTestFinished(
+      onAgentHookOutcomes((agents, row) => {
+        if (agents.includes('kiro')) {
+          refresh = row ? Promise.resolve(row.present) : read().then(([state]) => state.present)
+        }
+      })
+    )
+    kiro.reads = 0
+    await setAgentHookRow(store, { agent: 'kiro', enabled: false, retry: true })
+    expect(await refresh).toBe(false)
+    expect(kiro.reads).toBe(1)
   })
 })

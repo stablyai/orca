@@ -29,7 +29,11 @@ import {
 } from './managed-agent-hook-controls'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
-import { readAgentHookFailures, recordAgentHookOutcomes } from './agent-hook-outcomes'
+import {
+  isCodexLaunchHomeAbsent,
+  readAgentHookFailures,
+  recordAgentHookOutcomes
+} from './agent-hook-outcomes'
 
 export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
 type RowCommand = {
@@ -101,11 +105,11 @@ export function agentHookTransition(
     if (row.enabled) {
       return { patch: {}, targets }
     }
-    if (failed.has(row.agent)) {
-      return { patch: {}, targets, remove: true }
-    }
     return {
-      patch: enabled || selected.length ? {} : agentHookMasterPatch(admission, false),
+      patch:
+        enabled || selected.length || failed.has(row.agent)
+          ? {}
+          : agentHookMasterPatch(admission, false),
       targets,
       remove: true,
       checkLeftover: row.agent
@@ -157,11 +161,12 @@ export function prepareAgentHookEdit(
     if (change.checkLeftover) {
       // A newer turn-on can commit while we check for hooks left behind after a restart.
       const [status] = await getManagedAgentHookStatuses([change.checkLeftover])
-      if (
-        !status?.managedHooksPresent ||
-        isAgentStatusHooksEnabledForAgent(store.getSettings(), change.checkLeftover)
-      ) {
+      if (!status || isAgentStatusHooksEnabledForAgent(store.getSettings(), change.checkLeftover)) {
         return []
+      }
+      // Even with a read error, the remover can clean up known entries.
+      if (!status.managedHooksPresent && !isCodexLaunchHomeAbsent(status)) {
+        return status.componentError ? [] : [status]
       }
     }
     if (change.remove) {
@@ -203,7 +208,7 @@ export function prepareAgentHookEdit(
       const removing = change.remove === true || result.agentStatusHooksEnabled === false
       const hookResult = dispatch(previous, result, source).then(
         (statuses) => {
-          recordAgentHookOutcomes(statuses, removing)
+          recordAgentHookOutcomes(statuses, removing, change.checkLeftover)
           return statuses
         },
         (error: unknown) => {
