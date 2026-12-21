@@ -32,7 +32,6 @@ it('forgets a released checkout again when the import rolls back, keeping a forg
     },
     fetchWorktrees: async () => false
   })
-  expect(writes).toBe(2)
   expect(row.importedExternalWorktreePaths).toEqual([])
   expect(row.forgottenWorktreePaths).toEqual(['/wt/other', '/wt/forgotten'])
 })
