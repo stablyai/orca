@@ -15,6 +15,8 @@ export type BotsDbWorkerRequest = {
   op: string
   args: unknown[]
   reminderScope?: ItemReminderScope
+  /** Live host toggle for Slack item-question intents on items calls. */
+  slackIntentsEnabled?: boolean
 }
 
 export type BotsDbWorkerResponse =

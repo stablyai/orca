@@ -47,6 +47,7 @@ function isItemErrorCode(code: string | undefined): code is BotItemErrorCode {
 
 export class BotsDbWorkerClient {
   private readonly queue: WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse>
+  private readSlackIntentsEnabled?: () => boolean
 
   recoverReminders?: () => void
   reminderScope?: (path: string) => BotsDbWorkerRequest['reminderScope']
@@ -54,9 +55,12 @@ export class BotsDbWorkerClient {
 
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
-    private readonly timeoutMs = OPERATION_TIMEOUT_MS
+    private readonly timeoutMs = OPERATION_TIMEOUT_MS,
+    readSlackIntentsEnabled?: () => boolean
   ) {
+    this.readSlackIntentsEnabled = readSlackIntentsEnabled
     this.queue = new WorkerThreadRequestQueue({
+      name: 'orca-bots-db',
       factory,
       idleTeardownMs: IDLE_TEARDOWN_MS,
       maxConsecutiveDeaths: 2,
@@ -75,8 +79,14 @@ export class BotsDbWorkerClient {
     })
   }
 
+  /** Binds the live host toggle reader carried on every items request (survives worker restarts). */
+  setSlackIntentsEnabledReader(read: () => boolean): void {
+    this.readSlackIntentsEnabled = read
+  }
+
   /** One store call in the worker; a store's refusal comes back as the same error. */
   async call(store: BotsDbStoreName, path: string, op: string, args: unknown[]): Promise<unknown> {
+    const slackIntentsEnabled = store === 'items' ? this.readSlackIntentsEnabled?.() : undefined
     let reminderScope: BotsDbWorkerRequest['reminderScope']
     let response: BotsDbWorkerResponse
     try {
@@ -85,7 +95,15 @@ export class BotsDbWorkerClient {
           ? this.reminderScope?.(path)
           : undefined
       response = await this.queue.dispatch(
-        (id) => ({ id, store, path, op, args, ...(reminderScope ? { reminderScope } : {}) }),
+        (id) => ({
+          id,
+          store,
+          path,
+          op,
+          args,
+          ...(reminderScope ? { reminderScope } : {}),
+          ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
+        }),
         this.timeoutMs
       )
     } catch (error) {

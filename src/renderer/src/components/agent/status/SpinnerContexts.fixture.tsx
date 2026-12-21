@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { BotAvatarTile } from '@/components/bots/BotAvatar'
-import { BotPreviewEdge, BotPreviewPip } from '@/components/bots/bot-preview-indicators'
+import { BotPreviewEdge, BotPreviewWorkingRing } from '@/components/bots/bot-preview-indicators'
 import { PREVIEW_TRACK_HEIGHT } from '@/components/bots/use-bot-preview-scroll'
 import { NativeChatTurnActivityLine } from '@/components/native-chat/messages/reasoning/NativeChatTurnActivityLine'
 
@@ -8,7 +8,7 @@ import { NativeChatTurnActivityLine } from '@/components/native-chat/messages/re
 
 const FACES = ['Ada', 'Bo', 'Cy', 'Di', 'Ed', 'Fi']
 
-// M (edge) and F (face pip): the folded Bots strip, a hidden bot working past the right edge.
+// M (edge) and F (face ring): the folded Bots strip, a hidden bot working past the right edge.
 export const botStripEdge = defineFixture({
   width: 220,
   render: () => (
@@ -22,7 +22,7 @@ export const botStripEdge = defineFixture({
                 fallback={name[0]}
                 className="size-5 rounded-full bg-muted text-2xs"
               />
-              {index === 1 ? <BotPreviewPip signal="working" /> : null}
+              {index === 1 ? <BotPreviewWorkingRing /> : null}
             </span>
           ))}
         </div>

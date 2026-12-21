@@ -147,6 +147,7 @@ const BridgeClientMessageSchema = z.discriminatedUnion('type', [
     botItemLinks: z.literal(true).optional().catch(undefined),
     // Pages that scope /h/[hostId]/group/[groupId] by executionHost say so; older pages would run on the paired desktop.
     relayedGroupRooms: z.literal(true).optional().catch(undefined),
+    workspacePeerRoutes: z.literal(true).optional().catch(undefined),
     // Pages that read `connectorReturn` frames say so; older pages never receive one.
     connectorReturnFrames: z.literal(true).optional().catch(undefined)
   }),

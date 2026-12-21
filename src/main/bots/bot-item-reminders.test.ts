@@ -36,7 +36,9 @@ it('recovers committed reminders once and only closes on evidence for that poste
       wakes.push(to)
     }
   }
-  const store: BotItemsStore = BotItemsStore.open(':memory:', (signal) => queue.committed(signal))
+  const store: BotItemsStore = BotItemsStore.open(':memory:', {
+    committed: (signal) => queue.committed(signal)
+  })
   store.reminderScope = { botId, threads: new Map([[sessionId, binding]]) }
   let queue: ItemReminders = new ItemReminders(host)
   try {

@@ -20,6 +20,8 @@ export class BotItemsTransaction {
     protected readonly committed?: (item: BotItemCommitted) => void
   ) {}
 
+  protected beforeActionCommit(_actionId: number | null): void {}
+
   protected transaction<T>(write: () => T): T {
     if (this.readOnly) {
       const failure = botFailure('itemsReadOnly')
@@ -35,6 +37,7 @@ export class BotItemsTransaction {
     let signals: BotItemCommitted[]
     try {
       result = write()
+      this.beforeActionCommit(this.action)
       stageItemReminders(
         this.db,
         this.canMutateSchema ? this.reminderScope : undefined,

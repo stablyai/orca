@@ -20,7 +20,7 @@ it('recovers only opted-in committed events after lost worker response and lost 
     createdAt: 1
   }
   const scope = { botId, threads: new Map([[sessionId, binding]]) }
-  let store = BotItemsStore.open(path, () => {})
+  let store = BotItemsStore.open(path)
   const add = () =>
     store.add(
       {
@@ -46,8 +46,10 @@ it('recovers only opted-in committed events after lost worker response and lost 
     ).toThrow()
     expect(store.pendingReminders(botId)).toEqual([])
     store.dispose()
-    store = BotItemsStore.open(path, () => {
-      throw new Error('worker lost after commit')
+    store = BotItemsStore.open(path, {
+      committed: () => {
+        throw new Error('worker lost after commit')
+      }
     })
     store.reminderScope = scope
     expect(() => store.close(uid, 'done', 'ready', actor, undefined, 10)).toThrow(

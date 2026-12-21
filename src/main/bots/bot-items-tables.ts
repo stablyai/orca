@@ -42,10 +42,8 @@ export class BotItemsTables extends BotItemsTransaction {
     return row ? statusOf(row.status) : null
   }
 
-  byNumber(number: number): BotItemRecord | null {
-    const row = this.db
-      .prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`)
-      .get(number)
+  byNumber(n: number): BotItemRecord | null {
+    const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`).get(n)
     return row ? itemRecordOf(row) : null
   }
 

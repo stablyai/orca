@@ -4,6 +4,7 @@ import { getDefaultPersistedState } from '../../../../shared/orca-profiles/const
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
 export const NEW_PROFILE_COHORT_SEEDS = {
@@ -16,6 +17,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   nativeChatContinueInTerminalButton: false,
   floatingWorkspaceInSettings: false,
   workspaceBoardAvailable: false,
+  skillsPageAvailable: false,
   claudeCodeThemeSync: false,
   claudeCodeThemeSyncOffer: 'pending',
   experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
@@ -23,16 +25,19 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   worktreeCardStyleInSettings: false,
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
+  showPluginsButton: true,
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false,
-  orcaChatHistoryNoticeEligible: false
+  orcaChatHistoryNoticeEligible: false,
+  workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules()
 } as const satisfies Partial<GlobalSettings>
 
 /** Boolean cohorts frozen on first load: on for any profile saved before, the seed for a new one. */
 export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'floatingWorkspaceInSettings',
   'workspaceBoardAvailable',
+  'skillsPageAvailable',
   'worktreeCardStyleInSettings',
   'nativeChatMarkNewMessages',
   'nativeChatQueueFollowUps',
@@ -62,6 +67,7 @@ export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
 
 /** Hide change announcements a new user never saw and hold later nudges until onboarding settles. */
 export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
+  appRailIntroSeen: true,
   botFollowUpsChangeNoticeSeen: true,
   codexTerminalServerIsolationNoticeSeen: true,
   codexSharedSettingsNoticeSeen: true,

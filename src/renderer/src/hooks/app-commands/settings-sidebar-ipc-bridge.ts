@@ -7,16 +7,19 @@ import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/w
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { subscribeToUnpairedDeviceAuthNotification } from '../../components/mobile/pairing/unpaired-device-auth-notification'
 import { subscribeToDesktopPairingNotifications } from '../../components/mobile/pairing/desktop-pairing-notification-subscription'
-import { showDesktopPairingNotificationToast } from '../../components/mobile/pairing/DesktopPairingNotificationToast'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { reconcileAppRailPreview } from '@/store/slices/ui/app-rail-preview-preferences'
+import { openSkillsAfterSettings } from '@/runtime/window-ownership/open-skills-after-settings'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { registerMobilePairingIpcBridge } from '@/components/settings/mobile/pairing/mobile-qr-auto-generate'
+import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 
 export function openSettingsFromShortcut(): void {
   useAppStore.getState().openSettingsPage()
@@ -64,9 +67,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
   unsubs.push(window.api.ui.onOpenSettings(openSettingsFromShortcut))
   registerMobilePairingIpcBridge(unsubs)
 
-  const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.((shareId) => {
-    useAppStore.getState().openSkillShare(shareId)
-  })
+  const openSkillShare = (shareId: string): void =>
+    openSkillsAfterSettings(unsubs, () => appStoreActions.openSkillShare(shareId))
+  const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.(openSkillShare)
   if (unsubscribeOpenSkillShare) {
     unsubs.push(unsubscribeOpenSkillShare)
   }
@@ -86,7 +89,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     void pendingSkillShare
       .then((shareId) => {
         if (shareId) {
-          useAppStore.getState().openSkillShare(shareId)
+          openSkillShare(shareId)
         }
       })
       .catch(() => {})
@@ -139,16 +142,23 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     })
   )
 
+  // The toast card loads with the first notice; main already handed each over, so none is dropped.
+  const pairingToast = createLazyEventBridge(
+    () => import('../../components/mobile/pairing/DesktopPairingNotificationToast'),
+    'desktop-pairing-notification-toast'
+  )
   unsubs.push(
-    subscribeToDesktopPairingNotifications(window.api.mobile, (notification) => {
-      const store = useAppStore.getState()
-      showDesktopPairingNotificationToast(notification, {
-        openSettingsPage: store.openSettingsPage,
-        openSettingsTarget: store.openSettingsTarget,
-        revokeDevice: window.api.mobile.revokeDevice,
-        revokeRuntimeAccess: window.api.mobile.revokeRuntimeAccess
+    subscribeToDesktopPairingNotifications(window.api.mobile, (notification) =>
+      pairingToast.runConsumed(({ showDesktopPairingNotificationToast }) => {
+        const store = useAppStore.getState()
+        showDesktopPairingNotificationToast(notification, {
+          openSettingsPage: store.openSettingsPage,
+          openSettingsTarget: store.openSettingsTarget,
+          revokeDevice: window.api.mobile.revokeDevice,
+          revokeRuntimeAccess: window.api.mobile.revokeRuntimeAccess
+        })
       })
-    })
+    )
   )
 
   unsubs.push(
@@ -169,6 +179,12 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
         ? activeOwnerUpdates
         : updates
       useAppStore.setState({
+        ...(store.appRailPreview
+          ? {
+              appRailPreview: reconcileAppRailPreview(store, store.appRailPreview, settingsUpdates)
+                .appRailPreview
+            }
+          : {}),
         settings: {
           ...store.settings,
           ...settingsUpdates,

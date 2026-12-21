@@ -1,16 +1,15 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import { disposeParkedEditorModels } from '../editor/model-lifetime/retention/parked-editor-model-disposal'
+import { scheduleParkedEditorModelDisposal } from '../editor/model-lifetime/retention/parked-editor-model-disposal'
 import {
   EDITOR_PARK_SCOPE_ATTR,
   hasActiveDiffCommentDraft,
   useHasActiveDiffCommentDraft
 } from '../diff-comments/active-diff-comment-drafts'
-import { isCodeViewTab } from '../editor/save/queue/editor-save-disk-precondition'
 import {
   hasEditorFrameFlush,
   hasPendingEditorBufferChange
@@ -21,16 +20,66 @@ import { useUnparkedEditorSlotPresence } from '../terminal/workbench/unparked-ed
 
 const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 
-// Park Monaco code/diff editors quickly (15s) to free renderer memory while keeping rapid A<->B switching warm.
+// Park overflow background Monaco code/diff editors quickly (15s) to bound renderer memory.
 const HIDDEN_EDITOR_PARK_DELAY_MS = 15_000
-// Keep stateful rich editors (TipTap undo stack, CSV selection/viewport) warm for the full 60s window.
+// Keep stateful viewers (media, images, TipTap, CSV) and the most recently hidden Monaco panes warm for 60s.
 const STATEFUL_HIDDEN_EDITOR_PARK_DELAY_MS = 60_000
 
-function canSafelyParkHiddenEditor(fileId: string, viewStateId: string): boolean {
+type HiddenEditor = {
+  viewStateId: string
+  newer: HiddenEditor | null
+  older: HiddenEditor | null
+  notify: () => void
+}
+
+let newest: HiddenEditor | null = null
+const alwaysFalse = (): boolean => false
+const noopUnsubscribe = (): void => {}
+
+// Only the two most recently hidden panes stay warm. A mount or removal moves at most one other pane across that boundary.
+function registerHiddenMonacoScope(viewStateId: string, notify: () => void): () => void {
+  const entry: HiddenEditor = { viewStateId, notify, newer: null, older: newest }
+  if (newest) {
+    newest.newer = entry
+  }
+  newest = entry
+  entry.older?.older?.notify()
+  return () => {
+    const promoted = newest === entry || newest?.older === entry ? newest?.older?.older : null
+    if (entry.newer) {
+      entry.newer.older = entry.older
+    } else {
+      newest = entry.older
+    }
+    if (entry.older) {
+      entry.older.newer = entry.newer
+    }
+    promoted?.notify()
+  }
+}
+
+function hasActiveMediaPlayback(slotNode: HTMLDivElement | null): boolean {
+  if (!slotNode) {
+    return false
+  }
+  for (const media of slotNode.querySelectorAll<HTMLMediaElement>('audio, video')) {
+    if (!media.paused && !media.ended) {
+      return true
+    }
+  }
+  return false
+}
+
+function canSafelyParkHiddenEditor(
+  fileId: string,
+  viewStateId: string,
+  slotNode: HTMLDivElement | null
+): boolean {
   const state = useAppStore.getState()
-  // Never unmount a live plugin custom-editor iframe, unsent review comment draft, or unflushed/dirty editor.
+  // Never unmount a live plugin custom-editor iframe, actively playing media, unsent review comment draft, or unflushed/dirty editor.
   if (
     hasActiveDiffCommentDraft(viewStateId) ||
+    hasActiveMediaPlayback(slotNode) ||
     hasEditorFrameFlush(state, fileId) ||
     hasPendingEditorBufferChange(state, fileId)
   ) {
@@ -76,25 +125,32 @@ export function TabGroupEditorSlot({
   const hasDiffCommentDraft = useHasActiveDiffCommentDraft(
     shouldTrackParking ? activeViewStateId : null
   )
-  const parkPolicy = useAppStoreFieldsWhen(
+  const isDirty = useAppStoreFieldsWhen(
     shouldTrackParking,
-    ['openFiles', 'editorViewMode', 'markdownViewMode', 'settings'],
-    (state) => {
-      const openFile = firstOpenFileById(state.openFiles, activeFileId)
-      if (!openFile) {
-        return 'clean-fast' as const
+    ['openFiles'],
+    (state) => firstOpenFileById(state.openFiles, activeFileId)?.isDirty === true,
+    false
+  )
+  const trackMonaco = shouldTrackParking && !isDirty && !hasDiffCommentDraft
+  const subscribeWarmScope = useCallback(
+    (notify: () => void) => {
+      if (
+        !trackMonaco ||
+        !slotNodeRef.current?.querySelector('[data-editor-monaco-surface="true"]')
+      ) {
+        return noopUnsubscribe
       }
-      if (openFile.isDirty) {
-        return 'dirty' as const
-      }
-      // Park Monaco code/diff editors quickly (15s); keep stateful rich/PR/preview tabs warm for 60s.
-      const isFastMonacoView =
-        openFile.mode === 'diff' ||
-        (openFile.mode === 'edit' &&
-          (state.editorViewMode?.[openFile.id] === 'changes' || isCodeViewTab(state, openFile)))
-      return isFastMonacoView ? ('clean-fast' as const) : ('clean-stateful' as const)
+      return registerHiddenMonacoScope(activeViewStateId, notify)
     },
-    'inactive' as const
+    [activeViewStateId, trackMonaco]
+  )
+  const isWarmMru = useSyncExternalStore(
+    subscribeWarmScope,
+    () =>
+      trackMonaco &&
+      (newest?.viewStateId === activeViewStateId ||
+        newest?.older?.viewStateId === activeViewStateId),
+    alwaysFalse
   )
 
   if (isVisible && (parked || disposalSettled)) {
@@ -115,46 +171,37 @@ export function TabGroupEditorSlot({
   }, [parked])
 
   useEffect(() => {
-    if (
-      isVisible ||
-      parked ||
-      parkPolicy === 'inactive' ||
-      parkPolicy === 'dirty' ||
-      hasDiffCommentDraft
-    ) {
+    if (!shouldTrackParking || isDirty || hasDiffCommentDraft) {
       return
     }
-    const hasOpenFindWidget = Boolean(slotNodeRef.current?.querySelector('.find-widget.visible'))
+    const slotNode = slotNodeRef.current
+    if (hasActiveMediaPlayback(slotNode)) {
+      return
+    }
+    // Only confirmed Monaco code/diff views outside the MRU warm set use the short 15s parking delay.
+    const isConfirmedMonacoSurface = Boolean(
+      slotNode?.querySelector('[data-editor-monaco-surface="true"]')
+    )
+    const hasOpenFindWidget = Boolean(slotNode?.querySelector('.find-widget.visible'))
     const delayMs =
-      parkPolicy === 'clean-stateful' || hasOpenFindWidget
+      !isConfirmedMonacoSurface || isWarmMru || hasOpenFindWidget
         ? STATEFUL_HIDDEN_EDITOR_PARK_DELAY_MS
         : HIDDEN_EDITOR_PARK_DELAY_MS
     const timer = window.setTimeout(() => {
-      if (canSafelyParkHiddenEditor(activeFileId, activeViewStateId)) {
+      if (canSafelyParkHiddenEditor(activeFileId, activeViewStateId, slotNodeRef.current)) {
         setParked(true)
       }
     }, delayMs)
     return () => {
       window.clearTimeout(timer)
     }
-  }, [activeFileId, activeViewStateId, hasDiffCommentDraft, isVisible, parkPolicy, parked])
+  }, [activeFileId, activeViewStateId, hasDiffCommentDraft, isDirty, isWarmMru, shouldTrackParking])
 
   useEffect(() => {
-    if (isVisible || !parked) {
+    if (isVisible || !parked || !hasMountedEditorRef.current) {
       return
     }
-    if (!hasMountedEditorRef.current) {
-      setDisposalSettled(true)
-      return
-    }
-    // Defer until after MonacoEditor's unmount detaches its model; cancel if revealed first.
-    const timer = window.setTimeout(() => {
-      disposeParkedEditorModels(activeFileId)
-      setDisposalSettled(true)
-    }, 0)
-    return () => {
-      window.clearTimeout(timer)
-    }
+    return scheduleParkedEditorModelDisposal(activeFileId, () => setDisposalSettled(true))
   }, [activeFileId, isVisible, parked])
 
   if (!isVisible && parked) {
