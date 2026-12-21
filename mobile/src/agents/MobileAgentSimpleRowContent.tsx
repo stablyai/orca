@@ -44,7 +44,7 @@ export function MobileAgentSimpleRowContent(props: {
   const age = useAgentAge(row.timeAt)
   // The age sits under the mark, so the right edge scans for recency.
   const lines = simpleSessionLines(row, props.footer, props.computer)
-  const where = lines.detail
+  const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
       avatar={mobileBotAvatarSource(
@@ -94,9 +94,14 @@ export function MobileAgentSimpleRowContent(props: {
       </View>
       {where || age ? (
         <View style={styles.whereLine}>
-          {where ? (
+          {lines.detail ? (
             <Text style={[styles.where, styles.whereCapped]} numberOfLines={1}>
-              {where}
+              {lines.detail}
+            </Text>
+          ) : null}
+          {lines.place ? (
+            <Text style={styles.where} numberOfLines={1}>
+              {lines.detail ? ` · ${lines.place}` : lines.place}
             </Text>
           ) : null}
           {age ? <Text style={styles.age}>{age}</Text> : null}
@@ -184,35 +189,32 @@ export type SimpleSessionLines = {
   title: string
   /** The title is the chat's own (a bot's, a worker's, or a row grouped under its workspace). */
   chatTitle: boolean
-  /** The grey line; null leaves the row one line, its name centred. */
+  /** The chat or request under the title, capped so where and when stay visible. */
   detail: string | null
+  /** Where it runs: its relay host, and its computer when the list names computers. */
+  place: string | null
 }
 
 /** A Simple session row leads with the workspace, the name its owner gave the work, and puts the chat
- *  (its name, else the first message) under it. A bot leads with its name over its last request (its
- *  computer when it has none and the list names computers); a worker, and a row whose section already
- *  names its workspace, keep the chat's title. */
+ *  (its name, else the first message) under it. A bot leads with its name over its last request; a
+ *  worker, and a row whose section already names its workspace, keep the chat's title. With neither
+ *  detail nor place the row is one line, its name centred. */
 export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
   computer: string | null
 ): SimpleSessionLines {
+  const place = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
   if (row.entry.bot) {
-    return {
-      title: row.title,
-      chatTitle: true,
-      detail: botLatestRequestLine(row.entry.agent) || computer
-    }
+    const detail = botLatestRequestLine(row.entry.agent) || null
+    return { title: row.title, chatTitle: true, detail, place }
   }
   const workspace = row.entry.workspaceName.trim()
   if (footer === 'workspace' && row.depth === 0 && workspace) {
-    return {
-      title: workspace,
-      chatTitle: false,
-      detail: row.title === workspace ? null : row.title
-    }
+    const detail = row.title === workspace ? null : row.title
+    return { title: workspace, chatTitle: false, detail, place }
   }
-  return { title: row.title, chatTitle: true, detail: null }
+  return { title: row.title, chatTitle: true, detail: null, place }
 }
 
 // A person's request names them when the host knows who ("Ana · …"); an automation's run names the

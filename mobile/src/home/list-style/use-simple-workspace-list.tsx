@@ -47,19 +47,12 @@ export function useSimpleWorkspaceList(props: {
   renderBotItem: (info: { item: WorkspaceListItem }) => ReactElement
 }) {
   const { searching, collapsedGroups, onToggleCollapsed, computerOf } = props
-  const folds = useInactiveFolds(props.sections, !searching)
   const reduced = useReduceMotion()
   const keyOf = useCallback(
     (item: WorkspaceListItem) =>
       childKey(computerOf(item.row), item.view.sectionListKey ?? getWorktreeRowIdentity(item.row)),
     [computerOf]
   )
-  const lineage = useLineageFolds({
-    sections: folds.sections,
-    onToggle: props.onToggleLineage,
-    keyOf,
-    reduced
-  })
   // Listed rows carry scoped ids, drawn rows wire ids; both key to the same computer, host and workspace.
   const attentionKeyOf = useCallback(
     (row: Worktree) => {
@@ -69,6 +62,17 @@ export function useSimpleWorkspaceList(props: {
     [computerOf]
   )
   const childrenNeedingYou = useChildrenNeedingYou(props.allRows, attentionKeyOf)
+  const holdsAttention = useCallback(
+    ({ row }: WorkspaceListItem) => (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0) > 0,
+    [childrenNeedingYou, attentionKeyOf]
+  )
+  const folds = useInactiveFolds(props.sections, !searching, holdsAttention)
+  const lineage = useLineageFolds({
+    sections: folds.sections,
+    onToggle: props.onToggleLineage,
+    keyOf,
+    reduced
+  })
   const firstKey = lineage.sections[0]?.key
 
   const renderSectionHeader = useCallback(

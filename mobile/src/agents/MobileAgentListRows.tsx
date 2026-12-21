@@ -232,10 +232,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const unread = row.unread === true
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
-  const lone =
-    props.simple &&
-    props.workersOpen === undefined &&
-    !simpleSessionLines(row, props.footer, computer).detail
+  const lines = props.simple ? simpleSessionLines(row, props.footer, computer) : null
+  const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
   return (
     <SwipeRowActions {...agentRowSwipeActions(row, props.handlers, colors, t)}>
       {(guardPress) => {

@@ -292,5 +292,5 @@ function readOnArrival(clients: MobileHomeData['allClients'], hostId: string, ro
   }
   void worktreeReadStateWrite
     .request(entry.client, { worktree: `id:${row.worktreeId}`, isUnread: false })
-    .catch(() => null)
+    .catch((error: unknown) => console.warn('[home] could not read the workspace on open', error))
 }

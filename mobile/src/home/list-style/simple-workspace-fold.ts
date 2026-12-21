@@ -41,7 +41,8 @@ export function isInactiveWorkspace(row: Worktree, view: WorktreeRowView, now: n
 /** Splits a section's rows by subtree: a parent folds with its children, and only when every one of them is inactive. */
 export function splitInactiveWorkspaces(
   items: readonly WorkspaceListItem[],
-  now: number
+  now: number,
+  held?: (item: WorkspaceListItem) => boolean
 ): { shown: WorkspaceListItem[]; folded: WorkspaceListItem[] } {
   const shown: WorkspaceListItem[] = []
   const folded: WorkspaceListItem[] = []
@@ -52,7 +53,9 @@ export function splitInactiveWorkspaces(
       end += 1
     }
     const tree = items.slice(start, end)
-    const inactive = tree.every((item) => isInactiveWorkspace(item.row, item.view, now))
+    const inactive = tree.every(
+      (item) => !held?.(item) && isInactiveWorkspace(item.row, item.view, now)
+    )
     ;(inactive ? folded : shown).push(...tree)
     start = end
   }

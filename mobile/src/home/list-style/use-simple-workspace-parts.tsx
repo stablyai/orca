@@ -7,14 +7,23 @@ import {
   getWorktreeDotStatus,
   hasWorktreeAgentState
 } from '../../worktree/workspace-list/workspace-list-ordering'
-import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import type {
+  Section,
+  WorkspaceListItem,
+  Worktree
+} from '../../worktree/workspace-list/workspace-list-types'
 import { getMobileWorkspaceLineageChildren } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { SimpleMoreRow } from './SimpleSectionHeading'
 import { splitInactiveWorkspaces } from './simple-workspace-fold'
 
 /** Folds each section's untouched workspaces under a "N more" row; a search lists everything. */
-export function useInactiveFolds(sections: readonly Section[], enabled: boolean) {
+export function useInactiveFolds(
+  sections: readonly Section[],
+  enabled: boolean,
+  /** A row the fold must leave shown, e.g. a collapsed parent whose child needs you. */
+  held?: (item: WorkspaceListItem) => boolean
+) {
   const t = useMobileTranslation()
   // Folding only needs the minute; each row ticks its own age.
   const now = useSharedNow(60_000)
@@ -51,7 +60,7 @@ export function useInactiveFolds(sections: readonly Section[], enabled: boolean)
       return { folded: [...sections], counts, shownCounts }
     }
     const folded = sections.map((section) => {
-      const { shown, folded: hidden } = splitInactiveWorkspaces(section.data, now)
+      const { shown, folded: hidden } = splitInactiveWorkspaces(section.data, now, held)
       if (hidden.length === 0) {
         return section
       }
@@ -61,7 +70,7 @@ export function useInactiveFolds(sections: readonly Section[], enabled: boolean)
       return { ...section, data: unfolded.has(section.key) ? [...shown, ...hidden] : shown }
     })
     return { folded, counts, shownCounts }
-  }, [enabled, sections, now, unfolded])
+  }, [enabled, sections, now, unfolded, held])
   const renderFooter = useCallback(
     (section: Section) => {
       const count = counts.get(section.key)

@@ -104,8 +104,12 @@ export function HostWorkspaceList({
   const { groupBy, agentActivityDisplayMode } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
   const reduced = useReduceMotion()
-  const inactive = useInactiveFolds(sections, !isSearching)
   const childrenNeedingYou = useChildrenNeedingYou(displayWorktrees, getWorktreeRowIdentity)
+  const holdsAttention = useCallback(
+    ({ row }: WorkspaceListItem) => (childrenNeedingYou.get(getWorktreeRowIdentity(row)) ?? 0) > 0,
+    [childrenNeedingYou]
+  )
+  const inactive = useInactiveFolds(sections, !isSearching, holdsAttention)
   const folds = useHostListFolds({
     sections: inactive.sections,
     collapsedGroups,
@@ -145,10 +149,13 @@ export function HostWorkspaceList({
   // Opening a workspace reads its flag, as arriving at it on the desktop does.
   const openRow = useCallback(
     (row: Worktree, paneKey?: string) => {
-      if (row.unread && !isReadOnly) {
-        rowWrites.current.setWorktreeUnread(row, false, 'arrival')
-      }
-      openWorktreeSession(row, paneKey)
+      openWorktreeSession(
+        row,
+        paneKey,
+        row.unread && !isReadOnly
+          ? () => rowWrites.current.setWorktreeUnread(row, false, 'arrival')
+          : undefined
+      )
     },
     [isReadOnly, openWorktreeSession]
   )

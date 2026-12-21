@@ -103,6 +103,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const host = view.hostContextLabel === props.computer ? null : view.hostContextLabel
   const project = props.hideProject ? null : item.repo
   const where = [project, props.computer, host].filter(Boolean).join(' · ')
+  const health = view.hostContextHealthLabel
   const depth = Math.min(Math.max(0, view.lineageDepth ?? 0), MAX_LINEAGE_STEPS)
   const childCount = view.lineageChildCount ?? 0
   const childLabel =
@@ -128,6 +129,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       : null,
     failed ? t('agents.sections.failed', 'Failed') : null,
     where,
+    health,
     when
   ]
     .filter(Boolean)
@@ -175,7 +177,13 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       }
     >
       {(guardPress, guardDragRelease) => (
-        <View style={[styles.cell, props.onBase && styles.cellOnBase]}>
+        <View
+          style={[
+            styles.cell,
+            props.onBase && styles.cellOnBase,
+            item.isActive && styles.cellActive
+          ]}
+        >
           {depth > 0 ? <LineageRail depth={depth} fades={props.lastChild === true} /> : null}
           {childCount > 0 && onToggleLineage && !view.lineageCollapsed ? (
             // Open children hang off a line that starts just under this row's state.
@@ -229,6 +237,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                         style={[
                           styles.face,
                           props.onBase && styles.cellOnBase,
+                          item.isActive && styles.cellActive,
                           index > 0 && styles.faceStacked
                         ]}
                       >
@@ -243,7 +252,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   </View>
                 ) : null}
               </View>
-              {session || where || when ? (
+              {session || where || health || when ? (
                 <View style={styles.whereLine}>
                   {session ? (
                     <Text style={[styles.where, styles.session]} numberOfLines={1}>
@@ -253,6 +262,11 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   {where ? (
                     <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
                       {session ? ` · ${where}` : where}
+                    </Text>
+                  ) : null}
+                  {health ? (
+                    <Text style={[styles.where, styles.health]}>
+                      {session || where ? ` · ${health}` : health}
                     </Text>
                   ) : null}
                   {/* Under the agent marks, so the right edge scans for recency. */}
@@ -334,6 +348,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Opaque on the page, so swipe actions stay hidden and the list scrolls cleanly under the bar.
   cell: { backgroundColor: colors.groupedPage },
   cellOnBase: { backgroundColor: colors.bgBase },
+  // The desktop's open workspace, as the card rows mark it.
+  cellActive: { backgroundColor: colors.bgPanel },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -381,6 +397,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // The chat's name gives way early so the time after it always shows.
   session: { flexShrink: 1, maxWidth: '70%' },
   whereRest: { flexShrink: 1, minWidth: 0 },
+  // A host's trouble word stays readable while its name truncates.
+  health: { flexShrink: 0, color: colors.statusAmber },
   when: {
     ...type.meta,
     marginLeft: 'auto',
