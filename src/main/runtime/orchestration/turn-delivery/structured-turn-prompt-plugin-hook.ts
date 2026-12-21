@@ -16,9 +16,9 @@ type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location' | 'stagedTarg
 
 // Why: a retried send reuses its operation id; asking plugins again could change its text, and the
 // host refuses a replay whose fingerprint changed.
-const decided = new Map<string, Promise<AgentJournalMessageItem>>()
-/** The agent plugins decided a send for; admission must still be sending to it. */
-const decidedFor = new Map<string, string>()
+/** The body to send and, when plugins were asked, the agent they decided it for. */
+type PromptDecision = { body: AgentJournalMessageItem; agent?: string }
+const decided = new Map<string, Promise<PromptDecision>>()
 const MAX_REMEMBERED_SENDS = 256
 
 type QuotedSpans = NonNullable<AgentJournalMessageItem['quoted']>
@@ -28,33 +28,32 @@ function textOf(body: AgentJournalMessageItem): string | null {
   return body.blocks.some((block) => block.type === 'text') ? messageWords(body) : null
 }
 
-function occurrences(text: string, part: string): number {
-  let count = 0
-  for (let at = text.indexOf(part); at !== -1; at = text.indexOf(part, at + 1)) {
-    count++
-  }
-  return count
-}
-
 /** Each quoted part found, in order, in the rewrite; null when one was changed or dropped, or the
- *  rewrite holds a copy no span marks, since an unmarked copy reads as the sender's own request. */
+ *  rewrite holds a copy no span covers, since an unmarked copy reads as the sender's own request. */
 export function remapQuotedSpans(
   original: string,
   rewritten: string,
   quoted: QuotedSpans
 ): QuotedSpans | null {
   const parts = quoted.map(([start, end]) => original.slice(start, end)).filter(Boolean)
-  const marked = new Map<string, number>()
-  parts.forEach((part) => marked.set(part, (marked.get(part) ?? 0) + 1))
   const spans: (readonly [number, number])[] = []
   let from = 0
   for (const part of parts) {
     const at = rewritten.indexOf(part, from)
-    if (at === -1 || occurrences(rewritten, part) !== marked.get(part)) {
+    if (at === -1) {
       return null
     }
     spans.push([at, at + part.length])
     from = at + part.length
+  }
+  const covered = (at: number, length: number) =>
+    spans.some(([start, end]) => start <= at && at + length <= end)
+  for (const part of parts) {
+    for (let at = rewritten.indexOf(part); at !== -1; at = rewritten.indexOf(part, at + 1)) {
+      if (!covered(at, part.length)) {
+        return null
+      }
+    }
   }
   return spans
 }
@@ -132,19 +131,18 @@ const sendKey = (sessionId: string, operationId: string) => `${sessionId}\n${ope
 
 function agentChanged(key: string, detail: string): PluginHookDeniedError {
   decided.delete(key)
-  decidedFor.delete(key)
   return new PluginHookDeniedError('agent.prompt.before', 'orca', `The chat's agent ${detail}.`)
 }
 
 async function firstDecision(
-  input: Parameters<typeof structuredTurnPromptPluginHook>[0],
+  input: Parameters<typeof structuredTurnPromptDecision>[0],
   prompt: string
-): Promise<AgentJournalMessageItem> {
+): Promise<PromptDecision> {
   const key = sendKey(input.sessionId, input.operationId)
   // The chat keeps what an earlier try sent, past this cache and across restarts.
   const sent = await input.readSent?.().catch(() => null)
   if (sent) {
-    return asSent(input.body, sent)
+    return { body: asSent(input.body, sent) }
   }
   for (let tries = 1; ; tries++) {
     const record = input.readRecord(input.sessionId)
@@ -153,15 +151,14 @@ async function firstDecision(
       !pluginHookWanted('agent.prompt.before') ||
       Buffer.byteLength(prompt, 'utf8') > TERMINAL_INPUT_MAX_BYTES
     ) {
-      return input.body
+      return { body: input.body }
     }
     const target = admitted(record, input.targetSelection)
     const decision = await decide(input.sessionId, target, input.body, prompt)
     // The staged agent can change while plugins decide: ask again for the one admission will use.
     const now = input.readRecord(input.sessionId)
     if (!now || admitted(now, input.targetSelection).provider === target.provider) {
-      decidedFor.set(key, target.provider)
-      return decision
+      return { body: decision, agent: target.provider }
     }
     if (tries === 3) {
       throw agentChanged(key, 'kept changing while plugins checked this message')
@@ -174,23 +171,26 @@ async function firstDecision(
 export function checkPromptDecisionAgent(input: {
   sessionId: string
   operationId: string
+  /** The agent plugins decided for, kept by the pending send itself. */
+  agent: string | undefined
   targetSelection?: StructuredAgentSessionTargetSelection
   readRecord: (sessionId: string) => ChatRecord | null
 }): void {
-  const key = sendKey(input.sessionId, input.operationId)
-  const agent = decidedFor.get(key)
-  const record = agent === undefined ? null : input.readRecord(input.sessionId)
-  if (record && admitted(record, input.targetSelection).provider !== agent) {
-    throw agentChanged(key, 'changed after plugins checked this message')
+  const record = input.agent === undefined ? null : input.readRecord(input.sessionId)
+  if (record && admitted(record, input.targetSelection).provider !== input.agent) {
+    throw agentChanged(
+      sendKey(input.sessionId, input.operationId),
+      'changed after plugins checked this message'
+    )
   }
 }
 
 /**
  * `agent.prompt.before` for a turn Orca sends into a chat (a connector message, mail, a task): the
  * body to send, with its text rewritten when a plugin changed it. Throws PluginHookDeniedError on a
- * deny. What a person types in an Orca chat is never hooked.
+ * deny. What a person types in an Orca chat, and a bot automation's prompt, are never hooked.
  */
-export function structuredTurnPromptPluginHook(input: {
+export function structuredTurnPromptDecision(input: {
   sessionId: string
   operationId: string
   body: AgentJournalMessageItem
@@ -200,7 +200,7 @@ export function structuredTurnPromptPluginHook(input: {
   readRecord: (sessionId: string) => ChatRecord | null
   /** The message this operation already put in the chat, if an earlier try got that far. */
   readSent?: () => Promise<AgentJournalMessageItem | null>
-}): Promise<AgentJournalMessageItem> {
+}): Promise<PromptDecision> {
   const { body, sessionId } = input
   const key = sendKey(sessionId, input.operationId)
   // Before the subscription check: a plugin toggled since the first try must not change a retry.
@@ -210,16 +210,22 @@ export function structuredTurnPromptPluginHook(input: {
   }
   // A connector's message (Slack, Linear, GitHub) is someone's text Orca relays, so it is hooked.
   const typedInOrca = input.personsMessage && body.origin !== 'connector'
-  if (typedInOrca || body.role !== 'user') {
-    return Promise.resolve(body)
+  // A bot automation's prompt is its owner's own instructions, like what a person types.
+  if (typedInOrca || body.origin === 'automation-run' || body.role !== 'user') {
+    return Promise.resolve({ body })
   }
   const prompt = textOf(body)
-  const next = prompt === null ? Promise.resolve(body) : firstDecision(input, prompt)
+  const next = prompt === null ? Promise.resolve({ body }) : firstDecision(input, prompt)
   if (decided.size >= MAX_REMEMBERED_SENDS) {
-    const oldest = decided.keys().next().value ?? ''
-    decided.delete(oldest)
-    decidedFor.delete(oldest)
+    decided.delete(decided.keys().next().value ?? '')
   }
   decided.set(key, next)
   return next
+}
+
+/** `structuredTurnPromptDecision`'s body alone. */
+export async function structuredTurnPromptPluginHook(
+  input: Parameters<typeof structuredTurnPromptDecision>[0]
+): Promise<AgentJournalMessageItem> {
+  return (await structuredTurnPromptDecision(input)).body
 }
