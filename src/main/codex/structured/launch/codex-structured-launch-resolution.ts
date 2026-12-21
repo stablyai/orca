@@ -30,7 +30,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
-  codexReplayAccount,
+  codexReplayAccountMatches,
   verifyCodexLaunchAccountBinding,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
@@ -197,8 +197,7 @@ export function codexStructuredLaunchPart(
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     if (
       basis.accountFence &&
-      (!preparedSelection ||
-        !agentSessionAccountHomesEqual(basis.accountFence, codexReplayAccount({ codexHome })))
+      (!preparedSelection || !codexReplayAccountMatches(basis.accountFence, codexHome))
     ) {
       throw launchAccountFencedError()
     }

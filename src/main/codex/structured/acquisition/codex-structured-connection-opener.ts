@@ -1,5 +1,4 @@
-import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { codexReplayAccount } from '../launch/codex-structured-launch-account'
+import { codexReplayAccountMatches } from '../launch/codex-structured-launch-account'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   isAgentSessionPreSpawnError,
@@ -254,7 +253,7 @@ export async function prepareCodexConnectionLaunch(
   })
   if (
     acquireInput.accountFence &&
-    !agentSessionAccountHomesEqual(acquireInput.accountFence, codexReplayAccount(resolvedLaunch))
+    !codexReplayAccountMatches(acquireInput.accountFence, resolvedLaunch.codexHome)
   ) {
     throw launchAccountFencedError()
   }

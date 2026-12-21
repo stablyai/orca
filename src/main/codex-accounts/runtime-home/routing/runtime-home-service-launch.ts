@@ -42,6 +42,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): string | null {
+    options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
     if (target?.runtime === 'wsl') {
       const wslTarget = this.resolveWslDefaultTarget(target)
       const homePath = this.getWslCodexHomePathForSelection(wslTarget)
@@ -56,12 +57,14 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       const perAccountHome = this.prepareSelfContainedManagedHomeForLaunch(
         selfContainedAccount,
         options?.unavailableManagedHomePath,
-        options?.deferConfigSync
+        options?.deferConfigSync,
+        options?.assertHome
       )
       if (perAccountHome) {
         return perAccountHome
       }
     }
+    options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
     if (this.isHostSystemDefaultRealHomeSelected(launchEnv)) {
       // Null leaves CODEX_HOME uninjected; refresh the retired mirror only for retained panes.
       this.copyMirrorLoginIntoEmptySystemHome()
@@ -120,6 +123,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
+    if (options?.assertHome) {
+      return this.prepareForCodexLaunch(target, launchEnv, options)
+    }
     if (target?.runtime !== 'wsl') {
       // Codex must start on linked history, so the launched home's pass finishes first; the
       // selection or the setting may change while it runs, so prepare until both held still.

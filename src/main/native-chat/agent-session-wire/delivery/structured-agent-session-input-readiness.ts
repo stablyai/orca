@@ -1,3 +1,4 @@
+import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
 import { sendReplayAccount } from '../startup/structured-agent-session-send-account'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
@@ -156,7 +157,8 @@ export async function assertStructuredAgentSessionInputReady(input: {
   const replayAccount = sendReplayAccount(session.journal, next.clientMessageId)
   if (
     (replayAccount &&
-      (!binding.accountHome ||
+      (!replayAccountIdentityCurrent(replayAccount) ||
+        !binding.accountHome ||
         !agentSessionAccountHomesEqual(replayAccount, binding.accountHome))) ||
     (selection?.messageId === next.clientMessageId &&
       !selection.current(

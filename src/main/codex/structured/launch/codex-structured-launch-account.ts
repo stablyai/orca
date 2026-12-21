@@ -1,3 +1,4 @@
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   agentSessionAccountHome,
   agentSessionAccountHomesEqual,
@@ -13,29 +14,18 @@ import type {
   CodexAppServerConnection,
   CodexLaunchAccountBinding
 } from '../../app-server/codex-app-server-connection-types'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { codexAuthEpochForHome } from './codex-auth-epoch'
 import {
-  getSystemCodexHomePath,
-  resolveOrcaManagedCodexHomePath
-} from '../../configuration/homes/codex-home-paths'
-import { syncSystemConfigIntoManagedCodexHome as mirrorConfig } from '../../configuration/settings/codex-config-mirror'
+  bindReplayAccountIdentity,
+  replayAccountIdentityCurrent
+} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 
 export type CodexPreparedLaunchAccount = {
   home: AgentSessionAccountHome
   route: AgentSessionLaunchedAccountRoute
   accountId?: string
-}
-
-export function refreshFencedCodexLaunchHome(
-  prepared: CodexPreparedLaunchAccount,
-  fence?: AgentSessionAccountHome
-): CodexPreparedLaunchAccount {
-  const { path } = requireLegacyAgentSessionAccountHome(prepared.home)
-  const owned = prepared.route === 'managed' || path === resolveOrcaManagedCodexHomePath()
-  if (owned && fence && agentSessionAccountHomesEqual(fence, prepared.home)) {
-    mirrorConfig({ runtimeHomePath: path, systemHomePath: getSystemCodexHomePath() })
-  }
-  return prepared
 }
 
 export function classifyPreparedCodexLaunchAccount(
@@ -117,8 +107,30 @@ export function codexReplayAccount(launch: {
   codexHome: string | null
   env?: NodeJS.ProcessEnv
 }): AgentSessionAccountHome {
-  return agentSessionAccountHome(
-    CODEX_STRUCTURED_AGENT,
-    launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
+  const path = launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
+  const epoch = codexAuthEpochForHome(path)
+  return bindReplayAccountIdentity(
+    agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path),
+    () => codexAuthEpochForHome(path) === epoch
   )
+}
+
+export function codexReplayAccountMatches(
+  fence: AgentSessionAccountHome,
+  codexHome: string | null
+): boolean {
+  return (
+    replayAccountIdentityCurrent(fence, true) &&
+    agentSessionAccountHomesEqual(fence, codexReplayAccount({ codexHome }))
+  )
+}
+
+export function codexReplayHomeGuard(fence: AgentSessionAccountHome | undefined) {
+  return fence
+    ? (path: string | null) => {
+        if (!codexReplayAccountMatches(fence, path)) {
+          throw launchAccountFencedError()
+        }
+      }
+    : undefined
 }

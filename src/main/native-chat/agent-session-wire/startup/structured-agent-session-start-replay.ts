@@ -1,3 +1,4 @@
+import { replayAccountIdentityCurrent } from './structured-agent-session-replay-identity'
 import { pinSendReplayAccount, sendReplayAccount } from './structured-agent-session-send-account'
 // A verdict an adapter allows to run again only once: a send's start spends its allowance at most
 // once, and every start that does not replay it ends with the verdict's own words.
@@ -167,7 +168,8 @@ export function structuredAgentSessionStartReplay(
       if (current === 'outOfBudget') {
         return refuse(result, replay.key, 'pastCeiling')
       }
-      return current.value !== null && !agentSessionAccountHomesEqual(current.value, launched)
+      return !replayAccountIdentityCurrent(launched) ||
+        (current.value !== null && !agentSessionAccountHomesEqual(current.value, launched))
         ? refuse(result, replay.key, 'accountChanged')
         : undefined
     }

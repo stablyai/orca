@@ -1,5 +1,7 @@
 import { OrcaRuntimeWithStructuredSessionAccountHome as AccountRuntime } from '../../../runtime/session-tabs/chat/structured-session-account-home'
-import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
+import { codexReplayAccount } from './codex-structured-launch-account'
+import { advanceCodexAuthEpochForHome } from './codex-auth-epoch'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -21,7 +23,7 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true })
   }
 })
-it('fences replay before config, trust and history writes', async () => {
+it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode) => {
   root = await mkdtemp(join(tmpdir(), 'codex-replay-fence-'))
   vi.stubEnv('HOME', join(root, 'home'))
   vi.stubEnv('USERPROFILE', join(root, 'home'))
@@ -64,31 +66,26 @@ it('fences replay before config, trust and history writes', async () => {
   await writeFile(join(to, 'config.toml'), untouched)
   const runtime = {
     accounts: { prepareHostAgentLaunch: async () => {} },
-    requireStore: () => ({ getSettings: () => ({}) }),
+    requireStore: () => ({ getSettings: () => ({ agentWorkspaceTrustEnabled: true }) }),
     structuredAgentLaunchEnv: () => ({}),
-    structuredAgentAccountHomeResolver:
-      (_agent: string, _worktree: string, purpose: 'launch' | 'identity') => async () =>
-        structuredAgentRuntimeMetadata('codex')!.resolveAccountHome(
-          { purpose, launchEnv: {}, location: record.location, workspacePath: async () => root },
-          {
-            prepareCodexLaunchHome: () => {
-              syncSystemConfigIntoManagedCodexHome({
-                runtimeHomePath: selected,
-                systemHomePath: systemHome
-              })
-              return selected
-            },
-            readCodexLaunchHome: () => selected,
-            getClaudeConfigDirectory: () => null,
-            stateDirectory: root,
-            hostLaunchEnvironment: async () => ({}),
-            launchArgs: () => [],
-            hostSettings: () => ({}),
-            workspaceTrustSettings: () => ({ agentWorkspaceTrustEnabled: true }),
-            workspaceTrustRepoDecision: () => 'pre-trust'
-          }
-        )
+    prepareCodexStructuredLaunchFn: ({ assertHome }: { assertHome?: (path: string) => void }) => {
+      assertHome?.(selected)
+      syncSystemCodexResourcesIntoManagedHome(selected)
+      syncSystemConfigIntoManagedCodexHome({
+        runtimeHomePath: selected,
+        systemHomePath: systemHome
+      })
+      return selected
+    },
+    resolveCodexStructuredLaunchHomeFn: () => selected,
+    structuredAgentAccountHomeResolver: (...args: unknown[]) =>
+      Reflect.apply(
+        Reflect.get(AccountRuntime.prototype, 'structuredAgentAccountHomeResolver'),
+        runtime,
+        args
+      )
   }
+
   const resolve = composeStructuredLaunch(
     CODEX_STRUCTURED_AGENT,
     {
@@ -113,15 +110,40 @@ it('fences replay before config, trust and history writes', async () => {
         )
     })
   )
-  const launch = (accountFence?: typeof record.accountHome) =>
+  const launch = (accountFence?: ReturnType<typeof codexReplayAccount>) =>
     prepareLaunch(resolve, { ...input, accountFence }, undefined)
+  await mkdir(join(systemHome, 'rules'), { recursive: true })
+  await mkdir(join(from, 'rules'), { recursive: true })
+  await writeFile(join(systemHome, 'rules', 'global.rules'), 'synthetic-old')
+  await writeFile(join(systemHome, 'rules', 'obsolete.rules'), 'synthetic-obsolete')
+  await writeFile(join(from, 'rules', 'default.rules'), 'synthetic-local')
   expect((await launch()).codexHome).toBe(from)
+  const fence = codexReplayAccount({ codexHome: from })
+  await writeFile(join(systemHome, 'rules', 'global.rules'), 'synthetic-new')
+  await rm(join(systemHome, 'rules', 'obsolete.rules'))
   await writeFile(join(systemHome, 'config.toml'), 'model = "synthetic-updated"\n')
-  expect((await launch(home(from))).codexHome).toBe(from)
+  advanceCodexAuthEpochForHome(to)
+  expect((await launch(fence)).codexHome).toBe(from)
   expect(await readFile(join(from, 'config.toml'), 'utf8')).toContain('synthetic-updated')
+  if (mode === 'rules') {
+    expect(await readFile(join(from, 'rules', '_orca-global-global.rules'), 'utf8')).toBe(
+      'synthetic-new'
+    )
+  }
+  expect(await readFile(join(from, 'rules', 'default.rules'), 'utf8')).toBe('synthetic-local')
+  if (mode === 'rules') {
+    expect(await readdir(join(from, 'rules'))).toEqual([
+      '_orca-global-global.rules',
+      'default.rules'
+    ])
+  }
   expect(await readFile(join(from, 'config.toml'), 'utf8')).toContain('trust_level = "trusted"')
+  if (mode === 'reauth') {
+    advanceCodexAuthEpochForHome(from)
+    await expect(launch(fence)).rejects.toSatisfy(isLaunchAccountFenced)
+  }
   selected = to
-  await expect(launch(home(from))).rejects.toSatisfy(isLaunchAccountFenced)
+  await expect(launch(fence)).rejects.toSatisfy(isLaunchAccountFenced)
   expect(await readFile(join(from, rollout), 'utf8')).toBe(contents)
   expect(await readFile(join(to, 'config.toml'), 'utf8')).toBe(untouched)
   expect(await readdir(to)).toEqual(['config.toml'])

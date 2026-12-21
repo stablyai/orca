@@ -1,3 +1,4 @@
+import { advanceCodexAuthEpochForHome } from '../../../../codex/structured/launch/codex-auth-epoch'
 import { AgentSessionAcquisitionExitProvenError } from '../../acquisition/structured-agent-session-acquisition-errors'
 import { CodexAppServerRequestError } from '../../../../codex/app-server/codex-app-server-request-error'
 import { sendReplayAccount } from '../../startup/structured-agent-session-send-account'
@@ -46,7 +47,7 @@ afterEach(async () => {
 })
 
 const modes =
-  'refused no-socket disconnected bare ambiguous retry-same retry-switch next-flight next-refusal'
+  'refused no-socket disconnected bare ambiguous retry-same retry-switch next-flight next-refusal retry-reauth'
 it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode) => {
   const SESSION = (chat = `unsent-${mode}`)
   daemon = new ProviderRelayHost({
@@ -134,6 +135,9 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
           deps: {
             modelCatalog: new AgentModelCatalogStore(),
             resolveLaunch: async () => {
+              if (attempts === 3 && mode === 'retry-reauth') {
+                advanceCodexAuthEpochForHome(selected)
+              }
               if (attempts === 3 && mode === 'retry-switch') {
                 selected = join(tmpdir(), 'synthetic-account-b')
               }
@@ -167,7 +171,7 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
                 )
                 throw new Error('expected refused relay')
               }
-              if (attempts === 2 && (mode === 'retry-same' || mode === 'retry-switch')) {
+              if (attempts === 2 && ['retry-same', 'retry-switch', 'retry-reauth'].includes(mode)) {
                 throw new AgentSessionAcquisitionExitProvenError(
                   new CodexAppServerRequestError(
                     'thread/start',
@@ -199,7 +203,10 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
           handleUnhandledFrame: () => {},
           forceCloseUnexpected: async () => true
         })
-          .then(async (acquired) => ({ ...acquired, link: (await adapter.acquire(input)).link }))
+          .then(async (acquired) => {
+            const child = await adapter.acquire(input)
+            return { ...acquired, link: child.link }
+          })
           .catch((error: unknown) => {
             throw codexAcquireFailure(error)
           })
@@ -251,9 +258,15 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
     await eventually(() => expect(state.runtimeState.startFlights.has(SESSION)).toBe(false))
     expect(rig.dispatch).not.toHaveBeenCalled()
     expect(opened).toBe(
-      mode === 'next-refusal' ? 3 : mode === 'retry-switch' || mode === 'next-flight' ? 2 : 1
+      mode === 'next-refusal'
+        ? 3
+        : mode === 'retry-switch' || mode === 'next-flight' || mode.endsWith('reauth')
+          ? 2
+          : 1
     )
-    expect(attempts).toBe(mode === 'retry-switch' || mode.startsWith('next-') ? 3 : 1)
+    expect(attempts).toBe(
+      mode === 'retry-switch' || mode === 'retry-reauth' || mode.startsWith('next-') ? 3 : 1
+    )
   }
   expect(spawnRequests).toBe(mode === 'disconnected' ? 0 : mode === 'next-refusal' ? 2 : 1)
   expect(daemon.liveCount).toBe(0)
