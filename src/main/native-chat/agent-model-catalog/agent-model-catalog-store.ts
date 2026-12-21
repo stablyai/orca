@@ -63,6 +63,7 @@ export type { AgentModelCatalogSessionAccess } from './agent-model-catalog-liste
 
 export class AgentModelCatalogStore {
   private readonly entries = new Map<string, AgentModelCatalogEntry>()
+  private readonly observationSeqs = new Map<string, number>()
   readonly failures: AgentModelCatalogFailures
   private readonly refreshes = new Map<string, InFlightListing>()
   private readonly listingWaiters = new AgentModelCatalogListingWaiters(
@@ -227,15 +228,26 @@ export class AgentModelCatalogStore {
     fingerprint: string,
     agent: string,
     success: AgentModelCatalogSuccess,
-    source: AgentModelCatalogSource
+    source: AgentModelCatalogSource,
+    probed = true
   ): AgentModelCatalogEntry | null {
-    const entry = this.writeSuccess(fingerprint, agent, success, source)
+    const entry = this.writeSuccess(
+      fingerprint,
+      agent,
+      success,
+      source,
+      true,
+      true,
+      false,
+      probed
+    )
     this.listingWaiters.notify(fingerprint)
     return entry
   }
 
   private readonly lifetimeState = () => ({
     entries: this.entries,
+    observationSeqs: this.observationSeqs,
     retiredObservations: this.retiredObservations,
     dueEntries: this.dueEntries,
     failures: this.failures,

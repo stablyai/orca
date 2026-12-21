@@ -43,7 +43,7 @@ export function seedAccountList(
     agentModelCatalogListingKey(previous) !==
       agentModelCatalogListingKey({ ...entry, discovered, live: null, configured: null })
   ) {
-    deps.store.recordSuccess(scope.base, agent, discovered, 'discovery')
+    deps.store.recordSuccess(scope.base, agent, discovered, 'discovery', false)
   }
 }
 

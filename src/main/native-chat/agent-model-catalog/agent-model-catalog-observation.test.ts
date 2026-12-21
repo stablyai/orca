@@ -128,3 +128,27 @@ it('a row without observation fields loads with no observation, and a partial pa
   const invalid = parseCatalogEntry({ ...legacy, observationSeq: 0, confirmedAt: 5 }, pool)
   expect(invalid?.observationSeq).toBeUndefined()
 })
+
+it('a seeded copy of another listing (probed=false) never advances the scope observation', async () => {
+  const store = new AgentModelCatalogStore()
+  const listing = { origin: 'probe' as const, models: models(['model-a']), complete: true }
+  await store.refresh('scope-seed', 'codex', async () => listing)
+  const before = store.observation('scope-seed')?.observationSeq
+  expect(before).toBe(1)
+  store.recordSuccess('scope-seed', 'codex', listing, 'discovery', false)
+  expect(store.observation('scope-seed')?.observationSeq).toBe(1)
+})
+
+it('the sequence keeps increasing after its listing is evicted from the catalog', async () => {
+  const store = new AgentModelCatalogStore()
+  const listing = { origin: 'probe' as const, models: models(['model-a']), complete: true }
+  await store.refresh('scope-evict', 'codex', async () => listing)
+  await store.refresh('scope-evict', 'codex', async () => listing)
+  expect(store.observation('scope-evict')?.observationSeq).toBe(2)
+  for (let index = 0; index < 300; index += 1) {
+    store.recordSuccess(`filler-${index}`, 'codex', listing, 'discovery')
+  }
+  expect(store.observation('scope-evict')).toBeNull()
+  await store.refresh('scope-evict', 'codex', async () => listing)
+  expect(store.observation('scope-evict')?.observationSeq).toBe(3)
+})

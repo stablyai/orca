@@ -31,7 +31,13 @@ type InstalledAgentsRuntime = Pick<
 
 type AgentHostRead =
   | { method: 'preflight.installedAgents' }
-  | { method: 'preflight.agentModels'; agent: string }
+  | {
+      method: 'preflight.agentModels'
+      agent: string
+      // Forwarded only for a refresh; the execution host must also understand the observation keys.
+      relist?: true
+      requestId?: string
+    }
 
 export async function readOnWorkspaceAgentHost(
   runtime: InstalledAgentsRuntime,
@@ -83,7 +89,10 @@ export async function readOnWorkspaceAgentHost(
           {
             worktreeId: worktree.id,
             worktreeHostId: 'local',
-            ...(read.method === 'preflight.agentModels' ? { agent: read.agent } : {})
+            ...(read.method === 'preflight.agentModels' ? { agent: read.agent } : {}),
+            ...(read.method === 'preflight.agentModels' && read.relist
+              ? { relist: true as const, requestId: read.requestId }
+              : {})
           },
           read.method === 'preflight.agentModels'
             ? AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS

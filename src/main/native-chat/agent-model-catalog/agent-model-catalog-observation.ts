@@ -29,12 +29,12 @@ export function withObservationFrom(
  */
 export function confirmedObservationEntry(
   entry: AgentModelCatalogEntry,
-  previous: AgentModelCatalogEntry | undefined,
+  lastSequence: number | undefined,
   now: number
 ): AgentModelCatalogEntry {
   return {
     ...entry,
     confirmedAt: now,
-    observationSeq: (previous?.observationSeq ?? 0) + 1
+    observationSeq: (lastSequence ?? 0) + 1
   }
 }

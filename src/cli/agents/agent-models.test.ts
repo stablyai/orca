@@ -340,7 +340,7 @@ describe('orca agent models --refresh', () => {
     const { client, call } = createClient({})
     await expect(
       AGENT_MODEL_HANDLERS['agent models']!({
-        flags: new Map([['refresh', true]]),
+        flags: new Map([['refresh', 'true']]),
         client,
         cwd: '/',
         json: false
@@ -355,7 +355,7 @@ describe('orca agent models --refresh', () => {
     await AGENT_MODEL_HANDLERS['agent models']!({
       flags: new Map([
         ['agent', 'alpha-agent'],
-        ['refresh', true]
+        ['refresh', 'true']
       ]),
       client,
       cwd: '/',
@@ -378,7 +378,7 @@ describe('orca agent models --refresh', () => {
       AGENT_MODEL_HANDLERS['agent models']!({
         flags: new Map([
           ['agent', 'alpha-agent'],
-          ['refresh', true]
+          ['refresh', 'true']
         ]),
         client,
         cwd: '/',
@@ -396,7 +396,7 @@ describe('orca agent models --refresh', () => {
       AGENT_MODEL_HANDLERS['agent models']!({
         flags: new Map([
           ['agent', 'alpha-agent'],
-          ['refresh', true]
+          ['refresh', 'true']
         ]),
         client,
         cwd: '/',

@@ -49,6 +49,7 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
     summary: 'List the provider model IDs installed agents can use at launch',
     usage: 'orca agent models [--agent <id>] [--worktree <selector>] [--refresh] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree', 'refresh'],
+    booleanFlags: ['refresh'],
     notes: [
       'Omit --agent to list models across every installed agent that supports model listing, grouped by agent. Pass --agent <id> to query one agent (find IDs with `orca agent installed`).',
       'Use a listed model ID with --model in `orca agent launch` or `orca orchestration worker-start`.',

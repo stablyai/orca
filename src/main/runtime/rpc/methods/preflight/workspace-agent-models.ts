@@ -16,7 +16,11 @@ export function readWorkspaceAgentModels(
   return readOnWorkspaceAgentHost(
     ctx.runtime,
     params,
-    { method: 'preflight.agentModels', agent },
+    {
+      method: 'preflight.agentModels',
+      agent,
+      ...(params.relist ? { relist: true as const, requestId: params.requestId } : {})
+    },
     async (host, path) => {
       if (host.kind !== 'local' || getPreflightWslTarget(host.context)) {
         throw new OrchestrationError(

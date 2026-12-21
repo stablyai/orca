@@ -106,7 +106,7 @@ export function createAgentModelCatalogService(
   const withObservation = (
     answer: AgentSessionModelCatalogResult,
     params: AgentModelCatalogReadParams,
-    started: { at: number; seq: number | undefined } | undefined
+    started: { at: number; seq: number | undefined; scope: string | undefined } | undefined
   ): AgentSessionModelCatalogResult => {
     const binding = memoryBinding(params)
     const entry = observedScope(binding)
@@ -122,8 +122,11 @@ export function createAgentModelCatalogService(
     // Strictly later than the standing observation, and completed after this request began.
     const refreshed =
       started !== undefined &&
-      (started.seq ?? 0) < entry.observationSeq &&
-      entry.confirmedAt >= started.at
+      entry.confirmedAt >= started.at &&
+      // No scope was bound when the request began, so no baseline exists and the completed-after-start probe is the proof.
+      (started.scope === undefined ||
+        // A scope that changed during the request has no baseline here; that refresh is unproven.
+        (started.scope === binding.fingerprint && (started.seq ?? 0) < entry.observationSeq))
     return {
       ...answer,
       observation: {
@@ -199,7 +202,11 @@ export function createAgentModelCatalogService(
     async read(params) {
       // A refresh proves itself only with an observation completed after this request started.
       const started = params.relist
-        ? { at: Date.now(), seq: observationSeqOf(memoryBinding(params)) }
+        ? {
+            at: Date.now(),
+            seq: observationSeqOf(memoryBinding(params)),
+            scope: memoryBinding(params)?.fingerprint
+          }
         : undefined
       return withObservation(await readCatalogAnswer(params), params, started)
     },

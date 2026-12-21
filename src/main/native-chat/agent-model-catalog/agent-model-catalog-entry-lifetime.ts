@@ -133,6 +133,8 @@ function writeAgentModelCatalogSuccess(
     inputStampFor: (fingerprint: string) => string | null | undefined
     persistence: AgentModelCatalogPersistence | null
     evict: () => void
+    // Per-scope sequence high-water mark; survives eviction of the listing that carried it.
+    observationSeqs: Map<string, number>
   },
   fingerprint: string,
   agent: string,
@@ -140,7 +142,8 @@ function writeAgentModelCatalogSuccess(
   source: AgentModelCatalogSource,
   settled = true,
   accountKnown = settled,
-  unchanged = false
+  unchanged = false,
+  probed = true
 ): AgentModelCatalogEntry | null {
   const entryFromSuccess = createAgentModelCatalogEntryFactory(
     state.entries,
@@ -227,8 +230,16 @@ function writeAgentModelCatalogSuccess(
     !offlineFallback &&
     !success.unavailable &&
     (independentAgentModelCatalog(agent) ? success.complete === true : success.complete !== false)
-  if (confirmed) {
-    entry = confirmedObservationEntry(entry, previous, state.now())
+  // A seeded copy of another listing describes the scope without probing it, so it never confirms.
+  if (confirmed && probed) {
+    const lastSequence = Math.max(
+      previous?.observationSeq ?? 0,
+      state.observationSeqs.get(fingerprint) ?? 0
+    )
+    entry = confirmedObservationEntry(entry, lastSequence, state.now())
+  }
+  if (entry?.observationSeq !== undefined) {
+    state.observationSeqs.set(fingerprint, entry.observationSeq)
   }
   state.retiredObservations.delete(fingerprint)
   state.entries.delete(fingerprint)
