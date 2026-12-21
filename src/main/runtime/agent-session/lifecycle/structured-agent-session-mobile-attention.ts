@@ -229,22 +229,22 @@ export function createStructuredAttentionMobileDelivery(
           : {}),
         ...(summary ? { agentType: summary.agent } : {}),
         ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
-        ...(questionId
-          ? { agentPendingPrompt: { question: summary?.awaitsQuestion?.text ?? '' } }
-          : news.agentState === 'blocked'
-            ? agentSessionPendingQuestionFields(summary)
-            : {}),
+        ...(!questionId && news.agentState === 'blocked'
+          ? agentSessionPendingQuestionFields(summary)
+          : {}),
         ...(summary?.lastAssistantMessage
           ? { agentLastAssistantMessage: summary.lastAssistantMessage }
           : {}),
         ...(isBotSession ? { agentBotSession: true as const } : {})
       }
-      const { title, body } = buildNotificationOptions(
-        notificationNeedsSlackReplyCheck(request) && deps.repliesInSlack?.(sessionId)
-          ? { ...request, agentRepliesInSlack: true }
-          : request,
-        getRuntimeDesktopSurface().translateNotification
-      )
+      const { title, body } = questionId
+        ? { title: 'Orca', body: 'An agent needs your attention. Open Orca to view.' }
+        : buildNotificationOptions(
+            notificationNeedsSlackReplyCheck(request) && deps.repliesInSlack?.(sessionId)
+              ? { ...request, agentRepliesInSlack: true }
+              : request,
+            getRuntimeDesktopSurface().translateNotification
+          )
       // Apply the desktop fan-out preferences to phone delivery too.
       const desktopAllowed = isNotificationSourceEnabled(
         settings,
