@@ -31951,7 +31951,12 @@
         "pick": "Atanan: {{name}}",
         "paused": "Duraklatıldı"
       },
-      "commentTextLimit": "Bir yorum en fazla {{max}} karakter olabilir. Kısaltıp yeniden deneyin."
+      "commentTextLimit": "Bir yorum en fazla {{max}} karakter olabilir. Kısaltıp yeniden deneyin.",
+      "search": {
+        "label": "Öğelerde ara",
+        "placeholder": "Öğelerde ara…",
+        "noMatches": "“{{query}}” ile eşleşen öğe yok."
+      }
     },
     "hover": {
       "asksQuestion": "Yanıtınızı bekliyor",
@@ -35731,7 +35736,7 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
-    "wslMemberOnWindowsDrive": "“{{member}}” WSL içinde ({{distro}}), ancak bu çalışma alanının klasörü bir Windows sürücüsünde ve orada checkout’u çalışmaz. Bu projenin ayarlarında {{distro}} içinde bir çalışma alanı klasörü seçin ya da “{{member}}” öğesini dışarıda bırakın, sonra yeniden deneyin."
+    "memberOnOtherFilesystem": "“{{member}}” {{memberPlace}} üzerinde, ancak bu çalışma alanının klasörü {{rootPlace}} üzerinde ve orada checkout’u çalışmaz. Bu projenin ayarlarında {{memberPlace}} üzerinde bir çalışma alanı klasörü seçin ya da “{{member}}” öğesini dışarıda bırakın, sonra yeniden deneyin."
   },
   "orchestration": {
     "progressNote": {

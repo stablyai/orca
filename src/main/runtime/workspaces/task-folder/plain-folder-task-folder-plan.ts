@@ -18,7 +18,7 @@ import {
 import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
 import { clampUtf8TextPrefix } from '../../../../shared/text/utf8-byte-limits'
 import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
-import { assertNoWslGitMemberUnderWindowsDriveRoot } from './task-folder-wsl-member-placement'
+import { assertTaskFolderGitMembersShareRootFilesystem } from './task-folder-wsl-member-placement'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
 
@@ -112,7 +112,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   if (!plan) {
     return null
   }
-  assertNoWslGitMemberUnderWindowsDriveRoot(plan, () =>
+  assertTaskFolderGitMembersShareRootFilesystem(plan, () =>
     computeWorkspaceRoot(args.repo.path, getWorktreePathSettings(args.repo, args.settings))
   )
   const { taskRootPath, branchName } = await resolvePlainFolderTaskRootPath({

@@ -33288,7 +33288,12 @@
         "pick": "Asignado: {{name}}",
         "paused": "En pausa"
       },
-      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo."
+      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo.",
+      "search": {
+        "label": "Buscar elementos",
+        "placeholder": "Buscar elementos…",
+        "noMatches": "Ningún elemento coincide con «{{query}}»."
+      }
     },
     "search": {
       "open": "Buscar bots",
@@ -36393,7 +36398,7 @@
       "selected_many": "{{count}} de {{total}}",
       "selected_other": "{{count}} de {{total}}"
     },
-    "wslMemberOnWindowsDrive": "«{{member}}» está en WSL ({{distro}}), pero la carpeta de este espacio de trabajo está en una unidad de Windows, donde su checkout no funcionaría. Elige una carpeta de espacios de trabajo dentro de {{distro}} en la configuración de este proyecto, o deja fuera «{{member}}», y vuelve a intentarlo."
+    "memberOnOtherFilesystem": "«{{member}}» está en {{memberPlace}}, pero la carpeta de este espacio de trabajo está en {{rootPlace}}, donde su checkout no funcionaría. Elige una carpeta de espacios de trabajo en {{memberPlace}} en la configuración de este proyecto, o deja fuera «{{member}}», y vuelve a intentarlo."
   },
   "orchestration": {
     "progressNote": {

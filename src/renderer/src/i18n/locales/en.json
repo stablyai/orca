@@ -27365,7 +27365,7 @@
       "selected_one": "{{count}} of {{total}}",
       "selected": "{{count}} of {{total}}"
     },
-    "wslMemberOnWindowsDrive": "“{{member}}” is in WSL ({{distro}}), but this workspace’s folder is on a Windows drive, where its checkout would not work. Choose a workspace folder inside {{distro}} in this project’s settings, or leave “{{member}}” out, then try again."
+    "memberOnOtherFilesystem": "“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again."
   },
   "sourceControl": {
     "sectionAgentStarted": "Started in {{value0}}",
@@ -34261,7 +34261,12 @@
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
       },
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "search": {
+        "label": "Search items",
+        "placeholder": "Search items…",
+        "noMatches": "No items match “{{query}}”."
+      }
     },
     "search": {
       "open": "Search bots",

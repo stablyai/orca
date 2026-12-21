@@ -32472,7 +32472,12 @@
         "pick": "負責人：{{name}}",
         "paused": "已暫停"
       },
-      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。"
+      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。",
+      "search": {
+        "label": "搜尋項目",
+        "placeholder": "搜尋項目…",
+        "noMatches": "沒有與「{{query}}」符合的項目。"
+      }
     },
     "search": {
       "open": "搜尋機器人",
@@ -35787,7 +35792,7 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
-    "wslMemberOnWindowsDrive": "「{{member}}」位於 WSL（{{distro}}）中，但此工作區的資料夾位於 Windows 磁碟機上，其簽出在那裡無法正常運作。請在此專案的設定中選擇 {{distro}} 內的工作區資料夾，或不包含「{{member}}」，然後再試一次。"
+    "memberOnOtherFilesystem": "「{{member}}」位於 {{memberPlace}}，但此工作區的資料夾位於 {{rootPlace}}，其簽出在那裡無法正常運作。請在此專案的設定中選擇 {{memberPlace}} 上的工作區資料夾，或不包含「{{member}}」，然後再試一次。"
   },
   "orchestration": {
     "progressNote": {

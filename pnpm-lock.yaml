@@ -214,7 +214,7 @@ patchedDependencies:
   '@xterm/addon-search@0.17.0-beta.334': e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b
   '@xterm/addon-serialize@0.15.0-beta.334': 03a1ea85bd8076a84120cda3713f82f78cb799d160febcb76af6aed83381e386
   '@xterm/addon-webgl@0.20.0-beta.333': cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0
-  '@xterm/headless@6.1.0-beta.338': f70568d234edede0a0dab54e11a23d297bc5c0e0a92cfdec85bd22c569f37925
+  '@xterm/headless@6.1.0-beta.338': aa8af18d38f3a8911488ad506dea62e2f570c3d91cc0f134c3785cf0df193242
   '@xterm/xterm@6.1.0-beta.340': 6b67b3241455cb9b9a3ea8f1d9cb2cbb5eee867aee12e25a3e6c4d28a91cca03
   app-builder-lib@26.15.3: 9f0d3984f8674cd743144772dd4585bc787803aa26b3389ec1f5a82ee6bdee52
   electron-updater@6.8.12: 6dbb797b4f94d196c84efcf748306bd54db6f1a0df8aa22ac0f2a4ebabacd400
@@ -452,7 +452,7 @@ importers:
         version: 0.20.0-beta.333(patch_hash=cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0)(@xterm/xterm@6.1.0-beta.340(patch_hash=6b67b3241455cb9b9a3ea8f1d9cb2cbb5eee867aee12e25a3e6c4d28a91cca03))
       '@xterm/headless':
         specifier: 6.1.0-beta.338
-        version: 6.1.0-beta.338(patch_hash=f70568d234edede0a0dab54e11a23d297bc5c0e0a92cfdec85bd22c569f37925)
+        version: 6.1.0-beta.338(patch_hash=aa8af18d38f3a8911488ad506dea62e2f570c3d91cc0f134c3785cf0df193242)
       '@xterm/xterm':
         specifier: 6.1.0-beta.340
         version: 6.1.0-beta.340(patch_hash=6b67b3241455cb9b9a3ea8f1d9cb2cbb5eee867aee12e25a3e6c4d28a91cca03)
@@ -11006,7 +11006,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=6b67b3241455cb9b9a3ea8f1d9cb2cbb5eee867aee12e25a3e6c4d28a91cca03)
 
-  '@xterm/headless@6.1.0-beta.338(patch_hash=f70568d234edede0a0dab54e11a23d297bc5c0e0a92cfdec85bd22c569f37925)': {}
+  '@xterm/headless@6.1.0-beta.338(patch_hash=aa8af18d38f3a8911488ad506dea62e2f570c3d91cc0f134c3785cf0df193242)': {}
 
   '@xterm/xterm@6.1.0-beta.340(patch_hash=6b67b3241455cb9b9a3ea8f1d9cb2cbb5eee867aee12e25a3e6c4d28a91cca03)': {}
 

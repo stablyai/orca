@@ -32656,7 +32656,12 @@
         "pick": "담당자: {{name}}",
         "paused": "일시 중지됨"
       },
-      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요."
+      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요.",
+      "search": {
+        "label": "항목 검색",
+        "placeholder": "항목 검색…",
+        "noMatches": "“{{query}}”과(와) 일치하는 항목이 없습니다."
+      }
     },
     "search": {
       "open": "봇 검색",
@@ -35714,7 +35719,7 @@
       "selected_one": "{{total}}개 중 {{count}}개",
       "selected_other": "{{total}}개 중 {{count}}개"
     },
-    "wslMemberOnWindowsDrive": "“{{member}}”은(는) WSL({{distro}})에 있지만 이 워크스페이스의 폴더는 Windows 드라이브에 있어 체크아웃이 작동하지 않습니다. 이 프로젝트 설정에서 {{distro}} 안의 워크스페이스 폴더를 선택하거나 “{{member}}”을(를) 제외한 뒤 다시 시도하세요."
+    "memberOnOtherFilesystem": "“{{member}}”은(는) {{memberPlace}}에 있지만 이 워크스페이스의 폴더는 {{rootPlace}}에 있어 체크아웃이 작동하지 않습니다. 이 프로젝트 설정에서 {{memberPlace}}의 워크스페이스 폴더를 선택하거나 “{{member}}”을(를) 제외한 뒤 다시 시도하세요."
   },
   "orchestration": {
     "progressNote": {

@@ -80,7 +80,10 @@ export function appendNormalizedToTailBuffer(
 
   // Why: status UIs redraw one line via CR/backspace/erase; retain the latest redraw segment instead of appending every spinner frame.
   const segments = splitRetainedTerminalTailSegments(combinedChunk)
-  const newlyCompletedLines = consumeTerminalTailCompleteSegments(segments.completeSegments)
+  const newlyCompletedLines = consumeTerminalTailCompleteSegments(
+    segments.completeSegments,
+    combinedChunk
+  )
   for (let index = 0; index < newlyCompletedLines.length; index += 1) {
     // Why own: every retained row is sliced from this chunk but outlives it by up to
     // MAX_TAIL_LINES chunks, so an un-owned row would pin its parent chunk.

@@ -32727,7 +32727,12 @@
         "pick": "担当者：{{name}}",
         "paused": "一時停止中"
       },
-      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。"
+      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。",
+      "search": {
+        "label": "項目を検索",
+        "placeholder": "項目を検索…",
+        "noMatches": "「{{query}}」に一致する項目はありません。"
+      }
     },
     "search": {
       "open": "ボットを検索",
@@ -35717,7 +35722,7 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
-    "wslMemberOnWindowsDrive": "「{{member}}」は WSL（{{distro}}）内にありますが、このワークスペースのフォルダーは Windows ドライブ上にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{distro}} 内のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
+    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
   },
   "orchestration": {
     "progressNote": {
