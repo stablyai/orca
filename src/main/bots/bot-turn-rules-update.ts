@@ -22,6 +22,10 @@ export const botRulesKey = (rules: { block: string; name: string }): string =>
 const COPY =
   '[Orca rules update: your name and the Orca instructions below replace all earlier Orca instructions (its Tools and Rules sections, or everything before SOUL.md); SOUL.md, MEMORY.md and the request are unchanged.]'
 
+/** Turn-text prefix production sends when a running chat's rules block or name changes. */
+export const formatBotRulesUpdate = (rules: { block: string; name: string }): string =>
+  `${COPY}\n\n${rulesText(rules)}`
+
 /** What a launch knows of the block. */
 export type BotLaunchedRules = {
   /** The Tools and Rules this host renders for the session's agent. */
@@ -106,10 +110,9 @@ export function withBotRulesUpdate(
   }
   return {
     ...plan,
-    text: [
-      ...(send ? [`${COPY}\n\n${rulesText(rules)}`] : []),
-      ...(plan?.text ? [plan.text] : [])
-    ].join('\n\n'),
+    text: [...(send ? [formatBotRulesUpdate(rules)] : []), ...(plan?.text ? [plan.text] : [])].join(
+      '\n\n'
+    ),
     instructionsKey: key,
     given: (receipt) => {
       plan?.given(receipt)
