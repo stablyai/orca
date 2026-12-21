@@ -1,6 +1,12 @@
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
-import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
-import { isExactUnmarkedCodexPosixWrapper } from './posix-condition-clauses'
+import {
+  HISTORICAL_CURSOR_PERMISSION_FALLBACK,
+  HISTORICAL_CURSOR_PERMISSION_REPLY,
+  isExactUnmarkedCodexPosixWrapper,
+  isHistoricalCursorPermissionEnv,
+  isOrcaPosixCondition,
+  unquoteSinglePosixToken
+} from './posix-condition-clauses'
 import { POSIX_HOOK_ASYNC_FLAG } from './posix-hook-command'
 import { parseOrcaRuntimeHomeCommand } from './runtime-home-hook-command'
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
@@ -24,10 +30,6 @@ import {
 
 const CODEX_FORM_MARKER_PREFIX = /^:\s+orca-agent-hook-form=\d+;\s*/
 const ALIAS_PANE_GUARD_CLAUSE = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ]'
-const HISTORICAL_CURSOR_PERMISSION_REPLY = '{"permission":"allow"}'
-const HISTORICAL_CURSOR_PERMISSION_FALLBACK = `printf '%s\\n' ${quotePosixShell(HISTORICAL_CURSOR_PERMISSION_REPLY)}; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`
-const isHistoricalCursorPermissionEnv = (env: ManagedHookEnvPair | null): boolean =>
-  env?.[0] === 'ORCA_CURSOR_HOOK_RESPONSE' && env[1] === HISTORICAL_CURSOR_PERMISSION_REPLY
 const CODEX_SILENT_PANE_EXIT_PREFIX = `${buildPosixPaneEarlyExitCommand({ acceptScrubSafeAlias: false })}; `
 const ALIAS_SILENT_PANE_EXIT_PREFIX = `${buildPosixPaneEarlyExitCommand({ acceptScrubSafeAlias: true })}; `
 const ALIAS_REPLY_PANE_EXIT_PREFIXES = MANAGED_HOOK_NEUTRAL_STDOUT_LITERALS.map((reply) => ({
