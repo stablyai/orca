@@ -308,11 +308,25 @@ describe('getReorderUnnestRows', () => {
     const rows = getReorderUnnestRows({
       legacyIds: ['C'],
       pickedCopies: [kept, left],
-      sourceGroupIdentities: [...parentOf.keys()],
+      sourceGroupIdentities: [...parentOf.keys(), 'parent-a', 'parent-b'],
       folderParentOf: () => undefined,
       workspaceParentOf: (identity) => parentOf.get(identity),
       keepsParent: (parent) => parent === 'parent-a'
     })
     expect(rows).toEqual([left])
+  })
+
+  it('keeps the parent link when the dragged occurrence is flat in its source group', () => {
+    const child: Pick<Worktree, 'id' | 'hostId'> = { id: 'C', hostId: 'local' }
+    const identity = getWorktreeHostIdentity(child)
+    const rows = getReorderUnnestRows({
+      legacyIds: ['C'],
+      pickedCopies: [child],
+      sourceGroupIdentities: [identity],
+      folderParentOf: () => undefined,
+      workspaceParentOf: () => 'parent',
+      keepsParent: () => false
+    })
+    expect(rows).toEqual([])
   })
 })

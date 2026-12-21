@@ -164,14 +164,35 @@ export function getReorderUnnestRows(args: {
   )
   // Why: once any copy of an id is decided per host, its other copies must be named by host too.
   const hostNamedIds = new Set([...folderCopies, ...keptCopies].map((copy) => copy.id))
-  const legacy = args.legacyIds.flatMap((id): (string | PickedCopy)[] =>
-    hostNamedIds.has(id)
-      ? args.pickedCopies.filter(
-          (copy) =>
-            copy.id === id && inGroup(copy) && !folderCopies.has(copy) && !keptCopies.has(copy)
-        )
-      : [id]
-  )
+  const nestedUnderGroupParent = (copy: PickedCopy): boolean => {
+    const parent = args.workspaceParentOf(getWorktreeHostIdentity(copy))
+    return parent !== undefined && args.sourceGroupIdentities.includes(parent)
+  }
+  const legacy = args.legacyIds.flatMap((id): (string | PickedCopy)[] => {
+    if (hostNamedIds.has(id)) {
+      return args.pickedCopies.filter(
+        (copy) =>
+          copy.id === id &&
+          inGroup(copy) &&
+          !folderCopies.has(copy) &&
+          !keptCopies.has(copy) &&
+          nestedUnderGroupParent(copy)
+      )
+    }
+    const copies = args.pickedCopies.filter((copy) => copy.id === id && inGroup(copy))
+    if (
+      copies.length > 0 &&
+      copies.every(
+        (copy) =>
+          args.folderParentOf(getWorktreeHostIdentity(copy)) === undefined &&
+          !nestedUnderGroupParent(copy)
+      ) &&
+      copies.some((copy) => args.workspaceParentOf(getWorktreeHostIdentity(copy)) !== undefined)
+    ) {
+      return []
+    }
+    return [id]
+  })
   return [
     ...legacy,
     ...folderChildren.flatMap(({ copy, folder }) => (args.keepsParent(folder) ? [] : [copy]))

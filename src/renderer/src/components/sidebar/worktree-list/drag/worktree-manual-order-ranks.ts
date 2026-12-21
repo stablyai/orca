@@ -4,7 +4,7 @@ export type WorktreeManualOrderUpdate = {
 
 const MANUAL_ORDER_STRIDE = 1000
 
-function buildFallbackManualOrderUpdates(
+export function buildFallbackManualOrderUpdates(
   orderedIds: readonly string[],
   now: number
 ): Map<string, WorktreeManualOrderUpdate> {
@@ -15,7 +15,7 @@ function buildFallbackManualOrderUpdates(
   return updates
 }
 
-function mergeVisibleOrderIntoKnownOrder(
+export function mergeVisibleOrderIntoKnownOrder(
   knownIds: readonly string[],
   visibleOrder: readonly string[]
 ): string[] {
@@ -82,6 +82,15 @@ export function buildSparseManualOrderUpdates(args: {
 
   const firstMovedIndex = args.orderedIds.findIndex((id) => movedSet.has(id))
   const lastMovedIndex = args.orderedIds.findLastIndex((id) => movedSet.has(id))
+  if (
+    firstMovedIndex !== -1 &&
+    args.orderedIds.slice(firstMovedIndex, lastMovedIndex + 1).some((id) => !movedSet.has(id))
+  ) {
+    return buildFallbackManualOrderUpdates(
+      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, fallbackVisibleOrder),
+      args.now
+    )
+  }
   const beforeId = args.orderedIds.slice(0, firstMovedIndex).findLast((id) => !movedSet.has(id))
   const afterId = args.orderedIds.slice(lastMovedIndex + 1).find((id) => !movedSet.has(id))
   const beforeRank = getManualOrderRank(args.rankByWorktreeId, beforeId)

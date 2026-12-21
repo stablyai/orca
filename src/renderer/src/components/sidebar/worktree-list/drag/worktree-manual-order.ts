@@ -1,6 +1,8 @@
 import {
+  buildFallbackManualOrderUpdates,
   buildSparseManualOrderUpdates,
   mergeVisibleGroupOrders,
+  mergeVisibleOrderIntoKnownOrder,
   type WorktreeManualOrderUpdate
 } from './worktree-manual-order-ranks'
 
@@ -17,6 +19,50 @@ export type WorktreeDragLineageRow = {
 
 function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index])
+}
+
+function rankAfterManualOrderUpdates(
+  worktreeId: string,
+  updates: ReadonlyMap<string, WorktreeManualOrderUpdate>,
+  rankByWorktreeId: ReadonlyMap<string, number> | undefined
+): number | null {
+  const updated = updates.get(worktreeId)?.manualOrder
+  if (typeof updated === 'number' && Number.isFinite(updated)) {
+    return updated
+  }
+  const rank = rankByWorktreeId?.get(worktreeId)
+  return typeof rank === 'number' && Number.isFinite(rank) ? rank : null
+}
+
+function manualOrderUpdatesPreserveGroupOrders(
+  groups: readonly { worktreeIds: readonly string[] }[],
+  orderedIds: readonly string[],
+  updates: ReadonlyMap<string, WorktreeManualOrderUpdate>,
+  rankByWorktreeId: ReadonlyMap<string, number> | undefined
+): boolean {
+  for (const group of groups) {
+    const members = new Set(group.worktreeIds)
+    const intended = orderedIds.filter((id) => members.has(id))
+    let previousRank = Number.POSITIVE_INFINITY
+    const seen = new Set<string>()
+    for (const id of intended) {
+      if (seen.has(id)) {
+        continue
+      }
+      seen.add(id)
+      const rank = rankAfterManualOrderUpdates(id, updates, rankByWorktreeId)
+      if (rank === null || !(rank < previousRank)) {
+        return false
+      }
+      previousRank = rank
+    }
+    for (const id of members) {
+      if (!seen.has(id)) {
+        return false
+      }
+    }
+  }
+  return true
 }
 
 function appendWorktreeIds(target: string[], ids: readonly string[]): void {
@@ -142,17 +188,26 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
     return { changed, orderedIds, updates: new Map() }
   }
 
+  const updates = buildSparseManualOrderUpdates({
+    orderedIds,
+    fallbackOrderedIds: orderedIds,
+    movedIds: args.draggedIds,
+    rankByWorktreeId: args.rankByWorktreeId,
+    allWorktreeIds: args.allWorktreeIds,
+    now: args.now
+  })
+  if (
+    manualOrderUpdatesPreserveGroupOrders(args.groups, orderedIds, updates, args.rankByWorktreeId)
+  ) {
+    return { changed, orderedIds, updates }
+  }
   return {
     changed,
     orderedIds,
-    updates: buildSparseManualOrderUpdates({
-      orderedIds,
-      fallbackOrderedIds: orderedIds,
-      movedIds: args.draggedIds,
-      rankByWorktreeId: args.rankByWorktreeId,
-      allWorktreeIds: args.allWorktreeIds,
-      now: args.now
-    })
+    updates: buildFallbackManualOrderUpdates(
+      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, orderedIds),
+      args.now
+    )
   }
 }
 

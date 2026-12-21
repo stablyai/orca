@@ -435,4 +435,99 @@ describe('pinned duplicate drag groups', () => {
       middleStartDrag.updates.get(idA)!.manualOrder
     )
   })
+
+  it('keeps the source insertion when a foreign rank sits outside the source interval', () => {
+    const idP = 'local:wt-p#1'
+    const idQ = 'local:wt-q#1'
+    const idR = 'local:wt-r#1'
+    const idX = 'local:wt-x#1'
+    const ranks = new Map([
+      [idX, 4500],
+      [idP, 3000],
+      [idQ, 2000],
+      [idR, 1000]
+    ])
+    const result = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idP, idQ] },
+        { key: 'repo:other', worktreeIds: [idX] },
+        { key: repoSectionKey, worktreeIds: [idP, idQ, idR] }
+      ],
+      sourceGroupKey: repoSectionKey,
+      draggedIds: [idR],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: ranks,
+      allWorktreeIds: [idX, idP, idQ, idR]
+    })
+    const next = new Map(ranks)
+    for (const [id, update] of result.updates) {
+      next.set(id, update.manualOrder)
+    }
+    const source = [idP, idR, idQ].slice().sort((left, right) => next.get(right)! - next.get(left)!)
+    expect(source).toEqual([idP, idR, idQ])
+  })
+
+  it('keeps a cross-group selection from parking an unmoved row inside the moved ranks', () => {
+    const idA = 'local:wt-a#1'
+    const idB = 'local:wt-b#1'
+    const idC = 'local:wt-c#1'
+    const idX = 'local:wt-x#1'
+    const idY = 'local:wt-y#1'
+    const ranks = new Map([
+      [idA, 6000],
+      [idB, 5000],
+      [idC, 4000],
+      [idX, 3000],
+      [idY, 0]
+    ])
+    const result = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idA, idB, idC] },
+        { key: 'repo:other', worktreeIds: [idX, idY] }
+      ],
+      sourceGroupKey: PINNED_GROUP_KEY,
+      draggedIds: [idC, idX],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: ranks,
+      allWorktreeIds: [idA, idB, idC, idX, idY]
+    })
+    const next = new Map(ranks)
+    for (const [id, update] of result.updates) {
+      next.set(id, update.manualOrder)
+    }
+    const pinned = [idA, idC, idB].slice().sort((left, right) => next.get(right)! - next.get(left)!)
+    expect(pinned).toEqual([idA, idC, idB])
+  })
+
+  it('places a repository drag after its pinned neighbor when an earlier group ranks higher', () => {
+    const idA = 'local:wt-a#1'
+    const idZ = 'local:wt-z#1'
+    const idX = 'local:wt-x#1'
+    const ranks = new Map([
+      [idZ, 6000],
+      [idX, 4000],
+      [idA, 3000]
+    ])
+    const result = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idA] },
+        { key: 'repo:earlier', worktreeIds: [idZ] },
+        { key: repoSectionKey, worktreeIds: [idX, idA] }
+      ],
+      sourceGroupKey: repoSectionKey,
+      draggedIds: [idX],
+      dropIndex: 2,
+      now: 10000,
+      rankByWorktreeId: ranks,
+      allWorktreeIds: [idZ, idX, idA]
+    })
+    const next = new Map(ranks)
+    for (const [id, update] of result.updates) {
+      next.set(id, update.manualOrder)
+    }
+    const source = [idA, idX].slice().sort((left, right) => next.get(right)! - next.get(left)!)
+    expect(source).toEqual([idA, idX])
+  })
 })
