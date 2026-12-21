@@ -56,6 +56,7 @@ it.each([
         boundPeers.push(options.envelope.expectedPeerFingerprint)
       }
       if (method === 'status.get') {
+        expect(options?.envelope?.idlePassive).toBe(true)
         return {
           peerFingerprint: fingerprint,
           capabilities: binding ? ['mobile.relay-peer-binding.v1'] : []

@@ -1,16 +1,17 @@
 // Where an item's linked worker is, by its Dispatch: the host finds it (reopening a terminal Orca closed),
 // so a worker opens even when the Chats tree hasn't loaded its page.
+import { structuredSessionOpenFailure } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import {
-  structuredSessionOpenFailure,
-  type StructuredSessionOpenFailure
-} from '../../../../src/shared/agent-session/view/open-structured-agent-session'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+  canonicalExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../src/shared/execution-host/execution-host'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { mobileStructuredSessionOpenMessage } from '../../session/native-chat/agent-session/mobile-structured-session-open-message'
 import {
   openMobileStructuredSessionWithRedirect,
   type MobilePairedRedirectContext,
-  type MobileResolvedSessionHost
+  type MobileResolvedSessionHost,
+  type MobileSessionLocateOutcome
 } from '../../session/native-chat/agent-session/mobile-paired-server-redirect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
@@ -19,11 +20,7 @@ async function locateBotItemWorker(
   dispatchId: string,
   current: () => boolean,
   hostContext?: MobilePairedRedirectContext
-): Promise<
-  | { worktreeId: string; paneKey: string; resolvedHost?: MobileResolvedSessionHost }
-  | { failure: StructuredSessionOpenFailure }
-  | { superseded: true }
-> {
+): Promise<MobileSessionLocateOutcome> {
   const deadline = Date.now() + 15_000
   try {
     return await openMobileStructuredSessionWithRedirect({
@@ -42,9 +39,7 @@ async function locateBotItemWorker(
   }
 }
 
-/** Opens a worker at its known pane; a chat worker, a remote worker, or one with no place loaded,
- *  where the host finds its Dispatch (its chat, a `/clear` successor's, a reopened terminal, or a
- *  paired-server redirect). */
+/** Uses a known pane on the answering host, otherwise asks it to locate the Dispatch. */
 export function openBotItemWorker(
   worker: BotChatTreeWorker,
   deps: {
@@ -64,15 +59,17 @@ export function openBotItemWorker(
     worker
   const { dispatchId } = known
   const { hostContext } = deps
-  // A relayed bot can name its own SSH worker or redirect to another paired server.
-  const relay =
-    known.host === 'remote' &&
-    hostContext?.executionHost &&
-    hostContext.executionHost !== LOCAL_EXECUTION_HOST_ID
-      ? { hostId: hostContext.hostId, executionHost: hostContext.executionHost }
-      : undefined
-  if (known.worktreeId && (known.paneKey || !dispatchId || !deps.client)) {
-    deps.open(known, relay)
+  const origin = hostContext
+    ? { hostId: hostContext.hostId, executionHost: hostContext.executionHost }
+    : undefined
+  const workerHost = canonicalExecutionHostId(known.hostId)
+  const onOrigin =
+    !origin ||
+    !known.hostId ||
+    workerHost === LOCAL_EXECUTION_HOST_ID ||
+    (workerHost !== null && workerHost === canonicalExecutionHostId(origin.executionHost))
+  if (onOrigin && known.worktreeId && (known.paneKey || !dispatchId || !deps.client)) {
+    deps.open(known, origin)
     return
   }
   if (!deps.client || !dispatchId) {
@@ -85,7 +82,7 @@ export function openBotItemWorker(
       }
       if (!('failure' in found)) {
         const { resolvedHost, worktreeId, paneKey } = found
-        deps.open({ ...known, worktreeId, paneKey }, resolvedHost ?? relay)
+        deps.open({ ...known, worktreeId, paneKey }, resolvedHost ?? origin)
       } else if (deps.current()) {
         const { reason, surface, workspaceKind } = found.failure
         deps.showToast(

@@ -26,7 +26,12 @@ export async function readMobileRedirectHostStatus(
     const timeoutMs = Math.min(3_000, deadline - Date.now())
     const reply = await readWhileBotLinkConnected(
       client,
-      () => sendHostStatusRead(client, { timeoutMs, failWhenDisconnected: true }),
+      () =>
+        sendHostStatusRead(client, {
+          timeoutMs,
+          failWhenDisconnected: true,
+          envelope: { idlePassive: true }
+        }),
       { timeoutMs }
     )
     return current() && client.getGeneration?.() === generation

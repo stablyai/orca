@@ -1,5 +1,3 @@
-// Cross-host redirect resolution on mobile when an orchestration party runs on a paired server
-// (direct->relayed, relayed->direct boomerang, direct->direct by fingerprint, or 3-host relayed).
 import type {
   StructuredSessionOpenFailure,
   StructuredSessionOpenResult,
@@ -52,10 +50,6 @@ export type MobileSessionLocateOutcome =
 
 const UNKNOWN_FAILURE: StructuredSessionOpenFailure = { reason: 'unknown', beforeEffects: true }
 
-const isLocalExecutionHost = (executionHost: ExecutionHostId | undefined): boolean =>
-  !executionHost || executionHost === LOCAL_EXECUTION_HOST_ID
-
-/** Extracts a single cross-host redirect hop when the answering host places the party on a paired server. */
 export function selectMobilePairedRedirect(
   result: StructuredSessionOpenResult
 ): MobilePairedRedirectHop | undefined {
@@ -69,11 +63,7 @@ export function selectMobilePairedRedirect(
       peerFingerprint: result.failure.pairedServerFingerprint
     }
   }
-  if (
-    result.kind === 'terminal' &&
-    typeof result.environmentId === 'string' &&
-    result.environmentId
-  ) {
+  if (result.kind === 'terminal' && result.environmentId) {
     return {
       kind: 'terminal',
       handle: result.handle,
@@ -83,7 +73,6 @@ export function selectMobilePairedRedirect(
   return undefined
 }
 
-/** Follow only the peer recorded by the answering host. */
 export async function resolveMobilePairedRedirectTarget(
   origin: { client: RpcClient } & MobilePairedRedirectContext,
   hop: MobilePairedRedirectHop,
@@ -94,7 +83,7 @@ export async function resolveMobilePairedRedirectTarget(
   }
   const current = () => options.current() && Date.now() < options.deadline
   const direct = origin.getAllClients().filter((entry) => entry.client.getState() === 'connected')
-  const originLocal = isLocalExecutionHost(origin.executionHost)
+  const originLocal = !origin.executionHost || origin.executionHost === LOCAL_EXECUTION_HOST_ID
   const cached = direct.find(
     (entry) =>
       !(entry.hostId === origin.hostId && originLocal) &&
@@ -189,7 +178,6 @@ export async function resolveMobilePairedRedirectTarget(
   return null
 }
 
-/** Opens a structured session or terminal on `client`, following at most one cross-host redirect hop. */
 export async function openMobileStructuredSessionWithRedirect(args: {
   client: RpcClient
   source: StructuredSessionOpenSource
@@ -262,7 +250,6 @@ export async function openMobileStructuredSessionWithRedirect(args: {
     return targetCurrent() ? { ...terminal, resolvedHost } : cancelled(resolvedHost)
   }
 
-  // Single-hop guard: never follow a second redirect from the target host.
   const second = await openMobileStructuredSession({
     client: target.client,
     current: targetCurrent,

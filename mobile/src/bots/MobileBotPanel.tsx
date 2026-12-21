@@ -336,7 +336,7 @@ export function MobileBotPanel(props: {
     return () => {
       visit.shown = false
     }
-  }, [props.shown, props.open, tab, front])
+  }, [props.shown, props.open, props.client, props.hostKey, tab, front])
   const fileOpener = (path: string) => {
     const visit = shownRef.current
     props.onOpenFile(path, showToast, () => visit.shown && shownRef.current === visit)
