@@ -120,9 +120,10 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
                 fallbackMode: botFallbackMode(bot),
                 fallbackAgents: bot.fallbackAgents ?? [],
                 sharedFallbackAgents: shared,
-                effectiveFallbackAgents: effectiveBotFallbackAgents(bot, {
-                  sharedFallbackAgents: shared ?? []
-                }),
+                effectiveFallbackAgents:
+                  shared === null && botFallbackMode(bot) === 'shared'
+                    ? null
+                    : effectiveBotFallbackAgents(bot, { sharedFallbackAgents: shared ?? [] }),
                 lastFallback: bot.lastFallback ?? null
               }
             },
