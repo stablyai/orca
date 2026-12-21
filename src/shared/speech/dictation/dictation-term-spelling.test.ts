@@ -2,6 +2,32 @@ import { describe, expect, it } from 'vitest'
 import { createDictationDictionary } from './dictation-term-spelling'
 
 describe('createDictationDictionary', () => {
+  it('matches the full Japanese alias before a shorter prefix in the same sentence', () => {
+    const spell = createDictationDictionary(
+      [
+        { term: 'Git', heardAs: 'ギット' },
+        { term: 'GitHub', heardAs: 'ギットハブ' }
+      ],
+      ['ja']
+    )
+
+    expect(spell?.('ギットでコミットしてギットハブにプッシュ')).toBe(
+      'GitでコミットしてGitHubにプッシュ'
+    )
+  })
+
+  it('does not rewrite a term it just wrote', () => {
+    const spell = createDictationDictionary(
+      [
+        { term: '中国', heardAs: '中华人民共和国' },
+        { term: 'China', heardAs: '中国' }
+      ],
+      ['zh']
+    )
+
+    expect(spell?.('中华人民共和国和中国')).toBe('中国和China')
+  })
+
   const spell = createDictationDictionary(
     [
       { term: 'Github' },

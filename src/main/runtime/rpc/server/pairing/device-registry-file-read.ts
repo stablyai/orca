@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import {
   hardenExistingSecureFile,
   isUnreadableError
 } from '../../../../../shared/secure-storage/secure-file'
 import { corruptRegistryCopyExists, isMissingFileError } from './device-registry-corruption'
-import type { DeviceEntry } from './device-entry'
+import { isPairedRemoteClientDevice, type DeviceEntry } from './device-entry'
 import { normalizeLoadedDeviceRow } from './device-registry-row-validation'
+import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 
 export type DeviceRegistryFileRead = {
   devices: DeviceEntry[]
@@ -60,5 +63,23 @@ export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFile
       lostRows: true,
       corruptFilePending: !unreadable
     }
+  }
+}
+
+/** Async read-only check before DeviceRegistry boots so startup PTYs see existing paired remote clients (#74772). */
+export async function hasPersistedPairedRemoteClients(userDataPath: string): Promise<boolean> {
+  try {
+    const parsed: unknown = JSON.parse(
+      await readFile(join(userDataPath, DEVICE_REGISTRY_FILENAME), 'utf-8')
+    )
+    if (!Array.isArray(parsed)) {
+      return false
+    }
+    return parsed.some((raw) => {
+      const device = normalizeLoadedDeviceRow(raw)
+      return device !== null && device.ephemeral !== true && isPairedRemoteClientDevice(device)
+    })
+  } catch {
+    return false
   }
 }

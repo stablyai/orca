@@ -54,7 +54,7 @@ export const linearAssignedIssueListRead = bindDeferredRpcOperation(
   })
 )
 
-// Cache repo slug refusal as no slug; inspect method_not_found to retire the probe for the whole host.
+// Skip refused repo slug reads so transient/stopped-WSL refusals retry; inspect method_not_found to retire the probe host-wide.
 export const githubRepoSlugRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'github.repo-slug-or-skip',
