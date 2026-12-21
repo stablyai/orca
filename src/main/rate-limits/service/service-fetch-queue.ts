@@ -2,10 +2,10 @@ import { RateLimitServiceExplicitProviderCycles } from './service-explicit-provi
 import * as readingFetch from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { MIN_REFETCH_MS } from './service-types'
+import * as cf from './service-claude-freshness'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
-type FullOpt = { force?: boolean; explicit?: boolean; explicitTargetKey?: string }
-type GatedFetchOptions = FullOpt & { allowDisabled?: boolean }
+type GatedFetchOptions = cf.FullFetchOptions & { allowDisabled?: boolean }
 type BooleanQueuedFlag =
   | 'grokOnlyFetchQueued'
   | 'cursorOnlyFetchQueued'
@@ -30,6 +30,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     return this.isProviderUsageEnabled('kimi')
   }
 
+  protected abstract shouldBackgroundPoll(): boolean
+
   protected async fetchMissingKimiUsage(): Promise<void> {
     if (!this.isProviderUsageEnabled('kimi')) {
       return
@@ -43,7 +45,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
 
   protected onFetchQueueSettled(): void {}
 
-  protected async fetchAll(options?: FullOpt & { startedAt?: number }): Promise<void> {
+  protected async fetchAll(options?: cf.FullFetchOptions & { startedAt?: number }): Promise<void> {
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
     if (
@@ -54,11 +56,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
     }
     if (this.isFetching) {
-      if (options?.force) {
-        const [q, cur] = [this.fullFetchQueued, this.claudeTargetKey()]
-        const keep = q?.explicit && q.explicitTargetKey === cur ? cur : ''
-        const k = options.explicit ? options.explicitTargetKey || cur : keep
-        this.fullFetchQueued = { force: true, explicit: !!k, ...(k && { explicitTargetKey: k }) }
+      if (options?.force || options?.scheduled) {
+        const q = this.fullFetchQueued
+        this.fullFetchQueued = cf.mergeQueuedFullFetch(q, options, this.claudeScope(), Date.now())
         return this.waitForFetchIdle()
       }
       return
@@ -75,8 +75,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       }
     }
     // Only user-forced refreshes bypass Retry-After.
-    const k = options?.explicit ? options.explicitTargetKey || this.claudeTargetKey() : undefined
-    const opts = { force: !!options?.force, explicit: !!k, ...(k && { explicitTargetKey: k }) }
+    const opts = cf.buildImmediateFullFetchOptions(options, this.claudeScope(), startedAt)
     return this.runFetchQueue((signal) => this.runFetchAllCycle(signal, opts))
   }
 
@@ -87,11 +86,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   ): Promise<void> {
     if (this.isFetching) {
       if (o?.force) {
-        const targetKey = flag === 'claudeOnlyFetchQueued' ? this.claudeTargetKey() : ''
-        const q = this[flag]
-        const p = q && (!targetKey || q.targetKey === targetKey) ? q : null
-        const allowDisabled = Boolean(p?.allowDisabled || o.allowDisabled)
-        this[flag] = { allowDisabled, explicit: Boolean(p?.explicit || o.explicit), targetKey }
+        const scope = flag === 'claudeOnlyFetchQueued' ? this.claudeScope() : null
+        this[flag] = cf.mergeQueuedGatedFetch(this[flag], o, scope, Date.now())
         return this.waitForFetchIdle()
       }
       return Promise.resolve()
@@ -106,7 +102,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }
 
   protected fetchClaudeOnly(options?: GatedFetchOptions): Promise<void> {
-    const o = { force: false, explicit: false, allowDisabled: false, ...options }
+    const requestedAt = options?.requestedAt ?? (options?.force ? Date.now() : undefined)
+    const o = { force: false, explicit: false, allowDisabled: false, ...options, requestedAt }
     const run: FetchCycle = (s) => this.runFetchClaudeOnlyCycle(s, o)
     return this.fetchGatedProvider('claudeOnlyFetchQueued', run, options)
   }
@@ -252,6 +249,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
 
   private async runFetchQueue(first: FetchCycle): Promise<void> {
     this.isFetching = true
+    this.inactiveClaudeCoord.explicitRunId += 1
     try {
       let cycle: FetchCycle | null = first
       while (cycle) {
@@ -284,7 +282,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.fullFetchQueued) {
       const options = this.fullFetchQueued
       this.fullFetchQueued = null
-      return (signal) => this.runFetchAllCycle(signal, options)
+      if (options.force || options.explicit || !options.scheduled || this.shouldBackgroundPoll()) {
+        return (signal) => this.runFetchAllCycle(signal, options)
+      }
     }
     if (this.codexOnlyFetchQueued) {
       const { allowDisabled } = this.codexOnlyFetchQueued
@@ -294,7 +294,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.claudeOnlyFetchQueued) {
       const q = this.claudeOnlyFetchQueued
       this.claudeOnlyFetchQueued = false
-      const o = q.targetKey === this.claudeTargetKey() ? q : { allowDisabled: false }
+      const o = cf.matchesClaudeQueueScope(q, this.claudeScope()) ? q : { allowDisabled: false }
       return (signal) => this.runFetchClaudeOnlyCycle(signal, { force: true, ...o })
     }
     if (this.kimiOnlyFetchQueued) {
