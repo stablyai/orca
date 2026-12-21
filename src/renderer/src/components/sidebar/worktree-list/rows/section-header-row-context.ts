@@ -1,4 +1,5 @@
 import type React from 'react'
+import type { VirtualItem } from '@tanstack/react-virtual'
 import type { FolderWorkspacePathStatus } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -6,10 +7,28 @@ import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
-import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import type {
+  GroupHeaderRow,
+  WorktreeGroupBy
+} from '../../../../../../shared/sidebar-list/row-types'
+import type { StickyPushRange } from '../viewport/virtual-rows'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 import type { ProjectHeaderHostContext } from './project-header-host-context'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
+
+export type RenderWorktreeSectionHeaderRowArgs = {
+  ctx: SectionHeaderRowContext
+  row: GroupHeaderRow
+  vItem: VirtualItem
+  isActiveStickyHeader: boolean
+  hasStickyHost: boolean
+  stickyPush: StickyPushRange | null
+  hasHeaderTopSpacing: boolean
+  collapsibleHeaderKeys: ReadonlySet<string>
+  measureVirtualRowElement: (element: HTMLDivElement | null) => void
+  previewOffset?: number
+  dragSettling?: boolean
+}
 
 export type SectionHeaderRowContext = {
   groupBy: WorktreeGroupBy

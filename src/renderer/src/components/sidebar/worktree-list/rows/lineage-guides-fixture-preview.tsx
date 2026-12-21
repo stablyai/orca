@@ -21,10 +21,12 @@ const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHan
   agentSendTargetWorktreeId: null,
   worktreeDragState: {
     draggingWorktreeId: null,
+    liftedWorktreeIds: [],
     sourceGroupKey: null,
     dropIndex: null,
     dropIndicatorY: null,
     previewOffsetsByWorktreeId: new Map(),
+    trailingOffset: 0,
     pointerY: null,
     lineageDropTargetIdentity: null
   },

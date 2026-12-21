@@ -67,11 +67,13 @@ function usePreviewMount(
 }
 
 export function BotSidebarVirtualRows<
-  Entry extends { id: string; kind?: 'bot' | 'group' | 'folder' }
+  Entry extends { id: string; kind?: 'bot' | 'group' | 'folder' | 'drop-gap'; height?: number }
 >({
   entries,
   getPendingEntry,
   draggingId,
+  liftedKeys,
+  liftFromFlow = false,
   revealId,
   previewId,
   renderEntry
@@ -79,6 +81,8 @@ export function BotSidebarVirtualRows<
   entries: readonly Entry[]
   getPendingEntry?: () => Promise<unknown> | null
   draggingId: string | null
+  liftedKeys?: ReadonlySet<string>
+  liftFromFlow?: boolean
   revealId: string | undefined
   previewId?: string
   renderEntry: (
@@ -101,11 +105,20 @@ export function BotSidebarVirtualRows<
     [indexById, draggingId, revealId, focusedId, previewId]
   )
   const getItemKey = useCallback((index: number) => entries[index]!.id, [entries])
+  const estimateSize = useCallback(
+    (index: number) => {
+      const entry = entries[index]
+      return entry?.kind === 'drop-gap' && typeof entry.height === 'number'
+        ? entry.height
+        : ESTIMATED_ENTRY_HEIGHT
+    },
+    [entries]
+  )
   const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<Element>({
     count: entries.length,
     getScrollElement: getList,
     getItemKey,
-    estimateSize: () => ESTIMATED_ENTRY_HEIGHT,
+    estimateSize,
     initialRect: { width: 0, height: ESTIMATED_ENTRY_HEIGHT },
     overscan: 6,
     rangeExtractor,
@@ -113,6 +126,57 @@ export function BotSidebarVirtualRows<
     observeElementOffset: observeListOffset,
     measureElement: measureVirtualRowRetainingHiddenSize
   })
+  // Preserve viewport position when lifted rows above the scroll top leave/re-enter flow.
+  const preLiftSnapshotRef = useRef<{
+    order: string[]
+    sizes: Map<string, number>
+    scrollAdjustment: number
+    wasLifting: boolean
+  }>({ order: [], sizes: new Map(), scrollAdjustment: 0, wasLifting: false })
+  useLayoutEffect(() => {
+    const list = getList()
+    const snap = preLiftSnapshotRef.current
+    if (!liftFromFlow) {
+      if (snap.wasLifting && list && snap.scrollAdjustment > 0) {
+        const unchanged =
+          entries.length === snap.order.length &&
+          entries.every((entry, idx) => entry.id === snap.order[idx])
+        if (unchanged) {
+          list.scrollTop += snap.scrollAdjustment
+        }
+      }
+      snap.wasLifting = false
+      snap.scrollAdjustment = 0
+      snap.order = entries.map((entry) => entry.id)
+      const nextSizes = new Map<string, number>()
+      virtualizer.measurementsCache.forEach((m, idx) => {
+        const id = entries[idx]?.id
+        if (id) {
+          nextSizes.set(id, m.size)
+        }
+      })
+      snap.sizes = nextSizes
+      return
+    }
+    if (!snap.wasLifting) {
+      snap.wasLifting = true
+      if (list && list.scrollTop > 0 && draggingId && liftedKeys && liftedKeys.size > 1) {
+        const grabbedIdx = snap.order.indexOf(draggingId)
+        let removedAbove = 0
+        for (let i = 0; i < grabbedIdx; i += 1) {
+          const id = snap.order[i]!
+          if (liftedKeys.has(id)) {
+            removedAbove += snap.sizes.get(id) ?? ESTIMATED_ENTRY_HEIGHT
+          }
+        }
+        const adjustment = Math.min(list.scrollTop, removedAbove)
+        if (adjustment > 0) {
+          list.scrollTop -= adjustment
+          snap.scrollAdjustment = adjustment
+        }
+      }
+    }
+  }, [draggingId, entries, getList, liftFromFlow, liftedKeys, virtualizer])
   useLayoutEffect(() => {
     const list = getList()
     if (!list) {

@@ -13,11 +13,11 @@ import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
-  getStickyHeaderRowProps,
   getWorktreeVirtualRowTransform,
   shouldUseHeaderTopSpacing,
   type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
+import { getShiftedStickyHeaderRowProps } from '../drag/worktree-closed-up-offsets'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import { getRenderRowKey, type RenderRow } from '../listing/render-row'
 import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
@@ -43,6 +43,8 @@ import type { Translate } from '@/i18n/use-translate'
 export type WorktreeVirtualRowContext = {
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
   hiddenDragRanges: readonly { start: number; end: number }[]
+  trailingShiftAfterRowIndex: number
+  trailingShiftOffset: number
   projection: LineageRowProjection
   newCardStyleV2: boolean
   activeFamilyRoots: ReadonlySet<number>
@@ -73,6 +75,12 @@ export type WorktreeVirtualRowContext = {
   onWorkspaceStatusDrop: (event: React.DragEvent, status: WorkspaceStatus) => void
 }
 
+function trailingOffsetForRow(ctx: WorktreeVirtualRowContext, rowIndex: number): number {
+  return ctx.trailingShiftOffset !== 0 && rowIndex > ctx.trailingShiftAfterRowIndex
+    ? ctx.trailingShiftOffset
+    : 0
+}
+
 function renderHostHeaderVirtualRow(
   ctx: WorktreeVirtualRowContext,
   row: Extract<RenderRow, { type: 'host-header' }>,
@@ -85,6 +93,7 @@ function renderHostHeaderVirtualRow(
     index: vItem.index,
     firstHeaderIndex: ctx.firstHeaderIndex
   })
+  const trailingShift = trailingOffsetForRow(ctx, vItem.index)
   return (
     <div
       key={vItem.key}
@@ -98,9 +107,17 @@ function renderHostHeaderVirtualRow(
       className={cn(
         'left-0 right-0 z-30 bg-worktree-sidebar',
         hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
+        ctx.worktreeDragState.draggingWorktreeId !== null &&
+          !isActiveStickyHost &&
+          'transition-transform duration-150 ease-out will-change-transform',
         isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHost, ctx.activeStickyRef.current.hostPush)}
+      {...getShiftedStickyHeaderRowProps(
+        vItem,
+        isActiveStickyHost,
+        ctx.activeStickyRef.current.hostPush,
+        trailingShift
+      )}
     >
       <HostSectionHeader
         row={row}
@@ -149,7 +166,9 @@ export function renderWorktreeVirtualRow(
           firstHeaderIndex: ctx.firstHeaderIndex
         }),
         collapsibleHeaderKeys: getCollapsibleSectionHeaderKeys(ctx.renderRows),
-        measureVirtualRowElement: ctx.measureVirtualRowElement
+        measureVirtualRowElement: ctx.measureVirtualRowElement,
+        previewOffset: trailingOffsetForRow(ctx, vItem.index),
+        dragSettling: ctx.worktreeDragState.draggingWorktreeId !== null
       },
       t
     )
@@ -206,11 +225,11 @@ export function renderWorktreeVirtualRow(
   const sourceHidden =
     itemKey !== null && ctx.worktreeDragState.draggingWorktreeId !== null && guidesInDraggedRange
   const itemPreviewOffset =
-    (itemKey
+    ((itemKey
       ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
           ctx.dragUnitsByRow.get(vItem.index)?.identity ?? itemKey
         )
-      : 0) ?? 0
+      : 0) ?? 0) + trailingOffsetForRow(ctx, vItem.index)
   const activeFamily = ctx.activeFamilyRoots.has(frame.root)
   const familyHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => frame.root >= start && frame.root <= end
@@ -322,11 +341,11 @@ export function renderActiveFamilyBackdrops(
     const familyHidden = ctx.hiddenDragRanges.some(({ start, end }) => root >= start && root <= end)
     const rootKey = rootRow.type === 'item' ? getWorktreeHostIdentity(rootRow.worktree) : null
     const rootPreviewOffset =
-      (rootKey
+      ((rootKey
         ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
             ctx.dragUnitsByRow.get(root)?.identity ?? rootKey
           )
-        : 0) ?? 0
+        : 0) ?? 0) + trailingOffsetForRow(ctx, root)
     const familyVariant =
       isWorkspaceItemRow(rootRow) &&
       isActiveSidebarWorkspace(

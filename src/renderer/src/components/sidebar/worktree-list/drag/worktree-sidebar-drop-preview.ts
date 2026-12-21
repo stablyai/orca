@@ -1,3 +1,4 @@
+import { buildWorktreeClosedUpHitRects } from './worktree-closed-up-offsets'
 import { buildWorktreeDragPreviewOffsets } from './worktree-drag-preview-offsets'
 import {
   getWorktreeSidebarBoundaryDrop,
@@ -15,6 +16,7 @@ export type WorktreeSidebarDropPreview = {
   dropIndex: number
   dropIndicatorY: number
   previewOffsetsByWorktreeId: ReadonlyMap<string, number>
+  trailingOffset?: number
   // Hold the destination unit’s identity across card resizing instead of deciding again from moved geometry.
   dropAnchorId: string | null
   lineageParentIdentity?: string
@@ -137,13 +139,23 @@ export function computeWorktreeSidebarDropPreview(args: {
     return null
   }
 
+  const closedUp = buildWorktreeClosedUpHitRects({
+    groupIds: args.groupIds,
+    draggedIds: args.draggedIds,
+    draggingWorktreeId: args.draggingWorktreeId,
+    draggedPreviewHeight: args.grab?.height,
+    fallbackGap: args.fallbackGap,
+    scrollTop: args.scrollTop,
+    rects
+  })
+  const hitRects = closedUp?.rects ?? rects
   const localY = args.pointerY - args.containerTop + args.scrollTop
   const activeGroupIndex = args.draggingWorktreeId
     ? args.groupIds.indexOf(args.draggingWorktreeId)
     : -1
   const activeRect =
     activeGroupIndex >= 0
-      ? (rects.find((rect) => rect.worktreeId === args.draggingWorktreeId) ?? null)
+      ? (hitRects.find((rect) => rect.worktreeId === args.draggingWorktreeId) ?? null)
       : null
   const referenceY = getWorktreeSidebarDragReferenceY({
     localY,
@@ -151,12 +163,12 @@ export function computeWorktreeSidebarDropPreview(args: {
     activeRect
   })
 
-  const first = rects[0]!
-  const last = rects.at(-1)!
+  const first = hitRects[0]!
+  const last = hitRects.at(-1)!
   const boundaryDrop = getWorktreeSidebarBoundaryDrop({
     localY,
-    firstRect: first,
-    lastRect: last,
+    firstRect: closedUp?.isFirstInGroup ? { ...first, groupIndex: 0 } : first,
+    lastRect: closedUp?.isLastInGroup ? { ...last, groupIndex: args.groupIds.length - 1 } : last,
     sourceGroupSize: args.groupIds.length
   })
   if (boundaryDrop.kind === 'outside') {
@@ -174,31 +186,33 @@ export function computeWorktreeSidebarDropPreview(args: {
   } else if (activeGroupIndex >= 0) {
     dropIndex = getWorktreeSidebarClosestCenterDropIndex({
       referenceY,
-      rects,
+      rects: hitRects,
       activeIndex: activeGroupIndex
     })
   } else {
-    dropIndex = getWorktreeSidebarPointerDropIndex({ referenceY, rects })
+    dropIndex = getWorktreeSidebarPointerDropIndex({ referenceY, rects: hitRects })
   }
 
-  const { offsets, placeholderTop } = buildWorktreeDragPreviewOffsets({
+  const { offsets, placeholderTop, trailingOffset } = buildWorktreeDragPreviewOffsets({
     groupIds: args.groupIds,
     draggedIds: args.draggedIds,
     draggingWorktreeId: args.draggingWorktreeId,
     draggedPreviewHeight: args.grab?.height,
     fallbackGap: args.fallbackGap,
+    scrollTop: args.scrollTop,
     dropIndex,
     rects
   })
   return {
     dropIndex,
     dropIndicatorY: getWorktreeSidebarDropIndicatorY({
-      rects,
+      rects: hitRects,
       dropIndex,
       placeholderTop,
       activeRect
     }),
     previewOffsetsByWorktreeId: offsets,
+    trailingOffset,
     dropAnchorId: getWorktreeSidebarDropAnchorId({ groupIds: args.groupIds, dropIndex })
   }
 }

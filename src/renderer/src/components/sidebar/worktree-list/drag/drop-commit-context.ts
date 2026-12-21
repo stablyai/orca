@@ -46,6 +46,12 @@ export type WorktreeDropCommitContext = {
   computeWorktreeStatusDrop: (
     request: WorktreeStatusDropRequest
   ) => WorktreeSidebarDropPreview | null
+  computeWorktreeClosedUpOffsets: (
+    liftedKeys: readonly string[],
+    draggingWorktreeId: string | null,
+    grab: { offsetY: number; height: number } | null,
+    withSourceGapGroupKey?: string | null
+  ) => { offsets: ReadonlyMap<string, number>; trailingOffset: number }
   refreshWorktreeDragSession: () => boolean
   getEligibleLineageDropTarget: (
     target: WorktreeSidebarLineageDropTarget,

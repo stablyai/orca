@@ -4,7 +4,13 @@ import { useAppStore } from '@/store'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { arrangeFolders, readFolderLayout, type FolderLayout } from './bot-sidebar-folders'
-import { dropInBotFolders, type FolderDrag } from './use-bot-folder-drag'
+import {
+  applyBotDragLiftToRows,
+  BOT_DROP_GAP_ROW_ID,
+  computeInitialBotDropGap,
+  dropInBotFolders,
+  type FolderDrag
+} from './use-bot-folder-drag'
 
 type ToastOptions = {
   action?: { label: string; onClick: (event?: { preventDefault?: () => void }) => void }
@@ -323,5 +329,89 @@ it('keeps Undo active when folder restore fails and skips switching sort if sort
   expect(readFolderLayout(localStorage.getItem(BOT_FOLDER_KEY)).folders.map((f) => f.id)).toEqual([
     'work',
     'home'
+  ])
+})
+
+it('lifts selected rows across folders and loose entries into one drop gap and lands them together on drop into the gap', async () => {
+  useAppStore.setState({ botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'manual' } })
+  const initial: FolderLayout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'ops', name: 'Ops', icon: 'Layers', folded: false, keys: ['local/a', 'local/b'] }
+      ],
+      loose: ['local/c', 'local/d', 'local/e', 'local/f']
+    })
+  )
+  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(initial))
+
+  const visibleEntries = ['local/a', 'local/b', 'local/c', 'local/d', 'local/e', 'local/f'].map(
+    makeEntry
+  )
+  const arranged = arrangeFolders(visibleEntries, initial, true)
+  const lifted = new Set(['local/a', 'local/c', 'local/e'])
+
+  // Initial gap when grabbing local/c sits before local/d after local/a, local/c, local/e all lift out.
+  const initialGap = computeInitialBotDropGap(arranged.rows, 'local/c', lifted, arranged.byKey)
+  expect(initialGap).toEqual({ folder: null, relativeTo: 'local/d', after: false })
+
+  const displayRows = applyBotDragLiftToRows(arranged.rows, lifted, initialGap, arranged.byKey, 52)
+  expect(displayRows.map((row) => row.id)).toEqual([
+    'folder:ops',
+    'local/b',
+    BOT_DROP_GAP_ROW_ID,
+    'local/d',
+    'local/f'
+  ])
+
+  // Background update removes the gap anchor mid-drag: list closes up safely without throwing.
+  const afterBgDelete = arranged.rows.filter((row) => row.id !== 'local/d')
+  expect(
+    applyBotDragLiftToRows(afterBgDelete, lifted, initialGap, arranged.byKey, 52).map(
+      (row) => row.id
+    )
+  ).toEqual(['folder:ops', 'local/b', 'local/f'])
+
+  // Dropping directly onto the rendered gap element after local/f lands all 3 together in order.
+  const list = document.createElement('div')
+  const gapEl = document.createElement('div')
+  gapEl.dataset.botDropGap = ''
+  gapEl.dataset.botDropGapFolder = ''
+  gapEl.dataset.botDropGapRelativeTo = 'local/f'
+  gapEl.dataset.botDropGapAfter = 'true'
+  list.append(gapEl)
+  document.body.append(list)
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(gapEl)
+
+  const clearSelection = vi.fn()
+  dropInBotFolders(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: targetAt reads only clientX/clientY from the drop event.
+    { clientX: 50, clientY: 200 } as PointerEvent,
+    'local/c',
+    list,
+    {
+      layout: initial,
+      savedEntries: visibleEntries,
+      visibleEntries,
+      selectedEntries: ['local/a', 'local/c', 'local/e'].map(makeEntry),
+      clearSelection
+    },
+    ['local/a', 'local/c', 'local/e'],
+    true,
+    true
+  )
+
+  await vi.waitFor(() => {
+    expect(clearSelection).toHaveBeenCalledTimes(1)
+  })
+  const after = readFolderLayout(localStorage.getItem(BOT_FOLDER_KEY))
+  expect(after.folders[0]?.keys).toEqual(['local/b'])
+  expect(arrangeFolders(visibleEntries, after, true).rows.map((row) => row.id)).toEqual([
+    'folder:ops',
+    'local/b',
+    'local/d',
+    'local/f',
+    'local/a',
+    'local/c',
+    'local/e'
   ])
 })

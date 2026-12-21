@@ -122,6 +122,7 @@ export function useWorktreePointerDrag(args: {
       drag.previewOffsetY = offsetY
       suppressWorktreeClickUntilRef.current = window.performance.now() + 500
       setSidebarPointerDragDocumentStyles(true)
+      const grab = getWorktreeSidebarDragGrab({ offsetY, height })
       session.worktreeDragSessionRef.current = {
         draggingWorktreeId: drag.worktreeKey,
         sourceGroupKey: drag.sourceGroupKey,
@@ -133,16 +134,28 @@ export function useWorktreePointerDrag(args: {
         reorderUnitDraggedKeys: drag.reorderUnitDraggedKeys,
         rects: drag.rects,
         // Hit-test the floating card’s visual offset rather than the raw pointer.
-        grab: getWorktreeSidebarDragGrab({ offsetY, height }),
+        grab,
         anchor: null
       }
+      const initialLifted = drag.windowOnly ? [] : drag.sourceGroupLiftedKeys
+      const initialCloseUp =
+        !drag.windowOnly && drag.reorderUnitDraggedKeys.length > 1
+          ? session.computeWorktreeClosedUpOffsets(
+              initialLifted,
+              drag.worktreeKey,
+              grab,
+              drag.sourceGroupKey
+            )
+          : { offsets: EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS, trailingOffset: 0 }
       setWorktreeDragState({
         draggingWorktreeId: drag.worktreeKey,
+        liftedWorktreeIds: initialLifted,
         sourceGroupKey: drag.sourceGroupKey,
         lineageDropTargetIdentity: null,
         dropIndex: null,
         dropIndicatorY: null,
-        previewOffsetsByWorktreeId: EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS,
+        previewOffsetsByWorktreeId: initialCloseUp.offsets,
+        trailingOffset: initialCloseUp.trailingOffset,
         pointerY: drag.currentY
       })
       if (!drag.windowOnly) {
@@ -181,7 +194,6 @@ export function useWorktreePointerDrag(args: {
         return
       }
       const worktreeKey = getWorktreeHostIdentity(worktree)
-      const rects = session.getRects(sourceGroupKey, [], worktreeKey)
       const canPreviewWorkspaceBoardOnDrag =
         !workspaceBoardOpen &&
         onWorkspaceBoardDragPreviewStart !== NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK
@@ -207,6 +219,10 @@ export function useWorktreePointerDrag(args: {
         reorderDraggedKeys,
         worktreeKey
       )
+      const sourceGroupLiftedKeys = windowOnly
+        ? []
+        : session.getSourceGroupLiftedKeys(sourceGroupKey, reorderDraggedKeys, worktreeKey)
+      const rects = session.getRects(sourceGroupKey, reorderUnitDraggedKeys, worktreeKey)
       worktreePointerDragRef.current = {
         pointerId: event.pointerId,
         pointerType: event.pointerType,
@@ -226,6 +242,7 @@ export function useWorktreePointerDrag(args: {
         reorderDraggedIds,
         reorderDraggedKeys,
         reorderUnitDraggedKeys,
+        sourceGroupLiftedKeys,
         sourceGroupKey,
         rects,
         active: false,

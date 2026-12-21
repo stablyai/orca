@@ -4,7 +4,6 @@ import {
 } from '../drag/root-project-header-drop'
 import React from 'react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
-import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
 import { RepoMark } from '@/components/repo/RepoMark'
@@ -14,14 +13,13 @@ import '@/store/project-groups/project-group-owner-routing'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   getHeaderDragRepo,
-  isSingleHostProjectHeader,
-  type GroupHeaderRow
+  isSingleHostProjectHeader
 } from '../../../../../../shared/sidebar-list/row-types'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
-import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
+import { getShiftedStickyHeaderRowProps } from '../drag/worktree-closed-up-offsets'
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
@@ -48,35 +46,28 @@ import { RepoHeaderMenuScope, RepoHeaderRepoButtons } from './repo-header-projec
 import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './header-event-guards'
 import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
 import { getWorktreeOptionId } from './option-dom'
-import type { SectionHeaderRowContext } from './section-header-row-context'
+import type { RenderWorktreeSectionHeaderRowArgs } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
 
 export function renderWorktreeSectionHeaderRow(
-  args: {
-    ctx: SectionHeaderRowContext
-    row: GroupHeaderRow
-    vItem: VirtualItem
-    isActiveStickyHeader: boolean
-    hasStickyHost: boolean
-    stickyPush: StickyPushRange | null
-    hasHeaderTopSpacing: boolean
-    collapsibleHeaderKeys: ReadonlySet<string>
-    measureVirtualRowElement: (element: HTMLDivElement | null) => void
-  },
+  args: RenderWorktreeSectionHeaderRowArgs,
   t?: Translate
 ): React.JSX.Element {
-  const { ctx, row, vItem, isActiveStickyHeader } = args
+  const { ctx, row, vItem, isActiveStickyHeader, previewOffset = 0 } = args
   const { headerDrag } = ctx
-  const isRepoHeader = ctx.groupBy === 'repo' && row.repo !== undefined
-  const isProjectGroupHeader = ctx.groupBy === 'repo' && row.projectGroup !== undefined
-  const usesRootProjectDrag = Boolean(
-    headerDrag.rootProjectHeaderKeys && (row.projectGroupDepth ?? 0) === 0
-  )
-  const headerRepo = isRepoHeader
-    ? usesRootProjectDrag
-      ? (row.anchorRepo ?? row.repo)
-      : getHeaderDragRepo(row)
-    : undefined
+  const { isRepoHeader, isProjectGroupHeader, usesRootProjectDrag, headerRepo } = {
+    isRepoHeader: ctx.groupBy === 'repo' && row.repo !== undefined,
+    isProjectGroupHeader: ctx.groupBy === 'repo' && row.projectGroup !== undefined,
+    usesRootProjectDrag: Boolean(
+      headerDrag.rootProjectHeaderKeys && (row.projectGroupDepth ?? 0) === 0
+    ),
+    headerRepo:
+      ctx.groupBy === 'repo' && row.repo !== undefined
+        ? headerDrag.rootProjectHeaderKeys && (row.projectGroupDepth ?? 0) === 0
+          ? (row.anchorRepo ?? row.repo)
+          : getHeaderDragRepo(row)
+        : undefined
+  }
   const projectIdForHeader = headerRepo?.id
   const projectGroupIdForHeader =
     isProjectGroupHeader && !row.repo && typeof row.projectGroup?.id === 'string'
@@ -84,7 +75,6 @@ export function renderWorktreeSectionHeaderRow(
       : undefined
   const projectGroupDragIdForHeader =
     row.repeated && !usesRootProjectDrag ? undefined : projectGroupIdForHeader
-  // Why: rename/delete must route to the host that owns this row, not to whichever host has focus.
   const projectGroupHostIdForHeader =
     row.projectGroup && 'createdFrom' in row.projectGroup
       ? getRepoExecutionHostId(row.projectGroup)
@@ -182,17 +172,20 @@ export function renderWorktreeSectionHeaderRow(
       ref={args.measureVirtualRowElement}
       className={cn(
         'left-0 right-0',
-        // Why: drop the inter-group spacer once the header pins so it sits flush at top (see getActiveStickyHeaderIndexForScroll).
         args.hasHeaderTopSpacing && !isActiveStickyHeader && 'pt-1',
+        args.dragSettling &&
+          !isActiveStickyHeader &&
+          'transition-transform duration-150 ease-out will-change-transform',
         isActiveStickyHeader
-          ? cn(
-              'sticky z-20 bg-worktree-sidebar',
-              // Why: when a host card is pinned, the group tier pins flush beneath it, not at the viewport top.
-              args.hasStickyHost ? 'top-[35px]' : '-top-px'
-            )
+          ? cn('sticky z-20 bg-worktree-sidebar', args.hasStickyHost ? 'top-[35px]' : '-top-px')
           : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHeader, args.stickyPush)}
+      {...getShiftedStickyHeaderRowProps(
+        vItem,
+        isActiveStickyHeader,
+        args.stickyPush,
+        previewOffset
+      )}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope

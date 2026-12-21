@@ -1,4 +1,3 @@
-import { FolderMinus } from 'lucide-react'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
 import { BotFolderRow } from './BotFolderRow'
@@ -22,7 +21,12 @@ import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/nav
 import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import { useHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
+import {
+  BotDropGapItem,
+  BotNoFolderDropBar,
+  BotSidebarDragFrame,
+  type BotSidebarEntryDrag
+} from './BotSidebarDragFrame'
 import { BotGroupRow } from './BotGroupRow'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -30,7 +34,7 @@ import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
 
-import { LazyBotGroupMembersDialog, LazyBotCreationDialog } from './lazy-bot-dialogs'
+import { BotSidebarDialogs } from './lazy-bot-dialogs'
 import { summarizeBotPreview } from '../../../../shared/bots/bot-collapsed-preview'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
@@ -152,11 +156,21 @@ export function SidebarBotsSectionContent({
     canReorder,
     list.manual,
     grouped && canReorder
-      ? { layout, savedEntries, visibleEntries: arranged, selectedEntries, clearSelection }
+      ? {
+          layout,
+          savedEntries,
+          visibleEntries: arranged,
+          selectedEntries,
+          clearSelection,
+          rows,
+          folderByKey: grouped.byKey
+        }
       : undefined,
-    { selectedEntries, clearSelection }
+    { selectedEntries, clearSelection },
+    rows
   )
   const draggingId = drag.state.draggingGroupId
+  const displayRows = drag.displayRows ?? rows
   const showNoFolder =
     draggingId && grouped && drag.draggedKeys.some((key) => grouped.byKey.has(key))
   const listShown = !collapsed && rows.length > 0
@@ -280,16 +294,21 @@ export function SidebarBotsSectionContent({
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
                     <SidebarBotsEmptyState onNewBot={openNewBot} />
                   )}
-                  {rows.length > 0 ? (
+                  {displayRows.length > 0 ? (
                     <BotSidebarVirtualRows
                       getPendingEntry={
                         recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
                       }
-                      entries={rows}
+                      entries={displayRows}
                       draggingId={draggingId}
+                      liftedKeys={drag.liftedKeys}
+                      liftFromFlow={drag.liftFromFlow}
                       revealId={revealId}
                       previewId={keyboardPreview?.botEntryKey}
                       renderEntry={(entry, index, fallback, previewRef) => {
+                        if (entry.kind === 'drop-gap') {
+                          return <BotDropGapItem entry={entry} />
+                        }
                         const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
                           drag.onHandlePointerDown(event, entry.id)
                         if (entry.kind === 'folder') {
@@ -309,7 +328,7 @@ export function SidebarBotsSectionContent({
                         const entryDrag: BotSidebarEntryDrag | undefined = canReorder
                           ? {
                               index,
-                              dragging: draggingId === entry.id,
+                              dragging: drag.liftedKeys.has(entry.id),
                               settling: draggingId !== null,
                               offset: drag.offsets?.get(entry.id) ?? 0,
                               onPointerDown
@@ -375,13 +394,7 @@ export function SidebarBotsSectionContent({
                     />
                   ))}
                   {showNoFolder && (
-                    <div
-                      data-bot-no-folder=""
-                      className="sticky bottom-0 z-10 flex h-8 shrink-0 items-center justify-center gap-2 rounded-md border border-dashed border-worktree-sidebar-border bg-worktree-sidebar text-sm text-worktree-sidebar-foreground"
-                    >
-                      <FolderMinus className="size-4" />
-                      {t('bots.folders.none', 'No folder')}
-                    </div>
+                    <BotNoFolderDropBar label={t('bots.folders.none', 'No folder')} />
                   )}
                   {!grouped && draggingId !== null && drag.dropIndicatorY !== null ? (
                     <WorktreeSidebarDropIndicator y={drag.dropIndicatorY} />
@@ -391,21 +404,15 @@ export function SidebarBotsSectionContent({
             </div>
           </BotsRevealProvider>
         </BotSidebarSearchHost>
-        {creation ? (
-          <LazyBotCreationDialog
-            mode={creation}
-            onClose={() => setCreation(null)}
-            onCreated={onOpenBot}
-            onImport={() => setCreation('import')}
-          />
-        ) : null}
-        {editingGroup ? (
-          <LazyBotGroupMembersDialog
-            group={editingGroup === 'new' ? undefined : editingGroup}
-            availableBots={windowScoped ? bots : undefined}
-            onClose={() => setEditingGroup(null)}
-          />
-        ) : null}
+        <BotSidebarDialogs
+          creation={creation}
+          onCloseCreation={() => setCreation(null)}
+          onOpenBot={onOpenBot}
+          onImport={() => setCreation('import')}
+          editingGroup={editingGroup}
+          availableBots={windowScoped ? bots : undefined}
+          onCloseGroup={() => setEditingGroup(null)}
+        />
       </div>
     </BotFolderProvider>
   )
