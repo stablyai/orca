@@ -51,11 +51,15 @@ describe('reset times written for people', () => {
 
   it('reads a reset with no zone in the host zone, not the engine machine zone', () => {
     const outcome = usageLimitOutcome("You've hit your limit · resets 3pm", now, 'Asia/Tokyo')
-    expect(outcome).toMatchObject({ resetsAt: '2026-01-11T06:00:00.000Z' })
+    expect(outcome).toMatchObject({
+      resetsAt: '2026-01-11T06:00:00.000Z',
+      resetZone: 'Asia/Tokyo'
+    })
     expect(
       usageLimitOutcome("You've hit your limit · resets 3pm (UTC)", now, 'Asia/Tokyo')
     ).toMatchObject({
-      resetsAt: '2026-01-10T15:00:00.000Z'
+      resetsAt: '2026-01-10T15:00:00.000Z',
+      resetZone: 'UTC'
     })
   })
 })

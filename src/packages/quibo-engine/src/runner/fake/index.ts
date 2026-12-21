@@ -12,6 +12,7 @@ import {
 const scriptSchema = z.strictObject({
   outcome: z.enum(['done', 'blocked', 'crash', 'hang', 'unknown', 'usage-limit']),
   resetsAt: z.iso.datetime().optional(),
+  resetZone: z.string().optional(),
   cost: z.number().nonnegative().default(0),
   /** The summary of a done run, the reason of any other. */
   message: z.string().optional()
@@ -51,7 +52,13 @@ function createRun(request: RunRequest, script: z.output<typeof scriptSchema>): 
     resolve = settle
   })
   if (kind === 'usage-limit') {
-    resolve({ kind, cost, reason: message, resetsAt: script.resetsAt ?? null })
+    resolve({
+      kind,
+      cost,
+      reason: message,
+      resetsAt: script.resetsAt ?? null,
+      ...(script.resetZone ? { resetZone: script.resetZone } : {})
+    })
   } else if (kind === 'done') {
     resolve({ kind, cost, summary: message })
   } else if (kind !== 'hang') {

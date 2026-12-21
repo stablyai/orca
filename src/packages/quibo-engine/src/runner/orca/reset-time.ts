@@ -7,12 +7,14 @@ const WAIT =
   /\btry again in\s+(?=\d)(?:(\d+)\s*(?:hours?|hrs?|h)(?![a-z]))?(?:,?\s*(?:and\s+)?(\d+)\s*(?:minutes?|mins?|m)(?![a-z]))?/i
 const DAY_MS = 24 * 60 * 60_000
 
-/** The reset a limit message names in words, or null if unrecognised. */
-export function statedReset(message: string, now: Date, hostZone?: string): Timestamp | null {
+export type StatedReset = { at: Timestamp; zone?: string }
+
+/** The reset a limit message names in words and the zone it was read in, or null. */
+export function statedReset(message: string, now: Date, hostZone?: string): StatedReset | null {
   const [, hours, minutes] = WAIT.exec(message) ?? []
   if (hours || minutes) {
     const wait = (Number(hours ?? 0) * 60 + Number(minutes ?? 0)) * 60_000
-    return new Date(now.getTime() + wait).toISOString()
+    return withZone(new Date(now.getTime() + wait).toISOString(), hostZone)
   }
   const clock = CLOCK.exec(message)
   if (!clock) {
@@ -32,8 +34,13 @@ export function statedReset(message: string, now: Date, hostZone?: string): Time
   if (hour > 23 || minute > 59) {
     return null
   }
-  const next = nextOccurrence(hour, minute, zone?.trim() || hostZone, now)
-  return next === null ? null : new Date(next).toISOString()
+  const readIn = zone?.trim() || hostZone
+  const next = nextOccurrence(hour, minute, readIn, now)
+  return next === null ? null : withZone(new Date(next).toISOString(), readIn)
+}
+
+function withZone(at: Timestamp, zone: string | undefined): StatedReset {
+  return zone ? { at, zone } : { at }
 }
 
 /** The next instant a wall clock in `zone` (default: the runner host's, else this machine's) reads hour:minute. */

@@ -15,8 +15,14 @@ export function usageLimitOutcome(
     return null
   }
   const epoch = /\|(\d{10})\b/.exec(message)?.[1]
-  const resetsAt = epoch
-    ? new Date(Number(epoch) * 1000).toISOString()
+  const reset = epoch
+    ? { at: new Date(Number(epoch) * 1000).toISOString(), zone: hostZone }
     : statedReset(message, now, hostZone)
-  return { kind: 'usage-limit', cost: 0, reason: message.trim(), resetsAt }
+  return {
+    kind: 'usage-limit',
+    cost: 0,
+    reason: message.trim(),
+    resetsAt: reset?.at ?? null,
+    ...(reset?.zone ? { resetZone: reset.zone } : {})
+  }
 }

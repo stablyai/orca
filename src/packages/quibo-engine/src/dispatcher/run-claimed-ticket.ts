@@ -230,7 +230,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
           ? null
           : { status: 'needs-owner', reason: budgetStop ?? outcome.reason }
       if (outcome.kind === 'usage-limit' && actor.machineId) {
-        const pause = usageLimitPause(outcome.resetsAt, context.clock.now())
+        const pause = usageLimitPause(outcome.resetsAt, context.clock.now(), outcome.resetZone)
         await context.machines.seen(actor, actor.machineId, { blockedReason: pause })
         // The ticket runs again after the reset, so the stalled agent must not stay around.
         await context.runner.stop(session)
