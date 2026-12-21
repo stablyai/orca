@@ -14,8 +14,11 @@ const MESSAGE_LIMIT = 100
 // A panel refuses text over 16 KiB.
 const TEXT_LIMIT = 2000
 
-/** @param {import('orca/worker').OrcaWorker} orca */
-export function registerInbox(orca) {
+/**
+ * @param {import('orca/worker').OrcaWorker} orca
+ * @param {Pick<ReturnType<typeof import('./engine.mjs').createEngineSource>, 'configured'>} engine
+ */
+export function registerInbox(orca, engine) {
   orca.panels.handle('messages-revision', async () => messageFeed.revision())
 
   // SQL only: MCP check_inbox would mark messages as read.
@@ -49,15 +52,25 @@ export function registerInbox(orca) {
         await reader.close()
       }
     } catch (error) {
-      // Other errors may quote the connection string.
-      const message =
-        error instanceof PgReaderError || error instanceof MissingDsnError
-          ? error.message
-          : 'Cannot connect to the database. Check the Database env file setting.'
       await showUnread(orca, 0)
-      return { messages: [], error: message }
+      return { messages: [], error: mailError(error, await engine.configured()) }
     }
   })
+}
+
+/**
+ * Null when a missing legacy DSN is no failure: with an engine, its tickets and goals are the source.
+ * @param {unknown} error
+ * @param {boolean} engineConfigured
+ */
+export function mailError(error, engineConfigured) {
+  if (error instanceof MissingDsnError && engineConfigured) {
+    return null
+  }
+  // Other errors may quote the connection string.
+  return error instanceof PgReaderError || error instanceof MissingDsnError
+    ? error.message
+    : 'Cannot connect to the database. Check the Database env file setting.'
 }
 
 /** A column the engine does not have reads as absent, so the status stays at what is known. */

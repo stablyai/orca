@@ -30,6 +30,33 @@ const VIEWS = {
 const WAITING_TO_SYNC = 0
 
 /**
+ * The Engine's own item and the legacy `health` item both say "Engine": only one may show.
+ * @param {{ configured: boolean, view?: { label: string, tone: string, tooltip: string }, problem: string, details?: string }} input
+ */
+export function engineStatusPatches({ configured, view, problem, details }) {
+  if (!configured) {
+    return [
+      { id: 'engine-connection', visible: false },
+      { id: 'health', visible: true }
+    ]
+  }
+  const health = { id: 'health', visible: false }
+  if (!view) {
+    return [health]
+  }
+  return [
+    health,
+    {
+      id: 'engine-connection',
+      visible: true,
+      text: `● Mac mini · ${view.label} · ${WAITING_TO_SYNC} to sync`,
+      tone: view.tone,
+      tooltip: `${details ? `${details} · ` : ''}${problem || view.tooltip} · ${WAITING_TO_SYNC} changes waiting to sync`.slice(0, 256)
+    }
+  ]
+}
+
+/**
  * Keeps the `engine-connection` status bar item current; hidden with no engine configured.
  * @param {import('orca/worker').OrcaWorker} orca
  * @param {ReturnType<typeof import('./engine.mjs').createEngineSource>} engine
@@ -47,24 +74,15 @@ export function startEngineConnectionStatus(orca, engine) {
   async function paint() {
     const configured = await engine.configured()
     const view = VIEWS[state]
-    if (configured && !view) {
-      return
-    }
     const org = configured ? await engine.active() : null
     const details = describeConnection({ url: org?.engineUrl ?? '', machine })
     tooltip = `${details} · ${problem || view?.tooltip} · ${WAITING_TO_SYNC} changes waiting to sync`.slice(
       0,
       256
     )
-    const patch = configured
-      ? {
-          visible: true,
-          text: `● Mac mini · ${view.label} · ${WAITING_TO_SYNC} to sync`,
-          tone: view.tone,
-          tooltip
-        }
-      : { visible: false }
-    await orca.host.call('statusBar.update', { id: 'engine-connection', ...patch })
+    for (const patch of engineStatusPatches({ configured, view, problem, details })) {
+      await orca.host.call('statusBar.update', patch)
+    }
   }
 
   // A refused update is retried on the next check.

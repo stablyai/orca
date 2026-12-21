@@ -42,11 +42,11 @@ const TICKET_LIMIT = 500
 export default async function activate(orca) {
   const projects = createProjects(orca)
   bindProjects(projects.session)
-  registerInbox(orca)
+  const engine = createEngineSource(orca)
+  registerInbox(orca, engine)
   watchUnread(orca)
   // A refused write leaves the single-engine settings in use.
   await migrateOrganisations(orca).catch(() => {})
-  const engine = createEngineSource(orca)
   watchNeedsOmar(orca, registerNeedsOmar(orca, engine.openTickets, engine))
   // Sends what was still queued when the worker last stopped.
   const compose = registerCompose(orca, projects.session)
