@@ -1,6 +1,7 @@
 import type { Session } from 'electron'
 import type { BrowserCookieImportSummary } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
+import type { ProtectedCookieSlot } from '../browser-cookie-coordinate'
 import type { ImportedCookieFields, ImportWritePlanResult } from '../browser-cookie-import-write'
 import type { SourcePartitionRead } from '../sources/browser-cookie-source-partition'
 import type { ChromiumCookieSnapshot } from './chromium-cookie-snapshot'
@@ -30,6 +31,8 @@ export type ChromiumImportContext = {
   plannedSourceRows: Set<ChromiumSourceRow>
   partitionBySourceRow: Map<ChromiumSourceRow, SourcePartitionRead>
   sourceKey: EncryptionKeyResult | null
+  /** The source DB's meta.version; null when it can't be read. */
+  sourceSchemaVersion: number | null
   skipped: number
   decryptFailed: number
   appBoundFailed: number
@@ -42,6 +45,7 @@ export type ChromiumImportContext = {
   memoryFailed: number
   domainSet: Set<string>
   decryptedCookies: DecryptedCookie[]
+  protectedSlots: ProtectedCookieSlot[]
   sourceDomainValidity: Map<string, boolean>
   undecryptableWarning?: BrowserCookieImportSummary['warning']
 }

@@ -70,9 +70,10 @@ export function useWorktreeNativeDrag(args: {
       const reorderDraggedKeys = uniqueDraggedKeys(reorderDraggedCopies)
       const reorderUnitDraggedKeys = session.getReorderUnitDraggedKeys(
         sourceGroupKey,
-        reorderDraggedKeys
+        reorderDraggedKeys,
+        worktreeKey
       )
-      const rects = scrollRef.current ? session.getRects(sourceGroupKey) : []
+      const rects = scrollRef.current ? session.getRects(sourceGroupKey, [], worktreeKey) : []
       const sourceRect = event.currentTarget.getBoundingClientRect()
       session.worktreeDragSessionRef.current = {
         draggingWorktreeId: worktreeKey,
@@ -232,7 +233,7 @@ export function useWorktreeNativeDrag(args: {
       event.preventDefault()
       const rawDropPoint = getWorktreeReorderDropPoint(event, drop, ctx.scrollRef.current)
       const dropPoint =
-        ctx.captureFolderRetention?.(
+        ctx.captureParentRetention?.(
           rawDropPoint,
           dragSession.pickedCopies,
           dragSession.sourceGroupKey

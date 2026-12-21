@@ -1,10 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Clock, ExternalLink, GitPullRequest, RefreshCw, XCircle } from 'lucide-react'
-import { toast } from 'sonner'
+import { canPublishMember } from './task-folder-review-session'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  GitPullRequest,
+  Loader2,
+  RefreshCw,
+  XCircle
+} from 'lucide-react'
+import type { TaskFolderSourceControlRoute } from '@/runtime/source-control/git/runtime-task-folder-client'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { CheckStatus } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import {
+  getFolderPrBadgeOutcome,
+  getFolderReviewOutcome,
+  type FolderReviewOutcome
+} from '@/components/sidebar/workspace-card/review/folder-workspace-card-pr-display'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -12,38 +26,22 @@ import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
-type MemberPrEntry = {
+type MemberPrTarget = {
+  canPush: boolean
   rootPath: string
   sourcePath: string
   displayName: string
   branch: string
-  review: HostedReviewInfo | null
 }
 
 type TaskFolderPrStatusBadgeProps = {
+  route: TaskFolderSourceControlRoute
   repositories: readonly MultiRepoRepositoryStatus[]
   members: readonly TaskFolderMemberCheckout[]
   onPushAndPr?: (rootPath: string, displayName: string) => void
 }
 
-function aggregateCheckStatus(reviews: readonly HostedReviewInfo[]): CheckStatus {
-  const active = reviews.filter((review) => review.state === 'open' || review.state === 'draft')
-  if (active.length === 0) {
-    return 'neutral'
-  }
-  if (active.some((review) => review.status === 'failure')) {
-    return 'failure'
-  }
-  if (active.some((review) => review.status === 'pending')) {
-    return 'pending'
-  }
-  if (active.every((review) => review.status === 'success')) {
-    return 'success'
-  }
-  return 'neutral'
-}
-
-function CheckStatusIcon({ status }: { status: CheckStatus }): React.JSX.Element | null {
+function CheckStatusIcon({ status }: { status: FolderReviewOutcome }): React.JSX.Element | null {
   if (status === 'success') {
     return <CheckCircle2 className="size-3 shrink-0 text-status-success" />
   }
@@ -53,19 +51,18 @@ function CheckStatusIcon({ status }: { status: CheckStatus }): React.JSX.Element
   if (status === 'pending') {
     return <Clock className="size-3 shrink-0 text-status-warning-text" />
   }
+  if (status === 'cancelled') {
+    return <XCircle className="size-3 shrink-0 text-muted-foreground" />
+  }
   return null
 }
 
 export function TaskFolderPrStatusBadge({
+  route,
   repositories,
   members,
   onPushAndPr
 }: TaskFolderPrStatusBadgeProps): React.JSX.Element | null {
-  const t = useTranslate()
-  const [reviewsByRoot, setReviewsByRoot] = useState<Record<string, HostedReviewInfo | null>>({})
-  const [refreshing, setRefreshing] = useState(false)
-  const requestSeqRef = useRef(0)
-
   const memberByCheckoutPath = useMemo(() => {
     const map = new Map<string, TaskFolderMemberCheckout>()
     for (const member of members) {
@@ -82,189 +79,208 @@ export function TaskFolderPrStatusBadge({
           rootPath: repo.rootPath,
           sourcePath: memberByCheckoutPath.get(repo.rootPath)?.sourcePath ?? repo.rootPath,
           displayName: repo.displayName,
+          canPush: canPublishMember(repo),
           branch: repo.branch ?? ''
         })),
     [repositories, memberByCheckoutPath]
   )
 
-  const targetsRef = useRef(targets)
-  useEffect(() => {
-    targetsRef.current = targets
-  }, [targets])
+  if (!targets.length) {
+    return null
+  }
 
-  const targetKey = useMemo(
-    () => targets.map((entry) => `${entry.sourcePath}::${entry.branch}`).join('|'),
-    [targets]
+  // Scope pending requests, stale results and popover actions to one exact set of branches.
+  return (
+    <ReviewSummary
+      key={JSON.stringify([
+        route.hostId,
+        route.worktreeId,
+        targets.map(({ rootPath, sourcePath, branch }) => [rootPath, sourcePath, branch])
+      ])}
+      route={route}
+      targets={targets}
+      onPushAndPr={onPushAndPr}
+    />
   )
+}
 
-  const loadReviews = useCallback(
-    async (force: boolean): Promise<void> => {
-      const currentTargets = targetsRef.current
-      const seq = ++requestSeqRef.current
-      if (currentTargets.length === 0) {
-        setReviewsByRoot({})
-        return
-      }
-      setRefreshing(true)
-      const fetchHostedReview = useAppStore.getState().fetchHostedReviewForBranch
-      let failedCount = 0
-      const results = await Promise.all(
-        currentTargets.map(async (entry) => {
-          try {
-            const review = await fetchHostedReview(entry.sourcePath, entry.branch, {
-              admissionTier: 'status',
-              ...(force ? { force: true, userRefresh: true } : {})
-            })
-            return { rootPath: entry.rootPath, ok: true as const, review }
-          } catch {
-            failedCount += 1
-            return { rootPath: entry.rootPath, ok: false as const, review: null }
-          }
-        })
-      )
-      if (requestSeqRef.current !== seq) {
-        return
-      }
-      setReviewsByRoot((prev) => {
-        const next: Record<string, HostedReviewInfo | null> = {}
-        for (const item of results) {
-          next[item.rootPath] = item.ok ? item.review : (prev[item.rootPath] ?? null)
-        }
-        return next
-      })
-      if (force && failedCount > 0) {
-        toast.error(
-          t('sourceControl.multiRepo.prRefreshFailed', 'Could not refresh pull request status.')
-        )
-      }
-      setRefreshing(false)
-    },
-    [t]
-  )
-
-  useEffect(() => {
-    let cancelled = false
-    const seq = ++requestSeqRef.current
-    const currentTargets = targetsRef.current
-    if (currentTargets.length === 0) {
-      setReviewsByRoot({})
-      return
-    }
+function ReviewSummary({
+  route,
+  targets,
+  onPushAndPr
+}: Pick<TaskFolderPrStatusBadgeProps, 'route' | 'onPushAndPr'> & {
+  targets: readonly MemberPrTarget[]
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [results, setResults] =
+    useState<ReadonlyMap<string, { review: HostedReviewInfo | null; failed: boolean }>>()
+  const [refreshing, setRefreshing] = useState(false)
+  const [generation, refresh] = useState(0)
+  const loadReviews = useEffectEvent(async (force: boolean) => {
     const fetchHostedReview = useAppStore.getState().fetchHostedReviewForBranch
-    void Promise.all(
-      currentTargets.map(async (entry) => {
+    return Promise.all(
+      targets.map(async (entry) => {
         try {
           const review = await fetchHostedReview(entry.sourcePath, entry.branch, {
-            admissionTier: 'status'
+            taskFolderRoute: route,
+            admissionTier: 'status',
+            ...(force ? { force: true, userRefresh: true } : {})
           })
           return [entry.rootPath, review] as const
         } catch {
-          return [entry.rootPath, null] as const
+          return [entry.rootPath, 'failed'] as const
         }
       })
-    ).then((results) => {
-      if (!cancelled && requestSeqRef.current === seq) {
-        setReviewsByRoot(Object.fromEntries(results))
+    )
+  })
+
+  useEffect(() => {
+    let cancelled = false
+    void loadReviews(generation > 0).then((rows) => {
+      if (!cancelled) {
+        setResults(
+          (previous) =>
+            new Map(
+              rows.map(([root, result]) => [
+                root,
+                {
+                  failed: result === 'failed',
+                  review: result === 'failed' ? (previous?.get(root)?.review ?? null) : result
+                }
+              ])
+            )
+        )
+        setRefreshing(false)
       }
     })
     return () => {
       cancelled = true
     }
-  }, [targetKey])
+  }, [generation])
 
-  if (targets.length === 0) {
-    return null
-  }
-
-  const entries: MemberPrEntry[] = targets.map((entry) => ({
-    ...entry,
-    review: reviewsByRoot[entry.rootPath] ?? null
-  }))
+  const entries = targets.map((entry) => {
+    const result = results?.get(entry.rootPath)
+    return {
+      ...entry,
+      failed: result?.failed ?? false,
+      review: result?.review ?? null
+    }
+  })
+  const failed = entries.some((entry) => entry.failed)
+  const pending = !results || refreshing
+  const unavailable = t('components.integrations.statusUnavailable', 'Unavailable')
+  const summary = t('sourceControl.multiRepo.prPopoverTitle', 'Pull requests')
   const presentReviews = entries
     .map((entry) => entry.review)
     .filter((review): review is HostedReviewInfo => review !== null && review.state !== 'closed')
-  const prCount = presentReviews.length
-  const totalCount = entries.length
-  const rollupStatus = aggregateCheckStatus(presentReviews)
-
+  const rollupStatus = failed ? 'neutral' : getFolderPrBadgeOutcome(presentReviews)
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button
+        <Button
           type="button"
-          className={cn(
-            'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium transition-colors',
-            rollupStatus === 'failure'
-              ? 'border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/15'
-              : rollupStatus === 'pending'
-                ? 'border-status-warning-border bg-status-warning-background text-status-warning-text'
-                : rollupStatus === 'success'
-                  ? 'border-status-success-border bg-status-success-background text-status-success'
-                  : 'border-border/70 bg-muted/40 text-muted-foreground hover:bg-accent/50 hover:text-foreground'
-          )}
+          size="xs-tight"
+          variant="ghost-muted"
           title={t('sourceControl.multiRepo.prSummaryTooltip', 'Pull requests across repositories')}
+          aria-busy={pending}
         >
-          <GitPullRequest className="size-3 shrink-0" />
-          <span className="tabular-nums">
-            {t('sourceControl.multiRepo.prCountSummary', '{{open}}/{{total}} PRs', {
-              open: prCount,
-              total: totalCount
-            })}
-          </span>
-          <CheckStatusIcon status={rollupStatus} />
-        </button>
+          {pending ? (
+            <Loader2 className="size-3 motion-safe:animate-spin" />
+          ) : failed ? (
+            <AlertCircle className="size-3 text-status-warning-text" aria-label={unavailable} />
+          ) : rollupStatus === 'neutral' ? (
+            <GitPullRequest className="size-3" />
+          ) : (
+            <CheckStatusIcon status={rollupStatus} />
+          )}
+          {failed || !results
+            ? summary
+            : t('sourceControl.multiRepo.prCountSummary', '{{open}}/{{total}} PRs', {
+                open: presentReviews.length,
+                total: entries.length
+              })}
+        </Button>
       </PopoverTrigger>
-      <PopoverContent align="end">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-foreground">
-            {t('sourceControl.multiRepo.prPopoverTitle', 'Pull requests')}
-          </span>
+      <PopoverContent align="end" tone="panel" className="w-72 max-w-[calc(100vw-1rem)]">
+        <div className="flex items-center justify-between gap-2 border-b px-3 py-1.5">
+          <span className="text-xs font-semibold">{summary}</span>
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            disabled={refreshing}
-            onClick={() => void loadReviews(true)}
+            disabled={pending}
+            onClick={() => {
+              setRefreshing(true)
+              refresh((value) => value + 1)
+            }}
             aria-label={t('sourceControl.multiRepo.refreshPrs', 'Refresh pull requests')}
           >
-            <RefreshCw className={cn('size-3', refreshing && 'animate-spin')} />
+            <RefreshCw className={cn('size-3', pending && 'motion-safe:animate-spin')} />
           </Button>
         </div>
-        <div className="space-y-1.5">
+        {failed && (
+          <div
+            role="status"
+            className="flex items-start gap-2 border-b bg-status-warning-background px-3 py-2 text-2xs text-status-warning-text"
+          >
+            <AlertCircle className="mt-0.5 size-3 shrink-0" />
+            {t('sourceControl.multiRepo.prRefreshFailed', 'Could not refresh pull request status.')}
+          </div>
+        )}
+        <div className="scrollbar-sleek max-h-72 divide-y overflow-y-auto">
           {entries.map((entry) => (
             <div
               key={entry.rootPath}
-              className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-xs"
+              className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
             >
               <div className="min-w-0 flex-1">
-                <div className="truncate font-medium text-foreground">{entry.displayName}</div>
-                <div className="truncate font-mono text-2xs text-muted-foreground">
+                <div className="truncate font-medium" title={entry.displayName}>
+                  {entry.displayName}
+                </div>
+                <div
+                  className="truncate font-mono text-2xs text-muted-foreground"
+                  title={entry.branch}
+                >
                   {entry.branch}
                 </div>
               </div>
-              {entry.review && entry.review.state !== 'closed' ? (
-                <button
+              {!results ? (
+                <Loader2 className="size-3 motion-safe:animate-spin" />
+              ) : entry.failed && (!entry.review || entry.review.state === 'closed') ? (
+                <span className="text-2xs text-status-warning-text">{unavailable}</span>
+              ) : entry.review && entry.review.state !== 'closed' ? (
+                <Button
                   type="button"
+                  size="xs-tight"
+                  variant="ghost"
                   onClick={() => {
                     if (entry.review?.url) {
                       void openSystemHttpLink(entry.review.url)
                     }
                   }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-mono text-2xs font-medium text-primary hover:bg-accent"
+
                   title={entry.review.title}
                 >
-                  <CheckStatusIcon status={entry.review.status} />
-                  <span>#{entry.review.number}</span>
+                  {entry.failed ? (
+                    <AlertCircle
+                      className="size-3 text-status-warning-text"
+                      aria-label={unavailable}
+                    />
+                  ) : (
+                    <CheckStatusIcon status={getFolderReviewOutcome(entry.review)} />
+                  )}
+                  <span className="font-mono">#{entry.review.number}</span>
                   <ExternalLink className="size-2.5 opacity-75" />
-                </button>
+                </Button>
               ) : onPushAndPr ? (
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   size="xs"
+                  disabled={pending || !entry.canPush}
                   onClick={() => onPushAndPr(entry.rootPath, entry.displayName)}
                 >
-                  {t('sourceControl.multiRepo.createPrShort', 'Create PR')}
+                  {t('sourceControl.multiRepo.pushPr', 'Push & PR')}
                 </Button>
               ) : (
                 <span className="text-2xs text-muted-foreground">

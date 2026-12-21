@@ -13,7 +13,9 @@ import { describeRelayHostListing } from './mobile-relay-host-descriptions'
 import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
 
 type Row = Record<string, unknown>
+type WatchCallbacks = Parameters<MobileDesktopRelayHosts['watchChanges']>[2]
 type Params = { afterSnapshotId?: string | null; acceptRowDelta?: true }
+type Asked = Params & { params?: Params }
 
 const ENVIRONMENT = { id: 'env-1', name: 'Build box', pairingRevision: 1, runtimeId: 'rt-1' }
 
@@ -35,6 +37,8 @@ export function relayedServer(options: {
   rowChanges: boolean
   rows?: number
   session?: () => WorkspaceSessionState | null
+  /** Phones' reads hold a row watch, as on a desktop that announces row changes. */
+  watched?: true
 }) {
   let rows = Array.from({ length: options.rows ?? 20 }, (_, index) => row(index))
   let version = 0
@@ -63,11 +67,17 @@ export function relayedServer(options: {
     })
     return { snapshotId, baseSnapshotId: params.afterSnapshotId, rowsFromBase }
   }
+  let failing = false
   let release: (() => void) | null = null
   let gate: Promise<void> | null = null
-  const call = vi.fn(async (_host: unknown, _method: string, params: Params) => {
+  const call = vi.fn(async (_host: unknown, method: string, asked: Asked) => {
+    // The desktop reads rows through rpc.callInParts; a reply this small answers in one.
+    const params = method === 'rpc.callInParts' ? (asked.params ?? {}) : asked
     if (gate) {
       await gate
+    }
+    if (failing) {
+      throw new Error('server unreachable')
     }
     let result = answer(params)
     if (tamper && 'rowsFromBase' in result) {
@@ -104,12 +114,17 @@ export function relayedServer(options: {
     sshTargetLabels: new Map(),
     sshConnectionStates: new Map()
   })
+  const watches: WatchCallbacks[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and rows read only these.
   const hosts = {
     list: listing,
     call,
-    watchChanges: () => ({ close: () => {}, current: () => true }),
-    onStatusChanged: () => () => {}
+    watchChanges: (_host: unknown, _expected: unknown, callbacks: WatchCallbacks) => {
+      watches.push(callbacks)
+      return { close: () => {}, current: () => true }
+    },
+    onStatusChanged: () => () => {},
+    onEnvironmentRetired: () => () => {}
   } as unknown as MobileDesktopRelayHosts
   const serverRows = new OnDemandServerWorktreeRows(hosts)
   const catalog = new MobileRelayHostCatalog({
@@ -118,9 +133,13 @@ export function relayedServer(options: {
     hostLabelOverrides: () => new Map(),
     getWorkspaceSession: options.session ?? (() => null)
   })
-  const phone = { connectionId: 'phone-1', onClose: () => {} }
-  // No row watch vouches for cached rows here, so every read fetches, as after a notice.
-  const read = async (snapshotPoll: boolean) => {
+  if (options.watched) {
+    catalog.publishRowChanges(() => {})
+  }
+  // Unless watched, no row watch vouches for cached rows, so every read fetches, as after a notice.
+  // A null connection is a phone without row notices: it holds no watch.
+  const read = async (snapshotPoll: boolean, connectionId: string | null = 'phone-1') => {
+    const phone = connectionId === null ? undefined : { connectionId, onClose: () => {} }
     const reply = await (snapshotPoll
       ? catalog.worktrees('runtime:env-1', phone, { coarseActivity: true })
       : catalog.worktrees('runtime:env-1', phone))
@@ -132,6 +151,7 @@ export function relayedServer(options: {
     sent,
     serverRows,
     describe: () => describeRelayHostListing(listing())[0]!,
+    watch: () => watches.at(-1)!,
     setState: (index: number, state: string) => {
       rows = rows.map((entry, at) => (at === index ? row(index, state) : entry))
       version += 1
@@ -147,6 +167,9 @@ export function relayedServer(options: {
     release: () => {
       gate = null
       release?.()
+    },
+    setFailing: (next: boolean) => {
+      failing = next
     },
     setListed: (listed: boolean) => {
       environments = listed ? [ENVIRONMENT] : []

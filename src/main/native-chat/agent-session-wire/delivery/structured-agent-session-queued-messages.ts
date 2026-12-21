@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
   StructuredAgentSessionHostDeps,
@@ -15,6 +16,7 @@ import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sq
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
@@ -44,6 +46,10 @@ export type QueuedMessageDrainDeps = {
 /** Re-derive gates per serialized step; consume at most one draft, whose submission gates the next. */
 export class StructuredAgentSessionQueuedMessageDrain {
   private readonly scheduled = new Set<string>()
+  private readonly retries = new WeakMap<
+    StructuredAgentSessionHostSession,
+    { delay: number; timer: NodeJS.Timeout }
+  >()
   private disposed = false
 
   constructor(private readonly deps: QueuedMessageDrainDeps) {}
@@ -144,12 +150,32 @@ export class StructuredAgentSessionQueuedMessageDrain {
         return owes
       }
     )
+    const retry = this.retries.get(session)
+    if (retry) {
+      clearTimeout(retry.timer)
+      this.retries.delete(session)
+    }
     if (result.kind === 'needs-admission') {
-      // A card the guard refuses is held as a failed send.
-      await journal.queuedMessages.hold({
-        messageIds: [result.messageId],
-        reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
-      })
+      if (refused?.error instanceof QueuedMessageAdmissionUnavailableError) {
+        const delay = Math.min((retry?.delay ?? 25) * 2, 30_000)
+        const timer = setTimeout(() => {
+          if (this.deps.sessions.get(sessionId) === session) {
+            this.schedule(sessionId)
+          }
+        }, delay).unref()
+        this.retries.set(session, { delay, timer })
+        return
+      }
+      // A card whose turn ended for good returns as stopped; any other refusal is held as a failed send.
+      const turnEnded =
+        refused?.error instanceof BotFailureError &&
+        refused.error.data.botFailure.code === 'groupTurnInactive'
+      await (turnEnded
+        ? journal.queuedMessages.returnStopped([result.messageId])
+        : journal.queuedMessages.hold({
+            messageIds: [result.messageId],
+            reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+          }))
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {

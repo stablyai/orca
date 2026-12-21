@@ -9,6 +9,7 @@ import { readBrowserClientHostId } from '../../browser/client-hosting/browser-cl
 import type { AppState } from '@/store/types'
 import { editorTabContent } from '@/store/slices/editor/tabs/editor-tab-open-through-layout-owner'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { isRowlessEditorView } from '../../../../../shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import { sendToServerMain, type WindowLayoutCommand } from '../commands/layout-apply-send'
@@ -48,7 +49,6 @@ function closeServerTab(environmentId: string, key: string, tab: HandedOver): Pr
       reason: 'user'
     }).then((outcome) => outcome !== 'failed')
   }
-  // A desktop's own browser tab is a layout tab there, with no session row to close.
   return new Promise((resolve) =>
     sendToServerMain(environmentId, key, { type: 'closeTabs', tabIds: [tab.tabId] }, (reply) =>
       resolve(reply?.ok === true || reply?.code === 'tab_not_found')
@@ -66,7 +66,8 @@ function desktopOnlyHandovers(
     ...desktopOnlyEditorOpens(state, key, layout).map((open) => ({
       tabId: open.tabId,
       entityId: open.fileId,
-      commands: [serverEditorOpen(key, open)]
+      commands: [serverEditorOpen(key, open)],
+      closesByLayout: isRowlessEditorView(open.contentType, open.view)
     })),
     ...desktopOnlyBrowserHandovers(state, key, layout, readBrowserClientHostId())
   ]
@@ -78,6 +79,8 @@ export type ServerEditorHandover = {
   admits: (key: string) => boolean
   /** A workspace waits on a restored file with no route yet: closing or moving it may free the gate. */
   waitsOnFiles: () => boolean
+  /** True while any workspace still has pending desktop-only tab handovers, reowns, or refusals. */
+  hasPending: () => boolean
   /** The stream is gone: answers still to come change nothing. */
   close: () => void
 }
@@ -265,6 +268,7 @@ export function createServerEditorHandover(options: {
       return false
     },
     waitsOnFiles: () => awaitingRoute.size > 0,
+    hasPending: () => waiting.size > 0 || notGateable.size > 0 || awaitingRoute.size > 0,
     close: () => {
       closed = true
     }

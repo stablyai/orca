@@ -22,6 +22,10 @@ export function orcadCodexAccountHomes(
     if (!home) {
       return null
     }
+    await context?.assertHome?.(home)
+    if (context?.reusePreparedLaunch) {
+      return home
+    }
     const isEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
     // R42, COMPAT(wsl-bridge): the bridge's panes share these homes; off skips until D4 drops it.
     if (isEnabled() || !isWslHostOrcadProcess()) {

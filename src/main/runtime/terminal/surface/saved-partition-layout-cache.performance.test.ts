@@ -1,4 +1,4 @@
-// Perf contract (switch-on perf SP1): cold start with ORCA_LAYOUT_OWNER=main previously reloaded
+// Perf contract (SP1): cold start on main-owned layout previously reloaded
 // the full workspace layout (including saveWorkspaceLayout + diffStoredSession) once per chat tab
 // in agent-session-tab-layout.ts and once per workspace in TerminalSurfaceIndex.sessionTabsOf,
 // blocking main for 307-317 s at ~1,900 workspaces (chats x workspaces). Startup chat restore,
@@ -26,10 +26,6 @@ const counts = vi.hoisted(() => ({
   partialLoads: 0,
   maxSliceWorkspaces: 0,
   diffReports: 0
-}))
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
 }))
 
 vi.mock(

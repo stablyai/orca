@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   sweep:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       # No checkout: only this script runs, with the cache-write token.
@@ -65,8 +65,17 @@ jobs:
             core.info(`${dryRun ? 'Would remove' : 'Removed'} ${count} idle branch caches ` +
               `(${(bytes / 1e9).toFixed(2)} GB)`)
 
-            // A family is the key before its first content hash or run-scoped suffix; exact-key and prefix lookups never need older entries.
-            const family = (key) => key.split(/-[0-9a-f]{16,}|-\d{8,}-\d+$/)[0]
+            // A family is the key before its first content hash, run-scoped suffix, or patch/app version segment so version bumps sweep old entries.
+            const family = (key) =>
+              key
+                .split(/-[0-9a-f]{16,}|-\d{8,}-\d+$/)[0]
+                .replace(/-nodev\d+\.\d+\.\d+/g, '-nodev')
+                .replace(/-v\d+\.\d+\.\d+/g, '-v')
+                .replace(/-rustc\d+\.\d+\.\d+-\d+\.\d+\.\d+/g, '-rustc')
+            const shortGracePrefixes = ['orcad-qualified-template-v2-', 'signpath-signed-pe-v1-']
+            // Hosted Linux/Windows/macOS workflows stopped saving/restoring pnpm stores (direct installs beat restoration); sweep retired stores.
+            const retiredMainPrefixes = ['node-cache-Linux-', 'node-cache-Windows-', 'node-cache-macOS-']
+            const shortIdleMs = 1 * 60 * 60 * 1000
             const families = new Map()
             for (const cache of caches) {
               if (cache.ref !== 'refs/heads/main') continue
@@ -78,9 +87,12 @@ jobs:
             let supersededBytes = 0
             for (const entries of families.values()) {
               entries.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-              for (const cache of entries.slice(1)) {
+              const isRetired = entries.length > 0 && retiredMainPrefixes.some((p) => entries[0].key.startsWith(p))
+              const candidates = isRetired ? entries : entries.slice(1)
+              for (const cache of candidates) {
                 const idle = now - Date.parse(cache.last_accessed_at)
-                if (!(idle > idleMs)) continue
+                const grace = isRetired || shortGracePrefixes.some((p) => cache.key.startsWith(p)) ? shortIdleMs : idleMs
+                if (!(idle > grace)) continue
                 core.info(`${dryRun ? 'Would delete' : 'Deleting'} superseded ${cache.key} ` +
                   `(${cache.size_in_bytes} B, idle ${Math.round(idle / 3600000)} h)`)
                 if (!dryRun) {

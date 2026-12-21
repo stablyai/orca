@@ -11,9 +11,26 @@ import {
   hasCodexStateDbBackfillRecoveryGivenUp,
   startCodexStateDbBackfillRecoveryInBackground
 } from '../../../codex/history/index/codex-state-db-backfill-recovery'
-import { getHiddenProbeWslCwdSetupCommands } from '../../../lib/hidden-probe-cwd'
+import {
+  getHiddenProbeWslCwdSetupCommands,
+  recoverHiddenProbeCwdBounded,
+  resolveHiddenProbeCwd
+} from '../../../lib/hidden-probe-cwd'
 import { getMainHttpClient } from '../../../network/http-client'
-import { isCodexAuthFreshForAppServer } from './codex-backend-auth'
+import {
+  buildConfiguredProxyEnv,
+  type NetworkProxySettings
+} from '../../../../shared/network/network-proxy'
+import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import { resolveCodexCommandAsync } from '../../../codex-cli/command'
+// Import the pure helper directly so CLI-command mocks do not replace it.
+import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
+import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
+import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
+import { isManagedHostCodexHome } from './codex-rpc-proxy-env'
+import type { CodexRpcRateLimitChild } from './codex-rpc-rate-limit-probe'
+import { isCodexAuthFreshForAppServer, type CodexBackendRequest } from './codex-backend-auth'
 import {
   fetchCodexRateLimitsViaBackend,
   supplementCodexUsageWindows
@@ -22,31 +39,40 @@ import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-option
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { codexUnavailable } from './codex-rate-limit-unavailable'
 import { supplementCodexRateLimitResetCredits } from './codex-reset-credit-client'
+import { sendGuardedCodexGet } from './codex-usage-retry-guard'
 
 export function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
   // Keep account authentication explicit; the desktop session may hold unrelated cookies.
   return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
 }
 
+/** Automatic GETs stop resending a bearer the endpoint keeps refusing; the user's reset POST is never held. */
+function guardedCodexBackendRequest(options?: CodexRateLimitFetchOptions): CodexBackendRequest {
+  return (url, init) =>
+    sendGuardedCodexGet(url, init, options, () => requestCodexBackend(url, init))
+}
+
 export async function supplementBackendMetadata(
   limits: ProviderRateLimits,
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  const withWindows = await supplementCodexUsageWindows(limits, requestCodexBackend, options)
-  return supplementCodexRateLimitResetCredits(withWindows, requestCodexBackend, options)
+  const request = guardedCodexBackendRequest(options)
+  const withWindows = await supplementCodexUsageWindows(limits, request, options)
+  return supplementCodexRateLimitResetCredits(withWindows, request, options)
 }
 
 export async function fetchBackendUsage(
   options: CodexRateLimitFetchOptions | undefined,
   readUsage = fetchCodexRateLimitsViaBackend
 ): Promise<ProviderRateLimits | null> {
+  const request = guardedCodexBackendRequest(options)
   try {
-    const result = await readUsage(requestCodexBackend, options)
+    const result = await readUsage(request, options)
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
     return result?.status === 'ok'
-      ? await supplementCodexRateLimitResetCredits(result, requestCodexBackend, options)
+      ? await supplementCodexRateLimitResetCredits(result, request, options)
       : result
   } catch {
     return options?.signal?.aborted ? abortedCodexRateLimitResult() : null
@@ -86,6 +112,78 @@ export function processEnvWithoutCodexHome(): NodeJS.ProcessEnv {
   const env = { ...process.env }
   delete env.CODEX_HOME
   return env
+}
+
+const WSL_RPC_TIMEOUT_MS = 25_000
+const RPC_INIT_TIMEOUT_MS = 30_000
+const WSL_RPC_INIT_TIMEOUT_MS = 40_000
+
+export async function runCodexAppServerProbe<T>(
+  options: {
+    codexHomePath?: string | null
+    networkProxySettings?: NetworkProxySettings
+    envOverride?: NodeJS.ProcessEnv
+    signal?: AbortSignal
+    rpcTimeoutMs: number
+  },
+  run: (ctx: {
+    child: CodexRpcRateLimitChild
+    codexCommand: string
+    initTimeoutMs: number
+    rpcTimeoutMs: number
+    onSpawnError: (error: Error) => void
+    terminate: () => Promise<void>
+  }) => Promise<T>
+): Promise<T> {
+  const codexHomePath = options.codexHomePath
+  // Managed/mirror homes own auth.json; force file store so macOS system Keychain never shadows them (#59150).
+  const codexArgs = isManagedHostCodexHome(codexHomePath)
+    ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
+    : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
+  const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
+  const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()
+  const env = withCliRuntimeOnPath(
+    codexCommand,
+    options.envOverride ?? {
+      ...(wslCodex ? processEnvWithoutCodexHome() : process.env),
+      // WSL probes keep the guest's own proxy env; a Windows proxy address may not resolve there.
+      ...(wslCodex ? {} : buildConfiguredProxyEnv(options.networkProxySettings)),
+      ...(codexHomePath && !wslCodex ? { CODEX_HOME: codexHomePath } : {})
+    }
+  )
+  const runOnce = async (cwd: string | undefined) => {
+    let spawnError: Error | null = null
+    const child = spawnProcessOnWorkerThread({
+      program: wslCodex ? wslCodex.command : codexCommand,
+      args: wslCodex ? wslCodex.args : codexArgs,
+      cwd,
+      env
+    })
+    try {
+      const result = await run({
+        child,
+        codexCommand,
+        initTimeoutMs: wslCodex ? WSL_RPC_INIT_TIMEOUT_MS : RPC_INIT_TIMEOUT_MS,
+        rpcTimeoutMs: wslCodex ? WSL_RPC_TIMEOUT_MS : options.rpcTimeoutMs,
+        onSpawnError: (error) => (spawnError ??= error),
+        terminate: () => terminateCodexProbeChild(child)
+      })
+      return { ok: true as const, result, spawnError }
+    } catch (error) {
+      return { ok: false as const, error, spawnError }
+    }
+  }
+  const cwd = wslCodex ? resolveWslInteropSpawnCwd() : resolveHiddenProbeCwd()
+  const first = await runOnce(cwd)
+  const recoveredCwd =
+    !wslCodex && !options.signal?.aborted && first.spawnError
+      ? await recoverHiddenProbeCwdBounded(cwd, first.spawnError, options.signal)
+      : null
+  const final = recoveredCwd !== null ? await runOnce(recoveredCwd) : first
+  if (!final.ok) {
+    throw final.error
+  }
+  return final.result
 }
 
 export async function readCodexUsageDuringStateDbBackfill(

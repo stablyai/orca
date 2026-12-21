@@ -15,7 +15,7 @@ import {
   type PrepareCodexResumeHomeArgs,
   type PreparedCodexResumeHome
 } from './codex-resume'
-type RuntimeCodexRestartEntry = {
+export type RuntimeCodexRestartEntry = {
   resumeOnSelectedAccount: boolean
   prepared?: PreparedCodexResumeHome | null
 }
@@ -33,6 +33,9 @@ export function armRuntimeCodexAccountRestart(
     }
   }
 }
+
+/** Windows keeps the old account: moving its shared history needs the writer-lock proof. */
+export const canMoveReplacementCodexAccount = (): boolean => process.platform !== 'win32'
 export const takeRuntimeCodexAccountRestart = (paneKey: string | undefined) => {
   const entry = paneKey ? pendingRuntimeCodexAccountRestarts.get(paneKey) : undefined
   if (entry && paneKey) {
@@ -125,19 +128,26 @@ export async function prepareWindowsCodexAccountRestart(args: {
       await runStop()
     }
   })
-  const fallbackOldSession = () => ({ keptOldAccount: true as const, prepared: prepareHome(false) })
+  const fallbackOldSession = async () => {
+    const fallback = prepareHome(false)
+    const fallbackResolved = fallback ? await fallback.preparation : null
+    if (!fallback || fallbackResolved?.outcome !== 'resume') {
+      throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+    }
+    return { keptOldAccount: true as const, prepared: fallback }
+  }
   try {
     const resolved = prepared ? await prepared.preparation : null
     if (!prepared || resolved?.outcome !== 'resume' || !args.hasStopResult()) {
       if (stopStarted && args.hasStopResult()) {
-        return fallbackOldSession()
+        return await fallbackOldSession()
       }
       throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
     }
     return { prepared, ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }) }
   } catch (error) {
     if (stopStarted && args.hasStopResult()) {
-      return fallbackOldSession()
+      return await fallbackOldSession()
     }
     throw error instanceof Error && error.message === CODEX_WINDOWS_RESTART_UNAVAILABLE
       ? new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)

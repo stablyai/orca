@@ -14,13 +14,15 @@ export type StampedGitConfigKey =
   | 'status.showuntrackedfiles'
   | 'core.untrackedcache'
   | 'feature.manyfiles'
+  | 'lfs.storage'
 
 const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
   ['attr.tree', 'attr.tree'],
   ['core.attributesfile', 'core.attributesfile'],
   ['status.showuntrackedfiles', 'status.showuntrackedfiles'],
   ['core.untrackedcache', 'core.untrackedcache'],
-  ['feature.manyfiles', 'feature.manyfiles']
+  ['feature.manyfiles', 'feature.manyfiles'],
+  ['lfs.storage', 'lfs.storage']
 ])
 
 export type ParsedGitConfigList = {
@@ -94,7 +96,8 @@ export function parseStampedGitConfigList(
     origin = null
     const newline = field.indexOf('\n')
     const rawKey = newline === -1 ? field : field.slice(0, newline)
-    const rawValue = newline === -1 ? 'true' : field.slice(newline + 1)
+    const implicitValue = rawKey === 'lfs.storage' ? '' : 'true'
+    const rawValue = newline === -1 ? implicitValue : field.slice(newline + 1)
     if (rawKey.startsWith('includeif.')) {
       hasConditionalInclude = true
     }

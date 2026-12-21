@@ -3,8 +3,12 @@ import { EmulatorBridge } from '../../emulator/emulator-bridge'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import type * as SimctlSimulatorDevices from '../../emulator/simctl-simulator-devices'
 import type * as ServeSimExecution from '../../emulator/serve-sim-execution'
-import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
+import {
+  RuntimeEmulatorCommands,
+  type RuntimeEmulatorCommandHost
+} from './runtime-emulator-commands'
 import { RuntimeEmulatorAttach } from './runtime-emulator-attach'
+import { setRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 
 /** The simctl/serve-sim boundary: which simulators are booted, and what Orca did to them. */
 const sim = vi.hoisted(() => ({
@@ -231,6 +235,47 @@ describe('ending an iOS simulator session', () => {
     expect(sim.poweredOff).toEqual([])
     await ios.bridge.shutdownActiveManagedForWorktree('wt2')
     expect(sim.poweredOff).toEqual(['SIM-A'])
+  })
+
+  it('tells the window which workspaces lost their simulator to a CLI shutdown or kill', async () => {
+    const ios = iosHost([])
+    await ios.attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+    await ios.attach.attach({ worktree: 'wt2', device: 'SIM-A' })
+    await ios.attach.attach({ worktree: 'wt3', device: 'SIM-B' })
+    await ios.attach.attach({ worktree: 'wt4', device: 'SIM-C' })
+    const sent: unknown[] = []
+    setRuntimeDesktopSurface({
+      showNotification: () => false,
+      hasWindow: () => true,
+      hasLiveRenderer: () => true,
+      sendToWindow: (_windowId, channel, payload) => {
+        sent.push([channel, payload])
+        return true
+      },
+      requestRenderer: () => Promise.reject(new Error('no request expected'))
+    })
+    const host: RuntimeEmulatorCommandHost = {
+      getEmulatorBridge: () => ios.bridge,
+      resolveEmulatorWorkspaceId: async (selector) => selector,
+      resolveEmulatorCleanupWorkspaceId: async (selector) => selector,
+      getAuthoritativeWindowId: () => 1,
+      getSettings: () => ({})
+    }
+    const commands = new RuntimeEmulatorCommands(host)
+
+    try {
+      await commands.emulatorShutdown({ device: 'SIM-A', worktree: 'wt3' })
+      await commands.emulatorKill({ worktree: 'wt3' })
+    } finally {
+      setRuntimeDesktopSurface(null)
+    }
+
+    expect(sent).toEqual([
+      ['emulator:session-ended', { worktreeId: 'wt1', deviceUdid: 'SIM-A', deviceStopped: true }],
+      ['emulator:session-ended', { worktreeId: 'wt2', deviceUdid: 'SIM-A', deviceStopped: true }],
+      ['emulator:session-ended', { worktreeId: 'wt3', deviceUdid: 'SIM-B', deviceStopped: false }]
+    ])
+    expect(ios.bridge.getActiveForWorktree('wt4')?.deviceUdid).toBe('SIM-C')
   })
 
   it('leaves a simulator the user booted running when its workspace changes mid-attach', async () => {

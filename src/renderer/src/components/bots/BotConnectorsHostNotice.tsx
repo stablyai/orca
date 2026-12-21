@@ -2,7 +2,8 @@
 // and how to fix that from here. A bot on this computer keeps its own sign-in notice.
 import React from 'react'
 import { Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { readHostBots, useBotHostConnectorStatus } from '@/lib/bot-catalog'
@@ -16,8 +17,7 @@ import {
   type BotHostSignInView
 } from '@/lib/bot-host-orca-account'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
-import { useIsManagedWslExecutionHost } from '@/lib/bot-host-orca-account-browser'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { botHasConnector, type Bot } from '../../../../shared/bot-types'
 import { botLinkOwners } from '../../../../shared/bot-link-owners'
@@ -125,14 +125,12 @@ function SignInWaiting({
   hostId,
   view,
   firstSignIn,
-  host,
-  openInSystemBrowser = false
+  host
 }: {
   hostId: ExecutionHostId
   view: Extract<BotHostSignInView, { phase: 'waiting' }>
   firstSignIn: boolean
   host: string
-  openInSystemBrowser?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const code = view.prompt.userCode
@@ -141,44 +139,26 @@ function SignInWaiting({
       <p role="status" className="flex items-start gap-1.5 text-muted-foreground">
         <Loader2 className="mt-0.5 size-3 shrink-0 animate-spin" />
         <span>
-          {openInSystemBrowser
-            ? firstSignIn
-              ? t(
-                  'bots.host.signIn.waitingFirstSystemBrowser',
-                  'Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.',
-                  { host, code }
-                )
-              : t(
-                  'bots.host.signIn.waitingSystemBrowser',
-                  'Approve in your browser. Check the page shows {{code}}.',
-                  { code }
-                )
-            : firstSignIn
-              ? t(
-                  'bots.host.signIn.waitingFirst',
-                  'Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.',
-                  { host, code }
-                )
-              : t(
-                  'bots.host.signIn.waiting',
-                  'Approve in Orca’s browser for {{host}}. Check the page shows {{code}}.',
-                  { host, code }
-                )}
+          {firstSignIn
+            ? t(
+                'bots.host.signIn.waitingFirstSystemBrowser',
+                'Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.',
+                { host, code }
+              )
+            : t(
+                'bots.host.signIn.waitingSystemBrowser',
+                'Approve in your browser. Check the page shows {{code}}.',
+                { code }
+              )}
         </span>
       </p>
       <div className="flex items-center gap-1">
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={() =>
-            void window.api.ui
-              .writeClipboardText(view.prompt.verificationUrl)
-              .then(() => toast.success(t('bots.host.signIn.copied', 'Link copied.')))
-              .catch(() => undefined)
-          }
-        >
-          {t('bots.host.signIn.copyLink', 'Copy link')}
-        </Button>
+        <CopyTextButton
+          text={view.prompt.verificationUrl}
+          showLabel
+          writeText={copyLinkText}
+          label={t('bots.host.signIn.copyLink', 'Copy link')}
+        />
         <Button variant="ghost" size="xs" onClick={() => cancelBotHostSignIn(hostId)}>
           {t('bots.host.signIn.cancel', 'Cancel')}
         </Button>
@@ -202,17 +182,8 @@ export function BotHostSignInControl({
   firstSignIn: boolean
 }): React.JSX.Element {
   const signIn = useBotHostSignIn(hostId)
-  const openInSystemBrowser = useIsManagedWslExecutionHost(hostId)
   if (signIn.phase === 'waiting') {
-    return (
-      <SignInWaiting
-        hostId={hostId}
-        view={signIn}
-        firstSignIn={firstSignIn}
-        host={host}
-        openInSystemBrowser={openInSystemBrowser}
-      />
-    )
+    return <SignInWaiting hostId={hostId} view={signIn} firstSignIn={firstSignIn} host={host} />
   }
   return (
     <div className="flex flex-col gap-1">
@@ -223,9 +194,6 @@ export function BotHostSignInControl({
         className="self-start"
         disabled={signIn.phase === 'starting'}
         onClick={() => {
-          if (!openInSystemBrowser) {
-            showSignInBesidePage(hostId, bot)
-          }
           void startBotHostSignIn(hostId, bot ?? undefined)
         }}
       >
@@ -249,7 +217,10 @@ export function useServerNoticeState(
   const connector = useBotHostConnectorStatus(hostId)
   const hasSetup = useBotHostHas(hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)
   const hasConnectorSetup = useBotHostVerified(hostId) ? hasSetup : null
-  const ownCloud = useAppStore((state) => state.orcaProfileAuthStatus?.cloud ?? null)
+  const ownCloud = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud ?? null
+  )
   const own = ownCloud ? { userId: ownCloud.userId, email: ownCloud.email } : null
   const state = botHostNoticeState({
     account,

@@ -22,6 +22,19 @@
   },
   "overrides": [
     {
+      "files": ["src/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Intl",
+            "property": "ListFormat",
+            "message": "Hermes has no Intl.ListFormat, so it throws on the phone and the error boundary replaces the screen. Use formatList() from 'src/i18n/list-format.ts'."
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/terminal/webview/TerminalWebView.tsx"],
       "rules": {
         "max-lines": [

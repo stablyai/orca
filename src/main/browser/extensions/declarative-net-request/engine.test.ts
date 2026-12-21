@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDnrRequestState } from './request-state'
-import { DnrEngine, type DnrEvaluateOptions } from './engine'
+import { DnrEngine, type DnrEvaluateOptions, type DnrFrameCommit } from './engine'
 import type { DnrRequestInfo } from './request-context'
 import type { DnrRule, DnrRulesetSource } from './rule-compilation/rule-types'
 import { buildDnrRuleset } from './rule-compilation/ruleset-builder'
@@ -216,5 +216,36 @@ describe('across extensions', () => {
     )
     expect(result).toMatchObject({ actions: [], withheldExtensionIds: [OLD] })
     expect(outcome(engine, request('https://x.example/b'), withheld)).toEqual(['block:a2'])
+  })
+})
+
+describe('frame commit', () => {
+  const engine = engineWith({
+    [OLD]: ruleset({
+      action: { type: 'allowAllRequests' },
+      condition: {
+        urlFilter: 'frame',
+        domainType: 'firstParty',
+        resourceTypes: ['sub_frame'],
+        // responseHeaders routes the rule to the headersReceived stage.
+        responseHeaders: [{ header: 'content-type', values: ['text/html'] }]
+      }
+    })
+  })
+  const commit = (overrides: Partial<DnrFrameCommit> = {}): DnrFrameCommit => ({
+    url: 'https://site.example/frame',
+    isPost: false,
+    parentOrigin: 'https://site.example',
+    tabId: 1,
+    responseHeaders: { 'content-type': 'text/html' },
+    ...overrides
+  })
+
+  it('matches a first-party headersReceived allow rule for a same-site document', () => {
+    expect(engine.evaluateFrameCommit(commit()).size).toBe(1)
+  })
+
+  it('keeps the committed-origin third-party verdict in the headersReceived stage', () => {
+    expect(engine.evaluateFrameCommit(commit({ committedOrigin: 'null' })).size).toBe(0)
   })
 })

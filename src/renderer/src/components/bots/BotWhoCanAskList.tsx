@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Info, Loader2, Plus, TriangleAlert, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -10,9 +10,12 @@ import type { Bot, BotMember } from '../../../../shared/bot-types'
 import type { BotSlackResult } from '../../../../shared/connector-bot-slack-contract'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import { BotConnectorSection, BotPeopleChips } from './bot-connector-people'
-import { BotAccessDetails, BotAccessSummary } from './BotAccessReach'
+import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
-import type { BotAccessConnector } from '../../../../shared/bots/bot-access-reach'
+import type {
+  BotAccessApprovers,
+  BotAccessConnector
+} from '../../../../shared/bots/bot-access-reach'
 import { AttentionDot } from './AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
@@ -21,7 +24,7 @@ import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
 
 /** complete is false when the service's people are too many to read whole. */
 export type BotWhoCanAskFound = {
-  /** `app`: another Slack app's bot user; `role`: a Discord role with optional 24-bit RGB color. */
+  /** `app`: another Slack app's bot user; `role`: a Discord role with optional 24-bit RGB color; `group`: a Feishu/Lark group. */
   members: {
     id: string
     name: string
@@ -29,6 +32,7 @@ export type BotWhoCanAskFound = {
     avatarUrl?: string
     app?: true
     role?: true
+    group?: true
     color?: number
   }[]
   complete: boolean
@@ -48,6 +52,8 @@ export type BotWhoCanAskService = {
   peopleHeading: string
   /** Optional heading when the picker also offers Discord roles. */
   rolesHeading?: string
+  /** Optional heading when the picker also offers Feishu/Lark groups. */
+  groupsHeading?: string
   /** Optional label for the inset list's Add row (defaults to "Add people"). */
   addLabel?: string
   /** Optional live role metadata (color and deleted status) for saved role entries. */
@@ -160,6 +166,7 @@ export function BotWhoCanAskList({
   const {
     owner,
     listed,
+    scopeNote,
     requests,
     requestsWaitOnSignIn,
     pickerOpen,
@@ -176,11 +183,24 @@ export function BotWhoCanAskList({
     decline
   } = useBotWhoCanAsk(bot, service)
   const others = listed.map((member) => member.name || member.id)
+  const hasScoped = listed.some((member) => member.kind === 'group' || member.kind === 'role')
+  const hasDirect = listed.some((member) => member.kind !== 'group' && member.kind !== 'role')
+  const approvers: BotAccessApprovers = !hasScoped ? 'asker' : hasDirect ? 'people-only' : 'owner'
+  const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
+  const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
+  const requestOnlyMe = (): void => {
+    if (listed.length > 1) {
+      setConfirmOnlyMe(true)
+      return
+    }
+    setConfirmOnlyMe(false)
+    keepOnlyMe()
+  }
   const addPeople = (
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger asChild>
         <Button
-          size="xs"
+          size={compact ? 'xs' : 'pill'}
           variant={compact ? 'ghost' : 'outline'}
           className={compact ? '-mr-1.5' : undefined}
           aria-label={compact ? t('bots.whoCanAsk.addPeople', 'Add people') : undefined}
@@ -250,16 +270,70 @@ export function BotWhoCanAskList({
             ? undefined
             : t('bots.access.whoCanAsk', BOT_ACCESS_COPY.whoCanAsk, { name: bot.name })
         }
+        action={
+          !compact && listed.length > 0 && !showConfirmOnlyMe ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              className="-mr-2"
+              disabled={saving}
+              onClick={requestOnlyMe}
+            >
+              {t('bots.whoCanAsk.onlyMe', 'Only me')}
+            </Button>
+          ) : undefined
+        }
       >
-        {compact ? null : <BotAccessSummary bot={bot} others={others} />}
+        {compact ? null : (
+          <BotAccessControlLine
+            bot={bot}
+            others={others}
+            brief
+            className="mb-2 text-xs leading-5 text-muted-foreground"
+          />
+        )}
         <BotPeopleChips
           owner={owner}
           members={listed}
-          onRemove={remove}
+          onRemove={(member) => {
+            setConfirmOnlyMe(false)
+            remove(member)
+          }}
           ownerTag={!compact}
           roleMeta={service.roleMeta}
           add={compact ? undefined : addPeople}
         />
+        {!compact && scopeNote ? (
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>
+        ) : null}
+        {showConfirmOnlyMe ? (
+          <div
+            role="alert"
+            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-xs"
+          >
+            <span>
+              {t('bots.whoCanAsk.removeAllPrompt', 'Remove all {{count}}?', {
+                count: listed.length
+              })}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Button
+                size="xs"
+                variant="destructive"
+                disabled={saving}
+                onClick={() => {
+                  setConfirmOnlyMe(false)
+                  keepOnlyMe()
+                }}
+              >
+                {t('bots.whoCanAsk.removeAll', 'Remove all')}
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => setConfirmOnlyMe(false)}>
+                {t('common.cancel', 'Cancel')}
+              </Button>
+            </span>
+          </div>
+        ) : null}
         {keptOnlyMe && listed.length === 0 && !saving ? (
           <div role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
             <span className="min-w-0 flex-1">
@@ -299,7 +373,7 @@ export function BotWhoCanAskList({
               bot={bot}
               others={listed.length}
               connector={service.kind}
-              onKeepOnlyMe={keepOnlyMe}
+              approvers={approvers}
             />
           ) : null}
           <p className="mt-2.5 text-xs text-muted-foreground">

@@ -265,6 +265,44 @@ describe('bots.googleSetup.start from Orca with newApp', () => {
   })
 })
 
+describe('a path the owner has not picked yet', () => {
+  it("refuses the bot's Do it for me and puts the path card back at the bottom", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['do-it-for-me'] } },
+        context
+      )
+    ).rejects.toThrow(
+      "pick it on the Google setup card in the Home Chat where the setup's cards are"
+    )
+    expect(runs.get(BOT.id)).toMatchObject({ mode: 'unchosen', answers: {} })
+    expect(state.rewritten).toEqual(['path'])
+  })
+
+  it("refuses the bot's typed import and puts the path card back at the bottom", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['import'] } },
+        context
+      )
+    ).rejects.toThrow('Only your owner imports a setup file or stops the setup.')
+    expect(state.rewritten).toEqual(['path'])
+  })
+
+  it("posts no card for the bot's own mistake", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['typo'] } },
+        context
+      )
+    ).rejects.toThrow('Choose do-it-for-me, guide-here or guide-browser.')
+    expect(state.rewritten).toEqual([])
+  })
+})
+
 describe('Stop setup', () => {
   const waitingOnPublish = (): void => {
     runs.apply(BOT.id, 'owner', { action: 'start' })
@@ -541,5 +579,20 @@ describe('a teammate’s Google setup', () => {
     await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
     expect(runs.get(BOT.id)?.home).toBe('owner')
     expect(state.homes).toEqual(['owner'])
+  })
+})
+
+describe('a repeated owner import past the key (#60288)', () => {
+  it('leaves the run as it was, re-posts the waiting connect card and does not wake the bot', async () => {
+    runs.apply(BOT.id, 'owner', { action: 'start', mode: 'unchosen', home: 'owner' })
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['import'] })
+    const before = runs.get(BOT.id)
+    expect(before?.steps.client?.status).toBe('skipped')
+
+    await answer.handler({ botId: BOT.id, card: 'path', values: ['import'] }, context)
+
+    expect(runs.get(BOT.id)).toEqual(before)
+    expect(state.rewritten).toEqual(['connect'])
+    expect(state.lines).toEqual([])
   })
 })
