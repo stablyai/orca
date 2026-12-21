@@ -272,3 +272,36 @@ it('gives existing and already-shown profiles no listener, so their hooks never 
   expect(store.calls).toEqual({ reads: 0, writes: 0 })
   expect(notices).toEqual([])
 })
+
+it('backs off a failing first launch save instead of retrying it on every hook', async () => {
+  vi.useFakeTimers({ toFake: ['performance'] })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const store = profile(awaiting())
+  const write = store.updateSettingsAndFlush
+  let failing = true
+  store.updateSettingsAndFlush = async (updates, options) => {
+    if (failing) {
+      store.calls.writes += 1
+      throw new Error('ENOSPC')
+    }
+    return write(updates, options)
+  }
+  await startServer(store.settings)
+  const hook = firstLocalCliHookListener(store.settings)!
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+  for (let event = 0; event < 100; event += 1) {
+    hook(PANE)
+    await flush()
+    vi.advanceTimersByTime(1000)
+  }
+  // Attempts at 0, 1, 3, 7, 15, 31 and 63 seconds.
+  expect(store.calls.writes).toBe(7)
+  expect(notices).toEqual([])
+
+  failing = false
+  vi.advanceTimersByTime(5 * 60_000)
+  hook(PANE)
+  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})

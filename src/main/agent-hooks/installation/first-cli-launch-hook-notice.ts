@@ -41,6 +41,11 @@ let desktop:
   | undefined
 let settling = false
 let globalEdits = 0
+// A rejected save waits before the next hook may retry it, so a failing disk is not hit per event.
+const FIRST_RETRY_MS = 1000
+const MAX_RETRY_MS = 5 * 60_000
+let retryDelayMs = 0
+let retryAt = 0
 
 /** Only the desktop app binds its profile and windows; serve mode and headless hosts never show the notice. */
 export function bindFirstCliLaunch(deps: NonNullable<typeof desktop>): void {
@@ -76,12 +81,29 @@ async function settleAwaitingLaunch(
 function noteFirstLocalCliHook(paneKey: string): void {
   const bound = desktop
   const ptyId = getPtyIdForPaneKey(paneKey)
-  if (!bound || settling || !ptyId || wslLocalPtyPresence.has(ptyId) || !windowHearsPty(ptyId)) {
+  if (
+    !bound ||
+    settling ||
+    performance.now() < retryAt ||
+    !ptyId ||
+    wslLocalPtyPresence.has(ptyId) ||
+    !windowHearsPty(ptyId)
+  ) {
     return
   }
   settling = true
   void settleAwaitingLaunch(bound.store)
-    .then((won) => won && bound.sendToPty(ptyId, { kind: 'on' }))
+    .then(
+      (won) => {
+        retryDelayMs = 0
+        return won && bound.sendToPty(ptyId, { kind: 'on' })
+      },
+      (error: unknown) => {
+        retryDelayMs = Math.min(Math.max(retryDelayMs * 2, FIRST_RETRY_MS), MAX_RETRY_MS)
+        retryAt = performance.now() + retryDelayMs
+        throw error
+      }
+    )
     .catch((error: unknown) => console.warn('[agent-hooks] CLI hooks notice failed:', error))
     .finally(() => {
       settling = false
@@ -155,4 +177,6 @@ export function noteAgentHookSettingsEdit(
 export function resetFirstCliLaunchHookNoticeForTesting(): void {
   desktop = undefined
   settling = false
+  retryDelayMs = 0
+  retryAt = 0
 }
