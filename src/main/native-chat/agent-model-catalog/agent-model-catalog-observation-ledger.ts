@@ -44,6 +44,7 @@ export function createAgentModelCatalogObservationLedger(
 ): AgentModelCatalogObservationLedger {
   const path = join(directory, LEDGER_FILE)
   return {
+    reserved: () => readReserved(path),
     reserve(from, size) {
       const reserved = readReserved(path)
       if (reserved === null) {

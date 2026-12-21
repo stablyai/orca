@@ -279,7 +279,7 @@ describe('orca agent models --refresh', () => {
 
   // A host that echoes requestId and reports refreshed only when `proof` says so.
   function createRefreshClient(options: {
-    proof: 'refreshed' | 'stale' | 'wrong-request' | 'none'
+    proof: 'refreshed' | 'stale' | 'wrong-request' | 'none' | 'truthy'
     capabilities?: string[]
   }) {
     const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
@@ -319,7 +319,9 @@ describe('orca agent models --refresh', () => {
               : {}),
           ...(options.proof === 'refreshed' || options.proof === 'wrong-request'
             ? { refreshed: true as const }
-            : {})
+            : options.proof === 'truthy'
+              ? { refreshed: 'false' }
+              : {})
         }
         return {
           id: 'req_catalog',
@@ -346,6 +348,19 @@ describe('orca agent models --refresh', () => {
         json: false
       })
     ).rejects.toMatchObject({ code: 'capability_unsupported' })
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('refuses --request-id without --agent before any RPC call', async () => {
+    const { client, call } = createClient({})
+    await expect(
+      AGENT_MODEL_HANDLERS['agent models']!({
+        flags: new Map([['request-id', 'router-req-42']]),
+        client,
+        cwd: '/',
+        json: false
+      })
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
     expect(call).not.toHaveBeenCalled()
   })
 
@@ -425,7 +440,8 @@ describe('orca agent models --refresh', () => {
   it.each([
     ['no observation', 'none'],
     ['observation without refreshed', 'stale'],
-    ['refreshed with a different requestId', 'wrong-request']
+    ['refreshed with a different requestId', 'wrong-request'],
+    ['a truthy refreshed that is not the literal true', 'truthy']
   ] as const)('fails with model_catalog_refresh_unproven for %s', async (_label, proof) => {
     const { client } = createRefreshClient({ proof })
     vi.spyOn(console, 'log').mockImplementation(() => {})

@@ -19,7 +19,9 @@ export function readWorkspaceAgentModels(
     {
       method: 'preflight.agentModels',
       agent,
-      ...(params.relist ? { relist: true as const, requestId: params.requestId } : {})
+      ...(params.relist ? { relist: true as const } : {}),
+      // Correlation holds on any host, whether or not this read relists.
+      ...(params.requestId !== undefined ? { requestId: params.requestId } : {})
     },
     async (host, path) => {
       if (host.kind !== 'local' || getPreflightWslTarget(host.context)) {

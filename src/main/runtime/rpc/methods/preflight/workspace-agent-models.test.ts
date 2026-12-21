@@ -128,4 +128,11 @@ it('forwards relist and requestId to the owner and returns its refresh proof unc
   expect(ownerRead.mock.calls.at(-1)?.[0]).not.toHaveProperty('relist')
   expect(plain).toMatchObject({ ok: true })
   expect(plain).not.toMatchObject({ result: { observation: { refreshed: true } } })
+
+  // A correlated plain read keeps its requestId across hosts, still without relist.
+  await read({ requestId: 'req-plain' })
+  expect(forwarded.at(-1)).toMatchObject({ requestId: 'req-plain' })
+  expect(forwarded.at(-1)).not.toHaveProperty('relist')
+  expect(ownerRead.mock.calls.at(-1)?.[0]).toMatchObject({ requestId: 'req-plain' })
+  expect(ownerRead.mock.calls.at(-1)?.[0]).not.toHaveProperty('relist')
 })

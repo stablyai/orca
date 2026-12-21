@@ -91,7 +91,10 @@ export async function readOnWorkspaceAgentHost(
             worktreeHostId: 'local',
             ...(read.method === 'preflight.agentModels' ? { agent: read.agent } : {}),
             ...(read.method === 'preflight.agentModels' && read.relist
-              ? { relist: true as const, requestId: read.requestId }
+              ? { relist: true as const }
+              : {}),
+            ...(read.method === 'preflight.agentModels' && read.requestId !== undefined
+              ? { requestId: read.requestId }
               : {})
           },
           read.method === 'preflight.agentModels'

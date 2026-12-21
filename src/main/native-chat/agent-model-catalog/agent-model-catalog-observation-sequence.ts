@@ -4,6 +4,8 @@
  * numbers but never issue one again.
  */
 export type AgentModelCatalogObservationLedger = {
+  /** The recorded reservation (0 when none exists yet), or null when it cannot be trusted. */
+  reserved: () => number | null
   /** Persists a reservation that starts at or after `from`; returns its range, or null when it cannot. */
   reserve: (from: number, size: number) => { start: number; limit: number } | null
 }
@@ -20,20 +22,33 @@ export type AgentModelCatalogObservationSequence = ReturnType<
  */
 export function createAgentModelCatalogObservationSequence(durable: boolean) {
   let ledger: AgentModelCatalogObservationLedger | null = null
+  // Every sequence at or below `last` may already exist, here or from an earlier run.
   let last = 0
   // Without a ledger an in-memory store issues freely; a durable store issues nothing until one is attached.
   let limit = durable ? 0 : Number.POSITIVE_INFINITY
+  let trusted = !durable
   return {
     attach(attached: AgentModelCatalogObservationLedger | undefined): void {
-      if (attached) {
-        ledger = attached
-        limit = 0
+      if (!attached) {
+        return
       }
+      const reserved = attached.reserved()
+      ledger = attached
+      trusted = reserved !== null
+      last = Math.max(last, reserved ?? 0)
+      limit = last
+    },
+    /**
+     * The highest sequence that may exist now, so any later one proves an observation made after
+     * this call; undefined when an untrusted or missing ledger leaves that unknown.
+     */
+    issued(): number | undefined {
+      return trusted ? last : undefined
     },
     /** The next sequence above `floor`, or undefined when no durable reservation covers it. */
     next(floor = 0): number | undefined {
       const candidate = Math.max(last, floor) + 1
-      if (!Number.isSafeInteger(candidate)) {
+      if (!trusted || !Number.isSafeInteger(candidate)) {
         return undefined
       }
       if (candidate > limit) {

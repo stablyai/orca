@@ -124,7 +124,7 @@ it('reservations are persisted before use and never overlap between runs', async
 
 it('a reservation that cannot be written issues nothing', () => {
   const sequence = createAgentModelCatalogObservationSequence(true)
-  sequence.attach({ reserve: () => null })
+  sequence.attach({ reserved: () => 0, reserve: () => null })
   expect(sequence.next()).toBeUndefined()
   const memory = createAgentModelCatalogObservationSequence(false)
   expect(memory.next(41)).toBe(42)

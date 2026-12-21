@@ -111,6 +111,9 @@ export class AgentModelCatalogStore {
     }
   }
 
+  /** Any observation sequence above this was issued after the call; undefined when unknowable. */
+  issuedObservationSeq = (): number | undefined => this.observationSequence.issued()
+
   flushPersistence(): Promise<void> {
     return this.persistence?.flush() ?? Promise.resolve()
   }

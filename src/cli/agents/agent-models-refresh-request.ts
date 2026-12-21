@@ -26,6 +26,8 @@ export function rejectRefreshWithoutAgent(flags: Map<string, string | boolean>):
   if (flags.has('refresh')) {
     throw new RuntimeClientError('capability_unsupported', '--refresh needs --agent <id>.')
   }
+  // The all-agents listing never refreshes, so a request ID there is refused like anywhere else.
+  refreshRequest(flags)
 }
 
 export function refreshParams(refresh: RefreshRequest | undefined) {
@@ -48,7 +50,8 @@ export function assertRefreshProven(
   observation: AgentSessionModelCatalogObservation | undefined,
   refresh: RefreshRequest | undefined
 ): void {
-  if (refresh && (observation?.requestId !== refresh.requestId || !observation.refreshed)) {
+  // The wire allows only the literal true; anything else is not a proof.
+  if (refresh && (observation?.requestId !== refresh.requestId || observation.refreshed !== true)) {
     throw new RuntimeClientError(
       'model_catalog_refresh_unproven',
       `${agent}: Orca did not confirm a fresh model listing. Try again.`,

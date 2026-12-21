@@ -36,6 +36,7 @@ import {
 } from './agent-model-catalog-listing-waiters'
 
 type CatalogProof = { scope: string; observationSeq: number; confirmedAt: number }
+type RefreshStart = { issued: number | undefined; scope: string | undefined }
 
 export function createAgentModelCatalogService(
   deps: AgentModelCatalogServiceDeps
@@ -103,8 +104,11 @@ export function createAgentModelCatalogService(
   // The scope's confirmed observation, or none for a scope with no bound listing or a retired one.
   const observedScope = (binding: AgentModelCatalogBinding | undefined) =>
     binding ? deps.store.observation(binding.fingerprint) : null
-  const observationSeqOf = (binding: AgentModelCatalogBinding | undefined): number | undefined =>
-    observedScope(binding)?.observationSeq
+  // A refresh proves itself only with an observation issued after this request started.
+  const refreshStart = (params: AgentModelCatalogReadParams): RefreshStart | undefined =>
+    params.relist
+      ? { issued: deps.store.issuedObservationSeq(), scope: memoryBinding(params)?.fingerprint }
+      : undefined
   // The proof of the exact entry the rows came from, read in the same synchronous turn as the rows so
   // no probe can publish in between. Rows borrowed from another scope (the account list) carry none.
   const proofFor = (
@@ -131,20 +135,19 @@ export function createAgentModelCatalogService(
   const withObservation = (
     answer: AgentSessionModelCatalogResult,
     params: AgentModelCatalogReadParams,
-    started: { at: number; seq: number | undefined; scope: string | undefined } | undefined,
+    started: RefreshStart | undefined,
     proof: CatalogProof | undefined
   ): AgentSessionModelCatalogResult => {
     if (!proof || answer.origin === 'unknown') {
       return answer
     }
-    // Strictly later than the standing observation, and completed after this request began.
+    // Issued after this request began: every sequence is unique across scopes and runs, so neither
+    // a restored observation nor one confirmed in the same millisecond can pass for a new one.
     const refreshed =
-      started !== undefined &&
-      proof.confirmedAt >= started.at &&
-      // No scope was bound when the request began, so no baseline exists and the completed-after-start probe is the proof.
-      (started.scope === undefined ||
-        // A scope that changed during the request has no baseline here; that refresh is unproven.
-        (started.scope === proof.scope && (started.seq ?? 0) < proof.observationSeq))
+      started?.issued !== undefined &&
+      started.issued < proof.observationSeq &&
+      // A scope that changed during the request was not the one asked about; that refresh is unproven.
+      (started.scope === undefined || started.scope === proof.scope)
     return {
       ...answer,
       observation: {
@@ -194,6 +197,13 @@ export function createAgentModelCatalogService(
     // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
     return { answer: { ...answer, waitExpired: true }, proof }
   }
+  const answerFrom = async (
+    params: AgentModelCatalogReadParams,
+    started: RefreshStart | undefined
+  ): Promise<AgentSessionModelCatalogResult> => {
+    const { answer, proof } = await readCatalogAnswer(params)
+    return withObservation(answer, params, started, proof)
+  }
   return {
     captureRead,
     snapshot: (params) => {
@@ -219,18 +229,11 @@ export function createAgentModelCatalogService(
       live.providerStarted(record, source)
     },
     async read(params) {
-      // A refresh proves itself only with an observation completed after this request started.
-      const started = params.relist
-        ? {
-            at: deps.store.now(),
-            seq: observationSeqOf(memoryBinding(params)),
-            scope: memoryBinding(params)?.fingerprint
-          }
-        : undefined
-      const { answer, proof } = await readCatalogAnswer(params)
-      return withObservation(answer, params, started, proof)
+      return answerFrom(params, refreshStart(params))
     },
     async demandAndRead(params) {
+      // The baseline precedes the discovery this call starts, or that discovery could not prove itself.
+      const started = refreshStart(params)
       const operation = params.operation ?? captureRead(params)
       const refresh = lookup.request(params, operation)
       let inputsChecked = !refresh
@@ -247,7 +250,7 @@ export function createAgentModelCatalogService(
         refresh?.inputsChecked
       )
       const settled = inputsChecked || !operation.current()
-      const answer = await this.read(params)
+      const answer = await answerFrom(params, started)
       // The refresh may still find its inputs changed, so the client follows with a waiting read.
       return settled ? answer : { ...answer, listingInProgress: true }
     },
