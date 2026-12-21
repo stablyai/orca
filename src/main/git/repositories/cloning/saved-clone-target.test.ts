@@ -116,6 +116,24 @@ describe('reuseSavedCloneTarget', () => {
     await expect(decide(project)).rejects.toThrow('"orca" is already an Orca project')
   })
 
+  it('distinguishes HTTP ports even after the clone folder is deleted', async () => {
+    const remoteUrl = 'https://git.example.com:8443/acme/orca.git'
+    const otherPort = 'https://git.example.com:9443/acme/orca.git'
+    const project = saved(checkout(remoteUrl), {
+      gitRemoteIdentity: {
+        canonicalKey: 'git.example.com/acme/orca',
+        remoteName: 'origin',
+        remoteUrl
+      }
+    })
+    await expect(decide(project, remoteUrl)).resolves.toBe(project)
+    await expect(decide(project, otherPort)).rejects.toThrow('already an Orca project')
+
+    rmSync(project.path, { recursive: true })
+    await expect(decide(project, remoteUrl)).resolves.toBeNull()
+    await expect(decide(project, otherPort)).rejects.toThrow('recorded as a different repository')
+  })
+
   it('says the recorded repository differs without disclosing its credential-bearing URL', async () => {
     const project = saved(join(tmpdir(), 'orca-saved-clone-target-absent'), {
       gitRemoteIdentity: {

@@ -63,7 +63,11 @@ export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
 }
 
-export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
+/** `keepHttpPort` keeps HTTP(S) ports, which name the endpoint; SSH/git ports stay transport-only. */
+export function normalizeGitRemoteUrl(
+  remoteUrl: string,
+  { keepHttpPort = false }: { keepHttpPort?: boolean } = {}
+): string | null {
   const trimmed = remoteUrl.trim()
   if (!trimmed) {
     return null
@@ -81,7 +85,8 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
 
   try {
     const parsed = new URL(trimmed)
-    const host = normalizeRemoteHost(parsed.hostname)
+    const isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:'
+    const host = normalizeRemoteHost(keepHttpPort && isHttp ? parsed.host : parsed.hostname)
     const path = normalizeRemotePath(parsed.pathname)
     return host && path ? `${host}/${path}` : null
   } catch {

@@ -7,6 +7,11 @@ import { runGitProbeOnHost } from '../../../workspaces/catalog/repo-git-remote-i
 
 type GitProbe = (args: string[]) => Promise<string>
 
+// Persisted canonical keys omit HTTP ports, but different ports can serve different repos.
+function cloneKey(url: string): string | null {
+  return normalizeGitRemoteUrl(url, { keepHttpPort: true })
+}
+
 /** Read failures stay distinct from Git proving an unborn HEAD. */
 function probeIn(repoPath: string, hostId: ExecutionHostId, signal?: AbortSignal): GitProbe {
   return async (args) => {
@@ -98,8 +103,8 @@ async function isFinishedCloneOf(
     if (!originUrl || originUrl.includes('\n')) {
       return false
     }
-    const requestedKey = normalizeGitRemoteUrl(url)
-    return requestedKey ? normalizeGitRemoteUrl(originUrl) === requestedKey : originUrl === url
+    const requestedKey = cloneKey(url)
+    return requestedKey ? cloneKey(originUrl) === requestedKey : originUrl === url
   } catch {
     return false
   }
@@ -125,12 +130,12 @@ export async function reuseSavedCloneTarget(
     // Recheck identity after Git I/O; clone itself refuses any remaining nonempty folder.
     return current?.id === saved.id ? current : null
   }
-  const requestedKey = normalizeGitRemoteUrl(url)
   // Only origin names this project's own repo; upstream metadata and avatars may identify its source fork.
   const storedOrigin =
     saved.gitRemoteIdentity?.remoteName === 'origin' ? saved.gitRemoteIdentity : null
+  const requestedKey = cloneKey(url)
   // Keep settings when the same repository needs its missing folder recreated.
-  if (requestedKey && storedOrigin?.canonicalKey === requestedKey) {
+  if (requestedKey && storedOrigin && cloneKey(storedOrigin.remoteUrl) === requestedKey) {
     return null
   }
   throw new Error(
