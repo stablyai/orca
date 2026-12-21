@@ -1,10 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 import { canRevealRightSidebar } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
-import { executePluginKeybindingCommand } from '@/lib/plugins/commands/plugin-command-message'
+import { runPluginKeybindingCommand } from '@/lib/plugins/commands/plugin-command-message'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import {
   findPluginCommandForKeybinding,
@@ -245,11 +243,7 @@ export function useGlobalKeybindings(args: {
         )
         if (pluginCommand) {
           input.preventDefault()
-          void executePluginKeybindingCommand(pluginCommand, activeWorktreeId).catch(() => {
-            toast.error(
-              translate('auto.App.pluginCommandFailed', 'Could not run the plugin command.')
-            )
-          })
+          runPluginKeybindingCommand(pluginCommand, activeWorktreeId)
           return
         }
       }

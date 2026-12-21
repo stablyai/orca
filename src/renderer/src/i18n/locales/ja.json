@@ -367,7 +367,7 @@
         "rowTitle": "SSH ワークスペース",
         "rowDescription": "トラフィックを SSH ホスト経由にするか、このデバイス経由にするかを選びます。",
         "deviceAgentControlPausedNote": "このデバイスを使用中は SSH Agent のブラウザ操作が一時停止されます。",
-        "agentControlPausedBadge": "Agent 操作を一時停止",
+        "agentControlPausedBadge": "Agent 操作は一時停止中",
         "useHost": "SSH ホストを使用する"
       },
       "remoteBrowsing": {
@@ -376,7 +376,7 @@
       },
       "userAgent": {
         "title": "ブラウザのアイデンティティ",
-        "descriptionPageKinds": "このデバイスで描画するページのユーザー Agent を設定します。SSH ページと「このデバイス」に設定したリモートページも対象です。再起動後に適用します。",
+        "descriptionPageKinds": "このデバイスで描画するページの User-Agent を設定します。SSH ページと「このデバイス」に設定したリモートページも対象です。再起動後に適用します。",
         "serverPagesNote": "「サーバー (ストリーミング)」のページはそのサーバーの設定を使います。サーバー側で orca browser identity set を実行して変更してください。",
         "remoteUnsupported": "Orca CLI を使用して、リモートホスト上のブラウザ ID を管理します。",
         "loading": "読み込み中…",
@@ -463,7 +463,7 @@
         "enabledToggleLabel": "ブラウザ拡張機能のオン/オフを切り替え"
       },
       "passwords": {
-        "importFromBrowser": "別のブラウザーから…",
+        "importFromBrowser": "別のブラウザから…",
         "searchKeywords": {
           "passwords": "パスワード",
           "autofill": "自動入力",
@@ -484,6 +484,7 @@
         "delete": "削除…",
         "neverHeading_other": "保存しないサイト ({{count}} 件)",
         "removeNever": "削除",
+        "importBlockedByTeam": "パスワードのインポートはチームによってオフにされています。",
         "importFailed": "パスワードをインポートできませんでした",
         "importDuplicates": "{{count}} 件は保存済み",
         "importConflicts": "{{count}} 件は別のパスワードが保存済みのため既存のものを保持",
@@ -516,8 +517,8 @@
         "offerToSave": "パスワードの保存を提案する",
         "offerToSaveDescription": "Orca のブラウザでサイトにログインした後、ログイン情報の保存を提案します。",
         "fillReauth": "入力前に Touch ID を要求する",
-        "fillReauthDescription": "共有コンピューター向けです。パスワードの表示やコピーでは、すでに確認が求められます。",
-        "noReauth": "このコンピューターでは Touch ID で本人確認ができないため、パスワードは確認なしで表示・入力されます。",
+        "fillReauthDescription": "共有コンピュータ向けです。パスワードの表示やコピーでは、すでに確認が求められます。",
+        "noReauth": "このコンピュータでは Touch ID で本人確認ができないため、パスワードは確認なしで表示・入力されます。",
         "reauthUnavailable": "現在 Touch ID を使用できないため、Orca は Touch ID が必要なパスワードの表示、コピー、入力を行いません。",
         "import": "インポート",
         "importCsv": "CSV ファイルから…",
@@ -533,7 +534,7 @@
         "deleteConfirmDescription": "Orca はこのパスワードを入力しなくなります。この操作は元に戻せません。",
         "deleteConfirm": "削除",
         "profileDescription": "Orca はログイン欄の下で選択した場合のみ、{{profile}} のログイン情報を入力します。",
-        "unavailableTitle": "このコンピューターでは保存済みパスワードがオフになっています",
+        "unavailableTitle": "このコンピュータでは保存済みパスワードがオフになっています",
         "emptyTitle": "保存済みのパスワードはまだありません",
         "searchLabel": "パスワードを検索",
         "deleteAllAction": "削除…",
@@ -558,7 +559,7 @@
         "searchKeywords": {
           "memory": "メモリ",
           "tabs": "タブ",
-          "idle": "idle",
+          "idle": "アイドル",
           "sleep": "スリープ",
           "performance": "パフォーマンス"
         }
@@ -571,7 +572,7 @@
         "render": "レンダリング",
         "stream": "ストリーム",
         "streaming": "ストリーミング",
-        "egress": "送信元",
+        "egress": "エグレス",
         "traffic": "トラフィック"
       }
     },
@@ -590,10 +591,10 @@
       "newEnvironment": "値",
       "removeEnvironment": "削除",
       "environmentUnclosedQuote": "環境を保存するには引用符を閉じてください。",
-      "updateHost": "Agentの起動設定を編集するには、このサーバーを更新してください。",
-      "readFailed": "Agent設定を読み込めませんでした。ホストへの接続を確認して再試行してください。",
-      "saveFailed": "Agent設定を保存できませんでした。ホストへの接続を確認して再試行してください。",
-      "hostDefaults": "選択したホストで起動する新しいAgentの既定値。",
+      "updateHost": "Agent の起動設定を編集するには、このサーバーを更新してください。",
+      "readFailed": "Agent 設定を読み込めませんでした。ホストへの接続を確認して再試行してください。",
+      "saveFailed": "Agent 設定を保存できませんでした。ホストへの接続を確認して再試行してください。",
+      "hostDefaults": "選択したホストで起動する新規 Agent の既定値。",
       "defaultOpensAs": "{{value0}}の開き方",
       "defaultOpensAsChat": "チャット",
       "defaultOpensAsCli": "CLI",
@@ -655,7 +656,7 @@
       "chatChoiceTitle": "チャットまたは CLI で開く",
       "chatChoiceDescription": "各 Agent をチャットまたは CLI で開きます。",
       "defaultSurfaceTitle": "Agent の開き方",
-      "defaultSurfaceDescription": "このコンピューター上の Agent の既定の開き方です。",
+      "defaultSurfaceDescription": "このコンピュータ上の Agent の既定の開き方です。",
       "defaultSurfaceChatDescription": "リッチなメッセージ、ビジュアル、画像。",
       "defaultSurfaceTerminal": "ターミナル",
       "defaultSurfaceTerminalDescription": "各 Agent 独自の CLI。",
@@ -673,7 +674,7 @@
       "undetectedCommandHint": "{{agent}} が PATH にない場合は、このホスト上の実行ファイルのフルパスを入力してください。",
       "chatCommandTerminalOnly": "コマンドは CLI の {{agent}} にのみ適用します。チャットでは {{command}} で {{agent}} を起動します。",
       "agentActions": "{{agent}} の操作",
-      "newAgentsTitle": "新しい Agent",
+      "newAgentsTitle": "新規 Agent",
       "permissionModeSurfaceDifference": "ターミナルは {{terminal}}、新規チャットは {{mode}} を使用します。",
       "showAgentDetails": "{{agent}} の詳細を表示",
       "hideAgentDetails": "{{agent}} の詳細を非表示",
@@ -1221,6 +1222,14 @@
         "hooksStillPresent": "このファイルに Orca フックがまだ残っています。",
         "otherBuildUsesHooks": "{{otherBuild}} が引き続きこれらのフックを使用しています。",
         "otherBuildUsesScripts": "{{otherBuild}} が引き続き使用しています。",
+        "daemonsUnverified": "どのターミナルデーモンが実行中か確認できませんでした。",
+        "daemonStopUnconfirmed": "ターミナルのバックグラウンドプロセスが停止したことを確認できませんでした。",
+        "daemonReplaced": "別のターミナルデーモンが起動しました。アンインストールの内容をもう一度確認してください。",
+        "retiredMacServiceStopUnconfirmed": "macOS で使われなくなったターミナルサービスが停止したことを確認できませんでした。",
+        "daemonStillRunning": "ターミナルのバックグラウンドプロセスはまだ実行中です。",
+        "macServicePidUnverified": "macOS ターミナルサービスの PID を確認できませんでした",
+        "macServicesTooMany": "macOS ターミナルサービスが多すぎるため、安全に復旧できません",
+        "macServiceReleaseFailed": "macOS ターミナルサービスの登録を解除できませんでした。",
         "stillInstalledUnits": "まだインストールされています: {{units}}",
         "stillUsedByAgents": "{{names}} が引き続き使用しています。",
         "unverifiedDaemon": "Orca はプロセス ID を確認できませんでした。ターミナルのバックグラウンドプロセスを手動で停止してください。"
@@ -2102,7 +2111,7 @@
         "verifyCliLabel": "CLI 接続を確認",
         "awsVerifyHelp": "AWS CLI がサインイン済みか確認するには、ターミナルで次を実行してください：",
         "copyVerifyCmd": "確認コマンドをコピー",
-        "disconnect": "接続を解除",
+        "disconnect": "切断",
         "opTitle": "1Password",
         "connectOpTitle": "1Password を接続",
         "opLocalHelp": "このマシンでサインイン済みの 1Password CLI（op）を使用します。",
@@ -2117,7 +2126,7 @@
         "cloudSandboxesRole": "クラウドサンドボックス：ロール",
         "notSetUp": "未設定",
         "manage": "管理",
-        "setUp": "設定",
+        "setUp": "セットアップ",
         "saveFailed": "プロバイダーの設定を保存できませんでした。もう一度お試しください。",
         "disconnectFailed": "プロバイダーとの接続を解除できませんでした。もう一度お試しください。",
         "cloudSandboxesConnect": "クラウドサンドボックス："
@@ -2215,7 +2224,7 @@
         "removeFailed": "シークレット {{name}} を削除できませんでした。もう一度お試しください。",
         "removePartialHosts": "{{name}} を削除しましたが、次のホストで保存された値をクリアできませんでした：{{hosts}}",
         "saveFailed": "シークレット {{name}} を保存できませんでした。もう一度お試しください。",
-        "providerDisconnected": "未接続",
+        "providerDisconnected": "切断済み",
         "declaredInYaml": "orca.yaml で宣言済み",
         "secretsTitle": "シークレット",
         "descriptionShort": "ターミナルや Agent の起動時に各ホストで解決されます。",
@@ -2233,7 +2242,7 @@
         "hooks": "フックとクリーンアップ",
         "worktrees": "ワークツリーとファイル",
         "hosts": "ホストとランタイム",
-        "agents": "Agent の信頼とブラウザー",
+        "agents": "Agent の信頼とブラウザ",
         "mcp": "MCP サーバー",
         "sourceControl": "ソース管理と GitHub",
         "memberCount_one": "{{count}} 件のメンバー",
@@ -2253,7 +2262,7 @@
         "workspaceHostsGroupDesc": "ホスト固有のチェックアウト、ワークツリーのデフォルト、ローカル設定。",
         "worktreesDesc": "共有パス、スパースチェックアウトのプリセット、フォーマッタ",
         "hostsDesc": "ホストのセットアップとローカルランタイムの設定",
-        "agentsDesc": "フォルダーの信頼ポリシーと共有ブラウザープロファイル",
+        "agentsDesc": "フォルダーの信頼ポリシーと共有ブラウザプロファイル",
         "sourceControlDesc": "フォーク同期、GitHub アカウント、AI コミット設定"
       },
       "general": {
@@ -2624,7 +2633,7 @@
         },
         "github": {
           "f129c42773": "GitHub は新規コメントを返しませんでした。",
-          "683a21264b": "行には所有者/repo/番号がありません。",
+          "683a21264b": "行には所有者/リポジトリ/番号がありません。",
           "83f9b126ad": "Issue タイプは Issue にのみ設定できます。",
           "f963485d37": "行が見つかりません",
           "a967f23983": "プロジェクトビューがロードされていません",
@@ -2806,7 +2815,7 @@
         "runtime": {
           "status": {
             "runtimeHostDisconnectedDescription": "Orca がこのサーバー上で実行されていること、およびネットワーク接続が機能していることを確認してから、再試行してください。",
-            "runtimeHostUnreachableNamed": "{{hostName}} に連絡できません",
+            "runtimeHostUnreachableNamed": "{{hostName}} に接続できません",
             "runtimeHostUnreachable": "Orca サーバーにアクセスできません",
             "tryAgain": "再試行"
           }
@@ -3116,7 +3125,7 @@
         "create": {
           "error": {
             "format": {
-              "37cf0bc991": "Orca は、このワークスペースの使用可能な基本参照を解決できませんでした。",
+              "37cf0bc991": "Orca は、このワークスペースの使用可能なベース参照を解決できませんでした。",
               "64555d0014": "ベースブランチが見つかりません"
             }
           }
@@ -3777,7 +3786,7 @@
         "c33bfd664c": "シェル、レンダラー、セッション、およびターミナルの動作。",
         "a9fb10afca": "ターミナル",
         "85f4fd7710": "タスクソース",
-        "ab4b21b58e": "ブランチの名前、基本参照、および Git AI 作成者。",
+        "ab4b21b58e": "ブランチの名前、ベース参照、および Git AI Author。",
         "09607cb0fe": "Git とソース管理",
         "33a5e1d597": "GitHub、GitLab、Linear、およびソースホスティングサービスを接続します。",
         "2b043783ef": "連携",
@@ -3944,7 +3953,7 @@
         "28986b3747": "失敗したチェックに対して AI Agent を開始しました。",
         "1690fd7f4a": "修正が必要なチェックはありません。",
         "9e7c221b8d": "チェックの再実行に失敗しました",
-        "e463ec935f": "リクエストされた再実行をチェックする",
+        "e463ec935f": "チェックの再実行が要求されました",
         "ddafe851e1": "チェックの再実行が要求されました",
         "0bbdc673c1": "チェックの更新に失敗しました",
         "e7007aa1d8": "リポジトリパスがないとチェックを更新できません。",
@@ -4006,8 +4015,8 @@
         "69515bff81": "レビュアーが削除されました",
         "b4af16bf43": "この PR に使用できるリポジトリコンテキストがありません。",
         "c42d942b75": "レビュアーのリクエストに失敗しました",
-        "c016e4bac3": "レビュアーからのリクエスト",
-        "ea985e657f": "レビュアーがリクエストしました",
+        "c016e4bac3": "レビューを依頼しました",
+        "ea985e657f": "レビューを依頼しました",
         "12e761610e": "最大 15 人のレビュアーをリクエストできます",
         "94ab23a9f9": "レビュアーを入力",
         "038b3d39b1": "コピーしました",
@@ -4015,7 +4024,7 @@
         "3e544d966d": "Issue",
         "7d42606f66": "注釈",
         "2511f44bb7": "失敗したチェックを修正",
-        "9157d48ddb": "修正チェック",
+        "9157d48ddb": "チェックを修正",
         "06482d6190": "修正ワークスペースを自動的に作成できません。",
         "f64dd90102": "返事",
         "5752c25aff": "投稿中…",
@@ -4337,9 +4346,9 @@
         "notePasteTooLarge": "メモ欄への貼り付け内容が大きすぎます。",
         "createMultiple": "さらに作成",
         "waitForSetupBeforeAgent": "セットアップが完了するまで待ってから Agent を開始してください",
-        "destroyDisabled": "破壊は無効です",
-        "destroyConfigured": "設定されたものを破棄する",
-        "noDestroyConfigured": "破壊しない",
+        "destroyDisabled": "破棄は無効",
+        "destroyConfigured": "破棄設定済み",
+        "noDestroyConfigured": "破棄設定なし",
         "ephemeralVm": "ワークスペースごとの環境",
         "chooseRunTarget": "ターゲットを選択",
         "noRunTargets": "このプロジェクトには実行ターゲットが準備されていません。",
@@ -4356,7 +4365,7 @@
         "defaultBranchUpdateFailed": "プロジェクトのデフォルトブランチを更新できませんでした。再試行。",
         "setLocation": "プロジェクトの場所を設定する",
         "setLocationOnHost": "プロジェクトの場所を {{host}} に設定します",
-        "setLocationTooltip": "フォルダーを選択するか、このプロジェクトを {{host}} に複製します。",
+        "setLocationTooltip": "フォルダーを選択するか、このプロジェクトを {{host}} にクローンします。",
         "connect": "接続",
         "reconnect": "再接続",
         "setupConfigDefaultTabs": "デフォルトタブのコマンド",
@@ -4448,7 +4457,7 @@
         "98583589c6": "失敗したチェックのため AI Agent を開始できませんでした: {{value0}}",
         "51c65c0265": "修正が必要なチェックはありません。",
         "788a782bb0": "チェックの再実行に失敗しました",
-        "18f2af42ac": "リクエストされた再実行をチェックする",
+        "18f2af42ac": "チェックの再実行が要求されました",
         "5963a6a852": "チェックの再実行が要求されました",
         "246b2c6456": "チェックの更新に失敗しました",
         "c057f2fcb0": "リポジトリパスがないとチェックを更新できません。",
@@ -4499,16 +4508,16 @@
         "1e6d089420": "レビュアーが削除されました",
         "2c1d93da43": "レビュアーが削除されました",
         "1ae11c905c": "この PR に使用できるリポジトリコンテキストがありません。",
-        "102d3d177f": "レビュアーからのリクエスト",
-        "03282ff3b9": "レビュアーがリクエストしました",
+        "102d3d177f": "レビューを依頼しました",
+        "03282ff3b9": "レビューを依頼しました",
         "8f369a6b6b": "最大 15 人のレビュアーをリクエストできます",
         "dace0d1a9f": "レビュアーを入力",
         "77d9388fb0": "不明",
         "c9e7094a7b": "ワークスペースを再開",
         "35a0573f41": "注釈",
-        "c808db1dd1": "修正チェック",
+        "c808db1dd1": "チェックを修正",
         "c4c02ea23e": "修正ワークスペースを自動的に作成できません。",
-        "f119e5f5ef": "返事",
+        "f119e5f5ef": "返信",
         "894cfd884b": "投稿中…",
         "96d013ed28": "PR を閉じる",
         "31a7b202f2": "@{{value0}} に返信",
@@ -4600,7 +4609,7 @@
         "gitlabLoadFailed": "GitLab の作業項目を読み込めませんでした。更新してもう一度お試しください。",
         "ff69a30681": "キャンセル",
         "8ff6fdc368": "作成中…",
-        "919a20dd5b": "{{value0}}と入力",
+        "919a20dd5b": "{{value0}} を入力",
         "56cdb413a2": "カンマ区切りの値",
         "1f0fce91e3": "{{value0}} を選択",
         "cbcdcbe244": "必要な Jira フィールドを読み込み中…",
@@ -4696,7 +4705,7 @@
         "b6329379ca": "新規ワークスペースを開始",
         "054bf695cc": "下書き",
         "5b6b2af943": "再試行中…",
-        "0c0de0fc0e": "からの Issue を読み込めませんでした",
+        "0c0de0fc0e": "Issue を読み込めませんでした:",
         "443f7dd928": "マージ",
         "a7396b05c6": "チェック",
         "f6fa3c97d0": "レビュアー",
@@ -4730,7 +4739,7 @@
         "cb98f0350c": "{{value0}} を作成しました",
         "1e1b2ad8f2": "この Issue を登録する前に、プロジェクトワークスペースからチームを選択してください。",
         "3ca9b424a3": "プロジェクトの作成に失敗しました。",
-        "3f9604efc7": "解決済みの Issue #{{value0}}",
+        "3f9604efc7": "Issue #{{value0}} を作成しました",
         "585dba2989": "この Issue にリンクされたワークスペースを開けませんでした。",
         "534a9c6017": "この PR に添付されたワークスペースを開けません。",
         "fe380f306c": "デフォルトのタスクビューを保存できませんでした。",
@@ -4739,13 +4748,13 @@
         "745ae567d4": "「{{value0}}」は {{value1}} では使用できません",
         "669e419d65": "Linear ビューにワークスペースコンテキストがありません。",
         "cba2a2b7fb": "Linear プロジェクトにワークスペースコンテキストがありません。",
-        "f4374519ae": "優先する Issue ソース (アップストリーム) は {{value0}} 用に構成されなくなりました。原点を使用します。",
+        "f4374519ae": "{{value0}} の Issue 取得元に指定されている upstream が見つからないため、origin を使用します。",
         "e9139db03f": "{{value0}} を非表示にできませんでした。",
         "b73717af92": "次へ",
         "0c8df28045": "次のページ",
         "ae859c816b": "ページ{{value0}}",
         "cd171f3391": "...",
-        "297a805b64": "前の",
+        "297a805b64": "前へ",
         "6cd6b3ae6a": "前のページへ",
         "e65757a338": "ページネーション",
         "37d60046e3": "GitHub マージボックスを開く",
@@ -4768,7 +4777,7 @@
         "837bb901ec": "レビュアーが削除されました",
         "f9191d1714": "レビュアーが削除されました",
         "dc67f69962": "レビュアーのリクエストに失敗しました",
-        "8f06dbb9e5": "レビュアーがリクエストしました",
+        "8f06dbb9e5": "レビューを依頼しました",
         "969e26577c": "最大 15 人のレビュアーをリクエストできます",
         "d00571d9b1": "レビュアーを入力",
         "edf4bc4135": "割り当て可能なユーザーがいません。",
@@ -4797,7 +4806,7 @@
         "9cd11ba218": "Jira",
         "11a828abf8": "GitLab",
         "acef77f7ca": "GitHub",
-        "7698af5263": "私の",
+        "7698af5263": "自分",
         "94f0339621": "私に割り当てられた Issue",
         "c2268a9982": "全て",
         "37a82eaaf8": "マージ済み",
@@ -5115,7 +5124,7 @@
             "8a7f6bf5dc": "コピーに失敗しました",
             "891a7d4616": "このシェルの設定を解除する",
             "fd17b3019f": "設定解除 (PowerShell、永続的)",
-            "ae43542893": "設置場所を探す",
+            "ae43542893": "設定箇所を探す",
             "df636f5886": "設定されているかどうかを確認する (PowerShell)"
           },
           "ProjectCell": {
@@ -5133,7 +5142,7 @@
             "8d669084f6": "制限付き",
             "6efdc0d920": "下書き",
             "d0d0e13a5a": "PR",
-            "af5d8c912a": "制限事項",
+            "af5d8c912a": "制限された項目",
             "bb7ebc11e3": "番号を追加",
             "9cb1a0c984": "テキストを追加",
             "2e26a06c70": "ラベルを追加",
@@ -5173,7 +5182,7 @@
             "e12be8b4d4": "GitHub で開く"
           },
           "ProjectViewList": {
-            "989f81dc2a": "コラム",
+            "989f81dc2a": "列",
             "f949f5b2b7": "列を構成する",
             "eddfc7a794": "{{value0}} で並べ替え",
             "4f57d2e0b1": "このビューのフィルターに一致する項目はありません。"
@@ -5181,11 +5190,11 @@
           "ProjectViewWrapper": {
             "463f1205c0": "プロジェクトビューを読み込んでいます",
             "23b87ba9f7": "GitHub で開く",
-            "4d2a77a119": "ファイル機能リクエスト",
+            "4d2a77a119": "機能リクエストを提出",
             "55de4fb57a": "{{value0}}。 {{value1}} {{value2}} に機能リクエストを提出します。",
             "2edf5e7e77": "{{value0}} — Orca はまだ {{value1}} プロジェクトビューをサポートしていません。 {{value2}} に機能リクエストを提出してください。",
             "7245c3d7ac": "検索をクリア",
-            "c5bc7ec007": "フィルターを表示: {{value0}}",
+            "c5bc7ec007": "ビューフィルター: {{value0}}",
             "840c268665": "リポジトリを追加",
             "dffa899f36": "キャンセル",
             "7037c8f5f1": "このリポジトリは Orca に登録されていません",
@@ -5194,8 +5203,8 @@
             "a8fa0d2bf5": "更新中",
             "fd15491034": "GitHub でビューを開く",
             "22df63c393": "トークンではサブ Issue データを利用できません。",
-            "067119985c": "GitHub 検索、例:担当者:@me は:開いています",
-            "1850fceac8": "{{value0}}/{{value1}} は Orca に追加されません。これを追加して作業を開始するか、GitHub で開きます。",
+            "067119985c": "GitHub 検索（例: assignee:@me is:open）",
+            "1850fceac8": "{{value0}}/{{value1}} は Orca に追加されていません。追加して作業を開始するか、GitHub で開いてください。",
             "1aa7c952b9": "プロジェクトビュー",
             "f352abf7c3": "リポジトリ一覧を更新中です。",
             "1ce21b8cff": "この項目は選択したリポジトリの外にあります。",
@@ -5253,7 +5262,7 @@
           },
           "ProjectRoadmapBar": {
             "cd68ccc17a": "{{value0}} — {{value1}}",
-            "7d1220d979": "制限事項"
+            "7d1220d979": "制限された項目"
           },
           "ProjectPickerPanels": {
             "04ec212ccb": "ロードマップ",
@@ -5262,7 +5271,7 @@
         },
         "GitHubMarkdownComposer": {
           "015b4e607d": "キャンセル",
-          "e3bd59143c": "入れる",
+          "e3bd59143c": "挿入",
           "f24783f470": "https://...",
           "ec6310b731": "http:// または https:// 画像 URL を使用します。",
           "b7e4a1c902": "貼り付け、ドロップ、またはクリックしてファイルを追加",
@@ -5604,9 +5613,9 @@
               "agent_short": "Agent"
             },
             "TerminalQuickCommandAppendEnterSwitch": {
-              "e4e5fed3b3": "追加を切り替え Enter",
+              "e4e5fed3b3": "「末尾に Enter を追加」を切り替え",
               "c936c2d6d2": "テキストを挿入するだけでなく、すぐに送信してください。",
-              "5fa607d807": "追加 Enter"
+              "5fa607d807": "末尾に Enter を追加"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "詳細設定",
@@ -5621,8 +5630,8 @@
               "5b3f634a55": "クイックコマンドを追加",
               "f9b184fc16": "クイックコマンドの編集",
               "command_label": "コマンド",
-              "agent_toolbar_hint": "/目標、スキル、パスをサポートします",
-              "agent_footer_hint": "複数行のプロンプトは問題ありません。焦点を合わせてください。",
+              "agent_toolbar_hint": "/goal、スキル、パスをサポートします",
+              "agent_footer_hint": "複数行のプロンプトも入力できます — 要点を絞って簡潔にしてください。",
               "resize_hint": "角をドラッグしてサイズを変更します",
               "length_over_limit": "長すぎるため保存できません。",
               "length_count": "{{value0}} / {{value1}} 文字",
@@ -5657,11 +5666,11 @@
             "c44659e09f": "スマホ操作中",
             "c7e4a2b8f1": "スマホが操作中です",
             "4b7e1c9a20": "スマートフォンにぴったりのサイズ",
-            "9d2f6a3e58": "電話セッションが終了しました。このウィンドウに合わせて復元します。",
+            "9d2f6a3e58": "スマホのセッションが終了しました。復元してこのウィンドウに合わせてください。",
             "1e5c8b7d43": "復元する",
             "6a3d9f2c71": "すべて復元する",
             "8c1a5e9f36": "デスクトップの入力が一時停止されます。出力はストリーミングを続けます。",
-            "2f7b4d1e95": "全部取り戻せ",
+            "2f7b4d1e95": "すべて取り戻す",
             "3a9c5f7e12": "最小化する"
           },
           "TerminalAgentSessionForkDialog": {
@@ -5674,7 +5683,7 @@
             "2b10412cfc": "作成中…"
           },
           "TerminalContextMenu": {
-            "b4cdd9314e": "クリアスクリーン",
+            "b4cdd9314e": "画面をクリア",
             "resetTerminal": "ターミナルをリセット",
             "8c17d6786d": "ペインを閉じる",
             "copyTerminalId": "ターミナル ID をコピー",
@@ -5692,7 +5701,7 @@
             "0a917b591a": "貼り付け",
             "f3eeb1de13": "コピー",
             "selectAll": "すべて選択",
-            "c2f0b72b8d": "入れる",
+            "c2f0b72b8d": "挿入",
             "925f49f210": "ペインを展開する",
             "df766809e0": "ペインを折りたたむ",
             "cff67afad1": "コンテキストをコピー",
@@ -5737,7 +5746,7 @@
           "TerminalPane": {
             "ac112e9036": "タイトルを削除",
             "f984ab2a30": "ペインのタイトルを削除: {{value0}}",
-            "cc5a2dc706": "編集ペインのタイトル: {{value0}}",
+            "cc5a2dc706": "ペインのタイトルを編集: {{value0}}",
             "7dbbfcbecc": "ペインのタイトル"
           },
           "TerminalSessionStateSaveFailureDialog": {
@@ -5886,7 +5895,7 @@
             "signInTitle": "SSH のサインインを待っています",
             "signInBody": "ホストにサインインすると、このターミナルは自動的に続行します。",
             "signInButton": "サインイン",
-            "serverRestartingTitle": "{{server}} を再起動しています",
+            "serverRestartingTitle": "{{server}} が再起動中です",
             "serverRestartingBody": "サーバーが復帰すると Orca が再接続し、ターミナルも再開します。",
             "streamStalledTitle": "ターミナルが応答していません",
             "streamStalledBody": "{{server}} からこのターミナルの出力が届かなくなりました。Orca が自動的に再接続しています。",
@@ -5913,7 +5922,7 @@
             "openInFinder": "ファインダーで開く",
             "openFolder": "フォルダーを開く",
             "openWithDefaultApp": "デフォルトのアプリで開く",
-            "switchTerminal": "スイッチ端子",
+            "switchTerminal": "ターミナルを切り替え",
             "openTaskTerminal": "タスクターミナルを開く",
             "systemBrowser": "システムブラウザ",
             "orcaBrowser": "Orca ブラウザ",
@@ -6063,7 +6072,7 @@
             "ba1369dd24": "すべてのエディターのタブを閉じる",
             "1ba8492c5b": "閉じる",
             "68cc610e7f": "名前を変更する",
-            "fdd29eb669": "ピンタブ",
+            "fdd29eb669": "タブを固定する",
             "8e9d603a09": "タブの固定を解除する"
           },
           "QuickLaunchButton": {
@@ -6115,7 +6124,7 @@
             "c2d8b0991f": "紫",
             "cb3eadefd2": "青",
             "20baa43c05": "なし",
-            "60f958ec75": "ピンタブ",
+            "60f958ec75": "タブを固定する",
             "417722e9c2": "タブの固定を解除する",
             "splitTerminalRight": "ターミナルを右に分割",
             "splitTerminalDown": "ターミナルを下に分割"
@@ -6360,7 +6369,7 @@
             "moreSshHosts_one": "他 {{count}} 台の SSH ホストから検索…",
             "moreSshHosts_other": "他 {{count}} 台の SSH ホストから検索…",
             "runtime_unavailable_transport_up": "Orca は利用できません",
-            "runtime_workspace_window_closed": "ワークスペースウィンドウを閉じた"
+            "runtime_workspace_window_closed": "ワークスペースウィンドウが閉じられています"
           },
           "CaffeinateStatusSegment": {
             "active": "アクティブ",
@@ -6395,11 +6404,11 @@
             "a79c64f87e": "Fable",
             "11e2354daf": "Claude 使用ランタイム",
             "3dd7ddfae1": "Claude の詳細とアカウント切り替えを開く",
-            "59c6e7b4e0": "表示されているセッションが再開されます。他のものは、ワークツリーがアクティブになると再起動します。",
+            "59c6e7b4e0": "表示中のセッションは今すぐ再起動します。その他は、ワークツリーがアクティブになったときに再起動します。",
             "c676918adc": "システムのデフォルト",
-            "3325d996cb": "レート制限をリセット",
-            "cd9d7b40ff": "{{value0}} セッションを再起動します",
-            "6cd6650b4c": "セッションを再開する",
+            "3325d996cb": "レート制限を更新",
+            "cd9d7b40ff": "{{value0}} 件のセッションを再起動",
+            "6cd6650b4c": "セッションを再起動",
             "25d8bbde69": "リセットを使用中…",
             "e159fc1fd7": "リセットを使用",
             "972a1ff497": "Codex の制限をリセットしますか？",
@@ -6636,7 +6645,7 @@
             "f21b2ba897": "クレジット",
             "56c0d70577": "無制限",
             "87b5bda4d3_one": "利用可能 {{value0}} クレジット",
-            "87b5bda4d3_other": "利用可能 {{value0}} クレジット",
+            "87b5bda4d3_other": "{{value0}} クレジット利用可能",
             "minimax": {
               "expired": {
                 "label": "サインインの有効期限が切れました",
@@ -6786,7 +6795,7 @@
             "runtime_unavailable_explanation": "リモートホストがまだ実行されている可能性があります。 Orca ランタイム接続のみが利用できません。",
             "contact_note": "ホストはまだ実行中の可能性があります。 Orca 接続のみが利用できません。",
             "last_connected": "最後に接続したのは {{value0}}",
-            "reconnect_attempt": "{{value0}} を試みます",
+            "reconnect_attempt": "試行 {{value0}}",
             "access_revoked": "アクセス取り消し済み",
             "access_revoked_summary": "このサーバーはこのコンピュータへのアクセスを取り消しました",
             "access_revoked_explanation": "サーバーで発行した新規ペアリングリンクで再度ペアリングし、接続し直してください。",
@@ -6969,7 +6978,7 @@
           "7e76c84153": "最近のセッション",
           "f97435845c": "トッププロジェクト:",
           "7dc9e5613b": "プロジェクト別",
-          "c3fdbc5474": "最上位モデル:",
+          "c3fdbc5474": "トップモデル:",
           "0f394c24e3": "モデル別",
           "51ae85fa00": "キャッシュの再利用率は、キャッシュ読み取りトークン / (入力トークン + キャッシュ読み取りトークン) として計算されます。",
           "b26d4ddb58": "API 相当の推定コスト",
@@ -7021,7 +7030,7 @@
           "0cb0983c07": "最近のセッション",
           "829ee743f2": "トッププロジェクト:",
           "b98718aaab": "プロジェクト別",
-          "95d2d89285": "最上位モデル:",
+          "95d2d89285": "トップモデル:",
           "5a0d1d69cd": "モデル別",
           "94ac1f1ee7": "見やすくするために推論トークンが表示されていますが、コストはキャッシュされていない入力、キャッシュされた入力、および出力からのみ計算されます。",
           "1a18fbd56b": "API 相当の推定コスト",
@@ -7062,7 +7071,7 @@
           "4799177b1c": "最近のセッション",
           "048ffe4d65": "トッププロジェクト:",
           "0f0a1684bb": "プロジェクト別",
-          "a15206a63a": "最上位モデル:",
+          "a15206a63a": "トップモデル:",
           "040c044d39": "モデル別",
           "e5bb23d85e": "コストは、アシスタントメッセージが記録したときにローカル OpenCode データベースから取得されます。",
           "15c34d4b08": "記録コスト",
@@ -7094,13 +7103,13 @@
           "7d6b25323d": "Xで共有する",
           "b295c1c75d": "画像をコピーする",
           "bd82c76a70": "コピーしました",
-          "bce08eccb9": "共有の使用状況",
+          "bce08eccb9": "使用状況を共有",
           "cecefa7c32": "共有"
         },
         "ShareUsageCard": {
           "4a4c6c79a3": "セッション ·",
           "66c83284cf": "デイリートークン",
-          "b760c0b622": "最上位モデル",
+          "b760c0b622": "トップモデル",
           "2d9eb39264": "総トークン数",
           "beb6f24f37": "推定コスト",
           "da62578d9d": "使用量",
@@ -7113,7 +7122,7 @@
           "c79f073d4c": "使用状況分析",
           "a58aba506f": "作成された PR",
           "1c96f433e2": "Agent 作業時間",
-          "9dbec9e675": "Agent が生成されました",
+          "9dbec9e675": "起動した Agent",
           "73ed07859c": "最初の Agent を起動して追跡を開始します",
           "1e696db2f6": "OpenCode",
           "7d26110cea": "Codex",
@@ -7131,11 +7140,11 @@
           "2d13e57f72": "OpenCode を有効にする",
           "2f1ee2878b": "Codex を有効にする",
           "0ea0cae435": "Claude を有効にする",
-          "6c00c46815": "プロバイダーがローカル Agent ログをスキャンし、結合されたトークン台帳を構築できるようにします。",
+          "6c00c46815": "プロバイダーを有効にすると、ローカル Agent ログをスキャンして統合トークン台帳を作成します。",
           "49405ccc8d": "トークンの追跡を開始する",
           "ca6bc5fded": "更新",
           "e06d1baf5c": "使用量の概要を更新",
-          "c760c481c5": "使用方法の概要",
+          "c760c481c5": "使用状況の概要",
           "55c910f4f1": "- 一部のモデルの価格は利用できません",
           "enableMuse": "Muse を有効にする",
           "noLocalUsageYet": "ローカルの Claude、Codex、OpenCode、Muse の使用状況はまだ見つかりません。次の Agent セッションがトークンログを書き込むと、概要に反映されます。",
@@ -7192,7 +7201,7 @@
             "sections": {
               "32330a6e66": "{{value0}}: {{value1}} トークン",
               "57d1448ef8": "有効化",
-              "f6df0d7d6d": "もっと",
+              "f6df0d7d6d": "多い",
               "1dd166c920": "少ない",
               "52d9221dc0": "最近のトークンアクティビティのヒートマップ",
               "c424eb3f8e": "最高：",
@@ -7309,7 +7318,7 @@
           "01c5a15e02": "スキルを共有",
           "01c5a15e06": "このスキルをそのマシン上で開いて共有します。",
           "01c5a15e07": "このスキルを共有する前にインストールしてください。",
-          "01c5a15e08": "共有できるのは自宅とワークスペースのスキルのみです。",
+          "01c5a15e08": "共有できるのはホームとワークスペースのスキルのみです。",
           "01c5a15e09": "この名前のスキルはすでに別のソースから選択されています。"
         },
         "SkillRow": {
@@ -7458,7 +7467,7 @@
           "30985d4fc0": "キャンセル",
           "3af85f6add": "完了",
           "publishBundle": "バンドルの公開",
-          "cancelRequestFailed": "Orca はキャンセルリクエストを送信できませんでした。アップロードはまだ完了している可能性があります。"
+          "cancelRequestFailed": "Orca はキャンセルリクエストを送信できませんでした。アップロードはそのまま完了する可能性があります。"
         },
         "SkillCard": {
           "d25a1b8ae6": "スキルをシェアする",
@@ -7472,7 +7481,7 @@
           "d198ec91e5": "閉じる",
           "fcbec627cc": "シェアスキルをインストールする",
           "01c5a14e01": "共有スキルをインストールする",
-          "opening": "このリンクを開くと…"
+          "opening": "このリンクを開いています…"
         },
         "SkillInstallManagementDialog": {
           "8095927ff3": "閉じる",
@@ -7509,10 +7518,10 @@
           "cb47652227": "実行環境",
           "a4dfd33095": "1 つのワークスペース",
           "c779621aa0": "グローバルスキル",
-          "63cc9e31fe": "行き先",
+          "63cc9e31fe": "インストール先",
           "0785d0a503": "— アップデートが必要です",
           "8562dd1e6e": "このコンピュータ",
-          "b8a0b706ad": "機械"
+          "b8a0b706ad": "マシン"
         },
         "SkillInstallWorkspaceCombobox": {
           "search": "ワークスペースを検索…",
@@ -7556,7 +7565,7 @@
           "01c5a11e13": "{{value0}} ({{value1}}) を置き換えます"
         },
         "skill-install-progress-state": {
-          "currentSkill": "{{value0}} または {{value1}} をインストールしています: {{value2}}…"
+          "currentSkill": "{{value1}} 件中 {{value0}} 件目をインストールしています: {{value2}}…"
         },
         "share": {
           "fileExecutable": "実行可能",
@@ -7620,7 +7629,7 @@
           "deselectAll": "すべての選択を解除",
           "selectAll": "すべて選択",
           "canonicalHeader": "標準 Agent (常に含まれます)",
-          "canonicalExplanation": "これらの Agent はネイティブで {{root}} を読み取り、Orca はデフォルトでこれをインストールします。",
+          "canonicalExplanation": "これらの Agent はネイティブで {{root}} を読み取り、Orca はデフォルトでここにインストールします:",
           "additionalAgentsHeader": "追加の Agent ディレクトリ",
           "namesAndMore": "{{names}}、ほか {{count}} 件",
           "agentCount_other": "{{count}} エージェント",
@@ -7654,7 +7663,7 @@
           "titleMore": "{{name}} +{{count}}",
           "scopeWorkspace": "このワークスペース",
           "scopeGlobal": "どこでも",
-          "installedOn": "{{date}} がインストールされました",
+          "installedOn": "{{date}} にインストール済み",
           "stateEdited": "インストール後に編集しました",
           "stateMissing": "ファイルがありません",
           "skillEdited": "編集済み",
@@ -7687,7 +7696,7 @@
           "confirmPermanent": "これを元に戻すことはできません。",
           "failed": "スキルを削除できませんでした",
           "hostUnavailable": "選択したマシンに到達できませんでした。更新して再試行してください。",
-          "hostUnresolved": "これらのスキルを備えたマシンはまだ見つかりません。",
+          "hostUnresolved": "これらのスキルを所有するマシンを特定しています。",
           "hostUpdateRequired": "選択したマシンで Orca を更新してスキルを削除します。",
           "nothingOne": "そのスキルはここから削除できません。",
           "placementSummaryParts": "{{roots}} 間の {{parts}} を削除します。",
@@ -7829,7 +7838,7 @@
           "35831a7312": "追加中…"
         },
         "AddRepoServerStartStep": {
-          "ae990c86a0": "オプションの追加に戻る",
+          "ae990c86a0": "追加オプションに戻る",
           "e1710bf831": "フォルダーとして開く",
           "8da4d1a5be": "Git プロジェクトの追加",
           "ac66a3ed2d": "ホストのファイルシステムを参照する",
@@ -7841,7 +7850,7 @@
           "6b9958492a": "一度に多くのリポジトリをインポートしたいですか?親フォルダーを参照します。",
           "d40d751517": "新規リポジトリまたはフォルダー",
           "a81ffa0a99": "ホスト上に作成する",
-          "a2ea37d549": "リモート Git repos",
+          "a2ea37d549": "リモート Git リポジトリ",
           "47759c9491": "URL からクローン",
           "516187414c": "既存のプロジェクトまたはフォルダー",
           "0adf083af7": "ホストを参照する",
@@ -7879,7 +7888,7 @@
         },
         "AutoRenameFailedDialog": {
           "aed1623b1e": "閉じる",
-          "eab8b45238": "コピーエラー",
+          "eab8b45238": "エラーをコピー",
           "a23b22d16f": "コピーしました",
           "74fc00776f": "エラーの詳細",
           "tryAgain": "再試行",
@@ -8143,7 +8152,7 @@
           "9b33530b3d": "その他の連絡方法",
           "a828fa4aee": "何が機能しているのか、何が壊れているのか、Orca が次に何をすべきかを共有します。",
           "0eb643f07f": "フィードバックを送信する",
-          "60b721e857": "フィードバックの送信に失敗しました。もう一度試す。",
+          "60b721e857": "フィードバックの送信に失敗しました。もう一度お試しください。",
           "7a46c228b8": "フィードバックありがとうございます。",
           "f2e42e1307": "送信",
           "69969ba364": "送信中…",
@@ -8333,7 +8342,7 @@
           "4c2eaa78cc": "リンク済みワークスペースを移動すると、一致するワークフロー状態がある場合に Linear Issue のステータスが更新されます。"
         },
         "WorkspaceKanbanStatusLane": {
-          "8ad104642b": "空の",
+          "8ad104642b": "空",
           "3611d1ae7f": "ワークスペースボードの列のサイズを変更する",
           "2df01a03ff": "一致なし",
           "newWorkspaceIn": "「{{status}}」に新しいワークスペースを作成"
@@ -8385,7 +8394,7 @@
           "2c67730e07": "Orca で開く",
           "807b13b9ec": "Issue を編集する",
           "3ea2702e62": "リンク済み {{value0}} #{{value1}}",
-          "b105fd3057": "リンク Linear {{value0}}",
+          "b105fd3057": "リンク済み Linear {{value0}}",
           "3f2649eeb8": "リンクされた Issue #{{value0}}",
           "fe075cb851": "ワークスペースのメモ",
           "automationHeader": "オートメーション",
@@ -8500,7 +8509,7 @@
           "hostDisconnected": "切断済み",
           "failedNestWorkspace": "ワークスペースをネストできませんでした",
           "sidebarRowMissing": "対象はもう存在しません",
-          "failedUnnestWorkspace": "ワークスペースの展開に失敗しました",
+          "failedUnnestWorkspace": "ワークスペースのネスト解除に失敗しました",
           "groupRenameFailed": "グループ名の変更に失敗しました",
           "groupRenameFailedDesc": "Orca はグループのホストに新規名前を確認できませんでした。再接続後、グループを再確認してください。",
           "hostRepairRequired": "再ペアリングが必要",
@@ -8542,7 +8551,7 @@
           "8009ab69a6": "アプリで開く",
           "bd0e8159f8": "このマシン上のエディターコマンドまたはファイルマネージャーの構成を確認してください。",
           "9a5381eb09": "ワークスペースフォルダーを開けませんでした。",
-          "0bed8727db": "移動または削除された可能性があります。ワークスペースを更新するか、Orca からワークスペースを削除します。",
+          "0bed8727db": "移動または削除された可能性があります。ワークスペースを更新するか、Orca から削除してください。",
           "3921d3d9a5": "ワークスペースフォルダーが見つかりませんでした。",
           "pathNotFound": "ファイルまたはフォルダーが見つかりません。移動または削除された可能性があります。",
           "f387af445b": "ワークスペースパスは有効なローカルパスではありません。",
@@ -8928,7 +8937,7 @@
           "f4a5b6c7d8": "Linear Issue {{value0}} を更新できませんでした。",
           "a5b6c7d8e9": "Linear Issue {{value0}} を同期できませんでした。",
           "b6c7d8e9f0": "タスクステータスの同期を完了できませんでした。",
-          "f0a1b2c3d4": "Linear の課題 {{value0}} をスキップしました: このワークスペースは複数のホストにあります。",
+          "f0a1b2c3d4": "Linear Issue {{value0}} をスキップしました: このワークスペースは複数のホストにあります。",
           "c7d8e9f0a1": "{{value0}} 件更新",
           "d8e9f0a1b2": "{{value0}} 件スキップ",
           "e9f0a1b2c3": "{{value0}} 件失敗"
@@ -8942,7 +8951,7 @@
         },
         "WorktreeCardStatusSlot": {
           "branchIdentity": "ブランチ",
-          "sleeping": "眠っている",
+          "sleeping": "スリープ中",
           "markAsRead": "既読にする",
           "markAsUnread": "未読にする"
         },
@@ -8970,7 +8979,7 @@
           "a4c2d8f1b0": "外部ワークツリーを非表示にしますか?",
           "6e91b3c4d2": "{{value0}} では、今後作成されるものを含め、外部ワークツリーはサイドバーにもこのリストにも表示されません。",
           "1f8a5d9e73": "後でプロジェクト設定から再度有効にできます。",
-          "8c0b2e7a41": "作業ツリー設定",
+          "8c0b2e7a41": "ワークツリー設定",
           "5d1c9f0a82": "キャンセル",
           "3b7e4a1c96": "外部ワークツリーを非表示"
         },
@@ -9020,7 +9029,7 @@
           "sshConfigPickerLoadFailed": "~/.ssh/configの読み取りに失敗しました。",
           "sshConfigPickerResolveFailed": "SSH 構成ホストを解決できませんでした。",
           "sshConfigPickerRestartRequired": "Orca を再起動して、SSH 構成ピッカーの更新の適用を完了します。",
-          "sshConfigPickerFilled": "{{value0}} から埋められます。確認して保存します。",
+          "sshConfigPickerFilled": "{{value0}} から入力されました。確認して保存してください。",
           "sshConfigPickerTitle": "~/.ssh/config から選択します",
           "sshConfigPickerImportDescription": "フォームに入力するホストを選択するか、すべての新しいホストを Orca のホスト一覧に追加します。",
           "sshConfigPickerFilter": "ホストをフィルタリング…",
@@ -9031,7 +9040,7 @@
           "sshConfigPickerEmptyHint": "そこにホストエントリを追加するか、戻って詳細を手動で入力します。",
           "sshConfigPickerNoMatchHint": "別のフィルターを試すか、戻って手動で入力してください。",
           "sshConfigPickerMoreResults": "最初の {{value0}} 一致を表示します。フィルターを絞り込んでさらに検索します。",
-          "sshConfigPickerInOrca": "Orca で",
+          "sshConfigPickerInOrca": "Orca に追加済み",
           "sshConfigPickerPreviouslyRemoved": "Orca から削除されました",
           "sshConfigPickerBack": "戻る",
           "fillFromSshConfig": "~/.ssh/config から入力します…",
@@ -9039,9 +9048,9 @@
           "sshConfigPickerAddAll": "すべて追加（{{value0}}）",
           "sshConfigPickerNoNewHosts": "追加する新規ホストはありません",
           "sshConfigPickerAddAllEmpty": "すべてを Orca に追加",
-          "identityFileFromConfigHint": "意図的に空のままにします: Orca は ~/.ssh/config が {{value0}} に対して解決するすべてのキーを使用します。そのキーのみを使用するパスを入力します。",
+          "identityFileFromConfigHint": "意図的に空欄にしています: Orca は ~/.ssh/config が {{value0}} に対して解決するすべてのキーを使用します。特定のキーのみを使用するにはパスを入力してください。",
           "sshConfigPickerRetry": "再試行",
-          "sshConfigPickerResolving": "読む…",
+          "sshConfigPickerResolving": "読み取り中…",
           "pairingHelpShareComputer": "もう一方のコンピューターで「設定 → リモート Orca サーバー → このコンピューターを共有」から作成します。",
           "sshImportSynced_other": "{{count}} 台のホストを Orca に追加しました。",
           "sshConfigPickerInvalidResponse": "SSH 設定のホスト応答が無効です",
@@ -9062,7 +9071,7 @@
         },
         "SidebarFeedbackImageAttachments": {
           "preparing": "添付ファイルを準備しています…",
-          "attachImages": "Attach",
+          "attachImages": "添付",
           "removeImage": "{{fileName}} を削除",
           "screenshotsHint": "スクリーンショットを最大 {{count}} 件、合計 {{maxSize}} まで添付できます"
         },
@@ -9093,11 +9102,11 @@
             "batch": {
               "toast": {
                 "cea24c2b7d_one": "{{count}} ワークスペースが削除されました",
-                "cea24c2b7d_other": "{{count}} ワークスペースが削除されました",
+                "cea24c2b7d_other": "{{count}} 件のワークスペースを削除しました",
                 "e61d78054f": "ローカルブランチの削除: {{value0}}",
                 "1e1a5f6763": "ローカルブランチが削除されました: {{value0}}",
-                "43d9395605": "{{value0}} は削除されましたが、{{value1}} は削除されていません",
-                "cea24c2b7d": "{{count}} ワークスペースが削除されました",
+                "43d9395605": "{{value0}} 件削除、{{value1}} 件未削除",
+                "cea24c2b7d": "{{count}} 件のワークスペースを削除しました",
                 "0e0379f24a_one": "{{count}} ブランチは保持されました",
                 "0e0379f24a_other": "{{count}} ブランチが保持されました",
                 "0e0379f24a": "{{count}} ブランチが保持されました",
@@ -9664,7 +9673,7 @@
           "9a14ec7400": "以下のベースブランチを選択",
           "086ce7f369": "次のプライマリブランチ ({{value0}})",
           "2f3cda96f5": "このリポジトリに固定されています",
-          "ee110e1830": "デフォルトの基本参照はありません"
+          "ee110e1830": "デフォルトのベース参照はありません"
         },
         "BrowserDefaultZoomSetting": {
           "siteDefault": "まだズームしていないサイトのズーム。",
@@ -10137,7 +10146,7 @@
           "aefa1ecb59": "git ユーザー名が設定されていません",
           "3d172725cc": "なし",
           "1f32ba27a6": "カスタム",
-          "sourceControlGroupOrderDescription": "ソース管理で「変更」「ステージ済みの変更」「未追跡ファイル」のどれを先に表示するかを選択します。",
+          "sourceControlGroupOrderDescription": "ソース管理で「ステージ済みの変更」と「変更」のどちらを先に表示するかを選択します。",
           "changesFirst": "変更を先頭",
           "stagedFirst": "ステージ済みを先頭",
           "compareAgainstUpstreamDescription": "リポジトリの既定ブランチまたはブランチの upstream とコミットを比較します。upstream がなければリポジトリの既定値を使います。Git でワークツリーごとに変更できます。PR やリベースの対象は変わりません。",
@@ -10843,7 +10852,7 @@
           "6742c7932c": "グローバルまたはプロジェクトごとにスコープ設定された、保存されたターミナルコマンド。",
           "b79b5b31e9": "シェル、レンダラー、セッション、およびターミナルの動作。",
           "3de4bbb841": "ターミナル",
-          "cfa34f4465": "ブランチの名前、基本参照、および Git AI 作成者。",
+          "cfa34f4465": "ブランチの名前、ベース参照、および Git AI Author。",
           "b07041697f": "GitHub、GitLab、Linear、およびソースホスティングサービスを接続します。",
           "c9ca101a3b": "連携",
           "7807c11c4d": "一般",
@@ -11159,7 +11168,7 @@
           "55c3f22e7c": "カーソルの不透明度",
           "e4cccb139e": "フォントの合字",
           "0f6515bf50": "ターミナルペイン",
-          "d9c0df9673": "線の高さ",
+          "d9c0df9673": "行の高さ",
           "bb4ac88514": "フォントの太さ",
           "5ae74b7796": "ターミナルのタイポグラフィー",
           "a157b95a08": "フォントファミリー",
@@ -11180,7 +11189,7 @@
           "e7aec1fd60": "左",
           "badb1219fc": "両方",
           "43c2ff7b0e": "自動",
-          "0a10420e1a": "Alt としてのオプション",
+          "0a10420e1a": "Option を Alt として使用",
           "ce3aadf0b2": "{{value0}} Option キーは Alt/Esc を送信します。もう 1 つは特殊文字を構成します。",
           "b62373091a": "どちらの Option キーも Alt/Esc シーケンスを送信します。",
           "d8998bb328": "Option キーで、キーボードレイアウトに応じた特殊文字を入力します。",
@@ -11188,7 +11197,7 @@
           "2561d3fc1b": "Option キーを Alt/Esc ショートカット、または特殊文字の入力に使います。",
           "96be03b8eb": "PowerShell 7+",
           "d26174e1dd": "Windows PowerShell",
-          "822f62ddcd": "PowerShell をダウンロード 7+",
+          "822f62ddcd": "PowerShell 7+ をダウンロード",
           "a016ffbeed": "「自動」は PowerShell 7 以降があれば使用し、なければ Windows PowerShell を使います。",
           "5ed5c95344": "新規ターミナルペインについては、Windows PowerShell と PowerShell 7+ のどちらかを選択します。",
           "3d88af864d": "新規 PowerShell ペインで Windows PowerShell と PowerShell 7 以降のどちらを使うか選択します。",
@@ -11392,7 +11401,7 @@
           "1eac933202": "macOS のプライバシーとセキュリティを開きました。アクセスを許可した後、ディクテーションを再度有効にします。",
           "cd9fe37556": "マイクの許可が与えられました",
           "6fa734ed95": "{{value0}} を削除",
-          "openAiKeyName": "OpenAI 転写キー",
+          "openAiKeyName": "OpenAI 文字起こしキー",
           "dictationModeAuto": "自動",
           "speechGpuLabel": "GPU を使用",
           "c5ea32143e": "音声モデル",
@@ -11441,7 +11450,7 @@
           "search": {
             "86edc96bc9": "ステータスバー",
             "e949b08ffb": "レート制限",
-            "7e67d7d1b6": "仕事",
+            "7e67d7d1b6": "wrk",
             "421c6be25e": "ID",
             "be8b621bdc": "ワークスペース",
             "8dcbef1856": "opencode",
@@ -11458,11 +11467,11 @@
             "35b461d817": "サインイン",
             "f2d666a886": "オプション",
             "8b06729e0f": "アクティブ",
-            "5b3f18ef4a": "スイッチ",
+            "5b3f18ef4a": "切り替え",
             "06662af91e": "アカウント",
             "70d1b8def5": "codex",
             "87a4a8584e": "残りのクォータを確認するアカウントを選択します。",
-            "042885c07c": "期限切れの",
+            "042885c07c": "古い",
             "02c438bc7b": "期限切れ",
             "77e32a2ad3": "再認証する",
             "c759741d77": "クォータ",
@@ -11504,9 +11513,9 @@
             "zcodePlan": {
               "description": "Z.AI または Zhipu（BigModel）を選び、GLM Coding Plan の API キーを入力してください。",
               "kw": {
-                "glm": "グルム",
-                "zai": "ザイ",
-                "zhipu": "ジプ",
+                "glm": "glm",
+                "zai": "zai",
+                "zhipu": "zhipu",
                 "bigmodel": "ビッグモデル",
                 "codingPlan": "コーディングプラン",
                 "rateLimit": "レート制限"
@@ -11785,8 +11794,8 @@
             },
             "zcodeUsageDescription": "ZCode コーディングプランのクォータの使用状況をステータスバーに表示します。",
             "zcode": "zコード",
-            "zai": "ザイ",
-            "glm": "グルム",
+            "zai": "zai",
+            "glm": "glm",
             "matchTerminal": "ターミナルに合わせる",
             "museUsageDescription": "ステータスバーに Muse のサブスクリプションのクォータを表示します。",
             "muse": "muse",
@@ -12082,7 +12091,7 @@
               "f061f08b7b": "SoX",
               "a765112513": "ビデオ",
               "b192432ef0": "オーディオ",
-              "af122938a3": "声",
+              "af122938a3": "音声",
               "259b829b84": "カメラ",
               "ed7c12bdb4": "マイクロフォン",
               "6eca1636b7": "音声、文字起こし、Web カメラ、メディアキャプチャツールを許可します。",
@@ -12222,7 +12231,7 @@
             "924a660a78": "CLI",
             "ca529079bf": "Orca CLI コマンドを登録または削除します。",
             "327e3fa70d": "Orca CLI",
-            "fb84767421": "スイッチ",
+            "fb84767421": "切り替え",
             "f8f0ac213a": "一連",
             "12ecc640a8": "ムル",
             "54ba13831a": "最近",
@@ -12364,7 +12373,7 @@
             "035134fcd9": "ワークツリー",
             "0c75583ca9": "安全に",
             "bae91effdd": "フレッシュベース",
-            "de06e9d105": "基本参照",
+            "de06e9d105": "ベース参照",
             "ab0e22c9f6": "ローカルメインをリフレッシュ",
             "d9f70d51a0": "古いメイン",
             "0849b571fe": "最新の",
@@ -12378,7 +12387,7 @@
             "1d2fae1fa2": "git ユーザー名",
             "f83c8937c4": "ブランチの命名",
             "5ecd91c5ef": "ワークツリーの作成時にブランチ名に追加されるプレフィックス。",
-            "sourceControlGroupOrderDescription": "ソース管理で「変更」「ステージ済みの変更」「未追跡ファイル」のどれを先に表示するかを選択します。",
+            "sourceControlGroupOrderDescription": "ソース管理で「ステージ済みの変更」と「変更」のどちらを先に表示するかを選択します。",
             "groupOrder": "グループ順序",
             "changesFirst": "変更を先頭",
             "stagedFirst": "ステージ済みを先頭",
@@ -12810,7 +12819,7 @@
             "f3e6dee5fe": "ワークツリーパス",
             "cd33a5525e": "新規ワークツリーのプロジェクト固有のディレクトリ。",
             "9811f3d152": "ブランチ",
-            "f41cef5083": "基本参照",
+            "f41cef5083": "ベース参照",
             "f571081ec4": "ワークツリー作成時のデフォルトのベースブランチまたは参照。",
             "27733eb6c1": "ファビコン",
             "1e73e840ff": "絵文字",
@@ -13073,7 +13082,7 @@
             "c4427dc5ff": "Alt",
             "b37edfc65a": "オプション",
             "1f8b00f5ce": "Ghostty の macos-option-as-alt と同様に、Option キーを Alt/Esc ショートカットや特殊文字の入力に使います。",
-            "9bd7229927": "Alt としてのオプション",
+            "9bd7229927": "Option を Alt として使用",
             "affb14efd4": "選択",
             "d2a366c7f9": "ダブルクリック",
             "4ed3e239a8": "境界",
@@ -13127,7 +13136,7 @@
             "103cdb862f": "タイポグラフィ",
             "893aa92997": "対応するフォントで文字を合字にします。「自動」は Fira Code や JetBrains Mono などを認識します。",
             "7341e3d00e": "行の高さ",
-            "36a1b38bc8": "ターミナルの線の高さの乗数を制御します。",
+            "36a1b38bc8": "ターミナルの行の高さの乗数を制御します。",
             "20ce287cc6": "太さ",
             "98c18f2c77": "ターミナルテキストのフォントの太さを制御します。",
             "b0bb76ae6b": "フォント",
@@ -13195,7 +13204,7 @@
             "9b41f4be64": "背景の不透明度",
             "317af36f37": "カーソルの不透明度",
             "e3dae5017c": "フォントの合字",
-            "c1794a43d7": "線の高さ",
+            "c1794a43d7": "行の高さ",
             "7fabc609fa": "フォントの太さ",
             "9d81f938fd": "入力中にマウスを非表示にする",
             "a5e5d2bca5": "色のオーバーライド",
@@ -13273,15 +13282,15 @@
               "04c25a6fb0": "openai",
               "b9dee49cd7": "ダウンロード",
               "10d45a9fce": "stt",
-              "3d8b853963": "スピーチ",
+              "3d8b853963": "音声",
               "080202facb": "モデル",
-              "7640ed9848": "声",
+              "7640ed9848": "音声",
               "56defcd6c3": "ディクテーションに使用するローカルまたはクラウドの音声テキスト変換モデルを選択します。",
-              "931b1a9e53": "押して話をする",
+              "931b1a9e53": "プッシュトゥトーク",
               "064a9bd94a": "長押し",
               "6fa48bcd41": "トグル",
               "d86f5600da": "モード",
-              "089d31a45b": "口述筆記",
+              "089d31a45b": "ディクテーション",
               "748b33e531": "ディクテーション動作を切り替えたり、押し続けたりします。",
               "e360027a65": "マイクロフォン",
               "698376a38d": "音声ディクテーション機能のマスター切り替え。",
@@ -13318,7 +13327,7 @@
               "keepLoadedTitle": "モデルを読み込んだままにする",
               "gpuKeyword": "グラフィックカード",
               "cleanupDescription": "入力前に Agent が句読点、数字、口頭での言い直しを修正します。",
-              "cleanupKeyword": "訂正語",
+              "cleanupKeyword": "訂正ワード",
               "cleanupScratchKeyword": "取り消し"
             }
           }
@@ -15640,7 +15649,7 @@
         "TerminalConfigImportModal": {
           "kitty_title": "Kitty からインポート",
           "kitty_description": "kitty.conf と、そこから読み込まれるファイルからインポートされる設定を確認します。",
-          "kitty_not_found": "このコンピューターに kitty.conf が見つかりません。別の場所からインポートするには、設定ファイルを選択してください。"
+          "kitty_not_found": "このコンピュータに kitty.conf が見つかりません。別の場所からインポートするには、設定ファイルを選択してください。"
         },
         "PluginPageHero": {
           "screenshots": "スクリーンショット",
@@ -15892,14 +15901,14 @@
             "7ac885bd2f": "フォルダーをダウンロード",
             "dd112c81d2": "Orca ブラウザで開く",
             "1bb9be455c": "プロジェクトとして追加…",
-            "0fec99bfd7": "重複",
+            "0fec99bfd7": "複製",
             "f61af83316": "新規フォルダー",
             "37c875d827": "新規ファイル",
             "b3e288bf41": "「{{value0}}」のダウンロードに失敗しました。",
             "1a3df04ae1": "オープン",
             "bce4d4e44f": "「{{value0}}」をダウンロードしました",
             "e26010014a": ".gitignore によって無視される",
-            "a06551beee": "入力",
+            "a06551beee": "Enter",
             "66a29dde82": "相対パスをコピー",
             "42e10cbf57": "相対パスのコピー",
             "b5d436aa30": "パスのコピー",
@@ -15940,14 +15949,14 @@
             "3ce211ece6": "{{value0}}を再開します",
             "6645ac7dd1": "再オープン中…",
             "d2ca293f3d": "処理中…",
-            "closedToast": "{{value0}} 閉店",
+            "closedToast": "{{value0}} をクローズしました",
             "9a41a687b7": "#{{pr}} · {{count}} PR でキューに入れる",
-            "38a1bccb14": "#{{pr}} · {{count}} PR を介してキューに入れる",
+            "38a1bccb14": "#{{pr}} までをキューに追加 · {{count}} 件",
             "3de88351c5": "GitHub は、この PR とその下のすべての PR をマージキューに追加します。",
             "a32fe6dba6": "GitHub は、この PR とその下のスタック内のすべての PR をマージします。",
             "73e0e1819d": "スタックをキューに入れています…",
             "e555a41d32": "スタックを結合中…",
-            "markingReady": "マーキング準備完了…",
+            "markingReady": "レビュー可能に変更中…",
             "markReady": "レビュー準備完了としてマークを付ける",
             "draftMoreActions": "その他の {{value0}} 操作",
             "readyToast": "{{value0}} はレビュー準備完了としてマークされています",
@@ -16118,7 +16127,7 @@
             "574d2f4413": "ノートをクリア",
             "05bb8f4a48": "キャンセル",
             "48db37cca9": "すべて見る",
-            "c05fe04839": "{{value0}} (原点ではない) のフォークにプッシュします",
+            "c05fe04839": "origin ではなく {{value0}} のフォークにプッシュします",
             "c35baf2f1e": "ファイルをフィルタリング…",
             "2fe2a67580": "その他のメモ操作",
             "eae2d051af": "すべてのメモをコピーする",
@@ -16138,7 +16147,7 @@
             "989f3d5e34": "ファイルを復元する",
             "11463f7a98": "追跡されていないファイルを削除する",
             "ab31221779": "フォルダーのステージングを解除する",
-            "bfe9011a0e": "ステージフォルダー",
+            "bfe9011a0e": "フォルダーをステージ",
             "6d7f2a47e5": "フォルダーを破棄する",
             "9b367363b6": "フォルダー内の追跡されていないものを削除",
             "540ca8f78c": "マージを中止する",
@@ -16161,7 +16170,7 @@
             "48a003c1b1": "ステージ済み",
             "d4ef4bafc5": "変更点",
             "9339382454": "すべてのステージを解除する",
-            "24d2598eff": "すべてのステージ",
+            "24d2598eff": "すべてステージ",
             "ce41708855": "すべて破棄",
             "3baf6c77b4": "すべてのメモをクリップボードにコピーします",
             "72f2bea3f4": "ノートを展開する",
@@ -16218,7 +16227,7 @@
             "c8e4a1f902": "フィルター: {{value0}}",
             "b3c8f1a902": "ファイル名でフィルター",
             "d4f8c2a901": "フィルターをクリアして閉じる",
-            "createPrIntentCommitBlockedSummary": "コミットがブロックされました：{{value0}} Issue を修正して、PR 作成を再試行してください。",
+            "createPrIntentCommitBlockedSummary": "コミットがブロックされました：{{value0}} 問題を修正して、PR 作成を再試行してください。",
             "pushRecovery": {
               "4b37ae99b0": "デフォルトのAIAgent を起動してこのプッシュ失敗を修正",
               "30b8d4f181": "AIでプッシュ失敗を修正",
@@ -16242,7 +16251,7 @@
             "entryUnstageFailed": "「{{value0}}」のステージを解除できませんでした",
             "entryDiscardFailed": "「{{value0}}」を破棄できませんでした",
             "entryDeleteFailed": "「{{value0}}」を削除できませんでした",
-            "entryFailedInWorkspace": "{{value0}} の {{value1}}",
+            "entryFailedInWorkspace": "{{value1}} で{{value0}}",
             "diffCommentNotesCopyFailed": "メモのコピーに失敗しました",
             "conflictCount_one": "競合 {{count}} 件",
             "conflictCount_other": "競合 {{count}} 件",
@@ -16353,7 +16362,7 @@
           },
           "SourceControlAgentActionDialogForm": {
             "7ec6abbf2a": "リセット",
-            "f4f3c9ca4a": "コマンドテンプレート",
+            "f4f3c9ca4a": "プロンプトテンプレート",
             "b99c33cec5": "設定",
             "15c5d85706": "Agent",
             "1d47db9bf0": "有効な Agent がありません",
@@ -16412,7 +16421,7 @@
                 "1abb17aac9": "もっと",
                 "74c6885b8a": "その他のコメント操作",
                 "cbcc4ab3db": "最初の 100 件のチェックを表示しています",
-                "0dca6bfab5": "オープンチェックの詳細",
+                "0dca6bfab5": "チェックの詳細を開く",
                 "991f50c7e4": "まだチェックは報告されていません",
                 "e15a8b77ef": "このチェックではインライン詳細は利用できません。",
                 "679bf2093c": "ログの末尾をコピーする",
@@ -16693,7 +16702,7 @@
             }
           },
           "index": {
-            "70893f017b": "側",
+            "70893f017b": "サイド",
             "7b415c39e9": "トップ",
             "864111caa2": "アクティビティバーの位置",
             "e8e2e4ce74": "右サイドバーを切り替えます",
@@ -16703,7 +16712,7 @@
             "8bc2bbc3a0": "エクスプローラー",
             "9fffaf17c1": "右サイドバーを切り替えます ({{value0}})",
             "aiVaultSessionHistory": "Agent",
-            "folderWorkspaces": "添付ワークツリー",
+            "folderWorkspaces": "紐づくワークツリー",
             "parentPrChecks": "PR チェック",
             "creatingWorkspace": "ワークスペースの準備ができると利用できます",
             "explorer": "エクスプローラー",
@@ -17278,7 +17287,7 @@
                 "confirmation": {
                   "84f6f5b9eb": "含まれるもの: {{numbers}}。",
                   "541984b2eb": "#{{pr}} をキューに入れますか?",
-                  "1feef35ca4": "#{{pr}} を介してマージしますか?",
+                  "1feef35ca4": "#{{pr}} まで含めてマージしますか?",
                   "queueDescription_other": "{{included}}GitHub は {{count}} 件の PR をまとめてマージキューに追加します。キューはマージ方法を選択し、別々のグループに分けてマージする場合があります。",
                   "queueConfirm_other": "{{count}} 件の PR をキューに入れる",
                   "mergeDescription_other": "{{included}}GitHub は {{method}} を使用して {{count}} 件の PR をアトミックにマージします。いずれかをマージできない場合、どの PR もマージされません。",
@@ -17290,9 +17299,9 @@
                 },
                 "merge": {
                   "189d0ec614": "#{{pr}} はまだ下書きです。",
-                  "640fb50d9c": "#{{pr}} は閉店しています。",
+                  "640fb50d9c": "#{{pr}} はクローズされています。",
                   "46ffcbda75": "#{{pr}} にはマージ競合があります。",
-                  "6dabefd63e": "#{{pr}} が変更をリクエストしました。",
+                  "6dabefd63e": "#{{pr}} には変更がリクエストされています。",
                   "2bb21fc326": "#{{pr}} はまだレビューの承認が必要です。",
                   "c23faf74df": "#{{pr}} を更新する必要があります。",
                   "f561e80968": "#{{pr}} はブロックされています。",
@@ -17324,16 +17333,16 @@
             "unlimited": "無制限"
           },
           "GitHubPRStackMap": {
-            "3511405914": "閉まっている",
-            "8a9bdc36c0": "合併した",
+            "3511405914": "クローズ済み",
+            "8a9bdc36c0": "マージ済み",
             "568c647ccd": "下書き",
-            "bea9ade223": "衝突",
+            "bea9ade223": "競合",
             "838aadf512": "チェックに失敗しました",
             "316039b5db": "保留中のチェック",
             "4b1e5ee9d3": "変更が要求されました",
-            "9a17b5255c": "見直しが必要",
+            "9a17b5255c": "レビューが必要",
             "d3d97cf3f2": "承認された",
-            "e6cb964305": "開ける",
+            "e6cb964305": "オープン",
             "7737bd66be": "スタック #{{value0}} を折りたたむ",
             "0c1645ebd0": "スタック #{{value0}} を展開します",
             "e3ee2daa32": "スタック #{{value0}}",
@@ -17605,7 +17614,7 @@
         },
         "WindowsTerminalStep": {
           "powerShell": "PowerShell",
-          "powerShellPwsh": "利用可能な場合は PowerShell 7+ を使い、代わりに Windows PowerShell を使用します。",
+          "powerShellPwsh": "利用可能な場合は PowerShell 7+ を使い、利用できない場合は Windows PowerShell を使用します。",
           "powerShellInbox": "対応するすべての Windows に搭載されている Windows PowerShell を使います。",
           "commandPrompt": "コマンド プロンプト",
           "commandPromptDescription": "従来の cmd.exe の動作で新規ターミナルペインを開きます。",
@@ -18046,7 +18055,7 @@
             "e638da007a": "Agent ブラウザの使用",
             "c61c91e642": "Agent が Orca を通じて調整し、大規模な複数ステップのタスクを完了まで進められるようにします。",
             "ac07f8887f": "Agent オーケストレーション",
-            "e9eb197e12": "開かれたコンピュータ操作許可",
+            "e9eb197e12": "コンピュータ操作の権限設定を開きました",
             "c605f51f2b": "機能セットアップの準備完了",
             "1aa657d8f4": "一部の機能の設定には注意が必要です",
             "installSkills": "スキルをインストール",
@@ -18080,7 +18089,7 @@
             "7da6eed7bf": "localhost:3000",
             "0a2bd01c02": "新規ブラウザタブ",
             "04096318ab": "ターミナル 1",
-            "eb88125c6f": "✓ 検証済み – 無料お試し版はまだ機能します。",
+            "eb88125c6f": "✓ 検証済み — 「無料で試す」は引き続き動作します。",
             "051c97d15a": ".pp-card[data-card=\"starter\"] .pp-cta",
             "4fa59ca545": "✓ 更新されました",
             "73bbb46073": "/pricing",
@@ -18158,7 +18167,7 @@
             "271ea0cbf3": "キャンセル",
             "a7a89d8f94": "ライン",
             "5cb213f967": "AIメモ",
-            "1eee3a397e": "src/server/移行.ts (差分)"
+            "1eee3a397e": "src/server/migrate.ts (差分)"
           },
           "ReviewPRViewAnimatedVisual": {
             "7c2808ecff": "マージ前の切り捨て。",
@@ -18230,8 +18239,8 @@
             "defe550fe2": "login.spec.ts",
             "0b20782e0f": "4 人のワーカーを使用して 12 個のテストを実行する",
             "4371cc9931": "pnpm playwright test",
-            "16877e038d": "分割する",
-            "a2b114dad0": "右に分割します ·",
+            "16877e038d": "下に分割",
+            "a2b114dad0": "右に分割 ·",
             "0bc9ad0cd1": "同じペイン:",
             "fc84f17fe7": "Codex セッションが開始されました"
           },
@@ -18315,7 +18324,7 @@
               "StatusesPage": {
                 "2f549fc0ba": "src/auth/session.test.ts",
                 "139e3d7458": "更新済み",
-                "7b26349cb2": "pnpm 移行最新",
+                "7b26349cb2": "pnpm migrate latest",
                 "78f0318ac1": "実行をリクエスト中",
                 "79971d1539": "認証フローを再設計する",
                 "msgAddingTests": "リダイレクトパスのテストを追加しています。",
@@ -18323,7 +18332,7 @@
                 "msgTypecheckPasses": "型チェックに合格しました。次はログインルートに取り組みます。"
               },
               "UsageAccountsCard": {
-                "6986b36708": "表面レート制限とインラインのスワップ口座。",
+                "6986b36708": "レート制限を表示し、その場でアカウントを切り替えられます。",
                 "d90d2e1f6d": "セッションと毎週の使用状況を追跡します。",
                 "8919321417": "Codex のサインインに失敗しました。",
                 "c7b90c140b": "Codex アカウントが追加されました。",
@@ -18372,7 +18381,7 @@
           },
           "ConnectIntegrationsList": {
             "33b650af52": "チームが作業を管理している場所に接続します。Orca は、Issue のタイトル・リンク・コンテキストを引き継いだ状態でワークスペースを開始します。",
-            "list_end": ", and ",
+            "list_end": ", および ",
             "list_pair": " と ",
             "list_mid": ", ",
             "code_host_tasks_caption": "コードホストの Issue も、タスクとして利用できます。",
@@ -18439,9 +18448,9 @@
           },
           "FeatureTipsModal": {
             "c169298e4d": "完了",
-            "3c6c478462": "X が終了しました。レビュータスクを送信します。」",
+            "3c6c478462": "X の Agent が完了したら、レビュータスクを送信して。」",
             "298301b7a0": "ワークツリー",
-            "864e2db28f": "「Agent が入ったとき、",
+            "864e2db28f": "「",
             "4795ac2d4a": "尋ねてみてください:",
             "53905bd076": "開発プレビュー: スキル設定ターミナルを開きます。",
             "1da82af45b": "Orca CLI には注意が必要です",
@@ -18593,7 +18602,7 @@
           "be119cb9d1": "閲覧したファイル",
           "c00020f081": "ファイル拡張子",
           "cd0e0ed79e": "差分ファイルのフィルタリング",
-          "4cc7b83ffe": "ファイルをフィルタリング…",
+          "4cc7b83ffe": "ファイルをフィルター…",
           "21783df79f": "ファイルツリーを折りたたむ",
           "481e63ca52": "ファイル",
           "resizeFileTree": "ファイルツリーのサイズを変更",
@@ -18899,8 +18908,8 @@
         },
         "MonacoGutterContextMenu": {
           "7b57b1b468": "リモート URL をコピー",
-          "2e0b1cdc05": "リリースをコピーします。線へのパス",
-          "4eaa991bde": "パスを線にコピー"
+          "2e0b1cdc05": "行までの相対パスをコピー",
+          "4eaa991bde": "行までのパスをコピー"
         },
         "NotesSendMenu": {
           "44dc5e60a6": "メモを送信する",
@@ -19107,7 +19116,7 @@
                 "ae7d0f3f37": "LaTeX 数式表示を挿入します。",
                 "6993a38ad1": "数学ブロック",
                 "565907cf7a": "インライン LaTeX 数学を挿入します。",
-                "2bf5544faf": "インライン数学",
+                "2bf5544faf": "インライン数式",
                 "0ed9a7b38c": "Mermaid フェンスブロックを挿入します。",
                 "e516d3f6e3": "Mermaid ダイアグラム",
                 "67faab829b": "3x3 の markdown テーブルを挿入します。",
@@ -19133,7 +19142,7 @@
                 "45cf7ceb3f": "中サイズのセクション見出し。",
                 "c209a116b7": "見出し2",
                 "3294a2c0cc": "大きな見出しの概要を含む折りたたみ可能なセクションを作成します。",
-                "41482b15ce": "見出し 1 を切り替えます",
+                "41482b15ce": "トグル見出し 1",
                 "570611864e": "大きなセクション見出し。",
                 "e66e7f04c6": "見出し1",
                 "5f9a0ed7c4": "見出し 4",
@@ -19237,7 +19246,7 @@
         },
         "CheckRunJobs": {
           "5a8e1d4f23": " · ",
-          "copy": "コピージョブ",
+          "copy": "ジョブをコピー",
           "stepsSucceeded_other": "{{count}} 件成功",
           "stepsSkipped_other": "{{count}} 件スキップ済み",
           "stepsPending_other": "{{count}} 件保留中",
@@ -19344,19 +19353,19 @@
           "directoryAccessRequest": "このプレビューは {{path}} 内のファイルを読み取りたいと考えています。",
           "dismissAccessRequest": "閉じる",
           "allowDirectory": "フォルダーを許可する",
-          "directoryAccessRequestOverflow": "{{folders}}、{{count}} 詳細",
+          "directoryAccessRequestOverflow": "{{folders}}、ほか {{count}} 件",
           "directoryAccessRequestMultiple": "このプレビューは {{folders}} 内のファイルを読み取りたいと考えています。",
           "allowDirectories": "{{count}} フォルダーを許可する",
-          "editAddressControl": "住所の編集"
+          "editAddressControl": "アドレスを編集"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "デフォルトでは、大きな差分はレンダリングされません。",
           "c3d9f4a712": "この diff のサイズはまだ不明なので、リクエストに応じてロードされます。",
-          "f7fa7a40d0": "負荷差"
+          "f7fa7a40d0": "差分を読み込む"
         },
         "richMarkdownImageInsertionFeedback": {
           "importedFileKept": "宛先が変更されたため、画像の挿入はキャンセルされました。インポートされたファイルは保持されました。",
-          "destinationChanged": "宛先が変更されたため、画像の挿入はキャンセルされました。再試行。"
+          "destinationChanged": "挿入先が変更されたため、画像の挿入はキャンセルされました。もう一度お試しください。"
         },
         "useMarkdownDocuments": {
           "listFailed": "Markdown ドキュメントを一覧表示できませんでした。"
@@ -19435,7 +19444,7 @@
           "label": "Markdown のデフォルト表示"
         },
         "fileLoadError": {
-          "fileNotFound": "ENOENT: ファイルまたはディレクトリがありません (open {{path}})",
+          "fileNotFound": "ENOENT: ファイルまたはディレクトリがありません（{{path}} を開けません）",
           "pathAccessDenied": "アクセスが拒否されました: パスが許可されたディレクトリの外を指しています。正当なワークフローが妨げられる場合は、GitHub で Issue を作成してください。",
           "changedDuringRead": "読み込み中にディスク上のファイルが変更されました。最新のバージョンを表示するには、ファイルを再読み込みしてください。",
           "remotePathIsDirectory": "リモートパスはディレクトリです",
@@ -19837,7 +19846,7 @@
             "f4ecd61552": "このタブはスマートフォンから操作されています。デスクトップで使うには、操作を取り戻してください。",
             "d9768ec642": "ブラウザ入力が一時停止されています",
             "20539eca03": "モバイルがこのブラウザを操作しています",
-            "7c31b0da94": "このタブを元に戻すことができませんでした。電話セッションを確認して、もう一度試してください。"
+            "7c31b0da94": "このタブの操作を取り戻せませんでした。スマートフォンのセッションを確認して、もう一度試してください。"
           },
           "BrowserPane": {
             "1ded0d3168": "スクリーンショットをコピー",
@@ -20069,7 +20078,7 @@
           "ariaLabel": "自動化のパンくずリスト"
         },
         "AutomationCustomCronPanel": {
-          "3e3b2c369f": "クロン式",
+          "3e3b2c369f": "cron 式",
           "e81a02d61b": "保存する前に、有効な 5 フィールドの cron を入力してください。",
           "968e66d686": "5 フィールドの cron を入力します。",
           "f6ca30da23": "有効なカスタム cron",
@@ -20167,9 +20176,9 @@
           "521f77cd58": "1時間",
           "e5ad263ae5": "30分",
           "529dc6c0b7": "猶予なし",
-          "3d70c185c8": "Orca または実行ホストがスケジュールされた時刻に利用できなかった場合、Orca はこのウィンドウ内で利用可能になったときに、欠落したオカレンスを 1 つ実行します。失敗した古い実行はスキップされます。",
+          "3d70c185c8": "予定時刻に Orca または実行ホストを利用できず、猶予時間内に利用可能になった場合、Orca は実行できなかった処理を 1 回だけ実行します。それ以前の分はスキップされます。",
           "3df53d554a": "実行漏れの猶予時間のヘルプ",
-          "fc089e5fde": "グレース"
+          "fc089e5fde": "猶予時間"
         },
         "AutomationPrecheckFields": {
           "d2a2ac89ac": "10分",
@@ -20222,7 +20231,7 @@
           "13118faadf": "不明なプロジェクト",
           "73f630b49d": "キャンセル",
           "1e2e41392f": "今後表示しない",
-          "19a6e30eae": "自動更新",
+          "19a6e30eae": "オートメーションを更新",
           "77c2778945": "自動化",
           "e1bf9b1512": "ワークスペースが利用できません。",
           "126d726546": "外部自動化操作が失敗しました。",
@@ -20244,7 +20253,7 @@
           "32534e7c9c": "保存する前に、使用可能なワークスペースを選択してください。",
           "2360ffc956": "保存する前に、有効な Agent を選択してください。",
           "64bdb2304f": "保存する前に、サポートされているスケジュールを選択してください。",
-          "2430fecf53": "実行場所を選択し、保存する前にプロンプ​​トを入力します。",
+          "2430fecf53": "実行場所を選択し、プロンプトを入力してから保存してください。",
           "376631ef2b": "再開",
           "b457436d6a": "一時停止",
           "8500baacb4": "外部ソース",
@@ -20265,7 +20274,7 @@
           "newAutomation": "新しい自動化",
           "rowActions": "自動化の操作",
           "tableLastRun": "最後の実行",
-          "ownerChanged": "この自動化によりホストが変更されました。更新して再試行してください。",
+          "ownerChanged": "このオートメーションのホストが変更されました。更新して再試行してください。",
           "setupSkippedChanged": "セットアップは実行されませんでした: この実行のブランチにある orca.yaml のセットアップコマンドが、オートメーション保存時に承認されたものと異なります。現在のコマンドを確認するには、オートメーションを再度保存してください。",
           "deleteAutomationDescription": "<name/> とその実行履歴を削除します。過去の実行で作成されたワークスペースは削除されません。",
           "deleteExternalAutomationDescription": "<host/> 上の <provider/> から <name/> を削除します。",
@@ -20288,8 +20297,8 @@
           "1c3bfd38fe": "外部自動化を再開する",
           "0def1693bb": "外部オートメーションを一時停止する",
           "cc77ba88ff": "外部オートメーションを実行する",
-          "5820648765": "最後",
-          "20fd7a3a15": "次",
+          "5820648765": "前回:",
+          "20fd7a3a15": "次回:",
           "c6695e6fbd": "外部自動化",
           "5524365227": "OpenClaw",
           "2b0adbce21": "一時停止中",
@@ -20310,9 +20319,9 @@
             "37571fcb16": "スタックした作業、古い生成ファイル、および失敗したローカル検証を探します。",
             "8a0228bea3": "時間ごとのキューチェック",
             "3b7281c75f": "最近の作業をスキャンし、正確性、UX、テストカバレッジのリスクを指摘します。",
-            "6023075b27": "毎日の変化のレビュー",
+            "6023075b27": "毎日の変更レビュー",
             "513401db93": "現在のプロジェクトの状態から毎週のリリースリスクの概要を作成します。",
-            "39ed39280a": "リリースの準備完了",
+            "39ed39280a": "リリース準備状況",
             "a7fbd32ddb": "依存関係、失敗したテスト、および危険なオープン変更を平日ごとにチェックします。",
             "b84757677d": "平日のリポジトリ監査",
             "repoHealth": {
@@ -20327,7 +20336,7 @@
             },
             "recurringReview": {
               "category": "定期的なレビュー",
-              "name": "毎日の変化のレビュー",
+              "name": "毎日の変更レビュー",
               "prompt": "このワークスペースの最近の変更を確認します。正確性のリスク、UX の回帰、テストの欠落、フォローアップタスクに焦点を当てます。レポートは短く、実用的なものにしてください。"
             },
             "maintenance": {
@@ -20438,7 +20447,7 @@
           "hostEmpty": "{{hostLabel}} には自動化はありません",
           "searchNoMatch": "検索に一致する自動化はありません",
           "filtersNoMatch": "フィルターに一致するオートメーションはありません",
-          "allHostsEmpty": "ロードされたホスト間で自動化は行われない"
+          "allHostsEmpty": "読み込まれたホストにオートメーションはありません"
         },
         "hostNotice": {
           "loading": "ホストを読み込み中…",
@@ -20470,8 +20479,8 @@
             "staleErrorDescription": "このホストから最後にロードされたオートメーションを表示します。最新の更新が完了しませんでした。",
             "unavailable": "到達不能",
             "unavailableDescription": "このホストに到達できなかったため、そのオートメーションをロードできませんでした。",
-            "incompatible": "アップデートサーバー",
-            "incompatibleDescription": "このサーバーは、ホストスコープの自動クエリをサポートしていません。このホストのオートメーションを読み込むように更新します。"
+            "incompatible": "サーバーを更新",
+            "incompatibleDescription": "このサーバーは、ホストスコープのオートメーションクエリをサポートしていません。このホストのオートメーションを読み込むには更新してください。"
           },
           "execution": {
             "connected": "接続済み",
@@ -20487,7 +20496,7 @@
           },
           "query": {
             "legacyUnscopedDescription": "このサーバーはホストスコープなしでオートメーションをリストするため、ここからオートメーションを編集したり実行したりすることはできません。",
-            "incompatible": "アップデートサーバー",
+            "incompatible": "サーバーを更新",
             "incompatibleDescription": "このサーバーは古すぎるため、ホストごとに自動化の範囲を指定できません。ここで自動化を管理するには更新してください。",
             "viewOnly": "閲覧のみ",
             "targetRemovedDescription": "このホストは削除されたため、ここからオートメーションを編集したり実行したりすることはできません。",
@@ -20497,7 +20506,7 @@
           "action": {
             "retry": "再試行",
             "reconnect": "再接続",
-            "updateServer": "アップデートサーバー"
+            "updateServer": "サーバーを更新"
           }
         },
         "ownerAction": {
@@ -20545,7 +20554,7 @@
         "automationPageParts": {
           "nextRunDue": "実行待ち",
           "never": "なし",
-          "now": "たった今",
+          "now": "今",
           "runStatusPending": "キュー待ち",
           "runStatusDispatching": "起動中",
           "runStatusDispatched": "起動済み",
@@ -21028,7 +21037,7 @@
         "removeFilter": "{{value0}} フィルターを解除",
         "teamRequired": "このワークスペースのステータス、担当者、ラベルを読み込むにはチームを選択してください。",
         "allWorkspacesTitle": "ワークスペースを選択",
-        "allWorkspacesBody": "ステータス、担当者、ラベルのフィルターは単一の Linear ワークスペースのIDを使用します。フィルタリングするワークスペースを選択してください。",
+        "allWorkspacesBody": "ステータス、担当者、ラベルのフィルターは単一の Linear ワークスペースの ID を使用します。これらの属性でフィルターするには、1 つのワークスペースを選択してください。",
         "clearAll": "すべてのフィルターをクリア",
         "partialCoverage": "部分的",
         "partialCoverageTitle": "一部のチームはこのフィルターから除外される可能性があります。詳細については、「フィルター」を開いてください。"
@@ -21161,7 +21170,7 @@
           "signIn": "サインイン",
           "publishingOffTitle": "成果物の共有はオフになっています",
           "publishingOffDescription": "公開リンクについて確認し、設定で共有を有効にしてください。",
-          "openSettings": "成果物の設定を開く",
+          "openSettings": "アーティファクト設定を開く",
           "sharing": "共有中…",
           "sharePublicLink": "リンクを生成",
           "shareAnyway": "このまま共有",
@@ -21208,11 +21217,11 @@
           "publicLink": "このリンクを知っている人は誰でも閲覧できます",
           "close": "閉じる"
         },
-        "updatedAt": "{{when}} を更新しました",
+        "updatedAt": "更新: {{when}}",
         "updatedRecently": "最近",
         "expiryUnknown": "有効期限不明",
         "expired": "リンクの有効期限が切れました",
-        "expires": "リンクの有効期限が切れます {{when}}",
+        "expires": "リンクの有効期限: {{when}}",
         "ArtifactDetailDrawer": {
           "description": "この共有アーティファクトをプレビューして管理します。"
         },
@@ -21226,7 +21235,7 @@
           "type": "タイプ",
           "size": "サイズ",
           "updated": "更新済み",
-          "expires": "有効期限が切れます",
+          "expires": "有効期限",
           "actions": "操作",
           "selectAll": "すべて選択"
         },
@@ -21278,10 +21287,10 @@
         "activitySubagentCount_one": "{{count}} 個のサブ Agent が実行中"
       },
       "linear-issue-attribute-filter-coverage-notice": {
-        "statusPartialTeamCoverage": "{{value0}}/{{value1}} チームステータスをフィルタリングしています。残りのチームからの問題は含まれません。",
-        "labelsPartialTeamCoverage": "{{value1}} チームラベルの {{value0}} をフィルタリングします。残りのチームからの問題は含まれません。",
-        "statusAtIdLimit": "これで保持できる最大のフィルタリング: {{value0}} チームステータス。過去に選択されて除外された行。",
-        "labelsAtIdLimit": "これで保持できる最大のフィルタリング: {{value0}} チームラベル。過去に選択された行のうち、除外された行。"
+        "statusPartialTeamCoverage": "チーム別ステータス {{value1}} 件中 {{value0}} 件でフィルターしています — 残りのチームの Issue は含まれません。",
+        "labelsPartialTeamCoverage": "チーム別ラベル {{value1}} 件中 {{value0}} 件でフィルターしています — 残りのチームの Issue は含まれません。",
+        "statusAtIdLimit": "絞り込める上限（{{value0}} 件のチームステータス）に達しています。上限を超えて選択した項目は除外されます。",
+        "labelsAtIdLimit": "絞り込める上限（{{value0}} 件のチームラベル）に達しています。上限を超えて選択した項目は除外されます。"
       },
       "WorktreeBaseFallbackDialog": {
         "title": "ローカル拠点から作るワークスペース",
@@ -21443,7 +21452,7 @@
         "cancel": "キャンセル"
       },
       "plainSshTerminal": {
-        "open": "SSH端末のみ",
+        "open": "通常の SSH ターミナル",
         "unmanaged": "通常の SSH — 管理対象外。Orca ワークスペースではないため、ここでの Agent とタブは追跡されず、このターミナルは復元されません。閉じると SSH セッションが終了します。",
         "ended": "ssh はコード {{code}} で終了しました。読み終えたらこのウィンドウを閉じてください。",
         "title": "通常の SSH · {{host}}",
@@ -22037,12 +22046,12 @@
         "claudeManagedNotSignedIn": "この Claude アカウントにサインインしていません。設定の Claude アカウントで再度サインインしてください。",
         "codexSystemNotSignedIn": "Codex にサインインしていません。`{{loginCommand}}` を実行してください。",
         "codexManagedNotSignedIn": "この Codex アカウントにサインインしていません。設定の Codex アカウントで再度サインインしてください。",
-        "antigravityNotSignedIn": "Antigravity にサインインしていません。設定 → アカウント → Antigravityでサインインしてから、メッセージをもう一度送信してください。",
+        "antigravityNotSignedIn": "Antigravity にサインインしていません。設定 → AI プロバイダーアカウント → Antigravity でサインインしてから、メッセージをもう一度送信してください。",
         "antigravitySystemNotSignedIn": "Antigravity にサインインしていません。このチャットを実行しているコンピュータで `agy` を実行してサインインしてから、もう一度メッセージを送信してください。",
         "antigravityAccountTypeUnsupported": "Antigravity は選択したアカウントの種類に対応していません。Antigravity を更新するか、設定でアカウントの種類を変更してください。",
         "antigravityCloudProjectMissing": "Google Agent Platform には Google Cloud プロジェクトが必要です。`gcloud config set project <id>` を実行するか、設定でプロジェクトを入力してください。",
-        "antigravityApiKeyUnreadable": "Antigravity 用に保存した Gemini API キーをこのコンピュータで読み取れません。設定 → アカウント → Antigravity でもう一度保存してください。",
-        "antigravityApiKeyMissing": "Antigravity 用の Gemini API キーが保存されておらず、GEMINI_API_KEY も設定されていません。設定 → アカウント → Antigravity でキーを追加してください。",
+        "antigravityApiKeyUnreadable": "Antigravity 用に保存した Gemini API キーをこのコンピュータで読み取れません。設定 → AI プロバイダーアカウント → Antigravity でもう一度保存してください。",
+        "antigravityApiKeyMissing": "Antigravity 用の Gemini API キーが保存されておらず、GEMINI_API_KEY も設定されていません。設定 → AI プロバイダーアカウント → Antigravity でキーを追加してください。",
         "cliMissing": "このチャットを実行しているコンピューターで {{agent}} が見つかりませんでした。インストールするか、[設定] → [Agent] の [コマンド] を確認してください。",
         "cliMissingInWslDistro": "WSL ディストリビューション {{distro}} に {{agent}} がインストールされていません。{{distro}} 内にインストールするか、[設定] → [Agent] の [コマンド] を確認してください。",
         "signInFirst": "先にサインインしてください。",
@@ -22150,7 +22159,7 @@
         "pluginInputRequired": "{{agent}} は「{{plugin}}」プラグインがターミナルペインで入力を待っているため停止しました。チャットセッションでプラグインを無効にするか、{{agent}} のターミナルでタスクを実行してください。",
         "claudeBackgroundSessionOwned": "この会話はすでに Claude のバックグラウンドセッションで実行中です。ここで続けるには、`claude agents` でそのセッションを見つけて停止してください。停止すると作業は中断されます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
-        "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の System Default フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
+        "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
         "autoPermissionUnavailable": "このコンピューターまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
         "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
         "sessionBackendChanged": "Antigravity のサインイン状態が変わったため、このチャットは以前のメッセージを含む新しい会話で続行します。",
@@ -22260,7 +22269,7 @@
         "previewSteerQueued": "次を今すぐ送信",
         "alternateQueueHint": "{{shortcut}} でキューに入れる",
         "noPty": "ライブターミナルがありません - 再接続するには元に切り替えてください。",
-        "locked": "入力は別のデバイスによって保持されます。",
+        "locked": "別のデバイスが入力を保持しています。",
         "placeholder": "何でも聞いてください。@ でファイルを参照、/ でコマンドを実行",
         "loadingFiles": "ファイルを読み込み中…",
         "noFiles": "一致するファイルがありません",
@@ -22453,7 +22462,7 @@
         "fullOutputFailed": "出力全体を読み込めませんでした。",
         "fullOutputPartial": "{{total}} のうち {{shown}} を表示しています。",
         "copyDiff": "差分をコピー",
-        "diffGap": "線は表示されません",
+        "diffGap": "省略された行",
         "diffTruncated": "差分切り捨て",
         "row": {
           "running": "実行中",
@@ -22496,7 +22505,7 @@
         "runList": "{{value0}}、{{value1}}",
         "runListSeparator": "、",
         "runLiveBrowserOne": "ブラウザを使用しています",
-        "runLivePlanOne": "計画を更新する",
+        "runLivePlanOne": "計画を更新中",
         "showBrowserPage": "表示",
         "showBrowserPageLabel": "{{value0}} を表示",
         "callCount_other": "ツール呼び出し {{count}} 回",
@@ -22787,7 +22796,7 @@
       },
       "notices": {
         "contextCleared": "コンテキストをクリアしました",
-        "compaction": "圧縮されたコンテキスト",
+        "compaction": "コンテキストを圧縮しました",
         "details": "詳細",
         "plan": "プラン",
         "historyRepaired": "このチャットの履歴の一部を読み込めませんでした。",
@@ -22829,7 +22838,7 @@
         "modelFallback": "Claude がモデルを切り替えました: {{from}} → {{to}}。",
         "forkedFrom": "分岐元",
         "forkedFromUnknown": "別のチャットから分岐",
-        "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
+        "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agent が停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
         "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
         "orcaStopReboot": "この応答の処理中に {{machine}} が再起動しました。",
         "orcaStopRebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。",
@@ -22868,11 +22877,11 @@
         "stateMonitoring": "監視",
         "stateWaiting": "待機中",
         "stateBlocked": "ブロックされました",
-        "stateDone": "終わり",
-        "stateIdle": "止まった",
+        "stateDone": "完了",
+        "stateIdle": "停止",
         "stateUnverifiable": "状態を取得できません",
         "reasonWaiting": "承認が必要です",
-        "reasonBlocked": "失敗した",
+        "reasonBlocked": "失敗",
         "groupAgents": "Agent",
         "groupShell": "シェル",
         "groupMonitors": "モニター",
@@ -22931,11 +22940,11 @@
       },
       "subagents": {
         "state": {
-          "completed": "完成した",
+          "completed": "完了",
           "working": "実行中",
-          "idle": "idle",
-          "failed": "失敗した",
-          "stopped": "止まった",
+          "idle": "アイドル",
+          "failed": "失敗",
+          "stopped": "停止",
           "unverifiable": "状態を取得できません",
           "workingCount_other": "実行中 {{count}} 件",
           "idleCount_other": "アイドル状態 {{count}} 件",
@@ -23049,7 +23058,7 @@
         "foldedSinglePreview": "{{subject}}、他 {{more}} 件"
       },
       "goal": {
-        "placeholder": "目標を説明し、最良の結果を得るために測定可能な結果を​​定義する",
+        "placeholder": "目標を説明し、最良の結果を得るために測定可能な結果を定義する",
         "clear": "目標を削除",
         "chip": "ゴール",
         "exitMode": "ゴールモードを終了する",
@@ -23060,8 +23069,8 @@
         "resume": "目標を再開",
         "pursuing": "目標を追求中",
         "paused": "一時停止されたゴール",
-        "blocked": "ゴール阻止",
-        "limited": "目標が限定されている",
+        "blocked": "目標がブロック中",
+        "limited": "目標が制限に到達",
         "attachmentsUnsupported": "目標を設定する前に添付ファイルを削除してください。",
         "checks_other": "チェック {{count}} 回",
         "last-check": "前回の目標チェック",
@@ -23080,7 +23089,22 @@
         "percentLabel": "コンテキストを {{percent}}% 使用",
         "title": "コンテキスト",
         "estimated": "最後の応答から推定。",
-        "deferredNote": "必要時に読み込まれます。使用量には含まれません。"
+        "deferredNote": "必要時に読み込まれます。使用量には含まれません。",
+        "categories": {
+          "systemPrompt": "システムプロンプト",
+          "systemTools": "システムツール",
+          "deferredSystemTools": "システムツール（必要時）",
+          "mcpTools": "MCP ツール",
+          "deferredMcpTools": "MCP ツール（必要時）",
+          "mcpInstructions": "MCP の指示",
+          "customAgents": "カスタム Agent",
+          "memoryFiles": "メモリファイル",
+          "skills": "スキル",
+          "messages": "メッセージ",
+          "autocompactBuffer": "自動圧縮用バッファ",
+          "compactBuffer": "圧縮用バッファ",
+          "freeSpace": "空き容量"
+        }
       },
       "dismissDeliveryNotice": "閉じる",
       "editDeliveryNotice": "編集",
@@ -23141,7 +23165,7 @@
       "thought": "考えました",
       "thoughtForDuration": "{{duration}} 考えました",
       "structuredSessionHostDeclined": "{{value0}} をターミナルで開きました",
-      "structuredSessionHostDeclinedDescription": "このサーバーはこのワークスペースで {{value0}} チャットを実行できません。",
+      "structuredSessionHostDeclinedDescription": "このワークスペースでは {{value0}} チャットを実行できません。",
       "structuredSessionHostUnreachable": "{{value0}} に接続できませんでした",
       "structuredSessionHostUnreachableDescription": "Orca は {{value0}} チャットを開きませんでした。サーバーへの接続を確認して、もう一度お試しください。",
       "hostOutage": {
@@ -24043,7 +24067,7 @@
         "notSignedInOnAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。",
         "notSignedInOnHost": "{{host}} の {{agent}} にサインインしていません。",
         "switchedAccountNotSignedIn": "Orca はこのチャットを「{{account}}」アカウントに切り替えましたが、そのアカウントにはサインインしていません。",
-        "opensAntigravitySettings": "設定 → アカウント → Antigravity を開きます",
+        "opensAntigravitySettings": "設定 → AI プロバイダーアカウント → Antigravity を開きます",
         "signIn": "サインイン",
         "signsInClaudeAccount": "この Claude アカウントにサインインします",
         "signsInCodexAccount": "この Codex アカウントにサインインします",
@@ -24340,7 +24364,7 @@
       },
       "lookAround": {
         "turnedOff_one": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。",
-        "turnedOff_other": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。"
+        "turnedOff_other": "見回りがオフになりました：直近 {{count}} 回の見回りに失敗しました。設定から再度オンにしてください。"
       },
       "sharedHeld": {
         "waiting": "{{owner}} さんのコンピューターを待機中",
@@ -24439,6 +24463,9 @@
           "hostUnreachable": "このチャットのホストで名前を保存できるか確認できませんでした。接続後に再度お試しください。",
           "windowOnly": "このウィンドウでのみ名前を変更しました",
           "windowOnlyUnavailable": "このホストではチャット名の保存が利用できないか Orca のバージョンに互換性がないため、他のウィンドウやデバイスでは以前の名前が維持されます。"
+        },
+        "chatTab": {
+          "newChat": "新しいチャット"
         }
       }
     },
@@ -24498,7 +24525,8 @@
           "botWorkActiveBlocker": "ボットの作業が進行中",
           "botWorkspaceSharedBlocker": "ボットが使用中",
           "botStorageUnverifiedBlocker": "ボットの状態が未確認",
-          "openPrBlocker": "オープンなプルリクエスト"
+          "openPrBlocker": "オープンなプルリクエスト",
+          "wslStoppedBlocker": "WSL ディストリビューションを利用できません"
         },
         "confirm": {
           "title_other": "{{count}} 件のワークスペースを削除しますか？",
@@ -24532,7 +24560,8 @@
           "uncommittedFiles_other": "未コミットのファイル {{count}} 件",
           "couldntCheck": "変更を確認できませんでした",
           "unreachableReconnectOnly": "{{host}} に接続できません。削除するには再接続してください。",
-          "uncommittedFiles_one": "未コミットのファイル {{count}} 個"
+          "uncommittedFiles_one": "未コミットのファイル {{count}} 個",
+          "wslStopped": "WSL ディストリビューションを利用できないため、Git の状態を確認できません。"
         },
         "group": {
           "nothingLocal": "ローカルの変更なし"
@@ -25219,7 +25248,7 @@
           "keepIgnoredFiles": "Git の無視対象ファイルがあるワークスペースを保持",
           "keepIgnoredFilesDescription": "完了したボットのワークスペース、node_modules、ビルド出力は保護しません。削除した .env やローカル設定ファイルは復元できません。",
           "alwaysKeptLabel": "常に保持",
-          "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット。"
+          "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット（名前付きブランチ上のボットワークスペースはブランチを保持します）。"
         },
         "keep": {
           "folderWorkspaceSibling": "このワークスペースの別のリポジトリが使用中",
@@ -25412,7 +25441,7 @@
         "boldBrightDescription": "太字に 8 つの基本 ANSI カラーの明るい色を使います。"
       },
       "terminalThemes": {
-        "serverDescription": "スマートフォンやヘッドレス端末で {{host}} が使用するターミナルテーマ。",
+        "serverDescription": "スマートフォンやヘッドレスターミナル向けに {{host}} が使用するターミナルテーマ。",
         "serverLoadFailed": "{{host}} からターミナルテーマを読み込めませんでした。",
         "retry": "再試行"
       },
@@ -25852,7 +25881,8 @@
         "ghostHostLine": "{{host}} は保存済みのホストではなくなりました。ファイルはそのホストに残ります。",
         "disconnectedHostLine": "{{host}} は接続されていません。ファイルはホストに残ります。",
         "filesStayLine": "ファイルは {{host}} に残ります。",
-        "removing": "削除中…"
+        "removing": "削除中…",
+        "wslOfflineLine": "{{name}} には {{distro}} 内のファイルがあり、Orca は Windows から開かなくなりました。Orca はターミナルを停止し、このワークスペースを登録解除します。ファイルはすべてそのまま残ります。"
       }
     },
     "terminal": {
@@ -26699,7 +26729,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "後で",
       "switchLabel": "カードのスタイル",
-      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも Minimal カードを試せます",
+      "laterToast": "「ワークスペースのオプション › カードのスタイル」からいつでもミニマルカードを試せます",
       "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",
       "classicTitle": "ミニマルカードを試す",
       "v1Title": "ミニマルカードのご紹介",
@@ -26731,8 +26761,8 @@
       "keptBodyDisplayOnly": "「カード表示」から表示項目をここで選べます。"
     },
     "revealFiltered": {
-      "title": "隠されたワークスペースを明らかにしますか?",
-      "description": "アクティブなワークスペースはサイドバーに表示されません。これを表示すると、それを非表示にしているフィルターのみが調整されます。",
+      "title": "非表示のワークスペースを表示しますか？",
+      "description": "アクティブなワークスペースはサイドバーで非表示になっています。表示すると、このワークスペースを非表示にしているフィルターのみが調整されます。",
       "confirm": "調整して表示",
       "cancel": "フィルターを保持する"
     },
@@ -27755,7 +27785,7 @@
       "rowSwitchLabel": "{{host}} のセッションを検索",
       "serverOffline": "オフライン",
       "serverTooOld": "Orca の新規バージョンが必要です。",
-      "updateServer": "アップデートサーバー",
+      "updateServer": "サーバーを更新",
       "serverToggleError": "{{host}} のセッション検索を変更できませんでした。再試行。",
       "clearedAndTurnedOff": "検索がオフになり、検索データが消去されました。",
       "thisComputer": "このコンピュータ",
@@ -27765,7 +27795,7 @@
       "openInSidebar": "サイドバーで開く",
       "openInSidebarCopy": "覚えていることを入力するか、Agent に「ログインタイムアウトを修正したセッションを見つけてください」と尋ねます。",
       "open": "オープン",
-      "enableOnAll": "すべての端末で有効化",
+      "enableOnAll": "すべてのコンピュータで有効化",
       "wslHostNotRunning": "実行中ではありません。セッション検索を変更するには起動してください。",
       "wslHostUnavailable": "現在利用できません。"
     },
@@ -27941,7 +27971,7 @@
       "chatCopyLink": "サインインリンクをコピー",
       "chatCopyFailed": "リンクをコピーできませんでした。",
       "chatStarting": "サインインを開始しています…",
-      "chatOpenFailed": "リンクをコピーしてブラウザーで開いてください。",
+      "chatOpenFailed": "リンクをコピーしてブラウザで開いてください。",
       "chatVerifying": "サインインを完了しています…",
       "chatContinue": "続行",
       "chatCancelled": "サインインをキャンセルしました。",
@@ -27949,14 +27979,14 @@
       "chatFailed": "サインインに失敗しました。もう一度お試しください。",
       "chatReadFailed": "{{host}} のサインインを確認できませんでした。",
       "retry": "再試行",
-      "changed": "ネイティブアカウントが変更されました。AGYを起動する前に、保存したアカウントを再度選択してください。",
+      "changed": "ネイティブアカウントが変更されました。agy を起動する前に、保存したアカウントを再度選択してください。",
       "refresh": "アカウントを更新する",
       "saved": "保存されたGoogleアカウント",
       "remove": "削除",
       "searchDescription": "実行ホストにネイティブのagy Googleアカウントを保存して選択します。",
       "title": "Antigravity",
       "keyword": {
-        "antigravity": "反重力",
+        "antigravity": "antigravity",
         "agy": "agy",
         "google": "グーグル",
         "accounts": "アカウント"
@@ -28082,8 +28112,8 @@
       "terminalUses": "ターミナルの agy はこのアカウントを使用します",
       "chatsUseActive": "新しいチャットではアクティブなアカウントを使用します",
       "verificationTitle": "アカウントの確認が必要です",
-      "verificationOpenedBody": "ブラウザーでの確認は完了しましたか？もう一度サインインして設定を完了するか、新しいリンクをリクエストしてください。",
-      "verificationBody": "この Antigravity プランには Google による確認が必要です。ブラウザーで Google の確認を完了してから、もう一度サインインしてください。",
+      "verificationOpenedBody": "ブラウザでの確認は完了しましたか？もう一度サインインして設定を完了するか、新しいリンクをリクエストしてください。",
+      "verificationBody": "この Antigravity プランには Google による確認が必要です。ブラウザで Google の確認を完了してから、もう一度サインインしてください。",
       "verificationHelpBody": "この Antigravity プランには Google による確認が必要です。agy CLI を更新してここに直接の確認リンクを表示するか、Google 確認のヘルプを参照してから、もう一度サインインしてください。",
       "openVerificationAgain": "確認リンクを開く",
       "verifyGoogleAccount": "Google アカウントを確認",
@@ -28186,7 +28216,7 @@
     "codex": {
       "usageSignInLabel": "サインアウト済み",
       "usageSignInMessage": "使用量を表示するにはサインインしてください。",
-      "usageSignInSettingsMessage": "サインインするには、設定 → アカウントを開いてください。",
+      "usageSignInSettingsMessage": "サインインするには、設定 → AI プロバイダーアカウントを開いてください。",
       "signInAgain": "再サインイン"
     },
     "hostSignIn": {
@@ -28358,7 +28388,7 @@
       "oldTerminalDialogTitle": "この Codex がサーバーを共有する理由",
       "oldTerminalDialogRisk": "サーバーを共有する Codex セッションが同時に終了する可能性があり、Agent のステータスが間違っている可能性があります。",
       "oldTerminalDialogCause": "古いターミナルは依然として Codex サーバーを共有しています。新規ターミナルを開いて、別のサーバーで Codex を実行します。",
-      "fix": "修理",
+      "fix": "修正",
       "copied": "コピーしました",
       "turningOff": "オフにしています…",
       "stopServer": "サーバーを停止する",
@@ -28382,7 +28412,7 @@
     "paneTopBanner": {
       "openNewTerminal": "新規ターミナルを開く",
       "learnMore": "詳しく見る",
-      "dontShowAgain": "二度と表示しないでください",
+      "dontShowAgain": "今後表示しない",
       "dismiss": "閉じる"
     },
     "claudeOldTerminalBanner": {
@@ -28680,7 +28710,7 @@
       "reviewHowToRun": "「プロジェクト設定 › フック」で確認するか、リポジトリから手動でアーカイブスクリプトを実行してください。",
       "trustCheckFailed": "アーカイブスクリプトは実行されませんでした：削除前に orca.yaml の信頼状態を確認できませんでした。",
       "undecided": "アーカイブスクリプトは実行されませんでした：削除前にフックの承認が完了しませんでした。",
-      "notAttempted": "アーカイブスクリプトは実行されませんでした：削除中に実行されませんでした。",
+      "notAttempted": "アーカイブスクリプトは実行されませんでした：削除時に試行されませんでした。",
       "openSettings": "プロジェクト設定"
     }
   },
@@ -29652,7 +29682,7 @@
       "repair": "先にこのプロジェクトの WSL ランタイムを修正してください。ディストリビューションが見つからないか、WSL を利用できません。",
       "notWindowsDrive": "このプロジェクトのフォルダーの 1 つが Windows ドライブ上にありません。",
       "gitMissing": "Git for Windows がインストールされていません。git-scm.com からインストールしてから、もう一度お試しください。",
-      "wslWorktrees": "これらのワークスペースは WSL の Git で作成されたため、Git for Windows では読み取れません: {{paths}}。「Repair」を選ぶと、参照先が Windows のパスに変わります。その後は、Git for Windows で作成したワークスペースと同様に、WSL のターミナルから git で使用できなくなります。代わりに、これらのワークスペースを削除するか、このプロジェクトで WSL の Git を使い続けることもできます。",
+      "wslWorktrees": "これらのワークスペースは WSL の Git で作成されたため、Git for Windows では読み取れません: {{paths}}。「修復」を選ぶと、参照先が Windows のパスに変わります。その後は、Git for Windows で作成したワークスペースと同様に、WSL のターミナルから git で使用できなくなります。代わりに、これらのワークスペースを削除するか、このプロジェクトで WSL の Git を使い続けることもできます。",
       "worktreeFolder": "このプロジェクトの新しいワークスペースは WSL 内に作成するよう設定されています。先にこのプロジェクトの設定で、Windows ドライブ上のフォルダーを選択してください。"
     },
     "legacyDescription": "このプロジェクトの Git は Windows 上で実行されます（ワークスペースコマンドは {{distro}} 内で実行）。すべてに同じ Git を選択してください。ターミナルと Agent は引き続き {{distro}} 内で動作します。",
@@ -30355,6 +30385,10 @@
       "remove": "Orca から削除…",
       "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
       "driveRefusal": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
+      "driveProjectRefusal": "このワークスペースは {{distro}} 内にあり、Orca は Windows から開かなくなりました。Orca から削除する（ファイルは {{distro}} に残ります）か、WSL ターミナルから開いてください。",
+      "hostRefusal": "{{distro}} がホストコンピューター上でオフラインの間、そこにある Orca はこのワークスペースを開けません。そのコンピューターの Orca から削除してください。",
+      "workspaceTitle": "オフライン: {{distro}} 内",
+      "workspaceWhy": "Orca は WSL 内のフォルダーを Windows から開かなくなりました。Orca から削除する（ファイルは WSL に残ります）か、WSL ターミナルから開いてください。",
       "folderRestartWhy": "WSL ホストはオフです。Orca を再起動すると、これらのフォルダーワークスペースを再び Windows から開けます。Orca から削除することもできます。ファイルはそのまま残ります。",
       "restartWhy": "WSL ホストはオフです。Orca を再起動すると、このプロジェクトを再び Windows から開けます。Orca から削除することもできます。ファイルはそのまま残ります。",
       "folderWsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこれらのフォルダーワークスペースをホストに移動するか、Orca から削除してください。",
@@ -31191,14 +31225,6 @@
       "mentionLabelChat": "メンションされたボット: {{name}}、チャット"
     },
     "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",
-    "agentSwitch": {
-      "title": "{{name}} を {{agent}} に切り替えますか？",
-      "description": "{{name}} のホームチャットは {{agent}} で新しく始まります。現在の会話は履歴に残ります。",
-      "kept": "保持: ソウル、メモリー、オートメーション、コネクター",
-      "notKept": "保持しない: 現在の会話",
-      "threads": "既存の Orca チャットがある Slack スレッドは、そのチャットの Agent のままです",
-      "action": "{{agent}} に切り替える"
-    },
     "avatar": {
       "intake": {
         "tooBig": "この画像は 10 MB を超えています。",
@@ -32037,7 +32063,7 @@
       "colorSlate": "スレート",
       "colorGraphite": "グラファイト",
       "colorInk": "インク",
-      "computer": "コンピュータ",
+      "computer": "ホスト",
       "computerAccountHint": "ボットの実行場所です。Orca には {{account}} としてサインインしています。",
       "useChatDefaults": "チャットのデフォルトを使用",
       "chatDefault": "チャット既定",
@@ -32457,7 +32483,6 @@
         "previous": "前の項目",
         "place": "{{index}} / {{total}}",
         "next": "次の項目",
-        "subWhere": "項目 {{number}} · {{chat}}",
         "showEarlier": "以前のものを表示"
       },
       "activity": {
@@ -32492,10 +32517,10 @@
         "waitExpired": "待機 {{name}} は起動せずに期限切れになりました",
         "waitCancelled": "待機 {{name}} はキャンセルされました",
         "openChat": "チャットを開く",
-        "onPr": "PR #{{number}} の",
+        "onPr": "PR #{{number}}",
         "startedAfterActor": "開始：",
-        "reassignedFrom": "担当者を {{from}} から変更：",
-        "reassignedTo": "担当者を変更："
+        "reassignedFrom": "が担当者を変更 — {{from}} →",
+        "reassignedTo": "が担当者を変更 — 新しい担当者:"
       },
       "cancel": {
         "confirmMany": "{{count}} 件をキャンセル",
@@ -32723,7 +32748,12 @@
         "pick": "担当者：{{name}}",
         "paused": "一時停止中"
       },
-      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。"
+      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。",
+      "search": {
+        "label": "項目を検索",
+        "placeholder": "項目を検索…",
+        "noMatches": "「{{query}}」に一致する項目はありません。"
+      }
     },
     "search": {
       "open": "ボットを検索",
@@ -32941,7 +32971,7 @@
         "copyLink": "リンクをコピー",
         "linkUntil": "(1 回のみ有効、{{time}} まで)。",
         "linkOnce": "(1 回のみ有効)。",
-        "tryIt": "任意のチャンネルや DM で試してください",
+        "tryIt": "任意のチャンネルや DM で @{{name}} にメンションしてください",
         "preview": {
           "label": "Slack で @{{name}} をメンションして依頼します。",
           "now": "たった今",
@@ -35069,7 +35099,7 @@
     "homeAgentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "action": "{{agent}} に切り替える",
-      "body": "このチャット、新しいチャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
+      "body": "ホームチャット、新しいチャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
     },
     "followUpsChangeNotice": {
       "title": "新機能：ボットがメッセージを早めに読みます",
@@ -35513,7 +35543,7 @@
       "action": "削除",
       "groupRoom": "グループルームのチャットは削除できません",
       "workerOwed": "オーケストレーションがまだこのチャットを待っています",
-      "home": "管理対象の Agent の Home Chat は削除できません"
+      "home": "管理対象の Agent のホームチャットは削除できません"
     }
   },
   "activityBar": {
@@ -35712,7 +35742,8 @@
       "selected": "{{count}} / {{total}}",
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
   },
   "orchestration": {
     "progressNote": {
@@ -35981,6 +36012,10 @@
   },
   "projectSetup": {
     "absolutePath": "プロジェクトのパスは絶対パスである必要があります",
+    "folderDoesNotExist": "フォルダーが存在しません: {{path}}。既存のフォルダーを選択してください。",
+    "pathNotFolder": "パスはフォルダーではありません: {{path}}。フォルダーを選択してください。",
+    "sourceIdentityUnconfirmed": "ソースホスト上のプロジェクトの識別情報を確認できませんでした。",
+    "folderInaccessible": "フォルダーにアクセスできません: {{path}}。権限を確認して、もう一度お試しください。",
     "folderAlreadyLinked": "このフォルダーはすでに別のプロジェクトにリンクされています。",
     "folderRequired": "フォルダープロジェクトは、選択したホスト上のフォルダーにリンクする必要があります。",
     "ambiguousSourceFolder": "ソースフォルダーを 1 つに特定できません。プロジェクトをもう一度選択してください。",
@@ -36039,5 +36074,9 @@
     "agentIcon": "Agent アイコン",
     "timestamp": "最終アクティビティの時刻",
     "status": "ステータス表示"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",
+    "startAndRetry": "起動して再試行"
   }
 }

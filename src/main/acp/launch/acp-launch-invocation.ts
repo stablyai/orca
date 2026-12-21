@@ -82,7 +82,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
       sessionId: string
       key: string
       cursor?: string
-      /** True when the head provider handle was adopted from external history (`origin === 'adopted'`). */
+      /** Adopted handle, including later resumes when the dialect needs its original policy. */
       adopted?: true
       /** True when the chat journal durably recorded this provider session as poisoned. */
       poisoned?: boolean

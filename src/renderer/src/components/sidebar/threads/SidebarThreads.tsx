@@ -49,9 +49,12 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
 import { createThreadOwnerChangeCheck, startThread } from './start-thread'
 
-import { sidebarThreads } from './sidebar-threads'
+import { placeUntitledChat, sidebarThreads } from './sidebar-threads'
 
 const loadReopener = () => import('./reopen-thread')
+
+// An owner move can outlive the sidebar while Settings is open.
+const moves = new Map<string, { forget: () => void }>()
 
 const noBulkThreads: AgentPaneThread[] = []
 const FOLD_KEY = 'threads-section'
@@ -268,7 +271,10 @@ export default function SidebarThreads({
           })
         return
       }
-      selectThread(thread)
+      const host = selectThread(thread)
+      if (thread.untitledChat && host) {
+        placeUntitledChat(thread, host, moves)
+      }
       if (thread.unread) {
         markThreadRead(thread)
       }

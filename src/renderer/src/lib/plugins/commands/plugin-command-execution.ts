@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
 import { dispatchAppCommand, type AppCommandSource } from '../../app-commands/app-command-dispatch'
@@ -23,5 +25,12 @@ export async function executePluginCommand(
     ...(worktreeId
       ? { args: { worktreeId, ...(target?.folder ? { folder: target.folder } : {}) } }
       : {})
+  })
+}
+
+/** Runs a plugin command its keybinding matched; a failure shows a toast. */
+export function runPluginCommandFromKeybinding(command: ActivePluginCommand): void {
+  void executePluginCommand(command, 'plugin-keybinding').catch(() => {
+    toast.error(translate('auto.App.pluginCommandFailed', 'Could not run the plugin command.'))
   })
 }

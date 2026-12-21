@@ -1,0 +1,83 @@
+import { GIT_NETWORK_RPC_METHODS } from '../../git/commands/git-write-rpc-timeout'
+
+// Network sync and scans can wait without holding up an interactive request.
+export function isLongWaitRuntimeMethod(method: string): boolean {
+  return (
+    method === 'worktree.rm' ||
+    method === 'agentSession.modelCatalog' ||
+    method === 'usage.call' ||
+    method === 'aiVault.listSessions' ||
+    GIT_NETWORK_RPC_METHODS.has(method)
+  )
+}
+
+export type LimitedRead = 'preview' | 'cloud' | undefined
+
+export function limitedRead(method: string): LimitedRead {
+  switch (method) {
+    case 'bots.github.state':
+    case 'bots.slack.state':
+    case 'bots.discord.state':
+    case 'bots.linear.state':
+      return 'cloud'
+    case 'files.readPreview':
+    case 'files.readDocPreview':
+    case 'files.readTerminalArtifact':
+    case 'files.readTerminalArtifactPreview':
+    case 'agentSessionAttachment.read':
+      return 'preview'
+    default:
+      return undefined
+  }
+}
+
+// Keep half the slots for interactive requests. Previews also serve editor opens and
+// pre-save checks, so cloud polls must not occupy the entire read allowance.
+export class RuntimeReadBudget {
+  private active = 0
+  private cloud = 0
+  private readonly limit: number
+
+  constructor(concurrency: number) {
+    this.limit = Math.max(1, Math.floor(concurrency / 2))
+  }
+
+  allows(read: LimitedRead): boolean {
+    return !read || (this.active < this.limit && (read !== 'cloud' || this.cloud < 2))
+  }
+
+  count(read: LimitedRead, delta: 1 | -1): void {
+    if (read) {
+      this.active += delta
+      if (read === 'cloud') {
+        this.cloud += delta
+      }
+    }
+  }
+}
+
+// Byte-range reads (media, paged files, downloads) are bulk: a playing video must not hold terminal or workspace slots.
+export function isBulkReadRuntimeMethod(method: string): boolean {
+  return (
+    method === 'files.readChunk' ||
+    method === 'files.readDocPreviewChunk' ||
+    method === 'files.readTerminalArtifactChunk' ||
+    method === 'agentSessionAttachment.readTextChunk' ||
+    method === 'agentSession.readVisualImage'
+  )
+}
+
+export function isBackgroundRuntimeMethod(method: string): boolean {
+  return (
+    method === 'hostedReview.forBranch' ||
+    method === 'github.prForBranch' ||
+    method === 'github.listWorkItems' ||
+    method === 'github.countWorkItems' ||
+    method === 'git.status' ||
+    method === 'git.history' ||
+    method === 'git.conflictOperation' ||
+    method === 'git.branchCompare' ||
+    method === 'git.upstreamStatus' ||
+    method === 'worktree.prefetchCreateBase'
+  )
+}
