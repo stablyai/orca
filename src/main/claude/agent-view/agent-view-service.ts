@@ -69,20 +69,20 @@ export class ClaudeAgentViewService {
 
   reconcile(settings: NavigationSettings): Promise<void> {
     const admission = settings.agentHookAdmission
-    const hooks = isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    const navigation = settings.claudeSubagentNavigationEnabled !== false
+    const enabled = navigation && isAgentStatusHooksEnabledForAgent(settings, 'claude')
     if (
       pendingAgentHookBirthProof() ||
       (admission?.version === 3 &&
         (admission.phase === 'waiting' ||
-          admission.autoOff ||
-          (!hooks &&
+          (navigation &&
+            !enabled &&
             !this.enabled &&
-            settings.agentStatusHooksEnabled !== false &&
-            !settings.disabledTuiAgents?.includes('claude'))))
+            !settings.disabledTuiAgents?.includes('claude') &&
+            (admission.autoOff || settings.agentStatusHooksEnabled !== false))))
     ) {
       return this.tail
     }
-    const enabled = settings.claudeSubagentNavigationEnabled !== false && hooks
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
     const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {

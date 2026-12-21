@@ -1,3 +1,11 @@
+import {
+  markerName,
+  planOwnedBindingRemoval
+} from '../../../claude/agent-view/agent-view-binding-plan'
+import {
+  parseClaudeAgentViewBindings,
+  removeClaudeAgentViewBindings
+} from '../../../claude/agent-view/agent-view-keybindings'
 import { randomUUID } from 'node:crypto'
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -175,6 +183,20 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
+function personalKeybindings(source: Buffer, home: string): Buffer {
+  const marker = readClaudeProfileObject(join(home, markerName))
+  if (marker.kind !== 'present') {
+    return source
+  }
+  const raw = source.toString('utf8')
+  const config = parseClaudeAgentViewBindings(raw)
+  if (!config) {
+    return source
+  }
+  const { removals } = planOwnedBindingRemoval(config, marker.value)
+  return removals.length ? Buffer.from(removeClaudeAgentViewBindings(raw, removals)) : source
+}
+
 /** Call after ownership checks on the execution host; preserve account-bound state and credentials. */
 export async function provisionClaudeProfile(args: {
   profileHome: string
@@ -200,11 +222,20 @@ export async function provisionClaudeProfile(args: {
     }
   }
   for (const name of names) {
+    const heldName = args.skipManagedHooks ? name.toLowerCase() : undefined
+    if (heldName === markerName) {
+      continue
+    }
     const source = join(defaultHome, name)
     const target = join(args.profileHome, name)
     await runClaudeProfileSurface(report, name, () => {
       // Share linked entries according to their target type.
       const entry = statSync(source, { throwIfNoEntry: false })
+      if (heldName === 'keybindings.json') {
+        return entry?.isFile()
+          ? copyClaudeProfileFile(source, target, (raw) => personalKeybindings(raw, defaultHome))
+          : 'absent'
+      }
       if (entry?.isDirectory()) {
         const outcome = linkClaudeProfileDirectory(source, target, platform)
         // Why: a pane's `claude` can run before setup and create e.g. plugins/installed_plugins.json.
@@ -213,14 +244,7 @@ export async function provisionClaudeProfile(args: {
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
-      if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
-        return 'absent'
-      }
-      const lower = name.toLowerCase()
-      if (
-        args.skipManagedHooks &&
-        (lower === 'keybindings.json' || lower === 'orca-agent-view.json')
-      ) {
+      if (!entry?.isFile() || isUnsharedFile(heldName ?? name.toLowerCase())) {
         return 'absent'
       }
       return name === 'CLAUDE.md' && imported
@@ -234,7 +258,7 @@ export async function provisionClaudeProfile(args: {
       join(args.profileHome, 'settings.json'),
       // Beside the setup marker, outside the folder Claude reads.
       join(dirname(args.profileHome), 'settings-sync.json'),
-      args.skipManagedHooks
+      args.skipManagedHooks ? 'defer' : 'normal'
     )
   )
   const statePath = (configDir: string | undefined): Promise<string> =>

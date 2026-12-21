@@ -29,7 +29,10 @@ import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
 import { grantCodexProjectTrust } from '../../codex/trust/project-trust/codex-project-trust-transaction'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
-import { startDesktopAgentHooks } from './managed-agent-hook-startup'
+import {
+  reconcileStartupManagedAgentHooks,
+  startDesktopAgentHooks
+} from './managed-agent-hook-startup'
 import {
   _internals as reconciliation,
   reconcileCodexHooksForLaunch
@@ -126,6 +129,7 @@ describe('managed hook selection', () => {
     vi.stubEnv('CODEX_HOME', join(testHome, '.codex'))
     vi.stubEnv('XDG_CONFIG_HOME', join(testHome, '.config'))
     vi.stubEnv('APPDATA', join(testHome, 'AppData', 'Roaming'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(testHome, 'orca-user-data'))
     vi.stubEnv('ORCA_USER_DATA_DIR', join(testHome, 'orca-user-data'))
     const binDir = join(testHome, 'bin')
     mkdirSync(binDir, { recursive: true })
@@ -334,31 +338,90 @@ describe('managed hook selection', () => {
     }
   )
 
+  function startAccount(home: string, getSettings: () => AgentHookConsentGlobalSettings) {
+    vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue(hashes.CODEX_ANSWER_AWAITED)
+    vi.spyOn(hashes, 'resolveCodexHookAnswerForLaunch').mockResolvedValue(
+      hashes.CODEX_ANSWER_AWAITED
+    )
+    vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(testHome, 'bin', 'codex'))
+    startDesktopAgentHooks({
+      store: {
+        profileBornThisLoad: false,
+        getSettings,
+        updateSettingsAndFlush: async () => {}
+      },
+      providerMaintenanceReady: Promise.resolve(),
+      isPackaged: false,
+      installManagedHooks: false,
+      isQuitting: () => false,
+      resolveCodexAccountHomes: () => [home],
+      resolveCodexLaunchHome: () => home
+    })
+  }
+
+  it('removes managed hooks from a separate account on explicit off, preserving user hooks', async () => {
+    const { runtimeHomePath, runtimeHooks, systemHooks } = codexHomes()
+    writeFileSync(
+      systemHooks,
+      JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'keep-me' }] }] } })
+    )
+    let settings = { ...allSelected, agentStatusHooksEnabled: true }
+    startAccount(runtimeHomePath, () => settings)
+    await reconciliation.settledForTesting()
+    expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
+    settings = { ...settings, agentStatusHooksEnabled: false }
+    const [status] = await applyAgentStatusHooksEnabled(false, settings, { agents: ['codex'] })
+    expect(status.managedHooksPresent).toBe(false)
+    expect(readFileSync(runtimeHooks, 'utf8')).not.toContain(managedScriptFileName('codex'))
+    expect(readFileSync(runtimeHooks, 'utf8')).toContain('keep-me')
+  })
+
+  it('does not rewrite the selected account when managed startup finishes after Codex', async () => {
+    const { runtimeHomePath, runtimeHooks } = codexHomes()
+    const settings = {
+      agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['codex'] },
+      agentCmdOverrides: { codex: createFakeBin(join(testHome, 'bin'), 'codex') }
+    } satisfies NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
+    startAccount(runtimeHomePath, () => settings)
+    await reconciliation.settledForTesting()
+    expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
+    const edited = '{"hooks":{}}'
+    writeFileSync(runtimeHooks, edited)
+    await reconcileStartupManagedAgentHooks({
+      getSettings: () => settings,
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    expect(readFileSync(runtimeHooks, 'utf8')).toBe(edited)
+    await codexHookService.reconcileHooks()
+    expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
+  })
+
+  it('completes account repair alongside a pinned real-home launch', async () => {
+    const { runtimeHomePath, runtimeHooks, systemHooks } = codexHomes()
+    let settings = admitted
+    startAccount(runtimeHomePath, () => settings)
+    await reconciliation.settledForTesting()
+    settings = allSelected
+    const [status] = await Promise.all([
+      codexHookService.reconcileHooks(),
+      reconcileCodexHooksForLaunch()
+    ])
+    expect(status.managedHooksPresent).toBe(true)
+    expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
+    expect(readFileSync(systemHooks, 'utf8')).not.toContain('/old/')
+  })
+
   it('keeps a real-home launch held and prepares the selected account on enable', async () => {
     const { runtimeHomePath, runtimeHooks, systemHooks, retired } = codexHomes()
     let settings = admitted
-    const start = () =>
-      startDesktopAgentHooks({
-        store: {
-          profileBornThisLoad: false,
-          getSettings: () => settings,
-          updateSettingsAndFlush: async () => {}
-        },
-        providerMaintenanceReady: Promise.resolve(),
-        isPackaged: false,
-        installManagedHooks: false,
-        isQuitting: () => false,
-        resolveCodexLaunchHome: () => runtimeHomePath
-      })
-    vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue(hashes.CODEX_ANSWER_AWAITED)
-    vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(testHome, 'bin', 'codex'))
-    start()
+    startAccount(runtimeHomePath, () => settings)
     await reconcileCodexHooksForLaunch()
     await reconciliation.settledForTesting()
     expect(readFileSync(systemHooks, 'utf8')).toBe(retired)
     expect(existsSync(runtimeHooks)).toBe(false)
     settings = allSelected
-    start()
+    startAccount(runtimeHomePath, () => settings)
     await reconciliation.settledForTesting()
     expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
   })

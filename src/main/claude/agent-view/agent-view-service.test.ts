@@ -23,14 +23,18 @@ beforeEach(() => {
   vi.stubEnv('HOME', root)
   vi.stubEnv('USERPROFILE', root)
   vi.stubEnv('CLAUDE_CONFIG_DIR', root)
-  service = new ClaudeAgentViewService(root, {
+  service = createService()
+})
+
+function createService() {
+  return new ClaudeAgentViewService(root, {
     loginEnv: async () => ({ CLAUDE_CONFIG_DIR: root }),
     claudeOnPath: async () => true,
     listProfiles: async () => [],
     reconcileConfig: reconcileClaudeAgentViewConfig,
     ensurePlugin: ensureClaudeAgentViewPluginAsync
   })
-})
+}
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -68,6 +72,14 @@ it('leaves navigation untouched until Claude is selected and reconciles once on 
   await service.reconcile(sibling)
   expect(readFileSync(shortcut, 'utf8')).not.toContain(CLAUDE_AGENT_VIEW_COMMAND)
   expect(service.read()).toBeUndefined()
+})
+
+it('removes an owned shortcut after restart even when Claude is unselected', async () => {
+  await service.reconcile(selected)
+  const shortcut = join(root, 'keybindings.json')
+  expect(readFileSync(shortcut, 'utf8')).toContain(CLAUDE_AGENT_VIEW_COMMAND)
+  await createService().reconcile({ ...sibling, claudeSubagentNavigationEnabled: false })
+  expect(readFileSync(shortcut, 'utf8')).not.toContain(CLAUDE_AGENT_VIEW_COMMAND)
 })
 
 it('keeps saved-profile navigation and explicit removal through a queued enable', async () => {

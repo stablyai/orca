@@ -1,4 +1,4 @@
-import { normalizeAgentHookWriteTarget, parseAgentHookAdmission } from './agent-hook-consent'
+import { normalizeAgentHookWriteTarget, readAgentHookAdmission } from './agent-hook-consent'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../agent-launch/catalog/tui-agent-selection'
@@ -28,7 +28,7 @@ export function isAgentStatusHooksEnabledForAgent(
   ) {
     return false
   }
-  const admission = parseAgentHookAdmission(settings?.agentHookAdmission)
+  const admission = readAgentHookAdmission(settings)
   if (!admission) {
     return true
   }
