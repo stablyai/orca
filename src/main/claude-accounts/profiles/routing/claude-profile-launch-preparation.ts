@@ -112,17 +112,22 @@ export class ClaudeProfileSetup {
       this.deferredHooks.has(id) &&
       isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
     ) {
-      this.setUpInBackground(profile)
+      void this.setUp(profile, true).catch((error: unknown) => {
+        console.warn('[claude-profile] Deferred hook setup failed:', error)
+      })
     }
   }
 
   /** Reuse in-flight setup per account. */
-  setUp(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
+  setUp(
+    profile: ClaudeProfileDescriptor,
+    resumeHooksOnly = false
+  ): Promise<ClaudeProfileSetupReport> {
     const running = this.setups.get(profile.accountId)
     if (running) {
       return running
     }
-    const run = this.runSetup(profile).finally(() => {
+    const run = this.runSetup(profile, resumeHooksOnly).finally(() => {
       this.setups.delete(profile.accountId)
       if (this.deferredHooks.has(profile.accountId)) {
         this.resumeDeferredHooks()
@@ -132,22 +137,33 @@ export class ClaudeProfileSetup {
     return run
   }
 
-  private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
+  private async runSetup(
+    profile: ClaudeProfileDescriptor,
+    resumeHooksOnly: boolean
+  ): Promise<ClaudeProfileSetupReport> {
     await this.removalLock.wait(profile.accountId)?.catch(() => {})
     await this.envReady
     const settings = this.args.getSettings()
     const proof = pendingAgentHookBirthProof()
     const hooks = !proof && isAgentStatusHooksEnabledForAgent(settings, 'claude')
     const skipManagedHooks = !!proof || (settings.agentHookAdmission?.version === 3 && !hooks)
-    if (skipManagedHooks) {
-      this.deferredHooks.add(profile.accountId)
-      if (proof) {
-        void proof.then(() => this.resumeDeferredHooks())
-      }
-    } else {
-      this.deferredHooks.delete(profile.accountId)
+    if (proof) {
+      void proof.then(() => this.resumeDeferredHooks())
     }
     const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
+    if (
+      resumeHooksOnly &&
+      (!hooks ||
+        isHookStartupQuitting() ||
+        this.removalLock.wait(profile.accountId) ||
+        this.router.selectedProfile()?.accountId !== profile.accountId ||
+        !isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude'))
+    ) {
+      return { outcome: 'refused', surfaces: {}, warnings: [] }
+    }
+    if (!skipManagedHooks) {
+      this.deferredHooks.delete(profile.accountId)
+    }
     try {
       const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
         dataRoot: this.args.dataRoot,
@@ -155,11 +171,16 @@ export class ClaudeProfileSetup {
         userHome: this.router.userHome,
         userConfigDir: this.router.userConfigDir(),
         hooks,
+        ...(resumeHooksOnly && { resumeHooksOnly }),
         ...(skipManagedHooks && { skipManagedHooks }),
         claudeVersion: claudeVersion ?? undefined
       })
-      if (report.outcome === 'prepared' && !skipManagedHooks) {
-        await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
+      if (report.outcome === 'prepared') {
+        if (!skipManagedHooks) {
+          await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
+        } else if (!this.removalLock.wait(profile.accountId)) {
+          this.deferredHooks.add(profile.accountId)
+        }
       }
       if (report.outcome === 'refused' || report.warnings.length > 0) {
         console.warn('[claude-profile] Account setup was incomplete:', report)

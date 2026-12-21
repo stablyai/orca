@@ -1,3 +1,11 @@
+import {
+  markerName,
+  planOwnedBindingRemoval
+} from '../../../claude/agent-view/agent-view-binding-plan'
+import {
+  parseClaudeAgentViewBindings,
+  removeClaudeAgentViewBindings
+} from '../../../claude/agent-view/agent-view-keybindings'
 import { randomUUID } from 'node:crypto'
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -175,6 +183,20 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
+function personalKeybindings(source: Buffer, home: string): Buffer {
+  const marker = readClaudeProfileObject(join(home, markerName))
+  if (marker.kind !== 'present') {
+    return source
+  }
+  const raw = source.toString('utf8')
+  const config = parseClaudeAgentViewBindings(raw)
+  if (!config) {
+    return source
+  }
+  const { removals } = planOwnedBindingRemoval(config, marker.value)
+  return removals.length ? Buffer.from(removeClaudeAgentViewBindings(raw, removals)) : source
+}
+
 /** Call after ownership checks on the execution host; preserve account-bound state and credentials. */
 export async function provisionClaudeProfile(args: {
   profileHome: string
@@ -199,6 +221,27 @@ export async function provisionClaudeProfile(args: {
       warnClaudeProfile(report, 'profile', error)
     }
   }
+  if (args.skipManagedHooks) {
+    const ordinary: string[] = []
+    for (const name of names) {
+      if (!/^(keybindings|orca-agent-view)\.json$/i.test(name)) {
+        ordinary.push(name)
+        continue
+      }
+      if (name.toLowerCase() === markerName) {
+        continue
+      }
+      const source = join(defaultHome, name)
+      await runClaudeProfileSurface(report, name, () =>
+        statSync(source, { throwIfNoEntry: false })?.isFile()
+          ? copyClaudeProfileFile(source, join(args.profileHome, name), (raw) =>
+              personalKeybindings(raw, defaultHome)
+            )
+          : 'absent'
+      )
+    }
+    names = ordinary
+  }
   for (const name of names) {
     const source = join(defaultHome, name)
     const target = join(args.profileHome, name)
@@ -216,13 +259,6 @@ export async function provisionClaudeProfile(args: {
       if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
         return 'absent'
       }
-      const lower = name.toLowerCase()
-      if (
-        args.skipManagedHooks &&
-        (lower === 'keybindings.json' || lower === 'orca-agent-view.json')
-      ) {
-        return 'absent'
-      }
       return name === 'CLAUDE.md' && imported
         ? copyClaudeProfileFile(source, target, () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT))
         : copyClaudeProfileFile(source, target)
@@ -234,7 +270,7 @@ export async function provisionClaudeProfile(args: {
       join(args.profileHome, 'settings.json'),
       // Beside the setup marker, outside the folder Claude reads.
       join(dirname(args.profileHome), 'settings-sync.json'),
-      args.skipManagedHooks
+      args.skipManagedHooks ? 'defer' : 'normal'
     )
   )
   const statePath = (configDir: string | undefined): Promise<string> =>
