@@ -1,23 +1,14 @@
-import { expect, it, vi } from 'vitest'
+import { countIo, expectIoAtScale } from '../../shared/testing/operation-count.test-support'
+import { expect, it } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { makeTestBot } from './bot.test-fixture'
 import { syncDefaultBotHomePermissions } from './bot-home-permission-sync'
 
 it('skips storage for pinned bots and reads group records once for Default bots', async () => {
   const db = new OrchestrationDb(':memory:')
+  const io = countIo()
   try {
     db.ensureBotGroupTables()
-    db.putBotGroup({
-      id: 'room',
-      name: 'Room',
-      hostId: 'local',
-      folder: 'room',
-      folderWorkspaceId: 'folder',
-      revision: 1,
-      createdAt: 1,
-      replyMode: { kind: 'bot', botId: 'a' },
-      members: [{ botId: 'a', sessionId: 'bot-group-member-a' }]
-    })
     const pinned = makeTestBot({ id: 'a', permissionMode: 'full-access', chatSessionId: null })
     const { permissionMode: _mode, ...free } = pinned
     let bots = [pinned]
@@ -35,15 +26,36 @@ it('skips storage for pinned bots and reads group records once for Default bots'
       syncDefaultBotHomePermissions(
         runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
       )
-    const queries = vi.spyOn(db.db, 'prepare')
-    await sweep()
-    expect(opens).toBe(0)
-    bots = [free]
-    await sweep()
-    expect(
-      queries.mock.calls.filter(([sql]) => /select .*record from bot_groups/i.test(sql))
-    ).toHaveLength(1)
+    io.spy('sql', db.db, 'prepare')
+    await expectIoAtScale(
+      (size) => {
+        for (let i = 0; i < size; i++) {
+          db.putBotGroup({
+            id: String(i),
+            name: 'Room',
+            hostId: 'local',
+            folder: 'room',
+            folderWorkspaceId: 'folder',
+            revision: 1,
+            createdAt: 1,
+            replyMode: { kind: 'bot', botId: 'a' },
+            members: [{ botId: 'a', sessionId: `bot-group-member-${i}` }]
+          })
+        }
+      },
+      async () => {
+        bots = [pinned]
+        await sweep()
+        expect(opens).toBe(0)
+        bots = [free]
+        await sweep()
+        expect(opens).toBe(1)
+        opens = 0
+      },
+      { io, n: 10, ceiling: { fs: 0, rpc: 0, sql: 3 } }
+    )
   } finally {
+    io.restore()
     db.close()
   }
 })
