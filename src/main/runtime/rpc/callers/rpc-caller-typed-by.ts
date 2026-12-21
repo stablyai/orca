@@ -33,6 +33,11 @@ export function typedByOf(context: {
   const connectionClaim =
     context.clientKind === 'mobile' ? undefined : (context.deviceSelf?.orcaAccount() ?? null)
   const claim = context.runtime.pairedDeviceAccount?.(caller.deviceId, connectionClaim)
+  if (claim?.own) {
+    return caller.agent === true
+      ? { by: 'agent', deviceId: caller.deviceId, own: true }
+      : { by: 'device', deviceId: caller.deviceId, own: true }
+  }
   // Null when signed out, and in `orca serve`: nothing to compare with, so no message is another's.
   const hostAccountId = claim
     ? (context.runtime.getConnectorCloud?.()?.signedInAccount() ?? null)

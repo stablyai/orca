@@ -10,7 +10,12 @@ import { createPairingTokenMatcher, hasDeviceTokenCredential } from './device-to
 export type DeviceOrcaAccount = { id: string; name: string; computer?: string }
 
 /** Who typed a device's messages: the account claim, its computer, and the relayed phone if any. */
-export type PairedDeviceTypist = DeviceOrcaAccount & { phone?: string }
+export type PairedDeviceTypist =
+  | (DeviceOrcaAccount & { phone?: string; own?: undefined })
+  | OwnPairedDevice
+
+/** A phone paired straight to this host: its owner's, with no account claim to compare. */
+export type OwnPairedDevice = { own: true }
 
 export type PairedDeviceAccountLookup = (
   pairedDeviceId: string,

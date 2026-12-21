@@ -449,3 +449,14 @@ describe('a shared agent’s chat, by who typed the turn’s message', () => {
     expect(turnActsForOwner(ownerChatTyped(typedBy('acct-stranger', false)))).toBe(false)
   })
 })
+
+describe('a verified owner turn in a chat an unnamed device once tainted', () => {
+  it('acts for the owner again instead of carrying an unknown asker', () => {
+    expect(requestAskersOf({ askers: [{ kind: 'unknown' }], typedByOwner: true })).toEqual(
+      OWNER_ACTS_FOR
+    )
+    expect(
+      requestAskersOf({ askers: [{ kind: 'unknown' }], typedByOwner: true, typedByAnother: true })
+    ).toEqual([{ kind: 'unknown' }])
+  })
+})

@@ -12,11 +12,12 @@ import { typedInOrcaByPerson, typedOnAnotherDevice, type PersonSends } from './b
 /** The turn's askers, and someone Orca can't name when a paired device it can't place as the owner
  *  typed in the turn, so the receiving bot never reads the request as the owner's. */
 export function requestAskersOf(
-  turn: Pick<BotActingTurn, 'askers' | 'typedByAnother'>
+  turn: Pick<BotActingTurn, 'askers' | 'typedByOwner' | 'typedByAnother'>
 ): BotRequestAsker[] {
-  return turn.typedByAnother === true
-    ? distinctAskers([...turn.askers, { kind: 'unknown' }])
-    : turn.askers
+  if (turn.typedByAnother === true) {
+    return distinctAskers([...turn.askers, { kind: 'unknown' }])
+  }
+  return turn.typedByOwner === true ? [...OWNER_ACTS_FOR] : turn.askers
 }
 
 /** The turn, also acting for whom a paired computer's sending turn acted for. They join its own

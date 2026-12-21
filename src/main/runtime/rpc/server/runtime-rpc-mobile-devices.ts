@@ -197,7 +197,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     const device = viewerDeviceOfView(deviceId) ?? deviceId
     const share = this.botShareDevices?.get(device)
     return share
-      ? (this.pairedDeviceTypist(device)?.name ?? null)
+      ? nameOfTypist(this.pairedDeviceTypist(device))
       : (this.deviceRegistry?.getDevice(device)?.name ?? null)
   }
   /** Who typed a paired device's message; see `pairedDeviceTypistOf`. */
@@ -213,6 +213,10 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
       return { id: teammate.accountId, name: botShareGivenName(bot ?? {}, teammate.accountId) }
     }
     const registry = this.deviceRegistry
+    const device = registry?.getDevice(deviceId)
+    if (device?.scope === 'mobile' && !device.parentDeviceId && !device.createdByDeviceId) {
+      return { own: true }
+    }
     return registry
       ? pairedDeviceTypistOf(
           deviceId,
@@ -324,4 +328,8 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     }
     return true
   }
+}
+
+function nameOfTypist(typist: PairedDeviceTypist | null): string | null {
+  return typist && !typist.own ? typist.name : null
 }
