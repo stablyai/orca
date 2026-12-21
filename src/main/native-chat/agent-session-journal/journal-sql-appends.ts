@@ -247,10 +247,12 @@ export abstract class SqlJournalAppends {
     await this.write({ kind: 'shutdown-cut', input })
   }
 
-  async prepareHandover(input: JournalHandoverInput): Promise<StoppedHistoryDelivery | null> {
+  async prepareHandover(
+    input: JournalHandoverInput
+  ): Promise<{ carried: StoppedHistoryDelivery | null; personal: boolean }> {
     const { value } = await this.write({ kind: 'handover', input })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handover returns only its stopped-history delivery result.
-    return value as StoppedHistoryDelivery | null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handover returns the delivery and admission from the same dispatch read.
+    return value as { carried: StoppedHistoryDelivery | null; personal: boolean }
   }
 
   async openCommand(input: JournalCommandOpenInput): Promise<JournalCommandOpenResult> {

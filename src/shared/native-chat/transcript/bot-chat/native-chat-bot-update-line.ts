@@ -6,6 +6,10 @@ import { agentMessagePrimarySender } from '../../../agent-session/view/messages/
 import { agentMessageTranscriptText } from '../../../agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../agent-session/view/messages/agent-message-preview-line'
 import { isBotItemMailSource } from '../../../bots/bot-item-owner'
+import { botItemQuestionLine } from '../../../bots/bot-item-ask'
+import { BOT_CONTEXT_NOTE_COPY, type BotContextChange } from '../../../bots/bot-context-note'
+import { botItemNoteStatusItems, isAgentOwnItemStatusNote } from '../../../bots/bot-item-note'
+import { botItemStatusName } from '../../../bots/bot-item-status-name'
 import { BOT_REQUEST_CARD_COPY, sentRequestHeading } from '../../../bots/bot-request-card-view'
 import {
   nativeChatBotCardOf,
@@ -14,6 +18,7 @@ import {
 } from '../../bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
+import { nativeChatBotNoteAskedItems } from './native-chat-bot-chat-rows'
 
 export type NativeChatBotUpdateMark =
   | 'agent'
@@ -21,6 +26,7 @@ export type NativeChatBotUpdateMark =
   | 'automation'
   | 'tool'
   | 'memory'
+  | 'context'
   | 'request'
 
 export type NativeChatBotUpdateLine = {
@@ -119,11 +125,56 @@ function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpda
       mark: 'automation'
     }
   }
+  if (message.botItemNote) {
+    const asked = nativeChatBotNoteAskedItems(message.botItemNote)
+    const lastAsked = asked.at(-1)
+    if (lastAsked) {
+      return {
+        sender: null,
+        line: firstLine(botItemQuestionLine(lastAsked.question) || lastAsked.question),
+        mark: 'item'
+      }
+    }
+    if (isAgentOwnItemStatusNote(message.botItemNote)) {
+      const lastItem = botItemNoteStatusItems(message.botItemNote).at(-1)
+      if (lastItem) {
+        return {
+          sender: null,
+          line: firstLine(`${lastItem.title} · ${botItemStatusName(lastItem.status, t)}`),
+          mark: 'item'
+        }
+      }
+    }
+  }
   const card = nativeChatBotMessageCardOf(message)
   if (card) {
     return { sender: null, line: cardLine(card.kind, t), mark: cardMark(card.kind) }
   }
   const notice = nativeChatNoticeBlock(message.blocks)
+  if (notice?.botContext) {
+    const words: Record<BotContextChange, () => string> = {
+      soul: () => t('components.native-chat.botContext.soul', BOT_CONTEXT_NOTE_COPY.soul),
+      memory: () => t('components.native-chat.botContext.memory', BOT_CONTEXT_NOTE_COPY.memory)
+    }
+    return {
+      sender: null,
+      line: firstLine(notice.botContext.changed.map((change) => words[change]()).join(' · ')),
+      mark: 'context'
+    }
+  }
+  if (notice?.tidyUp) {
+    const changes = t('components.native-chat.tidyUp.changes', '{{count}} changes', {
+      count: notice.tidyUp.changes,
+      defaultValue_one: '{{count}} change'
+    })
+    return {
+      sender: null,
+      line: firstLine(
+        `${t('components.native-chat.tidyUp.tidiedMemory', 'Tidied memory')} · ${changes}`
+      ),
+      mark: 'memory'
+    }
+  }
   if (notice?.automationResult) {
     return {
       sender: notice.automationResult.automationName,

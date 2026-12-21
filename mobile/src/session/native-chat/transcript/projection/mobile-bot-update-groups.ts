@@ -2,7 +2,8 @@ import { workerDockActivityBadge } from '../../../../../../src/shared/orchestrat
 import { automationHookId } from '../../../../../../src/shared/automation-event-triggers'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { mergedRunFailures } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-event-plan'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { isAgentOwnItemStatusNote } from '../../../../../../src/shared/bots/bot-item-note'
 import { mailNoticeMessageIds } from '../../../../../../src/shared/bots/bot-request-card-view'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { isBotItemMail } from '../../../../../../src/shared/bots/bot-item-note-runs'
@@ -88,12 +89,7 @@ export function mobileBotUpdateGroups(
           ids.map((id) => localDispatch.get(id)).find(Boolean)
         return !owner || attention.has(owner)
       })
-    if (
-      receipts?.has(row.id) ||
-      mergedRunFailures(row) ||
-      (dispatch && attention.has(dispatch)) ||
-      needsAttention
-    ) {
+    if (receipts?.has(row.id) || (dispatch && attention.has(dispatch)) || needsAttention) {
       flush()
       return
     }
@@ -106,9 +102,19 @@ export function mobileBotUpdateGroups(
     }
     // Mobile cards own live sign-in and request actions. Group only passive activity rows.
     const saved = row.automationSaved?.automation
+    const notice = row.role === 'system' ? nativeChatNoticeBlock(row.blocks) : undefined
     if (
       !hidden &&
-      (!(row.from || row.agentStart || row.automationRun || saved || row.waitEnded) ||
+      (!(
+        row.from ||
+        row.agentStart ||
+        row.automationRun ||
+        saved ||
+        row.waitEnded ||
+        (row.botItemNote && isAgentOwnItemStatusNote(row.botItemNote)) ||
+        notice?.botContext !== undefined ||
+        notice?.tidyUp !== undefined
+      ) ||
         (saved && !saved.once && automationHookId(saved)))
     ) {
       flush()

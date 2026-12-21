@@ -13,6 +13,8 @@ export type TelegramBotFullInfo = TelegramUser & {
   can_read_all_group_messages?: boolean
   supports_inline_queries?: boolean
   has_topics_enabled?: boolean
+  allows_users_to_create_topics?: boolean
+  has_topic_sidebar?: boolean
 }
 
 export type TelegramChatType = 'private' | 'group' | 'supergroup' | 'channel'

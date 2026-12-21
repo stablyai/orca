@@ -94,6 +94,11 @@ export const BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY = 'bots.persistent-needs-you.v
 // as a blank line, so the host leaves those events out of its reads.
 export const ITEM_WAIT_ENDED_CAPABILITY = 'items.wait-ended.v1' as const
 
+// Clients send this when they render Discord, Telegram, Lark and iMessage chat origins; an older
+// desktop client crashes on unknown origins, so the host sends those chats as `side` without it.
+export const BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY =
+  'bots.chat-tree-connector-origins.v1' as const
+
 // Host cancels an item for the owner with no reason (bots.items.owner.status `canceled`); an older host
 // refuses one, so a client sends it a plain reason (botItemStatusFields).
 export const BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY = 'bots.item-cancel-no-reason.v1' as const

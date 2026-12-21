@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { structuredTargetSelectionsEqual } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  structuredTargetSelectionsEqual,
+  type AgentSessionChangeSurface,
+  type StructuredAgentSessionStagedTargetSelection
+} from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   harnessSwitchPickFields,
   resolveHarnessSwitchCurrent,
@@ -36,8 +40,10 @@ export type {
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
   activeAgent: string
-  /** The pick of another agent the next send carries, or null. */
-  pendingSwitch: NativeChatComposerPickedSwitch | null
+  /** The pick of another agent the next send carries, or null; `changedVia` names a stage made outside this chat. */
+  pendingSwitch:
+    | (NativeChatComposerPickedSwitch & { changedVia?: AgentSessionChangeSurface })
+    | null
   /** First waiting queued card that will move the chat to another agent, or null. */
   queuedSwitch?: { agent: string } | null
   /** Effective harness displayed in the composer switcher pill. */
@@ -65,6 +71,8 @@ export type NativeChatHarnessSwitchControl = {
   allowProviderSwitch?: boolean
   /** Why another agent can't be picked here; absent when it can. */
   unavailable?: NativeChatHarnessSwitchUnavailable
+  /** Suppress pre-work switch banners/tooltips when no turn has started yet. */
+  hidePendingSwitchNotice?: boolean
 }
 
 export function useNativeChatHarnessSwitch(args: {
@@ -72,7 +80,7 @@ export function useNativeChatHarnessSwitch(args: {
   target: RuntimeClientTarget
   activeAgent: string
   fence?: number | null
-  stagedTargetSelection?: StructuredAgentSessionTargetSelection | null
+  stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection | null
   worktreeId?: string
   transportEnabled: boolean
   /** Bot owning this chat; when idle, switches apply immediately via `bots.chat.setAgent`. */
@@ -82,6 +90,7 @@ export function useNativeChatHarnessSwitch(args: {
   /** A turn is running: a pick then waits for the queue to carry it instead of switching at once. */
   turnRunning?: boolean
   queuedCards?: readonly QueuedMessageCard[]
+  hidePendingSwitchNotice?: boolean
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
   const {
@@ -95,6 +104,7 @@ export function useNativeChatHarnessSwitch(args: {
     bot,
     allowProviderSwitch,
     turnRunning,
+    hidePendingSwitchNotice,
     queuedCards
   } = args
   const { switchAllowed, supported, stagedTargetSupported, unavailable, botSwitchSupported } =
@@ -258,7 +268,8 @@ export function useNativeChatHarnessSwitch(args: {
         target,
         ...(worktreeId ? { worktreeId } : {}),
         unavailable,
-        switchTo
+        switchTo,
+        ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})
       }
     }
     if (!supported) {
@@ -284,7 +295,8 @@ export function useNativeChatHarnessSwitch(args: {
         activeAgent,
         current,
         sendReleased: transportEnabled && switchAllowed
-      })
+      }),
+      ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})
     }
   }, [
     unavailable,
@@ -301,6 +313,7 @@ export function useNativeChatHarnessSwitch(args: {
     worktreeId,
     switchAllowed,
     switchTo,
-    transportEnabled
+    transportEnabled,
+    hidePendingSwitchNotice
   ])
 }

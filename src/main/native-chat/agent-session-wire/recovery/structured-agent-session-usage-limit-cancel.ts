@@ -3,9 +3,34 @@ import {
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
-import { updateUsageLimitCancel } from './structured-agent-session-usage-limit-sweep'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+
+async function updateUsageLimitCancel(args: {
+  deps: UsageLimitSweepDeps
+  holds: UsageLimitAccountHolds
+  cold: UsageLimitColdCuts
+  activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
+  input: { sessionId: string; turnItemId: string; resetsAt: number }
+  write: (id: string, cut: { turnItemId: string; resetsAt: number }) => Promise<unknown>
+  allowSwitch: boolean
+}): Promise<void> {
+  const { deps, holds, cold, activeCut, input, write, allowSwitch } = args
+  await deps.serialize(input.sessionId, async () => {
+    const read = activeCut(input.sessionId, await cold.read(input.sessionId, true))
+    const cut = read && holds.withSwitchReset(input.sessionId, read)
+    const switched = allowSwitch && cut?.resetFromSwitch && cut.turnItemId === input.turnItemId
+    if (!cut || (identity(cut) !== identity(input) && !switched)) {
+      return
+    }
+    await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
+    if (allowSwitch) {
+      const provider = deps.host.store.getRecord(input.sessionId)?.provider
+      deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
+    }
+    deps.publish(input.sessionId)
+  })
+}
 
 type UsageLimitCancelInput = { sessionId: string; turnItemId: string; resetsAt: number }
 

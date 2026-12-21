@@ -8,6 +8,7 @@ import {
 import { createIndexedDbNativeChatComposerDraftStorage } from './native-chat-composer-draft-indexeddb'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
 
 export type NativeChatComposerDraftImage = {
   id: string
@@ -30,6 +31,8 @@ export type NativeChatComposerDraft = {
   readonly pastedTextFiles?: Readonly<Record<string, string>>
   /** The editor's document for exactly `text`; dropped when the text changes without one. */
   readonly document?: JSONContent
+  /** Command-position skill token picked from the slash menu; kept across restarts while valid. */
+  readonly skillOrigin?: string
   readonly images: readonly NativeChatComposerDraftImage[]
   readonly targetSelection?: NativeChatComposerTargetSelection
 }
@@ -202,13 +205,23 @@ export function parseStoredNativeChatComposerDraft(
       )
     : undefined
   const owner = parseOwner(value.owner)
+  const parsedDocument = isEditorDocument(document) ? document : undefined
+  const rawSkillOrigin =
+    typeof value.skillOrigin === 'string' && value.skillOrigin !== ''
+      ? value.skillOrigin
+      : undefined
+  const skillOrigin =
+    rawSkillOrigin && isNativeChatDocumentPickedSkill(rawSkillOrigin, text, parsedDocument)
+      ? rawSkillOrigin
+      : undefined
   // Kept whether or not switching is released everywhere: a bot chat switches before release, and
   // the switcher only reads a pick in chats where switching is allowed, so ordinary chats ignore it.
   const targetSelection = parseTargetSelection(value.targetSelection)
   return {
     text,
     ...(pastedTextFiles ? { pastedTextFiles } : {}),
-    ...(isEditorDocument(document) ? { document } : {}),
+    ...(parsedDocument ? { document: parsedDocument } : {}),
+    ...(skillOrigin ? { skillOrigin } : {}),
     images: images.flatMap((image) => parseImage(image) ?? []),
     savedAt,
     ...(owner ? { owner } : {}),
@@ -241,6 +254,8 @@ export type NativeChatComposerDraftChange = {
   pastedTextFiles?: Readonly<Record<string, string>>
   /** Present, even as undefined, to replace the document. */
   document?: JSONContent
+  /** Present, even as undefined, to replace the picked command-position skill origin. */
+  skillOrigin?: string
   images?: readonly NativeChatComposerDraftImage[]
   /** Present, even as undefined, to replace the picked agent. */
   targetSelection?: NativeChatComposerTargetSelection

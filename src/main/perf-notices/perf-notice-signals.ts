@@ -5,11 +5,7 @@ import {
   type PerfNoticeDisk,
   type PerfNoticeSignals
 } from '../../shared/diagnostics/perf-notice-signals'
-import { getBrowserPageIdleDiscard } from '../browser/guest-lifecycle/browser-page-idle-discard'
-import { canReserveBrowserPageDiscard } from '../browser/guest-lifecycle/browser-page-memory'
-import { canFreeBrowserClientPageGuest } from '../browser/client-pages/lifecycle/browser-client-page-memory-registry'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { readBrowserGuestDiscardAdmission } from '../browser/guest-lifecycle/manager/registration/browser-guest-discard-protection'
+import { getLoadedBrowserHub, type BrowserHub } from '../browser/hub/browser-hub-loader'
 import { localWorktreeRoots, type PerfNoticeSignalStore } from './perf-notice-worktree-roots'
 
 const DISK_READ_INTERVAL_MS = 10 * 60_000
@@ -114,7 +110,8 @@ export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<Per
 }
 
 /** Mirrors the discard IPC's admission, so the notice never counts a tab Memory Saver would keep. */
-function canMemorySaverFree(pageId: string): boolean {
+function canMemorySaverFree(hub: BrowserHub, pageId: string): boolean {
+  const { browserManager } = hub
   if (browserManager.isGuestMemoryProtected(pageId)) {
     return false
   }
@@ -122,14 +119,19 @@ function canMemorySaverFree(pageId: string): boolean {
   const guest = guestId === null ? undefined : webContents.fromId(guestId)
   return (
     !!guest &&
-    readBrowserGuestDiscardAdmission(guest, true).protection === 'discardable' &&
-    (canReserveBrowserPageDiscard(pageId, guest) || canFreeBrowserClientPageGuest(pageId, guest))
+    hub.readBrowserGuestDiscardAdmission(guest, true).protection === 'discardable' &&
+    (hub.canReserveBrowserPageDiscard(pageId, guest) ||
+      hub.canFreeBrowserClientPageGuest(pageId, guest))
   )
 }
 
 /** Asked only when the hidden-tabs notice could show, so idle reads never touch browser state. */
 export function countHiddenBrowserPages(hiddenForMs: number): number {
-  return Number.isFinite(hiddenForMs) && hiddenForMs > 0
-    ? getBrowserPageIdleDiscard().countHiddenLoadedPages(hiddenForMs, canMemorySaverFree)
+  const hub = getLoadedBrowserHub()
+  // No hub means no browser page has ever loaded.
+  return hub && Number.isFinite(hiddenForMs) && hiddenForMs > 0
+    ? hub
+        .getBrowserPageIdleDiscard()
+        .countHiddenLoadedPages(hiddenForMs, (pageId) => canMemorySaverFree(hub, pageId))
     : 0
 }

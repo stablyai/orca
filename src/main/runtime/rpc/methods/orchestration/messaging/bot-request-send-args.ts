@@ -1,6 +1,5 @@
 // What a bot request's admission is given: the mail, who sends it and for whom, and where it lands.
 import type { z } from 'zod'
-import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { ActingMail, ActingSender, ReceivingBot } from './bot-recipient'
@@ -25,8 +24,6 @@ export type SendBotRequestArgs = ActingMail & {
   messageId?: string
   /** Who sent it as the card shows them, for a sender this Orca has no record of (another computer's). */
   senderSnapshot?: string
-  /** Its sender is an agent on a computer paired with this one, either side of the pairing. */
-  pairedSender?: PairedSender
   /** Store images claimed for the receiving chat (`send --item --file`). */
   images?: readonly string[]
   /** Nudges the sender runs later instead of now. */

@@ -114,7 +114,7 @@ export async function renameCheckedOutBranch(
   try {
     // Name the source branch so a later checkout cannot redirect the rename. The runner runs
     // canStart after admission, immediately before spawning: the guards' final check point.
-    await gitExecFileAsync(['branch', '-m', currentBranch, newBranch], {
+    await gitExecFileAsync(['branch', '-m', '--', currentBranch, newBranch], {
       cwd: checkoutPath,
       canStart: () => renameGuardsPass(worktreeId, deps, attempt)
     })

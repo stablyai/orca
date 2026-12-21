@@ -1,7 +1,7 @@
-// Display-only offline "last seen" tab list for layout.remoteClient.v1 paired servers.
+// Offline "last seen" tab list for layout.remoteClient.v1 paired servers.
 // Persisted debounced and at quit outside profile-state.db; never indexed by TerminalSurfaceIndex or
-// WorkspaceLayoutProjection, never carries live pane bindings, never written back to the server,
-// and updates incrementally per workspace (O(changed workspaces)).
+// WorkspaceLayoutProjection, strips server-local/transient pane state while retaining live terminalHandle
+// for offline reattach, never written back to the server, and updates incrementally per workspace.
 
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { PerServerJsonFile } from './per-server-json-file'

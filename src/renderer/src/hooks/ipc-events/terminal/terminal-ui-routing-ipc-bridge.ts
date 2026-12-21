@@ -13,7 +13,6 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import { resolveBrowserSessionTabTarget } from '../browser/browser-session-tab-target'
 import { resolveWindowTabIdForHostTab } from '../session-tabs/host-session-tab-target'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { isBotPage } from '@/components/bots/bot-workspace'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
@@ -54,12 +53,14 @@ function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
 function selectChatInPlace(worktreeId: string, hostTabId: string, tab: Tab | undefined): void {
   const store = useAppStore.getState()
   if (!tab) {
+    const populated = (store.unifiedTabsByWorktree[worktreeId] ?? []).length > 0
     recordWebSessionFocusIntent(
       { environmentId: LOCAL_STRUCTURED_SESSION_OWNER },
       worktreeId,
       hostTabId,
       undefined,
-      resolveWebSessionVisibleTabId(store, worktreeId)
+      // A new workspace's Setup tab may be drawn before its chat; only a pick in a drawn one cancels this.
+      populated ? resolveWebSessionVisibleTabId(store, worktreeId) : undefined
     )
     return
   }
@@ -230,9 +231,13 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
           // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
           // has no tab here; it opens the way Session History opens one.
-          void activateAiVaultStructuredSession({
-            structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
-          })
+          void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+            .then(({ activateAiVaultStructuredSession }) =>
+              activateAiVaultStructuredSession({
+                structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
+              })
+            )
+            .catch(() => {})
           return
         }
         if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {

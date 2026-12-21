@@ -11,8 +11,7 @@ import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-
 import { resolveMessageRun } from '../routing'
 import {
   assertDispatchMailboxDeliverable,
-  resolveBareOrchestrationRecipient,
-  type SendRecipientWarning
+  resolveBareOrchestrationRecipient
 } from './recipient-routing'
 import { replayAcceptedSend } from './send-replay'
 import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-remote'
@@ -33,12 +32,14 @@ import {
 } from './send-dispatch-target'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
-import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
+import { assertFollowUpForItem, dropWorkingWorkerSameItem, splitForItem } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-admission'
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
+import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
+import { withRecipientWarnings, type SendRecipientWarning } from './send-recipient-warning'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -87,9 +88,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         })
       }
       const processIncarnation = () => reporter.processIncarnation() ?? undefined
-      const remoteAttachment = senderPaneKey
-        ? db.findActiveRemoteAttachmentForPane(senderPaneKey)
-        : undefined
+      const remoteAttachment = senderPaneKey && db.findActiveRemoteAttachmentForPane(senderPaneKey)
       if (remoteAttachment && senderPaneKey) {
         return sendRemoteMessage({
           params,
@@ -183,10 +182,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           sendWarnings.push(recipient.warning)
         }
       }
-      const withSendWarnings = <T extends object>(
-        receipt: T
-      ): T & { warnings?: SendRecipientWarning[] } =>
-        sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
+      const withSendWarnings = withRecipientWarnings(sendWarnings)
 
       if (!isGroupAddress(to)) {
         const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
@@ -203,7 +199,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         if (addressedDispatchId && !federatedTarget) {
           // Immediate delivery is live-only: never resurrect a finished worker as a follow-up.
-          const target = resolveLocalDispatchSendTarget({
+          const targetArgs = {
             ctx: context,
             runtime,
             db,
@@ -212,7 +208,9 @@ export const ORCHESTRATION_SEND_METHODS = [
             params,
             forItem,
             planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
-          })
+          }
+          targetArgs.forItem = await dropWorkingWorkerSameItem(targetArgs)
+          const target = resolveLocalDispatchSendTarget(targetArgs)
           const resolved = target instanceof Promise ? await target : target
           if (resolved.kind === 'started') {
             return withUnavailableSendInterrupt(resolved.receipt, params.interrupt)
@@ -262,6 +260,9 @@ export const ORCHESTRATION_SEND_METHODS = [
           withSendWarnings
         )
         const fed = Boolean(federatedTarget)
+        // A Dispatch's worker reply already roots through that Dispatch.
+        const groupMailCaller = addressedDispatchId ? undefined : orchestrationCaller
+        const bindGroupMail = await prepareGroupMailBinding(runtime, groupMailCaller)
         const admit = admitPointToPointDelivery(context, to, params, fed, addressedDispatchId)
         const takenByWaiter = admit instanceof Promise ? await admit : admit
         if (admit instanceof Promise && addressedDispatchId) {
@@ -284,7 +285,8 @@ export const ORCHESTRATION_SEND_METHODS = [
           takenByWaiter,
           sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
-          withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s)
+          withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s),
+          bindGroupMail
         })
         // A bot chat's final report: its chat may close once the turn that sent it ends.
         noteBotWorkerDone(runtime.bots, orchestrationCaller, params.type, sent.receipt)

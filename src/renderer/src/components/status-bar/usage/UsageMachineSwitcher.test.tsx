@@ -134,9 +134,12 @@ it('renders real machine names with Local/Active badges, no generic rows, and sw
     fireEvent.click(document.querySelector<HTMLElement>(`[data-machine-option="${GPU_01}"]`)!)
     expect(setUsageMachine).toHaveBeenCalledWith(GPU_01)
 
-    // Re-open and select the active workspace's machine to resume following (null).
+    // Re-open: picking the active workspace's machine pins it; Follow active workspace resumes following.
     fireEvent.click(trigger!)
     fireEvent.click(document.querySelector<HTMLElement>(`[data-machine-option="${M4_AIR}"]`)!)
+    expect(setUsageMachine).toHaveBeenCalledWith(M4_AIR)
+    fireEvent.click(trigger!)
+    fireEvent.click(document.querySelector<HTMLElement>('[data-machine-option="follow"]')!)
     expect(setUsageMachine).toHaveBeenCalledWith(null)
   } finally {
     useAppStore.setState({ setUsageMachine: originalSetUsageMachine })
@@ -162,12 +165,14 @@ it('shows inline filter search for 20+ machines and narrows matching options', (
 
   const searchInput = screen.getByLabelText('Filter machines…')
   expect(searchInput).toBeTruthy()
-  expect(screen.getAllByRole('option').length).toBe(23)
+  expect(screen.getAllByRole('option').length).toBe(24)
 
   fireEvent.change(searchInput, { target: { value: 'us-west-2' } })
   const filtered = screen.getAllByRole('option')
-  expect(filtered.length).toBe(1)
-  expect(filtered[0].textContent).toContain('long-production-linux-workstation-us-west-2')
+  expect(filtered.length).toBe(2)
+  expect(filtered[1].textContent).toContain('long-production-linux-workstation-us-west-2')
+  // A typed filter puts Enter on the first match, not on Follow active workspace.
+  expect(searchInput.getAttribute('aria-activedescendant')).toBe(filtered[1].id)
 
   // Closing and reopening a 7+ machine picker resets the prior search query.
   const trigger = document.querySelector<HTMLElement>('[data-usage-machine-trigger]')!
@@ -177,7 +182,7 @@ it('shows inline filter search for 20+ machines and narrows matching options', (
   fireEvent.click(trigger)
   const reopenedSearch = screen.getByLabelText<HTMLInputElement>('Filter machines…')
   expect(reopenedSearch.value).toBe('')
-  expect(screen.getAllByRole('option').length).toBe(23)
+  expect(screen.getAllByRole('option').length).toBe(24)
 
   // When machine count drops to <= 6, the search bar hides and stale query no longer filters options.
   fireEvent.change(reopenedSearch, { target: { value: 'us-west-2' } })
@@ -188,10 +193,10 @@ it('shows inline filter search for 20+ machines and narrows matching options', (
     ])
   })
   expect(screen.queryByLabelText('Filter machines…')).toBeNull()
-  expect(screen.getAllByRole('option').length).toBe(3)
+  expect(screen.getAllByRole('option').length).toBe(4)
 })
 
-it('keeps a disconnected active workspace host selectable while pinned to Local so the pin can be cleared', () => {
+it('keeps a disconnected active workspace host listed while pinned to Local', () => {
   const originalSetUsageMachine = useAppStore.getState().setUsageMachine
   const setUsageMachine = vi.fn()
   seedStore(
@@ -225,15 +230,12 @@ it('keeps a disconnected active workspace host selectable while pinned to Local 
     expect(activeRow?.textContent).toContain('Active')
     // Other disconnected remotes remain hidden.
     expect(document.querySelector(`[data-machine-option="${GPU_01}"]`)).toBeNull()
-
-    fireEvent.click(activeRow!)
-    expect(setUsageMachine).toHaveBeenCalledWith(null)
   } finally {
     useAppStore.setState({ setUsageMachine: originalSetUsageMachine })
   }
 })
 
-it('offers a recovery option to clear a pin when the active workspace owner is unresolved', () => {
+it('offers Follow active workspace first to clear a pin when the active workspace owner is unresolved', () => {
   const originalSetUsageMachine = useAppStore.getState().setUsageMachine
   const setUsageMachine = vi.fn()
   seedStore([{ id: 'env-m4-air', name: 'm4-air' }])
@@ -250,9 +252,9 @@ it('offers a recovery option to clear a pin when the active workspace owner is u
 
     fireEvent.click(document.querySelector<HTMLElement>('[data-usage-machine-trigger]')!)
 
-    const clearPinRow = document.querySelector<HTMLElement>('[data-machine-option="clear-pin"]')
-    expect(clearPinRow).not.toBeNull()
-    fireEvent.click(clearPinRow!)
+    const followRow = screen.getAllByRole('option')[0]
+    expect(followRow.getAttribute('data-machine-option')).toBe('follow')
+    fireEvent.click(followRow)
     expect(setUsageMachine).toHaveBeenCalledWith(null)
   } finally {
     useAppStore.setState({ setUsageMachine: originalSetUsageMachine })
@@ -282,24 +284,23 @@ it('supports Arrow/End/Home + Space/Enter selection, Escape focus restore, and r
     const picker = document.querySelector<HTMLElement>('[data-usage-machine-picker]')!
     expect(picker.className).toContain('z-[80]')
 
-    // ArrowDown twice moves DOM focus to gpu-01; Space selects it.
+    // ArrowDown three times moves DOM focus from Follow to gpu-01; Space selects it.
+    fireEvent.keyDown(picker, { key: 'ArrowDown' })
     fireEvent.keyDown(picker, { key: 'ArrowDown' })
     fireEvent.keyDown(picker, { key: 'ArrowDown' })
     expect(document.activeElement?.getAttribute('data-machine-option')).toBe(GPU_01)
     fireEvent.keyDown(document.activeElement!, { key: ' ' })
     expect(setUsageMachine).toHaveBeenCalledWith(GPU_01)
 
-    // Reopen, jump with End then Home, press Enter to select Local.
+    // Reopen, jump with End then Home, press Enter on Follow active workspace.
     fireEvent.click(trigger)
     const reopened = document.querySelector<HTMLElement>('[data-usage-machine-picker]')!
     fireEvent.keyDown(reopened, { key: 'End' })
     expect(document.activeElement?.getAttribute('data-machine-option')).toBe(GPU_01)
     fireEvent.keyDown(reopened, { key: 'Home' })
-    expect(document.activeElement?.getAttribute('data-machine-option')).toBe(
-      LOCAL_EXECUTION_HOST_ID
-    )
+    expect(document.activeElement?.getAttribute('data-machine-option')).toBe('follow')
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
-    expect(setUsageMachine).toHaveBeenCalledWith(LOCAL_EXECUTION_HOST_ID)
+    expect(setUsageMachine).toHaveBeenCalledWith(null)
 
     // Escape closes picker and restores focus to trigger.
     fireEvent.click(trigger)

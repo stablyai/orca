@@ -17,6 +17,7 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
 import type { RpcContext } from '../runtime/rpc/core'
+import { deliver } from './bot-chat-delivery'
 import { closeFinishedBotChat, QUIET_BOT_CHAT_CLOSE_MS } from './bot-finished-chat-close'
 import {
   closeFinishedBotChatsOnStart,
@@ -528,20 +529,26 @@ describe('closeFinishedBotChat', () => {
     expectTabPlace(TASK_CHAT, 'background')
   })
 
-  it('closes a finished task chat after the mail turn its owner close starts', async () => {
-    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
-    await background(r)
-    await r.settleAccepted(await r.workingSend(), 'asked')
-    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
-
-    addDoneItem(store, bot.id, TASK_CHAT)
-    const mail = r.send('owner marked it done', undefined, { internal: true, from: MAIL })
-    await mail.result
-    await r.settleAccepted(mail.id, 'mail')
-    await eventually(async () => {
-      expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
-    })
-  })
+  it.each(['mail', 'automation'])(
+    'closes a finished task chat after a later %s turn',
+    async (kind) => {
+      const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+      await background(r)
+      await r.settleAccepted(await r.workingSend(), 'asked')
+      await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+      addDoneItem(store, bot.id, TASK_CHAT)
+      stampJournalSendsHoursAfterHostClock()
+      const from = kind === 'mail' ? MAIL : undefined
+      const run = from ? undefined : { memorySource: 'Automation Daily' }
+      const sent = deliver(r.host, r.host, bot.id, TASK_CHAT, 'check', from, run)
+      await eventually(() => expect(r.dispatch.mock.calls.length).toBe(2))
+      await r.settleAccepted(r.dispatch.mock.calls[1]![0].clientMessageId, kind)
+      await sent
+      await eventually(async () => {
+        expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+      })
+    }
+  )
 
   it('leaves finished chats open in the host-start pass while auto-close is off', async () => {
     const { store, bot, runtime } = await setup(TASK_CHAT)
