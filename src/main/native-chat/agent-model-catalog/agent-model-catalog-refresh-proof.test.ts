@@ -26,7 +26,10 @@ const complete = (ids: readonly string[]): AgentModelCatalogSuccess => ({
 })
 
 // A codex harness whose listing is controlled per test; the probe is independent, so complete is honoured.
-function createCodexHarness(listing: () => AgentModelCatalogSuccess) {
+function createCodexHarness(
+  listing: () => AgentModelCatalogSuccess,
+  home: () => typeof HOME = () => HOME
+) {
   const store = new AgentModelCatalogStore()
   const probe: AgentModelCatalogProbe = Object.assign(async () => listing(), {
     resolve: async (_home: unknown, cwd: string) => ({
@@ -51,7 +54,7 @@ function createCodexHarness(listing: () => AgentModelCatalogSuccess) {
     getConversation: () => agentSessionConversationView(record),
     getRecord: (id): AgentSessionRecord | undefined => (id === 'chat-1' ? record : undefined),
     drivesRecord: () => true,
-    resolveAccountHome: async () => HOME,
+    resolveAccountHome: async () => home(),
     workspaceMayOverrideDefaultModel: async () => false,
     hasChatRecords: (candidate) => candidate === 'codex',
     probes: { codex: probe }
@@ -119,4 +122,36 @@ it('overlapping relists never make observationSeq regress; coalesced reads share
     expect(seqs[i]).toBeGreaterThanOrEqual(seqs[i - 1] ?? 0)
   }
   expect(Math.min(...seqs)).toBeGreaterThanOrEqual(1)
+})
+
+it('a scope that changes during a relist does not prove that request; a new request on the new scope does', async () => {
+  const other = { variable: 'CODEX_HOME', path: '/other-account' }
+  let home = other
+  const { service } = createCodexHarness(
+    () => complete(['model-a']),
+    () => home
+  )
+  const relist = async (requestId: string) =>
+    observationOf(
+      await service.read({ agent: 'codex', waitForListing: true, relist: true, requestId })
+    )
+  // The other account's scope is observed further ahead than the one the request starts on.
+  for (const requestId of ['req-o1', 'req-o2', 'req-o3']) {
+    await relist(requestId)
+  }
+  home = HOME
+  await relist('req-a1')
+  const start = await relist('req-a2')
+  expect(start).toMatchObject({ requestId: 'req-a2', refreshed: true })
+
+  // The account moves while req-1 is in flight; its listing lands on a scope with a higher sequence.
+  home = other
+  const changed = await relist('req-1')
+  expect(changed?.scope).not.toBe(start?.scope)
+  expect(changed?.observationSeq).toBeGreaterThan(start?.observationSeq ?? Infinity)
+  expect(changed?.requestId).toBe('req-1')
+  expect(changed?.refreshed).toBeUndefined()
+
+  const next = await relist('req-2')
+  expect(next).toMatchObject({ scope: changed?.scope, requestId: 'req-2', refreshed: true })
 })

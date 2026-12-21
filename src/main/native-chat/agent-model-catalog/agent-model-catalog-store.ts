@@ -80,7 +80,8 @@ export class AgentModelCatalogStore {
   private readonly retiredObservations = new Set<string>()
   private persistence: AgentModelCatalogPersistence | null = null
   readonly efforts: ReturnType<typeof createAgentModelEffortDiscovery>
-  private readonly now: () => number
+  /** The clock observations are stamped with; refresh proofs compare against the same clock. */
+  readonly now: () => number
   private readonly persistenceTtlMs: number
 
   constructor(options?: { now?: () => number; persistenceTtlMs?: number }) {
@@ -231,16 +232,7 @@ export class AgentModelCatalogStore {
     source: AgentModelCatalogSource,
     probed = true
   ): AgentModelCatalogEntry | null {
-    const entry = this.writeSuccess(
-      fingerprint,
-      agent,
-      success,
-      source,
-      true,
-      true,
-      false,
-      probed
-    )
+    const entry = this.writeSuccess(fingerprint, agent, success, source, true, true, false, probed)
     this.listingWaiters.notify(fingerprint)
     return entry
   }

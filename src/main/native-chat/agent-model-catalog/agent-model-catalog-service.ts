@@ -203,7 +203,7 @@ export function createAgentModelCatalogService(
       // A refresh proves itself only with an observation completed after this request started.
       const started = params.relist
         ? {
-            at: Date.now(),
+            at: deps.store.now(),
             seq: observationSeqOf(memoryBinding(params)),
             scope: memoryBinding(params)?.fingerprint
           }
