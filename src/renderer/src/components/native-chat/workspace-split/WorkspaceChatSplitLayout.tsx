@@ -73,8 +73,10 @@ function useChatSplitActions(
     }
   }, [entry.anchorGroupId, focusAfterRemovalRef, split.expanded, split.panes])
   const toggle = () => {
-    focusWorkspaceChatSplitPane(entry)
-    if (useWorkspaceChatSplitStore.getState().split === split) {
+    if (
+      focusWorkspaceChatSplitPane(entry) &&
+      useWorkspaceChatSplitStore.getState().split === split
+    ) {
       restoring.current = !!split.expanded && isKeyboardOrVirtualFocus()
       useWorkspaceChatSplitStore.setState({ split: { ...split, expanded: !split.expanded } })
     }

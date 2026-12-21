@@ -3,7 +3,11 @@ import { useAppStore } from '@/store'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import type { AppState } from '@/store/types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { createWorkspaceChatSplitSelector, type WorkspaceChatSplit } from './workspace-chat-split'
+import {
+  createWorkspaceChatSplitSelector,
+  selectedWorkspaceChat,
+  type WorkspaceChatSplit
+} from './workspace-chat-split'
 
 const split: WorkspaceChatSplit = {
   layout: 'horizontal',
@@ -13,8 +17,8 @@ const split: WorkspaceChatSplit = {
   ]
 }
 
-function makeState(): AppState {
-  const tabs: Tab[] = split.panes.map((pane) => ({
+function makeState(panes = split.panes): AppState {
+  const tabs: Tab[] = panes.map((pane) => ({
     id: pane.tabId,
     entityId: `session-${pane.tabId}`,
     worktreeId: pane.worktreeId,
@@ -114,6 +118,18 @@ describe('workspace chat split ownership', () => {
     )
     expect(select({ ...state, activeWorktreeId: 'unrelated' })).toBeNull()
     expect(select({ ...state, activePendingCreationId: 'pending' })).toBeNull()
+  })
+
+  it('excludes shared bot homes on admission and when returning to an existing split', () => {
+    const shared = {
+      ...split.panes[1]!,
+      worktreeId: 'folder:shared~team~home',
+      owner: 'runtime:shared-bot-team' as const
+    }
+    const panes = [split.panes[0]!, shared]
+    const state = makeState(panes)
+    expect(selectedWorkspaceChat(state, shared.worktreeId)).toBeNull()
+    expect(createWorkspaceChatSplitSelector({ ...split, panes })(state)).toBeNull()
   })
 
   it('keeps a remote chat on its recorded host while the other pane is local', () => {
