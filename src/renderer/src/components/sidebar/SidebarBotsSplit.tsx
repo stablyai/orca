@@ -6,7 +6,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import {
   SIDEBAR_BOTS_MIN_HEIGHT,
-  SIDEBAR_PROJECTS_MIN_LIST_HEIGHT,
   computeSidebarBotsMaxHeight
 } from '../../../../shared/sidebar-bots-height'
 import { appStoreActions } from '@/store/actions'
@@ -77,13 +76,11 @@ export function holdSidebarBotsHeightForSearch(inside: Element): () => void {
   }
 }
 
-/** Holds the Projects list under a dragged Bots section; its min height makes Bots shrink first in flex layout. */
+/** Holds the Projects list; a dragged section may shrink it down to just the Projects header. */
 export function SidebarProjectsListSlot({
-  botsShown,
   collapsed = false,
   children
 }: {
-  botsShown: boolean
   /** Hidden, not unmounted, so the list keeps its scroll and open dialogs. */
   collapsed?: boolean
   children: React.ReactNode
@@ -92,7 +89,6 @@ export function SidebarProjectsListSlot({
     <div
       data-sidebar-projects-list=""
       className={cn('flex min-h-0 flex-1 flex-col', collapsed && 'hidden')}
-      style={botsShown ? { minHeight: SIDEBAR_PROJECTS_MIN_LIST_HEIGHT } : undefined}
     >
       {children}
     </div>
@@ -100,7 +96,7 @@ export function SidebarProjectsListSlot({
 }
 
 /** Wraps the Bots section so the seam between sections drags to split the sidebar height.
- * Flex shrink (not a measured budget) keeps the Projects minimum when fixed rows or the window change. */
+ * Flex shrink (not a measured budget) absorbs fixed-row and window changes. */
 export function SidebarBotsSplit({
   projectsCollapsed = false,
   projectsFirst = false,
