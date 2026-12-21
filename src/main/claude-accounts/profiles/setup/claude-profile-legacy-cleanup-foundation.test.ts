@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lock } from '../../../../shared/filesystem/file-lock'
+import type { ExclusiveMoveResult as MvRes } from '../../../filesystem/exclusive-move-helper'
 import * as glock from '../../../claude/configuration/claude-global-config-lock'
 import * as paths from '../claude-profile-paths'
 import * as io from './claude-profile-cleanup-io'
@@ -20,11 +21,30 @@ afterEach(() => void roots.splice(0).toReversed().forEach(rm))
 const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
 const snap = (id: string, sz = 10, c = 'a') => `${id}:${sz}:${c.repeat(64)}`
 const [rd, wr, ex] = [(p: string) => fs.readFileSync(p, 'utf8'), fs.writeFileSync, fs.existsSync]
-const [rdJ, eq] = [
-  (p: string) => JSON.parse(rd(p)),
-  (a: unknown, b: unknown) => expect(a).toEqual(b)
-]
+const rdJ = (p: string) => JSON.parse(rd(p))
 const wrJ = (p: string, v: unknown) => wr(p, `${JSON.stringify(v)}\n`)
+const eq = (a: unknown, b: unknown) => expect(a).toEqual(b)
+const rej = (p: Promise<unknown>, m: string) => expect(p).rejects.toThrow(m)
+const rejC = (p: Promise<unknown>, code: string) => expect(p).rejects.toMatchObject({ code })
+const idOf = (p: string) => ((s) => `${s.dev}:${s.ino}`)(fs.lstatSync(p, { bigint: true }))
+type Hook = (a: string, b: string) => MvRes | void
+const once = (hit: (a: string, b: string) => boolean, fn: () => void): Hook => {
+  let d = false
+  return (a, b) => void (!d && hit(a, b) && ((d = true), fn()))
+}
+type EK = 'other' | 'occupied' | 'unsupported'
+const errM = (kind: EK, code: string) => ({ ok: false as const, kind, code })
+const doMv = (a: string, b: string): MvRes =>
+  !ex(a)
+    ? errM('other', 'ENOENT')
+    : ex(b)
+      ? errM('occupied', 'EEXIST')
+      : (fs.renameSync(a, b), { ok: true })
+const mkMv = (retireDir: string, hook?: Hook) => ({
+  retireDir,
+  retireDirId: idOf(retireDir),
+  session: { held: () => true, move: async (a: string, b: string) => hook?.(a, b) ?? doMv(a, b) }
+})
 const buf = (v: unknown) =>
   v === undefined ? undefined : Buffer.from(typeof v === 'string' ? v : JSON.stringify(v))
 const parse = (s: string | Buffer) =>
@@ -70,221 +90,207 @@ describe('strict JSON, sync ledger & legacy settings filter', () => {
     const [dig, sl] = [sha('dark'), (v: unknown) => ({ statusLine: v })]
     const goods = [{}, { theme: dig, ...sl({ copied: dig, pending: true }) }, sl({}), sl(dig)]
     goods.forEach((g) => eq(flt.isValidSyncLedger(g), true))
-    const bads = [
-      { theme: 'not-a-sha256' },
-      { theme: { arbitrary: true } },
-      { theme: 42 },
-      sl({ copied: 'bad' }),
-      sl({ pending: false }),
-      sl({ copied: dig, extra: 1 })
-    ]
-    for (const bad of bads) {
+    const b1 = [{ theme: 'no-sha' }, { theme: { a: 1 } }, { theme: 42 }]
+    const b2 = [sl({ copied: 'bad' }), sl({ pending: false }), sl({ copied: dig, extra: 1 })]
+    for (const bad of [...b1, ...b2]) {
       expect(() => flt.validateSyncLedger(bad)).toThrow('Invalid sync ledger')
-      const r = () => plan('settings.json', { theme: 'dark' }, { theme: 'light' }, bad)
-      expect(r).toThrow('Invalid sync ledger')
+      expect(() => plan('settings.json', { theme: 'd' }, { theme: 'l' }, bad)).toThrow('ledger')
     }
   })
   it('handles missing personal settings.local.json, secret stripping, MCP divergence, and __proto__', () => {
     const [managed, prior] = [{ model: 'mine', theme: 'light' }, { theme: sha('light') }]
     eq(plan('settings.local.json', managed, undefined, prior), { kind: 'skip', outcome: 'absent' })
     const rem = plan('settings.local.json', managed, {}, prior)
-    eq(rem.kind, 'replace')
-    if (rem.kind !== 'skip') {
-      eq([JSON.parse(rem.nextText!), rem.nextRecord], [{ model: 'mine' }, {}])
-    }
+    const remOut = rem.kind === 'replace' && [JSON.parse(rem.nextText!), rem.nextRecord]
+    eq(remOut, [{ model: 'mine' }, {}])
     const priv = { env: { ANTHROPIC_API_KEY: 'sk-personal' } }
     const del = plan('settings.local.json', priv, priv)
     eq(del, { kind: 'delete', nextRecord: {}, outcome: 'synced' })
-    const base = { command: 'npx', args: ['a'] }
-    const edited = { command: 'npx', args: ['custom'] }
+    const [base, edited] = [
+      { command: 'npx', args: ['a'] },
+      { command: 'npx', args: ['custom'] }
+    ]
     const copied = { ...base, headers: { Authorization: 'Bearer p' } }
-    const mcp = { copied, editedArgs: { command: 'npx', args: ['orig'] } }
     const env = { ANTHROPIC_API_KEY: 'sk-p', SHARED: 'v1' }
+    const mcp = { copied, editedArgs: { command: 'npx', args: ['orig'] } }
     const personal = { theme: 'dark', apiKeyHelper: '/bin/personal', env, mcpServers: mcp }
     const aEnv = { ...env, ANTHROPIC_AUTH_TOKEN: 'acct-own' }
     const aMcp = { copied, editedArgs: edited }
     const acct = { ...personal, APIKEYHELPER: '/bin/personal', env: aEnv, mcpServers: aMcp }
     const res = plan('settings.json', acct, personal, { theme: sha('dark') })
-    eq(res.kind, 'replace')
-    if (res.kind !== 'skip') {
-      const eEnv = { ANTHROPIC_AUTH_TOKEN: 'acct-own', SHARED: 'v1' }
-      const eMcp = { copied: base, editedArgs: edited }
-      eq(JSON.parse(res.nextText!), {
-        theme: 'dark',
-        APIKEYHELPER: '/bin/personal',
-        env: eEnv,
-        mcpServers: eMcp
-      })
-    }
+    const eEnv = { ANTHROPIC_AUTH_TOKEN: 'acct-own', SHARED: 'v1' }
+    const eMcp = { copied: base, editedArgs: edited }
+    const exp = { theme: 'dark', APIKEYHELPER: '/bin/personal', env: eEnv, mcpServers: eMcp }
+    eq(res.kind === 'replace' && JSON.parse(res.nextText!), exp)
     const protoPer = '{"__proto__":{"test":true},"model":"a"}'
     const p1 = plan('settings.json', '{}', protoPer, '{}')
-    eq(p1.kind, 'replace')
-    if (p1.kind === 'replace') {
-      expect(p1.nextText).toContain('"__proto__"')
-      expect(p1.nextText).toContain('"model": "a"')
-      eq(plan('settings.json', p1.nextText!, protoPer, p1.nextRecord).kind, 'noop')
-    }
+    eq(p1.kind === 'replace' && p1.nextText!.includes('"__proto__"'), true)
+    eq(p1.kind === 'replace' && p1.nextText!.includes('"model": "a"'), true)
+    const p2 = p1.kind === 'replace' && plan('settings.json', p1.nextText!, protoPer, p1.nextRecord)
+    eq(p2 && p2.kind, 'noop')
   })
 })
 describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () => {
-  it('refuses swaps, non-canonical paths, quarantine collisions, and lost-lock retire', async () => {
+  it('requires atomic mover, refuses swaps/non-canonical paths, and restores replaced tx', async () => {
     const root = makeRoot('orca-cleanup-io-')
     const [parentDir, foreign, parked] = ['acct', 'foreign', 'parked'].map((n) => join(root, n))
-    const [txDir, retireDir] = [join(parentDir, '.cleanup-tx'), join(parentDir, '.cleanup-retire')]
-    ;[txDir, retireDir, foreign].forEach((d) => fs.mkdirSync(d, { recursive: true }))
-    const [parentId, dirId, retireDirId] = await Promise.all(
-      [parentDir, txDir, retireDir].map(io.assertRealDir)
-    )
-    const ctx: io.OwnedTxIdentity = { parentDir, parentId, dir: txDir, dirId }
+    const [txDir, rDir] = [join(parentDir, '.cleanup-tx'), join(parentDir, '.cleanup-retire')]
+    ;[txDir, rDir, foreign].forEach((d) => fs.mkdirSync(d, { recursive: true }))
+    const [parentId, dirId] = await Promise.all([parentDir, txDir].map(io.assertRealDir))
+    const baseCtx: io.OwnedTxIdentity = { parentDir, parentId, dir: txDir, dirId }
+    const mvCtx: io.OwnedTxIdentity = { ...baseCtx, ...mkMv(rDir) }
     const symP = join(root, 'sym-acct')
     fs.symlinkSync(parentDir, symP, 'junction')
-    const dotC = { ...ctx, parentDir: `${parentDir}/.`, dir: `${parentDir}/./.cleanup-tx` }
-    const symC = { ...ctx, parentDir: symP, dir: join(symP, '.cleanup-tx') }
+    const dotC = { ...baseCtx, parentDir: `${parentDir}/.`, dir: `${parentDir}/./.cleanup-tx` }
+    const symC = { ...baseCtx, parentDir: symP, dir: join(symP, '.cleanup-tx') }
     eq([await io.verifyOwnedTxPaths(dotC), await io.verifyOwnedTxPaths(symC)], [false, false])
     const [txPath, lockPath] = [join(txDir, 'tx.json'), join(txDir, 'tx.lock')]
     const [fTx, fLock] = [join(foreign, 'tx.json'), join(foreign, 'tx.lock')]
-    wr(lockPath, '')
-    wr(fTx, 'sentinel-tx')
-    wr(fLock, 'sentinel-lock')
-    const retire = (txFileId: string, extra?: Partial<io.OwnedTxIdentity>) =>
-      io.retireCompletedCleanupTx({ ...ctx, ...extra, txPath, txFileId })
+    void (wr(lockPath, ''), wr(fTx, 'sentinel-tx'), wr(fLock, 'sentinel-lock'))
+    const ret = (id: string, c = mvCtx) =>
+      io.retireCompletedCleanupTx({ ...c, txPath, txFileId: id })
     const swap = () => (fs.renameSync(txDir, parked), fs.symlinkSync(foreign, txDir, 'junction'))
     const restore = () => (rm(txDir), fs.renameSync(parked, txDir))
     const sents = () => [rd(fTx), rd(fLock)]
-    const lSt = fs.lstatSync(lockPath, { bigint: true })
-    const txId = await io.writePrivateJsonAtomic(ctx, txPath, baseRec())
-    eq(await io.unlinkVerifiedOwnedFile(ctx, lockPath, `${lSt.dev}:${lSt.ino}`), 'mismatch')
-    const lost = await retire(txId, { session: { held: () => false } })
-    eq([lost, ex(lockPath), ex(txPath)], ['refused', true, true])
+    const txId = await io.writePrivateJsonAtomic(mvCtx, txPath, baseRec())
+    eq(await io.unlinkVerifiedOwnedFile(mvCtx, lockPath, idOf(lockPath)), 'mismatch')
+    eq([await ret(txId, baseCtx), ex(txPath)], ['refused', true])
+    const lost = await ret(txId, { ...mvCtx, session: { held: () => false } })
+    eq([lost, ex(txPath)], ['refused', true])
     swap()
-    eq([await retire(txId), sents()], ['refused', ['sentinel-tx', 'sentinel-lock']])
-    rm(txDir)
-    fs.mkdirSync(txDir, { recursive: true })
-    wr(txPath, 'new-dir-tx')
-    wr(lockPath, 'new-dir-lock')
-    eq([await retire(txId), rd(txPath), rd(lockPath)], ['refused', 'new-dir-tx', 'new-dir-lock'])
+    eq([await ret(txId), sents()], ['refused', ['sentinel-tx', 'sentinel-lock']])
+    void (rm(txDir), fs.mkdirSync(txDir), wr(txPath, 'new-tx'), wr(lockPath, 'new-lk'))
+    eq([await ret(txId), rd(txPath), rd(lockPath)], ['refused', 'new-tx', 'new-lk'])
     restore()
-    eq([await retire(txId), ex(txPath), ex(lockPath)], ['retired', false, true])
+    eq([await ret(txId), ex(txPath), ex(lockPath)], ['retired', false, true])
     const holdPath = join(txDir, 's0-hold')
-    const { snap: hSnap } = await io.writeExclusiveFile(holdPath, Buffer.from('{"a":1}\n'))
-    eq(await io.retireHold(ctx, holdPath, hSnap), 'retired')
-    const { snap: hSnap2 } = await io.writeExclusiveFile(holdPath, Buffer.from('{"a":1}\n'))
+    const { snap: hSnap } = await io.writeExclusiveFile(holdPath, Buffer.from('{"a":1}\n'), mvCtx)
+    eq(await io.retireHold(mvCtx, holdPath, hSnap), 'retired')
+    const { snap: hSnap2 } = await io.writeExclusiveFile(holdPath, Buffer.from('{"a":1}\n'), mvCtx)
     wr(holdPath, '{"lateWrite":true}\n')
-    const hRes = await io.retireHold(ctx, holdPath, hSnap2)
+    const hRes = await io.retireHold(mvCtx, holdPath, hSnap2)
     eq([hRes, rd(holdPath)], ['conflict', '{"lateWrite":true}\n'])
-    const txId2 = await io.writePrivateJsonAtomic(ctx, txPath, baseRec())
-    const realLink = fsp.link
-    const spyL = (fn: (b: string) => void) =>
-      vi.spyOn(fsp, 'link').mockImplementationOnce(async (a, b) => (fn(String(b)), realLink(a, b)))
-    using _l1 = spyL(() => swap())
-    eq([await retire(txId2), sents()], ['refused', ['sentinel-tx', 'sentinel-lock']])
-    restore()
-    const foreignFile = join(root, 'foreign-file.json')
-    wr(foreignFile, 'foreign-inode')
-    using _l2 = spyL(() => fs.renameSync(foreignFile, txPath))
-    eq([await retire(txId2), rd(txPath)], ['refused', 'foreign-inode'])
-    const txIdQ = await io.writePrivateJsonAtomic(ctx, txPath, baseRec())
-    let capQ = ''
-    using _lQ = spyL((b) => ((capQ = b), wr(b, 'quarantine-foreign')))
-    eq([await retire(txIdQ), rd(capQ), ex(txPath)], ['refused', 'quarantine-foreign', true])
-    rm(dirname(capQ))
-    const txId3 = await io.writePrivateJsonAtomic(ctx, txPath, baseRec())
-    const qItem = join(retireDir, 'item')
-    const move = async (a: string, b: string) =>
-      ex(b)
-        ? ({ ok: false, kind: 'occupied', code: 'EEXIST' } as const)
-        : (fs.renameSync(a, b), { ok: true } as const)
-    const mvCtx = { ...ctx, retireDir, retireDirId, session: { held: () => true, move } }
+    const txId2 = await io.writePrivateJsonAtomic(mvCtx, txPath, baseRec())
+    const repl = join(root, 'foreign-tx.json')
+    wr(repl, 'replacement-tx')
+    const hTx = once(
+      (a) => a === txPath,
+      () => fs.renameSync(repl, txPath)
+    )
+    eq(
+      [await ret(txId2, { ...baseCtx, ...mkMv(rDir, hTx) }), rd(txPath)],
+      ['refused', 'replacement-tx']
+    )
+    const txId3 = await io.writePrivateJsonAtomic(mvCtx, txPath, baseRec())
+    const qItem = join(rDir, 'item')
     wr(qItem, 'occupied-quarantine')
-    eq([await retire(txId3, mvCtx), rd(qItem)], ['refused', 'occupied-quarantine'])
+    eq([await ret(txId3), rd(qItem), ex(txPath)], ['refused', 'occupied-quarantine', true])
     rm(qItem)
     const realUnl = fsp.unlink
     using _u = vi.spyOn(fsp, 'unlink').mockImplementationOnce(async (t) => (swap(), realUnl(t)))
-    eq([await retire(txId3, mvCtx), sents()], ['retired', ['sentinel-tx', 'sentinel-lock']])
+    eq([await ret(txId3), sents()], ['retired', ['sentinel-tx', 'sentinel-lock']])
   })
-  it('enforces 4 MiB cap, O(1) stage slot, failed-restore no-downgrade, and lock', async () => {
+  it('enforces safe async lock, atomic move races, nlink=2 recovery, O(1) stage & 4 MiB cap', async () => {
     const root = makeRoot('orca-cleanup-verify-')
     const [dataRoot, userHome] = [join(root, 'data'), join(root, 'user')]
     const host = { runtime: 'host', executionHostId: 'local' } as const
     const profile = paths.describeClaudeProfile(dataRoot, 'acct1', host)
-    fs.mkdirSync(profile.home, { recursive: true })
+    const rDir = join(dirname(profile.home), '.ret')
+    const [txD, tRet] = [join(root, 'tx'), join(root, '.r')]
+    ;[profile.home, rDir, txD, tRet].forEach((d) => fs.mkdirSync(d, { recursive: true }))
     const homeId = await io.assertRealDir(profile.home)
     const [reg, sym, hard, big] = ['reg', 'sym', 'hard', 'big'].map((n) => join(root, `${n}.json`))
-    wr(reg, '{}')
-    fs.symlinkSync(reg, sym)
-    fs.linkSync(reg, hard)
-    await expect(io.readVerifiedFile(sym)).rejects.toThrow('Unsafe')
-    await expect(io.readVerifiedFile(hard)).rejects.toThrow('Unsafe')
+    void (wr(reg, '{}'), fs.symlinkSync(reg, sym), fs.linkSync(reg, hard))
+    await rej(io.readVerifiedFile(sym), 'Unsafe')
+    await rej(io.readVerifiedFile(hard), 'Unsafe')
     const bigBuf = Buffer.alloc(io.CLEANUP_MAX_BYTES + 1, 0x20)
     wr(big, bigBuf)
-    await expect(io.readVerifiedFile(big)).rejects.toThrow('File too large')
-    const bigSt = fs.lstatSync(big, { bigint: true })
+    await rej(io.readVerifiedFile(big), 'File too large')
     const bigH = createHash('sha256').update(bigBuf).digest('hex')
-    eq(await io.verifySlot(big, `${bigSt.dev}:${bigSt.ino}:${bigBuf.length}:${bigH}`), 'mismatch')
-    const [tmpF, tmpS] = [join(root, 'sync-fail.tmp'), join(root, 'stat-fail.tmp')]
+    eq(await io.verifySlot(big, `${idOf(big)}:${bigBuf.length}:${bigH}`), 'mismatch')
+    const [tmpF, tmpS] = [join(txD, 'sync-fail.tmp'), join(txD, 'stat-fail.tmp')]
+    const [rId, dId] = [idOf(root), idOf(txD)]
+    const tCtx = { parentDir: root, parentId: rId, dir: txD, dirId: dId, ...mkMv(tRet) }
     const realOpen = fsp.open
     const spyOpen = (patch: (fh: fsp.FileHandle, f: unknown) => void) =>
       vi.spyOn(fsp, 'open').mockImplementation(async (...a) => {
         const fh = await realOpen(...a)
         return (patch(fh, a[1]), fh)
       })
-    {
-      using _o1 = spyOpen((fh) =>
-        vi.spyOn(fh, 'sync').mockRejectedValueOnce(new Error('disk sync'))
-      )
-      await expect(io.writeExclusiveFile(tmpF, Buffer.from('x'))).rejects.toThrow('disk sync')
-      eq(ex(tmpF), false)
+    using o1 = spyOpen((fh) => vi.spyOn(fh, 'sync').mockRejectedValueOnce(new Error('disk')))
+    await rej(io.writeExclusiveFile(tmpF, Buffer.from('x'), tCtx), 'disk')
+    void (eq(ex(tmpF), false), o1.mockRestore())
+    const failS = async () => {
+      void (fs.renameSync(tmpS, `${tmpS}.p`), wr(tmpS, 'foreign'))
+      throw new Error('stat')
     }
-    {
-      const failS = async () => {
-        fs.renameSync(tmpS, `${tmpS}.parked`)
-        wr(tmpS, 'foreign-sentinel')
-        throw new Error('stat failed')
-      }
-      using _o2 = spyOpen((fh) => vi.spyOn(fh, 'stat').mockImplementationOnce(failS))
-      await expect(io.writeExclusiveFile(tmpS, Buffer.from('x'))).rejects.toThrow('stat fail')
-      eq(rd(tmpS), 'foreign-sentinel')
-    }
-    const mPath = paths.claudeProfileMarkerPath(profile)
-    const heldPath = `${mPath}.held`
+    using o2 = spyOpen((fh) => vi.spyOn(fh, 'stat').mockImplementationOnce(failS))
+    await rej(io.writeExclusiveFile(tmpS, Buffer.from('x'), tCtx), 'stat')
+    void (eq(rd(tmpS), 'foreign'), o2.mockRestore())
+    const mp = paths.claudeProfileMarkerPath(profile)
+    const [hp, sp, lp] = [`${mp}.held`, `${mp}.stage`, `${mp}.lock`]
     const unv = { version: 1, accountId: 'acct1', runtime: 'host' }
-    const [v1, v2] = [
-      { ...unv, cleanupVersion: 1 },
-      { ...unv, cleanupVersion: 2 }
-    ]
-    const pub = (cv: number, id = homeId) =>
-      io.publishClaudeProfileMarker({ profile, cleanupVersion: cv, expectedHomeIdentity: id })
-    const realLink = fsp.link
-    const eNotsup = () => Object.assign(new Error('unsupported'), { code: 'ENOTSUP' })
-    const rejN = () => Promise.reject(eNotsup())
-    using _en = vi.spyOn(fsp, 'link').mockImplementationOnce(async () => (wrJ(mPath, v2), rejN()))
-    await expect(pub(1)).rejects.toThrow('unsupported')
-    eq(rdJ(mPath), v2)
-    {
-      const f23 = async (a: fs.PathLike, b: fs.PathLike) =>
-        String(b) === mPath ? rejN() : realLink(a, b)
-      using _f23 = vi.spyOn(fsp, 'link').mockImplementation(f23)
-      await expect(pub(3)).rejects.toThrow('unsupported')
+    const [v1, v2, v3, v4] = [1, 2, 3, 4].map((n) => ({ ...unv, cleanupVersion: n }))
+    const pub = (cv: number, hook?: Hook, id = homeId) => {
+      const o = { profile, cleanupVersion: cv, expectedHomeIdentity: id, ...mkMv(rDir, hook) }
+      return io.publishClaudeProfileMarker(o)
     }
-    eq([ex(mPath), rdJ(heldPath)], [false, v2])
-    eq([await pub(1), rdJ(mPath), ex(heldPath)], ['preserved-higher', v2, false])
-    wrJ(mPath, unv)
+    for (const liveRec of [unv, v1]) {
+      void (wrJ(mp, liveRec), wr(lp, 'FOREIGN'), fs.utimesSync(lp, 0, 0))
+      const fId = idOf(lp)
+      await rej(pub(1), 'locked')
+      eq([rd(lp), idOf(lp), rdJ(mp)], ['FOREIGN', fId, liveRec])
+      rm(lp)
+      for (const n of [10, 100]) {
+        fs.mkdirSync(lp)
+        Array.from({ length: n }, (_, i) => wr(join(lp, `c-${i}`), `c${i}`))
+        fs.utimesSync(lp, 0, 0)
+        await rej(pub(1), 'locked')
+        void (eq(fs.readdirSync(lp).length, n), rm(lp))
+      }
+    }
+    wrJ(mp, v1)
+    const onPark = (a: string, b: string) => a === mp && b === hp
+    const addSent = once(onPark, () => wr(join(lp, 'sentinel'), 'KEEP'))
+    eq([await pub(2, addSent), rd(join(lp, 'sentinel'))], ['written', 'KEEP'])
+    void (rm(lp), wrJ(mp, v1))
+    const lpPark = `${lp}.park`
+    const repLk = once(onPark, () => (fs.renameSync(lp, lpPark), fs.mkdirSync(lp)))
+    eq([await pub(2, repLk), ex(lp), ex(lpPark)], ['written', true, true])
+    void (rm(lp), rm(lpPark))
+    const noBin = { profile, expectedHomeIdentity: homeId, openMove: { program: join(root, 'no') } }
+    await rejC(io.publishClaudeProfileMarker({ ...noBin, cleanupVersion: 3 }), 'cross-filesystem')
+    const fast = await io.publishClaudeProfileMarker({ ...noBin, cleanupVersion: 2 })
+    eq([rdJ(mp), fast], [v2, 'unchanged'])
+    for (const before of [true, false]) {
+      wrJ(mp, v1)
+      const r4 = join(root, `v4-${String(before)}.json`)
+      const hit = (a: string, b: string) => (before ? a === mp && b === hp : a === sp && b === mp)
+      const h = once(hit, () => (wrJ(r4, v4), fs.renameSync(r4, mp)))
+      eq([await pub(2, h), rdJ(mp), ex(hp), ex(sp)], ['preserved-higher', v4, false, false])
+    }
+    wrJ(mp, v2)
+    const nsup: Hook = (_, b) => (b === mp ? errM('unsupported', 'ENOTSUP') : undefined)
+    await rejC(pub(3, nsup), 'cross-filesystem')
+    eq([ex(mp), rdJ(hp), ex(sp)], [false, v2, false])
+    eq([await pub(1), rdJ(mp), ex(hp)], ['preserved-higher', v2, false])
+    wrJ(mp, unv)
     const syncW = paths.prepareClaudeProfileDirectory(dataRoot, profile, userHome)
-    {
-      let raced = false
-      using _rc = vi.spyOn(fsp, 'link').mockImplementation(async (a, b) => {
-        if (!raced && String(b) === heldPath) {
-          raced = true
-          expect(() => syncW.markSetUp(2)).toThrow('locked')
-          wrJ(mPath, v2)
-        }
-        return realLink(a, b)
-      })
-      eq(await pub(1), 'preserved-higher')
+    const chkLk = once(onPark, () => expect(() => syncW.markSetUp(2)).toThrow('locked'))
+    eq(await pub(1, chkLk), 'written')
+    for (const [cv, res, obj] of [
+      [2, 'unchanged', v2],
+      [3, 'written', v3]
+    ] as const) {
+      void (wrJ(mp, v2), wrJ(hp, v1), fs.linkSync(mp, sp))
+      const got = await pub(cv)
+      eq([got, rdJ(mp), fs.lstatSync(mp).nlink, ex(sp), ex(hp)], [res, obj, 1, false, false])
     }
-    const listExt = (re: RegExp) => fs.readdirSync(dirname(mPath)).filter((n) => re.test(n))
-    eq([rdJ(mPath), listExt(/\.held$/)], [v2, []])
-    wrJ(mPath, v1)
+    void (wrJ(mp, v2), wr(sp, 'foreign-stage'))
+    await expect(pub(3)).rejects.toThrow()
+    eq([rd(sp), rdJ(mp)], ['foreign-stage', v2])
+    void (rm(sp), wrJ(mp, v1))
+    const listExt = (re: RegExp) => fs.readdirSync(dirname(mp)).filter((n) => re.test(n))
     {
       using _sf = spyOpen((fh, f) => {
         if ((Number(f) & fs.constants.O_EXCL) !== 0) {
@@ -293,29 +299,21 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
       })
       for (const n of [10, 90]) {
         for (let i = 0; i < n; i++) {
-          await expect(pub(2)).rejects.toThrow('first stat')
+          await rej(pub(2), 'first stat')
         }
         expect(listExt(/\.(stage|tmp)$/).length).toBeLessThanOrEqual(1)
       }
     }
-    eq([await pub(2), rdJ(mPath), listExt(/\.(stage|tmp)$/)], ['written', v2, []])
-    wr(`${mPath}.stage`, 'foreign-stage')
-    await expect(pub(3)).rejects.toThrow()
-    eq(
-      [rd(`${mPath}.stage`), rdJ(mPath), listExt(/\.(stage|tmp)$/).length],
-      ['foreign-stage', v2, 1]
-    )
-    rm(`${mPath}.stage`)
-    fs.rmSync(mPath, { force: true })
+    eq([await pub(2), rdJ(mp), listExt(/\.(stage|tmp)$/)], ['written', v2, []])
+    rm(mp)
     expect(await Promise.all([pub(1), pub(2)])).toContain('written')
-    eq(rdJ(mPath), v2)
-    Array.from({ length: 20 }, (_, i) => wr(join(dirname(mPath), `sib-${i}.txt`), 'x'))
+    Array.from({ length: 20 }, (_, i) => wr(join(dirname(mp), `sib-${i}.txt`), 'x'))
     using rSpy = vi.spyOn(fsp, 'readdir')
     for (let i = 0; i < 10; i++) {
       eq(await pub(2), 'unchanged')
     }
-    eq([rSpy.mock.calls.length, listExt(/\.(stage|tmp)$/)], [0, []])
-    await expect(pub(3, '999:999')).rejects.toThrow('Home changed')
+    eq([rdJ(mp), rSpy.mock.calls.length, listExt(/\.(stage|tmp)$/)], [v2, 0, []])
+    await rej(pub(3, undefined, '999:999'), 'Home changed')
   })
   it('strictly validates TxRecord schema, canonical dev:ino, and 4 MiB caps', () => {
     const mkOp = (p: Partial<io.ActiveOp> = {}): io.ActiveOp => ({
@@ -338,13 +336,14 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     const [s1, s2] = [snap('1:1'), snap('1:2', 10, 'c')]
     const [s9, s10] = [snap('1:9', 10, 'd'), snap('1:10', 12, 'e')]
     const two = (op: io.ActiveOp) => baseRec({ baseline: mkBase(s1, s2), surfaces: both, op })
-    const goods = [
+    const gSync = two(mkOp({ step: 'sync', expectedTarget: s9, stageSnap: s10 }))
+    const gs = [
       baseRec({ op: rep }),
       baseRec({ op: del }),
-      baseRec({ status: 'done', surfaces: done, op: null }),
-      two(mkOp({ step: 'sync', expectedTarget: s9, stageSnap: s10 }))
+      baseRec({ status: 'done', surfaces: done }),
+      gSync
     ]
-    goods.forEach((g) => expect(parseTx(g)).not.toBeNull())
+    gs.forEach((g) => expect(parseTx(g)).not.toBeNull())
     ;['10:020', '010:20'].forEach((id) => eq(parseTx(baseRec({ homeIdentity: id }), id), null))
     const badOp = (op: io.ActiveOp, p: object) => ({ ...baseRec(), op: { ...op, ...p } })
     const bads: unknown[] = [
@@ -375,18 +374,16 @@ describe('Claude global config lock ordering and non-reentrancy', () => {
   it('rejects re-entrant calls (including aliases) and orders primary before legacy', async () => {
     const root = makeRoot('orca-lock-order-')
     const [p, l] = [join(root, '.claude.json'), join(root, '.config.json')]
-    const both = glock.withClaudeGlobalConfigLocks
-    wr(p, '{}')
-    wr(l, '{}')
-    const re = glock.runSerializedForClaudeConfig(p, () =>
-      glock.withClaudeGlobalConfigLock(join(root, '.', '.claude.json'), async () => 1)
-    )
-    await expect(re).rejects.toThrow('deadlock')
-    const ps = [
+    const [both, ser] = [glock.withClaudeGlobalConfigLocks, glock.runSerializedForClaudeConfig]
+    const glk = glock.withClaudeGlobalConfigLock
+    const reSer = (f: string, fn: () => Promise<unknown> = async () => 1) =>
+      rej(ser(f, fn), 'deadlock')
+    void (wr(p, '{}'), wr(l, '{}'))
+    await reSer(p, () => glk(join(root, '.', '.claude.json'), async () => 1))
+    for (const [held, other] of [
       [p, l],
       [l, p]
-    ]
-    for (const [held, other] of ps) {
+    ]) {
       const rel = await lock(held, { lockfilePath: `${held}.lock`, realpath: false })
       try {
         eq([await both(p, l, async () => 'ran'), ex(`${other}.lock`)], ['locked', false])
@@ -394,11 +391,7 @@ describe('Claude global config lock ordering and non-reentrancy', () => {
         await rel()
       }
     }
-    const ran = await both(p, l, async () => {
-      await expect(glock.runSerializedForClaudeConfig(p, async () => 1)).rejects.toThrow('deadlock')
-      await expect(glock.runSerializedForClaudeConfig(l, async () => 1)).rejects.toThrow('deadlock')
-      return 'ok'
-    })
+    const ran = await both(p, l, async () => (await reSer(p), await reSer(l), 'ok'))
     eq([ran, await both(p, p, async () => 'same')], ['ok', 'same'])
   })
 })
