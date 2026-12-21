@@ -50,26 +50,25 @@ export function submitPointerThroughChannel(args: {
     outcome: AgentPromptOutcome,
     releasePhases: readonly number[] = [MAILBOX_POINTER_ENTER_ATTEMPTED]
   ): void => {
-    if (!state.isCurrentFlight(ptyId, flight)) {
-      // A retired flight left its mail attempted; a refusal proves it never arrived, so it goes again.
-      if (outcome === 'refused') {
-        try {
-          args.getDb()?.releaseMailboxPointerEnter(ids, target, releasePhases)
-          args.redrive(mailboxHandle, true)
-        } catch {
-          // Runtime teardown can close the DB while a submission is settling.
-        }
-      }
-      return
-    }
     if (outcome === 'refused') {
-      // The flight holds until the release lands: settled first, a working edge would mark the mail delivered.
+      // A refusal proves the mail never arrived. Until the release lands a current flight holds (settled
+      // first, a working edge would mark the mail delivered) and a retired one's mail stays reserved.
       try {
         args.getDb()?.releaseMailboxPointerEnter(ids, target, releasePhases)
       } catch {
         setTimeout(() => settleWith(outcome, releasePhases), REFUSED_PROMPT_RETRY_MS).unref?.()
         return
       }
+    }
+    if (!state.isCurrentFlight(ptyId, flight)) {
+      if (outcome === 'refused') {
+        try {
+          args.redrive(mailboxHandle, true)
+        } catch {
+          // Runtime teardown can close the DB while a submission is settling.
+        }
+      }
+      return
     }
     // Refused mail waits for its scheduled retry, not the parked delivery this settle drains.
     let excluded: string | null = null
