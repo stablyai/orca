@@ -28,7 +28,7 @@ type RetainedPaneHostProps = {
   /** Outside its group's DOM, so it carries the group's unfocused state for its own styling. */
   unfocusedSplitGroup?: boolean
   onFocusOwningGroup?: (groupId: string) => void
-  onPointerDownCapture?: React.PointerEventHandler<HTMLDivElement>
+  onActivate?: () => boolean
   /** Called with the host each time it turns visible, including when it mounts visible. */
   onShown?: (host: HTMLElement) => void
   children: React.ReactNode
@@ -44,7 +44,7 @@ export function RetainedPaneHost({
   fitTerminal = false,
   unfocusedSplitGroup = false,
   onFocusOwningGroup,
-  onPointerDownCapture,
+  onActivate,
   onShown,
   children,
   ...identity
@@ -151,6 +151,29 @@ export function RetainedPaneHost({
     }
   }, [groupId, onFocusOwningGroup])
 
+  const onInteractionCapture = onActivate
+    ? (event: React.SyntheticEvent<HTMLDivElement>) => {
+        if (event.target === event.currentTarget) {
+          if (event.type === 'focus') {
+            return
+          }
+          if ('key' in event) {
+            if (event.key !== 'Tab' && event.key !== 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+            }
+            return
+          }
+        }
+        if (onActivate()) {
+          return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+        // Keep typing out of both composers after an activation refusal.
+        event.currentTarget.focus({ preventScroll: true })
+      }
+    : undefined
   const paneFrame = useTabGroupOverlayFrame(worktreeId, groupId)
 
   return (
@@ -166,8 +189,13 @@ export function RetainedPaneHost({
       inert={!isVisible}
       aria-hidden={!isVisible}
       onPointerDown={focusGroup}
-      onPointerDownCapture={onPointerDownCapture}
-      onFocusCapture={focusGroup}
+      tabIndex={onInteractionCapture ? -1 : undefined}
+      onPointerDownCapture={onInteractionCapture}
+      onClickCapture={onInteractionCapture}
+      onContextMenuCapture={onInteractionCapture}
+      onKeyDownCapture={onInteractionCapture}
+      onBeforeInputCapture={onInteractionCapture}
+      onFocusCapture={onInteractionCapture ?? focusGroup}
     >
       {awaitsFirstFallbackRect ? null : children}
     </div>
