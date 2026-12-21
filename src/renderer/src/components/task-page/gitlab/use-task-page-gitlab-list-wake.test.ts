@@ -4,7 +4,6 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 const listIssues = vi.fn(async (_args: { wakeWslDistro?: boolean }) => ({ items: [] }))
@@ -17,6 +16,7 @@ vi.mock('./use-task-page-gitlab-todos-loading', () => ({
 
 import { useAppStore } from '@/store'
 import { useTaskPageGitLabLoading } from './use-task-page-gitlab-loading'
+import { spendGitHubLandingEntry } from '../github/refresh/task-page-github-landing-wake'
 import { runTaskPageGitHubLandingRefresh } from '../github/refresh/task-page-github-landing-refresh-run'
 import type { TaskPageGitHubLandingRefreshModel } from '../github/refresh/task-page-github-landing-refresh-model'
 import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
@@ -49,6 +49,7 @@ const model = (
   selectedReposKey,
   primaryRepo: repoRow(),
   taskSource,
+  visibleTaskProviders: taskSource === 'gitlab' ? ['github', 'gitlab'] : ['github'],
   setGitlabItems: vi.fn(),
   setGitlabLoading,
   setGitlabError: vi.fn(),
@@ -68,8 +69,7 @@ const model = (
   setGitlabListQueryKey: vi.fn(),
   unreachableTaskSourceHostIds: new Set<ExecutionHostId>(),
   unreachableTaskSourceHostKey: '',
-  recheckUnreachableTaskSourceHosts: vi.fn(),
-  visibleTaskProviders: ['github', 'gitlab'] satisfies TaskProvider[]
+  recheckUnreachableTaskSourceHosts: vi.fn()
 })
 
 it('wakes on entering a one-repo list and not when its selection key is rewritten', async () => {
@@ -150,6 +150,19 @@ it('spends an entry made on a settled list when the page leaves GitLab, so the f
   view.rerender(atSource('github'))
   view.rerender(atSource('gitlab'))
   await waitFor(() => expect(wakes()).toEqual([undefined, undefined]))
+})
+
+it('spends an entry re-made on a settled list when a background flap hides GitLab', async () => {
+  const view = renderHook(
+    ({ taskSource }: { taskSource: Source }) =>
+      useTaskPageGitLabLoading(model('repo-a', 'issues', taskSource)),
+    { initialProps: atSource('gitlab') }
+  )
+  await settled()
+  enterTasks('gitlab')
+  view.rerender(atSource('github'))
+  // The page's GitHub landing pass on the GitHub-only page the flap shows.
+  expect(spendGitHubLandingEntry(['github'])).toBeNull()
 })
 
 it('wakes an entry made after leaving GitLab, though the list settled before', async () => {

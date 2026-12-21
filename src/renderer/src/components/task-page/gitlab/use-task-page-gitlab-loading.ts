@@ -1,5 +1,5 @@
 import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
@@ -58,7 +58,6 @@ type GitLabLoadingInput = Pick<
   | 'unreachableTaskSourceHostIds'
   | 'unreachableTaskSourceHostKey'
   | 'recheckUnreachableTaskSourceHosts'
-  | 'visibleTaskProviders'
 >
 
 export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model: Model): Model {
@@ -81,8 +80,6 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     recheckUnreachableTaskSourceHosts
   } = model
   const gitlabQuery = appliedGitlabSearch.trim()
-  // An entry into a GitLab the page hides is GitHub's, so leaving GitLab must not spend it.
-  const readVisibleProviders = useEffectEvent(() => model.visibleTaskProviders)
   const currentListQueryKey = gitLabListQueryKey(
     gitlabView,
     activeGitlabFilter,
@@ -96,6 +93,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
   const settledIntentRef = useRef<string | null>(null)
   // The user's entry into GitLab, held until a read for it settles: a re-run before then still wakes.
   const enteredRef = useRef(false)
+  // Whether the last pass showed GitLab: only leaving it spends an entry, not a pass that never showed it.
+  const shownRef = useRef(false)
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
     // Consumed before any early return, so a Refresh that loads nothing here is never replayed later.
@@ -106,11 +105,16 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     if (taskSource !== 'gitlab') {
       // Coming back to GitLab opens the list again, but only the user's entry may wake (E9).
       // An entry made while GitLab already showed is spent here, so a flap back is no user act.
-      useAppStore.getState().consumeTaskOpenAct('gitlab', readVisibleProviders())
+      // One into a GitLab the page never showed is left for the source it falls back to.
+      if (shownRef.current) {
+        useAppStore.getState().consumeTaskOpenAct('gitlab')
+      }
+      shownRef.current = false
       settledIntentRef.current = null
       enteredRef.current = false
       return
     }
+    shownRef.current = true
     if (gitlabView === 'todos') {
       // Coming back from todos is the user's tab click: the list it opens is a user act.
       settledIntentRef.current = ''

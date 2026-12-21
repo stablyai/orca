@@ -136,7 +136,6 @@ it('wakes GitHub for an entry into the GitLab the page hides, after the GitLab h
   // The page runs the GitLab list and todos hooks before GitHub's landing pass.
   const gitlabValues: Record<string, unknown> = {
     taskSource: 'github',
-    visibleTaskProviders: ['github'],
     selectedRepos: [repoRow()],
     selectedReposKey: 'repo-a',
     primaryRepo: repoRow(),
