@@ -51,6 +51,7 @@ import {
 } from './pty-subprocess/daemon-native-pty-exception'
 import { startDaemonScopeDeathWatch } from './process-scopes/daemon-scope-death-watch'
 import { isWindowsProcessTableAvailable } from '../windows/windows-process-table'
+import { primeWindowsEnvironmentRegistryBaseline } from '../pty/environment/windows-environment-registry'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
@@ -312,12 +313,12 @@ async function main(): Promise<void> {
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {
     daemonLog.log('windows-process-table', { native: isWindowsProcessTableAvailable() })
+    primeWindowsEnvironmentRegistryBaseline()
   }
 }
 
 // Tests and build-orcad.mjs load checks import this module without starting a daemon.
-const isDirectExecution = !process.env.VITEST && !process.env.ORCA_DAEMON_ENTRY_LOAD_CHECK
-if (isDirectExecution) {
+if (!process.env.VITEST && !process.env.ORCA_DAEMON_ENTRY_LOAD_CHECK) {
   main().catch((err) => {
     console.error('[daemon] Fatal:', err)
     if (err instanceof DaemonEndpointUnavailableError && err.reason === 'occupied') {
