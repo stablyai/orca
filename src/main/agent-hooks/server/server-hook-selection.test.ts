@@ -1,0 +1,171 @@
+import { afterEach, expect, it } from 'vitest'
+import { AgentHookServer } from './agent-hook-server'
+import {
+  buildBody,
+  PANE,
+  GOOD_PANE,
+  FRESH_PANE,
+  postHookEvent
+} from './testing/server.test-fixtures'
+import { lookupOpenCodeSessionPane } from '../../../shared/agent-hook-listener/opencode-session-registry'
+import type { SpoolRecord } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import { localAgentHookFilter } from '../installation/agent-hook-host-settings'
+import type { OpenCodeBinderLoopDeps } from './server-opencode-binder'
+
+class FixtureServer extends AgentHookServer {
+  constructor() {
+    super()
+    this.binder({
+      dbPath: () => ':memory:',
+      listSessions: async () => [],
+      listPanes: () => [],
+      sweep: async () => []
+    })
+  }
+  binder(deps: Partial<OpenCodeBinderLoopDeps>) {
+    this._setOpenCodeBinderDepsForTests(deps)
+  }
+  replay(record: SpoolRecord) {
+    return this.ingestSpoolRecord(record)
+  }
+  boundPane(id: string) {
+    return lookupOpenCodeSessionPane(this.state, id)?.paneKey
+  }
+  round?: Promise<number>
+  protected override runOpenCodeBinderRoundOnce() {
+    this.round = super.runOpenCodeBinderRoundOnce()
+    return this.round
+  }
+}
+
+const select = (...selectedHookIds: ('pi' | 'claude' | 'opencode' | 'opencode2')[]) =>
+  localAgentHookFilter({
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds }
+  })
+
+let server: FixtureServer
+afterEach(() => server.stop())
+
+it('blocks cached local hooks after deselection while accepting the selected sibling and relay posts', async () => {
+  server = new FixtureServer()
+  await server.start({ allowLocalHook: select('pi', 'opencode2') })
+  const pi = buildBody({
+    hook_event_name: 'before_agent_start',
+    session_id: 'pi-session',
+    prompt: 'first'
+  })
+  await postHookEvent(server, pi, '/hook/pi')
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('first')
+  server.setStatusHooksEnabled(true, select('opencode2'))
+  const denied = {
+    ...buildBody({ ...pi.payload, prompt: 'ignored' }, { paneKey: GOOD_PANE, tabId: 'tab-good' }),
+    connectionId: 'wsl:Ubuntu'
+  }
+  await postHookEvent(server, denied, '/hook/pi')
+  await server.replay({ ...denied, source: 'pi', receivedAt: Date.now() })
+  expect(server.getStatusSnapshotForPane(GOOD_PANE)).toEqual([])
+  const sibling = buildBody(
+    { hook_event_name: 'SessionStart', sessionID: 'ses-live' },
+    { paneKey: GOOD_PANE, tabId: 'tab-good' }
+  )
+  await postHookEvent(server, sibling, '/hook/opencode2')
+  expect(server.getStatusSnapshotForPane(GOOD_PANE)[0]?.agentType).toBe('opencode2')
+  server.setStatusHooksEnabled(true, select('pi'))
+  await server.replay({
+    ...pi,
+    paneKey: FRESH_PANE,
+    tabId: 'tab-fresh',
+    source: 'pi',
+    receivedAt: Date.now()
+  })
+  expect(server.getStatusSnapshotForPane(FRESH_PANE)[0]?.agentType).toBe('pi')
+  server.setStatusHooksEnabled(true, select('claude'))
+  for (const connectionId of ['wsl:Ubuntu', 'ssh-host']) {
+    const paneKey = `${connectionId.replace(':', '-')}:11111111-1111-4111-8111-111111111111`
+    server.ingestRemote(
+      { paneKey, source: 'pi', payload: { agentType: 'pi', state: 'working', prompt: 'guest' } },
+      connectionId
+    )
+    expect(server.getStatusSnapshotForPane(paneKey)[0]?.prompt).toBe('guest')
+  }
+})
+
+it('stops Claude view and usage updates without disabling other agents', async () => {
+  server = new FixtureServer()
+  await server.start({ allowLocalHook: select('claude', 'pi') })
+  await postHookEvent(
+    server,
+    buildBody({ session_id: 'session', hook_event_name: 'UserPromptSubmit', prompt: 'launch' })
+  )
+  const usage: number[] = []
+  server.setClaudeStatusLineListener((event) => usage.push(event.fiveHour?.used_percentage ?? 0))
+  async function post(path: string, body: unknown) {
+    const env = server.buildPtyEnv()
+    const response = await fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN,
+        Connection: 'close'
+      },
+      body: JSON.stringify(body)
+    })
+    await response.text()
+  }
+  const identity = { paneKey: PANE, sessionId: 'session', instanceId: 'instance' }
+  const status = (used_percentage: number) =>
+    post('/statusline/claude', {
+      paneKey: PANE,
+      payload: JSON.stringify({ rate_limits: { five_hour: { used_percentage } } })
+    })
+  await post('/claude/agent-view', {
+    ...identity,
+    action: 'register',
+    keybindings: JSON.stringify({
+      bindings: [{ context: 'Chat', bindings: { 'ctrl+alt+g': 'command:orca-agent-view' } }]
+    }),
+    view: { agentId: 'child', revision: 1 }
+  })
+  await status(25)
+  expect(server.claudeAgentViews.subagentViewSessions.get(PANE)).toBe('session')
+  server.setStatusHooksEnabled(true, select('pi'))
+  await post('/claude/agent-view', { ...identity, action: 'observe', view: { revision: 2 } })
+  await status(75)
+  expect(server.claudeAgentViews.subagentViewSessions.get(PANE)).toBe('session')
+  expect(usage).toEqual([25])
+})
+
+it('invalidates a binder sweep when the last OpenCode selection disappears', async () => {
+  server = new FixtureServer()
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const row = { id: 'ses-bind', directory: '/project', createdAtMs: 2, parentId: null }
+  server.binder({
+    listSessions: async () => [row],
+    listPanes: () => [{ paneKey: PANE, directory: '/project', shellPid: 1, worktreeId: 'wt-1' }],
+    sweep: async () => {
+      started.resolve()
+      await release.promise
+      return [
+        {
+          pid: 2,
+          ppid: 1,
+          startedAtMs: 1,
+          executable: 'opencode',
+          argv: ['opencode', '--session', row.id]
+        }
+      ]
+    }
+  })
+  await server.start({ allowLocalHook: select('pi') })
+  server.setStatusHooksEnabled(true, select('opencode'))
+  await started.promise
+  server.setStatusHooksEnabled(true, select('pi'))
+  release.resolve()
+  await server.round
+  expect(server.boundPane(row.id)).toBeUndefined()
+  server.setStatusHooksEnabled(true, select('opencode'))
+  await server.round
+  expect(server.boundPane(row.id)).toBe(PANE)
+})

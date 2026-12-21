@@ -40,15 +40,14 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
   ): Promise<void> {
     if (this.server) {
       if (options?.statusHooksEnabled !== undefined) {
-        this.setStatusHooksEnabled(options.statusHooksEnabled)
+        this.setStatusHooksEnabled(options.statusHooksEnabled, options.allowLocalHook)
       }
       return
     }
+    this.allowLocalHook = options?.allowLocalHook
     this.statusHooksEnabled = options?.statusHooksEnabled !== false
 
-    if (options?.env) {
-      this.env = options.env
-    }
+    this.env = options?.env || this.env
     if (options?.userDataPath) {
       // Namespace dev endpoints per instance; packaged endpoints stay stable for PTY reconnect.
       this.configureEndpointPaths(options.userDataPath, options.endpointNamespace)
@@ -110,7 +109,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           res.end()
           return
         }
-        if (pathname === CLAUDE_AGENT_VIEW_PATH) {
+        if (pathname === CLAUDE_AGENT_VIEW_PATH && this.acceptsHook('claude', body)) {
           const { durable, observed, ...reply } = this.claudeAgentViews.receive(body, {
             sameMachine: this.claudeViewMayGoQuiet(body)
           })
@@ -128,7 +127,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           return
         }
         if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
-          const form = readClaudeStatusLineForm(body)
+          const form = this.acceptsHook('claude', body) ? readClaudeStatusLineForm(body) : null
           if (form) {
             const statusLineEvent = readClaudeStatusLineRateLimits(form)
             if (statusLineEvent) {

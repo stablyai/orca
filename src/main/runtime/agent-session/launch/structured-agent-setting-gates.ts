@@ -1,6 +1,5 @@
-import { isAgentHookWriteAllowed } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { createPiManagedExtensionsGate } from '../../../pi/rpc/launch/rpc-managed-extensions'
 import { preModeChatGetsFullAccess } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
@@ -16,7 +15,7 @@ export function structuredAgentSettingGates(
   | 'resolveAgentFullAccess'
   | 'nativeChatClaudeArtifactTool'
   | 'nativeChatBackgroundCompaction'
-  | 'piManagedExtensionsEnabled'
+  | 'piExtensionPolicy'
   | 'nativeChatPromptSuggestions'
   | 'sharedCodexServers'
 > {
@@ -25,13 +24,14 @@ export function structuredAgentSettingGates(
       isTuiAgent(agent) && preModeChatGetsFullAccess(agent, getSettings(), process.platform),
     nativeChatClaudeArtifactTool: () => getSettings().nativeChatClaudeArtifactTool === true,
     nativeChatBackgroundCompaction: () => getSettings().nativeChatBackgroundCompaction === true,
-    piManagedExtensionsEnabled: createPiManagedExtensionsGate(() => {
+    piExtensionPolicy: () => {
       const settings = getSettings()
-      if (!isAgentStatusHooksEnabledForAgent(settings, 'pi')) {
-        return 'none'
+      const phase = readAgentHookAdmissionPhase(settings)
+      return {
+        managed: phase !== 'waiting' && isAgentStatusHooksEnabledForAgent(settings, 'pi'),
+        rosterFallback: phase !== null
       }
-      return isAgentHookWriteAllowed(settings, 'pi') ? 'all' : 'non-status'
-    }),
+    },
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
     // Offered for this computer's chats only: a remote or WSL server runs plain Node, not Electron.
     sharedCodexServers: () =>

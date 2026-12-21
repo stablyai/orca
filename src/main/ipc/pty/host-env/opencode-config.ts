@@ -12,7 +12,6 @@ import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readSessionShellStartupEnvVar } from '../../../pty/shell-startup/shell-startup-env'
-import type { AgentHookWritePermission } from './assembly'
 import type { BuildPtyHostEnvOptions } from './types'
 
 type OpenCodeSourceConfig = {
@@ -23,7 +22,7 @@ type OpenCodeSourceConfig = {
 export function captureOpenCodeSourceConfig(
   env: Record<string, string>,
   userDataPath: string,
-  isAgentHookAllowed?: AgentHookWritePermission
+  isAgentHookAllowed?: BuildPtyHostEnvOptions['allowLocalHook']
 ): OpenCodeSourceConfig {
   const isLegacyDirectory = (dir: string | undefined): boolean =>
     isOpenCodeLegacySharedConfigDir(dir, userDataPath)
@@ -53,6 +52,7 @@ export function applyOpenCodeStatusPluginEnv(
   config: OpenCodeSourceConfig,
   options: Pick<
     BuildPtyHostEnvOptions,
+    | 'allowLocalHook'
     | 'launchAgent'
     | 'agentStatusHooksEnabled'
     | 'disabledTuiAgents'
@@ -60,8 +60,7 @@ export function applyOpenCodeStatusPluginEnv(
     | 'shellPath'
     | 'agentsOnPath'
   >,
-  command: string | undefined,
-  isAgentHookAllowed?: AgentHookWritePermission
+  command: string | undefined
 ): 'opencode' | 'opencode2' | null {
   const agent = selectOpenCodeHookAgent(
     options.launchAgent,
@@ -69,7 +68,7 @@ export function applyOpenCodeStatusPluginEnv(
     (candidate) =>
       options.agentStatusHooksEnabled &&
       isTuiAgentEnabled(candidate, options.disabledTuiAgents) &&
-      (options.isWsl === true || (isAgentHookAllowed?.(candidate) ?? true)),
+      (options.isWsl === true || (options.allowLocalHook?.(candidate) ?? true)),
     (candidate) => options.agentsOnPath?.has(candidate) === true
   )
   restoreOrStripOverlayEnv(

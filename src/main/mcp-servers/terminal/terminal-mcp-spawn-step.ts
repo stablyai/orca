@@ -1,14 +1,7 @@
 // The spawn assembly's MCP step, for both spawn lanes (window and runtime).
-import {
-  isAgentHookWriteAllowed,
-  readAgentHookAdmissionPhase,
-  type AgentHookWriteSettings
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { withTerminalMcpServers, type TerminalMcpPaneLaunch } from './terminal-mcp-launch'
 
 /**
@@ -33,34 +26,9 @@ export async function withSpawnTerminalMcpServers(
     env: Record<string, string>
     shell: AgentStartupShell
     connectionId: string | undefined
-    getSettings?: () => AgentHookWriteSettings
   }
 ): Promise<{ command: string | undefined; pane: TerminalMcpPaneLaunch | null }> {
   const sequenced = launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-  const isFreshLaunch = !spawn.preAdoptedStablePane && spawn.launchCommand !== undefined
-  let isPiExtensionInstallAllowed: (() => boolean) | undefined
-  if (
-    !launch.connectionId &&
-    spawn.codexRuntime !== 'wsl' &&
-    launch.launchAgent === 'pi' &&
-    isFreshLaunch
-  ) {
-    const birthProof = pendingAgentHookBirthProof()
-    if (birthProof) {
-      await birthProof
-    }
-    const allowedAtStart = isAgentHookWriteAllowed(launch.getSettings?.(), 'pi')
-    isPiExtensionInstallAllowed = () => {
-      if (!allowedAtStart || pendingAgentHookBirthProof()) {
-        return false
-      }
-      const settings = launch.getSettings?.()
-      const phase = readAgentHookAdmissionPhase(settings)
-      return (
-        phase === null || (phase !== 'waiting' && isAgentStatusHooksEnabledForAgent(settings, 'pi'))
-      )
-    }
-  }
   const result = await withTerminalMcpServers({
     launchAgent: launch.launchAgent,
     command: sequenced ?? launch.command,
@@ -70,10 +38,9 @@ export async function withSpawnTerminalMcpServers(
     cwd: spawn.cwd,
     worktreeId: spawn.args.worktreeId,
     connectionId: launch.connectionId,
-    isFreshLaunch,
+    isFreshLaunch: !spawn.preAdoptedStablePane && spawn.launchCommand !== undefined,
     ...(spawn.codexRuntime === 'wsl' ? { wsl: { distro: spawn.expectedWslDistro } } : {}),
-    codexHome: spawn.selectedCodexHomePath,
-    ...(isPiExtensionInstallAllowed ? { isPiExtensionInstallAllowed } : {})
+    codexHome: spawn.selectedCodexHomePath
   })
   if (sequenced === undefined) {
     return result

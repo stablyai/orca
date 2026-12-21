@@ -67,7 +67,6 @@ export type TerminalMcpLaunchInput = {
   /** Set for a launch in a WSL distro. */
   wsl?: { distro: string | null }
   codexHome: string | null
-  isPiExtensionInstallAllowed?: () => boolean
 }
 
 type Deps = {
@@ -266,8 +265,7 @@ export async function withTerminalMcpServers(
         env: input.env,
         envToDelete: input.envToDelete,
         cwd: resolvedCwd.cwd,
-        ...(wslDelivery ? { wsl: wslDelivery } : {}),
-        isPiExtensionInstallAllowed: input.isPiExtensionInstallAllowed
+        ...(wslDelivery ? { wsl: wslDelivery } : {})
       },
       executable
     )

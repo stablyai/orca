@@ -1,13 +1,11 @@
+import * as hooks from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { inheritOmpLaunchEnvironment } from '../host-env/omp-launch-environment'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { isAgentHookWriteAllowed } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import * as hookSettings from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
@@ -22,7 +20,7 @@ import {
   stampWslOrchestrationCompatibilityHost
 } from '../../../pty/shell-startup/wsl-orca-env'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { buildPtyHostEnv, ptyHookWritePermission } from '../host-env/assembly'
+import { buildPtyHostEnv } from '../host-env/assembly'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
@@ -58,13 +56,6 @@ export function configureLocalPtyProvider(args: {
     baseEnv,
     ctx
   ) => {
-    const isWsl = ctx?.isWsl === true
-    if (!isWsl) {
-      const birthProof = pendingAgentHookBirthProof()
-      if (birthProof) {
-        await birthProof
-      }
-    }
     if (!ctx?.antigravityAccountPrepared) {
       await prepareAntigravityAccountForTerminalLaunch({
         launchAgent: ctx?.launchAgent,
@@ -85,7 +76,9 @@ export function configureLocalPtyProvider(args: {
         : ((await getSelectedCodexHomePath?.(codexSelectionTarget, baseEnv)) ?? null)
     )
     const skipCodexHomeEnv = ctx?.isWsl === true && !selectedCodexHomePath
-    const ptySettings = getSettings?.()
+    const isWsl = ctx?.isWsl === true
+    const localSettings = getSettings?.()
+    const ptySettings = hooks.agentHookHostSettings(localSettings, isWsl)
     await inheritOmpLaunchEnvironment(baseEnv, {
       shellPath: ctx?.shellPath,
       explicitEnv: ctx?.explicitEnv,
@@ -107,59 +100,54 @@ export function configureLocalPtyProvider(args: {
       launchAgent: ctx?.launchAgent,
       launchCommand: ctx?.command
     })
-    const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
-    const claudeEnabled = isTuiAgentEnabled('claude', ptySettings?.disabledTuiAgents)
-    const claudeHooksAllowed = isWsl || isAgentHookWriteAllowed(ptySettings, 'claude')
+    const agentStatusHooksEnabled = hookSettings.isAgentStatusHooksEnabled(ptySettings)
+    const claudeEnabled = hookSettings.isAgentStatusHooksEnabledForAgent(ptySettings, 'claude')
     const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
       await Promise.all([
         agentStatusHooksEnabled
-          ? detectBareShellPluginAgentsOnPath(ptySettings, { isWsl })
+          ? detectBareShellPluginAgentsOnPath(ptySettings)
           : Promise.resolve(undefined),
-        isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-        agentStatusHooksEnabled && claudeEnabled && claudeHooksAllowed
+        ctx?.isWsl === true && agentStatusHooksEnabled
+          ? loadWslHookRelayManager()
+          : Promise.resolve(null),
+        agentStatusHooksEnabled && claudeEnabled
           ? isClaudeSideloadingRefused({
               configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
               env: { ...process.env, ...baseEnv },
-              machineOnly: isWsl
+              machineOnly: ctx?.isWsl === true
             })
           : Promise.resolve(false),
         runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
       ])
     await readPersistedWindowsPathSegmentsAsync()
-    const isHookWriteAllowed = ptyHookWritePermission(ptySettings, getSettings)
-    const env = buildPtyHostEnv(
-      id,
-      baseEnv,
-      {
-        isPackaged: getAppEnvironment().isPackaged(),
-        resourcesPath: process.resourcesPath,
-        userDataPath: getAppEnvironment().getPath('userData'),
+    const env = buildPtyHostEnv(id, baseEnv, {
+      isPackaged: getAppEnvironment().isPackaged(),
+      resourcesPath: process.resourcesPath,
+      userDataPath: getAppEnvironment().getPath('userData'),
+      selectedCodexHomePath,
+      skipCodexHomeEnv,
+      wslHookRelay,
+      stripInheritedOrcaCodexHome: shouldStripInheritedOrcaCodexHome({
+        target: codexSelectionTarget,
         selectedCodexHomePath,
         skipCodexHomeEnv,
-        wslHookRelay,
-        stripInheritedOrcaCodexHome: shouldStripInheritedOrcaCodexHome({
-          target: codexSelectionTarget,
-          selectedCodexHomePath,
-          skipCodexHomeEnv,
-          settings: ptySettings
-        }),
-        launchCommand: ctx?.command,
-        launchAgent: ctx?.launchAgent,
-        shellPath: ctx?.shellPath,
-        isWsl: ctx?.isWsl,
-        wslDistro: ctx?.wslDistro ?? null,
-        agentStatusHooksEnabled,
-        agentsOnPath,
-        claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
-        claudeSideloadRefused,
-        disabledTuiAgents: ptySettings?.disabledTuiAgents,
-        networkProxySettings: ptySettings,
-        routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
-        hasPairedRemoteClients,
-        hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
-      },
-      isHookWriteAllowed
-    )
+        settings: ptySettings
+      }),
+      launchCommand: ctx?.command,
+      launchAgent: ctx?.launchAgent,
+      shellPath: ctx?.shellPath,
+      isWsl: ctx?.isWsl,
+      wslDistro: ctx?.wslDistro ?? null,
+      ...hooks.ptyHookOptions(localSettings, getSettings, isWsl),
+      agentsOnPath,
+      claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
+      claudeSideloadRefused,
+      disabledTuiAgents: ptySettings?.disabledTuiAgents,
+      networkProxySettings: ptySettings,
+      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
+      hasPairedRemoteClients,
+      hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
+    })
     // Supply terminal identity at process start so agents can address orchestration without another RPC.
     const requestedHandle = baseEnv.ORCA_TERMINAL_HANDLE
     const preAllocatedHandle =

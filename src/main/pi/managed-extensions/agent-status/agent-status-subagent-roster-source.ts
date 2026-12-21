@@ -151,6 +151,12 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[]
     '    lifecycleState.waiting = false',
     '    nativeChatRosterChanged()',
     '  }',
+    ...rosterSubscriptionLines()
+  ]
+}
+
+export function rosterSubscriptionLines(): string[] {
+  return [
     // Replaced Pi registrations lose their subscriptions; subscribe once per bus.
     '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiSubagentsHeard && !busRoster?.listener) {',
     '    piEventBus.__orcaPiSubagentsHeard = true',
@@ -165,7 +171,7 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[]
   ]
 }
 
-export function getPiSubagentRosterEventSourceLines(): string[] {
+function managedRunTimers(): string[] {
   return [
     // Runner exit can precede self-reported completion by ~150ms; allow that path and its wake turn first.
     '  const RUNNER_EXIT_GRACE_MS = 2000',
@@ -195,14 +201,12 @@ export function getPiSubagentRosterEventSourceLines(): string[] {
     '      syncHeldTurnRepostCheck()',
     '    }, HELD_TURN_REPOST_INTERVAL_MS)',
     "    if (typeof lifecycleState.heldTurnRepostCheck.unref === 'function') lifecycleState.heldTurnRepostCheck.unref()",
-    '  }',
-    '  function forgetSubagent(id: string): void {',
-    '    lifecycleState.active.delete(id)',
-    '    lifecycleState.exited?.delete(id)',
-    '    subagentDetails.delete(id)',
-    '    nativeChatRosterChanged()',
-    '    syncHeldTurnRepostCheck()',
-    '  }',
+    '  }'
+  ]
+}
+
+function managedStatusUpdates(): string[] {
+  return [
     // Child exit may have no lead event; queued posts already read the live roster.
     '  function postSubagentsUpdate(): void {',
     "    if (!hasQueuedPost()) post('subagents_update')",
@@ -236,7 +240,22 @@ export function getPiSubagentRosterEventSourceLines(): string[] {
     '      forgetSubagent(id)',
     '    }',
     '    return wasVisible',
+    '  }'
+  ]
+}
+
+export function getPiSubagentRosterEventSourceLines(managed = true): string[] {
+  const statusOnly = (...lines: string[]): string[] => (managed ? lines : [])
+  return [
+    ...(managed ? managedRunTimers() : []),
+    '  function forgetSubagent(id: string): void {',
+    '    lifecycleState.active.delete(id)',
+    '    lifecycleState.exited?.delete(id)',
+    '    subagentDetails.delete(id)',
+    '    nativeChatRosterChanged()',
+    ...statusOnly('    syncHeldTurnRepostCheck()'),
     '  }',
+    ...(managed ? managedStatusUpdates() : []),
     "  const readLabel = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined",
     '  lifecycleState.onEvent = (event: unknown, forcedStatus?: string): void => {',
     "    if (!event || typeof event !== 'object') return",
@@ -244,57 +263,65 @@ export function getPiSubagentRosterEventSourceLines(): string[] {
     "    const id = typeof record.id === 'string' && record.id ? record.id : typeof record.runId === 'string' ? record.runId : ''",
     '    const status = forcedStatus ?? (event as { status?: unknown }).status',
     '    if (!id) return',
-    '    if (isOmpRuntime() && !lifecycleState.ownsPane) return',
-    '    lifecycleState.lastChildEventAt = Date.now()',
+    ...statusOnly('    if (isOmpRuntime() && !lifecycleState.ownsPane) return'),
+    ...statusOnly('    lifecycleState.lastChildEventAt = Date.now()'),
     "    if (status === 'started') {",
     '      lifecycleState.active.add(id)',
     // Use labels/step keys because pi-subagents redacts task prompts; keys and OMP's named ids distinguish same-agent siblings.
     "      if (!subagentDetails.has(id)) subagentDetails.set(id, { agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration })",
     '      nativeChatRosterChanged()',
-    '      syncHeldTurnRepostCheck()',
-    // Pi reopens only posted completions; earlier children must preserve the idle check.
-    '      if (!isTurnInFlight() && (isOmpRuntime() || lifecycleState.runGeneration === 0 || lifecycleState.completionPostedGeneration === lifecycleState.runGeneration)) {',
-    '        lifecycleState.waiting = true',
-    '        lifecycleState.completionPostedGeneration = -1',
-    '      }',
-    // Only pi-subagents async starts are known detached work; an OMP lifecycle start may be a child of the cancelled turn.
-    "      post('agent_start', forcedStatus === 'started' ? { subagent_started: true } : {})",
+    ...statusOnly(
+      '      syncHeldTurnRepostCheck()',
+      // Pi reopens only posted completions; earlier children must preserve the idle check.
+      '      if (!isTurnInFlight() && (isOmpRuntime() || lifecycleState.runGeneration === 0 || lifecycleState.completionPostedGeneration === lifecycleState.runGeneration)) {',
+      '        lifecycleState.waiting = true',
+      '        lifecycleState.completionPostedGeneration = -1',
+      '      }',
+      // Only pi-subagents async starts are known detached work; an OMP lifecycle start may be a child of the cancelled turn.
+      "      post('agent_start', forcedStatus === 'started' ? { subagent_started: true } : {})"
+    ),
     '      return',
     '    }',
     "    if (status !== 'completed' && status !== 'failed' && status !== 'aborted') return",
-    '    let wasVisible = isVisibleSubagent(lifecycleState, id)',
+    ...statusOnly('    let wasVisible = isVisibleSubagent(lifecycleState, id)'),
     // pi-subagents reports failed and stopped async children as complete with success false; an exited runner may already be pruned.
     "    if (nativeChatUi) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')",
     '    forgetSubagent(id)',
     // Reload loses old runner-exit delivery; finishing their parent must retire those children.
     '    for (const [childId, detail] of subagentDetails) {',
     '      if (detail.parent !== id || detail.registration === registration) continue',
-    '      wasVisible ||= isVisibleSubagent(lifecycleState, childId)',
+    ...statusOnly('      wasVisible ||= isVisibleSubagent(lifecycleState, childId)'),
     '      forgetSubagent(childId)',
     '    }',
-    '    if (lifecycleState.waiting && postAgentEndOnce()) return',
-    '    if (wasVisible) postSubagentsUpdate()',
+    ...statusOnly(
+      '    if (lifecycleState.waiting && postAgentEndOnce()) return',
+      '    if (wasVisible) postSubagentsUpdate()'
+    ),
     '  }',
     // Awaited workflow children publish only runner exit, never async-complete.
-    '  lifecycleState.onRunnerExitSettled = (): void => {',
-    '    if (lifecycleState.waiting) postAgentEndOnce()',
-    '  }',
+    ...statusOnly(
+      '  lifecycleState.onRunnerExitSettled = (): void => {',
+      '    if (lifecycleState.waiting) postAgentEndOnce()',
+      '  }'
+    ),
     '  lifecycleState.onRunnerExit = (event: unknown): void => {',
     "    const runId = event && typeof event === 'object' ? (event as { runId?: unknown }).runId : undefined",
     "    if (typeof runId !== 'string' || !lifecycleState.active.has(runId)) return",
-    '    lifecycleState.lastChildEventAt = Date.now()',
+    ...statusOnly('    lifecycleState.lastChildEventAt = Date.now()'),
     '    if (!lifecycleState.exited) lifecycleState.exited = new Set<string>()',
-    '    const wasVisible = isVisibleSubagent(lifecycleState, runId)',
+    ...statusOnly('    const wasVisible = isVisibleSubagent(lifecycleState, runId)'),
     '    lifecycleState.exited.add(runId)',
     '    nativeChatRosterChanged()',
-    '    if (wasVisible) postSubagentsUpdate()',
-    '    if (!lifecycleState.waiting) return',
-    '    clearRunnerExitCheck()',
-    '    lifecycleState.runnerExitCheck = setTimeout(() => {',
-    '      lifecycleState.runnerExitCheck = null',
-    '      lifecycleState.onRunnerExitSettled?.()',
-    '    }, RUNNER_EXIT_GRACE_MS)',
-    "    if (typeof lifecycleState.runnerExitCheck.unref === 'function') lifecycleState.runnerExitCheck.unref()",
+    ...statusOnly(
+      '    if (wasVisible) postSubagentsUpdate()',
+      '    if (!lifecycleState.waiting) return',
+      '    clearRunnerExitCheck()',
+      '    lifecycleState.runnerExitCheck = setTimeout(() => {',
+      '      lifecycleState.runnerExitCheck = null',
+      '      lifecycleState.onRunnerExitSettled?.()',
+      '    }, RUNNER_EXIT_GRACE_MS)',
+      "    if (typeof lifecycleState.runnerExitCheck.unref === 'function') lifecycleState.runnerExitCheck.unref()"
+    ),
     '  }'
   ]
 }

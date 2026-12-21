@@ -1,4 +1,4 @@
-import { agentHookSettingsForOtherHost } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { agentHookHostSettings } from '../../../../agent-hooks/installation/agent-hook-host-settings'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
@@ -27,9 +27,8 @@ export const AGENT_HOOK_METHODS = [
           ORCA_CODEX_HOME: params.orcaCodexHome,
           WSL_DISTRO_NAME: params.wslDistro
         },
-        // The guest's own default: this computer's new-profile record never applies inside WSL.
         hooksEnabled: isAgentStatusHooksEnabledForAgent(
-          agentHookSettingsForOtherHost(runtime.requireStore().getSettings()),
+          agentHookHostSettings(runtime.requireStore().getSettings(), true),
           'codex'
         )
       })

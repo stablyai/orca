@@ -1,3 +1,4 @@
+import { agentHookHostSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
   readAgentHookAdmissionPhase,
@@ -92,8 +93,10 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           await birthProof
         }
       }
-      const settings = deps.getSettings()
-      const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
+      const hookSettings = () =>
+        agentHookHostSettings(deps.getSettings(), hookTarget?.runtime === 'wsl')
+      const settings = hookSettings()
+      const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(hookSettings(), 'codex')
       const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
       const isWriteAllowed =
         hookTarget?.runtime === 'wsl' || readAgentHookAdmissionPhase(settings) === null

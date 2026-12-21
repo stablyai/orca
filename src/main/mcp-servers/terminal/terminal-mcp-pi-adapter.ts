@@ -25,10 +25,7 @@ export const PI_TERMINAL_MCP_SERVERS_ENV = 'ORCA_PI_MCP_SERVERS'
 const PI_TERMINAL_MCP_EXTENSION_FILE = 'orca-mcp-servers.ts'
 
 /** Writes Orca's marked extension into the Pi agent dir; a user's own file of that name stays. */
-async function installPiMcpExtension(
-  agentDir: string,
-  isAllowed?: () => boolean
-): Promise<'installed' | 'denied' | 'failed'> {
+async function installPiMcpExtension(agentDir: string): Promise<boolean> {
   const dir = join(agentDir, 'extensions')
   const path = join(dir, PI_TERMINAL_MCP_EXTENSION_FILE)
   const source = withOrcaManagedExtensionMarker(
@@ -37,22 +34,16 @@ async function installPiMcpExtension(
   try {
     const installed = await readFile(path, 'utf8').catch(() => undefined)
     if (installed === source) {
-      return 'installed'
-    }
-    if (isAllowed && !isAllowed()) {
-      return 'denied'
+      return true
     }
     if (installed !== undefined && !installed.includes(ORCA_MANAGED_EXTENSION_MARKER)) {
-      return 'failed'
+      return false
     }
     await mkdir(dir, { recursive: true })
-    if (isAllowed && !isAllowed()) {
-      return 'denied'
-    }
     await writePluginFileAtomically(path, source)
-    return 'installed'
+    return true
   } catch {
-    return 'failed'
+    return false
   }
 }
 
@@ -78,16 +69,6 @@ export const pi: TerminalMcpAdapter = {
       },
       tokenInEnv: true
     })
-    const deliverWithLaunchFile = async (): Promise<TerminalMcpDelivery> => {
-      const path = await launchTextFilePath(
-        launch,
-        'pi',
-        'ts',
-        piMcpServersExtensionSource(PI_TERMINAL_MCP_SERVERS_ENV)
-      )
-      const command = path && withArgs(launch, this.executables, ['--extension', path])
-      return command ? delivered(command) : skip(NOT_PLAIN)
-    }
     // An older Pi loads the extension but has no registerMcpServer, so it would take none of them.
     // Unchecked in time, it still goes: the extension does nothing on a Pi without it.
     const refused = await cliRefusal(
@@ -100,18 +81,22 @@ export const pi: TerminalMcpAdapter = {
       return refused
     }
     if (launch.wsl) {
-      return deliverWithLaunchFile()
+      const path = await launchTextFilePath(
+        launch,
+        'pi',
+        'ts',
+        piMcpServersExtensionSource(PI_TERMINAL_MCP_SERVERS_ENV)
+      )
+      const command = path && withArgs(launch, this.executables, ['--extension', path])
+      return command ? delivered(command) : skip(NOT_PLAIN)
     }
     const env = effectiveLaunchEnv(launch)
     const agentDir =
       env.ORCA_PI_SOURCE_AGENT_DIR ??
       env.PI_CODING_AGENT_DIR ??
       getDefaultPiAgentDir('pi', undefined)
-    const installResult = await installPiMcpExtension(agentDir, launch.isPiExtensionInstallAllowed)
-    if (installResult === 'denied') {
-      return deliverWithLaunchFile()
-    }
-    if (installResult !== 'installed') {
+    const installed = await installPiMcpExtension(agentDir)
+    if (!installed) {
       return skip('its extension couldn’t be written to the Pi agent folder')
     }
     return delivered()

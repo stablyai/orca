@@ -61,7 +61,10 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     subject: AgentStatusPtySubject,
     stateStartedAt: number | undefined
   ): void {
-    if (this.getAgentStatusDisposition(event.paneKey, event) === 'suppress') {
+    if (
+      (event.source && this.allowLocalHook?.(event.source, event.paneKey) === false) ||
+      this.getAgentStatusDisposition(event.paneKey, event) === 'suppress'
+    ) {
       return
     }
     this.clearPaneState(event.paneKey, { preserveTmuxInnerSubjects: true })
@@ -106,8 +109,21 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     this.emitEnrichedStatus(tmuxCliWriterEvent(after))
   }
 
+  protected acceptsHook(source: AgentHookSource, body: unknown): boolean {
+    if (!this.allowLocalHook) {
+      return true
+    }
+    const paneKey =
+      body && typeof body === 'object' && 'paneKey' in body && typeof body.paneKey === 'string'
+        ? this.resolvePaneKeyAlias(body.paneKey.trim())
+        : undefined
+    return this.allowLocalHook(source, paneKey)
+  }
+
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {
-    return this.owner.ingest(source, body, this.env)
+    return this.acceptsHook(source, body)
+      ? this.owner.ingest(source, body, this.env)
+      : Promise.resolve(true)
   }
 
   protected clearTmuxInnerSubjects(paneKey: string): void {

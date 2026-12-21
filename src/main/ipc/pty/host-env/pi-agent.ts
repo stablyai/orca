@@ -1,8 +1,4 @@
 import {
-  isAgentHookWriteAllowed,
-  type AgentHookWriteSettings
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import {
   PRIMARY_AGENT_DIR_ENV_BY_KIND,
   SOURCE_AGENT_DIR_ENV_BY_KIND,
   type PiAgentKind
@@ -127,22 +123,6 @@ export function removeCodexHomeDeletionRequests(keys: string[] | undefined): str
   // Resume provenance selects the home; late deletions must not fall back to current account.
   const filtered = keys?.filter((key) => key !== 'CODEX_HOME' && key !== 'ORCA_CODEX_HOME')
   return filtered?.length ? filtered : undefined
-}
-
-export function suppressDeniedDaemonExtensions(
-  env: Record<string, string>,
-  envToDelete: string[],
-  settings: AgentHookWriteSettings
-): void {
-  for (const [agent, key] of [
-    ['omp', 'ORCA_OMP_STATUS_EXTENSION'],
-    ['prime-agent', 'ORCA_PRIME_AGENT_STATUS_EXTENSION']
-  ] as const) {
-    if (!isAgentHookWriteAllowed(settings, agent)) {
-      delete env[key]
-      envToDelete.push(key)
-    }
-  }
 }
 
 export function getInheritedAgentHookEnvKeysToDelete(

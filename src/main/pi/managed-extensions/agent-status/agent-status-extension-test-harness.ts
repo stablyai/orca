@@ -90,10 +90,7 @@ function transpileExtensionSource(source: string): string {
     return cached
   }
   const output = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
   }).outputText
   transpiledExtensionSources.set(source, output)
   return output
@@ -101,6 +98,7 @@ function transpileExtensionSource(source: string): string {
 
 export function createAgentStatusExtensionHarness(args: {
   kind: 'pi' | 'omp' | 'prime-agent'
+  extensionSources?: string[]
   killImpl?: (pid: number, signal: number) => void
   env?: Record<string, string | undefined>
   pid?: number
@@ -117,12 +115,7 @@ export function createAgentStatusExtensionHarness(args: {
   // Pi versions before 0.84 shared one event bus across registrations.
   sharedEventBus?: boolean
 }): AgentStatusExtensionHarness {
-  const fetchMock = vi.fn(
-    args.fetchImpl ??
-      (async () => ({
-        ok: true
-      }))
-  )
+  const fetchMock = vi.fn(args.fetchImpl ?? (async () => ({ ok: true })))
 
   const spawnedChildren: FakeCurlChild[] = []
   const spawnMock = vi.fn(() => {
@@ -217,11 +210,12 @@ export function createAgentStatusExtensionHarness(args: {
   }
   context.globalThis = context
 
-  const source = getPiAgentStatusExtensionSource(args.kind)
-  const output = transpileExtensionSource(source)
+  const outputs = (args.extensionSources ?? [getPiAgentStatusExtensionSource(args.kind)]).map(
+    transpileExtensionSource
+  )
   createContext(context)
   // Wrap evaluations so reload can reuse the same VM realm.
-  const evaluateModule = (): NonNullable<typeof module.exports.default> => {
+  const evaluateModule = (output: string): NonNullable<typeof module.exports.default> => {
     runInContext(`(function () {\n${output}\n})()`, context)
     const factory = module.exports.default
     if (!factory) {
@@ -229,7 +223,7 @@ export function createAgentStatusExtensionHarness(args: {
     }
     return factory
   }
-  let register = evaluateModule()
+  let extensions = outputs.map(evaluateModule)
 
   const handlers: Record<string, HookHandler> = {}
   // Pi invokes handlers in registration order.
@@ -243,18 +237,20 @@ export function createAgentStatusExtensionHarness(args: {
     events: PiEventBus = piEvents
   ): void => {
     handlerLists = {}
-    register({
-      registerCommand: (name, command) => {
-        commands[name] = command
-      },
-      setModel: setModelMock,
-      events,
-      pi: args.ompModule,
-      on(name: string, handler: HookHandler) {
-        target[name] = handler
-        ;(handlerLists[name] ??= []).push(handler)
-      }
-    })
+    for (const register of extensions) {
+      register({
+        registerCommand: (name, command) => {
+          commands[name] = command
+        },
+        setModel: setModelMock,
+        events,
+        pi: args.ompModule,
+        on(name: string, handler: HookHandler) {
+          target[name] = handler
+          ;(handlerLists[name] ??= []).push(handler)
+        }
+      })
+    }
   }
   const callHook: AgentStatusExtensionHarness['callHook'] = async (name, event, hookContext) => {
     for (const handler of handlerLists[name] ?? []) {
@@ -322,7 +318,7 @@ export function createAgentStatusExtensionHarness(args: {
     },
     reloadPi: async () => {
       await callHook('session_shutdown', { reason: 'reload' })
-      register = evaluateModule()
+      extensions = outputs.map(evaluateModule)
       registerLikePi()
     }
   }

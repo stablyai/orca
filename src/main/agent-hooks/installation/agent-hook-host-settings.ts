@@ -1,0 +1,122 @@
+import type * as LazyWslHookRelay from '../wsl-relay/lazy-wsl-hook-relay'
+import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
+import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { AgentHookServer } from '../server/agent-hook-server'
+import {
+  isAgentStatusHooksEnabled,
+  isAgentStatusHooksEnabledForAgent
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { pendingAgentHookBirthProof } from './agent-hook-birth-proof'
+
+type HookSettings =
+  | Partial<
+      Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookAdmission' | 'disabledTuiAgents'>
+    >
+  | null
+  | undefined
+
+/** Only automatic desktop holds are local. An explicit off also stops the guest. */
+export function agentHookHostSettings<T extends HookSettings>(settings: T, isWsl: boolean): T {
+  const admission = settings?.agentHookAdmission
+  const pending = pendingAgentHookBirthProof()
+  if (!settings || (!pending && admission?.version !== 3)) {
+    return settings
+  }
+  if (isWsl) {
+    return {
+      ...settings,
+      agentHookAdmission: undefined,
+      agentStatusHooksEnabled:
+        pending || (admission?.version === 3 && admission.autoOff)
+          ? true
+          : settings.agentStatusHooksEnabled
+    }
+  }
+  return pending || (admission?.version === 3 && admission.phase === 'waiting')
+    ? { ...settings, agentStatusHooksEnabled: false }
+    : settings
+}
+
+export function agentHookTransportEnabled(
+  settings: HookSettings,
+  platform = process.platform
+): boolean {
+  return isAgentStatusHooksEnabled(agentHookHostSettings(settings, platform === 'win32'))
+}
+
+/** Saved profiles retain their existing path-specific checks, including legacy refresh. */
+export function localAgentHookFilter(
+  settings: HookSettings
+): ((agent: TuiAgent, paneKey?: string) => boolean) | undefined {
+  if (!pendingAgentHookBirthProof() && settings?.agentHookAdmission?.version !== 3) {
+    return undefined
+  }
+  const local = agentHookHostSettings(settings, false)
+  const guest = process.platform === 'win32' ? agentHookHostSettings(settings, true) : undefined
+  return (agent, paneKey) => {
+    const pty = guest && paneKey ? getPtyIdForPaneKey(paneKey) : undefined
+    return isAgentStatusHooksEnabledForAgent(
+      pty && wslLocalPtyPresence.has(pty) ? guest : local,
+      agent
+    )
+  }
+}
+
+export function ptyHookOptions(
+  initial: HookSettings,
+  getSettings: (() => HookSettings) | undefined,
+  isWsl: boolean
+) {
+  const current =
+    initial?.agentHookAdmission?.version === 3 ? (getSettings?.() ?? initial) : initial
+  return {
+    agentStatusHooksEnabled:
+      isAgentStatusHooksEnabled(agentHookHostSettings(initial, isWsl)) &&
+      isAgentStatusHooksEnabled(agentHookHostSettings(current, isWsl)),
+    allowLocalHook: localAgentHookFilter(current)
+  }
+}
+
+export function applyHookSettings(server: AgentHookServer, settings: HookSettings): void {
+  server.setStatusHooksEnabled(agentHookTransportEnabled(settings), localAgentHookFilter(settings))
+}
+
+export function updateHookTransport(
+  server: AgentHookServer,
+  relay: Pick<typeof LazyWslHookRelay, 'resumeLoadedWslHookRelays' | 'disposeLoadedWslHookRelays'>,
+  updates: Partial<GlobalSettings>,
+  settings: GlobalSettings
+): void {
+  if ('agentHookAdmission' in updates || 'agentStatusHooksEnabled' in updates) {
+    applyHookSettings(server, settings)
+    if (isAgentStatusHooksEnabled(agentHookHostSettings(settings, true))) {
+      relay.resumeLoadedWslHookRelays()
+    } else {
+      relay.disposeLoadedWslHookRelays({ permanent: false })
+    }
+  } else if ('disabledTuiAgents' in updates && settings.agentHookAdmission?.version === 3) {
+    applyHookSettings(server, settings)
+  }
+}
+
+export function suppressDeniedDaemonExtensions(
+  env: Record<string, string>,
+  envToDelete: string[],
+  settings: HookSettings
+): void {
+  const allow = localAgentHookFilter(settings)
+  if (!allow) {
+    return
+  }
+  for (const [agent, key] of [
+    ['omp', 'ORCA_OMP_STATUS_EXTENSION'],
+    ['prime-agent', 'ORCA_PRIME_AGENT_STATUS_EXTENSION']
+  ] as const) {
+    if (!allow(agent)) {
+      delete env[key]
+      envToDelete.push(key)
+    }
+  }
+}
