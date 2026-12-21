@@ -29,7 +29,7 @@ import {
 import { DEFAULT_MARKDOWN_TONE, scaledMarkdownText } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { codeFenceClosed } from './mobile-markdown-code-nodes'
-import { listItemReadsRtl } from './mobile-markdown-list-item-direction'
+import { listItemReadsRtl, listNumberDigits } from './mobile-markdown-list-item-direction'
 import { plainText } from '../parsing/mobile-markdown-plain-text'
 import { MermaidDiagram } from '../../mermaid/MermaidDiagram'
 import { MobileMarkdownCallout } from './MobileMarkdownCallout'
@@ -114,11 +114,12 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
 }
 
 function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: number): ReactNode {
-  const { styles, colors } = ctx
+  const { styles } = ctx
   const level = ctx.listLevel ?? 0
   const itemCtx: MarkdownBlockContext = { ...ctx, listLevel: level + 1 }
   const nested = mobileMarkdownNestedBlocks(node, depth)
   const itemText: ParagraphText = { style: ctx.listText, selectable: true }
+  const numberDigits = node.ordered ? listNumberDigits(node) : 1
   return (
     <View key={key} style={styles.list}>
       {node.children.map((item, itemIndex) => {
@@ -136,13 +137,10 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
               list={node}
               item={item}
               index={itemIndex}
+              numberDigits={numberDigits}
               level={level}
               rtl={rtl}
-              styles={styles}
-              colors={colors}
-              numberStyle={ctx.listMarker}
-              textScale={ctx.textScale}
-              lineSpacing={ctx.lineSpacing}
+              ctx={ctx}
             />
             <View style={styles.listItemBody}>
               {renderBlocks(nested[itemIndex]!.nodes, itemCtx, itemText, nested[itemIndex]!.depth)}

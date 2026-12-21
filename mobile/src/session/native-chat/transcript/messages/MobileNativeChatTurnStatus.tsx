@@ -85,8 +85,8 @@ export function MobileNativeChatTurnStatus({
       ? mobileNativeChatTurnSummaryWords(summary, t)
       : null
   // A chat's settled line says how long the turn took, as ChatGPT's "Thought for 12s"; its steps are a
-  // tap away and its files sit in the card under the reply. A room keeps the steps it did, time at the end.
-  const inline = !bot
+  // tap away and its files sit in the card under the reply. A room, which names who spoke, keeps its steps.
+  const inline = !bot?.showName
   const label =
     pendingLabel ??
     (inline ? null : said?.words) ??

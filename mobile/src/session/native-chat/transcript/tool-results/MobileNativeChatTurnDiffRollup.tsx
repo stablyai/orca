@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { ChevronDown, ChevronRight, FileText } from 'lucide-react-native'
 import {
   NATIVE_CHAT_TURN_DIFF_FILE_LIMIT,
   nativeChatTurnDiffEditFile,
@@ -8,6 +8,7 @@ import {
 } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatDiffBody } from './MobileNativeChatDiffCard'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
+import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
@@ -76,21 +77,56 @@ function FileRow({
         </DisclosureChevron>
       </Pressable>
       <AutoHeight open={open}>
-        {file.edits.map((edit) => {
-          const patch = nativeChatTurnDiffEditFile(edit)
-          const key = `turn-diff-card:${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}`
-          return patch ? (
-            <MobileNativeChatDiffBody
-              key={key}
-              file={patch}
-              fontScale={fontScale}
-              disclosureKey={key}
-              rootIdentity={key}
-              flush
-            />
-          ) : null
-        })}
+        <FileBody file={file} fontScale={fontScale} />
       </AutoHeight>
+    </View>
+  )
+}
+
+/** An opened file: its diffs edge to edge, then Open file. Its own component, so a closed row
+ *  resolves no patch until it opens. */
+function FileBody({
+  file,
+  fontScale
+}: {
+  file: NativeChatTurnDiffFile
+  fontScale: number
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const openFile = useMobileNativeChatOpenFile()
+  const patches = file.edits.map((edit) => ({
+    key: `turn-diff-card:${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}`,
+    patch: nativeChatTurnDiffEditFile(edit)
+  }))
+  const deleted = patches.some(({ patch }) => patch?.changeKind === 'deleted')
+  return (
+    <View>
+      {patches.map(({ key, patch }) =>
+        patch ? (
+          <MobileNativeChatDiffBody
+            key={key}
+            file={patch}
+            fontScale={fontScale}
+            disclosureKey={key}
+            rootIdentity={key}
+            flush
+          />
+        ) : null
+      )}
+      {openFile && !deleted ? (
+        <Pressable
+          style={({ pressed }) => [styles.file, styles.openFile, pressed && pressedStyle]}
+          accessibilityRole="button"
+          onPress={() => openFile(file.path)}
+        >
+          <FileText size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+          <Text style={[styles.note, toolType(fontScale).row]} numberOfLines={1}>
+            {t('chat.toolSheet.openFile', 'Open file')}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   )
 }
@@ -201,6 +237,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.md
   },
   path: { maxWidth: '60%', flexShrink: 1, color: colors.chatForegroundStrong },
+  // Under the diff, a hairline from it, like the file rows' own edge.
+  openFile: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle
+  },
   directory: { flex: 1, color: colors.textMuted },
   added: { color: colors.gitDecorationAdded, fontVariant: ['tabular-nums'] },
   removed: { color: colors.gitDecorationDeleted, fontVariant: ['tabular-nums'] }

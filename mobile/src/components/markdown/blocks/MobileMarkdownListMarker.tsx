@@ -1,8 +1,9 @@
 import type { List, ListItem } from 'mdast'
 import { Square, SquareCheck } from 'lucide-react-native'
-import { Text, View, type StyleProp, type TextStyle } from 'react-native'
-import type { MobilePalette } from '../../../theme/mobile-theme'
+import { Text, View } from 'react-native'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
+import type { MarkdownBlockContext } from './mobile-markdown-blocks'
 import { listNumberColumn } from './mobile-markdown-list-item-direction'
 
 /** What leads a list item: its typed number, a drawn bullet, or a GitHub task's read-only box. */
@@ -10,26 +11,24 @@ export function MobileMarkdownListMarker({
   list,
   item,
   index,
+  numberDigits,
   level,
   rtl,
-  styles,
-  colors,
-  numberStyle,
-  textScale,
-  lineSpacing
+  ctx
 }: {
   list: List
   item: ListItem
   index: number
+  /** The list's widest number, in digits (listNumberDigits). */
+  numberDigits: number
   /** How many lists hold this one; 0 at the top. */
   level: number
   rtl: boolean
-  styles: MarkdownStyles
-  colors: MobilePalette
-  numberStyle: StyleProp<TextStyle>
-  textScale: number
-  lineSpacing: number
+  /** The list's ramp, tone and scale. */
+  ctx: MarkdownBlockContext
 }): React.JSX.Element {
+  const colors = useMobileColors()
+  const { styles, textScale, lineSpacing, listMarker: numberStyle } = ctx
   const lineHeight = styles.listText.lineHeight * textScale * lineSpacing
   if (item.checked != null) {
     const markerSize = styles.markerIcon.width * textScale
@@ -55,7 +54,10 @@ export function MobileMarkdownListMarker({
   if (list.ordered) {
     return (
       <Text
-        style={[numberStyle, listNumberColumn(list, styles.listMarker.fontSize * textScale, rtl)]}
+        style={[
+          numberStyle,
+          listNumberColumn(numberDigits, styles.listMarker.fontSize * textScale, rtl)
+        ]}
       >
         {`${item.data?.value ?? (list.start ?? 1) + index}.`}
       </Text>

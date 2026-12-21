@@ -1,5 +1,4 @@
 import { StyleSheet, type TextStyle } from 'react-native'
-import { LINK_UNDERLINE } from './mobile-markdown-link-underline'
 import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, themedStyles } from '../../theme/themed-styles'
 
@@ -53,8 +52,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   // In the text's own colour, told apart by a faint underline rather than the accent.
   link: {
     textDecorationLine: 'underline',
-    textDecorationColor: colors.markdownRule,
-    ...LINK_UNDERLINE
+    textDecorationColor: colors.markdownRule
   },
   // A faint tint in the text's own colour, a step smaller than the text around it; translucent so it
   // reads in your bubble, quotes and tables too.
