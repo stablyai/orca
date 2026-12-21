@@ -284,11 +284,11 @@ export async function openCodexStructuredSession(
     cwd: launch.cwd,
     sessionId,
     isCurrent: () => sessions.get(sessionId) === session && !session.ended,
-    publish: () => input.events?.publish(),
+    publish: () => input.events?.publish({ activity: false }),
     ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
     ...(deps.logger ? { logger: deps.logger } : {})
   })
-  session.skillReport.refresh()
+  void session.skillReport.refresh()
   const suffix = extractCodexDatedPlainRolloutSuffix(opened.thread?.path, threadId)
   return {
     link: codexProviderHandleLink({

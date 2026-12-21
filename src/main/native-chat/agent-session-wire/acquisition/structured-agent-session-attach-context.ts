@@ -26,7 +26,10 @@ export type StructuredAgentSessionAttachContext = {
   deps: StructuredAgentSessionHostDeps
   runtimeState: StructuredAgentSessionHostRuntimeState
   sessions: Map<string, StructuredAgentSessionHostSession> &
-    Pick<StructuredAgentSessionConversations, 'observeSettledTurns' | 'snapshotSource'>
+    Pick<
+      StructuredAgentSessionConversations,
+      'observeSettledTurns' | 'snapshotSource' | 'observeConversationPublications'
+    >
   subscribers: Pick<
     AgentSessionSubscribers,
     'publishLiveText' | 'promptSuggestions' | 'contextUsage' | 'liveTextReaders'

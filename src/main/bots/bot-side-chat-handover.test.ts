@@ -232,6 +232,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     const notified: [string, string][] = []
     const baseRt = {
       ensureStructuredAgentSessionHost: async () => {},
+      reconcileStructuredQuestionAttention: () => {},
       bots: { list: () => [bot], setHome: vi.fn() },
       chatTabPeople: () => [],
       chatTabPersonOf: () => 'no-one' as const,
