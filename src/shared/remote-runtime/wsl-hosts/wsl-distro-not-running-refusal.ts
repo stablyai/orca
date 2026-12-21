@@ -30,7 +30,7 @@ export function wslBridgeOfflineMessage(
   driveProject = false
 ): string {
   if (driveProject && !drive) {
-    return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_PROJECT_MARK}: this workspace is inside WSL, which Orca no longer opens from Windows. Remove the workspace, or open it from a WSL terminal to keep its changes.`
+    return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_PROJECT_MARK}: this workspace is inside WSL, which Orca no longer opens from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.`
   }
   return drive
     ? `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_MARK}: Windows-drive projects opened through this WSL distro are offline. Open them at their Windows drive path, or remove them from Orca.`

@@ -6,6 +6,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   connectorOfferBody,
   connectorOfferReply,
+  connectorOfferWorkspace,
   gitHubReposOfferReply,
   googleOfferReply,
   signInOfferReply,
@@ -161,6 +162,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
     if (source === 'webhook') {
       throw new InvalidArgumentError('Webhooks are offered only as Sign in.')
     }
+    const scopedWorkspace = connectorOfferWorkspace(source, workspace)
     let answer: ReturnType<typeof connectorOfferReply>
     let kind: ConnectorOfferCardKind = {}
     if (source === 'google') {
@@ -191,7 +193,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
       )
       return { offered: card.shown, message: card.message }
     } else {
-      answer = connectorOfferReply(bot, source, workspace)
+      answer = connectorOfferReply(bot, source, scopedWorkspace)
     }
     const { addAccess, ...reply } = answer
     if (reply.offered) {
@@ -202,7 +204,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
         {
           botId: bot.id,
           source,
-          ...(workspace ? { workspace } : {}),
+          ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}),
           ...(addAccess ? { addAccess } : {})
         },
         reply.message,

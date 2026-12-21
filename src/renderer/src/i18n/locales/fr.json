@@ -25416,6 +25416,9 @@
           "hostUnreachable": "Orca n’a pas pu confirmer que l’hôte de ce chat peut enregistrer les noms. Réessayez une fois connecté.",
           "windowOnly": "Renommé dans cette fenêtre uniquement",
           "windowOnlyUnavailable": "L’enregistrement des noms de chat n’est pas disponible sur cet hôte ou les versions d’Orca sont incompatibles ; les autres fenêtres et appareils conservent donc l’ancien nom."
+        },
+        "chatTab": {
+          "newChat": "Nouveau chat"
         }
       }
     },
@@ -26979,7 +26982,8 @@
         "ghostHostLine": "{{host}} n'est plus un hôte enregistré. Ses fichiers y restent.",
         "disconnectedHostLine": "{{host}} n'est pas connecté. Ses fichiers restent sur l'hôte.",
         "filesStayLine": "Ses fichiers restent sur {{host}}.",
-        "removing": "Retrait…"
+        "removing": "Retrait…",
+        "wslOfflineLine": "{{name}} a des fichiers dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Orca arrête ses terminaux et l’oublie, en laissant chaque fichier à sa place."
       }
     },
     "terminal": {
@@ -30962,9 +30966,10 @@
       "remove": "Retirer d’Orca…",
       "refusal": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
       "driveRefusal": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
-      "driveProjectRefusal": "Cet espace de travail se trouve dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Supprimez l’espace de travail ou ouvrez-le depuis un terminal WSL pour garder ses modifications.",
+      "driveProjectRefusal": "Cet espace de travail se trouve dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Retirez-le d’Orca (ses fichiers restent dans {{distro}}) ou ouvrez-le depuis un terminal WSL.",
+      "hostRefusal": "Orca sur l’ordinateur hôte ne peut pas ouvrir cet espace de travail tant que {{distro}} y est hors ligne. Retirez-le d’Orca sur cet ordinateur.",
       "workspaceTitle": "Hors ligne : dans {{distro}}",
-      "workspaceWhy": "Orca n’ouvre plus les dossiers de WSL depuis Windows. Supprimez cet espace de travail ou ouvrez-le depuis un terminal WSL pour garder ses modifications.",
+      "workspaceWhy": "Orca n’ouvre plus les dossiers dans WSL depuis Windows. Retirez-le d’Orca (ses fichiers restent dans WSL) ou ouvrez-le depuis un terminal WSL.",
       "folderRestartWhy": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir ces espaces de travail de dossier depuis Windows, ou retirez-les d’Orca. Vos fichiers restent où ils sont.",
       "restartWhy": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir ce projet depuis Windows, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
       "folderWsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez ces espaces de travail de dossier vers son hôte, ou retirez-les d’Orca.",
@@ -34772,7 +34777,7 @@
         "copyLink": "Copier le lien",
         "linkUntil": "(valable une seule fois, jusqu’à {{time}}).",
         "linkOnce": "(valable une seule fois).",
-        "tryIt": "Essayez-le dans n’importe quel canal ou message privé",
+        "tryIt": "Mentionnez @{{name}} dans n’importe quel canal ou message privé",
         "preview": {
           "label": "Mentionnez @{{name}} dans Slack pour lui demander quelque chose.",
           "now": "à l’instant",

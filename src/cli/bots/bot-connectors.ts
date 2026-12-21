@@ -1,5 +1,5 @@
 // `orca bot connectors [--offer <source> [--repos owner/name,…]]`: what a bot can use where, or a Connect card for its owner.
-import { OFFER_SOURCES } from '../../shared/bots/bot-connector-offer'
+import { connectorOfferWorkspace, OFFER_SOURCES } from '../../shared/bots/bot-connector-offer'
 import {
   GITHUB_REPOS_WITH_WORKSPACE,
   parseGitHubRepoNames
@@ -54,10 +54,16 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
         error instanceof Error ? error.message : String(error)
       )
     }
+    const scopedWorkspace = connectorOfferWorkspace(source, workspace)
     const result = await callBots<{ offered: boolean; message: string }>(
       client,
       'bots.connector.offer',
-      { callerSessionId, source, ...(workspace ? { workspace } : {}), ...(repos ? { repos } : {}) }
+      {
+        callerSessionId,
+        source,
+        ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}),
+        ...(repos ? { repos } : {})
+      }
     )
     printResult(result, json, (value) => value.message)
   }
