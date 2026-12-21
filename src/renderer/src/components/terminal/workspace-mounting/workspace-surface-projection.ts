@@ -40,7 +40,10 @@ export function projectWorkspaceSurfaces({
   activeWorkspaceId: string | null
   /** Resolved (not user-selected) host of the active workspace; the folder tie-break. */
   activeWorkspaceResolvedHostId: ExecutionHostId | null
-  /** The same tie-break for grid view folder members other than the active workspace, by surface id. */
+  /**
+   * The same tie-break for grid view folder members other than the active workspace, by surface id.
+   * A member whose pinned host no longer lists it gets no surface while another host still does.
+   */
   gridViewFolderHostIdById?: ReadonlyMap<string, ExecutionHostId>
 }): WorkspaceSurface[] {
   const surfaces: WorkspaceSurface[] = []
@@ -48,9 +51,16 @@ export function projectWorkspaceSurfaces({
     surfaces.push({ id: worktreeId, path: worktree.path })
   }
   const folderSurfaceIndexById = new Map<string, number>()
+  const pinnedCopySeen = new Set<string>()
+  const otherHostCopySeen = new Set<string>()
   for (const workspace of folderWorkspaces) {
     const id = folderWorkspaceKey(workspace.id)
     const surface = { id, path: workspace.folderPath }
+    const pinnedHostId = gridViewFolderHostIdById?.get(id)
+    const stampedHostId = pinnedHostId ? getStampedFolderWorkspaceHostId(workspace) : null
+    if (stampedHostId) {
+      ;(stampedHostId === pinnedHostId ? pinnedCopySeen : otherHostCopySeen).add(id)
+    }
     const existingIndex = folderSurfaceIndexById.get(id)
     if (existingIndex === undefined) {
       folderSurfaceIndexById.set(id, surfaces.length)
@@ -74,5 +84,9 @@ export function projectWorkspaceSurfaces({
       })
     }
   }
-  return surfaces
+  // Why: another host's copy would stand in under the pinned identity; unmounted, the cell waits for its own host.
+  const missingPinnedIds = [...otherHostCopySeen].filter((id) => !pinnedCopySeen.has(id))
+  return missingPinnedIds.length > 0
+    ? surfaces.filter((surface) => !missingPinnedIds.includes(surface.id))
+    : surfaces
 }
