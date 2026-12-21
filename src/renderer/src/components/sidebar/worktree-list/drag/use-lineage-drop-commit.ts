@@ -31,6 +31,9 @@ import type { WorktreeSidebarLineageDropTarget } from './row-state'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getDropFolderParentsInState } from '../../workspace-actions/parenting/use-eligible-folder-parents'
+import { getDragGroupSectionKey } from './groups'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const rowsByIdentityCache = new WeakMap<readonly Worktree[], Map<string, Worktree>>()
@@ -92,12 +95,18 @@ export function useWorktreeLineageDropCommit(args: {
       pickedCopies: DraggedWorktreeCopies,
       sourceGroupKey: string
     ) => {
+      const sectionKey = getDragGroupSectionKey(sourceGroupKey)
+      if (sectionKey === PINNED_GROUP_KEY) {
+        return captureGeometry(point, new Set())
+      }
       const parents = new Set<string>()
       let members: readonly string[] | undefined
+      const folderLane = isFolderLaneSectionKey(sectionKey)
       for (const copy of pickedCopies) {
         const identity = getWorktreeHostIdentity(copy)
         // Why: rows move after the reorder, so measure either parent kind's card before it.
-        const parent = folderParentOf(identity) ?? workspaceParentOf(identity)
+        const parent =
+          (folderLane ? folderParentOf(identity) : undefined) ?? workspaceParentOf(identity)
         if (parent) {
           if (members === undefined) {
             members =
@@ -229,12 +238,17 @@ export function useWorktreeLineageDropCommit(args: {
       pickedCopies?: DraggedWorktreeCopies
       dropPoint?: WorktreeReorderDropPoint
     }) => {
+      const sectionKey = getDragGroupSectionKey(unnestArgs.sourceGroupKey)
+      if (sectionKey === PINNED_GROUP_KEY) {
+        return
+      }
       const sourceGroup = getWorktreeDragGroups().find(
         (group) => group.key === unnestArgs.sourceGroupKey
       )
       if (!sourceGroup) {
         return
       }
+      const folderLane = isFolderLaneSectionKey(sectionKey)
       const legacyIds = getReorderedWorktreeIdsToUnnest({
         draggedIds: unnestArgs.draggedIds,
         // Lineage is keyed by worktree id; drag groups key members by host identity.
@@ -247,7 +261,7 @@ export function useWorktreeLineageDropCommit(args: {
         legacyIds,
         pickedCopies: unnestArgs.pickedCopies ?? [],
         sourceGroupIdentities: sourceGroup.worktreeIds,
-        folderParentOf,
+        folderParentOf: folderLane ? folderParentOf : () => undefined,
         workspaceParentOf,
         keepsParent: (parent) => keepsParent(parent, unnestArgs.dropPoint)
       })

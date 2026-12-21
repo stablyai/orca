@@ -130,13 +130,12 @@ export function useWorktreeStatusMutations(args: {
         rankByWorktreeId: manualOrderCatalog.rankByKey,
         allWorktreeIds: manualOrderCatalog.orderedKeys
       })
-      const dragged = new Set(draggedKeys)
       const updates = collectDropWrites({
         rowsFor,
         statusIds: dropArgs.worktreeIds,
         status: dropArgs.status,
         workspaceStatuses,
-        orderUpdatesByKey: new Map([...order.updates].filter(([key]) => dragged.has(key)))
+        orderUpdatesByKey: order.updates
       })
       if (updates.length === 0) {
         return

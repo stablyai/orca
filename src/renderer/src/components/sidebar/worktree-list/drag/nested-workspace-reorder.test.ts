@@ -329,4 +329,19 @@ describe('getReorderUnnestRows', () => {
     })
     expect(rows).toEqual([])
   })
+
+  it('returns only nested host-qualified copies for mixed same-ID selections', () => {
+    const flat: Pick<Worktree, 'id' | 'hostId'> = { id: 'C', hostId: 'ssh:a' }
+    const nested: Pick<Worktree, 'id' | 'hostId'> = { id: 'C', hostId: 'ssh:b' }
+    const nestedId = getWorktreeHostIdentity(nested)
+    const rows = getReorderUnnestRows({
+      legacyIds: ['C'],
+      pickedCopies: [flat, nested],
+      sourceGroupIdentities: [getWorktreeHostIdentity(flat), nestedId, 'parent-b'],
+      folderParentOf: () => undefined,
+      workspaceParentOf: (identity) => (identity === nestedId ? 'parent-b' : undefined),
+      keepsParent: () => false
+    })
+    expect(rows).toEqual([nested])
+  })
 })

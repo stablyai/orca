@@ -180,16 +180,17 @@ export function getReorderUnnestRows(args: {
       )
     }
     const copies = args.pickedCopies.filter((copy) => copy.id === id && inGroup(copy))
+    const nestedCopies = copies.filter(
+      (copy) =>
+        args.folderParentOf(getWorktreeHostIdentity(copy)) === undefined &&
+        nestedUnderGroupParent(copy)
+    )
     if (
       copies.length > 0 &&
-      copies.every(
-        (copy) =>
-          args.folderParentOf(getWorktreeHostIdentity(copy)) === undefined &&
-          !nestedUnderGroupParent(copy)
-      ) &&
+      nestedCopies.length < copies.length &&
       copies.some((copy) => args.workspaceParentOf(getWorktreeHostIdentity(copy)) !== undefined)
     ) {
-      return []
+      return nestedCopies
     }
     return [id]
   })

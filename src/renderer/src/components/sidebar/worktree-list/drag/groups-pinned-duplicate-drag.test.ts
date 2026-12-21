@@ -5,7 +5,10 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getWorktreeDragGroups, getWorktreeDragIndexes } from './groups'
 import { getWorktreeDragUnitGroups } from './worktree-drag-units'
-import { buildManualOrderUpdatesForVisibleGroups } from './worktree-manual-order'
+import {
+  buildManualOrderUpdatesForGroupDrop,
+  buildManualOrderUpdatesForVisibleGroups
+} from './worktree-manual-order'
 
 const REPO = {
   id: 'repo',
@@ -464,8 +467,8 @@ describe('pinned duplicate drag groups', () => {
     for (const [id, update] of result.updates) {
       next.set(id, update.manualOrder)
     }
-    const source = [idP, idR, idQ].slice().sort((left, right) => next.get(right)! - next.get(left)!)
-    expect(source).toEqual([idP, idR, idQ])
+    expect(next.get(idP)!).toBeGreaterThan(next.get(idR)!)
+    expect(next.get(idR)!).toBeGreaterThan(next.get(idQ)!)
   })
 
   it('keeps a cross-group selection from parking an unmoved row inside the moved ranks', () => {
@@ -497,8 +500,8 @@ describe('pinned duplicate drag groups', () => {
     for (const [id, update] of result.updates) {
       next.set(id, update.manualOrder)
     }
-    const pinned = [idA, idC, idB].slice().sort((left, right) => next.get(right)! - next.get(left)!)
-    expect(pinned).toEqual([idA, idC, idB])
+    expect(next.get(idA)!).toBeGreaterThan(next.get(idC)!)
+    expect(next.get(idC)!).toBeGreaterThan(next.get(idB)!)
   })
 
   it('places a repository drag after its pinned neighbor when an earlier group ranks higher', () => {
@@ -527,7 +530,84 @@ describe('pinned duplicate drag groups', () => {
     for (const [id, update] of result.updates) {
       next.set(id, update.manualOrder)
     }
-    const source = [idA, idX].slice().sort((left, right) => next.get(right)! - next.get(left)!)
-    expect(source).toEqual([idA, idX])
+    expect(next.get(idA)!).toBeGreaterThan(next.get(idX)!)
+  })
+
+  it('preserves filtered hidden row order during fallback and deduplicates cross-status pinned drops', () => {
+    const idA = 'local:wt-a#1'
+    const idZ = 'local:wt-z#1'
+    const idH = 'local:wt-h#1'
+    const idX = 'local:wt-x#1'
+    const ranks = new Map([
+      [idZ, 6000],
+      [idH, 5000],
+      [idX, 4000],
+      [idA, 3000]
+    ])
+    const fallbackRes = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idA] },
+        { key: 'repo:earlier', worktreeIds: [idZ] },
+        { key: repoSectionKey, worktreeIds: [idX, idA] }
+      ],
+      sourceGroupKey: repoSectionKey,
+      draggedIds: [idX],
+      dropIndex: 2,
+      now: 10000,
+      rankByWorktreeId: ranks,
+      allWorktreeIds: [idZ, idH, idX, idA]
+    })
+    expect(fallbackRes.updates.get(idZ)!.manualOrder).toBeGreaterThan(
+      fallbackRes.updates.get(idH)!.manualOrder
+    )
+    expect(fallbackRes.updates.get(idA)!.manualOrder).toBeGreaterThan(
+      fallbackRes.updates.get(idX)!.manualOrder
+    )
+
+    const dropRes = buildManualOrderUpdatesForGroupDrop({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idA] },
+        { key: 'status:todo', worktreeIds: [idA] },
+        { key: 'status:in-progress', worktreeIds: [idX] }
+      ],
+      targetGroupKey: 'status:todo',
+      draggedIds: [idX],
+      dropIndex: 0,
+      now: 10000,
+      rankByWorktreeId: new Map([
+        [idA, 9500],
+        [idX, 1000]
+      ]),
+      allWorktreeIds: [idA, idX]
+    })
+    expect(dropRes.orderedIds).toEqual([idX, idA])
+    expect(dropRes.updates.get(idX)!.manualOrder).toBeGreaterThan(
+      dropRes.updates.get(idA)?.manualOrder ?? 9500
+    )
+
+    const hiddenCrossGroupDrop = buildManualOrderUpdatesForGroupDrop({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idA] },
+        { key: 'status:todo', worktreeIds: [idZ] },
+        { key: 'status:doing', worktreeIds: [idA] },
+        { key: 'status:done', worktreeIds: [idX] }
+      ],
+      targetGroupKey: 'status:todo',
+      draggedIds: [idX],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: new Map([
+        [idZ, 6000],
+        [idH, 5000],
+        [idA, 4000]
+      ]),
+      allWorktreeIds: [idZ, idH, idA, idX]
+    })
+    expect(hiddenCrossGroupDrop.updates.get(idH)!.manualOrder).toBeGreaterThan(
+      hiddenCrossGroupDrop.updates.get(idA)!.manualOrder
+    )
+    expect(hiddenCrossGroupDrop.updates.get(idZ)!.manualOrder).toBeGreaterThan(
+      hiddenCrossGroupDrop.updates.get(idX)!.manualOrder
+    )
   })
 })
