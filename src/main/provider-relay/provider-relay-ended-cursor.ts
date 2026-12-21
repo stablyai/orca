@@ -31,20 +31,9 @@ export async function endedProviderRelayCursor(record: ProviderRelayRunRecord): 
   ) {
     return null
   }
+  const cursor: [number, number, boolean] = [info.ackedSeq, info.nextSeq, info.outputEnded === true]
   return {
-    cursor: JSON.stringify([
-      instance,
-      placement.relayId,
-      info.ackedSeq,
-      info.nextSeq,
-      info.outputEnded === true
-    ]),
-    watch: (wake) =>
-      watchProviderRelayProgress(
-        client,
-        placement.relayId,
-        [info.ackedSeq, info.nextSeq, info.outputEnded === true],
-        wake
-      )
+    cursor: JSON.stringify([instance, placement.relayId, ...cursor]),
+    watch: (wake) => watchProviderRelayProgress(client, placement.relayId, cursor, wake)
   }
 }

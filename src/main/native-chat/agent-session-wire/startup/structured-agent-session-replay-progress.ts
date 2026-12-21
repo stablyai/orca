@@ -115,17 +115,14 @@ export async function stalledStructuredAgentReplay(
         ready && !stopped && current()
           ? await session.journal.reads.submission(submissionId)
           : undefined
-      if (ready && !stopped && current()) {
-        if (!entry || !isQueuedAgentJournalSubmission(entry)) {
-          stop()
-        }
-        return true
+      const parked = ready && !stopped && current()
+      if (!parked || !entry || !isQueuedAgentJournalSubmission(entry)) {
+        stop()
       }
-      stop()
-      if (current()) {
+      if (!parked && current()) {
         previous.ending = ended
       }
-      return false
+      return parked
     })
   } catch (error) {
     stop()

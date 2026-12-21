@@ -6,15 +6,12 @@ import type { ProviderRelay } from './provider-relay'
 type ClientWatches = {
   watches: Map<string, { relayId: string; stop: () => void }>
   pending: Set<() => void>
-  drain: () => void
-  clear: () => void
   detach: () => void
 }
 const clients = new WeakMap<Socket, ClientWatches>()
 const observers = new WeakMap<ProviderRelay, Set<() => void>>()
 let watchCount = 0
 
-/** One notice per watched relay; no timer and no output work when nobody watches. */
 export function watchRelayProgress(
   relays: ReadonlyMap<string, ProviderRelay>,
   client: ConnectedDaemonClient,
@@ -73,7 +70,7 @@ export function watchRelayProgress(
       control.off('close', clear)
       stream.off('drain', drain)
     }
-    group = { watches, pending, clear, drain, detach }
+    group = { watches, pending, detach }
     clients.set(control, group)
     stream.once('close', clear)
     control.once('close', clear)

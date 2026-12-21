@@ -43,6 +43,12 @@ it('observes real output and ack progress once, preserves pooled waiters and rel
     clientId: 'app',
     authenticatedPairEstablished: true
   }
+  const notice = (watchId: string, sessionId = 'tail') => ({
+    type: 'event',
+    event: 'relayProgress',
+    sessionId,
+    payload: { watchId }
+  })
   const relays = new Map([['tail', relay]])
   const watch = (watchId: string) => {
     const info = relay.info()
@@ -67,10 +73,7 @@ it('observes real output and ack progress once, preserves pooled waiters and rel
     relay.ack(0)
     expect(notices).toEqual([])
     stdout.write('{"synthetic":"tail after root exit"}\n')
-    expect(notices).toEqual([
-      { type: 'event', event: 'relayProgress', sessionId: 'tail', payload: { watchId: 'chat-a' } },
-      { type: 'event', event: 'relayProgress', sessionId: 'tail', payload: { watchId: 'chat-b' } }
-    ])
+    expect(notices).toEqual([notice('chat-a'), notice('chat-b')])
     expect(relay.progressChanged).toBeUndefined()
     notices.length = 0
     watch('ack')
@@ -87,14 +90,7 @@ it('observes real output and ack progress once, preserves pooled waiters and rel
       watchId: 'finished-before-watch',
       cursor: [beforeEnded.ackedSeq, beforeEnded.nextSeq, false]
     })
-    expect(notices).toEqual([
-      {
-        type: 'event',
-        event: 'relayProgress',
-        sessionId: 'tail',
-        payload: { watchId: 'finished-before-watch' }
-      }
-    ])
+    expect(notices).toEqual([notice('finished-before-watch')])
     notices.length = 0
     let unread = 2 * 1024 * 1024
     Object.defineProperty(streamSocket, 'writableLength', { get: () => unread })
@@ -110,9 +106,7 @@ it('observes real output and ack progress once, preserves pooled waiters and rel
     watchRelayProgress(relays, client, { relayId: 'tail', watchId: 'cancel', cursor: null })
     unread = 0
     streamSocket.emit('drain')
-    expect(notices).toEqual([
-      { type: 'event', event: 'relayProgress', sessionId: 'tail', payload: { watchId: 'remove' } }
-    ])
+    expect(notices).toEqual([notice('remove')])
     expect(relay.progressChanged).toBeTypeOf('function')
     watchRelayProgress(relays, client, { relayId: 'tail', watchId: 'successor', cursor: null })
     expect(relay.progressChanged).toBeUndefined()
