@@ -12,7 +12,12 @@ import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
 import type { MobileLocalBrowserNetwork } from '../storage/preferences'
 import { useThemedStyles } from '../theme/themed-styles'
 import type { MobileBrowserViewMode } from './screencast/browser-screencast-request-parameters'
-import { displayBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
+import {
+  displayBrowserUrl,
+  isPhoneDrawableBrowserUrl,
+  normalizeBrowserUrl
+} from './pane-view/browser-url'
+import { resolveMobileBrowserAddressSync } from './pane-view/mobile-browser-address-sync'
 import { mobileBrowserPaneStylesSheet } from './pane-view/mobile-browser-pane-styles'
 import { MobileBrowserBottomBar } from './pane-view/MobileBrowserBottomBar'
 import { useMobileBrowserPageMenu } from './pane-view/use-mobile-browser-page-menu'
@@ -81,8 +86,21 @@ export function MobileLocalBrowserPane({
   const [navigation, setNavigation] = useState(IDLE_STATE)
   const [addressValue, setAddressValue] = useState(displayBrowserUrl(initialUrl))
   const [addressFocused, setAddressFocused] = useState(false)
+  const currentUrl = navigation.url || url
+  // As in the streamed pane: leaving the address field, edited or cancelled, shows the page's address again.
+  const [addressSyncState, setAddressSyncState] = useState({ focused: false, url: currentUrl })
+  const addressSync = resolveMobileBrowserAddressSync(addressSyncState, {
+    focused: addressFocused,
+    url: currentUrl
+  })
+  if (addressSync.nextState !== addressSyncState) {
+    setAddressSyncState(addressSync.nextState)
+    if (addressSync.shouldSyncValue) {
+      setAddressValue(displayBrowserUrl(currentUrl))
+    }
+  }
   const menuGroups = useMobileBrowserPageMenu({
-    url: navigation.url || url,
+    url: currentUrl,
     canGoForward: navigation.canGoForward,
     controlsDisabled: false,
     browserViewMode: viewMode,
@@ -102,6 +120,11 @@ export function MobileLocalBrowserPane({
       return
     }
     setAddressFocused(false)
+    // Host files and custom schemes are the host's to open; the web view refuses them so the phone never opens its own.
+    if (!isPhoneDrawableBrowserUrl(next)) {
+      onStreamFromHost(next)
+      return
+    }
     void viewRef.current?.load(next)
   }
 
@@ -123,9 +146,6 @@ export function MobileLocalBrowserPane({
               setNavigation(next)
               if (next.url) {
                 onUrlChange(next.url)
-                if (!addressFocused) {
-                  setAddressValue(displayBrowserUrl(next.url))
-                }
               }
               if (next.error) {
                 onToast(
@@ -140,7 +160,7 @@ export function MobileLocalBrowserPane({
       </View>
       <MobileBrowserBottomBar
         bare={false}
-        url={navigation.url || url}
+        url={currentUrl}
         canGoBack={navigation.canGoBack}
         loading={navigation.loading}
         loadFailed={navigation.error !== undefined}
