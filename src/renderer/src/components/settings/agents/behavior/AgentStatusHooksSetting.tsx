@@ -102,13 +102,15 @@ function useAgentHookRowStates(ids: string): RowStates {
     const latest = new Map<string, number>()
     const reading = new Map<string, Promise<void>>()
     let reads = 0
-    const read = async (agents: readonly string[]): Promise<void> => {
+    const read = async (agents: readonly string[], row?: AgentHookRowState): Promise<void> => {
       if (!live) {
         return
       }
       const ticket = ++reads
       agents.forEach((agent) => latest.set(agent, ticket))
-      const rows = (await window.api.settings.getAgentHookRows?.([...agents]).catch(() => [])) ?? []
+      const rows = row
+        ? [row]
+        : ((await window.api.settings.getAgentHookRows?.([...agents]).catch(() => [])) ?? [])
       // A later read of the same row is newer than this one.
       const fresh = rows.filter((row) => latest.get(row.agent) === ticket)
       if (live) {
@@ -121,10 +123,10 @@ function useAgentHookRowStates(ids: string): RowStates {
     settled.current = async (agent) => reading.get(agent)
     const agents = ids.split(' ')
     // Every hook write, including this window's own, refreshes its rows here once.
-    const unsubscribe = window.api.settings.onAgentHookOutcomes?.((outcomes) => {
+    const unsubscribe = window.api.settings.onAgentHookOutcomes?.((outcomes, row) => {
       const affected = agents.filter((agent) => outcomes.includes(agent))
       if (affected.length) {
-        const pending = read(affected)
+        const pending = read(affected, row)
         affected.forEach((agent) => reading.set(agent, pending))
       }
     })

@@ -59,10 +59,10 @@ export function registerSettingsHandlers(
       outcomeWatchers.delete(sender)
     }
   })
-  onAgentHookOutcomes((agents) => {
+  onAgentHookOutcomes((agents, row) => {
     for (const sender of outcomeWatchers.keys()) {
       if (!sender.isDestroyed()) {
-        sender.send('agentHooks:outcomes', agents)
+        sender.send('agentHooks:outcomes', agents, row)
       }
     }
   })

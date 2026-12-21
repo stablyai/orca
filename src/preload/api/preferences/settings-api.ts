@@ -32,7 +32,9 @@ export type SettingsApi = {
   }) => Promise<void>
   getAgentHookRows?: (agents: string[]) => Promise<AgentHookRowState[]>
   /** Agents whose hook write just settled, from any window, the CLI or startup. */
-  onAgentHookOutcomes?: (callback: (agents: string[]) => void) => () => void
+  onAgentHookOutcomes?: (
+    callback: (agents: string[], row?: AgentHookRowState) => void
+  ) => () => void
   setActiveRuntimeEnvironmentPreference: (args: {
     environmentId: string | null
   }) => Promise<GlobalSettings>

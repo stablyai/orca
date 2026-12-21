@@ -9,12 +9,15 @@ export type AgentHookFailure = { status: AgentHookInstallStatus; removing: boole
 
 // Latest failed hook write per agent this session; that agent's next real outcome replaces it.
 const failures = new Map<string, AgentHookFailure>()
-const listeners = new Set<(agents: string[]) => void>()
+type RemovalRow = { agent: string; present: boolean; failure: AgentHookFailure | undefined }
+type OutcomeListener = (agents: string[], row?: RemovalRow) => void
+const listeners = new Set<OutcomeListener>()
 
 /** Every attempted hook write lands here: Settings, runtime and CLI edits, and startup installs. */
 export function recordAgentHookOutcomes(
   statuses: readonly AgentHookInstallStatus[],
-  removing: boolean
+  removing: boolean,
+  checkedRemoval?: string
 ): void {
   const agents: string[] = []
   for (const status of statuses) {
@@ -31,8 +34,19 @@ export function recordAgentHookOutcomes(
     }
   }
   if (agents.length) {
+    const status =
+      checkedRemoval && statuses.length === 1 && statuses[0].agent === checkedRemoval
+        ? statuses[0]
+        : undefined
+    const row = status && {
+      agent: status.agent,
+      present: status.managedHooksPresent,
+      failure:
+        failures.get(status.agent) ??
+        (status.managedHooksPresent ? { status, removing: true } : undefined)
+    }
     for (const listener of listeners) {
-      listener(agents)
+      listener(agents, row)
     }
   }
 }
@@ -47,7 +61,32 @@ export function readAgentHookFailures(settings: AgentStatusHooksSettings): Agent
   return [...failures.values()]
 }
 
-export function onAgentHookOutcomes(listener: (agents: string[]) => void): () => void {
+/** An older read must never erase a write failure recorded while it was in flight. */
+export function reconcileAgentHookFailure(
+  live: AgentHookInstallStatus,
+  selected: boolean,
+  previous: AgentHookFailure | undefined
+) {
+  const failure = failures.get(live.agent)
+  if (!failure || failure.removing === selected) {
+    return undefined
+  }
+  if (failure !== previous) {
+    return failure
+  }
+  if (
+    !live.failureKind &&
+    (failure.removing
+      ? live.state === 'not_installed' && !live.managedHooksPresent
+      : live.state === 'installed' && live.managedHooksPresent)
+  ) {
+    failures.delete(live.agent)
+    return undefined
+  }
+  return failure
+}
+
+export function onAgentHookOutcomes(listener: OutcomeListener): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }

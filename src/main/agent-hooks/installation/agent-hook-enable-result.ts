@@ -3,7 +3,7 @@ import {
   readAgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { readAgentHookFailures } from './agent-hook-outcomes'
+import { readAgentHookFailures, reconcileAgentHookFailure } from './agent-hook-outcomes'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import { getManagedAgentHookStatuses } from './managed-agent-hook-controls'
 
@@ -25,17 +25,19 @@ export async function readAgentHookRows(store: HookStore, args: unknown) {
   ]
   const failures = readAgentHookFailures(settings)
   const live = agents.length ? await getManagedAgentHookStatuses(agents) : []
+  const current = store.getSettings()
   return agents.map((agent) => {
     const status = live.find((entry) => entry.agent === agent)
+    const saved = failures.find((failure) => failure.status.agent === agent)
+    const selected = isAgentStatusHooksEnabledForAgent(current, agent)
+    const failure = status ? reconcileAgentHookFailure(status, selected, saved) : saved
     // Hooks still on disk for a turned-off agent read as a failed removal, even after a restart.
     const leftover =
-      status?.managedHooksPresent && !isAgentStatusHooksEnabledForAgent(settings, agent)
-        ? { status, removing: true }
-        : undefined
+      status?.managedHooksPresent && !selected ? { status, removing: true } : undefined
     return {
       agent,
       present: status?.managedHooksPresent ?? null,
-      failure: failures.find((failure) => failure.status.agent === agent) ?? leftover
+      failure: failure ?? leftover
     }
   })
 }

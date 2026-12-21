@@ -32,10 +32,13 @@ export const settingsApi = {
   getAgentHookRows: (agents: string[]): Promise<AgentHookRowState[]> =>
     ipcRenderer.invoke('settings:get-agent-hook-rows', agents),
 
-  onAgentHookOutcomes: (callback: (agents: string[]) => void): (() => void) => {
+  onAgentHookOutcomes: (
+    callback: (agents: string[], row?: AgentHookRowState) => void
+  ): (() => void) => {
     const unsubscribe = subscribeToIpc(
       'agentHooks:outcomes',
-      (_event: Electron.IpcRendererEvent, agents: string[]) => callback(agents)
+      (_event: Electron.IpcRendererEvent, agents: string[], row?: AgentHookRowState) =>
+        callback(agents, row)
     )
     ipcRenderer.send('agentHooks:watchOutcomes', true)
     return () => {
