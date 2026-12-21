@@ -14,7 +14,11 @@ import type { TaskFolderSourceControlRoute } from '@/runtime/source-control/git/
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { CheckStatus } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import {
+  getFolderPrBadgeOutcome,
+  getFolderReviewOutcome,
+  type FolderReviewOutcome
+} from '@/components/sidebar/workspace-card/review/folder-workspace-card-pr-display'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -37,24 +41,7 @@ type TaskFolderPrStatusBadgeProps = {
   onPushAndPr?: (rootPath: string, displayName: string) => void
 }
 
-function aggregateCheckStatus(reviews: readonly HostedReviewInfo[]): CheckStatus {
-  const active = reviews.filter((review) => review.state === 'open' || review.state === 'draft')
-  if (active.length === 0) {
-    return 'neutral'
-  }
-  if (active.some((review) => review.status === 'failure')) {
-    return 'failure'
-  }
-  if (active.some((review) => review.status === 'pending')) {
-    return 'pending'
-  }
-  if (active.every((review) => review.status === 'success')) {
-    return 'success'
-  }
-  return 'neutral'
-}
-
-function CheckStatusIcon({ status }: { status: CheckStatus }): React.JSX.Element | null {
+function CheckStatusIcon({ status }: { status: FolderReviewOutcome }): React.JSX.Element | null {
   if (status === 'success') {
     return <CheckCircle2 className="size-3 shrink-0 text-status-success" />
   }
@@ -63,6 +50,9 @@ function CheckStatusIcon({ status }: { status: CheckStatus }): React.JSX.Element
   }
   if (status === 'pending') {
     return <Clock className="size-3 shrink-0 text-status-warning-text" />
+  }
+  if (status === 'cancelled') {
+    return <XCircle className="size-3 shrink-0 text-muted-foreground" />
   }
   return null
 }
@@ -183,7 +173,7 @@ function ReviewSummary({
   const presentReviews = entries
     .map((entry) => entry.review)
     .filter((review): review is HostedReviewInfo => review !== null && review.state !== 'closed')
-  const rollupStatus = failed ? 'neutral' : aggregateCheckStatus(presentReviews)
+  const rollupStatus = failed ? 'neutral' : getFolderPrBadgeOutcome(presentReviews)
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -277,7 +267,7 @@ function ReviewSummary({
                       aria-label={unavailable}
                     />
                   ) : (
-                    <CheckStatusIcon status={entry.review.status} />
+                    <CheckStatusIcon status={getFolderReviewOutcome(entry.review)} />
                   )}
                   <span className="font-mono">#{entry.review.number}</span>
                   <ExternalLink className="size-2.5 opacity-75" />

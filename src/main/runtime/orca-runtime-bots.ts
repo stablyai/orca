@@ -337,6 +337,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   notifyBotsChanged = (scope: BotChangeScope = {}): void => this.botChangeNotices.changed(scope)
+
+  /** Connector settings can change before this host has any bots. */
+  notifyConnectorStatusChanged = (): void => this.botChangeNotices.connectorStatusChanged()
   readonly notifySharedBotsChanged = (): void => this.emitBotsChanged({ kinds: ['bot'] })
   private emitBotsChanged(scope: BotChangeScope): void {
     this.notifier?.botsChanged?.(scope)

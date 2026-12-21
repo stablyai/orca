@@ -8,6 +8,7 @@ import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
+import type { HomeBotFolder } from '../bots/home-bot-folders'
 import type { HomeBotRow } from '../bots/home-bot-rows'
 
 export type HomeBotsFilter = { needsYouOnly: boolean; showPaused: boolean }
@@ -22,23 +23,30 @@ export function homeBotsFilterCount(filter: HomeBotsFilter): number {
   ].filter(Boolean).length
 }
 
-/** The rows the search and filter leave: a name or its computer's name starting with the words typed. */
+/** The rows the search and filter leave: its name, its computer's or its folder's has the words typed. */
 export function filterHomeBotRows(
   rows: readonly HomeBotRow[],
   query: string,
-  filter: HomeBotsFilter
+  filter: HomeBotsFilter,
+  folders: readonly HomeBotFolder[]
 ): readonly HomeBotRow[] {
   const words = query.trim().toLowerCase()
   if (words === '' && homeBotsFilterCount(filter) === 0) {
     return rows
   }
+  const inFoundFolder =
+    words !== '' &&
+    new Set(
+      folders.flatMap((folder) => (folder.name.toLowerCase().includes(words) ? folder.keys : []))
+    )
   return rows.filter(
     (row) =>
       (!filter.needsYouOnly || row.needsYou > 0) &&
       (filter.showPaused || row.kind !== 'bot' || !row.bot.paused) &&
-      (words === '' ||
+      (!inFoundFolder ||
         row.title.toLowerCase().includes(words) ||
-        row.hostLabel.toLowerCase().includes(words))
+        row.hostLabel.toLowerCase().includes(words) ||
+        inFoundFolder.has(row.key))
   )
 }
 

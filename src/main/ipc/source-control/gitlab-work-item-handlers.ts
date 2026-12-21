@@ -32,18 +32,26 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         page?: number
         perPage?: number
         query?: string
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
-      return listWorkItems(
+      const localGitArgs = localGitOptionArgs(store, repo)
+      // Only a user act (Cmd-J Retry) may start a stopped distro; listing as the dialog opens refuses (E9).
+      return guardWslUncPathAccess(
         repo.path,
-        normalizeGitLabMRListState(args.state),
-        normalizeGitLabPositiveInteger(args.page, 1, 10_000),
-        normalizeGitLabPositiveInteger(args.perPage, 20, 100),
-        repo.issueSourcePreference,
-        normalizeGitLabSearchQuery(args.query),
-        repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
+        () =>
+          listWorkItems(
+            repo.path,
+            normalizeGitLabMRListState(args.state),
+            normalizeGitLabPositiveInteger(args.page, 1, 10_000),
+            normalizeGitLabPositiveInteger(args.perPage, 20, 100),
+            repo.issueSourcePreference,
+            normalizeGitLabSearchQuery(args.query),
+            repoConnectionId(repo),
+            ...localGitArgs
+          ),
+        { wslDistro: localGitArgs[0]?.wslDistro, wake: args.wakeWslDistro === true }
       )
     }
   )

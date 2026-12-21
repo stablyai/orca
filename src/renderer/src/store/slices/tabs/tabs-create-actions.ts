@@ -1,5 +1,6 @@
 import { releaseUnreferencedEditorContent } from '../editor/tabs/editor-tab-retirement'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+import { replaceablePreviewTab } from '../editor/tabs/replaceable-preview-tab'
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { getActiveExecutionHostIdForWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
@@ -73,11 +74,8 @@ export function createTabsCreateActions(
         let nextTabs = existingTabs
         let nextOrder = dedupeTabOrder(group.tabOrder)
         if (init?.isPreview) {
-          const existingPreview = existingTabs.find(
-            (tab) =>
-              tab.groupId === group.id &&
-              tab.isPreview &&
-              canReplacePreviewContentType(contentType, tab.contentType)
+          const existingPreview = replaceablePreviewTab(current, existingTabs, group.id, (tab) =>
+            canReplacePreviewContentType(contentType, tab.contentType)
           )
           if (existingPreview) {
             if (isEditorTabContentType(existingPreview.contentType)) {

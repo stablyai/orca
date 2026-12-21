@@ -123,7 +123,9 @@ export function useMarkupEditor(
       return undefined
     }
     const handle = requestAnimationFrame(() => {
-      blitMarkupScene(canvas, layer, drawing, size.width, size.height, size.dpr)
+      // Skip copying an empty surface on every move of the first stroke.
+      const background = drawing && shapes.length === 0 ? null : layer
+      blitMarkupScene(canvas, background, drawing, size.width, size.height, size.dpr)
     })
     return () => cancelAnimationFrame(handle)
   }, [shapes, drawing, size])

@@ -13,6 +13,7 @@ import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { startGitHubListScrollRestore } from './listing/task-page-github-list-scroll-restore'
 import { appStoreActions } from '@/store/actions'
+import { isGitHubItemOpenActFor } from '@/lib/work-items/github/github-item-open-act'
 
 function getTaskPageScrollTop(
   scrollRef: React.RefObject<HTMLElement | null>,
@@ -149,6 +150,12 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
     }
     return getTaskPageRepoSourceContext(dialogRepo, 'github')
   }, [dialogRepo, dialogWorkItem, pageData.openGitHubSourceContext, pageData.openGitHubWorkItem])
+  // The act reaches pageData a commit before the drawer item follows it; only its own item may spend it (E9).
+  const openAct = pageData.openGitHubOpenAct
+  const dialogOpenAct =
+    openAct && dialogWorkItem && isGitHubItemOpenActFor(openAct, dialogWorkItem)
+      ? openAct
+      : undefined
   const gitlabDialogRepo = useMemo(
     () =>
       gitlabDialogItem ? (getWorkItemRepo(selectedRepos, gitlabDialogItem) ?? primaryRepo) : null,
@@ -201,7 +208,8 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
           openGitHubInitialTab: initialTab
         },
         {
-          recordTasksInteraction: false
+          recordTasksInteraction: false,
+          inPage: true
         }
       )
     },
@@ -230,7 +238,8 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
           )
         },
         {
-          recordTasksInteraction: false
+          recordTasksInteraction: false,
+          inPage: true
         }
       )
     },
@@ -258,6 +267,7 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
     dialogWorkItem,
     dialogRepoPath,
     dialogSourceContext,
+    dialogOpenAct,
     gitlabDialogRepo,
     gitlabDialogSourceContext,
     setDialogWorkItem,

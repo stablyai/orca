@@ -2,7 +2,6 @@ import { useRendererPtyVisibilityClaims } from '../../pty-transport/delivery/use
 import { useActiveRendererPty } from '../../pty-transport/delivery/use-active-renderer-pty'
 import { syncPaneOutputCadences } from '../../pty-transport/renderer-active-pty'
 import { useTerminalPaneExpandEvent } from '../../layout/expand/use-terminal-pane-expand-event'
-import { isMenuTerminalSelection } from '../../input/focus/terminal-menu-selection'
 import { useTerminalPaneFocusEvent } from '../../input/focus/use-terminal-pane-focus-event'
 import { useTerminalProgrammaticPasteEvent } from '../../input/paste/use-terminal-programmatic-paste-event'
 import { useTerminalDictationInsertEvent } from '../../input/paste/use-terminal-dictation-insert-event'
@@ -186,7 +185,7 @@ export function useTerminalPaneGlobalEffects({
             canLightResumePaneRendering((visit) => manager.forEachInternalPane(visit))))
       resumeTerminalVisibility({
         manager,
-        isActive: isActive && !isMenuTerminalSelection(tabId),
+        isActive,
         // Tab-wide chat covers only its chat leaf; active split terminals still need reveal focus.
         isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(manager),
         wasVisible,

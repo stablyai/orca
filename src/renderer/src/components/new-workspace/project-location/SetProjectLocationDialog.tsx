@@ -270,7 +270,7 @@ function SetProjectLocationDialogBody({
           isSubmitting={isSubmitting}
           onBack={() => setView('choose')}
           onPathChange={setSetupPath}
-          onKindChange={projectKind === 'git' ? setSetupKind : undefined}
+          onKindChange={option.folderLink ? undefined : setSetupKind}
           onBrowse={() => openHostBrowser('existing')}
           onSubmit={() => void handleExistingSubmit()}
         />

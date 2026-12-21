@@ -19,29 +19,43 @@ function buildLargeHtmlFixture(): { html: string; bytes: Uint8Array } {
 }
 
 // A host whose single read stops at 512 KiB but serves stat + byte ranges, like files.read/readChunk.
-function createHtmlRpcClient(bytes: Uint8Array): MobileFilePreviewRpcSender {
-  const stat = { size: bytes.byteLength, isDirectory: false, mtime: 1000, ctime: 1000 }
-  return {
+function createHtmlRpcClient(bytes: Uint8Array) {
+  let activeBytes = bytes
+  let mtime = 1000
+  const client: MobileFilePreviewRpcSender = {
     sendRequest: async (method, params): Promise<RpcResponse> => {
       if (method === 'files.read') {
-        const content = Buffer.from(bytes.subarray(0, SINGLE_READ_CAP)).toString('utf8')
+        const truncated = activeBytes.byteLength > SINGLE_READ_CAP
+        const slice = activeBytes.subarray(0, SINGLE_READ_CAP)
+        const content = Buffer.from(slice).toString('utf8')
         return {
           id: 'r',
           ok: true,
-          result: { content, truncated: true, byteLength: SINGLE_READ_CAP }
+          result: { content, truncated, byteLength: slice.byteLength }
         }
       }
       if (method === 'files.stat') {
-        return { id: 's', ok: true, result: stat }
+        return {
+          id: 's',
+          ok: true,
+          result: { size: activeBytes.byteLength, isDirectory: false, mtime, ctime: mtime }
+        }
       }
       const { offset = 0, length = 0 } =
         typeof params === 'object' && params !== null && 'offset' in params && 'length' in params
           ? { offset: Number(params.offset), length: Number(params.length) }
           : {}
-      const slice = bytes.subarray(offset, offset + length)
-      const eof = offset + slice.byteLength >= bytes.byteLength
+      const slice = activeBytes.subarray(offset, offset + length)
+      const eof = offset + slice.byteLength >= activeBytes.byteLength
       const contentBase64 = Buffer.from(slice).toString('base64')
       return { id: 'c', ok: true, result: { contentBase64, bytesRead: slice.byteLength, eof } }
+    }
+  }
+  return {
+    client,
+    updateFile: (nextBytes: Uint8Array, nextMtime: number) => {
+      activeBytes = nextBytes
+      mtime = nextMtime
     }
   }
 }
@@ -49,8 +63,9 @@ function createHtmlRpcClient(bytes: Uint8Array): MobileFilePreviewRpcSender {
 describe('large mobile HTML preview', () => {
   it('reassembles a >512 KiB page split mid-character across chunks, read-only', async () => {
     const { html, bytes } = buildLargeHtmlFixture()
+    const { client } = createHtmlRpcClient(bytes)
 
-    const result = await loadMobileFilePreview(createHtmlRpcClient(bytes), 'wt-1', 'report.html')
+    const result = await loadMobileFilePreview(client, 'wt-1', 'report.html')
 
     expect(result).toEqual({
       status: 'ready',
@@ -61,5 +76,31 @@ describe('large mobile HTML preview', () => {
       readOnly: true
     })
     expect(isEditableMobileFilePreview(result)).toBe(false)
+  })
+
+  it('reopens a cached large page read-only and serves new bytes once its stat changes (#67980)', async () => {
+    const { html, bytes } = buildLargeHtmlFixture()
+    const remote = createHtmlRpcClient(bytes)
+
+    const first = await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
+    const second = await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
+    expect(second).toEqual(first)
+    expect(isEditableMobileFilePreview(second)).toBe(false)
+
+    const edited = html.replace('window.__ok=true', 'window.__ok=1234')
+    remote.updateFile(Buffer.from(edited, 'utf8'), 2000)
+    const changed = await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
+    expect(changed).toMatchObject({ status: 'ready', kind: 'html', content: edited })
+  })
+
+  it('returns a cached page to the editable files.read path once it shrinks to 512 KiB', async () => {
+    const { bytes } = buildLargeHtmlFixture()
+    const remote = createHtmlRpcClient(bytes)
+    await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
+
+    remote.updateFile(Buffer.from('<html><body>small</body></html>', 'utf8'), 2000)
+    const result = await loadMobileFilePreview(remote.client, 'wt-1', 'report.html')
+
+    expect(isEditableMobileFilePreview(result)).toBe(true)
   })
 })

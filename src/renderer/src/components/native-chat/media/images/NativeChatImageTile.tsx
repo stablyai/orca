@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Image as ImageIcon } from 'lucide-react'
+import { Image as ImageIcon, ImageOff } from 'lucide-react'
 import { useNativeChatImageExport } from './native-chat-image-drag'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
@@ -173,11 +173,16 @@ function NativeChatImageTileContent({
   const imageExport = useNativeChatImageExport(renderedSrc, originalSrc)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
+  const unavailableLabel = read.failed
+    ? t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')
+    : undefined
   const tooltip = uploadFailed
     ? uploadState.reason
     : uploadProgress !== undefined
       ? `${label} (${uploadProgress}%)`
-      : label
+      : unavailableLabel
+        ? `${label} — ${unavailableLabel}`
+        : label
 
   const isCoverTile = /\bobject-cover\b/.test(imageClassName)
   useEffect(() => {
@@ -248,8 +253,12 @@ function NativeChatImageTileContent({
         )}
         title={tooltip}
       >
-        <ImageIcon className="size-4 shrink-0" />
-        <span className="max-w-full truncate">{label}</span>
+        {read.failed ? (
+          <ImageOff className="size-4 shrink-0" />
+        ) : (
+          <ImageIcon className="size-4 shrink-0" />
+        )}
+        <span className="max-w-full truncate">{unavailableLabel ?? label}</span>
         {uploadOverlay}
       </div>
     )

@@ -11,6 +11,9 @@ import { hasJournalLookupIndex } from './journal-sql-index-presence'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
 
+// Earlier projections omitted prompt timestamps or folded restart messages.
+const OUTLINE_CACHE_VERSION = 3
+
 export type JournalOutlineCache = {
   sessionId: string
   epoch: string
@@ -36,11 +39,10 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
     .get(...prefix, sequence, revision, budgetBytes)
   if (stored) {
     try {
-      const outline = scope.decode<AgentSessionConversationOutline & { cacheVersion?: number }>(
-        stored.outline_json
-      )
-      // Stamped outlines were built with the restart message removed.
-      if (outline.cacheVersion === undefined) {
+      const { cacheVersion, ...outline } = scope.decode<
+        AgentSessionConversationOutline & { cacheVersion?: number }
+      >(stored.outline_json)
+      if (cacheVersion === OUTLINE_CACHE_VERSION) {
         return { outline }
       }
     } catch {
@@ -100,7 +102,7 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
       sequence,
       revision,
       budgetBytes,
-      json: JSON.stringify(outline)
+      json: JSON.stringify({ ...outline, cacheVersion: OUTLINE_CACHE_VERSION })
     } satisfies JournalOutlineCache
   }
 }

@@ -124,20 +124,26 @@ export async function fetchRuntimeGit(
 
 export async function syncRuntimeGitForkDefaultBranch(
   context: RuntimeGitContext,
-  expectedUpstream: GitForkSyncExpectedUpstream
+  expectedUpstream: GitForkSyncExpectedUpstream,
+  background = false
 ): Promise<GitForkSyncResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
     return window.api.git.syncFork({
       worktreePath: resolveLocalWorktreePath(context),
       connectionId: context.connectionId,
-      expectedUpstream
+      expectedUpstream,
+      ...(background ? { background } : {})
     })
   }
   return callRuntimeRpc<GitForkSyncResult>(
     target,
     'git.forkSync',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), expectedUpstream },
+    {
+      worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      expectedUpstream,
+      ...(background ? { background } : {})
+    },
     { timeoutMs: 60_000 }
   )
 }

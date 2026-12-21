@@ -47,20 +47,25 @@ export function isUnknownTaskFolderMethodError(error: unknown): boolean {
 
 export function getTaskFolderStatus(
   route: TaskFolderSourceControlRoute,
-  local: { workspaceRoot: string; members: readonly TaskFolderMemberCheckout[] }
+  local: { workspaceRoot: string; members: readonly TaskFolderMemberCheckout[] },
+  wakeWslDistro = false
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
   if (route.target.kind === 'local') {
     return window.api.projects.getMultiRepoStatus({
       worktreeId: route.worktreeId,
       workspaceRoot: local.workspaceRoot,
       explicitMembers: [...local.members],
-      discoverNested: false
+      discoverNested: false,
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
     })
   }
   return callRuntimeRpc(
     route.target,
     'git.taskFolderStatus',
-    { worktree: toRuntimeWorktreeSelector(route.worktreeId) },
+    {
+      worktree: toRuntimeWorktreeSelector(route.worktreeId),
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+    },
     { timeoutMs: 30_000 }
   )
 }
@@ -115,7 +120,7 @@ export function pushTaskFolderMember(
 
 export function getTaskFolderMemberDiff(
   route: TaskFolderSourceControlRoute,
-  args: { memberRootPath: string; filePath: string; untracked: boolean }
+  args: { memberRootPath: string; filePath: string; untracked: boolean; wakeWslDistro: boolean }
 ): Promise<{ diff: string }> {
   if (route.target.kind === 'local') {
     return window.api.projects.getCompanionFileDiff({ worktreeId: route.worktreeId, ...args })

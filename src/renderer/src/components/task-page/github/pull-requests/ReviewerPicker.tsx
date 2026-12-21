@@ -1,6 +1,7 @@
 import type { Dispatch, RefCallback, SetStateAction } from 'react'
 import { Check } from 'lucide-react'
 
+import type { useFieldError } from '@/components/ui/field-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Input } from '@/components/ui/input'
@@ -21,6 +22,7 @@ type ReviewerPickerProps = {
   repo: Repo | null
   requestReviewer: (reviewer: GitHubAssignableUser) => Promise<void>
   reviewerInput: string
+  reviewerField: ReturnType<typeof useFieldError>
   reviewerMetadataError: string | null
   reviewerMetadataLoading: boolean
   reviewerPickerMaxHeight: number | null
@@ -44,6 +46,7 @@ export function TaskPageGitHubReviewerPicker({
   repo,
   requestReviewer,
   reviewerInput,
+  reviewerField,
   reviewerMetadataError,
   reviewerMetadataLoading,
   reviewerPickerMaxHeight,
@@ -129,6 +132,7 @@ export function TaskPageGitHubReviewerPicker({
       <div className="border-b border-border/70 p-3">
         <Input
           ref={setReviewerInputNode}
+          {...reviewerField.props}
           value={reviewerInput}
           onChange={(event) => setReviewerInput(event.target.value)}
           placeholder={t('auto.components.TaskPage.0b9b04f4b5', 'Type or choose a user')}
@@ -166,6 +170,7 @@ export function TaskPageGitHubReviewerPicker({
             }
           }}
         />
+        {reviewerField.hint}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
         {reviewerMetadataLoading ? (

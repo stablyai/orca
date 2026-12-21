@@ -41,8 +41,10 @@ export async function switchRuntimeGitBranch(
 export function listRuntimeGitBranches(
   context: RuntimeGitContext
 ): Promise<RuntimeGitLocalBranches> {
+  // Only opening the branch picker asks, a user act.
   return callRuntimeRpc(context.target, 'git.localBranches', {
-    worktree: toRuntimeWorktreeSelector(context.worktreeId ?? '')
+    worktree: toRuntimeWorktreeSelector(context.worktreeId ?? ''),
+    wakeWslDistro: true
   })
 }
 export function searchRuntimeRemoteBranches(

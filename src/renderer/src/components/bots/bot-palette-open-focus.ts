@@ -15,13 +15,6 @@ export function activeTabOf(workspaceId: string): string | null {
   return selectActiveTabForWorktree(useAppStore.getState(), workspaceId)?.id ?? null
 }
 
-/** The group's room tab, as its open just showed or added it. */
-export function roomTabOf(group: Pick<BotGroup, 'id' | 'folderWorkspaceId'>): string | null {
-  const tabs =
-    useAppStore.getState().unifiedTabsByWorktree[folderWorkspaceKey(group.folderWorkspaceId)]
-  return tabs?.find((tab) => tab.contentType === 'room' && tab.entityId === group.id)?.id ?? null
-}
-
 /** A tab with no chat composer ignores the request; one that mounts later takes it when it does. */
 export function requestOpenedChatFocus(tabId: string | null): void {
   if (tabId) {

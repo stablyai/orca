@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   detectConflictOperation,
+  isSequencerStepUnapplied,
   pathExists,
   readOperationInProgress
 } from '../../source-control/mutations/git-conflict-operation'
@@ -262,6 +263,14 @@ export async function recoverSequencer(
     )
     if (inProgress !== operation) {
       throw new Error(`There is no ${operation} in progress. Refresh Source Control and try again.`)
+    }
+    if (
+      action === 'continue' &&
+      (await isSequencerStepUnapplied(worktreePath, operation, options))
+    ) {
+      throw new Error(
+        `Git stopped this ${operation} before applying its next step (for example, local changes were in the way), so continuing would skip it. Abort, or finish it in a terminal.`
+      )
     }
     if (action === 'abort') {
       await assertOperationRunIdentity(

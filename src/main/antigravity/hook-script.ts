@@ -1,8 +1,10 @@
+import { readFile } from 'node:fs/promises'
 import {
   buildPosixFormHookPostCommand,
   buildPosixHookMetadataCacheLines
 } from '../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookProcessCapture } from '../agent-hooks/installation/scripts/hook-process-capture'
+import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
@@ -14,6 +16,37 @@ import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../agent-hooks/installation
 
 // Matches ANTIGRAVITY_HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
 const ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE = 17
+const WINDOWS_RUNTIME_PATH_LINE =
+  /^if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=([^\r\n"]+)"\r?$/m
+
+function extractWindowsRuntimePath(scriptContent: string): string | undefined {
+  const match = WINDOWS_RUNTIME_PATH_LINE.exec(scriptContent)
+  return match ? match[1].replaceAll('%%', '%') : undefined
+}
+
+async function resolvePreservedWindowsRuntimePath(
+  scriptPath: string,
+  buildScript: (runtimePath: string | undefined) => string
+): Promise<string> {
+  const existing = await readFile(scriptPath, 'utf8').catch(() => null)
+  const embedded = existing === null ? undefined : extractWindowsRuntimePath(existing)
+  return embedded !== undefined && existing === buildScript(embedded) ? embedded : process.execPath
+}
+
+export async function refreshAntigravityScriptsIfPresent(
+  entries: readonly (readonly [string, (runtimePath: string | undefined) => string])[],
+  resolveRuntimePath: (() => Promise<string>) | null
+): Promise<void> {
+  const runtimePath =
+    process.platform === 'win32' && resolveRuntimePath ? await resolveRuntimePath() : undefined
+  for (const [scriptPath, buildScript] of entries) {
+    const effectiveRuntimePath =
+      process.platform === 'win32' && !resolveRuntimePath
+        ? await resolvePreservedWindowsRuntimePath(scriptPath, buildScript)
+        : runtimePath
+    await refreshManagedScriptIfPresent(scriptPath, buildScript(effectiveRuntimePath))
+  }
+}
 
 export function getManagedScript(
   target: 'local' | 'posix' = 'local',

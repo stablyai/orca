@@ -186,7 +186,7 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
       program: process.execPath,
       args: [
         '-e',
-        'const { spawn } = require("node:child_process"); const g = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); process.stderr.write(g.pid + "\\n"); setInterval(() => {}, 1000)'
+        'const { spawn } = require("node:child_process"); const g = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { stdio: "ignore" }); process.stderr.write(g.pid + "\\n"); setTimeout(() => {}, 60_000)'
       ],
       terminationBarrier: true,
       signal: abort.signal,
@@ -216,7 +216,7 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
     setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
     const result = await runProcess({
       program: process.execPath,
-      args: ['-e', 'process.stdout.write("x".repeat(8192)); setInterval(() => {}, 1000)'],
+      args: ['-e', 'process.stdout.write("x".repeat(8192)); setTimeout(() => {}, 60_000)'],
       terminationBarrier: true,
       maxOutputBytes: 64,
       killOnOutputLimit: true,
@@ -287,7 +287,7 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
     const run = runProcess({
       program: process.execPath,
       // Never reads stdin, so closed pipes alone would not end it.
-      args: ['-e', 'process.stderr.write(String(process.pid)); setInterval(() => {}, 1000)'],
+      args: ['-e', 'process.stderr.write(String(process.pid)); setTimeout(() => {}, 60_000)'],
       onStderr: (chunk) => {
         pid = Number(chunk.toString())
         setup.loseWorker()
@@ -314,7 +314,7 @@ describe.skipIf(process.platform === 'win32')('launchPlainProcessSpecOnPosixWork
       // The root exits at once; the helper it leaves behind keeps the output pipes open, so no close follows.
       args: [
         '-e',
-        'const helper = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "inherit" }); process.stderr.write(process.pid + " " + helper.pid); process.exit(0)'
+        'const helper = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { stdio: "inherit" }); process.stderr.write(process.pid + " " + helper.pid); process.exit(0)'
       ],
       terminationBarrier: true,
       onStderr: (chunk) => {

@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { BotItemRow } from './BotItemRow'
@@ -27,9 +28,30 @@ function inProgress(number: number, title: string, live: boolean, age: number): 
   })
 }
 
+const FIXTURE_BOT: Bot = {
+  id: 'bot-fixture',
+  name: 'Lead',
+  hostId: 'local',
+  folder: 'lead',
+  folderWorkspaceId: 'fw-lead',
+  agent: 'codex',
+  avatar: null,
+  paused: false,
+  permissionMode: 'ask',
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  chatSessionId: 'chat-home',
+  linear: null,
+  github: null,
+  createdAt: now,
+  updatedAt: now
+}
+
 function Row({ item, at = now }: { item: BotItem; at?: number }): React.JSX.Element {
   return (
     <BotItemRow
+      bot={FIXTURE_BOT}
       item={item}
       stale={false}
       snoozing={{ snooze: () => {}, pick: () => {}, dialog: null }}

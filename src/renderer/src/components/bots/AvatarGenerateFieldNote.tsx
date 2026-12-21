@@ -159,36 +159,54 @@ export function AvatarGenerateAgentMenu({
       </Button>
     )
   }
-  const label = agent ? getAgentLabel(agent) : null
+  if (!agent) {
+    return (
+      <div className="flex flex-wrap justify-center gap-1.5">
+        {agents.map(({ agent: target }) => {
+          const label = getAgentLabel(target)
+          return (
+            <Button
+              key={target}
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={disabled}
+              aria-label={t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
+                agent: label
+              })}
+              onClick={() => onSignIn(target)}
+            >
+              <AgentIcon agent={target} size={14} />
+              {label}
+            </Button>
+          )
+        })}
+      </div>
+    )
+  }
+  const label = getAgentLabel(agent)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {agent && label ? (
-          <Button
-            type="button"
-            variant="ghost-muted-disclosure"
-            size="xs"
-            disabled={disabled}
-            aria-label={t('bots.avatar.generate.agent', 'Generate with {{agent}}', {
-              agent: label
-            })}
-            className="min-w-0 shrink"
+        <Button
+          type="button"
+          variant="ghost-muted-disclosure"
+          size="xs"
+          disabled={disabled}
+          aria-label={t('bots.avatar.generate.agent', 'Generate with {{agent}}', {
+            agent: label
+          })}
+          className="min-w-0 shrink"
+        >
+          <span
+            aria-hidden
+            className="inline-flex size-3.5 shrink-0 items-center justify-center [&_img]:size-3.5 [&_svg]:size-3.5!"
           >
-            <span
-              aria-hidden
-              className="inline-flex size-3.5 shrink-0 items-center justify-center [&_img]:size-3.5 [&_svg]:size-3.5!"
-            >
-              <AgentIcon agent={agent} size={14} />
-            </span>
-            <span className="truncate">{label}</span>
-            <ChevronDown className="size-3 shrink-0 opacity-70" />
-          </Button>
-        ) : (
-          <Button type="button" variant="outline" size="xs" disabled={disabled} className="min-w-0">
-            <span className="truncate">{t('bots.avatar.generate.signIn', 'Sign in')}</span>
-            <ChevronDown className="size-3 shrink-0 opacity-70" />
-          </Button>
-        )}
+            <AgentIcon agent={agent} size={14} />
+          </span>
+          <span className="truncate">{label}</span>
+          <ChevronDown className="size-3 shrink-0 opacity-70" />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
         {agents.map((entry) => {

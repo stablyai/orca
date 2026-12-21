@@ -157,8 +157,9 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
         return next
       })
       try {
-        // Use authoritative refresh so retries reset rows, errors, counts and pagination together.
-        await loadTasks({ silent: true })
+        // Use authoritative refresh so retries reset rows, errors, counts and pagination together,
+        // while scoping WSL wake permission only to the repo whose banner the user retried.
+        await loadTasks({ silent: true, wakeWslDistro: { repoPath } })
       } finally {
         setRetryingGithubSourceRepoPaths((current) => {
           const next = new Set(current)

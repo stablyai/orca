@@ -4,6 +4,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
 import { resolveEditorOpenTargetGroupId } from './editor-open-target-group'
 import { areEditorPreviewTabsEnabled } from './editor-preview-tab-setting'
+import { replaceablePreviewTab } from './replaceable-preview-tab'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -101,7 +102,7 @@ export function openWorkspaceEditorItem(
   return drawHere(fixedTabId)?.id ?? fileId
 }
 export function getReplaceablePreviewFileId(
-  state: Pick<AppState, 'openFiles' | 'unifiedTabsByWorktree' | 'settings'>,
+  state: AppState,
   worktreeId: string,
   targetGroupId: string | undefined
 ): string | null {
@@ -109,12 +110,11 @@ export function getReplaceablePreviewFileId(
   if (!areEditorPreviewTabsEnabled(state)) {
     return null
   }
-  const tabsForWorktree = state.unifiedTabsByWorktree?.[worktreeId] ?? []
-  const previewTab = tabsForWorktree.find(
-    (tab) =>
-      (!targetGroupId || tab.groupId === targetGroupId) &&
-      tab.isPreview &&
-      isEditorTabContentType(tab.contentType)
+  const previewTab = replaceablePreviewTab(
+    state,
+    state.unifiedTabsByWorktree?.[worktreeId] ?? [],
+    targetGroupId,
+    (tab) => isEditorTabContentType(tab.contentType)
   )
   return previewTab && !editorContentIsReferenced(state, previewTab.entityId, previewTab.id)
     ? (state.openFiles.find((file) => file.id === previewTab.entityId)?.id ?? null)

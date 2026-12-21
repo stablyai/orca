@@ -177,9 +177,10 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   // First release verified to serve ACP.
   minimumVersions: ['17.0.5'],
   // CLI listings include disabled models; use a disposable session (OMP cannot delete sessions).
+  // OMP applies config.yml and workspace settings in session/new and reports them in configOptions.
   modelDiscovery: {
     kind: 'session',
-    listingNamesConfiguredModel: false,
+    listingNamesConfiguredModel: true,
     argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
   },
   // Custom providers live in models.yml; enabledModels and disabledProviders in config.yml.

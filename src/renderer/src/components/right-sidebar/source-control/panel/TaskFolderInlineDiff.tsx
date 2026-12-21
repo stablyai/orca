@@ -1,5 +1,5 @@
 import { inlineDiffText } from './task-folder-inline-diff-text'
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -28,25 +28,37 @@ export const TaskFolderInlineDiff = memo(function TaskFolderInlineDiff({
   root,
   filePath,
   untracked,
+  openedByUser,
   onDiffPending
 }: {
   route: TaskFolderSourceControlRoute
   root: string
   filePath: string
   untracked: boolean
+  /** This mount is the user's click on the file or Refresh, not a re-read after a status change. */
+  openedByUser: boolean
   onDiffPending?: (root: string, file: string, pending: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [text, setText] = useState<string | null>(null)
   const [attempt, retry] = useState(0)
   const [failure, setFailure] = useState<string | null>(null)
+  const wokeAttempt = useRef<number | null>(null)
   const pendingRef = useCallback(
     (node: HTMLDivElement | null) => onDiffPending?.(root, filePath, !!node),
     [onDiffPending, root, filePath]
   )
   useEffect(() => {
     let disposed = false
-    void getTaskFolderMemberDiff(route, { memberRootPath: root, filePath, untracked }).then(
+    // Only the opening click's or Refresh's read, or a Retry, may start the member's stopped WSL distro (E9).
+    const wakeWslDistro = (attempt > 0 || openedByUser) && wokeAttempt.current !== attempt
+    wokeAttempt.current = attempt
+    void getTaskFolderMemberDiff(route, {
+      memberRootPath: root,
+      filePath,
+      untracked,
+      wakeWslDistro
+    }).then(
       (result) => {
         if (!disposed) {
           setText(inlineDiffText(result.diff, filePath, untracked))
@@ -61,7 +73,7 @@ export const TaskFolderInlineDiff = memo(function TaskFolderInlineDiff({
     return () => {
       disposed = true
     }
-  }, [route, root, filePath, untracked, attempt])
+  }, [route, root, filePath, untracked, attempt, openedByUser])
   return (
     <div
       ref={text === null ? pendingRef : undefined}

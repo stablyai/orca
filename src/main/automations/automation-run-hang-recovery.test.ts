@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
+import { cancelAutomationRun } from './run-history/automation-run-cancel'
 import type { AutomationServiceOptions } from './automation-service-options'
 import { TERMINAL_AGENT_START_LIMIT_MS } from './dispatch/automation-launch-steps'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
@@ -103,13 +104,14 @@ async function botAutomationService(
     onRunNotLaunched?: AutomationServiceOptions['onRunNotLaunched']
     turnEnds?: Promise<BotTurnEnd>
     runsIn?: 'new' | 'chat'
+    resultsTo?: AutomationBotTarget['resultsTo']
   } = {}
 ) {
   const runsIn = opts.runsIn ?? 'new'
   const { store, automation } = await storeWithAutomation({
     botId: bot.id,
     runsIn,
-    resultsTo: 'chat'
+    resultsTo: opts.resultsTo ?? 'chat'
   })
   vi.spyOn(store, 'getBots').mockReturnValue([bot])
   vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([BOT_HOME])
@@ -117,6 +119,7 @@ async function botAutomationService(
   const sent: string[] = []
   const withdrawn: string[] = []
   const send: BotRunSend = { sessionId: 's1', clientMessageId: 'm1', fingerprint: 'f' }
+  const release = vi.fn(async () => {})
   const sessions: BotAutomationSessions = {
     startConversation: async (_bot, input) => {
       await new Promise<void>((resolve) => opens.push(resolve))
@@ -131,7 +134,7 @@ async function botAutomationService(
     homeOf: () => 'owner',
     sendToBotChat: async () => send,
     sendToSession: async () => send,
-    release: async () => {}
+    release
   }
   const results = {
     watch: async () => ({
@@ -145,7 +148,7 @@ async function botAutomationService(
     botDispatcher: createBotAutomationDispatcher(sessions, results),
     ...(opts.onRunNotLaunched ? { onRunNotLaunched: opts.onRunNotLaunched } : {})
   })
-  return { store, automation, service, opens, sent, withdrawn, results }
+  return { store, automation, service, opens, sent, withdrawn, results, release }
 }
 
 describe('a run that never launches', () => {
@@ -217,6 +220,32 @@ describe('a run that never launches', () => {
     expect(sent).toEqual([])
     expect(results.deliver).not.toHaveBeenCalled()
     expect(results.couldNotStart).not.toHaveBeenCalled()
+    service.stop()
+  })
+
+  it('stops delivery as soon as cancellation is accepted, even if the bot finishes during the write', async () => {
+    const turn = Promise.withResolvers<BotTurnEnd>()
+    const { store, automation, service, opens, results, release } = await botAutomationService({
+      resultsTo: { channel: 'C123' },
+      turnEnds: turn.promise
+    })
+    const run = await service.runNow(automation.id)
+    await vi.waitFor(() => expect(opens).toHaveLength(1))
+    opens[0]()
+    await vi.waitFor(() =>
+      expect(store.listAutomationRuns(automation.id)[0]?.status).toBe('dispatched')
+    )
+
+    const cancelled = cancelAutomationRun(service, automation.id, run.id)
+    turn.resolve(TURN_ENDED)
+    await cancelled
+    expect(store.listAutomationRuns(automation.id)[0]).toMatchObject({
+      status: 'dispatch_failed',
+      errorCode: 'runCancelled'
+    })
+    expect(results.deliver).not.toHaveBeenCalled()
+    // The run's own conversation is still released once its turn ends.
+    await vi.waitFor(() => expect(release).toHaveBeenCalledWith('s1', undefined))
     service.stop()
   })
 

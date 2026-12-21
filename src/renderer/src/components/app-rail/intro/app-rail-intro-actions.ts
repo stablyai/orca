@@ -128,6 +128,19 @@ export async function keepAppRail(): Promise<void> {
     return
   }
   trackIntro('kept', true)
+  // Rail edits made while Keep was saving apply on top of the kept settings.
+  for (let saved = preview; ;) {
+    await waitForAppRailSettingsWrites(saved)
+    const latest = useAppStore.getState().appRailPreview
+    const edits = Object.entries(latest?.preferences ?? {}).filter(
+      ([key]) => latest?.preferenceEdits.get(key) !== saved.preferenceEdits.get(key)
+    )
+    if (!latest || edits.length === 0) {
+      break
+    }
+    saved = latest
+    await appStoreActions.updateSettings(Object.fromEntries(edits))
+  }
   endIntro()
   toast.success(translate('appRail.intro.keptTitle', 'App rail and Activity Center are on'), {
     description: translate(

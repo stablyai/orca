@@ -15,6 +15,7 @@ import {
   githubPullRequestStateUpdate
 } from '../item-detail/mobile-task-item-state-operations'
 import { githubReviewCommentWrite } from '../item-detail/mobile-task-item-comment-operations'
+import { deleteDraftIfUnchanged } from '../item-detail/task-draft-rows'
 
 export type ProjectFileMergeActionsInput = Pick<
   ProjectReviewCheckActionsModel,
@@ -216,11 +217,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
           line
         }
         if (isProjectRowOpen(row)) {
-          setPrFileCommentDrafts((current) => {
-            const next = { ...current }
-            delete next[draftKey]
-            return next
-          })
+          setPrFileCommentDrafts((current) => deleteDraftIfUnchanged(current, draftKey, body))
         }
         patchOpenProjectRowDetail(row, (detail) => ({
           ...detail,

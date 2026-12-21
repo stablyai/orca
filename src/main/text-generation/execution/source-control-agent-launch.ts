@@ -5,11 +5,13 @@ import {
   withCliRuntimeOnPath,
   resolveCliCommand
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 import { ORCA_AGENT_HOOKS_DISABLED_ENV } from '../../../shared/agent-hook-listener/transport/agent-hook-suppression-env'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { wslAwareSpawn } from '../../git/command-runner/host-routing/wsl-aware-spawn'
 import { AGENT_PANE_HOOK_ENV_KEYS } from '../../ipc/pty/host-env/spawn-env-keys'
 import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import {
   nativeAgentLookupOptions,
   spawnSupervisedAgent
@@ -61,8 +63,12 @@ export async function findSourceControlAgentBinary(
     signal?: AbortSignal
   }
 ): Promise<string | null> {
+  const sourceEnv = input.env ?? processEnvWithoutAgentSession()
+  if (!input.env) {
+    inheritWindowsDiscoveryPath(process.env, sourceEnv)
+  }
   const found = await resolveGuestNativeProgramAsync(input.binary, {
-    ...nativeAgentLookupOptions(input, input.env ?? processEnvWithoutAgentSession()),
+    ...nativeAgentLookupOptions(input, sourceEnv),
     signal: input.signal
   })
   return found !== null && isAbsolute(found) ? found : null
@@ -73,7 +79,9 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
     ? wslDistroForCommand(input.cwd, input.wslDistro)
     : input.wslDistro
   // Background agents cannot report hooks against the terminal that launched Orca.
-  const spawnEnv = { ...(input.env ?? processEnvWithoutAgentSession()) }
+  const sourceEnv = input.env ?? processEnvWithoutAgentSession()
+  const spawnEnv = { ...sourceEnv }
+  inheritWindowsDiscoveryPath(input.env ?? process.env, spawnEnv)
   for (const key of Object.keys(spawnEnv)) {
     if (BACKGROUND_HOOK_ENV_KEYS.has(process.platform === 'win32' ? key.toUpperCase() : key)) {
       delete spawnEnv[key]
@@ -140,10 +148,12 @@ function spawnWindowsAgent(
     ? input.binary
     : resolveCliCommand(input.binary, nativeAgentLookupOptions(input, spawnEnv))
   // #28768: let process-host resolve npm shims as node + script so multiline argv survives.
+  const childEnv = withCliRuntimeOnPath(resolvedBinary, spawnEnv)
+  boundWindowsPathEnv(childEnv)
   return spawnProcess({
     program: resolvedBinary,
     args: input.args,
-    env: withCliRuntimeOnPath(resolvedBinary, spawnEnv),
+    env: childEnv,
     ...(input.useCwdForNative ? { cwd: input.cwd } : {})
   })
 }

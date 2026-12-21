@@ -153,20 +153,28 @@ async function openUnheldTerminal(
 export async function focusTerminal(
   handle: string,
   environmentId: string | null,
-  feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void }
-): Promise<void> {
+  feedback: { gone?: () => void; lookupFailure: (failure: LookupFailure) => void },
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (signal?.aborted) {
+    return false
+  }
   if (focusRendererTerminalHandle(handle, environmentId)) {
-    return
+    return true
   }
   try {
-    await focusRuntimeTerminalHandle(handle, environmentId)
+    return await focusRuntimeTerminalHandle(handle, environmentId, signal)
   } catch (error) {
+    if (signal?.aborted) {
+      return false
+    }
     if (provesTerminalGone(error)) {
       const gone = feedback.gone ?? showAgentPaneUnavailable
       gone()
     } else {
       feedback.lookupFailure(isRuntimeCompatBlockError(error) ? 'update' : 'unreachable')
     }
+    return false
   }
 }
 

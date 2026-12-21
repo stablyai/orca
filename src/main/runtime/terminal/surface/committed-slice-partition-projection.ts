@@ -7,7 +7,7 @@ import type {
   LayoutContentFacts
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import {
-  loadedShareRefs,
+  addLoadedShareRefs,
   storedShareRefs,
   workspaceMembership
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
@@ -237,7 +237,7 @@ export function projectCommittedSliceRecords(
   if ([...written].some((key) => !sliceKeySet.has(key))) {
     return null
   }
-  const storedByKey = new Map<string, ReadonlySet<string>>()
+  const storedByKey = new Map<string, Set<string>>()
   for (const key of committed.sliceKeys) {
     const stored = storedShareRefs(session, key)
     if (
@@ -270,7 +270,7 @@ export function projectCommittedSliceRecords(
     if (!slice) {
       return null
     }
-    const all = new Set([...storedByKey.get(key)!, ...loadedShareRefs(slice.workspace)])
+    const all = addLoadedShareRefs(slice.workspace, storedByKey.get(key)!)
     if (hasExternalSharer(refs, all, sliceKeySet)) {
       return null
     }

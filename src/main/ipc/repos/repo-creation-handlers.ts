@@ -31,6 +31,7 @@ import { notifyReposChanged } from './repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
 import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { getDefaultCreateProjectParent } from '../../runtime/repositories/default-create-project-parent'
+import { withoutWin32Namespace } from '../../runtime/repositories/win32-namespaced-project-path'
 
 const GIT_AVAILABILITY_TIMEOUT_MS = 1500
 
@@ -84,7 +85,7 @@ export function registerRepoCreationHandlers(
       args: { parentPath: string; name: string; kind: 'git' | 'folder' }
     ): Promise<{ repo: Repo } | RepoCreateFailure> => {
       const name = args.name?.trim() ?? ''
-      const parentPath = args.parentPath?.trim() ?? ''
+      const parentPath = withoutWin32Namespace(args.parentPath?.trim() ?? '')
       // Untrusted IPC kinds must not skip Git initialization yet persist as Git projects.
       const repoKind: 'git' | 'folder' = args.kind === 'folder' ? 'folder' : 'git'
 

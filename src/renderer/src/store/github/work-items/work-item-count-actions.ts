@@ -112,7 +112,7 @@ export const createWorkItemCountActions = (
       totalPages: getWorkItemCountedTotalPages(valid, perRepoLimit)
     }
     return attempts.every((attempt) => attempt.binding)
-      ? owner.answer(key, attempts, answer, query, perRepoLimit)
+      ? owner.answer(key, attempts, { answer, counts: valid, query, limit: perRepoLimit })
       : answer
   }
 })

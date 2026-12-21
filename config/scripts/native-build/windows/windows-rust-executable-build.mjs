@@ -10,6 +10,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { ensureRustupTarget } from '../rustup-target.mjs'
 import { findDynamicVcRuntimeImports, readPeImportedDllNames } from './windows-pe-imports.mjs'
 
 // Why explicit triples: both architectures cross-compile from one x64 runner.
@@ -63,6 +64,7 @@ export function compileWindowsRustExecutable({
   label,
   fingerprintInputs,
   arch,
+  installTarget = false,
   outputPath,
   buildEnv
 }) {
@@ -100,6 +102,9 @@ export function compileWindowsRustExecutable({
   }
 
   rmSync(`${outputPath}.sha256`, { force: true })
+  if (installTarget && rustTarget && !ensureRustupTarget(rustTarget, { cwd: crateRoot })) {
+    throw new Error(`Failed to prepare the Rust target for ${label}: ${rustTarget}`)
+  }
   const targetDirectory = join(crateRoot, 'target')
   const result = spawnSync(
     'cargo',

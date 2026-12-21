@@ -2,10 +2,8 @@ import {
   getPairingConnectionDependency,
   resolveEnvironmentFromStore
 } from './runtime-environment-selection'
-export {
-  getPairingConnectionDependency,
-  resolveEnvironmentFromStore
-} from './runtime-environment-selection'
+export { getPairingConnectionDependency, resolveEnvironmentFromStore }
+import { isHostPlatform } from '../../execution-host/host-platform-label'
 import { randomUUID } from 'node:crypto'
 import { parsePairingCode } from '../pairing/pairing'
 import type { PairingOffer } from '../pairing/mobile-relay-pairing-offer'
@@ -14,7 +12,7 @@ import {
   createEnvironmentFromPairingOffer,
   getPreferredPairingOffer,
   type KnownRuntimeEnvironment,
-  type PersistedRuntimeEnvironment,
+  preferredEndpoint,
   type RuntimeEnvironmentSource
 } from '../host-catalog/runtime-environments'
 import {
@@ -37,7 +35,10 @@ import {
   assertNoIndependentSshAccess,
   assertPairingReplaceableByAdd
 } from './runtime-environment-pairing-replace-guards'
-import { LAST_USED_PERSIST_INTERVAL_MS } from './runtime-environment-used-throttle'
+import {
+  isInstallationClearOnly,
+  LAST_USED_PERSIST_INTERVAL_MS
+} from './runtime-environment-used-throttle'
 
 export function listEnvironments(
   userDataPath: string,
@@ -52,6 +53,7 @@ export type AddEnvironmentArgs = {
   now?: number
   source?: RuntimeEnvironmentSource
   connectionDependency?: 'ssh-tunnel'
+  hostPlatform?: NodeJS.Platform
   /** Recorded only when the code turns out to be for an already saved server. */
   runtimeId?: string
 }
@@ -100,6 +102,7 @@ function saveEnvironmentFromPairingCode(
     const environment = replaceEnvironmentPairing(userDataPath, samePaired.id, sameSpelling, {
       now,
       runtimeId: args.runtimeId,
+      hostPlatform: args.hostPlatform,
       // A caller that can't tell (the CLI) keeps a tunnel pairing's dependency while the code stays loopback.
       connectionDependency: args.connectionDependency ?? samePaired.connectionDependency
     })
@@ -115,6 +118,7 @@ function saveEnvironmentFromPairingCode(
     now,
     offer,
     runtimeId: null,
+    hostPlatform: args.hostPlatform,
     ...(args.source ? { source: args.source } : {}),
     ...getPairingConnectionDependency(args.connectionDependency, offer)
   })
@@ -160,6 +164,7 @@ export function updateEnvironmentFromPairingCode(
     pairingCode: string
     now?: number
     runtimeId?: string
+    hostPlatform?: NodeJS.Platform
     expectedPairingRevision?: number
   }
 ): KnownRuntimeEnvironment {
@@ -169,6 +174,7 @@ export function updateEnvironmentFromPairingCode(
   return replaceEnvironmentPairing(userDataPath, selector, offer, {
     now: args.now ?? Date.now(),
     runtimeId: args.runtimeId,
+    hostPlatform: args.hostPlatform,
     connectionDependency: current.connectionDependency,
     expectedPairingRevision: args.expectedPairingRevision
   })
@@ -182,6 +188,7 @@ export function replaceEnvironmentPairing(
   args: {
     now: number
     runtimeId?: string
+    hostPlatform?: NodeJS.Platform
     connectionDependency?: 'ssh-tunnel'
     expectedPairingRevision?: number
   }
@@ -204,6 +211,8 @@ export function replaceEnvironmentPairing(
     now: existing.createdAt,
     offer,
     runtimeId: args.runtimeId ?? existing.runtimeId,
+    hostPlatform:
+      args.hostPlatform ?? findEnvironmentWithHostKey([existing], offer.publicKeyB64)?.hostPlatform,
     ...(existing.source ? { source: existing.source } : {}),
     ...getPairingConnectionDependency(args.connectionDependency, offer)
   })
@@ -244,6 +253,7 @@ export function markEnvironmentUsed(
   selector: string,
   args: {
     runtimeId?: string | null
+    hostPlatform?: NodeJS.Platform
     /** Recorded only with `pairingDeviceToken`, and only while that token is still the saved one. */
     pairedDeviceId?: string
     /** Recorded or cleared (`null`) only with `pairingDeviceToken`, while that token is still saved. */
@@ -259,10 +269,12 @@ export function markEnvironmentUsed(
   // Ignore identity from replies racing a re-pair; attaching the old device to the new token breaks subsequent checks.
   const fromSavedPairing =
     args.pairingDeviceToken === undefined ||
-    preferredDeviceToken(environment) === args.pairingDeviceToken
+    preferredEndpoint(environment).deviceToken === args.pairingDeviceToken
   const tokenized = fromSavedPairing && args.pairingDeviceToken !== undefined
   const runtimeIdChanged =
     fromSavedPairing && args.runtimeId != null && args.runtimeId !== environment.runtimeId
+  const platformChanged =
+    tokenized && isHostPlatform(args.hostPlatform) && args.hostPlatform !== environment.hostPlatform
   const pairedDeviceIdChanged =
     tokenized && args.pairedDeviceId != null && args.pairedDeviceId !== environment.pairedDeviceId
   const nextInstallationId =
@@ -272,18 +284,14 @@ export function markEnvironmentUsed(
         ? undefined
         : args.installationId.trim() || environment.installationId
   const installationIdChanged = nextInstallationId !== environment.installationId
-  const clearOnly =
-    args.installationId === null &&
-    args.runtimeId === undefined &&
-    args.pairedDeviceId === undefined
+  const clearOnly = isInstallationClearOnly(args)
   const lastUsedIsFresh =
     environment.lastUsedAt != null &&
     now >= environment.lastUsedAt &&
     now - environment.lastUsedAt < LAST_USED_PERSIST_INTERVAL_MS
-  if (
-    (clearOnly && !installationIdChanged) ||
-    (!runtimeIdChanged && !pairedDeviceIdChanged && !installationIdChanged && lastUsedIsFresh)
-  ) {
+  const metadataChanged =
+    runtimeIdChanged || pairedDeviceIdChanged || installationIdChanged || platformChanged
+  if (!metadataChanged && (clearOnly || lastUsedIsFresh)) {
     return
   }
   if (runtimeIdChanged || pairedDeviceIdChanged) {
@@ -305,6 +313,7 @@ export function markEnvironmentUsed(
     return {
       ...base,
       runtimeId: (runtimeIdChanged ? args.runtimeId : null) ?? entry.runtimeId,
+      ...(platformChanged ? { hostPlatform: args.hostPlatform } : {}),
       ...(pairedDeviceIdChanged && args.pairedDeviceId
         ? { pairedDeviceId: args.pairedDeviceId }
         : {}),
@@ -313,11 +322,4 @@ export function markEnvironmentUsed(
     }
   })
   writeEnvironmentStore(userDataPath, { version: 1, environments: next })
-}
-
-function preferredDeviceToken(environment: PersistedRuntimeEnvironment): string | undefined {
-  return (
-    environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??
-    environment.endpoints[0]
-  )?.deviceToken
 }

@@ -209,6 +209,11 @@ export function BotLarkCard(p: {
           { service, host: hostLabel }
         )}
       />
+    ) : face.kind === 'config-error' ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.disconnected', 'Disconnected')}
+        detail={face.live?.wsFailureDetail}
+      />
     ) : face.kind === 'auth-error' ? (
       <LarkCardCallout
         title={t('bots.lark.connection.disconnected', 'Disconnected')}

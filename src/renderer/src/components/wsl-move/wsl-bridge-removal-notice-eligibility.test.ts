@@ -32,6 +32,7 @@ const notice = (cohort: WslBridgeRemovalNotice['cohort']): WslBridgeRemovalNotic
 function input(overrides: Partial<WslBridgeRemovalNoticeInput> = {}): WslBridgeRemovalNoticeInput {
   return {
     settingOn: true,
+    bridgeOffline: false,
     acceptsNewWork: true,
     recordsLoaded: true,
     records: {},
@@ -117,6 +118,16 @@ describe('wslBridgeRemovalNotices', () => {
     expect(wslBridgeRemovalNotices(input({ settingOn: false, acceptsNewWork: false }))).toEqual([
       notice('switch-off')
     ])
+  })
+
+  it('stays quiet with the switch off once the bridge is offline: a restart is the way back', () => {
+    for (const wsl1 of [[], ['ubuntu']]) {
+      expect(
+        wslBridgeRemovalNotices(
+          input({ settingOn: false, bridgeOffline: true, registry: registry(wsl1) })
+        )
+      ).toEqual([])
+    }
   })
 
   it('gives WSL 1 distros the conversion first, whatever the switch says', () => {

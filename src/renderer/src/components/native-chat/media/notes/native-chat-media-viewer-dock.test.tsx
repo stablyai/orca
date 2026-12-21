@@ -18,7 +18,7 @@ const PAN_ZOOM = {
 function dock(video: boolean, onFreezeTop: (top: number | null) => void) {
   return render(
     <NativeChatMediaViewerDock
-      title="clip"
+      downloadName="clip"
       src="orca-media://clip"
       panZoom={PAN_ZOOM}
       annotating={false}

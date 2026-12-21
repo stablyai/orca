@@ -272,4 +272,32 @@ describe('fetchWorkItemPreview', () => {
     expect(item?.checksStatus).toBeUndefined()
     expect(item?.checksSummary).toBeUndefined()
   })
+
+  it('preserves GraphQL issue label colors in preview items', async () => {
+    vi.mocked(ghExecFileAsync).mockResolvedValueOnce(
+      graphqlResult({
+        __typename: 'Issue',
+        number: 36062,
+        title: 'Show GitHub label colors',
+        url: 'https://github.com/acme/demo/issues/36062',
+        updatedAt: '2026-12-15T10:00:00Z',
+        author: { __typename: 'User', login: 'octocat', avatarUrl: 'https://example.com/a.png' },
+        labels: {
+          nodes: [
+            { name: 'bug', color: 'd73a4a' },
+            { name: 'enhancement', color: 'a2eeef' }
+          ],
+          pageInfo: { hasNextPage: false }
+        },
+        assignees: { nodes: [], pageInfo: { hasNextPage: false } },
+        issueState: 'OPEN',
+        comments: { totalCount: 1 }
+      })
+    )
+
+    const item = await fetchWorkItemPreview('/repo', repo, 36062, 'issue')
+
+    expect(item?.labels).toEqual(['bug', 'enhancement'])
+    expect(item?.labelColors).toEqual({ bug: 'd73a4a', enhancement: 'a2eeef' })
+  })
 })

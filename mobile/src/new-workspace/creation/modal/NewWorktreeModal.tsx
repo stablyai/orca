@@ -198,7 +198,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     client,
     hostId,
     repos: repoCatalog.allRepos,
-    selectedRepo,
+    selectedRepo: groupPick.pickedName != null ? null : selectedRepo,
     selectedAgent: agentSelection.selectedAgent,
     setSelectedAgent: agentSelection.setSelectedAgent,
     setAgentOverridden: agentSelection.setAgentOverridden,

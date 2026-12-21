@@ -19,6 +19,7 @@ import {
   type WorkspaceSnapshotPruneTarget,
   type WorkspaceSnapshotPruneTombstone
 } from './workspace-snapshot-prune-index'
+import { withRefusedRepoRowsKept } from './workspace-cleanup-refused-repo-rows'
 
 const SNAPSHOT_FILE_NAME = 'orca-workspace-cleanup-scan.json'
 const SNAPSHOT_VERSION = 3
@@ -205,8 +206,10 @@ export async function persistWorkspaceCleanupScanResult(
   snapshotDirectory: string,
   args: WorkspaceCleanupScanArgs,
   result: WorkspaceCleanupScanResult
-): Promise<void> {
+): Promise<WorkspaceCleanupScanResult> {
   const file = sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME)
+  // The scan's reply: it gains a refused repo's kept rows, so the dialog shows what the snapshot keeps.
+  let shown = result
   try {
     await withSidecarSnapshotQueue(file, async () => {
       const filteredResult = excludeRowsPrunedDuringScan(file, result)
@@ -224,7 +227,15 @@ export async function persistWorkspaceCleanupScanResult(
           prunePersistedScanTimes()
           return
         }
-        await writeSnapshot(file, filteredResult)
+        // Kept rows pass the same prune tombstones, so a workspace removed mid-scan stays gone.
+        const withKeptRows = await withRefusedRepoRowsKept(filteredResult, () =>
+          readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+        )
+        const persisted = excludeRowsPrunedDuringScan(file, withKeptRows)
+        if (withKeptRows !== filteredResult) {
+          shown = persisted
+        }
+        await writeSnapshot(file, persisted)
         lastPersistedScannedAtByFile.set(file, filteredResult.scannedAt)
         prunePersistedScanTimes()
         clearSupersededPrunes(file, result, true)
@@ -244,6 +255,7 @@ export async function persistWorkspaceCleanupScanResult(
   } catch (error) {
     console.warn('[workspace-cleanup] failed to persist scan snapshot:', error)
   }
+  return shown
 }
 
 async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(

@@ -16,10 +16,21 @@ export function parseRecord(record: unknown): unknown {
 
 export function readRecords(
   conn: OrchestrationDbConnection,
-  strict = false
+  strict = false,
+  possibleSessionId?: string
 ): (BotGroup | LegacyBotGroup)[] {
   const groups: (BotGroup | LegacyBotGroup)[] = []
   for (const row of conn.db.prepare('SELECT id, record FROM bot_groups ORDER BY rowid').all()) {
+    // Only rule out impossible matches. An escape can encode any character of the session ID.
+    if (
+      !strict &&
+      possibleSessionId !== undefined &&
+      typeof row.record === 'string' &&
+      !row.record.includes(possibleSessionId) &&
+      !row.record.includes('\\')
+    ) {
+      continue
+    }
     const record = parseRecord(row.record)
     const group =
       BotGroupSchema.safeParse(record).data ?? LegacyBotGroupSchema.safeParse(record).data

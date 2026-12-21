@@ -207,13 +207,15 @@ export function ProjectMembersSection({
             ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
           })
         }
-        await persistMembers([...members, ...addedMembers])
-        toast.success(
-          t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
-            count: addedMembers.length,
-            defaultValue_one: 'Added {{count}} repository from folder'
-          })
-        )
+        const saved = await persistMembers([...members, ...addedMembers])
+        if (saved) {
+          toast.success(
+            t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
+              count: addedMembers.length,
+              defaultValue_one: 'Added {{count}} repository from folder'
+            })
+          )
+        }
       })
       .catch((error: unknown) => {
         setErrorText(error instanceof Error ? error.message : String(error))

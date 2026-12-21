@@ -20,6 +20,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { PullRequestPageProps } from '../page-types'
 import { GitHubWorkItemTargetContext } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
 import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
+import { WorkItemDetailsErrorPane } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
 import { GHEditSection } from '../edit/section'
 import { usePullRequestStateActions } from '../actions/pull-request-state-actions'
 import { PRStatusStrip } from '../actions/status-strip'
@@ -94,6 +95,7 @@ function PullRequestPageItem({
     displayWorkItem,
     pendingViewedPaths,
     invalidateCurrentDetailsCache,
+    retryStartingWsl,
     handlePRFileViewedChange
   } = useGitHubWorkItemDetails({
     workItem,
@@ -289,7 +291,7 @@ function PullRequestPageItem({
 
       <div className="min-h-0 flex-1">
         {error ? (
-          <div className="px-4 py-6 text-[12px] text-destructive wrap-anywhere">{error}</div>
+          <WorkItemDetailsErrorPane error={error} onRetryStartingWsl={retryStartingWsl} />
         ) : (
           <PullRequestPageTabs
             tab={tab}

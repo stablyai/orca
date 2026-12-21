@@ -49,7 +49,7 @@ export async function liveHermesProfileHome(root: string, profile: string): Prom
 }
 
 /** The named profile these settings' Hermes Arguments run, if any. */
-function hermesSettingsNamedProfile(settings: AgentLaunchProfileSettings): string | null {
+export function hermesSettingsNamedProfile(settings: AgentLaunchProfileSettings): string | null {
   const profile = hermesArgumentsProfile(() => structuredAgentConfiguredArgs('hermes', settings))
   return profile === 'default' ? null : profile
 }
@@ -93,4 +93,37 @@ export async function hermesSettingsProfileHome(
 ): Promise<string | null> {
   const profile = hermesSettingsNamedProfile(settings)
   return profile ? liveHermesProfileHome(root, profile) : null
+}
+
+type HermesTarget = { home: string; profile: string | null }
+const heldRepairs = new WeakMap<Promise<void>, WeakMap<object, HermesTarget>>()
+
+export function claimHeldHermesRepair(
+  proof: Promise<void>,
+  owner: object,
+  settings: AgentLaunchProfileSettings
+): boolean {
+  const repairs = heldRepairs.get(proof) ?? new WeakMap<object, HermesTarget>()
+  heldRepairs.set(proof, repairs)
+  const previous = repairs.get(owner)
+  const home = hermesSettingsHome(settings, '')
+  const profile = hermesSettingsNamedProfile(settings)
+  if (previous?.home === home && previous.profile === profile) {
+    return false
+  }
+  repairs.set(owner, { home, profile })
+  return true
+}
+
+/** Forget a held claim whose install failed, so the same target can be repaired again. */
+export function releaseHeldHermesRepair(
+  proof: Promise<void>,
+  owner: object,
+  statuses: readonly { agent: string; state: string }[]
+): void {
+  // Only a failed write is retried; a skip (no CLI, unknown presence) would just repeat discovery.
+  const hermes = statuses.find((status) => status.agent === 'hermes')
+  if (hermes && (hermes.state === 'error' || hermes.state === 'partial')) {
+    heldRepairs.get(proof)?.delete(owner)
+  }
 }

@@ -1,3 +1,4 @@
+import type { AppState } from '@/store/types'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   getCachedWindowsTerminalCapabilities,
@@ -5,7 +6,10 @@ import {
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-export function bindPaneProjectRuntime(session: ConnectPanePtySession): void {
+export function bindPaneProjectRuntime(
+  session: ConnectPanePtySession,
+  initialState: AppState
+): void {
   session.localWindowsTerminalCapabilities = hasCachedWindowsTerminalCapabilities()
     ? getCachedWindowsTerminalCapabilities()
     : null
@@ -14,7 +18,7 @@ export function bindPaneProjectRuntime(session: ConnectPanePtySession): void {
     session.runtimeEnvironmentId === null &&
     (!session.ownerContext.selectedHost || session.ownerContext.projectRuntimeTarget)
       ? getLocalProjectExecutionRuntimeContext(
-          session.state,
+          initialState,
           session.deps.worktreeId,
           undefined,
           {

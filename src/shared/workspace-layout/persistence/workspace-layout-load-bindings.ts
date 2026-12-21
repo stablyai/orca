@@ -22,15 +22,22 @@ import {
   tabsInOrder,
   type LayoutLeaf,
   type LayoutTerminalPanes,
+  type LayoutTerminalTab,
   type WorkspaceLayoutModel,
   type WorkspaceLayout
 } from '../workspace-layout-model'
 import { retireExitedSurface } from '../commands/workspace-layout-removal'
 
 function terminalTabsInOrder(model: WorkspaceLayoutModel) {
-  return Object.values(model.workspaces).flatMap((workspace) =>
-    tabsInOrder(workspace).flatMap((tab) => (tab.kind === 'terminal' ? [{ workspace, tab }] : []))
-  )
+  const ordered: { workspace: WorkspaceLayout; tab: LayoutTerminalTab }[] = []
+  for (const workspace of Object.values(model.workspaces)) {
+    for (const tab of tabsInOrder(workspace)) {
+      if (tab.kind === 'terminal') {
+        ordered.push({ workspace, tab })
+      }
+    }
+  }
+  return ordered
 }
 
 type Remint = {

@@ -264,8 +264,7 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
     await vi.waitFor(() => expect(admitted).toBe(true))
 
     const statusCardOp = server.ops.find(
-      (op) =>
-        op.kind === 'send' && op.content?.includes('Thinking…') && op.content?.includes('Stop')
+      (op) => op.kind === 'send' && op.content?.includes('Working…') && op.content?.includes('Stop')
     )
     expect(statusCardOp).toBeDefined()
     const preRestartStatusCardId = statusCardOp!.messageId
@@ -459,7 +458,7 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
   })
 
   it.each([
-    ['stopped', 'cancellation' as const, 'Stopped on Orca.', false],
+    ['stopped', 'cancellation' as const, 'Stopped', false],
     [
       'failed',
       'failure' as const,
@@ -550,7 +549,7 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
         expect(extraSends[0]!.content).toContain(expectedText)
       } else {
         expect(patchOps[0]!.content).toContain('Stopped')
-        expect(patchOps[0]!.content).toContain(expectedText)
+        expect(patchOps[0]!.content).not.toContain('Stopped on Orca.')
       }
 
       recovery.dispose()

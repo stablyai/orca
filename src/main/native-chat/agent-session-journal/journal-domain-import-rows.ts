@@ -309,7 +309,7 @@ export function prepareJournalDomainItemRow(
   displayed: Parameters<typeof journalDomainItemColumns>[2] = item
 ) {
   const payload = JSON.stringify(item)
-  const { metadata, values } = journalDomainItemColumns(item, payload, displayed)
+  const { metadata, values } = journalDomainItemColumns(item, payload, displayed, 'serializedItem')
   const placement = journalDomainItemPlacement(item)
   const bytes = [payload, placement, ...values].reduce<number>(
     (total, v) =>

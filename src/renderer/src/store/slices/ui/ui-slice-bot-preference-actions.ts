@@ -1,5 +1,9 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
+import {
+  normalizeSidebarThreadsPosition,
+  swapSidebarSections
+} from '../../../../../shared/sidebar-section-order'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
@@ -82,10 +86,18 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       window.api.ui.set({ sidebarBotsHeight: normalized }).catch(console.error)
       set({ sidebarBotsHeight: normalized })
     },
+    sidebarThreadsHeight: null,
+    setSidebarThreadsHeight: (height) => {
+      const normalized = normalizeSidebarBotsHeight(height)
+      window.api.ui.set({ sidebarThreadsHeight: normalized }).catch(console.error)
+      set({ sidebarThreadsHeight: normalized })
+    },
     sidebarProjectsFirst: false,
-    setSidebarProjectsFirst: (sidebarProjectsFirst) => {
-      set({ sidebarProjectsFirst })
-      window.api.ui.set({ sidebarProjectsFirst }).catch(console.error)
+    sidebarThreadsPosition: normalizeSidebarThreadsPosition(undefined),
+    swapSidebarSections: (a, b) => {
+      const order = swapSidebarSections(get(), a, b)
+      set(order)
+      window.api.ui.set(order).catch(console.error)
     }
   }
 }

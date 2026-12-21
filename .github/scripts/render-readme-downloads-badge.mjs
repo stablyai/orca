@@ -31,7 +31,8 @@ async function fetchJson(url) {
 export function countReleaseDownloads(releases) {
   let total = 0
   for (const release of releases) {
-    if (release.draft || isAgentStateRulesTag(release.tag_name ?? '')) {
+    const tag = release.tag_name ?? ''
+    if (release.draft || isAgentStateRulesTag(tag)) {
       continue
     }
 

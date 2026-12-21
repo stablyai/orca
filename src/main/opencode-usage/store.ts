@@ -19,11 +19,11 @@ import type {
 import { getDefaultState, normalizePersistedState } from './persisted-state-normalization'
 import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
 import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
-import { dailyRowsFrom } from '../usage/reporting/range-query/usage-scope-filters'
 import {
-  filterDailyAggregatesByScopeAndRange,
-  filterSessionsByScopeAndRange
-} from './scope-range-filter'
+  dailyRowsFrom,
+  filterUsageDaily,
+  filterUsageSessions
+} from '../usage/reporting/range-query/usage-scope-filters'
 import {
   addCost,
   buildOpenCodeUsageBreakdownRows,
@@ -144,6 +144,7 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
   ): OpenCodeUsageBreakdownRow[] {
     return buildOpenCodeUsageBreakdownRows(
       kind,
+      scope,
       this.getFilteredDaily(scope, range),
       this.getFilteredSessions(scope, range)
     )
@@ -170,13 +171,13 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     scope: OpenCodeUsageScope,
     range: OpenCodeUsageRange
   ): OpenCodeUsageDailyAggregate[] {
-    return filterDailyAggregatesByScopeAndRange(this.state.dailyAggregates, scope, range)
+    return filterUsageDaily(this.state.dailyAggregates, scope, range)
   }
 
   private getFilteredSessions(
     scope: OpenCodeUsageScope,
     range: OpenCodeUsageRange
   ): OpenCodeUsageSession[] {
-    return filterSessionsByScopeAndRange(this.state.sessions, scope, range)
+    return filterUsageSessions(this.state.sessions, scope, range)
   }
 }

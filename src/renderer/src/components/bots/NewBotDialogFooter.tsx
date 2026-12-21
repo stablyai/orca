@@ -28,12 +28,14 @@ export function NewBotTopBand({ band }: { band: string | null }): React.JSX.Elem
 
 export function NewBotDialogFooter({
   onTemplate,
+  onTemplateBack,
   shareSource,
   onShareBack,
   creating,
   hostBusy
 }: {
   /** Offered only before anything is typed, since it closes the dialog. */
+  onTemplateBack?: () => void
   onTemplate?: () => void
   shareSource?: NewBotShareSource
   onShareBack?: () => void
@@ -48,6 +50,16 @@ export function NewBotDialogFooter({
           <LayoutTemplate aria-hidden />
           {t('bots.new.fromTemplate', 'Template')}
         </Button>
+      ) : onTemplateBack ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={creating}
+          onClick={onTemplateBack}
+        >
+          {t('bots.new.templateBack', 'Back')}
+        </Button>
       ) : null}
       {shareSource ? (
         <NewBotShareBack source={shareSource} onBack={onShareBack} disabled={creating} />
@@ -56,5 +68,26 @@ export function NewBotDialogFooter({
         {t('bots.new.create', 'Create')}
       </BotCreateButton>
     </DialogFooter>
+  )
+}
+
+export function BotNameSuggestion({
+  name,
+  onUse
+}: {
+  name: string
+  onUse: (name: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button
+      type="button"
+      className="max-w-full"
+      size="xs"
+      variant="outline"
+      onClick={() => onUse(name)}
+    >
+      <span className="truncate">{t('bots.new.useName', 'Use {{name}}', { name })}</span>
+    </Button>
   )
 }

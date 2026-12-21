@@ -118,14 +118,15 @@ function makeStore(): Store {
       existedBeforeTelemetryRelease: false
     }
   }
-  const stub: Pick<Store, 'getSettings' | 'updateSettings'> = {
+  const stub: Pick<Store, 'getActivityBarPosition' | 'getSettings' | 'updateSettings'> = {
+    getActivityBarPosition: () => 'side',
     getSettings: () => settings,
     updateSettings: (patch: Partial<GlobalSettings>) => {
       settings = { ...settings, ...patch }
       return settings
     }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: telemetry client tests only invoke getSettings and updateSettings on Store.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements the Store methods used by the client.
   return stub as unknown as Store
 }
 

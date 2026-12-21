@@ -1,14 +1,14 @@
-// Lark adapter over shared LocalTurnUi: Thinking/Stop cards, OnIt ack reactions, in-place claim, and orphan sweep.
+// Lark adapter over shared LocalTurnUi: Working/Stop cards, OnIt ack reactions, in-place claim, and orphan sweep.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
-import { clearTrailingPatchTimer } from './lark-activity-patch'
+import { INITIAL_STATUS_KEY, clearTrailingPatchTimer } from './lark-activity-patch'
 import {
   deliverLarkMessage,
   type ActiveLarkTurnUi,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
-import { buildStatusCard, type LarkCardStep } from './lark-cards'
-import { doneLarkTurnStepFields, type LarkTurnActivityState } from './lark-turn-progress'
+import { LARK_WORKING_STATUS_TEXT, buildStatusCard } from './lark-cards'
+import type { LarkTurnActivityState } from './lark-turn-progress'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
@@ -29,9 +29,6 @@ export type ClaimedLarkStatusCard = {
   alreadyPatched: boolean
   alreadyFolded?: boolean
   createdAt?: number
-  steps?: LarkCardStep[]
-  stepCount?: number
-  stepCountCapped?: boolean
   release: () => void
 }
 
@@ -58,7 +55,7 @@ export function createLarkTurnUi(p: {
     postStatus: async (s) => {
       const client = getClient(s.accountId)
       const card = buildStatusCard({
-        statusText: 'Thinking…',
+        statusText: LARK_WORKING_STATUS_TEXT,
         canStop: true,
         stopValue: {
           action: 'stop',
@@ -66,13 +63,17 @@ export function createLarkTurnUi(p: {
           ...(s.turnId !== undefined ? { turnId: String(s.turnId) } : {})
         }
       })
-      return client
+      const messageId = client
         ? (
             await deliverLarkMessage(client, s.meta, 'interactive', card, {
               replyInThreadDisabled
             }).catch(() => null)
           )?.messageId
         : undefined
+      if (messageId) {
+        s.meta.lastPatchedKey = INITIAL_STATUS_KEY
+      }
+      return messageId
     },
     removeStatus: async (appId, id) => {
       const card = stateStore.listPendingStatusCards(appId).find((c) => c.messageId === id)
@@ -93,8 +94,7 @@ export function createLarkTurnUi(p: {
         externalId: s.externalId,
         messageId,
         deliveryIds: [...s.deliveryIds],
-        createdAt: s.startedAt,
-        ...doneLarkTurnStepFields(s.meta)
+        createdAt: s.startedAt
       }),
     listPersistedStatuses: (appId) =>
       stateStore
@@ -125,7 +125,8 @@ export function openLarkMessageTurn(
       chatId: routed.event.chatId,
       replyToMessageId: routed.isGroup ? replyToMessageId : undefined,
       isGroup: routed.isGroup,
-      inboundMessageId: messageId
+      inboundMessageId: messageId,
+      ...(statusMessageId ? { lastPatchedKey: INITIAL_STATUS_KEY } : {})
     }
   })
 }
@@ -175,6 +176,12 @@ export async function releaseLarkTurn(
     running.deliveryIds.push(...slot.deliveryIds)
     if (slot.statusRef) {
       clearTrailingPatchTimer(running.meta)
+      const hasInFlight = slot.meta.pendingPatch?.messageId === slot.statusRef
+      running.meta.lastPatchedKey = hasInFlight ? undefined : slot.meta.lastPatchedKey
+      if (running.meta.pendingPatch?.messageId !== slot.statusRef) {
+        running.meta.pendingPatch = undefined
+      }
+      running.meta.failedPatchRetries = 0
       running.statusRef = slot.statusRef
       running.lastUpdatedAt = slot.lastUpdatedAt
       turnUi.bindStatusStop(running, running.statusRef)
@@ -216,8 +223,7 @@ function collectAnswered(
       appId: parsed?.appId ?? s.accountId,
       messageId: cardId,
       alreadyPatched: false,
-      createdAt: s.startedAt,
-      ...doneLarkTurnStepFields(s.meta)
+      createdAt: s.startedAt
     })
   }
   if (parsed && stateStore) {
@@ -234,7 +240,6 @@ function collectAnswered(
         byId.delete(card.messageId)
         continue
       }
-      const live = byId.get(card.messageId)
       const confirmedMatch = Boolean(
         card.patchConfirmed && answerId && card.patchedAnswerDeliveryId === answerId
       )
@@ -244,17 +249,7 @@ function collectAnswered(
         messageId: card.messageId,
         alreadyPatched: confirmedMatch && !alreadyFolded,
         ...(alreadyFolded ? { alreadyFolded: true } : {}),
-        createdAt: card.createdAt,
-        ...(card.steps?.length ? { steps: card.steps } : {}),
-        ...(card.stepCount !== undefined ? { stepCount: card.stepCount } : {}),
-        ...(card.stepCountCapped ? { stepCountCapped: true } : {}),
-        ...(live?.steps
-          ? {
-              steps: live.steps,
-              ...(live.stepCount !== undefined ? { stepCount: live.stepCount } : {}),
-              ...(live.stepCountCapped ? { stepCountCapped: true } : {})
-            }
-          : {})
+        createdAt: card.createdAt
       })
     }
   }

@@ -25,6 +25,8 @@ export const AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS = 200
 
 export type AgentSessionConversationOutlineEntry = {
   itemId: string
+  /** Transcript time, absent on older hosts. */
+  timestamp?: number | null
   /** Creation sequence, so a client can tell which entries its loaded window already covers. */
   sequence: number
   /** Collapsed prose capped for preview; empty for images-only messages or when omitted to fit the reply. */
@@ -202,6 +204,7 @@ export function projectAgentSessionConversationOutline(
     const reply = turnKey === undefined ? undefined : replies.get(turnKey)
     entries.push({
       itemId: message.id,
+      timestamp: message.timestamp,
       sequence,
       preview: preview.text,
       imageCount: preview.imageCount,

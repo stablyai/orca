@@ -8,6 +8,7 @@ import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observat
 import { signInCodexAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
 import { isCodexUsageSignInRequired } from '../../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { getCodexAccountAuthWarning } from '../../../../../../shared/agent-accounts/codex/codex-account-auth-warning'
+import { isConfirmedSignedOut } from '../../../status-bar/usage/usage-roster-row-state'
 import {
   getProviderAccountRuntime,
   providerAccountIsActiveInView
@@ -74,11 +75,22 @@ export function renderCodexAccountRow(
   const pauseControl = accountRuntimeView.runtime === 'host' ? model.pausedAccounts : undefined
   const isPaused = pauseControl?.isPaused('codex', account.id) === true
   const accountDetail = getCodexAccountDisplayDetail(account, codexAccounts.accounts)
-  const observedReading = needsReauthentication
+  const accountUsage = needsReauthentication
     ? null
     : getObservedAccountUsage(codexAccountUsage, { accountId: account.id, ...accountRuntimeView })
+  // An inactive account can keep its pre-login result until the next usage check.
+  const observedReading =
+    accountUsage?.status === 'unavailable' && accountUsage.updatedAt < account.lastAuthenticatedAt
+      ? null
+      : accountUsage
+  const signedOut =
+    observedReading?.status === 'unavailable' &&
+    !observedReading.usageMetadata?.unverifiableOwner &&
+    !observedReading.usageMetadata?.ownerNotSetUp &&
+    isConfirmedSignedOut(observedReading)
   const rowNeedsSignIn =
     needsReauthentication ||
+    signedOut ||
     (observedReading !== null &&
       observedReading.status === 'error' &&
       isCodexUsageSignInRequired(observedReading))
@@ -203,9 +215,16 @@ export function renderCodexAccountRow(
       label={identity}
       selecting={codexAction === `select:${account.id}`}
       tags={
-        accountRuntimeView.runtime === 'wsl' ? (
-          <AccountCardTag tone="runtime">{runtimeLabel}</AccountCardTag>
-        ) : undefined
+        <>
+          {accountRuntimeView.runtime === 'wsl' ? (
+            <AccountCardTag tone="runtime">{runtimeLabel}</AccountCardTag>
+          ) : null}
+          {signedOut ? (
+            <AccountCardTag tone="attention">
+              {t('accounts.codex.usageSignInLabel', 'Signed out')}
+            </AccountCardTag>
+          ) : null}
+        </>
       }
       active={isActive}
       paused={isPaused}

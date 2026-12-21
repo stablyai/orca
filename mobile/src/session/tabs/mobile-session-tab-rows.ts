@@ -33,7 +33,7 @@ export type MobileSessionTabSummary = {
   title: string
   /** The agent whose icon marks the tab; null draws the tab kind's icon. */
   agentId: string | null
-  /** The bot's avatar when this tab is its Home chat; replaces `agentId` in the tab mark. */
+  /** The bot's avatar when this tab is its Home chat, which has no close; replaces `agentId` in the tab mark. */
   botAvatar?: MobileBotAvatarSource
   dotState: AgentDotState | undefined
   group: MobileSessionTabGroup

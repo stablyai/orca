@@ -13,7 +13,7 @@ import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-page
 import { root } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { O, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
@@ -185,7 +185,7 @@ it('keeps a teammate’s screen in their own Home where it was when the owner ac
   const worktree = `id:${r.workspace}`
   const mates = (await r.list('mate-desk', worktree)).activeTabId
   expect(mates).not.toBeNull()
-  const desktop = new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+  const desktop = new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const send = async (method: string, params: unknown) =>
     expect(
       await desktop.dispatch(

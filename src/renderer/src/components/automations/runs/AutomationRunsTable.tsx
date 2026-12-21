@@ -11,8 +11,10 @@ import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
+import { isAutomationRunFolded } from './automation-run-occurrences'
 import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
 import {
+  AUTOMATION_RUN_OCCURRENCE_LINE_PX,
   AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
   AutomationRunIdentityCell,
   AutomationRunResultCell,
@@ -78,10 +80,19 @@ export function AutomationRunsTable({
     observer.observe(headerRef.current)
     return () => observer.disconnect()
   }, [hasEntries])
+  const estimateRunRowSize = useCallback(
+    (index: number): number => {
+      const run = entries[index]?.run
+      return run && isAutomationRunFolded(run)
+        ? RUN_ROW_HEIGHT_PX + AUTOMATION_RUN_OCCURRENCE_LINE_PX
+        : RUN_ROW_HEIGHT_PX
+    },
+    [entries]
+  )
   const virtualizer = useVirtualizer({
     count: entries.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => RUN_ROW_HEIGHT_PX,
+    estimateSize: estimateRunRowSize,
     overscan: RUN_ROW_OVERSCAN,
     initialRect: RUNS_VIEWPORT_INITIAL_RECT,
     getItemKey: useCallback((index: number) => entries[index]?.key ?? index, [entries]),

@@ -8,7 +8,7 @@ import {
   type CsvCellSelection
 } from '../grid/csv-cell-selection'
 import { useCsvClipboard } from './clipboard/useCsvClipboard'
-import { csvSourceRow, remapCsvInspectionSelection } from './csv-inspection'
+import { csvSourceRow, remapCsvInspectionSelection, type CsvInspectionView } from './csv-inspection'
 import {
   mutateCsvTextDocument,
   parseCsvTextDocument,
@@ -44,10 +44,14 @@ export function useCsvTableEditor({
   const ownerId = useId()
   const [selected, setSelected] = useState<CsvCellSelection | null>(null)
   const [focusVersion, setFocusVersion] = useState(0)
-  const [selectionRows, setSelectionRows] = useState(inspectionRows)
-  if (selectionRows !== inspectionRows) {
-    setSelectionRows(inspectionRows)
-    const next = remapCsvInspectionSelection(selected, selectionRows, inspectionRows)
+  const [selectionView, setSelectionView] = useState<CsvInspectionView>({
+    document,
+    inspectionRows
+  })
+  if (selectionView.inspectionRows !== inspectionRows || selectionView.document !== document) {
+    const view = { document, inspectionRows }
+    setSelectionView(view)
+    const next = remapCsvInspectionSelection(selected, selectionView, view)
     setSelected(next)
     if (next && next.focus.row !== selected?.focus.row) {
       setFocusVersion((version) => version + 1)
@@ -108,6 +112,7 @@ export function useCsvTableEditor({
         source = mutateCsvTextDocument(next, mutation)
       }
       if (source !== document.source) {
+        setSelectionView((previous) => ({ ...previous, locallyAppliedSource: source }))
         onContentChange(source)
         onStructureChange(mutation ?? cellMutation)
         if (mutation?.kind === 'move-column') {

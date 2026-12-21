@@ -37,6 +37,8 @@ type FileExplorerToolbarProps = {
   showGitIgnoredFilesToggle: boolean
   showGitIgnoredFiles: boolean
   onToggleGitIgnoredFiles: () => void
+  compactFolders: boolean
+  onCompactFoldersChange: (checked: boolean) => void
   showDotfiles: boolean
   onToggleDotfiles: () => void
   searchOpen: boolean
@@ -71,6 +73,8 @@ export function FileExplorerToolbar({
   showGitIgnoredFilesToggle,
   showGitIgnoredFiles,
   onToggleGitIgnoredFiles,
+  compactFolders,
+  onCompactFoldersChange,
   showDotfiles,
   onToggleDotfiles,
   searchOpen,
@@ -213,6 +217,15 @@ export function FileExplorerToolbar({
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="end" className="min-w-[12rem]">
+          <DropdownMenuCheckboxItem
+            checked={compactFolders}
+            onCheckedChange={onCompactFoldersChange}
+          >
+            {t(
+              'auto.components.right.sidebar.FileExplorerToolbar.compactFolders',
+              'Compact Folders'
+            )}
+          </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem checked={showDotfiles} onCheckedChange={onToggleDotfiles}>
             {t('auto.components.right.sidebar.FileExplorerToolbar.78f133232c', 'Show Dotfiles')}
             {toggleDotfilesShortcut ? (

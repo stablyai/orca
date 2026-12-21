@@ -35,10 +35,10 @@ export function BotImportNudge({
   }
   const dismissLabel = t('bots.import.nudgeDismiss', "Don't show again")
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-2.5 py-2 text-sm">
-      <div className="flex min-w-0 items-center gap-2">
+    <div className="@container rounded-lg border border-border px-2.5 py-2 text-[13px]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 @min-[20rem]:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
         <AgentIcon agent={nudge.app} size={16} className="shrink-0" />
-        <span className="min-w-0">
+        <span className="min-w-0 text-pretty wrap-anywhere">
           {nudge.count === 1
             ? t('bots.import.nudgeOne', 'We found a bot in {{app}}.', { app: nudge.label })
             : t('bots.import.nudgeMany', 'We found {{count}} bots in {{app}}.', {
@@ -46,10 +46,13 @@ export function BotImportNudge({
                 app: nudge.label
               })}
         </span>
-      </div>
-      {/* Dismiss sits in the row, after the action, so it never meets the dialog's own close button. */}
-      <div className="flex shrink-0 items-center gap-1">
-        <Button type="button" variant="outline" size="xs" onClick={onImport}>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="col-start-2 row-start-2 h-auto min-h-6 max-w-full justify-self-start whitespace-normal @min-[20rem]:col-start-3 @min-[20rem]:row-start-1"
+          onClick={onImport}
+        >
           {nudge.count === 1
             ? t('bots.import.nudgeActionOne', 'Bring it over')
             : t('bots.import.nudgeActionMany', 'Bring one over')}
@@ -60,6 +63,7 @@ export function BotImportNudge({
               type="button"
               variant="ghost"
               size="icon-xs"
+              className="col-start-3 row-start-1 @min-[20rem]:col-start-4"
               aria-label={dismissLabel}
               onClick={() => {
                 setDismissed(true)

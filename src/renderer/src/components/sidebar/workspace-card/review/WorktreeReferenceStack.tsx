@@ -88,7 +88,7 @@ function priority(item: WorkspaceAttachment, details: WorkspaceReferenceDetailsM
         ? 1
         : detail.stateType === 'completed'
           ? 2
-          : detail.stateType === 'canceled'
+          : detail.stateType === 'canceled' || detail.stateType === 'duplicate'
             ? 3
             : 4
   }

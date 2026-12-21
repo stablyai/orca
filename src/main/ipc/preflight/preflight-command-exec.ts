@@ -12,6 +12,7 @@ import {
   listLocalCommandPaths
 } from '../command-path/command-path-resolver'
 import { buildLocalPreflightEnv } from './preflight-local-env'
+import { withWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { withConfiguredProxyEnv } from '../../network/configured-proxy-child-env'
 import { runPreflightCommandInWsl } from './preflight-wsl-command'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
@@ -175,9 +176,10 @@ async function probeRunnableLocalCommand(
   terminationBarrier: boolean
 ): Promise<LocalCommandProbe> {
   const env = await buildLocalPreflightEnv()
+  const discoveryEnv = withWindowsDiscoveryPath(env)
   const explicit = command.includes('/') || (process.platform === 'win32' && command.includes('\\'))
   // An explicit path is the user's selection, even when it cannot run.
-  const candidates = explicit ? [] : await localProbeCandidates(command, env)
+  const candidates = explicit ? [] : await localProbeCandidates(command, discoveryEnv)
   const probes = candidates.length ? candidates.slice(0, PREFLIGHT_LOCAL_PROBE_LIMIT) : [command]
   const deadline = Date.now() + PREFLIGHT_COMMAND_TIMEOUT_MS
   let recoveryDeadline: number | undefined
@@ -210,7 +212,9 @@ async function probeRunnableLocalCommand(
         error !== null &&
         'code' in error &&
         error.code === 'ENOENT' &&
-        !(await isCommandOnLocalPath(explicit ? path.resolve(command) : command, { env }))
+        !(await isCommandOnLocalPath(explicit ? path.resolve(command) : command, {
+          env: discoveryEnv
+        }))
       ) {
         return { status: 'absent' }
       }
@@ -246,7 +250,9 @@ export async function isCommandOnPath(
 ): Promise<boolean> {
   if (!wslTarget) {
     // Filesystem PATH lookup avoids privilege-gated per-agent where/which spawns (#9297).
-    return isCommandOnLocalPath(command, { env: await buildLocalPreflightEnv() })
+    return isCommandOnLocalPath(command, {
+      env: withWindowsDiscoveryPath(await buildLocalPreflightEnv())
+    })
   }
   try {
     // Require an executable, excluding shell aliases and functions.

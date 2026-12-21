@@ -1,6 +1,6 @@
 import { isCurrentPlatformIosWeb } from '@/app-shell/platform/ios-web-platform'
 
-export type TerminalImeInputContextRefocusScheduler = typeof scheduleNextFrame
+export type TerminalImeInputContextRefocusScheduler = (callback: () => void) => void
 
 export type TerminalImeInputContextRefreshOptions = {
   /** Override the macOS check (tests). Defaults to the navigator user agent. */
@@ -12,7 +12,7 @@ export type TerminalImeInputContextRefreshOptions = {
 }
 
 type PendingImeRefocus = {
-  cancel?: () => void
+  cancelled: boolean
   skipHandlers: ((active: Element | null) => void)[]
 }
 
@@ -55,7 +55,7 @@ function cancelPendingTerminalImeInputContextRefocus(helper: HTMLElement): boole
   if (!pending) {
     return false
   }
-  pending.cancel?.()
+  pending.cancelled = true
   pendingRefocusByHelper.delete(helper)
   pendingRefocusHelpers.delete(helper)
   const active = helper.ownerDocument.activeElement
@@ -100,13 +100,12 @@ function isMacUserAgent(): boolean {
   )
 }
 
-export function scheduleNextFrame(callback: () => void): () => void {
+export function scheduleNextFrame(callback: () => void): void {
   if (typeof requestAnimationFrame === 'function') {
-    const id = requestAnimationFrame(callback)
-    return () => cancelAnimationFrame(id)
+    requestAnimationFrame(callback)
+  } else {
+    setTimeout(callback, 0)
   }
-  const timer = setTimeout(callback, 0)
-  return () => clearTimeout(timer)
 }
 
 export function isDocumentBodyOrNull(
@@ -151,6 +150,7 @@ export function refreshTerminalImeInputContext(
 
   const schedule = options.scheduleRefocus ?? scheduleNextFrame
   const pending: PendingImeRefocus = {
+    cancelled: false,
     skipHandlers: options.onRefocusSkipped ? [options.onRefocusSkipped] : []
   }
   pendingRefocusByHelper.set(helper, pending)
@@ -160,12 +160,14 @@ export function refreshTerminalImeInputContext(
       handler(active)
     }
   }
-  pending.cancel = schedule(() => {
-    if (pendingRefocusByHelper.get(helper) !== pending) {
+  schedule(() => {
+    if (pending.cancelled) {
       return
     }
-    pendingRefocusByHelper.delete(helper)
-    pendingRefocusHelpers.delete(helper)
+    if (pendingRefocusByHelper.get(helper) === pending) {
+      pendingRefocusByHelper.delete(helper)
+      pendingRefocusHelpers.delete(helper)
+    }
     if (!helper.isConnected) {
       refocusSkipped(ownerDocument.activeElement)
       return

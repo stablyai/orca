@@ -318,6 +318,8 @@ export const ConnectorPollResponseSchema = z.object({
     .array(z.object({ deliveryId: OpaqueIdSchema, conversation: ConnectorInboxConversationSchema }))
     .optional(),
   deliveries: z.array(ConnectorDeliverySchema).max(CONNECTOR_LIMITS.maxDeliveriesPerPoll),
+  // Cloud asked the host to re-send open Slack question cards.
+  refillItemAsks: z.literal(true).optional(),
   control: PollControlSchema.optional()
 })
 

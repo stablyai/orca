@@ -44,6 +44,7 @@ export function renderLinearIssuePropertiesLayout(
     localEstimate,
     handleEstimateChange,
     estimateInput,
+    estimateField,
     setEstimateInput,
     handleEstimateSubmit,
     labelPopoverOpen,
@@ -255,6 +256,7 @@ export function renderLinearIssuePropertiesLayout(
                   ))}
                 </div>
                 <Input
+                  {...estimateField.props}
                   value={estimateInput}
                   onChange={(event) => setEstimateInput(event.target.value)}
                   onKeyDown={(event) => {
@@ -267,6 +269,7 @@ export function renderLinearIssuePropertiesLayout(
                   placeholder={t('auto.components.LinearItemDrawer.fbb90300e2', 'Custom estimate')}
                   className="h-8 text-sm"
                 />
+                {estimateField.hint}
                 <div className="flex items-center justify-between gap-2">
                   <Button
                     type="button"

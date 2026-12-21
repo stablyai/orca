@@ -15,7 +15,6 @@ import { usePublishedBotNeedsYou } from './bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
-import { stripInlineMarkdownForToc } from '@/components/editor/markdown/navigation/markdown-toc-text'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -27,6 +26,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { formatWaitTime } from './bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerTag'
 import { selectBotRowLine, type BotRowLine, type BotRowPlace } from './bot-row-activity-line'
+import { foldBotStatus, type BotRowStatus } from '../../../../shared/bots/bot-row-status'
 import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
@@ -54,7 +54,13 @@ export function useBotRowLine(
   home: FolderWorkspace,
   needsYou?: number,
   options?: { readonly skipHostReads?: boolean }
-): { line: BotRowLine | null; limit: BotRowLimit | null; now: number; needsYou: boolean } {
+): {
+  line: BotRowLine | null
+  limit: BotRowLimit | null
+  now: number
+  needsYou: boolean
+  status: BotRowStatus
+} {
   const skipHostReads = options?.skipHostReads === true
   const t = useTranslate()
   const links = home.externalConversations ?? NO_LINKS
@@ -137,7 +143,7 @@ export function useBotRowLine(
   const now = useNow(60_000)
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
-  const homeStatus = useBotHomeStatus(bot, folderWorkspaceKey(home.id), { skipHostReads })
+  const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
   // The panel, tab badge or toggle's count when one is mounted for the bot; else the rows' own asks
   // plus the items its host's list counted. Neither starts a read.
   const published = usePublishedBotNeedsYou(bot)
@@ -186,7 +192,10 @@ export function useBotRowLine(
     t
   )
   const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
-  return { line, limit, now, needsYou: hasNeedsYou }
+  // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
+  const status =
+    pairedServerAsk && !bot.paused ? 'permission' : foldBotStatus(homeStatus, bot.paused)
+  return { line, limit, now, needsYou: hasNeedsYou, status }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */
@@ -301,10 +310,7 @@ export function BotHoverLatestLine({
     line.kind === 'activity' && line.at !== null
       ? formatUiRelativeTime(line.at - now, intlLocale)
       : null
-  // Block markers first (list bullets, headings, quotes), then inline links and emphasis.
-  const text = stripInlineMarkdownForToc(
-    lineText(t, line, now).replace(/^\s*(?:[-*+]|\d+\.|#{1,6}|>)\s+/gm, '')
-  )
+  const text = lineText(t, line, now)
   return (
     <div
       className={cn(

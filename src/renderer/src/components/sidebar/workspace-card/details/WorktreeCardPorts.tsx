@@ -1,6 +1,9 @@
 import React, { useCallback } from 'react'
-import { Plug, Copy, ExternalLink, Trash2 } from 'lucide-react'
+import { Plug, Check, Copy, ExternalLink, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { cn } from '@/lib/class-names'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { copyPortText } from '@/components/right-sidebar/ports/copy-port-text'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -166,20 +169,14 @@ function WorktreePortRow({
     ]
   )
 
-  const handleCopy = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      event.stopPropagation()
-      recordFeatureInteraction('ports')
-      const address = addressForPort(port)
-      void window.api.ui.writeClipboardText(address)
-      toast.success(
-        translate('auto.components.sidebar.WorktreeCardPorts.c89f290e25', 'Copied {{value0}}', {
-          value0: address
-        })
-      )
-    },
-    [port, recordFeatureInteraction]
-  )
+  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(address, {
+    writeText: copyPortText
+  })
+  const handleCopy = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    recordFeatureInteraction('ports')
+    void copyText()
+  }
 
   const handleStop = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -258,7 +255,12 @@ function WorktreePortRow({
             </span>
           </TooltipContent>
         </Tooltip>
-        <div className="absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-md border border-border/40 bg-popover/95 px-0.5 can-hover:opacity-0 shadow-xs transition-opacity group-hover/port:opacity-100 group-focus-within/port:opacity-100">
+        <div
+          className={cn(
+            'absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-md border border-border/40 bg-popover/95 px-0.5 shadow-xs transition-opacity group-hover/port:opacity-100 group-focus-within/port:opacity-100',
+            copyStatus !== 'copied' && 'can-hover:opacity-0'
+          )}
+        >
           <PortAction
             label={openBrowserLabel}
             tooltipLabel={getPortOpenBrowserTooltipLabel(openBrowserLabel)}
@@ -272,8 +274,18 @@ function WorktreePortRow({
             })}
             onClick={handleCopy}
           >
-            <Copy className="size-3" />
+            {copyStatus === 'copied' ? (
+              <Check className="size-3 text-status-success" />
+            ) : (
+              <Copy className="size-3" />
+            )}
           </PortAction>
+          <span role="status" className="sr-only">
+            {copyStatus === 'copied' &&
+              t('auto.components.sidebar.WorktreeCardPorts.c89f290e25', 'Copied {{value0}}', {
+                value0: address
+              })}
+          </span>
           <PortAction
             label={t('auto.components.sidebar.WorktreeCardPorts.2f854442ff', 'Stop Process')}
             disabled={!canStop}

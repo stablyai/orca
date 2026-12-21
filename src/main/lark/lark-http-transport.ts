@@ -10,6 +10,7 @@ import {
   type LarkRawRecord
 } from './lark-http-response'
 
+import { resolveLarkEndpoints } from './lark-endpoint-overrides'
 import { isLarkQuotaExceededError, LarkQuotaPause } from './lark-quota-pause'
 
 export { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-response'
@@ -128,10 +129,10 @@ export class LarkHttpTransport {
     this.appId = options.appId
     this.appSecret = options.appSecret
     this.region = options.region
-    this.baseUrl = (options.baseUrl ?? larkEndpoints(options.region).openApiBaseUrl).replace(
-      /\/+$/,
-      ''
-    )
+    this.baseUrl = resolveLarkEndpoints(
+      larkEndpoints(options.region).openApiBaseUrl,
+      options.baseUrl
+    ).apiBaseUrl
     this.fetchImpl = options.fetchImpl ?? mainSessionFetch
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? defaultSleep
@@ -322,7 +323,7 @@ export class LarkHttpTransport {
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal
     try {
-      const url = `${this.baseUrl}${path}`
+      const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`
       return await read(await this.fetchImpl(url, { ...init, signal }))
     } finally {
       clearTimeout(timer)

@@ -420,3 +420,33 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
     expect(translator.serverLayout(WT)?.browserPagesByWorkspace).toBeUndefined()
   })
 })
+
+describe('server layout apply routing: a preview open names draft-holding previews', () => {
+  let stopRoute: (() => void) | null = null
+  afterEach(() => {
+    stopRoute?.()
+    stopRoute = null
+  })
+
+  it('sends them under the server tab ids, dropping tabs the server never held', () => {
+    stopRoute = provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+      worktreeId === WT
+        ? {
+            environmentId: ENV,
+            serverTabId: (id) => (id === 'desktop-tab-a' ? 'server-tab-a' : null),
+            desktopTabId: (id) => id,
+            redraw: () => {}
+          }
+        : null
+    )
+    const routed = serverLayoutApplyFor(ENV, WT, {
+      type: 'openEditorTab',
+      tabId: 'tab-b',
+      fileId: ownedEditorFileId('/work/b.ts', WT, ENV),
+      contentType: 'editor',
+      preview: true,
+      dirtyTabIds: ['desktop-tab-a', 'unknown']
+    })
+    expect(routed?.command).toMatchObject({ dirtyTabIds: ['server-tab-a'] })
+  })
+})

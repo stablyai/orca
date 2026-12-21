@@ -62,7 +62,7 @@ export function TaskFolderUnifiedSourceControl({
     : 'all'
   const [diffRefresh, setDiffRefresh] = useState(0)
   const active = useSourceControlSectionActive()
-  const { snapshot, stale, failure, loadStatus, refreshing } = useTaskFolderStatus(
+  const { snapshot, stale, failure, refreshStatus, refreshing } = useTaskFolderStatus(
     route,
     taskFolderRoot,
     members,
@@ -210,7 +210,7 @@ export function TaskFolderUnifiedSourceControl({
           size="xs-tight"
           className="self-start mx-2"
           disabled={refreshing}
-          onClick={loadStatus}
+          onClick={refreshStatus}
         >
           {t('sourceControl.multiRepo.refresh', 'Refresh repositories')}
         </Button>
@@ -228,7 +228,7 @@ export function TaskFolderUnifiedSourceControl({
         onSelectRepoRoot={(next) => session.setState({ scope: next })}
         onRefresh={() => {
           setDiffRefresh((current) => current + 1)
-          loadStatus()
+          refreshStatus()
         }}
         refreshing={refreshing || !!running}
         rightSlot={
@@ -383,6 +383,7 @@ export function TaskFolderUnifiedSourceControl({
                 onDiffPending={onDiffPending}
                 onPushAndPr={() => void run('push', repo)}
                 diffRefresh={diffRefresh}
+                onRetryStopped={refreshStatus}
                 selectionDisabled={!!running}
                 stagedOnly={stagedOnly}
                 omitted={omitted[repo.rootPath]}

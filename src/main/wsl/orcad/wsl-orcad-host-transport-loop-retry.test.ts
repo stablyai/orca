@@ -33,7 +33,7 @@ function coldBootTransport(proven: boolean, onLoopSpawn: (attempt: number) => vo
     if (args.includes(WSL_COMMAND_LOOP_ARGV0)) {
       spawned.push('loop')
       onLoopSpawn(spawned.filter((kind) => kind === 'loop').length)
-      return spawnChild(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'pipe' })
+      return spawnChild(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'pipe' })
     }
     spawned.push('direct')
     const guest = args.slice(args.indexOf('--exec') + 1)
@@ -139,7 +139,7 @@ describeOnPosix('an unfenced WSL host transport', () => {
         const args = [...(spec.args ?? [])]
         if (args.includes(WSL_COMMAND_LOOP_ARGV0)) {
           spawned.push('loop')
-          return spawnChild(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+          return spawnChild(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
             stdio: 'pipe'
           })
         }

@@ -239,7 +239,7 @@ export class BridgeHostSubscriptions {
   }
 
   private drainBacklog(id: string, record: OpenSubscription): void {
-    if (record.backlog === null) {
+    if (!record.backlog?.held) {
       return
     }
     drainTerminalBacklog({

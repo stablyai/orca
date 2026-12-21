@@ -187,6 +187,7 @@ export type RuntimePtyController = {
     options?: {
       expectedIncarnationId?: PtyIncarnationId
       scanChildProcesses?: boolean
+      includeForegroundCommandLines?: boolean
       foregroundOnly?: boolean
     }
   ): Promise<PtyProcessInspection>

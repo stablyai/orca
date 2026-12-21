@@ -37,7 +37,8 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (orig) 
   ).runtimeLayoutClientWithTestFrames(await orig())
 )
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-vi.mock('@/lib/bot-catalog', () => ({
+vi.mock('@/lib/bot-catalog', async (orig) => ({
+  ...(await orig<object>()),
   readHostBots: vi.fn(),
   refreshBotHost: vi.fn(async () => {})
 }))
@@ -304,3 +305,24 @@ it('discards a delayed bot refresh when a newer file opens', async () => {
   expect(open).toHaveBeenCalledExactlyOnceWith('/bot/new.md', null, null, expect.anything())
   expect(toast.error).not.toHaveBeenCalled()
 })
+
+it.each(['home', 'item'] as const)(
+  'opens the bot home for a %s open taken before its workspaces load',
+  async (kind) => {
+    useAppStore.setState({
+      workspaceSessionReady: false,
+      folderWorkspaces: [],
+      activeWorktreeId: null
+    })
+    const opening = applyBotOpenRequest({
+      botId: fixtureCos.id,
+      hostId: 'local',
+      homeWorkspaceKey: home,
+      target: kind === 'home' ? { kind } : { kind, uid: 'item-1' }
+    })
+    expect(readHostBots).not.toHaveBeenCalled()
+    useAppStore.setState({ ...ready, folderWorkspaces: [folder] })
+    await opening
+    expect(useAppStore.getState().activeWorktreeId).toBe(home)
+  }
+)

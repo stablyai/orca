@@ -152,11 +152,15 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
           : t('browserExtensions.install.title', 'Add {{name}}?', { name })
 
   // Why only the body scrolls: the focused approve button must stay visible.
-  // Why tabIndex: without a Details toggle, the keyboard has no other way to scroll the text.
+  // Why the bottom padding: the scroll fade covers it, so text is dimmed only while more lies below.
+  // Why a Tab stop: without a Details toggle, the keyboard has no other way to scroll the text.
+  const needsTabStop = asksAccess && !hasDetails
   return (
     <div
-      tabIndex={asksAccess && !hasDetails ? 0 : undefined}
-      className="-m-1 min-h-0 space-y-3 overflow-y-auto p-1 scrollbar-sleek"
+      role={needsTabStop ? 'region' : undefined}
+      aria-label={needsTabStop ? t('browserExtensions.install.accessLabel', 'Access') : undefined}
+      tabIndex={needsTabStop ? 0 : undefined}
+      className="-m-1 -mb-4 min-h-0 scroll-pb-4 space-y-3 overflow-y-auto rounded-md p-1 pb-4 scrollbar-sleek mask-b-from-[calc(100%-1rem)] focus-visible:mask-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <DialogHeader>
         <div className="flex items-start gap-3">

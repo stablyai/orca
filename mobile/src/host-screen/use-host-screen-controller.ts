@@ -176,7 +176,8 @@ export function useHostScreenController({
   const { worktrees: displayWorktrees, hostContextOf } = useHostDisplayWorktrees(
     connState,
     state,
-    hostPlatform
+    hostPlatform,
+    t
   )
   const hostBots = useHostBots({
     client,

@@ -15,6 +15,8 @@ const RATE_LIMIT_ERROR_CODES: ReadonlySet<string> = new Set([
   'toomanyrequests'
 ])
 
+const OVERLOADED_ERROR_CODES: ReadonlySet<string> = new Set(['overloaded', 'serveroverloaded'])
+
 const HTTP_RETRY_STATUS_REASONS: Readonly<Record<number, string>> = {
   429: 'Too Many Requests',
   500: 'Internal Server Error',
@@ -32,6 +34,8 @@ export type ProviderRetryActivityInput = {
   delayMs?: unknown
   observedAt?: number
   rawMessage?: unknown
+  serverOverloaded?: boolean
+  connectionError?: boolean
 }
 
 export type ProviderRetryActivityResult = {
@@ -79,18 +83,28 @@ function resolveRawMessage(
 function classifyRetryKind(
   status: number | undefined,
   error: string | undefined,
-  rawMessage: string | undefined
+  rawMessage: string | undefined,
+  serverOverloaded: boolean,
+  connectionError: boolean
 ): AgentSessionTurnRetryKind {
-  if (status === 429) {
-    return 'rate_limited'
-  }
-  if (error && RATE_LIMIT_ERROR_CODES.has(error.toLowerCase().replaceAll('-', '_'))) {
+  const code = error?.toLowerCase().replaceAll('-', '_') ?? ''
+  if (status === 429 || RATE_LIMIT_ERROR_CODES.has(code)) {
     return 'rate_limited'
   }
   if (status === undefined && rawMessage && /\b429\b/.test(rawMessage)) {
     return 'rate_limited'
   }
-  return 'server_error'
+  if (
+    status === 503 ||
+    status === 529 ||
+    (status === undefined && (serverOverloaded || OVERLOADED_ERROR_CODES.has(code)))
+  ) {
+    return 'server_error'
+  }
+  if (status === undefined && connectionError) {
+    return 'connection_error'
+  }
+  return 'temporary_error'
 }
 
 /** Extract `attempt/maxAttempts` from Codex's `Reconnecting... n/m` status shape. */
@@ -131,9 +145,16 @@ export function mapProviderRetryTurnActivity(
   const retryAt = delayMs !== undefined ? Math.round(now + delayMs) : undefined
   const normalizedRawMessage = trimmedString(input.rawMessage)
   const rawMessage = resolveRawMessage(normalizedRawMessage, status, error)
-  const kind = classifyRetryKind(status, error, normalizedRawMessage ?? rawMessage)
+  const kind = classifyRetryKind(
+    status,
+    error,
+    normalizedRawMessage ?? rawMessage,
+    input.serverOverloaded === true,
+    input.connectionError === true
+  )
   const retry: AgentSessionTurnRetryActivity = {
     kind,
+    ...(kind === 'temporary_error' && status !== undefined ? { httpStatus: status } : {}),
     ...(attempt !== undefined ? { attempt } : {}),
     ...(maxAttempts !== undefined ? { maxAttempts } : {}),
     ...(retryAt !== undefined ? { retryAt } : {}),

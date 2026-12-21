@@ -100,8 +100,7 @@ function validateTarget(
 }
 
 export function activateWorkspaceTabPaletteResult(
-  result: WorkspaceTabPaletteActivationTarget,
-  options?: { autoFocus?: boolean }
+  result: WorkspaceTabPaletteActivationTarget
 ): WorkspaceTabPaletteActivationResult {
   const initialState = useAppStore.getState()
   const initialFailure = validateTarget(initialState, result)
@@ -150,9 +149,7 @@ export function activateWorkspaceTabPaletteResult(
     }
     state.setActiveTab(result.entityId)
     state.setActiveTabType('terminal', result.worktreeId)
-    if (options?.autoFocus !== false) {
-      focusTerminalTabSurface(result.entityId, activeLeafId)
-    }
+    focusTerminalTabSurface(result.entityId, activeLeafId)
     return { status: 'activated' }
   }
 

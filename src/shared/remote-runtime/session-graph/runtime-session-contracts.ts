@@ -270,6 +270,8 @@ export type RuntimeMobileSessionTabCloseResult = {
   closed: true
   /** Proven host retirement; delegated and legacy replies omit this receipt. */
   retirementConfirmed?: true
+  /** The retired chat's provider has also stopped. */
+  agentStopped?: true
   refused?: true
   refusalReason?:
     | 'missing-intent'

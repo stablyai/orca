@@ -9,7 +9,6 @@ import {
   type ComponentProps,
   type ReactNode
 } from 'react'
-import type { Element } from 'hast'
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
@@ -42,6 +41,7 @@ import {
   NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
+import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
@@ -168,13 +168,6 @@ const HEADING_SPACING =
 // another bold line. `:where` keeps its weight low so cards' own paragraph margins still win.
 const PARAGRAPH_SPACING = 'my-2.5 first:mt-0 last:mb-0'
 const BOLD_LINE_HEADING_SPACING = `${PARAGRAPH_SPACING} [:where(.native-chat-markdown)>&:where(:not(:first-child,:last-child,:is(h1,h2,h3,h4,h5,h6,[data-bold-line])+p))]:mt-5 [:where(.native-chat-markdown)>&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5`
-
-function isBoldOnlyParagraph(node: Element | undefined): boolean {
-  const content = node?.children.filter(
-    (child) => child.type !== 'text' || child.value.trim() !== ''
-  )
-  return content?.length === 1 && content[0].type === 'element' && content[0].tagName === 'strong'
-}
 
 function nativeChatHeading(
   Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6',

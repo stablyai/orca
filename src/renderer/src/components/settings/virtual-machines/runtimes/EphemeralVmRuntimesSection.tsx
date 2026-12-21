@@ -197,7 +197,10 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     }
   }
 
-  const copyCleanupCommand = async (runtime: EphemeralVmRuntimeRecord): Promise<void> => {
+  const copyCleanupCommand = async (
+    runtime: EphemeralVmRuntimeRecord,
+    onCopied: (message: string) => void
+  ): Promise<void> => {
     try {
       const result = await window.api.ephemeralVm.getCleanupCommand({ runtimeId: runtime.id })
       const text = result.command
@@ -205,7 +208,7 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
         : result.payloadJson
       await window.api.ui.writeClipboardText(text)
       if (mountedRef.current) {
-        toast.success(
+        onCopied(
           result.command
             ? t(
                 'auto.components.settings.EphemeralVmRuntimesSection.copiedCleanupCommand',
@@ -338,7 +341,7 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
               }
               onCleanup={() => void cleanupRuntime(runtime)}
               onStopCleanup={() => setPendingStop(runtime)}
-              onCopyCleanupCommand={() => void copyCleanupCommand(runtime)}
+              onCopyCleanupCommand={(onCopied) => void copyCleanupCommand(runtime, onCopied)}
               onForget={() => void forgetRuntime(runtime)}
             />
           ))}

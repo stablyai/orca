@@ -76,6 +76,33 @@ describe('isGlabAuthenticated', () => {
   const comToken = 'config get token --host gitlab.com'
   const selfHostedToken = 'config get token --host GitLab.Example.com'
 
+  // glab 1.36 `auth status` (commands/auth/status/status.go): every host fails, yet it exits 0.
+  it('reads a status that exits 0 with no host logged in as signed out, and one with a login as signed in', async () => {
+    const stderr = [
+      'gitlab.com',
+      '  x gitlab.com: api call failed: GET https://gitlab.com/api/v4/user: 401 {message: 401 Unauthorized}',
+      '  ✓ Git operations for gitlab.com configured to use ssh protocol.',
+      '  ✓ API calls for gitlab.com are made over https protocol',
+      '  ✓ REST API Endpoint: https://gitlab.com/api/v4/',
+      '  ✓ GraphQL Endpoint: https://gitlab.com/api/graphql/',
+      '  x No token provided',
+      ''
+    ].join('\n')
+    answer({ 'auth status': async () => ({ stdout: '', stderr }) })
+    await expect(isGlabAuthenticated({ binary: 'glab' })).resolves.toBe(false)
+
+    // One logged-in host still counts, as when a failing host makes newer glab exit 1.
+    const mixed = [
+      'gitlab.com',
+      '  ✓ Logged in to gitlab.com as alice (keyring)',
+      'gitlab.internal',
+      '  x No token provided',
+      ''
+    ].join('\n')
+    answer({ 'auth status': async () => ({ stdout: '', stderr: mixed }) })
+    await expect(isGlabAuthenticated({ binary: 'glab' })).resolves.toBe(true)
+  })
+
   it('answers from the gitlab.com token without a second read', async () => {
     answer({
       'auth status': () => Promise.reject(timedOut()),

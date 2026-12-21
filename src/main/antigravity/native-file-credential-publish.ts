@@ -1,4 +1,4 @@
-import { constants } from 'node:fs'
+import { constants, type BigIntStats } from 'node:fs'
 import { chmod, link, open, rename, rm, type FileHandle } from 'node:fs/promises'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
@@ -34,6 +34,10 @@ const POSIX_READ_FLAGS =
   constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
 const POSIX_CREATE_PRIVATE_FLAGS =
   constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
+
+function isPrivateEmptyFile(stats: BigIntStats | null): boolean {
+  return !!stats?.isFile() && stats.size === 0n && (stats.mode & 0o077n) === 0n
+}
 
 async function restoreAfterPublishError(
   heldPath: string,
@@ -128,7 +132,7 @@ export async function publishPosixCredentialFile(
       if (isCompromised()) {
         throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
       }
-      if (expected === null) {
+      if (expected === null && !isPrivateEmptyFile(await lstatBigIntOrNull(path))) {
         beforeWrite?.()
         if (!(await linkFileWithoutOverwrite(temp, path))) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
@@ -183,7 +187,7 @@ export async function publishPosixCredentialFile(
           }
           metaBefore = await heldHandle.stat({ bigint: true })
           const bytes = await readPrivateHandleBounded(heldHandle, Number(metaBefore.size))
-          heldMatches = decodeUtf8CredentialBytes(bytes) === expected
+          heldMatches = decodeUtf8CredentialBytes(bytes) === (expected ?? '')
         }
       } catch {
         heldMatches = false
@@ -211,9 +215,10 @@ export async function publishPosixCredentialFile(
         return metaAfter.size !== metaBefore.size || metaAfter.mtimeNs !== metaBefore.mtimeNs
       }
       if (await lstatOrNull(path)) {
-        if (await readValidLiveCredential(path, readRaw, parseCredential)) {
+        const validLive = await readValidLiveCredential(path, readRaw, parseCredential)
+        const displacedMutated = await hasDisplacedMutation()
+        if (validLive || (expected === null && !displacedMutated)) {
           await bestEffortFsyncDirectory(paths.dir)
-          const displacedMutated = await hasDisplacedMutation()
           await releaseHeldHandle(true)
           if (!isCompromised()) {
             await (displacedMutated
@@ -230,8 +235,8 @@ export async function publishPosixCredentialFile(
         if (isCompromised()) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
-        if (beforeWrite) {
-          beforeWrite()
+        if (beforeWrite || expected === null) {
+          beforeWrite?.()
           if (!(await linkFileWithoutOverwrite(temp, path))) {
             throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
           }

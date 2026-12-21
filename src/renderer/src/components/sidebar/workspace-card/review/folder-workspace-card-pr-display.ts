@@ -4,6 +4,12 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { buildParentPrChecksRows } from '@/components/right-sidebar/hosted-review/folder-checks/parent-pr-checks-rows'
 import type { ParentPrChecksRow } from '@/components/right-sidebar/hosted-review/folder-checks/parent-pr-checks-row-types'
+import {
+  classifyKnownReviewStatus,
+  getRowCheckTone
+} from '@/components/right-sidebar/hosted-review/folder-checks/parent-pr-checks-row-status'
+import type { CheckStatus } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import { getFolderWorkspaceChildWorktrees } from '../../../../../../shared/folder-workspace-child-worktrees'
 
@@ -72,12 +78,48 @@ function parentPrChecksRowToCardDisplay(row: ParentPrChecksRow): WorktreeCardPrD
     title: row.title,
     ...(row.reviewState ? { state: row.reviewState } : {}),
     ...(row.reviewUrl ? { url: row.reviewUrl } : {}),
+    ...toFolderReviewTone(row)
+  }
+}
+
+type FolderReviewTone = Pick<WorktreeCardPrDisplay, 'status' | 'checksSummary'>
+export type FolderReviewOutcome = CheckStatus | 'cancelled'
+
+function toFolderReviewTone(
+  row: Pick<ParentPrChecksRow, 'status' | 'checkTone' | 'checksSummary'>
+): FolderReviewTone {
+  return {
     status: row.checkTone === 'cancelled' ? 'failure' : row.checkTone,
     // Review attention tones must not be reinterpreted as check outcomes.
     checksSummary: ['failing', 'pending', 'cancelled', 'success', 'neutral'].includes(row.status)
       ? row.checksSummary
       : undefined
   }
+}
+
+/** The folder card's tone for one review: conflicts and closed PRs fail, merged PRs pass. */
+export function getFolderReviewOutcome(review: HostedReviewInfo): FolderReviewOutcome {
+  const status = classifyKnownReviewStatus(review)
+  const tone = toFolderReviewTone({
+    status,
+    checkTone: getRowCheckTone(status, review),
+    checksSummary: review.checksSummary
+  })
+  return getProviderChecksOutcome(tone.checksSummary, tone.status ?? 'neutral')
+}
+
+/** Worst outcome of the PRs the N/M PRs badge counts; closed PRs are left out, as in its count. */
+export function getFolderPrBadgeOutcome(reviews: readonly HostedReviewInfo[]): FolderReviewOutcome {
+  return reviews
+    .filter((review) => review.state !== 'closed')
+    .map(getFolderReviewOutcome)
+    .reduce<FolderReviewOutcome>(
+      (worst, outcome) =>
+        (REVIEW_STATUS_PRIORITY[outcome] ?? 4) < (REVIEW_STATUS_PRIORITY[worst] ?? 4)
+          ? outcome
+          : worst,
+      'neutral'
+    )
 }
 
 function compareReviewDisplays(left: WorktreeCardPrDisplay, right: WorktreeCardPrDisplay): number {

@@ -4,6 +4,7 @@ import { escapeLiteralHtml } from '../serialization/markdown-escaping'
 import { markdownToHtml } from '../serialization/markdown-to-html'
 import {
   BARE_URL_LINK_ATTRIBUTE,
+  LIST_RUN_ATTRIBUTE,
   WORKSPACE_IMAGE_PATH_ATTRIBUTE
 } from '../serialization/markdown-inline-render'
 import { post } from '../document/host-bridge'
@@ -13,19 +14,42 @@ import {
   extractFrontMatter,
   prependFrontMatter
 } from '../../../../../src/shared/markdown/markdown-front-matter'
-import { withoutByteOrderMark } from '../../../../../src/shared/text/byte-order-mark'
+import {
+  splitByteOrderMark,
+  withByteOrderMarkOf
+} from '../../../../../src/shared/text/byte-order-mark'
 
 const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)*/
 const FRONT_MATTER_ATTRIBUTE = 'data-front-matter'
 
+// A run joins tight only to the run beside it split from its own source list; a blank line loosens it.
+function blockGap(node: Node, previous: Node): string {
+  if (!(node instanceof Element)) {
+    return '\n\n'
+  }
+  const run = node.getAttribute(LIST_RUN_ATTRIBUTE)
+  const sibling = node.previousElementSibling
+  return run && sibling === previous && sibling.getAttribute(LIST_RUN_ATTRIBUTE) === run
+    ? '\n'
+    : '\n\n'
+}
+
 /** What the surface holds right now, as markdown: every body block, blank ones dropped. */
 export function currentMarkdown(scope: RichMarkdownEditorScope): string {
-  return Array.from(editorElement(scope).childNodes)
-    .filter((node) => !(node instanceof Element && node.hasAttribute(FRONT_MATTER_ATTRIBUTE)))
-    .map((node) => blockMarkdown(node))
-    .filter((block) => block.trim().length > 0)
-    .join('\n\n')
-    .trimEnd()
+  let markdown = ''
+  let previous: Node | undefined
+  for (const node of editorElement(scope).childNodes) {
+    if (node instanceof Element && node.hasAttribute(FRONT_MATTER_ATTRIBUTE)) {
+      continue
+    }
+    const block = blockMarkdown(node)
+    if (!block.trim()) {
+      continue
+    }
+    markdown += previous ? blockGap(node, previous) + block : block
+    previous = node
+  }
+  return markdown.trimEnd()
 }
 
 // A task's own words: its checkbox label, nested lists and code blocks are not part of its name.
@@ -84,10 +108,11 @@ export function emitChange(scope: RichMarkdownEditorScope) {
   showWorkspaceImages(scope)
   const pendingGeneration = scope.documentGeneration
   const body = currentMarkdown(scope)
-  scope.lastMarkdown = prependFrontMatter(
+  const markdown = prependFrontMatter(
     scope.frontMatter,
     body ? `${body}${scope.trailingNewline ? '\n' : ''}` : ''
   )
+  scope.lastMarkdown = withByteOrderMarkOf(scope.bom, markdown)
   post(scope, { type: 'change', markdown: scope.lastMarkdown, generation: pendingGeneration })
 }
 
@@ -99,12 +124,12 @@ export function setMarkdown(scope: RichMarkdownEditorScope, markdown: string, ge
   scope.savedSelectionRange = null
   scope.selectionDroppedOnBlur = false
   scope.lastMarkdown = String(markdown || '')
+  const { bom, text } = splitByteOrderMark(scope.lastMarkdown)
+  scope.bom = bom
   scope.trailingNewline = scope.lastMarkdown.endsWith('\n')
   // Why: the surface drops blank blocks, so the blank lines after the front matter stay with it.
-  const body =
-    extractFrontMatter(scope.lastMarkdown)?.body.replace(LEADING_BLANK_LINES, '') ??
-    scope.lastMarkdown
-  scope.frontMatter = scope.lastMarkdown.slice(0, scope.lastMarkdown.length - body.length)
+  const body = extractFrontMatter(text)?.body.replace(LEADING_BLANK_LINES, '') ?? text
+  scope.frontMatter = text.slice(0, text.length - body.length)
   scope.workspaceImageSources.clear()
   editorElement(scope).innerHTML = frontMatterHtml(scope.frontMatter) + markdownToHtml(scope, body)
   syncTaskCheckboxes(scope)
@@ -117,7 +142,7 @@ function frontMatterHtml(frontMatter: string): string {
   if (!frontMatter) {
     return ''
   }
-  const text = escapeLiteralHtml(withoutByteOrderMark(frontMatter).trimEnd())
+  const text = escapeLiteralHtml(frontMatter.trimEnd())
   return `<pre ${FRONT_MATTER_ATTRIBUTE} contenteditable="false"><code>${text}</code></pre>`
 }
 

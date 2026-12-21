@@ -38,7 +38,8 @@ vi.mock('../../ipc/worktrees/creation/worktree-common-git-directory', () => ({
   resolveWorktreeCommonGitDirectory: resolveCommonDir
 }))
 vi.mock('../../workspaces/execution-host/project-runtime-git-options', () => ({
-  getWorktreeMirrorDistro: () => undefined
+  getWorktreeMirrorDistro: () => undefined,
+  getWorktreeCreationMirrorDistro: () => undefined
 }))
 
 const platform = process.platform

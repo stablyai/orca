@@ -1,5 +1,6 @@
 import { Trans } from 'react-i18next'
-import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -43,7 +44,6 @@ export type WslHostOrcaAccountNoticeViewProps = {
   hostName?: string
   onSignIn: () => void
   onCancel: () => void
-  onCopyLink: (url: string) => void
 }
 
 /** Quiet signed-out / waiting notice for `WslHostRow` (`row`) and `Settings → Mobile` (`mobile-*`). */
@@ -87,14 +87,12 @@ export function WslHostOrcaAccountNoticeView(
           </span>
         </p>
         <div className="flex shrink-0 items-center gap-1">
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            onClick={() => p.onCopyLink(verificationUrl)}
-          >
-            {t('bots.host.signIn.copyLink', 'Copy link')}
-          </Button>
+          <CopyTextButton
+            text={verificationUrl}
+            showLabel
+            writeText={copyLinkText}
+            label={t('bots.host.signIn.copyLink', 'Copy link')}
+          />
           <Button type="button" size="xs" variant="ghost" onClick={p.onCancel}>
             {t('bots.host.signIn.cancel', 'Cancel')}
           </Button>
@@ -221,7 +219,6 @@ export function WslHostLiveOrcaAccountNotice(p: {
   variant?: WslHostNoticeVariant
   hostName?: string
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const signIn = useBotHostSignIn(p.hostId)
   const verified = useBotHostVerified(p.hostId)
   const approves = useBotHostHas(p.hostId, ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY)
@@ -234,12 +231,6 @@ export function WslHostLiveOrcaAccountNotice(p: {
       hostName={p.hostName}
       onSignIn={() => void startBotHostSignIn(p.hostId)}
       onCancel={() => cancelBotHostSignIn(p.hostId)}
-      onCopyLink={(url) =>
-        void window.api.ui
-          .writeClipboardText(url)
-          .then(() => toast.success(t('bots.host.signIn.copied', 'Link copied.')))
-          .catch(() => undefined)
-      }
     />
   )
 }

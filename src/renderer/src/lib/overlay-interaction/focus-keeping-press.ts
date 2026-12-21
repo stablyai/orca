@@ -27,6 +27,10 @@ export const keepPaneFocusPressProps = {
   }
 }
 
-export function isFocusKeepingPress(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(`[${KEEPS_FOCUS_ATTRIBUTE}]`) !== null
+export function isFocusKeepingPress(target: EventTarget | null, button?: number): boolean {
+  return (
+    target instanceof Element &&
+    (target.closest(`[${KEEPS_FOCUS_ATTRIBUTE}]`) !== null ||
+      (button === 1 && target.closest('[data-closes-on-middle-click="true"]') !== null))
+  )
 }

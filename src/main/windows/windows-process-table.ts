@@ -24,8 +24,10 @@ export type WindowsProcessIdentityRow = {
 
 /** Adds the kernel-supplied command line. Only ask for this if you read it. */
 export type WindowsProcessRow = WindowsProcessIdentityRow & {
-  /** Full command line. Empty when the process denied a query handle. */
+  /** Full command line. Empty when the process denied a query handle (or falls back to `name` under CIM). */
   command: string
+  /** True when CIM had no CommandLine and substituted `name` as a recognition fallback. */
+  commandLineUnavailable?: true
 }
 
 type NativeProcessInfo = {

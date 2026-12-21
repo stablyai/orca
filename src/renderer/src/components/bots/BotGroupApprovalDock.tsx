@@ -93,6 +93,7 @@ function Request({ session }: { session: BotGroupSession }): React.JSX.Element |
   if (prompt.body.kind === 'question') {
     return (
       <NativeChatStructuredQuestionCard
+        key={`${prompt.itemId}:${prompt.revision}`}
         questions={agentSessionPromptQuestions(prompt.body)}
         onAnswer={(response) => void hold.respond(prompt, response)}
         isSubmitting={hold.holds(prompt)}

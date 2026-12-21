@@ -2,7 +2,7 @@ import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-
 import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { generatedNoteImageRowsDecode } from '../../../../../shared/native-chat/media-notes/generated-note-image-rows'
-import { encodeBase64Bytes } from '@/lib/base64-bytes'
+import { decodeBase64Bytes, encodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   agentSessionPastedImageName,
   type AgentSessionAttachmentClipboardTarget
@@ -139,9 +139,8 @@ export async function writeWebClipboardImage(dataUrl: string): Promise<void> {
   if (typeof ClipboardItem === 'undefined' || typeof navigator.clipboard?.write !== 'function') {
     throw new Error('Image clipboard is unavailable in this browser context')
   }
-  const binary = atob(dataUrl.slice(PNG_DATA_URL_PREFIX.length))
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
-  assertClipboardImageBlobWithinLimit(new Blob([bytes]))
+  const bytes = decodeBase64Bytes(dataUrl.slice(PNG_DATA_URL_PREFIX.length))
+  assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
   await navigator.clipboard.write([
     new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })
   ])

@@ -192,7 +192,8 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
             repoId: newIssueTargetRepo.id,
             sourceContext: newIssueSourceContext,
             number: result.number,
-            type: 'issue'
+            type: 'issue',
+            wakeWslDistro: true
           })
       void fullIssuePromise
         .then((full) => {

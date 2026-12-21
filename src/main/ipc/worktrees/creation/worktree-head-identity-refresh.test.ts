@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -15,6 +15,12 @@ vi.mock('electron', () => ({
 }))
 
 import { BrowserWindow } from 'electron'
+import {
+  git,
+  initSeparatedDotGitRepo
+} from '../../../git/worktrees/catalog/core-worktree-repo.test-fixture'
+import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-change-notifications'
+import { resolveWorktreeCommonGitDirectory } from './worktree-common-git-directory'
 
 import {
   createWorktreeHeadIdentityRefreshState,
@@ -23,7 +29,8 @@ import {
 } from './worktree-head-identity-refresh'
 import {
   FULL_HEAD_IDENTITY_SCOPE,
-  PACKED_REFS_HEAD_IDENTITY_SCOPE
+  PACKED_REFS_HEAD_IDENTITY_SCOPE,
+  PRIMARY_HEAD_IDENTITY_SCOPE
 } from './worktree-head-identity-scope'
 
 const OID = 'a'.repeat(40)
@@ -83,6 +90,49 @@ it('re-lists exactly once when a cached branch stops resolving, even if another 
     await refreshWorktreeHeadIdentities(host, state, true, FULL_HEAD_IDENTITY_SCOPE)
     expect(await relistsAfterPackedRefsPass()).toBe(1)
     expect(await relistsAfterPackedRefsPass()).toBe(0)
+  } finally {
+    disposeWorktreeHeadIdentityRefreshState(state)
+  }
+})
+
+it('publishes a commit in a core.worktree checkout under that checkout, not the common dir parent (#30726)', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-head-core-worktree-')))
+  tempDirs.push(root)
+  const vault = initSeparatedDotGitRepo(root)
+
+  const commonDir = await resolveWorktreeCommonGitDirectory({
+    id: 'repo-1',
+    path: vault,
+    displayName: 'vault',
+    badgeColor: '#000000',
+    addedAt: 0
+  })
+  if (commonDir?.kind !== 'resolved') {
+    throw new Error('expected a resolved common dir')
+  }
+  const mainWindow = new BrowserWindow()
+  const host = {
+    path: commonDir.path,
+    repos: new Map([['repo-1', { primaryCheckoutPath: commonDir.primaryCheckoutPath }]]),
+    mainWindow,
+    disposed: false
+  }
+  const state = createWorktreeHeadIdentityRefreshState()
+  try {
+    await refreshWorktreeHeadIdentities(host, state, false, FULL_HEAD_IDENTITY_SCOPE)
+    await writeFile(join(vault, 'note.md'), 'two\n')
+    git(vault, ['commit', '-q', '-a', '-m', 'two'])
+    vi.mocked(notifyWorktreeHeadIdentitiesChanged).mockClear()
+
+    await refreshWorktreeHeadIdentities(host, state, true, PRIMARY_HEAD_IDENTITY_SCOPE)
+
+    expect(notifyWorktreeHeadIdentitiesChanged).toHaveBeenCalledWith(mainWindow, 'repo-1', [
+      {
+        worktreePath: vault,
+        head: git(vault, ['rev-parse', 'HEAD']),
+        branch: git(vault, ['symbolic-ref', 'HEAD'])
+      }
+    ])
   } finally {
     disposeWorktreeHeadIdentityRefreshState(state)
   }

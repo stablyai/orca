@@ -13,7 +13,7 @@ The catalog lives at `src/renderer/src/i18n/locales/zh-Hant.json` and is maintai
 | repository                     | 存放庫                              |
 | issue / pull request           | 議題 / PR                           |
 | commit / branch / merge        | 提交 / 分支 / 合併                  |
-| rebase / checkout              | 變基 / 檢出                         |
+| rebase / checkout              | 重定基底 / 檢出                     |
 | session                        | 工作階段                            |
 | terminal / tab / pane / window | 終端機 / 分頁 / 窗格 / 視窗         |
 | file / folder / directory      | 檔案 / 資料夾 / 目錄                |

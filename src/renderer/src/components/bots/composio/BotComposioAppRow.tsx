@@ -10,7 +10,7 @@ import {
   composioAppLine,
   composioAppName
 } from '../../../../../shared/composio/composio-curated-apps'
-import { BotToolLogo } from '../apps/BotToolAppRow'
+import { BotToolLogo } from '../apps/BotToolLogo'
 import { BotConnectorDetails, BotConnectorRowFrame, type BotConnectorFix } from '../BotConnectorRow'
 import { BotConnectorSection } from '../bot-connector-people'
 import type { BotConnectorTitle } from '../bot-connector-titles'

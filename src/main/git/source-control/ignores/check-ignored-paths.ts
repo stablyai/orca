@@ -12,15 +12,21 @@ import {
 } from '../../../../shared/git/paths/git-check-ignore-stdio'
 import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
 
+type CheckIgnoreOptions = GitRuntimeOptions & { noIndex?: boolean }
+
 type GitExecError = Error & { stdout?: string; code?: number | string }
 
 async function runCheckIgnoredPaths(
   worktreePath: string,
   relativePaths: string[],
-  options: GitRuntimeOptions
+  options: CheckIgnoreOptions
 ): Promise<string[]> {
   try {
-    const { stdout } = await gitExecFileAsync([...GIT_CHECK_IGNORE_STDIN_ARGS], {
+    const args: string[] = [...GIT_CHECK_IGNORE_STDIN_ARGS]
+    if (options.noIndex) {
+      args.push('--no-index')
+    }
+    const { stdout } = await gitExecFileAsync(args, {
       ...gitOptionsForWorktree(worktreePath, options),
       stdin: encodeGitCheckIgnorePaths(relativePaths),
       timeout: GIT_CHECK_IGNORE_TIMEOUT_MS
@@ -38,7 +44,7 @@ async function runCheckIgnoredPaths(
 async function runCheckIgnoredPathChunks(
   worktreePath: string,
   relativePaths: string[],
-  options: GitRuntimeOptions
+  options: CheckIgnoreOptions
 ): Promise<string[]> {
   const ignored = new Set<string>()
   for (const chunk of splitGitCheckIgnorePathsByStdinBytes(relativePaths)) {
@@ -52,7 +58,7 @@ async function runCheckIgnoredPathChunks(
 export async function checkIgnoredPaths(
   worktreePath: string,
   relativePaths: string[],
-  options: GitRuntimeOptions = {}
+  options: CheckIgnoreOptions = {}
 ): Promise<string[]> {
   if (relativePaths.length === 0) {
     return []

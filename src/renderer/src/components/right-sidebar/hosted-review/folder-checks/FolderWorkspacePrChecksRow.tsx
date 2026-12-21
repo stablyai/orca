@@ -1,4 +1,5 @@
 import { ChevronRight, ExternalLink, GitMerge } from 'lucide-react'
+import type { CheckDetailsReadOptions } from '../../checks-panel/refresh/use-checks-list-state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
@@ -21,7 +22,10 @@ type FolderWorkspacePrChecksRowProps = {
   row: ParentPrChecksRow
   expanded: boolean
   onToggle: () => void
-  onLoadCheckDetails: (check: PRCheckDetail) => Promise<PRCheckRunDetails | null>
+  onLoadCheckDetails: (
+    check: PRCheckDetail,
+    options?: CheckDetailsReadOptions
+  ) => Promise<PRCheckRunDetails | null>
 }
 
 export function FolderWorkspacePrChecksRow({

@@ -48,6 +48,8 @@ export function AutomationsPageEditorDialog({
     <AutomationEditorDialog
       open={createOpen}
       isEditing={editingAutomationId !== null}
+      targetEdited={local.targetEdited}
+      recordedTargetSelected={destinationForm.recordedTargetSelected}
       isSaving={isSaving}
       canSave={presentation.canSaveDraft}
       createDestination={destination.createDestination.control}

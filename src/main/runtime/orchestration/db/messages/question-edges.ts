@@ -2,8 +2,10 @@
 // commits (node:sqlite is synchronous, so a microtask runs after it, or after its rollback).
 
 export type QuestionEdge =
-  /** A question was taken by this taker key. */
-  | { kind: 'take'; taker: string }
+  /** Questions were taken by this taker key; `inTurn` when the taker took them in its own turn. */
+  | { kind: 'take'; taker: string; ids: readonly string[]; inTurn: boolean }
+  /** A Run changed coordinators after the question was taken. */
+  | { kind: 'coordinator'; taker: string; messageId: string }
   /** These messages were read, delivered, or ended a handover. */
   | { kind: 'mail'; ids: readonly string[] }
   /** A delivery pass for this mailbox ended. */

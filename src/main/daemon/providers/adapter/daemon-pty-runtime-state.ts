@@ -43,8 +43,8 @@ import type {
   DaemonPtyRouterDataEvent,
   DaemonPtyRouterExitEvent
 } from '../../protocol/daemon-pty-router-events'
-import type { ReadRunningWslDistros } from '../wsl/daemon-wsl-bridge-exit'
-import { WslBridgeBootIdentity } from '../wsl/daemon-wsl-bridge-boot-identity'
+import type { ReadRunningWslDistros } from '../wsl/daemon-wsl-pane-exit'
+import { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
 
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 
@@ -78,7 +78,7 @@ export type DaemonIdleRetirementResult =
 
 export abstract class DaemonPtyRuntimeState {
   protected readonly readRunningWslDistros: ReadRunningWslDistros | undefined
-  protected readonly wslBridgeBootIdentity: WslBridgeBootIdentity
+  protected readonly wslBridgeBootIdentity: WslPaneBootIdentity
   readonly protocolVersion: number
   protected socketPath: string
   protected tokenPath: string
@@ -249,7 +249,7 @@ export abstract class DaemonPtyRuntimeState {
     this.onAuthenticatedIdentity = opts.onAuthenticatedIdentity ?? null
     this.onIdleRetirementAccepted = opts.onIdleRetirementAccepted ?? null
     this.readRunningWslDistros = opts.readRunningWslDistros
-    this.wslBridgeBootIdentity = opts.wslBridgeBootIdentity ?? new WslBridgeBootIdentity()
+    this.wslBridgeBootIdentity = opts.wslBridgeBootIdentity ?? new WslPaneBootIdentity()
     this.runtimeDir = opts.runtimeDir ?? opts.profileScope ?? null
     this.packagedAppVersion = opts.packagedAppVersion ?? null
     this.supportsCheckpoints = this.protocolVersion >= 4

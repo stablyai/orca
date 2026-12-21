@@ -166,6 +166,10 @@ function DetectedSpriteFrame({
       }
     }
     draw()
+    if (animate && detected.frames.length === 1) {
+      canvas.addEventListener('contextrestored', draw)
+      return () => canvas.removeEventListener('contextrestored', draw)
+    }
     if (animate) {
       lastTimeRef.current = performance.now()
       raf = requestAnimationFrame(tick)

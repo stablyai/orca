@@ -12,16 +12,26 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 type SettingsAnswer = { settings: Partial<GlobalSettings>; botsBlockedByTeam?: boolean }
 
 /**
- * A paired server's own "Enable bots", which every device and phone paired to it follows; null
- * until read. Turning it changes the server's setting, not this computer's.
+ * A bot host's own "Enable bots", which every device and phone paired to it follows; null until
+ * read, and `unreadable` once the host failed to answer. Turning it changes that host's setting.
  */
 export function useServerBotsEnabled(
   hostId: ExecutionHostId,
   hostName: string
-): { enabled: boolean | null; blocked: boolean; set: (enabled: boolean) => Promise<void> } {
+): {
+  enabled: boolean | null
+  unreadable: boolean
+  blocked: boolean
+  set: (enabled: boolean) => Promise<void>
+} {
   const t = useTranslate()
-  const [read, setRead] = useState<{ hostId: ExecutionHostId; answer: SettingsAnswer } | null>(null)
+  // A null answer means the host failed to answer before any read succeeded.
+  const [read, setRead] = useState<{
+    hostId: ExecutionHostId
+    answer: SettingsAnswer | null
+  } | null>(null)
   const answer = read?.hostId === hostId ? read.answer : null
+  const unreadable = read?.hostId === hostId && read.answer === null
   const blocked = answer?.botsBlockedByTeam === true
   useEffect(() => {
     let current = true
@@ -35,7 +45,13 @@ export function useServerBotsEnabled(
             setRead({ hostId, answer: latest })
           }
         },
-        () => undefined
+        () => {
+          if (current && id === requestId) {
+            setRead((prev) =>
+              prev?.hostId === hostId && prev.answer ? prev : { hostId, answer: null }
+            )
+          }
+        }
       )
     }
     const unsubscribe = onBotsChanged(refresh, hostId, { kinds: ['settings'] })
@@ -47,6 +63,7 @@ export function useServerBotsEnabled(
   }, [hostId])
   return {
     enabled: answer ? !blocked && isBotsEnabled(answer.settings) : null,
+    unreadable,
     blocked,
     set: async (enabled) => {
       if (blocked) {

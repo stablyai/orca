@@ -1,4 +1,5 @@
 import type { OpenBrowserTabFields } from './workspace-layout-browser-open-command'
+import type { RuntimeSessionTabCloseReason } from '../remote-runtime/session-graph/runtime-session-contracts'
 // Pure commands change layout only; runtime owns catalog/path/host-support/liveness refusals requiring external facts.
 
 import type { DrawnTabPlacement } from './workspace-layout-tab-placement'
@@ -78,7 +79,7 @@ export type LayoutCommand =
       /** Editor tabs whose view reported an unsaved draft (rule 10). */
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
-      recordClose?: 'user' | 'cleanup'
+      recordClose?: RuntimeSessionTabCloseReason
       /** A browser tab's shown page, which only a desktop that runs it knows; main keeps it for reopen.
        *  At most MAX_CLOSED_PAGE_URL_LENGTH: a longer one is not sent, so the close never fails on it. */
       closedPageUrl?: string

@@ -121,9 +121,11 @@ export function resyncTerminalFocusForWindowFocus(args: {
   syncFocused: TerminalInputFocusSync
   /** Reclaim the exact helper released on blur only if reactivation leaves body/null focused. */
   releasedHelper?: HTMLElement | null
+  /** Abort a deferred reclaim when an outside click or later blur superseded this activation. */
+  isCancelled?: () => boolean
   /** Notified when a deferred next-frame reclaim is scheduled vs when its frame settles. */
-  onDeferredReclaimScheduled: (helper: HTMLElement, cancel: () => void) => void
-  onDeferredReclaimSettled: () => void
+  onDeferredReclaimScheduled?: (helper: HTMLElement) => void
+  onDeferredReclaimSettled?: () => void
   /** Override the macOS check (tests). Defaults to the navigator user agent. */
   isMac?: boolean
   /** Override the refocus scheduler (tests). Defaults to requestAnimationFrame. */
@@ -154,9 +156,13 @@ export function resyncTerminalFocusForWindowFocus(args: {
   // Reclaim next frame only without a newer owner; macOS also blurs first to rebuild stale NSTextInputContext.
   if (needsProgrammaticFocus) {
     const moveEpoch = windowMoveCancelEpoch
+    args.onDeferredReclaimScheduled?.(reclaimedHelper)
     const schedule = args.scheduleRefocus ?? scheduleNextFrame
-    const cancel = schedule(() => {
-      args.onDeferredReclaimSettled()
+    schedule(() => {
+      args.onDeferredReclaimSettled?.()
+      if (args.isCancelled?.()) {
+        return
+      }
       if (windowMoveCancelEpoch !== moveEpoch || !reclaimedHelper.isConnected) {
         syncFocusAfterFailedReclaim(reclaimedHelper.ownerDocument.activeElement, args.syncFocused)
         return
@@ -181,7 +187,6 @@ export function resyncTerminalFocusForWindowFocus(args: {
       }
       syncFocusAfterFailedReclaim(active, args.syncFocused)
     })
-    args.onDeferredReclaimScheduled(reclaimedHelper, cancel)
     return true
   }
 

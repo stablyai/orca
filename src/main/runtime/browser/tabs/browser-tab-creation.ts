@@ -53,6 +53,7 @@ type BrowserTabCreateCaller = {
   opensPageLink?: boolean
   /** Only screens showing this terminal tab follow the new tab; the rest just list it. */
   followsFromTabId?: string
+  httpReferrer?: Electron.Referrer
   signal?: AbortSignal
 }
 
@@ -246,7 +247,8 @@ export class RuntimeBrowserTabCreation {
         url,
         worktreeId,
         profileId,
-        ...(browserPageId ? { browserPageId } : {})
+        ...(browserPageId ? { browserPageId } : {}),
+        ...(caller?.httpReferrer ? { httpReferrer: caller.httpReferrer } : {})
       })
     const serveTabs = this.host.serveBrowserTabs
     let browserPageId: string

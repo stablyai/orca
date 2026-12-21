@@ -169,6 +169,14 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     return
   }
 
+  if (payload.type === 'thread_settings_applied') {
+    // A resume can change folders before the next turn. Forks may carry their parent's settings.
+    if (payload.thread_id == null || payload.thread_id === accumulator.sessionId) {
+      accumulator.cwd = extractString(asRecord(payload.thread_settings)?.cwd) ?? accumulator.cwd
+    }
+    return
+  }
+
   if (state.historyMode === 'paginated' && payload.type === 'item_completed') {
     if (consumeCodexCompletedMessage(accumulator, payload, record.timestamp)) {
       state.titleSource = 'user'

@@ -13,7 +13,7 @@ const PR_NODE_SELECTION = `__typename ... on PullRequest {
   number title state url createdAt updatedAt isDraft headRefName baseRefName headRefOid
   headRepositoryOwner { login }
   author { __typename login avatarUrl ... on User { name } }
-  labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
+  labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
   reviewRequests(first: 100) {
     nodes { requestedReviewer {
       __typename
@@ -49,7 +49,7 @@ const prNodeSchema = lazyZodSchema(() =>
     headRepositoryOwner: z.object({ login: z.string() }).nullable(),
     author: actorSchema.nullable(),
     labels: z.object({
-      nodes: z.array(z.object({ name: z.string() })),
+      nodes: z.array(z.object({ name: z.string(), color: z.string().nullish() })),
       pageInfo: z.object({ hasNextPage: z.literal(false) })
     }),
     reviewRequests: z.object({

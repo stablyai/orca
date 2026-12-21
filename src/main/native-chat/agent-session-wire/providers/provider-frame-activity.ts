@@ -10,6 +10,7 @@ import {
   readCodexErrorMessage,
   readCodexErrorWillRetry
 } from '../../../codex/app-server/codex-structured-thread-facts'
+import { isCodexConnectionFailure, isCodexServerOverloaded } from './codex-retry-details'
 import { mapProviderRetryTurnActivity, parseRetryAttemptRatio } from './provider-retry-activity'
 
 export const MAX_PROVIDER_ACTIVITY_LENGTH = 160
@@ -120,6 +121,8 @@ export function codexProviderFrameActivity(
       error: info?.error,
       attempt: attempts?.attempt,
       maxAttempts: attempts?.maxAttempts,
+      serverOverloaded: additionalDetails !== null && isCodexServerOverloaded(additionalDetails),
+      connectionError: additionalDetails !== null && isCodexConnectionFailure(additionalDetails),
       observedAt,
       rawMessage: additionalDetails ?? (hasStatus ? undefined : message)
     })
@@ -185,6 +188,7 @@ export function claudeProviderFrameActivity(
       attempt: source?.attempt,
       maxAttempts: source?.max_retries,
       delayMs: source?.retry_delay_ms,
+      connectionError: source?.error_status === null,
       observedAt,
       rawMessage: stringField(source, 'error_message') ?? stringField(source, 'message')
     })
@@ -246,10 +250,7 @@ export function createCodexProviderActivityReader(): (
   let complete = false
   let retrying = false
   const limit = MAX_PROVIDER_ACTIVITY_LENGTH * 2 + 16
-  const settle = (
-    method: string,
-    update: ProviderFrameActivityUpdate
-  ): ProviderFrameActivityUpdate => {
+  const settle = (method: string, update: ProviderFrameActivityUpdate) => {
     if (update !== undefined) {
       retrying = Boolean(update?.retry)
       return update

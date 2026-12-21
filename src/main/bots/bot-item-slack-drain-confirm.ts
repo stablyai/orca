@@ -17,20 +17,24 @@ const MAX_STATE_KEYS = 500
 export type TimerHandle = { cancel: () => void }
 export type RetryState = { attempts: number; nextAt: number; exhausted: boolean }
 export type SlackDrainUnlinkedBinding = { source: string; externalId: string; botId?: string }
-export type SlackDrainLinkLookup =
-  | Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot' | 'muted'>
-  | null
-  | 'unavailable'
+export type SlackDrainLiveLink = Pick<
+  ExternalConversationLink,
+  'source' | 'externalId' | 'bot' | 'muted'
+> &
+  Partial<Pick<ExternalConversationLink, 'sessionId' | 'paneKey'>>
+export type SlackDrainLinkLookup = SlackDrainLiveLink | null | 'unavailable'
 export type BotItemSlackDrainDeps = {
   enabled?: () => boolean
   existingStore: () => Promise<BotItemsRemote | null>
   accountId: () => string | null
   hostId: () => Promise<string | null> | string | null
   cloudFeatures: () => ReadonlySet<string> | null
+  hasActiveHello?: () => boolean
   bot: (
     id: string
   ) => (Pick<Bot, 'id' | 'paused'> & { notifications?: { needsPermission: boolean } }) | undefined
   linkOfChat: (botId: string, rootChatId: string) => Promise<SlackDrainLinkLookup>
+  replyPending?: (link: SlackDrainLiveLink) => Promise<boolean> | boolean
   sync: (
     req: ConnectorItemAskSyncRequest,
     signal: AbortSignal
@@ -54,6 +58,8 @@ export type DrainRuntime = {
   retries: Map<string, RetryState>
   receipts: Map<string, string>
   noted: Set<string>
+  deferred: Set<string>
+  settleGen: number
   confirmTimers: Map<string, TimerHandle>
   confirmGen: Map<string, number>
 }
@@ -165,7 +171,7 @@ export async function reconcileUnlinkedOpenIntents({
   store,
   epoch,
   signal
-}: DrainPassCtx): Promise<void> {
+}: Pick<DrainPassCtx, 'rt' | 'store' | 'epoch' | 'signal'>): Promise<void> {
   const hostId = await rt.deps.hostId()
   if (!hostId || rt.stale(epoch, signal)) {
     return

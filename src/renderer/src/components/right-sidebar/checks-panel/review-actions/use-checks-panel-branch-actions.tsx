@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react'
 
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { useConfirmForcePush } from '../../source-control/sync/use-confirm-force-push'
 
 type ChecksPanelBranchActionsInput = Pick<
   ChecksPanelControllerState,
@@ -41,8 +40,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
   } = model
   const [isForcePushingBranch, setIsForcePushingBranch] = useState(false)
   const [isPullingBranch, setIsPullingBranch] = useState(false)
-  const confirmForcePush = useConfirmForcePush()
-  // Claimed synchronously so Pull cannot start while Force Push is still confirming (state lags a render).
+  // Claimed synchronously so Pull and Force Push cannot overlap before busy state renders.
   const pullOrForcePushInFlightRef = useRef(false)
   const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
     if (!activeWorktreeId || !activeWorktree?.path) {
@@ -231,18 +229,6 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     }
     const connectionId = activeConnectionId ?? undefined
     pullOrForcePushInFlightRef.current = true
-    const confirmed = await confirmForcePush({
-      worktreeId: activeWorktreeId,
-      worktreePath: activeWorktree.path,
-      connectionId,
-      runtimeTarget: ownerTarget,
-      pushTarget: activeWorktree.pushTarget,
-      branch: activeWorktree.branch
-    }).catch(() => false)
-    if (!confirmed) {
-      pullOrForcePushInFlightRef.current = false
-      return
-    }
     setIsForcePushingBranch(true)
     await runWithFinally(
       async () => {
@@ -276,7 +262,6 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     activeWorktree,
     activeWorktreeId,
     activeConnectionId,
-    confirmForcePush,
     fetchUpstreamStatus,
     isForcePushingBranch,
     isPullingBranch,

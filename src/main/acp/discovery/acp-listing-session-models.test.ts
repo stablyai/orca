@@ -4,6 +4,7 @@ import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
 import type { InitializeResponse, SessionConfigOption } from '../generated/acp-protocol.generated'
+import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import type { AcpSessionModelDiscovery } from './acp-model-discovery-policy'
 import {
   readSessionModels,
@@ -222,5 +223,28 @@ describe('readSessionModels configured default reporting', () => {
   it('does not populate configured when the listing does not name the configured model', async () => {
     const listed = await readSessionModels(HERMES_LAUNCH_SPEC, LISTING, hermesConnection(), '/repo')
     expect(listed.configured).toBeUndefined()
+  })
+
+  it('reports the OMP default only when the listing session did not launch on a picked model', async () => {
+    const spec = acpLaunchSpecFor('omp')
+    if (!spec || spec.modelDiscovery.kind !== 'session') {
+      throw new Error('OMP lists models through a session')
+    }
+    const listing = spec.modelDiscovery
+    const defaultSession = createListingConnection(devinConfigOptions, 'swe-2-1-medium')
+    const listed = await readSessionModels(spec, listing, defaultSession.connection, '/repo')
+    expect(listed.configured).toEqual({ model: 'swe-2-1-medium', effort: 'medium' })
+
+    const pickedModelSession = createListingConnection(devinConfigOptions, 'claude-opus-5-5-medium')
+    const launched = await readSessionModels(
+      spec,
+      listing,
+      pickedModelSession.connection,
+      '/repo',
+      undefined,
+      [],
+      'claude-opus-5-5-medium'
+    )
+    expect(launched.configured).toBeUndefined()
   })
 })

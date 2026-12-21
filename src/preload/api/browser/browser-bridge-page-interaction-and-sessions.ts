@@ -145,11 +145,16 @@ export const browserPageInteractionAndSessionsApi = {
     return subscribeToIpc('browser:pane-focus', listener)
   },
   onOpenLinkInOrcaTab: (
-    callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
+    callback: (event: {
+      browserPageId: string
+      url: string
+      activate?: boolean
+      referrerToken?: string
+    }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { browserPageId: string; url: string; activate?: boolean }
+      data: { browserPageId: string; url: string; activate?: boolean; referrerToken?: string }
     ) => callback(data)
     return subscribeToIpc('browser:open-link-in-orca-tab', listener)
   },

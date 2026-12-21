@@ -316,7 +316,7 @@ async function main() {
   // A live unrelated process whose pid the stale pid files point at — the
   // recycled-pid case where process.kill(pid, 0) succeeds and startup must
   // run the expensive command-line disambiguation.
-  const recycled = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+  const recycled = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600_000)'], {
     stdio: 'ignore'
   })
   console.log(`[fixture] recycled-pid helper alive at pid ${recycled.pid}`)

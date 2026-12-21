@@ -13,7 +13,6 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
-import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botPackageName, type BotOwnedShare } from '../../../../../shared/bots/bot-share-status'
 import { BotAvatar } from '../BotAvatar'
@@ -52,9 +51,7 @@ function BotSharedLinkRow({
       <span className="shrink-0 text-[11px] text-muted-foreground">
         {Number.isNaN(created.getTime()) ? '' : uiDateTimeFormat(DATE, intlLocale).format(created)}
       </span>
-      <ShareLinkCopyButton
-        onCopy={() => void copyLinkText(share.url, t('bots.share.linkCopied', 'Link copied'))}
-      />
+      <ShareLinkCopyButton url={share.url} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

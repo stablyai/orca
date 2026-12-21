@@ -205,19 +205,18 @@ export function AutomationRunProviderDetails({
   )
 }
 
-/** The run's new workspace skipped setup because its branch's setup differs from the approved one. */
+/** The host skipped setup for this run. Only a matching pin proves later approval. */
 export function AutomationRunSetupSkippedNotice({
   review,
   onReview,
   className
 }: {
-  /** Null once the automation approved setup again. */
-  review: PendingAutomationSetupReview | null
+  review: PendingAutomationSetupReview | 'approved' | null
   onReview?: () => void
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const canReview = Boolean(review?.content && onReview)
+  const canReview = Boolean(review !== 'approved' && review?.content && onReview)
   return (
     <div
       role="status"
@@ -228,19 +227,21 @@ export function AutomationRunSetupSkippedNotice({
     >
       <span className="min-w-0 flex-1">
         {!review
-          ? t(
-              'automations.setupTrust.skippedSinceApproved',
-              "Setup didn't run for this run because its branch's orca.yaml setup commands changed. They've since been approved, so later runs run them."
-            )
-          : canReview
+          ? t('automations.setupTrust.listSkipped', 'Setup skipped')
+          : review === 'approved'
             ? t(
-                'automations.setupTrust.skippedReview',
-                "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved for this automation. Review them to run setup in later runs."
+                'automations.setupTrust.skippedSinceApproved',
+                "Setup didn't run for this run because its branch's orca.yaml setup commands changed. They've since been approved, so later runs run them."
               )
-            : t(
-                'auto.components.automations.AutomationsPage.setupSkippedChanged',
-                "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved when the automation was saved. Save the automation again to review the current commands."
-              )}
+            : canReview
+              ? t(
+                  'automations.setupTrust.skippedReview',
+                  "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved for this automation. Review them to run setup in later runs."
+                )
+              : t(
+                  'auto.components.automations.AutomationsPage.setupSkippedChanged',
+                  "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved when the automation was saved. Save the automation again to review the current commands."
+                )}
       </span>
       {canReview ? (
         <Button type="button" variant="outline" size="xs" onClick={onReview}>

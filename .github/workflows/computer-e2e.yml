@@ -75,14 +75,40 @@ jobs:
         os: [ubuntu-22.04, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_INSTALL_PATHS: |
+        /*
+        !/*/
+        /.github/actions/
+        /config/
+        /mobile/pnpm-lock.yaml
+        /native/
+        /resources/build/icon.ico
+        /src/packages/
+        /src/shared/archives/
+        /src/shared/filesystem/
+        /src/shared/node-runtime/
+        /src/shared/remote-runtime/orcad-distribution/
     steps:
       - name: Parallelize Windows checkout
         if: runner.os == 'Windows'
         shell: bash
         run: git config --global checkout.workers 0
-      - uses: actions/checkout@v6
+      - name: Checkout
+        uses: actions/checkout@v6
         with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
           persist-credentials: false
+
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+
       - name: Install Linux computer-use deps
         id: linux-apt
         if: runner.os == 'Linux'
@@ -91,10 +117,34 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
-      - wait: linux-apt
-      - run: pnpm verify:computer-native
-      - run: pnpm build:cli
-      - run: pnpm run build:electron-vite:parallel
+      - wait: [full-source, linux-apt]
+      - name: Verify native computer helpers
+        id: computer-native
+        background: true
+        run: node config/scripts/runtime-verification/desktop-transport/verify-computer-native.mjs
+      - name: Build renderer
+        id: renderer
+        background: true
+        env:
+          ORCA_ELECTRON_VITE_TARGET: renderer
+        run: &build_target node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --config config/electron-vite-target.config.cts --ignoreConfigWarning
+      # CLI emission writes main entries. Finish it before building the main process.
+      - name: Build CLI
+        shell: bash
+        run: |
+          node config/scripts/cli-build/build-cli.mjs
+          pnpm run prepare:cli-output
+      - name: Build preload
+        id: preload
+        background: true
+        env:
+          ORCA_ELECTRON_VITE_TARGET: preload
+        run: *build_target
+      - name: Build main process and daemon
+        env:
+          ORCA_ELECTRON_VITE_TARGET: main
+        run: *build_target
+      - wait: computer-native
       # Boot built daemon-entry under plain Node on Ubuntu/Windows, catching leaked electron requires like v1.4.129-rc.1.
       - name: Daemon boot smoke
         run: node config/scripts/runtime-verification/daemon-lifecycle/daemon-boot-smoke.mjs
@@ -105,6 +155,8 @@ jobs:
       - name: Windows daemon workspace-close repro
         if: runner.os == 'Windows'
         run: node config/scripts/diagnostics/runtime-lifecycle/windows-daemon-workspace-close-repro.mjs
+      - wait: [renderer, preload]
+
   linux:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-22.04

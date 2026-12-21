@@ -2,15 +2,16 @@ import { parseLineColumn } from '../../file-links/file-link-location'
 import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
 import type { ParsedTerminalFileLink } from './terminal-links'
 import { withFileLabelLocation } from './terminal-file-link-file-label-location'
+import { withoutRspecExampleId } from './terminal-rspec-example-id'
 
-// Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
-// VCS `"path", 12:`;
+// Python `File "path", line 42` (tracemalloc `lineno 42`); PyYAML `in "path", line 12, column 5`;
+// Ansible `in 'path': line 12, column 5`; VCS `"path", 12:`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
 // OCaml spans lines as `lines 5-7`, opened at the first line; IBM XL writes a 1-based `line 12.5:` column.
 // Nu Html Checker prints `"file:/path":5.9-10.5:`, `:12-14:` or `:7.2:`, opened at the first line and column.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
+  /["'](?:(?:, line(?:s|no)? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
@@ -161,9 +162,20 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
 // `path(l)func()`. The path scanner may keep `(line`, `(line-line` or pdb's `(line)func(` or `(line)func()-`, so
 // read from the paren and require the anchor these tools print.
 // Cadence Xcelium prints `(path,l|c):`.
+// Catch2 built with MSVC prints `path(l)` alone above each failing test, and Qt Test on Linux and macOS prints
+// `Loc: [path(l)]`; a line ending anchors them only after an extension, as `Photos(3)` can be a folder.
 const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?(?:\)[A-Za-z_]\w*\((?:\)-?)?)?$/
 const PAREN_LINE_SUFFIX_REGEX =
-  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\)))|,(\d+)\|(\d+)\):/y
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\))|(?<=\.[A-Za-z][\w+]*\(\d+\))(?=\]?\s*$))|,(\d+)\|(\d+)\):/my
+
+// Windows Script Host (`cscript`) prints `path(line, column) Source: message`, where the source is any text a script or
+// component sets (`Microsoft VBScript runtime error`, `(null)`), so the script extension anchors it.
+const SCRIPT_HOST_LINE_SUFFIX_REGEX = /(?<=\.(?:vb[es]|jse?|ws[cf]))\((\d+), (\d+)\)(?= \S)/iy
+
+// Nim stack traces print `path(line)   proc`, padded with spaces, and its compiler prints
+// `path(line, column) template/generic instantiation from here`. The text is any proc name or expression, so the Nim
+// extension anchors it.
+const NIM_LINE_SUFFIX_REGEX = /(?<=\.nim(?:s|ble)?)\((\d+)(?:, (\d+))?\)(?= +\S)/iy
 
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
@@ -328,7 +340,8 @@ export function createTerminalLineSuffixReader(
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
-    let resolved = withOdinLocationSuffix(link, lineText)
+    let resolved = withoutRspecExampleId(link, lineText)
+    resolved = withOdinLocationSuffix(resolved, lineText)
     resolved = withLineBeforePath(resolved, lineText)
     resolved = withQuotedLineSuffix(resolved, lineText)
     resolved = withEnclosedLineSuffix(
@@ -342,6 +355,18 @@ export function createTerminalLineSuffixReader(
       lineText,
       PAREN_LINE_SWALLOWED_REGEX,
       PAREN_LINE_SUFFIX_REGEX
+    )
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      PAREN_LINE_SWALLOWED_REGEX,
+      SCRIPT_HOST_LINE_SUFFIX_REGEX
+    )
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      PAREN_LINE_SWALLOWED_REGEX,
+      NIM_LINE_SUFFIX_REGEX
     )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withFileLabelLocation(resolved, lineText)

@@ -55,7 +55,10 @@ function holdsReader(slot: HTMLElement): boolean {
   return Boolean(selection && !selection.isCollapsed && selection.containsNode(slot, true))
 }
 
-export function useBotItemActivityWindow(rows: readonly BotItemActivityWindowRow[]): {
+export function useBotItemActivityWindow(
+  rows: readonly BotItemActivityWindowRow[],
+  onWindowDrawn?: () => void
+): {
   listRef: React.RefObject<HTMLDivElement | null>
   isDrawn: (row: BotItemActivityWindowRow, index: number) => boolean
   gapHeight: (row: BotItemActivityWindowRow) => number
@@ -142,6 +145,12 @@ export function useBotItemActivityWindow(rows: readonly BotItemActivityWindowRow
       list.removeEventListener(BOT_ITEM_ACTIVITY_DRAW_EVENT, draw)
     }
   }, [windowed, order])
+
+  useLayoutEffect(() => {
+    if (drawn !== NOTHING_NEAR) {
+      onWindowDrawn?.()
+    }
+  }, [drawn, onWindowDrawn])
 
   const keepTouched = useCallback((event: React.SyntheticEvent) => {
     const key = slotKey(event.target)

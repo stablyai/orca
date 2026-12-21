@@ -1,16 +1,16 @@
-// Inline Markdown link parsing; destinations follow CommonMark balanced/escaped paren rules.
+// Inline Markdown link parsing; destinations follow CommonMark angle-bracket and balanced/escaped paren rules.
 
 // Why: a label stops at an unescaped `[`, and a `[` after an odd backslash run is escaped and
 // never opens one, so each bracket run is scanned once, not once per opener.
 const LINK_OPEN_RE = /\[(?<=(?:^|[^\\])(?:\\\\)*\[)((?:\\[^]|[^[\]\\])+)\]\(/g
 const ANY_LINK_OPEN_RE = /\[(?<=(?:^|[^\\])(?:\\\\)*\[)((?:\\[^]|[^[\]\\])*)\]\(/g
-// Code spans (\uE000 placeholders) or whitespace end a destination.
+// Code spans (\uE000 placeholders) or whitespace end a bare destination.
 const DESTINATION_STOP_RE = /[\s\uE000]/g
+// Angle-bracket destinations allow spaces and unbalanced parens, stopping on `<`, `>`, line breaks, or code spans.
+const ANGLE_STOP_RE = /[<>\r\n\uE000]/g
 const PAREN_OR_ESCAPE_RE = /\\[^]|[()]/g
 // Only `\(`/`\)` are undone; other backslashes in hrefs stay literal, as before.
 const ESCAPED_PAREN_RE = /\\([()])/g
-// Why: `<url>` brackets only delimit; callers re-emit the bare URL, which Lark cards also parse.
-const ANGLE_DESTINATION_RE = /^<([^<>]*)>$/
 
 /** Maps each unescaped `(` to its balanced `)` in one pass. */
 function matchParens(text: string): Map<number, number> {
@@ -29,6 +29,17 @@ function matchParens(text: string): Map<number, number> {
   return closes
 }
 
+/** Finds the closing `)` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
+function findAngleDestinationClose(text: string, destStart: number): number | undefined {
+  ANGLE_STOP_RE.lastIndex = destStart + 1
+  const match = ANGLE_STOP_RE.exec(text)
+  if (!match || match[0] !== '>' || match.index === destStart + 1) {
+    return undefined
+  }
+  const close = match.index + 1
+  return text.charCodeAt(close) === 41 ? close : undefined
+}
+
 function hasUnescapedBangBefore(text: string, index: number, minStart: number): boolean {
   const bang = index - 1
   if (bang < minStart || text.charCodeAt(bang) !== 33) {
@@ -41,7 +52,7 @@ function hasUnescapedBangBefore(text: string, index: number, minStart: number): 
   return slashes % 2 === 0
 }
 
-/** Replaces `[label](url)` (and optionally `![alt](url)`) links; URLs may hold balanced or escaped parens. */
+/** Replaces `[label](url)` (and optionally `![alt](url)`) links; URLs may use `<...>` or balanced/escaped parens. */
 export function replaceInlineLinks(
   text: string,
   onLink: (label: string, url: string, rawUrl: string, isImage: boolean) => string,
@@ -57,23 +68,32 @@ export function replaceInlineLinks(
   const openRe = options?.allowEmptyLabel ? ANY_LINK_OPEN_RE : LINK_OPEN_RE
   for (const match of text.matchAll(openRe)) {
     const destStart = match.index + match[0].length
-    const close = closes.get(destStart - 1)
-    if (match.index < last || close === undefined || close === destStart) {
+    if (match.index < last) {
       continue
     }
-    // Why: destStart only grows, so the whitespace search resumes rather than rescans.
-    if (stop < destStart) {
-      DESTINATION_STOP_RE.lastIndex = destStart
-      stop = DESTINATION_STOP_RE.exec(text)?.index ?? text.length
-    }
-    if (stop < close) {
+    // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
+    const angleClose =
+      text.charCodeAt(destStart) === 60 ? findAngleDestinationClose(text, destStart) : undefined
+    const isAngle = angleClose !== undefined
+    const close = angleClose ?? closes.get(destStart - 1)
+    if (close === undefined || close === destStart) {
       continue
+    }
+    if (!isAngle) {
+      // Why: destStart only grows, so the whitespace search resumes rather than rescans.
+      if (stop < destStart) {
+        DESTINATION_STOP_RE.lastIndex = destStart
+        stop = DESTINATION_STOP_RE.exec(text)?.index ?? text.length
+      }
+      if (stop < close) {
+        continue
+      }
     }
     const isImage = Boolean(
       options?.includeImages && hasUnescapedBangBefore(text, match.index, last)
     )
     const start = isImage ? match.index - 1 : match.index
-    const rawUrl = text.slice(destStart, close).replace(ANGLE_DESTINATION_RE, '$1')
+    const rawUrl = isAngle ? text.slice(destStart + 1, close - 1) : text.slice(destStart, close)
     const url = rawUrl.replace(ESCAPED_PAREN_RE, '$1')
     parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage))
     last = close + 1

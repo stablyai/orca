@@ -122,15 +122,15 @@ export function useChecksPanelEntryRefreshAndTitleActions(
           linkedAzureDevOpsPR,
           linkedGiteaPR
         })
-        // Entering the tab is a user act: it may start a stopped WSL distro (E9).
+        // Tab entry is automatic, so it never starts a stopped WSL distro (E9); Refresh does.
         if (activeGitLabReview) {
-          void fetchGitLabDetails()
+          void fetchGitLabDetails({ background: true })
         }
         return
       }
       enqueueGitHubPRRefresh(activeWorktreeId, 'active', 80)
       if (options.refreshChecks) {
-        void fetchChecks({ force: true, wakeWslDistro: true })
+        void fetchChecks({ force: true })
       }
       if (options.refreshComments) {
         void fetchComments({ force: true })

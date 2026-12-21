@@ -7,7 +7,7 @@ import {
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../../shared/agent-launch/choices/opencode-model-refusals'
-import { wslBridgeOfflineRefusalDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 // Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
 const IPC_INVOKE_PREFIX =
@@ -77,12 +77,26 @@ export function unwrapIpcErrorMessage(
       )
     default: {
       // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
-      const offlineDistro = wslBridgeOfflineRefusalDistro(unwrapped)
-      if (offlineDistro) {
+      const offline = wslBridgeOfflineRefusal(unwrapped)
+      if (offline?.driveProject) {
+        return t(
+          'wslMove.offline.driveProjectRefusal',
+          'This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove the workspace, or open it from a WSL terminal to keep its changes.',
+          { distro: offline.distro }
+        )
+      }
+      if (offline?.drive) {
+        return t(
+          'wslMove.offline.driveRefusal',
+          'Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.',
+          { distro: offline.distro }
+        )
+      }
+      if (offline) {
         return t(
           'wslMove.offline.refusal',
           'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
-          { distro: offlineDistro }
+          { distro: offline.distro }
         )
       }
       return unwrapped || undefined

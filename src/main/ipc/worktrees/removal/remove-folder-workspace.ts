@@ -1,3 +1,4 @@
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   isRepoOnCatalogHost,
@@ -46,6 +47,10 @@ export async function removeFolderWorkspace(
   }
   const existingMeta =
     readWorktreeMetaForRepo(store, args.worktreeId, repo) ?? store.getWorktreeMeta(args.worktreeId)
+  if (existingMeta?.taskFolderRoot) {
+    // A Task Folder rooted in an offline distro is read below even when forced.
+    assertWslBridgePathOnline(existingMeta.taskFolderRoot)
+  }
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,

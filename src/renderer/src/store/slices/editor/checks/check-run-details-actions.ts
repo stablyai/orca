@@ -1,6 +1,7 @@
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { translate } from '@/i18n/i18n'
+import { checkRunDetailsReadError } from '@/store/github/checks/check-run-details-read-error'
 import {
   buildCheckRunDetailsTabId,
   createCheckRunDetailsRequestId,
@@ -223,7 +224,7 @@ export function createCheckRunDetailsActions(
       patchCheckRunDetailsTab(id, contextKey, check, state)
     },
 
-    reloadOpenCheckRunDetailsTab: async (fileId) => {
+    reloadOpenCheckRunDetailsTab: async (fileId, options) => {
       const target = captureCheckRunReload(get(), fileId)
       if (!target) {
         return
@@ -285,7 +286,11 @@ export function createCheckRunDetailsActions(
                 url: check.url,
                 prRepo: checkRunDetails.githubRepository ?? null
               },
-              { repoId: repo.id, repoOwnerExecutionHostId }
+              {
+                repoId: repo.id,
+                repoOwnerExecutionHostId,
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+              }
             )
         patch({
           details,
@@ -297,15 +302,8 @@ export function createCheckRunDetailsActions(
                 'No details are available for this check.'
               )
         })
-      } catch {
-        patch({
-          details: null,
-          loading: false,
-          error: translate(
-            'auto.store.slices.editor.checkRunDetailsLoadFailed',
-            'Failed to load check details.'
-          )
-        })
+      } catch (error) {
+        patch({ details: null, loading: false, error: checkRunDetailsReadError(error).message })
       }
     }
   }

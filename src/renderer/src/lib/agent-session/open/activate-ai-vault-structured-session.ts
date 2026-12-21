@@ -72,11 +72,12 @@ export async function activateAiVaultStructuredSession(
     deps?: StructuredSessionActivationDeps
     feedback?: StructuredSessionOpenFeedback
     retry: () => Promise<unknown>
+    current?: () => boolean
     onSuperseded?: () => void
   },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
-  if (!session.structuredSession) {
+  if (!session.structuredSession || options?.current?.() === false) {
     return false
   }
   if (!options?.deps?.signal) {
@@ -94,7 +95,7 @@ export async function activateAiVaultStructuredSession(
   const intent = watchChatOpenIntent(
     options?.deps?.signal ? undefined : historyChatOpenKey(source, host)
   )
-  const current = () => !intent.moved()
+  const current = () => !intent.moved() && options?.current?.() !== false
   try {
     if (
       !isBotGroupMemberSession(session.structuredSession.sessionId) &&

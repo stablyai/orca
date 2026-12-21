@@ -6,7 +6,8 @@
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, CornerDownRight } from 'lucide-react'
+import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -300,8 +301,9 @@ export function BotItemCommentCard({
         ) : null}
         {notice?.kind === 'failure' ? (
           // Desktop post never marks delivery ambiguous, so every failure here can be retried.
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <span>
+          <div className="mt-2 space-y-1.5 text-xs">
+            <div role="alert" className="flex items-start gap-1.5 [overflow-wrap:anywhere]">
+              <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-destructive" />
               {notice.uploadFailureReason === 'stalled'
                 ? t(
                     'components.native-chat.composer.uploadStalled',
@@ -310,17 +312,15 @@ export function BotItemCommentCard({
                 : notice.uploadFailed
                   ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
                   : t('bots.items.activity.notSent', 'Not sent.')}
-            </span>
-            <button
-              type="button"
-              className="font-medium text-foreground hover:underline"
-              onClick={onRetry}
-            >
-              {t('bots.items.activity.retry', 'Retry')}
-            </button>
-            <button type="button" className="hover:underline" onClick={onDiscard}>
-              {t('bots.items.activity.discard', 'Discard')}
-            </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+                {t('bots.items.activity.retry', 'Retry')}
+              </Button>
+              <Button type="button" variant="ghost-muted" size="xs" onClick={onDiscard}>
+                {t('bots.items.activity.discard', 'Discard')}
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>

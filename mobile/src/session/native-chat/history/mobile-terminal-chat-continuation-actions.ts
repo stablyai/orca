@@ -3,6 +3,7 @@ import type { ActionSheetAction } from '../../../components/sheets/ActionSheetMo
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { MobileSessionTab } from '../../tabs/mobile-session-tabs'
 import { resolveMobileNativeChat } from '../conversation/mobile-native-chat-eligibility'
+import { hasUnsettledOrchestrationDispatch } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
 import {
   adoptsCliConversations,
   hostSupportsCliConversationResume,
@@ -39,6 +40,9 @@ export function resolveMobileTerminalChatContinuation(args: {
     return null
   }
   const status = tab.agentStatus
+  if (hasUnsettledOrchestrationDispatch(status?.orchestration)) {
+    return null
+  }
   const agent = status?.agentType
   const providerSessionId = status?.providerSession?.id
   if (

@@ -20,8 +20,9 @@ const PUSH_HOOK_PATTERN = /\b(?:pre-push|prepush)\b/i
 const PUSH_HOOK_RUNNER_PATTERN = /\b(?:husky|lint-staged|lefthook)\b/i
 const PUSH_CONTEXT_PATTERN = /\b(?:failed to push|hook declined to push|git push)\b/i
 const LINT_PATTERN = /\b(?:eslint|oxlint|lint-staged|lint)\b/i
+// Why: `[remote rejected]` means the server refused the ref, so no local hook stopped the push.
 const REMOTE_PUSH_EXCLUSION_PATTERN =
-  /authentication failed|repository not found|not a git repository|does not appear to be a git repository|permission denied|protected branch|pre-receive hook declined|non-fast-forward|fetch first|updates were rejected|stale info|submodule|failed to push all needed submodules|unable to push submodule|unable to access|could not resolve host|network is unreachable|connection timed out|failed to connect|rpc failed|remote end hung up/i
+  /\[remote rejected\]|authentication failed|repository not found|not a git repository|does not appear to be a git repository|permission denied|protected branch|pre-receive hook declined|non-fast-forward|fetch first|updates were rejected|stale info|submodule|failed to push all needed submodules|unable to push submodule|unable to access|could not resolve host|network is unreachable|connection timed out|failed to connect|rpc failed|remote end hung up/i
 
 function normalizePushFailure(raw: string): string {
   return stripAnsiEscapeSequences(raw.slice(0, PUSH_FAILURE_SUMMARY_SCAN_CODE_UNITS))

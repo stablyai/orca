@@ -165,6 +165,7 @@ export class ExternalConversationSeam {
     chatHost.chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
   replyTarget = (paneKey: string): ReturnType<ConversationEvents['replyTarget']> =>
     this.events?.replyTarget(paneKey) ?? null
+  turnBusy = (paneKey: string): boolean => this.events?.turnBusy(paneKey) ?? false
 
   /** A snapshot of every linked conversation first, then its events; returns the release. */
   watch(host: ExternalConversationHost, listener: ConversationWatchListener): () => void {

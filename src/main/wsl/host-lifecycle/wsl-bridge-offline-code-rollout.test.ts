@@ -47,6 +47,7 @@ describe('the bridge offline rollout in code', () => {
     vi.unstubAllEnvs()
     resetWslBridgeOfflineForTests()
     resetWslBridgeOfflineRolloutForTests()
+    resetWslMoveAutoMoveForTests()
     rmSync(userDataPath, { recursive: true, force: true })
   })
 

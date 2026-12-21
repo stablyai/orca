@@ -109,7 +109,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {
-          const recovered = await reconcileWorkerStartTimeout(client, error)
+          const recovered = await reconcileWorkerStartTimeout(client, flags, error)
           if (recovered) {
             return recovered
           }

@@ -63,6 +63,9 @@ export const mainProcessState = {
   core: new DesktopCore(),
   profileStateAdmission: createInitialProfileStateAdmission(),
   ...createInitialBackendServices(),
+  // Awaited before backend.stop() on will-quit so in-flight beforeunload checkpoints reach disk.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null slot assigned by main-process-ready-backend.
+  awaitPendingBackendShutdownCheckpoint: null as (() => Promise<void>) | null,
   // Advertise headless browser panes only when offscreen display initialization succeeds.
   headlessBrowserDisplayAvailable: false,
   agentAwakeService: null as AgentAwakeService | null,

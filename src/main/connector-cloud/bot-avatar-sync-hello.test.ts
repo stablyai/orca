@@ -147,6 +147,7 @@ it('retries a 404 avatar upload immediately when PUT /hello succeeds through ins
     onBotsWritten: () => () => {},
     onBotShareHostKeyReady: () => () => {},
     notifyBotsChanged: () => {},
+    notifyConnectorStatusChanged: () => {},
     notifyBotAccessRequestsChanged: () => {},
     readMachineName: () => 'Test Mac',
     machineNameReady: async () => {},

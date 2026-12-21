@@ -9,6 +9,7 @@ import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-s
 import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
+  resolveAotDaemonExecutablePath,
   resolveDaemonStartupTimeoutMs,
   spawnDaemonChildProcess,
   usesBunAotForDaemonChild,
@@ -97,16 +98,22 @@ export async function launchDaemonChild(
       )
     }
   }
-  let directOptions = { ...options, appImage: undefined, extractedGeneration: undefined }
+  let directOptions = {
+    ...options,
+    relocatedAotRuntimePath: await resolveAotDaemonExecutablePath(options),
+    appImage: undefined,
+    extractedGeneration: undefined
+  }
   for (;;) {
     signal?.throwIfAborted()
+    const attemptedBunAot = usesBunAotForDaemonChild(directOptions)
     try {
       return await launchDaemonChildInEitherScope(directOptions, scopeSupported, signal)
     } catch (error) {
       if (
         signal?.aborted ||
         directOptions.disableDesktopBunAot ||
-        !usesBunAotForDaemonChild(directOptions) ||
+        !attemptedBunAot ||
         isTerminal(error)
       ) {
         throw error

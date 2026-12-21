@@ -464,12 +464,10 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: 'この Linear コンテキストに一致するイシューはありません。'
   },
   'auto.components.GitHubItemDialog.8c45901789': {
-    ko: '리뷰어 요청 {{value0}}',
     zh: '请求评审人 {{value0}}',
     ja: 'レビュアーをリクエスト {{value0}}'
   },
   'auto.components.GitHubItemDialog.fedc09eeb9': {
-    ko: '리뷰 요청 취소 {{value0}}',
     zh: '取消请求评审人 {{value0}}',
     ja: 'レビュアーのリクエストを取り消す {{value0}}'
   },

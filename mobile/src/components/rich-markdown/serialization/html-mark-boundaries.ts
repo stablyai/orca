@@ -2,6 +2,7 @@ import { isPunctAt, isWordAt } from './markdown-emphasis-boundaries'
 import { edgeRun, encodeEdge, nonEmpty, oddBsAt, resolveUnder } from './html-emphasis-delimiter'
 import { readsAsLinkLabel } from './html-inline-elements'
 import { bareUrlLinkEnd } from './markdown-inline-scanners'
+import { endsWithUrl } from './markdown-code-span-boundaries'
 
 // Local numeric constants allow esbuild to constant-fold offsets in the mobile web eager bundle.
 const PART_PLAIN = 0
@@ -9,17 +10,22 @@ const PART_OTHER = 1
 const PART_OPEN_DELIM = 2
 const PART_CLOSE_DELIM = 3
 const PART_BREAK = 4
+const PART_CODE = 5
 const MARK_STRIDE = 5
 const M_OPEN = 0
 const M_CLOSE = 1
 const M_FIRST = 3
 const M_LAST = 4
 
+function explicitLinkLabel(link: string): string {
+  return oddBsAt(link, link.length) ? `${link.slice(0, -1)}&#92;` : link
+}
+
 // A bare URL as `[url](url)`. Its trailing punctuation stays out of the address, and literal now that no URL holds it.
 function explicitLink(url: string): string {
   const link = url.slice(0, bareUrlLinkEnd(url))
   const tail = url.slice(link.length).replace(/[*_~]/g, (c) => `&#${c.charCodeAt(0)};`)
-  return `[${link}](${link})${tail}`
+  return `[${explicitLinkLabel(link)}](${link})${tail}`
 }
 
 // Single O(N) finalizer over emitted parts: resolves preserved `_` marks, coalesces touching identical
@@ -27,9 +33,12 @@ function explicitLink(url: string): string {
 export function finalizeMarks(
   parts: string[],
   partKinds: number[],
-  marks: number[],
+  marks: number[] | null,
   hasPreservedUnder: boolean
 ): void {
+  if (!marks) {
+    return
+  }
   const n = parts.length
   const markCount = marks.length
   const markAt = new Int32Array(n).fill(-1)
@@ -62,8 +71,13 @@ export function finalizeMarks(
       const afterOpen = nonEmpty(parts, i, 1)
       const left = beforeClose !== -1 ? parts[beforeClose]! : ''
       const right = afterOpen !== -1 ? parts[afterOpen]! : ''
+      const oneCodePlain =
+        (partKinds[beforeClose] === PART_CODE && partKinds[afterOpen] === PART_PLAIN) ||
+        (partKinds[beforeClose] === PART_PLAIN &&
+          partKinds[afterOpen] === PART_CODE &&
+          !endsWithUrl(parts, partKinds, active, active.length - 2))
       const collide =
-        (left.endsWith('`') && right.startsWith('`')) ||
+        (left.endsWith('`') && right.startsWith('`') && !oneCodePlain) ||
         (beforeClose !== -1 &&
           partKinds[beforeClose] === PART_OTHER &&
           /^https?:\/\//i.test(left) &&
@@ -142,7 +156,10 @@ export function finalizeMarks(
       const beforeUrl = nonEmpty(parts, prevIdx, -1)
       const before = beforeUrl === -1 ? '' : parts[beforeUrl]!
       const literal = before.endsWith('!') || oddBsAt(before, before.length)
-      if ((!literal || partKinds[beforeUrl] === PART_PLAIN) && readsAsLinkLabel(link, link)) {
+      if (
+        (!literal || partKinds[beforeUrl] === PART_PLAIN) &&
+        readsAsLinkLabel(explicitLinkLabel(link), link)
+      ) {
         if (literal) {
           parts[beforeUrl] = `${before.slice(0, -1)}&#${before.charCodeAt(before.length - 1)};`
         }
@@ -252,11 +269,11 @@ export function finalizeMarks(
   for (let pass = 0; pass < 2; pass++) {
     let changed = false
     for (let b = 0; b < markCount; b += MARK_STRIDE) {
-      const oi = marks[b + M_OPEN]!
+      const oi: number = marks[b + M_OPEN]!
       if (oi === -1 || !isStar(parts[oi]!)) {
         continue
       }
-      const ci = marks[b + M_CLOSE]!
+      const ci: number = marks[b + M_CLOSE]!
       const fi = rightIdx[oi]!
       const liInner = leftIdx[ci]!
       if (fi !== -1 && fi < ci && punct(parts[fi]!, false)) {

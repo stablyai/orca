@@ -2,7 +2,7 @@
 // Derived on demand from state that already exists; nothing here is stored.
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { getRepoExecutionHostId } from '../execution-host/execution-host'
-import { getBotWorkerWorktrees } from '../bots/bot-homes'
+import { createBotWorkerStampsLookup, getBotWorkerWorktrees } from '../bots/bot-homes'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../worktree/types'
 import {
@@ -69,19 +69,17 @@ export function buildBotWorkerOwners(
   rows: readonly Worktree[] = []
 ): ReadonlyMap<string, BotWorkerOwnership> {
   const result = new Map<string, BotWorkerOwnership>()
+  const stampsFor = createBotWorkerStampsLookup(rows, owners.length)
   for (const owner of owners) {
     if (owner.kind !== 'bot') {
       continue
     }
     const stamped = owner.botId
-      ? {
-          rows,
-          owner: {
-            botId: owner.botId,
-            hostId: owner.hostId ?? getRepoExecutionHostId(owner.home),
-            installationId: owner.installationId
-          }
-        }
+      ? stampsFor({
+          botId: owner.botId,
+          hostId: owner.hostId ?? getRepoExecutionHostId(owner.home),
+          installationId: owner.installationId
+        })
       : undefined
     const { childWorktrees, lineageChildrenByParentIdentity } = getBotWorkerWorktrees(
       owner.home,

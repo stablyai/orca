@@ -1,5 +1,5 @@
 import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { subscribeEditorRuntimeFileWatch } from '../components/editor/external-changes/watching/editor-runtime-file-watch'
@@ -23,6 +23,12 @@ import {
 import { SymlinkedTabFolderWatches } from '../components/editor/external-changes/watching/editor-external-watch-symlink-folders'
 import { selectLocalTabFoldersKey } from '../components/editor/external-changes/watching/editor-external-watch-tab-folders-key'
 import { SymlinkedTabFiles } from '../components/editor/external-changes/watching/editor-external-watch-symlink-files'
+import { selectVisibleFileWatchTargets } from '../components/editor/external-changes/watching/editor-visible-file-watch-targets'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { VisibleFileWatches } from '../components/editor/external-changes/watching/editor-visible-file-watches'
+import { parentDirForWatchPath } from '../components/right-sidebar/file-explorer/watching/file-explorer-watch-path'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
 type FsChangedHandler = (
   payload: FsChangedPayload,
@@ -52,7 +58,12 @@ export function useEditorExternalWatch(): void {
   const remoteWatchUnsubsRef = useRef(new Map<string, () => void>())
   const heldWatchRootsRef = useRef<HeldWatchRoots>(new Map())
   const fsChangedHandlerRef = useRef<FsChangedHandler | null>(null)
-  const [symlinkedFolders] = useState(() => new SymlinkedTabFolderWatches(warnExternalWatchFailure))
+  const fileWatchesRef = useRef<VisibleFileWatches | null>(null)
+  // Why: a link found later may already report a tab's changes, so the file watches re-select.
+  const [linkCoverageVersion, noteLinkResolved] = useReducer((version: number) => version + 1, 0)
+  const [symlinkedFolders] = useState(
+    () => new SymlinkedTabFolderWatches(warnExternalWatchFailure, noteLinkResolved)
+  )
   const tabFoldersKey = useAppStoreFields(
     ['openFiles'],
     useCallback(
@@ -60,14 +71,36 @@ export function useEditorExternalWatch(): void {
       [snapshot.targets]
     )
   )
-  const [symlinkedFiles] = useState(() => new SymlinkedTabFiles())
+  const [symlinkedFiles] = useState(() => new SymlinkedTabFiles(noteLinkResolved))
+  const isLinkWatched = useCallback(
+    (file: OpenFile) =>
+      symlinkedFiles.watchesTab(file.id) ||
+      symlinkedFolders.watchesFolder(file.worktreeId, parentDirForWatchPath(file.filePath)),
+    [symlinkedFiles, symlinkedFolders]
+  )
+  // Why: which window owns the floating panel lives outside the store and changes what is on screen.
+  useWindowOwnershipIndex()
+  const visibleFileTargets = useAppStoreFields(
+    [
+      ...workspaceOwnerKeys,
+      'openFiles',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree',
+      'floatingWorkspacePanelOpen',
+      'floatingWorkspaceEnabledForWindow'
+    ],
+    useCallback(
+      (state) => selectVisibleFileWatchTargets(state, isLinkWatched, linkCoverageVersion),
+      [isLinkWatched, linkCoverageVersion]
+    )
+  )
 
   // Why: one stable fs:changed listener prevents target-key changes from opening an event-loss gap.
   // Why first: a runtime watch ready at mount resyncs synchronously, so its handler must already exist.
   useEffect(() => {
     const remoteWatchUnsubs = remoteWatchUnsubsRef.current
     const heldWatchRoots = heldWatchRootsRef.current
-    const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(
+    const { handleFsChanged, reconcileFileWatch, dispose } = buildEditorExternalWatchEventHandler(
       (worktreePath, runtimeEnvironmentId, connectionId) => [
         ...targetsRef.current.filter(
           (target) =>
@@ -98,9 +131,13 @@ export function useEditorExternalWatch(): void {
     })
     fsChangedHandlerRef.current = handleFsChanged
     symlinkedFolders.routeHandOversTo((payload) => handleFsChanged(payload, null))
+    const fileWatches = new VisibleFileWatches(reconcileFileWatch)
+    fileWatchesRef.current = fileWatches
 
     return () => {
       unsubscribe()
+      fileWatches.dispose()
+      fileWatchesRef.current = null
       dispose()
       fsChangedHandlerRef.current = null
       symlinkedFolders.routeHandOversTo(undefined)
@@ -179,6 +216,10 @@ export function useEditorExternalWatch(): void {
     // Why: final unmount cleanup owns teardown so target changes remain differential.
     // Why: the selector keeps the snapshot identity until a target or unwatched key changes.
   }, [snapshot, symlinkedFolders])
+
+  useEffect(() => {
+    fileWatchesRef.current?.sync(visibleFileTargets, useAppStore.getState().openFiles)
+  }, [visibleFileTargets])
 
   // Why: runs after the target diff so targetsRef holds the targets these folders belong to.
   useEffect(() => {

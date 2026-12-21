@@ -9,7 +9,41 @@ import type { HomeComputerBots } from './home-bots-query'
  *  kept while it (or the route to it) is down. */
 export type HomeComputerMode = 'live' | 'pending' | 'offline'
 
-export type HomeComputerEntry = KeptComputerAnswer & { mode: HomeComputerMode }
+export type HomeComputerEntry = KeptComputerAnswer & {
+  mode: HomeComputerMode
+  /** A settled failure can still hold a kept answer, just like a read in progress. */
+  readFailed?: true
+}
+
+export type HomeComputerProblem = 'update' | 'off' | 'unreachable' | 'failed' | 'discovery'
+
+export function homeComputerProblem(
+  entry: HomeComputerEntry,
+  discoveryFailed: boolean
+): HomeComputerProblem | null {
+  const { answer } = entry
+  const own = entry.executionHost === LOCAL_EXECUTION_HOST_ID
+  // One failure for the server list, not a separate failure for each kept server.
+  if (entry.readFailed) {
+    return own || !discoveryFailed ? 'failed' : null
+  }
+  if (answer.kind === 'no-capability') {
+    return 'update'
+  }
+  if (answer.kind === 'unreachable') {
+    return 'unreachable'
+  }
+  if (answer.kind !== 'bots') {
+    return null
+  }
+  if (!answer.enabled) {
+    return 'off'
+  }
+  if (entry.mode === 'offline' && answer.bots.length === 0) {
+    return 'unreachable'
+  }
+  return own && discoveryFailed ? 'discovery' : null
+}
 
 const succeeded = (entry: Pick<KeptComputerAnswer, 'answer'>): boolean =>
   entry.answer.kind === 'bots' || entry.answer.kind === 'no-capability'
@@ -25,6 +59,7 @@ export function foldComputerRead(
   answers: KeptComputerAnswer[]
   entries: HomeComputerEntry[]
   groupsByKey: Record<string, readonly BotGroup[]>
+  inventoryFailed: boolean
 } {
   const inventoryKey = hostBotsKey(pairedHostId, 'relay-inventory')
   const inventoryFailed = read.answers.some((entry) => entry.key === inventoryKey)
@@ -64,6 +99,7 @@ export function foldComputerRead(
       answers.push(retained)
       entries.push({
         ...retained,
+        ...(entry.answer.kind === 'unreadable' ? { readFailed: true as const } : {}),
         mode: entry.answer.kind === 'unreachable' ? 'offline' : 'pending'
       })
       if (last.answer.kind === 'bots' && kept?.groupsByKey[last.key] !== undefined) {
@@ -71,21 +107,26 @@ export function foldComputerRead(
       }
     } else {
       // Nothing to keep: the entry still says this computer can't be reached or read.
-      entries.push({ ...entry, readAt: read.readAt, mode: 'live' })
+      entries.push({
+        ...entry,
+        readAt: read.readAt,
+        mode: 'live',
+        ...(entry.answer.kind === 'unreadable' ? { readFailed: true as const } : {})
+      })
     }
   }
   if (inventoryFailed) {
     for (const last of kept?.answers ?? []) {
       if (!seen.has(last.key) && last.executionHost !== LOCAL_EXECUTION_HOST_ID) {
         answers.push(last)
-        entries.push({ ...last, mode: 'pending' })
+        entries.push({ ...last, mode: 'pending', readFailed: true })
         if (last.answer.kind === 'bots' && kept?.groupsByKey[last.key] !== undefined) {
           groupsByKey[last.key] = kept.groupsByKey[last.key]
         }
       }
     }
   }
-  return { answers, entries, groupsByKey }
+  return { answers, entries, groupsByKey, inventoryFailed }
 }
 
 /** A paired computer with no answer yet and nothing kept: Runs on still lists it, disabled. */

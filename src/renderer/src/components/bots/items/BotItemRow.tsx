@@ -14,10 +14,15 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  botItemTitleSnippet,
+  type BotItemSearchMatch
+} from '../../../../../shared/bots/bot-items-search'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { BotRowHoverCard } from '../BotPanelRow'
+import { BotSearchMarkedText } from '../BotSearchResultRow'
+import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
@@ -27,6 +32,8 @@ import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
 
 type BotItemRowProps = {
+  /** The bot owning the row; enables answering Needs you questions directly from its hover card. */
+  bot: Bot
   item: BotItem
   stale: boolean
   /** In the Snoozed group: grey like Stale, its wake time where the age goes. */
@@ -49,6 +56,8 @@ type BotItemRowProps = {
   tabbable?: boolean
   /** Announced as a list item itself; false when its window's slot is the item. */
   listItem?: boolean
+  /** Highlight ranges while searching the Items list. */
+  searchMatch?: BotItemSearchMatch
 }
 
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
@@ -64,6 +73,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   assignee: (a, b) => structuralValuesEqual(a.assignee, b.assignee),
   title: (a, b) => a.title === b.title,
   description: skipped,
+  descriptionSnippet: (a, b) => a.descriptionSnippet === b.descriptionSnippet,
   doneMeans: skipped,
   status: (a, b) => a.status === b.status,
   chat: (a, b) => structuralValuesEqual(a.chat, b.chat),
@@ -124,6 +134,7 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
 export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'cancel' }
 
 function BotItemRowView({
+  bot,
   item,
   stale,
   snoozed = false,
@@ -138,7 +149,8 @@ function BotItemRowView({
   place = null,
   person = null,
   tabbable = true,
-  listItem = true
+  listItem = true,
+  searchMatch
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -146,21 +158,31 @@ function BotItemRowView({
   const doneLabel = t('bots.items.row.done', 'Done')
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
   const cancelLabel = t('bots.items.row.cancel', 'Cancel')
-  // Needs you's question, or what Waiting waits on, shows in the row's hover card; the row stays one
-  // line like the others.
   const question = !stale && !snoozed && item.status === 'needs_you' ? item.question : null
   const wait = !snoozed && item.status === 'waiting' ? item.wait : null
   const waitingCard =
     !snoozed && item.status === 'waiting'
       ? botItemWaitingCard(item, now, t, formatBotItemSnoozeTime)
       : null
-  const hasHoverCard = Boolean(question || waitingCard || wait)
+  const descriptionText = question
+    ? question.text
+    : waitingCard
+      ? waitingCard.note
+        ? `${waitingCard.heading}. ${waitingCard.note}`
+        : waitingCard.heading
+      : wait
+        ? wait.text
+        : (item.descriptionSnippet ?? '')
   const questionId = useId()
   const checkbox = selecting || selected
   const { rowRef, triggerRef, ...menu } = useMenuPointerExitClose<
     HTMLDivElement,
     HTMLButtonElement
   >()
+  const titleSnippet =
+    searchMatch && searchMatch.titleRanges.length > 0
+      ? botItemTitleSnippet(item.title, searchMatch.titleRanges)
+      : null
   return (
     <div
       ref={rowRef}
@@ -188,35 +210,28 @@ function BotItemRowView({
       </span>
       {face ? <BotItemRowFace bot={face} /> : null}
       <BotRowHoverCard
-        card={
-          question ? (
-            <BotItemQuestionCard title={item.title} question={question} />
-          ) : waitingCard ? (
-            <>
-              <p className="font-medium text-foreground">{waitingCard.heading}</p>
-              {waitingCard.note ? (
-                <p className="mt-1 text-muted-foreground">{waitingCard.note}</p>
-              ) : null}
-            </>
-          ) : wait ? (
-            <>
-              <p className="font-medium text-foreground">{item.title}</p>
-              <p className="mt-1 text-muted-foreground">{wait.text}</p>
-            </>
-          ) : null
-        }
+        card={({ close }) => (
+          <BotItemHoverCard
+            bot={bot}
+            item={item}
+            question={question}
+            waitingCard={waitingCard}
+            wait={wait}
+            onOpen={() => onAction(item, { kind: 'open' })}
+            onClose={close}
+          />
+        )}
       >
         <button
           type="button"
           data-bot-item-open=""
           tabIndex={tabbable ? undefined : -1}
-          title={hasHoverCard ? undefined : item.title}
-          aria-describedby={hasHoverCard ? questionId : undefined}
+          aria-describedby={descriptionText ? questionId : undefined}
           className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           onClick={() => onAction(item, { kind: 'open' })}
         >
           <span className="flex min-w-0 items-start">
-            <BotItemNumberColumn number={item.number} />
+            <BotItemNumberColumn number={item.number} ranges={searchMatch?.numberRanges} />
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-2">
                 <span
@@ -225,7 +240,11 @@ function BotItemRowView({
                     closed ? 'text-muted-foreground' : 'text-foreground'
                   )}
                 >
-                  {item.title}
+                  {titleSnippet ? (
+                    <BotSearchMarkedText text={titleSnippet.text} ranges={titleSnippet.ranges} />
+                  ) : (
+                    item.title
+                  )}
                 </span>
                 {/* Only open rows have hover actions, so only they give the age up to them. */}
                 <span
@@ -266,15 +285,9 @@ function BotItemRowView({
           </span>
         </button>
       </BotRowHoverCard>
-      {hasHoverCard ? (
+      {descriptionText ? (
         <span id={questionId} hidden>
-          {question
-            ? question.text
-            : waitingCard
-              ? waitingCard.note
-                ? `${waitingCard.heading}. ${waitingCard.note}`
-                : waitingCard.heading
-              : wait?.text}
+          {descriptionText}
         </span>
       ) : null}
       {closed ? null : (
@@ -349,45 +362,3 @@ function BotItemRowView({
  *  item and stay the same across the list's renders. The item compares by value, as every host read
  *  decodes every item anew; only the rows drawn pay the comparison. */
 export const BotItemRow = memo(BotItemRowView, sameRowProps)
-
-/** The row's hover card while it needs you: the title, one line of the bot's words, then each question
- *  line with its quick replies (read-only here; they answer on the item). */
-function BotItemQuestionCard({
-  title,
-  question
-}: {
-  title: string
-  question: NonNullable<BotItem['question']>
-}): React.JSX.Element {
-  const t = useTranslate()
-  // A host before question lines sends only the words.
-  const gist = question.gist ?? botItemQuestionLine(question.text)
-  return (
-    <>
-      <p className="font-medium text-foreground">{title}</p>
-      {gist ? <p className="mt-1 truncate text-muted-foreground">{gist}</p> : null}
-      {question.decisions?.map((decision) => (
-        <div key={decision.question} className="mt-2">
-          <p className="text-foreground">{botItemQuestionLine(decision.question)}</p>
-          {decision.replies.length > 0 ? (
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {decision.replies.map((reply) => (
-                <span
-                  key={reply.label}
-                  className="rounded-[10px] border border-question-option-border px-2 py-0.5 text-[11.5px] leading-4 text-foreground"
-                >
-                  {reply.label}
-                  {reply.recommended ? (
-                    <span className="ml-[5px] whitespace-nowrap text-[10.5px] text-muted-foreground">
-                      {t('bots.items.ask.recommended', 'Recommended')}
-                    </span>
-                  ) : null}
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ))}
-    </>
-  )
-}

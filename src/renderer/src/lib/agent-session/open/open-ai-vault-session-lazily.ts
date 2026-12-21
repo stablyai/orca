@@ -16,7 +16,7 @@ export async function openAiVaultSessionLazily(...args: OpenArgs): Promise<boole
       reloadKey: 'ai-vault-session-open',
       canRecover: () => false
     })
-    if (intent.moved()) {
+    if (intent.moved() || args[1]?.current?.() === false) {
       args[1]?.onSuperseded?.()
       return false
     }

@@ -225,7 +225,7 @@ function isMigratedProjectGroup(value: unknown): value is ProjectGroup {
   if (value.color !== null && typeof value.color !== 'string') {
     throw new Error('orcad_migration_manifest_project_group_color_invalid')
   }
-  if (!['manual', 'folder-scan', 'migration'].includes(String(value.createdFrom))) {
+  if (!['manual', 'folder-scan', 'migration', 'thread-home'].includes(String(value.createdFrom))) {
     throw new Error('orcad_migration_manifest_project_group_origin_invalid')
   }
   return true

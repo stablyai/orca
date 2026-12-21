@@ -1,7 +1,6 @@
 // A template's detail, pushed inside the templates sheet as the desktop panel shows it; Use template… prefills New bot.
 import { ScrollView, Text, View } from 'react-native'
 import { LIST_ROW_PADDING, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../theme/mobile-theme'
@@ -15,6 +14,7 @@ import {
   botTemplateWord
 } from '../../../src/shared/bots/bot-template-text'
 import { BOT_HERO_FACE, MobileBotAvatar } from './MobileBotAvatar'
+import { MobileBotFormHeader } from './MobileBotFormHeader'
 import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'
 
 export function MobileBotTemplateDetail(props: {
@@ -28,7 +28,7 @@ export function MobileBotTemplateDetail(props: {
   const { template } = props
   return (
     <View style={styles.page}>
-      <SheetHeader
+      <MobileBotFormHeader
         title={botTemplateWord(template, 'name', t)}
         subtitle={t('bots.templates.byOrca', '{{category}} · by Orca', {
           category: label(template.category)
@@ -49,6 +49,7 @@ export function MobileBotTemplateDetail(props: {
             onPress={props.onUse}
           />
         </View>
+        <SectionHeader title={t('bots.templates.exampleReply', 'Example reply')} />
         <View style={styles.example}>
           {(['example1', 'example2'] as const).map((field) => (
             <Text key={field} style={styles.body}>
@@ -72,6 +73,7 @@ export function MobileBotTemplateDetail(props: {
             <ListRow
               key={`skill:${skill}`}
               title={botTemplateSkillName(skill, t)}
+              wrapTitle
               subtitle={botTemplateSkillLine(skill, t)}
               subtitleLines={0}
             />
@@ -97,6 +99,7 @@ export function MobileBotTemplateDetail(props: {
                 title={parts.trigger}
                 wrapTitle
                 {...(parts.action ? { subtitle: parts.action } : {})}
+                subtitleLines={0}
                 value={t('bots.templates.stateFirstChat', 'First chat')}
               />
             )
@@ -132,8 +135,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     borderRadius: radii.surface,
-    padding: spacing.md,
-    marginTop: spacing.md
+    padding: spacing.md
   },
   use: { marginTop: spacing.md }
 }))

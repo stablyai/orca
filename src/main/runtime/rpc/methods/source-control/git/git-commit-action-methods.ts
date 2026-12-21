@@ -1,12 +1,12 @@
-import { defineMethod } from '../../../core'
 import {
   GitCommitAction,
   GitSequencer,
   GitCreateBranch
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
+import { defineGitUserActMethod } from './git-user-act-method'
 
 export const GIT_COMMIT_ACTION_METHODS = [
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.createBranch',
     permission: 'workspace',
     share: 'not-shared',
@@ -14,7 +14,7 @@ export const GIT_COMMIT_ACTION_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.createRuntimeGitBranch(params.worktree, params.name, params.startPoint)
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.sequencerContinue',
     permission: 'workspace',
     share: 'not-shared',
@@ -22,7 +22,7 @@ export const GIT_COMMIT_ACTION_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.sequencerContinueRuntimeGit(params.worktree, params.operation)
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.sequencerAbort',
     permission: 'workspace',
     share: 'not-shared',
@@ -32,7 +32,7 @@ export const GIT_COMMIT_ACTION_METHODS = [
         expectedRunIdentity: params.expectedRunIdentity
       })
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.cherryPick',
     permission: 'workspace',
     share: 'not-shared',
@@ -40,7 +40,7 @@ export const GIT_COMMIT_ACTION_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.cherryPickRuntimeGit(params.worktree, params.commitId)
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.revert',
     permission: 'workspace',
     share: 'not-shared',

@@ -1,5 +1,5 @@
 import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
-import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
+import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
 import {
   localBackgroundStreamUnsub,
   localDataUnsub,
@@ -93,7 +93,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         return
       }
       // Its distro's hook relay may idle out once no bridge terminal remains.
-      const wasWslBridgePty = wslBridgePtyPresence.noteExited(payload.id)
+      const wasWslBridgePty = wslLocalPtyPresence.noteExited(payload.id)
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
       // Daemon restart replaces processes while their panes survive.
       const settleRestartStop = payload.replacedByRestart

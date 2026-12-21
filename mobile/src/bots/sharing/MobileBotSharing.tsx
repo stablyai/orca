@@ -12,7 +12,6 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
-import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostBotsListing } from '../host-bot-store'
@@ -240,7 +239,6 @@ function SharingPage(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const clipboard = useClipboardWriter()
   const { read } = props
   const link = read.kind === 'read' ? read.link : null
   const header = (
@@ -315,11 +313,6 @@ function SharingPage(props: {
       </>
     )
   }
-  const copy = () =>
-    void clipboard.writeText(link.url).then(
-      () => props.showToast(t('bots.share.linkCopied', 'Link copied')),
-      () => props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
-    )
   return (
     <>
       {header}
@@ -334,7 +327,7 @@ function SharingPage(props: {
           subtitle={t('bots.share.updatedAt', 'Updated {{date}}', {
             date: botShareDate(link.updatedAt, intlLocale, true)
           })}
-          accessory={<MobileShareLinkCopyButton onPress={copy} />}
+          accessory={<MobileShareLinkCopyButton url={link.url} showToast={props.showToast} />}
         />
         <ListRow
           leading={<RefreshCw size={18} color={colors.textSecondary} />}

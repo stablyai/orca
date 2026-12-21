@@ -30,6 +30,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'orchestration-reader-entry.js',
   'port-scan-command-worker-entry.js',
   'session-scanner-service-entry.js',
+  'wsl-transcript-fs-process-entry.js',
   'session-search-worker-entry.js',
   'worker-thread-child-process-entry.js',
   'claude-profile-setup-worker-entry.js',

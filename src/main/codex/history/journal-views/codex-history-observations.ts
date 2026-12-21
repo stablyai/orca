@@ -93,9 +93,13 @@ export function createCodexHistoryObservations(input: {
           .filter((key) => turn[key] != null)
           .map((key) => [key, turn[key]])
       )
-      // A saved start is Orca's receipt time, which rarely equals Codex's: its status still counts.
+      // A saved start is Orca's receipt time, which rarely equals Codex's: its status still counts,
+      // and a terminal turn may settle a running row, whose content is not final yet.
       target.reported = next.status ?? target.reported
-      const constraints = { ...target.source, ...savedTurnFacts(target.saved) }
+      const constraints = {
+        ...target.source,
+        ...savedTurnFacts(target.saved, terminalHistoryStatus(next.status))
+      }
       const validTurn =
         compatibleHistoryStatus(constraints.status, next.status) &&
         !(constraints.completedAt != null && next.status === 'inProgress') &&

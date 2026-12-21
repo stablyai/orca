@@ -1,5 +1,6 @@
 import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import type { ManagedOrcadDeploymentSummary } from '../../../shared/execution-host/managed-orcad-execution-host'
+import type { EphemeralVmHostLifecycle } from '../../../shared/execution-host/execution-host-health'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RuntimeEnvironmentSource } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -116,6 +117,8 @@ export type MobileDesktopRelayHosts = {
   ) => () => void
   /** The saved server list was edited (added, renamed, removed), here or by the CLI. */
   onCatalogChanged?: (listener: () => void) => () => void
+  /** A recipe VM lifecycle record changed (suspend, wake, cleanup); does not probe hosts. */
+  onVmStateChanged?: (listener: () => void) => () => void
   /** Windowless server events: onChange fires on ready, catalog changes and reconnect replay.
    * catalog is false only for worktreesChanged; repo/project-group writes never emit that event alone. */
   watchChanges: (
@@ -141,6 +144,7 @@ export type MobileDesktopRelayListing = {
   statusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
   sshTargetLabels: ReadonlyMap<string, string>
   sshConnectionStates: ReadonlyMap<string, SshConnectionState>
+  ephemeralVmHosts?: readonly EphemeralVmHostLifecycle[]
 }
 
 export function relayedStatusRewriter(

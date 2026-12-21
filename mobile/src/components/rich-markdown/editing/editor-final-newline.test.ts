@@ -52,6 +52,20 @@ it('adds no final newline to a note that had none', () => {
   expect(changes).toEqual(['# Title\n\nFirst line, edited'])
 })
 
+it('keeps a UTF-8 BOM out of the heading and in the saved note', () => {
+  const { changes } = open('\uFEFF# Release notes\n\nFirst line\n')
+  const editor = document.getElementById('editor')!
+  const heading = editor.querySelector('h1')?.textContent
+
+  editor.lastElementChild!.textContent = 'First line, edited'
+  editor.dispatchEvent(new Event('input'))
+
+  expect({ heading, changes }).toEqual({
+    heading: 'Release notes',
+    changes: ['\uFEFF# Release notes\n\nFirst line, edited\n']
+  })
+})
+
 it('emits empty string when clearing an LF-terminated note, and preserves LF on re-typing', () => {
   const { changes } = open('# Title\n\nFirst line\n')
   const editor = document.getElementById('editor')!

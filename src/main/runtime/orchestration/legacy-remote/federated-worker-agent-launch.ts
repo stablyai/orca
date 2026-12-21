@@ -158,7 +158,12 @@ export async function launchFederatedWorkerAgent(args: {
         })
         const setup: WorkerSetupReceipt = {
           requested: params.setup ?? 'inherit',
-          effective: result.setupTrustMismatch ? 'skip' : setupLaunch.decision,
+          effective:
+            result.setupTrustMismatch ||
+            result.setupReceipt?.state === 'skipped' ||
+            result.setupReceipt?.unapprovedSharedSetupSkipped
+              ? 'skip'
+              : setupLaunch.decision,
           source: args.setupSource,
           hookFound: result.setupReceipt?.hookFound ?? false,
           startupPolicy: result.setupReceipt?.startupPolicy ?? 'start-immediately',

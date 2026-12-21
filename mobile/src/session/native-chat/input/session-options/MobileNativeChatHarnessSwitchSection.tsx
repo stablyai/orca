@@ -273,14 +273,20 @@ export function MobileNativeChatHarnessSwitchFooter({
   harnessSwitch: MobileStructuredHarnessSwitch | null
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
-  if (harnessSwitch?.pendingSwitch) {
+  const pending = harnessSwitch?.pendingSwitch
+  if (harnessSwitch && pending) {
+    const words = t(
+      'chat.harnessSwitch.pendingNextTurn',
+      'Switches to {{agent}} for your next message',
+      { agent: harnessSwitch.targetModelLabel ?? mobileTuiAgentLabel(pending.agent) }
+    )
     return (
       <FooterAction
-        message={t(
-          'chat.harnessSwitch.pendingNextTurn',
-          'Switches to {{agent}} for your next message',
-          { agent: mobileTuiAgentLabel(harnessSwitch.pendingSwitch.agent) }
-        )}
+        message={
+          pending.changedVia === 'cli'
+            ? `${words} · ${t('chat.harnessSwitch.viaCli', 'via CLI')}`
+            : words
+        }
         actionLabel={t('common.cancel', 'Cancel')}
         disabled={harnessSwitch.switching || harnessSwitch.unavailableReason === 'host-unreachable'}
         onAction={() => void harnessSwitch.cancelSwitch()}

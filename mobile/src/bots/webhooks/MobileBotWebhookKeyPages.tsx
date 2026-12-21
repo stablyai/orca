@@ -1,5 +1,5 @@
 // The desktop's Rotate key and signing secret dialogs, as pages inside Settings like its other confirms.
-import { useState, useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import {
   webhookAdapterGeneratesSecret,
@@ -19,6 +19,7 @@ import {
   ChoiceRows,
   DrillRow
 } from '../../host-screen/workspace-options/workspace-option-rows'
+import { useMobileCopyResult } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
@@ -138,6 +139,23 @@ export function MobileBotWebhookSecret(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
+  const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
+    t('bots.webhooks.secret.copied', 'Secret copied')
+  )
+  const copyAttempt = useRef(0)
+  // Surface a late clipboard failure on the parent toast even after Done/Back unmounts this page.
+  const copySecret = async (value: string) => {
+    const attempt = ++copyAttempt.current
+    try {
+      await clipboard.writeText(value)
+      return true
+    } catch {
+      if (attempt === copyAttempt.current) {
+        props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
+      }
+      return false
+    }
+  }
   const [adapter, setAdapter] = useState<WebhookAdapterId>(props.hook.adapter ?? 'standard')
   const [mode, setMode] = useState<'generate' | 'paste'>('generate')
   const [secret, setSecret] = useState('')
@@ -167,6 +185,7 @@ export function MobileBotWebhookSecret(props: {
   if (generated) {
     return (
       <>
+        {copyAnnouncement}
         <SheetHeader
           title={t('bots.webhooks.secret.generatedTitle', 'Signing secret ready')}
           trailing={{ label: t('bots.webhooks.secret.done', 'Done'), onPress: finish }}
@@ -187,16 +206,12 @@ export function MobileBotWebhookSecret(props: {
             subtitleMono
             accessory={
               <MobileBotTextButton
-                label={t('bots.webhooks.copy', 'Copy')}
+                label={
+                  copiedKey === props.hook.hookId ? copiedLabel : t('bots.webhooks.copy', 'Copy')
+                }
                 accessibilityLabel={t('bots.webhooks.secret.copy', 'Copy secret')}
                 accent
-                onPress={() =>
-                  void clipboard.writeText(generated.secret).then(
-                    () => props.showToast(t('bots.webhooks.secret.copied', 'Secret copied')),
-                    () =>
-                      props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
-                  )
-                }
+                onPress={() => void runCopy(props.hook.hookId, () => copySecret(generated.secret))}
               />
             }
           />

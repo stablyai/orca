@@ -74,6 +74,8 @@ export function classifyPRRefreshError(err: unknown): PRRefreshErrorType {
     code === 'enoent' ||
     lower.includes('spawn gh enoent') ||
     lower.includes('gh: command not found') ||
+    // dash (`sh: 1: gh: not found`) and BusyBox sh word it this way.
+    lower.includes('gh: not found') ||
     lower.includes("'gh' is not recognized")
   ) {
     return 'gh_unavailable'

@@ -1,8 +1,8 @@
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import {
+  canUseRepoWideTrust,
   isOrcaHookContentApproved,
   isOrcaHookRepoIdOnSeveralHosts,
-  isOrcaHookRepoTrusted,
   type OrcaHookTrustKind,
   withOrcaHookRepoAlwaysTrusted,
   withOrcaHookScriptConfirmed
@@ -11,7 +11,12 @@ import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../../src/shared/hashing/orc
 import type { SetupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
-import { taskUiStateWrite } from '../../tasks/screen-state/mobile-task-runtime-operations'
+import {
+  orcaHookTrustMutationWrite,
+  taskUiStateRead,
+  taskUiStateWrite
+} from '../../tasks/screen-state/mobile-task-runtime-operations'
+import { newWorkspaceUiTrustSchema } from './runtime/new-workspace-reply-schema'
 import { repoSetupHooksRead } from './mobile-workspace-source-operations'
 
 export type SetupHookTrust = {
@@ -33,10 +38,10 @@ export function isOrcaHookTrusted(
   repoId: string,
   kind: OrcaHookTrustKind,
   contentHash: string,
-  options: { sharedFolderArchive?: boolean } = {}
+  _options: { sharedFolderArchive?: boolean } = {}
 ): boolean {
   return (
-    (repos !== null && isOrcaHookRepoTrusted(trust, repos, repoId, options)) ||
+    (repos !== null && canUseRepoWideTrust(trust, repos, repoId)) ||
     isOrcaHookContentApproved(trust, repoId, kind, contentHash)
   )
 }
@@ -78,7 +83,7 @@ export async function resolveCreateSetupApproval(args: {
   createSource: SetupHooksCreateSource
 }): Promise<{ approved: CreateSetupApproval } | { ask: OrcaHookTrustPrompt }> {
   const repoId = args.repo.id
-  if (isOrcaHookRepoTrusted(args.trust, args.repos, repoId)) {
+  if (canUseRepoWideTrust(args.trust, args.repos, repoId)) {
     return { approved: {} }
   }
   // Older hosts ignore createSource and report the project checkout's setup.
@@ -133,20 +138,97 @@ type HookTrustApproval = {
   alwaysTrust: boolean
 }
 
+function isMissingAtomicHookTrustMethod(
+  error: { code?: string; message?: string } | undefined
+): boolean {
+  return (
+    error?.code === 'method_not_found' ||
+    (error?.code === 'forbidden' &&
+      Boolean(error.message?.toLowerCase().includes('not available to mobile clients')))
+  )
+}
+
 /** Run once stores nothing and Always trust stores repo trust; same-id repos also keep this version. */
 export async function persistOrcaHookTrustApproval(
   args: HookTrustApproval & { kind: OrcaHookTrustKind }
 ): Promise<PersistedTrustedOrcaHooks> {
-  const confirmed = usesVersionedOrcaHookTrust(args.repos, args.repoId)
+  const versionOnly = usesVersionedOrcaHookTrust(args.repos, args.repoId)
+  const confirmed = versionOnly
     ? withOrcaHookScriptConfirmed(args.trust, args.repoId, args.kind, args.contentHash)
     : args.trust
   const next = args.alwaysTrust ? withOrcaHookRepoAlwaysTrusted(confirmed, args.repoId) : confirmed
-  if (next !== args.trust) {
+  if (next === args.trust) {
+    return next
+  }
+  const mutations = [
+    ...(versionOnly
+      ? [
+          {
+            action: 'confirm' as const,
+            repoId: args.repoId,
+            kind: args.kind,
+            contentHash: args.contentHash
+          }
+        ]
+      : []),
+    ...(args.alwaysTrust ? [{ action: 'alwaysTrust' as const, repoId: args.repoId }] : [])
+  ]
+  let persisted: PersistedTrustedOrcaHooks | null = null
+  for (const mutation of mutations) {
+    const response = await orcaHookTrustMutationWrite.request(args.client, mutation)
+    if (!response.ok && isMissingAtomicHookTrustMethod(response.error)) {
+      persisted = null
+      break
+    }
+    const result = orcaHookTrustMutationWrite.interpret(response)
+    persisted = newWorkspaceUiTrustSchema.parse(result)?.trustedOrcaHooks ?? next
+  }
+  if (persisted !== null) {
+    return persisted
+  }
+  // Re-read authoritative trust before legacy ui.set fallback so concurrent revocations are not restored.
+  const readResponse = await taskUiStateRead.request(args.client, undefined)
+  if (!readResponse.ok) {
+    throw new Error(readResponse.error?.message || 'Could not load current orca.yaml approvals.')
+  }
+  const rawResult = readResponse.result
+  if (
+    !rawResult ||
+    typeof rawResult !== 'object' ||
+    !('ui' in rawResult) ||
+    !rawResult.ui ||
+    typeof rawResult.ui !== 'object' ||
+    Array.isArray(rawResult.ui)
+  ) {
+    throw new Error('Could not load current orca.yaml approvals.')
+  }
+  const rawUi = rawResult.ui
+  if (
+    'trustedOrcaHooks' in rawUi &&
+    rawUi.trustedOrcaHooks !== undefined &&
+    (rawUi.trustedOrcaHooks === null ||
+      typeof rawUi.trustedOrcaHooks !== 'object' ||
+      Array.isArray(rawUi.trustedOrcaHooks))
+  ) {
+    throw new Error('Could not load current orca.yaml approvals.')
+  }
+  const parsedUi = newWorkspaceUiTrustSchema.parse(rawResult)
+  if (!parsedUi) {
+    throw new Error('Could not load current orca.yaml approvals.')
+  }
+  const latestTrust = parsedUi.trustedOrcaHooks ?? {}
+  const latestConfirmed = versionOnly
+    ? withOrcaHookScriptConfirmed(latestTrust, args.repoId, args.kind, args.contentHash)
+    : latestTrust
+  const latestNext = args.alwaysTrust
+    ? withOrcaHookRepoAlwaysTrusted(latestConfirmed, args.repoId)
+    : latestConfirmed
+  if (latestNext !== latestTrust) {
     taskUiStateWrite.interpret(
-      await taskUiStateWrite.request(args.client, { trustedOrcaHooks: next })
+      await taskUiStateWrite.request(args.client, { trustedOrcaHooks: latestNext })
     )
   }
-  return next
+  return latestNext
 }
 
 export function persistSetupHookTrustApproval(

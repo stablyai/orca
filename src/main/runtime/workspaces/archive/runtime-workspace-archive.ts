@@ -18,6 +18,7 @@ import {
 } from '../catalog/runtime-worktree-selection'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 import { RuntimeNestedWorktreeRemoval } from '../removal/runtime-nested-worktree-removal'
+import { readUnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
 
 export type ArchiveManagedWorktreeResult = {
   worktreeId: string
@@ -190,6 +191,7 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
         settings: store.getSettings(),
         runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
         shouldUseSetupRunner: false,
+        trust: readUnattendedSetupTrustContext(this),
         warning: includeCopyWarning
       })
       return setup.warning

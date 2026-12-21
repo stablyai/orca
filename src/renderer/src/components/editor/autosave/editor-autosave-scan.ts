@@ -35,7 +35,7 @@ export function createEditorAutoSaveScan(
   const scanAutoSave = (): void => {
     const state = store.getState()
     holds.flagOverdue(state)
-    releaseNonUtf8PausesWithoutDirtyTab(state.openFiles)
+    releaseNonUtf8PausesWithoutDirtyTab(state.openFiles, state)
     const due = editorAutoSaveDueRecords(state, holds.isHeld)
     for (const key of timers.keys()) {
       if (!due.has(key)) {

@@ -289,7 +289,6 @@ export default function RichMarkdownEditor({
     handleLinkSave,
     handleLinkRemove,
     handleLinkEditCancel,
-    handleLinkCopy,
     toggleLinkFromToolbar,
     cancelHoverBubble,
     onBubblePointerEnter,
@@ -384,7 +383,6 @@ export default function RichMarkdownEditor({
         handleLinkSave,
         handleLinkRemove,
         handleLinkEditCancel,
-        handleLinkCopy,
         onBubblePointerEnter,
         onBubblePointerLeave,
         setIsEditingLink

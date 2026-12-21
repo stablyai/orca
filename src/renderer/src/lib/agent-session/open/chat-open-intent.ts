@@ -79,7 +79,9 @@ export function watchChatOpenIntent(key?: string): ChatOpenIntent {
         !botThreadPaneHoverIsFocusing()
       if (
         !watch.navigating &&
-        (state.activeView !== previous.activeView ||
+        ((previous.activeOrcaProfileId != null &&
+          state.activeOrcaProfileId !== previous.activeOrcaProfileId) ||
+          state.activeView !== previous.activeView ||
           state.activeWorktreeId !== previous.activeWorktreeId ||
           (state.activeWorkspaceKey ?? state.activeWorktreeId) !==
             (previous.activeWorkspaceKey ?? previous.activeWorktreeId) ||

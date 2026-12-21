@@ -63,6 +63,8 @@ export const CloseTab = lazyZodSchema(() =>
     // Absent preserves legacy user closes; lifecycle intent uses the evidence-bearing method.
     // Send replay only with SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY after reconnect.
     reason: z.enum(['user', 'replay']).optional(),
+    // A retry for a retired tab requires an explicit provider shutdown receipt.
+    retiredChatSessionId: z.string().min(1).optional(),
     // Confirmed pinned-tab close; gate on SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY because old hosts strip and refuse.
     force: z.literal(true).optional(),
     // Closes the tab in the list a viewer watches (another person's); absent, the caller's own.

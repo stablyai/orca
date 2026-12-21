@@ -6,7 +6,8 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { resolveMarkdownPreviewAddReviewNoteKey } from '../review/markdown-preview-annotation-shortcut'
 import {
   findMarkdownPreviewAnchorElement,
-  getMarkdownPreviewAnchorScrollTop
+  getMarkdownPreviewAnchorScrollTop,
+  scrollMarkdownPreviewToTopAnchor
 } from './markdown-preview-anchor-navigation'
 import { cancelMarkdownPreviewEditorRevealFrames } from '../links/markdown-preview-editor-reveal'
 import { clearMarkdownPreviewReviewTimers } from '../review/markdown-preview-review-timer-cleanup'
@@ -16,6 +17,8 @@ import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-
 import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+
+const MAX_INITIAL_ANCHOR_ATTEMPTS = 30
 
 export function useMarkdownPreviewViewport({
   foundation,
@@ -144,7 +147,7 @@ export function useMarkdownPreviewViewport({
     [cleanupPreviewSurfaceTimers, reviewNotesCopyMountedRef, rootRef]
   )
 
-  const scrollToAnchor = useCallback(
+  const revealAnchor = useCallback(
     (rawAnchor: string): boolean => {
       if (largePreview) {
         return largeNavigationRef?.current?.anchor(rawAnchor) ?? false
@@ -168,17 +171,18 @@ export function useMarkdownPreviewViewport({
     [bodyRef, rootRef, largeNavigationRef, largePreview]
   )
 
+  const scrollToAnchor = useCallback(
+    // Why: HTML sends "#" to the top before matching ids; the outline reaches empty slugs via revealAnchor.
+    (rawAnchor: string): boolean =>
+      (rawAnchor !== '' && revealAnchor(rawAnchor)) ||
+      scrollMarkdownPreviewToTopAnchor(rootRef.current, rawAnchor),
+    [revealAnchor, rootRef]
+  )
+
   const scrollToSourceLine = useCallback(
     (line: number): boolean =>
       largePreview ? (largeNavigationRef?.current?.sourceLine(line) ?? false) : false,
     [largeNavigationRef, largePreview]
-  )
-
-  const navigateToTableOfContentsItem = useCallback(
-    (id: string): void => {
-      scrollToAnchor(id)
-    },
-    [scrollToAnchor]
   )
 
   useMarkdownPreviewDomSearch(foundation, largePreview)
@@ -197,14 +201,16 @@ export function useMarkdownPreviewViewport({
     let attempts = 0
 
     const tryRevealAnchor = (): void => {
-      if (scrollToAnchor(initialAnchor)) {
+      attempts += 1
+      // Why: top fallback only on the last try, so a late id="top" still wins.
+      const reveal = attempts < MAX_INITIAL_ANCHOR_ATTEMPTS ? revealAnchor : scrollToAnchor
+      if (reveal(initialAnchor)) {
         lastAppliedInitialAnchorRef.current = initialAnchor
         onInitialAnchorSettled?.()
         return
       }
 
-      attempts += 1
-      if (attempts < 30) {
+      if (attempts < MAX_INITIAL_ANCHOR_ATTEMPTS) {
         frameId = window.requestAnimationFrame(tryRevealAnchor)
       } else {
         onInitialAnchorSettled?.()
@@ -219,6 +225,7 @@ export function useMarkdownPreviewViewport({
     largeDocument,
     lastAppliedInitialAnchorRef,
     onInitialAnchorSettled,
+    revealAnchor,
     scrollToAnchor
   ])
 
@@ -314,7 +321,7 @@ export function useMarkdownPreviewViewport({
     setRootRef,
     scrollToAnchor,
     scrollToSourceLine,
-    navigateToTableOfContentsItem
+    navigateToTableOfContentsItem: revealAnchor
   }
 }
 

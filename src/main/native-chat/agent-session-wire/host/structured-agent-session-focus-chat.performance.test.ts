@@ -165,6 +165,13 @@ async function seedWarmIdleClaudeChat(size: number, io: ReturnType<typeof countI
   await snapshotSeen.promise
   await host.serialize(SESSION, async () => {})
   await host.drainStatusWrites()
+  // The snapshot is emitted before the subscriber finishes publishing work and live text.
+  const { subscribers } = host.collaboratorsForTests()
+  await vi.waitFor(() => expect(subscribers.retention(new Set())).toHaveLength(0), {
+    interval: 5,
+    timeout: 10_000
+  })
+  expect(subscribers.subscriberCount(SESSION)).toBe(1)
   expect(host.hasSession(SESSION)).toBe(true)
 
   return {

@@ -3,6 +3,7 @@
 import { ownedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
 import type { EditorDraft } from '../persistence/workspace-layout-beside'
 import { sameJson } from '../persistence/workspace-layout-load-report'
+import { applyWorkspaceFieldsWithCloses } from './workspace-layout-closed-tabs'
 import { extractPublishedPaneBinding } from './workspace-layout-pane-records'
 import type { PublishedTab, PublishedWorkspaceLayout } from './workspace-layout-published'
 import type {
@@ -294,7 +295,7 @@ export function applyPublishedLayoutRecordChanges(
   change: WorkspaceLayoutRecordChanges
 ): PublishedLayoutRecords {
   return {
-    workspace: change.workspace ?? records.workspace,
+    workspace: applyWorkspaceFieldsWithCloses(records.workspace, change),
     tabs: applyKind(records.tabs, change.tabs, RECORD_KEYS.tabs, true),
     paneTrees: applyKind(records.paneTrees, change.paneTrees, RECORD_KEYS.paneTrees, false),
     bindings: applyKind(records.bindings, change.bindings, RECORD_KEYS.bindings, false),

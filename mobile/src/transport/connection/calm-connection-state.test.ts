@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   CALM_STATUS_IDLE,
   CALM_STATUS_REVEAL_DELAY_MS
 } from '../../../../src/shared/remote-runtime/connection-status/calm-status-reveal'
 import { stepCalmConnectionState } from './calm-connection-state'
+import {
+  getLastBackgroundResumeAt,
+  isAppInBackground,
+  recordSocketDeadlineAppState,
+  subscribeAppBackgroundState
+} from './socket-deadline-clock'
 
 describe('stepCalmConnectionState background handling', () => {
   it('does not exhaust the calm reveal window during background suspension before foreground return', () => {
@@ -94,5 +100,47 @@ describe('stepCalmConnectionState background handling', () => {
       resumedAt: 12_000
     })
     expect(afterReturn.presented).toBe('reconnecting')
+  })
+
+  it('keeps background state across iOS background -> inactive -> active until active records resume', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(10_000)
+    const wakes = vi.fn()
+    const unsubscribe = subscribeAppBackgroundState(wakes)
+    try {
+      recordSocketDeadlineAppState('active')
+      wakes.mockClear()
+      const resumeBefore = getLastBackgroundResumeAt()
+
+      // Foreground inactive (e.g. Control Center) does not enter background or record resume.
+      recordSocketDeadlineAppState('inactive')
+      expect(isAppInBackground()).toBe(false)
+      recordSocketDeadlineAppState('active')
+      expect(getLastBackgroundResumeAt()).toBe(resumeBefore)
+      expect(wakes).not.toHaveBeenCalled()
+
+      // Leaving the app on iOS: inactive -> background.
+      recordSocketDeadlineAppState('inactive')
+      recordSocketDeadlineAppState('background')
+      expect(isAppInBackground()).toBe(true)
+      expect(wakes).toHaveBeenCalledTimes(1)
+
+      // Returning on iOS: background -> inactive -> active.
+      vi.advanceTimersByTime(60_000)
+      recordSocketDeadlineAppState('inactive')
+      expect(isAppInBackground()).toBe(true)
+      expect(getLastBackgroundResumeAt()).toBe(resumeBefore)
+      expect(wakes).toHaveBeenCalledTimes(1)
+
+      vi.advanceTimersByTime(500)
+      recordSocketDeadlineAppState('active')
+      expect(isAppInBackground()).toBe(false)
+      expect(getLastBackgroundResumeAt()).toBe(70_500)
+      expect(wakes).toHaveBeenCalledTimes(2)
+    } finally {
+      unsubscribe()
+      recordSocketDeadlineAppState('active')
+      vi.useRealTimers()
+    }
   })
 })

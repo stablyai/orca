@@ -62,6 +62,10 @@ export type CodexAppServerConnection = {
   close: () => Promise<boolean>
   /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections. */
   markOutdated?: () => void
+  /** Drains a shared server whose in-memory auth is stale and marks siblings for auth retirement. */
+  markAuthRetired?: () => void
+  /** True once this connection's shared server had its auth retired. */
+  readonly authRetired?: boolean
   /** The last close's separate root and workload observations. */
   readonly closeResult?: ProviderProcessCloseResult | null
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */
@@ -98,6 +102,8 @@ export type CodexAppServerConnection = {
     spawnSources?: CodexThreadSpawnSources
     /** The last seq of this attach's replay (lines the daemon spooled before it); 0 when none. */
     replayThrough?: () => number
+    /** True while dispatching a notification replayed from pre-attach daemon output on a shared server. */
+    replaying?: () => boolean
     /** Handed (or being handed) to its daemon: an exit reported now is no observation of it. */
     handedOff?: () => boolean
     /** Relay connection dropped before proving the remote process exited. */

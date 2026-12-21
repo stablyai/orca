@@ -23,6 +23,7 @@ import { BRIDGE_SWAP_SAFE_NOTIFY } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY } from '../page-lifecycle/bridge-connector-return'
 import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
+import { pageFaultStacks } from '../protocol/bridge-page-fault-stacks'
 import {
   BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY,
   BRIDGE_TERMINAL_KEY_RAIL_GRANT
@@ -49,7 +50,7 @@ export type BridgeClientNotifications = {
   notifyStorageWrite: (key: string, value: string | null) => boolean
   notifyHaptics: (kind: BridgeHapticsKind) => boolean
   notifyLivenessProbe: () => void
-  notifyPageFault: (error: unknown) => boolean
+  notifyPageFault: (error: unknown, componentStack?: string | null) => boolean
   notifyPagePainted: () => void
   notifyBackClaim: (claimed: boolean) => void
   notifyPageLocation: (href: string) => void
@@ -131,7 +132,7 @@ export function createBridgeClientNotifications(
     notifyLivenessProbe: () => {
       post({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: BRIDGE_LIVENESS_PROBE_NOTIFY })
     },
-    notifyPageFault: (error) => {
+    notifyPageFault: (error, componentStack) => {
       if (deps.isClosed() || !deps.hasGrant(BRIDGE_FAULT_GRANT)) {
         return false
       }
@@ -139,7 +140,8 @@ export function createBridgeClientNotifications(
         v: BRIDGE_PROTOCOL_VERSION,
         type: 'notify',
         name: BRIDGE_FAULT_GRANT,
-        error: captureBridgeError(error)
+        error: captureBridgeError(error),
+        ...pageFaultStacks(error, componentStack)
       })
     },
     notifyPagePainted: () => {

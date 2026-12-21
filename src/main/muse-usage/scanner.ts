@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
-import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
 import {
   createUsageWorktreeResolver,
@@ -70,7 +70,7 @@ export async function parseMuseUsageFile(
   const occurrencesByContentKey = new Map<string, number>()
   let hasDeferredClaims = false
   // A later size change reparses incomplete JSON tail lines.
-  for await (const { line } of readJsonlLinesFromOffset(input.info.path, 0)) {
+  await visitJsonlLinesFromOffset(input.info.path, 0, (line) => {
     for (const parsed of parseMuseUsageLine(line, context)) {
       // Ordinals distinguish identical records within one log while preserving fork-copy deduplication.
       const occurrence = occurrencesByContentKey.get(parsed.eventKey) ?? 0
@@ -86,7 +86,7 @@ export async function parseMuseUsageFile(
         events.push(attributed)
       }
     }
-  }
+  })
   return {
     path: input.info.path,
     mtimeMs: input.info.mtimeMs,

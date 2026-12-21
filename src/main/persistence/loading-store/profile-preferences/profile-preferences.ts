@@ -27,6 +27,7 @@ import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
   createSettingsFlushRollback,
+  shouldRollbackSettingsOnIndeterminate,
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -163,7 +164,7 @@ export class ProfilePreferences {
             }
           }
         },
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
+        rollbackOnIndeterminate: shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
       }
     })
     publishLiveChanges(options.originWebContentsId)
@@ -179,6 +180,10 @@ export class ProfilePreferences {
   isStatusBarItemEnabled(item: StatusBarItem): boolean {
     const items = this[profilePreferencesContext].runtime.state.ui?.statusBarItems
     return (items ?? DEFAULT_STATUS_BAR_ITEMS).includes(item)
+  }
+
+  getActivityBarPosition(): PersistedState['ui']['activityBarPosition'] {
+    return this[profilePreferencesContext].runtime.state.ui?.activityBarPosition
   }
 
   getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
@@ -256,11 +261,8 @@ export class ProfilePreferences {
   }
 
   getChatUiLaunchTipVariant(): ChatUiLaunchTipVariant {
-    return chatUiLaunchTipVariant(
-      parseChatUiLaunchTipAudience(
-        this[profilePreferencesContext].runtime.state.chatUiLaunchTipAudience
-      )
-    )
+    const { state } = this[profilePreferencesContext].runtime
+    return chatUiLaunchTipVariant(parseChatUiLaunchTipAudience(state.chatUiLaunchTipAudience))
   }
 
   getGitHubCache(): PersistedState['githubCache'] {

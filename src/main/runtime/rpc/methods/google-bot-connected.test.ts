@@ -86,6 +86,7 @@ vi.mock('../../../bots/bot-chat-session', async (actual) => {
         createChat: async () => {},
         showTab: async () => {},
         closeChat: async () => ({ stopped: true }),
+        moveRunChat: async () => {},
         dropUnreadMail: async () => {}
       })
   }

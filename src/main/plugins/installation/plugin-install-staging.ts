@@ -148,6 +148,8 @@ export async function installStagedPluginTree(input: {
   release?: PluginCatalogRelease
   /** Trusted bundled bytes may restore an immutable directory damaged on disk. */
   repairCorruptedVersion?: boolean
+  /** Bytes approved at staging; refuse before copying if the source changed. */
+  expectedContentHash?: string
   blockedPluginReason?: (pluginKey: string) => string | null
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
@@ -164,6 +166,12 @@ export async function installStagedPluginTree(input: {
   })
   if (!sourceInspection.ok) {
     return sourceInspection
+  }
+  if (
+    input.expectedContentHash !== undefined &&
+    sourceInspection.contentHash !== input.expectedContentHash
+  ) {
+    return { ok: false, error: 'the plugin folder changed while it was being installed; run again' }
   }
   const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
   if (trustError) {

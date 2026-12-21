@@ -168,7 +168,7 @@ function DescriptionField({
         agent: getAgentLabel(onlySignedOutAgent)
       })
     : allSignedOut
-      ? t('bots.avatar.generate.signInToGenerate', 'Sign in to generate…')
+      ? t('bots.avatar.generate.signInForPicture', 'Sign in to generate a picture')
       : t('bots.avatar.generate.placeholder', 'Describe a look…')
   const agentMenu = (
     <AvatarGenerateAgentMenu
@@ -184,7 +184,14 @@ function DescriptionField({
   )
   if (allSignedOut) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2">
+      <div
+        className={cn(
+          'flex items-center gap-2',
+          onlySignedOutAgent
+            ? 'justify-between rounded-md border border-border px-2.5 py-2'
+            : 'flex-col text-center'
+        )}
+      >
         <span className="text-xs text-muted-foreground">{placeholder}</span>
         {agentMenu}
       </div>

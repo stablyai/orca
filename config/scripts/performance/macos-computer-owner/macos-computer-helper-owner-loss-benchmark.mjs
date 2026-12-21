@@ -14,6 +14,7 @@ import {
 } from './macos-computer-helper-owner-loss-metrics.mjs'
 import {
   benchmarkTrialNeedsCleanup,
+  buildBenchmarkArtifacts,
   parseBenchmarkTrialResult,
   processIdentityIsCurrent,
   signalProcessIdentity,
@@ -420,17 +421,6 @@ function electronPath() {
   )
 }
 
-function buildArtifacts() {
-  execFileSync('pnpm', ['exec', 'electron-vite', 'build'], {
-    cwd: repoRoot,
-    stdio: 'inherit'
-  })
-  execFileSync('pnpm', ['build:computer-macos'], {
-    cwd: repoRoot,
-    stdio: 'inherit'
-  })
-}
-
 function artifactSha256(artifactPath) {
   return createHash('sha256').update(readFileSync(artifactPath)).digest('hex')
 }
@@ -523,7 +513,7 @@ function runTrial(executable, expectation) {
   return parsedResult
 }
 
-function runBenchmark() {
+async function runBenchmark() {
   if (process.platform !== 'darwin') {
     throw new Error('The computer-use helper owner benchmark is macOS-only')
   }
@@ -535,7 +525,7 @@ function runBenchmark() {
   if (dirty) {
     throw new Error('Commit or stash changes before running the provenance-bound benchmark')
   }
-  buildArtifacts()
+  await buildBenchmarkArtifacts(repoRoot)
   if (!existsSync(sidecarPath) || !existsSync(helperPath)) {
     throw new Error('Fresh production sidecar/helper build did not produce the expected artifacts')
   }
@@ -610,5 +600,5 @@ if (process.env[INTERNAL_ENV] === '1') {
     app.quit()
   }
 } else {
-  runBenchmark()
+  await runBenchmark()
 }

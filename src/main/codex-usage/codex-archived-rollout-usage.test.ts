@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
 import { join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import type { CodexUsagePersistedFile } from './types'
 
 const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
@@ -100,6 +101,47 @@ it('keeps Codex usage totals stable when a rollout is archived and restored', as
   copyFileSync(archivedPath, activePath)
   expect(await scanTotals()).toEqual(expected)
   rmSync(archivedPath)
+  expect(await scanTotals()).toEqual(expected)
+})
+
+it('keeps Codex usage totals stable when an archived rollout is compressed to .jsonl.zst', async () => {
+  const codexHome = join(fakeHomeDir, '.codex')
+  const rolloutName = 'rollout-2026-12-01T12-00-00-0199a000-0000-7000-8000-000000000001.jsonl'
+  const activePath = join(codexHome, 'sessions', '2026', '12', '01', rolloutName)
+  const compressedPath = join(codexHome, 'archived_sessions', `${rolloutName}.zst`)
+  const corruptPath = join(
+    codexHome,
+    'archived_sessions',
+    'rollout-2026-12-02T12-00-00-0199a000-0000-7000-8000-000000000002.jsonl.zst'
+  )
+  const content = [
+    `${JSON.stringify({
+      type: 'session_meta',
+      payload: { id: 'compressed-session', cwd: join(fakeHomeDir, 'repo') }
+    })}\n`,
+    usageRecord('2026-12-01T12:00:00.000Z', 30, 30),
+    usageRecord('2026-12-01T12:05:00.000Z', 12, 42)
+  ].join('')
+  mkdirSync(join(codexHome, 'sessions', '2026', '12', '01'), { recursive: true })
+  mkdirSync(join(codexHome, 'archived_sessions'), { recursive: true })
+  writeFileSync(activePath, content)
+
+  let previous: CodexUsagePersistedFile[] = []
+  const scanTotals = async () => {
+    const result = await scanCodexUsageFiles([], previous)
+    previous = result.processedFiles
+    return result.dailyAggregates.map((day) => [day.day, day.totalTokens, day.eventCount])
+  }
+  const expected = [['2026-12-01', 42, 2]]
+
+  expect(await scanTotals()).toEqual(expected)
+  writeFileSync(compressedPath, zstdCompressSync(Buffer.from(content)))
+  // Both plain and compressed copies can be visible mid-archive; each event counts once.
+  expect(await scanTotals()).toEqual(expected)
+  rmSync(activePath)
+  expect(await scanTotals()).toEqual(expected)
+  // Corrupt archives do not break scans.
+  writeFileSync(corruptPath, Buffer.from('not-a-valid-zstd-frame'))
   expect(await scanTotals()).toEqual(expected)
 })
 

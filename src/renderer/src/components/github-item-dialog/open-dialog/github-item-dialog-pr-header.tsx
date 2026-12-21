@@ -20,6 +20,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export function GitHubItemDialogPRHeader({
   workItem,
+  repoLabel,
   backLabel,
   onClose,
   localState,
@@ -32,6 +33,7 @@ export function GitHubItemDialogPRHeader({
   handleCopyWorkItemLink
 }: {
   workItem: GitHubWorkItem
+  repoLabel: string | null
   backLabel: string
   onClose: () => void
   localState: GitHubWorkItem['state']
@@ -67,7 +69,10 @@ export function GitHubItemDialogPRHeader({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
             <WorkItemStateBadge item={{ ...workItem, state: localState }} />
-            <span className="font-mono">#{workItem.number}</span>
+            <span className="inline-flex max-w-full min-w-0 items-baseline gap-1.5 font-mono">
+              {repoLabel ? <span className="min-w-0 truncate">{repoLabel}</span> : null}
+              <span className="shrink-0">#{workItem.number}</span>
+            </span>
             <span>
               {workItem.type === 'pr'
                 ? t('auto.components.GitHubItemDialog.a2495e4784', 'Pull request')
@@ -142,6 +147,9 @@ export function GitHubItemDialogPRHeader({
                 : t('auto.components.GitHubItemDialog.c43fe79ee0', 'Copy GitHub link')}
             </TooltipContent>
           </Tooltip>
+          <span role="status" className="sr-only">
+            {linkCopied && t('auto.components.GitHubItemDialog.2e77dc2053', 'GitHub link copied')}
+          </span>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

@@ -207,7 +207,8 @@ it('suppresses a quiet tool while ask waits on its question and resumes after th
     getOrchestrationDb: () => db,
     waitForMessage: waiters.wait.bind(waiters),
     notifyMessageWaiters: waiters.notify.bind(waiters),
-    notifyMessageArrived: () => {}
+    notifyMessageArrived: () => {},
+    hasMessageWaiterFor: () => false
   }
   worker.write('tool', {
     ...toolCall('running'),
@@ -823,7 +824,8 @@ it('skips the 2-hour follow-up without a running root turn and pauses it during 
     getOrchestrationDb: () => db,
     waitForMessage: waiters.wait.bind(waiters),
     notifyMessageWaiters: waiters.notify.bind(waiters),
-    notifyMessageArrived: () => {}
+    notifyMessageArrived: () => {},
+    hasMessageWaiterFor: () => false
   }
   const answer = waitForQuestionAnswer({
     runtime,

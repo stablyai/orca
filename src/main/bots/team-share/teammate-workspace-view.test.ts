@@ -14,7 +14,7 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { makeTestBot } from '../bot.test-fixture'
@@ -164,7 +164,7 @@ beforeEach(() => {
       }
     })
   )
-  dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
+  dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 })
 
 afterEach(() => {
@@ -426,7 +426,7 @@ describe('a workspace teammate on a shared agent', () => {
 describe('a workspace teammate’s calls', () => {
   /** Whether the tier admits `method` with `params`, before its handler runs. */
   async function admits(method: string, params: unknown) {
-    const found = ALL_RPC_METHODS.find((candidate) => candidate.name === method)
+    const found = await dispatcher.ensureMethodLoaded(method)
     if (!found) {
       throw new Error(`no method ${method}`)
     }
@@ -565,8 +565,10 @@ async function openTabStream(scope: RpcCallerScope) {
     fake({ snapshots: [tabs(HOME, [ALICES_CHAT]), tabs(WORKER, [])], changeSequence: 1 })
   )
   const frames: z.infer<typeof StreamedTabs>[] = []
+  const method = 'session.tabs.subscribeAll'
+  await dispatcher.ensureMethodLoaded(method)
   void dispatcher.dispatchStreamingObjects(
-    { id: 't1', authToken: '', method: 'session.tabs.subscribeAll', params: null },
+    { id: 't1', authToken: '', method, params: null },
     (response) => {
       if (response.ok) {
         frames.push(StreamedTabs.parse(response.result))

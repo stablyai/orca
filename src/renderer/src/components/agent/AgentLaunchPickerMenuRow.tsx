@@ -47,6 +47,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   initialEffort,
   openSetup,
   onSetupOpenChange,
+  returnFocus,
   label = entry.label,
   searchDefault,
   source,
@@ -67,6 +68,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   initialModel?: string
   initialEffort?: string
   openSetup: string | null
+  returnFocus?: () => void
   onSetupOpenChange: (
     setup: {
       id: string
@@ -160,6 +162,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
       seed={initial ?? source}
       terminalBlocked={terminalBlocked}
       open={openSetup === setupId}
+      returnFocus={returnFocus}
       disabled={disabled || setupDisabled || !entry.surfaces.length}
       onOpenChange={(next) => {
         if (next || openSetup === setupId) {

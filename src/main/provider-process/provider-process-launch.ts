@@ -1,5 +1,6 @@
 import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { removeAppImageRuntimeEnv } from '../pty/shell-startup/appimage-terminal-env'
+import { boundWindowsPathEnv } from '../../shared/shell/launch/windows-path-budget'
 
 export type ProviderProcessLaunch = {
   command: string
@@ -24,5 +25,6 @@ export function resolveProviderChildEnv(
   for (const key of launch.envToDelete ?? []) {
     delete childEnv[key]
   }
+  boundWindowsPathEnv(childEnv)
   return childEnv
 }

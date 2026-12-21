@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { LoaderCircle, RefreshCw, X } from 'lucide-react'
+import { ArrowUpRight, LoaderCircle, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -162,6 +162,7 @@ function UpNextRow({
   const t = useTranslate()
   const Icon = item.source ? SOURCE_ICONS[item.source] : null
   const link = item.link
+  const sourceLabel = link ? suggestionLinkLabel(link) : null
   // The panel's fieldset already disables Start and Dismiss; this says why, and their variants keep them readable.
   const offline = useBotHostOffline(bot.hostId)
   const offlineId = useId()
@@ -207,9 +208,7 @@ function UpNextRow({
           <>
             <p className="font-medium">{item.title}</p>
             <p className="mt-1 text-muted-foreground">{item.why}</p>
-            {link ? (
-              <p className="mt-1.5 text-muted-foreground">{suggestionLinkLabel(link)}</p>
-            ) : null}
+            {link ? <p className="mt-1.5 text-muted-foreground">{sourceLabel}</p> : null}
           </>
         }
       >
@@ -237,6 +236,12 @@ function UpNextRow({
           </span>
           <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">
             {item.title}
+            {sourceLabel && !offline ? (
+              <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                <span className="truncate">{sourceLabel}</span>
+                <ArrowUpRight className="size-3 shrink-0" aria-hidden />
+              </span>
+            ) : null}
           </span>
           {unseen ? (
             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-foreground" />

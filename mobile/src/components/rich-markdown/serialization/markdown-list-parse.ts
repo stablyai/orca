@@ -16,7 +16,16 @@ export type ParsedListItem = {
   blockSource?: string
   /** A nested item with a blank line above it, written back so its list stays loose. */
   blankBefore?: boolean
-  children: ParsedListItem[]
+  children: ListChild[]
+}
+
+/** An item's blocks after one of its nested lists, kept in order among its children. */
+export type BlocksAfterList = { blocksAfterList: string }
+
+export type ListChild = ParsedListItem | BlocksAfterList
+
+export function isBlocksAfterList(child: ListChild): child is BlocksAfterList {
+  return 'blocksAfterList' in child
 }
 
 /** A tab indents as far as four spaces, so mixed indentation still nests the way it looks. */
@@ -26,6 +35,19 @@ export function indentationWidth(value: string): number {
 
 export function isThematicBreak(line: string): boolean {
   return /^\s*([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(line)
+}
+
+export const HEADING_LINE = /^ {0,3}(#{1,6})[^\S\r\n\u2028\u2029]+([\s\S]+)$/
+
+/** Whether this line starts its own block instead of continuing a paragraph or table. */
+export function isBlockStart(line: string): boolean {
+  const heading = line.match(HEADING_LINE)
+  return (
+    Boolean(heading && heading[2]!.trim()) ||
+    /^(?: {0,3}>|\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+)/.test(line) ||
+    openingFence(line) !== null ||
+    isThematicBreak(line)
+  )
 }
 
 // A top-level bullet whose text would read as a rule (`- --`) saves with a CommonMark backslash escape (`- \--`).
@@ -44,13 +66,13 @@ function unescapeBulletRuleText(text: string): string {
 
 // An indented rule inside a list stays an item, as before: an item here cannot hold a rule, so reading one would split the list.
 export function parseListLine(line: string): ParsedListItem | null {
-  const match = line.match(/^(\s*)((?:[-*+])|(?:\d+[.)]))\s+(.+)$/)
+  const match = line.match(/^(\s*)((?:[-*+])|(?:\d+[.)]))[^\S\r\n\u2028\u2029]+([\s\S]+)$/)
   if (!match || (!match[1] && isThematicBreak(line))) {
     return null
   }
   const marker = match[2] ?? ''
   const rawText = match[3] ?? ''
-  const task = rawText.match(/^\[([ xX])\](?:\s+(.*))?$/)
+  const task = rawText.match(/^\[([ xX])\](?:[^\S\r\n\u2028\u2029]+([\s\S]*))?$/)
   const ordered = /^\d/.test(marker)
   return {
     indent: indentationWidth(match[1] ?? ''),
@@ -99,11 +121,17 @@ function removeIndentation(line: string, width: number): string {
 // Headings, quotes, rules and tables end the item's blocks, so they keep reading as they did before.
 function endsItemBlocks(content: string, next: string): boolean {
   const line = content.trimStart()
-  return /^(#{1,6}\s|>)/.test(line) || isThematicBreak(line) || isTableSeparator(line, next)
+  const heading = line.match(HEADING_LINE)
+  return (
+    Boolean(heading && heading[2]!.trim()) ||
+    line.startsWith('>') ||
+    isThematicBreak(line) ||
+    isTableSeparator(line, next)
+  )
 }
 
 // CommonMark HTML blocks of types 1-6 interrupt a paragraph, so they end the wrapped lines; an inline tag such as `<img>` cannot.
-const HTML_BLOCK_OPEN = new RegExp(
+export const HTML_BLOCK_OPEN = new RegExp(
   `^<(?:(?:script|pre|style|textarea)(?:[ \\t>]|$)|!--|\\?|![A-Za-z]|!\\[CDATA\\[|/?(?:${HTML_BLOCK_TAG})(?:[ \\t>]|/>|$))`,
   'i'
 )
@@ -127,18 +155,26 @@ function listItemBlocks(
   startIndex: number,
   item: ParsedListItem
 ): { source: string; nextIndex: number } | null {
+  const width = markerContentColumn(lines[startIndex] ?? '')
   if (
+    width === null ||
     /^\[[ xX]\]$/.test(item.text) ||
     (item.task !== null && (!item.text.trim() || openingFence(item.text)))
   ) {
     return null
   }
-  const width = markerContentColumn(lines[startIndex] ?? '')
-  if (width === null) {
-    return null
-  }
-  const body = [item.text]
-  let fence = openingFence(item.text)
+  return readItemBlocks(lines, startIndex, width, item.text)
+}
+
+// Lines indented to `width` after `startIndex` join `first` as blocks; the after-list read starts here too.
+function readItemBlocks(
+  lines: string[],
+  startIndex: number,
+  width: number,
+  first: string
+): { source: string; nextIndex: number } | null {
+  const body = [first]
+  let fence = openingFence(first)
   let hasBlocks = fence !== null
   let paragraphOpen = false
   let index = startIndex + 1
@@ -216,9 +252,14 @@ function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListI
 export function parseListTree(
   lines: string[],
   startIndex: number
-): { items: ParsedListItem[]; nextIndex: number } {
-  type ListLevel = { indent: number; children: ParsedListItem[] }
-  const root: ListLevel = { indent: -1, children: [] }
+): { items: ListChild[]; nextIndex: number } {
+  type ListLevel = {
+    indent: number
+    column: number
+    item?: ParsedListItem
+    children: ListChild[]
+  }
+  const root: ListLevel = { indent: -1, column: Infinity, children: [] }
   const stack: ListLevel[] = [root]
   let index = startIndex
   let topColumn = Infinity
@@ -229,6 +270,23 @@ export function parseListTree(
     }
     const line = lines[next] ?? ''
     const item = parseListLine(line)
+    // CommonMark §5.2: a block indented under an item after a blank line follows its nested list.
+    let depth = item || next === index ? 0 : stack.length - 1
+    while (depth > 0 && stack[depth]!.column > leadingIndentWidth(line)) {
+      depth -= 1
+    }
+    const owner = stack[depth]!
+    // This reader nests a sub-list short of the owner's content too, but CommonMark does not.
+    const afterList =
+      owner.item && (stack[depth + 1]?.indent ?? -1) >= owner.column
+        ? readItemBlocks(lines, next - 1, owner.column, '')
+        : null
+    if (afterList) {
+      stack.length = depth + 1
+      owner.children.push({ blocksAfterList: afterList.source.slice(1) })
+      index = afterList.nextIndex
+      continue
+    }
     // After a blank line only a list line reaching the top item's content nests; rules stay out.
     if (!item || (next > index && (item.indent < topColumn || isThematicBreak(line)))) {
       break
@@ -238,15 +296,16 @@ export function parseListTree(
     while (stack.length > 1 && item.indent <= stack[stack.length - 1]!.indent) {
       stack.pop()
     }
+    const column = markerContentColumn(line) ?? Infinity
     if (stack.length === 1) {
-      topColumn = markerContentColumn(line) ?? Infinity
+      topColumn = column
     }
     // Why: the writer escapes rule-like bullet text by depth, so unescape by depth too, not by indentation.
     if (stack.length === 1 && listKind(item) === 'ul') {
       item.text = unescapeBulletRuleText(item.text)
     }
     stack[stack.length - 1]!.children.push(item)
-    stack.push(item)
+    stack.push({ indent: item.indent, column, item, children: item.children })
     const blocks = listItemBlocks(lines, index, item)
     if (blocks) {
       item.blockSource = blocks.source

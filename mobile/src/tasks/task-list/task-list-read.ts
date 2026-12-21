@@ -22,7 +22,11 @@ import {
 } from '../item-detail/mobile-tasks-item-mapping'
 import { sortLinearIssues } from '../item-detail/mobile-tasks-reviewer-linear'
 import type { TaskListSnapshot } from '../screen-state/task-queries'
-import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
+import {
+  shouldWakeWslForRepo,
+  type ProviderLoadActionsModel,
+  type TasksWslWake
+} from './use-mobile-tasks-provider-load-actions'
 
 export type TaskListReadInput = Pick<
   ProviderLoadActionsModel,
@@ -41,6 +45,7 @@ export type TaskListReadInput = Pick<
   client: RpcClient
   // GitHub and GitLab only: the hosted repos the filter covers, already resolved.
   repos: RepoSummary[]
+  wakeWslDistro?: TasksWslWake
 }
 
 /** One list read for the current filter. Stops before the next repo once `signal` aborts (a newer read replaced it). */
@@ -105,9 +110,18 @@ export async function readTaskListRows(
     return { items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask) }
   }
   if (provider === 'github') {
-    const page = await input.fetchGitHubItemsPage(client, repos, 0, live)
+    const page = await input.fetchGitHubItemsPage(
+      client,
+      repos,
+      0,
+      live,
+      input.wakeWslDistro ? { wakeWslDistro: input.wakeWslDistro } : undefined
+    )
     if (page.failedCount === repos.length) {
-      throw new Error('Failed to load GitHub tasks')
+      throw new Error(
+        page.firstError ??
+          translate('tasks.listErrors.loadGitHubTasksFailed', 'Failed to load GitHub tasks')
+      )
     }
     return {
       items: page.items,
@@ -122,7 +136,12 @@ export async function readTaskListRows(
     }
   }
   if (input.gitlabView === 'todos') {
-    const reply = await gitlabTodoListRead.request(client, { repo: `id:${repos[0]!.id}` })
+    const repo = repos[0]!
+    const reply = await gitlabTodoListRead.request(client, {
+      repo: `id:${repo.id}`,
+      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+      ...(shouldWakeWslForRepo(input.wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
+    })
     const todos = gitlabTodoListRead.interpret(reply)
     return {
       items: (todos ?? [])
@@ -140,7 +159,9 @@ export async function readTaskListRows(
         state: input.gitlabFilter,
         page: 1,
         perPage: GITLAB_PER_PAGE,
-        query: appliedQuery.trim() || undefined
+        query: appliedQuery.trim() || undefined,
+        // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+        ...(shouldWakeWslForRepo(input.wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `items` and types each row at `GitLabWorkItem`'s own member types, requiring the ones a consumer reads unguarded; the row builder's own reads are unchanged.
       const envelope = gitlabWorkItemSearchRead.interpret(reply) as {

@@ -67,6 +67,7 @@ describe('the bridge offline gate at launch', () => {
     vi.unstubAllEnvs()
     resetWslBridgeOfflineForTests()
     resetWslBridgeOfflineRolloutForTests()
+    resetWslMoveAutoMoveForTests()
     rmSync(userDataPath, { recursive: true, force: true })
   })
 

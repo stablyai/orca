@@ -310,7 +310,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   return completeIfNotReplaced(result, true)
 }
 
-function localRemovalRepo(store: RuntimeStore, repoId: string) {
+export function localRemovalRepo(store: RuntimeStore, repoId: string) {
   const owner = resolveWorktreeRemovalRepoOwner(store, repoId, LOCAL_EXECUTION_HOST_ID)
   return owner.kind === 'resolved' ? owner.repo : undefined
 }

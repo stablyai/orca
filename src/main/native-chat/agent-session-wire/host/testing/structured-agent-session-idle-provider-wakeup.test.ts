@@ -90,10 +90,12 @@ it('closes the conversation when the agent exits while early release confirms id
     })
   })
   try {
-    const { sessions } = rig.host.collaboratorsForTests()
+    const { sessions, runtimeState } = rig.host.collaboratorsForTests()
     await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
     const run = await rig.workingSend()
     await rig.settleAccepted(run, 'completed-run')
+    // An active delivery correctly skips idle confirmation even after the provider receipt.
+    await eventually(() => expect(runtimeState.hasDeliveryWork(SESSION)).toBe(false))
     const session = sessions.get(SESSION)!
     const { fence, generation } = session.child!
     const closeJournal = vi.spyOn(session.journal, 'close')

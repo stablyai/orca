@@ -16,13 +16,19 @@ import {
 const RENDERER_STORE_IDS: readonly string[] = WSL_DRIVE_UNC_RENDERER_STORE_IDS
 
 /** The profile and every store, main and renderer, are converted. */
+/** The startup step that rewrites WSL Git worktree links, recorded beside the stores. */
+export const WSL_DRIVE_UNC_WORKTREE_LINKS_STEP = 'worktree-links'
+
 export function isWslDriveUncConversionComplete(
-  record: Pick<WslDriveUncConversion, 'phase' | 'rewrittenStores'>,
+  record: Pick<WslDriveUncConversion, 'phase' | 'rewrittenStores' | 'worktreeLinks'>,
   mainStoreIds: readonly string[] = []
 ): boolean {
+  const steps = record.worktreeLinks?.length ? [WSL_DRIVE_UNC_WORKTREE_LINKS_STEP] : []
   return (
     record.phase === 'profile-rewritten' &&
-    [...mainStoreIds, ...RENDERER_STORE_IDS].every((id) => record.rewrittenStores.includes(id))
+    [...steps, ...mainStoreIds, ...RENDERER_STORE_IDS].every((id) =>
+      record.rewrittenStores.includes(id)
+    )
   )
 }
 

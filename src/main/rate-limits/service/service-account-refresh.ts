@@ -172,6 +172,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
 
   invalidateMiniMaxCredentialState(): void {
     this.providerUsageGate.clearSuspendedReading('minimax')
+    this.providerUsageGate.abort('minimax')
     this.minimaxFetchGeneration += 1
     // Clear before an old-cookie fetch can return.
     this.updateState({ ...this.state, minimax: this.pendingOrDisabledSnapshot('minimax') })

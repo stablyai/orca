@@ -102,7 +102,9 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
             wslPassiveRestore: true,
             sessionId: ctx.effectiveSessionId,
             isNewSession: ctx.ownsNewIncarnation,
-            attachOnly: args.attachOnlyView === true
+            attachOnly: args.attachOnlyView === true,
+            // A restored pane's fresh start reattaches nothing; its new `wsl.exe` boots the distro too.
+            ...(args.sessionId === undefined ? { wslBackgroundStart: true } : {})
           }
         }
       : {})

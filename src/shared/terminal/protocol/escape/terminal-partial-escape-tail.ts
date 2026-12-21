@@ -1,6 +1,8 @@
 // Snapshots serialize cells, not xterm’s pending parser bytes. Carry the incomplete escape after the screen so the next live chunk completes it instead of printing it (Bug E).
 
+import { ownRetainedString } from '../../../text/own-retained-string'
 import { classifyTerminalEscapeIntroducer } from './terminal-escape-introducer'
+import { shouldDetachTerminalTail } from './terminal-mode-scan-tail'
 
 // Mirror xterm’s VT500 states; C0 controls except ESC/CAN/SUB execute without aborting the sequence.
 type ScanState =
@@ -112,6 +114,7 @@ const INERT_DCS_TAIL_STATE: PartialEscapeTailState = {
 function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState {
   let state: ScanState = 'ground'
   let start = 0
+  let restartFrom = stream.length - 128
   for (let i = 0; i < stream.length; i++) {
     if (state === 'ground') {
       // Only ESC leaves ground; skip plain runs. Check dense-stream ESC directly to avoid indexOf setup per sequence.
@@ -120,7 +123,12 @@ function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState 
         return GROUND_PARTIAL_ESCAPE_TAIL_STATE
       }
       start = escape
-      i = escape
+      // ESC restarts even inside OSC/DCS. Wait for a second escape before probing the last 128 units.
+      if (escape < restartFrom && i > 0) {
+        start = Math.max(escape, stream.indexOf('\x1b', restartFrom))
+        restartFrom = 0
+      }
+      i = start
       state = 'esc'
       continue
     }
@@ -309,11 +317,11 @@ export function advancePartialEscapeTailWithState(
   if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
     return pendingTail === INERT_OSC_PREFIX ? INERT_OSC_TAIL_STATE : INERT_DCS_TAIL_STATE
   }
-  const result = scanPartialEscapeTailWithState(
-    pendingTail.length === 0 ? chunk : pendingTail + chunk
-  )
+  const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk)
   if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
-    return result
+    return shouldDetachTerminalTail(chunk, result.tail)
+      ? { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix }
+      : result
   }
   return {
     tail: INERT_PREFIX_BY_STATE_PREFIX[result.statePrefix] ?? result.statePrefix,

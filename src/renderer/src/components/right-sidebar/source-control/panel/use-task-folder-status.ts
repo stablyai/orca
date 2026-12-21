@@ -36,8 +36,10 @@ export function useTaskFolderStatus(
   const [refreshing, setRefreshing] = useState(false)
   // Changes made while disabled (e.g. the panel's own commit or push) postdate the held snapshot.
   const [stale, setStale] = useState(false)
-  const refresh = useRef<(() => void) | null>(null)
-  const loadStatus = useCallback(() => refresh.current?.(), [])
+  const refresh = useRef<((wake: boolean) => void) | null>(null)
+  const loadStatus = useCallback(() => refresh.current?.(false), [])
+  // The user's Refresh or Retry: it may start members' stopped WSL distros (E9).
+  const refreshStatus = useCallback(() => refresh.current?.(true), [])
 
   useEffect(() => {
     if (!enabled) {
@@ -47,6 +49,7 @@ export function useTaskFolderStatus(
     let disposed = false
     let reading = false
     let queued = false
+    let queuedWake = false
     let burstDeadline = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const roots = new Set(
@@ -55,9 +58,10 @@ export function useTaskFolderStatus(
     const repoIds = new Set(members.map((m) => m.repoId))
     const environment = route.target.kind === 'environment' ? route.target.environmentId : null
     // One in-flight scan plus one trailing read even during sustained agent writes.
-    async function read(): Promise<void> {
+    async function read(wake = false): Promise<void> {
       if (reading) {
         queued = true
+        queuedWake = queuedWake || wake
         return
       }
       clearTimeout(timer)
@@ -66,7 +70,11 @@ export function useTaskFolderStatus(
       reading = true
       setRefreshing(true)
       try {
-        const next = await getTaskFolderStatus(route, { workspaceRoot: taskFolderRoot, members })
+        const next = await getTaskFolderStatus(
+          route,
+          { workspaceRoot: taskFolderRoot, members },
+          wake
+        )
         if (!disposed) {
           setSnapshot(next)
           setStale(false)
@@ -83,8 +91,10 @@ export function useTaskFolderStatus(
       }
       reading = false
       if (!disposed) {
-        if (queued && isWindowVisible()) {
-          void read()
+        if (queued && (isWindowVisible() || queuedWake)) {
+          const wakeNext = queuedWake
+          queuedWake = false
+          void read(wakeNext)
         } else {
           setRefreshing(false)
         }
@@ -155,7 +165,7 @@ export function useTaskFolderStatus(
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
     window.addEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
     window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, command)
-    refresh.current = () => void read()
+    refresh.current = (wake) => void read(wake)
     // A companion may have no dedicated watcher, especially on paired hosts.
     const stop = installWindowVisibilityInterval({
       run: loadStatus,
@@ -178,5 +188,5 @@ export function useTaskFolderStatus(
     }
   }, [enabled, route, taskFolderRoot, members, loadStatus])
 
-  return { snapshot, stale, failure, loadStatus, refreshing }
+  return { snapshot, stale, failure, loadStatus, refreshStatus, refreshing }
 }

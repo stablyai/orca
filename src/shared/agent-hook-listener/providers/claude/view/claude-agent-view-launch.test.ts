@@ -41,12 +41,31 @@ describe('withClaudeAgentViewPlugin', () => {
     ).toBe(
       `claude --allow-dangerously-skip-permissions --model opus --plugin-dir '${MAC_PLUGIN_DIR}'`
     )
+
+    expect(
+      withClaudeAgentViewPlugin('claude --verbose --resume abc', MAC_PLUGIN_DIR, 'posix')
+    ).toBe(`claude --verbose --resume abc --plugin-dir '${MAC_PLUGIN_DIR}'`)
   })
 
   it('appends --plugin-dir on a bare claude launch', () => {
     expect(withClaudeAgentViewPlugin('claude', '/tmp/plugin', 'posix')).toBe(
       "claude --plugin-dir '/tmp/plugin'"
     )
+  })
+
+  it('leaves --plugin-dir out of claude auth login (#74369)', () => {
+    expect(withClaudeAgentViewPlugin('claude auth login', MAC_PLUGIN_DIR, 'posix')).toBe(
+      'claude auth login'
+    )
+    expect(withClaudeAgentViewPlugin('claude auth login', WIN_PLUGIN_DIR, 'cmd')).toBe(
+      'claude auth login'
+    )
+    expect(withClaudeAgentViewPlugin('& claude auth login', WIN_PLUGIN_DIR, 'powershell')).toBe(
+      '& claude auth login'
+    )
+    expect(
+      withClaudeAgentViewPlugin("claude --model opus 'auth' login", MAC_PLUGIN_DIR, 'posix')
+    ).toBe("claude --model opus 'auth' login")
   })
 
   it('places --plugin-dir before a real -- option terminator while ignoring -- used as an option value', () => {

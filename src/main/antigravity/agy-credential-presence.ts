@@ -1,8 +1,9 @@
 // Whether agy may hold a login here, read without a prompt, so Orca never starts agy where its
 // keyring lookup could raise an unlock dialog.
 
-import { lstat, stat } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { credentialFileHasContent } from '../credentials/integration-credential-file'
 import {
   isKeyringFallbackActiveAt,
   readAntigravityKeyringFallback
@@ -70,12 +71,6 @@ const strandedLoginPublished = async (
     return false
   }
 }
-
-const exists = (path: string): Promise<boolean> =>
-  stat(path).then(
-    () => true,
-    () => false
-  )
 
 export const KEYRING_MARKER = join('cache', 'antigravity-keyring-unavailable')
 
@@ -199,7 +194,7 @@ export async function agyCredentialPresence(
   }
   const tokenPath = join(homePath, '.gemini', 'antigravity-cli', antigravityTokenFileForSlot(slot))
   const tokenFile = async (): Promise<AgyCredentialPresence> => {
-    if (await exists(tokenPath)) {
+    if (await credentialFileHasContent(tokenPath)) {
       return 'present'
     }
     if (process.platform === 'win32') {
@@ -214,7 +209,7 @@ export async function agyCredentialPresence(
     } else if (settlement !== 'settled') {
       return 'locked'
     }
-    if (await exists(tokenPath)) {
+    if (await credentialFileHasContent(tokenPath)) {
       return 'present'
     }
     return (await hasCrossProcessAntigravityCredentialSwitch(tokenPath, signal))
@@ -253,7 +248,8 @@ export async function agyCredentialPresence(
     }
     // A chat's agy may have moved the login into its slot and deleted the keychain item. Read
     // again after: a check at the same moment may have been the one to publish it.
-    return (await strandedLoginPublished(homePath, 'absent', env)) || (await exists(tokenPath))
+    return (await strandedLoginPublished(homePath, 'absent', env)) ||
+      (await credentialFileHasContent(tokenPath))
       ? 'present'
       : 'absent'
   }

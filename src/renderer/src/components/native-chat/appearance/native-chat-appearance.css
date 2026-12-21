@@ -65,8 +65,11 @@
    above it stay. Opacity, not visibility, so the covered terminal can still take focus handoffs. */
 :root:is([data-theme-background], [data-window-material])
   [data-terminal-chat-pane]
-  .pane:has(> .native-chat-pane-shell)
-  > :is(.xterm-container, .session-restored-banner, .pane-top-banner) {
+  .pane
+  > :is(.xterm-container, .session-restored-banner, .pane-top-banner):is(
+    :has(~ .native-chat-pane-shell),
+    .native-chat-pane-shell ~ *
+  ) {
   opacity: 0;
 }
 

@@ -65,8 +65,10 @@ export function botGroupMentions(
   let leadingEnd: number | null = 0
   for (const found of text.matchAll(MENTION_START)) {
     const start = found.index + found[1].length
-    // Matches never overlap: an `@` inside a name already matched is part of that name.
-    if (start < (mentions.at(-1)?.end ?? 0)) {
+    const previousEnd = mentions.at(-1)?.end ?? -1
+    // Matches never overlap: an `@` inside a name already matched is part of that name. `/`, `=`
+    // and `#` glue an `@` into a link (`example.org/@Alice`, `?to=@x`) unless right after a mention.
+    if (start < previousEnd || (/[/=#]/u.test(found[1]) && found.index > previousEnd)) {
       continue
     }
     const rest = text.slice(start)
@@ -240,10 +242,9 @@ export function botGroupQuotedReplyDraft(
     return draft
   }
   const addressed = botGroupReplyDraft(botId, draft, group, bots)
-  if (addressed === draft) {
-    return draft
-  }
-  return botGroupSingleRecipient(addressed, group, bots) === botId ? addressed : null
+  return addressed === draft || botGroupSingleRecipient(addressed, group, bots) === botId
+    ? addressed
+    : null
 }
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown

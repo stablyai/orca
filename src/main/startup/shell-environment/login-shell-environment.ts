@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import { win32 as pathWin32 } from 'node:path'
 import {
   windowsDiscovery,
@@ -68,8 +69,8 @@ function cachedEnvironment(key: string): CachedEnvironment {
   return entry
 }
 
-function processEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined))
+function processEnvironment(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return createWindowsAppPathSnapshot(env ?? process.env, env ? {} : process.env)
 }
 
 const POWERSHELL_ENVIRONMENT_DUMP =

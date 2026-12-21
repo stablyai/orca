@@ -150,7 +150,8 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
           openLinearSourceContext: linearTaskSourceContext
         },
         {
-          recordTasksInteraction: false
+          recordTasksInteraction: false,
+          inPage: true
         }
       )
     },
@@ -256,7 +257,8 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
           openJiraSourceContext: jiraTaskSourceContext
         },
         {
-          recordTasksInteraction: false
+          recordTasksInteraction: false,
+          inPage: true
         }
       )
     },

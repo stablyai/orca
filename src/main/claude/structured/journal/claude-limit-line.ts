@@ -10,6 +10,11 @@ import {
 // this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
+const LIMIT_SCOPES = new Map([
+  ['session', '5h'],
+  ['weekly', '7d'],
+  ['fable', 'fableWeekly']
+])
 const RESET =
   /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -27,8 +32,7 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
   if (hit === undefined) {
     return null
   }
-  const label = hit.toLowerCase().trim()
-  const scope = label === 'session' ? '5h' : label === 'weekly' ? '7d' : undefined
+  const scope = LIMIT_SCOPES.get(hit.toLowerCase().trim())
   const resetsAt = usageLimitResetsAt(claudeResetAt(trimmed, now), now)
   return (
     usageLimitFromBlockers([{ provider: 'claude', scope, resetsAt }]) ??

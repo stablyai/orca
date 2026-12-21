@@ -5,6 +5,8 @@ import { useWslMoveDialogStore } from './wsl-move-dialog-store'
 import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
 import { followWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
+import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getWslDistroFromPath } from '@/runtime/hosts/preflight/local-preflight-context'
 import { adoptWslMoveProgress } from './wsl-move-run-adoption'
 import { restoreWslMoveFocus } from './wsl-move-focus-restore'
@@ -35,9 +37,13 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
     []
   )
   // Opening a bridge project is the trigger bridge users give; main checks it runs.
-  const activePath = useAppStore((s) =>
-    s.activeWorktreeId ? (findWorktreeById(s, s.activeWorktreeId)?.path ?? null) : null
-  )
+  const activePath = useAppStore((s) => {
+    const scope = s.activeWorktreeId ? parseWorkspaceKey(s.activeWorktreeId) : null
+    if (scope?.type === 'folder') {
+      return findFolderWorkspaceOwner(s, scope.folderWorkspaceId)?.folderPath ?? null
+    }
+    return s.activeWorktreeId ? (findWorktreeById(s, s.activeWorktreeId)?.path ?? null) : null
+  })
   const activeWslDistro = activePath ? getWslDistroFromPath(activePath) : null
   useEffect(() => {
     if (activeWslDistro) {

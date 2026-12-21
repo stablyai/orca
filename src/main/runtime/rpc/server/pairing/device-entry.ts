@@ -103,6 +103,11 @@ export function isPairedMobileDevice(device: DeviceEntry): boolean {
   return device.scope === 'mobile' && device.lastSeenAt > 0
 }
 
+// Never-scanned offers and same-computer pairings are not remote clients (#74772).
+export function isPairedRemoteClientDevice(device: DeviceEntry): boolean {
+  return device.lastSeenAt > 0 && device.pairingReach !== 'this-computer'
+}
+
 // Hide a mobile bearer anchor once one or more persistent mobile key forks replace it.
 export function isSupersededMobileTokenRow(
   device: DeviceEntry,

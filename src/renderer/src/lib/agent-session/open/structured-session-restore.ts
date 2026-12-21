@@ -20,6 +20,10 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  captureWebSessionCloseIntentSequence,
+  clearWebSessionCloseIntentsForSession
+} from '@/runtime/web-session-tabs-sync/closing/web-session-close-intent'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
 
@@ -73,6 +77,7 @@ export async function revealStructuredSession(target: {
   admissionSignal?: AbortSignal
   beforeSend?: () => void
 }): Promise<StructuredSessionRevealOutcome> {
+  const closeIntentCutoff = captureWebSessionCloseIntentSequence()
   const host =
     target.target ??
     runtimeTargetForOwnerEnvironment(
@@ -126,7 +131,19 @@ export async function revealStructuredSession(target: {
     return unreachableOpenFailure(error)
   }
   if (result?.ok === true) {
-    return { sessionId: result.sessionId, worktreeId: result.workspaceId, agent: result.agent }
+    const opened = {
+      sessionId: result.sessionId,
+      worktreeId: result.workspaceId,
+      agent: result.agent
+    }
+    if (host.kind === 'environment') {
+      clearWebSessionCloseIntentsForSession(
+        { environmentId: host.environmentId },
+        opened,
+        closeIntentCutoff
+      )
+    }
+    return opened
   }
   // Distinguish a missing record from an existing record the host cannot open; only the first means gone.
   if (result?.refusal?.code === 'agent_session_workspace_removed') {

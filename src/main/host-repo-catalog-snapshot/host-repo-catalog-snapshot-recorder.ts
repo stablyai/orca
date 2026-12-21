@@ -1,7 +1,10 @@
 // Keep a WSL host's project list from the catalog answers the window already asks for; never ask the host itself.
 
 import {
+  hostFolderWorkspacesFromList,
   hostRepoCatalogSnapshotFromRepoList,
+  savedHostRepoCatalogSnapshot,
+  type HostCatalogAnswerStamp,
   type HostRepoCatalogSnapshot
 } from '../../shared/execution-host/host-repo-catalog-snapshot'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -17,19 +20,60 @@ export type HostRepoCatalogSnapshotStore = {
 
 type SavedEnvironment = { id: string; orcadDeployment?: OrcadDeploymentLink | null }
 
+// An unchanged answer refreshes its stamp at most this often, so catalog polls don't each save.
+const ANSWER_STAMP_REFRESH_MS = 24 * 60 * 60 * 1000
+
 /** Paired servers and recipe VMs are out of scope: only a WSL host is routinely stopped while saved. */
 export function recordHostRepoCatalogAnswer(
-  store: Pick<HostRepoCatalogSnapshotStore, 'setHostRepoCatalogSnapshot'>,
+  store: HostRepoCatalogSnapshotStore,
   environment: SavedEnvironment,
   method: string,
-  response: RuntimeRpcResponse<unknown>
+  response: RuntimeRpcResponse<unknown>,
+  now: () => Date = () => new Date()
 ): void {
-  if (method !== 'repo.list' || !response.ok || !isWslHostRuntimeEnvironment(environment)) {
+  if (
+    (method !== 'repo.list' && method !== 'folderWorkspace.list') ||
+    !response.ok ||
+    !isWslHostRuntimeEnvironment(environment)
+  ) {
     return
   }
-  const snapshot = hostRepoCatalogSnapshotFromRepoList(response.result)
-  if (snapshot) {
-    store.setHostRepoCatalogSnapshot(environment.id, snapshot)
+  const saved = savedHostRepoCatalogSnapshot(store.getHostRepoCatalogSnapshots()[environment.id])
+  const stamp = (previous: HostCatalogAnswerStamp | undefined, sameList: boolean) => {
+    const next = {
+      runtimeId: response._meta.runtimeId,
+      distroId: environment.orcadDeployment.distroId ?? null,
+      at: now().toISOString()
+    }
+    const fresh =
+      previous &&
+      sameList &&
+      previous.runtimeId === next.runtimeId &&
+      previous.distroId === next.distroId &&
+      Date.parse(next.at) - Date.parse(previous.at) < ANSWER_STAMP_REFRESH_MS
+    return fresh ? previous : next
+  }
+  if (method === 'repo.list') {
+    const snapshot = hostRepoCatalogSnapshotFromRepoList(response.result)
+    if (snapshot) {
+      const same = JSON.stringify(saved?.repos) === JSON.stringify(snapshot.repos)
+      store.setHostRepoCatalogSnapshot(environment.id, {
+        ...saved,
+        ...snapshot,
+        reposAnswered: stamp(saved?.reposAnswered, same)
+      })
+    }
+    return
+  }
+  // Kept beside the projects only: a folder answer alone must not seed an empty project list.
+  const folderWorkspaces = hostFolderWorkspacesFromList(response.result)
+  if (saved && folderWorkspaces) {
+    const same = JSON.stringify(saved.folderWorkspaces) === JSON.stringify(folderWorkspaces)
+    store.setHostRepoCatalogSnapshot(environment.id, {
+      ...saved,
+      folderWorkspaces,
+      folderWorkspacesAnswered: stamp(saved.folderWorkspacesAnswered, same)
+    })
   }
 }
 
@@ -43,7 +87,7 @@ export function listHostRepoCatalogSnapshots(
   for (const environment of savedEnvironments) {
     const snapshot = isWslHostRuntimeEnvironment(environment)
       ? // Re-validated: the saved shape is the answer shape, and a damaged profile must not seed bad rows.
-        hostRepoCatalogSnapshotFromRepoList(saved[environment.id])
+        savedHostRepoCatalogSnapshot(saved[environment.id])
       : null
     if (snapshot) {
       result[environment.id] = snapshot
@@ -58,11 +102,10 @@ export function forgetHostRepoCatalogRepo(
   environmentId: string,
   repoId: string
 ): void {
-  const snapshot = hostRepoCatalogSnapshotFromRepoList(
-    store.getHostRepoCatalogSnapshots()[environmentId]
-  )
+  const snapshot = savedHostRepoCatalogSnapshot(store.getHostRepoCatalogSnapshots()[environmentId])
   if (snapshot) {
     store.setHostRepoCatalogSnapshot(environmentId, {
+      ...snapshot,
       repos: snapshot.repos.filter((repo) => repo.id !== repoId)
     })
   }

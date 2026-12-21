@@ -10,6 +10,7 @@ import {
 import { SIGNED_OUT, type ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botChatMailReach, botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
@@ -81,6 +82,41 @@ export function runtimeBotItemQuestionOrigin(
   }
 }
 
+/** Host-side pending-reply gate for `BotItemSlackDrain`: live work, settling turns, outbox, and journal. */
+export function runtimeSlackDrainReplyPending(
+  runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam' | 'getConnectorCloud'>
+): (
+  link: Pick<OriginThread, 'source' | 'externalId'> & { sessionId?: string; paneKey?: string }
+) => Promise<boolean> {
+  return async (link) => {
+    const host = getStructuredAgentSessionHost()
+    const work = link.sessionId ? host?.publishedWork(link.sessionId) : undefined
+    if (work?.working || work?.activeTurn != null) {
+      return true
+    }
+    if (link.paneKey && runtime.getExternalConversationSeam()?.turnBusy(link.paneKey)) {
+      return true
+    }
+    const cloud = runtime.getConnectorCloud()
+    if (cloud?.replyOrTurnEndPending(link)) {
+      return true
+    }
+    if (!link.sessionId) {
+      return false
+    }
+    const replies = host?.deps.store.connectorReplies()
+    if (!replies) {
+      throw new Error('structured_session_host_unavailable')
+    }
+    const account = cloud?.signedInAccount() ?? undefined
+    const excludeDeliveryIds = cloud?.setAsideReplyIds()
+    return await replies.unsentAnswer(link.sessionId, link, undefined, {
+      ...(account === undefined ? {} : { account }),
+      ...(excludeDeliveryIds?.length ? { excludeDeliveryIds } : {})
+    })
+  }
+}
+
 /** Durable host-side drain wired to this runtime's bots store, live links, and connector cloud. */
 export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
   const origin = runtimeBotItemQuestionOrigin(runtime)
@@ -90,6 +126,7 @@ export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSl
     accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,
     cloudFeatures: () => runtime.getConnectorCloud()?.cloudFeatures() ?? null,
+    hasActiveHello: () => runtime.getConnectorCloud()?.hasActiveHello() === true,
     bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
     linkOfChat: async (botId, chatId) => {
       const bot = runtime.bots.list().find((entry) => entry.id === botId)
@@ -104,6 +141,7 @@ export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSl
         ? (findLinkForSession(runtime.requireStore(), reach.sessionId)?.link ?? null)
         : null
     },
+    replyPending: runtimeSlackDrainReplyPending(runtime),
     sync: async (request, signal) =>
       (await runtime
         .getConnectorCloud()

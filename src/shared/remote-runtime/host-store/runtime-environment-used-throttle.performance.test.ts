@@ -214,6 +214,22 @@ describe('markEnvironmentUsed main-thread throttle performance contract', () => 
     expect(countDispatchedCommands('markEnvironmentUsed')).toBe(3)
   })
 
+  it('persists a newly reported platform during the throttle window and coalesces repeats', async () => {
+    const env = await addEnvironmentFromPairingCode(userDataPath, {
+      name: 'Desktop',
+      pairingCode: createPairingCode('desktop')
+    })
+    const usage = { runtimeId: 'rt-1', pairingDeviceToken: PAIRING_DEVICE_TOKEN }
+    await markEnvironmentUsed(userDataPath, env.id, usage)
+    dispatchedRequests.length = 0
+
+    for (let i = 0; i < 3; i++) {
+      await markEnvironmentUsed(userDataPath, env.id, { ...usage, hostPlatform: 'win32' })
+    }
+    expect(countDispatchedCommands('markEnvironmentUsed')).toBe(1)
+    expect((await listEnvironments(userDataPath))[0]?.hostPlatform).toBe('win32')
+  })
+
   it('bypasses throttle when runtimeId or pairedDeviceId changes, then throttles identical follow-ups', async () => {
     const env = await addEnvironmentFromPairingCode(userDataPath, {
       name: 'Identity',

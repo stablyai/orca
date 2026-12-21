@@ -48,9 +48,20 @@ function canonicalize(value: unknown): unknown {
   return value
 }
 
+function stripVolatileApprovalFields(payload: unknown): unknown {
+  if (payload !== null && typeof payload === 'object' && !Array.isArray(payload)) {
+    return Object.fromEntries(
+      Object.entries(payload).filter(
+        ([key]) => key !== 'approvedSetupHash' && key !== 'approvedSetupHashes'
+      )
+    )
+  }
+  return payload
+}
+
 function hashPayload(payload: unknown): string {
   return createHash('sha256')
-    .update(JSON.stringify(canonicalize(payload)))
+    .update(JSON.stringify(canonicalize(stripVolatileApprovalFields(payload))))
     .digest('hex')
 }
 

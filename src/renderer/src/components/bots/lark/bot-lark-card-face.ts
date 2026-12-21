@@ -17,6 +17,7 @@ export type LarkCardKind =
   | 'pending-enable'
   | 'missing-send-permission'
   | 'auth-error'
+  | 'config-error'
   | 'credentials-unreadable'
   | 'host-start-failed'
   | 'failed-retrying'
@@ -88,9 +89,9 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       })
     : live.botName || app.botName || live.tenantName || app.tenantName || app.appId
   if (live.wsState === 'failed') {
-    if (live.wsFailureReason === 'auth_error') {
+    if (live.wsFailureReason === 'auth_error' || live.wsFailureReason === 'config_error') {
       return {
-        kind: 'auth-error',
+        kind: live.wsFailureReason === 'auth_error' ? 'auth-error' : 'config-error',
         description: desc,
         status: {
           label: translate('bots.lark.connection.disconnected', 'Disconnected'),

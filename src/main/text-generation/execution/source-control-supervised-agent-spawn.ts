@@ -4,6 +4,7 @@ import {
   type ResolveCommandOptions
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { resolveGuestNativeAgentCommand } from '../../codex-cli/command'
+import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { createProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'
 import { spawnProviderProcess } from '../../provider-process/provider-process-spawn'
 import { guestNativeSpawnEnv } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
@@ -18,7 +19,7 @@ export function nativeAgentLookupOptions(
   env: NodeJS.ProcessEnv
 ): Pick<ResolveCommandOptions, 'pathEnv' | 'homePath'> {
   if (process.platform === 'win32') {
-    return { pathEnv: env.PATH ?? env.Path ?? null }
+    return { pathEnv: readWindowsDiscoveryPath(env, 'win32') ?? env.PATH ?? env.Path ?? null }
   }
   // Match native chats' install discovery from the agent's cwd, not Orca's.
   const cwd = (input.useCwdForNative ? input.cwd : undefined) ?? process.cwd()

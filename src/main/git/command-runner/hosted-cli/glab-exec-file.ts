@@ -5,7 +5,7 @@ import { resolveCommand } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
 import { isHostCommandMissing } from './github-cli-host-fallback'
 import { execFileCaptureToTermination } from '../process-capture/exec-file-capture'
-import { withBridgeCliDistroSlot } from './bridge-cli-distro-gate'
+import { withWslCliDistroSlot } from './wsl-cli-distro-gate'
 import { logHostedCliDeadlineKill } from './hosted-cli-deadline-log'
 import type { GitExecOptions } from '../git-exec-options'
 import { argsLookIdempotent } from './gh-idempotency'
@@ -62,7 +62,7 @@ export async function glabExecFileAsync(
   for (let attempt = 0; attempt <= GH_RETRY_DELAYS_MS.length; attempt++) {
     try {
       const command = resolved
-      const { stdout, stderr, stdoutTruncated } = await withBridgeCliDistroSlot(
+      const { stdout, stderr, stdoutTruncated } = await withWslCliDistroSlot(
         command,
         {
           signal: options.signal,

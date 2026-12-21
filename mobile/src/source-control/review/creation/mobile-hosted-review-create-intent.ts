@@ -69,7 +69,9 @@ async function resolvePrefillFromStatus(
     branch: input.branch,
     title: input.title,
     ...(input.base ? { base: input.base } : {}),
-    ...getMobilePrEligibilityReadiness(status)
+    ...getMobilePrEligibilityReadiness(status),
+    // Submitting Create PR is a user act.
+    wakeWslDistro: true
   })
 }
 

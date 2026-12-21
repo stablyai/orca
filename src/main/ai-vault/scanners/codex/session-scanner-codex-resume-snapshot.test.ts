@@ -30,6 +30,30 @@ describe('Codex resume snapshots', () => {
     expect(restored?.snapshot?.()).toEqual(snapshot)
   })
 
+  it('follows a resume into another folder before the next turn, ignoring copied parent settings', () => {
+    const restored = restoreCodexSessionResumeState(
+      FILE,
+      null,
+      NO_TRANSCRIPT_MESSAGES,
+      foldedSnapshot()
+    )
+    function resume(threadId: string, cwd: string): void {
+      const record = {
+        timestamp: '2026-12-08T10:01:00.000Z',
+        type: 'event_msg',
+        payload: {
+          type: 'thread_settings_applied',
+          thread_id: threadId,
+          thread_settings: { instructions: 'x'.repeat(2048), cwd }
+        }
+      }
+      restored?.consumeLineBytes?.(Buffer.from(JSON.stringify(record)))
+    }
+    resume('session-1', '/moved')
+    resume('parent', '/old')
+    expect(restored?.identity?.()?.cwd).toBe('/moved')
+  })
+
   it('treats snapshots from another file, version or shape as a miss', () => {
     const snapshot = JSON.parse(JSON.stringify(foldedSnapshot()))
     const restore = (value: unknown, file = FILE) =>

@@ -39,10 +39,10 @@ export type PluginHookFiles = { agent: PluginHookAgent; paths: string[] }
 export type PluginHookRemoval = PluginHookFiles & { error: string | null }
 
 // Every generated OpenCode plugin reads Orca's hook endpoint variables.
-const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
+export const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
 const PI_MARKER = '@orca-managed-pi-extension'
-const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, 'orca-opencode2-status.js']
-const PI_EXTENSION_FILES = [
+export const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, 'orca-opencode2-status.js']
+export const PI_EXTENSION_FILES = [
   ORCA_PI_EXTENSION_FILE,
   ORCA_PI_PREFILL_EXTENSION_FILE,
   ORCA_PI_AGENT_STATUS_EXTENSION_FILE

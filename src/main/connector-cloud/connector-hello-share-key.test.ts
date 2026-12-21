@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
-  CONNECTOR_ITEM_ASK_CARD_FEATURE
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
 } from '../../shared/connector-cloud-features'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
@@ -68,6 +69,7 @@ describe('the hello and held messages', () => {
     expect(offSaid.itemAskCard).toBe(false)
     const { body: offBody } = connectorHello(machine, offSaid)
     expect(offBody.features).not.toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
+    expect(offBody.features).toContain(CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE)
 
     // Toggle OFF -> ON: ConnectorHelloSaid changes so helloIfOwed triggers a live PUT /hello.
     optedIn = true

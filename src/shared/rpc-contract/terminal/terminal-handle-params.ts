@@ -85,8 +85,9 @@ export const TerminalReveal = lazyZodSchema(() =>
 /** Only inspectProcess accepts the decision-bearing process scan; sibling handle methods must not acquire this option. */
 export const TerminalInspectProcess = lazyZodSchema(() =>
   TerminalHandle.extend({
-    // Additive request member understood by newer hosts; legacy hosts safely ignore it.
-    scanChildProcesses: z.boolean().optional()
+    // Additive request members understood by newer hosts; legacy hosts safely ignore them.
+    scanChildProcesses: z.boolean().optional(),
+    includeForegroundCommandLines: z.boolean().optional()
   })
 )
 

@@ -240,7 +240,7 @@ function markRead(db: OrchestrationDb, ids: string[], taker: MailTaker, delivere
            pointer_process_incarnation = NULL
        WHERE id IN (${placeholders})`,
     [],
-    (batch) => stampQuestionTakes(db, batch, taker),
+    (batch) => stampQuestionTakes(db, batch, taker, { inTurn: true }),
     true
   )
   schedulePruneReadMessagesFromAudienceCache(db, ids)

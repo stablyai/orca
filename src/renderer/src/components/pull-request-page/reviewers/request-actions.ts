@@ -22,6 +22,7 @@ type ReviewerRequestActionsArgs = {
   submittingRef: { current: boolean }
   setSubmitting: (value: boolean) => void
   reviewerInput: string
+  setReviewerError: (message: string | null) => void
   setReviewerInput: (value: string) => void
   selectedReviewerLogins: Set<string>
   localReviewRequests: GitHubAssignableUser[]
@@ -58,11 +59,13 @@ export function createReviewerRequestActions(args: ReviewerRequestActionsArgs): 
       args.selectedReviewerLogins
     )
     if (logins.length === 0) {
-      toast.error(translate('auto.components.PullRequestPage.dace0d1a9f', 'Enter a reviewer'))
+      args.setReviewerError(
+        translate('auto.components.PullRequestPage.dace0d1a9f', 'Enter a reviewer')
+      )
       return
     }
     if (args.localReviewRequests.length + logins.length > MAX_REQUESTED_REVIEWERS) {
-      toast.error(
+      args.setReviewerError(
         translate(
           'auto.components.PullRequestPage.8f369a6b6b',
           'You can request up to 15 reviewers'
@@ -70,6 +73,7 @@ export function createReviewerRequestActions(args: ReviewerRequestActionsArgs): 
       )
       return
     }
+    args.setReviewerError(null)
     const target = args.ownerTarget
     if (target.kind !== 'environment' && !args.repoPath) {
       toast.error(

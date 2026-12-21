@@ -82,10 +82,15 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         selection.child.stopping ||
         selected.command ||
         selection.child.fence !== operation.fence ||
-        selection.authority.child?.fence !== selection.child.fence ||
-        structuredMessageSteeringOptionsDiffer(selection.steering, effectiveCardOptions)))
+        selection.authority.child?.fence !== selection.child.fence))
   ) {
     return empty({ kind: 'waiting' })
+  }
+  // Kept a steer, it would be drawn as sent and hold later steers; its queue change wakes the drain.
+  if (steer && structuredMessageSteeringOptionsDiffer(selection.steering, effectiveCardOptions)) {
+    return card.deliveryMode === 'steer'
+      ? queueChange({ kind: 'queue-unsteer', messageId: card.messageId }, { kind: 'waiting' })
+      : empty({ kind: 'waiting' })
   }
   // A guarded host passed exactly this card; any other, or an edited one, goes back to its guard.
   const { admitted } = automatic
@@ -172,7 +177,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   function queueChange(
     change: Extract<
       Parameters<typeof applyJournalDomainQueueCommand>[3],
-      { kind: 'queue-hold' | 'queue-withdraw' }
+      { kind: 'queue-hold' | 'queue-withdraw' | 'queue-unsteer' }
     >,
     value: JournalAutomaticSubmissionResult
   ) {

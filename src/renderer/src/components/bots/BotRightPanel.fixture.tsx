@@ -1,7 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { RightSidebarToggle } from '@/app-shell/chrome/RightSidebarToggle'
+import { BotPanelFrame } from '../../component-fixtures/BotPanelFrame'
 import {
-  BotPanelFrame,
   botPanelPage,
   fixtureAutomation,
   fixtureCos as cos,

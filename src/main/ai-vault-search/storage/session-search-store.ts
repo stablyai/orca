@@ -51,6 +51,7 @@ export class SessionSearchStore {
       ),
     private readonly onMessagesChanged: (delta: number) => void = () => undefined,
     writerOptions?: {
+      trackImport?: boolean
       commitChars?: number
       scheduleDeferredCommit?: (
         candidate: SessionFileCandidate,
@@ -73,7 +74,8 @@ export class SessionSearchStore {
       writerOptions?.commitChars ?? SESSION_SEARCH_COMMIT_CHARS,
       (sessionRowId) => this.orphanCleanup.request(sessionRowId),
       onMessagesChanged,
-      writerOptions?.scheduleDeferredCommit
+      writerOptions?.scheduleDeferredCommit,
+      writerOptions?.trackImport
     )
     this.orphanCleanup.request()
     this.scheduleIdleShrink()

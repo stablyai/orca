@@ -246,7 +246,10 @@ export const CONNECTOR_ANSWER_TEXT_FEATURE = 'answer.text'
 // A machine feature: it takes a send's `resume`, which continues a chat whose newest turn failed.
 export const CONNECTOR_RESUME_FEATURE = 'resume'
 // Re-exported from item-ask-messages.ts; kept out of CONNECTOR_FEATURES and CONNECTOR_CLOUD_FEATURES.
-export { CONNECTOR_ITEM_ASK_CARD_FEATURE } from './item-ask-messages.js'
+export {
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
+} from './item-ask-messages.js'
 export const ConnectorHelloResponseSchema = z.object({
   helloRev: SequenceSchema,
   features: z.array(z.string()).optional(),

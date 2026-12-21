@@ -15,10 +15,12 @@ export function sameSlug(left: RepoSlug, right: RepoSlug): boolean {
   return githubRepoIdentityKey(left) === githubRepoIdentityKey(right)
 }
 
+/** `wake`: the user's own repo (selected or just added), whose stopped WSL distro this may start. */
 export async function getRepoSlugCached(
   repo: Pick<RepoOption, 'id' | 'path'>,
   sourceContext: TaskSourceContext | null | undefined,
-  cache: Map<string, RepoSlug>
+  cache: Map<string, RepoSlug>,
+  { wake = false }: { wake?: boolean } = {}
 ): Promise<RepoSlug | null> {
   const cacheKey = sourceContext
     ? `${getTaskSourceCacheScope(sourceContext)}\0${repo.path}`
@@ -36,7 +38,11 @@ export async function getRepoSlugCached(
             { repo: getGitHubRuntimeRepoId(sourceContext, repo.id) },
             { timeoutMs: 30_000 }
           )
-        : await window.api.gh.repoSlug({ repoPath: repo.path, repoId: repo.id })
+        : await window.api.gh.repoSlug({
+            repoPath: repo.path,
+            repoId: repo.id,
+            ...(wake ? { wakeWslDistro: true } : {})
+          })
     if (slug) {
       cache.set(cacheKey, slug)
     }
@@ -46,6 +52,7 @@ export async function getRepoSlugCached(
   }
 }
 
+/** Scans every project unasked, so a stopped WSL distro's project is skipped, never started. */
 export async function findMatchingRepoForSlug(
   targets: readonly RepoSlugTarget[],
   slug: RepoSlug,

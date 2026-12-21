@@ -236,13 +236,13 @@ export function listGitHubWorkItemsForRepo(
   signal?: AbortSignal
 ): Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
+    // The owning host honors the same user-act wake; older hosts drop it.
     return callRuntimeRpc<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.listWorkItems',
       {
         repo: context.target.runtimeRepoId,
-        ...remoteArgs
+        ...args
       },
       { timeoutMs: 30_000, signal }
     )
@@ -259,13 +259,12 @@ export function countGitHubWorkItemsForRepo(
   args: { query?: string; wakeWslDistro?: boolean }
 ): Promise<number> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
     return callRuntimeRpc<number>(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.countWorkItems',
       {
         repo: context.target.runtimeRepoId,
-        ...remoteArgs
+        ...args
       },
       { timeoutMs: 30_000 }
     )

@@ -66,7 +66,7 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
         stopEnded:
           options.localPtyTeardownOwnedExternally !== true &&
           (options.reason === undefined || options.reason === 'user'),
-        recordClose: options.reason === undefined || options.reason === 'user' ? 'user' : 'cleanup'
+        recordClose: options.reason ?? 'user'
       }
     )
     if (close) {

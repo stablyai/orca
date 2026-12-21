@@ -16,7 +16,10 @@ import { PromiseSettlementWaiters } from '../../../../shared/concurrency/promise
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
-import { SessionNotFoundError } from '../../protocol/daemon-errors'
+import {
+  SessionNotFoundError,
+  TerminalSessionOwnerUnverifiedError
+} from '../../protocol/daemon-errors'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type {
   DaemonIdentityChangeEvent,
@@ -64,6 +67,8 @@ function adapter(protocolVersion: number, rows: PtyProcessInfo[] = []) {
     onData: () => () => {},
     onExit: () => () => {},
     getLastAuthenticatedDaemonIdentity: vi.fn((): { pid: number } | null => null),
+    getActiveSessionIds: () => [],
+    probePtyLiveness: async () => null,
     hasRetiredForIdle: () => false,
     onDaemonIdentityChanged: (listener: (event: DaemonIdentityChangeEvent) => void) => {
       identityListeners.add(listener)
@@ -83,6 +88,31 @@ function adapter(protocolVersion: number, rows: PtyProcessInfo[] = []) {
       }
     }
   }
+}
+
+function unreachableLegacy(
+  platform: NodeJS.Platform,
+  code: 'ECONNREFUSED' | 'ENOENT',
+  signal: 'ESRCH' | 'EPERM' | 'occupied'
+) {
+  const pid = 57_431
+  const signalProcess = process.kill.bind(process)
+  vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+  vi.spyOn(process, 'kill').mockImplementation((target, sent) => {
+    if (target !== pid || sent !== 0) {
+      return signalProcess(target, sent)
+    }
+    if (signal === 'occupied') {
+      return true
+    }
+    throw Object.assign(new Error('signal failed'), { code: signal })
+  })
+  const legacy = adapter(63)
+  legacy.getLastAuthenticatedDaemonIdentity.mockReturnValue({ pid })
+  legacy.listProcesses.mockRejectedValue(
+    Object.assign(new Error('connect failed'), { syscall: 'connect', code })
+  )
+  return legacy
 }
 
 function holdListing(endpoint: ReturnType<typeof adapter>) {
@@ -344,22 +374,13 @@ describe('stable pane adoption after a stale owner inventory', () => {
     expect(saved.session()).toEqual(savedSession(moved))
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'requires endpoint loss and process exit before a missing legacy generation counts as empty',
-    async () => {
-      const pid = 57_431
-      const signalProcess = process.kill.bind(process)
-      vi.spyOn(process, 'kill').mockImplementation((target, signal) => {
-        if (target === pid && signal === 0) {
-          throw Object.assign(new Error('process exited'), { code: 'ESRCH' })
-        }
-        return signalProcess(target, signal)
-      })
-      const legacy = adapter(63)
-      legacy.getLastAuthenticatedDaemonIdentity.mockReturnValue({ pid })
-      legacy.listProcesses.mockRejectedValue(
-        Object.assign(new Error('connection refused'), { syscall: 'connect', code: 'ECONNREFUSED' })
-      )
+  it.each([
+    ['linux', 'ECONNREFUSED'],
+    ['win32', 'ENOENT']
+  ] as const)(
+    'counts a legacy generation as empty on %s after connect %s and process exit',
+    async (platform, code) => {
+      const legacy = unreachableLegacy(platform, code, 'ESRCH')
       const current = adapter(64)
       const router = openRouter(current, legacy)
       await expect(
@@ -368,6 +389,29 @@ describe('stable pane adoption after a stale owner inventory', () => {
       expect(router.getLegacyAdapters()).toEqual([])
       expect(current.listProcesses).toHaveBeenCalledTimes(1)
       expect(legacy.listProcesses).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('restores on the current daemon and lists after a drained Windows generation exits', async () => {
+    const legacy = unreachableLegacy('win32', 'ENOENT', 'ESRCH')
+    const router = openRouter(adapter(64), legacy)
+    await expect(router.spawn({ ...geometry, sessionId: 'saved-pty' })).resolves.toMatchObject({
+      id: 'saved-pty'
+    })
+    await expect(router.listProcesses()).resolves.toEqual([])
+    expect(router.getLegacyAdapters()).toEqual([])
+  })
+
+  it.each(['occupied', 'EPERM'] as const)(
+    'keeps a Windows generation whose pipe is missing while its PID is %s',
+    async (signal) => {
+      const legacy = unreachableLegacy('win32', 'ENOENT', signal)
+      const router = openRouter(adapter(64), legacy)
+      await expect(router.spawn({ ...geometry, sessionId: 'saved-pty' })).rejects.toBeInstanceOf(
+        TerminalSessionOwnerUnverifiedError
+      )
+      await expect(router.listProcesses()).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(router.getLegacyAdapters()).toEqual([legacy.provider])
     }
   )
 })

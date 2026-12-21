@@ -48,6 +48,8 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     ) => void
     /** A chat's turn ended, heard or not. */
     turnEnded?: (paneKey: string) => void
+    /** A Slack chat's turn end finished settling (sync exit or async read/fill/emit). */
+    turnEndSettled?: (externalId: string) => void
     /** The "Left this thread" lines a turn's end owes its thread. */
     leaveLines?: Pick<LeaveLines, 'owed' | 'post' | 'ending' | 'afterTurnEnd'>
     /** Persists a desktop owned turn-end reply into the shared outbox; true when the outbox owns it. */

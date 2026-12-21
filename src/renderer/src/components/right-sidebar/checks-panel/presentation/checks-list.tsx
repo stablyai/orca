@@ -61,7 +61,7 @@ export function ChecksList(
     pendingCount,
     neutralCount,
     toggleCheckExpanded,
-    requestCheckDetails
+    retryCheckDetails
   } = useChecksListState(props)
   const emptyLoading = checks.length === 0 && !checksError && (loadingSkeleton ?? checksLoading)
   return (
@@ -222,7 +222,7 @@ export function ChecksList(
                       detailsStickySurface={detailsStickySurface}
                       getGitLabProjectRef={getGitLabProjectRef}
                       githubRepository={githubRepository}
-                      onRetry={() => requestCheckDetails(row)}
+                      onRetry={() => retryCheckDetails(row)}
                     />
                   )}
                 </div>

@@ -1,4 +1,5 @@
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
+import * as recipeVmAsleep from '../../../ephemeral-vm/recipe-vm-asleep'
 import {
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage
@@ -27,8 +28,7 @@ import {
 } from '../../../wsl/host-lifecycle/wsl-host-service-instance'
 import {
   findRelayableEnvironment,
-  listRelayableEnvironments,
-  type RelayableEnvironmentEntry
+  listRelayableEnvironments
 } from './relayable-runtime-environments'
 import type { SshConnectionState } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import {
@@ -89,10 +89,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
   return {
     list: async () => {
       const relayable = await listRelayableEnvironments(userDataPath)
-      const relayableById = new Map<string, RelayableEnvironmentEntry>()
-      for (const entry of relayable) {
-        relayableById.set(entry.environment.id, entry)
-      }
+      const relayableById = new Map(relayable.map((entry) => [entry.environment.id, entry]))
       const statusByEnvironmentId = new Map<string, RuntimeEnvironmentStatus>()
       for (const snapshot of getRuntimeEnvironmentStatusSnapshots()) {
         const entry = relayableById.get(snapshot.environmentId)
@@ -118,6 +115,10 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           sshConnectionStates.set(target.id, state)
         }
       }
+      const ephemeralVmHosts = await recipeVmAsleep.ephemeralVmHostLifecyclesFor(
+        userDataPath,
+        relayable.map((e) => e.environment)
+      )
       return {
         sshTargetLabels,
         sshConnectionStates,
@@ -139,7 +140,8 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           ...(environment.installationId ? { installationId: environment.installationId } : {}),
           ...desktopWslHostFlags(relayableById.get(environment.id)?.reach ?? null)
         })),
-        statusByEnvironmentId
+        statusByEnvironmentId,
+        ...(ephemeralVmHosts?.length ? { ephemeralVmHosts } : {})
       }
     },
     // A WSL listing carries its reach; any other server's is null, and a hidden host is not listed.
@@ -276,6 +278,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         stopWsl()
       }
     },
+    onVmStateChanged: recipeVmAsleep.onRecipeVmHostStateChanged,
     // Its own watch: serve has no window, so the renderer catalog broadcast never runs there.
     onCatalogChanged: (listener) =>
       watchRuntimeEnvironmentRegistry(userDataPath, listener, 'Phone server list', {

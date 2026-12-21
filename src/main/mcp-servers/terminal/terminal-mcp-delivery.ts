@@ -79,6 +79,8 @@ export type TerminalMcpDelivery =
       tokenInEnv: boolean
       /** Basename of the per-launch JSON file written under `mcp-terminal-launch`, if any. */
       launchFile?: string
+      /** Server names a same-named entry of the agent's own or inline config shadows. */
+      skipped?: readonly string[]
       /** Why some of its servers didn't make it, for every launch of this CLI (too old for them). */
       problem?: string
     }

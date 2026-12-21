@@ -3,12 +3,9 @@ import {
   linearSearchIssuesForTarget,
   linearStatusForTarget
 } from '@/runtime/linear/runtime-linear-client'
-import { jiraSearchIssuesForTarget } from '@/runtime/jira/runtime-jira-client'
-import { jiraStatusForTarget } from '@/runtime/jira/runtime-jira-project-client'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { resolveJiraSourceHostId } from '../../../../shared/jira/jira-source-host'
-import { getJiraAccountLabel } from '@/lib/work-items/jira/jira-account-label'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
@@ -29,9 +26,9 @@ import type { PaletteFilterState } from './palette-filter'
 import { getTaskEligibleRepos } from '../../../../shared/work-items/task-repo-selection'
 import { getRepoBackedProviderAvailability } from '../task-page/source-selection/task-source-provider-availability'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
-import { searchJiraIssuesByKeyOrText } from '../../../../shared/jira/jira-issue-input-search'
-import { bindTaskPageJiraItemSourceContext } from '../task-page/jira/task-page-jira-item-source-context'
 import { makeCmdJTaskSearchResult, type CmdJTaskSearchResult } from './task-search-results'
+import { searchJira } from './task-search-jira'
+import { taskSourceHostLabel } from './task-source-host-label'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 
 const RESULT_LIMIT = 12
@@ -40,6 +37,8 @@ export type CmdJTaskSearchRequest = {
   provider: TaskProvider
   hostId: ExecutionHostId
   hostLabel: string
+  /** The repo a repo-backed source reads in; absent for account sources (Linear, Jira). */
+  repoPath?: string
   run: () => Promise<CmdJTaskSearchResult[]>
 }
 
@@ -52,6 +51,8 @@ export function createCmdJTaskSearchRequests(args: {
   hostLabels: ReadonlyMap<string, string>
   /** Runtime hosts known unreachable: their requests fail without dialling, as on the Tasks page. */
   unreachableHostIds: ReadonlySet<string>
+  /** Sources a user's Retry may start a stopped WSL distro for; typing never wakes (E9). */
+  wakeRequestIds?: ReadonlySet<string>
   signal: AbortSignal
 }): CmdJTaskSearchRequest[] {
   const { query, settings, filter, signal, hostLabels, unreachableHostIds } = args
@@ -82,12 +83,15 @@ export function createCmdJTaskSearchRequests(args: {
       ) {
         continue
       }
-      const hostLabel = hostLabels.get(source.hostId) ?? source.hostId
+      const hostLabel = taskSourceHostLabel(source.hostId, repo.path, hostLabels)
+      const id = `${provider}:${source.hostId}:${repo.id}`
+      const wakeWslDistro = args.wakeRequestIds?.has(id) === true
       requests.push({
-        id: `${provider}:${source.hostId}:${repo.id}`,
+        id,
         provider,
         hostId: source.hostId,
         hostLabel,
+        repoPath: repo.path,
         run: async () => {
           if (signal.aborted) {
             return []
@@ -108,7 +112,8 @@ export function createCmdJTaskSearchRequests(args: {
                   {
                     sourceContext: source,
                     requireComplete: true,
-                    signal
+                    signal,
+                    ...(wakeWslDistro ? { wakeWslDistro: true } : {})
                   }
                 ),
               signal
@@ -120,7 +125,7 @@ export function createCmdJTaskSearchRequests(args: {
             return items
               .filter((issue) => issue.type === 'issue')
               .map((issue) =>
-                makeCmdJTaskSearchResult({ provider, issue }, source, repo.id, hostLabel)
+                makeCmdJTaskSearchResult({ provider, issue }, source, repo.id, hostLabel, repo.path)
               )
           }
           const result = await gitLabApiFor({
@@ -135,7 +140,8 @@ export function createCmdJTaskSearchRequests(args: {
             state: 'opened',
             page: 1,
             perPage: RESULT_LIMIT,
-            query
+            query,
+            ...(wakeWslDistro ? { wakeWslDistro: true } : {})
           })
           if (result.error?.type === 'not_found') {
             return []
@@ -153,7 +159,8 @@ export function createCmdJTaskSearchRequests(args: {
                 { provider, issue: item },
                 itemSource,
                 repo.id,
-                hostLabel
+                hostLabel,
+                repo.path
               )
             })
         }
@@ -218,7 +225,15 @@ export function createCmdJTaskSearchRequests(args: {
           }
           return provider === 'linear'
             ? searchLinear(source, target, query, signal, initialRepo?.id ?? null, hostLabel)
-            : searchJira(source, target, query, signal, initialRepo?.id ?? null, hostLabel)
+            : searchJira(
+                source,
+                target,
+                query,
+                RESULT_LIMIT,
+                signal,
+                initialRepo?.id ?? null,
+                hostLabel
+              )
         }
       })
     }
@@ -256,47 +271,6 @@ async function searchLinear(
       ? [
           makeCmdJTaskSearchResult(
             { provider: 'linear', issue },
-            itemSource,
-            initialRepoId,
-            hostLabel
-          )
-        ]
-      : []
-  })
-}
-
-async function searchJira(
-  source: TaskSourceContext,
-  target: RuntimeClientTarget,
-  query: string,
-  signal: AbortSignal,
-  initialRepoId: string | null,
-  hostLabel: string
-): Promise<CmdJTaskSearchResult[]> {
-  const status = await jiraStatusForTarget(target)
-  if (signal.aborted || !status.connected) {
-    return []
-  }
-  const siteId = status.selectedSiteId ?? status.activeSiteId ?? undefined
-  const issues = await searchJiraIssuesByKeyOrText(query, (jql) =>
-    jiraSearchIssuesForTarget(target, jql, RESULT_LIMIT, siteId, signal)
-  )
-  return issues.flatMap((issue) => {
-    const itemSource =
-      bindTaskPageJiraItemSourceContext({
-        issue,
-        sites: status.sites ?? [],
-        sourceContext: source
-      }) ??
-      normalizeTaskSourceContext({
-        ...source,
-        providerIdentity: { provider: 'jira', siteId: issue.siteId ?? null, siteUrl: null },
-        accountLabel: getJiraAccountLabel(status.viewer)
-      })
-    return itemSource
-      ? [
-          makeCmdJTaskSearchResult(
-            { provider: 'jira', issue },
             itemSource,
             initialRepoId,
             hostLabel

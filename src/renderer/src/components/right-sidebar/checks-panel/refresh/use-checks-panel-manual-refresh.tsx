@@ -297,10 +297,10 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
             setChecksLoading(true)
             setCommentsLoading(true)
             const refreshedComments = fetchPRComments(repo.path, refreshedPR.number, {
-              force: true,
               ...repoOptions,
               prRepo: refreshedPR.prRepo,
-              userRefresh: true
+              userRefresh: true,
+              wakeWslDistro: true
             }).then(
               (result) => {
                 if (isCurrentRequest() && isCurrentAsyncResult(prRequestKey)) {

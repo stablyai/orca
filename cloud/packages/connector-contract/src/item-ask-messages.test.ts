@@ -3,11 +3,13 @@ import {
   CONNECTOR_CLOUD_FEATURES,
   CONNECTOR_FEATURES,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   CONNECTOR_ITEM_ASK_LIMITS,
   CONNECTOR_PATHS,
   ConnectorDeliverySchema,
   ConnectorItemAskSyncRequestSchema,
-  ConnectorItemAskSyncResponseSchema
+  ConnectorItemAskSyncResponseSchema,
+  ConnectorPollResponseSchema
 } from './index.js'
 
 const slackConversation = { source: 'slack' as const, externalId: 'T1:C1:1800000000.000100:U0BOT' }
@@ -68,9 +70,12 @@ function baseItemAnswer(extra: Record<string, unknown> = {}) {
 describe('item-ask contract', () => {
   it('defines item.ask.card and /v1/connector/item-asks without advertising the feature yet', () => {
     expect(CONNECTOR_ITEM_ASK_CARD_FEATURE).toBe('item.ask.card')
+    expect(CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE).toBe('item.ask.card.refresh')
     expect(CONNECTOR_PATHS.itemAsks).toBe('/v1/connector/item-asks')
     expect(CONNECTOR_FEATURES).not.toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
     expect(CONNECTOR_CLOUD_FEATURES).not.toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
+    expect(CONNECTOR_FEATURES).not.toContain(CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE)
+    expect(CONNECTOR_CLOUD_FEATURES).not.toContain(CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE)
   })
 
   it('accepts open sync requests at exact max bounds and rejects +1 over every limit', () => {
@@ -191,19 +196,63 @@ describe('item-ask contract', () => {
       }).success
     ).toBe(false)
 
-    // terminal sync (no title/content required)
+    // terminal sync (optional title/itemNumber, no content required)
+    const terminalBase = {
+      v: 1,
+      state: 'terminal',
+      botId: 'bot-1',
+      itemUid: 'item-uid-1',
+      cycle: 10,
+      revision: 4,
+      conversation: slackConversation,
+      reason: 'continue_in_orca'
+    }
+    expect(ConnectorItemAskSyncRequestSchema.safeParse(terminalBase).success).toBe(true)
     expect(
       ConnectorItemAskSyncRequestSchema.safeParse({
-        v: 1,
-        state: 'terminal',
-        botId: 'bot-1',
-        itemUid: 'item-uid-1',
-        cycle: 10,
-        revision: 4,
-        conversation: slackConversation,
-        reason: 'continue_in_orca'
+        ...terminalBase,
+        title: 't'.repeat(CONNECTOR_ITEM_ASK_LIMITS.maxTitleChars),
+        itemNumber: CONNECTOR_ITEM_ASK_LIMITS.maxItemNumber
       }).success
     ).toBe(true)
+    expect(
+      ConnectorItemAskSyncRequestSchema.safeParse({
+        ...terminalBase,
+        title: 't'.repeat(CONNECTOR_ITEM_ASK_LIMITS.maxTitleChars + 1)
+      }).success
+    ).toBe(false)
+    expect(
+      ConnectorItemAskSyncRequestSchema.safeParse({
+        ...terminalBase,
+        itemNumber: 0
+      }).success
+    ).toBe(false)
+
+    // open refresh flag and poll refillItemAsks signal
+    expect(
+      ConnectorItemAskSyncRequestSchema.safeParse({ ...valid, refresh: true }).success
+    ).toBe(true)
+    expect(
+      ConnectorItemAskSyncRequestSchema.safeParse({ ...valid, refresh: false }).success
+    ).toBe(false)
+    expect(
+      ConnectorPollResponseSchema.safeParse({
+        v: 1,
+        serverNow: 1_900_000_000_000,
+        holdMs: 1_000,
+        deliveries: [],
+        refillItemAsks: true
+      }).success
+    ).toBe(true)
+    expect(
+      ConnectorPollResponseSchema.safeParse({
+        v: 1,
+        serverNow: 1_900_000_000_000,
+        holdMs: 1_000,
+        deliveries: [],
+        refillItemAsks: false
+      }).success
+    ).toBe(false)
 
     expect(
       ConnectorItemAskSyncResponseSchema.safeParse({

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nativeChatScratchFolderName } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
 
 const SPAWNED_AT = 1_800_000_000_000
@@ -32,6 +32,7 @@ const { clearEarlierRunsOnce } = await import('../acp-instructions-earlier-runs'
 describe('clearing earlier runs’ instruction folders', () => {
   it('keeps every folder of a chat whose relayed run may still go, and drops the rest', async () => {
     const root = await mkdtemp(join(tmpdir(), 'acp-instructions-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
     const kept = nativeChatScratchFolderName('kept-chat')
     const gone = nativeChatScratchFolderName('gone-chat')
     const folders: [string, number][] = [
@@ -44,11 +45,16 @@ describe('clearing earlier runs’ instruction folders', () => {
       await mkdir(join(root, name))
       await utimes(join(root, name), at / 1000, at / 1000)
     }
-    // A launch never waits for the sweep, only for its own chat's removals.
-    await clearEarlierRunsOnce(root, 'new-chat', (path) => rm(path, { recursive: true }))
-    await vi.waitFor(async () =>
-      expect((await readdir(root)).sort()).toEqual([`${kept}-agent`, `${kept}-copy`, `${kept}-old`])
-    )
-    await rm(root, { recursive: true })
+    // The new chat's launch resolves before other chats' removals finish.
+    const removed = Promise.withResolvers<void>()
+    await clearEarlierRunsOnce(root, 'new-chat', (path) => {
+      const removal = rm(path, { recursive: true })
+      if (path === join(root, `${gone}-x`)) {
+        removed.resolve(removal)
+      }
+      return removal
+    })
+    await removed.promise
+    expect((await readdir(root)).sort()).toEqual([`${kept}-agent`, `${kept}-copy`, `${kept}-old`])
   })
 })

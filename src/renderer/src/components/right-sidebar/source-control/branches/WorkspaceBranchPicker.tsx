@@ -29,7 +29,7 @@ export type WorkspaceBranchPickerProps = {
   trigger?: ReactNode
   /** Reads status when the picker opens; polling already covers the selected workspace. */
   refreshOnOpen?: boolean
-  onCopyBranch?: () => void
+  showCopyBranch?: boolean
   /** Runs after every landed switch. */
   onLanded: () => void
 }
@@ -61,7 +61,7 @@ export function WorkspaceBranchPicker({
   agentNotice,
   trigger,
   refreshOnOpen = false,
-  onCopyBranch,
+  showCopyBranch,
   onLanded
 }: WorkspaceBranchPickerProps) {
   const t = useTranslate()
@@ -153,7 +153,7 @@ export function WorkspaceBranchPicker({
       dirtyOnlyBlocker={showDirtyBlocker && !agentWorking}
       trigger={trigger}
       onOpenChange={setOpen}
-      onCopyBranch={onCopyBranch}
+      showCopyBranch={showCopyBranch}
       context={{ target, worktreeId, worktreePath }}
       repoId={repoId}
       hostLabel={hostLabel}

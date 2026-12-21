@@ -22,5 +22,5 @@ export function useBotNameError(hostId: string, name: string, submitted: boolean
     taken?.message ?? (submitted && !name ? t('bots.new.validation.addName', 'Add a name') : null),
     FIELD_ERROR
   )
-  return { ...field, report: showNameError, clear: () => setTaken(null) }
+  return { ...field, taken: Boolean(taken), report: showNameError, clear: () => setTaken(null) }
 }

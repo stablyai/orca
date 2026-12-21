@@ -202,15 +202,15 @@ export function claudeStructuredLaunchPart(
       hasTranscript,
       followDesktopSelection
     }
-    const resumes = async (claudeConfigDir: string): Promise<boolean> =>
-      (head !== null || active.pendingClear) &&
-      (await claudeLaunchResumesTranscript({
+    const resumes = (claudeConfigDir: string): Promise<boolean> =>
+      claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid,
         providerSessionId,
         claudeConfigDir,
+        cwdBucketOnly: head === null && !active.pendingClear,
         ephemeral: basis.readOnly !== null
-      }))
+      })
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter =
       router || followDesktopSelection ? undefined : await resumes(accountHome.path)

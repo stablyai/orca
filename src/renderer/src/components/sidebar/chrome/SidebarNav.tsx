@@ -41,9 +41,12 @@ export function shouldShowArtifactsButton(
 }
 
 export function shouldShowSkillsButton(
-  settings: Partial<Pick<GlobalSettings, 'showSkillsButton'>> | null | undefined
+  settings:
+    | Partial<Pick<GlobalSettings, 'showSkillsButton' | 'skillsPageAvailable'>>
+    | null
+    | undefined
 ): boolean {
-  return settings?.showSkillsButton === true
+  return settings?.skillsPageAvailable === true && settings.showSkillsButton === true
 }
 
 export function shouldShowAgentDashboardButton(

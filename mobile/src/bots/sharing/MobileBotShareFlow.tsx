@@ -284,7 +284,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
                       .filter(Boolean)
                       .join(' · ')
               }
-              accessory={<MobileShareLinkCopyButton onPress={() => void copy(link.url)} />}
+              accessory={<MobileShareLinkCopyButton url={link.url} showToast={props.showToast} />}
             />
           </SettingsSection>
         ) : null}

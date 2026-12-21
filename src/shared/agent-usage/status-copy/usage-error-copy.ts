@@ -1,4 +1,4 @@
-import type { ProviderRateLimits, UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
+import type { UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
 import { getProviderDisplayName } from '../display/usage-provider-windows'
 import { describeOwnerNotSetUp, getOwnerNotSetUpLabel } from './owner-not-set-up-copy'
 import {
@@ -10,6 +10,11 @@ import {
   isCodexUsageUnavailable
 } from '../../agent-accounts/codex/codex-auth-errors'
 import type { UsageCopyTranslate } from './usage-copy-translate'
+import {
+  getDelegatedCliRefreshLabel,
+  getDelegatedCliRefreshProvider,
+  getMistralVibeRefreshMessage
+} from './delegated-cli-refresh-copy'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex,
@@ -64,16 +69,6 @@ function isUsageAuthError(message: string | null): boolean {
   return Boolean(message && USAGE_AUTH_ERROR_PATTERNS.some((pattern) => pattern.test(message)))
 }
 
-function getDelegatedCliRefreshProvider(
-  p: UsageStatusCopySource
-): Extract<ProviderRateLimits['provider'], 'grok' | 'kimi'> | null {
-  if (p.usageMetadata?.failureKind !== 'delegated-refresh-required') {
-    return null
-  }
-  // Only these providers require a CLI-run credential rotation; Claude reports the same kind in-app.
-  return p.provider === 'grok' || p.provider === 'kimi' ? p.provider : null
-}
-
 const KIMI_SESSION_EXPIRED_KEYS: ReadonlySet<string> = new Set([
   'auto.lib.rateLimits.errors.kimiSessionExpiredLocal',
   'auto.lib.rateLimits.errors.kimiSessionExpiredWsl',
@@ -108,11 +103,8 @@ export function getProviderUsageStatusLabel(
     return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
   }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
-  if (delegatedCliProvider === 'grok') {
-    return t('auto.components.status.bar.tooltip.e2c6a4f917', 'Run Grok to refresh')
-  }
-  if (delegatedCliProvider === 'kimi') {
-    return t('auto.components.status.bar.tooltip.f90b3d7a16', 'Run Kimi to refresh')
+  if (delegatedCliProvider) {
+    return getDelegatedCliRefreshLabel(delegatedCliProvider, t)
   }
   if (isCodexUsageWaitingForCodex(p)) {
     return t('auto.components.status.bar.tooltip.codex.waiting.label', 'Updates when Codex runs')
@@ -228,6 +220,9 @@ export function getProviderUsageErrorMessage(
         'Run kimi in a terminal on the computer running Orca and wait for it to start, then retry usage.'
       )
     )
+  }
+  if (delegatedCliProvider === 'mistral-vibe') {
+    return getMistralVibeRefreshMessage(t)
   }
   if (isCodexUsageWaitingForCodex(p)) {
     return t(

@@ -12,7 +12,7 @@ import {
   BotAppRowButton
 } from '@/components/bots/apps/BotAppRow'
 import { ManageButton } from '@/components/bots/apps/BotAppsRows'
-import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
+import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { matchesAppQuery } from '@/components/bots/apps/bot-app-catalog'
 import type { AppsView } from '@/components/bots/apps/BotAppsChips'
 import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'

@@ -4,7 +4,6 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { LarkCardStep } from './lark-progress-cards'
 
 export type LarkThreadRecord = {
   appId: string
@@ -33,9 +32,6 @@ export type LarkPendingStatusCard = {
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
   patchFolded?: boolean
-  steps?: LarkCardStep[]
-  stepCount?: number
-  stepCountCapped?: boolean
 }
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
@@ -68,13 +64,6 @@ const LarkSeenMessageSchema = lazyZodSchema(() =>
   })
 )
 
-const LarkCardStepSchema = lazyZodSchema(() =>
-  z.object({
-    title: z.string(),
-    status: z.enum(['completed', 'in_progress', 'pending'])
-  })
-)
-
 const LarkPendingStatusCardSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string(),
@@ -84,10 +73,7 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     patchedAnswerDeliveryId: z.string().optional(),
     patchConfirmed: z.boolean().optional(),
-    patchFolded: z.boolean().optional(),
-    steps: z.array(LarkCardStepSchema).optional(),
-    stepCount: z.number().int().nonnegative().optional(),
-    stepCountCapped: z.boolean().optional()
+    patchFolded: z.boolean().optional()
   })
 )
 
@@ -111,8 +97,7 @@ export function clonePendingStatusCard(
 ): LarkPendingStatusCard {
   return {
     ...card,
-    deliveryIds: dedupeDeliveries ? [...new Set(card.deliveryIds)] : [...card.deliveryIds],
-    ...(card.steps ? { steps: card.steps.map((step) => ({ ...step })) } : {})
+    deliveryIds: dedupeDeliveries ? [...new Set(card.deliveryIds)] : [...card.deliveryIds]
   }
 }
 

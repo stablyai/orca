@@ -37,6 +37,8 @@ export type WslBridgeRemovalNoticeInput = Pick<
 > & {
   /** The user's WSL hosts switch. */
   settingOn: boolean
+  /** Main's bridge offline state; with the switch off, the offline indicator offers Restart instead. */
+  bridgeOffline: boolean
   /** The switch on and not serve-only, so Move… can run. */
   acceptsNewWork: boolean
   registry: WslBridgeDistroRegistry
@@ -70,6 +72,9 @@ function parkedBeyondPrompt(record: WslMoveOrchestratorRecord | undefined): bool
 }
 
 function cohortFor(input: WslBridgeRemovalNoticeInput, key: string): WslBridgeRemovalCohort | null {
+  if (!input.settingOn && input.bridgeOffline) {
+    return null
+  }
   // WSL 1 can't be a host whatever the switch says, so converting comes first.
   if (input.registry?.wsl1.has(key)) {
     return 'wsl1'

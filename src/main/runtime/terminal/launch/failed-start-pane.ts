@@ -30,6 +30,7 @@ import {
 import { allocateTerminalPaneIdentity } from '../identity/runtime-terminal-pane-identity'
 import { OrcaRuntimeWithCreateTerminal } from './terminal-create'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
+import { isLaunchStarting } from './launch-evidence'
 import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
 import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-scope'
@@ -85,41 +86,46 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
 
   /** Main's side of a client's startPane, wake or restartPane; undefined for any other command. */
   protected layoutCommandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
-    const sleepRun = sleepLayoutCommandRun(command, this.paneStartStatuses)
-    if (sleepRun) {
-      return sleepRun
+    if (command.type === 'sleep') {
+      return sleepLayoutCommandRun(command, this.paneStartStatuses, (id) =>
+        this.markPtyStopRequested(id)
+      )
     }
     if (command.type === 'renameTabs' || !startsPanes(command)) {
       return undefined
     }
-    const { workspace } = command
     return {
       live: {
-        // Why unverifiable counts as live: lost contact is never evidence the terminal ended.
+        // Why unverifiable counts as live: lost contact is never evidence the terminal ended; stop-requested PTYs are already ending (#73893).
         isBindingLive: (paneKey: string, ptyId: string) =>
+          !this.isPtyStopRequested(ptyId) &&
+          !this.paneStartStatuses.peek(paneKey) &&
           (this.ptysById.get(ptyId)?.connected === true ||
-            this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'unverifiable') &&
-          !this.paneStartStatuses.peek(paneKey),
+            this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'unverifiable'),
         isStartConsumed: (paneKey: string, ptyId: string | undefined) => {
           const pane = parsePaneKey(paneKey)
           return (
-            pane !== null && this.paneStarter().isSpent({ worktreeId: workspace, ...pane }, ptyId)
+            pane !== null &&
+            this.paneStarter().isSpent({ worktreeId: command.workspace, ...pane }, ptyId)
           )
         },
         // Why local only: a remote or SSH terminal may hold output this host never saw.
         retiresBinding: (paneKey: string, ptyId: string) => {
           const pty = this.ptysById.get(ptyId)
-          const record =
-            this.getWorkspaceSessionForWorktree(workspace)?.sleepingAgentSessionsByPaneKey?.[
-              paneKey
-            ]
+          const record = this.getWorkspaceSessionForWorktree(command.workspace)
+            ?.sleepingAgentSessionsByPaneKey?.[paneKey]
           return (
-            pty?.connected === true &&
-            pty.connectionId === null &&
-            !isRemoteRuntimePtyId(ptyId) &&
-            pty.lastOutputAt == null &&
-            record !== undefined &&
-            isHibernationDoneRecord(record)
+            this.isPtyStopRequested(ptyId) ||
+            (pty?.connected === true &&
+              pty.connectionId === null &&
+              !isRemoteRuntimePtyId(ptyId) &&
+              pty.lastOutputAt == null &&
+              // An in-flight start already bound this pane; a repeat startPane must join it, not restart it.
+              this.paneStartStatuses.peek(paneKey)?.status !== 'starting' &&
+              record !== undefined &&
+              isHibernationDoneRecord(record) &&
+              // Main's own launch of that agent, not yet printing, is its resume, not the shell it left.
+              !isLaunchStarting(pty, record.agent))
           )
         }
       },
@@ -226,6 +232,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     if (!mainOwnsTabLayout(this.getWorkspaceSessionHostIdsForTab(worktreeId, pane.tabId))) {
       return Promise.reject(new Error('host_not_owned'))
     }
+    const target = { worktreeId, ...pane }
     const draftNotPasted = (draft: { agent: TuiAgent }): void =>
       this.notifier?.startupDraftNotPasted?.({ worktreeId, tabId: pane.tabId, agent: draft.agent })
     const run = (): Promise<RuntimeTerminalCreate> =>
@@ -237,7 +244,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
             this.pasteStartupDraftWhenReady(handle, draft, () => draftNotPasted(draft)),
           draftNotPasted
         },
-        { worktreeId, ...pane },
+        target,
         opts,
         (createOpts) =>
           // Background: the window already shows the tab, so main reveals nothing.
@@ -251,18 +258,13 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           })
       )
     const paneKey = `${pane.tabId}:${pane.leafId}`
-    const { tabCreate } = opts
-    const launchStatus = opts.initialAgentStatus
+    const { tabCreate, initialAgentStatus: launchStatus } = opts
     // One start per pane: a view's attach waits for this one, and a later startPane joins it.
     return (
       this.startPaneWith(
-        { worktreeId, ...pane },
+        target,
         async () => {
-          await writeWindowTab(
-            (command) => this.applyLayoutCommand(command),
-            { worktreeId, ...pane },
-            tabCreate
-          )
+          await writeWindowTab((command) => this.applyLayoutCommand(command), target, tabCreate)
           const created = await run()
           // Shown with the terminal it started, so every view that attaches seeds it, a reload too.
           if (launchStatus && created.ptyId && !created.isReattach) {

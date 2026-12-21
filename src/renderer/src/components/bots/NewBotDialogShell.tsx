@@ -16,7 +16,7 @@ export function useNewBotFocusReturn(returnFocusTo?: RefObject<HTMLElement | nul
       if (created.current) {
         created.current = false
         event.preventDefault()
-      } else if (!event.defaultPrevented && returnFocusTo?.current) {
+      } else if (returnFocusTo?.current) {
         event.preventDefault()
         returnFocusTo.current.focus()
       }
