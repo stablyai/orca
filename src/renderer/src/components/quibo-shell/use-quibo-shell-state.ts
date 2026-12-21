@@ -63,8 +63,8 @@ export function useQuiboShellState() {
     const list: QuiboComputerOption[] = [
       {
         id: LOCAL_ID,
-        label: 'This Mac',
-        subtitle: 'local',
+        label: 'Mac mini',
+        subtitle: 'This Mac',
         target: { kind: 'local' },
         online: true,
         isLocal: true,
@@ -98,9 +98,20 @@ export function useQuiboShellState() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [nextOrgs, nextHealth, nextAutomations, nextLimits] = await Promise.all([
-        listQuiboOrgsRpc(target),
-        getQuiboMachineHealthRpc(target).catch(() => null),
+      let controlTarget: RuntimeClientTarget = target
+      let nextOrgs: QuiboOrgSummary[]
+      try {
+        nextOrgs = await listQuiboOrgsRpc(target)
+      } catch (err) {
+        if (target.kind === 'environment') {
+          controlTarget = { kind: 'local' }
+          nextOrgs = await listQuiboOrgsRpc(controlTarget)
+        } else {
+          throw err
+        }
+      }
+      const [nextHealth, nextAutomations, nextLimits] = await Promise.all([
+        getQuiboMachineHealthRpc(controlTarget).catch(() => null),
         listQuiboAutomationsRpc(target).catch(() => []),
         getQuiboClaudeLimitsRpc(target).catch(() => EMPTY_CLAUDE_LIMITS)
       ])
@@ -131,7 +142,7 @@ export function useQuiboShellState() {
         setSelectedOrgName(chosenOrg)
       }
       if (chosenOrg) {
-        const snap = await getQuiboOrgSnapshotRpc(target, chosenOrg).catch(() => null)
+        const snap = await getQuiboOrgSnapshotRpc(controlTarget, chosenOrg).catch(() => null)
         if (snap) {
           setSnapshot(snap)
         }

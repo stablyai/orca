@@ -77,26 +77,56 @@ export function QuiboTasksView({
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
+  const isLearningHeroes = Boolean(activeOrg?.name.toLowerCase().includes('learning heroes'))
+
   // Fetch Notion tasks directly from the selected computer's runtime RPC.
   const notionList = useNotionTaskList(target, null, query)
-  const preferNotion =
-    Boolean(activeOrg?.name.toLowerCase().includes('learning heroes')) ||
-    (!notionList.unmapped && notionList.tasks.length > 0)
+  const { loadMore: loadMoreNotion } = notionList
+  const useNotionSource = isLearningHeroes && !notionList.unmapped && !notionList.error
 
-  const useNotionSource = preferNotion && !notionList.unmapped && !notionList.error
+  // Auto-fetch page 2 when browsing the full board so ~87 tickets load immediately.
+  useEffect(() => {
+    if (
+      useNotionSource &&
+      !query.trim() &&
+      notionList.tasks.length > 0 &&
+      notionList.tasks.length < 100 &&
+      Boolean(notionList.nextCursor) &&
+      !notionList.loading &&
+      !notionList.loadingMore
+    ) {
+      loadMoreNotion()
+    }
+  }, [
+    useNotionSource,
+    query,
+    notionList.tasks.length,
+    notionList.nextCursor,
+    notionList.loading,
+    notionList.loadingMore,
+    loadMoreNotion
+  ])
 
   const items = useMemo<NormalizedTaskItem[]>(() => {
-    if (useNotionSource) {
-      return notionList.tasks.map(notionTaskToNormalized)
-    }
-    const engineTickets = snapshot?.tickets ?? []
     const q = query.trim().toLowerCase()
-    const filtered = q
-      ? engineTickets.filter(
-          (t) => t.title.toLowerCase().includes(q) || t.cardId.toLowerCase().includes(q)
-        )
-      : engineTickets
-    return filtered.map(engineTicketToNormalized)
+    const engineTickets = (snapshot?.tickets ?? []).filter(
+      (t) => !q || t.title.toLowerCase().includes(q) || t.cardId.toLowerCase().includes(q)
+    )
+    const normalizedEngine = engineTickets.map(engineTicketToNormalized)
+
+    if (!useNotionSource) {
+      return normalizedEngine
+    }
+    const normalizedNotion = notionList.tasks.map(notionTaskToNormalized)
+    const seenTitles = new Set(normalizedNotion.map((t) => t.title.trim().toLowerCase()))
+    const extraEngine = normalizedEngine.filter((item) => {
+      const bare = item.title
+        .replace(/^[^·]+·\s*/, '')
+        .trim()
+        .toLowerCase()
+      return !seenTitles.has(item.title.trim().toLowerCase()) && !seenTitles.has(bare)
+    })
+    return [...normalizedNotion, ...extraEngine]
   }, [useNotionSource, notionList.tasks, snapshot?.tickets, query])
 
   useEffect(() => {
@@ -104,8 +134,17 @@ export function QuiboTasksView({
       setSelectedId(items[0]?.id ?? null)
     } else if (!selectedId && items.length > 0) {
       setSelectedId(items[0].id)
+    } else if (
+      useNotionSource &&
+      notionList.tasks.length > 0 &&
+      selectedId?.startsWith('engine:')
+    ) {
+      const firstNotion = items.find((item) => !item.id.startsWith('engine:'))
+      if (firstNotion) {
+        setSelectedId(firstNotion.id)
+      }
     }
-  }, [items, selectedId])
+  }, [items, selectedId, useNotionSource, notionList.tasks.length])
 
   const notionPageId =
     useNotionSource && selectedId && !selectedId.startsWith('engine:') ? selectedId : null
@@ -120,7 +159,7 @@ export function QuiboTasksView({
     if (!selectedItem) {
       return { state: 'idle' }
     }
-    if (useNotionSource) {
+    if (useNotionSource && !selectedItem.id.startsWith('engine:')) {
       if (!notionDetail.result) {
         return { state: 'loading', task: selectedItem }
       }

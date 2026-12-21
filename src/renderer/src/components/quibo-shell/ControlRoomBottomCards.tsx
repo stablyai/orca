@@ -1,3 +1,4 @@
+import { formatComputerName } from './QuiboTopBar'
 import type React from 'react'
 import { CheckSquare, Zap } from 'lucide-react'
 import type {
@@ -8,7 +9,8 @@ import type {
   QuiboAutomationSummary,
   QuiboClaudeLimits,
   QuiboComputerOption,
-  QuiboSectionId
+  QuiboSectionId,
+  QuiboSprintCounts
 } from './quibo-shell-types'
 
 function HealthBar({
@@ -39,6 +41,7 @@ function HealthBar({
 
 export function ControlRoomBottomCards({
   tickets,
+  sprintCounts,
   notionConnected,
   automations,
   health,
@@ -47,6 +50,7 @@ export function ControlRoomBottomCards({
   onNavigate
 }: {
   tickets: readonly QuiboEngineTicket[]
+  sprintCounts?: QuiboSprintCounts | null
   notionConnected: boolean
   automations: readonly QuiboAutomationSummary[]
   health: QuiboMachineHealth | null
@@ -54,17 +58,17 @@ export function ControlRoomBottomCards({
   activeComputer: QuiboComputerOption
   onNavigate: (section: QuiboSectionId) => void
 }): React.JSX.Element {
-  const inProgressCount = tickets.filter(
-    (t) => t.status === 'running' || t.status === 'stopping'
-  ).length
-  const reviewCount = tickets.filter(
-    (t) => t.status === 'needs-approval' || t.status === 'needs-owner'
-  ).length
-  const notStartedCount = tickets.filter(
-    (t) => t.status === 'open' || t.status === 'waiting'
-  ).length
-  const doneCount = tickets.filter((t) => t.status === 'done').length
-  const totalTasks = tickets.length
+  const inProgressCount =
+    sprintCounts?.inProgress ??
+    tickets.filter((t) => t.status === 'running' || t.status === 'stopping').length
+  const reviewCount =
+    sprintCounts?.review ??
+    tickets.filter((t) => t.status === 'needs-approval' || t.status === 'needs-owner').length
+  const notStartedCount =
+    sprintCounts?.notStarted ??
+    tickets.filter((t) => t.status === 'open' || t.status === 'waiting').length
+  const doneCount = sprintCounts?.done ?? tickets.filter((t) => t.status === 'done').length
+  const totalTasks = sprintCounts?.total ?? tickets.length
   const pct = (n: number): string =>
     totalTasks > 0 ? `${Math.round((n / totalTasks) * 100)}%` : '0%'
 
@@ -177,7 +181,10 @@ export function ControlRoomBottomCards({
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2 text-[13px] font-semibold text-[#ececef]">
             <span className="size-[7px] rounded-full bg-[#34d399]" />
-            <span>Machine health · {health?.hostname || activeComputer.label}</span>
+            <span>
+              Machine health ·{' '}
+              {health?.hostname ? formatComputerName(health.hostname) : activeComputer.label}
+            </span>
           </div>
           {health?.address ? (
             <span className="font-mono text-[11px] text-[#6e6e77]">{health.address}</span>

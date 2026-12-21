@@ -25,3 +25,11 @@ export type QuiboClaudeLimits = {
   weeklyPercent: number | null
   weeklyReset: string | null
 }
+
+export type QuiboSprintCounts = {
+  total: number
+  inProgress: number
+  review: number
+  notStarted: number
+  done: number
+}

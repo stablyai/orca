@@ -1,3 +1,4 @@
+import { shouldUseQuiboShell } from '../components/quibo-shell/QuiboWorkspaceHost'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
@@ -140,7 +141,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {statusBarVisible && !isSingleWorkspaceWindow() ? (
+      {statusBarVisible && !isSingleWorkspaceWindow() && !shouldUseQuiboShell(false) ? (
         <Suspense fallback={<div className="h-6 min-h-[24px] shrink-0 bg-shell-frame" />}>
           <OverlayBoundary
             boundaryId="overlay.status-bar"

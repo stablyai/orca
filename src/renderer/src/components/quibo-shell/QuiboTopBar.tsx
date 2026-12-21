@@ -20,6 +20,17 @@ type QuiboTopBarProps = {
   health: QuiboMachineHealth | null
 }
 
+export function formatComputerName(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/\.local$/i, '')
+    .replace(/^[A-Za-z]+(?:'s\s+|s-)(?=Mac\b)/i, '')
+    .replace(/-/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return cleaned || raw
+}
+
 export function QuiboTopBar({
   computers,
   activeComputer,
@@ -28,8 +39,9 @@ export function QuiboTopBar({
   onOpenSearch,
   health
 }: QuiboTopBarProps): React.JSX.Element {
-  const displayLabel =
+  const displayLabel = formatComputerName(
     activeComputer.isLocal && health?.hostname ? health.hostname : activeComputer.label
+  )
   return (
     <header
       data-quibo-topbar=""

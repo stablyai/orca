@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboProjectSummary } from '../../../../shared/quibo/control-room-types'
@@ -9,6 +9,8 @@ import { QuiboNeedsYouView } from './QuiboNeedsYouView'
 import { QuiboOrgRail } from './QuiboOrgRail'
 import { QuiboSidebar } from './QuiboSidebar'
 import { QuiboStatusBar } from './QuiboStatusBar'
+import { useNotionTaskList } from '../task-page/notion/use-notion-tasks'
+import type { QuiboSprintCounts } from './quibo-shell-types'
 import { QuiboTasksView } from './QuiboTasksView'
 import { QuiboTopBar } from './QuiboTopBar'
 import { useQuiboShellState } from './use-quibo-shell-state'
@@ -39,7 +41,8 @@ export function QuiboShell({
     return all.filter(
       (r) =>
         r.connectionId === state.activeComputer.id ||
-        (r as { ownerHostId?: string }).ownerHostId === state.activeComputer.id
+        (r as { ownerHostId?: string }).ownerHostId === state.activeComputer.id ||
+        (r as { environmentId?: string }).environmentId === state.activeComputer.id
     )
   }, [repos, state.activeComputer])
 
@@ -146,6 +149,66 @@ export function QuiboShell({
 
   const runningAgentsCount = Math.max(state.activeOrg?.runningAgentsCount ?? 0, sessionTabs.length)
 
+  const isLearningHeroes = Boolean(state.activeOrg?.name.toLowerCase().includes('learning heroes'))
+  const homeNotion = useNotionTaskList(state.target, null, '')
+  const { loadMore: loadMoreHomeNotion, reload: reloadHomeNotion } = homeNotion
+  const notionConnected = Boolean(state.health?.notionConnected)
+  useEffect(() => {
+    if (notionConnected && isLearningHeroes && homeNotion.tasks.length === 0) {
+      reloadHomeNotion()
+    }
+  }, [notionConnected, isLearningHeroes, homeNotion.tasks.length, reloadHomeNotion])
+  useEffect(() => {
+    if (
+      isLearningHeroes &&
+      !homeNotion.unmapped &&
+      !homeNotion.error &&
+      homeNotion.tasks.length > 0 &&
+      homeNotion.tasks.length < 100 &&
+      Boolean(homeNotion.nextCursor) &&
+      !homeNotion.loading &&
+      !homeNotion.loadingMore
+    ) {
+      loadMoreHomeNotion()
+    }
+  }, [
+    isLearningHeroes,
+    homeNotion.unmapped,
+    homeNotion.error,
+    homeNotion.tasks.length,
+    homeNotion.nextCursor,
+    homeNotion.loading,
+    homeNotion.loadingMore,
+    loadMoreHomeNotion
+  ])
+
+  const lhSprintCounts = useMemo<QuiboSprintCounts | null>(() => {
+    if (
+      !isLearningHeroes ||
+      homeNotion.unmapped ||
+      homeNotion.error ||
+      homeNotion.tasks.length === 0
+    ) {
+      return null
+    }
+    let inProgress = 0
+    let review = 0
+    let notStarted = 0
+    let done = 0
+    for (const task of homeNotion.tasks) {
+      if (task.bucket === 'in_progress') {
+        inProgress += 1
+      } else if (task.bucket === 'done') {
+        done += 1
+      } else if (task.status?.toLowerCase().includes('review')) {
+        review += 1
+      } else {
+        notStarted += 1
+      }
+    }
+    return { total: homeNotion.tasks.length, inProgress, review, notStarted, done }
+  }, [isLearningHeroes, homeNotion.unmapped, homeNotion.error, homeNotion.tasks])
+
   return (
     <div
       data-quibo-shell=""
@@ -227,6 +290,7 @@ export function QuiboShell({
               activeComputer={state.activeComputer}
               activeOrg={state.activeOrg}
               snapshot={state.snapshot}
+              sprintCounts={lhSprintCounts}
               health={state.health}
               automations={state.automations}
               claudeLimits={state.claudeLimits}

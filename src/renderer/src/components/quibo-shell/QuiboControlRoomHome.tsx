@@ -1,3 +1,4 @@
+import { formatComputerName } from './QuiboTopBar'
 import type React from 'react'
 import { RefreshCw } from 'lucide-react'
 import type {
@@ -10,7 +11,8 @@ import type {
   QuiboAutomationSummary,
   QuiboClaudeLimits,
   QuiboComputerOption,
-  QuiboSectionId
+  QuiboSectionId,
+  QuiboSprintCounts
 } from './quibo-shell-types'
 
 type RunningSessionItem = {
@@ -25,6 +27,7 @@ type QuiboControlRoomHomeProps = {
   activeComputer: QuiboComputerOption
   activeOrg: QuiboOrgSummary | null
   snapshot: QuiboOrgSnapshot | null
+  sprintCounts?: QuiboSprintCounts | null
   health: QuiboMachineHealth | null
   automations: readonly QuiboAutomationSummary[]
   claudeLimits: QuiboClaudeLimits
@@ -56,6 +59,7 @@ export function QuiboControlRoomHome({
   activeComputer,
   activeOrg,
   snapshot,
+  sprintCounts,
   health,
   automations,
   claudeLimits,
@@ -73,8 +77,10 @@ export function QuiboControlRoomHome({
   )
   const needsYouCount = Math.max(approvals.length, needsHumanTickets.length)
   const hostDisplay = health?.address
-    ? `${health.hostname || activeComputer.label} (${health.address})`
-    : health?.hostname || activeComputer.label
+    ? `${formatComputerName(health.hostname) || activeComputer.label} (${health.address})`
+    : health?.hostname
+      ? formatComputerName(health.hostname)
+      : activeComputer.label
 
   return (
     <div
@@ -271,6 +277,7 @@ export function QuiboControlRoomHome({
       </div>
 
       <ControlRoomBottomCards
+        sprintCounts={sprintCounts}
         tickets={tickets}
         notionConnected={Boolean(snapshot?.notionConnected)}
         automations={automations}

@@ -1,6 +1,53 @@
+import { execFile } from 'node:child_process'
 import { cpus, freemem, hostname, loadavg, totalmem } from 'node:os'
+import { promisify } from 'node:util'
 import type { QuiboMachineHealth, QuiboOrgSummary } from '../../shared/quibo/control-room-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+
+const execFileAsync = promisify(execFile)
+
+const DARWIN_AVAILABLE_KEYS = [
+  'Pages free',
+  'Pages inactive',
+  'Pages speculative',
+  'Pages purgeable'
+] as const
+
+export function parseDarwinVmStatAvailableBytes(stdout: string): number | null {
+  const pageSizeMatch = /page size of (\d+) bytes/i.exec(stdout)
+  const pageSize = pageSizeMatch ? Number(pageSizeMatch[1]) : 16384
+  if (!Number.isFinite(pageSize) || pageSize <= 0) {
+    return null
+  }
+  let totalPages = 0
+  let matchedAny = false
+  for (const key of DARWIN_AVAILABLE_KEYS) {
+    const match = new RegExp(`^${key}:\\s+(\\d+)\\.`, 'm').exec(stdout)
+    if (match) {
+      totalPages += Number(match[1])
+      matchedAny = true
+    }
+  }
+  if (!matchedAny) {
+    return null
+  }
+  return totalPages * pageSize
+}
+
+async function readAvailableMemoryBytes(totalBytes: number): Promise<number> {
+  if (process.platform === 'darwin') {
+    try {
+      const { stdout } = await execFileAsync('vm_stat', [], { timeout: 2000 })
+      const parsed = parseDarwinVmStatAvailableBytes(stdout)
+      if (parsed !== null) {
+        return Math.min(totalBytes, Math.max(0, parsed))
+      }
+    } catch {
+      // Fall back to os.freemem() when vm_stat is unavailable.
+    }
+  }
+  return Math.min(totalBytes, Math.max(0, freemem()))
+}
 
 export async function readNotionConnected(runtime: OrcaRuntimeService): Promise<boolean> {
   try {
@@ -16,7 +63,7 @@ export async function buildMachineHealth(
   orgs: readonly QuiboOrgSummary[]
 ): Promise<QuiboMachineHealth> {
   const totalBytes = totalmem()
-  const freeBytes = freemem()
+  const freeBytes = await readAvailableMemoryBytes(totalBytes)
   const usedBytes = Math.max(0, totalBytes - freeBytes)
   const coreCount = Math.max(1, cpus().length)
   const load1m = loadavg()[0] ?? 0

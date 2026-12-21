@@ -1,3 +1,4 @@
+import { formatComputerName } from './QuiboTopBar'
 import type React from 'react'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import type { QuiboClaudeLimits, QuiboComputerOption } from './quibo-shell-types'
@@ -16,8 +17,10 @@ export function QuiboStatusBar({
   runningAgentsCount
 }: QuiboStatusBarProps): React.JSX.Element {
   const hostText = health?.address
-    ? `${health.hostname || activeComputer.label} · ${health.address}`
-    : health?.hostname || activeComputer.label
+    ? `${formatComputerName(health.hostname) || activeComputer.label} · ${health.address}`
+    : health?.hostname
+      ? formatComputerName(health.hostname)
+      : activeComputer.label
   return (
     <footer
       data-quibo-status-bar=""
