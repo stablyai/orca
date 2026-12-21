@@ -120,7 +120,7 @@ export function markPluginChatLinks(
           }
         },
         children: [{ type: 'text', value: text }]
-      } as MarkdownNode)
+      })
       cursor = hit.end
     }
     if (cursor === 0) {

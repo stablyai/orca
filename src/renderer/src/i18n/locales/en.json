@@ -25765,6 +25765,12 @@
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
+      },
+      "pluginLink": {
+        "loading": "Loading…",
+        "failed": "Preview unavailable.",
+        "pressFailed": "The plugin could not do that.",
+        "openFailed": "Could not open {{text}}."
       }
     },
     "tab": {
