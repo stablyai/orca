@@ -55,7 +55,8 @@ export function createReadOwner(
   const activity = createStructuredAgentSessionReadActivity(
     () => !disposed,
     () => getWorkingSnapshot().state,
-    () => deleteIfUnused()
+    () => deleteIfUnused(),
+    target?.kind === 'environment' ? () => owner.resync?.() : undefined
   )
   const commandCredit = createReadOwnerCommandCredit(store.markStale)
   const transport = createReadOwnerTransport(target, sessionId, {
@@ -89,11 +90,9 @@ export function createReadOwner(
       forgetStructuredReadOwner(key, owner, keepWarm)
     }
   }
-  const fwd = createStructuredReadOwnerForwarder(
-    key,
-    () => owner,
-    () => disposed
-  )
+  const getOwner = () => owner
+  const isDisposed = () => disposed
+  const fwd = createStructuredReadOwnerForwarder(key, getOwner, isDisposed)
   const subscribeTo = (
     collection: Set<() => void>,
     listener: () => void,
@@ -113,6 +112,7 @@ export function createReadOwner(
     transport.start(effects)
   }
   const stopTransport = (): void => {
+    activity.clearCatchUp()
     transport.stop()
     releaseStaging(false)
   }
@@ -174,7 +174,7 @@ export function createReadOwner(
       ),
     // Work in flight takes the owner out of the kept set, so eviction never forgets a live send or admission.
     trackSend: (id) =>
-      fwd.onLive(
+      fwd.onLive<ReturnType<StructuredAgentSessionReadOwner['trackSend']>>(
         () => ({ issue: () => {}, settle: () => {} }),
         (c) => c.trackSend(id),
         () => {

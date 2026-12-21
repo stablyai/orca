@@ -1,3 +1,4 @@
+import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AppState } from '@/store/types'
 import type { StructuredAgentSessionState } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { AgentSessionHistoryPage } from '../../../../../../../shared/agent-session/agent-session-wire'
@@ -32,6 +33,7 @@ export type StructuredAgentSessionReadOwner = {
   trackSend: (id: string) => {
     issue: () => void
     settle: (uncertain: boolean) => void
+    acknowledge?: (cursor: AgentJournalCursor, accepted: boolean) => void
   }
   admit: (
     intent: string,

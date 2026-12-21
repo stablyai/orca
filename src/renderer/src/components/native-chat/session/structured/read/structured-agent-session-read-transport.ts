@@ -83,7 +83,28 @@ export function startStructuredAgentSessionReadTransport(
     ),
     readCurrentRequests: (request) =>
       callStructuredAgentSession(target, 'agentSession.currentRequests', request),
-    subscribe: (params, onEvent, onError, onClose) =>
-      subscribeStructuredAgentSession(target, params, onEvent, onError, onClose)
+    subscribe: (params, onEvent, onError, onClose) => {
+      if (target.kind === 'local') {
+        return subscribeStructuredAgentSession(target, params, onEvent, onError, onClose)
+      }
+      return subscribeStructuredAgentSession(
+        target,
+        params,
+        onEvent,
+        (error) => {
+          console.debug('[native-chat] remote subscription error', {
+            subscription: read.getCursor(),
+            kind: error instanceof Error ? error.name : typeof error
+          })
+          onError(error)
+        },
+        () => {
+          console.debug('[native-chat] remote subscription closed', {
+            subscription: read.getCursor()
+          })
+          onClose()
+        }
+      )
+    }
   })
 }

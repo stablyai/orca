@@ -1,4 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  deferredCalls,
+  flush,
+  mocks,
+  okSubmission,
+  send,
+  sendCalls
+} from '../delivery/structured-agent-session-message-sender.test-fixture'
+import { noteStructuredAgentSessionFence } from '../delivery/structured-agent-session-send-attempt'
+import { settleStructuredAgentSessionSendsFromJournal } from '../delivery/structured-agent-session-message-sender'
 import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -17,6 +27,7 @@ import { createReadOwner } from './structured-agent-session-read-owner-create'
 import { resetStructuredAgentSessionReadOwnersForTests } from './structured-agent-session-read-owner-registry'
 import type { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
 import {
+  subscribeToStructuredAgentSessionPendingSends,
   clearStructuredAgentSessionPendingSends,
   findStructuredAgentSessionPendingSend,
   publishStructuredAgentSessionSends,
@@ -192,6 +203,62 @@ describe('warm read owner catch-up staging', () => {
     resetStructuredAgentSessionReadOwnersForTests()
     vi.useRealTimers()
   })
+
+  it.each(['dropped', 'pending', 'delivered'])(
+    'reconciles %s remote journal updates without repeating the send',
+    async (delivery) => {
+      const sessionId = `remote-${delivery}`
+      const target = { kind: 'environment', environmentId: 'paired' } as const
+      const owner = getStructuredAgentSessionReadOwner(sessionId, target)
+      const deactivate = owner.activate(EFFECTS)
+      const original = transportMock.current!
+      original.applyEvent(snapshotEvent(sessionId, 1, 'initial'))
+      const unwatch = subscribeToStructuredAgentSessionPendingSends(sessionId, () => {})
+      noteStructuredAgentSessionFence(sessionId, 1)
+      mocks.call.mockReset()
+      const calls = deferredCalls()
+      const sent = send('hello', { sessionId, target })
+      await flush()
+      if (delivery === 'pending') {
+        const pending = snapshotEvent(sessionId, 2, 'pending')
+        pending.page.submissions = [okSubmission(sent.clientMessageId, 'pending').value.submission]
+        original.applyEvent(pending)
+        settleStructuredAgentSessionSendsFromJournal(sessionId, pending.page.submissions, [])
+      }
+      calls[0]!.resolve({
+        ...okSubmission(sent.clientMessageId, 'accepted'),
+        cursor: { epoch: 'epoch-1', sequence: 2 }
+      })
+      expect(await sent.outcome).toBe('recorded')
+      await flush()
+      if (delivery === 'dropped') {
+        expect(findStructuredAgentSessionPendingSend(sessionId, sent.clientMessageId)?.phase).toBe(
+          'recorded'
+        )
+      }
+      const reply = snapshotEvent(sessionId, 3, 'reply')
+      reply.page.submissions = [okSubmission(sent.clientMessageId, 'accepted').value.submission]
+      if (delivery === 'delivered') {
+        original.applyEvent(reply)
+      }
+      await vi.advanceTimersByTimeAsync(30_000)
+      if (delivery !== 'delivered') {
+        expect(transportMock.current).not.toBe(original)
+        expect(transportMock.current!.getCursor()?.sequence).toBe(delivery === 'pending' ? 2 : 1)
+        transportMock.current!.applyEvent(reply, { opensSubscription: true })
+        await vi.runAllTimersAsync()
+      } else {
+        expect(transportMock.current).toBe(original)
+      }
+      const { cursor, submissions } = owner.getSnapshot().state
+      expect(cursor?.sequence).toBe(3)
+      settleStructuredAgentSessionSendsFromJournal(sessionId, submissions, [], cursor)
+      expect(findStructuredAgentSessionPendingSend(sessionId, sent.clientMessageId)).toBeUndefined()
+      expect(sendCalls()).toBe(1)
+      unwatch()
+      deactivate()
+    }
+  )
 
   it('holds warm catch-up frames and publishes once after the coalesce window with held-drawn bumped', () => {
     const sessionId = 'stage-single-commit'

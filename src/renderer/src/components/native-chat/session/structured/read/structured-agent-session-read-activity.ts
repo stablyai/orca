@@ -1,6 +1,7 @@
 import { structuredAgentSessionSettledSends } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
 import type { StructuredAgentSessionState } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 
+import { createSendCatchUp } from './structured-agent-session-send-catch-up'
 import type { StructuredAgentSessionReadOwner } from './structured-agent-session-read-owner-contract'
 
 /** Transient work and consent holders belong to the existing read owner, independently of its view transport. */
@@ -8,8 +9,10 @@ export function createStructuredAgentSessionReadActivity(
   alive: () => boolean,
   readState: () => StructuredAgentSessionState,
   /** The last send or admission settled: an owner no view holds can now be forgotten. */
-  onIdle: () => void = () => {}
+  onIdle: () => void = () => {},
+  resync?: () => void
 ) {
+  const catchUp = resync ? createSendCatchUp(readState, resync) : null
   const operations = new Map<string, boolean>()
   let revision = 0
   let admission: {
@@ -50,6 +53,11 @@ export function createStructuredAgentSessionReadActivity(
         if (alive() && operations.has(id)) {
           operations.set(id, true)
           revision += 1
+        }
+      },
+      acknowledge: (cursor, accepted) => {
+        if (alive()) {
+          catchUp?.acknowledge(id, cursor, accepted)
         }
       },
       settle: (uncertain) => {
@@ -101,6 +109,7 @@ export function createStructuredAgentSessionReadActivity(
     trackSend,
     admit,
     settle,
+    clearCatchUp: () => catchUp?.clear(),
     retained: isRetained,
     dispose: () => {
       operations.clear()

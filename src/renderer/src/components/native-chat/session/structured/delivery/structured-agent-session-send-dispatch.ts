@@ -33,6 +33,10 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
     },
     abandoned: () => runtime.abort.signal.aborted || runtimes.get(entry.clientMessageId) !== runtime
   })
+  // A pending journal row can settle the send before the host replies with a newer cursor.
+  if (outcome?.kind === 'answered' && outcome.evidence.kind === 'recorded' && outcome.cursor) {
+    runtime.activity.acknowledge?.(outcome.cursor, outcome.submission?.dispatchState === 'accepted')
+  }
   const current = findStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId)
   if (!outcome || !current) {
     return
