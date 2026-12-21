@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboProjectSummary } from '../../../../shared/quibo/control-room-types'
@@ -14,6 +14,11 @@ import type { QuiboSprintCounts } from './quibo-shell-types'
 import { QuiboTasksView } from './QuiboTasksView'
 import { QuiboTopBar } from './QuiboTopBar'
 import { useQuiboShellState } from './use-quibo-shell-state'
+
+// The home-folder pseudo-project ("Home", "Home 16", "Home-abc123") is not an org repo.
+function isHomeFolderRepo(name: string): boolean {
+  return /^home([\s-]+[\w-]+)?$/i.test(name.trim())
+}
 
 type QuiboShellProps = {
   terminalSlot: React.ReactNode
@@ -54,7 +59,7 @@ export function QuiboShell({
         tabs.push({
           id: wt.id,
           label: wt.displayName || repo.displayName,
-          subtitle: repo.displayName,
+          subtitle: isHomeFolderRepo(repo.displayName) ? 'Home' : repo.displayName,
           active: wt.id === activeWorktreeId,
           live: true
         })
@@ -66,6 +71,9 @@ export function QuiboShell({
   const projects = useMemo<QuiboProjectSummary[]>(() => {
     const byName = new Map<string, QuiboProjectSummary>()
     for (const repo of hostRepos) {
+      if (isHomeFolderRepo(repo.displayName)) {
+        continue
+      }
       const liveCount = (worktreesByRepo?.[repo.id] ?? []).filter((w) => !w.isArchived).length
       byName.set(repo.displayName, {
         id: repo.id,
@@ -147,17 +155,33 @@ export function QuiboShell({
     handleSelectSession
   ])
 
+  // Agents hosts the workspace terminal: make sure a live session is active there.
+  useEffect(() => {
+    if (state.section !== 'agents') {
+      return
+    }
+    appStoreActions.setActiveView('terminal')
+    const first = sessionTabs[0]
+    if (first && !sessionTabs.some((t) => t.id === activeWorktreeId)) {
+      appStoreActions.setActiveWorktree(first.id)
+    }
+  }, [state.section, sessionTabs, activeWorktreeId])
+
   const runningAgentsCount = Math.max(state.activeOrg?.runningAgentsCount ?? 0, sessionTabs.length)
 
   const isLearningHeroes = Boolean(state.activeOrg?.name.toLowerCase().includes('learning heroes'))
   const homeNotion = useNotionTaskList(state.target, null, '')
-  const { loadMore: loadMoreHomeNotion, reload: reloadHomeNotion } = homeNotion
+  const { loadMore: loadMoreHomeNotion } = homeNotion
+  const reloadHomeNotionRef = useRef(homeNotion.reload)
+  reloadHomeNotionRef.current = homeNotion.reload
   const notionConnected = Boolean(state.health?.notionConnected)
+  const homeNotionEmpty = homeNotion.tasks.length === 0 && !homeNotion.loading
+  // Re-fetch Sprint counts once Notion connects, and on every shell sync while still empty.
   useEffect(() => {
-    if (notionConnected && isLearningHeroes && homeNotion.tasks.length === 0) {
-      reloadHomeNotion()
+    if (notionConnected && isLearningHeroes && homeNotionEmpty) {
+      reloadHomeNotionRef.current()
     }
-  }, [notionConnected, isLearningHeroes, homeNotion.tasks.length, reloadHomeNotion])
+  }, [notionConnected, isLearningHeroes, homeNotionEmpty, state.lastSyncedAt])
   useEffect(() => {
     if (
       isLearningHeroes &&
@@ -226,7 +250,20 @@ export function QuiboShell({
           '--accent': '#222226',
           '--accent-foreground': '#ececef',
           '--border': '#232327',
-          '--input': '#232327'
+          '--input': '#232327',
+          '--tab-bar': '#101012',
+          '--tab-active': '#1c1c20',
+          '--tab-inactive': 'transparent',
+          '--tab-active-foreground': '#ececef',
+          '--tab-inactive-foreground': '#6e6e77',
+          '--color-tab-bar': '#101012',
+          '--color-tab-active-foreground': '#ececef',
+          '--color-tab-inactive-foreground': '#6e6e77',
+          '--color-pill-bg': 'transparent',
+          '--color-pill-hover-bg': '#18181b',
+          '--color-pill-active-bg': '#1c1c20',
+          '--color-pill-active-bg-unfocused-group': '#18181b',
+          '--color-pill-active-fg-unfocused-group': '#a1a1aa'
         } as React.CSSProperties
       }
     >
