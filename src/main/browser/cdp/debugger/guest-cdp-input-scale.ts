@@ -6,21 +6,28 @@ const wheelFits = new WeakMap<WebContents, number>()
 export function setGuestCdpWheelFitScale(guest: WebContents, scale: number): void {
   wheelFits.set(guest, scale)
 }
-type Scale = { scale: number; ready: boolean; failed?: Scale; detach?: () => void; owner?: object }
+export type Owner = { disposed?: boolean; recover?: (isCurrent: () => boolean) => void }
+type Scale = { scale: number; ready: boolean; failed?: Scale; detach?: () => void; owner?: Owner }
 const scales = new WeakMap<WebContents, Scale>()
 export async function submitGuestCdpInputScale<T>(
   guest: WebContents,
   scale: number,
   send: () => Promise<T>,
-  owner?: (isCurrent: () => boolean) => void
+  owner?: Owner,
+  reset = false
 ): Promise<T> {
+  if (owner?.disposed) {
+    throw new Error('Browser stream ended.')
+  }
   let before = scales.get(guest) ?? { scale: 1, ready: true }
   const attempt = { scale, ready: before.ready && before.scale === scale, owner }
   rememberScale(guest, attempt)
   try {
-    owner?.(() => scales.get(guest)?.owner === owner)
     const result = await send()
     attempt.ready = true
+    if (reset) {
+      attempt.owner = undefined
+    }
     return result
   } catch (error) {
     Object.assign(attempt, { failed: before })
@@ -38,6 +45,26 @@ function rememberScale(guest: WebContents, state: Scale): void {
   state.detach = (): void => clearGuestCdpInputScale(guest)
   scales.set(guest, state)
   guest.debugger.once('detach', state.detach)
+  recoverGuestCdpScale(guest)
+}
+export const guestOwner = (guest: WebContents): Owner | undefined => scales.get(guest)?.owner
+export function recoverGuestCdpScale(guest: WebContents): void {
+  const current = scales.get(guest)
+  const owner = current?.owner
+  if (owner?.disposed && owner.recover) {
+    const recover = owner.recover
+    owner.recover = undefined
+    recover(() => {
+      if (scales.get(guest) === current && current?.owner === owner) {
+        return true
+      }
+      owner.recover = recover
+      if (guestOwner(guest) === owner) {
+        recoverGuestCdpScale(guest)
+      }
+      return false
+    })
+  }
 }
 export function clearGuestCdpInputScale(guest: WebContents): void {
   const current = scales.get(guest)

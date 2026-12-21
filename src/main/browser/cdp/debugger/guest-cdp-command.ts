@@ -1,7 +1,8 @@
 import {
   prepareGuestCdpInput,
   scaleGuestCdpInput,
-  submitGuestCdpInputScale
+  submitGuestCdpInputScale,
+  type Owner
 } from './guest-cdp-input-scale'
 import type { WebContents } from 'electron'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -130,7 +131,8 @@ export function sendGuestCdpCommand(
 export function clearGuestViewportMetrics(
   guest: WebContents,
   deadlineAt?: number,
-  isCurrent = (): boolean => true
+  isCurrent = (): boolean => true,
+  owner?: Owner
 ): Promise<void> {
   return changeOffscreenPageViewport(guest, async () => {
     if (!isCurrent()) {
@@ -139,8 +141,13 @@ export function clearGuestViewportMetrics(
     if (deadlineAt !== undefined && Date.now() >= deadlineAt) {
       throw new Error('Timed out while running Emulation.clearDeviceMetricsOverride.')
     }
-    await submitViewportCommand(guest, 'Emulation.clearDeviceMetricsOverride', {}, () =>
-      guest.debugger.sendCommand('Emulation.clearDeviceMetricsOverride', {})
+    await submitViewportCommand(
+      guest,
+      'Emulation.clearDeviceMetricsOverride',
+      {},
+      () => guest.debugger.sendCommand('Emulation.clearDeviceMetricsOverride', {}),
+      undefined,
+      owner
     )
   })
 }
@@ -151,7 +158,7 @@ async function submitViewportCommand<T>(
   params: Record<string, unknown> | undefined,
   send: () => Promise<T>,
   sessionId?: string,
-  onSubmitted?: (isCurrent: () => boolean) => void
+  owner?: Owner
 ): Promise<T> {
   invalidateWheelRouteCache(guest, true)
   try {
@@ -160,13 +167,12 @@ async function submitViewportCommand<T>(
         method === 'Emulation.clearDeviceMetricsOverride')
       ? await submitGuestCdpInputScale(
           guest,
-          method === 'Emulation.clearDeviceMetricsOverride'
+          method === 'Emulation.clearDeviceMetricsOverride' || typeof params?.scale !== 'number'
             ? 1
-            : typeof params?.scale === 'number'
-              ? params.scale
-              : 1,
+            : params.scale,
           send,
-          onSubmitted
+          owner,
+          method === 'Emulation.clearDeviceMetricsOverride'
         )
       : await send()
   } finally {
@@ -184,11 +190,17 @@ export function sendGuestViewportMetricsCommands(
   metricsParams: Record<string, unknown>,
   visibleSizeParams: Record<string, unknown>,
   deadlineAt?: number,
-  onSubmitted?: (isCurrent: () => boolean) => void
+  owner?: Owner
 ): Promise<void> {
+  if (owner?.disposed) {
+    return Promise.reject(new Error('Browser stream ended.'))
+  }
   bumpGuestDeviceMetricsEpoch(guest)
   return readRemoteCliAdmittedPage(guest.id, () =>
     changeOffscreenPageViewport(guest, async () => {
+      if (owner?.disposed) {
+        throw new Error('Browser stream ended.')
+      }
       // Check and send in one task: isCrashed flips in the task that removes the view.
       if (guest.isDestroyed() || guest.isCrashed()) {
         throw new BrowserError(
@@ -209,7 +221,7 @@ export function sendGuestViewportMetricsCommands(
         metricsParams,
         () => guest.debugger.sendCommand('Emulation.setDeviceMetricsOverride', metricsParams),
         undefined,
-        onSubmitted
+        owner
       )
       const visibleSizeTimeoutMs =
         deadlineAt === undefined
