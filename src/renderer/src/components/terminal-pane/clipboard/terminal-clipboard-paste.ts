@@ -18,7 +18,7 @@ type SaveClipboardImageAsTempFile = (args?: {
 
 export type TerminalClipboardCopiedFiles = {
   /** Asked only when the clipboard read skipped its image check. */
-  hasImage: () => Promise<boolean | null>
+  hasImage: (clipboardChangeCount?: number) => Promise<boolean | null>
   /** Reports its own failures, like a drop. */
   paste: (paths: string[]) => Promise<void>
   /** A saved local image as the pane's shell reads it: a local WSL pane needs its Linux path. */
@@ -93,13 +93,16 @@ export async function pasteTerminalClipboard({
   }
   const { text } = content
   const copiedFilePaths = content.filePaths.length > 0 ? content.filePaths : eventCopiedFilePaths
-  // Unlabelled files beside a picture (screenshot tools, Windows image files) keep the image path.
+  // A picture beside unlabelled files wins. A later copy must not displace the event’s files.
   if (
     copiedFiles &&
     copiedFilePaths.length > 0 &&
     (text
       ? textOnlyLabelsCopiedFiles(text, copiedFilePaths)
-      : !(content.hasImage ?? (await copiedFiles.hasImage().catch(() => false))))
+      : !(
+          content.hasImage ??
+          (await copiedFiles.hasImage(content.clipboardChangeCount).catch(() => false))
+        ))
   ) {
     await copiedFiles.paste(copiedFilePaths)
     return { status: 'pasted', kind: 'file-paths' }

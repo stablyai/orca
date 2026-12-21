@@ -1,5 +1,6 @@
 import { clipboard, ClipboardItem } from 'electron'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../shared/clipboard/clipboard-image'
+import { CLIPBOARD_LINK_HTML_MAX_LENGTH } from '../../../shared/clipboard/clipboard-link-html'
 import { macClipboardSnapshot } from './clipboard-text-for-paste'
 
 export function nativeClipboardFormat(format: string): string {
@@ -109,9 +110,11 @@ export function clipboardFormatSnapshot(expectedChangeCount?: number): Clipboard
     if (!fallback.includes(format)) {
       return Buffer.alloc(0)
     }
+    // The link limit counts UTF-16 units. Each can require up to three UTF-8 bytes.
+    const textLimit = format === 'public.html' ? 3 * CLIPBOARD_LINK_HTML_MAX_LENGTH : 256 * 1024
     const raw = await mac.readBuffer(
       format,
-      assertByteLength ? CLIPBOARD_IMAGE_MAX_SOURCE_BYTES : 256 * 1024
+      assertByteLength ? CLIPBOARD_IMAGE_MAX_SOURCE_BYTES : textLimit
     )
     if (typeof raw === 'number') {
       assertByteLength?.(raw)

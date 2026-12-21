@@ -1,7 +1,10 @@
 import { app } from 'electron'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { CLIPBOARD_IMAGE_MAX_PIXELS } from '../../../shared/clipboard/clipboard-image'
+import {
+  CLIPBOARD_IMAGE_MAX_PIXELS,
+  CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+} from '../../../shared/clipboard/clipboard-image'
 import { CLIPBOARD_READ_INTERRUPTED_ERROR } from '../../../shared/clipboard/clipboard-text'
 
 type MacClipboard = {
@@ -11,7 +14,7 @@ type MacClipboard = {
     (
       changeCount: number,
       format: string,
-      done: (value: Buffer | number | null) => void,
+      done: (value: Buffer | number | 'pixel-limit' | null) => void,
       limit: number,
       maxPixels: number
     ): void
@@ -106,6 +109,8 @@ export function macClipboardSnapshot(expected?: number) {
         (value) => {
           if (mac.changeCount() !== changeCount) {
             reject(new Error(CLIPBOARD_READ_INTERRUPTED_ERROR))
+          } else if (value === 'pixel-limit') {
+            reject(new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR))
           } else if (value === null) {
             resolve(Buffer.alloc(0))
           } else {

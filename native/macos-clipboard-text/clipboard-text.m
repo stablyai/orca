@@ -3,14 +3,17 @@
 #include <node_api.h>
 
 static void deliver(napi_env env, napi_value callback, void *context, void *data) {
-  NSData *bytes = CFBridgingRelease(data);
+  id value = CFBridgingRelease(data);
   if (!env || !callback) {
     return;
   }
   napi_value receiver, result;
   napi_get_undefined(env, &receiver);
   napi_status status = napi_generic_failure;
-  if (bytes) {
+  if ([value isKindOfClass:NSString.class]) {
+    status = napi_create_string_utf8(env, [value UTF8String], NAPI_AUTO_LENGTH, &result);
+  } else if (value) {
+    NSData *bytes = value;
     uintptr_t limit = (uintptr_t)context;
     if (!limit) {
       status = napi_create_string_utf8(env, bytes.bytes ?: "", bytes.length, &result);
@@ -89,7 +92,7 @@ static NSData *readPasteboard(NSPasteboard *board, NSString *format) {
 }
 
 // Electron normally converts TIFF. Its raw image decoder accepts PNG.
-static NSData *pngForTIFF(NSData *data, uint32_t maxPixels) {
+static NSObject *pngForTIFF(NSData *data, uint32_t maxPixels) {
   CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
   if (!source) {
     return nil;
@@ -97,8 +100,12 @@ static NSData *pngForTIFF(NSData *data, uint32_t maxPixels) {
   NSDictionary *info = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
   double width = [info[(__bridge NSString *)kCGImagePropertyPixelWidth] doubleValue];
   double height = [info[(__bridge NSString *)kCGImagePropertyPixelHeight] doubleValue];
+  if (width * height > maxPixels) {
+    CFRelease(source);
+    return @"pixel-limit";
+  }
   CGImageRef image = NULL;
-  if (width > 0 && height > 0 && width * height <= maxPixels) {
+  if (width > 0 && height > 0) {
     image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
   }
   CFRelease(source);
@@ -134,19 +141,21 @@ static napi_value readFormat(napi_env env, napi_callback_info info) {
   // A promised item can tie up a thread for minutes. Keep libuv's file I/O workers available.
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     @autoreleasepool {
-      NSData *bytes = nil;
+      NSObject *value = nil;
       @try {
         NSPasteboard *board = NSPasteboard.generalPasteboard;
         if (expected >= 0 && board.changeCount == expected) {
-          bytes = limit ? [board dataForType:format] : readPasteboard(board, format);
+          NSData *bytes = limit ? [board dataForType:format] : readPasteboard(board, format);
           if (limit && bytes.length && bytes.length <= limit && [format isEqualToString:NSPasteboardTypeTIFF]) {
-            bytes = pngForTIFF(bytes, maxPixels);
+            value = pngForTIFF(bytes, maxPixels);
+          } else {
+            value = bytes;
           }
         }
       } @catch (NSException *exception) {
         (void)exception;
       }
-      void *payload = (void *)CFBridgingRetain(bytes);
+      void *payload = (void *)CFBridgingRetain(value);
       napi_status status = napi_call_threadsafe_function(done, payload, napi_tsfn_nonblocking);
       if (status != napi_ok && payload) {
         CFRelease(payload);
