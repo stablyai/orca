@@ -22,7 +22,10 @@ export type WorkerAgentFallbackMove = {
   candidates: string[]
   /** Every agent the Task ran on before this move, the stopped worker's last. */
   ran: string[]
+  /** Sends the usual stop report; one that cannot be written now is retried. */
   report: () => boolean
+  /** Writes the move's own outcome mail, true once it exists; one that cannot be written now is retried. */
+  deliver: (write: () => boolean) => boolean
 }
 
 const RecordedFallback = lazyZodSchema(() =>
@@ -38,7 +41,7 @@ export function planWorkerAgentFallback(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   stop: WorkerTurnStop
-): Omit<WorkerAgentFallbackMove, 'report'> | null {
+): Omit<WorkerAgentFallbackMove, 'report' | 'deliver'> | null {
   const trigger = workerFallbackTrigger(stop)
   if (!trigger || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
     return null
@@ -83,14 +86,16 @@ function readRecordedFallback(raw: string): z.infer<typeof RecordedFallback> | u
   }
 }
 
-/** A usual report the move fell back to retries this often while its mail cannot be written. */
+/** Mail the move owes retries this often while it cannot be written. */
 const REPORT_RETRY_MS = 30_000
 const REPORT_RETRIES = 20
 
-/** One move per Dispatch: while it runs, or its usual report still owes the coordinator, the same
- *  stop seen again stays quiet. */
+type Handoff = { running: boolean; retry?: ReturnType<typeof setTimeout> }
+
+/** One move per Dispatch: while it runs, or its mail still owes the coordinator, the same stop seen
+ *  again stays quiet. */
 export class WorkerAgentFallbackHandoffs {
-  private readonly moving = new Set<string>()
+  private readonly handoffs = new Map<string, Handoff>()
 
   constructor(private readonly move: (move: WorkerAgentFallbackMove) => Promise<void>) {}
 
@@ -100,80 +105,97 @@ export class WorkerAgentFallbackHandoffs {
     stop: WorkerTurnStop,
     report: () => boolean
   ): boolean {
-    if (this.moving.has(dispatch.id)) {
+    const id = dispatch.id
+    if (this.handoffs.has(id)) {
       return workerFallbackTrigger(stop) !== null
     }
     const plan = planWorkerAgentFallback(db, dispatch, stop)
     if (!plan) {
       return false
     }
-    this.moving.add(dispatch.id)
-    let owed = false
+    const entry: Handoff = { running: true }
+    this.handoffs.set(id, entry)
     const settle = () => {
-      if (!owed) {
-        this.moving.delete(dispatch.id)
+      if (!entry.running && !entry.retry && this.handoffs.get(id) === entry) {
+        this.handoffs.delete(id)
       }
     }
-    const retry = (left: number) => {
-      const timer = setTimeout(() => {
-        if (report() || left <= 1) {
-          owed = false
-          settle()
+    const retry = (write: () => boolean, left: number) => {
+      entry.retry = setTimeout(() => {
+        entry.retry = undefined
+        if (!write() && left > 1) {
+          retry(write, left - 1)
         } else {
-          retry(left - 1)
+          settle()
         }
       }, REPORT_RETRY_MS)
-      timer.unref?.()
+      entry.retry.unref?.()
+    }
+    let delivered = false
+    const deliver = (write: () => boolean) => {
+      delivered = true
+      const sent = write()
+      // Mail that could not be written stays owed until it is.
+      if (!sent && !entry.retry) {
+        retry(write, REPORT_RETRIES)
+      }
+      return sent
     }
     // After the report's transaction: the move stops this worker and starts another.
     setImmediate(() => {
-      let reported = false
-      const reportOnce = () => {
-        reported = true
-        const sent = report()
-        // A report that could not be written stays owed until it is.
-        if (!sent && !owed) {
-          owed = true
-          retry(REPORT_RETRIES)
-        }
-        settle()
-        return sent
-      }
-      this.move({ ...plan, report: reportOnce })
+      this.move({ ...plan, report: () => deliver(report), deliver })
         .catch((error: unknown) => {
-          console.warn(
-            '[orchestration] moving a worker to its fallback agent failed',
-            dispatch.id,
-            error
-          )
+          console.warn('[orchestration] moving a worker to its fallback agent failed', id, error)
           // The coordinator must still hear of the stop.
-          if (!reported) {
-            reportOnce()
+          if (!delivered) {
+            deliver(report)
           }
         })
-        .finally(settle)
+        .finally(() => {
+          entry.running = false
+          settle()
+        })
     })
     return true
+  }
+
+  /** A reset removed the mailbox owed mail would land in: none is owed any more. */
+  releaseOwedMail(): void {
+    for (const [id, entry] of this.handoffs) {
+      clearTimeout(entry.retry)
+      entry.retry = undefined
+      if (!entry.running) {
+        this.handoffs.delete(id)
+      }
+    }
   }
 }
 
 export type WorkerAgentFallbackHandOff = WorkerAgentFallbackHandoffs['handOff']
 
-const runtimeHandoffs = new WeakMap<OrcaRuntimeService, WorkerAgentFallbackHandOff>()
+const runtimeHandoffs = new WeakMap<
+  object,
+  { handoffs: WorkerAgentFallbackHandoffs; handOff: WorkerAgentFallbackHandOff }
+>()
 
 /** This runtime's hand-off; the move, which starts workers, loads on first use. */
 export function workerAgentFallbackHandOff(
   runtime: OrcaRuntimeService
 ): WorkerAgentFallbackHandOff {
-  let handOff = runtimeHandoffs.get(runtime)
-  if (!handOff) {
+  let entry = runtimeHandoffs.get(runtime)
+  if (!entry) {
     const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
       const { moveWorkerToFallbackAgent } =
         await import('../../../rpc/methods/orchestration/worker/start/worker-agent-fallback-move')
       return moveWorkerToFallbackAgent(runtime, move)
     })
-    handOff = handoffs.handOff.bind(handoffs)
-    runtimeHandoffs.set(runtime, handOff)
+    entry = { handoffs, handOff: handoffs.handOff.bind(handoffs) }
+    runtimeHandoffs.set(runtime, entry)
   }
-  return handOff
+  return entry.handOff
+}
+
+/** Drops the mail this runtime's moves still owe, after a reset removed its mailbox. */
+export function releaseWorkerAgentFallbackMail(runtime: object): void {
+  runtimeHandoffs.get(runtime)?.handoffs.releaseOwedMail()
 }

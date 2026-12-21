@@ -2,6 +2,7 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../../shared/agent-s
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import { resolveOrcaSessionParty } from '../../../../../orchestration/addressing/orchestration-party'
+import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { dispatchReportMailbox } from '../../../../../orchestration/workers/reports/dispatch-report-mailbox'
@@ -50,6 +51,7 @@ export async function moveWorkerToFallbackAgent(
   }
   const orchestrationCaller = await creatorSession(runtime, dispatch)
   const refusals: string[] = []
+  let failedReceipt: unknown
   for (const [index, agent] of move.candidates.entries()) {
     const params: WorkerStartInput = {
       from,
@@ -78,6 +80,7 @@ export async function moveWorkerToFallbackAgent(
       }
       // A start that went this far may hold the Task, so no other agent starts after it.
       refusals.push(`${agent}: ${failure}`)
+      failedReceipt = receipt
       break
     } catch (error) {
       refusals.push(`${agent}: ${error instanceof Error ? error.message : String(error)}`)
@@ -87,26 +90,65 @@ export async function moveWorkerToFallbackAgent(
       }
     }
   }
-  escalateWorkerFailure(
-    runtime.getOrchestrationDb(),
-    dispatch,
-    {
-      id: stopReportId(dispatch.id, 'agent-fallback-failed'),
-      from: stop.from,
-      mailbox: () => dispatchReportMailbox(runtime.getOrchestrationDb(), dispatch),
-      describe: (task) => ({
-        subject: 'Worker could not move to a fallback agent',
-        body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]} on task ${task}. Orca stopped it to start the task on its fallback agents, and none is known to have started (${refusals.join('; ')}). Start it again with worker-start --task ${dispatch.task_id} --retry-of ${dispatch.id} --agent <agent>, or tell the user.`
-      }),
-      payload: {
-        taskId: dispatch.task_id,
-        dispatchId: dispatch.id,
-        handle: stop.from,
-        agentFallback: { fromAgent: move.fromAgent, trigger: move.trigger, refusals }
-      }
-    },
-    (handle, type) => runtime.notifyMessageArrived(handle, type)
-  )
+  const attempt = attemptedDispatch(db, dispatch, failedReceipt)
+  const id = stopReportId(dispatch.id, 'agent-fallback-failed')
+  move.deliver(() => {
+    escalateWorkerFailure(
+      db,
+      dispatch,
+      {
+        id,
+        from: stop.from,
+        mailbox: () => dispatchReportMailbox(db, dispatch),
+        describe: (task) => ({
+          subject: 'Worker could not move to a fallback agent',
+          body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]} on task ${task}. Orca stopped it to start the task on its fallback agents, and none is known to have started (${refusals.join('; ')}). ${recoveryAdvice(dispatch, attempt)}`
+        }),
+        payload: {
+          taskId: dispatch.task_id,
+          dispatchId: dispatch.id,
+          handle: stop.from,
+          agentFallback: {
+            fromAgent: move.fromAgent,
+            trigger: move.trigger,
+            refusals,
+            ...(attempt ? { attemptedDispatchId: attempt.id } : {})
+          }
+        }
+      },
+      (handle, type) => runtime.notifyMessageArrived(handle, type)
+    )
+    return db.getMessageById(id) !== undefined
+  })
+}
+
+/** The fallback start that became the Task's latest attempt, if any did, and whether it is known failed. */
+function attemptedDispatch(
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow,
+  receipt: unknown
+): { id: string; failed: boolean } | undefined {
+  const fromReceipt = receiptDispatchId(receipt)
+  if (fromReceipt && fromReceipt !== dispatch.id) {
+    return { id: fromReceipt, failed: receiptState(receipt) === 'failed' }
+  }
+  const latest = db.getDispatchContext(dispatch.task_id)
+  return latest && latest.id !== dispatch.id ? { id: latest.id, failed: false } : undefined
+}
+
+function recoveryAdvice(
+  dispatch: DispatchContextRow,
+  attempt: { id: string; failed: boolean } | undefined
+): string {
+  const retry = (of: string) =>
+    `Start it again with worker-start --task ${dispatch.task_id} --retry-of ${of} --agent <agent>, or tell the user.`
+  if (!attempt) {
+    return retry(dispatch.id)
+  }
+  if (attempt.failed) {
+    return retry(attempt.id)
+  }
+  return `Its start as Dispatch ${attempt.id} may still be running: check worker-show --dispatch ${attempt.id} before acting, and retry with --retry-of ${attempt.id} only once it shows failed, or tell the user.`
 }
 
 function tellCreator(
@@ -120,32 +162,37 @@ function tellCreator(
   const skipped = started.refusals.length
     ? ` Agents before it could not start (${started.refusals.join('; ')}).`
     : ''
-  escalateWorkerFailure(
-    db,
-    dispatch,
-    {
-      id: stopReportId(dispatch.id, 'agent-fallback'),
-      from: stop.from,
-      mailbox: () => dispatchReportMailbox(db, dispatch),
-      describe: (task) => ({
-        subject: `Worker moved to fallback agent ${started.agent}`,
-        body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]}, so Orca stopped it and started task ${task} on ${started.agent}${next ? ` as Dispatch ${next}` : ''}, in the same workspace.${skipped} Its report comes from that worker.`
-      }),
-      payload: {
-        taskId: dispatch.task_id,
-        dispatchId: dispatch.id,
-        handle: stop.from,
-        agentFallback: {
-          fromAgent: move.fromAgent,
-          agent: started.agent,
-          trigger: move.trigger,
-          ...(next ? { dispatchId: next } : {})
-        }
+  const id = stopReportId(dispatch.id, 'agent-fallback')
+  // The new worker already runs: only this status is retried, never the stop or the start.
+  move.deliver(() => {
+    escalateWorkerFailure(
+      db,
+      dispatch,
+      {
+        id,
+        from: stop.from,
+        mailbox: () => dispatchReportMailbox(db, dispatch),
+        describe: (task) => ({
+          subject: `Worker moved to fallback agent ${started.agent}`,
+          body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]}, so Orca stopped it and started task ${task} on ${started.agent}${next ? ` as Dispatch ${next}` : ''}, in the same workspace.${skipped} Its report comes from that worker.`
+        }),
+        payload: {
+          taskId: dispatch.task_id,
+          dispatchId: dispatch.id,
+          handle: stop.from,
+          agentFallback: {
+            fromAgent: move.fromAgent,
+            agent: started.agent,
+            trigger: move.trigger,
+            ...(next ? { dispatchId: next } : {})
+          }
+        },
+        notice: true
       },
-      notice: true
-    },
-    (handle, type) => runtime.notifyMessageArrived(handle, type)
-  )
+      (handle, type) => runtime.notifyMessageArrived(handle, type)
+    )
+    return db.getMessageById(id) !== undefined
+  })
 }
 
 function creatorAddress(dispatch: DispatchContextRow): string | null {
@@ -200,7 +247,7 @@ function failedStart(receipt: unknown): string | undefined {
   if (!receipt || typeof receipt !== 'object') {
     return 'the start returned no receipt'
   }
-  const state = 'state' in receipt ? receipt.state : undefined
+  const state = receiptState(receipt)
   if (state !== 'failed' && state !== 'outcome_unknown' && !('failedStage' in receipt)) {
     return undefined
   }
@@ -216,4 +263,8 @@ function receiptDispatchId(receipt: unknown): string | undefined {
     typeof receipt.dispatchId === 'string'
     ? receipt.dispatchId
     : undefined
+}
+
+function receiptState(receipt: unknown): unknown {
+  return receipt && typeof receipt === 'object' && 'state' in receipt ? receipt.state : undefined
 }
