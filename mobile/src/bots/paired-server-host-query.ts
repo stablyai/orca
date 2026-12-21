@@ -16,9 +16,7 @@ import {
 } from '../../../src/shared/bots/paired-server-host-match'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
-import { loadHostCatalog } from '../host-catalog/host-store'
 import { defineHostQuery } from '../query/host-query'
-import type { HostQueryParams } from '../query/host-query-key'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
 import { readViewBase } from '../query/host-read-client'
 import {
@@ -35,7 +33,7 @@ import {
 } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { pairedServerAsksServersRead } from './host-bots-operations'
-import { botClientId, hostBotsKey, relayInstall } from './host-bots-read'
+import { botClientId, hostBotsKey } from './host-bots-read'
 
 export type PublicHostCatalogEntry = Pick<
   HostCatalogEntry,
@@ -56,7 +54,7 @@ export type HostTarget = CrossHostMentionSource<string> & {
 export async function loadPublicHostCatalog(): Promise<
   ReadonlyMap<string, PublicHostCatalogEntry>
 > {
-  const list = await loadHostCatalog()
+  const list = await (await import('../host-catalog/host-store')).loadHostCatalog()
   return new Map(
     list.map(({ id, name, personalName, lastKnownMachineName, publicKeyB64 }) => [
       id,
@@ -83,7 +81,10 @@ export function fingerprintPublicKeyB64(b64: string): string | null {
 const labelOf = (id: string, e?: PublicHostCatalogEntry, m: string | null = null) =>
   e?.personalName || e?.lastKnownMachineName || m || e?.name || id
 
-export const pairedServerHostQuery = defineHostQuery<HostQueryParams, PairedServerHostSnapshot>({
+export const pairedServerHostQuery = defineHostQuery<
+  Record<string, never>,
+  PairedServerHostSnapshot
+>({
   family: 'bots.pairedServerHost',
   staleTime: (q) => (q.state.data?.complete ? 60_000 : 0),
   gcTime: 5 * 60_000,
@@ -109,24 +110,27 @@ export const pairedServerHostQuery = defineHostQuery<HostQueryParams, PairedServ
       if (!feed || target.exec === LOCAL_EXECUTION_HOST_ID) {
         return hostConnectionEpoch(client)
       }
-      const install = relayInstall(feed, target.exec) ?? ''
+      const install =
+        feed.getAllSnapshot()?.find((s) => s.hostId === target.exec)?.installationId ?? ''
       const returns = feed.getServerReturns(target.exec)?.count ?? 0
       return `${hostConnectionEpoch(client)}|${install}|${returns}`
     }
     const epoch = readEpoch()
-    const status = await readHostStatusReply(client)
-      .then((r) => decodeHostStatusReply(r)?.status ?? null)
-      .catch(() => null)
-    const servers = await pairedServerAsksServersRead
-      .request(client)
-      .then((r) => {
-        if (!r.ok && isMobileMethodUnavailableError(r.error?.code, r.error?.message)) {
-          return []
-        }
-        const res = pairedServerAsksServersRead.interpret(r)
-        return res.accepted ? res.value.servers : null
-      })
-      .catch(() => null)
+    const [status, servers] = await Promise.all([
+      readHostStatusReply(client)
+        .then((r) => decodeHostStatusReply(r)?.status ?? null)
+        .catch(() => null),
+      pairedServerAsksServersRead
+        .request(client)
+        .then((r) => {
+          if (!r.ok && isMobileMethodUnavailableError(r.error?.code, r.error?.message)) {
+            return []
+          }
+          const res = pairedServerAsksServersRead.interpret(r)
+          return res.accepted ? res.value.servers : null
+        })
+        .catch(() => null)
+    ])
     if (epoch !== readEpoch()) {
       throw new ReadCrossedReconnectError()
     }
@@ -241,25 +245,9 @@ export function resolveMobileCrossHostSources(p: {
   snapshots: ReadonlyMap<string, PairedServerHostSnapshot>
   catalogById: ReadonlyMap<string, PublicHostCatalogEntry>
 }): HostTarget[] {
-  if (!p.snapshots.size) {
-    return resolveCrossHostMentionSources({
-      activeHostKey: p.hostKey,
-      activeInstallationId: p.activeInstallId,
-      serverSources: p.activeEnvId ? [] : p.serverTargets,
-      clientSources: []
-    })
-  }
-  const byKey = new Map(p.pairingTargets.map((t) => [t.hostKey, t]))
   const reads = new Map<string, PairedServerHostRead>()
   for (const [k, s] of p.snapshots) {
-    const t = byKey.get(k)
-    if (
-      t &&
-      (s.sourceId === undefined || s.sourceId === botClientId(t.rpcClient)) &&
-      (!t.installationId || s.read.installationId === t.installationId)
-    ) {
-      reads.set(k, s.read)
-    }
+    reads.set(k, s.read)
   }
   let key = p.activeEnvId
     ? pairedServerKeyOf(reads.get(hostBotsKey(p.pairedHostId)), p.activeEnvId)
@@ -280,6 +268,7 @@ export function resolveMobileCrossHostSources(p: {
   }
   const clientSources: HostTarget[] = []
   if (key) {
+    const byKey = new Map(p.pairingTargets.map((t) => [t.hostKey, t]))
     for (const [k, inst] of hostsPairedToServer(reads, key, p.hostKey)) {
       const c = byKey.get(k)
       if (!c) {

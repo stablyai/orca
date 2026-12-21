@@ -1,7 +1,6 @@
 // The `@` list's bot rows, as the desktop's: a bot with "Chats ›", and one level down "‹ Bot" over its chats.
 import { Pressable, Text, View } from 'react-native'
-import { ChevronLeft, ChevronRight, RotateCcw, Server } from 'lucide-react-native'
-import { deriveBotMentionHostBadge } from '../../../../../../src/shared/bots/bot-mention-targets'
+import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react-native'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { ChatBadgedIcon } from '../../../../bots/MobileBotChatLeading'
 import { useNow } from '../../../../hooks/use-now'
@@ -29,61 +28,32 @@ export function MobileNativeChatComposerBotRow({
   const { bot } = row
   switch (row.kind) {
     case 'bot': {
-      const badge = deriveBotMentionHostBadge({
-        isRemoteHost: Boolean(bot.server || bot.client),
-        hostLabel: bot.hostLabel,
-        hostOffline: bot.hostOffline
-      })
-      const statusLabel = bot.paused
+      const note = bot.paused
         ? t('bots.chat.mentionPaused', 'Paused')
-        : badge?.offline
-          ? t('bots.list.offline', 'Offline')
+        : bot.own
+          ? t('bots.chat.mentionOwnChats', 'Your other chats')
           : null
-      const ownNote =
-        !bot.paused && bot.own ? t('bots.chat.mentionOwnChats', 'Your other chats') : null
-      const a11y = [
-        bot.name,
-        badge?.offline
-          ? t('chat.hostOutage.offline', '{{hostName}} is offline', { hostName: badge.label })
-          : badge?.label,
-        bot.paused ? statusLabel : ownNote
-      ]
-        .filter(Boolean)
-        .join(', ')
       return (
         <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={a11y}
+            accessibilityLabel={note ? `${bot.name}, ${note}` : bot.name}
             accessibilityState={{ disabled: bot.paused }}
             disabled={bot.paused}
             style={({ pressed }) => [styles.main, pressed && styles.pressed]}
             onPress={() => onPick(row)}
           >
             <MobileBotAvatar avatar={bot.avatar} size={20} />
-            <View style={[styles.titleRow, (bot.paused || badge?.offline) && styles.dimmed]}>
-              <Text style={[styles.name, styles.shrink]} numberOfLines={1}>
+            <View style={styles.body}>
+              <Text style={[styles.name, bot.paused && styles.dimmed]} numberOfLines={1}>
                 {bot.name}
               </Text>
-              {badge ? (
-                <View style={styles.hostBadge}>
-                  <Server size={12} color={colors.textMuted} strokeWidth={2} />
-                  <Text style={[styles.muted, styles.shrink]} numberOfLines={1}>
-                    {badge.label}
-                  </Text>
-                </View>
-              ) : null}
-              {ownNote ? (
-                <Text style={[styles.muted, styles.shrink]} numberOfLines={1}>
-                  {ownNote}
+              {note ? (
+                <Text style={styles.muted} numberOfLines={1}>
+                  {note}
                 </Text>
               ) : null}
             </View>
-            {statusLabel ? (
-              <Text style={styles.muted} numberOfLines={1}>
-                {statusLabel}
-              </Text>
-            ) : null}
           </Pressable>
           {row.chats && onOpenChats ? (
             <Pressable
@@ -219,10 +189,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     gap: 2
   },
-  titleRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { ...type.rowTitle, color: colors.textPrimary },
-  hostBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '40%', minWidth: 0 },
-  shrink: { flexShrink: 1, minWidth: 0 },
+  name: {
+    ...type.rowTitle,
+    color: colors.textPrimary
+  },
   muted: {
     ...type.rowSubtitle,
     color: colors.textMuted
