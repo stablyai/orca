@@ -3,11 +3,10 @@ import { Loader2 } from 'lucide-react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
-import { useTranslate } from '@/i18n/use-translate'
 import type { ResourcePtyEndAllConfirmation } from './pty/ResourcePtyPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useResourceUsageStatusController } from './use-resource-usage-status-controller'
-import { renderResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
+import { ResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
 
 // The popover's tabs and confirmations load on the trigger's first hover or focus, so the closed segment stays light.
 const loadPanel = () => import('./popover/ResourceUsagePopoverPanel')
@@ -26,7 +25,6 @@ const preloadPanel = (): void => {
 
 export const ResourceUsageStatusSegment = React.memo(
   function ResourceUsageStatusSegment(): React.JSX.Element {
-    const t = useTranslate()
     const controller = useResourceUsageStatusController()
     const popoverRef = useRef<HTMLDivElement>(null)
     const [endAllConfirmation, setEndAllConfirmation] =
@@ -64,19 +62,17 @@ export const ResourceUsageStatusSegment = React.memo(
           setOpen(nextOpen)
         }}
       >
-        {renderResourceUsageStatusTrigger(
-          {
-            daemonUnreachable,
-            resourceManagerAriaLabel,
-            spaceScanReady,
-            commitToneClass,
-            triggerSessionCount,
-            orphanCount,
-            resourceManagerTooltipLines,
-            onIntent: preloadPanel
-          },
-          t
-        )}
+        <ResourceUsageStatusTrigger
+          windowVisible={controller.windowVisible}
+          daemonUnreachable={daemonUnreachable}
+          resourceManagerAriaLabel={resourceManagerAriaLabel}
+          spaceScanReady={spaceScanReady}
+          commitToneClass={commitToneClass}
+          triggerSessionCount={triggerSessionCount}
+          orphanCount={orphanCount}
+          resourceManagerTooltipLines={resourceManagerTooltipLines}
+          onIntent={preloadPanel}
+        />
 
         <PopoverContent
           ref={popoverRef}

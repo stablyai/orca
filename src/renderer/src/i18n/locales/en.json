@@ -29760,7 +29760,10 @@
     "cleanupLocalOnly": "Cleanup shows {{host}} only",
     "showMachine": "Show {{host}}",
     "killAllLocalSessionsMenu": "Kill all local sessions…",
-    "unknownValue": "Unknown"
+    "unknownValue": "Unknown",
+    "localSystemUsage": "Local CPU {{cpu}} · RAM {{memory}}",
+    "usedOfTotalGiB": "{{used}}/{{total}} GiB ({{percent}})",
+    "systemUsagePercentages": "CPU {{cpu}} · RAM {{ram}}"
   },
   "browserExtensions": {
     "permission": {

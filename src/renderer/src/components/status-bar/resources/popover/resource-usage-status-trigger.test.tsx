@@ -4,13 +4,14 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { Popover } from '@/components/ui/popover'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { renderResourceUsageStatusTrigger } from './resource-usage-status-trigger'
+import { ResourceUsageStatusTrigger } from './resource-usage-status-trigger'
 
 afterEach(cleanup)
 
-type TriggerProps = Parameters<typeof renderResourceUsageStatusTrigger>[0]
+type TriggerProps = React.ComponentProps<typeof ResourceUsageStatusTrigger>
 
 const BASE_PROPS: TriggerProps = {
+  windowVisible: false,
   daemonUnreachable: false,
   resourceManagerAriaLabel: 'Resource Manager, 45 active terminals',
   spaceScanReady: false,
@@ -22,7 +23,9 @@ const BASE_PROPS: TriggerProps = {
 
 const wrap = (props: TriggerProps) => (
   <TooltipProvider>
-    <Popover>{renderResourceUsageStatusTrigger(props)}</Popover>
+    <Popover>
+      <ResourceUsageStatusTrigger {...props} />
+    </Popover>
   </TooltipProvider>
 )
 
