@@ -43,6 +43,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   private readonly faultOwnership = new ProviderFaultOwnership()
   private reapTask?: Promise<void>
   private reapAbort?: AbortController
+  private fallbackReap = false
   private nativeCompletion?: ProviderControlCompletion
   private readonly watcherEnded = Promise.withResolvers<void>()
   private readonly reapRequested = Promise.withResolvers<void>()
@@ -168,10 +169,11 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     if (this.settled || this.groupVerdict === 'exited') {
       return false
     }
-    if (!this.released) {
-      return this.cancelLaunch()
-    }
-    return intent === 'reap' ? this.forceReap() : this.startTerm(false, true)
+    return !this.released
+      ? this.cancelLaunch()
+      : intent === 'reap'
+        ? this.forceReap()
+        : this.startTerm(false, true)
   }
   kill(signal: NodeJS.Signals | number = 'SIGTERM'): boolean {
     if (this.settled || this.groupVerdict === 'exited') {
@@ -218,8 +220,8 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       this.wired.input.end()
       this.stop.ownerLost(this.connected, () => this.startTerm(true))
     }
-    const direct = this.refreshProtected && (completion !== undefined || !this.connected)
-    if (this.settled || !this.released || this.outcome != null || direct) {
+    const done = completion !== undefined || (this.stop.reaping && !this.connected)
+    if (this.settled || !this.released || this.outcome != null || (this.refreshProtected && done)) {
       this.forceReap(completion)
       return
     }
@@ -239,7 +241,8 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   }
 
   private forceReap(completion = this.nativeCompletion): boolean {
-    const busy = this.settled || (this.reapTask && !completion)
+    const fallback = this.refreshProtected && !this.connected && !completion
+    const busy = this.settled || (this.reapTask && !completion && !(fallback && !this.fallbackReap))
     if (busy || this.faultOwnership.deferStop('reap', () => this.forceReap(completion))) {
       return false
     }
@@ -252,18 +255,18 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
         group.signalDirectProviderRoot(this.writerPid, 'SIGCONT')
       }
     }
-    if (completion || gated) {
-      this.stop.complete()
+    void (completion || gated ? this.stop.complete() : this.stop.reap())
+    if (completion || gated || fallback) {
+      this.fallbackReap ||= fallback
       this.reapAbort?.abort()
-    } else {
-      this.stop.reap()
     }
     this.reapAbort = new AbortController()
     const skip = completion || gated || this.refreshProtected
     const delivered = skip ? false : group.signalDirectProviderGroup(this, 'SIGKILL')
-    const setVerdict = (v: 'exited' | 'unverifiable'): void => {
-      this.groupVerdict = this.groupVerdict === 'exited' ? 'exited' : v
-    }
+    const setVerdict = (v: 'exited' | 'unverifiable'): void =>
+      void (this.groupVerdict = this.groupVerdict === 'exited' ? 'exited' : v)
+    const delayMs =
+      fallback && this.released && !this.leaderExited ? this.stop.remainingRefreshMs() : 0
     this.reapTask = group.reapDirectProviderGroup(
       delivered,
       () => this.writerPid,
@@ -272,7 +275,8 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       () => this.faultOwnership.descendantsCleaned(),
       completion,
       this.reapAbort.signal,
-      !this.refreshProtected
+      !this.refreshProtected || fallback,
+      delayMs
     )
     this.reapRequested.resolve()
     return delivered

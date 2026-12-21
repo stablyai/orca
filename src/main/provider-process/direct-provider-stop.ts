@@ -72,6 +72,8 @@ export class DirectProviderStop {
   private briefSent = false
   private watchdog?: NodeJS.Timeout
   private stdinDeadline = 0
+  private termDeadline = 0
+  private stopStartedAt = 0
 
   constructor(
     private readonly spec: ProviderSpawnSpec,
@@ -81,6 +83,15 @@ export class DirectProviderStop {
 
   private get refreshAllowanceMs(): number {
     return this.spec.claudeRefreshLock ? CLAUDE_REFRESH_WAIT_MS : 0
+  }
+
+  remainingRefreshMs(): number {
+    return this.refreshAllowanceMs
+      ? Math.max(
+          0,
+          (this.stopStartedAt ||= performance.now()) + this.refreshAllowanceMs - performance.now()
+        )
+      : 0
   }
 
   get maxStopMs(): number {
@@ -120,6 +131,7 @@ export class DirectProviderStop {
 
   stdinEnded(): void {
     this.phase = 'stdin'
+    this.stopStartedAt ||= performance.now()
     this.stdinDeadline = performance.now() + this.spec.stdinEndGraceMs
     this.send('stdin-end')
     this.backupAfter(this.spec.stdinEndGraceMs + this.spec.sigtermGraceMs)
@@ -135,6 +147,7 @@ export class DirectProviderStop {
     if (this.phase === 'term') {
       if (brief && !this.briefSent) {
         this.briefSent = true
+        this.termDeadline = Math.min(this.termDeadline, performance.now() + grace)
         this.send('term-brief')
         this.backupAfter(grace)
       }
@@ -142,6 +155,8 @@ export class DirectProviderStop {
     }
     this.phase = 'term'
     this.briefSent = brief
+    this.stopStartedAt ||= performance.now()
+    this.termDeadline = performance.now() + grace
     this.send(brief ? 'term-brief' : 'term')
     this.backupAfter(grace)
     return true
@@ -177,6 +192,13 @@ export class DirectProviderStop {
       )
     } else if (this.phase === 'term' && !watcherConnected) {
       term()
+      if (this.refreshAllowanceMs) {
+        clearTimeout(this.watchdog)
+        this.watchdog = setTimeout(
+          this.forceReap,
+          Math.max(0, this.termDeadline + this.refreshAllowanceMs - performance.now())
+        )
+      }
     }
   }
 
@@ -199,9 +221,8 @@ export class DirectProviderStop {
 
   private backupAfter(graceMs: number): void {
     clearTimeout(this.watchdog)
-    this.watchdog = setTimeout(
-      this.forceReap,
-      graceMs + this.refreshAllowanceMs + PROVIDER_GROUP_REAP_TIMEOUT_MS
-    )
+    const c = this.control()
+    const reapMs = c?.writable && !c.destroyed ? PROVIDER_GROUP_REAP_TIMEOUT_MS : 0
+    this.watchdog = setTimeout(this.forceReap, graceMs + this.remainingRefreshMs() + reapMs)
   }
 }

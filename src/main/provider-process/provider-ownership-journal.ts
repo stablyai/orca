@@ -10,6 +10,7 @@ import { profileStateAccessBootIdentity } from '../persistence/profile-state/acc
 import { readPosixProcessRow, providerOwnerPidAbsent } from './provider-process-row-read'
 import { proveProviderOwnershipBeforeLaunch } from './provider-ownership-launch-proof'
 import {
+  sameProviderProcess,
   sweepOrphanedProviderGroup,
   providerGroupAbsent,
   providerOwnershipAbsent,
@@ -206,19 +207,11 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
     ) {
       continue
     }
-    if (record.version === 2) {
-      if (providerOwnershipAbsent(record)) {
-        await unlink(path).catch(() => {})
-      }
+    if (record.version === 2 && !(await isOriginalProcessGone(record.watcher))) {
+      await (providerOwnershipAbsent(record) ? unlink(path).catch(() => {}) : undefined)
       continue
     }
-    const leader = await readPosixProcessRow(record.leader.pid, record.leader.startResolution)
-    const originalLeaderGone =
-      leader === null
-        ? providerOwnerPidAbsent(record.leader.pid)
-        : leader !== 'unverifiable' &&
-          leader.startResolution === record.leader.startResolution &&
-          leader.startedAt !== record.leader.startedAt
+    const originalLeaderGone = await isOriginalProcessGone(record.leader)
     // A gone anchor cannot recover detached ancestry; this is not a descendant-exit verdict.
     const descendants = originalLeaderGone
       ? undefined
@@ -232,6 +225,15 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
       await unlink(path).catch(() => {})
     }
   }
+}
+
+async function isOriginalProcessGone(expected: ProviderGroupIdentity['leader']): Promise<boolean> {
+  const row = await readPosixProcessRow(expected.pid, expected.startResolution)
+  return row === null
+    ? providerOwnerPidAbsent(expected.pid)
+    : row !== 'unverifiable' &&
+        (row.zombie === true ||
+          (row.startResolution === expected.startResolution && !sameProviderProcess(expected, row)))
 }
 
 async function readRecord(path: string): Promise<z.infer<typeof recordSchema> | null> {
@@ -269,9 +271,7 @@ export async function publishProviderOwnership(
   parentPid = process.pid,
   version: 1 | 2 = 1
 ) {
-  if (bootId !== null) {
-    await recoverProviderOwnership(directory, bootId)
-  }
+  await (bootId !== null ? recoverProviderOwnership(directory, bootId) : undefined)
   const { owner, leader, watcher } = await proveProviderOwnershipBeforeLaunch(
     leaderPid,
     watcherPid,

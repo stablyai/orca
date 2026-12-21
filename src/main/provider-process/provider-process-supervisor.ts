@@ -307,7 +307,9 @@ export function createProviderSpawnSpec(
   const supervised = platform !== 'win32'
   const env = resolveProviderChildEnv(launch, baseEnv)
   const cwd = launch.cwd ?? process.cwd()
-  const { claudeRefreshLock } = refreshLockForLaunch(launch.command, env, cwd, agentId, platform)
+  const claudeRefreshLock = supervised
+    ? refreshLockForLaunch(launch.command, env, cwd, agentId, platform).claudeRefreshLock
+    : undefined
   const spec = { stdinEndGraceMs, sigtermGraceMs, lifetime, closeRequest, claudeRefreshLock }
   return {
     program: supervised ? (ownerExecutable ?? resolveProviderExecPath(platform)) : launch.command,
