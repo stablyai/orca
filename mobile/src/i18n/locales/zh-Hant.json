@@ -6402,6 +6402,7 @@
       "setupSubtitle": "建立此工作區前，請先選擇是否為 {{name}} 執行設定。",
       "setupTitle": "要執行設定指令碼嗎？",
       "skipSetupAndCreate": "略過設定並建立",
+      "loadApprovalsFailed": "無法載入目前的 orca.yaml 核准狀態。",
       "trustFailed": "無法將設定指令碼設為信任。"
     },
     "worktreeCreateRetry": {
