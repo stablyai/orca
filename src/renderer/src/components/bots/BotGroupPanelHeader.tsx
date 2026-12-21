@@ -85,14 +85,12 @@ function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): 
     <DropdownMenuRadioGroup
       value={active ?? ''}
       onValueChange={(roomId) =>
-        void openBotGroup(group, roomId === group.id ? undefined : roomId).catch(
-          (error: unknown) => {
-            const unavailable = error instanceof BotGroupRoomUnavailableError ? error : null
-            if (!unavailable?.userNotified) {
-              toast.error(unavailable?.message ?? botErrorMessage(error))
-            }
+        void openBotGroup(group, roomId).catch((error: unknown) => {
+          const unavailable = error instanceof BotGroupRoomUnavailableError ? error : null
+          if (!unavailable?.userNotified) {
+            toast.error(unavailable?.message ?? botErrorMessage(error))
           }
-        )
+        })
       }
     >
       <DropdownMenuRadioItem value={group.id} indicator="check" disabled={offline}>

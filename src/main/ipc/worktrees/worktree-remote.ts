@@ -1,5 +1,6 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
@@ -95,8 +96,10 @@ import {
 } from '../../workspace-hooks/effective-hook-config'
 import {
   checkCreatedWorktreeSetupTrust,
-  defaultTabsWithoutCommands
+  defaultTabsWithoutCommands,
+  sharedSetupLacksApproval
 } from '../../workspace-hooks/created-worktree-setup-trust'
+import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { notifyWorktreesChanged } from './worktree-change-notifications'
 import {
@@ -192,7 +195,7 @@ import {
 import {
   getLocalProjectGitExecOptions,
   getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
+  getWorktreeCreationMirrorDistro
 } from '../../workspaces/execution-host/project-runtime-git-options'
 import {
   getBranchNameOverrideCandidate,
@@ -1043,7 +1046,7 @@ async function performLocalWorktreeCreate(
   const worktreePathSettings = getWorktreePathSettings(
     repo,
     settings,
-    getWorktreeMirrorDistro(store, repo)
+    getWorktreeCreationMirrorDistro(store, repo)
   )
   const localGitExecOptions = getLocalProjectGitExecOptions(store, repo)
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
@@ -1082,6 +1085,17 @@ async function performLocalWorktreeCreate(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
+  // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
+  const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
+    ? await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
+    : undefined
+  if (anchorMemberPlan && taskFolderWorkspaceRoot) {
+    assertTaskFolderGitMembersShareRootFilesystem(
+      anchorMemberPlan,
+      () => taskFolderWorkspaceRoot,
+      localGitExecOptions.wslDistro
+    )
+  }
   const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
     anchorMemberPlan?.anchor,
     args.memberBaseBranches
@@ -1240,7 +1254,8 @@ async function performLocalWorktreeCreate(
       emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
     }
   }
-  const workspaceRoot = await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
+  const workspaceRoot =
+    taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, worktreePathSettings))
 
   // Hook validation is ref-independent and can overlap required tracking-base refresh.
   const primarySetupScript = (await getEffectiveHooksAsync(repo))?.scripts.setup
@@ -2071,6 +2086,7 @@ async function performLocalWorktreeCreate(
   let setup: CreateWorktreeResult['setup']
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   let setupTrustMismatch: SetupTrustMismatch | undefined
+  let setupApprovalWarning: string | undefined
   await timing.time('prepare_setup', async () => {
     const createdYamlHooks = await loadHooksAsync(worktreePath)
     const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
@@ -2080,12 +2096,24 @@ async function performLocalWorktreeCreate(
       args.setupDecision,
       args
     )
+    const lacksApproval = sharedSetupLacksApproval(
+      repo,
+      createdYamlHooks,
+      args.setupDecision,
+      args,
+      { trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store), repos: store.getRepos() }
+    )
+    if (lacksApproval) {
+      setupApprovalWarning =
+        'orca.yaml setup skipped because it was not approved; approve it in Orca or pass --setup run to run it.'
+    }
     // Only the approved content may run; the client re-prompts with the branch's.
-    const setupDecision = setupTrustMismatch ? 'skip' : args.setupDecision
+    const setupDecision = setupTrustMismatch || lacksApproval ? 'skip' : args.setupDecision
     try {
       const launch = getDefaultTabsLaunch(createdYamlHooks, repo, setupDecision)
       // Approving the branch's commands opens the command tabs later.
-      defaultTabs = setupTrustMismatch ? defaultTabsWithoutCommands(launch) : launch
+      defaultTabs =
+        setupTrustMismatch || lacksApproval ? defaultTabsWithoutCommands(launch) : launch
     } catch (error) {
       // Unapproved target-branch tab commands may create tabs but must not execute.
       console.warn(`[hooks] default tab commands skipped for ${worktreePath}:`, error)
@@ -2095,7 +2123,7 @@ async function performLocalWorktreeCreate(
     }
     const anchorSetupScript = createdEffectiveHooks?.scripts.setup
     const companionSetup =
-      materializedTaskFolder && !setupTrustMismatch
+      materializedTaskFolder && !setupTrustMismatch && !lacksApproval
         ? await resolveTrustedCompanionSetupSteps({
             anchorRepo: repo,
             anchorCheckoutPath: created.path,
@@ -2108,12 +2136,13 @@ async function performLocalWorktreeCreate(
     if (companionSetup.untrustedMismatch && !setupTrustMismatch) {
       setupTrustMismatch = companionSetup.untrustedMismatch
     }
-    const setupScript = setupTrustMismatch
-      ? undefined
-      : buildChainedTaskFolderSetupScript({
-          anchorScript: anchorSetupScript,
-          companionSteps: companionSetup.steps
-        })
+    const setupScript =
+      setupTrustMismatch || lacksApproval
+        ? undefined
+        : buildChainedTaskFolderSetupScript({
+            anchorScript: anchorSetupScript,
+            companionSteps: companionSetup.steps
+          })
     let shouldLaunchSetup = false
     if (setupScript) {
       try {
@@ -2187,6 +2216,7 @@ async function performLocalWorktreeCreate(
     materializedTaskFolder?.staleBaseWarning,
     includeCopyWarning,
     addResult.upstreamWarning,
+    setupApprovalWarning,
     stagedStartup.warning
   ]
     .filter((warning): warning is string => Boolean(warning))
