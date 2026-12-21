@@ -4,6 +4,7 @@ import type {
   Automation,
   AutomationCreateInput
 } from '../../shared/automations/automation-definition'
+import { hasExtraAgentArgs } from '../../shared/agent-launch/startup/automation-extra-agent-args'
 import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '../../shared/automations/automation-runtime-capabilities'
 import {
   AUTOMATION_OWNER_CONFLICT_CODES,
@@ -155,14 +156,14 @@ export async function createRepoAutomation(
     writer === client ? clientCapabilities : await assertAutomationFieldsSupported(writer, create)
   // The host rejects requests that combine a launch patch with legacy extra arguments.
   const useTerminalPatch =
-    create.extraAgentArgs === undefined &&
+    !hasExtraAgentArgs(create.extraAgentArgs) &&
     (writerCapabilities ?? (await readAutomationHostCapabilities(writer))).includes(
       AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY
     )
+  const { extraAgentArgs: _blank, ...rest } = params
   // The caller's chat lives on this client's host, so only a local write names it.
   return writer.call<{ automation: Automation }>('automation.create', {
-    ...params,
-    ...(useTerminalPatch ? { launchSetupPatch: { surface: 'terminal' } } : {}),
+    ...(useTerminalPatch ? { ...rest, launchSetupPatch: { surface: 'terminal' } } : params),
     ...(writer === client ? callerChat() : {})
   })
 }

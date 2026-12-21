@@ -9,42 +9,46 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('creates a Terminal repo automation on a host that supports launch setup', async () => {
-  const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
-  vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
-    const response = { id: 'request', ok: true as const, _meta: { runtimeId: 'host' } }
-    switch (method) {
-      case 'repo.show':
-        return { ...response, result: { repo: { id: 'repo' } } }
-      case 'status.get':
-        return { ...response, result: { capabilities: ['automations.launch-setup.v1'] } }
-      case 'automation.create': {
-        const input = AutomationCreate.parse(params)
-        return { ...response, result: { automation: applyAutomationLaunchSetupPatch(input) } }
+it.each([[[]], [[['extra-agent-args', '']]], [[['extra-agent-args', '  ']]]] as const)(
+  'creates a Terminal repo automation without real agent args (%j)',
+  async (extraFlags) => {
+    const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+    vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
+      const response = { id: 'request', ok: true as const, _meta: { runtimeId: 'host' } }
+      switch (method) {
+        case 'repo.show':
+          return { ...response, result: { repo: { id: 'repo' } } }
+        case 'status.get':
+          return { ...response, result: { capabilities: ['automations.launch-setup.v1'] } }
+        case 'automation.create': {
+          const input = AutomationCreate.parse(params)
+          return { ...response, result: { automation: applyAutomationLaunchSetupPatch(input) } }
+        }
+        default:
+          throw new Error(`Unexpected RPC ${method}`)
       }
-      default:
-        throw new Error(`Unexpected RPC ${method}`)
-    }
-  })
-  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+    })
+    const output = vi.spyOn(console, 'log').mockImplementation(() => {})
 
-  await AUTOMATION_HANDLERS['automations create']({
-    flags: new Map([
-      ['name', 'Daily review'],
-      ['prompt', 'Review changes'],
-      ['provider', 'codex'],
-      ['trigger', 'daily'],
-      ['repo', 'id:repo']
-    ]),
-    client,
-    cwd: '/unused',
-    json: true
-  })
+    await AUTOMATION_HANDLERS['automations create']({
+      flags: new Map([
+        ['name', 'Daily review'],
+        ['prompt', 'Review changes'],
+        ['provider', 'codex'],
+        ['trigger', 'daily'],
+        ['repo', 'id:repo'],
+        ...extraFlags
+      ]),
+      client,
+      cwd: '/unused',
+      json: true
+    })
 
-  expect(JSON.parse(String(output.mock.calls.at(-1)?.[0])).result.automation.surface).toBe(
-    'terminal'
-  )
-})
+    expect(JSON.parse(String(output.mock.calls.at(-1)?.[0])).result.automation.surface).toBe(
+      'terminal'
+    )
+  }
+)
 
 describe('automations edit schedule flags', () => {
   it('rejects --trigger none with --schedule before any runtime call, and none alone clears the schedule', async () => {
