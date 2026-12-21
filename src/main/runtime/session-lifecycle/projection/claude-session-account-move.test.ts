@@ -164,6 +164,7 @@ function setupRuntime(args: {
   row: Partial<AgentStatusIpcPayload>
   wsl?: boolean
   foreground?: string
+  cachedForeground?: string
 }) {
   const folder = tempDir('claude-session-move-ws-')
   const tab: TerminalTab = {
@@ -231,7 +232,7 @@ function setupRuntime(args: {
       spawned.push({ command, env })
       return { id: `pty-new-${spawned.length}` }
     }),
-    getForegroundProcess: async () => args.foreground ?? 'claude',
+    getForegroundProcess: async () => args.cachedForeground ?? args.foreground ?? 'claude',
     confirmForegroundProcess: async () => args.foreground ?? 'claude'
   })
   registerBoundPty(runtime, 'pty-1', WORKSPACE, null, { tabId: TAB, leafId: LEAF })
@@ -543,9 +544,11 @@ describe('moveClaudeSessionToAccount', () => {
   it('refuses a move that would stop another program in front of the terminal, and stops nothing', async () => {
     const a = managedAccount('account-a')
     const b = managedAccount('account-b')
-    for (const [foreground, moves] of [
-      ['vim', false],
-      ['-zsh', true]
+    for (const [cachedForeground, foreground, moves] of [
+      ['vim', 'vim', false],
+      // The cached name still shows Claude for a while after it exits.
+      ['claude', 'vim', false],
+      ['-zsh', '-zsh', true]
     ] as const) {
       const { runtime, stopped } = setupRuntime({
         accounts: [a, b],
@@ -556,7 +559,8 @@ describe('moveClaudeSessionToAccount', () => {
             transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
           }
         },
-        foreground
+        foreground,
+        cachedForeground
       })
       mockRouter({ prepared: b.managedAuthPath })
       expect(
