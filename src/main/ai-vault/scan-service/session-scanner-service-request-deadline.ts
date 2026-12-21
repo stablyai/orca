@@ -69,8 +69,29 @@ function armAiVaultServiceRequestDeadline(
   call.timer.unref?.()
 }
 
+// Once History uses the shared slot, its next request must wait for the admitted sidebar scan.
+const reserved = new WeakSet<AiVaultServicePendingCall>()
+type ActiveCalls = ReadonlyMap<AiVaultServicePendingCall['lane'], AiVaultServicePendingCall>
+
+export function scanTurn(history?: ActiveCalls, sidebar?: AiVaultServicePendingCall[]) {
+  const front = sidebar?.find((call) => call.lane === 'cache')
+  const sidebarFirst = !!front && reserved.has(front)
+  return (local: () => void, peer?: () => void, transient = false): void => {
+    const [first, second] = sidebarFirst === transient ? [local, peer] : [peer, local]
+    first?.()
+    second?.()
+    if (history?.get('cache')?.request.operation === 'scan') {
+      const waiting = sidebar?.find((call) => call.request.operation === 'scan')
+      if (waiting) {
+        reserved.add(waiting)
+      }
+    }
+  }
+}
+
 // A History request can arrive after a transient scan has taken the slot. Interrupt only
 // that attempt: the sidebar caller keeps its queue admission, promise and abort listener.
+const yielded = new WeakSet<AiVaultServicePendingCall>()
 const interrupted = new WeakMap<AiVaultServicePendingCall, () => void>()
 
 export function yieldSidebarScan(
@@ -81,9 +102,17 @@ export function yieldSidebarScan(
   onUnresponsive: (error: Error) => void
 ): void {
   const call = active.get('cache')
-  if (!call || call.request.operation !== 'scan' || call.cancelled || interrupted.has(call)) {
+  if (
+    !call ||
+    call.request.operation !== 'scan' ||
+    call.cancelled ||
+    yielded.has(call) ||
+    reserved.has(call)
+  ) {
     return
   }
+  // A cancelled History request may withdraw before the sidebar acknowledges its interruption.
+  yielded.add(call)
   if (!call.sent) {
     active.delete('cache')
     queue.unshift(call)

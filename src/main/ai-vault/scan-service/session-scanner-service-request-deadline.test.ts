@@ -200,6 +200,71 @@ it.each([false, true])(
   }
 )
 
+it('gives an interrupted sidebar scan one complete turn between queued History scans', async () => {
+  vi.useFakeTimers()
+  const { history, sidebar, historyWorkers, sidebarWorkers } = scannerPair()
+  const outcome = (client: AiVaultScannerServiceClient) =>
+    client.request(scan).catch((error: Error) => error.message)
+  const finish = (child: FakeChild, id: number, message: string) =>
+    child.emit('message', { type: 'error', id, message, retryable: false })
+  try {
+    const read = outcome(sidebar)
+    await vi.advanceTimersByTimeAsync(0)
+    const first = outcome(history)
+    const second = outcome(history)
+    const worker = sidebarWorkers[0]!
+    finish(worker, 1, 'interrupted')
+    await vi.advanceTimersByTimeAsync(0)
+    const normal = historyWorkers[0]!
+    finish(normal, 1, 'first')
+    await expect(first).resolves.toBe('first')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(worker.sent).toContainEqual(expect.objectContaining({ type: 'request', id: 2 }))
+    const third = outcome(history)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(worker.sent).not.toContainEqual({ type: 'cancel', id: 2 })
+    expect(normal.sent).not.toContainEqual(expect.objectContaining({ type: 'request', id: 2 }))
+    finish(worker, 2, 'imported')
+    await expect(read).resolves.toBe('imported')
+    await vi.advanceTimersByTimeAsync(0)
+    finish(normal, 2, 'second')
+    await vi.advanceTimersByTimeAsync(0)
+    finish(normal, 3, 'third')
+    await expect(Promise.all([second, third])).resolves.toEqual(['second', 'third'])
+  } finally {
+    history.dispose()
+    sidebar.dispose()
+  }
+})
+
+it('keeps the resumed scan protected when History withdraws before the cancellation ack', async () => {
+  vi.useFakeTimers()
+  const { history, sidebar, historyWorkers, sidebarWorkers } = scannerPair()
+  const stop = new AbortController()
+  try {
+    const read = sidebar.request(scan).catch((error: Error) => error.message)
+    await vi.advanceTimersByTimeAsync(0)
+    const first = history.request(scan, stop.signal).catch((error: Error) => error.name)
+    const worker = sidebarWorkers[0]!
+    stop.abort()
+    await expect(first).resolves.toBe('AbortError')
+    worker.emit('message', { type: 'error', id: 1, message: 'interrupted', retryable: false })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(worker.sent).toContainEqual(expect.objectContaining({ type: 'request', id: 2 }))
+    const second = history.request(scan).catch((error: Error) => error.message)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(worker.sent).not.toContainEqual({ type: 'cancel', id: 2 })
+    worker.emit('message', { type: 'error', id: 2, message: 'imported', retryable: false })
+    await expect(read).resolves.toBe('imported')
+    await vi.advanceTimersByTimeAsync(0)
+    historyWorkers[0]!.emit('message', { type: 'error', id: 2, message: 'next', retryable: false })
+    await expect(second).resolves.toBe('next')
+  } finally {
+    history.dispose()
+    sidebar.dispose()
+  }
+})
+
 it.each(['timeout', 'oom'])('resumes interrupted sidebar work after worker %s', async (reason) => {
   vi.useFakeTimers()
   const { history, sidebar, historyWorkers, sidebarWorkers } = scannerPair()

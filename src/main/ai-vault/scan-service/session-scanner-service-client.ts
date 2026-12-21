@@ -144,11 +144,10 @@ export class AiVaultScannerServiceClient {
 
   private pump(): void {
     const peer = this.options.peer?.()
-    // A waiting History scan gets first use of the slot released by the sidebar.
+    const [history, sidebar] = this.options.transient ? [peer, this] : [this, peer]
+    const turn = deadlines.scanTurn(history?.active, sidebar?.queue)
     const waiting = peer?.queue.length ? peer : undefined
-    const [first, second] = this.options.transient ? [waiting, this] : [this, waiting]
-    first?.pumpLocal()
-    second?.pumpLocal()
+    turn(this.pumpLocal, waiting?.pumpLocal, this.options.transient)
   }
 
   private yieldScan(): void {
@@ -156,7 +155,7 @@ export class AiVaultScannerServiceClient {
     deadlines.yieldSidebarScan(active, queue, child, () => this.nextId++, onDeadline)
   }
 
-  private pumpLocal(): void {
+  private pumpLocal = (): void => {
     if (this.disposed || this.restartPolicy.restartScheduled || this.outOfMemory.pendingVerdict) {
       return
     }
