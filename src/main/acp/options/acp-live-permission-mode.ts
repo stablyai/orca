@@ -156,6 +156,7 @@ export async function applyAcpHandshakePermissionMode(input: {
     mode.reopenReportsEnforcedMode === true &&
     current(options.configOptions) === requested
   ) {
+    options.applied.set('permissionMode', wanted)
     return outcome()
   }
   try {
@@ -184,6 +185,7 @@ export async function applyAcpHandshakePermissionMode(input: {
     return outcome(wanted)
   }
   assertStarting()
+  options.applied.set('permissionMode', wanted)
   return outcome()
 }
 
@@ -299,6 +301,7 @@ async function writeAcpSessionMode(
   session.permissionModes = modes
   if (acpRunningPermission(session) === mode) {
     applyConfirmedCommandPermission(session, mode, expectedVersion)
+    session.options.applied.set('permissionMode', mode)
     return
   }
   const configId = session.options.permissionConfigId()
@@ -327,4 +330,5 @@ async function writeAcpSessionMode(
   }
   session.options.adoptConfigOptions(reply.configOptions)
   applyConfirmedCommandPermission(session, mode, expectedVersion)
+  session.options.applied.set('permissionMode', mode)
 }
