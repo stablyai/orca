@@ -7,9 +7,6 @@ import type { UsageLimitProviderFallback } from '../native-chat/agent-session-wi
 import type { BotController } from './bot-controller'
 import type { BotLookAroundStore } from './bot-look-around-store'
 
-/** A switch Orca asked for waits this long to land; after it, a switch is the person's again. */
-const PENDING_SWITCH_MS = 10 * 60_000
-
 export type BotAgentFallbackDeps = {
   botOfRecord: (record: AgentSessionRecord) => Bot | null
   bots: Pick<BotController, 'update'>
@@ -20,7 +17,8 @@ export type BotAgentFallbackDeps = {
 
 export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
   const now = deps.now ?? Date.now
-  const pending = new Map<string, { to: string; at: number }>()
+  // Keyed to the fallback send itself, so a late commit stays Orca's and no other switch claims it.
+  const pending = new Map<string, { to: string; clientMessageId: string }>()
   const fallback: UsageLimitProviderFallback = {
     candidates: (record) => {
       const bot = deps.botOfRecord(record)
@@ -31,8 +29,8 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
         ? []
         : remainingBotFallbackAgents(bot, record.provider)
     },
-    begin: (sessionId, to) => {
-      pending.set(sessionId, { to, at: now() })
+    begin: (sessionId, to, clientMessageId) => {
+      pending.set(sessionId, { to, clientMessageId })
     },
     abort: (sessionId) => {
       pending.delete(sessionId)
@@ -44,17 +42,17 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
      *  bot as the agent that ran. The bot's own agent is never changed by it. */
     async switched(
       record: AgentSessionRecord,
-      previousProvider: string | undefined
+      previousProvider: string | undefined,
+      clientMessageId?: string
     ): Promise<boolean> {
       const mark = pending.get(record.sessionId)
-      if (!mark) {
+      if (!mark || clientMessageId === undefined || mark.clientMessageId !== clientMessageId) {
         return false
       }
       pending.delete(record.sessionId)
       const bot = deps.botOfRecord(record)
       if (
         mark.to !== record.provider ||
-        now() - mark.at > PENDING_SWITCH_MS ||
         !bot ||
         previousProvider === undefined ||
         !isBotAgent(previousProvider) ||

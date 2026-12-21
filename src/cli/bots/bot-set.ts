@@ -16,6 +16,7 @@ import { callBots, findBot } from './bot-client'
 import { readCallerBot } from './caller-bot'
 import { formatBotFallbackLine, formatBotShow } from './bot-fallback-format'
 import {
+  BOT_FALLBACK_AGENTS_MAX,
   normalizeBotFallbackAgents,
   parseBotFallbackAgents
 } from '../../shared/bots/bot-fallback-agents'
@@ -38,6 +39,9 @@ function parseBotSetFallback(flags: Map<string, string | boolean>): Bot['agent']
     invalid(
       `Bots can't run on ${parsed.unknown}; use --fallback with agents from: ${BOT_AGENTS.join(', ')}, or none.`
     )
+  }
+  if (parsed.agents.length > BOT_FALLBACK_AGENTS_MAX) {
+    invalid(`--fallback lists at most ${BOT_FALLBACK_AGENTS_MAX} agents.`)
   }
   return parsed.agents
 }
