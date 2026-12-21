@@ -76,5 +76,8 @@ export async function listProcSocketHolders(
       fds?.closeSync()
     }
   }
+  if (performance.now() >= deadline) {
+    return 'timed out'
+  }
   return seen ? { stdout: `${holders.join('')}seen ${seen}\n` } : 'unavailable'
 }
