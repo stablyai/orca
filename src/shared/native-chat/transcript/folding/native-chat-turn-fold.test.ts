@@ -178,13 +178,14 @@ describe('nativeChatTurnFold', () => {
     expect(visibleIds).toEqual(['m0', 'm3', 'm4', 'm7'])
   })
 
-  it('keeps a completed answer when worker mail resumes the turn, folding the mail resumed work', () => {
+  it('keeps a completed answer when worker mail resumes the turn after the reply boundary', () => {
     const raw: NativeChatMessage[] = (
       [
         ['user', [text('Run the worker.')]],
         ['assistant', [text('Launching the worker.'), call]],
         ['tool', [result]],
         ['assistant', [text('Worker finished. All checks pass.')]],
+        ['system', [replyBoundary]],
         ['user', [text('Worker reported: build is green.')]],
         ['assistant', [text('Reading the report.'), call]],
         ['tool', [result]],
@@ -196,7 +197,7 @@ describe('nativeChatTurnFold', () => {
       blocks: [...blocks],
       timestamp: null,
       source: 'transcript',
-      ...(index === 4 ? { from: workerMail } : {})
+      ...(index === 5 ? { from: workerMail } : {})
     }))
 
     const afterToolFold = foldToolMessages(raw)
@@ -206,11 +207,11 @@ describe('nativeChatTurnFold', () => {
       expandedTurnKeys: new Set()
     })
     const visibleIds = afterToolFold
-      .filter((_, index) => !fold.foldedRows.has(index))
+      .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm4')
       .map((row) => row.id)
-    // The prompt, the completed answer, the mail that resumed the turn, and the later answer stay;
-    // launch narration, both tool calls and their results fold.
-    expect(visibleIds).toEqual(['m0', 'm3', 'm4', 'm7'])
+    // The boundary ends the completed answer, so the prompt, that answer, the mail that resumed
+    // the turn, and the later answer stay; launch narration, both tool calls and results fold.
+    expect(visibleIds).toEqual(['m0', 'm3', 'm5', 'm8'])
   })
 
   it('folds a words answer worker mail interrupts mid-work, keeping the resumed final answer', () => {
@@ -284,6 +285,7 @@ describe('nativeChatTurnFold', () => {
         ['assistant', [text('Launching the worker.'), call]],
         ['tool', [result]],
         ['assistant', [text('Worker finished. All checks pass.')]],
+        ['system', [replyBoundary]],
         ['user', [text('Worker reported: build is green.')]],
         ['assistant', [text('Reading the report.'), call]],
         ['tool', [result]],
@@ -295,11 +297,12 @@ describe('nativeChatTurnFold', () => {
       blocks: [...blocks],
       timestamp: null,
       source: 'transcript',
-      ...(index === 4 ? { from: workerMail } : {})
+      ...(index === 5 ? { from: workerMail } : {})
     }))
 
     // The journal's storage keeps only the keys it declares, and a reader rebuilds each chat row
     // through the sender-field projection; the fold must hold on those shapes, not just live ones.
+    // The host wrote the reply boundary before the mail, and it survives the same roundtrip.
     const reloaded = raw.map((row) => {
       const body = storedMessageBody.parse(JSON.parse(JSON.stringify({ ...row, kind: 'message' })))
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the storage schema admits any role string; these rows carry the chat's own roles.
@@ -320,9 +323,9 @@ describe('nativeChatTurnFold', () => {
       expandedTurnKeys: new Set()
     })
     const visibleIds = afterToolFold
-      .filter((_, index) => !fold.foldedRows.has(index))
+      .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm4')
       .map((row) => row.id)
-    // The completed answer and the later one stay across a reload exactly as live.
-    expect(visibleIds).toEqual(['m0', 'm3', 'm4', 'm7'])
+    // The boundary keeps the completed answer across the reload exactly as live.
+    expect(visibleIds).toEqual(['m0', 'm3', 'm5', 'm8'])
   })
 })
