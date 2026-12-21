@@ -64,6 +64,7 @@ function chatStore() {
 
 it('merges overlapping row commands and keeps the master on with an empty selection after last-row off', async () => {
   const store = chatStore()
+  store.updateSettings({ disabledTuiAgents: ['hermes'] })
   await Promise.all([
     saveAgentHookEdit(store, {}, { agent: 'pi', enabled: true }),
     saveAgentHookEdit(store, {}, { agent: 'opencode', enabled: true })
@@ -91,7 +92,11 @@ it('compares inherited preferences only for Chat-capable agents and keeps plugin
   expect(global.targets).toContain('codex')
   expect(global.targets).not.toContain('amp')
   expect(global.targets).not.toContain('prime-agent')
-  store.updateSettings({ agentDefaultSurface: 'terminal', nativeChatProviders: { pi: true } })
+  store.updateSettings({
+    agentDefaultSurface: 'terminal',
+    nativeChatProviders: { pi: true },
+    disabledTuiAgents: ['hermes']
+  })
   const saved = await saveAgentHookEdit(store, { nativeChatProviders: {} })
   expect(await saved.hookResult).toEqual([])
   expect(readPersistedState().settings.agentHookAdmission).toEqual({
@@ -130,8 +135,14 @@ it.each(['row', 'master', 'late install'])(
       rootTrace: 'absent',
       readFootprint: async () => 'absent'
     })
+    if (command === 'master') {
+      expect((await hermesHookService.install()).state).toBe('installed')
+    }
     store.updateOnboarding({ lastCompletedStep: 1 })
     await advanceAgentHookAdmission(store)
+    if (command === 'master') {
+      expect(hermesHookService.getStatus().state).toBe('installed')
+    }
     const settings = store.getSettings()
     expect(settings.agentStatusHooksEnabled).toBe(false)
     expect(settings.agentHookAdmission).toEqual({ version: 3, phase: 'settled', autoOff: true })
@@ -152,6 +163,13 @@ it.each(['row', 'master', 'late install'])(
     expect(
       AGENT_HOOK_WRITE_TARGETS.filter((agent) => isAgentStatusHooksEnabledForAgent(settings, agent))
     ).toEqual(['hermes'])
+    if (command === 'master') {
+      await advanceAgentHookAdmission(store)
+      expect(hermesHookService.getStatus().state).toBe('installed')
+      const saved = await saveAgentHookEdit(store, { disabledTuiAgents: ['amp'] })
+      await saved.hookResult
+      expect(hermesHookService.getStatus().state).toBe('installed')
+    }
     if (command === 'late install') {
       const switched = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
       await switched.hookResult
@@ -162,6 +180,7 @@ it.each(['row', 'master', 'late install'])(
         ? await saveAgentHookEdit(store, {}, { agent: 'hermes', enabled: false })
         : await saveAgentHookEdit(store, { agentStatusHooksEnabled: false })
     await off.hookResult
+    expect(off.result.agentStatusHooksEnabled).toBe(false)
     expect(hermesHookService.getStatus().state).toBe('not_installed')
     expect(isAgentStatusHooksEnabledForAgent(off.result, 'hermes')).toBe(false)
   }

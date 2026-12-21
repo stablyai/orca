@@ -10,6 +10,7 @@ import {
   type AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
+  type AgentStatusHooksSettings,
   agentHookMasterPatch,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -47,12 +48,12 @@ export function agentHookTransition(
   if (!admission) {
     return unchanged
   }
-  const automaticTargets = () =>
-    AGENT_HOOK_WRITE_TARGETS.filter((agent) => isAgentStatusHooksEnabledForAgent(before, agent))
+  const automaticTargets = (settings: AgentStatusHooksSettings) =>
+    AGENT_HOOK_WRITE_TARGETS.filter((agent) => isAgentStatusHooksEnabledForAgent(settings, agent))
   if (typeof edit.agentStatusHooksEnabled === 'boolean') {
     const patch = agentHookMasterPatch(admission, edit.agentStatusHooksEnabled)
     return before.agentStatusHooksEnabled === false && !edit.agentStatusHooksEnabled
-      ? { patch, targets: automaticTargets(), remove: true }
+      ? { patch, targets: automaticTargets(before), remove: true }
       : { patch, targets: [] }
   }
   const enabled = before.agentStatusHooksEnabled !== false && admission.phase !== 'waiting'
@@ -65,8 +66,12 @@ export function agentHookTransition(
     return unchanged
   }
 
+  // Temporary agent disablement affects installation, not the saved selection.
+  const { agentHookAdmission, agentStatusHooksEnabled } = before
   const selected = new Set(
-    enabled ? (admission.selectedHookIds ?? AGENT_HOOK_WRITE_TARGETS) : automaticTargets()
+    enabled
+      ? (admission.selectedHookIds ?? AGENT_HOOK_WRITE_TARGETS)
+      : automaticTargets({ agentHookAdmission, agentStatusHooksEnabled })
   )
   let targets: AgentHookWriteTarget[]
   if (row) {
@@ -110,7 +115,7 @@ export function agentHookTransition(
     admission.phase === 'awaiting_launch' && selected.size ? 'awaiting_launch' : 'settled'
   return {
     patch: {
-      agentStatusHooksEnabled: true,
+      agentStatusHooksEnabled: enabled || !remove,
       agentHookAdmission: {
         version: 3,
         phase,
