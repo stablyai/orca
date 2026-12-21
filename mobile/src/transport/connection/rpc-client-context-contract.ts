@@ -34,7 +34,7 @@ export type RpcClientContextValue = {
   isPairingRejected: (hostId: string) => boolean
   getRelayHostReachability: (hostId: string) => RelayHostReachability
   subscribeHostState: (hostId: string, listener: (state: ConnectionState) => void) => () => void
-  getAllClients: () => { hostId: string; client: RpcClient }[]
+  getAllClients: () => { hostId: string; client: RpcClient; pairedPeerFingerprint?: string }[]
   subscribeAllHosts: (listener: () => void) => () => void
   primeHosts: (hosts: HostProfile[]) => void
 }

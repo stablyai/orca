@@ -110,11 +110,10 @@ describe('bots.chats at fleet scale', () => {
       expect(indexed).toEqual(bots.map((bot) => listBotChats(scanned, db, bot, id(86), runs)))
       partySpy.mockRestore()
       const rows = indexed.flat()
-      expect(new Set(rows.map((row) => row.reason))).toEqual(
-        new Set([undefined, 'ended', 'unverifiable'])
-      )
+      expect(new Set(rows.map((row) => row.reason))).toEqual(new Set([undefined, 'ended']))
       expect(rows.find((row) => row.self)?.id).toBe(id(65))
       expect(rows.some((row) => row.id === id(170))).toBe(true)
+      expect(rows.some((row) => row.id === worker)).toBe(false)
 
       // Guards #63414: tidy-up busy check and bots.roster share the workspace index, bots.roster
       // ensures the chat host once (including on failure) and yields between bots.
