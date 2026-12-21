@@ -1,13 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import {
-  parseAgentHookAdmission,
-  type AgentHookConsentGlobalSettings
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import {
-  normalizeAgentDefaultSurface,
-  normalizeNativeChatProviderChoices
-} from '../../../../shared/native-chat/settings/native-chat-providers'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
@@ -46,16 +38,11 @@ export type ProfileStateOfflineLocation = {
 
 export type AgentHookSettings = Pick<
   GlobalSettings,
-  | 'agentCmdOverrides'
-  | 'agentDefaultSurface'
-  | 'agentStatusHooksEnabled'
-  | 'disabledTuiAgents'
-  | 'nativeChatProviders'
-> &
-  Pick<AgentHookConsentGlobalSettings, 'agentHookAdmission'>
+  'agentStatusHooksEnabled' | 'disabledTuiAgents'
+>
 
 export type AgentHookSettingsUpdate = {
-  settings: AgentHookSettings
+  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
   settingsPath: string
 }
 
@@ -213,22 +200,20 @@ export function assertOfflineProfileStateMutationRuntime(): void {
   }
 }
 
-function projectAgentHookSettings(value: unknown): AgentHookSettings {
-  const settings = isRecord(value) ? value : {}
-  const admission = parseAgentHookAdmission(settings.agentHookAdmission)
+function projectAgentHookSettings(
+  settings: AgentHookSettingsUpdate['settings']
+): AgentHookSettingsUpdate['settings'] {
   return {
     agentCmdOverrides: isRecord(settings.agentCmdOverrides)
       ? Object.fromEntries(
           Object.entries(settings.agentCmdOverrides).filter(
-            ([, entry]) => typeof entry === 'string'
+            ([, value]) => typeof value === 'string'
           )
         )
       : {},
-    agentDefaultSurface: normalizeAgentDefaultSurface(settings.agentDefaultSurface),
-    agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
-    disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
-    nativeChatProviders: normalizeNativeChatProviderChoices(settings.nativeChatProviders),
-    ...(admission ? { agentHookAdmission: admission } : {})
+    disabledTuiAgents: Array.isArray(settings.disabledTuiAgents)
+      ? settings.disabledTuiAgents.filter((value) => typeof value === 'string')
+      : []
   }
 }
 
@@ -270,5 +255,9 @@ function readAgentHookSettingsFromJson(dataFile: string): AgentHookSettings {
 }
 
 function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettings {
-  return projectAgentHookSettings(value)
+  const settings = isRecord(value) ? value : {}
+  return {
+    agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
+    disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents)
+  }
 }

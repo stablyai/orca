@@ -63,7 +63,8 @@ export type AgentStatusExtensionHarness = {
   // /new, resume and fork replace registration and bus while retaining module state.
   replacePiSession: (reason: 'new' | 'resume' | 'fork', targetSessionFile?: string) => Promise<void>
   // /reload also reevaluates the module, preserving globalThis.
-  reloadPi: () => Promise<void>
+  reloadPi: (sources?: string[]) => Promise<void>
+  rosterSizes: () => number[]
   // OMP task children share the module factory but use independent event buses.
   registerTaskChild: () => (name: string, event: unknown) => void
 }
@@ -189,17 +190,19 @@ export function createAgentStatusExtensionHarness(args: {
     argv: args.argv ?? ['node', '/usr/bin/orca']
   }
 
-  const context: Record<string, unknown> = {
+  const context: Record<string, unknown> & {
+    __orcaPiSubagents?: {
+      active: Set<string>
+      details?: Map<string, unknown>
+      exited?: Set<string>
+    }
+  } = {
     module,
     exports: module.exports,
     require: requireMock,
     process: processMock,
     fetch: fetchMock,
-    console: {
-      warn: vi.fn(),
-      error: vi.fn(),
-      log: vi.fn()
-    },
+    console: { warn: vi.fn(), error: vi.fn(), log: vi.fn() },
     Promise,
     Buffer,
     URL,
@@ -234,8 +237,11 @@ export function createAgentStatusExtensionHarness(args: {
   const setModelMock = vi.fn(async (_model: unknown) => true)
   const registerInto = (
     target: Record<string, HookHandler>,
-    events: PiEventBus = piEvents
+    events: () => PiEventBus = () => piEvents
   ): void => {
+    for (const key of Object.keys(target)) {
+      delete target[key]
+    }
     handlerLists = {}
     for (const register of extensions) {
       register({
@@ -243,7 +249,7 @@ export function createAgentStatusExtensionHarness(args: {
           commands[name] = command
         },
         setModel: setModelMock,
-        events,
+        events: events(),
         pi: args.ompModule,
         on(name: string, handler: HookHandler) {
           target[name] = handler
@@ -263,16 +269,13 @@ export function createAgentStatusExtensionHarness(args: {
       piEvents.off(name, listener)
     }
     busSubscriptions = []
-    for (const key of Object.keys(handlers)) {
-      delete handlers[key]
-    }
     const bus = piEvents
-    registerInto(handlers, {
+    registerInto(handlers, () => ({
       on(name: string, listener: (event: unknown) => void) {
         bus.on(name, listener)
         busSubscriptions.push([name, listener])
       }
-    })
+    }))
   }
   args.seedEventBus?.(piEvents)
   if (args.kind === 'pi' && !args.sharedEventBus) {
@@ -292,14 +295,9 @@ export function createAgentStatusExtensionHarness(args: {
     handlers,
     processEnv: processMock.env,
     callHook,
-    emitPiEvent: (name, event) => {
-      piEvents.emit(name, event)
-    },
+    emitPiEvent: (name, event) => piEvents.emit(name, event),
     piEventListenerCount: (name) => piEvents.listenerCount(name),
     reload: () => {
-      for (const key of Object.keys(handlers)) {
-        delete handlers[key]
-      }
       registerInto(handlers)
     },
     replacePiSession: async (reason, targetSessionFile) => {
@@ -310,15 +308,20 @@ export function createAgentStatusExtensionHarness(args: {
     registerTaskChild: () => {
       const leadHandlerLists = handlerLists
       const childBus = new EventEmitter()
-      registerInto({}, childBus)
+      registerInto({}, () => childBus)
       handlerLists = leadHandlerLists
-      return (name, event) => {
-        childBus.emit(name, event)
-      }
+      return (name, event) => childBus.emit(name, event)
     },
-    reloadPi: async () => {
+    rosterSizes: () => {
+      const roster = context.__orcaPiSubagents
+      if (!roster) {
+        throw new Error('Missing Pi roster')
+      }
+      return [roster.active.size, roster.details?.size ?? 0, roster.exited?.size ?? 0]
+    },
+    reloadPi: async (sources) => {
       await callHook('session_shutdown', { reason: 'reload' })
-      extensions = outputs.map(evaluateModule)
+      extensions = (sources?.map(transpileExtensionSource) ?? outputs).map(evaluateModule)
       registerLikePi()
     }
   }

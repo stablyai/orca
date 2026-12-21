@@ -171,37 +171,44 @@ export function rosterSubscriptionLines(): string[] {
   ]
 }
 
-function managedRunTimers(): string[] {
+export const drainExitedSubagentsLine =
+  '    for (const id of lifecycleState.exited ?? []) forgetSubagent(id)'
+
+function runTimers(statusOnly: (...lines: string[]) => string[]): string[] {
   return [
     // Runner exit can precede self-reported completion by ~150ms; allow that path and its wake turn first.
     '  const RUNNER_EXIT_GRACE_MS = 2000',
-    // Re-post well inside the host freshness window, so live children never look silent.
-    `  const HELD_TURN_REPOST_INTERVAL_MS = ${AGENT_STATUS_STALE_AFTER_MS / 3}`,
-    // Stop restating a hold whose children report nothing for a day (pi-subagents' stale-run bound); host freshness then decays it.
-    '  const HELD_TURN_MAX_QUIET_MS = 24 * 60 * 60 * 1000',
+    ...statusOnly(
+      // Re-post well inside the host freshness window, so live children never look silent.
+      `  const HELD_TURN_REPOST_INTERVAL_MS = ${AGENT_STATUS_STALE_AFTER_MS / 3}`,
+      // Stop restating a hold whose children report nothing for a day (pi-subagents' stale-run bound); host freshness then decays it.
+      '  const HELD_TURN_MAX_QUIET_MS = 24 * 60 * 60 * 1000'
+    ),
     '  function clearRunnerExitCheck(): void {',
     '    if (lifecycleState.runnerExitCheck != null) clearTimeout(lifecycleState.runnerExitCheck)',
     '    lifecycleState.runnerExitCheck = null',
     '  }',
-    '  function clearHeldTurnRepostCheck(): void {',
-    '    if (lifecycleState.heldTurnRepostCheck != null) clearTimeout(lifecycleState.heldTurnRepostCheck)',
-    '    lifecycleState.heldTurnRepostCheck = null',
-    '  }',
-    // A child-held turn posts nothing of its own, so keep restating it with the live roster.
-    '  function syncHeldTurnRepostCheck(): void {',
-    '    if (!isHeldByChildren()) {',
-    '      clearHeldTurnRepostCheck()',
-    '      return',
-    '    }',
-    '    if (lifecycleState.heldTurnRepostCheck != null) return',
-    '    lifecycleState.heldTurnRepostCheck = setTimeout(() => {',
-    '      lifecycleState.heldTurnRepostCheck = null',
-    '      if (Date.now() - (lifecycleState.lastChildEventAt ??= Date.now()) >= HELD_TURN_MAX_QUIET_MS) return',
-    '      if (lifecycleState.waiting) postSubagentsUpdate()',
-    '      syncHeldTurnRepostCheck()',
-    '    }, HELD_TURN_REPOST_INTERVAL_MS)',
-    "    if (typeof lifecycleState.heldTurnRepostCheck.unref === 'function') lifecycleState.heldTurnRepostCheck.unref()",
-    '  }'
+    ...statusOnly(
+      '  function clearHeldTurnRepostCheck(): void {',
+      '    if (lifecycleState.heldTurnRepostCheck != null) clearTimeout(lifecycleState.heldTurnRepostCheck)',
+      '    lifecycleState.heldTurnRepostCheck = null',
+      '  }',
+      // A child-held turn posts nothing of its own, so keep restating it with the live roster.
+      '  function syncHeldTurnRepostCheck(): void {',
+      '    if (!isHeldByChildren()) {',
+      '      clearHeldTurnRepostCheck()',
+      '      return',
+      '    }',
+      '    if (lifecycleState.heldTurnRepostCheck != null) return',
+      '    lifecycleState.heldTurnRepostCheck = setTimeout(() => {',
+      '      lifecycleState.heldTurnRepostCheck = null',
+      '      if (Date.now() - (lifecycleState.lastChildEventAt ??= Date.now()) >= HELD_TURN_MAX_QUIET_MS) return',
+      '      if (lifecycleState.waiting) postSubagentsUpdate()',
+      '      syncHeldTurnRepostCheck()',
+      '    }, HELD_TURN_REPOST_INTERVAL_MS)',
+      "    if (typeof lifecycleState.heldTurnRepostCheck.unref === 'function') lifecycleState.heldTurnRepostCheck.unref()",
+      '  }'
+    )
   ]
 }
 
@@ -247,7 +254,7 @@ function managedStatusUpdates(): string[] {
 export function getPiSubagentRosterEventSourceLines(managed = true): string[] {
   const statusOnly = (...lines: string[]): string[] => (managed ? lines : [])
   return [
-    ...(managed ? managedRunTimers() : []),
+    ...runTimers(statusOnly),
     '  function forgetSubagent(id: string): void {',
     '    lifecycleState.active.delete(id)',
     '    lifecycleState.exited?.delete(id)',
@@ -293,17 +300,17 @@ export function getPiSubagentRosterEventSourceLines(managed = true): string[] {
     ...statusOnly('      wasVisible ||= isVisibleSubagent(lifecycleState, childId)'),
     '      forgetSubagent(childId)',
     '    }',
-    ...statusOnly(
-      '    if (lifecycleState.waiting && postAgentEndOnce()) return',
-      '    if (wasVisible) postSubagentsUpdate()'
-    ),
+    ...(managed
+      ? [
+          '    if (lifecycleState.waiting && postAgentEndOnce()) return',
+          '    if (wasVisible) postSubagentsUpdate()'
+        ]
+      : ['    lifecycleState.onRunnerExitSettled?.()']),
     '  }',
     // Awaited workflow children publish only runner exit, never async-complete.
-    ...statusOnly(
-      '  lifecycleState.onRunnerExitSettled = (): void => {',
-      '    if (lifecycleState.waiting) postAgentEndOnce()',
-      '  }'
-    ),
+    '  lifecycleState.onRunnerExitSettled = (): void => {',
+    managed ? '    if (lifecycleState.waiting) postAgentEndOnce()' : drainExitedSubagentsLine,
+    '  }',
     '  lifecycleState.onRunnerExit = (event: unknown): void => {',
     "    const runId = event && typeof event === 'object' ? (event as { runId?: unknown }).runId : undefined",
     "    if (typeof runId !== 'string' || !lifecycleState.active.has(runId)) return",
@@ -314,14 +321,14 @@ export function getPiSubagentRosterEventSourceLines(managed = true): string[] {
     '    nativeChatRosterChanged()',
     ...statusOnly(
       '    if (wasVisible) postSubagentsUpdate()',
-      '    if (!lifecycleState.waiting) return',
-      '    clearRunnerExitCheck()',
-      '    lifecycleState.runnerExitCheck = setTimeout(() => {',
-      '      lifecycleState.runnerExitCheck = null',
-      '      lifecycleState.onRunnerExitSettled?.()',
-      '    }, RUNNER_EXIT_GRACE_MS)',
-      "    if (typeof lifecycleState.runnerExitCheck.unref === 'function') lifecycleState.runnerExitCheck.unref()"
+      '    if (!lifecycleState.waiting) return'
     ),
+    '    clearRunnerExitCheck()',
+    '    lifecycleState.runnerExitCheck = setTimeout(() => {',
+    '      lifecycleState.runnerExitCheck = null',
+    '      lifecycleState.onRunnerExitSettled?.()',
+    '    }, RUNNER_EXIT_GRACE_MS)',
+    "    if (typeof lifecycleState.runnerExitCheck.unref === 'function') lifecycleState.runnerExitCheck.unref()",
     '  }'
   ]
 }

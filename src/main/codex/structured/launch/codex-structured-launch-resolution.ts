@@ -58,6 +58,7 @@ import {
   nothingExchangedOn,
   type SavedProviderTurnReads
 } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -129,7 +130,10 @@ async function readCodexStructuredInvocation(
   )
   assertStructuredAgentResolutionCurrent(deps.operation)
   signal?.throwIfAborted()
-  const pathEnv = pathEnvRelativeTo(environment?.PATH ?? environment?.Path, cwd ?? process.cwd())
+  const pathEnv = pathEnvRelativeTo(
+    readWindowsDiscoveryPath(environment) ?? environment?.PATH ?? environment?.Path,
+    cwd ?? process.cwd()
+  )
   const homePath = environment?.HOME ?? environment?.USERPROFILE
   const options = {
     pathEnv,

@@ -114,3 +114,16 @@ export function claimHeldHermesRepair(
   repairs.set(owner, { home, profile })
   return true
 }
+
+/** Forget a held claim whose install failed, so the same target can be repaired again. */
+export function releaseHeldHermesRepair(
+  proof: Promise<void>,
+  owner: object,
+  statuses: readonly { agent: string; state: string }[]
+): void {
+  // Only a failed write is retried; a skip (no CLI, unknown presence) would just repeat discovery.
+  const hermes = statuses.find((status) => status.agent === 'hermes')
+  if (hermes && (hermes.state === 'error' || hermes.state === 'partial')) {
+    heldRepairs.get(proof)?.delete(owner)
+  }
+}

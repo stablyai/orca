@@ -10,11 +10,7 @@ import { ensureCliAppEnvironment } from '../runtime/profile/cli-app-environment'
 import type { AgentHooksStatusResult } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type {
-  AgentHookSettings,
-  AgentHookSettingsUpdate,
-  ProfileStateOfflineLocation
-} from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
+import type { ProfileStateOfflineLocation } from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
 import { formatAgentHookCommandResult, type AgentHookCommandResult } from './agent-hooks-format'
 
 // Covers managed-home verification, WSL identity, trust grant, and bounded app-server reap.
@@ -42,7 +38,9 @@ function legacyProfileStateLocation(): ProfileStateOfflineLocation {
   }
 }
 
-async function readHookSettingsFromDisk(): Promise<AgentHookSettings> {
+async function readHookSettingsFromDisk(): Promise<
+  Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
+> {
   const { acquireProfileStateRuntimeAdmission } =
     await import('../../main/persistence/profile-state/access/profile-state-access.js')
   const admission = acquireProfileStateRuntimeAdmission(getDefaultUserDataPath())
@@ -53,7 +51,9 @@ async function readHookSettingsFromDisk(): Promise<AgentHookSettings> {
   }
 }
 
-async function readAdmittedHookSettingsFromDisk(): Promise<AgentHookSettings> {
+async function readAdmittedHookSettingsFromDisk(): Promise<
+  Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
+> {
   const { readAgentHookSettingsFromProfileState } =
     await import('../../main/persistence/profile-state/offline-access/profile-state-offline-settings.js')
   return readAgentHookSettingsFromProfileState(
@@ -61,7 +61,10 @@ async function readAdmittedHookSettingsFromDisk(): Promise<AgentHookSettings> {
   )
 }
 
-async function updateEnabledOnDisk(enabled: boolean): Promise<AgentHookSettingsUpdate> {
+async function updateEnabledOnDisk(enabled: boolean): Promise<{
+  settingsPath: string
+  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
+}> {
   const { assertOfflineProfileStateMutationRuntime } =
     await import('../../main/persistence/profile-state/offline-access/profile-state-offline-settings.js')
   assertOfflineProfileStateMutationRuntime()
@@ -76,7 +79,10 @@ async function updateEnabledOnDisk(enabled: boolean): Promise<AgentHookSettingsU
   }
 }
 
-async function updateAdmittedEnabledOnDisk(enabled: boolean): Promise<AgentHookSettingsUpdate> {
+async function updateAdmittedEnabledOnDisk(enabled: boolean): Promise<{
+  settingsPath: string
+  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
+}> {
   const { updateAgentHookSettingsFromProfileState, readAgentHookSettingsFromProfileState } =
     await import('../../main/persistence/profile-state/offline-access/profile-state-offline-settings.js')
   let location = await getProfileStateLocation()
@@ -232,13 +238,11 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
     const { getManagedAgentHookStatuses } =
       await import('../../main/agent-hooks/installation/managed-agent-hook-controls.js')
     const runtimeEnabled = await readRunningRuntimeHooksEnabled(client)
-    const diskSettings = runtimeEnabled === null ? await readHookSettingsFromDisk() : null
-    const statuses = await getManagedAgentHookStatuses()
     const result: AgentHookCommandResult = {
-      enabled: runtimeEnabled ?? diskSettings?.agentStatusHooksEnabled ?? true,
+      enabled: runtimeEnabled ?? (await readHookSettingsFromDisk()).agentStatusHooksEnabled,
       settingsPath,
       appliedBy: runtimeEnabled === null ? 'offline' : 'runtime',
-      statuses
+      statuses: await getManagedAgentHookStatuses()
     }
     printResult(localSuccess(result), json, formatAgentHookCommandResult)
   },

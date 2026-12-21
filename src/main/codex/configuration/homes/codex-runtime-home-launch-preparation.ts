@@ -1,9 +1,6 @@
 import { agentHookHostSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import {
-  readAgentHookAdmissionPhase,
-  isAgentHookWriteAllowed
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
@@ -68,15 +65,13 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
       })
       const launchesCodex = launchContext?.launchesCodex === true
+      const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
+      if (birthProof) {
+        await birthProof
+      }
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
         if (launchesCodex) {
-          const birthProof = pendingAgentHookBirthProof()
-          if (birthProof) {
-            await birthProof
-          }
-          if (isAgentHookWriteAllowed(deps.getSettings(), 'codex')) {
-            await reconcileCodexHooksForLaunch()
-          }
+          await reconcileCodexHooksForLaunch()
         }
         return null
       }
@@ -87,21 +82,11 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
               wslDistro: target.wslDistro?.trim() || getDefaultWslDistro()
             }
           : target
-      if (hookTarget?.runtime !== 'wsl') {
-        const birthProof = pendingAgentHookBirthProof()
-        if (birthProof) {
-          await birthProof
-        }
-      }
-      const hookSettings = () =>
+      const getSettings = () =>
         agentHookHostSettings(deps.getSettings(), hookTarget?.runtime === 'wsl')
-      const settings = hookSettings()
-      const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(hookSettings(), 'codex')
+      const settings = getSettings()
+      const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
       const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
-      const isWriteAllowed =
-        hookTarget?.runtime === 'wsl' || readAgentHookAdmissionPhase(settings) === null
-          ? undefined
-          : () => isAgentHookWriteAllowed(deps.getSettings(), 'codex')
       try {
         // Not a user act here: a passive restore or remount reaches this too (#35813), so a
         // stopped distro skips the install; the hook relay installs once the distro runs.
@@ -111,7 +96,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           isHooksEnabled,
           launchesCodex,
           mirrorHomes ? configPreparation : undefined,
-          isWriteAllowed
+          !hooksEnabled && readAgentHookAdmissionPhase(settings) !== null
         )
         if (status.state === 'error') {
           console.warn(
