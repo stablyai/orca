@@ -429,4 +429,110 @@ describe('lark action review guards', () => {
     expect(res).toMatchObject({ ok: false, refusal: 'request_aborted' })
     expect(client.replyMessage).toHaveBeenCalledTimes(1)
   })
+
+  it('guards non-user waking destinations across apps even when stored tenantName labels differ', async () => {
+    const SECOND_APP = 'cli_second_app'
+    const dmWaking = {
+      key: { source: 'lark' as const, externalId: `${APP_ID}:omt_woke` },
+      place: 'Ops',
+      turnId: null,
+      worktreeId: 'ws-1'
+    }
+    const { client, host, context } = makeRig({ wakingTarget: dmWaking })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture with only the Bot fields larkChatActions reads.
+    const multiAppBot = {
+      id: 'bot-guard',
+      name: 'Scout',
+      larkApps: [
+        { appId: APP_ID, region: 'lark' as const, tenantName: 'Acme Old', botName: 'Scout' },
+        { appId: SECOND_APP, region: 'lark' as const, tenantName: 'Acme Renamed', botName: 'Scout' }
+      ]
+    } as unknown as Bot
+    const multiHost = {
+      ...host,
+      getRestClient: (id: string) => (id === APP_ID || id === SECOND_APP ? client : null)
+    }
+    const multiCtx: LocalActionContext = {
+      ...context,
+      bot: multiAppBot,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
+      runtime: { larkHost: multiHost } as unknown as LocalActionContext['runtime']
+    }
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${SECOND_APP}:${CHAT_ID}:omt_woke`, args: { text: 'dup' } },
+        multiCtx
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+
+    // Cross-app user DM remains allowed because open_ids are app-scoped.
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${SECOND_APP}:user:ou_other`, args: { text: 'ok' } },
+        multiCtx
+      )
+    ).toMatchObject({ ok: true })
+  })
+
+  it('fails closed for thread refs whose root lookup returns empty items or lacks chatId on both post and attach', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-lark-root-fail-closed-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const filePath = join(dir, 'note.txt')
+    writeFileSync(filePath, 'hi')
+
+    const dmWaking = {
+      key: { source: 'lark' as const, externalId: `${APP_ID}:oc_waking_dm` },
+      place: 'DM',
+      turnId: null,
+      worktreeId: 'ws-1'
+    }
+    const { client, context } = makeRig({ wakingTarget: dmWaking })
+
+    // Empty items on post -> refused (fail closed), no send.
+    client.listMessages.mockResolvedValueOnce({ items: [], hasMore: false })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_other:omt_empty`, args: { text: 'x' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'refused' })
+
+    // Root message without chatId on attach -> refused (fail closed), no upload/send.
+    client.listMessages.mockResolvedValueOnce({
+      items: [{ messageId: 'om_no_chat', msgType: 'text' }],
+      hasMore: false
+    })
+    expect(
+      await larkChatActions.act(
+        { verb: 'attach', ref: `lark:${APP_ID}:oc_other:omt_no_chat`, args: { filePath } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'refused' })
+    expect(client.uploadFile).not.toHaveBeenCalled()
+    expect(client.replyMessage).not.toHaveBeenCalled()
+  })
+
+  it('skips summary card and preserves file-sent note when signal aborts after long-post file sends', async () => {
+    const controller = new AbortController()
+    const { client, context } = makeRig({ signal: controller.signal })
+    client.sendMessage.mockImplementationOnce(async () => {
+      controller.abort()
+      return { messageId: 'om_file_only', chatId: CHAT_ID }
+    })
+    const res = await larkChatActions.act(
+      {
+        verb: 'post',
+        ref: `lark:${APP_ID}:${CHAT_ID}`,
+        args: { text: 'x'.repeat(28_000) }
+      },
+      context
+    )
+    expect(res).toMatchObject({
+      ok: false,
+      refusal: 'request_aborted',
+      message: expect.stringContaining('The full reply file was already sent; do not resend it.')
+    })
+    expect(client.sendMessage).toHaveBeenCalledTimes(1)
+  })
 })

@@ -1,5 +1,4 @@
 // Waking-conversation guard for Feishu / Lark local chat writes (post and attach).
-import { botLarkApps } from '../../shared/bot-types'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { USE_REPLY_REFUSAL, type LocalActionContext } from '../local-connectors/chat-actions'
 import { parseLarkConversationExternalId, parseLarkOwnerOpenIdContainer } from './lark-message-text'
@@ -25,18 +24,8 @@ export async function checkNotLarkWaking(
   if (!parsed) {
     return null
   }
-  const sameApp = parsed.appId === dest.appId
-  const apps = botLarkApps(context.bot)
-  const wakingApp = apps.find((a) => a.appId === parsed.appId)
-  const destApp = apps.find((a) => a.appId === dest.appId)
-  const sameTenant = Boolean(
-    wakingApp &&
-    destApp &&
-    wakingApp.region === destApp.region &&
-    (!wakingApp.tenantName || !destApp.tenantName || wakingApp.tenantName === destApp.tenantName)
-  )
-  // User open_ids are app-scoped; group chat/thread/message ids are tenant-scoped.
-  if (!sameApp && (dest.kind === 'user' || !sameTenant)) {
+  // User open_ids are app-scoped; group chat/thread/message ids are checked across apps regardless of stored tenantName labels.
+  if (parsed.appId !== dest.appId && dest.kind === 'user') {
     return null
   }
   if (matchesParsedWaking(dest, parsed.containerId, host.stateStore, parsed.appId)) {
@@ -65,7 +54,9 @@ export async function checkNotLarkWaking(
     !wakingIsThread &&
     !parseLarkOwnerOpenIdContainer(parsed.containerId)
   ) {
-    const known = host.stateStore.findThread(dest.appId, { threadId: dest.threadId })
+    const known =
+      host.stateStore.findThread(dest.appId, { threadId: dest.threadId }) ??
+      host.stateStore.findThread(parsed.appId, { threadId: dest.threadId })
     if (known?.chatId) {
       return known.chatId === parsed.containerId
         ? { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
@@ -79,14 +70,11 @@ export async function checkNotLarkWaking(
         pageSize: 1
       })
       .catch(() => null)
-    if (!rootPage) {
+    const rootMsg = rootPage?.items[0]
+    if (!rootMsg?.chatId) {
       return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
     }
-    const rootMsg = rootPage.items[0]
-    if (
-      rootMsg &&
-      matchesParsedWaking(dest, parsed.containerId, host.stateStore, parsed.appId, rootMsg)
-    ) {
+    if (matchesParsedWaking(dest, parsed.containerId, host.stateStore, parsed.appId, rootMsg)) {
       return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
     }
   }

@@ -211,6 +211,9 @@ export async function handleLarkPost(
       context.signal
     )
     fileAlreadySent = true
+    if (context.signal?.aborted) {
+      throw new LarkActionAbortedError()
+    }
     const cardSent = await sendLarkToDestination(
       host,
       client,
