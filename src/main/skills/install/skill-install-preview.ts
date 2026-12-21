@@ -1,5 +1,6 @@
 import { canonicalPath } from './skill-install-paths'
 
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
   SkillInstallPreview,
@@ -102,25 +103,31 @@ async function previewWithContext(
     .filter((provider) => !provider.readsCanonicalRoot)
     .map((provider) => join(provider.rootPath, request.name))
   const aliasInspections =
-    aliasPaths.length > 0 ? await filesystem.inspectPaths?.(aliasPaths).catch(() => null) : null
+    aliasPaths.length > 0 && filesystem.inspectPaths
+      ? await filesystem.inspectPaths(aliasPaths)
+      : null
   return {
     name: request.name,
     packageDigest: request.package.packageDigest,
     destinationIdentity: context.destination.destinationIdentity,
     currentState: current.kind,
-    providers: providers.map((provider) => {
-      const placementPath = join(provider.rootPath, request.name)
-      const exists =
-        !provider.readsCanonicalRoot &&
-        (aliasInspections?.get(placementPath)?.kind ?? 'missing') !== 'missing'
-      return {
-        provider: provider.provider,
-        topology: provider.readsCanonicalRoot
-          ? ('canonical-copy' as const)
-          : ('provider-alias' as const),
-        state: provider.readsCanonicalRoot || !exists ? ('ready' as const) : ('conflict' as const)
-      }
-    })
+    providers: await Promise.all(
+      providers.map(async (provider) => {
+        const placementPath = join(provider.rootPath, request.name)
+        const exists = provider.readsCanonicalRoot
+          ? false
+          : aliasInspections
+            ? (aliasInspections.get(placementPath)?.kind ?? 'missing') !== 'missing'
+            : Boolean(await lstat(placementPath).catch(() => null))
+        return {
+          provider: provider.provider,
+          topology: provider.readsCanonicalRoot
+            ? ('canonical-copy' as const)
+            : ('provider-alias' as const),
+          state: provider.readsCanonicalRoot || !exists ? ('ready' as const) : ('conflict' as const)
+        }
+      })
+    )
   }
 }
 

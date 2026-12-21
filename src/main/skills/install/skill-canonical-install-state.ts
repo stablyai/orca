@@ -31,7 +31,6 @@ export async function inspectSkillCanonicalState(input: {
     ? await filesystem
         .listEntries([parentDirectory])
         .then((entries) => entries.get(parentDirectory)?.map((entry) => entry.name) ?? [])
-        .catch(() => [])
     : await readdir(parentDirectory).catch(() => [])
   if (
     siblingNames.some(
@@ -46,7 +45,6 @@ export async function inspectSkillCanonicalState(input: {
     ? await filesystem
         .inspectPaths([input.canonicalPath])
         .then((inspections) => inspections.get(input.canonicalPath)?.kind ?? 'missing')
-        .catch(() => 'missing')
     : await lstat(input.canonicalPath)
         .then((stat): SkillFilesystemEntryKind =>
           stat.isSymbolicLink() ? 'symlink' : stat.isDirectory() ? 'directory' : 'other'

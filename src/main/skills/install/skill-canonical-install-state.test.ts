@@ -46,14 +46,24 @@ function createFakeRemoteFilesystem(input: {
   entries?: SkillDirectoryEntry[]
   kind: SkillFilesystemEntryKind
   observedDigest?: string
+  listEntriesError?: Error
+  inspectPathsError?: Error
 }): SkillInstallFilesystem {
   return {
-    listEntries: async (directories) =>
-      new Map(directories.map((directory) => [directory, input.entries ?? []])),
-    inspectPaths: async (paths) =>
-      new Map<string, SkillPathInspection>(
+    listEntries: async (directories) => {
+      if (input.listEntriesError) {
+        throw input.listEntriesError
+      }
+      return new Map(directories.map((directory) => [directory, input.entries ?? []]))
+    },
+    inspectPaths: async (paths) => {
+      if (input.inspectPathsError) {
+        throw input.inspectPathsError
+      }
+      return new Map<string, SkillPathInspection>(
         paths.map((path) => [path, { kind: input.kind, realpath: null, mtimeMs: null }])
-      ),
+      )
+    },
     prepareExtractedSkill: async () => undefined,
     observeSkill: async () => ({
       files: [],
@@ -139,5 +149,31 @@ describe('inspectSkillCanonicalState with custom filesystem', () => {
       filesystem: createFakeRemoteFilesystem({ kind: 'directory', observedDigest: 'digest-local' })
     })
     expect(unowned).toEqual({ kind: 'unowned', digest: 'digest-local' })
+  })
+
+  it('propagates listEntries and inspectPaths failures instead of reporting missing', async () => {
+    await expect(
+      inspectSkillCanonicalState({
+        canonicalPath: REMOTE_SKILL,
+        manifest: manifest('digest-v1'),
+        receipt: null,
+        filesystem: createFakeRemoteFilesystem({
+          kind: 'missing',
+          listEntriesError: new Error('wsl-list-failed')
+        })
+      })
+    ).rejects.toThrow('wsl-list-failed')
+
+    await expect(
+      inspectSkillCanonicalState({
+        canonicalPath: REMOTE_SKILL,
+        manifest: manifest('digest-v1'),
+        receipt: null,
+        filesystem: createFakeRemoteFilesystem({
+          kind: 'missing',
+          inspectPathsError: new Error('wsl-inspect-failed')
+        })
+      })
+    ).rejects.toThrow('wsl-inspect-failed')
   })
 })
