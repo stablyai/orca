@@ -1,8 +1,15 @@
 import { link, mkdir, mkdtempDisposable, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { CliInstaller } from '../cli-installer'
+
+// Keep temporary files real without starting PowerShell for each PATH permutation.
+vi.mock('../../wsl/filesystem/drive-letter-kinds', () => ({
+  classifyDriveLetters: async (letters: string[]) =>
+    letters.map((letter) => ({ letter, share: null })),
+  driveLetterClassifiedAt: () => Date.now()
+}))
 
 it('keeps Windows registration independent of the first orca.exe on PATH', async () => {
   await using root = await mkdtempDisposable(join(tmpdir(), 'orca-precedence-'))
@@ -41,6 +48,7 @@ it('keeps Windows registration independent of the first orca.exe on PATH', async
   expect(await first(empty, current)).toBeUndefined()
   expect(await first(empty)).toBeUndefined()
   expect(await first(other)).toBe(different)
+  expect(await first('\\\\server\\share', other, current)).toBeUndefined()
   expect(await first('.', other, current)).toBeUndefined()
   expect(await first(alias, other, current)).toBeUndefined()
   expect((await installer(other).getStatus()).shadowingCommandPath).toBeUndefined()

@@ -105,9 +105,32 @@ export function CliSection({
   })
   const handleStatusChange = useCallback(
     (nextStatus: CliInstallStatus): void => {
-      if (mountedRef.current) {
-        setStatus(nextStatus)
+      if (!mountedRef.current) {
+        return
       }
+      setStatus(nextStatus)
+      if (
+        nextStatus.platform !== 'win32' ||
+        nextStatus.state !== 'installed' ||
+        !nextStatus.pathConfigured
+      ) {
+        return
+      }
+      // Keep the controls usable during the advisory scan and discard results superseded by a newer status.
+      void window.api.cli.getInstallStatus({ checkPathPrecedence: true }).then(
+        ({ commandPath, shadowingCommandPath }) => {
+          if (
+            mountedRef.current &&
+            shadowingCommandPath &&
+            commandPath === nextStatus.commandPath
+          ) {
+            setStatus((current) =>
+              current === nextStatus ? { ...current, shadowingCommandPath } : current
+            )
+          }
+        },
+        () => undefined
+      )
     },
     [mountedRef]
   )
@@ -126,7 +149,7 @@ export function CliSection({
     setLoading(true)
     clearInstallFailure()
     try {
-      handleStatusChange(await window.api.cli.getInstallStatus({ checkPathPrecedence: true }))
+      handleStatusChange(await window.api.cli.getInstallStatus())
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
@@ -251,7 +274,7 @@ export function CliSection({
               <p>
                 {t(
                   'settings.general.cli.pathRemedy',
-                  'To use the bundled CLI, move its directory up in PATH and open a new terminal.'
+                  'Move the bundled CLI directory earlier in PATH and open a new terminal. Restart Orca to refresh this check.'
                 )}
               </p>
             </div>
