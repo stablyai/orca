@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import {
   claudeToolUses,
   readClaudeMessageEnvelope
@@ -24,12 +25,15 @@ export type ClaudeTaskInvocation = {
   notified?: string | true
   /** Only accepted current evidence proves an alias is historical after replacement. */
   observed: boolean
+  /** Synthetic wake and roster evidence cannot establish a new send boundary. */
+  started?: boolean
 }
 
 type Selection = {
   invocation: ClaudeTaskInvocation
   current: boolean
   acceptsStart: boolean
+  replayed?: true
   earlierEnding?: true
   resumed: boolean
 }
@@ -38,12 +42,14 @@ type Task = {
   aliases: Map<string, ClaudeTaskInvocation>
   /** A missed start can only supersede a known resume if the send came later. */
   resumedAt?: number
+  startedAt: number
 }
 
 /** Acquisition-local provider facts; saved ownership never establishes a live task. */
 export class ClaudeTaskInvocations {
   private readonly sends = new Map<string, number>()
   private readonly tasks = new Map<string, Task>()
+  private readonly notifications = new BoundedMap<string, string>({ maxEntries: 64 })
   private readonly observations = new WeakMap<object, Map<string, Selection>>()
 
   constructor(
@@ -59,7 +65,7 @@ export class ClaudeTaskInvocations {
     private readonly isMonitorCall?: (toolUseId: string) => boolean
   ) {}
 
-  observe(message: Record<string, unknown>): void {
+  observe(message: Record<string, unknown>, rosterStart = false): void {
     if (this.observations.has(message)) {
       return
     }
@@ -95,6 +101,25 @@ export class ClaudeTaskInvocations {
         frame.skip_transcript !== true
       const selection = this.select(id, run, start, mayResume)
       const { invocation, acceptsStart } = selection
+      const notification =
+        message.subtype === 'task_notification' ? taskAliasId(frame.uuid) : undefined
+      if (notification) {
+        if (notification === invocation.notified || this.notifications.get(notification) === id) {
+          selections.set(id, { ...selection, replayed: true })
+          continue
+        }
+        this.notifications.set(notification, id)
+      }
+      if (start && acceptsStart && !rosterStart && !invocation.started) {
+        const task = this.tasks.get(id)!
+        task.startedAt = this.sends.size
+        if (invocation.started === false && task.resumedAt !== undefined) {
+          task.resumedAt = this.sends.size
+        }
+        if (run) {
+          invocation.started = true
+        }
+      }
       if ((!start && !roster) || acceptsStart) {
         invocation.observed ||= selection.current
         invocation.toolUseId ??= run
@@ -109,19 +134,14 @@ export class ClaudeTaskInvocations {
           if (agentStart || frame.task_type != null) {
             invocation.subagent ||= agentStart
           }
-          if (agentStart && invocation.notified === true) {
+          if (agentStart && !rosterStart && invocation.notified === true) {
             invocation.notified = undefined
           }
           invocation.ended = undefined
         }
       }
       if (message.subtype === 'task_notification') {
-        const notification = taskAliasId(frame.uuid)
-        if (
-          selection.current ||
-          !invocation.notified ||
-          (notification && notification !== invocation.notified)
-        ) {
+        if (selection.current || !invocation.notified || notification) {
           if (
             !selection.current &&
             invocation.observed &&
@@ -131,6 +151,7 @@ export class ClaudeTaskInvocations {
             selection.earlierEnding = true
           }
           invocation.notified = notification ?? true
+          invocation.started = false
           invocation.ended = { status: String(frame.status), toolUseId: invocation.toolUseId }
         }
       }
@@ -144,8 +165,12 @@ export class ClaudeTaskInvocations {
     }
   }
 
-  selection(message: Record<string, unknown>, id: string): Selection | undefined {
-    this.observe(message)
+  selection(
+    message: Record<string, unknown>,
+    id: string,
+    rosterStart = false
+  ): Selection | undefined {
+    this.observe(message, rosterStart)
     return this.observations.get(message)?.get(id)
   }
 
@@ -189,6 +214,7 @@ export class ClaudeTaskInvocations {
   settle(id: string, status: unknown, run?: string): void {
     const invocation = this.get(id, run)
     if (invocation) {
+      invocation.started = false
       invocation.ended = { status: String(status), toolUseId: invocation.toolUseId }
     }
   }
@@ -202,6 +228,7 @@ export class ClaudeTaskInvocations {
   }
 
   clear(): void {
+    this.notifications.clear()
     this.sends.clear()
     this.tasks.clear()
   }
@@ -216,7 +243,7 @@ export class ClaudeTaskInvocations {
     if (!task) {
       const latest = this.saved?.background(id)
       const current = this.recover(id, latest ? undefined : run)
-      task = { current, aliases: new Map() }
+      task = { current, aliases: new Map(), startedAt: 0 }
       if (current.toolUseId) {
         task.aliases.set(current.toolUseId, current)
         task.resumedAt = this.sends.get(current.toolUseId)
@@ -230,7 +257,10 @@ export class ClaudeTaskInvocations {
       invocation = task.aliases.get(run) ?? this.recover(id, run)
       const sent = this.sends.get(run)
       const canFollow =
-        start || task.resumedAt === undefined || (sent !== undefined && sent > task.resumedAt)
+        start ||
+        (sent === undefined
+          ? task.resumedAt === undefined
+          : sent > (task.resumedAt ?? task.startedAt))
       if (!invocation.observed && saved?.toolUseId !== run) {
         // SendMessage rotates the tool ID before the prior ending, and a reattach can miss the start.
         resumed =
@@ -257,16 +287,12 @@ export class ClaudeTaskInvocations {
       task.aliases.set(run, invocation)
     }
     const current = task.current === invocation
-    return {
-      invocation,
-      current,
-      resumed,
-      acceptsStart:
-        current &&
-        (invocation.ended === undefined ||
-          (start &&
-            (invocation.ended.status === 'completed' || invocation.ended.toolUseId === undefined)))
-    }
+    const acceptsStart =
+      current &&
+      (invocation.ended === undefined ||
+        (start &&
+          (invocation.ended.status === 'completed' || invocation.ended.toolUseId === undefined)))
+    return { invocation, current, resumed, acceptsStart }
   }
 
   private recover(id: string, run?: string): ClaudeTaskInvocation {

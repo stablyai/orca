@@ -162,7 +162,7 @@ export class ClaudeBackgroundTaskRows {
     // A Monitor never opens a row, but one an earlier app opened still settles.
     const dropMonitor =
       selected?.invocation.monitor && !claudeMonitorRowOwnedBySelection(this.rows.get(id), selected)
-    if (selected?.invocation.excluded || dropMonitor) {
+    if (selected?.replayed || selected?.invocation.excluded || dropMonitor) {
       return true
     }
     if (selected?.current === false) {

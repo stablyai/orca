@@ -82,7 +82,7 @@ export class ClaudeChildWorkDecoder {
       return
     }
     const selected = this.taskInvocations.selection(message, id)
-    if (selected && (!selected.current || selected.invocation.excluded)) {
+    if (selected && (selected.replayed || !selected.current || selected.invocation.excluded)) {
       if (selected.earlierEnding && claudeChildWorkOutcome(message.status) !== 'cancelled') {
         const { toolUseId, parentTaskId } = selected.invocation
         this.wake.fromEnding(toolUseId, ownerOf, parentTaskId)
@@ -167,7 +167,7 @@ export class ClaudeChildWorkDecoder {
   }
 
   private started(id: string, message: Record<string, unknown>, roster = false): void {
-    const selection = this.taskInvocations.selection(message, id)
+    const selection = this.taskInvocations.selection(message, id, roster)
     if (!selection?.acceptsStart || selection.invocation.excluded) {
       return
     }
