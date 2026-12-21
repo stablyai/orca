@@ -37,7 +37,7 @@ export function useEmptyWorkspaceChatOptions(worktreeId: string) {
   const executionHostId = row?.executionHostId
   const settings = ready?.pickerContext?.settings
   const launchSeed = useMemo(
-    () => (agent && settings ? structuredLaunchSeedOptions(settings, agent) : undefined),
+    () => (agent && settings ? structuredLaunchSeedOptions(settings, agent, 'chat') : undefined),
     [agent, settings]
   )
   const sessionOptions = selection?.agent === agent ? selection.options : undefined

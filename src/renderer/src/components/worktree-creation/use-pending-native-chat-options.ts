@@ -23,7 +23,7 @@ export function usePendingNativeChatOptions(
   const launchSeed = useMemo(
     () =>
       executionHostId === LOCAL_EXECUTION_HOST_ID && agent
-        ? structuredLaunchSeedOptions(settings, agent)
+        ? structuredLaunchSeedOptions(settings, agent, 'chat')
         : undefined,
     [agent, settings, executionHostId]
   )

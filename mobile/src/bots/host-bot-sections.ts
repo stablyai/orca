@@ -145,7 +145,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
         // A ready server's failed read keeps its folders in Projects while surfacing pull-to-retry.
         endLines.push({ key: `unlisted:${listing.hostId}`, text })
       } else {
-        unlisted(listing.hostId, text, false)
+        unlisted(listing.hostId, text, true)
       }
       continue
     }
