@@ -272,6 +272,13 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     expect(matchesCodex(readableCurrent)).toBe(true)
     expect(matchesCodex(readableHistorical)).toBe(true)
     expect(matchesCodex(`${readableCurrent}; echo user`)).toBe(false)
+    expect(matchesCodex(readableCurrent.replace('; if ', '; echo user; if '))).toBe(false)
+    expect(matchesCodex(readableCurrent.replace('; if ', `; ${POSIX_HOOK_ASYNC_FLAG}if `))).toBe(
+      false
+    )
+    expect(
+      matchesKiro(wrapReadablePosixHookCommand('/home/dev/.orca/agent-hooks/kiro-hook.sh'))
+    ).toBe(false)
 
     const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })

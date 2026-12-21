@@ -200,6 +200,14 @@ function stripLeadingPosixWrapperPrefixes(command: string, ctx: ManagedPathOwner
     }
     return { rest, hasPaneExit, paneExitReply: undefined, nonRuntimeHomeOnly: true }
   }
+  if (ctx.agentName === 'codex' && rest.startsWith(CODEX_SILENT_PANE_EXIT_PREFIX)) {
+    return {
+      rest: rest.slice(CODEX_SILENT_PANE_EXIT_PREFIX.length),
+      hasPaneExit: true,
+      paneExitReply: undefined,
+      nonRuntimeHomeOnly: true
+    }
+  }
   if (rest.startsWith(HOOK_PARENT_CAPTURE)) {
     rest = rest.slice(HOOK_PARENT_CAPTURE.length)
     const hasPaneExit = rest.startsWith(ALIAS_SILENT_PANE_EXIT_PREFIX)
