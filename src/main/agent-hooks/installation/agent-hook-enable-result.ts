@@ -18,10 +18,8 @@ export async function readAgentHookRows(store: HookStore, args: unknown) {
   const agents = names.flatMap((name) =>
     typeof name === 'string' ? (normalizeAgentHookWriteTarget(name) ?? []) : []
   )
+  const failures = readAgentHookFailures(settings)
   const live = agents.length ? await getManagedAgentHookStatuses(agents) : []
-  // Hooks found on disk outdate an older failed install, whichever path repaired them.
-  const present = live.flatMap((status) => (status.managedHooksPresent ? [status.agent] : []))
-  const failures = readAgentHookFailures(store.getSettings(), present)
   return agents.map((agent) => ({
     agent,
     present: live.find((status) => status.agent === agent)?.managedHooksPresent ?? null,
