@@ -4,7 +4,11 @@ import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
-import { syncBotHomePermission, syncDefaultBotHomePermissions } from './bot-home-permission-sync'
+import {
+  newBotGroupSeatPermissions,
+  syncBotHomePermission,
+  syncDefaultBotHomePermissions
+} from './bot-home-permission-sync'
 import { homesFollowed, type BotHomeFollowChanges } from './bot-controller-store'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
@@ -518,4 +522,42 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       setStructuredAgentSessionHost(null)
     }
   })
+})
+
+it('keeps every starting mode for a joining Default bot without replacing manual choices', () => {
+  const { records } = heldHomeHost({
+    'bot-group-member-first': 'ask',
+    'bot-group-member-second': 'auto',
+    'bot-group-member-third': 'own'
+  })
+  try {
+    const bot = makeTestBot({
+      permissionMode: undefined,
+      homePermissionFollowed: { 'bot-group-member-third': 'picked' }
+    })
+    let saved: Bot['homePermissionFollowed']
+    const runtime = {
+      bots: {
+        setHomePermissionFollowed: async (changes: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          saved = homesFollowed(bot, changes.get(bot.id))
+        }
+      }
+    }
+    const seats = newBotGroupSeatPermissions(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the controller's follow writer is used.
+      runtime as unknown as Parameters<typeof newBotGroupSeatPermissions>[0]
+    )
+    seats.record(bot, 'bot-group-member-first')
+    records.get('bot-group-member-first')!.permissionMode = 'full-access'
+    seats.record(bot, 'bot-group-member-second')
+    seats.record(bot, 'bot-group-member-third')
+    seats.save()
+    expect(saved).toEqual({
+      'bot-group-member-first': 'ask',
+      'bot-group-member-second': 'auto',
+      'bot-group-member-third': 'picked'
+    })
+  } finally {
+    setStructuredAgentSessionHost(null)
+  }
 })

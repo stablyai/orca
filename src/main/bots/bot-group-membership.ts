@@ -1,13 +1,9 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
-import {
-  botGroupRoomMembers,
-  type BotGroup,
-  type BotGroupCreate,
-  type BotGroupMember,
-  type BotGroupUpdate
-} from '../../shared/bots/bot-group'
+import { botGroupRoomMembers } from '../../shared/bots/bot-group'
+import type { BotGroup, BotGroupMember } from '../../shared/bots/bot-group-schema'
+import type { BotGroupCreate, BotGroupUpdate } from '../../shared/bots/bot-group-command-schemas'
 import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
 import { botChatReads } from './bot-chat-reads'
 import type { BotGroupTurnStretch } from '../../shared/bots/bot-group-turn-takeovers'
@@ -15,7 +11,7 @@ import { groupTakesOver } from './bot-group-follow-up-delivery'
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { startBotSession } from './bot-chat-session'
-import { followNewBotGroupSeats } from './bot-home-permission-sync'
+import { newBotGroupSeatPermissions } from './bot-home-permission-sync'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
@@ -88,24 +84,21 @@ export async function updateBotGroup(
     const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
     const bots = requireGroupBots(groups, botIds)
     const remoteMembers = remote.resolveRemoteMembers(groups, bots, input, previous, computers)
-    const joiningBots = bots.filter(
-      (bot) => !previous.members.some((member) => member.botId === bot.id)
-    )
+    const current = new Set(previous.members.map((member) => member.botId))
+    const joiningBots = bots.filter((bot) => !current.has(bot.id))
     // A bot that joins gets a session in every room, as each room's members do.
+    const permissions = newBotGroupSeatPermissions(groups.runtime)
     const joining: BotGroupMember[][] = []
     try {
       if (joiningBots.length > 0) {
         for (const _room of botGroupRoomMembers(previous)) {
-          joining.push(await startMembers(groups, joiningBots))
+          joining.push(await startMembers(groups, joiningBots, permissions))
         }
       }
-      const roster = (room: readonly BotGroupMember[], fresh: readonly BotGroupMember[]) =>
-        bots.flatMap(
-          (bot) =>
-            room.find((member) => member.botId === bot.id) ??
-            fresh.find((member) => member.botId === bot.id) ??
-            []
-        )
+      const roster = (room: readonly BotGroupMember[], fresh: readonly BotGroupMember[]) => {
+        const members = [...room, ...fresh]
+        return bots.flatMap((bot) => members.find((member) => member.botId === bot.id) ?? [])
+      }
       const replyMode = input.replyMode ?? previous.replyMode
       if (
         replyMode.kind === 'bot' &&
@@ -115,7 +108,7 @@ export async function updateBotGroup(
         // A remote member answers when mentioned or in "all"; the default stays on this computer.
         throw new BotFailureError('groupReplierGone')
       }
-      return await retireMembers(groups, {
+      const group = await retireMembers(groups, {
         ...previous,
         name: input.name ?? previous.name,
         members: roster(previous.members, joining[0] ?? []),
@@ -128,6 +121,8 @@ export async function updateBotGroup(
         }),
         replyMode
       })
+      permissions.save()
+      return group
     } catch (error) {
       await closeSessions(groups, joining.flat())
       throw error
@@ -296,16 +291,19 @@ function withFormerSessions(previous: BotGroup, next: BotGroup): BotGroup {
 /** One background native session per bot; if any fails to start, the others close. */
 async function startMembers(
   groups: BotGroupRuntime,
-  bots: readonly Bot[]
+  bots: readonly Bot[],
+  batch?: ReturnType<typeof newBotGroupSeatPermissions>
 ): Promise<BotGroupMember[]> {
+  const permissions = batch ?? newBotGroupSeatPermissions(groups.runtime)
   const started = await Promise.allSettled(
-    bots.map(async (bot) => ({
-      botId: bot.id,
-      sessionId: await startBotSession(groups.runtime, bot, {
+    bots.map(async (bot) => {
+      const sessionId = await startBotSession(groups.runtime, bot, {
         sessionId: `bot-group-member-${randomUUID()}`,
         background: true
       })
-    }))
+      permissions.record(bot, sessionId)
+      return { botId: bot.id, sessionId }
+    })
   )
   const members = started.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
   const failed = started.find((result) => result.status === 'rejected')
@@ -313,8 +311,9 @@ async function startMembers(
     await closeSessions(groups, members)
     throw failed.reason
   }
-  // Not awaited: the save waits on the bot controller, whose delete waits on this group's queue.
-  void followNewBotGroupSeats(groups.runtime, bots, members)
+  if (!batch) {
+    permissions.save()
+  }
   return members
 }
 
