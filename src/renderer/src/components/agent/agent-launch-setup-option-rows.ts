@@ -1,7 +1,6 @@
 import { defaultFilter } from 'cmdk'
 import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
-import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
-import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
+import { savedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
@@ -288,7 +287,7 @@ export function agentLaunchSetupModelRows(
   if (currentModel && !models.some((model) => model.id === currentModel)) {
     rows.push({
       id: currentModel,
-      label: unlistedModelLabel(optionCatalogAgent(agent), currentModel),
+      label: savedModelLabel(agent, currentModel),
       unlisted: true
     })
   }

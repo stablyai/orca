@@ -697,7 +697,7 @@ it('commits a browsed agent configured unlisted model on click', async () => {
   )
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   expect(onSwitchWithLabel).not.toHaveBeenCalled()
-  const unlisted = screen.getByRole('option', { name: 'GPT Custom Unlisted' })
+  const unlisted = screen.getByRole('option', { name: 'gpt-custom-unlisted' })
   expect(unlisted.getAttribute('data-current')).toBe('false')
 
   await act(async () => fireEvent.click(unlisted))
@@ -708,7 +708,7 @@ it('commits a browsed agent configured unlisted model on click', async () => {
   )
   expect(screen.getByRole('button', { name: 'gpt-custom-unlisted, Codex' })).toBeTruthy()
   expect(
-    screen.getByRole('option', { name: 'GPT Custom Unlisted' }).getAttribute('data-current')
+    screen.getByRole('option', { name: 'gpt-custom-unlisted' }).getAttribute('data-current')
   ).toBe('true')
 })
 
@@ -733,10 +733,10 @@ it('marks the empty-catalog default row current only when no explicit model is s
   )
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   await act(async () =>
-    fireEvent.click(screen.getByRole('option', { name: 'GPT Custom Unlisted' }))
+    fireEvent.click(screen.getByRole('option', { name: 'gpt-custom-unlisted' }))
   )
   expect(
-    screen.getByRole('option', { name: 'GPT Custom Unlisted' }).getAttribute('data-current')
+    screen.getByRole('option', { name: 'gpt-custom-unlisted' }).getAttribute('data-current')
   ).toBe('true')
   expect(screen.getByRole('option', { name: 'Codex default' }).getAttribute('data-current')).toBe(
     'false'

@@ -123,7 +123,7 @@ function mergeLiveActiveCatalog(
   const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
   // Its own listing may lack the running model; hidden aliases lack what would fold them.
   const own = hasCatalog && independentAgentModelCatalog(entry.agent)
-  const live = liveModel.kind.choices.filter((c) => !c.hidden && (!own || c.value === currentValue))
+  const live = liveModel.kind.choices.filter((c) => c.value === currentValue || (!own && !c.hidden))
   const toChoice = ({ value, label, description }: (typeof liveModel.kind.choices)[number]) => ({
     value,
     label,
@@ -158,6 +158,7 @@ function mergeLiveActiveCatalog(
       label: choice.label,
       ...(choice.description ? { description: choice.description } : {}),
       isDefault: !hasCatalog && isCurrent,
+      ...(hasCatalog && isCurrent ? { runningOnly: true as const } : {}),
       ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
       efforts: isCurrent ? liveEfforts : [],
       ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)

@@ -209,9 +209,12 @@ describe('buildHarnessSwitcherChatEntries', () => {
   })
 })
 
-const claudeEntry = (catalog: AgentPickerEntry['catalog']): AgentPickerEntry => ({
-  agent: 'claude',
-  label: 'Claude',
+const claudeEntry = (
+  catalog: AgentPickerEntry['catalog'],
+  agent: AgentPickerEntry['agent'] = 'claude'
+): AgentPickerEntry => ({
+  agent,
+  label: agent,
   rows: [],
   surfaces: ['chat'],
   defaultSurface: 'chat',
@@ -271,7 +274,7 @@ const liveClaudeModel = (current: string): SessionOptionDescriptor => ({
 describe('harness switcher first frame matches the settled catalog', () => {
   const view = (entry: AgentPickerEntry, current: string) => {
     const rows = agentLaunchSetupModelRows(
-      'claude',
+      entry.agent,
       agentPickerModels(entry, 'chat'),
       current,
       '',
@@ -288,16 +291,16 @@ describe('harness switcher first frame matches the settled catalog', () => {
       efforts: effort?.kind.type === 'select' ? effort.kind.choices.map((c) => c.value) : []
     }
   }
-  const frames = (current: string) =>
-    [claudeEntry({ origin: 'unknown' }), claudeEntry(hostCatalog)].map((entry) => {
-      const [active] = buildHarnessSwitcherChatEntries(
-        [entry],
-        'claude',
-        'claude',
-        'high',
-        liveClaudeModel(current),
-        [liveEffort]
-      )
+  const frames = (
+    current: string,
+    live = liveClaudeModel(current),
+    agent: AgentPickerEntry['agent'] = 'claude',
+    catalog = hostCatalog
+  ) =>
+    [claudeEntry({ origin: 'unknown' }, agent), claudeEntry(catalog, agent)].map((entry) => {
+      const [active] = buildHarnessSwitcherChatEntries([entry], agent, agent, 'high', live, [
+        liveEffort
+      ])
       return view(active!, current)
     })
 
@@ -325,6 +328,32 @@ describe('harness switcher first frame matches the settled catalog', () => {
       'Haiku 5.5'
     ])
     expect(settled.legacyCount).toBe(0)
+  })
+
+  it('keeps the levels of a hidden fallback choice on the first frame', () => {
+    const live = { ...liveClaudeModel('claude-opus-5-6'), fallbackModel: 'opus' }
+    const [first] = frames('opus', live)
+    expect(first.efforts).toEqual(['medium', 'high'])
+  })
+
+  it('never folds an older running model its listing lacks', () => {
+    const codexCatalog: AgentPickerEntry['catalog'] = {
+      origin: 'probe',
+      fetchedAt: 100,
+      models: [{ id: 'gpt-6.3-sol', label: 'GPT 6.3 Sol', isDefault: true, efforts: [] }]
+    }
+    const live: SessionOptionDescriptor = {
+      ...liveModel,
+      kind: {
+        type: 'select',
+        currentValue: 'gpt-6.2-sol',
+        choices: [{ value: 'gpt-6.2-sol', label: 'GPT 6.2 Sol' }]
+      }
+    }
+    const [first, settled] = frames('gpt-6.2-sol', live, 'codex', codexCatalog)
+    expect(first.legacyCount).toBe(0)
+    expect(settled.legacyCount).toBe(0)
+    expect(settled.rows.map((row) => row.id)).toEqual(['gpt-6.3-sol', 'gpt-6.2-sol'])
   })
 })
 

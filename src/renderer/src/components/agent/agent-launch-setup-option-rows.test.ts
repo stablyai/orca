@@ -32,3 +32,10 @@ it('names a current model the agent no longer lists like its listed rows', () =>
     expect(rows).toEqual([{ id: 'claude-opus-5-5', label: 'Opus 5.5', unlisted: true }])
   }
 })
+
+it('keeps custom and routed saved ids literal', () => {
+  for (const id of ['gateway-a/deepseek-flash', 'private-deploy-01', 'gateway-a/claude-opus-5-5']) {
+    const { rows } = agentLaunchSetupModelRows('claude', [], id, '', false, false)
+    expect(rows).toEqual([{ id, label: id, unlisted: true }])
+  }
+})
