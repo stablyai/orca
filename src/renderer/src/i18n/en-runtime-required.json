@@ -1164,7 +1164,9 @@
         },
         "promptCache": {
           "shortDetail_one": "{{count}} short run: {{rate}} from cache, left out above.",
-          "shortDetail_other": "{{count}} short runs: {{rate}} from cache, left out above."
+          "shortDetail_other": "{{count}} short runs: {{rate}} from cache, left out above.",
+          "unmeasuredDetail_one": "{{count}} run from an agent without usage data is not shown.",
+          "unmeasuredDetail_other": "{{count}} runs from agents without usage data are not shown."
         },
         "usage": {
           "overview": {
