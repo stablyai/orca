@@ -28,3 +28,17 @@ export function useTaskCreateDraft(open: boolean) {
   const [createBody, setCreateBody] = useDurableDraftField(key, 'body')
   return { createTitle, setCreateTitle, createBody, setCreateBody }
 }
+
+/** Deletes a keyed draft only if it still holds the trimmed text that was sent. */
+export function deleteDraftIfUnchanged(
+  current: Record<string, string>,
+  key: string,
+  sentTrimmedBody: string
+): Record<string, string> {
+  if ((current[key] ?? '').trim() !== sentTrimmedBody) {
+    return current
+  }
+  const next = { ...current }
+  delete next[key]
+  return next
+}

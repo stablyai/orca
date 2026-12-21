@@ -16,24 +16,13 @@ export function reconcileTabOrder(
   ])
   // Deduplicate at the render boundary because persisted drop/move/hydration races can leave repeated React keys.
   const result: string[] = []
-  const inResult = new Set<string>()
   for (const id of storedOrder ?? []) {
-    if (validIds.has(id) && !inResult.has(id)) {
+    if (validIds.delete(id)) {
       result.push(id)
-      inResult.add(id)
     }
   }
-  for (const id of [
-    ...terminalIds,
-    ...editorIds,
-    ...browserIds,
-    ...simulatorIds,
-    ...agentSessionIds
-  ]) {
-    if (!inResult.has(id)) {
-      result.push(id)
-      inResult.add(id)
-    }
+  for (const id of validIds) {
+    result.push(id)
   }
   return result
 }

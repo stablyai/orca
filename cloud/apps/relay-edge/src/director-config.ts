@@ -3,6 +3,11 @@
 // requests whose dialled hostname is DIRECTOR_HOSTNAME. Unset (every environment today): null, and
 // the Worker routes exactly as it does without this file.
 //   DIRECTOR_HOSTNAME              the director hostname this Worker answers for (e.g. a test host)
+//   DIRECTOR_HOSTNAME_ALIASES      optional, comma-separated hostnames also answered as the director;
+//                                  only /v1/regions differs by the host dialled (its probe origins
+//                                  are under that host). An entry that is not a hostname, or is the
+//                                  edge's or front door's, is reported and ignored; the rest and
+//                                  DIRECTOR_HOSTNAME keep answering.
 //   DIRECTOR_EDGE_URL              the edge's public origin handed to hosts and phones
 //   DIRECTOR_FRONT_DOOR_URL        optional: the front door origin for the countries below
 //   DIRECTOR_FRONT_DOOR_COUNTRIES  optional, comma-separated ISO codes (default 'CN')
@@ -26,6 +31,7 @@ import { metric } from './metrics'
 
 export type DirectorConfig = {
   hostname: string
+  aliases: readonly string[]
   edgeUrl: string
   frontDoorUrl: string | null
   frontDoorCountries: readonly string[]
@@ -56,7 +62,7 @@ function canonicalHttpsOrigin(value: string | undefined): string | null {
   return url.protocol === 'https:' && url.origin === value ? value : null
 }
 
-export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECTOR_EDGE_URL' | 'DIRECTOR_FRONT_DOOR_URL' | 'DIRECTOR_FRONT_DOOR_COUNTRIES' | 'DIRECTOR_FRONT_DOOR_AUTH' | 'DIRECTOR_TAKE_BACK'>): { config: DirectorConfig | null; problems: string[] } {
+export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECTOR_HOSTNAME_ALIASES' | 'DIRECTOR_EDGE_URL' | 'DIRECTOR_FRONT_DOOR_URL' | 'DIRECTOR_FRONT_DOOR_COUNTRIES' | 'DIRECTOR_FRONT_DOOR_AUTH' | 'DIRECTOR_TAKE_BACK'>): { config: DirectorConfig | null; problems: string[] } {
   const hostname = env.DIRECTOR_HOSTNAME?.trim().toLowerCase() ?? ''
   if (!hostname) { return { config: null, problems: [] } }
   const edgeUrl = canonicalHttpsOrigin(env.DIRECTOR_EDGE_URL?.trim())
@@ -77,10 +83,19 @@ export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECT
     frontDoorUrl !== null && frontDoorUrl === edgeUrl ? 'front_door_is_edge' : ''
   ].filter(Boolean)
   // A bad DIRECTOR_FRONT_DOOR_AUTH only turns authOrigin off: the endpoints (/v1/regions is live) keep answering.
-  const soft = ['', 'off', 'on'].includes(frontDoorAuthRaw) ? [] : ['front_door_auth_invalid']
+  // A bad alias is only left out: DIRECTOR_HOSTNAME and the other aliases keep answering. An alias
+  // that is a cell's hostname would take that cell's requests (and loop its clients back here).
+  const cellHosts = [edgeUrl, frontDoorUrl].flatMap((u) => (u === null ? [] : [new URL(u).hostname]))
+  const aliasesRaw = (env.DIRECTOR_HOSTNAME_ALIASES ?? '').split(',').map((a) => a.trim().toLowerCase()).filter(Boolean)
+  const aliasOk = (alias: string) => HOSTNAME.test(alias) && !cellHosts.includes(alias)
+  const aliases = [...new Set(aliasesRaw.filter((alias) => aliasOk(alias) && alias !== hostname))]
+  const soft = [
+    ['', 'off', 'on'].includes(frontDoorAuthRaw) ? '' : 'front_door_auth_invalid',
+    aliasesRaw.every(aliasOk) ? '' : 'hostname_aliases_invalid'
+  ].filter(Boolean)
   if (problems.length > 0 || !edgeUrl) { return { config: null, problems: [...problems, ...soft] } }
   return {
-    config: { hostname, edgeUrl, frontDoorUrl, frontDoorCountries: countries, frontDoorAuth: frontDoorAuthRaw === 'on', takeBack: takeBackRaw === '1' },
+    config: { hostname, aliases, edgeUrl, frontDoorUrl, frontDoorCountries: countries, frontDoorAuth: frontDoorAuthRaw === 'on', takeBack: takeBackRaw === '1' },
     problems: soft
   }
 }
@@ -115,8 +130,9 @@ export function directorAuthOrigin(config: DirectorConfig, capabilities: Readonl
   return config.frontDoorUrl !== null && cellUrl === config.frontDoorUrl ? cellUrl : undefined
 }
 
-// GET /v1/regions: a static catalog. Shipped desktops require every probe origin to be a subdomain
-// of the director host; each probe host must reach this Worker (its /health) to measure anything.
+// GET /v1/regions: a static catalog for the director host dialled (DIRECTOR_HOSTNAME or an alias).
+// Shipped desktops require every probe origin to be a subdomain of the director host they dialled;
+// each probe host must reach this Worker (its /health) to measure anything.
 // Its /health makes a round trip to an object in its region (region-probe.ts), so the probes differ
 // by real distance. An unreachable probe only makes the desktop's region choice inconclusive (no
 // preferredRegion).

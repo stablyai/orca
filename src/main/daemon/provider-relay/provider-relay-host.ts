@@ -144,7 +144,7 @@ export class ProviderRelayHost {
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
-    const finishSpawn = observeProviderRelaySpawn(managed)
+    const finishSpawn = observeProviderRelaySpawn(managed, () => this.windowsJobs.owns(relayId))
     const relay = new ProviderRelay({
       relayId,
       chatKey,
