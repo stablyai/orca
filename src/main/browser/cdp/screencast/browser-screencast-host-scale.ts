@@ -1,13 +1,10 @@
 import { BrowserWindow, screen, webContents, type WebContents } from 'electron'
-
 type WindowScale = { scale: number; listeners: Set<() => void>; check: () => void }
 const reportedRatios = new WeakMap<WebContents, number>()
 const windows = new Map<BrowserWindow, WindowScale>()
-
 function windowOf(guest: WebContents): BrowserWindow | null {
   return BrowserWindow.fromWebContents(guest.hostWebContents ?? guest)
 }
-
 export function reportScreencastHostPixelRatio(renderer: WebContents, ratio: number): void {
   const window = BrowserWindow.fromWebContents(renderer)
   if (!window || window.webContents !== renderer) {
@@ -16,14 +13,12 @@ export function reportScreencastHostPixelRatio(renderer: WebContents, ratio: num
   reportedRatios.set(renderer, ratio)
   windows.get(window)?.check()
 }
-
 function readWindowScale(window: BrowserWindow): number {
   const ratio = reportedRatios.get(window.webContents)
   return ratio !== undefined
     ? ratio / window.webContents.getZoomFactor()
     : screen.getDisplayMatching(window.getBounds()).scaleFactor
 }
-
 export function readScreencastHostDeviceScaleFactor(guest: WebContents): number {
   // Server windows use offscreen:true, whose compositor defaults to 1 regardless of the display.
   if (guest.isOffscreen()) {
@@ -32,7 +27,6 @@ export function readScreencastHostDeviceScaleFactor(guest: WebContents): number 
   const window = windowOf(guest)
   return window ? (windows.get(window)?.scale ?? readWindowScale(window)) : 1
 }
-
 function watchScale(guest: WebContents, listener: () => void): () => void {
   const window = guest.isOffscreen() ? null : windowOf(guest)
   if (!window) {
@@ -70,7 +64,6 @@ function watchScale(guest: WebContents, listener: () => void): () => void {
     screen.removeListener('display-metrics-changed', state.check)
   }
 }
-
 export const screencastHostDisplay = {
   browserGuestDeviceScaleFactor: (guestId: number): number => {
     const guest = webContents.fromId(guestId)

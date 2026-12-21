@@ -7,7 +7,6 @@ import type {
 
 export const SCREENCAST_MAX_WIDTH = 3840
 export const SCREENCAST_MAX_HEIGHT = 2160
-
 export function screencastViewportScale(viewport: BrowserScreencastViewport): number {
   const dpr = positiveNumber(viewport.deviceScaleFactor) ?? 1
   return Math.min(
@@ -16,7 +15,6 @@ export function screencastViewportScale(viewport: BrowserScreencastViewport): nu
     SCREENCAST_MAX_HEIGHT / ((positiveInteger(viewport.viewportHeight) ?? 1) * dpr)
   )
 }
-
 function isNear(value: number, expected: number): boolean {
   return Math.abs(value - expected) <= Math.max(2, expected * 0.02)
 }

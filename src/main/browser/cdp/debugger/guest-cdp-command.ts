@@ -14,6 +14,7 @@ import { withAgentInputInjection } from '../input/agent-input-injection'
 import { invalidateWheelRouteCache } from '../input/cross-site-frame-wheel-flush'
 import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
 import {
+  assertRemoteCliPageAccess,
   readRemoteCliAdmittedPage,
   trackRemoteCliInput
 } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -113,9 +114,10 @@ export function sendGuestCdpCommand(
   if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
     bumpGuestDeviceMetricsEpoch(guest)
     return readRemoteCliAdmittedPage(guest.id, () =>
-      changeOffscreenPageViewport(guest, () =>
-        submitViewportCommand(guest, method, params, send, sessionId)
-      )
+      changeOffscreenPageViewport(guest, () => {
+        assertRemoteCliPageAccess(guest.id)
+        return submitViewportCommand(guest, method, params, send, sessionId)
+      })
     )
   }
   if (method === 'Page.captureScreenshot') {
@@ -189,6 +191,7 @@ export function sendGuestViewportMetricsCommands(
       if (deadlineAt !== undefined && remainingMs <= 0) {
         throw new Error('Timed out while running Emulation.setDeviceMetricsOverride.')
       }
+      assertRemoteCliPageAccess(guest.id)
       // Pipeline both Emulation commands on the same CDP session (Chromium executes them in arrival order).
       const setMetrics = submitViewportCommand(
         guest,

@@ -2,7 +2,6 @@ import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { expect, it } from 'vitest'
 import { scaleGuestCdpInput, submitGuestCdpInputScale } from './guest-cdp-input-scale'
-
 it('preserves the submitted transform across rejection and out-of-order replies', async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only identity and debugger event subscriptions are used.
   const guest = { debugger: new EventEmitter() } as unknown as WebContents

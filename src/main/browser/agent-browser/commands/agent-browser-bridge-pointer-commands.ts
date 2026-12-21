@@ -1,4 +1,5 @@
 import { BrowserWindow } from 'electron'
+import { restoreFailedPointerInput } from './agent-browser-pointer-recovery'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { BrowserError } from '../../browser-error'
 import {
@@ -51,7 +52,6 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     build: (state: CdpPointerState) => {
       params: CdpPointerEventParams
       preMoveParams?: CdpPointerEventParams
-      press?: boolean
       captureClipboard?: StreamedBrowserClipboardCaptureOption
       result: T
     }
@@ -66,12 +66,15 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     const state = cdpPointerStateFor(wc, activeRpcBrowserPagePicker())
     // Restore tracked state if dispatch fails, or later events report phantom held buttons.
     const preDispatch = { ...state }
+    let release: CdpPointerEventParams | undefined
     let moved = false
     let releaseDebugger = (): void => {}
     let releaseFocusGuard = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
-      const { params, preMoveParams, press, captureClipboard, result } = build(state)
+      const { params, preMoveParams, captureClipboard, result } = build(state)
+      const press = params.type === 'mousePressed'
+      release = params.type === 'mouseReleased' ? params : undefined
       const clip = params.button === 'left' ? captureClipboard : undefined
       const isPerson = this.browserManager.isPersonCommandRunning(wc.id)
       prepareViewerPointerClipboard(wc, params.type, isPerson, clip)
@@ -99,10 +102,10 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
         return result
       })
     } catch (error) {
-      Object.assign(state, preDispatch)
+      await restoreFailedPointerInput(wc, state, preDispatch, release, error)
       // Browser error codes let the pane recognize and reclaim a dead page.
       if (error instanceof BrowserError) {
-        error.message += moved ? ` Pointer moved to (${state.x}, ${state.y}).` : ''
+        error.message += moved ? ` Pointer moved to (${preDispatch.x}, ${preDispatch.y}).` : ''
         throw error
       }
       if (!this.getWebContents(target.webContentsId)) {
@@ -181,13 +184,10 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     if ((x === undefined) !== (y === undefined)) {
       throw new BrowserError('invalid_argument', 'Pointer input requires both x and y.')
     }
-    if (x === undefined || y === undefined) {
-      return { positioned: false }
+    if (x === undefined || y === undefined || (state.x === x && state.y === y)) {
+      return { positioned: x !== undefined }
     }
     assertFinitePointerValues({ x, y })
-    if (state.x === x && state.y === y) {
-      return { positioned: true }
-    }
     const preMoveParams: CdpPointerEventParams = {
       type: 'mouseMoved',
       x,
@@ -218,7 +218,6 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
           const cdpButton = normalizeCdpPointerButton(button)
           pressCdpPointerButton(state, cdpButton)
           return {
-            press: true,
             captureClipboard,
             preMoveParams,
             params: {
@@ -292,6 +291,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
         this.dispatchPointerEvent(sessionName, target, 'scroll', (state) => {
           assertFinitePointerValues({ dy, dx: dx ?? 0 })
           const { positioned, preMoveParams } = this.preparePositionedPreMove(state, x, y)
+          const deltaX = dx ?? 0
           return {
             preMoveParams,
             // Wheel events must target the scrollable under the tracked cursor.
@@ -299,13 +299,13 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
               type: 'mouseWheel',
               x: state.x,
               y: state.y,
-              deltaX: dx ?? 0,
+              deltaX,
               deltaY: dy,
               buttons: state.buttons
             },
             result: {
               scrolled: true,
-              deltaX: dx ?? 0,
+              deltaX,
               deltaY: dy,
               ...(positioned ? { positioned: true } : {})
             }

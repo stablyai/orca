@@ -1,6 +1,5 @@
 const appliedFits = new WeakMap<HTMLElement, number>()
 const reported = new WeakMap<HTMLElement, { guestId: number; scale: number; frame?: number }>()
-
 export function reportBrowserPageFitScale(
   content: HTMLElement,
   scale = appliedFits.get(content) ?? 1

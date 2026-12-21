@@ -5,9 +5,7 @@ import {
 } from '../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import { reportScreencastHostPixelRatio } from './browser-screencast-host-scale'
 import { setGuestCdpWheelFitScale } from '../debugger/guest-cdp-input-scale'
-
 let installed = false
-
 export function installScreencastFitScaleReporting(): void {
   if (installed) {
     return

@@ -1,9 +1,8 @@
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import { rendererPublicationThrottle } from '../../../window/visibility/renderer-publication-throttle'
-
+export class GuestCdpInputPendingError extends BrowserError {}
 const wheelFits = new WeakMap<WebContents, number>()
-
 export function setGuestCdpWheelFitScale(guest: WebContents, scale: number): void {
   if (scale === 1) {
     wheelFits.delete(guest)
@@ -11,16 +10,14 @@ export function setGuestCdpWheelFitScale(guest: WebContents, scale: number): voi
     wheelFits.set(guest, scale)
   }
 }
-
 type InputScale = { scale: number; confirmed: boolean; failed?: InputScale; detach?: () => void }
 const scales = new WeakMap<WebContents, InputScale>()
-
 export async function submitGuestCdpInputScale<T>(
   guest: WebContents,
   scale: number,
   send: () => Promise<T>
 ): Promise<T> {
-  const before = scales.get(guest) ?? { scale: 1, confirmed: true }
+  let before = scales.get(guest) ?? { scale: 1, confirmed: true }
   const attempt = { scale, confirmed: before.confirmed && before.scale === scale }
   rememberScale(guest, attempt)
   try {
@@ -33,19 +30,14 @@ export async function submitGuestCdpInputScale<T>(
   } catch (error) {
     Object.assign(attempt, { failed: before })
     if (scales.get(guest) === attempt) {
-      rememberScale(guest, previousScale(before))
+      while (before.failed) {
+        before = before.failed
+      }
+      rememberScale(guest, before)
     }
     throw error
   }
 }
-
-function previousScale(state: InputScale): InputScale {
-  while (state.failed) {
-    state = state.failed
-  }
-  return state
-}
-
 function rememberScale(guest: WebContents, state: InputScale): void {
   clearGuestCdpInputScale(guest)
   if (state.scale !== 1 || !state.confirmed) {
@@ -54,7 +46,6 @@ function rememberScale(guest: WebContents, state: InputScale): void {
     guest.debugger.once('detach', state.detach)
   }
 }
-
 export function clearGuestCdpInputScale(guest: WebContents): void {
   const current = scales.get(guest)
   if (current?.detach) {
@@ -62,7 +53,6 @@ export function clearGuestCdpInputScale(guest: WebContents): void {
   }
   scales.delete(guest)
 }
-
 export function prepareGuestCdpInput(
   guest: WebContents,
   method: string,
@@ -102,23 +92,21 @@ export function prepareGuestCdpInput(
     current?.confirmed === false &&
     ('x' in params ||
       'y' in params ||
-      (Array.isArray(params.touchPoints) && params.touchPoints.length > 0))
-  ) {
-    if (!(
+      (Array.isArray(params.touchPoints) && params.touchPoints.length > 0)) &&
+    !(
       offPage &&
       (params.button ?? 'none') === 'none' &&
       params.type === 'mouseMoved' &&
       !params.buttons
-    )) {
-      throw new BrowserError(
-        'browser_cdp_error',
-        'The browser viewport is changing; retry the pointer input.'
-      )
-    }
+    )
+  ) {
+    throw new GuestCdpInputPendingError(
+      'browser_cdp_error',
+      'The browser viewport is changing; retry the pointer input.'
+    )
   }
   return params
 }
-
 export function scaleGuestCdpInput(
   guest: WebContents,
   method: string,
@@ -142,14 +130,9 @@ export function scaleGuestCdpInput(
     return params
   }
   const scaled = { ...params }
-  for (const key of ['x', 'y']) {
+  for (const key of ['x', 'y', 'deltaX', 'deltaY']) {
     if (typeof scaled[key] === 'number') {
-      scaled[key] *= scale
-    }
-  }
-  for (const key of ['deltaX', 'deltaY']) {
-    if (typeof scaled[key] === 'number') {
-      scaled[key] *= wheelFit
+      scaled[key] *= key.startsWith('delta') ? wheelFit : scale
     }
   }
   if (Array.isArray(params.touchPoints)) {
