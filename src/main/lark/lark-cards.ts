@@ -1,24 +1,25 @@
 // Card JSON 2.0 templates for interactive prompts, notes, and final answers.
 import {
   LARK_CARD_MAX_BYTES,
-  buildStepsPanel,
   escapeCardHtml,
-  formatWorkSummaryTitle,
+  formatCardSummary,
+  formatSettledStatusTitle,
   makeCard,
   markdownSummaryPreview,
   serializedCardByteLength,
   truncateUtf8,
-  type LarkAnswerWorkSummary,
-  type LarkCard2
+  type LarkCard2,
+  type LarkSettledStatusKind
 } from './lark-progress-cards'
 
 export {
   LARK_CARD_MAX_BYTES,
+  LARK_WORKING_STATUS_TEXT,
   buildStatusCard,
   serializedCardByteLength,
-  type LarkAnswerWorkSummary,
   type LarkCard2,
-  type LarkCardStep
+  type LarkCardStep,
+  type LarkSettledStatusKind
 } from './lark-progress-cards'
 
 export type LarkCardButtonOption = {
@@ -43,6 +44,38 @@ export function buildNoteCard(text: string): LarkCard2 {
 const LARK_CARD_TITLE_MAX_BYTES = 256
 const LARK_CARD_FOOTER_MAX_BYTES = 256
 const LARK_CARD_OPTION_MAX_BYTES = 128
+
+const SETTLED_STATUS_ICONS: Record<LarkSettledStatusKind, { token: string; color: string }> = {
+  done: { token: 'yes_outlined', color: 'green' },
+  failed: { token: 'warning_outlined', color: 'red' },
+  stopped: { token: 'stop_outlined', color: 'grey' }
+}
+
+/** Compact 1-line settled status card replacing the live Working/Stop card at turn end. */
+export function buildSettledStatusCard(input: {
+  kind: LarkSettledStatusKind
+  tookMs?: number
+  footerText?: string
+}): LarkCard2 {
+  const title = formatSettledStatusTitle(input)
+  const icon = SETTLED_STATUS_ICONS[input.kind]
+  const footerText = input.footerText
+    ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
+    : undefined
+  return makeCard(
+    [
+      {
+        tag: 'div',
+        icon: { tag: 'standard_icon', token: icon.token, color: icon.color },
+        text: { tag: 'plain_text', content: title, lines: 1 }
+      },
+      ...(footerText ? [footerElement(footerText)] : [])
+    ],
+    undefined,
+    formatCardSummary(title),
+    'compact'
+  )
+}
 
 function fitCardBodyToLimit(
   text: string,
@@ -147,23 +180,8 @@ export function buildResolvedPromptCard(input: {
   return fitCardBodyToLimit(input.resolutionText, make, 'Answered.')
 }
 
-export function buildAnswerCard(input: {
-  markdown: string
-  footerText?: string
-  workSummary?: LarkAnswerWorkSummary
-}): LarkCard2 {
-  const steps = input.workSummary?.steps.filter((step) => step.title.trim().length > 0) ?? []
-  const elements: Record<string, unknown>[] = []
-  if (input.workSummary && steps.length > 0) {
-    elements.push(
-      buildStepsPanel({
-        title: formatWorkSummaryTitle({ ...input.workSummary, steps }),
-        steps,
-        expanded: false
-      })
-    )
-  }
-  elements.push({ tag: 'markdown', content: input.markdown })
+export function buildAnswerCard(input: { markdown: string; footerText?: string }): LarkCard2 {
+  const elements: Record<string, unknown>[] = [{ tag: 'markdown', content: input.markdown }]
   if (input.footerText) {
     elements.push(footerElement(input.footerText))
   }
@@ -174,34 +192,22 @@ export function buildAnswerCard(input: {
 export function prepareAnswerDelivery(input: {
   markdown: string
   footerText?: string
-  workSummary?: LarkAnswerWorkSummary
 }): LarkAnswerDelivery {
   const fullCard = buildAnswerCard(input)
   if (serializedCardByteLength(fullCard) <= LARK_CARD_MAX_BYTES) {
     return { mode: 'card', card: fullCard }
   }
-  if (input.workSummary && input.workSummary.steps.length > 0) {
-    const withoutSummary = buildAnswerCard({
-      markdown: input.markdown,
-      footerText: input.footerText
-    })
-    if (serializedCardByteLength(withoutSummary) <= LARK_CARD_MAX_BYTES) {
-      return { mode: 'card', card: withoutSummary }
-    }
-  }
   const notice = '\n\n*(Full response attached as `reply.md`.)*'
   let budget = Math.max(1024, LARK_CARD_MAX_BYTES - 2048)
   let summaryCard = buildAnswerCard({
     markdown: `${truncateUtf8(input.markdown, budget)}${notice}`,
-    footerText: input.footerText,
-    workSummary: input.workSummary
+    footerText: input.footerText
   })
   while (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES && budget > 256) {
     budget = Math.floor(budget * 0.75)
     summaryCard = buildAnswerCard({
       markdown: `${truncateUtf8(input.markdown, budget)}${notice}`,
-      footerText: input.footerText,
-      workSummary: input.workSummary
+      footerText: input.footerText
     })
   }
   if (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES) {

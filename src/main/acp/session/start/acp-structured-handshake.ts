@@ -247,19 +247,19 @@ export async function initializeAcpStructuredSession(
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
-  const permissionOutcome = await applyAcpHandshakePermissionMode({
+  const { deferred, permissionFallback } = await applyAcpHandshakePermissionMode({
     child,
     connection,
     options,
     agentName,
     reopen: started.kind !== 'new',
+    keepStricterMode: resume?.adopted && spec.dialect.keepStricterAdoptedMode,
     wanted: acquire.permissionMode,
     allowAutoFallback: input.allowAutoFallback,
     launchVersion: launch.version,
     agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
-  const deferredPermission = permissionOutcome.deferred
   const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)
   assertStarting()
   const reading = liveLane
@@ -279,10 +279,9 @@ export async function initializeAcpStructuredSession(
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
   const steering = spec.dialect.sessionSteering
+  const steeringSupported = steering?.supported(initialized) === true
   child.turns = new AcpStructuredTurns({
-    steering: steering?.supported(initialized)
-      ? { sessionId: started.sessionId, protocol: steering }
-      : undefined,
+    steering: steeringSupported ? { sessionId: started.sessionId, protocol: steering } : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
@@ -297,8 +296,8 @@ export async function initializeAcpStructuredSession(
     onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
-  if (deferredPermission !== undefined) {
-    deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
+  if (deferred !== undefined) {
+    deferAcpPermissionMode(child, deferred, acpDeferredPermissionHooks(child, deps))
   }
   // oxfmt-ignore
   if (takeover && resume) { input.poisoned?.clear(resume.sessionId) }
@@ -306,10 +305,11 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    ...(spec.dialect.steerCommand && options.hasSteerCommand
+    ...((spec.dialect.steerCommand && options.hasSteerCommand) ||
+    (steering?.live && steeringSupported)
       ? { steering: 'inject' as const }
       : {}),
     catalogListing: acpStartListing(spec.dialect, options),
-    ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
+    ...(permissionFallback ? { permissionFallback } : {})
   }
 }

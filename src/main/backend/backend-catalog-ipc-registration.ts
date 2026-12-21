@@ -93,7 +93,6 @@ export function registerBackendCatalogIpcHandlers(options: {
   }
   const watchers = installBackendWorktreeWatchers(
     store,
-    runtime,
     reconcile,
     registrar,
     options.rewatchMountedPaths

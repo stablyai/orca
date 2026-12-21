@@ -22,7 +22,9 @@ export async function readBotShareActivity(
     throw new Error('bot_not_found')
   }
   const owns = botShareChatIsTheirs(runtime, scope)
-  const chats = (await readBotChats(runtime, bot, null)).filter((chat) => owns(chat.id))
+  const chats = (await readBotChats(runtime, bot, null, false, 'sessions')).filter((chat) =>
+    owns(chat.id)
+  )
   const store = readAgentSessionRecordStore()
   const theirs = chats.map((chat) => ({
     // A /clear moves a chat to a new session; its workers are the live one's.

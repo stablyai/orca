@@ -27,6 +27,7 @@ import {
   type LarkAppCredentialInput
 } from '../../../lark/lark-credential-store'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
+import { reportLarkConnectError } from '../../../lark/lark-probe-error'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
@@ -38,8 +39,7 @@ import {
   startLarkQrSession,
   toLarkAppStatus
 } from '../../../lark/lark-setup-service'
-import type { RpcContext } from '../core'
-import { defineMethod } from '../core'
+import { defineMethod, type RpcContext } from '../core'
 
 const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
@@ -162,7 +162,7 @@ export const BOT_LARK_METHODS = [
                 app: res.app
               })
         } catch (error) {
-          return fail(error instanceof Error ? error.message : 'connect_failed')
+          return reportLarkConnectError(params.region, error, params.appSecret)
         }
       })
   }),

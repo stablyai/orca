@@ -5,14 +5,14 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import {
+  LARK_WORKING_STATUS_TEXT,
   buildNoteCard,
   buildStatusCard,
   prepareAnswerDelivery,
-  type LarkAnswerWorkSummary,
   type LarkCard2
 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
-import { LarkApiError } from './lark-http-transport'
+import { isLarkTransientError, LarkApiError } from './lark-http-transport'
 import {
   larkConversationExternalId,
   parseLarkConversationExternalId,
@@ -89,13 +89,13 @@ const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
   error instanceof LarkApiError &&
+  !isLarkTransientError(error) &&
   error.httpStatus >= 400 &&
   error.httpStatus < 500 &&
-  error.httpStatus !== 429 &&
   error.httpStatus !== 401
 
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
-async function replyPreferringThread<T>(
+export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
@@ -165,7 +165,7 @@ export async function openLarkGroupThread(
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
   const buildInitialCard = (externalId: string) =>
     buildStatusCard({
-      statusText: 'Thinking…',
+      statusText: LARK_WORKING_STATUS_TEXT,
       canStop: true,
       stopValue: { action: 'stop', externalId }
     })
@@ -226,14 +226,9 @@ export async function deliverLarkAnswer(
     uuid?: string
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
-    workSummary?: LarkAnswerWorkSummary
   }
 ): Promise<string | undefined> {
-  const delivery = prepareAnswerDelivery({
-    markdown,
-    footerText,
-    workSummary: options.workSummary
-  })
+  const delivery = prepareAnswerDelivery({ markdown, footerText })
   if (delivery.mode === 'card') {
     return deliverLarkCard(client, target, delivery.card, options)
   }

@@ -77,27 +77,29 @@ it('pages through up to 100 files on a host that rejects per_page=100', async ()
   ])
 })
 
-it('does not retry or remember the host when a 5xx body mentions per_page', async () => {
-  const mixed = glabFailure('glab: HTTP 500\n', '{"error":"per_page does not have a valid value"}')
+it('pages at 20 after HTTP 500 without remembering the host', async () => {
   vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
     const endpoint = args.at(-1) ?? ''
     if (endpoint.includes('diffs?per_page=100')) {
-      throw mixed
+      throw glabFailure('glab: HTTP 500\n', '{"message":"500 Internal Server Error"}')
     }
     if (endpoint.includes('diffs?per_page=20')) {
       return { stdout: JSON.stringify([changedFile]), stderr: '' }
     }
     throw glabFailure('glab: unexpected endpoint\n', '')
   })
-  const projectRef = { host: 'gitlab.mixed-5xx.example', path: 'team/app' }
+  const projectRef = { host: 'gitlab.capped-500.example', path: 'team/app' }
 
-  await expect(fetchMRFiles('/repo', projectRef, 12)).rejects.toBe(mixed)
-  await expect(fetchMRFiles('/repo', projectRef, 13)).rejects.toBe(mixed)
+  const expected = [{ path: 'src/app.ts', status: 'modified', additions: 1, deletions: 1 }]
+  await expect(fetchMRFiles('/repo', projectRef, 12)).resolves.toMatchObject(expected)
+  await expect(fetchMRFiles('/repo', projectRef, 13)).resolves.toMatchObject(expected)
 
   const endpoints = vi.mocked(glabExecFileAsync).mock.calls.map(([args]) => args.at(-1))
   expect(endpoints).toEqual([
     'projects/team%2Fapp/merge_requests/12/diffs?per_page=100',
-    'projects/team%2Fapp/merge_requests/13/diffs?per_page=100'
+    'projects/team%2Fapp/merge_requests/12/diffs?per_page=20&page=1',
+    'projects/team%2Fapp/merge_requests/13/diffs?per_page=100',
+    'projects/team%2Fapp/merge_requests/13/diffs?per_page=20&page=1'
   ])
 })
 

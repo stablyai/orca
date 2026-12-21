@@ -22,7 +22,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onGuestIdleDiscardDue: () => () => {},
     reserveGuestDiscard: async () => false,
     acknowledgeGuestRemoval: async () => false,
-    wakeClientPage: async () => 'unavailable',
+    wakeClientPage: async () => false,
     registerGuest: () => Promise.resolve(false),
     isGuestRegistered: () => Promise.resolve(false),
     repairGuestRegistration: () => Promise.resolve(false),
@@ -106,12 +106,14 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onGrabActionShortcut: () => noopUnsubscribe,
     onGuestEscape: () => noopUnsubscribe,
     sessionListProfiles: () => Promise.resolve([]),
+    sessionGetDefaultProfile: () => Promise.resolve(null),
     onSessionProfilesChanged: () => noopUnsubscribe,
     // Web clients render remote workspaces through the server; no local SSH routing exists.
     prepareSshWorkspacePartition: () =>
       Promise.reject(new Error('browser_local_route_unavailable')),
     sessionCreateProfile: () => Promise.resolve(null),
     sessionDeleteProfile: () => Promise.resolve(false),
+    sessionSetDefaultProfile: () => Promise.resolve(null),
     sessionImportCookies: () =>
       Promise.resolve({
         ok: false,

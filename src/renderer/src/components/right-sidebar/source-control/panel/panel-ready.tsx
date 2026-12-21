@@ -198,7 +198,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             // Scroll anchoring would re-anchor to a vanished result row and move the stuck filter input.
             !embedded && (filterExpanded || filterQuery.trim()) && '[overflow-anchor:none]'
           )}
-          style={{ paddingBottom: selectedKeys.size > 0 ? 50 : undefined }}
         >
           <ProjectSecretsMissingBanner
             repoId={props.activeWorktree.repoId}

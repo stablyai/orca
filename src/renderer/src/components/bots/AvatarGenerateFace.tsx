@@ -1,13 +1,17 @@
 // The run's progress on the carousel's current face, and the description field that takes the
 // swatch row's place under it.
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ownBotHost } from '@/lib/bot-hosts'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import {
   MAX_AVATAR_DESCRIPTION_CHARS,
   type AvatarImageAgent
@@ -20,6 +24,7 @@ import {
   type FieldNote
 } from './AvatarGenerateFieldNote'
 import { BotPictureRowFold } from './BotPictureRowFold'
+import { useAvatarCapability } from './avatar-generation-capability-store'
 import { useAvatarGeneration } from './use-avatar-generation'
 import type { GeneratedAvatar, GenerateFaceOptions } from './use-avatar-generation'
 
@@ -140,49 +145,17 @@ export function GenerateFaceTile({ face }: { face: GenerateFace }): React.JSX.El
 }
 
 function DescriptionField({
+  promptRef,
   face,
-  onClose,
   onSignIn
 }: {
+  promptRef: React.Ref<HTMLTextAreaElement>
   face: GenerateFace
-  onClose: () => void
   onSignIn: (agent: AvatarImageAgent) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const count = face.focus
   const running = face.run.kind === 'running'
-  // Esc cancels a run, or closes the field.
-  const onEscape = running ? face.cancel : onClose
-  const latestOnEscape = useRef(onEscape)
-  useEffect(() => {
-    latestOnEscape.current = onEscape
-  })
-  useEffect(() => {
-    // Dialogs and popovers dismiss on a document capture listener, so this runs earlier, on
-    // window, and marks the key handled.
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (
-        event.key === 'Escape' &&
-        event.target === ref.current &&
-        !isImeOwnedKeyboardEvent(event)
-      ) {
-        event.preventDefault()
-        latestOnEscape.current()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [])
-  useEffect(() => {
-    const box = ref.current
-    if (count === 0 || !box || box.disabled) {
-      return
-    }
-    // The field may still be folding open; it takes focus without scrolling the dialog.
-    box.focus({ preventScroll: true })
-    box.setSelectionRange(box.value.length, box.value.length)
-  }, [count])
+  const generateLabel = t('bots.avatar.generate.button', 'Generate')
   const allSignedOut = face.agents.length > 0 && face.agent === null
   const ready =
     face.description.trim().length > 0 &&
@@ -195,21 +168,41 @@ function DescriptionField({
         agent: getAgentLabel(onlySignedOutAgent)
       })
     : allSignedOut
-      ? t('bots.avatar.generate.signInToGenerate', 'Sign in to generate…')
+      ? t('bots.avatar.generate.signInForPicture', 'Sign in to generate a picture')
       : t('bots.avatar.generate.placeholder', 'Describe a look…')
+  const agentMenu = (
+    <AvatarGenerateAgentMenu
+      agent={face.agent}
+      agents={face.agents}
+      disabled={running}
+      onSelectAgent={(next) => {
+        face.selectAgent(next)
+        face.focusField()
+      }}
+      onSignIn={onSignIn}
+    />
+  )
+  if (allSignedOut) {
+    return (
+      <div
+        className={cn(
+          'flex items-center gap-2',
+          onlySignedOutAgent
+            ? 'justify-between rounded-md border border-border px-2.5 py-2'
+            : 'flex-col text-center'
+        )}
+      >
+        <span className="text-xs text-muted-foreground">{placeholder}</span>
+        {agentMenu}
+      </div>
+    )
+  }
   return (
-    <div
-      className={cn(
-        'flex items-end gap-1 rounded-md border border-input bg-background pr-1 dark:bg-input/30',
-        allSignedOut
-          ? 'bg-muted/40 dark:bg-input/15'
-          : 'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50'
-      )}
-    >
-      <textarea
-        ref={ref}
+    <div className="rounded-md border border-input bg-background focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
+      <ImeTextarea
+        ref={promptRef}
+        rows={1}
         value={face.description}
-        disabled={allSignedOut}
         // Read-only, not disabled, so focus stays and Esc can cancel.
         readOnly={running}
         maxLength={MAX_AVATAR_DESCRIPTION_CHARS}
@@ -219,37 +212,33 @@ function DescriptionField({
           face.setDescription(event.currentTarget.value.replace(/\s*\n\s*/g, ' '))
         }
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
             event.preventDefault()
             if (ready) {
               face.generate()
             }
           }
         }}
-        // One line, scrolling sideways.
-        wrap="off"
-        className="block h-[30px] w-0 min-w-0 flex-1 resize-none overflow-hidden bg-transparent px-2.5 py-[5px] text-[13px] leading-[19px] text-foreground outline-none placeholder:text-muted-foreground read-only:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        className="scrollbar-sleek my-1.5 block max-h-[4lh] min-h-[1lh] w-full min-w-0 field-sizing-content resize-none overflow-y-auto border-0 bg-transparent px-2.5 py-0 font-sans text-[13px] leading-5 wrap-anywhere text-foreground outline-none placeholder:text-muted-foreground read-only:text-muted-foreground"
       />
-      <div className="flex shrink-0 items-center gap-1 py-[3px]">
-        <AvatarGenerateAgentMenu
-          agent={face.agent}
-          agents={face.agents}
-          disabled={running}
-          onSelectAgent={(next) => {
-            face.selectAgent(next)
-            face.focusField()
-          }}
-          onSignIn={onSignIn}
-        />
-        <Button
-          type="button"
-          size="icon-xs"
-          disabled={!ready}
-          aria-label={t('bots.avatar.generate.button', 'Generate')}
-          onClick={face.generate}
-        >
-          <ArrowUp />
-        </Button>
+      <div className="flex min-w-0 items-center justify-between gap-1 px-1 pb-1">
+        {agentMenu}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              size="icon-xs"
+              disabled={!ready}
+              aria-label={generateLabel}
+              onClick={face.generate}
+            >
+              <ArrowUp />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {generateLabel}
+          </TooltipContent>
+        </Tooltip>
       </div>
     </div>
   )
@@ -270,16 +259,78 @@ export function GenerateField({
 }): React.JSX.Element {
   const t = useTranslate()
   const { run } = face
-  const signIn = (target: AvatarImageAgent): void => {
-    const open = (): void => openAvatarAgentSignInSettings(target)
+  const root = useRef<HTMLDivElement>(null)
+  const count = face.focus
+  const running = face.run.kind === 'running'
+  // Esc cancels a run, or closes the field.
+  const onEscape = running ? face.cancel : onClose
+  const latestOnEscape = useRef(onEscape)
+  useEffect(() => {
+    latestOnEscape.current = onEscape
+  })
+  useEffect(() => {
+    // Dialogs and popovers dismiss on a document capture listener, so this runs earlier, on
+    // window, and marks the key handled.
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (
+        event.key === 'Escape' &&
+        event.target instanceof Node &&
+        root.current?.contains(event.target) &&
+        !isImeOwnedKeyboardEvent(event)
+      ) {
+        event.preventDefault()
+        latestOnEscape.current()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+  const promptHadFocus = useRef(false)
+  const promptRef = useCallback((node: HTMLTextAreaElement | null) => {
+    if (!node) {
+      return
+    }
+    // A late capability check can replace the focused prompt with Settings or Sign in.
+    return () => {
+      promptHadFocus.current = document.activeElement === node
+    }
+  }, [])
+  const lastFocusRequest = useRef(0)
+  useLayoutEffect(() => {
+    const requested = count !== lastFocusRequest.current
+    lastFocusRequest.current = count
+    const transfer =
+      promptHadFocus.current &&
+      (!document.activeElement || document.activeElement === document.body)
+    promptHadFocus.current = false
+    if (!requested && !transfer) {
+      return
+    }
+    const box = root.current?.querySelector<HTMLTextAreaElement | HTMLButtonElement>(
+      'textarea, button'
+    )
+    if (!box || box.disabled) {
+      return
+    }
+    // The field may still be folding open; it takes focus without scrolling the dialog.
+    box.focus({ preventScroll: true })
+    if (box instanceof HTMLTextAreaElement) {
+      box.setSelectionRange(box.value.length, box.value.length)
+    }
+  })
+  const goToSettings = (open: () => void): void => {
     if (onOpenSignIn) {
       onOpenSignIn(open)
     } else {
       open()
     }
   }
+  const signIn = (target: AvatarImageAgent): void =>
+    goToSettings(() => openAvatarAgentSignInSettings(target))
+  const settings =
+    useAvatarCapability()?.length === 0 ? openAgentSettingsAction(ownBotHost().target, t) : null
   const note: FieldNote | null =
-    run.kind === 'error' && run.failure !== 'signed-out'
+    run.kind === 'error' && (run.failure !== 'signed-out' || face.agent !== null)
       ? { failure: run.failure, agent: run.agent ?? face.agent }
       : null
   // The last note stays while its row folds away, so the row shrinks instead of vanishing.
@@ -290,13 +341,27 @@ export function GenerateField({
   const shownNote = note ?? lastNote
   return (
     // The carousel's 4px of slack under its tiles plus pt-2 makes the gap above 12px.
-    <div className="pt-2">
-      <DescriptionField face={face} onClose={onClose} onSignIn={signIn} />
-      {face.agents.length === 0 ? (
-        <p className="mt-1.5 text-xs text-muted-foreground">
-          {t('bots.avatar.generate.needsAgent', 'Needs Codex or Grok signed in.')}
-        </p>
-      ) : null}
+    <div ref={root} className="pt-2">
+      {settings ? (
+        <div className="flex flex-col items-center gap-2">
+          <p className="text-center text-xs text-balance text-muted-foreground">
+            {t(
+              'bots.avatar.generate.setupAgents',
+              'Set up Codex, Grok or Antigravity to generate pictures.'
+            )}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => goToSettings(settings.onClick)}
+          >
+            {settings.label}
+          </Button>
+        </div>
+      ) : (
+        <DescriptionField promptRef={promptRef} face={face} onSignIn={signIn} />
+      )}
       <BotPictureRowFold open={note !== null}>
         {shownNote ? <FieldNoteLine note={shownNote} /> : null}
       </BotPictureRowFold>

@@ -80,6 +80,7 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   const [gitlabView, setGitlabView] = useState<'issues' | 'mrs' | 'todos'>('mrs')
   const [gitlabTodos, setGitlabTodos] = useState<GitLabTodo[]>([])
   const [gitlabTodosLoading, setGitlabTodosLoading] = useState(false)
+  const [gitlabTodosError, setGitlabTodosError] = useState<string | null>(null)
   const gitlabEmptyState = useMemo(
     () =>
       getRepoBackedTaskEmptyState({
@@ -187,6 +188,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   nextModel.activeGitlabFilter = activeGitlabFilter
   nextModel.displayedGitLabItems = displayedGitLabItems
   return Object.assign(nextModel, {
+    gitlabTodosError,
+    setGitlabTodosError,
     gitlabSearchInput,
     setGitlabSearchInput,
     appliedGitlabSearch,
