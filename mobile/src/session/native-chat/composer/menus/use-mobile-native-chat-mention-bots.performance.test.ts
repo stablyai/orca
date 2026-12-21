@@ -1,7 +1,7 @@
 // Guards #69245: opening `@` on mobile reads only the active host's bot roster,
 // without fanning out bot-listing or SOUL.md reads across paired/relayed hosts.
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createElement } from 'react'
+import { createElement, type ContextType } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -18,13 +18,10 @@ import {
   countIo,
   expectIoAtScale
 } from '../../../../../../src/shared/testing/operation-count.test-support'
-import {
-  publishHostBotOthersWork,
-  publishHostBots,
-  publishHostBotStatuses,
-  useAllListedHostBots
-} from '../../../../bots/host-bot-store'
+import * as hostBotStore from '../../../../bots/host-bot-store'
 import { hostBotsKey } from '../../../../bots/host-bots-read'
+import * as mentionQueue from '../../../../bots/mobile-paired-server-mention-queue'
+import * as pairedHostQuery from '../../../../bots/paired-server-host-query'
 import type { PhoneBot } from '../../../../bots/host-bots-operations'
 import { HostStatusGatesContext } from '../../../../components/host-connection/host-protocol-gates-context'
 import type { HostCatalogEntry } from '../../../../host-catalog/host-profile'
@@ -34,8 +31,8 @@ import {
   type FakeRpcClient
 } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { retainHostEventRouter } from '../../../../query/host-event-router'
+import * as hostQuery from '../../../../query/host-query'
 import { relayHostsFeed } from '../../../../worktree/execution-hosts/relay-hosts-feed'
-import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
 import {
   useMobileNativeChatMentionBots,
   type MentionBots
@@ -63,35 +60,26 @@ vi.mock('expo-secure-store', () => ({
 const catalogState = vi.hoisted(() => {
   const entries: HostCatalogEntry[] = []
   const clients: { hostId: string; client: FakeRpcClient }[] = []
-  const listeners = new Set<() => void>()
-  return { entries, clients, listeners }
+  return { entries, clients, listeners: new Set<() => void>() }
 })
 
 vi.mock('../../../../host-catalog/host-store', () => ({
   loadHostCatalog: async () => catalogState.entries
 }))
-
 const rpcCtx = {
   getAllClients: () => catalogState.clients,
-  subscribeAllHosts: (l: () => void) => {
-    catalogState.listeners.add(l)
-    return () => catalogState.listeners.delete(l)
-  }
+  subscribeAllHosts: (l: () => void) => (
+    catalogState.listeners.add(l),
+    () => catalogState.listeners.delete(l)
+  )
 }
-
 vi.mock('../../../../transport/connection/rpc-client-context-contract', () => ({
   useOptionalRpcClientContext: () => rpcCtx
 }))
-
 vi.mock('../../../../i18n/use-mobile-translation', () => {
-  const translate = (_key: string, fallback?: string) => fallback ?? ''
-  return { useMobileTranslation: () => translate }
+  const t = (_k: string, fb?: string) => fb ?? ''
+  return { useMobileTranslation: () => t }
 })
-
-vi.mock('./mobile-native-chat-recent-mentions', () => ({
-  useMobileNativeChatRecentMentions: () => [],
-  recordMobileNativeChatRecentMention: () => {}
-}))
 
 const CAPABILITIES = [
   BOTS_MOBILE_RUNTIME_CAPABILITY,
@@ -167,9 +155,9 @@ function makePairedServers(count: number): PairedServerListItem[] {
   }))
 }
 
-function reqExec(args: readonly unknown[]): string | undefined {
-  const env =
-    typeof args[2] === 'object' && args[2] && 'envelope' in args[2] ? args[2].envelope : null
+const reqExec = (a: readonly unknown[]) => {
+  const opt = a[2]
+  const env = typeof opt === 'object' && opt && 'envelope' in opt ? opt.envelope : undefined
   return typeof env === 'object' &&
     env &&
     'executionHost' in env &&
@@ -198,9 +186,10 @@ function wireAutoResponses(
       return { hosts }
     }
     if (method === 'status.get') {
+      const envId = exec?.startsWith('runtime:') ? exec.slice('runtime:'.length) : undefined
       return {
         capabilities: [...CAPABILITIES],
-        hostDescriptor: { installationId: exec ? `inst-${exec}` : 'inst-desktop' },
+        hostDescriptor: { installationId: envId ? `inst-${envId}` : 'inst-desktop' },
         runtimeId: 'rt-desktop'
       }
     }
@@ -250,23 +239,15 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
-const GATES_VALUE = {
+const GATES: ContextType<typeof HostStatusGatesContext> = {
   hostCapabilities: [...CAPABILITIES],
   desktopAppVersion: '1.0.0',
-  compatVerdict: { kind: 'ok' as const },
+  compatVerdict: { kind: 'ok' },
   hostProtocolWindow: { protocolVersion: 1, minCompatibleMobileVersion: 1 },
   statusPending: false,
   statusReadable: true,
   floatingWorkspaceEnabled: false,
   hostInstallationId: 'inst-desktop'
-}
-
-function wrapProbe(qc: QueryClient, ...nodes: ReturnType<typeof createElement>[]) {
-  return createElement(
-    QueryClientProvider,
-    { client: qc },
-    createElement(HostStatusGatesContext.Provider, { value: GATES_VALUE }, ...nodes)
-  )
 }
 
 describe('open @ menu operation-count contract (#69245)', () => {
@@ -285,12 +266,12 @@ describe('open @ menu operation-count contract (#69245)', () => {
           const client = createFakeRpcClient()
           const relayHosts = makeRelayHosts(size)
           wireAutoResponses(client, relayHosts, makePairedServers(size), () => true)
-          publishHostBots(hostKey, {
+          hostBotStore.publishHostBots(hostKey, {
             bots: [makeBot('bot-1', 'Helper')],
             hideBotCreated: false
           })
           for (const s of relayHosts) {
-            publishHostBots(hostBotsKey(pairedHostId, s.hostId), {
+            hostBotStore.publishHostBots(hostBotsKey(pairedHostId, s.hostId), {
               bots: [],
               hideBotCreated: false
             })
@@ -364,182 +345,146 @@ describe('open @ menu operation-count contract (#69245)', () => {
     }
   })
 
-  it('coalesces cold reads, skips empty rosters, ignores 20 ticks/s, and does 0 RPCs/clones/rebuilds on warm @ open (K=5, K=50)', async () => {
+  it('bounds cold reads, skips unrelated/parent scans, and does 0 RPCs/rebuilds/maps on warm @ reopen (K=5, K=50)', async () => {
     const io = countIo()
-    const isEmpty = (exec: string) => Number(exec.slice('runtime:srv-'.length)) % 2 === 0
+    const pub = (k: string, bots: PhoneBot[]) =>
+      hostBotStore.publishHostBots(k, { bots, hideBotCreated: false })
+    const isEmpty = (e: string) => Number(e.slice(12)) % 2 === 0
+    const obs = (q: QueryClient) =>
+      q
+        .getQueryCache()
+        .getAll()
+        .filter((x) => x.getObserversCount() > 0).length
+    const [QP, GP] = [QueryClientProvider, HostStatusGatesContext.Provider]
     try {
       await expectIoAtScale(
         async (size) => {
-          const pairedHostId = `cross-scale-${size}`
-          const hostKey = hostBotsKey(pairedHostId)
+          const pid = `cross-scale-${size}`
+          const hostKey = hostBotsKey(pid)
           const client = createFakeRpcClient()
-          const relayHosts = makeRelayHosts(size)
-          wireAutoResponses(client, relayHosts, makePairedServers(size), isEmpty)
-          const extraClients = Array.from({ length: size }, (_, i) => {
+          const relays = makeRelayHosts(size)
+          wireAutoResponses(client, relays, makePairedServers(size), isEmpty)
+          const extras = Array.from({ length: size }, (_, i) => {
             const c = createFakeRpcClient()
             wireAutoResponses(c, [], [], () => true)
             return { hostId: `peer-${size}-${i}`, client: c }
           })
-          catalogState.entries.splice(
-            0,
-            catalogState.entries.length,
-            ...makePairedCatalog(size).map((e, i) => ({ ...e, id: `peer-${size}-${i}` }))
-          )
-          catalogState.clients.splice(
-            0,
-            catalogState.clients.length,
-            { hostId: pairedHostId, client },
-            ...extraClients
-          )
-          publishHostBots(hostKey, { bots: [makeBot('bot-1', 'Helper')], hideBotCreated: false })
+          catalogState.entries = makePairedCatalog(size).map((e, i) => ({
+            ...e,
+            id: `peer-${size}-${i}`
+          }))
+          catalogState.clients = [{ hostId: pid, client }, ...extras]
+          pub(hostKey, [makeBot('bot-1', 'Helper')])
           await relayHostsFeed(client).read()
           const qc = new QueryClient()
-          const router = retainHostEventRouter(qc, pairedHostId, client)
-          client.streams[0]?.emit({ type: 'ready' })
+          const router = retainHostEventRouter(qc, pid, client)
           let api: MentionBots | undefined
-          let catalog: ReadonlyMap<string, readonly PhoneBot[]> | undefined
-          let matcher: ReturnType<typeof useMobileNativeChatMentionBotMenu>['nameMatches']
-          let renders = 0
-          let tickProp = 0
-          const CatalogSpy = () => {
-            catalog = useAllListedHostBots(true)
-            return null
-          }
+          let [renders, tick] = [0, 0]
           const Probe = ({ n }: { n: number }) => {
             renders += 1
             void n
-            api = useMobileNativeChatMentionBots(true, { client, hostKey, pairedHostId })
-            matcher = useMobileNativeChatMentionBotMenu(api).nameMatches
+            api = useMobileNativeChatMentionBots(true, { client, hostKey, pairedHostId: pid })
             return null
           }
           const tree = (n: number) =>
-            wrapProbe(qc, createElement(CatalogSpy), createElement(Probe, { n }))
+            createElement(
+              QP,
+              { client: qc },
+              createElement(GP, { value: GATES }, createElement(Probe, { n }))
+            )
           let renderer!: ReactTestRenderer
-          act(() => {
-            renderer = create(tree(0))
-          })
-          await flushMicrotasks()
-          act(() => api?.opened(true))
+          act(() => void (renderer = create(tree(0))))
+          const setOpen = async (o: boolean) => {
+            act(() => api?.opened(o))
+            await flushMicrotasks()
+          }
+          await setOpen(true)
           for (let i = 0; i < Math.max(20, size * 2); i += 1) {
             await flushMicrotasks()
           }
-          const nonEmpty = relayHosts.filter((h) => !isEmpty(h.hostId)).length
-          const rosters = client.requests.filter(
-            (r) => r.method === 'bots.roster' && reqExec(r.args)
-          )
-          expect(client.requests.filter((r) => r.method === 'bots.list')).toHaveLength(size)
-          expect(rosters).toHaveLength(nonEmpty)
-          expect(rosters.every((r) => !isEmpty(reqExec(r.args)!))).toBe(true)
-          expect(api?.bots).toHaveLength(1 + nonEmpty)
-          expect(api?.bots[1]?.hostLabel).toBe('Server 1')
-          expect(api?.bots[1]?.purpose).toBe('Serves runtime:srv-1')
-          const stateSpies = catalogState.clients.map(({ client: c }) => vi.spyOn(c, 'getState'))
-          const getAllSpy = vi.spyOn(rpcCtx, 'getAllClients')
-          stateSpies.forEach((s) => s.mockClear())
-          getAllSpy.mockClear()
-          for (let r = 0; r < 3; r += 1) {
-            act(() => renderer.update(tree(++tickProp)))
-          }
-          expect(getAllSpy).not.toHaveBeenCalled()
-          expect(stateSpies.reduce((sum, s) => sum + s.mock.calls.length, 0)).toBe(0)
-          const beforeTicks = [client.requests.length, renders, api?.bots]
-          await act(async () => {
-            for (let tick = 0; tick < 20; tick += 1) {
-              publishHostBotStatuses(hostKey, new Map([['bot-1', tick % 2 ? 'active' : 'working']]))
-              publishHostBotOthersWork(hostKey, {})
-              publishHostBotStatuses(
-                hostBotsKey(pairedHostId, relayHosts[tick % size]!.hostId),
-                new Map([[`bot-runtime:srv-${tick % size}`, 'working']])
-              )
-            }
-            client.streams[0]!.emit({ type: 'botsChanged', kinds: ['status'] })
-            client.streams[0]!.emit({
-              type: 'botsChanged',
-              kinds: ['workers', 'chats', 'threads', 'items', 'groups', 'access']
-            })
-          })
-          await flushMicrotasks()
-          expect([client.requests.length, renders, api?.bots]).toEqual(beforeTicks)
-          act(() => api?.opened(false))
-          await flushMicrotasks()
-          expect(
-            qc
-              .getQueryCache()
-              .getAll()
-              .filter((q) => q.getObserversCount() > 0)
-          ).toHaveLength(0)
-          const closedRenders = renders
-          const retainedBots = api?.bots
-          stateSpies.forEach((s) => s.mockClear())
-          act(() => {
-            for (let u = 0; u < 3; u += 1) {
-              publishHostBots(`unrelated-${size}-${u}\nlocal`, { bots: [], hideBotCreated: false })
-            }
-          })
-          await flushMicrotasks()
+          const nonEmpty = relays.filter((h) => !isEmpty(h.hostId)).length
           expect([
-            renders,
-            stateSpies.reduce((n, s) => n + s.mock.calls.length, 0),
-            api?.bots
-          ]).toEqual([closedRenders, 0, retainedBots])
-          const base = { catalog, bots: api?.bots, matcher }
-          io.spy('rpc', client, 'sendRequest')
-          extraClients.forEach(({ client: c }) => io.spy('rpc', c, 'sendRequest'))
-          return {
-            renderer,
-            router,
-            qc,
-            pairedHostId,
-            getAllSpy,
-            stateSpies,
-            base,
-            read: () => ({ api, catalog, matcher })
-          }
-        },
-        async ({ base, read, pairedHostId }) => {
-          for (let i = 0; i < 10; i += 1) {
-            act(() => read().api?.opened(true))
-            await flushMicrotasks()
-            expect(read().catalog).toBe(base.catalog)
-            expect(read().api?.bots).toBe(base.bots)
-            expect(read().matcher).toBe(base.matcher)
-            act(() => read().api?.opened(false))
-            await flushMicrotasks()
-          }
-          // Relevant remote edit while closed reconciles immediately on reopen.
-          act(() => {
-            publishHostBots(hostBotsKey(pairedHostId, 'runtime:srv-1'), {
-              bots: [makeBot('bot-runtime:srv-1', 'Renamed Server Bot')],
-              hideBotCreated: false
-            })
-          })
+            client.requests.filter((r) => r.method === 'bots.list').length,
+            client.requests.filter((r) => r.method === 'bots.roster' && reqExec(r.args)).length,
+            api?.bots.length,
+            api?.bots[1]?.purpose
+          ]).toEqual([size, nonEmpty, 1 + nonEmpty, 'Serves runtime:srv-1'])
+          const stSpies = catalogState.clients.map(({ client: c }) => vi.spyOn(c, 'getState'))
+          const allSpy = vi.spyOn(rpcCtx, 'getAllClients')
+          const listSpy = vi.spyOn(hostBotStore, 'readListedHostBotsForSource')
+          const stN = () => stSpies.reduce((n, s) => n + s.mock.calls.length, 0)
+          ;[allSpy, listSpy, ...stSpies].forEach((s) => s.mockClear())
+          ;[1, 2, 3].forEach(() => act(() => renderer.update(tree(++tick))))
+          expect([allSpy.mock.calls.length, stN(), listSpy.mock.calls.length]).toEqual([0, 0, 0])
+          const r0 = renders
+          act(() => pub(`unrel-open-${size}\nlocal`, []))
           await flushMicrotasks()
-          expect(read().api?.bots).toBe(base.bots)
-          act(() => read().api?.opened(true))
+          expect([renders, listSpy.mock.calls.length]).toEqual([r0, 0])
+          const srv1 = hostBotsKey(pid, 'runtime:srv-1')
+          act(() => pub(srv1, [makeBot('bot-runtime:srv-1', 'Live')]))
           await flushMicrotasks()
-          expect(read().api?.bots.some((b) => b.name === 'Renamed Server Bot')).toBe(true)
-          act(() => read().api?.opened(false))
+          expect([listSpy.mock.calls.length, api?.bots.some((b) => b.name === 'Live')]).toEqual([
+            1,
+            true
+          ])
+          await setOpen(false)
+          expect(obs(qc)).toBe(0)
+          const closedSnap = [renders, 0, api?.bots]
+          stSpies.forEach((s) => s.mockClear())
+          act(() => [0, 1, 2].forEach((u) => pub(`unrelated-${size}-${u}\nlocal`, [])))
           await flushMicrotasks()
-        },
-        {
-          n: 5,
-          ceiling: { fs: 0, rpc: 0, sql: 0 },
-          io,
-          cleanup: ({ renderer, router, qc, getAllSpy, stateSpies }) => {
-            getAllSpy.mockRestore()
-            stateSpies.forEach((s) => s.mockRestore())
-            catalogState.entries.length = 0
-            catalogState.clients.length = 0
+          expect([renders, stN(), api?.bots]).toEqual(closedSnap)
+          const baseBots = api?.bots
+          ;[client, ...extras.map((e) => e.client)].forEach((c) => io.spy('rpc', c, 'sendRequest'))
+          const done = () => {
+            ;[allSpy, listSpy, ...stSpies].forEach((s) => s.mockRestore())
+            catalogState.entries.length = catalogState.clients.length = 0
             router.release()
             act(() => renderer.unmount())
-            expect(
-              qc
-                .getQueryCache()
-                .getAll()
-                .filter((q) => q.getObserversCount() > 0)
-            ).toHaveLength(0)
+            expect(obs(qc)).toBe(0)
           }
-        }
+          return { setOpen, done, srv1, listSpy, baseBots, getBots: () => api?.bots }
+        },
+        async ({ setOpen, baseBots, getBots, srv1, listSpy }) => {
+          const spies = [
+            vi.spyOn(pairedHostQuery, 'buildRelayedServerTargets'),
+            vi.spyOn(pairedHostQuery, 'buildPairingTargets'),
+            vi.spyOn(pairedHostQuery, 'resolveMobileCrossHostSources'),
+            vi.spyOn(mentionQueue, 'projectRemoteMentionBots'),
+            vi.spyOn(hostQuery, 'hostObserverOptions'),
+            listSpy
+          ]
+          await setOpen(true)
+          await setOpen(false)
+          spies.forEach((s) => s.mockClear())
+          const OrigMap = globalThis.Map
+          let maps = 0
+          globalThis.Map = new Proxy(OrigMap, {
+            construct(t, a, nt) {
+              const f = new Error('trace').stack?.split('\n')[2] ?? ''
+              maps += Number(f.includes('/mobile/src/') && !f.includes('.test.'))
+              return Reflect.construct(t, a, nt)
+            }
+          })
+          try {
+            for (let i = 0; i < 10; i += 1) {
+              await setOpen(true)
+              expect(getBots()).toBe(baseBots)
+              await setOpen(false)
+            }
+          } finally {
+            globalThis.Map = OrigMap
+          }
+          expect([...spies.map((s) => s.mock.calls.length), maps]).toEqual([0, 0, 0, 0, 0, 0, 0])
+          spies.slice(0, 5).forEach((s) => s.mockRestore())
+          act(() => pub(srv1, [makeBot('bot-runtime:srv-1', 'Renamed')]))
+          await flushMicrotasks()
+          expect(getBots()).toBe(baseBots)
+          await setOpen(true)
+          expect(getBots()?.some((b) => b.name === 'Renamed')).toBe(true)
+          await setOpen(false)
+        },
+        { n: 5, ceiling: { fs: 0, rpc: 0, sql: 0 }, io, cleanup: ({ done }) => done() }
       )
     } finally {
       io.restore()

@@ -13,7 +13,11 @@ import { readProbedHostCapabilities } from '../transport/connection/host-status-
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RelayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { readViewBase } from '../query/host-read-client'
-import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-query'
+import {
+  decodeHostStatusReply,
+  hostConnectionEpoch,
+  readHostStatusReply
+} from '../query/host-status-query'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -164,7 +168,8 @@ export async function readHostBots(
       return JSON.stringify([key, hostConnectionEpoch(client), install, returns])
     }
     const initial = client.getState?.() === 'connected' ? generation() : null
-    const capabilities = readProbedHostCapabilities(await readHostStatusReply(client, options))
+    const statusReply = await readHostStatusReply(client, options)
+    const capabilities = readProbedHostCapabilities(statusReply)
     if (!current()) {
       return { kind: 'unreadable' }
     }
@@ -201,7 +206,12 @@ export async function readHostBots(
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()
-    publishHostBots(key, read, source)
+    const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+    const verifiedInstall =
+      decodeHostStatusReply(statusReply)?.status?.hostDescriptor?.installationId ??
+      relayInstall(feed, exec) ??
+      null
+    publishHostBots(key, read, source, verifiedInstall)
     noteListedBots(client, key, read.bots)
     return read
   } catch {

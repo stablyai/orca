@@ -236,8 +236,8 @@ describe('useMobileNativeChatMentionBotMenu', () => {
       hostLabel: 'Mac'
     }
     const bots = makeBots([local, srv, cli])
-    const mounted = mountMenu(bots)
-    const rows = mounted
+    const m = mountMenu(bots)
+    const rows = m
       .api()
       .listed(mentionOf(''), [])
       .filter((r): r is Extract<MentionBotRow, { kind: 'bot' }> => r.kind === 'bot')
@@ -246,46 +246,26 @@ describe('useMobileNativeChatMentionBotMenu', () => {
       ['mac\nruntime:cloud\0shared', false],
       ['other\nlocal\0shared', false]
     ])
-    act(() => mounted.api().openChats(rows[1]!, mentionOf('')))
+    act(() => m.api().openChats(rows[1]!, mentionOf('')))
     expect(bots.readChats).not.toHaveBeenCalled()
     let tokens: (string | null)[] = []
-    act(() => {
-      tokens = rows.map((r) => mounted.api().pick(r, mentionOf('')))
-    })
+    act(() => void (tokens = rows.map((r) => m.api().pick(r, mentionOf('')))))
     expect(tokens).toEqual([
       '[Bot: Devex](bot:shared)',
       '[Bot: Devex](bot:shared@cloud)',
       '[Bot: Devex](bot:shared@client:i-mac)'
     ])
-    mounted.update(makeBots([local]))
+    m.update(makeBots([local]))
     let stale: string | null = 'x'
-    act(() => {
-      stale = mounted.api().pick(rows[1]!, mentionOf(''))
-    })
+    act(() => void (stale = m.api().pick(rows[1]!, mentionOf(''))))
     expect(stale).toBeNull()
-
-    // Pill lookup scopes by (server, client, id): missing local bot never borrows remote state.
     const pausedSrv: MentionBot = { ...srv, name: 'Backup', paused: true }
-    const cliBot: MentionBot = { ...cli, name: 'MacBot' }
-    expect(
-      findMentionBotForPill([pausedSrv, cliBot], { id: 'shared', name: 'Local' })
-    ).toBeUndefined()
-    expect(
-      findMentionBotForPill([local, pausedSrv, cliBot], { id: 'shared', name: 'Local' })?.key
-    ).toBe(local.key)
-    expect(
-      findMentionBotForPill([local, pausedSrv, cliBot], {
-        id: 'shared',
-        name: 'Old',
-        server: 'cloud'
-      })?.name
-    ).toBe('Backup')
-    expect(
-      findMentionBotForPill([local, pausedSrv, cliBot], {
-        id: 'shared',
-        name: 'Old',
-        client: 'i-mac'
-      })?.name
-    ).toBe('MacBot')
+    const all = [local, pausedSrv, { ...cli, name: 'MacBot' }]
+    expect([
+      findMentionBotForPill(all.slice(1), { id: 'shared', name: 'Local' }),
+      findMentionBotForPill(all, { id: 'shared', name: 'Local' })?.key,
+      findMentionBotForPill(all, { id: 'shared', name: 'Old', server: 'cloud' })?.name,
+      findMentionBotForPill(all, { id: 'shared', name: 'Old', client: 'i-mac' })?.name
+    ]).toEqual([undefined, local.key, 'Backup', 'MacBot'])
   })
 })
