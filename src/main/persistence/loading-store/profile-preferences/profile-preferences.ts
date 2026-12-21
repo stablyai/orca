@@ -135,7 +135,7 @@ export class ProfilePreferences {
       )
       const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
       // Never let a later unrelated flush persist an unconfirmed choice.
-      return {
+      const mutation = {
         value: undefined,
         writtenHostIds: [],
         rollback: () => {
@@ -149,9 +149,12 @@ export class ProfilePreferences {
             }
           }
         },
-        rollbackOnIndeterminate:
-          'agentCliUpdateMode' in updates || enablingRail || changesAudience(updates)
+        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
       }
+      if (changesAudience(updates)) {
+        mutation.rollbackOnIndeterminate = true
+      }
+      return mutation
     })
     publishLiveChanges(options.originWebContentsId)
     return this.getSettings()
