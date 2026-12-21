@@ -109,7 +109,7 @@
 7 src/renderer/src/components/editor/rich-markdown/commands/useRichMarkdownMenuController.ts
 1 src/renderer/src/components/editor/rich-markdown/document/useRichMarkdownReconcileRoundTrip.ts
 1 src/renderer/src/components/editor/rich-markdown/instance/useRichMarkdownEditorInstance.ts
-2 src/renderer/src/components/editor/rich-markdown/links/useLinkBubble.ts
+1 src/renderer/src/components/editor/rich-markdown/links/useLinkBubble.ts
 4 src/renderer/src/components/editor/rich-markdown/review/useRichMarkdownReviewController.ts
 1 src/renderer/src/components/editor/rich-markdown/review/useRichMarkdownReviewData.ts
 12 src/renderer/src/components/editor/rich-markdown/tables/RichMarkdownTableControls.tsx
@@ -333,7 +333,7 @@
 1 src/renderer/src/components/settings/navigation/useSettingsNavigationMetadata.ts
 1 src/renderer/src/components/settings/notifications/NotificationSoundSection.tsx
 1 src/renderer/src/components/settings/page/use-settings-interaction-controller.ts
-6 src/renderer/src/components/settings/privacy/PrivacyDiagnosticsSection.tsx
+5 src/renderer/src/components/settings/privacy/PrivacyDiagnosticsSection.tsx
 1 src/renderer/src/components/settings/privacy/PrivacyPane.tsx
 1 src/renderer/src/components/settings/quick-commands/QuickCommandsPane.tsx
 1 src/renderer/src/components/settings/repository/RepositoryFormatterSection.tsx

@@ -9,6 +9,7 @@ import type { WorkspaceIdentity } from '../../../../shared/window-ownership/wind
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { diffRecordMaps } from '../../../../shared/workspace-layout/published-layout/record-map-diff'
 import type {
   LayoutRecordChanges,
   PublishedEditorDraftRecord,
@@ -59,16 +60,11 @@ export function attachEditorDrafts(
   }
 }
 
-function sameDraft(a: EditorDraft | undefined, b: EditorDraft | undefined): boolean {
-  if (a === b) {
-    return true
-  }
-  if (!a || !b) {
-    return false
-  }
+function sameDraft(a: EditorDraft, b: EditorDraft): boolean {
   return (
-    a.dirtyDraftContent === b.dirtyDraftContent &&
-    a.lastKnownDiskSignature === b.lastKnownDiskSignature
+    a === b ||
+    (a.dirtyDraftContent === b.dirtyDraftContent &&
+      a.lastKnownDiskSignature === b.lastKnownDiskSignature)
   )
 }
 
@@ -77,27 +73,7 @@ export function diffEditorDraftMaps(
   before: Readonly<Record<string, EditorDraft>> | undefined,
   after: Readonly<Record<string, EditorDraft>> | undefined
 ): LayoutRecordChanges<PublishedEditorDraftRecord> | undefined {
-  const prev = before ?? {}
-  const next = after ?? {}
-  const set: PublishedEditorDraftRecord[] = []
-  for (const [key, draft] of Object.entries(next)) {
-    if (!sameDraft(prev[key], draft)) {
-      set.push({ key, ...draft })
-    }
-  }
-  const removed: string[] = []
-  for (const key of Object.keys(prev)) {
-    if (!(key in next)) {
-      removed.push(key)
-    }
-  }
-  if (set.length === 0 && removed.length === 0) {
-    return undefined
-  }
-  return {
-    ...(set.length > 0 ? { set } : {}),
-    ...(removed.length > 0 ? { removed } : {})
-  }
+  return diffRecordMaps(before, after, sameDraft, (key, draft) => ({ key, ...draft }))
 }
 
 /** Track which workspaces had session writes since the last flush and whether a single desktop window wrote them. */
