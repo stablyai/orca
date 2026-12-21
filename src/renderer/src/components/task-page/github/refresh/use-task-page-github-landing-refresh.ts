@@ -1,6 +1,5 @@
 import type { TaskPageGitHubSearchPaginationModel } from '../listing/use-task-page-github-search-pagination'
 import { useEffect } from 'react'
-import { useAppStore } from '@/store/index'
 import { runTaskPageGitHubLandingRefresh } from './task-page-github-landing-refresh-run'
 export function useTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPaginationModel) {
   const {
@@ -29,15 +28,6 @@ export function useTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
     githubWorkItemMutationQueryKey,
     unreachableTaskSourceHostKey
   ])
-  useEffect(
-    () => () => {
-      // Leaving Tasks ends the entry; a StrictMode remount still shows 'tasks'.
-      if (useAppStore.getState().activeView !== 'tasks') {
-        useAppStore.getState().consumeTaskOpenAct()
-      }
-    },
-    []
-  )
 
   // Nonce rerenders must not cancel shared in-flight/trailing bookkeeping; only true unmount does.
   return model

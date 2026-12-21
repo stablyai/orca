@@ -52,3 +52,25 @@ it("leaves an entry into GitLab for GitLab's list when the GitHub pass runs firs
     'gitlab'
   ])
 })
+
+it.each([
+  [
+    'another view',
+    () => useAppStore.getState().setActiveView('terminal'),
+    () => useAppStore.getState().setActiveView('tasks')
+  ],
+  [
+    'Settings',
+    () => useAppStore.getState().openSettingsPage(),
+    () => useAppStore.getState().closeSettingsPage()
+  ]
+])(
+  'spends an entry left for %s before any list pass, so the return is passive',
+  (_label, leave, back) => {
+    useAppStore.getState().openTaskPage({ taskSource: 'jira' }, { recordTasksInteraction: false })
+    leave()
+    back()
+    expect(useAppStore.getState().activeView).toBe('tasks')
+    expect(consume()).toBeNull()
+  }
+)
