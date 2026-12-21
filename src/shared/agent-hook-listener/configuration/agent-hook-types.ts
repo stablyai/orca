@@ -49,6 +49,8 @@ export type AgentHookInstallStatus = {
   /** Other files carrying this agent's managed hooks; configPath is the one state and detail describe. */
   additionalConfigPaths?: string[]
   managedHooksPresent: boolean
+  /** Overrides artifact presence when the provider also counts support files. */
+  hasManagedEntries?: boolean
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
   failureKind?: AgentHookInstallFailureKind

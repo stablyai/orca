@@ -13,6 +13,7 @@ import { removeCodexAccountHooks } from '../../codex/hooks/installation/codex-ho
 import { readCodexHookHomeStatus } from '../../codex/hooks/reconciliation/codex-hook-status'
 import { cursorHookService } from '../../cursor/hook-service'
 import { grokHookService } from '../../grok/hook-service'
+import { jcodeHookService } from '../../jcode/hook-service'
 import { getKiroStandaloneHooksStatus } from '../../kiro/standalone-hooks'
 import { KiroHookService } from '../../kiro/hook-service'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -330,6 +331,47 @@ describe('hook repairs on disk', () => {
       vi.unstubAllEnvs()
       dir.remove()
     }
+  })
+
+  it('keeps Jcode and Cursor off through retry and restart with their shared scripts intact', async ({
+    onTestFinished
+  }) => {
+    vi.stubEnv('JCODE_HOME', join(home.path, '.jcode'))
+    const { store } = profile(admitted(['jcode', 'cursor']))
+    const agents = ['jcode', 'cursor']
+    const services = [jcodeHookService, cursorHookService]
+    vi.mocked(getManagedAgentHookStatuses).mockImplementation(async (ids) =>
+      services.map((service) => service.getStatus()).filter(({ agent }) => ids?.includes(agent))
+    )
+    const published: unknown[] = []
+    onTestFinished(
+      onAgentHookOutcomes((_, row) => {
+        if (row) {
+          published.push(row)
+        }
+      })
+    )
+    const off = agents.map((agent) => ({ agent, present: false, failure: undefined }))
+    for (const service of services) {
+      const { agent, state } = service.install()
+      expect(state).toBe('installed')
+      vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [service.remove()])
+      await setAgentHookRow(store, { agent, enabled: false })
+    }
+    expect(store.getSettings().agentHookAdmission).toMatchObject({ selectedHookIds: [] })
+    expect.soft(await readAgentHookRows(store, agents)).toEqual(off)
+    for (const service of services) {
+      const { agent } = service.getStatus()
+      vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [service.remove()])
+      await setAgentHookRow(store, { agent, enabled: false, retry: true })
+      const ext = process.platform === 'win32' ? 'cmd' : 'sh'
+      expect(existsSync(join(home.path, '.orca', 'agent-hooks', `${agent}-hook.${ext}`))).toBe(true)
+    }
+    expect.soft(published).toEqual(off)
+    expect.soft(await readAgentHookRows(store, agents)).toEqual(off)
+    vi.resetModules()
+    const cold = await import('./agent-hook-enable-result')
+    expect(await cold.readAgentHookRows(profile(admitted([])).store, agents)).toEqual(off)
   })
 
   it('preserves a Grok startup opt-out through a switch to Terminal until explicitly enabled', async () => {
