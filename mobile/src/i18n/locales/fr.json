@@ -6573,6 +6573,7 @@
       "setupSubtitle": "Choisissez si vous souhaitez exécuter le setup de {{name}} avant de créer cet espace de travail.",
       "setupTitle": "Exécuter le script de setup ?",
       "skipSetupAndCreate": "Créer sans configuration",
+      "loadApprovalsFailed": "Impossible de charger les approbations actuelles du fichier orca.yaml.",
       "trustFailed": "Échec de l'approbation du script de setup."
     },
     "worktreeCreateRetry": {
