@@ -9,7 +9,8 @@ on:
     paths:
       # Ready PRs already run every contract on Linux in the unit/mobile suites; this adds macOS and Windows.
       - 'src/**/*.performance.test.*'
-      - 'mobile/**/*.performance.test.*'
+      - 'mobile/src/**/*.performance.test.*'
+      - 'mobile/scripts/**/*.performance.test.*'
       - 'mobile/vitest.config.ts'
       - 'mobile/vitest.setup.ts'
       - '.github/workflows/performance-contracts.yml'

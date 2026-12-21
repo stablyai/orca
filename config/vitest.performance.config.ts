@@ -49,9 +49,10 @@ export default defineConfig({
   ...vitestBaseConfig,
   test: {
     ...vitestBaseConfig.test,
-    onConsoleLog: (log, type) =>
-      vitestBaseConfig.test?.onConsoleLog?.(log, type) !== false &&
-      mobileVitestConfig.test?.onConsoleLog?.(log, type) !== false,
+    onConsoleLog: (log, type, entity) =>
+      entity?.project.name === 'mobile'
+        ? mobileVitestConfig.test?.onConsoleLog?.(log, type, entity)
+        : vitestBaseConfig.test?.onConsoleLog?.(log, type, entity),
     benchmark: { include: [] },
     retry: 0,
     projects: [desktopProject, mobileProject]
