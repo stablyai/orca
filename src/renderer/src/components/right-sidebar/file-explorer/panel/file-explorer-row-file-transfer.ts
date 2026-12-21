@@ -132,7 +132,7 @@ export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Pro
         throw new Error('Invalid remote URL')
       }
       link.hash = ''
-      await window.api.ui.writeClipboardText(link.href)
+      await window.api.ui.writeClipboardText(link.href, isCurrent)
     } catch {
       if (!isCurrent()) {
         return

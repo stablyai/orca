@@ -67,7 +67,11 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       }
     })
   }
-  function publishText(text: unknown, kind: ClipboardTextWriteKind = 'terminal'): Promise<void> {
+  function publishText(
+    text: unknown,
+    kind: ClipboardTextWriteKind = 'terminal',
+    confirmWrite?: () => Promise<boolean>
+  ): Promise<void> {
     if (typeof text !== 'string') {
       return Promise.reject(new Error('Clipboard text must be a string'))
     }
@@ -87,12 +91,17 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     return enqueue(async () => {
       try {
         const safeText = await deps.validate(text)
-        if (!wayland) {
+        // Ask only at the head of the queue, after validation and any Wayland staging.
+        const program = wayland ? await deps.helperPath() : undefined
+        if (confirmWrite && !(await confirmWrite())) {
+          return
+        }
+        if (program === undefined) {
           await deps.write(safeText, kind)
           return
         }
         const result = await deps.run({
-          program: await deps.helperPath(),
+          program,
           input: safeText,
           timeoutMs: 2000,
           stdio: ['pipe', 'ignore', 'ignore']

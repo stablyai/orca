@@ -136,8 +136,30 @@ export const uiClipboardAndWindowControlsApi = {
   },
   readClipboardImageThumbnail: (): Promise<ClipboardImageThumbnail | null> =>
     ipcRenderer.invoke('clipboard:readImageThumbnail'),
-  writeClipboardText: (text: string): Promise<void> =>
-    ipcRenderer.invoke('clipboard:writeText', text),
+  async writeClipboardText(text: string, isCurrent?: () => boolean): Promise<void> {
+    if (!isCurrent) {
+      return ipcRenderer.invoke('clipboard:writeText', text)
+    }
+    const id = crypto.randomUUID()
+    const unsubscribe = subscribeToIpc('clipboard:confirmWrite', (event, requestId) => {
+      if (requestId !== id) {
+        return
+      }
+      const port = event.ports[0]
+      try {
+        port.postMessage(isCurrent() === true)
+      } catch {
+        port.postMessage(false)
+      } finally {
+        port.close()
+      }
+    })
+    try {
+      await ipcRenderer.invoke('clipboard:writeText', text, id)
+    } finally {
+      unsubscribe()
+    }
+  },
   /** For a secret: cleared from the clipboard after a minute if it's still there. */
   writeSecretClipboardText: (text: string): Promise<{ clearsLater: boolean }> =>
     ipcRenderer.invoke('clipboard:writeSecretText', text),
