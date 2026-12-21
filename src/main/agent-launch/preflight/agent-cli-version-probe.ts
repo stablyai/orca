@@ -152,7 +152,7 @@ export async function readAgentCliVersion(
       : result.outputTruncated
         ? 'printed too much'
         : windows && isWindowsNoMemoryExitCode(result.code)
-          ? `exited ${result.code} (0xC0000017; Windows initialization can fail when PATH approaches 32,767 chars)`
+          ? `exited ${result.code} (0xC0000017 STATUS_NO_MEMORY; check PATH length against the Windows 32,767-character limit)`
           : `exited ${result.code ?? result.signal}`
     warn(why, output)
     return { version: null }

@@ -31,7 +31,7 @@ export function providerExitStatusText(
   }
   if (exit.code !== null) {
     if (platform === 'win32' && isWindowsNoMemoryExitCode(exit.code)) {
-      return `(code ${exit.code} / 0xC0000017; Windows initialization failed, which can be caused by an overly long PATH)`
+      return `(code ${exit.code} / 0xC0000017 STATUS_NO_MEMORY)`
     }
     return `(code ${exit.code})`
   }
