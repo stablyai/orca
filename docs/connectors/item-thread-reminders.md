@@ -1,6 +1,6 @@
 # Follow up on Item changes in the original Slack thread
 
-The Items host records status events for `needs_you`, `waiting` and `done`. A qualifying creation also counts. The desktop, paired mobile and CLI share the host write path. Choose one reminder producer per bot. Native-only mode suppresses plugin events for that bot. Independent scripts and native mail do not share delivery receipts.
+The Items host records status events for `needs_you`, `waiting` and `done`. A qualifying creation also counts. The desktop, paired mobile and CLI share the host write path. Choose one reminder producer per bot. Native-only mode suppresses plugin events for that bot while Bots is enabled. Independent scripts and native mail do not share delivery receipts.
 
 ## Enable internal reminders
 
@@ -12,7 +12,7 @@ No plugin or Slack token is needed. On a build containing this feature, start th
 | `ORCA_NATIVE_ITEM_REMINDER_PROFILE` | Exact absolute path returned by the host for this profile's user data directory |
 | `ORCA_NATIVE_ITEM_REMINDER_BOT`     | ID of one enabled bot in that profile                                           |
 
-The feature is off by default. Setting variables in a shell connected to an already running host does not change that host. Remove them and restart the host to stop delivery. Previously queued work can resume on re-enabling. If Bots is turned off while a write is in flight, an event already staged for native delivery stays in the native queue and is not published to plugins.
+The feature is off by default. Setting variables in a shell connected to an already running host does not change that host. Remove them and restart the host to stop delivery. Previously queued work can resume on re-enabling. The host chooses the producer when it dispatches each write. Turning Bots off during a write leaves its native reminder queued. Turning Bots on during a write leaves that event eligible for authorized plugin subscriptions only.
 
 While a bot is paused, pending reminders wait. New writes made during the pause do not enqueue reminders or publish plugin events. Resuming the bot retries existing reminders without replaying those writes. Events committed while the feature is disabled are not imported.
 

@@ -170,24 +170,22 @@ export function runtimeBotItems(runtime: {
       return
     }
     const botId = result.reminders.activeBot()
+    if (!botId) {
+      return
+    }
     const bot = runtime.bots().find(({ id }) => id === botId)
-    const threads = bot && !bot.paused && threadsFor(bot)
-    return botId && threads && threads.size ? { botId, threads } : undefined
+    // Native-only still owns the write when no thread is eligible for mail.
+    const threads = bot && !bot.paused ? threadsFor(bot) : undefined
+    return { botId, threads: threads ?? new Map() }
   }
-  runtime.db.onItemsCommitted = (path, event) => {
+  runtime.db.onItemsCommitted = (path, event, nativeBotId) => {
     if (path !== botItemsStoreFile(getProfileUserDataPath())) {
       return
     }
     try {
       result.reminders?.committed(event)
     } finally {
-      // The worker may have staged native mail before Bots was switched off.
-      if (
-        !event.reminder &&
-        publish &&
-        result.reminders?.activeBot() !== event.botId &&
-        interested?.() !== false
-      ) {
+      if (!event.reminder && publish && nativeBotId !== event.botId && interested?.() !== false) {
         const found = threadOf(event)
         const slack = found && slackPlaceOf(found.externalId)
         if (found && slack?.threadTs) {

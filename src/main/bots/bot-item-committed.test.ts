@@ -31,6 +31,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
   const db = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
   const workspaceId = folderWorkspaceKey('synthetic-folder')
   const actor = { kind: 'bot', botId: 'test-bot', chatId: 'synthetic-chat' } as const
+  const thread = { sessionId: actor.chatId, externalId: 'T123:C123:123.456', createdAt: 1 }
   const slackTeamId = 'T123'
   const records = join(dir, 'records.ndjson')
   const sqlite = join(dir, 'bot-items.sqlite')
@@ -101,12 +102,10 @@ it('forwards committed bot and owner status records only to the scoped worker', 
           externalConversations: [
             {
               source: 'slack',
-              externalId: 'T123:C123:123.456',
-              sessionId: actor.chatId,
+              ...thread,
               bot: { kind: 'bot', botId: actor.botId },
               agent: 'codex',
               paneKey: 'fixture',
-              createdAt: 1,
               title: 'PRIVATE THREAD NAME'
             }
           ]
@@ -117,12 +116,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
   })
   let worker: Awaited<ReturnType<typeof startPluginWorker>> | undefined
   try {
-    const binding = {
-      workspaceId,
-      sessionId: actor.chatId,
-      externalId: 'T123:C123:123.456',
-      createdAt: 1
-    }
+    const binding = { workspaceId, ...thread }
     expect(host.threadRemoved('deleted', binding)).toBe(false)
     roster = []
     expect(host.threadRemoved('deleted', binding)).toBe(true)
@@ -182,6 +176,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
         logWarning: () => console.warn
       })
     )
+    const owner = { kind: 'owner' } as const
     const items = host.store(false)
     const { uid } = await items.add(
       {
@@ -195,10 +190,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
       actor
     )
     await expect(
-      items.ownerStatus(
-        { uids: [uid, 'missing'], to: 'waiting', note: 'PRIVATE ROLLBACK' },
-        { kind: 'owner' }
-      )
+      items.ownerStatus({ uids: [uid, 'missing'], to: 'waiting', note: 'PRIVATE ROLLBACK' }, owner)
     ).rejects.toThrow('No such item')
     expect((await items.get(uid))?.status).toBe('working')
     let botsEnabled = true
@@ -218,18 +210,21 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     }
     const queue = new ItemReminders(native)
     host.reminders = queue
-    const block = (note: string, at: number) =>
-      items.ownerStatus({ uids: [uid], to: 'waiting', note }, { kind: 'owner' }, at)
+    const block = async (note: string, at: number) => {
+      const result = await items.ownerStatus({ uids: [uid], to: 'waiting', note }, owner, at)
+      return result.items[0]?.eventId ?? null
+    }
     paused = true
-    await block('paused', 2)
-    expect(activations).toEqual([])
+    const pausedWrite = block('paused', 2)
     paused = false
+    await pausedWrite
+    expect(activations).toEqual([])
     await queue.drain(1200002)
     expect(wakes).toEqual([])
     expect(await items.pendingReminders(actor.botId)).toEqual([])
     const writing = block('native', 3)
     botsEnabled = false
-    const nativeId = (await writing).items[0]?.eventId
+    const nativeId = await writing
     expect(await items.pendingReminders(actor.botId)).toMatchObject([{ eventId: nativeId }])
     await queue.drain(1200003)
     expect(wakes).toEqual([])
@@ -245,12 +240,23 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     ).toEqual([{ event: nativeId, delivery: 'wake_pending', verification: 'pending_verification' }])
     expect(mailbox.db.prepare('SELECT read FROM messages').all()).toEqual([{ read: 0 }])
     expect(activations).toEqual([])
+    botsEnabled = false
+    const disabled = await block('disabled', 4)
+    expect(activations).toEqual(['listener'])
+    const switching = block('PRIVATE BLOCKER', 5)
+    botsEnabled = true
+    const [waiting, enabled] = await Promise.all([switching, block('native again', 6)])
+    expect(await items.pendingReminders(actor.botId)).toMatchObject([{ eventId: enabled }])
+    expect(mailbox.db.prepare('SELECT event FROM item_reminders ORDER BY event').all()).toEqual([
+      { event: nativeId },
+      { event: enabled }
+    ])
+    expect(activations).toEqual(['listener', 'listener'])
     host.reminders = new ItemReminders({ ...native, botId: 'other-bot' })
     paused = true
-    await block('paused plugin', 4)
-    expect(activations).toEqual([])
+    await block('paused plugin', 7)
+    expect(activations).toHaveLength(2)
     paused = false
-    const waiting = await block('PRIVATE BLOCKER', 5)
     const needsYou = await items.set(
       uid,
       { status: 'needs_you', comment: 'PRIVATE QUESTION' },
@@ -260,10 +266,10 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     await items.comment(uid, 'PRIVATE RELAY RECEIPT', actor)
     const done = await items.ownerStatus(
       { uids: [uid], to: 'done', note: 'PRIVATE DELIVERY' },
-      { kind: 'owner' },
+      owner,
       20
     )
-    await items.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' })
+    await items.ownerStatus({ uids: [uid], to: 'done' }, owner)
     const expected = (eventId: number | null, status: string, occurredAt: number) => ({
       visible: true,
       event: {
@@ -276,16 +282,12 @@ it('forwards committed bot and owner status records only to the scoped worker', 
         slack: { teamId: slackTeamId, channelId: 'C123', threadTs: '123.456' }
       }
     })
-    expect(activations).toEqual(['listener', 'listener', 'listener'])
+    expect(activations).toEqual(Array(4).fill('listener'))
     await vi.waitFor(async () => {
-      const output = await readFile(records, 'utf8')
-      expect(
-        output
-          .trim()
-          .split('\n')
-          .map((line) => JSON.parse(line))
-      ).toEqual([
-        expected(waiting.items[0]?.eventId ?? null, 'waiting', 5),
+      const lines = (await readFile(records, 'utf8')).trim().split('\n')
+      expect(lines.map((line) => JSON.parse(line))).toEqual([
+        expected(disabled, 'waiting', 4),
+        expected(waiting, 'waiting', 5),
         expected(needsYou.eventId, 'needs_you', 10),
         expected(done.items[0]?.eventId ?? null, 'done', 20)
       ])

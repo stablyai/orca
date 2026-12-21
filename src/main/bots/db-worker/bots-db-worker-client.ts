@@ -51,7 +51,7 @@ export class BotsDbWorkerClient {
 
   recoverReminders?: () => void
   reminderScope?: (path: string) => BotsDbWorkerRequest['reminderScope']
-  onItemsCommitted?: (path: string, item: BotItemCommitted) => void
+  onItemsCommitted?: (path: string, item: BotItemCommitted, nativeBotId: string | undefined) => void
 
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
@@ -101,13 +101,13 @@ export class BotsDbWorkerClient {
           path,
           op,
           args,
-          ...(reminderScope ? { reminderScope } : {}),
+          ...(reminderScope?.threads.size ? { reminderScope } : {}),
           ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
         }),
         this.timeoutMs
       )
     } catch (error) {
-      if (reminderScope) {
+      if (reminderScope?.threads.size) {
         this.recoverReminders?.()
       }
       const message = error instanceof Error ? error.message : String(error)
@@ -120,7 +120,7 @@ export class BotsDbWorkerClient {
     if (response.ok) {
       for (const item of response.committed ?? []) {
         try {
-          this.onItemsCommitted?.(path, item)
+          this.onItemsCommitted?.(path, item, reminderScope?.botId)
         } catch {
           console.warn('[bots] Could not publish committed item event')
         }
