@@ -160,6 +160,8 @@ it('rename waits for main’s frame with no hold, draws on ok, and stays unchang
   expect(layoutApplyTestTransport.sentOfType('renameTab')).toMatchObject([
     { type: 'renameTab', tabId: termTabId, kind: 'custom', title: 'Build' }
   ])
+  // An applied title renames no agent session.
+  expect(layoutApplyTestTransport.sentOfType('renameTab')[0]).not.toHaveProperty('userRename')
 
   layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
   await main!.settle()
@@ -184,6 +186,22 @@ it('rename waits for main’s frame with no hold, draws on ok, and stays unchang
   expect(
     (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customLabel
   ).toBe('Build')
+})
+
+it('marks a name the user changed as a user rename, but not the same name committed again', async () => {
+  const { termTabId } = await localWorkspaceWithTabs()
+  layoutApplyTestTransport.answerWith('apply')
+
+  store.getState().setTabCustomTitle(termTabId, 'Build')
+  await main!.settle()
+  store.getState().setTabCustomTitle(termTabId, 'Build')
+  await main!.settle()
+
+  expect(
+    layoutApplyTestTransport
+      .sentOfType('renameTab')
+      .map((command) => ('userRename' in command ? command.userRename : undefined))
+  ).toEqual([true, undefined])
 })
 
 it('pin waits for main’s frame with no hold, draws on ok, and stays unchanged on refusal', async () => {

@@ -338,7 +338,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
           ? this.inResumeRecordOrder(apply)
           : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply()),
       'workspace' in command ? this.ownerWindowKeyForWorkspaceKey(command.workspace) : undefined
-    )
+    ).then((reply) => this.followUserTabRename(command, reply))
   }
 
   /** Display-only copies of paired-server layouts. */

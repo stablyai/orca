@@ -178,7 +178,9 @@ export const TerminalRename = lazyZodSchema(() =>
   TerminalHandle.extend({
     title: z.custom<string | null>((value) => value === null || typeof value === 'string', {
       message: 'Missing --title (pass empty string or null to reset)'
-    })
+    }),
+    // A title a client applied, not one the user typed: the tab's agent keeps its session name. Older hosts strip it.
+    recordInteraction: z.literal(false).optional()
   })
 )
 

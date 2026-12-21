@@ -165,7 +165,8 @@ export function buildWorkspaceLayoutPaneCommands() {
       title: z.union([z.string(), z.null()]),
       expected: z
         .object({ entityId: z.string(), executionHostId: z.string(), customTitle: z.string() })
-        .optional()
+        .optional(),
+      userRename: z.literal(true).optional()
     }),
     z.object({
       type: z.literal('renameTab'),

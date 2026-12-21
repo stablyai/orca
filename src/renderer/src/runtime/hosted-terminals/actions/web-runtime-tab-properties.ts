@@ -20,6 +20,8 @@ export function setWebRuntimeTabProps(args: {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   customTitle?: string | null
+  /** The user typed customTitle, so the host renames the tab's agent session too. */
+  userRename?: true
 }): boolean {
   const environmentId = runtimeEnvironmentIdUnlessTwin(
     useAppStore.getState(),
@@ -46,7 +48,8 @@ export function setWebRuntimeTabProps(args: {
           ...(args.color !== undefined ? { color: args.color } : {}),
           ...(args.isPinned !== undefined ? { isPinned: args.isPinned } : {}),
           ...(args.viewMode !== undefined ? { viewMode: args.viewMode } : {}),
-          ...(args.customTitle !== undefined ? { customTitle: args.customTitle } : {})
+          ...(args.customTitle !== undefined ? { customTitle: args.customTitle } : {}),
+          ...(args.userRename ? { userRename: true } : {})
         },
         timeoutMs: 15_000
       })

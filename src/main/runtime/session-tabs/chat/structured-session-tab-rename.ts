@@ -7,6 +7,8 @@ export type SessionTabProps = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   customTitle?: string | null
+  /** The user typed customTitle; absent, a client applied it. */
+  userRename?: true
 }
 
 export async function renameStructuredSessionConversation(

@@ -46,7 +46,8 @@ export function createTerminalTabAppearanceActions(
       // Why: a remote server's tab is named on that server, which republishes the name back here.
       const state = get()
       void import('@/runtime/hosted-terminals/actions/web-runtime-terminal-rename').then(
-        ({ renameHostTerminalTab }) => renameHostTerminalTab(state, tabId, title)
+        ({ renameHostTerminalTab }) =>
+          renameHostTerminalTab(state, tabId, title, opts?.recordInteraction !== false)
       )
       if (patchTerminalTabAppearance(set, tabId, { customTitle: title })) {
         scheduleRuntimeGraphSync()

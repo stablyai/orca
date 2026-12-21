@@ -1726,6 +1726,12 @@
         "unsupported": "Update Orca on {{host}} to change this setting there.",
         "updateFailed": "Could not update the setting on {{host}}."
       },
+      "sessionNameSync": {
+        "title": "Rename agent sessions with their tab",
+        "description": "When you rename a tab, Orca also renames the session of the agent running in it, by sending the agent’s own rename command once the agent is idle and its input is empty.",
+        "keywordSync": "sync",
+        "keywordResume": "resume"
+      },
       "installCliForTerminal": "Install the {{value0}} CLI to open it in a terminal.",
       "chatRuntime": "Chat runtime",
       "chatChoiceTitle": "Open as chat or CLI",

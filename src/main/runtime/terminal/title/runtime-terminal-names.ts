@@ -6,9 +6,14 @@ import type {
 import { RuntimeWorkspaceArchive } from '../../workspaces/archive/runtime-workspace-archive'
 
 export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
-  async renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename> {
+  /** `recordInteraction: false`: a title a client applied, not one the user typed. */
+  async renameTerminal(
+    handle: string,
+    title: string | null,
+    options?: { recordInteraction: false }
+  ): Promise<RuntimeTerminalRename> {
     // A terminal main owns is renamed in main's layout, with or without a window.
-    const mainRename = await this.renameTerminalInMainLayout(handle, title)
+    const mainRename = await this.renameTerminalInMainLayout(handle, title, options)
     if (mainRename) {
       return mainRename
     }
@@ -35,7 +40,7 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
       }
       for (const leaf of this.leaves.values()) {
         if (leaf.ptyId === pty.pty.ptyId) {
-          this.notifier?.renameTerminal(leaf.tabId, customTitle, leaf.worktreeId)
+          this.notifier?.renameTerminal(leaf.tabId, customTitle, leaf.worktreeId, options)
           return { handle, tabId: leaf.tabId, title }
         }
       }
@@ -43,13 +48,13 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
       // A window without this pane cannot publish the rename for paired clients.
       if (this.notifier?.renameTerminal && tabId) {
         this.publishUnrenderedTerminalTitle(pty.pty.worktreeId, tabId, customTitle)
-        this.notifier.renameTerminal(tabId, customTitle, list)
+        this.notifier.renameTerminal(tabId, customTitle, list, options)
       }
       return { handle, tabId, title }
     }
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
-    this.notifier?.renameTerminal(leaf.tabId, customTitle, leaf.worktreeId)
+    this.notifier?.renameTerminal(leaf.tabId, customTitle, leaf.worktreeId, options)
     return { handle, tabId: leaf.tabId, title }
   }
 

@@ -275,6 +275,9 @@ export type TabTitle =
       title: string | null
       replaceExisting?: true
       expected?: { entityId: string; executionHostId: string; customTitle: string }
+      /** The user typed this name (not a generated, default, resume or reopen title): the executing
+       *  host types it into the tab's sole agent as its session name. Older hosts strip it. */
+      userRename?: true
     }
   | { kind: 'aiVault'; title: AiVaultSessionTitle | null }
 

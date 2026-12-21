@@ -83,9 +83,16 @@ export function routeTerminalTabChangesThroughLayoutOwner(
       // the name on the tab.
       const chat = findRenamableUnifiedTab(get().unifiedTabsByWorktree, tabId)
       if (chat?.contentType !== 'agent-session') {
+        // Only a name the user changed renames the tab's agent session: applied titles and an
+        // unchanged name committed on blur do not.
+        const userRename =
+          opts?.recordInteraction === false ||
+          (terminalTab(get(), tabId)?.customTitle ?? null) === title
+            ? {}
+            : { userRename: true as const }
         route(
           tabId,
-          (id) => ({ type: 'renameTab', tabId: id, kind: 'custom', title }),
+          (id) => ({ type: 'renameTab', tabId: id, kind: 'custom', title, ...userRename }),
           () => actions.setTabCustomTitle(tabId, title, opts),
           opts?.recordInteraction === false ? undefined : recordTabsInteraction
         )
