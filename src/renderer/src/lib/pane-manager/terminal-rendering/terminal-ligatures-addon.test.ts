@@ -736,9 +736,50 @@ it('rejects calt lookups whose flags require mark filtering', async () => {
   )
 
   expect(loadBuffer(await (await flagged.blob!()).arrayBuffer())).toBeNull()
+  expect(loadBuffer(await (await plain.blob!()).arrayBuffer())).not.toBeNull()
 
   vi.stubGlobal('window', { queryLocalFonts: async () => [plain] })
   const pane = renderPane()
   await setImmediate()
   expect(pane.join('->')).toEqual([[0, 2]])
+})
+
+it('wraps a contextual type-1 delta into an unsigned glyph id', async () => {
+  const { loadBuffer } = await import('@xterm/addon-ligatures')
+  const hyphen = 773
+  const gt = 850
+  const wrapped = (hyphen - 32768) & 0xffff
+  // A signed modulo leaves 773-32768 negative, so the later ligature misses.
+  const face = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [buildType1Format1Subtable(hyphen, -32768)] },
+        {
+          lookupType: 6,
+          subtables: [
+            buildType6Format1Subtable(buildCoverageFormat1([hyphen]), [
+              [{ input: [gt], lookupRecords: [[0, 0]] }]
+            ])
+          ]
+        },
+        {
+          lookupType: 4,
+          subtables: [
+            buildType4Subtable(buildCoverageFormat1([wrapped]), [
+              [{ ligGlyph: 920, components: [gt, gt] }]
+            ])
+          ]
+        }
+      ],
+      [1, 2]
+    )
+  )
+  const font = loadBuffer(await (await face.blob!()).arrayBuffer())
+  expect(font).not.toBeNull()
+  expect(font?.findLigatureRanges('->>')).toEqual([[0, 3]])
+
+  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
+  const pane = renderPane()
+  await setImmediate()
+  expect(pane.join('->>')).toEqual([[0, 3]])
 })
