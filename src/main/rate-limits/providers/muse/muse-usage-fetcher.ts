@@ -8,6 +8,7 @@ import type {
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
+import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { resolveHiddenProbeCwd, withHiddenProbeCwdRecovery } from '../../../lib/hidden-probe-cwd'
 import { parseMuseUsageStdout } from './muse-usage-response'
 import { readMuseVersionFile, resolveMuseInstall } from './muse-install-layout'
@@ -91,7 +92,9 @@ export async function fetchMuseRateLimits(
 
   try {
     // Muse lives on the login-shell PATH, not Electron's.
-    const env = { ...(await resolveEnvironment()), ...MUSE_PROBE_ENV }
+    const baseEnv = await resolveEnvironment()
+    const env = { ...baseEnv, ...MUSE_PROBE_ENV }
+    inheritWindowsDiscoveryPath(baseEnv, env, options.platform ?? process.platform)
     const program = await resolve(TUI_AGENT_CONFIG.muse.detectCmd, {
       platform: options.platform ?? process.platform,
       env

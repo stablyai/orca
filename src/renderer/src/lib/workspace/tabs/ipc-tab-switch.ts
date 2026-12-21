@@ -12,6 +12,7 @@ import {
 import { activateCycledTabOnOwner } from '@/lib/workspace/tabs/cycled-tab-owner-activation'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
+import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -51,6 +52,8 @@ export function activateCyclableTab(store: AppStoreState, next: TypeCyclableTab)
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const worktreeId = store.activeWorktreeId
+  // A keyboard or switcher pick is the user acting on its workspace, as a tab click is.
+  noteUserWorkspaceSwitch(worktreeId)
   if (next.type === 'terminal') {
     store.setActiveTab(next.id)
     // Legacy terminal entity activation can choose another split copy; finish with exact unified ID.

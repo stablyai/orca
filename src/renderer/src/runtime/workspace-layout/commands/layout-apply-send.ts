@@ -116,6 +116,8 @@ export type WindowLayoutCommand =
       groupId?: string
       index?: number
       preview?: true
+      /** Editor tabs holding an unsaved draft: a preview among them is not replaced. */
+      dirtyTabIds?: string[]
       /** Absent from a switch-on open: main stamps the tab's time (ledger L186). */
       createdAt?: number
       split?: NewGroupSplit

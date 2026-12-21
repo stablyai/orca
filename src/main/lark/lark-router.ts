@@ -7,7 +7,11 @@ import { ConnectorPromptCards } from '../external-conversations/connector-prompt
 import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkNumber, asLarkString } from './lark-http-transport'
-import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
+import {
+  extractLarkMessageText,
+  isLarkAddressedToOther,
+  parseLarkConversationExternalId
+} from './lark-message-text'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
 import { runSerializedByKey } from './lark-topic-turn'
@@ -80,7 +84,13 @@ export class LarkRouter {
     if (!app || !bot || this.admission.isIgnoredSender(author, app.botOpenId)) {
       return
     }
-    this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())
+    this.deps.stateStore.recordSeenPerson(
+      app.appId,
+      event.senderOpenId,
+      '',
+      this.now(),
+      event.chatType === 'p2p' ? event.chatId : undefined
+    )
     const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
     if (event.chatType === 'p2p') {
       if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
@@ -125,6 +135,7 @@ export class LarkRouter {
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot,
+      addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
       bufferTeammate: Boolean(thread)
     })
     if (decision.kind === 'notice') {
