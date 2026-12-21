@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises'
+import { rename, rm } from 'node:fs/promises'
 import { join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
 import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
 import {
@@ -106,29 +106,76 @@ export async function writeSkillDeleteJournal(
   await writeSkillStateFile(skillDeleteJournalPath(stateDirectory, journal.canonicalPath), journal)
 }
 
-export async function readSkillDeleteRecoveryJournal(
+/** The journal file's JSON; null when absent. A parse failure throws SyntaxError. */
+async function readDeleteJournalJson(
   stateDirectory: string,
   canonicalPath: string
-): Promise<SkillDeleteJournalV1 | null> {
+): Promise<{ parsed: unknown } | null> {
   try {
-    const parsed: unknown = JSON.parse(
-      (
-        await readNodeFileWithinLimit(
-          skillDeleteJournalPath(stateDirectory, canonicalPath),
-          JOURNAL_MAX_BYTES
-        )
-      ).buffer.toString('utf8')
+    const { buffer } = await readNodeFileWithinLimit(
+      skillDeleteJournalPath(stateDirectory, canonicalPath),
+      JOURNAL_MAX_BYTES
     )
-    if (!isDeleteJournal(parsed, canonicalPath)) {
-      throw new Error('skill-delete-journal-invalid')
-    }
-    return parsed
+    return { parsed: JSON.parse(buffer.toString('utf8')) }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return null
     }
     throw error
   }
+}
+
+export async function readSkillDeleteRecoveryJournal(
+  stateDirectory: string,
+  canonicalPath: string
+): Promise<SkillDeleteJournalV1 | null> {
+  const read = await readDeleteJournalJson(stateDirectory, canonicalPath)
+  if (!read) {
+    return null
+  }
+  if (!isDeleteJournal(read.parsed, canonicalPath)) {
+    throw new Error('skill-delete-journal-invalid')
+  }
+  return read.parsed
+}
+
+/**
+ * This path's kept journal. Only one unusable for any path (unparsable, or invalid for its own
+ * canonical path) moves aside out of the `.json` scan; a valid journal of another spelling sharing
+ * the slot, a newer schema, or an I/O error throws and stays, so its staged folders are not stranded.
+ */
+export async function readSkillDeleteJournalOrSetAsideUnparsable(
+  stateDirectory: string,
+  canonicalPath: string
+): Promise<SkillDeleteJournalV1 | null> {
+  let read: { parsed: unknown } | null
+  try {
+    read = await readDeleteJournalJson(stateDirectory, canonicalPath)
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error
+    }
+    read = { parsed: undefined }
+  }
+  if (!read) {
+    return null
+  }
+  const parsed = read.parsed
+  const record: { schemaVersion?: unknown; canonicalPath?: unknown } | null =
+    typeof parsed === 'object' && parsed !== null ? parsed : null
+  if (typeof record?.schemaVersion === 'number' && record.schemaVersion > 1) {
+    throw new Error('skill-delete-journal-newer-schema')
+  }
+  const ownPath = typeof record?.canonicalPath === 'string' ? record.canonicalPath : null
+  if (ownPath !== null && isDeleteJournal(parsed, ownPath)) {
+    if (ownPath !== canonicalPath) {
+      throw new Error('skill-delete-journal-other-spelling')
+    }
+    return parsed
+  }
+  const path = skillDeleteJournalPath(stateDirectory, canonicalPath)
+  await rename(path, `${path}.unparsable-${Date.now()}`)
+  return null
 }
 
 export async function recoverSkillDeleteTransaction(

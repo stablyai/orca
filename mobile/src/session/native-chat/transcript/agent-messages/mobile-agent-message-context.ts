@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
+import { useMobileAgentMessageReadableName } from './mobile-agent-message-readable-name'
 import { parseOrcaSessionAddress } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import {
@@ -289,7 +290,8 @@ export function useMobileAgentMessageName(
     () => (sender && source ? source.name(sender, dispatchId) : agentMessageShownName(sender)),
     [source, sender, dispatchId]
   )
-  return useSyncExternalStore(subscribe, read, read)
+  const { agentType } = useMobileAgentMessageView(sender, dispatchId)
+  return useMobileAgentMessageReadableName(useSyncExternalStore(subscribe, read, read), agentType)
 }
 
 export function useMobileAgentMessageView(

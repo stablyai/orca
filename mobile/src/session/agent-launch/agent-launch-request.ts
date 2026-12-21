@@ -16,6 +16,7 @@ import {
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY
 } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
+import { agentSessionRowId } from '../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
 import type { WorkspaceCreateParams } from '../../new-workspace/creation/workspace-create-params'
 
@@ -135,8 +136,16 @@ function readStructuredLaunchTabId(source: unknown): string | undefined {
   ) {
     return undefined
   }
-  if ('tabId' in outcome && typeof outcome.tabId === 'string' && outcome.tabId.trim()) {
-    return outcome.tabId
+  const tabId =
+    'tabId' in outcome && typeof outcome.tabId === 'string' && outcome.tabId.trim()
+      ? outcome.tabId
+      : undefined
+  // The reply names the desktop's tab; the phone's session tabs name a chat by its session.
+  if ('sessionId' in outcome && typeof outcome.sessionId === 'string' && outcome.sessionId.trim()) {
+    return agentSessionRowId(outcome.sessionId, tabId)
+  }
+  if (tabId) {
+    return tabId
   }
   return 'handle' in outcome && typeof outcome.handle === 'string' && outcome.handle.trim()
     ? outcome.handle

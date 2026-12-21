@@ -6,7 +6,8 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import { useAppStore } from '@/store'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { findGithubWorkItemWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -66,10 +67,10 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
         handleUseWorkItem(item)
         return
       }
-      const result = activateAndRevealWorktree(currentAttached.id, {
+      const result = activateAndRevealWorktreeWithOutcome(currentAttached.id, {
         navigationIntent: 'user-open'
       })
-      if (result === false) {
+      if (!workspaceNavigationRequested(result)) {
         toast.error(
           item.type === 'pr'
             ? translate(

@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { editJsoncPath } from '../../../shared/json/jsonc-edit'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import {
   parseJsonWithoutByteOrderMark,
   splitByteOrderMark
@@ -47,7 +48,7 @@ export function markCopilotFolderTrusted(
   env?: Record<string, string | undefined>
 ): void {
   const absPath = canonicalize(workspacePath)
-  const copilotHome = env?.COPILOT_HOME?.trim()
+  const copilotHome = readEnvironmentVariable(env ?? {}, 'COPILOT_HOME')?.trim()
   const configDir = copilotHome && isAbsolute(copilotHome) ? copilotHome : join(home, '.copilot')
   const configPath = join(configDir, 'config.json')
   let originalText: string | null = null

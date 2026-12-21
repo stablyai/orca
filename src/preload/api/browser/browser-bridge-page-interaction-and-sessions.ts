@@ -145,11 +145,16 @@ export const browserPageInteractionAndSessionsApi = {
     return subscribeToIpc('browser:pane-focus', listener)
   },
   onOpenLinkInOrcaTab: (
-    callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
+    callback: (event: {
+      browserPageId: string
+      url: string
+      activate?: boolean
+      referrerToken?: string
+    }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { browserPageId: string; url: string; activate?: boolean }
+      data: { browserPageId: string; url: string; activate?: boolean; referrerToken?: string }
     ) => callback(data)
     return subscribeToIpc('browser:open-link-in-orca-tab', listener)
   },
@@ -220,6 +225,8 @@ export const browserPageInteractionAndSessionsApi = {
     return subscribeToIpc('browser:guestEscape', listener)
   },
   sessionListProfiles: () => ipcRenderer.invoke('browser:session:listProfiles'),
+  sessionGetDefaultProfile: (): Promise<string | null> =>
+    ipcRenderer.invoke('browser:session:getDefaultProfile'),
   onSessionProfilesChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
     return subscribeToIpc('browser:session:profilesChanged', listener)
@@ -239,6 +246,10 @@ export const browserPageInteractionAndSessionsApi = {
   identitySet: (mode: BrowserUserAgentMode) => ipcRenderer.invoke('browser:identity:set', mode),
   sessionDeleteProfile: (args: { profileId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:session:deleteProfile', args),
+  sessionSetDefaultProfile: (args: {
+    profileId: string | null
+  }): Promise<{ defaultProfileId: string | null } | null> =>
+    ipcRenderer.invoke('browser:session:setDefaultProfile', args),
   sessionImportCookies: (args: BrowserProfileCookieImportArgs) =>
     ipcRenderer.invoke('browser:session:importCookies', args),
   sessionImportCookiesForClientHost: (args: BrowserClientHostCookieImportArgs) =>
