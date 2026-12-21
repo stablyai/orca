@@ -12,8 +12,6 @@ import {
 } from './windows-guarded-cmd-hook-command'
 import { createManagedCommandMatcher } from './managed-hook-command-matching'
 import { wrapWindowsHookCommand } from './windows-hook-command'
-import { getAntigravityManagedCommand } from '../../../antigravity/hook-command'
-import { ANTIGRAVITY_EVENTS } from '../../../antigravity/hook-events'
 
 const ENV = { SystemRoot: 'C:\\Windows' }
 
@@ -68,8 +66,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     })
     expect(createManagedCommandMatcher('copilot-hook.cmd')(quotedWithArg!)).toBe(true)
 
-    // Non-`{}` exact replies (Cursor beforeSubmitPrompt, Antigravity Stop) refuse cmd fast path so
-    // they emit the exact quoted JSON via encoded PowerShell without breaking Go cmd /c quoting.
+    // Non-`{}` exact replies (e.g. Cursor beforeSubmitPrompt) refuse cmd fast path unless allowJsonObjectFallback is set.
     expect(
       buildWindowsGuardedCmdHookCommand(stopPath, {
         fallbackStdout: '{"continue":true}',
@@ -79,56 +76,10 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     expect(
       buildWindowsGuardedCmdHookCommand(stopPath, {
         fallbackStdout: '{"decision":""}',
+        allowJsonObjectFallback: true,
         env: ENV
       })
-    ).toBeNull()
-    const safeStopWrapped = wrapWindowsGuardedBatchHookCommand(stopPath, {
-      fallbackStdout: '{"decision":""}',
-      stdinMayStayOpen: true,
-      env: ENV
-    })
-    expect(safeStopWrapped).toMatch(
-      /^C:\/Windows\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe -NoProfile -EncodedCommand /
-    )
-    expect(safeStopWrapped).not.toContain('"')
-    const decodedSafeStop = decodeEncodedPowerShell(safeStopWrapped)
-    expect(decodedSafeStop).toContain(
-      `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { Write-Output '{"decision":""}'; exit 0 };`
-    )
-    expect(decodedSafeStop).toContain(`Write-Output '{"decision":""}'; exit 0`)
-    expect(createManagedCommandMatcher('antigravity-stop.cmd')(safeStopWrapped)).toBe(true)
-    expect(shouldRepairOrphanedWindowsHookCommand(safeStopWrapped)).toBe(false)
-
-    // Prove getAntigravityManagedCommand directly on Windows Stop with SystemRoot=C:\Windows.
-    const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
-    const prevSystemRoot = process.env.SystemRoot
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    process.env.SystemRoot = 'C:\\Windows'
-    try {
-      const stopEvent = ANTIGRAVITY_EVENTS.find((e) => e.eventName === 'Stop')!
-      const agyWinStop = getAntigravityManagedCommand(
-        'C:\\Users\\dev\\.orca\\agent-hooks\\antigravity-hook.cmd',
-        stopEvent
-      )
-      expect(agyWinStop).toMatch(
-        /^C:\/Windows\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe -NoProfile -EncodedCommand /
-      )
-      expect(agyWinStop).not.toContain('"')
-      const decodedAgyStop = decodeEncodedPowerShell(agyWinStop)
-      expect(decodedAgyStop).toContain(
-        `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { Write-Output '{"decision":""}'; exit 0 };`
-      )
-      expect(decodedAgyStop).toContain(`Write-Output '{"decision":""}'; exit 0`)
-    } finally {
-      if (hostPlatform) {
-        Object.defineProperty(process, 'platform', hostPlatform)
-      }
-      if (prevSystemRoot === undefined) {
-        delete process.env.SystemRoot
-      } else {
-        process.env.SystemRoot = prevSystemRoot
-      }
-    }
+    ).toBe(withFallback)
 
     // Argv-tokenized form for JCode (forward-slash exe + single-quoted /c argument).
     const argvCmd = buildWindowsGuardedCmdHookCommand(jcodePath, { quoting: 'argv', env: ENV })
@@ -325,6 +276,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
         })
         const stopCmd = wrapWindowsGuardedBatchHookCommand(stopPath, {
           fallbackStdout: '{"decision":""}',
+          allowJsonObjectFallback: true,
           stdinMayStayOpen: true
         })
         const quotedStopCmd = wrapWindowsGuardedBatchHookCommand(stopPath, {
@@ -384,7 +336,9 @@ describe('Windows guarded cmd.exe batch hook command', () => {
           expect(outsidePreTool).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
           const outsideStop = runViaCmd(stopCmd, baseEnv)
           expect(outsideStop).toMatchObject({ code: 0, stderr: '', timedOut: false })
-          expect(JSON.parse(outsideStop.stdout.trim())).toEqual({ decision: '' })
+          expect(JSON.parse(outsideStop.stdout.trim())).toEqual(
+            preToolCmd.includes('-EncodedCommand') ? { decision: '' } : {}
+          )
 
           for (const paneEnv of paneEnvs) {
             rmSync(hooksDir, { recursive: true, force: true })
@@ -401,7 +355,9 @@ describe('Windows guarded cmd.exe batch hook command', () => {
             expect(missingStop.code).toBe(0)
             expect(missingStop.stderr).toBe('')
             expect(missingStop.timedOut).toBe(false)
-            expect(JSON.parse(missingStop.stdout.trim())).toEqual({ decision: '' })
+            expect(JSON.parse(missingStop.stdout.trim())).toEqual(
+              preToolCmd.includes('-EncodedCommand') ? { decision: '' } : {}
+            )
 
             // Present scripts execute and return their output.
             mkdirSync(hooksDir, { recursive: true })

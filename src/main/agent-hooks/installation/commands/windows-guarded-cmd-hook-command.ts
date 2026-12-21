@@ -55,12 +55,13 @@ function resolveSafeWindowsCmdExe(env: NodeJS.ProcessEnv = process.env): string 
 function resolveCmdFallbackLiteral(options: {
   fallbackStdout?: string
   fallbackJsonObject?: boolean
+  allowJsonObjectFallback?: boolean
 }): string | null | undefined {
   if (options.fallbackStdout !== undefined) {
-    if (options.fallbackStdout === '{}') {
+    if (options.fallbackStdout === '{}' || options.allowJsonObjectFallback) {
       return '{}'
     }
-    // Non-`{}` replies (e.g. `{"continue":true}`, `{"decision":""}`) hold quotes that break cmd parsing.
+    // Non-`{}` replies (e.g. `{"continue":true}`) hold quotes that break cmd/PowerShell parsing.
     return null
   }
   return options.fallbackJsonObject ? '{}' : undefined
@@ -82,6 +83,7 @@ export function buildWindowsGuardedCmdHookCommand(
     args?: readonly string[]
     fallbackStdout?: string
     fallbackJsonObject?: boolean
+    allowJsonObjectFallback?: boolean
     quoting?: WindowsGuardedCmdQuoting
     env?: NodeJS.ProcessEnv
   } = {}
@@ -127,6 +129,7 @@ export function wrapWindowsGuardedBatchHookCommand(
     args?: readonly string[]
     hookEnv?: Record<string, string>
     fallbackStdout?: string
+    allowJsonObjectFallback?: boolean
     stdinMayStayOpen?: boolean
     quoting?: WindowsGuardedCmdQuoting | 'encoded-only'
     utf8?: boolean
@@ -139,6 +142,7 @@ export function wrapWindowsGuardedBatchHookCommand(
       : buildWindowsGuardedCmdHookCommand(scriptPath, {
           args: options.args,
           fallbackStdout: options.fallbackStdout,
+          allowJsonObjectFallback: options.allowJsonObjectFallback,
           quoting: options.quoting,
           env: options.env
         })

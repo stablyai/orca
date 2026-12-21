@@ -1,6 +1,9 @@
 import { rmSync } from 'node:fs'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { listClaudeProfileHomes } from '../claude-accounts/profiles/claude-profile-homes'
+import {
+  listClaudeProfileHomes,
+  listClaudeProfileHomesAsync
+} from '../claude-accounts/profiles/claude-profile-homes'
 import type { AgentHookSource } from '../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { SFTPWrapper } from 'ssh2'
 import type {
@@ -15,15 +18,22 @@ import {
   writeHooksJsonRemote
 } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
+import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { getManagedScript } from './hooks/hook-script'
-import { removeClaudeAgentViewRemote, removeClaudeAgentView } from './agent-view/agent-view-install'
+import {
+  removeClaudeAgentViewRemote,
+  refreshClaudeAgentView,
+  removeClaudeAgentView
+} from './agent-view/agent-view-install'
 import {
   getWindowsClaudeHookExecutablePath,
   getWindowsClaudeHookFileStatus,
   installWindowsClaudeHookExecutable,
-  installWindowsClaudeHookFiles
+  installWindowsClaudeHookFiles,
+  refreshWindowsClaudeHookFiles
 } from './hooks/windows-hook-files'
 
+import { getManagedStatusLineScript } from './hooks/statusline-script'
 // oxfmt-ignore
 import { installClaudeManagedStatusLine, retireClaudeManagedStatusLine } from './hooks/statusline-install'
 import { refuseProfileAtDefaultHome } from './hooks/claude-profile-hook-target'
@@ -38,12 +48,12 @@ import {
   getRemoteConfigPath,
   getStatusLineInstallMarkerPath,
   getStatusLineScriptFileName,
+  getStatusLineScriptPath,
   findManagedEventHookForms,
   removeManagedHooks,
   removeManagedStatusLine,
   type ClaudeCompatibleHookSettings
 } from './hooks/hook-settings'
-import { refreshClaudeManagedScriptsAndEntries } from './hooks/claude-hook-entry-refresh'
 import { claudeAcceptsExecFormHooks } from './cli-capabilities/claude-hook-event-versions'
 import {
   getInstalledManagedEventHookForms,
@@ -156,12 +166,26 @@ export class ClaudeHookService {
   }
 
   async refreshManagedScripts(): Promise<void> {
-    await refreshClaudeManagedScriptsAndEntries({
-      agent: this.options.agent,
-      settings: this.options.settings,
-      payload: this.managedScript(),
-      usesWindowsEntry: this.usesWindowsEntry
-    })
+    if (this.options.agent === 'claude') {
+      const profiles = await listClaudeProfileHomesAsync(getAppEnvironment().getPath('userData'))
+      for (const configDir of [undefined, ...profiles]) {
+        await refreshClaudeAgentView(getConfigPath(this.options.settings, configDir)).catch(
+          (error: unknown) => {
+            console.warn('[agent-hooks] Claude agent view refresh failed', error)
+          }
+        )
+      }
+    }
+    const scriptPath = getManagedScriptPath(this.options.settings)
+    const payload = this.managedScript()
+    await (this.usesWindowsEntry
+      ? refreshWindowsClaudeHookFiles(scriptPath, payload)
+      : refreshManagedScriptIfPresent(scriptPath, payload))
+    // Refresh existing statusline scripts without creating new installs.
+    await refreshManagedScriptIfPresent(
+      getStatusLineScriptPath(this.options.settings),
+      getManagedStatusLineScript('local')
+    )
   }
 
   install(options: ClaudeHookTargetOptions = {}): AgentHookInstallStatus {

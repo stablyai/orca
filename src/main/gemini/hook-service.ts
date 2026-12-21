@@ -6,6 +6,12 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
+  buildManagedCommandHook,
+  MANAGED_HOOK_TIMEOUT_MILLISECONDS,
+  type HookDefinition,
+  type HooksConfig
+} from '../agent-hooks/installation/configuration/hook-config-schema'
+import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -29,7 +35,6 @@ import {
   buildWindowsHookEnvironmentGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
-import { scanManagedGeminiEntries, withManagedGeminiHooks } from './gemini-hook-entry-refresh'
 
 // Gemini has no permission-prompt hook, so approvals cannot produce an Orca waiting state.
 // Gemini uses BeforeTool; remove stale Claude-style PreToolUse registrations below.
@@ -107,23 +112,51 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   ].join('\n')
 }
 
+/** Orca's Gemini hooks replace any it wrote earlier; the user's own hooks stay. */
+function withManagedGeminiHooks(
+  config: HooksConfig,
+  command: string,
+  scriptFileName: string
+): HooksConfig['hooks'] {
+  // Match filenames so moved scripts replace stale registrations rather than duplicating them.
+  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
+  const nextHooks = { ...config.hooks }
+  const managedEvents = new Set<string>(GEMINI_EVENTS)
+
+  for (const [eventName, definitions] of Object.entries(nextHooks)) {
+    if (managedEvents.has(eventName)) {
+      continue
+    }
+    if (!Array.isArray(definitions)) {
+      continue
+    }
+    const cleaned = removeManagedCommands(definitions, isManagedCommand)
+    if (cleaned.length === 0) {
+      delete nextHooks[eventName]
+    } else {
+      nextHooks[eventName] = cleaned
+    }
+  }
+
+  for (const eventName of GEMINI_EVENTS) {
+    const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
+    const cleaned = removeManagedCommands(current, isManagedCommand)
+    const definition: HookDefinition = {
+      // Gemini hook timeouts use milliseconds.
+      hooks: [buildManagedCommandHook(command, MANAGED_HOOK_TIMEOUT_MILLISECONDS)]
+    }
+    nextHooks[eventName] = [...cleaned, definition]
+  }
+  return nextHooks
+}
+
 function remoteError(configPath: string, detail: string): AgentHookInstallStatus {
   return { agent: 'gemini', state: 'error', configPath, managedHooksPresent: false, detail }
 }
 
 export class GeminiHookService {
   async refreshManagedScripts(): Promise<void> {
-    const scriptPath = getManagedScriptPath()
-    await refreshManagedScriptIfPresent(scriptPath, getManagedScript())
-    const scan = await scanManagedGeminiEntries(
-      getConfigPath(),
-      getManagedCommand(scriptPath),
-      getManagedScriptFileName(),
-      GEMINI_EVENTS
-    )
-    if (scan.outdated) {
-      this.install(scan.events, { onlyOwnedEvents: true })
-    }
+    await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
   }
 
   getStatus(): AgentHookInstallStatus {
@@ -170,10 +203,7 @@ export class GeminiHookService {
     return { agent: 'gemini', state, configPath, managedHooksPresent, detail }
   }
 
-  install(
-    events: readonly (typeof GEMINI_EVENTS)[number][] = GEMINI_EVENTS,
-    options: { onlyOwnedEvents?: boolean } = {}
-  ): AgentHookInstallStatus {
+  install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
     const config = readHooksJson(configPath)
@@ -188,20 +218,8 @@ export class GeminiHookService {
     }
 
     const command = getManagedCommand(scriptPath)
-    const result = withManagedGeminiHooks(
-      config,
-      command,
-      getManagedScriptFileName(),
-      GEMINI_EVENTS,
-      { events, onlyOwnedEvents: options.onlyOwnedEvents }
-    )
-    if (options.onlyOwnedEvents && !result.changed) {
-      return this.getStatus()
-    }
-    config.hooks = result.hooks
-    if (!options.onlyOwnedEvents || result.wroteEvent) {
-      writeManagedScript(scriptPath, getManagedScript())
-    }
+    config.hooks = withManagedGeminiHooks(config, command, getManagedScriptFileName())
+    writeManagedScript(scriptPath, getManagedScript())
     writeHooksJson(configPath, config)
     return this.getStatus()
   }
@@ -223,8 +241,7 @@ export class GeminiHookService {
         // A save after the read is kept; re-read and redo the merge on the user's revision.
         const next = {
           ...snapshot.config,
-          hooks: withManagedGeminiHooks(snapshot.config, command, 'gemini-hook.sh', GEMINI_EVENTS)
-            .hooks
+          hooks: withManagedGeminiHooks(snapshot.config, command, 'gemini-hook.sh')
         }
         if (
           await writeHooksJsonRemote(sftp, remoteConfigPath, next, { computedFrom: snapshot.raw })

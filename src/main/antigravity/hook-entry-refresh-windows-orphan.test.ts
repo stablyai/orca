@@ -19,6 +19,7 @@ vi.mock('../agent-hooks/installation/scripts/managed-hook-script-path', async ()
 })
 
 import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
+import { getSystem32ExePath } from '../windows/windows-command-paths'
 import { AntigravityHookService } from './hook-service'
 
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
@@ -111,15 +112,7 @@ it('repairs orphaned args-split PowerShell and cmd.exe Windows entries when scri
       args: foreignCmdArgs,
       timeout: 15
     })
-    // Stop requires exact `{"decision":""}` and routes through quote-free encoded PowerShell.
-    const expectedStop = wrapWindowsHookCommand(
-      stopScript,
-      {},
-      {
-        fallbackStdout: '{"decision":""}',
-        stdinMayStayOpen: true
-      }
-    )
+    const expectedStop = `${getSystem32ExePath('cmd.exe')} /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}^& exit 0)) ^& if exist ${stopScript} (call ${stopScript} 2^>nul ^|^| exit /b 0) else (echo {})`
     expect(after.Stop[2].command).toBe(expectedStop)
     expect(after.Stop[3].command).toBe(expectedStop)
     const repairedRaw = readFileSync(configPath(), 'utf8')

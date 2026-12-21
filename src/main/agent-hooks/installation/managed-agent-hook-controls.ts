@@ -121,18 +121,11 @@ async function runInstaller(
   }
 }
 
-// Refresh owned scripts and existing entries before CLI presence gating; skip disabled agents.
-async function refreshExistingManagedScripts(
-  disabled: ReadonlySet<string>,
-  options: InstallOptions
-): Promise<void> {
+// Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
+async function refreshExistingManagedScripts(options: InstallOptions): Promise<void> {
   const allowed = options.agents ? new Set(options.agents) : null
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
-    if (
-      (allowed !== null && !allowed.has(agent)) ||
-      disabled.has(agent) ||
-      (options.shouldContinue && !options.shouldContinue(agent))
-    ) {
+    if (allowed !== null && !allowed.has(agent)) {
       continue
     }
     try {
@@ -147,14 +140,9 @@ export async function installManagedAgentHooks(
   settings: ManagedHookSettings = null,
   options: InstallOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
+  await refreshExistingManagedScripts(options)
   const installers = selectedInstallers(options)
-  if (!isAgentStatusHooksEnabled(settings)) {
-    return installers.map(([agent]) =>
-      skippedStatus(agent, 'hooks_disabled', 'Agent status hooks are disabled in Settings.')
-    )
-  }
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
-  await refreshExistingManagedScripts(disabled, options)
   const enabledInstallers = installers.filter(([agent]) => !disabled.has(agent))
   const targets = enabledInstallers.flatMap(([agent]) => {
     const target = getManagedAgentHookTarget(agent)
