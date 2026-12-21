@@ -261,16 +261,6 @@ export function createHostSwitchHandoverHooks(
         lookups.delete(sessionId)
         return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)
       }
-      const permissionMode = queuedPickPermissionMode(
-        target.agent,
-        target.permissionMode,
-        latest,
-        ctx.deps.configuredPermissionMode
-      )
-      if (permissionMode !== mode) {
-        lookups.delete(sessionId)
-        return 'continue'
-      }
       lookups.delete(sessionId)
       const opts = filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options)
       const st = latest.stagedTargetSelection
@@ -283,16 +273,17 @@ export function createHostSwitchHandoverHooks(
           ? st.changedBy
           : undefined
       const source = derived || admittedExternal ? ('default-follow' as const) : undefined
-      await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
+      const updated = await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,
         options: opts,
-        permissionMode,
+        permissionMode: mode,
+        pickedPermissionMode: target.permissionMode,
         clientMessageId: submission.clientMessageId,
         ...(source && { source }),
         ...(changedBy && { changedBy })
       })
-      return 'ready'
+      return updated ? 'ready' : 'continue'
     },
     clearSession: (sessionId: string) => void lookups.delete(sessionId),
     dispose: () => {
