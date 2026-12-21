@@ -1,5 +1,10 @@
 import { X } from 'lucide-react'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { findIndexedFolderWorkspaceOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '../../store/types'
 import { getTabRootStateClasses } from '../tab-bar/strip/drop-indicator'
@@ -22,29 +27,48 @@ import { WORKSPACE_GRID_VIEW_CELL_ACTION_ATTR } from './workspace-grid-view-cell
 const FOCUSED_CELL_INDICATOR_CLASSES =
   'pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-foreground'
 
+// Ids repeat across hosts (STA-4343): the cell's own host names it first, then any row as before.
+function findCellWorktree(
+  state: GridViewCatalogState,
+  workspaceId: string,
+  hostId: ExecutionHostId | undefined
+) {
+  return (
+    (hostId ? findKnownWorktreeById(state, workspaceId, hostId) : undefined) ??
+    findKnownWorktreeById(state, workspaceId)
+  )
+}
+
 function selectWorkspaceGridViewCellTitle(
   state: GridViewCatalogState,
   workspaceId: string,
-  workspacePath: string
+  workspacePath: string,
+  hostId: ExecutionHostId | undefined
 ): string {
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
-    const folder = selectFolderWorkspaces(state).find((row) => row.id === scope.folderWorkspaceId)
+    const folders = selectFolderWorkspaces(state)
+    const folder =
+      (hostId ? findIndexedFolderWorkspaceOwner(folders, scope.folderWorkspaceId, hostId) : null) ??
+      folders.find((row) => row.id === scope.folderWorkspaceId)
     return folder?.name.trim() || basename(workspacePath)
   }
-  const worktree = findKnownWorktreeById(state, workspaceId)
+  const worktree = findCellWorktree(state, workspaceId, hostId)
   return (worktree ? resolveWorktreeDisplayName(worktree) : '') || basename(workspacePath)
 }
 
 function selectWorkspaceGridViewCellRepoName(
   state: Omit<GridViewCatalogState, 'repos'> & Pick<AppState, 'repos'>,
-  workspaceId: string
+  workspaceId: string,
+  hostId: ExecutionHostId | undefined
 ): string | null {
   if (parseWorkspaceKey(workspaceId)?.type === 'folder') {
     return null
   }
-  const repoId = findKnownWorktreeById(state, workspaceId)?.repoId
-  return state.repos.find((repo) => repo.id === repoId)?.displayName ?? null
+  const repoId = findCellWorktree(state, workspaceId, hostId)?.repoId
+  const repos = state.repos.filter((repo) => repo.id === repoId)
+  const repo = repos.find((row) => getRepoExecutionHostId(row) === hostId) ?? repos[0]
+  return repo?.displayName ?? null
 }
 
 /** A cell's title and project, plus the name its controls announce. */
@@ -53,11 +77,12 @@ export function useWorkspaceGridViewCellName(
   workspacePath: string
 ): { title: string; repoName: string | null; spokenName: string } {
   const t = useTranslate()
+  const hostId = useAppStoreKey('workspaceGridViewHostIdById', (hosts) => hosts[workspaceId])
   const title = useAppStoreFields(GRID_VIEW_CATALOG_FIELDS, (state) =>
-    selectWorkspaceGridViewCellTitle(state, workspaceId, workspacePath)
+    selectWorkspaceGridViewCellTitle(state, workspaceId, workspacePath, hostId)
   )
   const repoName = useAppStoreFields(GRID_VIEW_CATALOG_FIELDS, (state) =>
-    selectWorkspaceGridViewCellRepoName(state, workspaceId)
+    selectWorkspaceGridViewCellRepoName(state, workspaceId, hostId)
   )
   // Why the project: two projects' `main` branches would otherwise announce the same name.
   const spokenName = repoName
