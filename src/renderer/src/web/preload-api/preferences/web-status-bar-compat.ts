@@ -141,7 +141,9 @@ function buildFallbackStatusBarCandidates(
 ): StatusBarItem[][] {
   const candidates: StatusBarItem[][] = []
   const pushUnique = (list: StatusBarItem[]) => {
+    // Never turn a non-empty request into an explicit empty list that clears the host's status bar.
     if (
+      (list.length === 0 && requested.length > 0) ||
       statusBarItemsEqual(list, requested) ||
       candidates.some((existing) => statusBarItemsEqual(existing, list))
     ) {

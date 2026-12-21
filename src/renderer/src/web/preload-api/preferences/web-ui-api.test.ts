@@ -212,6 +212,10 @@ it('persists Ports toggles even when an older-host viewer still has mistral-vibe
   // Turn Ports back on while mistral-vibe is still present: older host still accepts Ports.
   await ui.set({ statusBarItems: [...withoutPortsWithVibe, 'ports'] })
   expect(olderHost.getHostItems()).toContain('ports')
+
+  // Sending only an unsupported item must not fall back to [] and clear the older host's list.
+  await ui.set({ statusBarItems: ['mistral-vibe'] })
+  expect(olderHost.getHostItems()).toContain('ports')
 })
 
 it('recovers status-bar toggles on pre-tolerance strict hosts and downgraded hosts', async () => {
