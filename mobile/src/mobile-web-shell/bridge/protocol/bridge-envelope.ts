@@ -97,6 +97,7 @@ export const BridgeInitStorageSchema = z
 
 export const BridgeSendRequestOptionsSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
+  responseTimeoutMs: z.number().int().positive().optional(),
   budgetSpansConnect: z.boolean().optional(),
   failWhenDisconnected: z.boolean().optional()
 })
@@ -146,6 +147,7 @@ const BridgeClientMessageSchema = z.discriminatedUnion('type', [
     botItemLinks: z.literal(true).optional().catch(undefined),
     // Pages that scope /h/[hostId]/group/[groupId] by executionHost say so; older pages would run on the paired desktop.
     relayedGroupRooms: z.literal(true).optional().catch(undefined),
+    workspacePeerRoutes: z.literal(true).optional().catch(undefined),
     // Pages that read `connectorReturn` frames say so; older pages never receive one.
     connectorReturnFrames: z.literal(true).optional().catch(undefined)
   }),
@@ -291,6 +293,7 @@ const BridgeHostMessageSchema = z.union([
     // The status the shell's compatibility gate already read; older shells omit it and the page asks.
     // Opaque here: the page's status gate validates it with the reader it already loads.
     hostStatus: salvagedOptional('hostStatus', z.looseObject({})).optional(),
+    hostStatusComplete: salvagedOptional('hostStatusComplete', z.boolean()).optional(),
     storage: BridgeInitStorageSchema.optional(),
     refreshTerminalShortcuts: salvagedOptional('refreshTerminalShortcuts', z.boolean()).optional(),
     /**

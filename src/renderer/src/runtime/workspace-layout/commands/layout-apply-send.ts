@@ -5,6 +5,7 @@ import {
 } from '@/lib/workspace/ownership/resolve-owner'
 import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
 import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-frame-position'
+import { translateLocalGroupRatios } from './layout-apply-group-ratios'
 import { holdTabPaneTree } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
@@ -116,6 +117,8 @@ export type WindowLayoutCommand =
       groupId?: string
       index?: number
       preview?: true
+      /** Editor tabs holding an unsaved draft: a preview among them is not replaced. */
+      dirtyTabIds?: string[]
       /** Absent from a switch-on open: main stamps the tab's time (ledger L186). */
       createdAt?: number
       split?: NewGroupSplit
@@ -132,6 +135,7 @@ export type WindowLayoutCommand =
       split?: NewGroupSplit
     }
   | { type: 'promotePreviewTab'; tabId: string }
+  | { type: 'clearEditorFileUntitled'; fileId: string }
   | {
       type: 'openRoomTab'
       tabId: string
@@ -221,7 +225,9 @@ export function sendLayoutApply(
   const tabHold = tabHolds.length > 0 ? holdDrawnTabs(tabHolds) : null
   const { replied, release } = releaseLayoutApplyHolds(command.type, [hold, tabHold])
   const target: RuntimeClientTarget = server
-    ? { kind: 'environment', environmentId: server.route.environmentId }
+    ? server.viaDesktopMain
+      ? { kind: 'local' }
+      : { kind: 'environment', environmentId: server.route.environmentId }
     : { kind: 'local' }
   const { framed } = handlers
   const stopWatching =
@@ -258,10 +264,11 @@ export function sendLayoutApply(
   callLayoutApply(
     target,
     worktreeId,
-    server?.command ?? command,
+    server?.command ?? translateLocalGroupRatios(worktreeId, command),
     answer,
     onReplied,
-    server ? undefined : handlers.call
+    server ? undefined : handlers.call,
+    server?.route.environmentId
   )
   return true
 }

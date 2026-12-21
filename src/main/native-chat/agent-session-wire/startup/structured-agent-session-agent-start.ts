@@ -6,6 +6,8 @@ import type {
   ProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionArgumentProblem } from '../../../../shared/agent-session/failures/agent-session-argument-problem'
+import { restoreKeptChatAfterRefusal } from './structured-agent-session-kept-agent'
+import { stalledStructuredAgentReplay } from './structured-agent-session-replay-progress'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
 import {
   agentSessionRefusalFromReference,
@@ -78,7 +80,8 @@ export async function claimStructuredAgentSessionAgent(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
   startedFor?: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  retryAccount?: AgentSessionAccountHome
 ): Promise<StructuredAgentSessionStartClaim> {
   try {
     context.deps.store.requireWritableRecord(sessionId)
@@ -106,7 +109,15 @@ export async function claimStructuredAgentSessionAgent(
       sessionId,
       startedFor,
       (lock, attemptId, accountFence) =>
-        runStart(context, sessionId, startedFor, lock, attemptId, telemetryCallerKey, accountFence)
+        runStart(
+          context,
+          sessionId,
+          startedFor,
+          lock,
+          attemptId,
+          telemetryCallerKey,
+          retryAccount ?? accountFence
+        )
     )
   }
 }
@@ -163,6 +174,9 @@ async function runStart(
   telemetryCallerKey?: string,
   accountFence?: AgentSessionAccountHome
 ): Promise<StructuredAgentSessionResumeOutcome> {
+  if (await stalledStructuredAgentReplay(context, sessionId, startedFor, lock)) {
+    return { ...failedStructuredAgentSessionStart(), aborted: true }
+  }
   // Never start beside a closing child; unverifiable exit refuses the restart.
   const closed = await joinClosingStructuredAgentSessionChild(context, sessionId, lock)
   if (!closed.ok) {
@@ -199,6 +213,15 @@ async function runStart(
       ...(accountFence ? { accountFence } : {}),
       onAcquisitionFailed: (error) => {
         acquisitionError = error
+        restoreKeptChatAfterRefusal(
+          context,
+          sessionId,
+          startedFor,
+          attemptId,
+          lock.signal,
+          error,
+          startStructuredAgentSessionAgentForOperation
+        )
       },
       onAborted: () => {
         aborted = true

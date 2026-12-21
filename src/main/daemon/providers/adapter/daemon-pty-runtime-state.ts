@@ -43,8 +43,8 @@ import type {
   DaemonPtyRouterDataEvent,
   DaemonPtyRouterExitEvent
 } from '../../protocol/daemon-pty-router-events'
-import type { ReadRunningWslDistros } from '../wsl/daemon-wsl-bridge-exit'
-import { WslBridgeBootIdentity } from '../wsl/daemon-wsl-bridge-boot-identity'
+import type { ReadRunningWslDistros } from '../wsl/daemon-wsl-pane-exit'
+import { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
 
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 
@@ -78,7 +78,7 @@ export type DaemonIdleRetirementResult =
 
 export abstract class DaemonPtyRuntimeState {
   protected readonly readRunningWslDistros: ReadRunningWslDistros | undefined
-  protected readonly wslBridgeBootIdentity: WslBridgeBootIdentity
+  protected readonly wslBridgeBootIdentity: WslPaneBootIdentity
   readonly protocolVersion: number
   protected socketPath: string
   protected tokenPath: string
@@ -95,10 +95,14 @@ export abstract class DaemonPtyRuntimeState {
   protected historyManager: HistoryManager | null
   protected historyReader: HistoryReader | null
   protected respawnFn: DaemonPtyAdapterOptions['respawn'] | null
+  protected onAuthenticatedIdentity: DaemonPtyAdapterOptions['onAuthenticatedIdentity'] | null
+  protected onIdleRetirementAccepted: DaemonPtyAdapterOptions['onIdleRetirementAccepted'] | null
   protected runtimeDir: string | null
   protected packagedAppVersion: string | null
   protected pendingRespawnAdoptionRelease: (() => void) | null = null
   protected respawnAdoptionClosed = false
+  protected permanentlyClosed = false
+  protected clientDisconnectedForTeardown = false
   protected idleRetirementAdmissionClosed = false
   protected idleRetirementState: 'open' | 'checking' | 'retiring' | 'unverifiable' = 'open'
   protected respawnPromise: Promise<void> | null = null
@@ -161,6 +165,7 @@ export abstract class DaemonPtyRuntimeState {
   protected pausedProducerSessionIds = new Set<string>()
   protected backgroundedSessionIds = new Set<string>()
   protected producerResumesOwedOnReconnect = new Set<string>()
+  protected readonly removeRuntimeDisconnectListener: () => void
   protected static CHECKPOINT_INTERVAL_MS = 5_000
   protected static PERIODIC_CHECKPOINT_DEADLINE_MS = 15_000
   protected static MAX_CONCURRENT_CHECKPOINTS = 4
@@ -241,8 +246,10 @@ export abstract class DaemonPtyRuntimeState {
       : null
     this.historyReader = opts.historyPath ? new HistoryReader(opts.historyPath) : null
     this.respawnFn = opts.respawn ?? null
+    this.onAuthenticatedIdentity = opts.onAuthenticatedIdentity ?? null
+    this.onIdleRetirementAccepted = opts.onIdleRetirementAccepted ?? null
     this.readRunningWslDistros = opts.readRunningWslDistros
-    this.wslBridgeBootIdentity = opts.wslBridgeBootIdentity ?? new WslBridgeBootIdentity()
+    this.wslBridgeBootIdentity = opts.wslBridgeBootIdentity ?? new WslPaneBootIdentity()
     this.runtimeDir = opts.runtimeDir ?? opts.profileScope ?? null
     this.packagedAppVersion = opts.packagedAppVersion ?? null
     this.supportsCheckpoints = this.protocolVersion >= 4
@@ -252,7 +259,13 @@ export abstract class DaemonPtyRuntimeState {
       this.protocolVersion >= SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION
     this.supportsStartupIngress = supportsPtyStartupIngress(this.protocolVersion)
     trackDaemonConnectionOrdinal(this.client)
-    this.client.onDisconnected(() => {
+    const removeConnect = this.client.connectedListeners.add(() => {
+      const identity = this.client.getDaemonIdentity()
+      if (identity) {
+        this.onAuthenticatedIdentity?.(identity)
+      }
+    })
+    const removeDisconnect = this.client.onDisconnected(() => {
       this.ptyInventory.reset()
       if (!this.respawnAdoptionClosed) {
         this.writeRecoveryAttempted = false
@@ -266,57 +279,40 @@ export abstract class DaemonPtyRuntimeState {
       this.pausedProducerSessionIds.clear()
       this.observeAuditFailure('transport_closed')
     })
+    this.removeRuntimeDisconnectListener = () => {
+      removeConnect()
+      removeDisconnect()
+    }
   }
 
-  supportsGitCredentialGuardHost(): boolean {
-    return this.protocolVersion >= GIT_CREDENTIAL_GUARD_HOST_PROTOCOL_VERSION
-  }
-
-  // Snapshot authority requires this adapter to own the session, not just support its protocol.
-  canProvideAuthoritativeBufferSnapshot(id: string): boolean {
-    return this.supportsAuthoritativeBufferSnapshots && this.activeSessionIds.has(id)
-  }
-
+  supportsGitCredentialGuardHost = (): boolean =>
+    this.protocolVersion >= GIT_CREDENTIAL_GUARD_HOST_PROTOCOL_VERSION
+  canProvideAuthoritativeBufferSnapshot = (id: string): boolean =>
+    this.supportsAuthoritativeBufferSnapshots && this.activeSessionIds.has(id)
   protected get canDelegateBackgroundToDaemon(): boolean {
     return (
       this.supportsAuthoritativeBufferSnapshots &&
       supportsMode2031UnsubscribeFact(this.protocolVersion)
     )
   }
-
-  getHistoryManager(): HistoryManager | null {
-    return this.historyManager
-  }
-
-  getLastAuthenticatedDaemonIdentity(): DaemonEndpointIdentity | null {
-    return this.lastAuthenticatedIdentity ? { ...this.lastAuthenticatedIdentity } : null
-  }
-
-  getLastAuditObservation(): DaemonAuditObservation | null {
-    return this.lastAuditObservation
-  }
-
+  getHistoryManager = (): HistoryManager | null => this.historyManager
+  getLastAuthenticatedDaemonIdentity = (): DaemonEndpointIdentity | null =>
+    this.lastAuthenticatedIdentity ? { ...this.lastAuthenticatedIdentity } : null
+  isPermanentlyClosed = (): boolean => this.permanentlyClosed
+  getLastAuditObservation = (): DaemonAuditObservation | null => this.lastAuditObservation
   onDaemonIdentityChanged(listener: (event: DaemonIdentityChangeEvent) => void): () => void {
     this.identityChangeListeners.push(listener)
     return () => removeDaemonListener(this.identityChangeListeners, listener)
   }
-
   onAuditEligibilityObservation(
     listener: (observation: DaemonAuditObservation) => void
   ): () => void {
     this.auditObservationListeners.push(listener)
     return () => removeDaemonListener(this.auditObservationListeners, listener)
   }
-
-  supportsAgentSessionClaims(): boolean {
-    return this.protocolVersion >= AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
-  }
-
-  providesAgentSessionOwnerListings(_ptyId: string): boolean {
-    return this.supportsAgentSessionClaims()
-  }
-
-  supportsAgentSessionCreateOperations(): boolean {
-    return this.protocolVersion >= AGENT_SESSION_CREATE_OPERATION_DAEMON_PROTOCOL_VERSION
-  }
+  supportsAgentSessionClaims = (): boolean =>
+    this.protocolVersion >= AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
+  providesAgentSessionOwnerListings = (_ptyId: string): boolean => this.supportsAgentSessionClaims()
+  supportsAgentSessionCreateOperations = (): boolean =>
+    this.protocolVersion >= AGENT_SESSION_CREATE_OPERATION_DAEMON_PROTOCOL_VERSION
 }

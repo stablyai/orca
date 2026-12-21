@@ -4,6 +4,7 @@ import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
+import type { ClaudeRuntimeAuthPreparation } from './runtime-auth-types'
 
 export const CLAUDE_AUTH_ENV_VARS = [
   'ANTHROPIC_API_KEY',
@@ -35,11 +36,11 @@ export function applyClaudeEnvPatch(
   patch: ClaudeEnvPatch,
   options?: { stripAuthEnv?: boolean; platform?: NodeJS.Platform }
 ): Record<string, string | undefined> {
+  const platform = options?.platform ?? process.platform
   if (options?.stripAuthEnv) {
     for (const key of CLAUDE_AUTH_ENV_VARS) {
       delete baseEnv[key]
     }
-    const platform = options.platform ?? process.platform
     for (const key of Object.keys(baseEnv)) {
       const normalized = platform === 'win32' ? key.toUpperCase() : key
       if (
@@ -51,6 +52,18 @@ export function applyClaudeEnvPatch(
     }
   }
 
+  const setPatchedKey = (key: string, value: string): void => {
+    if (platform === 'win32') {
+      const upper = key.toUpperCase()
+      for (const existing of Object.keys(baseEnv)) {
+        if (existing !== key && existing.toUpperCase() === upper) {
+          delete baseEnv[existing]
+        }
+      }
+    }
+    baseEnv[key] = value
+  }
+
   for (const key of [
     CLAUDE_PROFILE_POINTER_ENV,
     CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -58,17 +71,37 @@ export function applyClaudeEnvPatch(
   ] as const) {
     const value = patch[key]
     if (value) {
-      baseEnv[key] = value
+      setPatchedKey(key, value)
     }
   }
   if (patch.CLAUDE_CONFIG_DIR) {
-    baseEnv.CLAUDE_CONFIG_DIR = patch.CLAUDE_CONFIG_DIR
+    setPatchedKey('CLAUDE_CONFIG_DIR', patch.CLAUDE_CONFIG_DIR)
   }
   if (patch.ANTHROPIC_CUSTOM_HEADERS !== undefined) {
-    baseEnv.ANTHROPIC_CUSTOM_HEADERS = patch.ANTHROPIC_CUSTOM_HEADERS
+    setPatchedKey('ANTHROPIC_CUSTOM_HEADERS', patch.ANTHROPIC_CUSTOM_HEADERS)
   }
 
   return baseEnv
+}
+
+/** Routes a launch to its prepared account. A saved account drops only the inherited
+ *  CLAUDE_CODE_OAUTH_TOKEN, which outranks its login; other Anthropic auth (API key, gateway,
+ *  Bedrock, custom headers) stays, as in the terminal claude function. Returns the dropped keys. */
+export function applyClaudeLaunchPreparation(
+  env: Record<string, string | undefined>,
+  preparation: Pick<ClaudeRuntimeAuthPreparation, 'envPatch' | 'provenance'>,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  const dropped = preparation.provenance.startsWith('profile:')
+    ? Object.keys(env).filter(
+        (key) => (platform === 'win32' ? key.toUpperCase() : key) === 'CLAUDE_CODE_OAUTH_TOKEN'
+      )
+    : []
+  for (const key of dropped) {
+    delete env[key]
+  }
+  applyClaudeEnvPatch(env, preparation.envPatch, { platform })
+  return dropped
 }
 
 /** Missing account metadata defaults to the host runtime. */
@@ -84,7 +117,7 @@ export function isHostManagedClaudeAccount(
   )
 }
 
-function isAuthLikeCustomHeaders(value: string | undefined): boolean {
+export function isAuthLikeCustomHeaders(value: string | undefined): boolean {
   if (!value) {
     return false
   }

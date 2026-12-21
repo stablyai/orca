@@ -5,17 +5,22 @@ import {
 } from './claude-plugin-skill-sources'
 import type { SkillScanRoot } from './skill-discovery-sources'
 
-/** Skill roots of the plugins Claude and Antigravity load for a workspace. */
+/** Skill roots of the plugins Claude and Antigravity load for a home or workspace. */
 export async function discoverPluginSkillSources(args: {
   homeDir: string
-  cwd: string
+  /** Null holds Claude plugins back, e.g. while their config dir sits on a stopped WSL distro. */
+  claudeConfigDir: string | null
+  cwd?: string
   signal?: AbortSignal
 }): Promise<SkillScanRoot[]> {
+  const { homeDir, claudeConfigDir, cwd, signal } = args
   const [claude, antigravity] = await Promise.all([
-    discoverClaudePluginSkillInstalls(args).then((installs) =>
-      applyClaudePluginManifestNames(installs, args.signal)
-    ),
-    discoverAntigravityPluginSkillSources(args)
+    claudeConfigDir === null
+      ? []
+      : discoverClaudePluginSkillInstalls({ claudeConfigDir, cwd, signal }).then((installs) =>
+          applyClaudePluginManifestNames(installs, signal)
+        ),
+    discoverAntigravityPluginSkillSources({ homeDir, signal })
   ])
   return [...claude, ...antigravity]
 }

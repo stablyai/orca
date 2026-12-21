@@ -212,6 +212,10 @@ export const CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE = 'slack.tools'
 // The cloud takes a reply's `choices` and routes a press of one as its presser's message. Kept out
 // of CONNECTOR_CLOUD_FEATURES, as post.schedule is.
 export const CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE = 'reply.choices'
+// The cloud attaches `choice: { postId, index }` on routed choice-button presses and honours
+// `clearChoices: true` on `edit` to drop kept buttons. Kept out of CONNECTOR_CLOUD_FEATURES,
+// as reply.choices is.
+export const CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE = 'reply.choices.ref'
 // The cloud takes a reply's `card` and posts it to Slack. Kept out of CONNECTOR_CLOUD_FEATURES,
 // as reply.choices is.
 export const CONNECTOR_CLOUD_REPLY_CARD_FEATURE = 'reply.card'
@@ -241,6 +245,11 @@ export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 export const CONNECTOR_ANSWER_TEXT_FEATURE = 'answer.text'
 // A machine feature: it takes a send's `resume`, which continues a chat whose newest turn failed.
 export const CONNECTOR_RESUME_FEATURE = 'resume'
+// Re-exported from item-ask-messages.ts; kept out of CONNECTOR_FEATURES and CONNECTOR_CLOUD_FEATURES.
+export {
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
+} from './item-ask-messages.js'
 export const ConnectorHelloResponseSchema = z.object({
   helloRev: SequenceSchema,
   features: z.array(z.string()).optional(),

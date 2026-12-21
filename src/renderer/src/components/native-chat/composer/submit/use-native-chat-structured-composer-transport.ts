@@ -21,7 +21,7 @@ import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agen
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 
 function nativeChatSessionAttachmentNotReadyNotice(
@@ -138,8 +138,8 @@ export function useNativeChatStructuredComposerTransport(args: {
   const mcpTray = useNativeChatMcpTray(props.sessionId, props.isVisible)
   const { fork, sideChat } = forks
   // Turned off while one shows: the read restarts without asking, and this hides what it held.
-  const showsPromptSuggestions = useAppStore((state) =>
-    nativeChatShowsPromptSuggestions(state.settings)
+  const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
+    nativeChatShowsPromptSuggestions(settings)
   )
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
@@ -161,6 +161,7 @@ export function useNativeChatStructuredComposerTransport(args: {
           ? {
               open: () =>
                 openNativeChatAccountUsageModal({
+                  provider: props.agent,
                   sessionId: props.sessionId,
                   target: props.target
                 })
@@ -194,7 +195,11 @@ export function useNativeChatStructuredComposerTransport(args: {
           )
         )
       },
-      dispatchCommand: (text: string, onSent?: () => void) =>
+      dispatchCommand: (
+        text: string,
+        onSent?: () => void,
+        options?: { requireConfirmed?: boolean }
+      ) =>
         dispatchStructuredAgentSessionComposerCommand(
           text,
           {
@@ -217,7 +222,8 @@ export function useNativeChatStructuredComposerTransport(args: {
               : {}),
             ...(mcpPanel ? { openMcpPanel: mcpPanel.open } : {})
           },
-          onSent
+          onSent,
+          options
         ).then(localizeStructuredComposerOutcome),
       ...(changeThreadGoal
         ? {

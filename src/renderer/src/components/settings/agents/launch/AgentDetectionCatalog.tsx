@@ -10,7 +10,7 @@ import { AgentCatalogRowHost } from './AgentCatalogRowHost'
 import type { AgentCatalogRowHost as RowHost } from './agent-catalog-row-placement'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupScrollRows } from '../../section-layout/SettingsGroup'
 import { AGENTS_INSTALLED_SECTION_ID } from '../agents-search'
 
 export function AgentDetectionCatalog({
@@ -95,14 +95,13 @@ export function AgentDetectionCatalog({
         }
         id={AGENTS_INSTALLED_SECTION_ID}
         tabIndex={-1}
-        className="space-y-8 scroll-mt-8 outline-none"
+        className="space-y-10 scroll-mt-8 outline-none"
       >
         {sections.map(({ agents, installed }) => (
           <Fragment key={installed ? 'installed' : 'available'}>
             {!installed ? afterInstalled : null}
             <SettingsGroup
-              bodyRef={installed ? installedBody : availableBody}
-              className="has-[[data-settings-group-body]:empty]:hidden"
+              className={agents.length === 0 ? 'hidden' : undefined}
               title={
                 installed ? (
                   <span className="flex flex-wrap items-center gap-2">
@@ -157,7 +156,17 @@ export function AgentDetectionCatalog({
                   </Button>
                 ) : undefined
               }
-            />
+            >
+              <SettingsGroupScrollRows
+                rowCount={agents.length}
+                label={
+                  installed
+                    ? t('auto.components.settings.AgentsPane.02e0143be5', 'Installed')
+                    : t('auto.components.settings.AgentsPane.e8da2af684', 'Available to install')
+                }
+                rowsRef={installed ? installedBody : availableBody}
+              />
+            </SettingsGroup>
           </Fragment>
         ))}
         {/* A stable portal target preserves drafts and pending writes when a row changes cards. */}

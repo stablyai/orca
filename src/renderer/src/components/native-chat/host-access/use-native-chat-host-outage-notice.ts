@@ -3,6 +3,7 @@ import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memor
 import { useTranslate } from '@/i18n/use-translate'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
+import { nativeChatHostOfflineNoticeContent } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import type { NativeChatHostOutage } from './use-native-chat-host-outage'
 
 export function useNativeChatHostOutageNotice(
@@ -38,17 +39,19 @@ export function useNativeChatHostOutageNotice(
     }
   }
   const offline = outage.kind === 'offline'
+  const text = offline
+    ? t('components.native-chat.hostOutage.offline', '{{hostName}} is offline', {
+        hostName: outage.hostLabel
+      })
+    : t('components.native-chat.hostOutage.reconnecting', '{{hostName}} is reconnecting…', {
+        hostName: outage.hostLabel
+      })
   return {
     key: 'host-outage',
     kind: 'host',
     tone: offline ? 'warning' : 'muted',
-    text: offline
-      ? t('components.native-chat.hostOutage.offline', '{{hostName}} is offline', {
-          hostName: outage.hostLabel
-        })
-      : t('components.native-chat.hostOutage.reconnecting', '{{hostName}} is reconnecting…', {
-          hostName: outage.hostLabel
-        }),
+    text,
+    ...(offline ? { content: nativeChatHostOfflineNoticeContent(text, outage.hostLabel) } : {}),
     ...(outage.canReconnect
       ? {
           action: {

@@ -13,7 +13,7 @@ import {
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime-registry'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import {
   knownHostInstallationId,
@@ -73,22 +73,6 @@ export function resolveWorkspaceCleanupPolicyScope(args: {
       (policy) => policy && hasEnabledGeneralWorkspaceCleanupRule(policy.rules)
     )
   }
-}
-
-export function findBotBackfillTargetIds(args: {
-  summaries: readonly RuntimeWorktreePsSummary[]
-  policies: ReadonlyMap<string, ResolvedWorkspaceCleanupPolicy>
-  potentialBotIds: ReadonlySet<string>
-}): string[] {
-  return args.summaries
-    .filter(
-      (summary) =>
-        !summary.isMainWorktree &&
-        !summary.isPinned &&
-        args.potentialBotIds.has(summary.worktreeId) &&
-        args.policies.get(summary.repoId)?.rules.botWorkspaces.enabled
-    )
-    .map((summary) => summary.worktreeId)
 }
 
 export function applyBotWorkspaceEvidence(args: {

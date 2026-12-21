@@ -168,6 +168,8 @@ export type Worktree = {
   mobileDiffReview?: MobileDiffReviewState
   automationProvenance?: AutomationWorkspaceProvenance
   cliProvenance?: CliWorkspaceProvenance
+  /** Orchestration dispatch provenance stamped at create; survives re-parent and Move to Project. */
+  orchestrationProvenance?: OrchestrationWorkspaceProvenance
   /** Owning bot stamped by the host at create or Hand to bot; missing means legacy/non-bot. */
   botOwner?: WorkspaceBotOwner
   /** Multi-repo TaskFolder root directory when created from a multi-member Project. */
@@ -186,6 +188,12 @@ export type CliWorkspaceProvenance = {
   startupAgent?: TuiAgent
 }
 
+/** Task provenance stamped when an orchestration worker dispatch creates a workspace. */
+export type OrchestrationWorkspaceProvenance = {
+  taskId: string
+  orchestrationRunId?: string
+}
+
 export type WorkspaceCreatorProvenance =
   | { kind: 'host' }
   | { kind: 'paired-device'; deviceId: string }
@@ -195,8 +203,12 @@ export type WorkspaceBotOwner = {
   installationId: string
   botId: string
   how: 'created' | 'handed-over'
+  /** Set when explicitly created without a parent (`--no-parent` / `new-top-level`); lists under its project. */
+  placement?: 'top-level'
   /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
   released?: true
+  /** Bot chat session that created this workspace, so CLI-created workers without a Dispatch group under it. */
+  originChatSessionId?: string
 }
 
 export type AutomationWorkspaceProvenance = {
@@ -234,6 +246,8 @@ export type GitPushTarget = {
   remoteUrl?: string
   /** True when Orca added this remote while preparing a fork-PR worktree. */
   remoteCreated?: boolean
+  /** Local branch that owns this push target; guards untargeted remote operations after external checkouts. */
+  localBranchName?: string
 }
 
 export type GitHubPrStartPoint = {

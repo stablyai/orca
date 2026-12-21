@@ -24,8 +24,10 @@ export type WindowsProcessIdentityRow = {
 
 /** Adds the kernel-supplied command line. Only ask for this if you read it. */
 export type WindowsProcessRow = WindowsProcessIdentityRow & {
-  /** Full command line. Empty when the process denied a query handle. */
+  /** Full command line. Empty when the process denied a query handle (or falls back to `name` under CIM). */
   command: string
+  /** True when CIM had no CommandLine and substituted `name` as a recognition fallback. */
+  commandLineUnavailable?: true
 }
 
 type NativeProcessInfo = {
@@ -48,6 +50,7 @@ type WindowsProcessTreeModule = Partial<WindowsJobObjectApi> & {
   /** Compiled addon capabilities; patched JS enums may sit above an older prebuilt binary. */
   supportedProcessDataFlags?: number
   getProcessCreationTime?: (pid: number) => number | undefined
+  getSnapshotProcessCreationTime?: (pid: number) => number | undefined
   getAllProcesses: (callback: (processes: NativeProcessSnapshot) => void, flags?: number) => void
 }
 
@@ -64,6 +67,7 @@ let requireNative: NativeRequire = requireFromMain
 /** Bare relay addon has no queue; nativeReadGate must serialize it to prevent concurrent native snapshots. The npm wrapper adds its own coalescing queue. */
 type WindowsProcessTreeAddon = {
   getProcessCreationTime?: (pid: number) => number | undefined
+  getSnapshotProcessCreationTime?: (pid: number) => number | undefined
   getProcessList: (callback: (processes: NativeProcessSnapshot) => void, flags: number) => void
   supportedProcessDataFlags?: number
 }
@@ -314,11 +318,16 @@ export function isWindowsProcessTableAvailable(): boolean {
 }
 
 /** PID-reuse protection requires the binary's creation-time capability: pnpm can patch the JS enum while retaining a prebuilt that ignores flag4. */
-export function isWindowsProcessStartTimeAvailable(): boolean {
+export function isWindowsProcessStartTimeAvailable({
+  requireCompleteWalk = false
+}: { requireCompleteWalk?: boolean } = {}): boolean {
   const native = moduleLoader()
   return (
     native !== null &&
-    ((native.supportedProcessDataFlags ?? 0) & PROCESS_DATA_FLAG.CreationTime) !== 0
+    ((native.supportedProcessDataFlags ?? 0) & PROCESS_DATA_FLAG.CreationTime) !== 0 &&
+    // A complete walk lets a missing PID prove absence. getProcessList rejects truncated walks
+    // since #54295, and this export landed later (#61659), so it marks such a binary.
+    (!requireCompleteWalk || typeof native.getSnapshotProcessCreationTime === 'function')
   )
 }
 
@@ -329,6 +338,21 @@ export function readWindowsProcessCreationTime(pid: number): number | null {
   }
   try {
     const value = moduleLoader()?.getProcessCreationTime?.(pid)
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+/** Same identity, falling back to one system snapshot when the PID's owner (a service, an elevated process) denies the open. */
+export function readWindowsProcessCreationTimeAnyOwner(pid: number): number | null {
+  if (process.platform !== 'win32' || !Number.isSafeInteger(pid) || pid <= 0 || pid > 0xffffffff) {
+    return null
+  }
+  try {
+    const native = moduleLoader()
+    const value =
+      native?.getProcessCreationTime?.(pid) ?? native?.getSnapshotProcessCreationTime?.(pid)
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
   } catch {
     return null

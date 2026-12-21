@@ -80,19 +80,20 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     readable: held.readable,
     agentName: structuredAgentLabel(agent)
   })
-  const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible)
+  const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible, agent)
   // Kept with the tab: a command still in flight from a released view refuses a second one here.
   // Kept with the chat tab for this conversation and deleted when it settles, so replacements never pile up.
   const commandPending = useNativeChatViewGuardRef('command-pending', false)
   const legacyLaunchStop = useStructuredLegacyLaunchStop(sessionId)
   const transportState = useStructuredAgentSessionTransportState(state, transportEnabled)
+  const readOptions = args.readComposerOptions !== false
   const options = useStructuredAgentSessionOptions({
     agent,
     sessionId,
     target,
     transportEnabled,
-    isVisible: args.isVisible,
-    providerVisible,
+    isVisible: args.isVisible && readOptions,
+    providerVisible: providerVisible && readOptions,
     providerStarting,
     ...(args.providerRunning ? { providerRunning: true } : {}),
     ...(args.hostOptionStamp ? { hostOptionStamp: args.hostOptionStamp } : {}),
@@ -117,9 +118,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const prompts = pendingStructuredSessionPrompts(transportState)
   const isWorking = transportState.isWorking || transportState.queueSendsNext
   // Resolved per send, so a send's alternate flips the setting before the queue's own rules.
+  // Harnesses whose steer cancels the active turn always queue plain follow-ups instead of interrupting.
   const queue = {
     capability: queueCapability,
-    followUpsQueue: queueFollowUps,
+    followUpsQueue: queueFollowUps || options.sessionSupport.steerInterrupts,
     isWorking,
     stopping: stopControl.stopping,
     session: transportState,
@@ -153,7 +155,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     state,
     contextFloor,
-    enabled: providerVisible
+    enabled: providerVisible && args.readRailOutline !== false
   })
 
   const agentName = structuredAgentLabel(agent)
@@ -204,10 +206,14 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     send,
     agent
   })
+  const monitoring = transportState.backgroundTasks.isMonitoring
+  const liveQueue = transportEnabled && readCurrent && state.status === 'ready'
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
-    batchCurrent: readCurrent && !conversationBusy,
+    // A running turn no longer blocks Send all; background monitoring alone still does.
+    batchCurrent: readCurrent && !sending && !monitoring,
+    nextWhileMonitoring: liveQueue && monitoring ? state.nextQueuedMessageId : null,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     chatAgent: agent,
@@ -271,6 +277,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     retainHistory,
     trimHistory,
     prompts,
+    awaitingPromptAuthority: transportState.awaitingPromptAuthority,
     pending: sends.pending,
     /** A shared agent's held messages' lines, under the rows `messages` draws for them. */
     heldNotices: held.notices,

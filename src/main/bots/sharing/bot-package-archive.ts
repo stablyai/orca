@@ -20,11 +20,10 @@ import { renameSkillPathWithWindowsRetry } from '../../skills/filesystem/skill-w
 import { observeSkillPackage } from '../../skills/package-archive/skill-package-identity'
 import {
   openSkillTarGzip,
-  parseSkillTarHeader,
+  readSkillTarFileHeader,
   writeSkillTarGzip,
   type SkillTarWriteEntry
 } from '../../skills/package-archive/skill-package-tar'
-import { USTAR_BLOCK_BYTES as SKILL_TAR_BLOCK_BYTES } from '../../archive/ustar-entry-header'
 import {
   BOT_TRANSPORT_MANIFEST_PATH,
   botPackageDigest,
@@ -138,7 +137,7 @@ export async function readBotPackageArchive(input: {
       throw new Error('bot-package-identity-mismatch')
     }
     for (const file of transport.files) {
-      const header = parseSkillTarHeader(await archive.reader.readExact(SKILL_TAR_BLOCK_BYTES))
+      const header = await readSkillTarFileHeader(archive.reader, file.path)
       if (
         !header ||
         header.path !== file.path ||

@@ -2,14 +2,10 @@ import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 import type { SshConfigHostSummary } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { parseHostAccessLink } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import {
-  translateHostAccessLinkError,
-  translateRemotePairingFailureDescription
-} from '@/lib/remote-pairing/remote-pairing-copy'
+import { translateRemotePairingFailureDescription } from '@/lib/remote-pairing/remote-pairing-copy'
 import { AddRemoteHostSshConfigPicker } from './AddRemoteHostSshConfigPicker'
 import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
 import { AddRemoteHostServerFormPanel } from './AddRemoteHostServerFormPanel'
@@ -19,9 +15,12 @@ import {
   addAllSshConfigHostsToOrca,
   loadSshConfigHostsForPicker,
   prefillFormFromSshConfigHost,
+  type SshFieldError,
   saveNewSshHostFromForm
 } from './add-remote-host-ssh-actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 export type AddRemoteHostMode = 'ssh' | 'server' | 'wsl'
 
@@ -70,11 +69,11 @@ export function AddRemoteHostDialog({
     serverName.trim() !== '' &&
     parsedServerLink.ok &&
     (parsedServerLink.value.endpointKind !== 'loopback' || allowLoopback)
-  const setSshTargetsMetadata = useAppStore((s) => s.setSshTargetsMetadata)
-  const recordSshRepoReadoptions = useAppStore((s) => s.recordSshRepoReadoptions)
-  const setRuntimeEnvironments = useAppStore((s) => s.setRuntimeEnvironments)
-  const readRuntimeHostStatusSnapshots = useAppStore((s) => s.readRuntimeHostStatusSnapshots)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const setSshTargetsMetadata = appStoreActions.setSshTargetsMetadata
+  const recordSshRepoReadoptions = appStoreActions.recordSshRepoReadoptions
+  const setRuntimeEnvironments = appStoreActions.setRuntimeEnvironments
+  const readRuntimeHostStatusSnapshots = appStoreActions.readRuntimeHostStatusSnapshots
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   const busy = isSaving || isBulkImporting || resolvingConfigAlias !== null
 
@@ -111,7 +110,7 @@ export function AddRemoteHostDialog({
     onOpenChange(null)
   }
 
-  const saveSshHost = async () => {
+  const saveSshHost = async (report: (error: SshFieldError) => void) => {
     setIsSaving(true)
     await runWithFinally(
       async () => {
@@ -122,7 +121,9 @@ export function AddRemoteHostDialog({
           setSshTargetsMetadata,
           recordFeatureInteraction
         })
-        if (outcome === 'saved') {
+        if (typeof outcome === 'object') {
+          report(outcome)
+        } else if (outcome === 'saved') {
           reset()
           onOpenChange(null)
         }
@@ -182,12 +183,11 @@ export function AddRemoteHostDialog({
       }
       setResolvingConfigAlias(null)
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerResolveFailed',
-              'Failed to resolve that SSH config host.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerResolveFailed',
+            'Failed to resolve that SSH config host.'
+          )
       )
       return
     }
@@ -210,13 +210,6 @@ export function AddRemoteHostDialog({
     setConfigFilledAlias(host.alias)
     setSshView('form')
     recordFeatureInteraction('ssh')
-    toast.success(
-      t(
-        'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerFilled',
-        'Filled from {{value0}}. Review and Save.',
-        { value0: host.alias }
-      )
-    )
   }
 
   const addAllConfigHostsToOrca = async () => {
@@ -246,29 +239,9 @@ export function AddRemoteHostDialog({
   const saveRemoteServer = async () => {
     const trimmedName = serverName.trim()
     const trimmedPairingCode = pairingCode.trim()
-    if (!trimmedName || !trimmedPairingCode) {
-      toast.error(
-        t(
-          'auto.components.sidebar.AddRemoteHostDialog.serverFieldsRequired',
-          'Server name and pairing code are required.'
-        )
-      )
+    if (!serverFormCanSubmit || !parsedServerLink.ok) {
       return
     }
-    if (!parsedServerLink.ok) {
-      toast.error(translateHostAccessLinkError(parsedServerLink.kind))
-      return
-    }
-    if (parsedServerLink.value.endpointKind === 'loopback' && !allowLoopback) {
-      toast.error(
-        t(
-          'auto.components.sidebar.AddRemoteHostDialog.loopbackBlocked',
-          'Enable the SSH tunnel override or create a new link using the other host’s Tailscale or LAN address.'
-        )
-      )
-      return
-    }
-
     setIsSaving(true)
     await runWithFinally(
       async () => {
@@ -305,12 +278,11 @@ export function AddRemoteHostDialog({
           onOpenChange(null)
         } catch (error) {
           toast.error(
-            error instanceof Error
-              ? error.message
-              : t(
-                  'auto.components.sidebar.AddRemoteHostDialog.serverSaveFailed',
-                  'Failed to add remote server.'
-                )
+            readIpcErrorDetail(error) ??
+              t(
+                'auto.components.sidebar.AddRemoteHostDialog.serverSaveFailed',
+                'Failed to add remote server.'
+              )
           )
         }
       },
@@ -330,10 +302,13 @@ export function AddRemoteHostDialog({
       }}
     >
       <DialogContent
+        density={renderMode === 'ssh' && !showSshConfigPicker ? 'responsive' : 'default'}
         className={
           showSshConfigPicker
             ? 'flex max-h-[min(90vh,560px)] flex-col gap-0 overflow-hidden sm:max-w-xl'
-            : 'scrollbar-sleek max-h-[min(90vh,560px)] overflow-y-auto sm:max-w-xl'
+            : renderMode === 'ssh'
+              ? '@container/ssh flex h-[min(30rem,calc(100dvh-3rem))] flex-col overflow-clip sm:max-w-xl'
+              : 'scrollbar-sleek max-h-[min(90vh,560px)] overflow-y-auto sm:max-w-xl'
         }
       >
         {showSshConfigPicker ? (
@@ -373,7 +348,7 @@ export function AddRemoteHostDialog({
             preferAdvancedOpen={preferAdvancedOpen}
             configIdentityAlias={configFilledAlias}
             onFormChange={setSshForm}
-            onSubmit={() => void saveSshHost()}
+            onSubmit={(report) => void saveSshHost(report)}
             onCancel={close}
             onFillFromConfig={() => void openSshConfigPicker()}
           />

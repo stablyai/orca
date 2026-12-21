@@ -7,7 +7,7 @@ import {
   useStructuredAgentSessionHostCapabilityState,
   useStructuredAgentSessionHostQueuesMessages
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
@@ -45,7 +45,7 @@ export function ChatBehaviorSetting({
 }: ChatBehaviorSettingProps): React.JSX.Element | null {
   const t = useTranslate()
   const typedPermissions = useChatSettingsOwnPermissions()
-  const query = useAppStore((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   // A host without the capability ignores the preference; the choice would do nothing.
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages(STRUCTURED_CHAT_HOST)
   const hostContinuesUsageLimits =
@@ -65,6 +65,8 @@ export function ChatBehaviorSetting({
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
+    entries.backgroundCompaction,
+    entries.claudeArtifactTool,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
@@ -72,6 +74,7 @@ export function ChatBehaviorSetting({
     entries.composerSpellcheck,
     entries.composerMarkdown,
     entries.composerDetails,
+    entries.continueInTerminalButton,
     entries.promptSuggestions,
     entries.shellEnvironment
   ]
@@ -86,6 +89,7 @@ export function ChatBehaviorSetting({
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
+  const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton !== false
   const promptSuggestions = nativeChatShowsPromptSuggestions(settings)
   return (
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
@@ -177,6 +181,39 @@ export function ChatBehaviorSetting({
             'components.settings.nativeChat.idleCompactionToggleLabel',
             'Toggle compacting idle Claude chats'
           )}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.backgroundCompaction}
+        id={entries.backgroundCompaction.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatBackgroundCompaction"
+          label={entries.backgroundCompaction.title}
+          description={entries.backgroundCompaction.description}
+          ariaLabel={t(
+            'components.settings.nativeChat.backgroundCompactionToggleLabel',
+            'Toggle background compaction'
+          )}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.claudeArtifactTool}
+        id={entries.claudeArtifactTool.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatClaudeArtifactTool"
+          label={entries.claudeArtifactTool.title}
+          description={entries.claudeArtifactTool.description}
+          ariaLabel={entries.claudeArtifactTool.title}
         />
       </SearchableSetting>
       {hostQueuesMessages ? (
@@ -280,6 +317,20 @@ export function ChatBehaviorSetting({
           label={entries.composerDetails.title}
           checked={composerDetailsShown}
           onChange={() => updateSettings({ nativeChatComposerDetails: !composerDetailsShown })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.continueInTerminalButton}
+        id={entries.continueInTerminalButton.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.continueInTerminalButton.title}
+          checked={continueInTerminalButtonShown}
+          onChange={() =>
+            updateSettings({ nativeChatContinueInTerminalButton: !continueInTerminalButtonShown })
+          }
         />
       </SearchableSetting>
       <SearchableSetting

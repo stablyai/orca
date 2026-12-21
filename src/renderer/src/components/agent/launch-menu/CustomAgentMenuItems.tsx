@@ -1,6 +1,6 @@
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -19,7 +19,7 @@ export function CustomAgentMenuItems({
   disabled: boolean
   runLaunch: (row: NewTabAgentMenuRow) => unknown
 }): React.JSX.Element | null {
-  const customAgents = useAppStore((state) => state.settings?.customTuiAgents)
+  const customAgents = useAppStoreKey('settings', (settings) => settings?.customTuiAgents)
   if (executionHostId !== LOCAL_EXECUTION_HOST_ID) {
     return null
   }
