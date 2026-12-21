@@ -1,4 +1,3 @@
-import { GitFork } from 'lucide-react'
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -345,20 +344,19 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
               className={
                 hidden
                   ? 'sr-only'
-                  : 'relative flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                  : 'flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
               }
             >
-              {item.forkedHere && !hidden && (
-                <GitFork
-                  aria-hidden
-                  className="pointer-events-none absolute top-1/2 right-full size-2.5 -translate-y-1/2 text-theme-accent"
-                />
-              )}
               <span
                 aria-hidden
                 className={cn(
-                  'h-[2px] rounded-full bg-foreground transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none',
-                  item.id !== litId ? 'w-2 opacity-0' : expanded ? 'w-5' : 'w-2.5 opacity-30',
+                  'h-[2px] rounded-full transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none',
+                  item.forkedHere ? 'bg-theme-accent' : 'bg-foreground',
+                  item.id !== litId
+                    ? 'w-2 opacity-0'
+                    : expanded
+                      ? 'w-5'
+                      : cn('w-2.5', !item.forkedHere && 'opacity-30'),
                   open && target.travel !== null && 'transition-none'
                 )}
               />

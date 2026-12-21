@@ -57,12 +57,23 @@ export function NativeChatRailWheel({
             )}
             style={{
               transform: `translateY(calc(${center - 1}px - var(--rail-fraction, 0) * ${pitch}px)) scaleX(${expanded ? depth : 1})`,
-              opacity: !item ? 0 : expanded ? depth ** 2 * 0.65 : item.id === selected ? 0 : 0.18
+              opacity: !item
+                ? 0
+                : item.id === selected && !expanded
+                  ? 0
+                  : item.forkedHere
+                    ? expanded
+                      ? depth
+                      : 0.9
+                    : expanded
+                      ? depth ** 2 * 0.65
+                      : 0.18
             }}
           >
             <span
               className={cn(
-                'h-[2px] rounded-full bg-foreground motion-safe:transition-[width]',
+                'h-[2px] rounded-full motion-safe:transition-[width]',
+                item?.forkedHere ? 'bg-theme-accent' : 'bg-foreground',
                 expanded ? 'w-4' : 'w-2'
               )}
             />
