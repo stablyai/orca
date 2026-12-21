@@ -36,7 +36,7 @@ function buildLegacyPowerShellHook(scriptPath: string, response: string): string
     `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${buildWindowsHookPowerShellCommand(
       scriptPath,
       { ORCA_CURSOR_HOOK_RESPONSE: response },
-      { fallbackStdout: response }
+      { fallbackStdout: response, includePaneGuard: false }
     )}`
   )
 }

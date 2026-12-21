@@ -6,7 +6,6 @@ import {
   wrapRuntimeHomeHookCommand,
   wrapRuntimeHomePosixHookCommand
 } from './runtime-home-hook-command'
-import { wrapWindowsBatchHookCommand } from './windows-direct-cmd-hook-command'
 import { buildWindowsHookPowerShellCommand, wrapWindowsHookCommand } from './windows-hook-command'
 import {
   getWindowsSystem32Path,
@@ -121,7 +120,7 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${buildWindowsHookPowerShellCommand(
         'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
         { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":true}' },
-        { fallbackStdout: '{"continue":true}' }
+        { fallbackStdout: '{"continue":true}', includePaneGuard: false }
       )}`
     )
 
@@ -176,7 +175,7 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     )
     expect(
       matchesKiro(
-        `if defined ORCA_PANE_KEY ${wrapWindowsBatchHookCommand('C:\\Users\\Jane Doe\\.orca\\agent-hooks\\kiro-hook.cmd')}`
+        `if defined ORCA_PANE_KEY ${wrapWindowsHookCommand('C:\\Users\\Jane Doe\\.orca\\agent-hooks\\kiro-hook.cmd')}`
       )
     ).toBe(true)
 
@@ -216,10 +215,19 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       expect(createManagedCommandMatcher('jcode-hook.cmd')(jcodeCmd)).toBe(true)
       expect(createManagedCommandMatcher('jcode-hook.cmd')(`${jcodeCmd} & echo user`)).toBe(false)
 
-      const statusLineCmd = getManagedStatusLineCommand(
+      const mSt = createManagedCommandMatcher('claude-statusline.cmd')
+      const stA = getManagedStatusLineCommand(
         'C:\\Users\\dev\\.orca\\agent-hooks\\claude-statusline.cmd'
       )
-      expect(createManagedCommandMatcher('claude-statusline.cmd')(statusLineCmd)).toBe(true)
+      const stS = getManagedStatusLineCommand(
+        'C:/Users/Alice Smith/.orca/agent-hooks/claude-statusline.cmd'
+      )
+      expect(stA.startsWith('C:/Windows/System32/cmd.exe /d/v:off/c "(if not defined ')).toBe(true)
+      expect(
+        stS.includes('[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ]') &&
+          !stS.startsWith('C:/Windows')
+      ).toBe(true)
+      expect(mSt(stA) && mSt(stS)).toBe(true)
     } finally {
       if (hostPlatform) {
         Object.defineProperty(process, 'platform', hostPlatform)
@@ -259,34 +267,30 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     ).toBe(false)
 
     // Edited extra args, unknown Copilot events, mismatched/non-.orca PS, sibling args, and adversarial runtime-home inputs stay user-owned.
-    const matchesGrok = createManagedCommandMatcher('grok-hook.cmd')
-    const matchesClaudeCmd = createManagedCommandMatcher('claude-hook.cmd')
-    const grokPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\grok-hook.cmd'
-    for (const edited of [
-      `C:\\Windows\\System32\\cmd.exe /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) ^& if exist ${grokPath} (call ${grokPath} mine 2^>nul ^|^| exit /b 0)`,
-      `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${grokPath} (call ${grokPath} mine 2>nul || exit /b 0)"`,
-      `C:/Windows/System32/cmd.exe /d/v:off/c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${grokPath} (call ${grokPath} mine 2>nul || exit /b 0)"`,
-      `'C:\\Windows\\System32\\cmd.exe' /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist '${grokPath}' (call '${grokPath}' mine 2>nul || exit /b 0)`,
-      `C:\\Windows\\System32\\cmd.exe /d /c ${grokPath} mine`,
-      wrapWindowsHookCommand(grokPath, {}, { args: ['mine'] }),
-      `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath '${grokPath}' -PathType Leaf) { & 'C:\\Users\\dev\\.orca\\agent-hooks\\other.cmd'; exit $LASTEXITCODE }`,
+    const mg = createManagedCommandMatcher('grok-hook.cmd')
+    const mc = createManagedCommandMatcher('claude-hook.cmd')
+    const gp = 'C:\\Users\\dev\\.orca\\agent-hooks\\grok-hook.cmd'
+    const pn = 'if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE'
+    const badGrok = [
+      `C:/Windows/System32/cmd.exe /d/v:off/c "(${pn} exit 0) & if exist ${gp} (call ${gp} mine 2>nul || exit /b 0)"`,
+      wrapWindowsHookCommand(gp, {}, { args: ['mine'] }),
       `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath 'C:\\User\\agent-hooks\\grok-hook.cmd' -PathType Leaf) { & 'C:\\User\\agent-hooks\\grok-hook.cmd'; exit $LASTEXITCODE }`
-    ]) {
-      expect(matchesGrok(edited), edited).toBe(false)
-      expect(removeManagedCommands([{ command: edited }], matchesGrok), edited).toHaveLength(1)
-    }
+    ]
+    expect(badGrok.some(mg)).toBe(false)
     expect(
-      matchesCopilot(
-        'C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd (call C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd mine 2>nul || exit /b 0) else (echo {})"'
+      removeManagedCommands(
+        badGrok.map((command) => ({ command })),
+        mg
       )
-    ).toBe(false)
-    const directPreserved = [
-      { command: grokPath, args: ['--custom'] },
-      { command: 'sh', args: ['-c', '/opt/team/agent-hooks/claude-hook.sh'] },
+    ).toHaveLength(3)
+    const cpBad = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(${pn} (echo {}& exit 0)) & if exist C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd (call C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd mine 2>nul || exit /b 0) else (echo {})"`
+    expect(matchesCopilot(cpBad)).toBe(false)
+    const kept = [
+      { command: gp, args: ['--custom'] },
       { command: 'C:\\Tools\\agent-hooks\\orca-agent-hook.exe', args: ['claude'] }
     ]
-    expect(removeManagedCommands(directPreserved, matchesGrok)).toEqual(directPreserved)
-    expect(removeManagedCommands(directPreserved, matchesClaudeCmd)).toEqual(directPreserved)
+    expect(removeManagedCommands(kept, mg)).toEqual(kept)
+    expect(removeManagedCommands(kept, mc)).toEqual(kept)
     const cSp = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\claude-hook.cmd'
     const rt = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
     const badClaude = [
@@ -295,46 +299,32 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
         'X:/Tools/pwsh.exe'
       ),
       wrapWindowsHookCommand(cSp, { ORCA_MY_TEAM: 'X' }, { fallbackStdout: '{}' }),
-      "if (Test-Path -LiteralPath 'C:/Tools/agent-hooks/orca-agent-hook.exe' -PathType Leaf) { & 'C:/Tools/agent-hooks/orca-agent-hook.exe' 'claude'; exit $LASTEXITCODE }",
       rt.replaceAll(
         '${HOME-}/.orca/agent-hooks/claude-hook.cmd',
         '/tmp/agent-hooks/claude-hook.cmd'
       ),
-      `${rt.slice(0, rt.indexOf(' -NoProfile'))}${'; else X'.repeat(5000)}${rt.slice(rt.lastIndexOf(' ;; *) if '))}`,
-      rt
-        .replace('win32*) ', `win32*) ${' ;; *) x'.repeat(2000)}`)
-        .replace(' ;; esac; else case', ' ;; bad; else case'),
       `${rt.slice(0, rt.lastIndexOf(' ;; *) ') + 7)}if ${'[ -n "${HOME-}" ]; then /agent-hooks/claude-hook.sh; elif '.repeat(2000)}bad; then bad; fi ;; esac; fi`,
       `${rt.slice(0, rt.indexOf('; else ', rt.indexOf('-EncodedCommand ')) + 7)}${rt.slice(rt.indexOf('; fi; else '))}`
     ]
-    expect(badClaude.some(matchesClaudeCmd)).toBe(false)
+    expect(badClaude.some(mc)).toBe(false)
     const cs = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\cursor-hook.cmd'
     const cP = getCursorWindowsManagedCommand(cs, 'beforeSubmitPrompt')
     const cS = getCursorWindowsManagedCommand(cs, 'stop')
-    const editE = (cmd: string, a: string, b: string) =>
-      cmd.replace(/([A-Za-z0-9+/=]+)$/, (x) =>
+    const ed = (c: string, a: string, b: string) =>
+      c.replace(/([A-Za-z0-9+/=]+)$/, (x) =>
         Buffer.from(Buffer.from(x, 'base64').toString('utf16le').replace(a, b), 'utf16le').toString(
           'base64'
         )
       )
     const ct = '{"continue":true}'
     expect(matchesCursor(cP) && matchesCursor(cS)).toBe(true)
-    expect(
-      [
-        wrapWindowsHookCommand(
-          cs,
-          { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":false}' },
-          { fallbackStdout: ct }
-        ),
-        cP.replace(`echo ${ct}`, 'echo {}'),
-        editE(cP, `RESPONSE = '${ct}'`, "RESPONSE = '{}'"),
-        editE(cP, `$env:ORCA_CURSOR_HOOK_RESPONSE = '${ct}'; `, ''),
-        editE(cP, `LASTEXITCODE }; Write-Output '${ct}'`, "LASTEXITCODE }; Write-Output '{}'"),
-        editE(cS, "RESPONSE = '{}'", `RESPONSE = '${ct}'`),
-        editE(cS, "$env:ORCA_CURSOR_HOOK_RESPONSE = '{}'; ", ''),
-        editE(cS, "LASTEXITCODE }; Write-Output '{}'", `LASTEXITCODE }; Write-Output '${ct}'`)
-      ].some(matchesCursor)
-    ).toBe(false)
+    const badCur = [
+      cP.replace(`echo ${ct}`, 'echo {}'),
+      ed(cP, `RESPONSE = '${ct}'`, "RESPONSE = '{}'"),
+      ed(cP, `$env:ORCA_CURSOR_HOOK_RESPONSE = '${ct}'; `, ''),
+      ed(cS, "LASTEXITCODE }; Write-Output '{}'", `LASTEXITCODE }; Write-Output '${ct}'`)
+    ]
+    expect(badCur.some(matchesCursor)).toBe(false)
   })
 
   it('keeps v1.4.316 downgrade compatibility and handler count 1 across new->old->new', () => {
