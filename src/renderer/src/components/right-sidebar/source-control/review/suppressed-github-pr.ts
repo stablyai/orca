@@ -50,7 +50,7 @@ export function resolveSourceControlSuppressedGitHubPRState({
     worktree.linkedBitbucketPR !== null ||
     worktree.linkedAzureDevOpsPR !== null ||
     worktree.linkedGiteaPR !== null ||
-    worktree.linkedAtomGitPR !== null ||
+    worktree.linkedAtomGitPR != null ||
     !isPositiveHostedReviewNumber(worktree.suppressedGitHubPR)
   ) {
     return null

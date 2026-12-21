@@ -177,7 +177,7 @@ export function getActiveWorkspaceReviewKey(worktree: Worktree | undefined): str
             ? worktree.linkedAzureDevOpsPR === item.number
             : item.provider === 'gitea'
               ? worktree.linkedGiteaPR === item.number
-              : item.provider === 'atomgit'
+              : item.provider === 'atomgit' && item.type === 'pr'
                 ? worktree.linkedAtomGitPR === item.number
                 : false
   )

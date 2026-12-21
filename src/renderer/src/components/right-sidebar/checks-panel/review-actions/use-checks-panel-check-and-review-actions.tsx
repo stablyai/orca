@@ -338,6 +338,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       fetchPRForBranch,
       isCurrentAsyncResult,
       linkedAzureDevOpsPR,
+      linkedAtomGitPR,
       linkedBitbucketPR,
       linkedGiteaPR,
       linkedGitLabMR,

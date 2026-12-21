@@ -98,48 +98,52 @@ async function findOwnedBranchPullRequest(
   throwOnFailure: boolean
 ): Promise<AtomGitPullRequestInfo | null> {
   // AtomGit v5 filters PRs by base, not head, so scan recent pages and match the head branch here.
-  let sawAny = false
+  // Candidates accumulate across pages: ownership precedence (linked PR first, open over closed)
+  // must run over the whole scan, not per page — a linked PR on a later page outranks an
+  // earlier page's closed PR.
+  const candidates: RawAtomGitPullRequest[] = []
+  let scanComplete = false
   for (let page = 1; page <= MAX_PULL_REQUEST_PAGES; page++) {
     const pulls = await readPullRequests(
       repo,
       { state: 'all', page, per_page: PULL_REQUEST_PAGE_LIMIT },
       throwOnFailure
     )
-    if (pulls.length === 0) {
-      break
-    }
-    sawAny = sawAny || pulls.length > 0
-    const owned = await findOwnedBranchPullRequestInList(pulls, {
-      repoPath,
-      branchName,
-      linkedPRNumber,
-      connectionId,
-      localGitOptions: getHostedReviewLocalGitOptions(options)
-    })
-    if (owned) {
-      const hideOnDefaultBranch =
-        !creationBase &&
-        (await shouldHideNonOpenReviewOnDefaultBranch({
-          state: mapAtomGitPullRequestState(owned),
-          reviewNumber: owned.number ?? null,
-          linkedReviewNumber: linkedPRNumber,
-          branchName,
-          repoPath,
-          connectionId,
-          localGitOptions: getHostedReviewLocalGitOptions(options)
-        }))
-      if (!hideOnDefaultBranch) {
-        return mapAtomGitPullRequest(owned, 'neutral')
-      }
-      return null
-    }
+    candidates.push(...pulls)
     if (pulls.length < PULL_REQUEST_PAGE_LIMIT) {
+      scanComplete = true
       break
     }
   }
-  if (throwOnFailure && !sawAny) {
+  if (candidates.length === 0 && !scanComplete && throwOnFailure) {
     // Distinguish "no PR" from "could not read the list" so caches keep last-known state.
     await readPullRequests(repo, { state: 'all', page: 1, per_page: 1 }, true)
+  }
+  const owned = await findOwnedBranchPullRequestInList(candidates, {
+    repoPath,
+    branchName,
+    linkedPRNumber,
+    connectionId,
+    localGitOptions: getHostedReviewLocalGitOptions(options)
+  })
+  if (owned) {
+    const hideOnDefaultBranch =
+      !creationBase &&
+      (await shouldHideNonOpenReviewOnDefaultBranch({
+        state: mapAtomGitPullRequestState(owned),
+        reviewNumber: owned.number ?? null,
+        linkedReviewNumber: linkedPRNumber,
+        branchName,
+        repoPath,
+        connectionId,
+        localGitOptions: getHostedReviewLocalGitOptions(options)
+      }))
+    return hideOnDefaultBranch ? null : mapAtomGitPullRequest(owned, 'neutral')
+  }
+  if (!scanComplete && throwOnFailure && candidates.length > 0) {
+    // A capped scan cannot prove absence: surface unavailable so caches keep last-known state
+    // and creation eligibility does not authorize a duplicate PR.
+    throw new Error('AtomGit pull request scan is incomplete')
   }
   return null
 }
@@ -170,20 +174,9 @@ export async function getAtomGitPullRequestForBranch(
     return null
   }
 
-  const owned = await findOwnedBranchPullRequest(
-    repo,
-    branchName,
-    linkedPRNumber ?? null,
-    repoPath,
-    connectionId,
-    options,
-    creationBase,
-    throwOnFailure
-  )
-  if (owned) {
-    return owned
-  }
-
+  // An explicit linked/reference id is authoritative: fetch it directly first so a
+  // reference on another branch (or beyond the scan window) still resolves. Only a
+  // branch-scoped lookup (no linked id) relies on the scan.
   if (typeof linkedPRNumber === 'number') {
     const linked = await requestJsonAtBase<RawAtomGitPullRequest>(
       atomGitApiBaseUrl(),
@@ -195,7 +188,17 @@ export async function getAtomGitPullRequestForBranch(
       return mapAtomGitPullRequest(linked, 'neutral')
     }
   }
-  return null
+
+  return findOwnedBranchPullRequest(
+    repo,
+    branchName,
+    linkedPRNumber ?? null,
+    repoPath,
+    connectionId,
+    options,
+    creationBase,
+    throwOnFailure
+  )
 }
 
 /** Surface lookup failures as unavailable rather than a false missing review. */

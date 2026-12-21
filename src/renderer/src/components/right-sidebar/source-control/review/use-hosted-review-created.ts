@@ -145,6 +145,7 @@ export function useSourceControlHostedReviewCreated({
       fetchHostedReviewForBranch,
       fetchPRForBranch,
       linkedAzureDevOpsPR,
+      linkedAtomGitPR,
       linkedBitbucketPR,
       linkedGiteaPR,
       linkedGitHubPR,

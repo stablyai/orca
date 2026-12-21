@@ -142,6 +142,7 @@ export function useSourceControlCreatePrIntentProbes({
       fallbackGitHubPRNumber,
       getHostedReviewCreationEligibility,
       linkedAzureDevOpsPR,
+      linkedAtomGitPR,
       linkedBitbucketPR,
       linkedGiteaPR,
       linkedGitHubPR,

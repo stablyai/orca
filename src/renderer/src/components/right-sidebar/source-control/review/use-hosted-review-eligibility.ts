@@ -210,6 +210,7 @@ export function useSourceControlHostedReviewEligibility({
     linkedBitbucketPR,
     linkedAzureDevOpsPR,
     linkedGiteaPR,
+    linkedAtomGitPR,
     prGenerating,
     remoteStatus?.ahead,
     remoteStatus?.behind,

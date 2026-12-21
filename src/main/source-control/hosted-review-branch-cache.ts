@@ -67,6 +67,7 @@ export function hostedReviewBranchCacheKey(identity: HostedReviewBranchCacheIden
     identity.linkedBitbucketPR ?? '',
     identity.linkedAzureDevOpsPR ?? '',
     identity.linkedGiteaPR ?? '',
+    identity.linkedAtomGitPR ?? '',
     identity.localGitExecOptions ? JSON.stringify(identity.localGitExecOptions) : '',
     // A selected-base miss cannot answer a branch-wide read or authorize another base.
     identity.creationBaseBranch ?? ''

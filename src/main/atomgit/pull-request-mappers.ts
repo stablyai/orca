@@ -15,6 +15,7 @@ export type RawAtomGitPullRequest = {
   updated_at?: string | null
   merged_at?: string | null
   closed_at?: string | null
+  draft?: boolean | null
   head?: {
     ref?: string | null
     sha?: string | null
@@ -38,7 +39,7 @@ export type AtomGitPullRequestInfo = {
 }
 
 export function mapAtomGitPullRequestState(
-  raw: Pick<RawAtomGitPullRequest, 'merged_at' | 'state'>
+  raw: Pick<RawAtomGitPullRequest, 'merged_at' | 'state' | 'draft'>
 ): AtomGitPullRequestInfo['state'] {
   if (raw.merged_at) {
     return 'merged'
@@ -47,6 +48,10 @@ export function mapAtomGitPullRequestState(
   const state = raw.state?.trim().toLowerCase()
   if (state === 'closed') {
     return 'closed'
+  }
+  // Drafts retain their flag while open; terminal states take precedence above.
+  if (raw.draft) {
+    return 'draft'
   }
   return 'open'
 }

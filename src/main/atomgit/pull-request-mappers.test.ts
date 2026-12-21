@@ -16,6 +16,9 @@ describe('mapAtomGitPullRequestState', () => {
     expect(mapAtomGitPullRequestState({ state: 'opened', merged_at: null })).toBe('open')
     expect(mapAtomGitPullRequestState({ state: 'open', merged_at: null })).toBe('open')
     expect(mapAtomGitPullRequestState({ state: 'closed', merged_at: null })).toBe('closed')
+    expect(mapAtomGitPullRequestState({ state: 'opened', merged_at: null, draft: true })).toBe(
+      'draft'
+    )
   })
 })
 

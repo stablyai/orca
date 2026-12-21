@@ -7,6 +7,7 @@ import type { ChecksPanelContextState } from '../review-state/use-checks-panel-c
 import type { ChecksPanelPollingState } from '../refresh/use-checks-panel-polling'
 import type { ChecksPanelCheckAndReviewActionsState } from './use-checks-panel-check-and-review-actions'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export type ChecksPanelCreatedReviewInput = Pick<
   ChecksPanelControllerState,
@@ -111,6 +112,8 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
           await refreshHostedReviewCard(fetchHostedReviewForBranch, {
             repoPath: repo.path,
             repoId: repo.id,
+            // Scope to the creating host: a same-path twin on another host must not absorb the refresh.
+            repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
             branch,
             currentHeadOid,
             ...linkedReviewNumbers
@@ -130,6 +133,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
       linkedAzureDevOpsPR,
+      linkedAtomGitPR,
       linkedBitbucketPR,
       linkedGiteaPR,
       linkedGitLabMR,
