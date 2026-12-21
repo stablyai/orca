@@ -1,6 +1,6 @@
 import {
   retainRemoteLayoutReader as retainReader,
-  hasRemoteLayoutReader
+  usesRemoteLayoutView
 } from '../../workspace-client-views/workspace-layout-remote-readers'
 import {
   withoutGitGraph,
@@ -250,10 +250,8 @@ export const LAYOUT_APPLY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: LayoutApplyParams,
-    handler: async (
-      params,
-      { runtime, clientCapabilities, pairedDeviceId, windowKey, connectionId }
-    ) => {
+    handler: async (params, context) => {
+      const { runtime, clientCapabilities, pairedDeviceId, windowKey } = context
       const hidesGraph = !readsGitGraph(clientCapabilities)
       const hidesPr = pairedDeviceId != null
       const visibility: LayoutClientVisibility | undefined =
@@ -269,9 +267,7 @@ export const LAYOUT_APPLY_METHODS = [
         windowKey,
         visibility,
         params.durable === true,
-        windowKey === undefined &&
-          ((connectionId !== undefined && !hidesGraph) ||
-            hasRemoteLayoutReader(runtime, connectionId, pairedDeviceId))
+        usesRemoteLayoutView(context)
       )
     }
   }),
