@@ -36,9 +36,7 @@ export const createRefreshRoutingActions = (
   | 'setVisibleItemPageReviewWorktreeIds'
 > => ({
   setVisibleReviewCardWorktreeIds: (ids) => {
-    set((s) =>
-      sameIds(s.visibleReviewCardWorktreeIds, ids) ? s : { visibleReviewCardWorktreeIds: ids }
-    )
+    get().reviewVisibility.setState((s) => (sameIds(s.cards, ids) ? s : { cards: ids }))
   },
   setVisibleItemPageReviewWorktreeIds: (ids) => {
     set((s) =>
@@ -92,10 +90,8 @@ export const createRefreshRoutingActions = (
   },
 
   reportVisibleGitHubPRRefreshCandidates: async (worktreeIds, generation) => {
-    set((s) =>
-      sameIds(s.visibleReviewWorktreeIds, worktreeIds)
-        ? s
-        : { visibleReviewWorktreeIds: worktreeIds }
+    get().reviewVisibility.setState((s) =>
+      sameIds(s.reported, worktreeIds) ? s : { reported: worktreeIds }
     )
     const state = get()
     const localCandidates: GitHubPRRefreshCandidate[] = []

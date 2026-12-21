@@ -1,3 +1,4 @@
+import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   freezeAndDrainGithubCacheWrites,
@@ -21,6 +22,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'firstPendingSaveAt'
   | 'githubCachePersistTimer'
   | 'lastDurableWriteGeneration'
+  | 'lastNonLayoutSessionWriteGeneration'
   | 'lastWrittenStateHash'
   | 'pendingSnapshotFileWork'
   | 'automationRunsChanges'
@@ -28,10 +30,12 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'profileMaintenancePending'
   | 'profileStateAuthority'
   | 'protectedSecrets'
+  | 'quitPending'
   | 'quitFlushStarted'
   | 'state'
   | 'writeGeneration'
   | 'writeTimer'
+  | 'writeTimerKind'
   | 'writesFrozen'
   | 'workspaceSessionWriteListeners'
   | 'workspaceSessionOperationListeners'
@@ -117,6 +121,54 @@ export function isSessionDomainDurable(
   )
 }
 
+/** Record that a non-layout-write-behind edit touched a workspace session domain. */
+export function markNonLayoutSessionWrite(
+  runtime: Pick<StoreRuntimeState, 'writeGeneration' | 'lastNonLayoutSessionWriteGeneration'>,
+  dirtyDomains?: readonly string[] | ReadonlySet<string> | null
+): void {
+  if (dirtyDomains !== undefined && dirtyDomains !== null) {
+    let touchesSession = false
+    for (const domain of dirtyDomains) {
+      if (WORKSPACE_SESSION_DOMAIN_SET.has(domain)) {
+        touchesSession = true
+        break
+      }
+    }
+    if (!touchesSession) {
+      return
+    }
+  }
+  runtime.lastNonLayoutSessionWriteGeneration = Math.max(
+    runtime.lastNonLayoutSessionWriteGeneration,
+    runtime.writeGeneration
+  )
+}
+
+/** True when existing PTY bindings in `sessionDomain` are already durable on disk (layout-only write-behind edits do not alter existing bindings). */
+export function areSessionBindingsDurable(
+  runtime: Pick<
+    StoreRuntimeState,
+    | 'quitFlushStarted'
+    | 'lastDurableWriteGeneration'
+    | 'lastNonLayoutSessionWriteGeneration'
+    | 'writeGeneration'
+    | 'dirtyProfileStateDomains'
+    | 'durableSessionDomains'
+  >,
+  sessionDomain: string
+): boolean {
+  if (isSessionDomainDurable(runtime, sessionDomain)) {
+    return true
+  }
+  if (runtime.quitFlushStarted) {
+    return false
+  }
+  return (
+    runtime.durableSessionDomains.has(sessionDomain) &&
+    runtime.lastDurableWriteGeneration >= runtime.lastNonLayoutSessionWriteGeneration
+  )
+}
+
 export function canReuseDurableProfileState(
   runtime: Pick<StoreRuntimeState, 'lastWrittenStateHash' | 'profileStateAuthority'>,
   stateHash: string
@@ -147,7 +199,33 @@ export async function stopAfterFailedPrimaryStateMutation(
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
   }
+  runtime.writeTimerKind = null
   suspendGithubCachePersistence(runtime)
   await freezeAndDrainGithubCacheWrites(runtime)
   await runtime.profileStateAuthority?.close?.()
+}
+
+/** Retires a worker authority whose bundle vanished on disk into an in-process SQLite authority. */
+export async function retireWorkerAuthorityForMissingBundle(
+  runtime: Pick<StoreRuntimeState, 'profileStateAuthority' | 'fatalMutationError' | 'writesFrozen'>,
+  authority: AsyncProfileStateAuthority
+): Promise<boolean> {
+  if (!authority.retireToSyncAuthority) {
+    return false
+  }
+  const syncAuthority = await authority.retireToSyncAuthority()
+  if (runtime.profileStateAuthority !== authority) {
+    syncAuthority.close?.()
+    return false
+  }
+  if (runtime.fatalMutationError) {
+    syncAuthority.close?.()
+    throw runtime.fatalMutationError
+  }
+  if (runtime.writesFrozen) {
+    syncAuthority.close?.()
+    return false
+  }
+  runtime.profileStateAuthority = syncAuthority
+  return true
 }

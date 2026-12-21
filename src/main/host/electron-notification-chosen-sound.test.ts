@@ -2,10 +2,10 @@ import { expect, it, vi } from 'vitest'
 import type { DesktopNotificationSound } from '../runtime/construction/runtime-desktop-surface'
 import type { NotificationAuthorizationStatus } from '../ipc/notifications/notification-authorization-status'
 
-const { getTrustedUIRendererWebContents } = vi.hoisted(() => ({
-  getTrustedUIRendererWebContents: vi.fn()
+const { focusedFullWindow } = vi.hoisted(() => ({
+  focusedFullWindow: vi.fn()
 }))
-vi.mock('../ipc/ui', () => ({ getTrustedUIRendererWebContents }))
+vi.mock('../window/app-window-registry', () => ({ focusedFullWindow }))
 
 const { resolveChosenNotificationSound } = await import('./electron-notification-chosen-sound')
 
@@ -27,8 +27,8 @@ function rendererFor(window: Window) {
   }
 }
 
-// Only an authorized macOS banner with a live window is muted for the window to play the sound;
-// every other case keeps the OS tone so the owner never gets a silent banner by accident.
+// `none` mutes everywhere; otherwise only an authorized macOS banner with a live window is muted for
+// the window to play the sound, so the owner never gets a silent banner by accident.
 it.each<
   [DesktopNotificationSound | undefined, NodeJS.Platform, Authorization, Window, boolean, boolean]
 >([
@@ -45,11 +45,14 @@ it.each<
   [bong, 'linux', 'authorized', 'ready', false, false],
   [system, 'darwin', 'authorized', 'ready', false, false],
   [undefined, 'darwin', 'authorized', 'ready', false, false],
-  [none, 'darwin', 'authorized', 'ready', true, false]
+  [none, 'darwin', 'authorized', 'ready', true, false],
+  [none, 'win32', 'authorized', 'ready', true, false],
+  [none, 'linux', 'authorized', 'ready', true, false]
 ])(
   '%o on %s, authorization %s, window %s -> silent %s, plays %s',
   async (sound, platform, authorization, window, silent, plays) => {
-    getTrustedUIRendererWebContents.mockReturnValue(rendererFor(window))
+    const webContents = rendererFor(window)
+    focusedFullWindow.mockReturnValue(webContents ? { window: { webContents } } : null)
     const readAuthorization = () =>
       authorization === 'unreadable'
         ? Promise.reject(new Error('helper failed'))

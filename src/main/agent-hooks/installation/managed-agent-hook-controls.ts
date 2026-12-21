@@ -22,8 +22,13 @@ import {
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookInstaller,
-  type ManagedAgentHookInstallOptions
+  type ManagedAgentHookInstallOptions,
+  type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
+import {
+  clearManagedAgentHookOutcomes,
+  recordManagedAgentHookOutcomes
+} from './managed-agent-hook-status-report'
 
 type ManagedHookSettings =
   | (Partial<
@@ -121,15 +126,17 @@ async function runInstaller(
   }
 }
 
+type RefreshOptions = Pick<InstallOptions, 'agents'> & ManagedAgentHookScriptRefreshOptions
+
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
-async function refreshExistingManagedScripts(options: InstallOptions): Promise<void> {
+export async function refreshManagedAgentHookScripts(options: RefreshOptions = {}): Promise<void> {
   const allowed = options.agents ? new Set(options.agents) : null
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
     if (allowed !== null && !allowed.has(agent)) {
       continue
     }
     try {
-      await refresh()
+      await refresh(options)
     } catch (error) {
       console.error(`[agent-hooks] Failed to refresh ${agent} managed script:`, error)
     }
@@ -140,7 +147,7 @@ export async function installManagedAgentHooks(
   settings: ManagedHookSettings = null,
   options: InstallOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  await refreshExistingManagedScripts(options)
+  await refreshManagedAgentHookScripts(options)
   const installers = selectedInstallers(options)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   const enabledInstallers = installers.filter(([agent]) => !disabled.has(agent))
@@ -155,11 +162,13 @@ export async function installManagedAgentHooks(
     })
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
-    return installers.map(([agent]) =>
+    const skipped = installers.map(([agent]) =>
       disabled.has(agent)
         ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
         : skippedStatus(agent, 'cli_presence_unknown', detail)
     )
+    recordManagedAgentHookOutcomes(skipped)
+    return skipped
   }
 
   const { shouldContinue } = options
@@ -204,12 +213,14 @@ export async function installManagedAgentHooks(
       })
     )
   }
+  recordManagedAgentHookOutcomes(results)
   return results
 }
 
 export async function removeManagedAgentHooks(
   options: RemoveOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
+  clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
   for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {

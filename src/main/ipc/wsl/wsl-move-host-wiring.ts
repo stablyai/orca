@@ -5,8 +5,7 @@ import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/ru
 import { findWslHostDeployment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { orcadMigrationDestinationFor } from '../../managed-server/lifecycle/orcad-runtime-conversion-wiring'
 import { ensureWslMoveDestinationBrowserLogins } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
-import { activeBrowserRoutePartitionOrcaProfileId } from '../../browser/routing/partitions/browser-route-partition-binding-runtime'
-import { wslHostBrowserRouteStorage } from '../../browser/routing/local-host-partitions/wsl-host-browser-route-partition'
+import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { WslMoveHost } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { commitRemoteOrcadMigrationCatalog } from '../../managed-server/migration/catalog/orcad-migration-catalog-client'
 import { listRemoteOrcadRepositories } from '../../managed-server/migration/linking/orcad-server-repositories'
@@ -20,6 +19,7 @@ import {
   wslMoveHostServerState,
   type WslMoveHostConnectMode
 } from './wsl-move-host-connect'
+import { wslMoveHostHolding } from './wsl-move-host-holding'
 
 export async function connectWslMoveHost(
   userDataPath: string,
@@ -31,6 +31,8 @@ export async function connectWslMoveHost(
   if (!service || !(await connectWslMoveHostService(service, userDataPath, distro, mode))) {
     return null
   }
+  const { activeBrowserRoutePartitionOrcaProfileId, wslHostBrowserRouteStorage } =
+    await loadBrowserHub()
   const { environment, notCarried } = await ensureWslMoveDestinationBrowserLogins({
     resolveEnvironment: async () => await resolveEnvironment(userDataPath, environmentId),
     resaveConnection: () => service.resaveConnection(environmentId),
@@ -63,12 +65,7 @@ export async function connectWslMoveHost(
         listRemoteOrcadRepositories(pairingCode, options),
         listRemoteOrcadFolderCatalog(pairingCode, options)
       ])
-      return {
-        repoIds: repositories.map((repo) => repo.id),
-        folderWorkspaceIds: folders.folderWorkspaces.map((folder) => folder.id),
-        // The host keeps no per-distro generation it can report yet.
-        highestGeneration: 0
-      }
+      return wslMoveHostHolding(repositories, folders.folderWorkspaces)
     }
   }
 }

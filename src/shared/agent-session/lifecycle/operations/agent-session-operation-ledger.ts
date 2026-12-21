@@ -12,6 +12,7 @@ import type { AgentSessionRewindReason } from '../rewind/agent-session-rewind-re
 import {
   AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS,
   AGENT_SESSION_OPERATION_FUTURE_SKEW_MS,
+  AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS,
   parseAgentSessionOperationTimestamp
 } from './agent-session-host-authority'
 import {
@@ -138,7 +139,7 @@ export function claimAgentSessionOperation(
   return { rows: next, claim: { claim: 'won', row: claimed } }
 }
 
-/** Retain tombstones beyond admission age plus future skew; a gap would turn retries into duplicate spawns. */
+/** Outlive the id's own admission window (its timestamp plus max age), however far ahead it is dated; a gap would turn retries into duplicate spawns. */
 export function agentSessionOperationExpiry(
   operationTimestamp: number,
   recordedAt: number
@@ -146,7 +147,7 @@ export function agentSessionOperationExpiry(
   return (
     Math.max(recordedAt, operationTimestamp) +
     AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS +
-    AGENT_SESSION_OPERATION_FUTURE_SKEW_MS
+    AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS
   )
 }
 
@@ -191,7 +192,7 @@ export function evaluateAgentSessionOperation(args: {
     operationTimestamp === null ||
     operationTimestamp > now + AGENT_SESSION_OPERATION_FUTURE_SKEW_MS
   ) {
-    // Why: a future-dated id could look new again after its tombstone is collected.
+    // Why: a tombstone lives until its id's timestamp passes, so this bounds how long a wrong clock keeps rows.
     return {
       decision: 'refused',
       code: 'agent_session_operation_invalid',

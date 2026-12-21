@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
@@ -20,10 +19,7 @@ import {
 } from './gitlab-repo-access'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 
-export function registerGitLabWorkItemHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'gitlab:listWorkItems',
     async (
@@ -39,15 +35,22 @@ export function registerGitLabWorkItemHandlers(
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
-      return listWorkItems(
+      const localGitArgs = localGitOptionArgs(store, repo)
+      // Listed as the new-workspace dialog opens or the user types: no user act, so a stopped distro refuses (E9).
+      return guardWslUncPathAccess(
         repo.path,
-        normalizeGitLabMRListState(args.state),
-        normalizeGitLabPositiveInteger(args.page, 1, 10_000),
-        normalizeGitLabPositiveInteger(args.perPage, 20, 100),
-        repo.issueSourcePreference,
-        normalizeGitLabSearchQuery(args.query),
-        repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
+        () =>
+          listWorkItems(
+            repo.path,
+            normalizeGitLabMRListState(args.state),
+            normalizeGitLabPositiveInteger(args.page, 1, 10_000),
+            normalizeGitLabPositiveInteger(args.perPage, 20, 100),
+            repo.issueSourcePreference,
+            normalizeGitLabSearchQuery(args.query),
+            repoConnectionId(repo),
+            ...localGitArgs
+          ),
+        { wslDistro: localGitArgs[0]?.wslDistro }
       )
     }
   )

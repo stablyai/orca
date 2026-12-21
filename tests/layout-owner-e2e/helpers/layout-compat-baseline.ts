@@ -91,6 +91,11 @@ export function paneTreeBaseline(
   }
 }
 
+/** Replace the random mkdtemp repo folder name so E′ workspace-folder terminal titles compare deterministically. */
+export function normalizeRepoDirTitle(title: string): string {
+  return title.replace(/^orca-e2e-repo-[A-Za-z0-9_-]+/, '<repo>')
+}
+
 /** `session.tabs.list` as every client version reads it: groups, rows, pane trees and titles. */
 export function sessionTabsBaseline(result: RuntimeMobileSessionTabsResult, labels: IdLabels) {
   const tabLabel = (id: string) => labels.label('tab', id)
@@ -112,7 +117,7 @@ export function sessionTabsBaseline(result: RuntimeMobileSessionTabsResult, labe
             tab: tabLabel(tab.parentTabId),
             leaf: labels.label('leaf', tab.leafId),
             pty: labels.pty(tab.ptyId),
-            title: tab.title,
+            title: normalizeRepoDirTitle(tab.title),
             ...(tab.isPinned ? { pinned: true } : {}),
             ...(tab.parentLayout
               ? {
@@ -146,7 +151,7 @@ export async function readTerminals(client: RuntimeClient, worktree: string, lab
       tab: labels.label('tab', terminal.tabId),
       leaf: labels.label('leaf', terminal.leafId),
       pty: labels.pty(terminal.ptyId),
-      title: terminal.title
+      title: terminal.title ? normalizeRepoDirTitle(terminal.title) : terminal.title
     }))
     .sort((a, b) => String(a.pty).localeCompare(String(b.pty)))
 }
@@ -243,33 +248,17 @@ export async function expectLayoutCompatBaseline(
   expect(JSON.parse(body)).toEqual(recorded)
 }
 
-// Require four matching reads before recording; compare the baseline once, never poll until the expected shape appears.
-export async function readSettled<T>(read: () => Promise<T>, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs
-  let last = JSON.stringify(await read())
-  let same = 1
-  while (same < 4) {
-    if (Date.now() > deadline) {
-      throw new Error(`never settled within ${timeoutMs} ms; last read: ${last}`)
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500))
-    const next = JSON.stringify(await read())
-    same = next === last ? same + 1 : 1
-    last = next
-  }
-  return JSON.parse(last)
-}
-
 // Return the last read on timeout so platform-specific outcomes can still be recorded without a race.
 export async function readUntil<T>(
   read: () => Promise<T>,
   ready: (value: T) => boolean,
-  timeoutMs = 20_000
+  timeoutMs = 20_000,
+  intervalMs = 150
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs
   let value = await read()
   while (!ready(value) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    await new Promise((resolve) => setTimeout(resolve, intervalMs))
     value = await read()
   }
   return value

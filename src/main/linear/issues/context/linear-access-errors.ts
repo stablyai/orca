@@ -2,6 +2,7 @@ import type {
   LinearErrorCode,
   LinearIncludeErrorCode
 } from '../../../../shared/linear/agent-access'
+import { RateLimitedLinearError } from '../../requests/linear-graphql-errors'
 import { linearTransportErrorCodes } from '../../requests/linear-request-recovery'
 
 export class LinearAgentAccessError extends Error {
@@ -28,10 +29,14 @@ export function toLinearAccessError(error: unknown): LinearAgentAccessError {
   if (error instanceof LinearAgentAccessError) {
     return error
   }
+  const message = sanitizeLinearErrorMessage(error instanceof Error ? error.message : String(error))
+  if (error instanceof RateLimitedLinearError) {
+    return linearError('linear_rate_limited', message, error.rateLimit)
+  }
   const codes = linearTransportErrorCodes(error)
   return new LinearAgentAccessError(
-    classifyLinearError(error),
-    linearMessage(error),
+    classifyLinearError(message.toLowerCase()),
+    message,
     undefined,
     codes.length ? new Error(`Linear transport failure: ${codes.join(', ')}`) : undefined
   )
@@ -52,8 +57,7 @@ export function includeErrorCode(error: unknown): LinearIncludeErrorCode {
   return 'linear_include_failed'
 }
 
-export function classifyLinearError(error: unknown): LinearErrorCode {
-  const message = linearMessage(error).toLowerCase()
+function classifyLinearError(message: string): LinearErrorCode {
   if (message.includes('rate limit') || message.includes('429')) {
     return 'linear_rate_limited'
   }
@@ -72,11 +76,6 @@ export function classifyLinearError(error: unknown): LinearErrorCode {
     return 'linear_network_error'
   }
   return 'linear_network_error'
-}
-
-export function linearMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return sanitizeLinearErrorMessage(message)
 }
 
 export function sanitizeLinearErrorMessage(message: string): string {

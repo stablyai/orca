@@ -1,4 +1,3 @@
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { readStampedGitConfig, type StampedGitConfigKey } from '../input-stamps/stamped-git-config'
 import type { GetStatusOptions } from './get-status-options'
@@ -57,19 +56,21 @@ function isGitFalse(value: string): boolean {
 /**
  * List the files `-uall` would report under collapsed `? dir/` rows, keyed by row; null asks for a `-uall` rescan.
  * Stops after `maxPaths` (0 = unbounded): the k-th listed file lands at row k or later, past any cap.
+ * `sharedLinks` are excluded so Git never walks into them (a junction's whole tree on Windows).
  */
 export async function listUntrackedDirectoryFiles(
   worktreePath: string,
   directories: readonly string[],
   maxPaths: number,
-  options: GetStatusOptions
+  options: GetStatusOptions,
+  sharedLinks: readonly string[]
 ): Promise<Map<string, string[]> | null> {
   // Rows outside cwd (status run from a subdirectory) cannot be listed relative to it.
   if (directories.some((dir) => dir.startsWith('./') || dir.startsWith('../'))) {
     return null
   }
   const commands = bulkPathspecCommands(
-    LIST_OTHER_FILES_ARGS,
+    [...LIST_OTHER_FILES_ARGS, ...sharedLinks.map((link) => `:(exclude,literal)${link}`)],
     directories,
     worktreePath,
     options.wslDistro ? { wslDistro: options.wslDistro } : {}
@@ -94,7 +95,6 @@ export async function listUntrackedDirectoryFiles(
     wslDistro: options.wslDistro,
     admissionTier: options.admissionTier,
     preferWslDirectGit: true,
-    env: gitOptionalLocksDisabledEnv(),
     signal: options.signal,
     onStdout: (chunk) => {
       const records = (carry + chunk).split('\0')
@@ -105,8 +105,11 @@ export async function listUntrackedDirectoryFiles(
   if (!result.stoppedEarly && carry.length > 0) {
     addPath(carry)
   }
-  // A row status just reported cannot be empty; trust -uall over a race or an older Git's listing quirk.
-  if (!result.stoppedEarly && [...filesByDirectory.values()].some((files) => files.length === 0)) {
+  // A row status just reported cannot be empty unless only excluded links fill it; otherwise trust
+  // -uall over a race or an older Git's listing quirk.
+  const isUnexplainedEmpty = ([directory, files]: [string, string[]]): boolean =>
+    files.length === 0 && !sharedLinks.some((link) => link.startsWith(directory))
+  if (!result.stoppedEarly && [...filesByDirectory].some(isUnexplainedEmpty)) {
     return null
   }
   return filesByDirectory
