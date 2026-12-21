@@ -45,7 +45,7 @@ export type QueuedMessageDrainDeps = {
 
 /** Re-derive gates per serialized step; consume at most one draft, whose submission gates the next. */
 export class StructuredAgentSessionQueuedMessageDrain {
-  private readonly scheduled = new Map<string, Promise<void>>()
+  private readonly scheduled = new Map<string, Promise<'done' | 'deferred'>>()
   private readonly retries = new WeakMap<
     StructuredAgentSessionHostSession,
     { delay: number; timer: NodeJS.Timeout }
@@ -63,17 +63,22 @@ export class StructuredAgentSessionQueuedMessageDrain {
     void this.schedulePromise(sessionId).catch(() => undefined)
   }
 
-  scheduleAndWait(sessionId: string): Promise<void> {
-    return this.schedulePromise(sessionId)
+  async scheduleAndWait(sessionId: string): Promise<void> {
+    const outcome = await this.schedulePromise(sessionId)
+    if (outcome === 'deferred') {
+      throw new QueuedMessageAdmissionUnavailableError(
+        'queued message admission deferred for retry'
+      )
+    }
   }
 
-  private schedulePromise(sessionId: string): Promise<void> {
+  private schedulePromise(sessionId: string): Promise<'done' | 'deferred'> {
     const journal = this.disposed ? undefined : this.deps.sessions.get(sessionId)?.journal
     if (!journal) {
-      return Promise.resolve()
+      return Promise.resolve('done')
     }
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
-      return Promise.resolve()
+      return Promise.resolve('done')
     }
     const existing = this.scheduled.get(sessionId)
     if (existing) {
@@ -117,18 +122,18 @@ export class StructuredAgentSessionQueuedMessageDrain {
     }
   }
 
-  private async step(sessionId: string): Promise<void> {
+  private async step(sessionId: string): Promise<'done' | 'deferred'> {
     const session = this.deps.sessions.get(sessionId)
     if (this.disposed || !session) {
-      return
+      return 'done'
     }
     // Without its kept agent the chat looks idle, and a card claimed now would start a second turn.
     if (!session.child && (await this.deps.keptAgentPending?.(sessionId))) {
-      return
+      return 'done'
     }
     const journal = session.journal
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
-      return
+      return 'done'
     }
     const fence = this.deps.conversationFence(sessionId)
     // A guarded host claims only the card its guard passed, asked within the claim's lane.
@@ -179,7 +184,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
           }
         }, delay).unref()
         this.retries.set(session, { delay, timer })
-        return
+        return 'deferred'
       }
       // A card whose turn ended for good returns as stopped; any other refusal is held as a failed send.
       const turnEnded =
@@ -202,5 +207,6 @@ export class StructuredAgentSessionQueuedMessageDrain {
     } else if (result.kind === 'failed') {
       throw restoreJournalSqlFailure(result.failure)
     }
+    return 'done'
   }
 }

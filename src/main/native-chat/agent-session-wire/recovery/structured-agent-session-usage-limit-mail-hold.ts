@@ -50,9 +50,6 @@ export function evaluateUsageLimitMailHold(args: EvaluateArgs): UsageLimitMailHo
   if (!superseded && !cancelled && !autoContinueOff && !ephemeral && !exhausted) {
     return 'none'
   }
-  if (superseded) {
-    return 'released'
-  }
   const effective = holds.withSwitchReset(id, cut)
   if (effective.resetsAt !== undefined) {
     const hold = holds.verdict(id, { ...effective, resetsAt: effective.resetsAt }, now)
