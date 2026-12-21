@@ -20,6 +20,7 @@ import {
   collectTabSubtreeIdentities,
   scopeFolderWorkspacesForProjectWindow
 } from './project-window-folder-scope'
+import { matchesScopedRepoTarget } from './project-window-repo-scope'
 import type { RepoOfWorktree, Row } from './row-types'
 import { ALL_GROUP_KEY, isProjectSectionGroupKey } from './sections/group-keys'
 
@@ -126,17 +127,6 @@ export function filterCollapsedGroupsForProjectWindow(
   return next
 }
 
-function matchesScopedRepoTarget(
-  repoId: string,
-  hostId: ExecutionHostId,
-  scope: Exclude<ProjectWindowScope, { kind: 'pending' }>
-): boolean {
-  if (scope.kind === 'workspace' && scope.repoTargets && scope.repoTargets.length > 0) {
-    return scope.repoTargets.some((t) => t.repoId === repoId && t.hostId === hostId)
-  }
-  return scope.repoId !== null && repoId === scope.repoId && hostId === scope.hostId
-}
-
 /** Omit host/all headers in a scoped window while keeping the compact main-sidebar repo header row. */
 export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
   rows: readonly TRow[],
@@ -192,26 +182,6 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
     }
   }
   return next
-}
-
-export function isCreationInProjectWindow(
-  creation: Pick<Worktree, 'repoId' | 'hostId'>,
-  scope?: ProjectWindowScope
-): boolean {
-  if (scope?.kind !== 'project') {
-    return scope?.kind !== 'pending'
-  }
-  return creation.repoId === scope.repoId && (!creation.hostId || creation.hostId === scope.hostId)
-}
-
-/** A detached project has no host sections to correct a same-id header from another host. */
-export function projectWindowRepoMap(
-  repoMap: Map<string, Repo>,
-  repoOf: RepoOfWorktree,
-  scope?: ProjectWindowScope
-): Map<string, Repo> {
-  const repo = scope?.kind === 'project' ? repoOf(scope) : undefined
-  return repo && repoMap.get(repo.id) !== repo ? new Map(repoMap).set(repo.id, repo) : repoMap
 }
 
 /** Filter repos to the exact (hostId, repoId) target(s) claimed by a scoped window. */

@@ -13,7 +13,7 @@ import {
   type WorktreeOccurrence,
   type WorktreeOccurrencePlan
 } from '../lineage/worktree-occurrence-plan'
-import { isCreationInProjectWindow } from '../project-window-scope'
+import { matchesScopedRepoTarget } from '../project-window-repo-scope'
 import type { SidebarRowPlanInputs } from '../sidebar-row-plan'
 import type { NoticeHostContext } from '../hosts/host-labels'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
@@ -63,10 +63,10 @@ export function planPendingCreations(
   const pendingByRepo = new Map<string, PendingCreationRow[]>()
   const standalone: PendingCreationRow[] = []
   for (const creation of pendingCreations) {
-    if (!isCreationInProjectWindow(creation, projectWindowScope)) {
+    const { creationId, hostId, repoId } = creation
+    if (projectWindowScope && !matchesScopedRepoTarget(repoId, hostId, projectWindowScope)) {
       continue
     }
-    const { creationId, hostId, repoId } = creation
     const row: PendingCreationRow = {
       type: 'pending-creation',
       key: `pending:${creationId}`,
@@ -75,7 +75,7 @@ export function planPendingCreations(
       repo: pendingCreationRepo(creation, repoMap, repoOf)
     }
     // Keep progress visible without borrowing another host's header while the catalog catches up.
-    if (groupBy !== 'repo' || (hostId && !row.repo)) {
+    if (groupBy !== 'repo' || ((hostId || projectWindowScope) && !row.repo)) {
       standalone.push(row)
       continue
     }

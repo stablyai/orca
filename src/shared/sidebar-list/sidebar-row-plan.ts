@@ -36,7 +36,8 @@ import {
 import { getSidebarLineageChildren } from './lineage/pinned-section-worktrees'
 import { emitPinnedGroup } from './sections/pinned-group-rows'
 import { appendWorktreeRows, planPendingCreations } from './sections/row-builders'
-import { projectWindowRepoMap, type ProjectWindowScope } from './project-window-scope'
+import { projectWindowRepoMap } from './project-window-repo-scope'
+import type { ProjectWindowScope } from './project-window-scope'
 import { getRenderableFolderWorkspaces } from './folders/folder-workspace-lanes'
 import {
   getNaturalFolderOccurrences,
