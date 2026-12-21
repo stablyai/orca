@@ -15,6 +15,7 @@ import {
   RepoSelector,
   ResolveMRDiscussion,
   RetryJob,
+  Todos,
   UpdateIssue,
   UpdateMr,
   UpdateMrReviewers,
@@ -76,8 +77,9 @@ export const GITLAB_METHODS = [
     name: 'gitlab.todos',
     permission: 'workspace',
     share: 'not-shared',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listGitLabRepoTodos(params.repo)
+    params: Todos,
+    handler: async (params, { runtime }) =>
+      runtime.listGitLabRepoTodos(params.repo, params.wakeWslDistro === true)
   }),
   defineMethod({
     name: 'gitlab.diagnoseAuth',

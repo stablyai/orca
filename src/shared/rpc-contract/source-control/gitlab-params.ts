@@ -13,6 +13,13 @@ export const RepoSelector = lazyZodSchema(() =>
   })
 )
 
+export const Todos = lazyZodSchema(() =>
+  RepoSelector.extend({
+    /** A user's open, Refresh or Retry, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
+  })
+)
+
 export const EmptyParams = lazyZodSchema(() => z.object({}).optional().default({}))
 
 export const GitLabRateLimit = lazyZodSchema(() =>
