@@ -7,7 +7,6 @@ import {
   type Id,
   type PullRequestLookup,
   type Reconciler,
-  type RunSession,
   type SessionInspection,
   type SessionState,
   type Ticket,
@@ -15,9 +14,9 @@ import {
   type TicketStatus,
   type UnclearCaseHook
 } from '../contracts'
-import { ticketBranch } from '../runner/orca/session-view'
+import { SETTLED, createPullRequestCheck, type ObservedSession } from './check-pull-request'
 import { freeWorktrees } from './free-worktrees'
-import { createGhPullRequestLookup, sinceRelaunch } from './github'
+import { createGhPullRequestLookup } from './github'
 
 const reconcilerSchema = z.strictObject({
   intervalMs: z.number().int().positive().default(300_000),
@@ -30,10 +29,7 @@ export type ReconcilerHooks = {
   onUnclearCase?: UnclearCaseHook['onUnclearCase']
 }
 
-type ObservedSession = { session: RunSession; state: SessionState; inspection: SessionInspection }
-
 const UNKNOWN: SessionInspection = { workspace: 'unknown', lastProgressAt: null }
-const SETTLED: ReadonlySet<TicketStatus> = new Set(['done', 'cancelled', 'stopping'])
 
 /**
  * Never starts or requeues anything: requeueing stays with recovery, so this pass cannot cause a
@@ -140,51 +136,13 @@ export function createReconciler(
       { ticket, status: 'needs-owner' }
     )
 
-  async function checkPullRequest(
-    ticket: Ticket,
-    history: TicketEvent[],
-    repo: string,
-    sessions: ObservedSession[] | null
-  ): Promise<Finding | null> {
-    const found = sinceRelaunch(await pullRequests.find(repo, ticketBranch(ticket)), history)
-    if (!found?.length || found.some((entry) => entry.state === 'open')) {
-      return null
-    }
-    const merged = found.find((entry) => entry.state === 'merged')
-    if (!merged) {
-      const { number } = found[0]
-      return unclear(history, ticket, {
-        kind: 'pr-closed',
-        key: `pr-closed:${number}`,
-        detail: `pull request #${number} was closed without merging`,
-        sessionId: null
-      })
-    }
-    const busy =
-      !sessions ||
-      sessions.some((entry) => entry.state !== 'dead') ||
-      (await context.claims.get(engineActor(), ticket.id)) !== null
-    if (busy) {
-      return unclear(history, ticket, {
-        kind: 'pr-merged',
-        key: `pr-merged-busy:${merged.number}`,
-        detail: `pull request #${merged.number} is merged but an agent may still be on the ticket`,
-        sessionId: null
-      })
-    }
-    return report(
-      history,
-      {
-        ticketId: ticket.id,
-        kind: 'pr-merged',
-        action: 'fixed',
-        key: `pr-merged:${merged.number}`,
-        detail: `pull request #${merged.number} was merged`,
-        sessionId: null
-      },
-      { ticket, status: 'done' }
-    )
-  }
+  const checkPullRequest = createPullRequestCheck({
+    context,
+    pullRequests,
+    engineActor,
+    report,
+    unclear
+  })
 
   async function checkSessions(
     ticket: Ticket,
@@ -279,7 +237,7 @@ export function createReconciler(
         // A ticket that never ran has no branch of its own to ask GitHub about.
         const ran = history.some((event) => event.type === 'claim.claimed')
         const finding =
-          (repo && ran ? await checkPullRequest(ticket, history, repo, own) : null) ??
+          (repo && ran ? await checkPullRequest(ticket, repo, own) : null) ??
           (own?.length ? await checkSessions(ticket, history, own) : null)
         if (finding) {
           findings.push(finding)

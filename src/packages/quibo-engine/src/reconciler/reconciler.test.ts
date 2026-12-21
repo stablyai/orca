@@ -19,7 +19,7 @@ import { createMachineService } from '../machines'
 import { createFakeRunner } from '../runner/fake'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { createWorkflowService } from '../workflows'
-import { githubSlug } from './github'
+import { createGhPullRequestLookup, githubSlug, supersededBy } from './github'
 import { createReconciler } from '.'
 
 const START = new Date('2026-01-01T00:00:00Z')
@@ -33,6 +33,49 @@ it('reads the repository of a GitHub remote, and of nothing else', () => {
   expect(githubSlug('git@github.com:acme/widgets.git\n')).toBe('acme/widgets')
   expect(githubSlug('ssh://git@github.com/acme/widgets')).toBe('acme/widgets')
   expect(githubSlug('https://example.com/github.com/acme/widgets')).toBeNull()
+})
+
+it('reads which pull request a comment says replaced this one', () => {
+  expect(supersededBy(['Superseded by #389'])).toBe(389)
+  expect(
+    supersededBy([
+      'Relaunched.',
+      'Superseded by https://github.com/acme/widgets/pull/389 (redone).'
+    ])
+  ).toBe(389)
+  expect(supersededBy(['This is not superseded by #389'])).toBeNull()
+})
+
+it('finds the pull requests of every branch of a ticket, and of no other ticket or fork', async () => {
+  const row = (number: number, headRefName: string, isCrossRepository = false) => ({
+    number,
+    state: 'OPEN',
+    closedAt: null,
+    headRefName,
+    isCrossRepository,
+    comments: []
+  })
+  const exact = [row(385, 'quibo/ticket-49-6f0d57a1')]
+  const searched = [
+    ...exact,
+    row(389, 'quibo/ticket-49-6f0d57a1-2'),
+    row(390, 'quibo/ticket-490-aaaaaaaa'),
+    row(391, 'quibo/ticket-49-6f0d57a1', true)
+  ]
+  let searchCode = 0
+  const lookup = createGhPullRequestLookup(async (_program, args) => {
+    const search = args.includes('--search=head:quibo/ticket-49-')
+    return {
+      code: search ? searchCode : 0,
+      stdout: JSON.stringify(search ? searched : exact),
+      stderr: ''
+    }
+  })
+  const find = () => lookup.find('https://github.com/acme/widgets', 'quibo/ticket-49-6f0d57a1')
+
+  expect((await find())?.map((entry) => entry.number)).toEqual([385, 389])
+  searchCode = 1
+  expect(await find()).toBeNull()
 })
 
 describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
@@ -148,6 +191,88 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
     ]
     expect(await kinds()).toEqual([])
     expect(await statusOf(ticket)).toBe('running')
+  })
+
+  const CLOSED_AT = new Date(START.getTime() + 60_000).toISOString()
+  const closed = (number: number): PullRequest => ({ number, state: 'closed', closedAt: CLOSED_AT })
+  const commentsOf = async (ticket: Ticket) =>
+    (await context.tickets.comments(owner, ticket.id)).map((message) => message.body)
+  const trackedOf = async (ticket: Ticket) =>
+    (await context.tickets.history(owner, ticket.id))
+      .filter((event) => event.type === 'pull-request.tracked')
+      .map((event) => event.data.number)
+
+  it('asks Omar about the closed pull request of a ticket that has no other', async () => {
+    const { ticket } = await running(true)
+    pullRequests = [closed(385)]
+
+    expect(await kinds()).toEqual(['pr-closed:unclear'])
+    const after = await context.tickets.get(owner, ticket.id)
+    expect(after.status).toBe('needs-owner')
+    expect(after.reason).toBe('pull request #385 was closed without merging')
+  })
+
+  it('only comments when the closed pull request was replaced by an open one', async () => {
+    const { ticket } = await running(true)
+    pullRequests = [closed(385), { number: 389, state: 'open' }]
+
+    expect(await kinds()).toEqual([])
+    expect(await kinds()).toEqual([])
+    expect(await context.tickets.get(owner, ticket.id)).toEqual(ticket)
+    expect(await commentsOf(ticket)).toEqual([
+      'Pull request #385 was closed because #389 replaced it. Nothing else changed.'
+    ])
+    expect(await trackedOf(ticket)).toEqual([389])
+    expect(unclear).toEqual([])
+
+    // GitHub's search index can lose sight of the replacement.
+    pullRequests = [closed(385)]
+    expect(await kinds()).toEqual([])
+    expect(await statusOf(ticket)).toBe('running')
+
+    pullRequests = [closed(385), closed(389)]
+    expect(await kinds()).toEqual(['pr-closed:unclear'])
+    expect((await context.tickets.get(owner, ticket.id)).reason).toBe(
+      'pull request #389 was closed without merging'
+    )
+  })
+
+  it('believes a comment that names the replacement', async () => {
+    const { ticket } = await running(true)
+    pullRequests = [{ ...closed(385), supersededBy: 389 }]
+
+    expect(await kinds()).toEqual([])
+    expect(await statusOf(ticket)).toBe('running')
+    expect(await commentsOf(ticket)).toHaveLength(1)
+    expect(await trackedOf(ticket)).toEqual([389])
+  })
+
+  it('never stops a run that started after the pull request was closed', async () => {
+    now = new Date(START.getTime() + 120_000)
+    const { ticket } = await running(true)
+    pullRequests = [closed(385)]
+    expect(await kinds()).toEqual([])
+    pullRequests = [{ ...closed(386), state: 'merged' }]
+    expect(await kinds()).toEqual([])
+    expect(await statusOf(ticket)).toBe('running')
+  })
+
+  it('does not block a ticket relaunched while GitHub was being asked', async () => {
+    const { ticket, claim } = await running(false)
+    await context.claims.release(engine, claim)
+    const racing = createReconciler(context, {
+      pullRequests: {
+        find: async () => {
+          now = new Date(START.getTime() + 120_000)
+          const { version } = await context.tickets.get(owner, ticket.id)
+          await context.tickets.update(owner, ticket.id, version, { status: 'open' })
+          return [closed(385)]
+        }
+      }
+    })
+
+    expect(await racing.run(owner)).toEqual([])
+    expect(await statusOf(ticket)).toBe('open')
   })
 
   it('never calls a ticket stuck or orphaned without proof', async () => {

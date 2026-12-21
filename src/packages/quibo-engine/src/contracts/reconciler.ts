@@ -29,10 +29,15 @@ export type PullRequest = {
   state: 'open' | 'merged' | 'closed'
   /** When GitHub says it was closed or merged; null when open or unknown. */
   closedAt?: string | null
+  /** The pull request a "Superseded by #N" comment on it names. */
+  supersededBy?: number | null
 }
 
 export type PullRequestLookup = {
-  /** Null when GitHub cannot be asked, which is never read as "no pull request". */
+  /**
+   * Those of the ticket behind `branch`, whichever `quibo/ticket-<n>-*` branch they come from.
+   * Null when GitHub cannot be asked, which is never read as "no pull request".
+   */
   find: (repo: string, branch: string) => Promise<PullRequest[] | null>
 }
 

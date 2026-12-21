@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { PullRequest, PullRequestLookup, TicketEvent } from '../contracts'
+import type { PullRequest, PullRequestLookup } from '../contracts'
 import { execProcess, type Exec } from '../runner/orca/orca-cli'
 
 const STATES = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' } as const
@@ -7,9 +7,24 @@ const listed = z.array(
   z.object({
     number: z.number(),
     state: z.enum(['OPEN', 'MERGED', 'CLOSED']),
-    closedAt: z.string().nullish()
+    closedAt: z.string().nullish(),
+    headRefName: z.string(),
+    isCrossRepository: z.boolean(),
+    comments: z.array(z.object({ body: z.string() }))
   })
 )
+const FIELDS = 'number,state,closedAt,headRefName,isCrossRepository,comments'
+
+/** The number in a comment line that starts "Superseded by #N" (or a pull request URL). */
+export function supersededBy(comments: string[]): number | null {
+  const pattern =
+    /^\s*superseded by:?\s+(?:#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/)(\d+)\b/im
+  let match: RegExpExecArray | null = null
+  for (const body of comments) {
+    match = pattern.exec(body) ?? match
+  }
+  return match ? Number(match[1]) : null
+}
 
 /** `owner/name` of a github.com URL (https, ssh or scp form), else null. */
 export function githubSlug(url: string): string | null {
@@ -31,47 +46,33 @@ export function createGhPullRequestLookup(exec: Exec = execProcess, remote = 'or
       if (!slug) {
         return null
       }
-      // Why -R: gh would otherwise pick a fork's upstream.
-      const result = await exec('gh', [
-        'pr',
-        'list',
-        '-R',
-        slug,
-        `--head=${branch}`,
-        '--state=all',
-        '--json=number,state,closedAt'
-      ])
-      if (result.code !== 0) {
-        return null
+      const prefix = /^quibo\/ticket-\d+-/.exec(branch)?.[0] ?? branch
+      // Why both: only search takes a prefix, but its index lags behind the exact --head.
+      const filters = [`--head=${branch}`, `--search=head:${prefix}`]
+      const byNumber = new Map<number, PullRequest>()
+      for (const filter of filters) {
+        // Why -R: gh would otherwise pick a fork's upstream.
+        const args = ['pr', 'list', '-R', slug, filter, '--state=all', `--json=${FIELDS}`]
+        const result = await exec('gh', args)
+        if (result.code !== 0) {
+          return null
+        }
+        for (const entry of listed.parse(JSON.parse(result.stdout))) {
+          const ours = entry.headRefName.startsWith(prefix) && !entry.isCrossRepository
+          if (ours && !byNumber.has(entry.number)) {
+            byNumber.set(entry.number, {
+              number: entry.number,
+              state: STATES[entry.state],
+              closedAt: entry.closedAt || null,
+              supersededBy: supersededBy(entry.comments.map((comment) => comment.body))
+            })
+          }
+        }
       }
-      return listed.parse(JSON.parse(result.stdout)).map((pullRequest) => ({
-        number: pullRequest.number,
-        state: STATES[pullRequest.state],
-        closedAt: pullRequest.closedAt || null
-      }))
+      return [...byNumber.values()]
     } catch {
       return null
     }
   }
   return { find }
-}
-
-/** Relaunching after a pull request was closed answers it; only a later close needs Omar. */
-export function sinceRelaunch(
-  found: PullRequest[] | null,
-  history: TicketEvent[]
-): PullRequest[] | null {
-  const relaunchedAt = history.reduce<string | null>(
-    (latest, event) => (event.type === 'claim.claimed' ? event.createdAt : latest),
-    null
-  )
-  return (
-    found?.filter(
-      (entry) =>
-        entry.state !== 'closed' ||
-        !entry.closedAt ||
-        !relaunchedAt ||
-        Date.parse(entry.closedAt) >= Date.parse(relaunchedAt)
-    ) ?? null
-  )
 }
