@@ -367,7 +367,7 @@
         "rowTitle": "SSH ワークスペース",
         "rowDescription": "トラフィックを SSH ホスト経由にするか、このデバイス経由にするかを選びます。",
         "deviceAgentControlPausedNote": "このデバイスを使用中は SSH Agent のブラウザ操作が一時停止されます。",
-        "agentControlPausedBadge": "Agent 操作を一時停止",
+        "agentControlPausedBadge": "Agent 操作は一時停止中",
         "useHost": "SSH ホストを使用する"
       },
       "remoteBrowsing": {
@@ -376,7 +376,7 @@
       },
       "userAgent": {
         "title": "ブラウザのアイデンティティ",
-        "descriptionPageKinds": "このデバイスで描画するページのユーザー Agent を設定します。SSH ページと「このデバイス」に設定したリモートページも対象です。再起動後に適用します。",
+        "descriptionPageKinds": "このデバイスで描画するページの User-Agent を設定します。SSH ページと「このデバイス」に設定したリモートページも対象です。再起動後に適用します。",
         "serverPagesNote": "「サーバー (ストリーミング)」のページはそのサーバーの設定を使います。サーバー側で orca browser identity set を実行して変更してください。",
         "remoteUnsupported": "Orca CLI を使用して、リモートホスト上のブラウザ ID を管理します。",
         "loading": "読み込み中…",
@@ -463,7 +463,7 @@
         "enabledToggleLabel": "ブラウザ拡張機能のオン/オフを切り替え"
       },
       "passwords": {
-        "importFromBrowser": "別のブラウザーから…",
+        "importFromBrowser": "別のブラウザから…",
         "searchKeywords": {
           "passwords": "パスワード",
           "autofill": "自動入力",
@@ -516,8 +516,8 @@
         "offerToSave": "パスワードの保存を提案する",
         "offerToSaveDescription": "Orca のブラウザでサイトにログインした後、ログイン情報の保存を提案します。",
         "fillReauth": "入力前に Touch ID を要求する",
-        "fillReauthDescription": "共有コンピューター向けです。パスワードの表示やコピーでは、すでに確認が求められます。",
-        "noReauth": "このコンピューターでは Touch ID で本人確認ができないため、パスワードは確認なしで表示・入力されます。",
+        "fillReauthDescription": "共有コンピュータ向けです。パスワードの表示やコピーでは、すでに確認が求められます。",
+        "noReauth": "このコンピュータでは Touch ID で本人確認ができないため、パスワードは確認なしで表示・入力されます。",
         "reauthUnavailable": "現在 Touch ID を使用できないため、Orca は Touch ID が必要なパスワードの表示、コピー、入力を行いません。",
         "import": "インポート",
         "importCsv": "CSV ファイルから…",
@@ -533,7 +533,7 @@
         "deleteConfirmDescription": "Orca はこのパスワードを入力しなくなります。この操作は元に戻せません。",
         "deleteConfirm": "削除",
         "profileDescription": "Orca はログイン欄の下で選択した場合のみ、{{profile}} のログイン情報を入力します。",
-        "unavailableTitle": "このコンピューターでは保存済みパスワードがオフになっています",
+        "unavailableTitle": "このコンピュータでは保存済みパスワードがオフになっています",
         "emptyTitle": "保存済みのパスワードはまだありません",
         "searchLabel": "パスワードを検索",
         "deleteAllAction": "削除…",
@@ -558,7 +558,7 @@
         "searchKeywords": {
           "memory": "メモリ",
           "tabs": "タブ",
-          "idle": "idle",
+          "idle": "アイドル",
           "sleep": "スリープ",
           "performance": "パフォーマンス"
         }
@@ -571,7 +571,7 @@
         "render": "レンダリング",
         "stream": "ストリーム",
         "streaming": "ストリーミング",
-        "egress": "送信元",
+        "egress": "エグレス",
         "traffic": "トラフィック"
       }
     },
@@ -590,10 +590,10 @@
       "newEnvironment": "値",
       "removeEnvironment": "削除",
       "environmentUnclosedQuote": "環境を保存するには引用符を閉じてください。",
-      "updateHost": "Agentの起動設定を編集するには、このサーバーを更新してください。",
-      "readFailed": "Agent設定を読み込めませんでした。ホストへの接続を確認して再試行してください。",
-      "saveFailed": "Agent設定を保存できませんでした。ホストへの接続を確認して再試行してください。",
-      "hostDefaults": "選択したホストで起動する新しいAgentの既定値。",
+      "updateHost": "Agent の起動設定を編集するには、このサーバーを更新してください。",
+      "readFailed": "Agent 設定を読み込めませんでした。ホストへの接続を確認して再試行してください。",
+      "saveFailed": "Agent 設定を保存できませんでした。ホストへの接続を確認して再試行してください。",
+      "hostDefaults": "選択したホストで起動する新規 Agent の既定値。",
       "defaultOpensAs": "{{value0}}の開き方",
       "defaultOpensAsChat": "チャット",
       "defaultOpensAsCli": "CLI",
@@ -655,7 +655,7 @@
       "chatChoiceTitle": "チャットまたは CLI で開く",
       "chatChoiceDescription": "各 Agent をチャットまたは CLI で開きます。",
       "defaultSurfaceTitle": "Agent の開き方",
-      "defaultSurfaceDescription": "このコンピューター上の Agent の既定の開き方です。",
+      "defaultSurfaceDescription": "このコンピュータ上の Agent の既定の開き方です。",
       "defaultSurfaceChatDescription": "リッチなメッセージ、ビジュアル、画像。",
       "defaultSurfaceTerminal": "ターミナル",
       "defaultSurfaceTerminalDescription": "各 Agent 独自の CLI。",
@@ -673,7 +673,7 @@
       "undetectedCommandHint": "{{agent}} が PATH にない場合は、このホスト上の実行ファイルのフルパスを入力してください。",
       "chatCommandTerminalOnly": "コマンドは CLI の {{agent}} にのみ適用します。チャットでは {{command}} で {{agent}} を起動します。",
       "agentActions": "{{agent}} の操作",
-      "newAgentsTitle": "新しい Agent",
+      "newAgentsTitle": "新規 Agent",
       "permissionModeSurfaceDifference": "ターミナルは {{terminal}}、新規チャットは {{mode}} を使用します。",
       "showAgentDetails": "{{agent}} の詳細を表示",
       "hideAgentDetails": "{{agent}} の詳細を非表示",
@@ -2102,7 +2102,7 @@
         "verifyCliLabel": "CLI 接続を確認",
         "awsVerifyHelp": "AWS CLI がサインイン済みか確認するには、ターミナルで次を実行してください：",
         "copyVerifyCmd": "確認コマンドをコピー",
-        "disconnect": "接続を解除",
+        "disconnect": "切断",
         "opTitle": "1Password",
         "connectOpTitle": "1Password を接続",
         "opLocalHelp": "このマシンでサインイン済みの 1Password CLI（op）を使用します。",
@@ -2117,7 +2117,7 @@
         "cloudSandboxesRole": "クラウドサンドボックス：ロール",
         "notSetUp": "未設定",
         "manage": "管理",
-        "setUp": "設定",
+        "setUp": "セットアップ",
         "saveFailed": "プロバイダーの設定を保存できませんでした。もう一度お試しください。",
         "disconnectFailed": "プロバイダーとの接続を解除できませんでした。もう一度お試しください。",
         "cloudSandboxesConnect": "クラウドサンドボックス："
@@ -2215,7 +2215,7 @@
         "removeFailed": "シークレット {{name}} を削除できませんでした。もう一度お試しください。",
         "removePartialHosts": "{{name}} を削除しましたが、次のホストで保存された値をクリアできませんでした：{{hosts}}",
         "saveFailed": "シークレット {{name}} を保存できませんでした。もう一度お試しください。",
-        "providerDisconnected": "未接続",
+        "providerDisconnected": "切断済み",
         "declaredInYaml": "orca.yaml で宣言済み",
         "secretsTitle": "シークレット",
         "descriptionShort": "ターミナルや Agent の起動時に各ホストで解決されます。",
@@ -2233,7 +2233,7 @@
         "hooks": "フックとクリーンアップ",
         "worktrees": "ワークツリーとファイル",
         "hosts": "ホストとランタイム",
-        "agents": "Agent の信頼とブラウザー",
+        "agents": "Agent の信頼とブラウザ",
         "mcp": "MCP サーバー",
         "sourceControl": "ソース管理と GitHub",
         "memberCount_one": "{{count}} 件のメンバー",
@@ -2253,7 +2253,7 @@
         "workspaceHostsGroupDesc": "ホスト固有のチェックアウト、ワークツリーのデフォルト、ローカル設定。",
         "worktreesDesc": "共有パス、スパースチェックアウトのプリセット、フォーマッタ",
         "hostsDesc": "ホストのセットアップとローカルランタイムの設定",
-        "agentsDesc": "フォルダーの信頼ポリシーと共有ブラウザープロファイル",
+        "agentsDesc": "フォルダーの信頼ポリシーと共有ブラウザプロファイル",
         "sourceControlDesc": "フォーク同期、GitHub アカウント、AI コミット設定"
       },
       "general": {
@@ -27943,7 +27943,7 @@
       "chatCopyLink": "サインインリンクをコピー",
       "chatCopyFailed": "リンクをコピーできませんでした。",
       "chatStarting": "サインインを開始しています…",
-      "chatOpenFailed": "リンクをコピーしてブラウザーで開いてください。",
+      "chatOpenFailed": "リンクをコピーしてブラウザで開いてください。",
       "chatVerifying": "サインインを完了しています…",
       "chatContinue": "続行",
       "chatCancelled": "サインインをキャンセルしました。",
@@ -27951,14 +27951,14 @@
       "chatFailed": "サインインに失敗しました。もう一度お試しください。",
       "chatReadFailed": "{{host}} のサインインを確認できませんでした。",
       "retry": "再試行",
-      "changed": "ネイティブアカウントが変更されました。AGYを起動する前に、保存したアカウントを再度選択してください。",
+      "changed": "ネイティブアカウントが変更されました。agy を起動する前に、保存したアカウントを再度選択してください。",
       "refresh": "アカウントを更新する",
       "saved": "保存されたGoogleアカウント",
       "remove": "削除",
       "searchDescription": "実行ホストにネイティブのagy Googleアカウントを保存して選択します。",
       "title": "Antigravity",
       "keyword": {
-        "antigravity": "反重力",
+        "antigravity": "antigravity",
         "agy": "agy",
         "google": "グーグル",
         "accounts": "アカウント"
@@ -28084,8 +28084,8 @@
       "terminalUses": "ターミナルの agy はこのアカウントを使用します",
       "chatsUseActive": "新しいチャットではアクティブなアカウントを使用します",
       "verificationTitle": "アカウントの確認が必要です",
-      "verificationOpenedBody": "ブラウザーでの確認は完了しましたか？もう一度サインインして設定を完了するか、新しいリンクをリクエストしてください。",
-      "verificationBody": "この Antigravity プランには Google による確認が必要です。ブラウザーで Google の確認を完了してから、もう一度サインインしてください。",
+      "verificationOpenedBody": "ブラウザでの確認は完了しましたか？もう一度サインインして設定を完了するか、新しいリンクをリクエストしてください。",
+      "verificationBody": "この Antigravity プランには Google による確認が必要です。ブラウザで Google の確認を完了してから、もう一度サインインしてください。",
       "verificationHelpBody": "この Antigravity プランには Google による確認が必要です。agy CLI を更新してここに直接の確認リンクを表示するか、Google 確認のヘルプを参照してから、もう一度サインインしてください。",
       "openVerificationAgain": "確認リンクを開く",
       "verifyGoogleAccount": "Google アカウントを確認",
@@ -28188,7 +28188,7 @@
     "codex": {
       "usageSignInLabel": "サインアウト済み",
       "usageSignInMessage": "使用量を表示するにはサインインしてください。",
-      "usageSignInSettingsMessage": "サインインするには、設定 → アカウントを開いてください。",
+      "usageSignInSettingsMessage": "サインインするには、設定 → AI プロバイダーアカウントを開いてください。",
       "signInAgain": "再サインイン"
     },
     "hostSignIn": {
