@@ -6,8 +6,6 @@ import type { ComposerAutocomplete } from '../../../../../../src/shared/native-c
 import type { MentionBotRow } from './MobileNativeChatComposerMenu'
 import type { MentionBot, MentionBots } from './use-mobile-native-chat-mention-bots'
 
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, useColorScheme: () => 'dark' }))
-vi.mock('../../../../bots/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('../../../../storage/mirrored-storage-keys', () => ({
   readMirroredKeyOrStore: vi.fn().mockResolvedValue(null),
   persistMirrored: vi.fn().mockResolvedValue(undefined),
@@ -23,7 +21,6 @@ import {
   resetMobileNativeChatRecentMentionsForTests
 } from './mobile-native-chat-recent-mentions'
 import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
-import { findMentionBotForPill } from '../field/MobileBotMentionPill.web'
 
 type Mention = Extract<ComposerAutocomplete, { mode: 'mention' }>
 
@@ -221,51 +218,5 @@ describe('useMobileNativeChatMentionBotMenu', () => {
       ['Bravo', 'recent'],
       ['Alpha', 'bots']
     ])
-  })
-
-  it('keeps same bot.id across hosts distinct, restricts Chats to active host, and emits server/client tokens', () => {
-    const local = makeBot('mac\nlocal', 'shared', 'Devex')
-    const srv: MentionBot = {
-      ...makeBot('mac\nruntime:cloud', 'shared', 'Devex'),
-      server: 'cloud',
-      hostLabel: 'Cloud'
-    }
-    const cli: MentionBot = {
-      ...makeBot('other\nlocal', 'shared', 'Devex'),
-      client: 'i-mac',
-      hostLabel: 'Mac'
-    }
-    const bots = makeBots([local, srv, cli])
-    const m = mountMenu(bots)
-    const rows = m
-      .api()
-      .listed(mentionOf(''), [])
-      .filter((r): r is Extract<MentionBotRow, { kind: 'bot' }> => r.kind === 'bot')
-    expect(rows.map((r) => [r.bot.key, r.chats])).toEqual([
-      ['mac\nlocal\0shared', true],
-      ['mac\nruntime:cloud\0shared', false],
-      ['other\nlocal\0shared', false]
-    ])
-    act(() => m.api().openChats(rows[1]!, mentionOf('')))
-    expect(bots.readChats).not.toHaveBeenCalled()
-    let tokens: (string | null)[] = []
-    act(() => void (tokens = rows.map((r) => m.api().pick(r, mentionOf('')))))
-    expect(tokens).toEqual([
-      '[Bot: Devex](bot:shared)',
-      '[Bot: Devex](bot:shared@cloud)',
-      '[Bot: Devex](bot:shared@client:i-mac)'
-    ])
-    m.update(makeBots([local]))
-    let stale: string | null = 'x'
-    act(() => void (stale = m.api().pick(rows[1]!, mentionOf(''))))
-    expect(stale).toBeNull()
-    const pausedSrv: MentionBot = { ...srv, name: 'Backup', paused: true }
-    const all = [local, pausedSrv, { ...cli, name: 'MacBot' }]
-    expect([
-      findMentionBotForPill(all.slice(1), { id: 'shared', name: 'Local' }),
-      findMentionBotForPill(all, { id: 'shared', name: 'Local' })?.key,
-      findMentionBotForPill(all, { id: 'shared', name: 'Old', server: 'cloud' })?.name,
-      findMentionBotForPill(all, { id: 'shared', name: 'Old', client: 'i-mac' })?.name
-    ]).toEqual([undefined, local.key, 'Backup', 'MacBot'])
   })
 })

@@ -65,7 +65,7 @@ const statusOk = (machineName: string, installationId: string) => ({
   result: { machineName, hostDescriptor: { installationId } }
 })
 
-async function runFetch(
+function runFetch(
   client: ReturnType<typeof createFakeRpcClient>,
   prev: PairedServerHostSnapshot | undefined,
   onStatus: (req: ReturnType<typeof createFakeRpcClient>['requests'][number]) => void,
@@ -73,15 +73,10 @@ async function runFetch(
 ) {
   client.requests.length = 0
   const pending = pairedServerHostQuery.fetch(client, { exec: 'local' }, {}, prev, queryRead)
-  onStatus(client.requests.find((r) => r.method === 'status.get')!)
-  for (
-    let i = 0;
-    i < 6 && !client.requests.some((r) => r.method === 'pairedServerAsks.servers');
-    i++
-  ) {
-    await Promise.resolve()
-  }
-  onServers(client.requests.find((r) => r.method === 'pairedServerAsks.servers')!)
+  const sReq = client.requests.find((r) => r.method === 'status.get')!
+  const pReq = client.requests.find((r) => r.method === 'pairedServerAsks.servers')!
+  onStatus(sReq)
+  onServers(pReq)
   return pending
 }
 

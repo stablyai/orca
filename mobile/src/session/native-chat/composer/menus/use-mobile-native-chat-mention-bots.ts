@@ -11,15 +11,14 @@ import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useListedHostBots } from '../../../../bots/host-bot-store'
 import { botChatsRead } from '../../../../bots/host-bots-operations'
-import { botListSource } from '../../../../bots/host-bots-read'
+import { botListSource, readHostBots } from '../../../../bots/host-bots-read'
 import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
 } from '../../../../bots/host-bot-row-facts'
 import { readHostMethodReply } from '../../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
-import { useObservedBotPurposes } from '../../../../bots/use-cross-host-mention-observers'
-import { useMobilePairedServerMentions } from '../../../../bots/use-mobile-paired-server-mentions'
+import { useBotPurposes } from '../../../../bots/use-bot-purposes'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
@@ -46,10 +45,6 @@ export type MentionBot = {
   own: boolean
   /** What it is for, from its SOUL.md; never for the chat's own bot. */
   purpose?: string
-  server?: string
-  client?: string
-  hostLabel?: string
-  hostOffline?: boolean
 }
 
 export type MentionBotChats =
@@ -105,34 +100,12 @@ export function useMobileNativeChatMentionBots(
   const requestSeq = useRef(0)
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
-  const [warmedKey, setWarmedKey] = useState<string | null>(null)
-  const opened = useCallback(
-    (next: boolean) => {
-      setOpen(next)
-      if (next && hostKey) {
-        setWarmedKey(hostKey)
-      }
-    },
-    [hostKey]
-  )
-  const warmed = listsBots && hostKey !== null && (open || warmedKey === hostKey)
-  const [purposes, activePurposes] = useObservedBotPurposes(
+  const purposes = useBotPurposes(
     client,
     target?.pairedHostId,
     target?.executionHost,
     open && listsBots && !!listing?.length
   )
-  const crossHostBots = useMobilePairedServerMentions({
-    open,
-    warmed,
-    enabled: listsBots,
-    client,
-    hostKey,
-    pairedHostId: target?.pairedHostId ?? null,
-    executionHost: target?.executionHost,
-    readActive: !listing,
-    activePurposes
-  })
 
   // Drop stale chat reads when switching hosts or clients.
   useEffect(() => {
@@ -143,7 +116,7 @@ export function useMobileNativeChatMentionBots(
     setReads((cur) => (cur.size === 0 ? cur : EMPTY_READS))
   }, [client, hostKey, listsBots])
 
-  const activeBots = useMemo(() => {
+  const bots = useMemo(() => {
     if (!listing || !hostKey) {
       return NO_BOTS
     }
@@ -169,12 +142,17 @@ export function useMobileNativeChatMentionBots(
     return [...own, ...listed.filter((bot) => !bot.own)]
   }, [listing, hostKey, selfId, chatPicks, purposes, t])
 
-  const bots = useMemo(() => {
-    if (crossHostBots.length === 0) {
-      return activeBots
+  // `@` lists what the shared store holds; a chat opened before any screen read the host's bots reads them once.
+  const listed = listing !== undefined
+  useEffect(() => {
+    if (open && listsBots && !listed && client && hostKey) {
+      let wanted = true
+      void readHostBots(client, hostKey, undefined, () => wanted)
+      return () => {
+        wanted = false
+      }
     }
-    return activeBots.length === 0 ? crossHostBots : [...activeBots, ...crossHostBots]
-  }, [activeBots, crossHostBots])
+  }, [open, listsBots, listed, client, hostKey])
 
   const readChats = useCallback(
     (botKey: string) => {
@@ -223,10 +201,10 @@ export function useMobileNativeChatMentionBots(
             chatPicks,
             chats: (botKey: string) => reads.get(readKey(callerSessionId, botKey)),
             readChats,
-            opened
+            opened: setOpen
           }
         : undefined,
-    [listsBots, bots, chatPicks, reads, readChats, callerSessionId, opened]
+    [listsBots, bots, chatPicks, reads, readChats, callerSessionId]
   )
 }
 
