@@ -23,6 +23,11 @@ type World = {
   /** What reached the PTY, in order. */
   writes: string[]
   refuseKey: string | null
+  refuseEnter: boolean
+  /** Runs after the check before a pasted command's Enter, before Enter is written. */
+  beforeEnter: () => void
+  /** Another Orca prompt holding the pane's write slot, until it settles. */
+  slot: Promise<void> | null
   rechecks: { run: () => void; delayMs: number }[]
   afterWrite: (written: string) => void
   /** How long the TUI takes to show what reached it. */
@@ -40,6 +45,9 @@ function harness(pane: AgentSessionRenamePane | AgentSessionRenamePane[]) {
     typedMark: 0,
     writes: [],
     refuseKey: null,
+    refuseEnter: false,
+    beforeEnter: () => {},
+    slot: null,
     rechecks: [],
     afterWrite: () => {},
     echoMs: 0
@@ -73,6 +81,10 @@ function harness(pane: AgentSessionRenamePane | AgentSessionRenamePane[]) {
         await beforeWrite('paste')
         write(text)
         await beforeWrite('enter')
+        world.beforeEnter()
+        if (world.refuseEnter) {
+          throw new Error('terminal_not_writable')
+        }
         write('\r')
         return 'submitted'
       },
@@ -84,7 +96,10 @@ function harness(pane: AgentSessionRenamePane | AgentSessionRenamePane[]) {
         write(key)
         return true
       },
-      exclusive: (run) => run(),
+      exclusive: async (run) => {
+        await world.slot
+        return run()
+      },
       clear: async () => write(CLEAR),
       close: () => {}
     }),
@@ -254,16 +269,63 @@ describe('AgentSessionRenameSync', () => {
     expect(world.writes).toEqual(['/', 'r', 'e', CLEAR, ...typedKeys('/rename Fix')])
   })
 
-  it('does not resend a name its session already has, but sends it to a new session', async () => {
+  it('collapses a second route of the same rename, but not a later rename or a new session', async () => {
     const { world, sync } = harness(agentPane('claude'))
+    const sent = ['/rename Fix login', '\r']
     sync.tabRenamed(TAB, 'Fix login')
     await vi.runAllTimersAsync()
+    sync.tabRenamed(TAB, 'Fix login')
+    await vi.runAllTimersAsync()
+    expect(world.writes).toEqual(sent)
+    await vi.advanceTimersByTimeAsync(10_000)
     sync.tabRenamed(TAB, 'Fix login')
     await vi.runAllTimersAsync()
     world.panes = [agentPane('claude', { sessionId: 's2' })]
     sync.tabRenamed(TAB, 'Fix login')
     await vi.runAllTimersAsync()
-    expect(world.writes).toEqual(['/rename Fix login', '\r', '/rename Fix login', '\r'])
+    expect(world.writes).toEqual([...sent, ...sent, ...sent])
+  })
+
+  it('sends a repeated name to the session the pane switched to while it waited', async () => {
+    const { world, sync } = harness(agentPane('claude'))
+    world.readiness = 'held'
+    sync.tabRenamed(TAB, 'Fix login')
+    await vi.runAllTimersAsync()
+    world.panes = [agentPane('claude', { sessionId: 's2' })]
+    sync.tabRenamed(TAB, 'Fix login')
+    await vi.runAllTimersAsync()
+    world.readiness = 'ready'
+    sync.paneChanged(PANE)
+    await vi.runAllTimersAsync()
+    expect(world.writes).toEqual(['/rename Fix login', '\r'])
+  })
+
+  it('types nothing when the agent turned busy while another prompt held the pane', async () => {
+    const { world, sync } = harness(agentPane('codex'))
+    const slot = Promise.withResolvers<void>()
+    world.slot = slot.promise
+    sync.tabRenamed(TAB, 'Fix')
+    await vi.runAllTimersAsync()
+    world.readiness = 'held'
+    slot.resolve()
+    await vi.runAllTimersAsync()
+    expect(world.writes).toEqual([])
+  })
+
+  it('clears its own paste when Enter is refused, but never text the user mixed in', async () => {
+    const own = harness(agentPane('claude'))
+    own.world.refuseEnter = true
+    own.sync.tabRenamed(TAB, 'Fix login')
+    const mixed = harness(agentPane('claude'))
+    mixed.world.refuseEnter = true
+    mixed.world.beforeEnter = () => mixed.userTypes('x')
+    mixed.sync.tabRenamed(TAB, 'Fix login')
+    await vi.runAllTimersAsync()
+    expect([own.world.writes, own.world.composer]).toEqual([['/rename Fix login', CLEAR], ''])
+    expect([mixed.world.writes, mixed.world.composer]).toEqual([
+      ['/rename Fix login'],
+      '/rename Fix loginx'
+    ])
   })
 
   it('sends a name renamed back to while another name is being sent', async () => {

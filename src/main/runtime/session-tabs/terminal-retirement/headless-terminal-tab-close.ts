@@ -44,7 +44,7 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
   abstract renameTerminal(
     handle: string,
     title: string | null,
-    options?: { recordInteraction: false }
+    options?: { userRename?: true }
   ): Promise<RuntimeTerminalRename>
 
   protected async closeHeadlessMobileTerminalTab(

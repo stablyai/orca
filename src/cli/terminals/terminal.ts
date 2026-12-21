@@ -146,7 +146,9 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'terminal rename': async ({ flags, client, cwd, json }) => {
     const result = await client.call<{ rename: RuntimeTerminalRename }>('terminal.rename', {
       terminal: await getTerminalHandle(flags, cwd, client),
-      title: getOptionalStringFlag(flags, 'title') ?? null
+      title: getOptionalStringFlag(flags, 'title') ?? null,
+      // A rename typed at the CLI also names the tab's agent session.
+      userRename: true
     })
     printResult(result, json, formatTerminalRename)
   },

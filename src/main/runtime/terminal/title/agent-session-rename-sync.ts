@@ -13,6 +13,8 @@ import {
 
 const RECHECK_FIRST_MS = 5_000
 const RECHECK_MAX_MS = 60_000
+// One rename reaches main by several routes within moments; a later rename to the same name is the user's again.
+const DELIVERED_DUPLICATE_MS = 10_000
 
 /** `never`: this host cannot type into the pane's agent. */
 export type AgentSessionRenameReadiness = 'ready' | 'held' | 'never'
@@ -39,7 +41,7 @@ type Pending = {
   cancelRecheck: (() => void) | null
 }
 
-type Delivered = { agent: string; sessionId: string | null; name: string }
+type Delivered = { agent: string; sessionId: string | null; name: string; at: number }
 
 /** Orca → agent: a terminal tab the user named gives its sole agent that session name, typed into
  *  the agent's TUI at a safe moment. One pending rename per tab; the newest wins. */
@@ -57,17 +59,18 @@ export class AgentSessionRenameSync {
     const rename = pane ? buildAgentSessionRename(pane.agent, title) : null
     const current = this.pending.get(tabId)
     // The same rename from a second path (terminal.rename and setTabProps) keeps one delivery.
-    if (
-      pane &&
-      rename &&
-      current?.pane.paneKey === pane.paneKey &&
-      current.rename.text === rename.text
-    ) {
+    if (pane && rename && current?.rename.text === rename.text && this.runsSession(current, pane)) {
       return
     }
     this.withdraw(tabId)
     const delivered = pane ? this.delivered.get(pane.paneKey) : undefined
-    if (!pane || !rename || (delivered?.name === rename.name && sameSession(delivered, pane))) {
+    if (
+      !pane ||
+      !rename ||
+      (delivered?.name === rename.name &&
+        sameSession(delivered, pane) &&
+        Date.now() - delivered.at < DELIVERED_DUPLICATE_MS)
+    ) {
       return
     }
     const pending: Pending = {
@@ -182,7 +185,7 @@ export class AgentSessionRenameSync {
     }
     if (outcome === 'delivered') {
       const { agent, sessionId } = pending.pane
-      this.delivered.set(paneKey, { agent, sessionId, name: pending.rename.name })
+      this.delivered.set(paneKey, { agent, sessionId, name: pending.rename.name, at: Date.now() })
     }
     if (this.pending.get(pending.tabId) !== pending) {
       return
@@ -217,6 +220,7 @@ export class AgentSessionRenameSync {
         rename: pending.rename,
         pane: () => pending.pane,
         isNewest: () => this.isCurrent(pending) && this.solePane(pending) !== null,
+        isReady: async () => (await this.deps.readReadiness(pending.pane)) === 'ready',
         runsSession: () =>
           this.deps
             .listTabAgentPanes(pending.tabId)

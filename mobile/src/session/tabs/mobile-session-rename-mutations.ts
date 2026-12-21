@@ -10,7 +10,8 @@ async function sendTerminalRename(
   client: RpcClient,
   vars: { terminal: string; title: string }
 ): Promise<void> {
-  const reply = await sessionTerminalRename.request(client, vars)
+  // The phone renames only when the user asks, so its name also names the tab's agent session.
+  const reply = await sessionTerminalRename.request(client, { ...vars, userRename: true })
   if (!reply.ok) {
     throw new Error(reply.error.message)
   }

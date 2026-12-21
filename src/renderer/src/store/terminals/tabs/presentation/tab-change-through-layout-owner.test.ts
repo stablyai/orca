@@ -204,6 +204,25 @@ it('marks a name the user changed as a user rename, but not the same name commit
   ).toEqual([true, undefined])
 })
 
+it('marks a rename back to the shown name while a newer rename awaits its frame', async () => {
+  const { termTabId } = await localWorkspaceWithTabs()
+  layoutApplyTestTransport.answerWith('apply')
+  store.getState().setTabCustomTitle(termTabId, 'A')
+  await main!.settle()
+
+  layoutApplyTestTransport.answerWith('pending')
+  store.getState().setTabCustomTitle(termTabId, 'B')
+  store.getState().setTabCustomTitle(termTabId, 'A')
+  layoutApplyTestTransport.answerPending()
+  await main!.settle()
+
+  expect(
+    layoutApplyTestTransport
+      .sentOfType('renameTab')
+      .map((command) => ('userRename' in command ? command.userRename : undefined))
+  ).toEqual([true, true, true])
+})
+
 it('pin waits for main’s frame with no hold, draws on ok, and stays unchanged on refusal', async () => {
   const { termTabId, editorTabId } = await localWorkspaceWithTabs()
   expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([termTabId, editorTabId])

@@ -49,6 +49,8 @@ export type AgentSessionRenameWriteTarget = {
   pane: () => AgentSessionRenamePane
   /** Before the first write: still the newest rename, for the tab's sole agent pane. */
   isNewest: () => boolean
+  /** The agent is still idle and takes input, read again once a typed rename holds the pane. */
+  isReady: () => Promise<boolean>
   /** After it: the pane still runs the rename's session. */
   runsSession: () => boolean
   onFirstWrite: () => void
@@ -65,13 +67,20 @@ export async function writeAgentSessionRename(
 ): Promise<void> {
   const write = new AgentSessionRenameWrite(reads, writer, target)
   await (target.rename.delivery === 'typed'
-    ? writer.exclusive(() => write.typeKeys())
+    ? writer.exclusive(async () => {
+        // The prompt that held the slot may have started a turn since readiness was read.
+        if (!(await target.isReady())) {
+          throw new AgentSessionRenameHeld('agent_session_rename_not_ready')
+        }
+        await write.typeKeys()
+      })
     : write.paste())
 }
 
 class AgentSessionRenameWrite {
   /** The user's typing mark when Orca made its first write; null before it. */
   private mark: number | null = null
+  private cleaned = false
 
   constructor(
     private readonly reads: AgentSessionRenameComposerReads,
@@ -81,21 +90,28 @@ class AgentSessionRenameWrite {
 
   async paste(): Promise<void> {
     const { text } = this.target.rename
-    const submit = await this.writer.paste(text, async (stage) => {
-      if (stage === 'paste') {
-        await this.checkWrite('')
-        return
-      }
-      try {
-        await this.checkWrite(text)
-      } catch (error) {
-        // A retried Enter follows one that landed: the agent may already hold the command.
-        if (stage === 'enter') {
-          await this.clearOwnText()
+    let submit: 'submitted' | 'withheld'
+    try {
+      submit = await this.writer.paste(text, async (stage) => {
+        if (stage === 'paste') {
+          await this.checkWrite('')
+          return
         }
-        throw error
-      }
-    })
+        try {
+          await this.checkWrite(text)
+        } catch (error) {
+          // A retried Enter follows one that landed: the agent may already hold the command.
+          if (stage === 'enter') {
+            await this.clearOwnText()
+          }
+          throw error
+        }
+      })
+    } catch (error) {
+      // The paste may have landed with no Enter after it (a refused Enter write).
+      await this.clearOwnText()
+      throw error
+    }
     if (submit === 'withheld') {
       await this.clearOwnText()
       throw new AgentSessionRenameHeld('agent_session_rename_enter_withheld')
@@ -168,6 +184,10 @@ class AgentSessionRenameWrite {
   /** After a stop past the first write: Orca's own text leaves the composer; anything the user typed
    *  into it stays, as a withheld dispatch's text does, and the rename waits for an empty composer. */
   private async clearOwnText(): Promise<void> {
+    if (this.cleaned) {
+      return
+    }
+    this.cleaned = true
     const pane = this.target.pane()
     const untouched = (): boolean =>
       this.mark !== null && this.reads.readTypedInputMark(pane) === this.mark

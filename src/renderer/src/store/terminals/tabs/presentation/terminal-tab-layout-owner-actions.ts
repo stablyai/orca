@@ -46,6 +46,8 @@ export function routeTerminalTabChangesThroughLayoutOwner(
   ): void => {
     sendRenamableTabChangeToLayoutOwner(get(), tabId, change, local, { shown }, resolveTab)
   }
+  // The newest name the user committed per tab, until main's frame shows or refuses it.
+  const committedTitles = new Map<string, string | null>()
   // The tab bar's own rename and color count as a use of terminal tabs, as the window's action does.
   const recordTabsInteraction = (): void => {
     void get().recordFeatureInteraction?.('terminal-tabs')
@@ -83,18 +85,38 @@ export function routeTerminalTabChangesThroughLayoutOwner(
       // the name on the tab.
       const chat = findRenamableUnifiedTab(get().unifiedTabsByWorktree, tabId)
       if (chat?.contentType !== 'agent-session') {
+        const byUser = opts?.recordInteraction !== false
+        const latest = committedTitles.has(tabId)
+          ? committedTitles.get(tabId)
+          : terminalTab(get(), tabId)?.customTitle
         // Only a name the user changed renames the tab's agent session: applied titles and an
         // unchanged name committed on blur do not.
-        const userRename =
-          opts?.recordInteraction === false ||
-          (terminalTab(get(), tabId)?.customTitle ?? null) === title
-            ? {}
-            : { userRename: true as const }
-        route(
+        const userRename = byUser && (latest ?? null) !== title ? { userRename: true as const } : {}
+        if (byUser) {
+          committedTitles.set(tabId, title)
+        }
+        const settle = (): void => {
+          if (committedTitles.get(tabId) === title) {
+            committedTitles.delete(tabId)
+          }
+        }
+        sendRenamableTabChangeToLayoutOwner(
+          get(),
           tabId,
           (id) => ({ type: 'renameTab', tabId: id, kind: 'custom', title, ...userRename }),
-          () => actions.setTabCustomTitle(tabId, title, opts),
-          opts?.recordInteraction === false ? undefined : recordTabsInteraction
+          () => {
+            settle()
+            actions.setTabCustomTitle(tabId, title, opts)
+          },
+          {
+            shown: () => {
+              settle()
+              if (byUser) {
+                recordTabsInteraction()
+              }
+            },
+            refused: settle
+          }
         )
         return
       }

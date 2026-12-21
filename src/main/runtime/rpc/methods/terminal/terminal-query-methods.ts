@@ -200,7 +200,7 @@ export const TERMINAL_QUERY_METHODS = [
       rename: await runtime.renameTerminal(
         params.terminal,
         params.title || null,
-        params.recordInteraction === false ? { recordInteraction: false } : undefined
+        params.userRename === true ? { userRename: true } : undefined
       )
     })
   }),

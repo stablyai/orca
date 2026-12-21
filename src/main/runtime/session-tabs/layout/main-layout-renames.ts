@@ -85,12 +85,12 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
     this.touchMobileSessionSnapshotsForPty(pty.ptyId)
   }
 
-  /** `terminal.rename` of a terminal main owns: names its tab in main's layout. A rename is the
-   *  user's unless `recordInteraction: false` marks a title a client applied. */
+  /** `terminal.rename` of a terminal main owns: names its tab in main's layout. Only `userRename`
+   *  marks a name the user typed; any other is a title a client applied. */
   protected async renameTerminalInMainLayout(
     handle: string,
     title: string | null,
-    options?: { recordInteraction: false }
+    options?: { userRename?: true }
   ): Promise<RuntimeTerminalRename | null> {
     const pane = this.mainOwnedPaneOfHandle(handle)
     if (!pane) {
@@ -107,7 +107,7 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
       tabId: pane.tabId,
       kind: 'custom',
       title: written,
-      ...(options?.recordInteraction === false ? {} : { userRename: true as const })
+      ...(options?.userRename ? { userRename: true as const } : {})
     })
     return { handle, tabId: pane.tabId, title }
   }

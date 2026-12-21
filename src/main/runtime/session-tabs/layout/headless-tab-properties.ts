@@ -45,7 +45,11 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     worktreeSelector: string,
     args: SessionTabProps
   ): Promise<{ updated: true }> {
-    const renameIntent = args.userRename ? undefined : ({ recordInteraction: false } as const)
+    const renameIntent = args.userRename ? ({ userRename: true } as const) : undefined
+    // The window marks a title it did not see typed as applied (ui:renameTerminal).
+    const windowRenameOptions = args.userRename
+      ? undefined
+      : ({ recordInteraction: false } as const)
     const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
     const worktreeId =
       explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
@@ -88,7 +92,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       args.customTitle === undefined ? undefined : args.customTitle?.trim() || null
     if (authoritativeWindow) {
       if (customTitle !== undefined) {
-        this.notifier?.renameTerminal(hostTabId, customTitle, worktreeId, renameIntent)
+        this.notifier?.renameTerminal(hostTabId, customTitle, worktreeId, windowRenameOptions)
       }
       return { updated: true }
     }

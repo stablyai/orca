@@ -36,6 +36,8 @@ import { OrcaRuntimeWithAgentQuestions } from './orca-runtime-agent-questions'
 const COMPOSER_SCREEN_READS = 3
 
 export abstract class OrcaRuntimeWithAgentSessionRename extends OrcaRuntimeWithAgentQuestions {
+  /** When each pane's agent last left `done`, i.e. the start of its current or latest turn. */
+  private readonly agentTurnStarts = new Map<string, { at: number; open: boolean }>()
   private readonly agentSessionRenames = new AgentSessionRenameSync({
     isEnabled: () => this.store?.getSettings().syncTabNameToAgentSession !== false,
     listTabAgentPanes: (tabId) => this.agentPanesOfTab(tabId),
@@ -61,7 +63,10 @@ export abstract class OrcaRuntimeWithAgentSessionRename extends OrcaRuntimeWithA
     super(...args)
     // Read rows after the hook server's mutation commits, never inside it.
     this.subscribeAgentStatusRowChanges((paneKey) =>
-      queueMicrotask(() => this.agentSessionRenames.paneChanged(paneKey))
+      queueMicrotask(() => {
+        this.noteAgentTurnStart(paneKey)
+        this.agentSessionRenames.paneChanged(paneKey)
+      })
     )
     this.store?.onSettingsChanged?.((updates) => {
       if ('syncTabNameToAgentSession' in updates) {
@@ -96,13 +101,27 @@ export abstract class OrcaRuntimeWithAgentSessionRename extends OrcaRuntimeWithA
   override async renameTerminal(
     handle: string,
     title: string | null,
-    options?: { recordInteraction: false }
+    options?: { userRename?: true }
   ): Promise<RuntimeTerminalRename> {
     const rename = await super.renameTerminal(handle, title, options)
-    if (options?.recordInteraction !== false && rename.tabId) {
+    if (options?.userRename && rename.tabId) {
       this.agentSessionRenames.tabRenamed(rename.tabId, title)
     }
     return rename
+  }
+
+  private noteAgentTurnStart(paneKey: string): void {
+    const status = this.liveAgentStatus(paneKey)
+    const seen = this.agentTurnStarts.get(paneKey)
+    if (!status) {
+      this.agentTurnStarts.delete(paneKey)
+    } else if (status.state === 'done') {
+      if (seen) {
+        seen.open = false
+      }
+    } else if (!seen?.open) {
+      this.agentTurnStarts.set(paneKey, { at: status.stateStartedAt, open: true })
+    }
   }
 
   private liveAgentStatus(paneKey: string): AgentStatusIpcPayload | null {
@@ -167,8 +186,10 @@ export abstract class OrcaRuntimeWithAgentSessionRename extends OrcaRuntimeWithA
       // composer the first write must prove.
       (refusal !== null &&
         !(refusal !== 'no-terminal' && refusal.kind === 'unsettled' && pane.readsComposer)) ||
-      // With no composer reader, typing since the agent went idle may be a draft Orca cannot see.
-      (!pane.readsComposer && typedAt !== null && typedAt >= status.stateStartedAt)
+      // With no composer reader, typing since the turn began may be a draft Orca cannot see.
+      (!pane.readsComposer &&
+        typedAt !== null &&
+        typedAt >= (this.agentTurnStarts.get(pane.paneKey)?.at ?? status.stateStartedAt))
     ) {
       return 'held'
     }

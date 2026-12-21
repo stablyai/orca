@@ -27,7 +27,7 @@ export function renameWebRuntimeTerminal(
       params: {
         terminal: remote.handle,
         title,
-        ...(userRename ? {} : { recordInteraction: false })
+        ...(userRename ? { userRename: true } : {})
       },
       timeoutMs: 15_000
     })
