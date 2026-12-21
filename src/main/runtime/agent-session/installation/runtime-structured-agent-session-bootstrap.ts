@@ -187,8 +187,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           record,
           context.requireStore().getSettings().antigravityChatAuth
         ),
-      prepareLaunchAccountHome: (record, launchDirectory) =>
-        context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+      prepareLaunchAccountHome: (record, launchDirectory, accountFence) =>
+        context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory, accountFence),
       prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),

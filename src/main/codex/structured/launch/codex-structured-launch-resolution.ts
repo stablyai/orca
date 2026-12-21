@@ -68,7 +68,8 @@ export type CodexStructuredLaunchPartDeps = {
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
-    launchDirectory: string
+    launchDirectory: string,
+    accountFence?: AgentSessionAccountHome
   ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
   resolveCommand?: (options?: {
     pathEnv?: string | null
@@ -180,7 +181,11 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
-    const preparedSelection = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
+    const preparedSelection = await deps.prepareLaunchAccountHome?.(
+      record,
+      launchDirectory,
+      basis.accountFence
+    )
     const preparedAccount: CodexPreparedLaunchAccount | null =
       preparedSelection && 'home' in preparedSelection ? preparedSelection : null
     const selectedHome: AgentSessionAccountHome | null | undefined = preparedAccount
@@ -188,13 +193,12 @@ export function codexStructuredLaunchPart(
       : preparedSelection && !('home' in preparedSelection)
         ? preparedSelection
         : null
-    const accountHome = selectedHome
-      ? requireLegacyAgentSessionAccountHome(selectedHome)
-      : recordHome
+    const accountHome = requireLegacyAgentSessionAccountHome(selectedHome ?? recordHome)
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     if (
       basis.accountFence &&
-      !agentSessionAccountHomesEqual(basis.accountFence, codexReplayAccount({ codexHome }))
+      (!preparedSelection ||
+        !agentSessionAccountHomesEqual(basis.accountFence, codexReplayAccount({ codexHome })))
     ) {
       throw launchAccountFencedError()
     }

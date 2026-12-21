@@ -129,14 +129,23 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
   /** The same account, prepared for a start in `launchDirectory` as a create prepares it. */
   async prepareStructuredAgentLaunchAccountHome(
     record: AgentSessionRecord,
-    launchDirectory: string
+    launchDirectory: string,
+    accountFence?: AgentSessionAccountHome
   ): Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null> {
     const { provider, location } = record
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }
-    const prepare = this.structuredAgentAccountHomeResolver(provider, '', 'launch', launchDirectory)
-    await this.accounts.prepareHostAgentLaunch(provider)
+    // An unsent replay reuses its first attempt's prepared home; selection reads must not mutate another home.
+    const prepare = this.structuredAgentAccountHomeResolver(
+      provider,
+      '',
+      accountFence ? 'identity' : 'launch',
+      launchDirectory
+    )
+    if (!accountFence) {
+      await this.accounts.prepareHostAgentLaunch(provider)
+    }
     const hostIdBefore =
       provider === 'codex' && location.wslDistro === null
         ? normalizeCodexRuntimeSelection(this.requireStore().getSettings()).host

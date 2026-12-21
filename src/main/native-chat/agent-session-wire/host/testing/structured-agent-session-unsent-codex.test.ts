@@ -1,3 +1,6 @@
+import { AgentSessionAcquisitionExitProvenError } from '../../acquisition/structured-agent-session-acquisition-errors'
+import { CodexAppServerRequestError } from '../../../../codex/app-server/codex-app-server-request-error'
+import { sendReplayAccount } from '../../startup/structured-agent-session-send-account'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -42,185 +45,221 @@ afterEach(async () => {
   takeProviderRelayFrontRefused(chat)
 })
 
-it.each(['refused', 'no-socket', 'disconnected', 'bare', 'ambiguous', 'account-change'] as const)(
-  'settles an unsent Codex start before deciding whether to replay: %s',
-  async (mode) => {
-    const SESSION = (chat = `unsent-${mode}`)
-    daemon = new ProviderRelayHost({
-      runtimeDir: join(tmpdir(), 'unused-unsent-codex'),
-      appVersion: null,
-      entryPath: null,
-      daemonInstance: 'same-start',
-      acceptsWork: () => false,
-      onLiveCountChanged: () => {},
-      log: () => {}
-    })
-    const disconnected = new DaemonClient({
-      socketPath: join(tmpdir(), 'unused-codex-socket'),
-      tokenPath: join(tmpdir(), 'unused-codex-token')
-    })
-    let connected = true
-    let spawnRequests = 0
-    let attempts = 0
-    let opened = 0
-    let selected = join(tmpdir(), 'synthetic-account-a')
-    const fakeClient = {
-      ensureConnectedWithin: async () => {
-        if (!connected) {
-          throw new Error('disconnected')
-        }
-      },
-      getDaemonIdentity: () =>
-        connected ? { providerRelay: true, pid: 1, launchNonce: 'same-start' } : null,
-      getLastHelloDaemonIdentity: () => ({ launchNonce: 'same-start' }),
-      getLastAuthenticatedConnectionGeneration: () => 1,
-      isConnected: () => connected,
-      getAuthenticatedConnectionGeneration: () => (connected ? 1 : null),
-      onEvent: () => () => {},
-      onDisconnected: () => () => {},
-      request: async (type: string, payload: { spec: ProviderRelaySpawnSpec; chatKey: string }) => {
-        if (type === 'relayList') {
-          return { relays: [], daemonInstance: 'same-start' }
-        }
-        if (type !== 'relaySpawn') {
-          return {}
-        }
-        spawnRequests++
-        if (mode === 'account-change') {
-          selected = join(tmpdir(), 'synthetic-account-b')
-        }
-        if (mode === 'ambiguous') {
-          throw new DaemonRequestTimeoutError('reply suppressed')
-        }
-        if (mode === 'no-socket') {
-          return disconnected.request(type, payload)
-        }
-        if (mode === 'bare') {
-          return { refused: 'unavailable' }
-        }
-        return daemon!.spawn(payload.spec, payload.chatKey)
+it.each([
+  'refused',
+  'no-socket',
+  'disconnected',
+  'bare',
+  'ambiguous',
+  'retry-same',
+  'retry-switch',
+  'next-flight'
+] as const)('settles an unsent Codex start before deciding whether to replay: %s', async (mode) => {
+  const SESSION = (chat = `unsent-${mode}`)
+  daemon = new ProviderRelayHost({
+    runtimeDir: join(tmpdir(), 'unused-unsent-codex'),
+    appVersion: null,
+    entryPath: null,
+    daemonInstance: 'same-start',
+    acceptsWork: () => false,
+    onLiveCountChanged: () => {},
+    log: () => {}
+  })
+  const disconnected = new DaemonClient({
+    socketPath: join(tmpdir(), 'unused-codex-socket'),
+    tokenPath: join(tmpdir(), 'unused-codex-token')
+  })
+  let connected = true
+  let spawnRequests = 0
+  let attempts = 0
+  let opened = 0
+  let selected = join(tmpdir(), 'synthetic-account-a')
+  const fakeClient = {
+    ensureConnectedWithin: async () => {
+      if (!connected) {
+        throw new Error('disconnected')
       }
+    },
+    getDaemonIdentity: () =>
+      connected ? { providerRelay: true, pid: 1, launchNonce: 'same-start' } : null,
+    getLastHelloDaemonIdentity: () => ({ launchNonce: 'same-start' }),
+    getLastAuthenticatedConnectionGeneration: () => 1,
+    isConnected: () => connected,
+    getAuthenticatedConnectionGeneration: () => (connected ? 1 : null),
+    onEvent: () => () => {},
+    onDisconnected: () => () => {},
+    request: async (type: string, payload: { spec: ProviderRelaySpawnSpec; chatKey: string }) => {
+      if (type === 'relayList') {
+        return { relays: [], daemonInstance: 'same-start' }
+      }
+      if (type !== 'relaySpawn') {
+        return {}
+      }
+      spawnRequests++
+      if (mode === 'ambiguous') {
+        throw new DaemonRequestTimeoutError('reply suppressed')
+      }
+      if (mode === 'no-socket') {
+        return disconnected.request(type, payload)
+      }
+      if (mode === 'bare') {
+        return { refused: 'unavailable' }
+      }
+      return daemon!.spawn(payload.spec, payload.chatKey)
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the synthetic relay route implements every client method exercised by acquisition and settlement
-    const client = fakeClient as unknown as DaemonClient
-    installProviderRelayRoute({
-      current: async () => client,
-      all: async () => [],
-      appVersion: 'test',
-      idleStopMs: () => null
-    })
-    const sessions = new Map<string, CodexSession>()
-    const acquisitions = new CodexAcquisitionRegistry()
-    const retries = createCodexStructuredNotificationRetry({
-      sessionFor: (id) => sessions.get(id),
-      translate: () => ({ accepted: true })
-    })
-    let exercise = false
-    rig = await createQueuedMessageTestRig({
-      sessionId: SESSION,
-      restartable: true,
-      wrapAdapter: (adapter) => ({
-        ...adapter,
-        acquire: async (input) => {
-          if (!exercise) {
-            return adapter.acquire(input)
-          }
-          attempts++
-          return acquireCodexStructuredSession({
-            input,
-            sessions,
-            acquisitions,
-            notificationRetries: retries,
-            deps: {
-              modelCatalog: new AgentModelCatalogStore(),
-              resolveLaunch: async () => ({
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the synthetic relay route implements every client method exercised by acquisition and settlement
+  const client = fakeClient as unknown as DaemonClient
+  installProviderRelayRoute({
+    current: async () => client,
+    all: async () => [],
+    appVersion: 'test',
+    idleStopMs: () => null
+  })
+  const sessions = new Map<string, CodexSession>()
+  const acquisitions = new CodexAcquisitionRegistry()
+  const retries = createCodexStructuredNotificationRetry({
+    sessionFor: (id) => sessions.get(id),
+    translate: () => ({ accepted: true })
+  })
+  let exercise = false
+  rig = await createQueuedMessageTestRig({
+    sessionId: SESSION,
+    restartable: true,
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      acquire: async (input) => {
+        if (!exercise) {
+          return adapter.acquire(input)
+        }
+        attempts++
+        return acquireCodexStructuredSession({
+          input,
+          sessions,
+          acquisitions,
+          notificationRetries: retries,
+          deps: {
+            modelCatalog: new AgentModelCatalogStore(),
+            resolveLaunch: async () => {
+              if (attempts === 3 && mode === 'retry-switch') {
+                selected = join(tmpdir(), 'synthetic-account-b')
+              }
+              return {
                 command: 'never-executed',
                 args: [],
                 cwd: tmpdir(),
                 codexHome: selected,
                 resumeThreadId: null
-              }),
-              openConnection: async (launch, handlers) => {
-                opened++
-                if (attempts === 1) {
-                  pinProviderRelayFront(
-                    { chatKey: SESSION, spawnToken: input.spawnToken },
-                    'same-start'
-                  )
-                  await launchRelayedProviderProcess(
-                    { ...launch, env: { [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken } },
-                    {
-                      chatKey: SESSION,
-                      markers: { agent: 'codex', markers: [] },
-                      ...(mode === 'disconnected'
-                        ? {
-                            beforeSpawn: async (spec: ProviderRelaySpawnSpec) => {
-                              connected = false
-                              return spec
-                            }
-                          }
-                        : {})
-                    }
-                  )
-                  throw new Error('expected refused relay')
-                }
-                takeProviderRelayFrontRefused(SESSION)
-                await handlers?.onSpawned?.(4242)
-                return {
-                  pid: 4242,
-                  closed: false,
-                  request: async () => ({}),
-                  notify: () => {},
-                  respond: () => true,
-                  respondWithError: () => {},
-                  close: async () => true
-                }
-              },
-              readProcessStartTime: async () => 1_700_000_000_000
+              }
             },
-            deliver: (_window, _session, event) => event(),
-            handleServerRequest: () => {},
-            handleUnhandledFrame: () => {},
-            forceCloseUnexpected: async () => true
+            openConnection: async (launch, handlers) => {
+              opened++
+              if (attempts === 1) {
+                pinProviderRelayFront(
+                  { chatKey: SESSION, spawnToken: input.spawnToken },
+                  'same-start'
+                )
+                await launchRelayedProviderProcess(
+                  { ...launch, env: { [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken } },
+                  {
+                    chatKey: SESSION,
+                    markers: { agent: 'codex', markers: [] },
+                    ...(mode === 'disconnected'
+                      ? {
+                          beforeSpawn: async (spec: ProviderRelaySpawnSpec) => {
+                            connected = false
+                            return spec
+                          }
+                        }
+                      : {})
+                  }
+                )
+                throw new Error('expected refused relay')
+              }
+              if (attempts === 2 && (mode === 'retry-same' || mode === 'retry-switch')) {
+                throw new AgentSessionAcquisitionExitProvenError(
+                  new CodexAppServerRequestError(
+                    'thread/start',
+                    -32001,
+                    'Server overloaded; retry later.'
+                  )
+                )
+              }
+              if (attempts === 2 && mode === 'next-flight') {
+                rig!.host.collaboratorsForTests().runtimeState.startFlights.get(SESSION)!.abort()
+                input.signal?.throwIfAborted()
+              }
+              takeProviderRelayFrontRefused(SESSION)
+              await handlers?.onSpawned?.(4242)
+              return {
+                pid: 4242,
+                closed: false,
+                request: async () => ({}),
+                notify: () => {},
+                respond: () => true,
+                respondWithError: () => {},
+                close: async () => true
+              }
+            },
+            readProcessStartTime: async () => 1_700_000_000_000
+          },
+          deliver: (_window, _session, event) => event(),
+          handleServerRequest: () => {},
+          handleUnhandledFrame: () => {},
+          forceCloseUnexpected: async () => true
+        })
+          .then(async (acquired) => ({ ...acquired, link: (await adapter.acquire(input)).link }))
+          .catch((error: unknown) => {
+            throw codexAcquireFailure(error)
           })
-            .then(async (acquired) => ({ ...acquired, link: (await adapter.acquire(input)).link }))
-            .catch((error: unknown) => {
-              throw codexAcquireFailure(error)
-            })
-        }
-      })
+      }
     })
-    const state = rig.host.collaboratorsForTests()
-    await eventually(() => expect(state.sessions.get(SESSION)?.child?.phase).toBe('ready'))
-    const original = state.sessions.get(SESSION)!.child!
-    await rig.host.handleAdapterEvent({
-      type: 'ended',
-      sessionId: SESSION,
-      cause: 'unexpected-exit',
-      reason: 'synthetic original exit',
-      fence: original.fence,
-      acquisitionGeneration: original.generation!,
-      observedAt: HOST_TEST_NOW
+  })
+  const state = rig.host.collaboratorsForTests()
+  await eventually(() => expect(state.sessions.get(SESSION)?.child?.phase).toBe('ready'))
+  const original = state.sessions.get(SESSION)!.child!
+  await rig.host.handleAdapterEvent({
+    type: 'ended',
+    sessionId: SESSION,
+    cause: 'unexpected-exit',
+    reason: 'synthetic original exit',
+    fence: original.fence,
+    acquisitionGeneration: original.generation!,
+    observedAt: HOST_TEST_NOW
+  })
+  exercise = true
+  const queued = rig.send('one original message', undefined, { internal: true })
+  await queued.result
+  await eventually(() => expect(attempts).toBeGreaterThan(0))
+  if (mode === 'next-flight') {
+    await eventually(() => expect(state.runtimeState.startFlights.has(SESSION)).toBe(false))
+    expect((await rig.submission(queued.id))?.dispatchState).toBe('pending')
+    expect(sendReplayAccount(state.sessions.get(SESSION)!.journal, queued.id)).toEqual({
+      variable: 'CODEX_HOME',
+      path: selected
     })
-    exercise = true
-    const queued = rig.send('one original message', undefined, { internal: true })
-    await queued.result
-    await eventually(() => expect(attempts).toBeGreaterThan(0))
-    const succeeds = mode === 'refused' || mode === 'no-socket' || mode === 'disconnected'
-    if (succeeds) {
-      await eventually(async () =>
-        expect((await rig!.submission(queued.id))?.handedOverAt).toBeDefined()
-      )
-      expect(rig.dispatch.mock.calls.map(([input]) => input.clientMessageId)).toEqual([queued.id])
-      expect(attempts).toBe(2)
-      expect(opened).toBe(2)
-    } else {
-      await eventually(() => expect(state.runtimeState.startFlights.has(SESSION)).toBe(false))
-      expect(rig.dispatch).not.toHaveBeenCalled()
-      expect(opened).toBe(1)
-      expect(attempts).toBe(mode === 'account-change' ? 2 : 1)
-    }
-    expect(spawnRequests).toBe(mode === 'disconnected' ? 0 : 1)
-    expect(daemon.liveCount).toBe(0)
+    selected = join(tmpdir(), 'synthetic-account-b')
+    await state.conversationDelivery.loop.wake(SESSION)
   }
-)
+  const succeeds =
+    mode === 'refused' || mode === 'no-socket' || mode === 'disconnected' || mode === 'retry-same'
+  if (succeeds) {
+    await eventually(async () =>
+      expect((await rig!.submission(queued.id))?.handedOverAt).toBeDefined()
+    )
+    expect(rig.dispatch.mock.calls.map(([input]) => input.clientMessageId)).toEqual([queued.id])
+    expect(attempts).toBe(mode === 'retry-same' ? 3 : 2)
+    expect(opened).toBe(mode === 'retry-same' ? 3 : 2)
+    await rig.settleAccepted(queued.id, 'fixture-turn')
+    await eventually(() =>
+      expect(sendReplayAccount(state.sessions.get(SESSION)!.journal, queued.id)).toBeUndefined()
+    )
+  } else {
+    await eventually(() => expect(state.runtimeState.startFlights.has(SESSION)).toBe(false))
+    expect(rig.dispatch).not.toHaveBeenCalled()
+    expect(opened).toBe(mode === 'retry-switch' || mode === 'next-flight' ? 2 : 1)
+    expect(attempts).toBe(mode === 'retry-switch' || mode === 'next-flight' ? 3 : 1)
+  }
+  expect(spawnRequests).toBe(mode === 'disconnected' ? 0 : 1)
+  expect(daemon.liveCount).toBe(0)
+})
