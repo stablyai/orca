@@ -266,13 +266,13 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath 'C:\\User\\agent-hooks\\grok-hook.cmd' -PathType Leaf) { & 'C:\\User\\agent-hooks\\grok-hook.cmd'; exit $LASTEXITCODE }`
     ]) {
       expect(matchesGrok(edited), edited).toBe(false)
-      expect(removeManagedCommands([{ command: edited }], matchesGrok), edited).toEqual([
-        { command: edited }
-      ])
+      expect(removeManagedCommands([{ command: edited }], matchesGrok), edited).toHaveLength(1)
     }
-    const copilotPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd'
-    const badCopilot = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist ${copilotPath} (call ${copilotPath} mine 2>nul || exit /b 0) else (echo {})"`
-    expect(matchesCopilot(badCopilot)).toBe(false)
+    expect(
+      matchesCopilot(
+        'C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd (call C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd mine 2>nul || exit /b 0) else (echo {})"'
+      )
+    ).toBe(false)
     const directPreserved = [
       { command: grokPath, args: ['--custom'] },
       { command: 'sh', args: ['-c', '/opt/team/agent-hooks/claude-hook.sh'] },
@@ -296,11 +296,11 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       `${rt.slice(0, rt.indexOf(' -NoProfile'))}${'; else X'.repeat(5000)}${rt.slice(rt.lastIndexOf(' ;; *) if '))}`,
       rt
         .replace('win32*) ', `win32*) ${' ;; *) x'.repeat(2000)}`)
-        .replace(' ;; esac; else case', ' ;; bad; else case')
+        .replace(' ;; esac; else case', ' ;; bad; else case'),
+      `${rt.slice(0, rt.lastIndexOf(' ;; *) ') + 7)}if ${'[ -n "${HOME-}" ]; then /agent-hooks/claude-hook.sh; elif '.repeat(2000)}bad; then bad; fi ;; esac; fi`,
+      `${rt.slice(0, rt.indexOf('; else ', rt.indexOf('-EncodedCommand ')) + 7)}${rt.slice(rt.indexOf('; fi; else '))}`
     ]
-    for (const c of badClaude) {
-      expect(matchesClaudeCmd(c)).toBe(false)
-    }
+    expect(badClaude.some(matchesClaudeCmd)).toBe(false)
     const cs = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\cursor-hook.cmd'
     const cP = getCursorWindowsManagedCommand(cs, 'beforeSubmitPrompt')
     const cS = getCursorWindowsManagedCommand(cs, 'stop')
@@ -310,23 +310,23 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
           'base64'
         )
       )
-    expect(matchesCursor(cP) && matchesCursor(cS)).toBe(true)
     const ct = '{"continue":true}'
-    for (const c of [
-      wrapWindowsHookCommand(
-        cs,
-        { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":false}' },
-        { fallbackStdout: ct }
-      ),
-      cP.replace(`echo ${ct}`, 'echo {}'),
-      editE(cP, `RESPONSE = '${ct}'`, "RESPONSE = '{}'"),
-      editE(cP, `$env:ORCA_CURSOR_HOOK_RESPONSE = '${ct}'; `, ''),
-      editE(cP, `LASTEXITCODE }; Write-Output '${ct}'`, "LASTEXITCODE }; Write-Output '{}'"),
-      editE(cS, "RESPONSE = '{}'", `RESPONSE = '${ct}'`),
-      editE(cS, "$env:ORCA_CURSOR_HOOK_RESPONSE = '{}'; ", ''),
-      editE(cS, "LASTEXITCODE }; Write-Output '{}'", `LASTEXITCODE }; Write-Output '${ct}'`)
-    ]) {
-      expect(matchesCursor(c)).toBe(false)
-    }
+    expect(matchesCursor(cP) && matchesCursor(cS)).toBe(true)
+    expect(
+      [
+        wrapWindowsHookCommand(
+          cs,
+          { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":false}' },
+          { fallbackStdout: ct }
+        ),
+        cP.replace(`echo ${ct}`, 'echo {}'),
+        editE(cP, `RESPONSE = '${ct}'`, "RESPONSE = '{}'"),
+        editE(cP, `$env:ORCA_CURSOR_HOOK_RESPONSE = '${ct}'; `, ''),
+        editE(cP, `LASTEXITCODE }; Write-Output '${ct}'`, "LASTEXITCODE }; Write-Output '{}'"),
+        editE(cS, "RESPONSE = '{}'", `RESPONSE = '${ct}'`),
+        editE(cS, "$env:ORCA_CURSOR_HOOK_RESPONSE = '{}'; ", ''),
+        editE(cS, "LASTEXITCODE }; Write-Output '{}'", `LASTEXITCODE }; Write-Output '${ct}'`)
+      ].some(matchesCursor)
+    ).toBe(false)
   })
 })

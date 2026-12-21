@@ -143,14 +143,9 @@ export function parseOrcaRuntimeHomeCommand(
     pos = idx + marker.length
   }
   parts.push(body.slice(pos))
-  return parts[0] === parts[4] && WINDOWS_SCRIPT_OPERAND.test(parts[0])
-    ? [
-        command.slice(pre.length, ostypeIdx),
-        parts[0],
-        parts[2],
-        parts[3],
-        parts[5],
-        command.slice(posixIdx + 7, end)
-      ]
-    : null
+  if (parts[0] !== parts[4] || !parts[3].trim() || !WINDOWS_SCRIPT_OPERAND.test(parts[0])) {
+    return null
+  }
+  const missing = command.slice(pre.length, ostypeIdx)
+  return [missing, parts[0], parts[2], parts[3], parts[5], command.slice(posixIdx + 7, end)]
 }

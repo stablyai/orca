@@ -1,18 +1,19 @@
-import { getWindowsNativeHookAgent } from './windows-native-hook-executable'
+import {
+  getWindowsNativeHookAgent,
+  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
+} from './windows-native-hook-executable'
 import { parseWindowsNativeHookGuard } from './windows-native-hook-guard-command'
 import {
   isManagedScriptPathValue,
   isOwnedManagedHookCommand
 } from './managed-hook-command-ownership'
-import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
+import type { HookCommandConfig, HookDefinition } from '../configuration/hook-config-schema'
+import { isPlainObject } from '../configuration/hooks-json-read'
 
 const STRICT_ORCA_NATIVE_EXE = new RegExp(
   `^(?:[A-Za-z]:\\/+|\\/+)(?:[^/\\r\\n]+\\/+)*\\.orca\\/agent-hooks\\/${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME.replaceAll('.', '\\.')}$`,
   'i'
 )
-
-import type { HookCommandConfig, HookDefinition } from '../configuration/hook-config-schema'
-import { isPlainObject } from '../configuration/hooks-json-read'
 
 const POSIX_SIMPLE_SHELL_EXECUTABLE = /^(?:\/bin\/sh|sh|bash|cmd|cmd\.exe)$/i
 const CMD_EXECUTABLE = /^cmd(?:\.exe)?$/i

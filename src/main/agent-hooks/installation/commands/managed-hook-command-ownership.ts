@@ -170,10 +170,7 @@ function isManagedPosixIfWrapper(command: string, scriptNames: ReadonlySet<strin
     }
     const condition = rest.slice(0, thenIdx)
     const afterThen = rest.slice(thenIdx + '; then '.length)
-    const nextElif = afterThen.indexOf('; elif ')
-    const nextElse = afterThen.indexOf('; else ')
-    const nextIdx =
-      nextElif !== -1 && (nextElse === -1 || nextElif < nextElse) ? nextElif : nextElse
+    const nextIdx = afterThen.search(/; (?:elif|else) /)
     const body = nextIdx === -1 ? afterThen : afterThen.slice(0, nextIdx)
     if (
       !isOrcaPosixCondition(condition, (path) => isManagedScriptPath(path, scriptNames)) ||
