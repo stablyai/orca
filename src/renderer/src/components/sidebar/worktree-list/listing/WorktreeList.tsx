@@ -1,4 +1,5 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
 import React, { useCallback, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
@@ -359,6 +360,7 @@ const WorktreeList = React.memo(function WorktreeList({
         onImmediateWorktreeActivate={markSidebarWorktreeActiveImmediately}
         onContextMenuSelect={selection.selectForContextMenu}
         repoMap={repoMap}
+        multipleProjects={hasMultipleVisibleProjects(repos)}
         defaultHostId={defaultHostId}
         worktreeMap={worktreeMap}
         worktreeLineageById={worktreeLineageById}

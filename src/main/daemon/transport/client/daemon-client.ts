@@ -4,25 +4,14 @@ import { randomUUID } from 'node:crypto'
 import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
-import { DaemonConnectionLostError, DaemonProtocolError } from '../../protocol/daemon-errors'
+import { DaemonRequestNotWrittenError, DaemonProtocolError } from '../../protocol/daemon-errors'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import {
-  writeRefused,
-  type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-import {
-  armDaemonSocketCloseHandlers,
-  connectDaemonSocket,
-  waitForDaemonConnectionAttempt,
-  watchControlSocketBootstrap
-} from './daemon-client-socket-connect'
+import * as writeSettlement from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import * as sock from './daemon-client-socket-connect'
 import { DaemonClientListeners } from './daemon-client-listener-registry'
 import { sameDaemonIdentity, sendDaemonHello } from './daemon-client-hello-handshake'
 import { DaemonPendingRequests } from './daemon-client-pending-requests'
-import {
-  attachControlResponseReader,
-  attachStreamEventReader
-} from './daemon-client-ndjson-readers'
+import * as ndjson from './daemon-client-ndjson-readers'
 import { writeNotifyWithSettlement } from './daemon-client-notify-settlement'
 import { requestDaemonRpc } from './daemon-client-rpc-request'
 
@@ -55,6 +44,7 @@ export class DaemonClient {
   private connectingPromise: Promise<void> | null = null
   private connectionAttemptGeneration = 0
   private daemonIdentity: DaemonEndpointIdentity | null = null
+  private lastHelloDaemonIdentity: DaemonEndpointIdentity | null = null
   private authenticatedStartKey: Buffer | null = null
   private daemonResizeModel: string | null | undefined
   private visibleProjectionSnapshots = false
@@ -83,6 +73,15 @@ export class DaemonClient {
 
   getDaemonIdentity(): DaemonEndpointIdentity | null {
     return this.daemonIdentity ? { ...this.daemonIdentity } : null
+  }
+
+  /** Freshest authenticated hello identity observed on this client, preserved across disconnects. */
+  getLastHelloDaemonIdentity(): DaemonEndpointIdentity | null {
+    return this.lastHelloDaemonIdentity ? { ...this.lastHelloDaemonIdentity } : null
+  }
+
+  getLastAuthenticatedConnectionGeneration(): number {
+    return this.connectionGeneration
   }
 
   getAuthenticatedConnectionGeneration(): number | null {
@@ -120,7 +119,7 @@ export class DaemonClient {
     if (this.connectingPromise) {
       // Teardown shares one deadline; normal connects allow separate socket and handshake budgets.
       const waiterTimeoutMs = sharedBudget ? timeoutMs : CONNECTION_ATTEMPT_WAIT_MS
-      return waitForDaemonConnectionAttempt(this.connectingPromise, waiterTimeoutMs)
+      return sock.waitForDaemonConnectionAttempt(this.connectingPromise, waiterTimeoutMs)
     }
 
     this.connectingPromise = this.doConnect(timeoutMs, sharedBudget)
@@ -148,21 +147,24 @@ export class DaemonClient {
     const cleanupPendingListeners = () => pendingListenerCleanups.splice(0).forEach((fn) => fn())
 
     try {
-      const pendingControlSocket = await connectDaemonSocket(this.socketPath, remainingMs())
+      const pendingControlSocket = await sock.connectDaemonSocket(this.socketPath, remainingMs())
       this.assertConnectionAttemptCurrent(attemptGeneration, pendingControlSocket)
       this.controlSocket = pendingControlSocket
       const controlHello = await sendHello(pendingControlSocket, 'control')
       this.assertConnectionAttemptCurrent(attemptGeneration, this.controlSocket)
       this.checkControlIdentity?.(controlHello.identity)
       pendingListenerCleanups.push(
-        attachControlResponseReader(
+        ndjson.attachControlResponseReader(
           this.controlSocket,
-          (response) => this.pendingRequests.settle(response),
+          (r) => this.pendingRequests.settle(r),
           controlHello.remainder
         )
       )
 
-      const controlBootstrap = watchControlSocketBootstrap(this.controlSocket, connectDaemonSocket)
+      const controlBootstrap = sock.watchControlSocketBootstrap(
+        this.controlSocket,
+        sock.connectDaemonSocket
+      )
       pendingListenerCleanups.push(controlBootstrap.stop)
       const pendingStreamSocket = await controlBootstrap.connect(this.socketPath, remainingMs())
       this.assertConnectionAttemptCurrent(attemptGeneration, pendingStreamSocket)
@@ -170,20 +172,21 @@ export class DaemonClient {
       const streamHello = await controlBootstrap.race(sendHello(pendingStreamSocket, 'stream'))
       this.assertConnectionAttemptCurrent(attemptGeneration, this.streamSocket)
       if (!sameDaemonIdentity(controlHello.identity, streamHello.identity)) {
+        this.checkControlIdentity?.(streamHello.identity)
         throw new DaemonProtocolError('Daemon identity changed during connection')
       }
       const identity = controlHello.identity
       if (identity && streamHello.identity?.retainedForChats) {
         identity.retainedForChats = true
       }
-      const streamReader = attachStreamEventReader(this.streamSocket, streamHello, (event) => {
-        if (event.event === 'retainedForChats' && identity) {
+      const streamReader = ndjson.attachStreamEventReader(this.streamSocket, streamHello, (ev) => {
+        if (ev.event === 'retainedForChats' && identity) {
           identity.retainedForChats = true
           if (this.daemonIdentity === identity) {
             this.legacyReleaseListeners.forEach((notify) => notify(true))
           }
         }
-        this.eventListeners.each((listener) => listener(event))
+        this.eventListeners.each((listener) => listener(ev))
       })
       pendingListenerCleanups.push(streamReader.detach)
 
@@ -191,19 +194,18 @@ export class DaemonClient {
       this.authenticatedStartKey = token.replaceAuthenticatedStartBaseKey(
         this.authenticatedStartKey,
         hello.token,
-        controlHello.identity?.launchNonce
+        identity?.launchNonce
       )
       this.connected = true
       this.observedAuthenticatedDisconnect = false
-      this.daemonIdentity = controlHello.identity
+      this.daemonIdentity = identity
+      this.lastHelloDaemonIdentity = identity ? { ...identity } : this.lastHelloDaemonIdentity
       this.daemonResizeModel = controlHello.resizeModel
       this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
       this.disconnectArmed = true
-      this.connectionGeneration++
-
-      const gen = this.connectionGeneration
+      const gen = ++this.connectionGeneration
       pendingListenerCleanups.push(
-        armDaemonSocketCloseHandlers(
+        sock.armDaemonSocketCloseHandlers(
           this.controlSocket,
           this.streamSocket,
           () => this.handleDisconnect(gen),
@@ -231,7 +233,7 @@ export class DaemonClient {
   ): Promise<T> {
     if (!this.connected || !this.controlSocket) {
       // No socket is a transport failure, distinct from a daemon refusing the request.
-      throw new DaemonConnectionLostError('Not connected')
+      throw new DaemonRequestNotWrittenError()
     }
     const generation = this.connectionGeneration
 
@@ -275,9 +277,9 @@ export class DaemonClient {
     type: string,
     payload: unknown,
     timeoutMs = NOTIFY_SETTLEMENT_TIMEOUT_MS
-  ): Promise<WriteSettlement> {
+  ): Promise<writeSettlement.WriteSettlement> {
     if (!this.connected || !this.controlSocket) {
-      return writeRefused('endpoint_disconnected')
+      return writeSettlement.writeRefused('endpoint_disconnected')
     }
 
     const id = `${NOTIFY_PREFIX}${++this.requestCounter}`

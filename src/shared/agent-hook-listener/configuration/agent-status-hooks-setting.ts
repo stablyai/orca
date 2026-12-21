@@ -1,9 +1,12 @@
+import { normalizeAgentHookWriteTarget, readAgentHookAdmission } from './agent-hook-consent'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../agent-launch/catalog/tui-agent-selection'
 
 export type AgentStatusHooksSettings =
-  | Partial<Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents'>>
+  | Partial<
+      Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
+    >
   | null
   | undefined
 
@@ -19,7 +22,22 @@ export function isAgentStatusHooksEnabledForAgent(
   settings: AgentStatusHooksSettings,
   agent: TuiAgent
 ): boolean {
+  if (
+    !isAgentStatusHooksEnabled(settings) ||
+    !isTuiAgentEnabled(agent, settings?.disabledTuiAgents)
+  ) {
+    return false
+  }
+  const admission = readAgentHookAdmission(settings)
+  if (!admission) {
+    return true
+  }
+  const target = normalizeAgentHookWriteTarget(agent)
   return (
-    isAgentStatusHooksEnabled(settings) && isTuiAgentEnabled(agent, settings?.disabledTuiAgents)
+    admission.phase !== 'waiting' &&
+    (target === null ||
+      target === agent ||
+      isTuiAgentEnabled(target, settings?.disabledTuiAgents)) &&
+    (!admission.selectedHookIds || (target !== null && admission.selectedHookIds.includes(target)))
   )
 }
