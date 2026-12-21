@@ -6,7 +6,7 @@ import { openExternalLink } from '../../../platform/external-links/external-link
 import {
   detectFilePathSegments,
   isFilePathCodeSpan,
-  normalizeFilePath
+  resolveFilePathCodeSpan
 } from '../links/markdown-file-path-detection'
 import { routeMarkdownHref } from '../links/markdown-href-routing'
 import type { MarkdownStyles, MarkdownTone } from '../mobile-markdown-styles'
@@ -172,12 +172,13 @@ function renderPhrasing(
         </MarkdownText>
       )
     }
-    case 'inlineCode':
-      return ctx.onOpenFile && !ctx.filePathsLinkedInTree && isFilePathCodeSpan(node.value)
-        ? renderInlineCode(key, node.value, ctx, outer, () =>
-            ctx.onOpenFile?.(normalizeFilePath(node.value.trim()))
-          )
+    case 'inlineCode': {
+      const target =
+        ctx.onOpenFile && !ctx.filePathsLinkedInTree ? resolveFilePathCodeSpan(node.value) : null
+      return target
+        ? renderInlineCode(key, node.value, ctx, outer, () => ctx.onOpenFile?.(target))
         : renderInlineCode(key, node.value, ctx, outer)
+    }
     case 'link': {
       const only = node.children.length === 1 ? node.children[0] : undefined
       // `item:<n>` where nothing opens items stays words, as desktop draws it.

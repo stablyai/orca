@@ -96,6 +96,24 @@ function hasUnspacedExtensionContinuation(
   return extMatch !== null && knownExtensions.has(extMatch[1]!.toLowerCase())
 }
 
+export function isValidFileUriLeadingBoundary(text: string, matchIndex: number): boolean {
+  const { char: prev } = previousCodePointInfo(text, matchIndex)
+  if (prev === '') {
+    return true
+  }
+  if (
+    prev === ':' ||
+    prev === '/' ||
+    prev === '\\' ||
+    prev === '.' ||
+    prev === '@' ||
+    prev === '_'
+  ) {
+    return false
+  }
+  return !WORD_CHAR.test(prev) || UNSPACED_WORD_CHAR.test(prev)
+}
+
 export function isValidFilePathLeadingBoundary(
   text: string,
   matchIndex: number,

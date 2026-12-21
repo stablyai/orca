@@ -1,11 +1,19 @@
 // Prefer precise chat file paths over recall: missed link is tolerable, false prose/version tap is broken navigation.
 
-import { parseFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
+import {
+  formatFileLinkLocation,
+  parseFileLinkLocation
+} from '../../../../../src/shared/file-links/file-link-location'
+import {
+  detectTerminalFileUriLinks,
+  parseTerminalFileUriDestination
+} from '../../../../../src/shared/terminal/links/terminal-file-uri-link'
 import {
   FILE_PATH_CANDIDATE_PATTERN,
   INVALID_CODE_SPAN_NAME_CHAR,
   isValidFilePathLeadingBoundary,
-  isValidFilePathTrailingBoundary
+  isValidFilePathTrailingBoundary,
+  isValidFileUriLeadingBoundary
 } from './markdown-file-path-boundaries'
 
 export type FilePathSegment =
@@ -162,14 +170,12 @@ export function normalizeFilePath(path: string): string {
   return path.replace(/^\.[\\/]/, '')
 }
 
-// Return ordered path/plain-text segments preserving every input character, or one plain segment on no match.
-export function detectFilePathSegments(text: string): FilePathSegment[] {
-  // Skip regex without dot, separator, or above length cap; all valid paths need both and long runs risk backtracking.
-  if (
-    text.length > MAX_DETECTION_LENGTH ||
-    !text.includes('.') ||
-    (!text.includes('/') && !text.includes('\\'))
-  ) {
+function detectPlainFilePathSegments(text: string): FilePathSegment[] {
+  if (!text) {
+    return []
+  }
+  // Skip regex without dot or separator; all valid non-URI paths need both.
+  if (!text.includes('.') || (!text.includes('/') && !text.includes('\\'))) {
     return [{ type: 'text', value: text }]
   }
   const segments: FilePathSegment[] = []
@@ -205,31 +211,73 @@ export function detectFilePathSegments(text: string): FilePathSegment[] {
   return segments
 }
 
-// Inline-code context permits bare known-extension file.ts (with optional line/column), unlike ambiguous prose.
-export function isFilePathCodeSpan(code: string): boolean {
+// Return ordered path/plain-text segments preserving every input character, or one plain segment on no match.
+export function detectFilePathSegments(text: string): FilePathSegment[] {
+  // Skip scanning above length cap or without a separator; all paths and file URIs need one.
+  if (text.length > MAX_DETECTION_LENGTH || (!text.includes('/') && !text.includes('\\'))) {
+    return [{ type: 'text', value: text }]
+  }
+  const fileUriLinks = /file:\//i.test(text)
+    ? detectTerminalFileUriLinks(text).filter(
+        (link) =>
+          !/[\\/]$/.test(link.pathText) && isValidFileUriLeadingBoundary(text, link.startIndex)
+      )
+    : []
+  if (fileUriLinks.length === 0) {
+    return detectPlainFilePathSegments(text)
+  }
+  const segments: FilePathSegment[] = []
+  let lastIndex = 0
+  for (const link of fileUriLinks) {
+    if (link.startIndex > lastIndex) {
+      segments.push(...detectPlainFilePathSegments(text.slice(lastIndex, link.startIndex)))
+    }
+    segments.push({
+      type: 'file',
+      value: link.displayText,
+      path: formatFileLinkLocation(link)
+    })
+    lastIndex = link.endIndex
+  }
+  if (lastIndex < text.length) {
+    segments.push(...detectPlainFilePathSegments(text.slice(lastIndex)))
+  }
+  return segments.length > 0 ? segments : [{ type: 'text', value: text }]
+}
+
+// Inline-code context permits bare known-extension file.ts (with optional line/column) and file: URIs.
+export function resolveFilePathCodeSpan(code: string): string | null {
   const trimmed = code.trim()
   if (!trimmed || /\s/.test(trimmed)) {
-    return false
+    return null
+  }
+  if (/^file:\//i.test(trimmed)) {
+    const link = parseTerminalFileUriDestination(trimmed)
+    return link && !/[\\/]$/.test(link.pathText) ? formatFileLinkLocation(link) : null
   }
   if (trimmed.includes('://') || hasMidTokenAt(trimmed)) {
-    return false
+    return null
   }
   if (isOpenablePath(trimmed)) {
-    return true
+    return normalizeFilePath(trimmed)
   }
   // Accept clean name.ext with known extension and optional citation tail in separator-less code spans.
   const { path } = splitFilePathLineSuffix(trimmed)
   if (/[\\/]/.test(path)) {
-    return false
+    return null
   }
   const dot = path.lastIndexOf('.')
   if (dot <= 0) {
-    return false
+    return null
   }
   const name = path.slice(0, dot)
   const ext = path.slice(dot + 1).toLowerCase()
-  if (!EXTENSION_SET.has(ext)) {
-    return false
+  if (!EXTENSION_SET.has(ext) || INVALID_CODE_SPAN_NAME_CHAR.test(name)) {
+    return null
   }
-  return !INVALID_CODE_SPAN_NAME_CHAR.test(name)
+  return normalizeFilePath(trimmed)
+}
+
+export function isFilePathCodeSpan(code: string): boolean {
+  return resolveFilePathCodeSpan(code) !== null
 }

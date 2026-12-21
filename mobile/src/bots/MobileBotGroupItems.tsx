@@ -19,16 +19,14 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useRouteHandoff } from '../navigation/route-handoff'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botHomeWorktreeId, hostBotsKey } from './host-bots-read'
+import { hostBotsKey } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
-import { openBotItemFile } from './items/bot-item-file-open'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
 import { MobileBotGroupItemsAllClear } from './items/MobileBotItemsAllClear'
 import { MobileBotItemRow } from './items/MobileBotItemRow'
@@ -82,7 +80,6 @@ export function MobileBotGroupItems({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const router = useRouteHandoff()
   const pager = useOptionPager<Page>()
   // Each open lands on the list, as the bot panel's does.
   const { forget } = pager
@@ -358,19 +355,13 @@ export function MobileBotGroupItems({
         onOpenWorker={(worker) =>
           open.worker(worker, () => showing.current.visible && showing.current.item === itemUid)
         }
-        onOpenFile={(path) =>
-          openBotItemFile({
+        onOpenFile={(path, options) =>
+          open.file(
+            itemBot,
             path,
-            router,
-            client,
-            hostId,
-            executionHost,
-            worktreeId: botHomeWorktreeId(itemBot),
-            t,
-            toast: showToast,
-            onRequestClose: onClose,
-            current: () => showing.current.visible && showing.current.item === itemUid
-          })
+            () => showing.current.visible && showing.current.item === itemUid,
+            options
+          )
         }
         onCommentBoxHeight={setBoxHeight}
       />
