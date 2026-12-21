@@ -36728,6 +36728,8 @@
     "closed": "Cerrado",
     "open": "Abierto",
     "done": "Completados",
+    "needsYou": "Te necesita",
+    "monitoring": "Supervisando",
     "location": "Nuevo hilo en…",
     "search": "Buscar espacios de trabajo…",
     "noMatch": "No hay espacios de trabajo que coincidan",

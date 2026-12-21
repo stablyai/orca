@@ -1,8 +1,8 @@
 export const DEFAULT_THREAD_ROW_DISPLAY = {
   projectBadge: true,
   workspaceName: true,
-  projectName: false,
-  agentIcon: false,
+  projectName: true,
+  agentIcon: true,
   timestamp: true,
   status: true
 }

@@ -36046,6 +36046,8 @@
     "closed": "닫힘",
     "open": "열림",
     "done": "완료",
+    "needsYou": "확인 필요",
+    "monitoring": "모니터링 중",
     "location": "새 스레드를 시작할 위치…",
     "search": "워크스페이스 검색…",
     "noMatch": "일치하는 워크스페이스가 없습니다",

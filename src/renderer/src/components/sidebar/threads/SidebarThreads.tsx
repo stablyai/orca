@@ -19,6 +19,9 @@ import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import type { ThreadDestination } from './start-thread'
 import { useTranslate } from '@/i18n/use-translate'
+import { useThisComputerName } from '@/components/machine-identity/use-published-machine-name'
+import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import {
   captureWorkspaceSelection,
@@ -69,6 +72,12 @@ export default function SidebarThreads({
   projectsFirst: boolean
 }) {
   const t = useTranslate()
+  const computerName = useThisComputerName()
+  // The local host's rename wins, as every other host label honours it.
+  const localRename = useAppStoreKey('settings', (settings) =>
+    getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+  )
+  const localName = localRename || computerName
   const savedHeight = useAppStoreKey('sidebarThreadsHeight')
   const folded = useAppStoreKey('collapsedGroups', (groups) => groups.has(FOLD_KEY))
   const profile = useAppStoreKey('activeOrcaProfileId')
@@ -341,6 +350,8 @@ export default function SidebarThreads({
                 key={thread.paneKey}
                 thread={thread}
                 home={home}
+                done={done}
+                localName={localName}
                 selected={selectedKey === thread.paneKey}
                 open={open}
                 action={

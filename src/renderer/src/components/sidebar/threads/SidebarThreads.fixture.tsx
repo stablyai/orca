@@ -23,6 +23,14 @@ const home = {
   latestTimestamp: Date.now()
 }
 
+const working = {
+  ...rest[0],
+  paneKey: 'working',
+  paneTitle: 'Port the settings search',
+  currentAgentState: 'working' as const,
+  unread: false
+}
+
 const completed = Array.from({ length: 128 }, (_, index) => ({
   ...rest[index % rest.length],
   paneTitle: [
@@ -42,6 +50,8 @@ function sampleRow(thread: typeof first) {
       key={thread.paneKey}
       thread={thread}
       home={thread === home}
+      done={done}
+      localName="MacBook Pro"
       selected={thread === home}
       open={() => {}}
       action={
@@ -73,7 +83,11 @@ export const rows = defineFixture({
           </>
         }
       />
-      <ThreadList threads={[home, first, ...rest]} doneThreads={completed} renderRow={sampleRow} />
+      <ThreadList
+        threads={[home, first, working, ...rest]}
+        doneThreads={completed}
+        renderRow={sampleRow}
+      />
     </div>
   )
 })

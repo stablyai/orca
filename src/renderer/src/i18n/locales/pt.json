@@ -36738,6 +36738,8 @@
     "closed": "Fechada",
     "open": "Aberta",
     "done": "Concluídas",
+    "needsYou": "Precisa de você",
+    "monitoring": "Monitorando",
     "location": "Nova thread em…",
     "search": "Buscar espaços de trabalho…",
     "noMatch": "Nenhum espaço de trabalho correspondente",

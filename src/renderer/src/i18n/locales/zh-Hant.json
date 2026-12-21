@@ -36051,6 +36051,8 @@
     "closed": "已關閉",
     "open": "已開啟",
     "done": "已完成",
+    "needsYou": "需要你",
+    "monitoring": "監控中",
     "location": "選擇新討論串的位置…",
     "search": "搜尋工作區…",
     "noMatch": "找不到相符的工作區",
