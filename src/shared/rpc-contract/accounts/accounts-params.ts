@@ -63,7 +63,14 @@ export const MoveClaudeSessionParams = lazyZodSchema(() =>
     // The caller confirmed that moving a mid-turn Claude stops its work.
     stopWork: z.literal(true).optional(),
     // The conversation the caller chose to move; another one in the pane is left as it is.
-    sessionId: z.string().min(1).max(1024).optional()
+    sessionId: z.string().min(1).max(1024).optional(),
+    // The terminal the caller saw; a stop never reaches one that replaced it.
+    terminal: z
+      .object({
+        ptyId: z.string().min(1).max(1024),
+        incarnationId: z.string().min(1).max(128).nullable()
+      })
+      .optional()
   })
 )
 

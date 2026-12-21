@@ -325,7 +325,7 @@ describe('moveClaudeSessionToAccount', () => {
     expect((await runtime.describeClaudeSessionAccount(PANE_KEY)).sessionId).toBe('s-b')
   })
 
-  it('moves a mid-turn Claude only when the caller agrees to stop its work', async () => {
+  it('moves a mid-turn Claude only when the caller agrees to stop its work in that terminal', async () => {
     const a = managedAccount('account-a')
     const { runtime, stopped } = setupRuntime({
       accounts: [a],
@@ -349,13 +349,30 @@ describe('moveClaudeSessionToAccount', () => {
         sessionId: 's-other'
       })
     ).toEqual({ ok: false, reason: 'session_changed' })
+    const { terminal } = await runtime.describeClaudeSessionAccount(PANE_KEY)
+    expect(terminal?.ptyId).toBe('pty-1')
+    for (const replaced of [
+      { ptyId: 'pty-0', incarnationId: terminal?.incarnationId ?? null },
+      { ptyId: 'pty-1', incarnationId: 'replaced' }
+    ]) {
+      expect(
+        await runtime.moveClaudeSessionToAccount({
+          paneKey: PANE_KEY,
+          accountId: null,
+          stopWork: true,
+          sessionId: 's-a',
+          terminal: replaced
+        })
+      ).toEqual({ ok: false, reason: 'session_changed' })
+    }
     expect(stopped).toEqual([])
     expect(
       await runtime.moveClaudeSessionToAccount({
         paneKey: PANE_KEY,
         accountId: null,
         stopWork: true,
-        sessionId: 's-a'
+        sessionId: 's-a',
+        terminal: terminal ?? undefined
       })
     ).toEqual({ ok: true })
     expect(stopped).toEqual(['pty-1'])
