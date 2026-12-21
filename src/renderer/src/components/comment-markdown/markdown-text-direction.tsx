@@ -8,6 +8,7 @@ import {
   RTL_LETTER_PATTERN,
   type TextDirection
 } from '../../../../shared/text/first-strong-text-direction'
+import { hasProseLetter } from '@/lib/text/prose-direction'
 import { orderedListWideNumberIndent } from './markdown-ordered-list-indent'
 
 const URL_OR_PATH_PATTERN = /^(?:https?:\/\/|file:\/\/|\/|\.\.?\/|[A-Za-z]:\\)/i
@@ -74,6 +75,14 @@ export function detectMarkdownTextDirection(text: string): TextDirection | undef
   return firstStrong
 }
 
+/** A file path label keeps its own left-to-right reading and never decides the paragraph's direction. */
+function isNativeChatFileLink(node: Element): boolean {
+  const href = node.properties.href
+  return (
+    node.tagName === 'a' && typeof href === 'string' && href.startsWith('#orca-native-chat-file')
+  )
+}
+
 function isMathElement(node: Element): boolean {
   if (node.properties.dataChatMath !== undefined) {
     return true
@@ -96,7 +105,8 @@ function collectProseText(
   node: Element,
   parts: string[],
   skipNestedLists: boolean,
-  budget: number
+  budget: number,
+  skipLinks: boolean
 ): number {
   for (const child of node.children) {
     if (budget <= 0) {
@@ -121,6 +131,8 @@ function collectProseText(
     }
     if (
       SKIPPED_DIRECTION_TAGS.has(child.tagName) ||
+      isNativeChatFileLink(child) ||
+      (skipLinks && child.tagName === 'a') ||
       (skipNestedLists && (child.tagName === 'ul' || child.tagName === 'ol')) ||
       isMathElement(child)
     ) {
@@ -131,7 +143,7 @@ function collectProseText(
       continue
     }
     const before = parts.length
-    budget = collectProseText(child, parts, skipNestedLists, budget)
+    budget = collectProseText(child, parts, skipNestedLists, budget, skipLinks)
     if (budget === 0) {
       return 0
     }
@@ -143,20 +155,43 @@ function collectProseText(
   return budget
 }
 
+/** Prose blocks take RTL when any Persian/Arabic letter appears; lists keep the majority rule so
+ *  item-versus-list isolation stays meaningful. */
 export function markdownNodeDirection(
   node?: Element,
-  options?: { skipNestedLists?: boolean }
+  options?: { skipNestedLists?: boolean; majority?: boolean }
 ): TextDirection | undefined {
   if (!node) {
     return undefined
   }
   const only = node.children.length === 1 ? node.children[0] : undefined
   if (only?.type === 'text') {
-    return detectMarkdownTextDirection(only.value.slice(0, DIRECTION_SAMPLE_CHARS))
+    const text = only.value.slice(0, DIRECTION_SAMPLE_CHARS)
+    return !options?.majority && hasProseLetter(text, RTL_LETTER_PATTERN)
+      ? 'rtl'
+      : detectMarkdownTextDirection(text)
   }
-  const parts: string[] = []
-  collectProseText(node, parts, options?.skipNestedLists === true, DIRECTION_SAMPLE_CHARS)
-  return parts.length === 0 ? undefined : detectMarkdownTextDirection(parts.join(''))
+  const sample = (skipLinks: boolean): string => {
+    const parts: string[] = []
+    collectProseText(
+      node,
+      parts,
+      options?.skipNestedLists === true,
+      DIRECTION_SAMPLE_CHARS,
+      skipLinks
+    )
+    return parts.join('')
+  }
+  // Why: a link label inside a sentence follows the sentence; a block made only of links follows the labels.
+  const prose = sample(true)
+  const text = ANY_LETTER_PATTERN.test(prose) ? prose : sample(false)
+  if (!text) {
+    return undefined
+  }
+  if (!options?.majority && hasProseLetter(text, RTL_LETTER_PATTERN)) {
+    return 'rtl'
+  }
+  return detectMarkdownTextDirection(text)
 }
 
 const MarkdownListDirectionContext = createContext<TextDirection | undefined>(undefined)
@@ -315,7 +350,7 @@ export function MarkdownList({
   className: string
   children?: React.ReactNode
 }): React.JSX.Element {
-  const dir = markdownNodeDirection(node)
+  const dir = markdownNodeDirection(node, { majority: true })
   const content = (
     <MarkdownListDirectionContext.Provider value={dir}>
       {children}
@@ -350,6 +385,7 @@ export function MarkdownListItem({
   children?: React.ReactNode
 }): React.JSX.Element {
   const listDir = useContext(MarkdownListDirectionContext)
+  // Why: like a paragraph, an item with any Persian letter reads right to left even when English words outnumber them.
   const itemDir = markdownNodeDirection(node, { skipNestedLists: true })
   // Why: the <li> keeps the list's direction so its marker, number and checkbox stay on the list's edge.
   const mixedInList = itemDir !== undefined && listDir !== undefined && itemDir !== listDir

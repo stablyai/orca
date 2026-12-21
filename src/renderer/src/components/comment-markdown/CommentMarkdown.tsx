@@ -39,6 +39,8 @@ import {
 } from '../../../../shared/markdown/chat-markdown-pipeline'
 import { CommentMarkdownWords } from './CommentMarkdownWords'
 import { rehypeTaskCheckboxGap } from './markdown-text-direction'
+import { rehypeBidiArrows } from '@/lib/markdown/rehype-bidi-arrows'
+import { rehypeBidiQuotedRuns } from '@/lib/markdown/rehype-bidi-quoted-runs'
 import {
   MemoizedMarkdown,
   useMarkdownBlocks,
@@ -77,7 +79,12 @@ export function remarkGitHubReferences(
 const unknownHtmlRendersAsText = (html: string): boolean =>
   htmlRendersAsText(html, commentMarkdownAllowedTagNames)
 
-const rehypePlugins: MarkdownPlugins = [...commentMarkdownRehypePlugins, rehypeTaskCheckboxGap]
+const rehypePlugins: MarkdownPlugins = [
+  ...commentMarkdownRehypePlugins,
+  rehypeTaskCheckboxGap,
+  rehypeBidiQuotedRuns,
+  rehypeBidiArrows
+]
 
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {
@@ -104,7 +111,9 @@ function extensionRehypePlugins(
   return [
     rehypeRaw,
     [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
-    rehypeTaskCheckboxGap
+    rehypeTaskCheckboxGap,
+    rehypeBidiQuotedRuns,
+    rehypeBidiArrows
   ]
 }
 
