@@ -1,5 +1,13 @@
 import { spawnProcess } from '@orca/process-host'
-import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termination'
+import {
+  snapshotWindowsProcessTree,
+  verifyWindowsProcessTreeGone,
+  type WindowsProcessTreeSnapshot
+} from '../windows/windows-process-tree-identity'
+import {
+  childProcessHasExited,
+  forceTerminateProcessTree
+} from '@orca/process-host/process-tree-termination'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createNdjsonParser } from '../../shared/json-stream/main-process-ndjson-framer'
@@ -58,9 +66,27 @@ export function startScriptSession(request: ScriptLaunch, emit: (event: ScriptEv
       emit({ type: 'output', text: slice + (outputLeft ? '' : '\n…') })
     }
   }
+  let tree: WindowsProcessTreeSnapshot | null | undefined
+  async function terminate(): Promise<boolean> {
+    if (process.platform !== 'win32' || !child.pid) {
+      return forceTerminateProcessTree(child)
+    }
+    // Capture identities before the first kill can orphan descendants or release the root PID.
+    if (tree === undefined && !childProcessHasExited(child)) {
+      tree = await snapshotWindowsProcessTree(child.pid)
+    }
+    if (await forceTerminateProcessTree(child)) {
+      return true
+    }
+    return (
+      !!tree &&
+      childProcessHasExited(child) &&
+      (await verifyWindowsProcessTreeGone(tree, true)) === 'exited'
+    )
+  }
   function stop(): Promise<void> {
     stopped = true
-    termination ??= forceTerminateProcessTree(child)
+    termination ??= terminate()
       .then((confirmed) => {
         if (!confirmed) {
           throw new Error('Could not confirm that the script process tree stopped. Retry Stop.')

@@ -186,7 +186,12 @@ export function ScriptDebugger({
         setPaused(null)
       }
     } catch (error) {
-      setOutput(String(error))
+      if (session.current === id) {
+        if (action !== 'stop') {
+          setPaused((current) => current ?? paused)
+        }
+        setOutput((text) => `${text}\n${String(error)}`.slice(-32000))
+      }
     }
   }
   const profiles = (expanded && !running ? (commands ?? []) : []).flatMap((command) => {
