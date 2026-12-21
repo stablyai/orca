@@ -24,17 +24,16 @@ import {
   type AgentSessionRecordReader,
   type LineageRunningSession
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { structuredSessionMailReachWith } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+import {
+  localSessionParty,
+  structuredSessionMailReachWith
+} from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
   readSessionParties,
   type SessionPartyReader
 } from '../runtime/orchestration/addressing/session-party-reader'
-import {
-  botChatRecordEmpty,
-  botChatRecordRow,
-  botChatRowParty
-} from '../runtime/rpc/methods/bots-chats'
+import { botChatRecordEmpty, botChatRecordRow } from '../runtime/rpc/methods/bots-chats'
 import { automationRuns, type BotActivityHost } from './bot-activity-host'
 import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
 import { BotDispatchPlacement } from './bot-chat-dispatches'
@@ -175,7 +174,7 @@ function botChatBaseChatOfRow(
   running: LineageRunningSession,
   build: BotChatBasePartial
 ): BotChatBaseChat {
-  const party = botChatRowParty(running, parties, store)
+  const party = localSessionParty(running, parties, store)
   const worker = party !== undefined && party?.terminalHandle !== null
   const live = running.kind === 'unverifiable' ? null : running.record
   // Only a chat that truly ended is closed: one on another host or behind an unverifiable /clear is not.
