@@ -123,7 +123,7 @@ export async function forgetHostNativeChats(
   try {
     await forgetEach(chats, shouldForget, result, removed, observer)
   } finally {
-    await settle?.(removed)
+    settle?.(removed)
   }
   return result
 }

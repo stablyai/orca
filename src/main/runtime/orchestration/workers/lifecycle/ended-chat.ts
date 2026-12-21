@@ -8,7 +8,6 @@ import {
   type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../../shared/bot-types'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -27,15 +26,11 @@ import { observeWorkerEnd, type WorkerEnd } from './worker-exit-observation'
 /** `forgotten`: the chat holds no Dispatch Orca would report, so only its Runs are unbound. */
 export type ChatEnd = 'closed' | 'deleted' | 'forgotten'
 
-/** Reads the chats as they end; returns what to run once the end commits, with the chats it removed.
- *  A sweep's settle resolves once every chat it removed is settled. */
+/** Reads the chats as they end; returns what to run once the end commits, with the chats it removed. */
 export type ChatsEnding = (
   sessionIds: readonly string[],
   end: ChatEnd
-) => ((removed?: readonly string[]) => void | Promise<void>) | undefined
-
-// Chats a sweep settles per event-loop turn, so a whole folder never blocks the host in one callback.
-const SWEEP_SETTLES_PER_TURN = 20
+) => ((removed?: readonly string[]) => void) | undefined
 
 const ENDED = {
   closed: { error: "The worker's chat was closed in Orca", cause: 'it was closed in Orca' },
@@ -134,7 +129,7 @@ export function settleChatWork(
     }
     const chats = endingChats(records, sessionIds, end, hidden)
     if (db) {
-      drain(settleEndingChats(db, runtimeId, chats, end, deps))
+      settleEndingChats(db, runtimeId, chats, end, deps)
     }
     return chats.map(({ sessionId }) => sessionId)
   } catch (error) {
@@ -143,20 +138,13 @@ export function settleChatWork(
   }
 }
 
-function drain(settles: Iterable<void>): void {
-  for (const _ of settles) {
-    // Each step settled one chat.
-  }
-}
-
-/** Settles the chats in order, one step per chat whose work it settled. */
-function* settleEndingChats(
+function settleEndingChats(
   db: OrchestrationDb,
   runtimeId: string,
   chats: readonly EndingChat[],
   end: ChatEnd,
   deps: ChatWorkDeps
-): Generator<void> {
+): void {
   const roots = chats.flatMap(({ root }) => (root ? [root] : []))
   const coordinating = new Set(
     roots.length === 0
@@ -193,7 +181,6 @@ function* settleEndingChats(
     } catch (error) {
       console.warn('[orchestration] a chat was not settled as it ended', chat.sessionId, error)
     }
-    yield
   }
 }
 
@@ -213,47 +200,29 @@ export function settleClosingChats(
 
 /** A delete or sweep settles only once its commit lands: the writer can still refuse it until then.
  *  Reads each chat's identity now, while its record exists, and returns the settle for the chats the
- *  commit removed (all of them when not named), including work admitted while it was written. A delete
- *  settles its one lineage at once; a sweep settles a bounded group per turn and resolves when done. */
+ *  commit removed (all of them when not named), including work admitted while it was written. */
 export function settleChatsOnCommit(
   openDb: () => OrchestrationDb | null,
   runtimeId: string,
   sessionIds: readonly string[],
   end: Exclude<ChatEnd, 'closed'>,
   deps: ChatWorkDeps
-): ((removed?: readonly string[]) => void | Promise<void>) | undefined {
+): ((removed?: readonly string[]) => void) | undefined {
   const records = getStructuredAgentSessionHost()?.deps.store
   const chats = records && !records.readOnly ? endingChats(records, sessionIds, end, false) : []
   if (chats.length === 0) {
     return undefined
   }
-  const settles = (removed?: readonly string[]): Iterable<void> => {
-    const named = removed && new Set(removed)
-    const ended = named ? chats.filter(({ sessionId }) => named.has(sessionId)) : chats
-    const db = ended.length ? openDb() : null
-    return db ? settleEndingChats(db, runtimeId, ended, end, deps) : []
-  }
-  const warn = (error: unknown) =>
-    console.warn('[orchestration] a chat was not settled as it ended', chats[0].sessionId, error)
-  if (end === 'deleted') {
-    return (removed) => {
-      try {
-        drain(settles(removed))
-      } catch (error) {
-        warn(error)
-      }
-    }
-  }
-  return async (removed) => {
+  return (removed) => {
     try {
-      let settled = 0
-      for (const _ of settles(removed)) {
-        if (++settled % SWEEP_SETTLES_PER_TURN === 0) {
-          await yieldToEventLoop()
-        }
+      const named = removed && new Set(removed)
+      const ended = named ? chats.filter(({ sessionId }) => named.has(sessionId)) : chats
+      const db = ended.length ? openDb() : null
+      if (db) {
+        settleEndingChats(db, runtimeId, ended, end, deps)
       }
     } catch (error) {
-      warn(error)
+      console.warn('[orchestration] a chat was not settled as it ended', chats[0].sessionId, error)
     }
   }
 }
