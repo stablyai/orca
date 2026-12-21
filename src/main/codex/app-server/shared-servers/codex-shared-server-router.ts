@@ -294,6 +294,9 @@ export class CodexSharedServerRouter {
       return
     }
     for (const lease of this.leases()) {
+      if (frame.method === 'skills/changed') {
+        lease.skillGeneration++
+      }
       lease.deliver(frame)
     }
   }

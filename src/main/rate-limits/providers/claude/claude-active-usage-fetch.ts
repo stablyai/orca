@@ -41,6 +41,10 @@ export async function fetchActiveClaudeRateLimits(
 async function readActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
+  const exp = options?.explicit === true
+  const emitOutcome = (outcome: H.ClaudeUsageAdmissionOutcome, retryAtMs?: number) => {
+    options?.onAdmissionOutcome?.(outcome, retryAtMs)
+  }
   const usageError = options?.authPreparation?.usageError
   if (usageError) {
     return makeClaudeUsageResult('error', usageError, {
@@ -62,7 +66,7 @@ async function readActiveClaudeRateLimits(
   ]
   const hold = H.checkClaudeRateLimitHold(home)
   if (hold) {
-    options?.onAdmissionOutcome?.('cached-429-hold')
+    emitOutcome('cached-429-hold', hold.retryAtMs)
     return makeClaudeUsageResult('error', hold.message, {
       authProvenance: prov,
       failureKind: 'rate-limited',
@@ -147,21 +151,22 @@ async function readActiveClaudeRateLimits(
       )
     }
   }
-  const [tok, rej] = [credentials.token, options?.rejectedTokensByHome]
-  const [exp, sig, dig] = [options?.explicit === true, options?.signal, H.hashClaudeUsageToken(tok)]
-  const prevRej = rej?.get(home)
-  if (prevRej?.fingerprint === dig) {
-    options?.onAdmissionOutcome?.('cached-auth-or-400-hold')
-    return usageErrorResult(prevRej.error, credentials, metadata)
-  }
+  const [tok, sig, dig] = [
+    credentials.token,
+    options?.signal,
+    H.hashClaudeUsageToken(credentials.token)
+  ]
   const proxy =
     auth && auth.runtime !== 'wsl'
       ? { configDir: auth.configDir, networkProxySettings: options?.networkProxySettings }
       : undefined
-  const req = { k: home, d: dig, exp, at: options?.requestedAt, sig }
+  const [at, onFreshDenial] = [options?.requestedAt, options?.onFreshDenial]
+  const req = { k: home, d: dig, exp, at, sig, onFreshDenial }
   const bRes = await A.admitClaudeRead({
     ...req,
     ep: 'base',
+    pace: options?.paceBeforeDispatch,
+    shouldCancelBeforeSend: options?.shouldCancelBeforeSend,
     grant: options?.includeResetGrants !== false && auth?.runtime !== 'wsl',
     run: async (s, h) => {
       const value = await fetchClaudeOAuthUsage(tok, s, proxy, h)
@@ -173,21 +178,15 @@ async function readActiveClaudeRateLimits(
     return abortedClaudeRateLimitResult()
   }
   if (bRes.kind !== 'ok') {
-    const e = bRes.error
-    if (rej && e instanceof OAuthUsageError && (e.status === 401 || e.status === 403)) {
-      const error = H.sanitizeClaudeOAuthError(e)
-      rej.set(home, { fingerprint: dig, error, rejectedAt: Date.now() })
-    }
-    options?.onAdmissionOutcome?.(bRes.outcome)
-    return usageErrorResult(e, credentials, metadata, bRes.retryAtMs)
+    emitOutcome(bRes.outcome, bRes.retryAtMs)
+    return usageErrorResult(bRes.error, credentials, metadata, bRes.retryAtMs)
   }
   const usage = bRes.value
   if (usage.status !== 'ok') {
     A.finishClaudeBaseCycleGrant(bRes.cycle, false)
-    options?.onAdmissionOutcome?.(bRes.outcome)
+    emitOutcome(bRes.outcome)
     return usage
   }
-  rej?.delete(home)
   const elO = { ...options, runtime: auth?.runtime, explicit: exp, authProvenance: prov }
   const elig = isClaudeResetGrantEligible(usage, { ...elO, readingAccount: auth?.readingAccount })
   const runGrant = async (s: AbortSignal, h: A.ClaudeDispatchHooks) => {
@@ -205,7 +204,7 @@ async function readActiveClaudeRateLimits(
     return abortedClaudeRateLimitResult()
   }
   const [grants, retryAtMs] = [g?.kind === 'ok' ? g.value : null, g?.retryAtMs]
-  options?.onAdmissionOutcome?.(gDeny ? 'fresh-http-denial' : bRes.outcome)
+  emitOutcome(gDeny ? 'fresh-http-denial' : bRes.outcome, g?.retryAtMs)
   return {
     ...usage,
     ...(credentials.planType ? { planType: credentials.planType } : {}),
