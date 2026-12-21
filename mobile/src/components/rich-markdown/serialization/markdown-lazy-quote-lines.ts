@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it'
+import { decodeMarkdownEntities } from './markdown-escaping'
 import { isTableSeparator } from './markdown-table-rows'
 
 const QUOTE_PREFIX = /^(?: {0,3}>[ \t]?)*/
@@ -29,10 +30,14 @@ export function explicitQuoteLines(markdown: string): string[] {
     } else if (token.type === 'blockquote_close' && listDepth === 0) {
       quoteDepth -= 1
     } else if (token.type === 'paragraph_open' && quoteDepth > 0 && token.map) {
-      // Explicitly quoted runs also carry the editor's literal block syntax; leave those untouched.
       const paragraph = lines.slice(token.map[0], token.map[1])
+      // Escaped or tabbed quoted runs keep the existing literal reader path.
       if (
-        paragraph.every((line) => /^ {0,3}>/.test(line)) ||
+        paragraph.every(
+          (line) => (line.match(QUOTE_PREFIX)?.[0].match(/>/g)?.length ?? 0) >= quoteDepth
+        ) ||
+        (paragraph.every((line) => /^ {0,3}>/.test(line)) &&
+          paragraph.some((line) => /[\\\t]/.test(line) || decodeMarkdownEntities(line) !== line)) ||
         paragraph.some((line) => /^[ \t]*(?:=+|-+)[ \t]*$/.test(line.replace(QUOTE_PREFIX, '')))
       ) {
         continue

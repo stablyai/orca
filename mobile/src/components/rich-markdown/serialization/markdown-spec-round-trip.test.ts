@@ -205,6 +205,8 @@ it('preserves lazy quote paragraphs without pulling outside blocks into the quot
       '> [!WARNING]\n> Back up your data\n> before you upgrade.'
     ],
     ['> > Original message\nwrapped line', '> > Original message\n> > wrapped line'],
+    ['> > a\n> b', '> > a\n> > b'],
+    ['> \t> a', '> ```\n> > a\n> ```'],
     ['> > > a\n> b\nc', '> > > a\n> > > b\n> > > c'],
     ['> - item one\ncontinued', '> - item one\n> continued'],
     ['> foo\nbar\n===', '> foo\n\nbar\n==='],
