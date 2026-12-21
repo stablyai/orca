@@ -287,12 +287,13 @@ export function createStructuredAgentEnvironmentResolvers(
     resolveBaseEnvironment: resolveBase,
     resolveAgentEnvironment: async (agent, cachedOnly) => {
       const base = await resolveBase(cachedOnly)
-      const overlaid = overlayEnvironmentVariables(
-        base,
-        sources.resolveAgentLaunchEnv?.(agent),
-        process.platform
-      )
-      inheritWindowsDiscoveryPath(base, overlaid)
+      const overlay = sources.resolveAgentLaunchEnv?.(agent)
+      const overlaid = overlayEnvironmentVariables(base, overlay, process.platform)
+      const overridesPath =
+        overlay !== undefined && Object.keys(overlay).some((key) => key.toLowerCase() === 'path')
+      if (!overridesPath) {
+        inheritWindowsDiscoveryPath(base, overlaid)
+      }
       return overlaid
     }
   }
