@@ -1,3 +1,4 @@
+import type { PiExtensionPolicy } from '../../../pi/rpc/launch/pi-chat-roster'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -65,8 +66,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   nativeChatClaudeArtifactTool?: () => boolean
   /** This host's opt-in to background compaction while an agent works where supported. */
   nativeChatBackgroundCompaction?: () => boolean
-  /** Whether Pi chats refresh Orca's managed extensions in their agent dir. */
-  piManagedExtensionsEnabled?: () => boolean
+  /** How this host delivers Pi Chat subagent status. */
+  piExtensionPolicy?: () => PiExtensionPolicy
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
   nativeChatPromptSuggestions?: () => boolean
   /** This host's opt-in to Codex chats sharing capped app-servers, read when a chat starts one. */

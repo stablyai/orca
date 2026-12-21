@@ -45,6 +45,7 @@ export type TelegramBridgeDeps = {
   getClient: (id: string) => TelegramBotApiClient | null
   listConnectedBotIds: () => string[]
   getBotForTelegramId: (id: string) => Bot | null
+  getInstallationId?: (id: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   now?: () => number
   statusThrottleMs?: number

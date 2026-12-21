@@ -226,7 +226,10 @@ export async function deliverLarkTopicTurn(params: {
     target: { kind: 'bot' as const, botId: routed.bot.id },
     prompt: turn.text,
     asker: buildConnectorAsker({ ...routed, text: turn.text }, turn),
-    reply: { account: larkReplyAccount(routed.app.appId) },
+    reply: {
+      account: larkReplyAccount(routed.app.appId),
+      ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
+    },
     ...(images.length > 0 ? { images } : {})
   })
   const ctxParams = { ...params, hasImages: images.length > 0 }
