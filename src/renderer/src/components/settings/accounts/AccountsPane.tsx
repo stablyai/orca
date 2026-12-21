@@ -236,6 +236,7 @@ export function AccountsPane({
     },
     pausedAccounts: automaticSwitching?.pausedAccounts,
     accountOwner,
+    detectedAgentIds: roster.detectedAgentIds,
     updateSettings,
     updateSettingsOrThrow,
     onAccountLocationChange,
@@ -300,7 +301,8 @@ export function AccountsPane({
     roster
   })
   const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
-  const managedData = { target: accountOwner, pausedAccounts: model.pausedAccounts }
+  const { pausedAccounts, detectedAgentIds } = model
+  const managedData = { target: accountOwner, pausedAccounts, detectedAgentIds }
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
   const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)

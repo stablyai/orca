@@ -11,6 +11,7 @@ import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
 import { AccountQuery } from './account-filter'
+import { managedAccountSetupStatus } from './account-agent-availability'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
 import { appStoreActions } from '@/store/actions'
@@ -69,10 +70,14 @@ export function AccountDirectory({
   const root = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const narrow = useIsNarrowerThan(root, 576)
+  const codexSetup = managedAccountSetupStatus(model, 'codex')
+  const claudeSetup = managedAccountSetupStatus(model, 'claude')
   const initial =
-    model.visibleCodexAccounts.length || !model.visibleClaudeAccounts.length
+    !codexSetup && (model.visibleCodexAccounts.length || !model.visibleClaudeAccounts.length)
       ? 'accounts-codex'
-      : 'accounts-claude'
+      : !claudeSetup
+        ? 'accounts-claude'
+        : null
   const crowded =
     narrow && Math.max(model.visibleCodexAccounts.length, model.visibleClaudeAccounts.length) > 4
   const expanded = selection === undefined ? (crowded ? null : initial) : selection
@@ -196,15 +201,27 @@ export function AccountDirectory({
               />
             )}
           </div>
-          {usage && (
+          {usage && (!codexSetup || !claudeSetup) && (
             <AccountRowActionButton
               icon={<RefreshCw className="size-3.5" />}
-              label={t('accounts.directory.refresh', 'Refresh Claude and Codex usage')}
+              label={
+                codexSetup || claudeSetup
+                  ? t(
+                      'auto.components.status.bar.UsageRosterPanel.refreshProvider',
+                      'Refresh {{provider}} usage',
+                      { provider: codexSetup ? 'Claude' : 'Codex' }
+                    )
+                  : t('accounts.directory.refresh', 'Refresh Claude and Codex usage')
+              }
               pending={usage.refreshingClaude || usage.refreshingCodex}
               disabled={model.wslCapabilitiesLoading || model.accountRuntimeUnavailable}
               onClick={() => {
-                usage.refreshCodex()
-                usage.refreshClaude()
+                if (!codexSetup) {
+                  usage.refreshCodex()
+                }
+                if (!claudeSetup) {
+                  usage.refreshClaude()
+                }
               }}
             />
           )}

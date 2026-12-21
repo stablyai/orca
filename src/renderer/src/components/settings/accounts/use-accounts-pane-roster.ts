@@ -1,5 +1,8 @@
 import { useEffect, useReducer, useState } from 'react'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toast } from 'sonner'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AccountAgentInventory } from './accounts-pane-types'
 import { translate } from '@/i18n/i18n'
 import {
   emptyClaudeAccountsState,
@@ -132,6 +135,7 @@ export function stampTargetUsageReading(
 
 export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   const [rosterRevision, reloadRoster] = useReducer((revision: number) => revision + 1, 0)
+  const [detectedAgentIds, setDetectedAgentIds] = useState<AccountAgentInventory>('checking')
   const [rosterFailed, setRosterFailed] = useState(false)
   const [ownerCodexAccounts, setCodexAccounts] =
     useState<CodexRateLimitAccountsState>(emptyCodexAccountsState)
@@ -153,6 +157,16 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     const owner: RuntimeClientTarget = scopeEnvironmentId
       ? { kind: 'environment', environmentId: scopeEnvironmentId }
       : { kind: 'local' }
+    // Ask the account owner once, including disabled agents and chat-only installations.
+    const controller = new AbortController()
+    const options = { background: true, signal: controller.signal }
+    void callRuntimeRpc<{ agents: TuiAgent[] }>(owner, 'preflight.installedAgents', {}, options)
+      .catch(() => null)
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setDetectedAgentIds(Array.isArray(result?.agents) ? result.agents : null)
+        }
+      })
     // Keep remote watchers open for streamed usage after the initial snapshot; local watchers resolve once.
     const watcher = watchProviderAccounts(owner, {
       onSnapshot: (snapshot) => {
@@ -190,6 +204,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
       }
     })
     return () => {
+      controller.abort()
       watcher.close()
     }
   }, [scopeEnvironmentId, rosterRevision])
@@ -219,6 +234,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   }
 
   return {
+    detectedAgentIds,
     ownerCodexAccounts,
     setCodexAccounts,
     codexAccountsLoaded,

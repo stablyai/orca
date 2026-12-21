@@ -11,6 +11,7 @@ import { ClaudeIcon } from '../../../status-bar/accounts/provider-icons'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
+import { managedAccountSetupStatus } from '../account-agent-availability'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
@@ -112,6 +113,7 @@ function ClaudeAccounts({
     <AccountProvider
       id="accounts-claude"
       name={name}
+      setupStatus={managedAccountSetupStatus(model, 'claude')}
       count={summary.count}
       current={summary.current}
       limits={systemClaudeNeedsSignIn ? null : summary.limits}

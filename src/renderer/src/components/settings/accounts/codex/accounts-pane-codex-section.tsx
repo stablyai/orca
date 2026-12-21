@@ -8,6 +8,7 @@ import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
+import { managedAccountSetupStatus } from '../account-agent-availability'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
@@ -77,6 +78,7 @@ function CodexAccounts({
     <AccountProvider
       id="accounts-codex"
       name={name}
+      setupStatus={managedAccountSetupStatus(model, 'codex')}
       count={summary.count}
       current={summary.current}
       limits={summary.limits}
