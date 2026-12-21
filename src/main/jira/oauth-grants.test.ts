@@ -123,11 +123,7 @@ it('recovers after an HTTP outage and restart but does not replay an aged unconf
       'Try again shortly'
     )
     clock.mockReturnValue(1_630_001)
-    request.mockRejectedValueOnce(
-      new TypeError('fetch failed', {
-        cause: Object.assign(new Error('connect refused'), { code: 'ECONNREFUSED' })
-      })
-    )
+    request.mockResolvedValueOnce(new Response('<h1>Forbidden</h1>', { status: 403 }))
     await expect(
       createJiraOAuthGrants(directory, config, request).authorization(saved, 'Bearer new-access')
     ).rejects.toThrow('Try again shortly')
@@ -193,59 +189,71 @@ it('keeps another site usable after a site refusal, and discards a refresh reply
   }
 })
 
-it.each(['ECONNREFUSED', 'invalid_client', 'invalid_request'])(
-  'recovers from %s after recreating the owner outside the rotation window',
-  async (failure) => {
-    const directory = await mkdtemp(join(tmpdir(), 'orca-jira-refusal-'))
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
-    try {
-      installSeedKeychain()
-      const config = { clientId: 'seed-app', maxTokenSeconds: 600, port: 8765 }
-      const resource = { id: 'seed-cloud', url: 'https://seed.atlassian.net', name: 'Seed' }
-      const site = jiraOAuthSite(resource, {
-        accountId: 'account',
-        displayName: 'Seed',
-        email: null
+it.each([
+  'ECONNREFUSED',
+  'invalid_client',
+  'invalid_request',
+  'HTML 403',
+  'plain 400',
+  'unknown 401'
+])('recovers from %s after recreating the owner outside the rotation window', async (failure) => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-jira-refusal-'))
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  try {
+    installSeedKeychain()
+    const config = { clientId: 'seed-app', maxTokenSeconds: 600, port: 8765 }
+    const resource = { id: 'seed-cloud', url: 'https://seed.atlassian.net', name: 'Seed' }
+    const site = jiraOAuthSite(resource, {
+      accountId: 'account',
+      displayName: 'Seed',
+      email: null
+    })
+    const request = vi.fn<typeof fetch>()
+    if (failure === 'ECONNREFUSED') {
+      request.mockRejectedValue(
+        new TypeError('fetch failed', {
+          cause: Object.assign(new Error('connect refused'), { code: failure })
+        })
+      )
+    } else {
+      request.mockImplementation(async () => {
+        if (failure === 'HTML 403') {
+          return new Response('<h1>Forbidden</h1>', { status: 403 })
+        }
+        if (failure === 'plain 400') {
+          return new Response('Bad request', { status: 400 })
+        }
+        return Response.json({ error: failure }, { status: failure === 'unknown 401' ? 401 : 400 })
       })
-      const request = vi.fn<typeof fetch>()
-      if (failure === 'ECONNREFUSED') {
-        request.mockRejectedValue(
-          new TypeError('fetch failed', {
-            cause: Object.assign(new Error('connect refused'), { code: failure })
-          })
-        )
-      } else {
-        request.mockImplementation(async () => Response.json({ error: failure }, { status: 400 }))
-      }
-      let owner = createJiraOAuthGrants(directory, config, request)
-      await owner.add({ accessToken: 'old-access', refreshToken: 'old-refresh', expiresAt: 1 }, [
-        site
-      ])
-      const [saved] = await owner.sites()
-      await expect(owner.authorization(saved)).rejects.toThrow('Try again shortly')
-      clock.mockReturnValue(1_600_001)
-      owner = createJiraOAuthGrants(directory, config, request)
-      await expect(owner.authorization(saved)).rejects.toThrow('Try again shortly')
-      clock.mockReturnValue(2_200_002)
-      request
-        .mockResolvedValueOnce(
-          Response.json({
-            access_token: 'new-access',
-            refresh_token: 'new-refresh',
-            expires_in: 3600
-          })
-        )
-        .mockResolvedValueOnce(Response.json([{ ...resource, scopes: ['read:jira-work'] }]))
-      await expect(
-        createJiraOAuthGrants(directory, config, request).authorization(saved)
-      ).resolves.toBe('Bearer new-access')
-      expect(request).toHaveBeenCalledTimes(4)
-    } finally {
-      clock.mockRestore()
-      await rm(directory, { recursive: true, force: true })
     }
+    let owner = createJiraOAuthGrants(directory, config, request)
+    await owner.add({ accessToken: 'old-access', refreshToken: 'old-refresh', expiresAt: 1 }, [
+      site
+    ])
+    const [saved] = await owner.sites()
+    await expect(owner.authorization(saved)).rejects.toThrow('Try again shortly')
+    clock.mockReturnValue(1_600_001)
+    owner = createJiraOAuthGrants(directory, config, request)
+    await expect(owner.authorization(saved)).rejects.toThrow('Try again shortly')
+    clock.mockReturnValue(2_200_002)
+    request
+      .mockResolvedValueOnce(
+        Response.json({
+          access_token: 'new-access',
+          refresh_token: 'new-refresh',
+          expires_in: 3600
+        })
+      )
+      .mockResolvedValueOnce(Response.json([{ ...resource, scopes: ['read:jira-work'] }]))
+    await expect(
+      createJiraOAuthGrants(directory, config, request).authorization(saved)
+    ).resolves.toBe('Bearer new-access')
+    expect(request).toHaveBeenCalledTimes(4)
+  } finally {
+    clock.mockRestore()
+    await rm(directory, { recursive: true, force: true })
   }
-)
+})
 
 it('bounds rotations from a repeatedly refused site and retries it after cooldown', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-jira-cooldown-'))
@@ -258,7 +266,16 @@ it('bounds rotations from a repeatedly refused site and retries it after cooldow
     const viewer = { accountId: 'account', displayName: 'Seed', email: null }
     let rotations = 0
     let resourceReads = 0
-    let recovered = false
+    let refuseSite = false
+    const refreshStarted = Promise.withResolvers<void>()
+    const allowRefresh = Promise.withResolvers<void>()
+    const olderRequestStarted = Promise.withResolvers<void>()
+    const allowOlder401 = Promise.withResolvers<void>()
+    const overlappingRetries = Promise.withResolvers<void>()
+    const originalsArrived = Promise.withResolvers<void>()
+    let originals = 0
+    let retryCalls = 0
+    const seen: string[] = []
     const owner = createJiraOAuthGrants(directory, config, async (url) => {
       if (String(url).endsWith('/accessible-resources')) {
         ++resourceReads
@@ -267,6 +284,10 @@ it('bounds rotations from a repeatedly refused site and retries it after cooldow
         )
       }
       ++rotations
+      if (rotations === 1) {
+        refreshStarted.resolve()
+        await allowRefresh.promise
+      }
       return Response.json({
         access_token: `access-${rotations}`,
         refresh_token: `refresh-${rotations}`,
@@ -279,36 +300,75 @@ it('bounds rotations from a repeatedly refused site and retries it after cooldow
     )
     const [one, two] = await owner.sites()
     setJiraFetchTransport(async (url, init) => {
-      if (
-        url.startsWith(one.apiBaseUrl ?? '') &&
-        (!recovered || new Headers(init.headers).get('Authorization') !== 'Bearer access-2')
-      ) {
-        return Response.json({ message: 'Seeded site refusal' }, { status: 401 })
+      const header =
+        init.headers instanceof Headers
+          ? init.headers.get('Authorization')
+          : new Headers(init.headers).get('Authorization')
+      if (url.startsWith(one.apiBaseUrl ?? '')) {
+        seen.push(header)
+        if (url.endsWith('/slow') && header === 'Bearer access-0') {
+          olderRequestStarted.resolve()
+          await allowOlder401.promise
+        } else if (header === 'Bearer access-0') {
+          if (++originals === 3) {
+            originalsArrived.resolve()
+          }
+          await originalsArrived.promise
+        }
+        if (header === 'Bearer access-0' || (refuseSite && header !== 'Bearer access-3')) {
+          return Response.json({ message: 'Seeded site refusal' }, { status: 401 })
+        }
       }
       return Response.json({ ok: true })
     })
-    const get = (site: typeof one) =>
+    const get = (site: typeof one, path = 'myself') =>
       jiraRequest(
         {
           site,
           authorization: '',
           tokenProvider: {
-            authorization: (failed) => owner.authorization(site, failed),
+            authorization: (failed) => {
+              if (failed === 'Bearer access-0' && ++retryCalls === 3) {
+                overlappingRetries.resolve()
+              }
+              return owner.authorization(site, failed)
+            },
             reconcileRefusedSite: (header) => owner.reconcileRefusedSite(site, header)
           }
         },
-        '/rest/api/3/myself'
+        `/rest/api/3/${path}`
       )
+    const slow = get(one, 'slow')
+    await Promise.race([
+      olderRequestStarted.promise,
+      slow.then(() => {
+        throw new Error(`Old request did not pause: ${seen.join()} ${rotations}`)
+      })
+    ])
+    const overlapping = [get(one), get(one), get(one)]
+    await refreshStarted.promise
+    await overlappingRetries.promise
+    allowRefresh.resolve()
+    await expect(Promise.all(overlapping)).resolves.toEqual([
+      { ok: true },
+      { ok: true },
+      { ok: true }
+    ])
+    allowOlder401.resolve()
+    await expect(slow).resolves.toEqual({ ok: true })
+    expect(rotations).toBe(1)
+    expect(seen.filter((header) => header === 'Bearer access-1')).toHaveLength(4)
+
+    refuseSite = true
     await expect(get(one)).rejects.toThrow('Seeded site refusal')
     await expect(get(one)).rejects.toThrow('Seeded site refusal')
     await expect(get(two)).resolves.toEqual({ ok: true })
-    expect(rotations).toBe(1)
-    expect(resourceReads).toBe(2)
-    recovered = true
-    clock.mockReturnValue(1_015_001)
-    await expect(get(one)).resolves.toEqual({ ok: true })
     expect(rotations).toBe(2)
     expect(resourceReads).toBe(3)
+    clock.mockReturnValue(1_015_001)
+    await expect(get(one)).resolves.toEqual({ ok: true })
+    expect(rotations).toBe(3)
+    expect(resourceReads).toBe(4)
   } finally {
     setJiraFetchTransport(null)
     clock.mockRestore()

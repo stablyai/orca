@@ -22,26 +22,3 @@ export function isJiraRefreshConnectFailure(error: unknown, depth = 0): boolean 
   }
   return isJiraRefreshConnectFailure(error.cause, depth + 1)
 }
-
-export async function isDefiniteJiraRefreshRefusal(response: Response): Promise<boolean> {
-  if (response.status === 429 || response.status >= 500) {
-    return true
-  }
-  if (response.status !== 400 && response.status !== 401) {
-    return false
-  }
-  const body: unknown = await response
-    .clone()
-    .json()
-    .catch(() => null)
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    'error' in body &&
-    (body.error === 'invalid_client' ||
-      body.error === 'invalid_request' ||
-      body.error === 'unauthorized_client' ||
-      body.error === 'unsupported_grant_type' ||
-      body.error === 'invalid_scope')
-  )
-}

@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { stageCredentialFile } from '../credentials/credential-file-io'
+import { requireEncryptedSecretStore } from '../credentials/project-secrets/project-secret-sealing'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isJiraGatewayBaseUrl } from './gateway-base-url'
@@ -67,5 +70,35 @@ export async function readJiraOAuthResources(
     } catch {
       return []
     }
+  })
+}
+
+export async function readJiraOAuthGrant(path: string): Promise<Grant | null> {
+  const buffer = await readFile(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  })
+  if (!buffer) {
+    return null
+  }
+  const store = requireEncryptedSecretStore()
+  const json = store.decryptStringAsync
+    ? await store.decryptStringAsync(buffer, 'electron-sync')
+    : store.decryptString(buffer)
+  return grantSchema.parse(JSON.parse(json))
+}
+
+export async function writeJiraOAuthGrant(path: string, grant: Grant): Promise<void> {
+  const store = requireEncryptedSecretStore()
+  const json = JSON.stringify(grant)
+  const sealed = store.encryptStringAsync
+    ? await store.encryptStringAsync(json, 'electron-sync')
+    : store.encryptString(json)
+  await stageCredentialFile(path, sealed, {
+    createDirectory: true,
+    durable: true,
+    requirePrivateWindowsFile: true
   })
 }

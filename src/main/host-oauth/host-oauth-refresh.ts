@@ -90,7 +90,7 @@ export type HostOAuthRefresher = {
   refresh: (
     id: string,
     deps?: HostOAuthRefreshDeps,
-    force?: boolean
+    force?: boolean | ((grant: HostOAuthGrant) => boolean)
   ) => Promise<HostOAuthRefreshOutcome>
   isDue: (grant: Pick<HostOAuthGrant, 'expiresAt'>, now: number) => boolean
 }
@@ -106,14 +106,14 @@ export function createHostOAuthRefresher<TLogin>(
   async function refreshOnce(
     id: string,
     deps: HostOAuthRefreshDeps,
-    force: boolean
+    force: boolean | ((grant: HostOAuthGrant) => boolean)
   ): Promise<HostOAuthRefreshOutcome> {
     const login = await config.read(id)
     const grant = login ? config.grantOf(login) : null
     if (!login || !grant) {
       return 'none'
     }
-    if (!force && !isDue(grant, deps.now())) {
+    if (typeof force === 'function' ? !force(grant) : !force && !isDue(grant, deps.now())) {
       return 'fresh'
     }
     let response: Response
@@ -186,7 +186,7 @@ export function createHostOAuthRefresher<TLogin>(
     const outcome = await current
     // A non-forced check that saw the token as fresh must not satisfy a concurrent forced refresh.
     if (force && outcome === 'fresh') {
-      return refresh(id, deps, true)
+      return refresh(id, deps, force)
     }
     return outcome
   }

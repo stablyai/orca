@@ -1,13 +1,17 @@
-import { isDefiniteJiraRefreshRefusal, isJiraRefreshConnectFailure } from './oauth-refresh-failure'
+import { isJiraRefreshConnectFailure } from './oauth-refresh-failure'
 import { createJiraOAuthScheduler } from './oauth-scheduler'
 import { randomUUID } from 'node:crypto'
 import { readFile, readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { JiraSite } from '../../shared/jira/jira-types'
 import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
-import { requireEncryptedSecretStore } from '../credentials/project-secrets/project-secret-sealing'
 import { createHostOAuthRefresher, type HostOAuthRefreshed } from '../host-oauth/host-oauth-refresh'
-import { grantSchema, readJiraOAuthResources, type Grant } from './oauth-grant-record'
+import {
+  readJiraOAuthGrant,
+  writeJiraOAuthGrant,
+  readJiraOAuthResources,
+  type Grant
+} from './oauth-grant-record'
 import { createDirectJiraOAuthBroker } from './oauth-broker'
 import type { JiraOAuthConfig } from './oauth-environment'
 import { JiraApiError } from './jira-api-error'
@@ -24,7 +28,7 @@ export function createJiraOAuthGrants(
   const siteRetryAfter = new Map<string, number>()
   const ahead = Math.min(5 * 60_000, config.maxTokenSeconds * 500)
   const scheduler = createJiraOAuthScheduler(async (id) => {
-    await refresh(id, false)
+    await refresh(id)
     return nextRefresh(id, await read(id))
   })
   function nextRefresh(id: string, grant: Grant | null): number | null {
@@ -34,35 +38,8 @@ export function createJiraOAuthGrants(
   }
   const pathFor = (id: string) => join(directory, `${id}.enc`)
 
-  async function read(id: string): Promise<Grant | null> {
-    const buffer = await readFile(pathFor(id)).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') {
-        return null
-      }
-      throw error
-    })
-    if (!buffer) {
-      return null
-    }
-    const store = requireEncryptedSecretStore()
-    const json = store.decryptStringAsync
-      ? await store.decryptStringAsync(buffer, 'electron-sync')
-      : store.decryptString(buffer)
-    return grantSchema.parse(JSON.parse(json))
-  }
-
-  async function write(id: string, grant: Grant): Promise<void> {
-    const store = requireEncryptedSecretStore()
-    const json = JSON.stringify(grant)
-    const sealed = store.encryptStringAsync
-      ? await store.encryptStringAsync(json, 'electron-sync')
-      : store.encryptString(json)
-    await stageCredentialFile(pathFor(id), sealed, {
-      createDirectory: true,
-      durable: true,
-      requirePrivateWindowsFile: true
-    })
-  }
+  const read = (id: string) => readJiraOAuthGrant(pathFor(id))
+  const write = (id: string, grant: Grant) => writeJiraOAuthGrant(pathFor(id), grant)
 
   async function update(
     id: string,
@@ -116,7 +93,7 @@ export function createJiraOAuthGrants(
         update(id, attempt.current, (current) => ({ ...current, refreshAttemptedAt: undefined }))
       try {
         const response = await broker.refresh(grant.refreshToken, signal)
-        if (attempt.first && (await isDefiniteJiraRefreshRefusal(response))) {
+        if (attempt.first && !response.ok) {
           await clearAttempt()
         }
         return response
@@ -153,11 +130,17 @@ export function createJiraOAuthGrants(
     ended: (id, grant) => update(id, grant, (current) => ({ ...current, ended: true }))
   })
 
-  async function refresh(id: string, force: boolean): Promise<void> {
+  async function refresh(id: string, expectedRefreshToken?: string): Promise<void> {
     if ((retryAfter.get(id) ?? 0) > Date.now()) {
       return
     }
-    const outcome = await refresher.refresh(id, { now: () => Date.now(), request }, force)
+    const outcome = await refresher.refresh(
+      id,
+      { now: () => Date.now(), request },
+      expectedRefreshToken === undefined
+        ? false
+        : (grant) => grant.refreshToken === expectedRefreshToken
+    )
     if (outcome === 'offline') {
       retryAfter.set(id, Date.now() + REFRESH_BACKOFF_MS)
     } else {
@@ -261,14 +244,12 @@ export function createJiraOAuthGrants(
         throw new JiraApiError('Invalid Jira OAuth grant.')
       }
       let grant = requireUsable(await read(id))
-      if (failedAuthorization && (siteRetryAfter.get(site.id) ?? 0) > Date.now()) {
-        return failedAuthorization
-      }
-      if (!failedAuthorization || failedAuthorization === `Bearer ${grant.accessToken}`) {
-        if (failedAuthorization) {
-          siteRetryAfter.set(site.id, Date.now() + REFRESH_BACKOFF_MS)
+      const currentAuthorization = `Bearer ${grant.accessToken}`
+      if (!failedAuthorization || failedAuthorization === currentAuthorization) {
+        if (failedAuthorization && (siteRetryAfter.get(site.id) ?? 0) > Date.now()) {
+          return failedAuthorization
         }
-        await refresh(id, failedAuthorization !== undefined)
+        await refresh(id, failedAuthorization ? grant.refreshToken : undefined)
         const latest = await read(id)
         scheduler.set(id, nextRefresh(id, latest))
         grant = requireUsable(latest)
@@ -295,15 +276,28 @@ export function createJiraOAuthGrants(
       }
       const available = await resources(current.accessToken).catch(() => null)
       const refused = current.sites.find((entry) => entry.id === site.id)
-      if (available && refused && !available.some((entry) => entry.id === refused.cloudId)) {
-        await update(id, current, (grant) => ({
-          ...grant,
-          sites: grant.sites.map((entry) =>
-            entry.id === site.id ? { ...entry, oauthStatus: 'inaccessible' } : entry
-          )
-        }))
-        throw new JiraApiError('This site is no longer accessible to your Atlassian account.', 403)
+      if (!available || !refused) {
+        return
       }
+      if (available.some((entry) => entry.id === refused.cloudId)) {
+        await inCredentialFileOrder(pathFor(id), async () => {
+          const latest = await read(id)
+          if (
+            latest?.accessToken === current.accessToken &&
+            latest.sites.some((entry) => entry.id === site.id)
+          ) {
+            siteRetryAfter.set(site.id, Date.now() + REFRESH_BACKOFF_MS)
+          }
+        })
+        return
+      }
+      await update(id, current, (grant) => ({
+        ...grant,
+        sites: grant.sites.map((entry) =>
+          entry.id === site.id ? { ...entry, oauthStatus: 'inaccessible' } : entry
+        )
+      }))
+      throw new JiraApiError('This site is no longer accessible to your Atlassian account.', 403)
     }
   }
 }
