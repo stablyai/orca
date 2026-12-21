@@ -7,21 +7,23 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import type { BotUpdateParams } from '../../shared/rpc-contract/bots-params'
+import { botFallbackFields } from '../../shared/bots/bot-fallback-agents'
 import { getRuntimeMetadataPath } from '../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { runCliMain } from '../cli-main'
 
-it('sets and shows a bot’s ordered fallback agents', async () => {
+it('sets and shows a bot’s fallback mode: shared, its own list, or off', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-bot-fallback-'))
   const windows = process.platform === 'win32'
   const endpoint = windows
     ? `\\\\.\\pipe\\orca-bot-fallback-${randomUUID()}`
     : join(profile, 'runtime.sock')
   const runtimeId = 'bot-fallback-test-runtime'
-  const bot: Pick<Bot, 'id' | 'name' | 'agent' | 'fallbackAgents' | 'lastFallback'> = {
-    id: 'bot:fixture',
-    name: 'Fixture bot',
-    agent: 'claude'
-  }
+  let bot: Pick<Bot, 'id' | 'name' | 'agent' | 'fallbackMode' | 'fallbackAgents' | 'lastFallback'> =
+    {
+      id: 'bot:fixture',
+      name: 'Fixture bot',
+      agent: 'claude'
+    }
   const seen: BotUpdateParams['updates'][] = []
   const server = createServer((socket) => {
     socket.setEncoding('utf8')
@@ -34,15 +36,17 @@ it('sets and shows a bot’s ordered fallback agents', async () => {
       const request: { id: string; method: string; params?: BotUpdateParams } = JSON.parse(input)
       const meta = { id: request.id, _meta: { runtimeId } }
       if (request.method === 'bots.update') {
-        seen.push(request.params!.updates)
-        const list = request.params!.updates.fallbackAgents ?? []
-        if (list.length > 0) {
-          bot.fallbackAgents = list
-        } else {
-          delete bot.fallbackAgents
-        }
+        const updates = request.params!.updates
+        seen.push(updates)
+        const { fallbackMode: _mode, fallbackAgents: _list, ...rest } = bot
+        bot = { ...rest, ...botFallbackFields(updates.fallbackMode, updates.fallbackAgents) }
       }
-      const result = request.method === 'bots.list' ? { bots: [bot] } : { bot }
+      const result =
+        request.method === 'bots.list'
+          ? { bots: [bot] }
+          : request.method === 'settings.get'
+            ? { settings: { sharedFallbackAgents: ['claude', 'grok', 'kimi'] } }
+            : { bot }
       socket.end(`${JSON.stringify({ ...meta, ok: true, result })}\n`)
     })
   })
@@ -71,23 +75,36 @@ it('sets and shows a bot’s ordered fallback agents', async () => {
       return String(output.mock.lastCall![0])
     }
 
-    expect(await run('bot', 'set', '--fallback', 'codex, gemini')).toContain(
-      'fallback agents (in order, after claude): codex, gemini.'
-    )
-    expect(seen.at(-1)).toEqual({ fallbackAgents: ['codex', 'gemini'] })
     expect(await run('bot', 'show')).toContain(
-      'fallback agents (in order, after claude): codex, gemini.'
+      'fallback agents: the shared list (in order, after claude): grok, kimi.'
     )
 
-    await run('bot', 'set', '--fallback', 'claude')
+    expect(await run('bot', 'set', '--fallback', 'codex, claude, gemini')).toContain(
+      'fallback agents: its own list (in order, after claude): codex, gemini.'
+    )
+    expect(seen.at(-1)).toEqual({
+      fallbackMode: 'own',
+      fallbackAgents: ['codex', 'claude', 'gemini']
+    })
+
+    await run('bot', 'set', '--fallback', 'codex,codex')
     expect(process.exitCode).toBe(1)
     await run('bot', 'set', '--fallback', 'nope')
     expect(process.exitCode).toBe(1)
     expect(seen).toHaveLength(1)
 
-    expect(await run('bot', 'set', '--fallback', 'none')).toContain('fallback agents: none')
-    expect(seen.at(-1)).toEqual({ fallbackAgents: [] })
-    expect(await run('bot', 'show')).toContain('fallback agents: none')
+    expect(await run('bot', 'set', '--fallback', 'none')).toContain(
+      'fallback agents: off, so a usage limit never moves its chat off claude.'
+    )
+    expect(seen.at(-1)).toEqual({ fallbackMode: 'off' })
+    expect(bot.fallbackAgents).toBeUndefined()
+
+    await run('bot', 'set', '--fallback', 'shared')
+    expect(seen.at(-1)).toEqual({ fallbackMode: 'shared' })
+    expect(JSON.parse(await run('bot', 'show', '--json')).result).toMatchObject({
+      fallbackMode: 'shared',
+      effectiveFallbackAgents: ['grok', 'kimi']
+    })
   } finally {
     output.mockRestore()
     vi.unstubAllEnvs()

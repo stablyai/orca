@@ -2,6 +2,7 @@
 import type { Bot } from '../../shared/bot-types'
 import { isBotAgent } from '../../shared/bot-types'
 import { remainingBotFallbackAgents } from '../../shared/bots/bot-fallback-agents'
+import type { SharedFallbackAgentsSettings } from '../../shared/settings/shared-fallback-agents'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { UsageLimitProviderFallback } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-types'
 import type { BotController } from './bot-controller'
@@ -12,6 +13,8 @@ export type BotAgentFallbackDeps = {
   bots: Pick<BotController, 'update'>
   /** Look around and Tidy-up chats never move: they run on the agent they were started on. */
   lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
+  /** The host's settings, for the shared list a bot in `shared` mode follows. */
+  getSettings?: () => SharedFallbackAgentsSettings
   now?: () => number
 }
 
@@ -27,7 +30,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
         deps.lookAround?.botOfLook(record.sessionId) ||
         deps.lookAround?.botOfTidyUp(record.sessionId)
         ? []
-        : remainingBotFallbackAgents(bot, record.provider)
+        : remainingBotFallbackAgents(bot, record.provider, deps.getSettings?.())
     },
     begin: (sessionId, to, clientMessageId) => {
       pending.set(sessionId, { to, clientMessageId })

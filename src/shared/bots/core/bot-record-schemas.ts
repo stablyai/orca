@@ -21,6 +21,7 @@ import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
 import { BOT_AGENTS } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../../connector-bot-lark-contract'
+import { BOT_FALLBACK_MODES } from '../bot-fallback-agents'
 
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
 
@@ -255,8 +256,11 @@ export const BotSchema = lazyZodSchema(() =>
     chatStartedAt: z.number().optional().catch(undefined),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
     chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
-    /** Agents its chat may move to, in order, when the current one hits a usage limit; absent or
-     *  empty is none. The primary agent is never listed. Older hosts drop it. */
+    /** Which fallback list its chat follows on a usage limit; absent is `own` when it has
+     *  `fallbackAgents` (saved before modes), else `shared`. Older hosts drop it. */
+    fallbackMode: z.enum(BOT_FALLBACK_MODES).optional().catch(undefined),
+    /** Its own ordered fallback agents, kept only in `own` mode. The primary agent is skipped when
+     *  the chat moves, not refused here. */
     fallbackAgents: z.array(z.enum(BOT_AGENTS)).optional().catch(undefined),
     /** The last time a limit moved a chat of this bot to its next agent. Older hosts drop it. */
     lastFallback: BotLastFallbackSchema.optional().catch(undefined),

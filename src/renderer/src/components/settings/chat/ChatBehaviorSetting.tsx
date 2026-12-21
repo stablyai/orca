@@ -24,6 +24,7 @@ import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
+import { SharedFallbackAgentsSetting } from '../fallback-agents/SharedFallbackAgentsSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
@@ -67,6 +68,7 @@ export function ChatBehaviorSetting({
     entries.resumeOnRestart,
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
+    entries.fallbackAgents,
     entries.idleCompaction,
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
@@ -169,6 +171,19 @@ export function ChatBehaviorSetting({
           )}
         </SearchableSetting>
       ) : null}
+      <SearchableSetting
+        {...entries.fallbackAgents}
+        id={entries.fallbackAgents.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SharedFallbackAgentsSetting
+          settings={settings}
+          hostScope={hostScope}
+          title={entries.fallbackAgents.title}
+          description={entries.fallbackAgents.description}
+        />
+      </SearchableSetting>
       <SearchableSetting
         {...entries.idleCompaction}
         id={entries.idleCompaction.targetSectionId}

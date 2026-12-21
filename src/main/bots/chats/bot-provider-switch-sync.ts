@@ -11,6 +11,7 @@ import { botLaunchFromChoices, BotLaunchSchema } from '../../../shared/bots/chat
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { SharedFallbackAgentsSettings } from '../../../shared/settings/shared-fallback-agents'
 import type {
   ProviderSwitchSource,
   ProviderSwitchedHook
@@ -167,7 +168,9 @@ export function createBotProviderSwitchWiring(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome' | 'update'>
-    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] & NewChatPermissionSettings
+    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
+      NewChatPermissionSettings &
+      SharedFallbackAgentsSettings
     onSessionObserved?: (record: AgentSessionRecord) => void
     lookAround?: BotAgentFallbackDeps['lookAround']
   }

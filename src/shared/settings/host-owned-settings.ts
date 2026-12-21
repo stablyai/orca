@@ -169,6 +169,8 @@ const HOST_OWNED_SETTINGS = {
   nativeChatResumeWorkOnRestart: hostSwitch(false),
   antigravityChatNaming: hostSwitch(false),
   nativeChatAutoContinueAfterUsageLimit: hostSwitch(true),
+  // Unknown agent ids survive so a newer host's agents are not lost; readers normalize the list.
+  sharedFallbackAgents: hostSetting(() => z.array(z.string()), []),
   nativeChatIdleStopMinutes: hostSetting(
     () => z.number().min(0),
     DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES
