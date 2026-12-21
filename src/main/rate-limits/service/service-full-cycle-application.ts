@@ -5,7 +5,7 @@ import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
-import { isIdenticalClaudeObservation, isMaskedClaudeError } from './service-claude-freshness'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { FullFetchOptions, GatedUsageProvider } from './service-types'
 
@@ -142,7 +142,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       : this.state.claude
     const claudeChanged =
       shouldApplyClaude && !isIdenticalClaudeObservation(this.state.claude, nextClaude)
-    if (claudeChanged || (shouldApplyClaude && isMaskedClaudeError(this.state.claude, claude))) {
+    if (shouldApplyClaude) {
       this.trackWatchedProviderSettlement('claude', claude)
     }
     if (claudeChanged) {

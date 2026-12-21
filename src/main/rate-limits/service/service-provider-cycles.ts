@@ -1,7 +1,7 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
 import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { isIdenticalClaudeObservation, isMaskedClaudeError } from './service-claude-freshness'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import type { AntigravityFetchOptions } from './antigravity-reading-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -200,8 +200,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     if (shouldApplyClaude) {
       const nextClaude = this.resolveClaudeFetchApply(claude, previousState.claude)
       const identical = isIdenticalClaudeObservation(this.state.claude, nextClaude)
+      this.trackWatchedProviderSettlement('claude', claude)
       if (!identical) {
-        this.trackWatchedProviderSettlement('claude', claude)
         this.rememberUsageReadingAccount(
           'claude',
           claudeTarget,
@@ -209,8 +209,6 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
           claudeProvenance
         )
         this.updateState({ ...this.state, claude: nextClaude })
-      } else if (isMaskedClaudeError(this.state.claude, claude)) {
-        this.trackWatchedProviderSettlement('claude', claude)
       }
     }
   }

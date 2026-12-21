@@ -274,13 +274,8 @@ export function resolveFullCycleClaudePlan(
   }
 }
 
-export const isMaskedClaudeError = (
-  current: ProviderRateLimits | null,
-  settled: ProviderRateLimits
-): boolean => settled.status === 'error' && current?.status !== 'error'
-
 const claudePayloadKey = (r: ProviderRateLimits) =>
-  JSON.stringify([r.session, r.weekly, r.fableWeekly, r.extraUsage, r.claudeResetGrants])
+  JSON.stringify([r.session, r.weekly, r.fableWeekly, r.monthly, r.extraUsage, r.claudeResetGrants])
 
 export function isIdenticalClaudeObservation(
   prev: ProviderRateLimits | null,

@@ -17,6 +17,7 @@ import { readClaudeOAuthCredentials } from '../providers/claude/claude-oauth-cre
 import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { RateLimitService } from './rate-limit-service'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import { DEFAULT_POLL_MS, MIN_REFETCH_MS } from './service-types'
 
 const { okReading, unavailable } = vi.hoisted(() => ({
@@ -99,11 +100,11 @@ const START = Date.parse('2026-12-20T12:00:00Z')
 const HOST = { runtime: 'host' as const, wslDistro: null }
 const WSL = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
 
-const okResponse = (utilization: number) =>
+const okResponse = (utilization: number, baseMs = Date.now()) =>
   new Response(
     JSON.stringify({
-      five_hour: { utilization, resets_at: new Date(Date.now() + 3_600_000).toISOString() },
-      seven_day: { utilization: 10, resets_at: new Date(Date.now() + 86_400_000).toISOString() }
+      five_hour: { utilization, resets_at: new Date(baseMs + 3_600_000).toISOString() },
+      seven_day: { utilization: 10, resets_at: new Date(baseMs + 86_400_000).toISOString() }
     }),
     { status: 200, headers: { 'content-type': 'application/json' } }
   )
@@ -658,6 +659,7 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
   it('deduplicates overlapping same-target refreshes while re-resolving rotated tokens, provenance changes, and explicit upgrades', async () => {
     vi.spyOn(cliVersion, 'probeRecentClaudeCliVersion').mockResolvedValue('2.1.500')
     let [baseGets, grantGets, immediatePercent] = [0, 0, 72]
+    let nextResp: (() => Response) | null = null
     let pending: {
       gate: PromiseWithResolvers<Response>
       started: PromiseWithResolvers<void>
@@ -683,7 +685,9 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
           cur.started.resolve()
           return cur.gate.promise
         }
-        return okResponse(immediatePercent)
+        const oneShot = nextResp
+        nextResp = null
+        return oneShot ? oneShot() : okResponse(immediatePercent)
       },
       proxySession: () => null
     })
@@ -691,14 +695,9 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
     const store = new UsageReadingsStore(join(storeDir, 'readings.json'))
     const recordSpy = vi.spyOn(store, 'recordProviderLimits')
     const published: (number | undefined)[] = []
-    let [prov, dir] = ['profile:acct-1', '/tmp/claude-host']
+    let [prov, dir, prepCalls] = ['profile:acct-1', '/tmp/claude-host', 0]
     const service = makeService(['claude'])
-    service.setClaudeAuthPreparationResolver(async () => ({
-      envPatch: { CLAUDE_CONFIG_DIR: dir },
-      provenance: prov,
-      runtime: 'host',
-      configDir: dir
-    }))
+    service.setClaudeAuthPreparationResolver(async () => ((prepCalls += 1), hostPrep(dir, prov)))
     service.setReadingsStore(store)
     service.attach(createFocusedWindow(), (s) => published.push(s.claude?.session?.usedPercent))
     try {
@@ -742,11 +741,7 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
       const h3 = armHold()
       const r1 = service.refreshClaudeForTarget(HOST, true)
       await h3.started.promise
-      vi.mocked(readClaudeOAuthCredentials).mockResolvedValue({
-        token: 'tok-2',
-        hasRefreshableCredentials: true,
-        source: 'credentials-file'
-      })
+      vi.mocked(readClaudeOAuthCredentials).mockResolvedValue(cred('tok-2'))
       immediatePercent = 72
       const r2 = service.refreshClaudeForTarget(HOST, true)
       h3.gate.resolve(errResponse(401, 'expired'))
@@ -763,6 +758,38 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
       h4.gate.resolve(okResponse(81))
       const [, afterProv] = await Promise.all([s1, s2])
       expect([afterProv.claude?.status, afterProv.claude?.session?.usedPercent]).toEqual(['ok', 82])
+
+      // Restored monthly window is not identical; identical ok after masked error clears streak/watch.
+      const obs = okReading('claude', 37)
+      expect([
+        isIdenticalClaudeObservation(obs, { ...obs }),
+        isIdenticalClaudeObservation(obs, { ...obs, monthly: obs.session })
+      ]).toEqual([true, false])
+
+      const tLive = START + 500_000
+      vi.setSystemTime(tLive)
+      service.ingestLiveClaudeRateLimits({
+        configDir: dir,
+        fiveHour: { used_percentage: 90, resets_at: (tLive + 3_600_000) / 1000 },
+        sevenDay: { used_percentage: 20, resets_at: (tLive + 86_400_000) / 1000 }
+      })
+      const runAuto = async (at: number, resp: () => Response) => {
+        const before = prepCalls
+        vi.setSystemTime(at)
+        nextResp = resp
+        expect(service.requestUsageReading('claude')).toBe(true)
+        await vi.waitFor(() => expect(prepCalls).toBe(before + 2))
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      await runAuto(tLive + 15_000, () => errResponse(500, 'boom'))
+      recordSpy.mockClear()
+      published.length = 0
+      await runAuto(tLive + 30_000, () => okResponse(50, tLive))
+      const okWrites = recordSpy.mock.calls.filter(([, l]) => l?.status === 'ok').length
+      expect([okWrites, published]).toEqual([0, []])
+      await runAuto(tLive + MIN_REFETCH_MS + 30_000, () => errResponse(500, 'boom'))
+      vi.setSystemTime(tLive + MIN_REFETCH_MS + 60_000)
+      expect(service.requestUsageReading('claude')).toBe(true)
     } finally {
       service.stop()
       rmSync(storeDir, { recursive: true, force: true })
