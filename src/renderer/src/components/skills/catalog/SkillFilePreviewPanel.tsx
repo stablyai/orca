@@ -1,11 +1,5 @@
 import { useEffect, useState } from 'react'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { SkillFileTree } from './SkillFileTree'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -46,58 +40,70 @@ export function SkillFilePreviewPanel({
     return () => controller.abort()
   }, [target, skillId, selected])
 
-  const files = listing?.files ?? []
+  const files = listing?.files
+  const current = selected ?? files?.[0] ?? 'SKILL.md'
   return (
-    <section className="min-w-0 space-y-2 border-t border-border pt-4">
-      {files.length ? (
-        <Select
-          value={selected ?? files[0]}
-          onValueChange={(path) => {
-            if (path !== (selected ?? files[0])) {
+    <section className="grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] border-t border-border md:grid-cols-[minmax(12rem,24%)_minmax(0,1fr)] md:grid-rows-1">
+      {files?.length ? (
+        <SkillFileTree
+          files={files}
+          selected={current}
+          onSelect={(path) => {
+            if (path !== current) {
               setContent(undefined)
               setSelected(path)
             }
           }}
-        >
-          <SelectTrigger
-            className="w-full min-w-0"
-            aria-label={t('auto.components.skills.SkillDetailDialog.file', 'Preview file')}
+        />
+      ) : null}
+      <div
+        className={
+          files?.length
+            ? 'flex min-h-0 min-w-0 flex-col'
+            : 'col-span-full row-span-full flex min-h-0 min-w-0 flex-col'
+        }
+      >
+        <div className="flex min-w-0 items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-xs">
+          <span
+            className="scrollbar-sleek max-h-16 select-text overflow-y-auto font-mono break-all"
+            title={current}
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {files.map((file) => (
-              <SelectItem key={file} value={file} className="break-all">
-                {file}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : null}
-      {listing?.limited ? (
-        <p className="text-xs text-muted-foreground">
-          {t('auto.components.skills.SkillDetailDialog.limited', 'Some files could not be listed.')}
-        </p>
-      ) : null}
-      {content ? (
-        <pre
-          tabIndex={0}
-          className="scrollbar-sleek max-h-[32vh] select-text overflow-auto rounded-md border border-border bg-muted/50 p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words"
-        >
-          {content}
-        </pre>
-      ) : (
-        <p role="status" className="text-xs text-muted-foreground">
-          {content === undefined
-            ? t('auto.components.skills.SkillDetailDialog.loading', 'Loading preview…')
-            : content === ''
-              ? t('auto.components.skills.SkillDetailDialog.empty', 'Empty file')
-              : t(
-                  'auto.components.skills.SkillDetailDialog.unavailable',
-                  'Preview unavailable. Only UTF-8 text files up to 1 MiB are supported.'
-                )}
-        </p>
-      )}
+            {current}
+          </span>
+          <span className="shrink-0 text-muted-foreground">
+            {t('auto.components.skills.SkillDetailDialog.readOnly', 'Read only')}
+          </span>
+        </div>
+        {listing?.limited ? (
+          <p className="px-4 pt-2 text-xs text-muted-foreground">
+            {t(
+              'auto.components.skills.SkillDetailDialog.limited',
+              'Some files could not be listed.'
+            )}
+          </p>
+        ) : null}
+        {content ? (
+          <pre
+            key={current}
+            aria-label={current}
+            tabIndex={0}
+            className="scrollbar-sleek min-h-0 flex-1 select-text overflow-auto p-4 font-mono text-sm leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]"
+          >
+            {content}
+          </pre>
+        ) : (
+          <p role="status" className="p-4 text-sm text-muted-foreground">
+            {content === undefined
+              ? t('auto.components.skills.SkillDetailDialog.loading', 'Loading preview…')
+              : content === ''
+                ? t('auto.components.skills.SkillDetailDialog.empty', 'Empty file')
+                : t(
+                    'auto.components.skills.SkillDetailDialog.unavailable',
+                    'Preview unavailable. Only UTF-8 text files up to 1 MiB are supported.'
+                  )}
+          </p>
+        )}
+      </div>
     </section>
   )
 }
