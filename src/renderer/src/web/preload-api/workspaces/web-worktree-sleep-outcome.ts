@@ -11,6 +11,9 @@ export function webWorktreeSleepOutcome(
     chatFailed: reply?.chatFailed === true,
     receipts: Array.isArray(reply?.receipts) ? reply.receipts : [],
     ...(reply?.vmSuspendFailure !== undefined ? { vmSuspendFailure: reply.vmSuspendFailure } : {}),
-    ...(reply?.unverifiable === true ? { unverifiable: true } : {})
+    ...(reply?.unverifiable === true ? { unverifiable: true } : {}),
+    ...(typeof reply?.expectedVmId === 'string' || reply?.expectedVmId === null
+      ? { expectedVmId: reply.expectedVmId }
+      : {})
   }
 }

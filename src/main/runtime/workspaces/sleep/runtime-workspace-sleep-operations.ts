@@ -114,7 +114,12 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   /** `worktree.sleep` from a phone or the CLI: this host's own workspace, its chats included. */
   async sleepManagedWorktree(
     worktreeSelector: string,
-    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean; hostGone?: boolean } = {}
+    opts: {
+      replyOnAcceptance?: boolean
+      markChatsAsleep?: boolean
+      hostGone?: boolean
+      expectedVmId?: string | null
+    } = {}
   ): Promise<{ worktreeId: string } & Partial<WorkspaceSleepOutcome>> {
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
     return this.workspaceSleep.sleepOwnWorktree(worktree.id, opts)

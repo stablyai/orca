@@ -143,7 +143,9 @@ export const WorktreeSleepParams = lazyZodSchema(() =>
   WorktreeSelector.extend({
     markChatsAsleep: z.boolean().optional(),
     // Why optional: older hosts ignore it and keep the fail-closed sleep when contact is lost.
-    hostGone: z.boolean().optional()
+    hostGone: z.boolean().optional(),
+    // The VM bound at the failure being consented to; null when none was bound then.
+    expectedVmId: z.string().min(1).nullable().optional()
   })
 )
 

@@ -18,12 +18,14 @@ import {
   type WorkspaceCreationHandle
 } from './workspace-lifecycle-creations'
 import {
+  SUPERSEDED_BY_HOST_GONE_SLEEP_ERROR,
   applyLifecycleHeadResult,
   blocksForcedHostGoneSleep,
   canBypassLifecyclePause,
   cancelQueuedEntries,
   enqueueLifecycleEntry,
-  forcedSleepFencedByPause
+  forcedSleepFencedByPause,
+  isSupersededLateSleep
 } from './workspace-lifecycle-queue-cancel'
 import {
   awaitLifecycleOwner,
@@ -194,8 +196,13 @@ export class WorkspaceLifecycleQueue {
       queue.entries = cancelQueuedEntries(
         queue.entries,
         blocksForcedHostGoneSleep,
-        'superseded_by_host_gone_sleep'
+        SUPERSEDED_BY_HOST_GONE_SLEEP_ERROR
       )
+    }
+    // A Sleep still resolving when a later forced Sleep arrived was already superseded by it;
+    // queueing it behind that Sleep can deadlock the two batches at their suspend barriers.
+    if (isSupersededLateSleep(queue.entries, seq, command)) {
+      return Promise.reject(new Error(SUPERSEDED_BY_HOST_GONE_SLEEP_ERROR))
     }
     let settle!: (attempt: LifecycleAttempt) => void
     const reply = new Promise<unknown>((resolve, reject) => {

@@ -169,7 +169,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
     // Each workspace sleeps on the paired host, which runs its terminals, chats and VM.
     sleep: async ({ targets, markChatsAsleep, hostGone }) =>
       Promise.all(
-        targets.map(async ({ worktreeId }) => {
+        targets.map(async ({ worktreeId, expectedVmId }) => {
           emitWebWorkspaceSleep({ worktreeId, phase: 'started' })
           const ended = (slept: boolean): void =>
             emitWebWorkspaceSleep({
@@ -185,7 +185,8 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
               {
                 worktree: toRuntimeWorktreeSelector(worktreeId),
                 markChatsAsleep: markChatsAsleep === true,
-                ...(hostGone === true ? { hostGone: true } : {})
+                ...(hostGone === true ? { hostGone: true } : {}),
+                ...(expectedVmId !== undefined ? { expectedVmId } : {})
               },
               // Why: the host stops the workspace's chats too, which can take up to two minutes.
               WEB_WORKSPACE_SLEEP_TIMEOUT_MS

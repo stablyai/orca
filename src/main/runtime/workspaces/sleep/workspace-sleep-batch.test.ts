@@ -31,11 +31,12 @@ const target = (worktreeId: string): WorkspaceSleepTarget => ({
   chatHosts: []
 })
 
-async function coordinator(opts: { ownsVm?: boolean } = {}) {
+async function coordinator(opts: { ownsVm?: boolean; unverifiableStop?: boolean } = {}) {
   const { WorkspaceSleepCoordinator } = await import('./workspace-sleep-runtime')
   const log: string[] = []
   const lifecycle = new WorkspaceLifecycleQueue()
-  const lookup = deferred()
+  const pendingLookups: ReturnType<typeof deferred>[] = []
+  let lookupsResolved = false
   let vmId = 'original-vm'
   const stopped = { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
   const platform: WorkspaceSleepPlatform = {
@@ -59,13 +60,23 @@ async function coordinator(opts: { ownsVm?: boolean } = {}) {
     workspaceSleepPlatform: platform,
     listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
     showManagedWorktree: async (selector) => {
-      await lookup.promise
+      if (!lookupsResolved) {
+        const pending = deferred()
+        pendingLookups.push(pending)
+        await pending.promise
+      }
       return { id: selector.slice(3), repoId: 'repo-1' }
     },
     listTerminals: async () => [],
     sleepTerminalsForWorktree: async (selector) => {
       log.push(`stop ${selector.slice(3)}`)
-      return { ...stopped, postStopVerified: true }
+      return opts.unverifiableStop
+        ? {
+            ...stopped,
+            postStopVerified: false,
+            postStopFailure: 'terminal_liveness_unavailable'
+          }
+        : { ...stopped, postStopVerified: true }
     },
     ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host')),
     notifyWorkspaceSleep: () => {},
@@ -89,7 +100,21 @@ async function coordinator(opts: { ownsVm?: boolean } = {}) {
   const replaceVm = () => {
     vmId = 'replacement-vm'
   }
-  return { sleeps, log, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue, replaceVm }
+  const resolveLookups = () => {
+    lookupsResolved = true
+    pendingLookups.splice(0).forEach((pending) => pending.resolve())
+  }
+  const resolveLookupCall = (index: number) => pendingLookups[index]?.resolve()
+  return {
+    sleeps,
+    log,
+    lifecycle,
+    platform,
+    resolveLookups,
+    resolveLookupCall,
+    holdQueue,
+    replaceVm
+  }
 }
 
 describe('WorkspaceSleepCoordinator admission', () => {
@@ -247,5 +272,68 @@ describe('WorkspaceSleepCoordinator admission', () => {
     await batch
 
     expect(log).toEqual([`stop ${A}`])
+  })
+
+  it('consents only to the VM bound at the unverifiable failure, not a successor bound before the click', async () => {
+    const { sleeps, log, resolveLookups, replaceVm } = await coordinator({
+      ownsVm: true,
+      unverifiableStop: true
+    })
+    load.resolve()
+    const [failed] = await sleeps.sleep({ targets: [target(A)] })
+    expect(failed?.expectedVmId).toBe('original-vm')
+    expect(failed?.unverifiable).toBe(true)
+
+    replaceVm()
+    const [retried] = await sleeps.sleep({
+      targets: [{ ...target(A), expectedVmId: failed?.expectedVmId }],
+      hostGone: true
+    })
+    resolveLookups()
+
+    expect(retried?.failure).toBe('terminal_liveness_unavailable')
+    expect(log).not.toContain(`suspend ${A}`)
+  })
+
+  it('does not suspend a batch peer while a superseded target is unverified', async () => {
+    const { sleeps, log, holdQueue, resolveLookups } = await coordinator({ ownsVm: true })
+    const release = holdQueue(A)
+    const batch = sleeps.sleep({ targets: [target(A), target(B)] })
+    const forced = sleeps.sleep({ targets: [target(A)], hostGone: true })
+    resolveLookups()
+    load.resolve()
+    await flush()
+    release()
+
+    const [outcomes, forcedOutcomes] = await Promise.all([batch, forced])
+    expect(outcomes.map((outcome) => outcome.failure)).toEqual([
+      'superseded_by_host_gone_sleep',
+      undefined
+    ])
+    expect(forcedOutcomes.map((outcome) => outcome.failure)).toEqual([undefined])
+    expect(log).toEqual([`stop ${B}`, `stop ${A}`, `suspend ${A}`])
+  })
+
+  it('settles overlapping batches when a late-bound ordinary Sleep arrives behind a forced one', async () => {
+    const { sleeps, log, resolveLookupCall } = await coordinator({ ownsVm: true })
+    load.resolve()
+    const ordinary = sleeps.sleep({ targets: [target(A), target(LOOKED_UP)] })
+    await flush()
+    const forced = sleeps.sleep({ targets: [target(A), target(LOOKED_UP)], hostGone: true })
+    await flush()
+    // The forced batch binds the looked-up workspace first; the older ordinary target after.
+    resolveLookupCall(1)
+    await flush()
+    resolveLookupCall(0)
+
+    const [ordinaryOutcomes, forcedOutcomes] = await Promise.all([ordinary, forced])
+    expect(ordinaryOutcomes.map((outcome) => outcome.failure)).toEqual([
+      undefined,
+      'superseded_by_host_gone_sleep'
+    ])
+    expect(forcedOutcomes.map((outcome) => outcome.failure)).toEqual([undefined, undefined])
+    expect(log.filter((entry) => entry.startsWith('suspend'))).toHaveLength(2)
+    expect(log).toContain(`suspend ${A}`)
+    expect(log).toContain(`suspend ${LOOKED_UP}`)
   })
 })

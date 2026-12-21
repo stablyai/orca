@@ -20,6 +20,11 @@ export type WorkspaceSleepTarget = {
   terminalHost: WorkspaceSleepHost
   /** Every host whose chats this workspace may run; none for a directly dialed SSH place. */
   chatHosts: WorkspaceSleepHost[]
+  /**
+   * The recipe VM bound when the failure this retry consents to happened; null when none was.
+   * A hostGone retry suspends only that VM, never a successor bound since.
+   */
+  expectedVmId?: string | null
 }
 
 export type WorkspaceSleepRequest = {
@@ -55,6 +60,8 @@ export type WorkspaceSleepOutcome = {
    * vanished recipe VM can still suspend (#71641).
    */
   unverifiable?: boolean
+  /** The recipe VM bound when this unverifiable failure happened; null when none was. */
+  expectedVmId?: string | null
 }
 
 export class WorkspaceSleepFailure extends Error {

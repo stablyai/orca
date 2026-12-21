@@ -5,6 +5,7 @@ import type {
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import { WORKSPACE_LIFECYCLE_PAUSED_ERROR } from '../lifecycle/workspace-lifecycle-command'
+import { SUPERSEDED_BY_HOST_GONE_SLEEP_ERROR } from '../lifecycle/workspace-lifecycle-queue-cancel'
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
 
 /** Queue each workspace separately; cancelled/refused/paused targets must release the batch VM wait.
@@ -68,8 +69,12 @@ export async function sleepWorkspaces(
         })
       } catch (error) {
         const failure = errorMessage(error)
-        // A close/delete fence leaves this target's terminals unverified on a potentially shared VM.
-        release(failure !== WORKSPACE_LIFECYCLE_PAUSED_ERROR)
+        // A close/delete fence or a superseding forced Sleep leaves this target's terminals
+        // unverified on a potentially shared VM, so the batch must not suspend.
+        release(
+          failure !== WORKSPACE_LIFECYCLE_PAUSED_ERROR &&
+            failure !== SUPERSEDED_BY_HOST_GONE_SLEEP_ERROR
+        )
         return {
           worktreeId: target.worktreeId,
           failure,

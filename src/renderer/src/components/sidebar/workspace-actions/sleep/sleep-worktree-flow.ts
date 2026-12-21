@@ -89,7 +89,8 @@ export function toastWorkspaceSleepOutcome(outcome: WorkspaceSleepOutcome): void
           {
             worktreeId: outcome.worktreeId,
             terminalHost: { kind: 'self' },
-            chatHosts: [{ kind: 'self' }]
+            chatHosts: [{ kind: 'self' }],
+            ...(outcome.expectedVmId !== undefined ? { expectedVmId: outcome.expectedVmId } : {})
           }
         ]
       : []
@@ -295,7 +296,11 @@ export async function sleepWorktreesReportingFailures(
         options.hostGone !== true &&
         failedTarget !== undefined
       ) {
-        hostGoneRetryTargets.push(failedTarget)
+        // Consent attaches to the VM bound at this failure, not a successor bound since.
+        hostGoneRetryTargets.push({
+          ...failedTarget,
+          ...(outcome.expectedVmId !== undefined ? { expectedVmId: outcome.expectedVmId } : {})
+        })
       }
     }
     errors.push(...outcomeErrors(outcome))

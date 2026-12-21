@@ -36,9 +36,30 @@ export function cancelQueuedEntries<T extends Cancellable>(
   return entries.filter((entry) => !drop.has(entry))
 }
 
+export const SUPERSEDED_BY_HOST_GONE_SLEEP_ERROR = 'superseded_by_host_gone_sleep'
+
 /** Forced hostGone Sleep supersedes earlier unforced Sleeps; wakes stay queued behind it. */
 export function blocksForcedHostGoneSleep(entry: QueuedKind): boolean {
   return entry.state === 'queued' && entry.kind === 'sleep' && entry.command?.force !== true
+}
+
+/** An unforced Sleep that arrives (binds) after a later forced Sleep already superseded it. */
+export function isSupersededLateSleep<T extends QueuedKind & { seq: number }>(
+  entries: readonly T[],
+  seq: number,
+  command: { kind: string; force?: boolean }
+): boolean {
+  return (
+    command.kind === 'sleep' &&
+    command.force !== true &&
+    entries.some(
+      (entry) =>
+        (entry.state === 'queued' || entry.state === 'running') &&
+        entry.kind === 'sleep' &&
+        entry.command?.force === true &&
+        entry.seq > seq
+    )
+  )
 }
 
 function isQueuedForcedSleep(entry: QueuedKind): boolean {

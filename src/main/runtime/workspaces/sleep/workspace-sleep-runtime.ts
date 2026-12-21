@@ -22,6 +22,7 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
 import { sleepWorkspaces } from './workspace-sleep-batch'
+import { boundSleepVmIds, withBoundVmIds } from './workspace-sleep-bound-vm'
 import { createWorkspaceSleepQueue } from './workspace-sleep-queue-adapter'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
@@ -96,21 +97,44 @@ export class WorkspaceSleepCoordinator {
 
   constructor(private readonly runtime: WorkspaceSleepRuntime) {}
 
-  sleep(request: LocalSleepRequest, admit?: WorkspaceChatStopAdmission) {
+  async sleep(request: LocalSleepRequest, admit?: WorkspaceChatStopAdmission) {
     for (const { worktreeId } of request.targets) {
       this.sleepRequests.noteRequested(worktreeId)
     }
-    return sleepWorkspaces(this.deps(request), this.queue(), request, admit)
+    const boundVmIds = boundSleepVmIds(
+      this.runtime.workspaceSleepPlatform,
+      request.targets,
+      request.hostGone === true
+    )
+    const outcomes = await sleepWorkspaces(
+      this.deps(request, boundVmIds),
+      this.queue(),
+      request,
+      admit
+    )
+    return withBoundVmIds(outcomes, boundVmIds)
   }
 
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
   async sleepOwnWorktree(
     worktreeId: string,
-    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean; hostGone?: boolean }
+    opts: {
+      replyOnAcceptance?: boolean
+      markChatsAsleep?: boolean
+      hostGone?: boolean
+      expectedVmId?: string | null
+    }
   ): Promise<{ worktreeId: string } & Partial<WorkspaceSleepOutcome>> {
     const self = { kind: 'self' } as const
     const sleeping = this.sleep({
-      targets: [{ worktreeId, terminalHost: self, chatHosts: [self] }],
+      targets: [
+        {
+          worktreeId,
+          terminalHost: self,
+          chatHosts: [self],
+          ...(opts.expectedVmId !== undefined ? { expectedVmId: opts.expectedVmId } : {})
+        }
+      ],
       markChatsAsleep: opts.markChatsAsleep !== false,
       hostGone: opts.hostGone === true
     }).then((outcomes) => {
@@ -278,23 +302,15 @@ export class WorkspaceSleepCoordinator {
     })
   }
 
-  private deps(request: LocalSleepRequest): WorkspaceSleepDeps {
+  private deps(
+    request: LocalSleepRequest,
+    boundVmIds: ReadonlyMap<string, string | null>
+  ): WorkspaceSleepDeps {
     const { runtime } = this
     const { workerRelease } = request
     const platform = runtime.workspaceSleepPlatform
-    // Force applies to the VM bound when Sleep was requested, even if the lifecycle queue waits.
-    const forcedVmIds =
-      platform && request.hostGone === true
-        ? new Map(
-            request.targets.map(({ worktreeId, terminalHost }) => [
-              worktreeId,
-              platform.vmId(
-                worktreeId,
-                terminalHost.kind === 'environment' ? terminalHost.environmentId : undefined
-              )
-            ])
-          )
-        : null
+    // Force applies only to the VM bound at the failure consented to, even if the queue waits.
+    const forcedVmIds = request.hostGone === true ? boundVmIds : null
     return {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
       sleepOwnTerminals: (id) => runtime.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
@@ -310,10 +326,10 @@ export class WorkspaceSleepCoordinator {
       suspendVm: platform
         ? (worktreeId, wanted) => {
             const expectedVmId = forcedVmIds?.get(worktreeId)
-            if (forcedVmIds && expectedVmId === undefined) {
+            if (forcedVmIds && expectedVmId == null) {
               return Promise.resolve(false)
             }
-            return this.queueVmSuspend(platform, worktreeId, wanted, expectedVmId)
+            return this.queueVmSuspend(platform, worktreeId, wanted, expectedVmId ?? undefined)
           }
         : null,
       vmWakeSettled: (worktreeId) =>
