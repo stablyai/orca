@@ -33,6 +33,13 @@ it('records the source Back to the Tasks list shows', () => {
   expect(consume()).toBe('jira')
 })
 
+it('keeps the entry a Back/Forward replay of Tasks records from another view', () => {
+  useAppStore.setState({ activeView: 'terminal', taskPageData: { taskSource: 'jira' } })
+  applyWorktreeNavViewEntry('tasks')
+  expect(useAppStore.getState().activeView).toBe('tasks')
+  expect(consume()).toBe('jira')
+})
+
 it('records GitHub for a GitLab detail replayed while GitLab is not installed', () => {
   applyWorktreeNavViewEntry({
     kind: 'task-detail',
