@@ -158,7 +158,16 @@ export function RetainedPaneHost({
             return
           }
           if ('key' in event) {
-            if (event.key !== 'Tab' && event.key !== 'Escape') {
+            if (event.key === 'Tab') {
+              // Skip the refused pane's controls during the browser's default Tab traversal.
+              const card = event.currentTarget.firstElementChild
+              if (card instanceof HTMLElement && !card.inert) {
+                card.inert = true
+                requestAnimationFrame(() => {
+                  card.inert = false
+                })
+              }
+            } else if (event.key !== 'Escape') {
               event.preventDefault()
               event.stopPropagation()
             }
@@ -189,6 +198,7 @@ export function RetainedPaneHost({
       inert={!isVisible}
       aria-hidden={!isVisible}
       onPointerDown={focusGroup}
+      data-pane-activation-guard={onInteractionCapture ? '' : undefined}
       tabIndex={onInteractionCapture ? -1 : undefined}
       onPointerDownCapture={onInteractionCapture}
       onClickCapture={onInteractionCapture}

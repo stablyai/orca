@@ -59,10 +59,12 @@ export function removeWorkspaceChatSplitPane(
   const neighbor = remaining[Math.min(index, remaining.length - 1)]!
   const removingActive = entries[index]!.isFocusedGroup
   if (removingActive) {
-    if (
-      !focusWorkspaceChatSplitPane(neighbor) ||
-      useWorkspaceChatSplitStore.getState().split !== split
-    ) {
+    const candidates = [...remaining.slice(index), ...remaining.slice(0, index).toReversed()]
+    const activated = candidates.some(
+      (pane) =>
+        useWorkspaceChatSplitStore.getState().split === split && focusWorkspaceChatSplitPane(pane)
+    )
+    if (!activated || useWorkspaceChatSplitStore.getState().split !== split) {
       return
     }
   }
