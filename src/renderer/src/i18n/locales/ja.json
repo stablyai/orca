@@ -7829,7 +7829,7 @@
           "35831a7312": "追加中…"
         },
         "AddRepoServerStartStep": {
-          "ae990c86a0": "オプションの追加に戻る",
+          "ae990c86a0": "追加オプションに戻る",
           "e1710bf831": "フォルダーとして開く",
           "8da4d1a5be": "Git プロジェクトの追加",
           "ac66a3ed2d": "ホストのファイルシステムを参照する",
@@ -7841,7 +7841,7 @@
           "6b9958492a": "一度に多くのリポジトリをインポートしたいですか?親フォルダーを参照します。",
           "d40d751517": "新規リポジトリまたはフォルダー",
           "a81ffa0a99": "ホスト上に作成する",
-          "a2ea37d549": "リモート Git repos",
+          "a2ea37d549": "リモート Git リポジトリ",
           "47759c9491": "URL からクローン",
           "516187414c": "既存のプロジェクトまたはフォルダー",
           "0adf083af7": "ホストを参照する",
@@ -7879,7 +7879,7 @@
         },
         "AutoRenameFailedDialog": {
           "aed1623b1e": "閉じる",
-          "eab8b45238": "コピーエラー",
+          "eab8b45238": "エラーをコピー",
           "a23b22d16f": "コピーしました",
           "74fc00776f": "エラーの詳細",
           "tryAgain": "再試行",
@@ -8143,7 +8143,7 @@
           "9b33530b3d": "その他の連絡方法",
           "a828fa4aee": "何が機能しているのか、何が壊れているのか、Orca が次に何をすべきかを共有します。",
           "0eb643f07f": "フィードバックを送信する",
-          "60b721e857": "フィードバックの送信に失敗しました。もう一度試す。",
+          "60b721e857": "フィードバックの送信に失敗しました。もう一度お試しください。",
           "7a46c228b8": "フィードバックありがとうございます。",
           "f2e42e1307": "送信",
           "69969ba364": "送信中…",
@@ -8333,7 +8333,7 @@
           "4c2eaa78cc": "リンク済みワークスペースを移動すると、一致するワークフロー状態がある場合に Linear Issue のステータスが更新されます。"
         },
         "WorkspaceKanbanStatusLane": {
-          "8ad104642b": "空の",
+          "8ad104642b": "空",
           "3611d1ae7f": "ワークスペースボードの列のサイズを変更する",
           "2df01a03ff": "一致なし",
           "newWorkspaceIn": "「{{status}}」に新しいワークスペースを作成"
@@ -8385,7 +8385,7 @@
           "2c67730e07": "Orca で開く",
           "807b13b9ec": "Issue を編集する",
           "3ea2702e62": "リンク済み {{value0}} #{{value1}}",
-          "b105fd3057": "リンク Linear {{value0}}",
+          "b105fd3057": "リンク済み Linear {{value0}}",
           "3f2649eeb8": "リンクされた Issue #{{value0}}",
           "fe075cb851": "ワークスペースのメモ",
           "automationHeader": "オートメーション",
@@ -8500,7 +8500,7 @@
           "hostDisconnected": "切断済み",
           "failedNestWorkspace": "ワークスペースをネストできませんでした",
           "sidebarRowMissing": "対象はもう存在しません",
-          "failedUnnestWorkspace": "ワークスペースの展開に失敗しました",
+          "failedUnnestWorkspace": "ワークスペースのネスト解除に失敗しました",
           "groupRenameFailed": "グループ名の変更に失敗しました",
           "groupRenameFailedDesc": "Orca はグループのホストに新規名前を確認できませんでした。再接続後、グループを再確認してください。",
           "hostRepairRequired": "再ペアリングが必要",
@@ -8542,7 +8542,7 @@
           "8009ab69a6": "アプリで開く",
           "bd0e8159f8": "このマシン上のエディターコマンドまたはファイルマネージャーの構成を確認してください。",
           "9a5381eb09": "ワークスペースフォルダーを開けませんでした。",
-          "0bed8727db": "移動または削除された可能性があります。ワークスペースを更新するか、Orca からワークスペースを削除します。",
+          "0bed8727db": "移動または削除された可能性があります。ワークスペースを更新するか、Orca から削除してください。",
           "3921d3d9a5": "ワークスペースフォルダーが見つかりませんでした。",
           "pathNotFound": "ファイルまたはフォルダーが見つかりません。移動または削除された可能性があります。",
           "f387af445b": "ワークスペースパスは有効なローカルパスではありません。",
@@ -8928,7 +8928,7 @@
           "f4a5b6c7d8": "Linear Issue {{value0}} を更新できませんでした。",
           "a5b6c7d8e9": "Linear Issue {{value0}} を同期できませんでした。",
           "b6c7d8e9f0": "タスクステータスの同期を完了できませんでした。",
-          "f0a1b2c3d4": "Linear の課題 {{value0}} をスキップしました: このワークスペースは複数のホストにあります。",
+          "f0a1b2c3d4": "Linear Issue {{value0}} をスキップしました: このワークスペースは複数のホストにあります。",
           "c7d8e9f0a1": "{{value0}} 件更新",
           "d8e9f0a1b2": "{{value0}} 件スキップ",
           "e9f0a1b2c3": "{{value0}} 件失敗"
@@ -8942,7 +8942,7 @@
         },
         "WorktreeCardStatusSlot": {
           "branchIdentity": "ブランチ",
-          "sleeping": "眠っている",
+          "sleeping": "スリープ中",
           "markAsRead": "既読にする",
           "markAsUnread": "未読にする"
         },
@@ -8970,7 +8970,7 @@
           "a4c2d8f1b0": "外部ワークツリーを非表示にしますか?",
           "6e91b3c4d2": "{{value0}} では、今後作成されるものを含め、外部ワークツリーはサイドバーにもこのリストにも表示されません。",
           "1f8a5d9e73": "後でプロジェクト設定から再度有効にできます。",
-          "8c0b2e7a41": "作業ツリー設定",
+          "8c0b2e7a41": "ワークツリー設定",
           "5d1c9f0a82": "キャンセル",
           "3b7e4a1c96": "外部ワークツリーを非表示"
         },
@@ -9020,7 +9020,7 @@
           "sshConfigPickerLoadFailed": "~/.ssh/configの読み取りに失敗しました。",
           "sshConfigPickerResolveFailed": "SSH 構成ホストを解決できませんでした。",
           "sshConfigPickerRestartRequired": "Orca を再起動して、SSH 構成ピッカーの更新の適用を完了します。",
-          "sshConfigPickerFilled": "{{value0}} から埋められます。確認して保存します。",
+          "sshConfigPickerFilled": "{{value0}} から入力されました。確認して保存してください。",
           "sshConfigPickerTitle": "~/.ssh/config から選択します",
           "sshConfigPickerImportDescription": "フォームに入力するホストを選択するか、すべての新しいホストを Orca のホスト一覧に追加します。",
           "sshConfigPickerFilter": "ホストをフィルタリング…",
@@ -9031,7 +9031,7 @@
           "sshConfigPickerEmptyHint": "そこにホストエントリを追加するか、戻って詳細を手動で入力します。",
           "sshConfigPickerNoMatchHint": "別のフィルターを試すか、戻って手動で入力してください。",
           "sshConfigPickerMoreResults": "最初の {{value0}} 一致を表示します。フィルターを絞り込んでさらに検索します。",
-          "sshConfigPickerInOrca": "Orca で",
+          "sshConfigPickerInOrca": "Orca に追加済み",
           "sshConfigPickerPreviouslyRemoved": "Orca から削除されました",
           "sshConfigPickerBack": "戻る",
           "fillFromSshConfig": "~/.ssh/config から入力します…",
@@ -9039,9 +9039,9 @@
           "sshConfigPickerAddAll": "すべて追加（{{value0}}）",
           "sshConfigPickerNoNewHosts": "追加する新規ホストはありません",
           "sshConfigPickerAddAllEmpty": "すべてを Orca に追加",
-          "identityFileFromConfigHint": "意図的に空のままにします: Orca は ~/.ssh/config が {{value0}} に対して解決するすべてのキーを使用します。そのキーのみを使用するパスを入力します。",
+          "identityFileFromConfigHint": "意図的に空欄にしています: Orca は ~/.ssh/config が {{value0}} に対して解決するすべてのキーを使用します。特定のキーのみを使用するにはパスを入力してください。",
           "sshConfigPickerRetry": "再試行",
-          "sshConfigPickerResolving": "読む…",
+          "sshConfigPickerResolving": "読み取り中…",
           "pairingHelpShareComputer": "もう一方のコンピューターで「設定 → リモート Orca サーバー → このコンピューターを共有」から作成します。",
           "sshImportSynced_other": "{{count}} 台のホストを Orca に追加しました。",
           "sshConfigPickerInvalidResponse": "SSH 設定のホスト応答が無効です",
@@ -9062,7 +9062,7 @@
         },
         "SidebarFeedbackImageAttachments": {
           "preparing": "添付ファイルを準備しています…",
-          "attachImages": "Attach",
+          "attachImages": "添付",
           "removeImage": "{{fileName}} を削除",
           "screenshotsHint": "スクリーンショットを最大 {{count}} 件、合計 {{maxSize}} まで添付できます"
         },
@@ -9093,11 +9093,11 @@
             "batch": {
               "toast": {
                 "cea24c2b7d_one": "{{count}} ワークスペースが削除されました",
-                "cea24c2b7d_other": "{{count}} ワークスペースが削除されました",
+                "cea24c2b7d_other": "{{count}} 件のワークスペースを削除しました",
                 "e61d78054f": "ローカルブランチの削除: {{value0}}",
                 "1e1a5f6763": "ローカルブランチが削除されました: {{value0}}",
-                "43d9395605": "{{value0}} は削除されましたが、{{value1}} は削除されていません",
-                "cea24c2b7d": "{{count}} ワークスペースが削除されました",
+                "43d9395605": "{{value0}} 件削除、{{value1}} 件未削除",
+                "cea24c2b7d": "{{count}} 件のワークスペースを削除しました",
                 "0e0379f24a_one": "{{count}} ブランチは保持されました",
                 "0e0379f24a_other": "{{count}} ブランチが保持されました",
                 "0e0379f24a": "{{count}} ブランチが保持されました",
@@ -26701,7 +26701,7 @@
     "worktreeCardsIntroNotice": {
       "dismiss": "後で",
       "switchLabel": "カードのスタイル",
-      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも Minimal カードを試せます",
+      "laterToast": "「ワークスペースのオプション › カードのスタイル」からいつでもミニマルカードを試せます",
       "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",
       "classicTitle": "ミニマルカードを試す",
       "v1Title": "ミニマルカードのご紹介",
@@ -26733,8 +26733,8 @@
       "keptBodyDisplayOnly": "「カード表示」から表示項目をここで選べます。"
     },
     "revealFiltered": {
-      "title": "隠されたワークスペースを明らかにしますか?",
-      "description": "アクティブなワークスペースはサイドバーに表示されません。これを表示すると、それを非表示にしているフィルターのみが調整されます。",
+      "title": "非表示のワークスペースを表示しますか？",
+      "description": "アクティブなワークスペースはサイドバーで非表示になっています。表示すると、このワークスペースを非表示にしているフィルターのみが調整されます。",
       "confirm": "調整して表示",
       "cancel": "フィルターを保持する"
     },
@@ -28682,7 +28682,7 @@
       "reviewHowToRun": "「プロジェクト設定 › フック」で確認するか、リポジトリから手動でアーカイブスクリプトを実行してください。",
       "trustCheckFailed": "アーカイブスクリプトは実行されませんでした：削除前に orca.yaml の信頼状態を確認できませんでした。",
       "undecided": "アーカイブスクリプトは実行されませんでした：削除前にフックの承認が完了しませんでした。",
-      "notAttempted": "アーカイブスクリプトは実行されませんでした：削除中に実行されませんでした。",
+      "notAttempted": "アーカイブスクリプトは実行されませんでした：削除時に試行されませんでした。",
       "openSettings": "プロジェクト設定"
     }
   },
