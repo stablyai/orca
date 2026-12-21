@@ -9,6 +9,7 @@ export function setGuestCdpWheelFitScale(guest: WebContents, scale: number): voi
 export type Confirmation = { ready: boolean }
 export type Owner = {
   disposed?: boolean
+  resetSubmitted?: boolean
   recover?: (isCurrent: () => boolean, sharedReset?: Confirmation) => void
 }
 type Scale = {
@@ -28,10 +29,10 @@ export async function submitGuestCdpInputScale<T>(
   reset = false,
   sharedReset?: Confirmation
 ): Promise<T> {
-  if (owner?.disposed) {
+  if (owner?.disposed && !reset) {
     throw new Error('Browser stream ended.')
   }
-  let before = scales.get(guest) ?? { scale: 1, confirmation: { ready: true }, reset: false }
+  let before: Scale = scales.get(guest) ?? { scale: 1, confirmation: { ready: true }, reset: false }
   const attempt = {
     scale,
     confirmation:
@@ -40,6 +41,9 @@ export async function submitGuestCdpInputScale<T>(
         : { ready: before.confirmation.ready && before.scale === scale },
     owner,
     reset
+  }
+  if (owner) {
+    owner.resetSubmitted = reset
   }
   rememberScale(guest, attempt)
   try {
@@ -68,6 +72,10 @@ function rememberScale(guest: WebContents, state: Scale): void {
   recoverGuestCdpScale(guest)
 }
 export const guestOwner = (guest: WebContents): Owner | undefined => scales.get(guest)?.owner
+export function ownsGuestCdpMetrics(guest: WebContents, owner: Owner): boolean {
+  const current = scales.get(guest)
+  return current?.owner === owner && !current.reset
+}
 export function recoverGuestCdpScale(guest: WebContents): void {
   const current = scales.get(guest)
   const owner = current?.owner

@@ -1,6 +1,7 @@
 import {
   clearGuestCdpInputScale,
   guestOwner,
+  ownsGuestCdpMetrics,
   recoverGuestCdpScale,
   type Owner
 } from '../debugger/guest-cdp-input-scale'
@@ -64,14 +65,27 @@ export function createBrowserScreencastDeviceMetrics(
   options: BrowserScreencastOptions
 ): BrowserScreencastDeviceMetrics {
   const owner: Owner = {
-    recover: (isCurrent, sharedReset) =>
-      void waitForOffscreenCaptureBeforeViewportChange(webContents)
-        .then((settled) =>
-          settled
-            ? clearGuestViewportMetrics(webContents, undefined, isCurrent, undefined, sharedReset)
-            : undefined
+    recover: function recover(isCurrent, sharedReset) {
+      let firstClear = false
+      const clear = (): Promise<void> =>
+        clearGuestViewportMetrics(
+          webContents,
+          undefined,
+          isCurrent,
+          owner,
+          sharedReset,
+          () => (firstClear = true)
         )
+      void waitForOffscreenCaptureBeforeViewportChange(webContents)
+        .then((settled) => (settled ? clear() : undefined))
         .catch(() => {})
+        .finally(() => {
+          if (firstClear) {
+            owner.recover = recover
+            recoverGuestCdpScale(webContents)
+          }
+        })
+    }
   }
   let mobileEmulated = false
   let appliedMetrics: AppliedDeviceMetrics | null = null
@@ -194,7 +208,7 @@ export function createBrowserScreencastDeviceMetrics(
     const viewportWidth = positiveInteger(options.viewportWidth)
     const viewportHeight = positiveInteger(options.viewportHeight)
     if (!viewportWidth || !viewportHeight) {
-      if (guestOwner(webContents) === owner) {
+      if (ownsGuestCdpMetrics(webContents, owner)) {
         return clearDeviceMetricsOverride(opts)
       }
       return true
@@ -296,7 +310,7 @@ export function createBrowserScreencastDeviceMetrics(
     invalidate,
     invalidateForNavigation,
     dispose,
-    isOverridden: () => guestOwner(webContents) === owner,
+    isOverridden: () => ownsGuestCdpMetrics(webContents, owner),
     isApplied,
     emulatesMobile: () => mobileEmulated,
     hostViewportScale: () => appliedMetrics?.hostViewportScale ?? 1

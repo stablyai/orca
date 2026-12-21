@@ -5,6 +5,7 @@ import {
   type Owner,
   type Confirmation
 } from './guest-cdp-input-scale'
+import { runDebuggerCommandWithTimeout } from '../screencast/browser-screencast-debugger-command'
 import type { WebContents } from 'electron'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
@@ -134,7 +135,8 @@ export function clearGuestViewportMetrics(
   deadlineAt?: number,
   isCurrent = (): boolean => true,
   owner?: Owner,
-  sharedReset?: Confirmation
+  sharedReset?: Confirmation,
+  onFirstClear?: () => void
 ): Promise<void> {
   return changeOffscreenPageViewport(guest, async () => {
     if (!isCurrent()) {
@@ -143,15 +145,22 @@ export function clearGuestViewportMetrics(
     if (deadlineAt !== undefined && Date.now() >= deadlineAt) {
       throw new Error('Timed out while running Emulation.clearDeviceMetricsOverride.')
     }
-    await submitViewportCommand(
+    const firstClear = owner?.disposed && !owner.resetSubmitted
+    const pending = submitViewportCommand(
       guest,
       'Emulation.clearDeviceMetricsOverride',
       {},
       () => guest.debugger.sendCommand('Emulation.clearDeviceMetricsOverride', {}),
       undefined,
-      owner,
+      owner?.disposed && !firstClear ? undefined : owner,
       sharedReset
     )
+    if (firstClear) {
+      onFirstClear?.()
+    }
+    await (firstClear
+      ? runDebuggerCommandWithTimeout('Emulation.clearDeviceMetricsOverride', () => pending)
+      : pending)
   })
 }
 
