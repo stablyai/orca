@@ -289,6 +289,7 @@
 2 src/main/codex/history/index/codex-state-db-backfill-recovery.ts
 1 src/main/codex/history/journal-views/codex-cli-conversations.ts
 2 src/main/codex/history/resume/codex-legacy-session-resume.ts
+1 src/main/codex/history/resume/codex-pinned-launch-home-preparation.ts # main-thread config mirror only after both trust-worker attempts fail, as account launch preparation does
 3 src/main/codex/history/resume/codex-session-resume-launch-preparation.ts
 2 src/main/codex/history/shared-store/wsl-codex-account-history.ts
 3 src/main/codex/hooks/definitions/codex-hook-definition.ts
