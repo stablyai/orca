@@ -1,16 +1,19 @@
 import {
   isRuntimeOwnedSshTargetId,
-  parseExecutionHostId
+  parseExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 
-/** Choose normal deletion or forget-only from the route a removal would take. */
+/** Choose normal deletion or forget-only from the route a removal would take, or the offline bridge. */
 export type SshWorkspaceForgetResolution =
   | { kind: 'not-ssh' }
   // A saved target whose workspace this client can only forget.
   | { kind: 'saved'; targetId: string }
   // Removed targets keep only their local records.
   | { kind: 'ghost'; targetId: string }
+  // A local workspace inside a WSL distro Orca no longer opens from Windows.
+  | { kind: 'wsl-offline'; distro: string; executionHostId: ExecutionHostId | null }
 
 export function resolveSshWorkspaceForget(args: {
   route: WorktreeOperationRoute | null
