@@ -1719,7 +1719,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 120,
-          "description": "JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. No anchors, lookaround, backreferences, or repeated groups that hold a quantifier or alternation.",
+          "description": "JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 characters per match and a small number of ways to match.",
           "x-orca-since": "1.4.317",
           "examples": [
             "Q\\d{1,5}"
