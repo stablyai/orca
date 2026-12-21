@@ -24,6 +24,8 @@ function main(): void {
     writer.close()
     session.close()
     process.exitCode = 0
+    // Allow the last write to drain, but don't wait forever for a reader that has left.
+    setTimeout(() => process.exit(0), 1_000).unref()
   }
   const writer = new BrowserNetworkTunnelStreamFrameWriter(
     (bytes, callback) => process.stdout.write(bytes, callback),
