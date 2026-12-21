@@ -2313,6 +2313,40 @@ index d45938515e7a9903de0da0d61716fd42e4deea0c..17d6577e388eb2e4397338093e353738
    private _canvas: OffscreenCanvas | HTMLCanvasElement;
    private _ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
  
+diff --git a/src/browser/scrollable/scrollableElement.ts b/src/browser/scrollable/scrollableElement.ts
+index df3628e10ed43f77a8e7725191140f7412bb3f3b..710c7f1fa9ad7dcac5db15aa92f744734c1aaed9 100644
+--- a/src/browser/scrollable/scrollableElement.ts
++++ b/src/browser/scrollable/scrollableElement.ts
+@@ -170,6 +170,7 @@ export class SmoothScrollableElement extends Widget {
+   private _mouseIsOver: boolean;
+ 
+   private readonly _hideTimeout: TimeoutTimer;
++  private _hideAt = 0;
+   private _shouldRender: boolean;
+ 
+   private _revealOnScroll: boolean;
+@@ -533,9 +534,20 @@ export class SmoothScrollableElement extends Widget {
+     }
+   }
+ 
++  // Output may scroll twice per line. Extend the deadline without replacing the timer.
++  private readonly _hideWhenIdle = (): void => {
++    const remaining = this._hideAt - performance.now();
++    if (remaining > 0) {
++      this._hideTimeout.setIfNotSet(this._hideWhenIdle, Math.ceil(remaining));
++    } else {
++      this._hide();
++    }
++  };
++
+   private _scheduleHide(): void {
+     if (!this._mouseIsOver && !this._isDragging) {
+-      this._hideTimeout.cancelAndSet(() => this._hide(), Constants.HIDE_TIMEOUT);
++      this._hideAt = performance.now() + Constants.HIDE_TIMEOUT;
++      this._hideTimeout.setIfNotSet(this._hideWhenIdle, Constants.HIDE_TIMEOUT);
+     }
+   }
+ }
 diff --git a/src/browser/services/SelectionService.ts b/src/browser/services/SelectionService.ts
 index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf054b06c08d 100644
 --- a/src/browser/services/SelectionService.ts
