@@ -5,8 +5,8 @@ import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 /**
- * One Needs you line: who asks on the left (a bot's face or an agent's mark), the ask itself, a muted
- * note after it (where, or how many more), and its age. Every line here waits on you, so no state icon.
+ * One Needs you line: who asks on the left (a bot's face or an agent's mark), its main words (a bot's
+ * ask, or a chat's workspace), a muted note after them (how many more, or the chat's ask), and its age. Every line here waits on you, so no state icon.
  */
 export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   leading: ReactNode
@@ -55,6 +55,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   lane: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
   line: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   text: { ...type.rowTitle, flexShrink: 1, minWidth: 0, color: colors.textPrimary },
-  note: { ...type.rowSubtitle, flexShrink: 0, maxWidth: '40%', color: colors.textMuted },
+  note: { ...type.rowSubtitle, flexShrink: 0, maxWidth: '50%', color: colors.textMuted },
   age: { ...type.meta, flexShrink: 0, color: colors.textMuted }
 }))

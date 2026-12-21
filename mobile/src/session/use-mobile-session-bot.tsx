@@ -49,7 +49,7 @@ import {
 } from './tabs/pending-session-selection'
 import type { MobileSessionPanelRouteActionsModel } from './use-mobile-session-panel-route-actions'
 import type { MobileNewTabBotActions } from './tabs/MobileNewTabSheet'
-import type { MobileSessionItemLink } from './mobile-session-item-target'
+import { BOT_ITEMS_LIST_REQUEST, type MobileSessionItemLink } from './mobile-session-item-target'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { useOpenMobileSession } from './use-open-mobile-session'
@@ -241,7 +241,8 @@ export function useMobileSessionBot(
       const only = directAccess.current === accessId
       directAccess.current = undefined
       access.reviewed()
-      openBotPanel(only ? { access: accessId, only: true } : { access: accessId })
+      const list = accessId === BOT_ITEMS_LIST_REQUEST
+      openBotPanel(list ? ITEMS_LIST : { access: accessId, ...(only ? { only: true } : {}) })
     }
   }, [accessId, access, openBotPanel])
   // An item question's push or cold/handed-off Items route opens once the bot is read.

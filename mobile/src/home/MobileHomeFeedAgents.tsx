@@ -99,8 +99,9 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const askRow = (line: FeedAskRow) => {
     const age = formatTimeAgo(line.at, props.now, t)
     if (line.kind === 'agent') {
+      // A plain chat is known by its workspace; what it asks follows, muted.
       const { row: agent } = line.ask
-      const text = askText(line.ask)
+      const ask = askText(line.ask)
       const where = agent.entry.workspaceName
       return (
         <MobileHomeFeedAskRow
@@ -110,10 +111,10 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
               <MobileAgentIcon agentId={agent.entry.agent.agentType} size={16} />
             ) : null
           }
-          text={text}
-          note={where}
+          text={where}
+          note={ask}
           age={age}
-          accessibilityLabel={[where, text, age].join(', ')}
+          accessibilityLabel={[where, ask, age].join(', ')}
           onPress={() => openAsk(line.ask)}
         />
       )
@@ -135,8 +136,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
         note={note}
         age={age}
         accessibilityLabel={[bot.title, text, note, age].filter(Boolean).join(', ')}
-        // Several asks: the bot, where all of them are; one: straight to it.
-        onPress={() => (more > 0 ? openBotHome(bot, bot.bot) : openAsk(first))}
+        // Several asks: the bot's Items list, where all of them are; one: straight to it.
+        onPress={() => (more > 0 ? openBotHome(bot, bot.bot, { itemsList: true }) : openAsk(first))}
       />
     )
   }
