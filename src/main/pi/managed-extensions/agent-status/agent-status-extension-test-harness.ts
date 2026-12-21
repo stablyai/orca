@@ -65,7 +65,7 @@ export type AgentStatusExtensionHarness = {
   // /reload also reevaluates the module, preserving globalThis.
   reloadPi: (sources?: string[]) => Promise<void>
   rosterSizes: () => number[]
-  rosterActive: () => Set<string> | undefined
+  rosterActive: (key?: 'active' | 'nativeCandidates') => Set<string> | undefined
   rosterDetails: () => Map<string, unknown> | undefined
   // OMP task children share the module factory but use independent event buses.
   registerTaskChild: () => (name: string, event: unknown) => void
@@ -195,6 +195,7 @@ export function createAgentStatusExtensionHarness(args: {
   const context: Record<string, unknown> & {
     __orcaPiSubagents?: {
       active: Set<string>
+      nativeCandidates?: Set<string>
       details?: Map<string, unknown>
       exited?: Set<string>
     }
@@ -312,7 +313,7 @@ export function createAgentStatusExtensionHarness(args: {
       handlerLists = leadHandlerLists
       return (name, event) => childBus.emit(name, event)
     },
-    rosterActive: () => context.__orcaPiSubagents?.active,
+    rosterActive: (key = 'active') => context.__orcaPiSubagents?.[key],
     rosterDetails: () => context.__orcaPiSubagents?.details,
     rosterSizes: () => {
       const roster = context.__orcaPiSubagents

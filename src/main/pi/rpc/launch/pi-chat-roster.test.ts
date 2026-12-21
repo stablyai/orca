@@ -246,37 +246,96 @@ async function captureRoster(pi: AgentStatusExtensionHarness) {
   return { chat, evidence }
 }
 
+function countRosterVisits(pi: AgentStatusExtensionHarness) {
+  let visits = 0
+  for (const ids of [pi.rosterActive(), pi.rosterActive('nativeCandidates')]) {
+    if (!ids) {
+      continue
+    }
+    ids[Symbol.iterator] = function* () {
+      for (const id of ids.values()) {
+        visits++
+        yield id
+      }
+      return undefined
+    }
+  }
+  return () => {
+    const count = visits
+    visits = 0
+    return count
+  }
+}
+
+it('bounds native snapshot visits to visible rows and promotes the next sibling', async ({
+  onTestFinished
+}) => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const pi = await timedRoster(dir.path, onTestFinished)
+  const { chat, evidence } = await captureRoster(pi)
+  const visits = countRosterVisits(pi)
+  for (let i = 0; i < 1000; i++) {
+    pi.emitPiEvent('subagent:async-started', { id: `lead${i}`, mode: 'workflow' })
+  }
+  await Promise.resolve()
+  expect(visits()).toBe(0)
+  startChild(pi, 'child')
+  await Promise.resolve()
+  expect(chat.liveIds()).toEqual(['child'])
+  exitRunner(pi, 'child')
+  await Promise.resolve()
+  expect(chat.liveIds()).toEqual([])
+  expect(visits()).toBe(1)
+
+  for (let i = 0; i < 1000; i++) {
+    startChild(pi, `s${i}`)
+  }
+  await Promise.resolve()
+  expect(chat.liveIds()).toHaveLength(256)
+  expect(visits()).toBe(256)
+  startChild(pi, 'tail')
+  await Promise.resolve()
+  exitRunner(pi, 'tail')
+  await Promise.resolve()
+  complete(pi, 's999')
+  await Promise.resolve()
+  expect(visits()).toBe(0)
+  exitRunner(pi, 's0')
+  await Promise.resolve()
+  expect(chat.liveIds().at(-1)).toBe('s256')
+  expect(visits()).toBe(256)
+  complete(pi, 'child')
+  await Promise.resolve()
+  expect(evidence.at(-1)).toMatchObject({
+    type: 'ended',
+    handle: { id: 'child' },
+    outcome: 'succeeded'
+  })
+})
+
 it('skips native rebuilds for lead starts and expiry but publishes children and late outcomes', async ({
   onTestFinished
 }) => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
   const pi = await timedRoster(dir.path, onTestFinished)
   const { chat } = await captureRoster(pi)
-  const active = pi.rosterActive()
-  assert.isDefined(active)
-  let visits = 0
-  active[Symbol.iterator] = function* () {
-    for (const id of active.values()) {
-      visits++
-      yield id
-    }
-    return undefined
-  }
+  const visits = countRosterVisits(pi)
   for (let i = 0; i < 100; i++) {
     startChild(pi, `live-${i}`, 'other')
   }
   await Promise.resolve()
   const siblings = chat.liveIds()
   expect(siblings).toHaveLength(100)
-  visits = 0
+  visits()
   startWorkflow(pi)
   await Promise.resolve()
-  expect(visits).toBe(0)
+  expect(visits()).toBe(0)
   startChild(pi, 'first')
   await Promise.resolve()
   expect(chat.liveIds()).toEqual([...siblings, 'first'])
   await pi.reloadPi()
   const resumed = await captureRoster(pi)
+  const resumedVisits = countRosterVisits(pi)
   complete(pi, WORKFLOW)
   await Promise.resolve()
   expect(resumed.chat.liveIds()).toEqual(siblings)
@@ -285,9 +344,9 @@ it('skips native rebuilds for lead starts and expiry but publishes children and 
     await Promise.resolve()
     exitRunner(pi, String(i))
     await Promise.resolve()
-    visits = 0
+    resumedVisits()
     await vi.advanceTimersByTimeAsync(1000)
-    expect(visits).toBe(0)
+    expect(resumedVisits()).toBe(0)
   }
   expect(pi.rosterSizes()).toEqual([101, 101, 1])
   complete(pi, '0')

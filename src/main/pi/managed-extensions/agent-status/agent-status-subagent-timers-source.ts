@@ -71,7 +71,7 @@ export function runnerExitHandlers(
     ...statusOnly('    lifecycleState.lastChildEventAt = Date.now()'),
     '    if (!lifecycleState.exited) lifecycleState.exited = new Set<string>()',
     ...statusOnly('    const wasVisible = isVisibleSubagent(lifecycleState, runId)'),
-    ...(kind === 'pi' ? ['    publishVisibleSubagents(lifecycleState, [runId])'] : []),
+    ...(kind === 'pi' ? ['    removeNativeCandidate(lifecycleState, runId)'] : []),
     '    lifecycleState.exited.add(runId)',
     ...(kind === 'pi' ? [] : ['    nativeChatRosterChanged()']),
     ...statusOnly('    if (wasVisible) postSubagentsUpdate()'),
