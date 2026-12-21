@@ -51,6 +51,7 @@ import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItems } from './items/use-phone-bot-items'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
 import { openBotItemWorker } from './items/bot-item-worker-open'
+import { captureBotItemsVisit } from './bot-items-page-host'
 import { useBotAccessDecisionPage } from './MobileBotAccessDecision'
 import { useBotPanelAutomations } from './use-bot-panel-automations'
 import { useMobileBotChatDelete } from './MobileBotChatDelete'
@@ -196,13 +197,15 @@ export function MobileBotPanel(props: {
   }
 
   const { getAllClients } = useRpcClientContext()
-  const openWorker = (worker: BotChatTreeWorker) => {
-    const visit = shownRef.current
+  const openWorker = (worker: BotChatTreeWorker) =>
     openBotItemWorker(worker, {
       client: props.client,
-      loaded: tree.kind === 'tree' ? tree.chats.flatMap((c) => [...c.running, ...c.finished]) : [],
+      loaded:
+        tree.kind === 'tree'
+          ? tree.chats.flatMap((chat) => [...chat.running, ...chat.finished])
+          : [],
       open: props.treeActions.openWorker,
-      current: () => visit.shown && shownRef.current === visit,
+      current: captureBotItemsVisit(shownRef),
       showToast,
       hostContext: {
         hostId: props.hostId,
@@ -210,7 +213,6 @@ export function MobileBotPanel(props: {
         getAllClients
       }
     })
-  }
 
   const switchTab = (next: PanelTab) => {
     setSelected(new Set())
@@ -337,10 +339,8 @@ export function MobileBotPanel(props: {
       visit.shown = false
     }
   }, [props.shown, props.open, props.client, props.hostKey, tab, front])
-  const fileOpener = (path: string) => {
-    const visit = shownRef.current
-    props.onOpenFile(path, showToast, () => visit.shown && shownRef.current === visit)
-  }
+  const fileOpener = (path: string) =>
+    props.onOpenFile(path, showToast, captureBotItemsVisit(shownRef))
   const pageNode =
     page === 'settings' ? (
       <SheetPageScroll style={styles.scroll}>

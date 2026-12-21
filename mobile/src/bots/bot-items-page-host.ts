@@ -26,6 +26,11 @@ export type BotItemsPageView = {
   shown: boolean
 }
 
+export function captureBotItemsVisit(ref: { current: { shown: boolean } }): () => boolean {
+  const visit = ref.current
+  return () => visit.shown && ref.current === visit
+}
+
 export type BotItemsPageHost = (view: BotItemsPageView) => ReactNode
 
 export type BotItemsPageLaunch = {

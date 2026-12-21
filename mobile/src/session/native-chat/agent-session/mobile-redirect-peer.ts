@@ -4,14 +4,13 @@ import {
   sendHostStatusRead
 } from '../../../query/host-status-query'
 import { readWhileBotLinkConnected } from '../../../bots/bot-link-connection-read'
-import type { HostStatusReply } from '../../../transport/hosts/host-status-reply-schema'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
 export async function readMobileRedirectHostStatus(
   client: RpcClient,
   current: () => boolean,
   deadline: number
-): Promise<HostStatusReply | undefined> {
+) {
   if (!current() || client.getState() !== 'connected' || Date.now() >= deadline) {
     return undefined
   }

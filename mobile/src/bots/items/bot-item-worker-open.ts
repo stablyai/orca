@@ -39,7 +39,8 @@ async function locateBotItemWorker(
   }
 }
 
-/** Uses a known pane on the answering host, otherwise asks it to locate the Dispatch. */
+/** Opens a worker at its known pane; a chat worker, or one with no place loaded, where the host finds its
+ *  Dispatch (its chat, a `/clear` successor's, or a reopened terminal). */
 export function openBotItemWorker(
   worker: BotChatTreeWorker,
   deps: {
@@ -62,6 +63,9 @@ export function openBotItemWorker(
   const origin = hostContext
     ? { hostId: hostContext.hostId, executionHost: hostContext.executionHost }
     : undefined
+  if (origin?.executionHost === LOCAL_EXECUTION_HOST_ID) {
+    origin.executionHost = undefined
+  }
   const workerHost = canonicalExecutionHostId(known.hostId)
   const onOrigin =
     !origin ||

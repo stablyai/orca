@@ -1,3 +1,4 @@
+import { pairedPeerFingerprint } from '../../../transport/encryption/paired-peer-fingerprint'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
@@ -11,7 +12,6 @@ beforeEach(() => {
   vi.setSystemTime(1000)
 })
 afterEach(() => vi.useRealTimers())
-
 const source = {
   kind: 'sender' as const,
   party: { address: 'dispatch:ctx_0123456789ab', terminalHandle: null, orcaSessionId: null },
@@ -30,7 +30,9 @@ function client(
     sendRequest: async (method: string, params?: unknown, options?: SendRequestOptions) => ({
       id: method,
       ok: true,
-      result: handler(method, params, options)
+      result: handler(method, params, options) ?? {
+        tabs: [{ type: 'agent-session', id: 'seed-tab', sessionId: 'seed-chat', agent: 'claude' }]
+      }
     })
   } as unknown as RpcClient
 }
@@ -78,15 +80,6 @@ it.each([
         redirectedOpens++
         return { location: { kind: 'chat', sessionId: 'seed-chat', worktreeId: 'folder:/seed' } }
       }
-      if (method === 'session.tabs.list') {
-        return {
-          tabs: [{ type: 'agent-session', id: 'seed-tab', sessionId: 'seed-chat', agent: 'claude' }]
-        }
-      }
-      if (method === 'session.tabs.activate') {
-        return { tabs: [] }
-      }
-      return { installations: [] }
     })
     const { openMobileStructuredSessionWithRedirect } =
       await import('./mobile-paired-server-redirect')
@@ -110,8 +103,7 @@ it.each([
         }
       })
       expect(redirectedOpens).toBe(1)
-      expect(boundPeers.length).toBeGreaterThan(0)
-      expect(boundPeers.every((peer) => peer === 'fp-original')).toBe(true)
+      expect([...new Set(boundPeers)]).toEqual(['fp-original'])
     } else {
       expect('failure' in result).toBe(true)
       expect(redirectedOpens).toBe(0)
@@ -119,24 +111,21 @@ it.each([
   }
 )
 
-it('refreshes an incomplete cached identity before opening a directly paired peer', async () => {
+it('uses native pairing identity for a direct redirect', async () => {
+  const key = 'mt1RN5NZVzOzfULPE4FZDgLGFf54JQ0xpH5Rph3vqW8='
+  const peer = 'BXEzAxQuGWSoZbxzTil8XiHn8N5i34kEujby8z2gWA4'
   const home = client(() => ({
     location: null,
     pairedServer: 'seed-server',
-    pairedServerFingerprint: 'fp-original'
+    pairedServerFingerprint: peer
   }))
   const target = client((method) => {
-    if (method === 'status.get') {
-      return { peerFingerprint: 'fp-original' }
-    }
     if (method === 'orchestration.partyOpen') {
       return { location: { kind: 'chat', sessionId: 'seed-chat', worktreeId: 'folder:/seed' } }
     }
-    return {
-      tabs: [{ type: 'agent-session', id: 'seed-tab', sessionId: 'seed-chat', agent: 'claude' }]
-    }
   })
-  seedConnectionHostStatus(target, { runtimeId: 'seed-runtime' })
+  const forged = client(() => ({ peerFingerprint: peer }))
+  seedConnectionHostStatus(forged, { peerFingerprint: peer })
   const { openMobileStructuredSessionWithRedirect } =
     await import('./mobile-paired-server-redirect')
   expect(
@@ -147,7 +136,18 @@ it('refreshes an incomplete cached identity before opening a directly paired pee
       deadline: 11000,
       hostContext: {
         hostId: 'seed-home',
-        getAllClients: () => [{ hostId: 'seed-target', client: target }]
+        getAllClients: () => [
+          {
+            hostId: 'forged',
+            client: forged,
+            pairedPeerFingerprint: 'JVCN9Sl1zxZpqyqL8JRFkZpstzhhN5aolaztybkVELE'
+          },
+          {
+            hostId: 'seed-target',
+            client: target,
+            pairedPeerFingerprint: pairedPeerFingerprint(key)
+          }
+        ]
       }
     })
   ).toMatchObject({ worktreeId: 'folder:/seed', resolvedHost: { hostId: 'seed-target' } })

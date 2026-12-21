@@ -14,7 +14,7 @@ import {
 } from '../../../../../src/shared/execution-host/execution-host'
 import { readWhileBotLinkConnected } from '../../../bots/bot-link-connection-read'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { connectionHostStatus } from '../../../query/host-status-query'
+import type { RpcClientContextValue } from '../../../transport/connection/rpc-client-context-contract'
 import { relayHostsFeed } from '../../../worktree/execution-hosts/relay-hosts-feed'
 import { serverRouteRpcClient } from '../../../worktree/execution-hosts/server-route-rpc-client'
 import { openMobileAgentMessageTerminal } from '../../tabs/mobile-agent-message-terminal'
@@ -27,11 +27,8 @@ export type MobileResolvedSessionHost = {
   expectedPeerFingerprint?: string
 }
 
-export type MobilePairedRedirectContext = {
-  hostId: string
-  executionHost?: ExecutionHostId
-  getAllClients: () => readonly { hostId: string; client: RpcClient }[]
-}
+export type MobilePairedRedirectContext = MobileResolvedSessionHost &
+  Pick<RpcClientContextValue, 'getAllClients'>
 
 export type MobilePairedRedirectTarget = MobileResolvedSessionHost & {
   client: RpcClient
@@ -82,15 +79,20 @@ export async function resolveMobilePairedRedirectTarget(
     return null
   }
   const current = () => options.current() && Date.now() < options.deadline
-  const direct = origin.getAllClients().filter((entry) => entry.client.getState() === 'connected')
+  const direct = origin
+    .getAllClients()
+    .filter(
+      (entry) =>
+        entry.client.getState() === 'connected' &&
+        (entry.pairedPeerFingerprint || entry.hostId === origin.hostId)
+    )
   const originLocal = !origin.executionHost || origin.executionHost === LOCAL_EXECUTION_HOST_ID
-  const cached = direct.find(
-    (entry) =>
-      !(entry.hostId === origin.hostId && originLocal) &&
-      connectionHostStatus(entry.client)?.status.peerFingerprint === expectedPeer
+  const paired = direct.find(
+    ({ hostId, pairedPeerFingerprint }) =>
+      pairedPeerFingerprint === expectedPeer && (hostId !== origin.hostId || !originLocal)
   )
-  if (cached && current()) {
-    return { ...cached, generation: cached.client.getGeneration?.() }
+  if (paired && current()) {
+    return { ...paired, generation: paired.client.getGeneration?.() }
   }
   return new Promise((resolve) => {
     let found: MobilePairedRedirectTarget | null = null
@@ -100,22 +102,6 @@ export async function resolveMobilePairedRedirectTarget(
         resolve(target)
       }
     }
-    const directWork = mapWithConcurrency(direct, 4, async (entry) => {
-      if (found || !current() || (entry.hostId === origin.hostId && originLocal)) {
-        return
-      }
-      const generation = entry.client.getGeneration?.()
-      const fingerprint = (
-        await readMobileRedirectHostStatus(entry.client, current, options.deadline)
-      )?.peerFingerprint
-      if (
-        fingerprint === expectedPeer &&
-        current() &&
-        entry.client.getGeneration?.() === generation
-      ) {
-        choose({ ...entry, generation })
-      }
-    })
     const permits = new PrioritySemaphore(4)
     const relayProbes: Promise<unknown>[] = []
     const relayed = mapWithConcurrency(
@@ -189,7 +175,7 @@ export async function resolveMobilePairedRedirectTarget(
         )
       }
     )
-    void Promise.allSettled([directWork, relayed]).then(async () => {
+    void Promise.allSettled([relayed]).then(async () => {
       await Promise.allSettled(relayProbes)
       resolve(found)
     })
