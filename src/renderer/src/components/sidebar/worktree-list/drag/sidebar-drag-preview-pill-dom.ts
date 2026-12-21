@@ -120,13 +120,14 @@ function cloneScaledGroupFaces(
   if (!faces) {
     return null
   }
+  const nativeSize = Math.max(faces.offsetWidth || 32, 1)
   const clone = cloneSource(faces)
-  const scale = targetSizePx / 32
+  const scale = targetSizePx / nativeSize
   clone.style.position = 'absolute'
   clone.style.left = `${insetPx}px`
   clone.style.top = `${insetPx}px`
-  clone.style.width = '32px'
-  clone.style.height = '32px'
+  clone.style.width = `${nativeSize}px`
+  clone.style.height = `${nativeSize}px`
   clone.style.transform = `scale(${scale})`
   clone.style.transformOrigin = 'top left'
   return clone
@@ -135,7 +136,6 @@ function cloneScaledGroupFaces(
 function buildBotOrGroupAvatar(
   entry: SidebarDragPreviewEntry<HTMLElement>,
   index: number,
-  isSingle: boolean,
   cloneSource: (source: HTMLElement) => HTMLElement
 ): HTMLElement {
   const chip = document.createElement('span')
@@ -144,14 +144,9 @@ function buildBotOrGroupAvatar(
   chip.style.zIndex = String(MAX_SIDEBAR_DRAG_PREVIEW_FACES - index)
 
   if (entry.kind === 'group') {
-    const size = isSingle ? 24 : 20
-    const inset = isSingle ? 0 : 1
-    const scaled = cloneScaledGroupFaces(entry.data, size, inset, cloneSource)
+    const scaled = cloneScaledGroupFaces(entry.data, 18, 2, cloneSource)
     if (scaled) {
-      chip.setAttribute(
-        isSingle ? 'data-pill-avatar-group' : 'data-pill-avatar-group-mixed',
-        'true'
-      )
+      chip.setAttribute('data-pill-avatar-group', 'true')
       chip.appendChild(scaled)
       return chip
     }
@@ -284,7 +279,7 @@ export function populateSidebarDragPreviewPill(args: {
       isSingle ? 1 : MAX_SIDEBAR_DRAG_PREVIEW_FACES
     )
     visible.forEach((entry, index) => {
-      avatars.appendChild(buildBotOrGroupAvatar(entry, index, isSingle, cloneSource))
+      avatars.appendChild(buildBotOrGroupAvatar(entry, index, cloneSource))
     })
     labelSpec = resolveDragPreviewLabel({
       entries: pill.selected.length > 0 ? pill.selected : [pill.pressed],
