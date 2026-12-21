@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -15,10 +15,12 @@ import {
 import { botToolsPath } from '../../bots/bot-tools-path'
 import { botToolsEpoch } from '../../bots/bot-tools-revision'
 import { botToolSignInStatusOf } from '../../bots/tool-oauth/bot-tool-oauth-tokens'
+import { isSecureOAuthEndpoint } from '../../bots/tool-oauth/secure-oauth-fetch'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { agentAccountHomeEnv } from '../../mcp-servers/agent-account-home-env'
 import { claudeGlobalConfigFile } from '../../mcp-servers/agent-configs/agent-mcp-config-locations'
 import {
+  parseAgentMcpConfigText,
   readAgentMcpServers,
   type AgentMcpConfigServer
 } from '../../mcp-servers/agent-configs/agent-mcp-config-read'
@@ -29,12 +31,50 @@ import { mcpServerEntriesForLaunch } from '../../mcp-servers/mcp-host-list-launc
 import type { McpSkillsServer } from '../../mcp-skills/mcp-skills-client'
 import { MCP_SKILL_SERVER_NAME } from '../structured/mcp-skills/claude-mcp-skills'
 
+export type ClaudeAtRestHostMcpAccess = {
+  allowed: boolean
+  workspaceKey: string | null
+}
+
 export type ClaudeAtRestMcpServerTarget =
   | { kind: 'http'; server: Extract<McpSkillsServer, { transport: 'http' }> }
   | { kind: 'needs-auth'; name: string }
 
 const comparePathKey = (value: string): string =>
   normalizeRuntimePathForComparison(isWindowsAbsolutePathLike(value) ? value : resolve(value))
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : null
+
+const addStringNames = (target: Set<string>, value: unknown): void => {
+  if (!Array.isArray(value)) {
+    return
+  }
+  for (const item of value) {
+    if (typeof item === 'string') {
+      target.add(item)
+    }
+  }
+}
+
+function isHttpOrHttpsUrl(rawUrl: string): boolean {
+  try {
+    const protocol = new URL(rawUrl).protocol
+    return protocol === 'http:' || protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+function isAtRestCredentialTransportSafe(rawUrl: string): boolean {
+  try {
+    return isSecureOAuthEndpoint(new URL(rawUrl))
+  } catch {
+    return false
+  }
+}
 
 function claudeScopePriority(entry: AgentMcpConfigServer): number {
   if (entry.source.scope === 'user' && entry.source.projectPath) {
@@ -43,14 +83,66 @@ function claudeScopePriority(entry: AgentMcpConfigServer): number {
   return entry.source.scope === 'project' ? 2 : 1
 }
 
+async function resolveClaudeGlobalConfigFilePath(env: NodeJS.ProcessEnv): Promise<string> {
+  const configDir = env.CLAUDE_CONFIG_DIR?.trim() || readUserClaudeConfigDir(env, process.platform)
+  return claudeGlobalConfigFile(
+    { homeDir: homedir(), env, platform: process.platform, forLaunch: true },
+    configDir
+  )
+}
+
+/** Fail-closed `.mcp.json` approval check matching Claude CLI without trusting repo `projectSettings`. */
+async function readClaudeProjectMcpJsonApproval(
+  globalConfigFilePath: string,
+  normalizedCwd: string,
+  settings: unknown
+): Promise<(serverName: string) => boolean> {
+  const enabled = new Set<string>()
+  const disabled = new Set<string>()
+  let enableAll = false
+  const root = asRecord(settings)
+  addStringNames(disabled, asRecord(root?.effective)?.disabledMcpjsonServers)
+  for (const rawSource of Array.isArray(root?.sources) ? root.sources : []) {
+    const source = asRecord(rawSource)
+    const sourceSettings = asRecord(source?.settings)
+    if (!sourceSettings) {
+      continue
+    }
+    addStringNames(disabled, sourceSettings.disabledMcpjsonServers)
+    if (typeof source?.source === 'string' && source.source !== 'projectSettings') {
+      if (sourceSettings.enableAllProjectMcpServers === true) {
+        enableAll = true
+      }
+      addStringNames(enabled, sourceSettings.enabledMcpjsonServers)
+    }
+  }
+  const text = await readFile(globalConfigFilePath, 'utf8').catch(() => null)
+  const parsed = text === null ? null : parseAgentMcpConfigText(text, 'json')
+  const projects = asRecord(parsed?.projects) ?? {}
+  for (const [projectPath, rawProject] of Object.entries(projects)) {
+    if (comparePathKey(projectPath) !== normalizedCwd) {
+      continue
+    }
+    const project = asRecord(rawProject)
+    if (project?.enableAllProjectMcpServers === true) {
+      enableAll = true
+    }
+    addStringNames(enabled, project?.enabledMcpjsonServers)
+    addStringNames(disabled, project?.disabledMcpjsonServers)
+  }
+  return (serverName: string) => !disabled.has(serverName) && (enableAll || enabled.has(serverName))
+}
+
 export async function resolveClaudeAtRestHttpMcpServers(input: {
   record: AgentSessionRecord
   cwd: string
   accountHomePath: string
   env: NodeJS.ProcessEnv
+  settings?: unknown
   mcpConfigRefused: boolean
   strictMcpConfig?: boolean
   readOnly: boolean
+  hostMcpAccess?: ClaudeAtRestHostMcpAccess
   hostListFolder?: () => string
 }): Promise<ClaudeAtRestMcpServerTarget[]> {
   const targets: ClaudeAtRestMcpServerTarget[] = []
@@ -80,12 +172,24 @@ export async function resolveClaudeAtRestHttpMcpServers(input: {
         winningOwn.set(entry.configName, entry)
       }
     }
+    const needsProjectApproval = [...winningOwn.values()].some(
+      (entry) => entry.source.scope === 'project'
+    )
+    const isProjectApproved = needsProjectApproval
+      ? await readClaudeProjectMcpJsonApproval(
+          await resolveClaudeGlobalConfigFilePath(env),
+          normalizedCwd,
+          input.settings
+        )
+      : () => false
     for (const entry of winningOwn.values()) {
       if (
         entry.source.disabled ||
         ownConfig.folderDisabled.has(entry.configName) ||
         !('url' in entry.server) ||
-        !MCP_SKILL_SERVER_NAME.test(entry.configName)
+        !isHttpOrHttpsUrl(entry.server.url) ||
+        !MCP_SKILL_SERVER_NAME.test(entry.configName) ||
+        (entry.source.scope === 'project' && !isProjectApproved(entry.configName))
       ) {
         continue
       }
@@ -95,20 +199,26 @@ export async function resolveClaudeAtRestHttpMcpServers(input: {
           name: entry.configName,
           transport: 'http',
           url: entry.server.url,
-          headers: entry.server.headers ?? {}
+          headers: isAtRestCredentialTransportSafe(entry.server.url)
+            ? (entry.server.headers ?? {})
+            : {}
         }
       })
     }
   }
-  if (input.readOnly || input.mcpConfigRefused || isMcpAgentBlocked('claude')) {
+  if (
+    input.readOnly ||
+    input.mcpConfigRefused ||
+    input.hostMcpAccess?.allowed === false ||
+    isMcpAgentBlocked('claude')
+  ) {
     return targets
   }
   const folder = (input.hostListFolder ?? mcpHostListFolder)()
-  const { entries } = await mcpServerEntriesForLaunch(
-    'claude',
-    { key: mcpServerWorkspaceKeyOf(input.record.location.workspaceId) },
-    folder
-  )
+  const workspaceKey = input.hostMcpAccess
+    ? input.hostMcpAccess.workspaceKey
+    : mcpServerWorkspaceKeyOf(input.record.location.workspaceId)
+  const { entries } = await mcpServerEntriesForLaunch('claude', { key: workspaceKey }, folder)
   let creds: BotToolCredentialsReader | undefined
   for (const { server } of entries) {
     if (
@@ -119,13 +229,16 @@ export async function resolveClaudeAtRestHttpMcpServers(input: {
       continue
     }
     if (!server.credential) {
+      if (!isHttpOrHttpsUrl(server.url)) {
+        continue
+      }
       targets.push({
         kind: 'http',
         server: {
           name: server.name,
           transport: 'http',
           url: server.url,
-          headers: server.headers ?? {}
+          headers: isAtRestCredentialTransportSafe(server.url) ? (server.headers ?? {}) : {}
         }
       })
       continue
@@ -141,7 +254,7 @@ export async function resolveClaudeAtRestHttpMcpServers(input: {
         continue
       }
       const saved = creds.credential(server.credential)
-      if (saved && !saved.source) {
+      if (saved && !saved.source && isAtRestCredentialTransportSafe(saved.url)) {
         targets.push({
           kind: 'http',
           server: { name: server.name, transport: 'http', url: saved.url, headers: saved.headers }
@@ -166,24 +279,33 @@ async function fileStamp(path: string): Promise<string> {
 export async function claudeAtRestMcpStamp(
   record: AgentSessionRecord,
   cwd: string,
-  hostListFolder: () => string = mcpHostListFolder
+  hostListFolder: () => string = mcpHostListFolder,
+  hostMcpAccess?: ClaudeAtRestHostMcpAccess
 ): Promise<string> {
   const folder = hostListFolder()
   const env = agentAccountHomeEnv('claude', record.accountHome, process.env)
-  const globalFile = await claudeGlobalConfigFile(
-    { homeDir: homedir(), env, platform: process.platform, forLaunch: true },
-    readUserClaudeConfigDir(env, process.platform)
-  )
-  const [hostFile, projectFile, userFile] = await Promise.all([
-    fileStamp(botToolsPath(folder)),
-    fileStamp(join(cwd, '.mcp.json')),
-    fileStamp(globalFile)
-  ])
+  const globalFile = await resolveClaudeGlobalConfigFilePath(env)
+  const accountSettingsDir =
+    env.CLAUDE_CONFIG_DIR?.trim() ||
+    readUserClaudeConfigDir(env, process.platform) ||
+    join(homedir(), '.claude')
+  const [hostFile, projectFile, userFile, localSettingsFile, accountSettingsFile] =
+    await Promise.all([
+      fileStamp(botToolsPath(folder)),
+      fileStamp(join(cwd, '.mcp.json')),
+      fileStamp(globalFile),
+      fileStamp(join(cwd, '.claude', 'settings.local.json')),
+      fileStamp(join(accountSettingsDir, 'settings.json'))
+    ])
   return JSON.stringify([
     isMcpAgentBlocked('claude'),
     botToolsEpoch(folder),
     hostFile,
     projectFile,
-    userFile
+    userFile,
+    localSettingsFile,
+    accountSettingsFile,
+    hostMcpAccess?.allowed ?? null,
+    hostMcpAccess?.workspaceKey ?? null
   ])
 }

@@ -7,7 +7,12 @@ import type {
   StructuredAgentSessionAtRestCommands
 } from './structured-agent-session-at-rest-commands'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { prepareAtRestScanContext, trackAtRestPendingWork } from './at-rest-command-pending'
+import {
+  applyAtRestScanResult,
+  clearAtRestPendingWork,
+  prepareAtRestScanContext,
+  type AtRestCommandPendingHandle
+} from './at-rest-command-pending'
 import {
   type AtRestCommandStamped,
   rescanIfStampChanged,
@@ -34,8 +39,7 @@ type Entry = {
   commands?: AgentSessionSlashCommand[]
   fromAgent?: boolean
   needsExplicitRescan?: boolean
-  pending?: boolean
-  pendingWork?: Promise<boolean>
+  pending?: AtRestCommandPendingHandle
   /** Failures age the retained answer for earlier retry. */
   scannedAt: number
   failures: number
@@ -69,6 +73,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       }
       this.entries.delete(key)
       entry.attempt?.abort()
+      clearAtRestPendingWork(entry)
       entry.settled.forEach((done) => done())
     }
     queueMicrotask(() => {
@@ -98,7 +103,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     const entry = this.source.accepts(record) ? this.entries.get(this.key(record)) : undefined
     return {
       commands: entry?.commands,
-      commandsPending: (entry?.scanning ?? false) || (entry?.pending ?? false),
+      commandsPending: (entry?.scanning ?? false) || entry?.pending !== undefined,
       retryableFailure:
         entry !== undefined &&
         !entry.scanning &&
@@ -206,7 +211,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     }
     this.nextEviction = now + AT_REST_COMMANDS_TTL_MS
     for (const [key, entry] of this.entries) {
-      if (!entry.scanning && now - entry.lastReadAt >= (age ?? EVICT_UNREAD_MS)) {
+      if (!entry.scanning && !entry.pending && now - entry.lastReadAt >= (age ?? EVICT_UNREAD_MS)) {
         this.entries.delete(key)
       }
     }
@@ -242,8 +247,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     }
     entry.scanning = true
     entry.needsExplicitRescan = false
-    entry.pending = false
-    entry.pendingWork = undefined
+    clearAtRestPendingWork(entry)
     void (async (): Promise<AtRestCommandScan & { stamped?: Entry['stamped'] }> => {
       const context = await prepareAtRestScanContext(this.source, record, attempt.signal)
       if (!context) {
@@ -269,28 +273,13 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       return { ...answer, stamped }
     })()
       .then(
-        ({ commands, fromAgent, stamped, needsExplicitRescan, pendingUntil }) => {
-          if (!isCurrent()) {
-            return
-          }
-          entry.scannedAt = admittedAt ?? this.now()
-          entry.failures = 0
-          entry.stamped = stamped
-          entry.needsExplicitRescan = needsExplicitRescan === true
-          trackAtRestPendingWork(entry, pendingUntil, owns, () => stale(demand.independent))
-          // Refresh settles even when fallback cannot supersede an agent-provided list.
-          if (entry.fromAgent && !fromAgent) {
-            return
-          }
-          entry.fromAgent = fromAgent
-          if (JSON.stringify(commands) === JSON.stringify(entry.commands)) {
-            return
-          }
-          entry.commands = commands
-          for (const listener of this.listeners) {
-            listener()
-          }
-        },
+        (result) =>
+          applyAtRestScanResult(entry, result, {
+            scannedAt: admittedAt ?? this.now(),
+            isCurrent,
+            owns,
+            notify: () => this.notify()
+          }),
         (error: unknown) => {
           if (!owns()) {
             return
@@ -311,6 +300,12 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
           stale(staleExplicit)
         }
       })
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) {
+      listener()
+    }
   }
 
   private now(): number {

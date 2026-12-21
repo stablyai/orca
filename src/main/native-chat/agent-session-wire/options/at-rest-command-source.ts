@@ -4,14 +4,20 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AtRestCommandDemand } from './at-rest-command-demand'
 import type { AtRestCommandStamp } from './at-rest-command-stamp'
 
+/** Background enrichment still running after base commands returned; supports streaming updates and cancellation. */
+export type AtRestCommandPending = {
+  done: Promise<void>
+  onUpdate: (publish: (commands: AgentSessionSlashCommand[]) => void) => () => void
+  cancel: () => void
+}
+
 /** Fallbacks never replace agent-provided lists; undefined means no provider list. */
 export type AtRestCommandScan = {
   commands: AgentSessionSlashCommand[] | undefined
   fromAgent: boolean
   /** Passive scan skipped explicit-only enrichment; the next explicit menu open should rescan. */
   needsExplicitRescan?: boolean
-  /** Background enrichment still running after base commands returned; resolves true to trigger a rescan. */
-  pendingUntil?: Promise<boolean>
+  pending?: AtRestCommandPending
 }
 
 export type AtRestCommandSource = {

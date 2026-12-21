@@ -5,6 +5,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
+import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -75,6 +76,21 @@ export function getBotMcpWorkspaceKey(
   store: BotProjectRuntimeEnvStore | undefined
 ): string {
   return getBotPrimaryProjectRepoId(bot, store) ?? folderWorkspaceKey(bot.folderWorkspaceId)
+}
+
+/** At-rest host-list MCP entitlement and effective workspace key matching live launch policy. */
+export function resolveBotAtRestHostMcpAccess(
+  bot: Pick<Bot, 'hostMcpServers' | 'projectId' | 'folderWorkspaceId'> | null | undefined,
+  workspaceId: string,
+  store: BotProjectRuntimeEnvStore | undefined
+): { allowed: boolean; workspaceKey: string | null } {
+  if (!bot) {
+    return { allowed: true, workspaceKey: mcpServerWorkspaceKeyOf(workspaceId) }
+  }
+  if (bot.hostMcpServers === true) {
+    return { allowed: true, workspaceKey: getBotMcpWorkspaceKey(bot, store) }
+  }
+  return { allowed: false, workspaceKey: null }
 }
 
 /** Shared resolver for a bot's host-list MCP workspace key across launch, `orca mcp connect`, and MCP tray metadata. */

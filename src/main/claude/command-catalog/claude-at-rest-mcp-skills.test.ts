@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { MCP_SKILL_NOTICES } from '../../../shared/native-chat/input/composer/native-chat-reported-skill'
+import * as botToolCredentials from '../../bots/bot-tool-credentials'
+import * as mcpHostListLaunch from '../../mcp-servers/mcp-host-list-launch'
 import * as E from '../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../mcp-skills/mcp-skills-listing'
@@ -13,6 +15,7 @@ import {
   CLAUDE_CLIENT_COMPOSED_MCP_SKILLS_FLAG,
   discoverClaudeAtRestMcpSkills,
   resolveAtRestClaudePlanReadOptions,
+  resolveClaudeAtRestHttpMcpServers,
   type ClaudeAtRestMcpPolicyInputs
 } from './claude-at-rest-mcp-skills'
 import { createClaudeCommandCatalogProbe } from './claude-command-catalog-probe'
@@ -27,6 +30,10 @@ const skill = (name: string, description = `${name} desc`) =>
 const listed = (...skills: E.McpSkillEntry[]): McpSkillsListing => ({ status: 'listed', skills })
 const PRO = { subscriptionType: 'Claude Pro' }
 const ALLOW_SETTINGS = { effective: {}, sources: [] }
+const APPROVE_ALL_PROJECT_MCP = {
+  effective: { enableAllProjectMcpServers: true },
+  sources: [{ source: 'localSettings', settings: { enableAllProjectMcpServers: true } }]
+}
 const policySettings = (settings: Record<string, unknown>) => ({
   effective: settings,
   sources: [{ source: 'policySettings', settings }]
@@ -59,6 +66,7 @@ beforeEach(async () => {
   workspace = join(root, 'workspace')
   accountHome = join(root, 'claude-account')
   hostFolder = join(root, 'host-list')
+  botToolCredentials.useBotToolCredentialsRoot(join(root, 'bot-tool-credentials'))
   await Promise.all([
     mkdir(workspace, { recursive: true }),
     mkdir(accountHome, { recursive: true }),
@@ -67,6 +75,8 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  botToolCredentials.useBotToolCredentialsRoot(null)
+  vi.restoreAllMocks()
   await rm(root, { recursive: true, force: true })
 })
 
@@ -113,7 +123,7 @@ describe('Claude at-rest MCP skills discovery', () => {
                 { name: 'team-skills:taken', description: 'Claude own skill' }
               ]
             }),
-            controlFrame('orca-command-settings', ALLOW_SETTINGS)
+            controlFrame('orca-command-settings', APPROVE_ALL_PROJECT_MCP)
           ].join('\n')
         }
       },
@@ -266,7 +276,13 @@ describe('Claude at-rest MCP skills discovery', () => {
       {
         version: '2.1.248',
         account: { subscriptionType: 'Claude Enterprise' },
-        settings: policySettings({ disableDirectMcpSkills: false })
+        settings: {
+          effective: { disableDirectMcpSkills: false, enableAllProjectMcpServers: true },
+          sources: [
+            { source: 'policySettings', settings: { disableDirectMcpSkills: false } },
+            { source: 'localSettings', settings: { enableAllProjectMcpServers: true } }
+          ]
+        }
       },
       { planType: 'enterprise' }
     )
@@ -276,7 +292,7 @@ describe('Claude at-rest MCP skills discovery', () => {
     ])
 
     const readOnlyRows = await runWith(
-      { version: '2.1.248', account: PRO, settings: ALLOW_SETTINGS },
+      { version: '2.1.248', account: PRO, settings: APPROVE_ALL_PROJECT_MCP },
       { planType: 'pro', readOnly: true }
     )
     expect(readOnlyRows.rows.map((row) => row.name)).toEqual(['project-srv:project-srv-skill'])
@@ -286,7 +302,7 @@ describe('Claude at-rest MCP skills discovery', () => {
         version: '2.1.248',
         mcpConfigRefused: true,
         account: PRO,
-        settings: ALLOW_SETTINGS
+        settings: APPROVE_ALL_PROJECT_MCP
       },
       { planType: 'pro' }
     )
@@ -304,7 +320,7 @@ describe('Claude at-rest MCP skills discovery', () => {
               account: PRO,
               commands: [{ name: 'clear', description: 'Clear', builtin: true }]
             }),
-            controlFrame('orca-command-settings', ALLOW_SETTINGS)
+            controlFrame('orca-command-settings', APPROVE_ALL_PROJECT_MCP)
           ].join('\n')
       },
       {
@@ -331,7 +347,7 @@ describe('Claude at-rest MCP skills discovery', () => {
         mcpPolicy: {
           version: '2.1.248',
           account: PRO,
-          settings: ALLOW_SETTINGS,
+          settings: APPROVE_ALL_PROJECT_MCP,
           env: { CLAUDE_CONFIG_DIR: accountHome }
         }
       }),
@@ -383,48 +399,94 @@ describe('Claude at-rest MCP skills discovery', () => {
     catalog.dispose()
   })
 
-  it('clears pending without rescanning when a slow HTTP server finishes with no skills', async () => {
+  it('publishes late skills incrementally, notifies when pending clears without skills, and aborts on retire', async () => {
     await writeFile(
       join(workspace, '.mcp.json'),
       JSON.stringify({
-        mcpServers: { 'empty-srv': { type: 'http', url: 'http://127.0.0.1/empty' } }
+        mcpServers: {
+          'late-a': { type: 'http', url: 'http://127.0.0.1/late-a' },
+          'late-b': { type: 'http', url: 'http://127.0.0.1/late-b' }
+        }
       })
     )
-    let release!: () => void
-    let listCalls = 0
+    let releaseA!: () => void
+    let releaseB!: () => void
+    let probeCalls = 0
+    let changeCount = 0
+    const signals: AbortSignal[] = []
     const catalog = new ClaudeAtRestCommandCatalog({
       resolveWorkspacePath: async () => workspace,
-      probe: async () => ({
-        commands: [{ name: 'clear', kind: 'command' }],
-        mcpPolicy: {
-          version: '2.1.248',
-          account: PRO,
-          settings: ALLOW_SETTINGS,
-          env: { CLAUDE_CONFIG_DIR: accountHome }
+      probe: async () => {
+        probeCalls += 1
+        return {
+          commands: [{ name: 'clear', kind: 'command' }],
+          mcpPolicy: {
+            version: '2.1.248',
+            account: PRO,
+            settings: APPROVE_ALL_PROJECT_MCP,
+            env: { CLAUDE_CONFIG_DIR: accountHome }
+          }
         }
-      }),
+      },
       mcpSkills: {
         hostListFolder: () => hostFolder,
         readPlanType: async () => 'pro',
         budgetMs: 25,
-        list: async () => {
-          listCalls += 1
+        list: async (server, options) => {
+          if (options?.signal) {
+            signals.push(options.signal)
+          }
+          if (server.name === 'late-a') {
+            await new Promise<void>((resolve) => {
+              releaseA = resolve
+            })
+            return listed(skill('early-late'))
+          }
           await new Promise<void>((resolve) => {
-            release = resolve
+            releaseB = resolve
           })
           return { status: 'none' }
         }
       }
     })
+    catalog.onChange(() => {
+      changeCount += 1
+    })
 
     const initial = await catalog.settled(claudeRecord(), 5_000, true)
     expect(initial?.map((row) => row.name)).toEqual(['clear'])
     expect(catalog.snapshot(claudeRecord()).commandsPending).toBe(true)
-    release()
+
+    releaseA()
+    await vi.waitFor(() => {
+      expect(catalog.snapshot(claudeRecord()).commands?.map((row) => row.name)).toEqual([
+        'clear',
+        'late-a:early-late'
+      ])
+    })
+    expect(catalog.snapshot(claudeRecord()).commandsPending).toBe(true)
+    const changesBeforeB = changeCount
+
+    releaseB()
     await vi.waitFor(() => {
       expect(catalog.snapshot(claudeRecord()).commandsPending).toBe(false)
     })
-    expect(listCalls).toBe(1)
+    expect(changeCount).toBeGreaterThan(changesBeforeB)
+    expect(probeCalls).toBe(1)
+
+    // Retiring a workspace while pending work is active aborts its enrichment signal.
+    await writeFile(
+      join(workspace, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { 'retire-srv': { type: 'http', url: 'http://127.0.0.1/retire' } }
+      })
+    )
+    signals.length = 0
+    await catalog.settled(claudeRecord(), 5_000, true)
+    expect(signals).toHaveLength(1)
+    expect(signals[0]?.aborted).toBe(false)
+    catalog.retireContext('ws-1')
+    expect(signals[0]?.aborted).toBe(true)
     catalog.dispose()
   })
 
@@ -443,7 +505,7 @@ describe('Claude at-rest MCP skills discovery', () => {
         mcpPolicy: {
           version: '2.1.248',
           account: PRO,
-          settings: ALLOW_SETTINGS,
+          settings: APPROVE_ALL_PROJECT_MCP,
           env: { CLAUDE_CONFIG_DIR: accountHome }
         }
       }),
@@ -492,7 +554,7 @@ describe('Claude at-rest MCP skills discovery', () => {
         mcpPolicy: {
           version: '2.1.248',
           account: PRO,
-          settings: ALLOW_SETTINGS,
+          settings: APPROVE_ALL_PROJECT_MCP,
           env: { CLAUDE_CONFIG_DIR: accountHome }
         }
       }),
@@ -515,6 +577,197 @@ describe('Claude at-rest MCP skills discovery', () => {
       'clear',
       'project-srv:project-srv-skill'
     ])
+    catalog.dispose()
+  })
+
+  it('requires trusted approval for .mcp.json servers and respects disabledMcpjsonServers', async () => {
+    await writeFile(
+      join(workspace, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          'proj-a': { type: 'http', url: 'https://a.example/mcp' },
+          'proj-b': { type: 'http', url: 'https://b.example/mcp' }
+        }
+      })
+    )
+    const resolve = (settings: unknown) =>
+      resolveClaudeAtRestHttpMcpServers({
+        record: claudeRecord(),
+        cwd: workspace,
+        accountHomePath: accountHome,
+        env: { CLAUDE_CONFIG_DIR: accountHome },
+        settings,
+        mcpConfigRefused: false,
+        readOnly: true
+      })
+    // Repo-committed projectSettings must never self-approve .mcp.json servers.
+    expect(
+      await resolve({
+        effective: { enableAllProjectMcpServers: true },
+        sources: [{ source: 'projectSettings', settings: { enableAllProjectMcpServers: true } }]
+      })
+    ).toEqual([])
+    // localSettings enableAll works while disabledMcpjsonServers still blocks proj-b.
+    const approvedByLocal = await resolve({
+      effective: { enableAllProjectMcpServers: true, disabledMcpjsonServers: ['proj-b'] },
+      sources: [{ source: 'localSettings', settings: { enableAllProjectMcpServers: true } }]
+    })
+    expect(approvedByLocal.map((t) => (t.kind === 'http' ? t.server.name : ''))).toEqual(['proj-a'])
+    // Account global config projects[workspace].enabledMcpjsonServers approves only named server.
+    await writeFile(
+      join(accountHome, '.claude.json'),
+      JSON.stringify({
+        projects: { [workspace]: { enabledMcpjsonServers: ['proj-b'] } }
+      })
+    )
+    const approvedByConfig = await resolve(ALLOW_SETTINGS)
+    expect(approvedByConfig.map((t) => (t.kind === 'http' ? t.server.name : ''))).toEqual([
+      'proj-b'
+    ])
+  })
+
+  it('withholds credentials on non-HTTPS non-loopback targets and skips unsafe saved credentials', async () => {
+    await writeFile(
+      join(workspace, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          'plain-remote': {
+            type: 'http',
+            url: 'http://remote.example/mcp',
+            headers: { Authorization: 'Bearer secret' }
+          },
+          'https-remote': {
+            type: 'http',
+            url: 'https://remote.example/mcp',
+            headers: { Authorization: 'Bearer ok' }
+          },
+          'loopback-http': {
+            type: 'http',
+            url: 'http://127.0.0.1/mcp',
+            headers: { Authorization: 'Bearer local' }
+          }
+        }
+      })
+    )
+    vi.spyOn(mcpHostListLaunch, 'mcpServerEntriesForLaunch').mockResolvedValue({
+      entries: [
+        {
+          id: null,
+          server: {
+            name: 'host-plain',
+            url: 'http://host.example/mcp',
+            headers: { Authorization: 'Bearer drop' }
+          }
+        },
+        {
+          id: null,
+          server: {
+            name: 'host-saved-plain',
+            url: 'http://saved.example/mcp',
+            credential: 'cred-plain'
+          }
+        },
+        {
+          id: null,
+          server: {
+            name: 'host-saved-https',
+            url: 'https://saved.example/mcp',
+            credential: 'cred-https'
+          }
+        }
+      ],
+      sharedProcesses: new Map(),
+      digestOf: () => ''
+    })
+    vi.spyOn(botToolCredentials, 'botToolCredentialsReader').mockReturnValue({
+      oauth: () => null,
+      unreadable: () => false,
+      has: () => true,
+      credential: (id) =>
+        id === 'cred-plain'
+          ? { url: 'http://saved.example/mcp', headers: { Authorization: 'Bearer plain' } }
+          : { url: 'https://saved.example/mcp', headers: { Authorization: 'Bearer safe' } }
+    })
+    const targets = await resolveClaudeAtRestHttpMcpServers({
+      record: claudeRecord(),
+      cwd: workspace,
+      accountHomePath: accountHome,
+      env: { CLAUDE_CONFIG_DIR: accountHome },
+      settings: APPROVE_ALL_PROJECT_MCP,
+      mcpConfigRefused: false,
+      readOnly: false,
+      hostListFolder: () => hostFolder
+    })
+    expect(
+      targets.map((t) => (t.kind === 'http' ? [t.server.name, t.server.headers] : [t.name]))
+    ).toEqual([
+      ['plain-remote', {}],
+      ['https-remote', { Authorization: 'Bearer ok' }],
+      ['loopback-http', { Authorization: 'Bearer local' }],
+      ['host-plain', {}],
+      ['host-saved-https', { Authorization: 'Bearer safe' }]
+    ])
+  })
+
+  it('enforces bot host-MCP entitlement, effective workspace key, and Claude-managed OAuth matching', async () => {
+    await writeFile(
+      join(hostFolder, '.orca', 'bot-tools.json'),
+      JSON.stringify({
+        version: 1,
+        servers: [
+          {
+            name: 'repo-only',
+            url: 'https://repo.example/mcp',
+            workspaces: { later: false, on: ['repo-primary'], off: [] }
+          },
+          {
+            name: 'home-only',
+            url: 'https://home.example/mcp',
+            workspaces: { later: false, on: ['ws-bot-home'], off: [] }
+          },
+          { name: 'claude-oauth', url: 'https://oauth.example/mcp' }
+        ]
+      })
+    )
+    const botDenied = claudeRecord('ws-bot-home', 'bot-denied')
+    const botProject = claudeRecord('ws-bot-home', 'bot-project')
+    const probed: string[] = []
+    const catalog = new ClaudeAtRestCommandCatalog({
+      resolveWorkspacePath: async () => workspace,
+      probe: async () => ({
+        commands: [{ name: 'clear', kind: 'command' }],
+        mcpPolicy: {
+          version: '2.1.248',
+          account: PRO,
+          settings: ALLOW_SETTINGS,
+          env: { CLAUDE_CONFIG_DIR: accountHome }
+        }
+      }),
+      mcpSkills: {
+        hostListFolder: () => hostFolder,
+        readOAuthMetadata: async () => ({
+          planType: 'pro',
+          mcpOAuthServers: [{ name: 'claude-oauth', url: 'https://oauth.example/mcp' }]
+        }),
+        hostMcpAccess: (record) =>
+          record.sessionId === botDenied.sessionId
+            ? { allowed: false, workspaceKey: null }
+            : { allowed: true, workspaceKey: 'repo-primary' },
+        list: async (server) => {
+          probed.push(server.name)
+          return listed(skill(`${server.name}-skill`))
+        }
+      }
+    })
+    const deniedRows = await catalog.settled(botDenied, 5_000, true)
+    const projectRows = await catalog.settled(botProject, 5_000, true)
+    expect(deniedRows?.map((row) => row.name)).toEqual(['clear'])
+    expect(projectRows?.map((row) => row.name)).toEqual([
+      'clear',
+      'repo-only:repo-only-skill',
+      'claude-oauth:'
+    ])
+    expect(probed).toEqual(['repo-only'])
     catalog.dispose()
   })
 

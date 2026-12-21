@@ -4,7 +4,6 @@ import {
   createBotProviderSwitchWiring,
   type BotProviderSwitchSyncOptions
 } from './bot-provider-switch-sync'
-import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
@@ -14,14 +13,7 @@ import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
 import type { BotTurnNoteRead } from './bot-active-work'
-import {
-  createSessionLaunchedToolsStore,
-  sessionHostMcpChanges,
-  sessionLaunchToolsChanged,
-  sessionLaunchToolsOutdated,
-  sessionMcpLaunchTools
-} from '../mcp-servers/session-mcp-launch'
-import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
+import { createBotSessionMcpWiring } from './bot-session-mcp-wiring'
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
@@ -47,10 +39,7 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from './bot-project-runtime-env'
-import {
-  appendBotBoundProjectInstructions,
-  getBotMcpWorkspaceKey
-} from './bot-project-session-context'
+import { appendBotBoundProjectInstructions } from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -101,6 +90,7 @@ export function botStructuredSessionWiring(
     | 'resolveSessionInstructions'
     | 'resolveSessionEnv'
     | 'resolveSessionToolServers'
+    | 'resolveSessionAtRestHostMcpAccess'
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
     | 'resolveSessionOwnSkills'
@@ -137,12 +127,6 @@ export function botStructuredSessionWiring(
     string,
     { ids: readonly string[] | null; disabled?: ReadonlySet<string> }
   >()
-  const launchedTools = createSessionLaunchedToolsStore()
-  const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
-  const botKey = (id: string) => {
-    const bot = botById(launchedBotIds.get(id) ?? '')
-    return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
-  }
   const liveSkills = new Set<string>()
   const disabledOf = (bot: Bot | undefined, store = deps.store()) =>
     bot ? getBotProjectDisabledSkills(bot, store) : undefined
@@ -231,37 +215,7 @@ export function botStructuredSessionWiring(
       onSessionObserved: ownSkills.noteSession,
       getSettings: () => deps.store().getSettings?.() ?? {}
     }),
-    // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
-    resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
-      const bot = botOfRecord(record)
-      const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
-        relays,
-        ...(spawnToken ? { spawnToken } : {}),
-        isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
-        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
-      })
-      launchedTools.set(record.sessionId, launched)
-      if (launched && bot) {
-        launchedBotIds.set(record.sessionId, bot.id)
-      } else {
-        launchedBotIds.delete(record.sessionId)
-      }
-      return tools
-    },
-    launchTools: {
-      changed: async (id) => {
-        const l = launchedTools.get(id)
-        return l ? sessionLaunchToolsChanged(l, sessionHostMcpDelivered(id), botKey(id)) : false
-      },
-      outdated: (id) => {
-        const l = launchedTools.get(id)
-        return l !== undefined && sessionLaunchToolsOutdated(l)
-      },
-      hostChanges: async (id) => {
-        const l = launchedTools.getWithServers(id)
-        return l ? sessionHostMcpChanges(l, sessionHostMcpDelivered(id), botKey(id)) : new Map()
-      }
-    },
+    ...createBotSessionMcpWiring({ botById, botOfRecord, store: deps.store }),
     resolveSessionOwnSkills: async (record) => {
       const bot = botOfRecord(record)
       return bot

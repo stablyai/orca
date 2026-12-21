@@ -19,24 +19,28 @@ import {
   type McpSkillsListing,
   type McpSkillsListOptions
 } from '../../mcp-skills/mcp-skills-listing'
+import type { AtRestCommandPending } from '../../native-chat/agent-session-wire/options/at-rest-command-source'
 import type { ClaudeCliFlag } from '../cli-capabilities/claude-cli-flag-support'
 import { claudeVersionReaches } from '../cli-capabilities/claude-hook-event-versions'
 import {
   CLIENT_COMPOSED_MIN_VER,
-  readClaudePlanTypeForConfigDir
+  readClaudeOAuthMetadataForConfigDir
 } from '../structured/mcp-skills/claude-mcp-skill-session'
 import {
+  createClaudeManagedOAuthMatcher,
   disambiguatedSkillTokens,
-  mcpSkillsPolicy
+  mcpSkillsPolicy,
+  type ClaudeOAuthMetadata
 } from '../structured/mcp-skills/claude-mcp-skills'
 import {
   claudeAtRestMcpStamp,
   resolveClaudeAtRestHttpMcpServers,
+  type ClaudeAtRestHostMcpAccess,
   type ClaudeAtRestMcpServerTarget
 } from './claude-at-rest-mcp-servers'
 
 export { claudeAtRestMcpStamp, resolveClaudeAtRestHttpMcpServers }
-export type { ClaudeAtRestMcpServerTarget }
+export type { ClaudeAtRestHostMcpAccess, ClaudeAtRestMcpServerTarget }
 
 /** Keeps an unreachable HTTP MCP server from hiding Claude's own `/` commands for 45s. */
 const AT_REST_MCP_SKILLS_BUDGET_MS = 4_000
@@ -58,15 +62,22 @@ export type ClaudeAtRestMcpPolicyInputs = {
 
 export type ClaudeAtRestMcpSkillsDeps = {
   readOnlySession?: (sessionId: string) => boolean
+  hostMcpAccess?: (record: AgentSessionRecord) => ClaudeAtRestHostMcpAccess
   resolveServers?: (input: {
     record: AgentSessionRecord
     cwd: string
     accountHomePath: string
     env: NodeJS.ProcessEnv
+    settings?: unknown
     mcpConfigRefused: boolean
     strictMcpConfig: boolean
     readOnly: boolean
+    hostMcpAccess?: ClaudeAtRestHostMcpAccess
   }) => Promise<ClaudeAtRestMcpServerTarget[]>
+  readOAuthMetadata?: (
+    accountHomePath: string,
+    env?: Readonly<Record<string, string>>
+  ) => Promise<ClaudeOAuthMetadata>
   readPlanType?: (
     accountHomePath: string,
     env?: Readonly<Record<string, string>>
@@ -78,7 +89,7 @@ export type ClaudeAtRestMcpSkillsDeps = {
 
 export type ClaudeAtRestMcpSkillsResult = {
   rows: AgentSessionSlashCommand[]
-  pendingUntil?: Promise<boolean>
+  pending?: AtRestCommandPending
 }
 
 const comparePathKey = (value: string): string =>
@@ -100,10 +111,12 @@ export function resolveAtRestClaudePlanReadOptions(
   }
 }
 
-async function readDefaultAtRestPlanType(accountHomePath: string): Promise<string | undefined> {
+async function readDefaultAtRestOAuthMetadata(
+  accountHomePath: string
+): Promise<ClaudeOAuthMetadata> {
   const systemConfigDir =
     getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env)
-  return readClaudePlanTypeForConfigDir(
+  return readClaudeOAuthMetadataForConfigDir(
     accountHomePath,
     resolveAtRestClaudePlanReadOptions(accountHomePath, { systemConfigDir })
   )
@@ -141,6 +154,12 @@ function rowsFromResolvedTargets(
   return rows
 }
 
+function isUsefulLateListing(listing: McpSkillsListing): boolean {
+  return (
+    (listing.status === 'listed' && listing.skills.length > 0) || listing.status === 'unauthorized'
+  )
+}
+
 export async function discoverClaudeAtRestMcpSkills(input: {
   record: AgentSessionRecord
   cwd: string
@@ -156,19 +175,21 @@ export async function discoverClaudeAtRestMcpSkills(input: {
   if (!versionOk) {
     return { rows: [] }
   }
-  const planType = await waitForPromiseWithSignal(
-    (deps?.readPlanType ?? ((dir) => readDefaultAtRestPlanType(dir)))(
-      accountHomePath,
-      policyInputs.env
-    ),
-    signal
-  )
+  const readOAuth =
+    deps?.readOAuthMetadata ??
+    (deps?.readPlanType
+      ? async (dir: string, env?: Readonly<Record<string, string>>) => ({
+          planType: await deps.readPlanType!(dir, env)
+        })
+      : (dir: string) => readDefaultAtRestOAuthMetadata(dir))
+  const oauth = await waitForPromiseWithSignal(readOAuth(accountHomePath, policyInputs.env), signal)
   // Fail-closed: mirror live ClaudeMcpSkills policy, refusing strictPluginOnly (no user/project/host servers).
-  const policy = mcpSkillsPolicy(policyInputs.settings, policyInputs.account, planType)
+  const policy = mcpSkillsPolicy(policyInputs.settings, policyInputs.account, oauth?.planType)
   if (!policy?.allowed || policy.strictPluginOnly) {
     return { rows: [] }
   }
   const readOnly = deps?.readOnlySession?.(record.sessionId) === true
+  const hostMcpAccess = deps?.hostMcpAccess?.(record)
   const env: NodeJS.ProcessEnv = policyInputs.env ?? process.env
   const targets = await waitForPromiseWithSignal(
     (
@@ -180,44 +201,67 @@ export async function discoverClaudeAtRestMcpSkills(input: {
       cwd,
       accountHomePath,
       env,
+      settings: policyInputs.settings,
       mcpConfigRefused: policyInputs.mcpConfigRefused === true,
       strictMcpConfig: policyInputs.strictMcpConfig === true,
-      readOnly
+      readOnly,
+      ...(hostMcpAccess ? { hostMcpAccess } : {})
     }),
     signal
   )
   if (targets.length === 0) {
     return { rows: [] }
   }
+  const usesClaudeManagedOAuth = createClaudeManagedOAuthMatcher(oauth?.mcpOAuthServers)
   const list = deps?.list ?? mcpSkillsListings.list.bind(mcpSkillsListings)
   const budgetMs = deps?.budgetMs ?? AT_REST_MCP_SKILLS_BUDGET_MS
-  let timedOut = false
-  let lateHasSkills = false
+  const enrichment = new AbortController()
+  const onScanAbort = (): void => enrichment.abort(signal.reason)
+  if (signal.aborted) {
+    enrichment.abort(signal.reason)
+  } else {
+    signal.addEventListener('abort', onScanAbort, { once: true })
+  }
+  let snapshotTaken = false
+  let lateDirty = false
   let remaining = 0
+  const updateListeners = new Set<(rows: AgentSessionSlashCommand[]) => void>()
   const resolved: { target: ClaudeAtRestMcpServerTarget; listing: McpSkillsListing | null }[] =
     targets.map((target) => ({ target, listing: null }))
   const pending = targets.map(async (target, index) => {
     if (target.kind !== 'http') {
       return
     }
+    if (usesClaudeManagedOAuth(target.server)) {
+      resolved[index] = { target, listing: { status: 'unauthorized' } }
+      return
+    }
     remaining += 1
     try {
-      const listing = await list(target.server, { priority: 'background', signal }).catch(
-        (): McpSkillsListing => ({ status: 'none' })
-      )
-      if (!timedOut) {
-        resolved[index] = { target, listing }
-      } else if (
-        (listing.status === 'listed' && listing.skills.length > 0) ||
-        listing.status === 'unauthorized'
-      ) {
-        lateHasSkills = true
+      const listing = await list(target.server, {
+        priority: 'background',
+        signal: enrichment.signal
+      }).catch((): McpSkillsListing => ({ status: 'none' }))
+      if (enrichment.signal.aborted) {
+        return
+      }
+      resolved[index] = { target, listing }
+      if (snapshotTaken && isUsefulLateListing(listing)) {
+        if (updateListeners.size === 0) {
+          lateDirty = true
+        } else {
+          const nextRows = rowsFromResolvedTargets(resolved)
+          for (const listener of updateListeners) {
+            listener(nextRows)
+          }
+        }
       }
     } finally {
       remaining -= 1
     }
   })
   const allSettled = Promise.all(pending)
+  let timedOut = false
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await waitForPromiseWithSignal(
@@ -234,10 +278,31 @@ export async function discoverClaudeAtRestMcpSkills(input: {
     )
   } finally {
     clearTimeout(timer)
+    signal.removeEventListener('abort', onScanAbort)
   }
-  const pendingUntil = timedOut && remaining > 0 ? allSettled.then(() => lateHasSkills) : undefined
-  return {
-    rows: rowsFromResolvedTargets(resolved),
-    ...(pendingUntil ? { pendingUntil } : {})
+  const rows = rowsFromResolvedTargets(resolved)
+  snapshotTaken = true
+  if (timedOut && remaining > 0 && !enrichment.signal.aborted) {
+    return {
+      rows,
+      pending: {
+        done: allSettled.then(() => undefined),
+        onUpdate: (listener) => {
+          updateListeners.add(listener)
+          if (lateDirty && !enrichment.signal.aborted) {
+            lateDirty = false
+            listener(rowsFromResolvedTargets(resolved))
+          }
+          return () => {
+            updateListeners.delete(listener)
+          }
+        },
+        cancel: () => {
+          updateListeners.clear()
+          enrichment.abort()
+        }
+      }
+    }
   }
+  return { rows }
 }

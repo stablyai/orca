@@ -294,4 +294,116 @@ describe('MCP skills manifest & listing invariants', () => {
     expect(await listings.list(HTTP)).toEqual({ status: 'unauthorized' })
     expect(calls).toBe(2)
   })
+
+  it('keeps shared queued background probes alive until all background callers abort', async () => {
+    const started: string[] = []
+    const gates = new Map<string, () => void>()
+    const listings = new McpSkillsListings(async (server) => {
+      started.push(server.name)
+      await new Promise<void>((resolve) => {
+        gates.set(server.name, resolve)
+      })
+      return {
+        request: async (method) =>
+          method === 'server/discover'
+            ? {
+                supportedVersions: ['2026-07-28'],
+                capabilities: {
+                  resources: {},
+                  extensions: { 'io.modelcontextprotocol/skills': {} }
+                }
+              }
+            : { skills: [listedSkill('shared-ok')] },
+        close: () => {}
+      }
+    })
+    const srv = (name: string) => ({ ...HTTP, name })
+
+    const bg1 = listings.list(srv('bg1'), { priority: 'background' })
+    const bg2 = listings.list(srv('bg2'), { priority: 'background' })
+    const abortA = new AbortController()
+    const abortB = new AbortController()
+    const sharedA = listings.list(srv('shared'), { priority: 'background', signal: abortA.signal })
+    const sharedB = listings.list(srv('shared'), { priority: 'background', signal: abortB.signal })
+    const abortC1 = new AbortController()
+    const abortC2 = new AbortController()
+    const bothAbort1 = listings.list(srv('both-abort'), {
+      priority: 'background',
+      signal: abortC1.signal
+    })
+    const bothAbort2 = listings.list(srv('both-abort'), {
+      priority: 'background',
+      signal: abortC2.signal
+    })
+
+    expect(started).toEqual(['bg1', 'bg2'])
+    abortA.abort()
+    expect(await sharedA).toEqual({ status: 'none' })
+    abortC1.abort()
+    abortC2.abort()
+    expect(await bothAbort1).toEqual({ status: 'none' })
+    expect(await bothAbort2).toEqual({ status: 'none' })
+
+    gates.get('bg1')!()
+    gates.get('bg2')!()
+    await Promise.all([bg1, bg2])
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(started).toContain('shared')
+    expect(started).not.toContain('both-abort')
+    gates.get('shared')!()
+    expect(await sharedB).toMatchObject({ status: 'listed' })
+  })
+
+  it('does not let a background failure poison live lookups and keeps live slots unblocked by slow background probes', async () => {
+    let calls = 0
+    const listings = new McpSkillsListings(async () => {
+      calls += 1
+      if (calls === 1) {
+        throw new Error('temporary network outage')
+      }
+      return {
+        request: async (method) =>
+          method === 'server/discover'
+            ? {
+                supportedVersions: ['2026-07-28'],
+                capabilities: {
+                  resources: {},
+                  extensions: { 'io.modelcontextprotocol/skills': {} }
+                }
+              }
+            : { skills: [listedSkill('recovered')] },
+        close: () => {}
+      }
+    })
+    expect(await listings.list(HTTP, { priority: 'background' })).toEqual({ status: 'none' })
+    expect(await listings.list(HTTP, { priority: 'background' })).toEqual({ status: 'none' })
+    expect(calls).toBe(1)
+    expect(await listings.list(HTTP, { priority: 'live' })).toMatchObject({ status: 'listed' })
+    expect(calls).toBe(2)
+
+    const started: string[] = []
+    const gates = new Map<string, () => void>()
+    const isolated = new McpSkillsListings(async (server) => {
+      started.push(server.name)
+      await new Promise<void>((resolve) => {
+        gates.set(server.name, resolve)
+      })
+      return {
+        request: async () => ({
+          supportedVersions: ['2026-07-28'],
+          capabilities: { resources: {}, extensions: { 'io.modelcontextprotocol/skills': {} } }
+        }),
+        close: () => {}
+      }
+    })
+    const srv = (name: string) => ({ ...HTTP, name })
+    const slowBg1 = isolated.list(srv('slow-bg1'), { priority: 'background' })
+    const slowBg2 = isolated.list(srv('slow-bg2'), { priority: 'background' })
+    const lives = [1, 2, 3, 4].map((n) => isolated.list(srv(`live-${n}`), { priority: 'live' }))
+    expect(started).toEqual(['slow-bg1', 'slow-bg2', 'live-1', 'live-2', 'live-3', 'live-4'])
+    for (const resolve of gates.values()) {
+      resolve()
+    }
+    await Promise.all([slowBg1, slowBg2, ...lives])
+  })
 })

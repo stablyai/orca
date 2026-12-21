@@ -1,10 +1,11 @@
-const MAX_CONCURRENT_PROBES = 4
+const MAX_LIVE_PROBES = 4
 const MAX_BACKGROUND_PROBES = 2
 
 export type McpSkillsProbePriority = 'live' | 'background'
 
 export type McpSkillsProbeHandle = {
   promote: () => void
+  addBackgroundCaller: (signal?: AbortSignal) => void
 }
 
 type QueuedProbe = {
@@ -13,9 +14,38 @@ type QueuedProbe = {
   started: boolean
   admit: () => void
   promote: () => void
+  addBackgroundCaller: (signal?: AbortSignal) => void
 }
 
-/** Bounds MCP skill probes while reserving half the slots for live chats and letting queued background probes abort. */
+/** Resolves promptly with `fallback` when a background caller aborts without cancelling shared work. */
+export function raceBackgroundAbort<T>(
+  work: Promise<T>,
+  signal: AbortSignal | undefined,
+  fallback: T
+): Promise<T> {
+  if (!signal) {
+    return work
+  }
+  if (signal.aborted) {
+    return Promise.resolve(fallback)
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => resolve(fallback)
+    signal.addEventListener('abort', onAbort, { once: true })
+    work.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
+}
+
+/** Bounds MCP skill probes while keeping live capacity isolated and ref-counting shared background callers. */
 export class McpSkillsProbeQueue {
   private activeLiveProbes = 0
   private activeBackgroundProbes = 0
@@ -29,42 +59,80 @@ export class McpSkillsProbeQueue {
     onWithdraw: () => void
   }): McpSkillsProbeHandle {
     const { priority, signal, run, onWithdraw } = input
-    const cleanupAbort = (): void => signal?.removeEventListener('abort', onAbort)
+    let activeBackgroundCallers = 0
+    let withdrawn = false
+    const cleanups: (() => void)[] = []
+    const cleanupAll = (): void => {
+      for (const cleanup of cleanups.splice(0)) {
+        cleanup()
+      }
+    }
     const removeFrom = (queue: QueuedProbe[]): void => {
       const index = queue.indexOf(task)
       if (index !== -1) {
         queue.splice(index, 1)
       }
     }
-    const onAbort = (): void => {
-      if (task.started || task.promoted || task.priority !== 'background') {
+    const addBackgroundCaller = (callerSignal?: AbortSignal): void => {
+      if (task.started || task.promoted || withdrawn || callerSignal?.aborted) {
         return
       }
-      cleanupAbort()
-      removeFrom(this.backgroundQueue)
-      onWithdraw()
+      activeBackgroundCallers += 1
+      if (!callerSignal) {
+        return
+      }
+      let detached = false
+      const detach = (): void => {
+        if (detached) {
+          return
+        }
+        detached = true
+        callerSignal.removeEventListener('abort', onCallerAbort)
+      }
+      const onCallerAbort = (): void => {
+        if (
+          detached ||
+          task.started ||
+          task.promoted ||
+          withdrawn ||
+          task.priority !== 'background'
+        ) {
+          return
+        }
+        detach()
+        activeBackgroundCallers -= 1
+        if (activeBackgroundCallers === 0) {
+          withdrawn = true
+          cleanupAll()
+          removeFrom(this.backgroundQueue)
+          onWithdraw()
+        }
+      }
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true })
+      cleanups.push(detach)
     }
     const task: QueuedProbe = {
       priority,
       promoted: false,
       started: false,
+      addBackgroundCaller,
       promote: () => {
-        if (task.started || task.promoted || task.priority !== 'background') {
+        if (task.started || task.promoted || withdrawn || task.priority !== 'background') {
           return
         }
         task.promoted = true
         task.priority = 'live'
-        cleanupAbort()
+        cleanupAll()
         removeFrom(this.backgroundQueue)
         this.liveQueue.push(task)
         this.drain()
       },
       admit: () => {
-        if (task.started) {
+        if (task.started || withdrawn) {
           return
         }
         task.started = true
-        cleanupAbort()
+        cleanupAll()
         const isLive = task.priority === 'live'
         if (isLive) {
           this.activeLiveProbes += 1
@@ -88,30 +156,31 @@ export class McpSkillsProbeQueue {
         })
       }
     }
-    if (priority === 'background' && signal) {
-      signal.addEventListener('abort', onAbort, { once: true })
-    }
     if (priority === 'live') {
       this.liveQueue.push(task)
     } else {
+      addBackgroundCaller(signal)
+      if (activeBackgroundCallers === 0) {
+        withdrawn = true
+        onWithdraw()
+        return { promote: task.promote, addBackgroundCaller }
+      }
       this.backgroundQueue.push(task)
     }
     this.drain()
-    return { promote: task.promote }
+    return { promote: task.promote, addBackgroundCaller }
   }
 
   private drain(): void {
-    while (
-      this.liveQueue.length > 0 &&
-      this.activeLiveProbes + this.activeBackgroundProbes < MAX_CONCURRENT_PROBES
-    ) {
+    // Slow background probes never occupy the full live budget.
+    while (this.liveQueue.length > 0 && this.activeLiveProbes < MAX_LIVE_PROBES) {
       this.liveQueue.shift()!.admit()
     }
     while (
       this.liveQueue.length === 0 &&
       this.backgroundQueue.length > 0 &&
-      this.activeLiveProbes + this.activeBackgroundProbes < MAX_CONCURRENT_PROBES &&
-      this.activeBackgroundProbes < MAX_BACKGROUND_PROBES
+      this.activeBackgroundProbes < MAX_BACKGROUND_PROBES &&
+      this.activeLiveProbes + this.activeBackgroundProbes < MAX_LIVE_PROBES
     ) {
       this.backgroundQueue.shift()!.admit()
     }

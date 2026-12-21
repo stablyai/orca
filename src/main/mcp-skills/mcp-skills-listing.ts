@@ -17,6 +17,7 @@ import {
 
 import {
   McpSkillsProbeQueue,
+  raceBackgroundAbort,
   type McpSkillsProbeHandle,
   type McpSkillsProbePriority
 } from './mcp-skills-probe-queue'
@@ -161,6 +162,8 @@ type Cached = {
   serverName: string
   expiresAt: number
   listing?: McpSkillsListing
+  backgroundFailureOnly?: boolean
+  wasLive?: boolean
   pending?: Promise<McpSkillsListing>
   queuedTask?: McpSkillsProbeHandle
 }
@@ -203,11 +206,21 @@ export class McpSkillsListings {
     const cached = this.cached.get(key)
     if (cached?.pending) {
       if (priority === 'live') {
+        cached.wasLive = true
         cached.queuedTask?.promote()
+        return cached.pending
       }
-      return cached.pending
+      if (signal?.aborted) {
+        return Promise.resolve(cached.listing ?? { status: 'none' })
+      }
+      cached.queuedTask?.addBackgroundCaller(signal)
+      return raceBackgroundAbort(cached.pending, signal, cached.listing ?? { status: 'none' })
     }
-    if (cached?.listing && cached.expiresAt > this.now()) {
+    if (
+      cached?.listing &&
+      cached.expiresAt > this.now() &&
+      !(priority === 'live' && cached.backgroundFailureOnly)
+    ) {
       return Promise.resolve(cached.listing)
     }
     if (priority === 'background' && signal?.aborted) {
@@ -216,6 +229,7 @@ export class McpSkillsListings {
     const entry: Cached = {
       serverName: server.name,
       expiresAt: 0,
+      wasLive: priority === 'live',
       ...(cached?.listing ? { listing: cached.listing } : {})
     }
     const pending = new Promise<McpSkillsListing>((resolve) => {
@@ -236,29 +250,41 @@ export class McpSkillsListings {
         run: async () => {
           entry.queuedTask = undefined
           const probeSignal = timeoutSignal(undefined, MCP_SKILLS_LIST_TIMEOUT_MS)
-          const { listing, ttlMs } = await withConnection(
+          const { listing, ttlMs, transientFailure } = await withConnection(
             server,
             probeSignal,
             (conn) => listSkills(conn, probeSignal),
             this.open
-          ).catch((error: unknown) => {
-            if (error instanceof McpSkillsUnauthorizedError) {
-              // Same request keeps failing auth; re-probing can trip server IP bans.
-              return { listing: { status: 'unauthorized' as const }, ttlMs: Infinity }
+          ).then(
+            (res) => ({ ...res, transientFailure: false }),
+            (error: unknown) => {
+              if (error instanceof McpSkillsUnauthorizedError) {
+                // Same request keeps failing auth; re-probing can trip server IP bans.
+                return {
+                  listing: { status: 'unauthorized' as const },
+                  ttlMs: Infinity,
+                  transientFailure: false
+                }
+              }
+              const reason = error instanceof Error ? error.message : String(error)
+              console.warn(`[mcp-skills] ${server.name}: skills could not be listed (${reason})`)
+              const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
+              // Never respawn a failed/timed-out stdio server on a timer; re-probe only on invalidateServer.
+              const ttlMs =
+                server.transport === 'stdio' ? Infinity : timedOut ? DEFAULT_TTL_MS : FAILED_TTL_MS
+              return {
+                listing: cached?.listing ?? { status: 'none' as const },
+                ttlMs,
+                transientFailure: true
+              }
             }
-            const reason = error instanceof Error ? error.message : String(error)
-            console.warn(`[mcp-skills] ${server.name}: skills could not be listed (${reason})`)
-            const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
-            // Never respawn a failed/timed-out stdio server on a timer; re-probe only on invalidateServer.
-            const ttlMs =
-              server.transport === 'stdio' ? Infinity : timedOut ? DEFAULT_TTL_MS : FAILED_TTL_MS
-            return { listing: cached?.listing ?? { status: 'none' as const }, ttlMs }
-          })
+          )
           if (this.cached.get(key) === entry) {
             this.writeCache(key, {
               serverName: server.name,
               listing,
-              expiresAt: this.now() + ttlMs
+              expiresAt: this.now() + ttlMs,
+              ...(transientFailure && !entry.wasLive ? { backgroundFailureOnly: true } : {})
             })
           }
           resolve(listing)
@@ -267,7 +293,9 @@ export class McpSkillsListings {
     })
     entry.pending = pending
     this.writeCache(key, entry)
-    return pending
+    return priority === 'background'
+      ? raceBackgroundAbort(pending, signal, cached?.listing ?? { status: 'none' })
+      : pending
   }
 }
 

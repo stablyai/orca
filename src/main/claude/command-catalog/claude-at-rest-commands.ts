@@ -54,16 +54,28 @@ export class ClaudeAtRestCommandCatalog extends AtRestCommandCatalog {
         isLegacyAgentSessionAccountHome(record.accountHome),
       resolveWorkspacePath: deps.resolveWorkspacePath,
       ...(deps.resolveAccountHome ? { resolveAccountHome: deps.resolveAccountHome } : {}),
-      ...(deps.mcpSkills?.readOnlySession
+      ...(deps.mcpSkills?.readOnlySession || deps.mcpSkills?.hostMcpAccess
         ? {
-            cacheScope: (record) =>
-              deps.mcpSkills?.readOnlySession?.(record.sessionId) ? 'read-only' : undefined
+            cacheScope: (record) => {
+              const readOnly = deps.mcpSkills?.readOnlySession?.(record.sessionId) === true
+              const hostAccess = deps.mcpSkills?.hostMcpAccess?.(record)
+              return JSON.stringify([
+                readOnly,
+                hostAccess?.allowed ?? null,
+                hostAccess?.workspaceKey ?? null
+              ])
+            }
           }
         : {}),
       ...(deps.probe || deps.mcpSkills
         ? {
             stamp: (record, cwd) =>
-              claudeAtRestMcpStamp(record, cwd, deps.mcpSkills?.hostListFolder)
+              claudeAtRestMcpStamp(
+                record,
+                cwd,
+                deps.mcpSkills?.hostListFolder,
+                deps.mcpSkills?.hostMcpAccess?.(record)
+              )
           }
         : {}),
       scan: (record, cwd, isCurrent, _generation, signal, admitted, demand) =>
@@ -125,10 +137,22 @@ async function scanClaudeAtRest(
             signal,
             deps: deps.mcpSkills
           })
+          const mcpPending = mcpResult.pending
           return {
             commands: mergeClaudeMcpSkillRows(baseCommands, mcpResult.rows) ?? baseCommands,
             fromAgent: true,
-            ...(mcpResult.pendingUntil ? { pendingUntil: mcpResult.pendingUntil } : {})
+            ...(mcpPending
+              ? {
+                  pending: {
+                    done: mcpPending.done,
+                    onUpdate: (publish) =>
+                      mcpPending.onUpdate((rows) =>
+                        publish(mergeClaudeMcpSkillRows(baseCommands, rows) ?? baseCommands)
+                      ),
+                    cancel: mcpPending.cancel
+                  }
+                }
+              : {})
           }
         } catch (error) {
           if (signal.aborted || !isCurrent()) {

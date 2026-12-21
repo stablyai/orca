@@ -1,14 +1,72 @@
 import { stat } from 'node:fs/promises'
+import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { atRestCommandContextReady } from './at-rest-command-context'
-import type { AtRestCommandSource } from './at-rest-command-source'
+import type { AtRestCommandStamped } from './at-rest-command-stamp'
+import type {
+  AtRestCommandPending,
+  AtRestCommandScan,
+  AtRestCommandSource
+} from './at-rest-command-source'
+
+export type AtRestCommandPendingHandle = {
+  cancel: () => void
+}
 
 type PendingEntry = {
-  pending?: boolean
-  pendingWork?: Promise<boolean>
+  commands?: AgentSessionSlashCommand[]
+  fromAgent?: boolean
+  needsExplicitRescan?: boolean
+  scannedAt: number
+  failures: number
+  stamped?: AtRestCommandStamped
+  pending?: AtRestCommandPendingHandle
+}
+
+/** Cancels and detaches any active background enrichment owned by `entry`. */
+export function clearAtRestPendingWork(entry: Pick<PendingEntry, 'pending'>): void {
+  const active = entry.pending
+  if (!active) {
+    return
+  }
+  entry.pending = undefined
+  active.cancel()
+}
+
+/** Commits a scan result, notifies listeners on change, and attaches any pending background enrichment. */
+export function applyAtRestScanResult(
+  entry: PendingEntry,
+  result: AtRestCommandScan & { stamped?: AtRestCommandStamped },
+  options: {
+    scannedAt: number
+    isCurrent: () => boolean
+    owns: () => boolean
+    notify: () => void
+  }
+): void {
+  const { commands, fromAgent, stamped, needsExplicitRescan, pending } = result
+  if (!options.isCurrent()) {
+    pending?.cancel()
+    return
+  }
+  entry.scannedAt = options.scannedAt
+  entry.failures = 0
+  entry.stamped = stamped
+  entry.needsExplicitRescan = needsExplicitRescan === true
+  // Refresh settles even when fallback cannot supersede an agent-provided list.
+  if (entry.fromAgent && !fromAgent) {
+    pending?.cancel()
+    return
+  }
+  entry.fromAgent = fromAgent
+  if (JSON.stringify(commands) !== JSON.stringify(entry.commands)) {
+    entry.commands = commands
+    options.notify()
+  }
+  trackAtRestPendingWork(entry, pending, options.owns, options.notify)
 }
 
 /** Resolves launch directory and account for one scan; returns null when the folder is definitively absent. */
@@ -43,36 +101,42 @@ export async function prepareAtRestScanContext(
   return { cwd, chat: { ...record, accountHome } }
 }
 
-/** Keeps `pending` raised until background enrichment finishes, then rescans only when it changed output. */
+/** Tracks pending enrichment with cancellation ownership, incremental updates, and completion notifications. */
 export function trackAtRestPendingWork(
   entry: PendingEntry,
-  pendingUntil: Promise<boolean> | undefined,
+  pending: AtRestCommandPending | undefined,
   owns: () => boolean,
-  onRescan: () => void
+  notify: () => void
 ): void {
-  if (!pendingUntil) {
-    entry.pending = false
-    entry.pendingWork = undefined
+  clearAtRestPendingWork(entry)
+  if (!pending) {
     return
   }
-  entry.pending = true
-  entry.pendingWork = pendingUntil
-  void pendingUntil.then(
-    (shouldRescan) => {
-      if (!owns() || entry.pendingWork !== pendingUntil) {
-        return
-      }
-      entry.pending = false
-      entry.pendingWork = undefined
-      if (shouldRescan) {
-        onRescan()
-      }
-    },
-    () => {
-      if (owns() && entry.pendingWork === pendingUntil) {
-        entry.pending = false
-        entry.pendingWork = undefined
-      }
+  let unsubscribe = (): void => {}
+  const handle: AtRestCommandPendingHandle = {
+    cancel: () => {
+      unsubscribe()
+      pending.cancel()
     }
-  )
+  }
+  entry.pending = handle
+  unsubscribe = pending.onUpdate((commands) => {
+    if (!owns() || entry.pending !== handle) {
+      return
+    }
+    if (JSON.stringify(commands) === JSON.stringify(entry.commands)) {
+      return
+    }
+    entry.commands = commands
+    notify()
+  })
+  const finish = (): void => {
+    if (!owns() || entry.pending !== handle) {
+      return
+    }
+    unsubscribe()
+    entry.pending = undefined
+    notify()
+  }
+  void pending.done.then(finish, finish)
 }
