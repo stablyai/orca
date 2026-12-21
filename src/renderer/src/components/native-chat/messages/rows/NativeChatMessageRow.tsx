@@ -19,6 +19,10 @@ import { NativeChatAutomationResultRow } from '../../automation-run/NativeChatAu
 import { NativeChatWaitEndedRow, NativeChatWaitRow } from '../../automation-run/NativeChatWaitRow'
 import { NativeChatAutomationSavedRow } from '../../automation-run/NativeChatAutomationSavedRow'
 import { NativeChatBotItemNoteRow } from '../../bot-items/NativeChatBotItemNoteRow'
+import { NativeChatBotItemStatusRow } from '../../bot-items/NativeChatBotItemStatusRow'
+import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
+import { isAgentOwnItemStatusNote } from '../../../../../../shared/bots/bot-item-note'
+import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NativeChatAutomationRunRow } from '../../automation-run/NativeChatAutomationRunRow'
 import { mergedRunFailures } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
 import { NativeChatNoticeRow } from '../notices/NativeChatNoticeRow'
@@ -63,6 +67,7 @@ export type NativeChatDeliveryNotice =
       sending?: true
       targetAgent?: AgentType
       text: string
+      content?: React.ReactNode
       detail?: string
       failureKind?: string
       /** A not-signed-in rejection, for the line's Sign in. */
@@ -243,6 +248,21 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   }
 
   if (message.botItemNote) {
+    const asked = nativeChatBotNoteAskedItems(message.botItemNote)
+    if (asked.length > 0) {
+      return (
+        <div ref={rowRef} data-native-chat-message-id={message.id}>
+          <NativeChatBotNeedsYouCards items={asked} ownerBotId={message.botItemNote.owner?.botId} />
+        </div>
+      )
+    }
+    if (!message.botItemNote.run && isAgentOwnItemStatusNote(message.botItemNote)) {
+      return (
+        <div ref={rowRef} data-native-chat-message-id={message.id}>
+          <NativeChatBotItemStatusRow note={message.botItemNote} />
+        </div>
+      )
+    }
     return (
       <div ref={rowRef} data-native-chat-message-id={message.id}>
         <NativeChatBotItemNoteRow
@@ -351,7 +371,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   if (providerFrame) {
     return (
       <div ref={rowRef}>
-        <ProviderFrameRow block={providerFrame} />
+        <ProviderFrameRow block={providerFrame} revealChevronOnHover />
       </div>
     )
   }

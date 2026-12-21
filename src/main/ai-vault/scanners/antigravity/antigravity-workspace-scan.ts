@@ -106,6 +106,29 @@ export function collectAntigravityCandidateIds(
   return byHistoryPath
 }
 
+function collectAntigravitySlotJournalCwds(
+  discoveries: readonly SessionFileDiscovery[]
+): Map<string, Map<string, string>> | null {
+  let byHistoryPath: Map<string, Map<string, string>> | null = null
+  for (const discovery of discoveries) {
+    if (!discovery.antigravitySlotJournalCwds?.size) {
+      continue
+    }
+    byHistoryPath ??= new Map()
+    for (const [historyPath, convCwds] of discovery.antigravitySlotJournalCwds) {
+      let merged = byHistoryPath.get(historyPath)
+      if (!merged) {
+        merged = new Map()
+        byHistoryPath.set(historyPath, merged)
+      }
+      for (const [convId, cwd] of convCwds) {
+        merged.set(convId, cwd)
+      }
+    }
+  }
+  return byHistoryPath
+}
+
 export type AntigravityWorkspaceScanContext = {
   resolver: AntigravityWorkspaceResolver
   /** Create a fresh resolver sharing this scan's DB handle and index cache without stale per-pass misses. */
@@ -139,6 +162,7 @@ export async function withAntigravityWorkspaceScan<T>(
     onIssue: args.onIssue
   })
   const failedMetadataRoots = new Set<string>()
+  const slotJournalCwds = collectAntigravitySlotJournalCwds(args.discoveries)
   let lazyCandidateIds: Map<string, Set<string>> | null = null
   const getCandidateIds =
     args.candidateIds ??
@@ -176,6 +200,12 @@ export async function withAntigravityWorkspaceScan<T>(
             ? {
                 readOpeningPrompt: (filePath: string, onError?: () => void) =>
                   readAntigravityOpeningPrompt(filePath, args.signal, onError)
+              }
+            : {}),
+          ...(slotJournalCwds
+            ? {
+                slotJournalCwd: (historyPath: string, sessionId: string) =>
+                  slotJournalCwds.get(historyPath)?.get(sessionId) ?? null
               }
             : {})
         }

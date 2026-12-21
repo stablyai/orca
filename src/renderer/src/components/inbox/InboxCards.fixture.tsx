@@ -1,4 +1,3 @@
-import { dismissQuickReplyNavTip } from '../bots/items/BotItemQuickReplyNavTip'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { QuestionEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import { InboxDayList } from './InboxDayList'
@@ -29,7 +28,6 @@ const card = ({ entry }: { entry: QuestionEntry }): React.JSX.Element => (
 /** Questions under day headings: quick replies and the model in the header, free text, a long title. */
 export const allKinds = defineFixture({
   width: 360,
-  setup: dismissQuickReplyNavTip,
   render: () => (
     <div className="bg-sidebar px-2 py-3">
       <InboxDayList items={items} at={({ entry }) => entry.createdAt} render={card} />
@@ -40,7 +38,6 @@ export const allKinds = defineFixture({
 /** The panel with its header and what waits in it. */
 export const panel = defineFixture({
   width: 360,
-  setup: dismissQuickReplyNavTip,
   render: () => (
     <div className="bg-sidebar">
       <InboxPage

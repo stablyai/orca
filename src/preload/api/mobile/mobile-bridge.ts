@@ -9,7 +9,13 @@ import type { PreloadApi } from '../../api-types'
 
 export const mobileApi = {
   listNetworkInterfaces: (): Promise<{
-    interfaces: { name: string; address: string; hasDefaultRoute?: boolean; tunnel?: boolean }[]
+    interfaces: {
+      name: string
+      address: string
+      hasDefaultRoute?: boolean
+      tunnel?: boolean
+      tailscale?: boolean
+    }[]
   }> => ipcRenderer.invoke('mobile:listNetworkInterfaces'),
 
   getPairingQR: (args?: {

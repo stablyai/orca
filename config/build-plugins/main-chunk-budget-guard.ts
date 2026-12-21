@@ -1,4 +1,10 @@
 import type { Plugin, Rollup } from 'vite'
+import { assertIntegrationsChunkIsolated } from './main-chunk-integrations-guard'
+import {
+  assertBrowserHubInLazyBrowserChunk,
+  assertBrowserHubOutOfPreWhenReady
+} from './main-chunk-browser-startup-guard'
+import { assertIsolatedLazyChunks } from './main-chunk-lazy-root-guard'
 import {
   assertDeferredPluginAndBackendReadyIsolation,
   collectChunkClosure
@@ -8,6 +14,7 @@ import {
   MAX_PRE_WHEN_READY_CHUNKS,
   MAX_TOTAL_MAIN_CHUNKS,
   MAX_UNPACKED_MAIN_CHUNKS,
+  PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
@@ -30,8 +37,15 @@ function isUnpackedMainChunkFile(fileName: string): boolean {
   return fileName.startsWith(`chunks/${UNPACKED_CHUNK_PREFIX}`) && fileName.endsWith('.js')
 }
 
-function isPackedLazyMainChunkFile(fileName: string): boolean {
+function isMainLazyChunkFile(fileName: string): boolean {
   return fileName.startsWith(`chunks/${PACKED_LAZY_CHUNK_PREFIX}`) && fileName.endsWith('.js')
+}
+
+function isAnyPackedLazyChunkFile(fileName: string): boolean {
+  return (
+    isMainLazyChunkFile(fileName) ||
+    (fileName.startsWith(`chunks/${PACKED_BACKEND_LAZY_CHUNK_PREFIX}`) && fileName.endsWith('.js'))
+  )
 }
 
 function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']): void {
@@ -199,9 +213,31 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         )
       }
 
-      assertDeferredPluginAndBackendReadyIsolation(allMainChunks, byFileName, (id) =>
-        this.getModuleInfo(id)
+      const guardedEntries = ['index', 'backend-entry']
+        .map((name) => entryByName.get(name))
+        .filter((entry): entry is OutputChunk => entry !== undefined)
+      assertDeferredPluginAndBackendReadyIsolation(
+        allMainChunks,
+        byFileName,
+        (id) => this.getModuleInfo(id),
+        guardedEntries
       )
+      assertIsolatedLazyChunks(allMainChunks, byFileName)
+      assertIntegrationsChunkIsolated(allMainChunks, byFileName)
+      assertBrowserHubInLazyBrowserChunk(byFileName)
+
+      const backendEntry = entryByName.get('backend-entry')
+      if (backendEntry) {
+        const leakedBackendLazy = collectChunkClosure(backendEntry, byFileName, false).filter(
+          (chunk) => isAnyPackedLazyChunkFile(chunk.fileName)
+        )
+        if (leakedBackendLazy.length > 0) {
+          throw new Error(
+            `[main-chunk-budget-guard] lazy chunk(s) entered backend-entry synchronous startup closure: ` +
+              `${leakedBackendLazy.map((c) => c.fileName).join(', ')}`
+          )
+        }
+      }
 
       const indexEntry = entryByName.get('index')
       let preWhenReadyChunks: OutputChunk[] = []
@@ -219,7 +255,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         }
 
         const leakedLazy = preWhenReadyChunks.filter((chunk) =>
-          isPackedLazyMainChunkFile(chunk.fileName)
+          isAnyPackedLazyChunkFile(chunk.fileName)
         )
         if (leakedLazy.length > 0) {
           throw new Error(
@@ -228,10 +264,12 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
           )
         }
 
+        assertBrowserHubOutOfPreWhenReady(preWhenReadyChunks)
+
         const allIndexChunks = collectChunkClosure(indexEntry, byFileName, true).filter((chunk) =>
           isMainChunkFile(chunk.fileName)
         )
-        lazyChunks = allIndexChunks.filter((chunk) => isPackedLazyMainChunkFile(chunk.fileName))
+        lazyChunks = allIndexChunks.filter((chunk) => isMainLazyChunkFile(chunk.fileName))
         if (lazyChunks.length === 0) {
           throw new Error(
             `[main-chunk-budget-guard] expected deferred ${PACKED_LAZY_CHUNK_PREFIX}* chunks in ` +

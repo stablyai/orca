@@ -10,6 +10,7 @@ export type ProfileStateWriterConnectionOptions = {
   slowWarningMs?: number
   onFailure?: (error: Error) => void
   onSaveDelayChanged?: (delayed: boolean) => void
+  onSlowInitialization?: () => void
   reportInitializationFailure?: boolean
   /** Monotonic clock; replace in tests to model stalled main loops. */
   clock?: () => number

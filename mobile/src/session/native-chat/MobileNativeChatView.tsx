@@ -291,13 +291,15 @@ export function MobileNativeChatView({
   const footer = mobileNativeChatListFooter({
     awaitingInput,
     liveLine: turns.liveLine,
+    gapAbove: turns.footerGap,
     agent,
     onToggleReasoning: turns.onToggleReasoning,
     fontScale,
     waitingRows: turns.waitingRows,
     renderRow: renderItem
   })
-  const emptyState = mobileNativeChatEmptyState(status, agent, t, error, sessionLive, clearing)
+  const emptyAgent = pickedTargetSelection?.agent ?? agent
+  const emptyState = mobileNativeChatEmptyState(status, emptyAgent, t, error, sessionLive, clearing)
 
   const composerPlaceholder = mobileNativeChatComposerPlaceholder(
     offlineQueue.lockReason,

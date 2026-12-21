@@ -8,7 +8,7 @@ export function emitOwnerInboxChangedWindowEvent(change: OwnerInboxChange): void
   )
 }
 
-/** Hears changes to what agent sessions keep for their owner. */
+/** Hears changes to what agent sessions keep for their owner: this window's and the runtime's. */
 export function onOwnerInboxChanged(listener: (change: OwnerInboxChange) => void): () => void {
   const handle = (event: Event): void => {
     if (event instanceof CustomEvent && event.detail) {
@@ -16,5 +16,9 @@ export function onOwnerInboxChanged(listener: (change: OwnerInboxChange) => void
     }
   }
   window.addEventListener(OWNER_INBOX_CHANGED_EVENT, handle)
-  return () => window.removeEventListener(OWNER_INBOX_CHANGED_EVENT, handle)
+  const stopRuntime = window.api.runtime.onOwnerInboxChanged?.(listener)
+  return () => {
+    window.removeEventListener(OWNER_INBOX_CHANGED_EVENT, handle)
+    stopRuntime?.()
+  }
 }

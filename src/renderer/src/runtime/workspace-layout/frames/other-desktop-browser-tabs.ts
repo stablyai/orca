@@ -1,8 +1,13 @@
 // A paired desktop's own browser tab (its page in that desktop's webview) is recorded by the server but drawn only by that desktop (L315).
 
-import { pruneGroupLayout } from '../../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+import { withoutHiddenBrowserTabs } from '../../../../../shared/workspace-layout/published-layout/hidden-browser-tabs'
+import { isHiddenHostedBrowserTab } from '../../../../../shared/browser/client-hosting/browser-tab-visibility'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+
+export type BrowserTabFacts = {
+  browserTabs: Readonly<Record<string, Readonly<Record<string, unknown>>>>
+}
 
 /** Main's own frames hide every tab another desktop hosts; a paired server's, only other desktops' own tabs. */
 export function hostedTabsHiddenBy(target: RuntimeClientTarget): 'desktopOnly' | 'everyHosted' {
@@ -16,40 +21,26 @@ export function hostedTabsHiddenBy(target: RuntimeClientTarget): 'desktopOnly' |
 export function withoutOtherDesktopsOwnTabs(
   layout: PublishedWorkspaceLayout,
   ownHostClientId: string | null,
-  hides: 'desktopOnly' | 'everyHosted' = 'desktopOnly'
+  hides: 'desktopOnly' | 'everyHosted' = 'desktopOnly',
+  desktopFacts?: BrowserTabFacts,
+  workspaceKey: string = layout.worktreeId
 ): PublishedWorkspaceLayout {
-  const hidden = new Set(
-    layout.browserTabs.flatMap((tab) =>
-      tab.clientHost &&
-      (tab.clientHost.desktopOnly || hides === 'everyHosted') &&
-      tab.clientHost.browserHostClientId !== ownHostClientId
-        ? [tab.id]
-        : []
-    )
-  )
-  if (hidden.size === 0) {
-    return layout
+  let hidden: Set<string> | null = null
+  const view = { ownHostClientId, hides }
+  for (const tab of layout.browserTabs) {
+    const host = tab.clientHost
+    // A paired server retains placement, but only the desktop knows whether the page still exists.
+    if (
+      isHiddenHostedBrowserTab(host, view) ||
+      (desktopFacts &&
+        host?.desktopOnly &&
+        !desktopFacts.browserTabs[workspaceKey]?.[tab.id] &&
+        !layout.browserTabStates?.[tab.id] &&
+        !layout.browserPagesByWorkspace?.[tab.id]?.length)
+    ) {
+      hidden ??= new Set()
+      hidden.add(tab.id)
+    }
   }
-  const tabIds = new Set(
-    layout.tabs.flatMap((tab) =>
-      tab.kind === 'browser' && hidden.has(tab.entityId) ? [tab.id] : []
-    )
-  )
-  // A group these tabs alone filled goes too, or this desktop draws an empty pane for it.
-  const groups = layout.groups.flatMap((group) => {
-    const kept = group.tabIds.filter((id) => !tabIds.has(id))
-    return kept.length === 0 && group.tabIds.length > 0 ? [] : [{ ...group, tabIds: kept }]
-  })
-  const { groupLayout, ...rest } = layout
-  const tree =
-    groups.length < layout.groups.length
-      ? pruneGroupLayout(groupLayout, new Set(groups.map((group) => group.id)))
-      : groupLayout
-  return {
-    ...rest,
-    ...(tree ? { groupLayout: tree } : {}),
-    groups,
-    tabs: layout.tabs.filter((tab) => !tabIds.has(tab.id)),
-    browserTabs: layout.browserTabs.filter((tab) => !hidden.has(tab.id))
-  }
+  return hidden ? withoutHiddenBrowserTabs(layout, hidden) : layout
 }

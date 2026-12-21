@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
 import { runProcess } from '@orca/process-host'
+import type { BunAotRolloutEnrollment } from '../../shared/runtime/bun-aot-rollout-policy'
 
 export type BunAotHealthRole = 'daemon' | 'backend' | 'scanner' | 'sidecar'
 export type BunAotHealthRuntimeMode = 'bun_aot' | 'electron_node'
@@ -8,6 +9,7 @@ export type BunAotHealthRuntimeMode = 'bun_aot' | 'electron_node'
 export type BunAotRuntimeHealthPayload = {
   runtime_mode: BunAotHealthRuntimeMode
   child_role: BunAotHealthRole
+  enrollment?: BunAotRolloutEnrollment
   ready_ms?: number
   rss_mb?: number
   fallback_reason?: string
@@ -18,13 +20,43 @@ export type BunAotRuntimeHealthSink = {
   track: (payload: BunAotRuntimeHealthPayload) => boolean
 }
 
+type BunAotFallbackObserver = (childRole: BunAotHealthRole, fallbackReason: string) => void
+
 const RSS_SAMPLE_TIMEOUT_MS = 2_000
 
 let activeSink: BunAotRuntimeHealthSink | null = null
+let activeEnrollment: BunAotRolloutEnrollment | undefined
+let fallbackObserver: BunAotFallbackObserver | null = null
 const reported = new Set<string>()
+const trackedStartupChildren = new WeakMap<object, BunAotHealthRole>()
+
+export function registerBunAotStartupChild(child: object, role: BunAotHealthRole): void {
+  trackedStartupChildren.set(child, role)
+}
+
+export function clearBunAotStartupChild(child: object): void {
+  trackedStartupChildren.delete(child)
+}
+
+export function recordBunAotChildPreReadyFault(child: object, reason = 'startup_failed'): void {
+  const role = trackedStartupChildren.get(child)
+  if (!role) {
+    return
+  }
+  trackedStartupChildren.delete(child)
+  recordBunAotStartupFailure(role, reason)
+}
 
 export function setBunAotRuntimeHealthSink(sink: BunAotRuntimeHealthSink | null): void {
   activeSink = sink
+}
+
+export function setBunAotHealthEnrollment(enrollment: BunAotRolloutEnrollment | undefined): void {
+  activeEnrollment = enrollment
+}
+
+export function setBunAotFallbackObserver(observer: BunAotFallbackObserver | null): void {
+  fallbackObserver = observer
 }
 
 async function readProcessRssMb(pid: number): Promise<number | undefined> {
@@ -88,6 +120,9 @@ export function startBunAotHelperHealthProbe(
           const accepted = sink.track({
             runtime_mode: runtimeMode,
             child_role: childRole,
+            ...(runtimeMode === 'bun_aot' && activeEnrollment
+              ? { enrollment: activeEnrollment }
+              : {}),
             ready_ms: readyMs,
             ...(rssMb === undefined ? {} : { rss_mb: rssMb })
           })
@@ -100,7 +135,37 @@ export function startBunAotHelperHealthProbe(
   }
 }
 
+export function recordBunAotStartupFailure(
+  childRole: BunAotHealthRole,
+  failureReason: string
+): void {
+  fallbackObserver?.(childRole, failureReason)
+}
+
+export function recordBunAotFallback(childRole: BunAotHealthRole, fallbackReason: string): void {
+  const enrollment = activeEnrollment
+  fallbackObserver?.(childRole, fallbackReason)
+  const sink = activeSink
+  const key = `${childRole}:fallback`
+  if (reported.has(key) || !sink?.isEnabled()) {
+    return
+  }
+  reported.add(key)
+  if (
+    !sink.track({
+      runtime_mode: 'electron_node',
+      child_role: childRole,
+      ...(enrollment ? { enrollment } : {}),
+      fallback_reason: fallbackReason
+    })
+  ) {
+    reported.delete(key)
+  }
+}
+
 export function resetBunAotRuntimeHealthForTests(): void {
   reported.clear()
   activeSink = null
+  activeEnrollment = undefined
+  fallbackObserver = null
 }
