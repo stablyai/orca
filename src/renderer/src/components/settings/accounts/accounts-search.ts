@@ -281,6 +281,7 @@ function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): Settings
     ...getAccountsCodexSearchEntries(),
     ...getAccountsOpencodeSearchEntries(),
     ...getAccountsMiniMaxSearchEntries(),
+    ...getAccountsXiaomiMimoSearchEntries(),
     ...getAccountsGrokSearchEntries(),
     ...getAccountsAntigravitySearchEntries(),
     ...getAccountsGeminiSearchEntries(),
