@@ -99,7 +99,7 @@ it('shares one picked-host preflight and retries the pane without showing store 
     </TooltipProvider>
   )
   const providerRead = () => call.mock.calls.filter(([, method]) => method === 'preflight.check')
-  await waitFor(() => expect(screen.getAllByText(/Couldn't reach/)).toHaveLength(5))
+  await waitFor(() => expect(screen.getAllByText(/Couldn't reach/)).toHaveLength(6))
   expect(screen.queryByText(/store-account/)).toBeNull()
   expect(providerRead()).toEqual([
     [
