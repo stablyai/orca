@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { resolveProviderHome } from '../skills/providers/skill-provider-home'
 import { expandUnharnessedHome } from './unharnessed-home'
+import { loadSkillRootsViaFlag } from '../acp/launch/acp-skill-roots'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import {
@@ -19,6 +20,7 @@ export const UNHARNESSED_LAUNCH_SPEC: AcpLaunchSpec = {
   args: () => ['--mode', 'acp'],
   env: {},
   dialect: {},
+  skillRoots: loadSkillRootsViaFlag,
   savedSessionId: ({ _meta }) => {
     const saved = z.object({ saved: z.object({ sessionId: z.uuid() }) })
     return saved.parse(_meta?.unharnessed).saved.sessionId

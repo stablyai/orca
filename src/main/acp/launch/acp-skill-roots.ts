@@ -109,8 +109,8 @@ export const loadCopilotSkillRoots: AcpSkillRootsLoader = async ({ roots, env })
   }
 }
 
-// Auggie, like Pi, loads each skills folder `--skill` names, following linked skills.
-export const loadAuggieSkillRoots: AcpSkillRootsLoader = async ({ roots }) =>
+// Auggie and Unharnessed accept repeated --skill folders alongside their own discovery.
+export const loadSkillRootsViaFlag: AcpSkillRootsLoader = async ({ roots }) =>
   roots.length > 0
     ? { loaded: roots, pluginDirs: [], args: roots.flatMap((root) => ['--skill', root.skillsRoot]) }
     : null
