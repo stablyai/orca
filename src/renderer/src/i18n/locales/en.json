@@ -9859,7 +9859,10 @@
                 "unattributed": "Orca couldn't tell which host runs this workspace's terminals, so the workspace was kept open. Reconnect its hosts and try again."
               },
               "host": {
-                "unverified": "The host could not confirm terminal shutdown. The workspace was kept open; check the connection and try again."
+                "unverified": "The host could not confirm terminal shutdown. The workspace was kept open; check the connection and try again.",
+                "gone": {
+                  "retry": "Sleep anyway"
+                }
               },
               "retry": "The workspace was kept open. Try again; if the problem continues, check the host connection.",
               "chat": {
