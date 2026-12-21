@@ -394,7 +394,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             numberImages={Boolean(structuredTransport)}
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}
             terminalHost={structuredTransport ? undefined : imageOwner?.runtimeContext}
-            {...sendButton}
+            {...{ ...sendButton, sendHeld, inputOwnedByCard }}
             {...{ isWorking, isStopping, afterStop, attachDisabled, imeEnterGesture }}
             {...Dictation.nativeChatDictationFieldProps(dict)}
             {...draftEvents}

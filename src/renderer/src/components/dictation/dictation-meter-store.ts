@@ -19,6 +19,10 @@ export function resetDictationMeter(): void {
   dictationMeterStore.setState(DEFAULT_DICTATION_METER, true)
 }
 
+export function getDictationMeter(): DictationMeterState {
+  return dictationMeterStore.getState()
+}
+
 export function useDictationMeter(): DictationMeterState {
   return useStore(dictationMeterStore, (state) => state)
 }

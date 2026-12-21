@@ -3,7 +3,10 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAudioCapture } from '@/components/dictation/use-audio-capture'
 import { DictationIndicator } from './DictationIndicator'
-import { captureInsertionTarget } from './dictation-insertion-target'
+import {
+  captureDictationInsertionTarget,
+  useDictationInlinePublisher
+} from './dictation-inline-store'
 import { captureDictationContext } from './dictation-context'
 import { dictationPillAnchorFor, type DictationPillAnchor } from './dictation-pill-anchor'
 import {
@@ -75,6 +78,7 @@ export function DictationController() {
   // Reopening a device can leave a gap even when the engine returns a final transcript.
   const captureInterrupted = useRef(false)
   const [captureLive, setCaptureLive] = useState(false)
+  const [recordingStartedAt, setRecordingStartedAt] = useState<number | null>(null)
   // Holds the target pane only while the pill shows, so a closed pane isn't kept alive.
   const [pillAnchor, setPillAnchor] = useState<DictationPillAnchor | null>(null)
   // The session's audio, kept until it lands, is retried, dismissed or replaced.
@@ -105,6 +109,7 @@ export function DictationController() {
         setDictationState(next.phase)
         if (next.phase === 'idle') {
           setPillAnchor(null)
+          setRecordingStartedAt(null)
           keptRef.current = null
         }
         if (next.phase === 'idle' || next.phase === 'error') {
@@ -228,7 +233,7 @@ export function DictationController() {
       return
     }
 
-    const insertionTarget = captureInsertionTarget()
+    const insertionTarget = captureDictationInsertionTarget(sessionRef.current.phase, keptRef)
     const context = captureDictationContext()
     if (!(await readyToRecord(voice)) || !canStartDictation(sessionRef.current.phase)) {
       return
@@ -246,6 +251,7 @@ export function DictationController() {
     setRecordingKey((key) => key + 1)
     captureInterrupted.current = false
     setCaptureLive(false)
+    setRecordingStartedAt(null)
     setPillAnchor(dictationPillAnchorFor(insertionTarget))
 
     // A stop that arrived while starting is still this run's stop.
@@ -294,6 +300,7 @@ export function DictationController() {
         stopCapture({ preserveBufferedAudio: true })
       }
       setCaptureLive(true)
+      setRecordingStartedAt((prev) => prev ?? performance.now())
 
       await window.api.speech.startDictation(modelId, context, sessionId)
       if (isCurrent()) {
@@ -412,16 +419,19 @@ export function DictationController() {
     }
   })
 
+  const indicator = {
+    captureLive,
+    recordingStartedAt,
+    failure,
+    queued: queuedSend.queuedKind,
+    recordingKey
+  }
+  useDictationInlinePublisher(dictationState, keptRef, { ...indicator, cleaning: cleanup.cleaning })
   return (
     <DictationIndicator
       key={recordingKey}
-      captureLive={captureLive}
-      anchor={pillAnchor}
-      failure={failure}
-      queued={queuedSend.queuedKind}
-      cleanup={cleanup}
-      setup={setupTarget}
-      onSetupClose={closeSetup}
+      {...indicator}
+      {...{ anchor: pillAnchor, cleanup, setup: setupTarget, onSetupClose: closeSetup }}
     />
   )
 }

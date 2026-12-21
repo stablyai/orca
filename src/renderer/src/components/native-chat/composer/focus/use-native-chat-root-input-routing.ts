@@ -20,10 +20,11 @@ import {
 import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
 
 const SHEET_SELECTOR = `[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`
+const COMPOSER_BLOCKED_SELECTOR = `${SHEET_SELECTOR}, [data-native-chat-dictation-inline]`
 
-/** A subagent sheet covers the composer, so typing must not reach it. */
-function sheetCoversComposer(root: HTMLElement | null): boolean {
-  return root?.querySelector(SHEET_SELECTOR) != null
+/** A subagent sheet or inline dictation bar hides the editor, so typing must not reach it. */
+function composerInputBlocked(root: HTMLElement | null): boolean {
+  return root?.querySelector(COMPOSER_BLOCKED_SELECTOR) != null
 }
 
 // Floating panels can reveal a chat beside the workspace’s chat.
@@ -56,7 +57,7 @@ export function useNativeChatRootInputRouting(
       if (
         event.target !== root &&
         ownsUnfocusedInput(event.target) &&
-        !sheetCoversComposer(rootRef.current)
+        !composerInputBlocked(rootRef.current)
       ) {
         routeNativeChatRootKeyToInput(
           event,
@@ -103,7 +104,7 @@ export function useNativeChatRootInputRouting(
         event.target instanceof Node &&
         rootRef.current?.contains(event.target) &&
         !ownsNativeChatKeys(event.target) &&
-        !sheetCoversComposer(rootRef.current)
+        !composerInputBlocked(rootRef.current)
       ) {
         routeNativeChatRootKeyToInput(
           event,
