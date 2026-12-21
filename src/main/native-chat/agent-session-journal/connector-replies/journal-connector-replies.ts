@@ -33,8 +33,8 @@ export function recordJournalConnectorReplies(
     return
   }
   const insert = db.prepare(`INSERT INTO journal_connector_replies
-    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule,directed_slack_ref,ack_message_id)
-    VALUES(?,?,?,?,?,?,?,?,'trailing',?,?) ON CONFLICT(account,delivery_id) DO NOTHING`)
+    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule,directed_slack_ref,ack_message_id,binding_id)
+    VALUES(?,?,?,?,?,?,?,?,'trailing',?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`)
   const directed = new Map(
     stamp.directedSlack?.map(({ deliveryId, messageRef }) => [deliveryId, messageRef ?? ''])
   )
@@ -49,7 +49,8 @@ export function recordJournalConnectorReplies(
       messageId,
       Number(queued),
       directed.get(deliveryId) ?? null,
-      directed.has(deliveryId) ? messageId : null
+      directed.has(deliveryId) ? messageId : null,
+      stamp.bindingId ?? null
     )
   }
 }

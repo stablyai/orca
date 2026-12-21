@@ -6,6 +6,7 @@ import {
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
@@ -27,6 +28,7 @@ export type LarkReplyDrainerDeps = {
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
+  getInstallationId?: (appId: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   replyInThreadDisabled: Set<string>
   /** Claims the newest status card of the turn so the final reply can update it in place. */
@@ -120,8 +122,12 @@ export class LarkReplyDrainer {
     let hadFailure = false
     for (;;) {
       let page: JournalConnectorReplyRow[]
+      let pageLength: number
       try {
         page = await journal.readOwed(account, after, OUTBOX_PAGE_SIZE)
+        pageLength = page.length
+        after = page.at(-1)?.deliveryId ?? after
+        page = await dropStaleBindingReplies(journal, page, this.deps.getInstallationId?.(appId))
       } catch (error) {
         console.warn('[lark-bridge] could not read reply outbox', error)
         if (this.drainTokens.get(appId) === token) {
@@ -129,7 +135,6 @@ export class LarkReplyDrainer {
         }
         return
       }
-      after = page.at(-1)?.deliveryId ?? after
       await drainLocalReplies(
         journal,
         account,
@@ -162,7 +167,7 @@ export class LarkReplyDrainer {
       if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {
         return
       }
-      if (page.length < OUTBOX_PAGE_SIZE) {
+      if (pageLength < OUTBOX_PAGE_SIZE) {
         break
       }
     }

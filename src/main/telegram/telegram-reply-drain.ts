@@ -2,6 +2,7 @@
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   isLocalDirectDeliveryId,
@@ -87,6 +88,7 @@ function isPermanentSendFailure(err: unknown): boolean {
 export type DrainTelegramOutboxParams = {
   journal: ConnectorReplyJournal
   telegramBotId: string
+  installationId?: string
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   getBot: () => Bot | null
@@ -144,13 +146,16 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
   let after: string | null = null
   for (;;) {
     let page: JournalConnectorReplyRow[]
+    let pageLength: number
     try {
       page = await p.journal.readOwed(telegramReplyAccount(p.telegramBotId), after, PAGE_ROWS)
+      pageLength = page.length
+      after = page.at(-1)?.deliveryId ?? after
+      page = await dropStaleBindingReplies(p.journal, page, p.installationId)
     } catch {
       p.onRetryAfter?.(15_000)
       return false
     }
-    after = page.at(-1)?.deliveryId ?? after
     const groups = new Map<string, JournalConnectorReplyRow[]>()
     for (const row of page) {
       if (row.fill && parseTelegramConversationExternalId(row.conversation.externalId)) {
@@ -164,7 +169,7 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
         return false
       }
     }
-    if (page.length < PAGE_ROWS) {
+    if (pageLength < PAGE_ROWS) {
       return true
     }
   }

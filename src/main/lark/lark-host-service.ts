@@ -1,6 +1,6 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { join } from 'node:path'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { discardLocalReplies, localReplyJournal } from '../local-connectors/disconnect-replies'
 import { listLarkAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
 import { recordLarkSendOutcome } from './lark-send-permission'
@@ -19,7 +19,7 @@ import {
 } from './lark-credential-store'
 import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import { LarkRestClient } from './lark-rest-client'
-import { resolveLarkOwnerPlace } from './lark-message-text'
+import { larkReplyAccount, resolveLarkOwnerPlace } from './lark-message-text'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
@@ -77,9 +77,8 @@ export class LarkHostService {
           stateStore: this.stateStore
         }),
       getRouter: () => this.router,
-      replyJournal:
-        deps.replyJournal ??
-        (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
+      getInstallationId: (appId) => this.appsCache.get(appId)?.installationId,
+      replyJournal: deps.replyJournal ?? localReplyJournal,
       onSendOutcome: (appId, outcome) =>
         recordLarkSendOutcome(
           this.updateAppMetadata.bind(this),
@@ -226,6 +225,7 @@ export class LarkHostService {
       await this.credentialStore.deleteApp(appId)
       this.stateStore.purgeApp(appId)
     }
+    await discardLocalReplies(this.deps.replyJournal, larkReplyAccount(appId))
     this.deps.onStateChanged?.()
   }
 
@@ -241,6 +241,7 @@ export class LarkHostService {
       for (const appId of new Set([...activeIds, ...storedIds])) {
         this.teardownAppMemory(appId)
         this.stateStore.purgeApp(appId)
+        await discardLocalReplies(this.deps.replyJournal, larkReplyAccount(appId))
       }
       this.deps.onStateChanged?.()
     }
