@@ -1,4 +1,5 @@
 // Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
+import { LarkHandoffSnapshot } from './lark-handoff-snapshot'
 import {
   capForApp,
   capThreads,
@@ -8,8 +9,6 @@ import {
   listForApp,
   pairKey,
   readSnapshotFile,
-  serializeSnapshot,
-  writeSnapshotFile,
   type LarkPendingStatusCard,
   type LarkSeenPerson,
   type LarkThreadRecord
@@ -31,6 +30,7 @@ export class LarkStateStore {
     string,
     { appId: string; messageId: string; seenAt: number }
   >()
+  private readonly handoffs: LarkHandoffSnapshot
   private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
   private insertsSincePrune = 0
   private dirty = false
@@ -44,6 +44,7 @@ export class LarkStateStore {
 
   constructor(filePath: string = ':memory:', options?: { persistDebounceMs?: number }) {
     this.filePath = filePath
+    this.handoffs = new LarkHandoffSnapshot(filePath)
     this.persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS
   }
 
@@ -68,6 +69,9 @@ export class LarkStateStore {
     }
     if (res.status === 'ok') {
       const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = res.snapshot
+      if (!(await this.handoffs.restore(threads, pendingStatusCards))) {
+        return
+      }
       threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
       seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
       seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
@@ -306,7 +310,12 @@ export class LarkStateStore {
           return
         }
         this.dirty = false
-        await this.writeSnapshot()
+        await this.handoffs.save({
+          threads: this.threads.values(),
+          seenPeople: this.seenPeople.values(),
+          seenMessages: this.seenMessages.values(),
+          pendingStatusCards: [...this.pendingStatusCards.values()]
+        })
         this.lastWriteError = null
       })
       .catch((error) => {
@@ -314,17 +323,5 @@ export class LarkStateStore {
         this.lastWriteError = error
         console.warn('[lark] Failed to persist state file:', error)
       })
-  }
-
-  private async writeSnapshot(): Promise<void> {
-    await writeSnapshotFile(
-      this.filePath,
-      serializeSnapshot({
-        threads: this.threads.values(),
-        seenPeople: this.seenPeople.values(),
-        seenMessages: this.seenMessages.values(),
-        pendingStatusCards: [...this.pendingStatusCards.values()]
-      })
-    )
   }
 }

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { it, vi, expect } from 'vitest'
@@ -76,6 +76,21 @@ it('reserves each original mention once across restart and ignores invalid sende
     }
     await first.flush()
     first.close()
+    // 模拟旧版本载入并重写 v1 文件，不能让它扫描并撤回已交接卡。
+    const legacy = readFileSync(path, 'utf8')
+    expect(legacy).not.toContain('"om_d"')
+    expect(legacy).not.toContain('"om_a"')
+    const stale = JSON.parse(legacy.replace('"threadId":"omt_a"', '"threadId":"new_thread"'))
+    // 转派已写入，主快照还留着同一张旧进度卡。
+    stale.pendingStatusCards.push({
+      appId: APP,
+      externalId: larkConversationExternalId(APP, 'omt_a'),
+      messageId: 'om_a',
+      createdAt: 1,
+      deliveryIds: ['in_a'],
+      singleCard: true
+    })
+    writeFileSync(path, JSON.stringify(stale))
     for (let run = 0; run < 2; run++) {
       const store = new LarkStateStore(path)
       await store.load()

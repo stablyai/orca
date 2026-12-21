@@ -1,14 +1,25 @@
 import { expect, it, vi } from 'vitest'
 import { LarkApiError } from './lark-http-transport'
 import { APP, setup, answeredRow } from './lark-bridge-status-card.test-fixture'
-it.each(['answered', 'handoff', 'rejected', 'failed', 'cancelled'] as const)(
+const singleCardDeliveryOutcomes = [
+  'answered',
+  'handoff',
+  'rejected',
+  'failed',
+  'cancelled',
+  'capacity',
+  'disconnect',
+  'stop',
+  'clear'
+] as const
+it.each(singleCardDeliveryOutcomes)(
   'keeps one message throughout %s, including repeated drains',
   async (outcome) => {
     vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'bot-1')
     vi.stubEnv('ORCA_LARK_SINGLE_CARD_APP_ID', APP)
     vi.stubEnv('ORCA_LARK_SINGLE_CARD_CHAT_ID', 'oc_group')
     vi.stubEnv('ORCA_LARK_SINGLE_CARD_ENABLED', '1')
-    const test = setup({ outcome: 'accepted' }, outcome === 'handoff')
+    const test = setup({ outcome: 'accepted' }, ['handoff', 'stop', 'clear'].includes(outcome))
     const { bridge, routed, store, owed, raw, close, emitActivity, advanceNow } = test
     try {
       store.upsertThread({
@@ -27,11 +38,73 @@ it.each(['answered', 'handoff', 'rejected', 'failed', 'cancelled'] as const)(
         existingRootMessageId: 'om_root'
       })
       Object.assign(msg.event, { chatType: 'group', chatId: 'oc_group' })
+      if (outcome === 'capacity') {
+        for (let i = 0; i < 500; i++) {
+          store.upsertPendingStatusCard({
+            appId: APP,
+            externalId: test.externalId,
+            messageId: `held${i}`,
+            deliveryIds: [`id${i}`],
+            createdAt: i,
+            singleCard: true,
+            singleCardRoot: `root${i}`,
+            patchConfirmed: true
+          })
+        }
+        await expect(bridge.dispatchInbound(msg)).rejects.toThrow('Too many')
+        expect(store.listPendingStatusCards(APP)).toHaveLength(500)
+        return
+      }
+      if (outcome === 'disconnect') {
+        test.getClient.mockReturnValueOnce(test.getClient()).mockReturnValueOnce(null)
+        await expect(bridge.dispatchInbound(msg)).rejects.toThrow('disconnected')
+        expect(raw.replyMessage).not.toHaveBeenCalled()
+        return
+      }
       await bridge.dispatchInbound(msg)
       advanceNow(4000)
       emitActivity('Reading secret', [{ title: 'secret', status: 'in_progress' }])
       await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalled())
       if (outcome === 'answered') {
+        raw.patchCardMessage.mockImplementationOnce(async () => {
+          advanceNow(4000)
+          emitActivity('Reading secret', [])
+          for (const listener of test.listeners) {
+            listener({
+              kind: 'prompt',
+              conversation: { source: 'lark', externalId: test.externalId },
+              worktreeId: 'ws',
+              paneKey: 'pane',
+              answered: true,
+              prompt: {
+                kind: 'approval',
+                promptId: 'previous',
+                tool: 'Bash',
+                options: [],
+                raisedBy: 'conversation'
+              }
+            })
+          }
+        })
+        for (const listener of test.listeners) {
+          listener({
+            kind: 'prompt',
+            conversation: { source: 'lark', externalId: test.externalId },
+            worktreeId: 'ws',
+            paneKey: 'pane',
+            prompt: {
+              kind: 'approval',
+              promptId: 'approval',
+              tool: 'Bash',
+              options: [{ id: 'allow', label: 'Allow' }],
+              raisedBy: 'conversation'
+            }
+          })
+        }
+        await vi.waitFor(() =>
+          expect(test.promptCards.find(`${APP}:om_reply_1`)?.singleCard).toBe(true)
+        )
+        expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain('optionId')
         for (const listener of test.listeners) {
           listener({
             kind: 'prompt',
@@ -68,6 +141,32 @@ it.each(['answered', 'handoff', 'rejected', 'failed', 'cancelled'] as const)(
         )
       }
       const answer = answeredRow(1, 'oc_dm')
+      if (outcome === 'stop' || outcome === 'clear') {
+        raw.patchCardMessage.mockImplementationOnce(async () => {
+          if (outcome === 'stop') {
+            bridge.stopWatching()
+          } else {
+            bridge.clearApp(APP)
+          }
+        })
+        owed.push(answer)
+        await bridge.drainReplies(APP)
+        expect(JSON.stringify(raw.patchCardMessage.mock.calls)).not.toContain('Waiting')
+        return
+      }
+      if (outcome === 'handoff') {
+        raw.patchCardMessage.mockImplementationOnce(async () => {
+          for (let i = 0; i < 501; i++) {
+            store.upsertPendingStatusCard({
+              appId: APP,
+              externalId: 'other',
+              messageId: `normal${i}`,
+              deliveryIds: [`id${i}`],
+              createdAt: i + 1000000
+            })
+          }
+        })
+      }
       if (outcome !== 'rejected' && outcome !== 'handoff') {
         answer.fill!.outcome = outcome
       }
@@ -95,7 +194,11 @@ it.each(['answered', 'handoff', 'rejected', 'failed', 'cancelled'] as const)(
       expect(patches.match(/<at id=ou_owner>/g) ?? []).toHaveLength(
         answer.fill!.outcome === 'answered' ? 1 : 0
       )
-      expect(raw.deleteMessage).not.toHaveBeenCalled()
+      if (outcome === 'handoff') {
+        expect(raw.deleteMessage).not.toHaveBeenCalledWith('om_reply_1')
+      } else {
+        expect(raw.deleteMessage).not.toHaveBeenCalled()
+      }
       if (answer.fill!.outcome === 'answered' && outcome !== 'handoff') {
         expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain('answer 1')
       }
@@ -107,7 +210,17 @@ it.each(['answered', 'handoff', 'rejected', 'failed', 'cancelled'] as const)(
   }
 )
 
-it.each(['shared', 'missing', 'legacy', 'other', 'disabled', 'oversize', 'restart'] as const)(
+const singleCardGroupDeliveryModes = [
+  'shared',
+  'missing',
+  'stuck',
+  'legacy',
+  'other',
+  'disabled',
+  'oversize',
+  'restart'
+] as const
+it.each(singleCardGroupDeliveryModes)(
   'handles %s group delivery without crossing request modes',
   async (mode) => {
     vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'bot-1')
@@ -128,7 +241,19 @@ it.each(['shared', 'missing', 'legacy', 'other', 'disabled', 'oversize', 'restar
       })
       const first = answeredRow(1, 'oc_dm')
       const second = answeredRow(2, 'oc_dm')
-      if (mode !== 'missing') {
+      if (mode === 'stuck') {
+        store.upsertPendingStatusCard({
+          appId: APP,
+          externalId,
+          messageId: 'stuck',
+          createdAt: 1,
+          deliveryIds: ['other'],
+          singleCard: true,
+          pendingFinal: 'offline'
+        })
+        raw.patchCardMessage.mockRejectedValueOnce(new Error('offline'))
+      }
+      if (mode !== 'missing' && mode !== 'stuck') {
         store.upsertPendingStatusCard({
           appId: APP,
           externalId,
@@ -186,18 +311,14 @@ it.each(['shared', 'missing', 'legacy', 'other', 'disabled', 'oversize', 'restar
       first.fill!.prose = `${'文'.repeat(mode === 'oversize' ? 10000 : 2000)} tail`
       owed.push(first)
       await bridge.drainReplies(APP)
-      expect(sent.has(first.deliveryId)).toBe(mode !== 'missing')
-      if (mode === 'other' || mode === 'legacy') {
+      expect(sent.has(first.deliveryId)).toBe(true)
+      if (mode === 'other' || mode === 'legacy' || mode === 'missing' || mode === 'stuck') {
         expect(raw.replyMessage).toHaveBeenCalledTimes(1)
         return
       }
       expect(raw.replyMessage).not.toHaveBeenCalled()
       expect(raw.sendMessage).not.toHaveBeenCalled()
       expect(raw.deleteMessage).not.toHaveBeenCalled()
-      if (mode === 'missing') {
-        expect(raw.patchCardMessage).not.toHaveBeenCalled()
-        return
-      }
       expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain(
         mode === 'oversize' ? 'Preview only' : ' tail'
       )
@@ -217,7 +338,20 @@ it.each(['shared', 'missing', 'legacy', 'other', 'disabled', 'oversize', 'restar
   }
 )
 
-it.each(['retry', 'quiet', 'direct', 'both', 'unpersisted', 'files', 'report', 'late end'])(
+const singleCardLiveUpdateAndRecoveryModes = [
+  'retry',
+  'quiet',
+  'direct',
+  'both',
+  'partial failure',
+  'partial retry',
+  'partial double',
+  'unpersisted',
+  'files',
+  'report',
+  'late end'
+]
+it.each(singleCardLiveUpdateAndRecoveryModes)(
   'keeps the original live card for %s',
   async (mode) => {
     vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'bot-1')
@@ -227,7 +361,7 @@ it.each(['retry', 'quiet', 'direct', 'both', 'unpersisted', 'files', 'report', '
     const { bridge, routed, store, owed, sent, raw, endTurn, close, startTurn, externalId } = setup(
       { outcome: 'accepted' },
       false,
-      mode === 'direct' || mode === 'both'
+      mode === 'direct' || mode === 'both' || mode.startsWith('partial')
     )
     try {
       store.upsertThread({
@@ -299,8 +433,25 @@ it.each(['retry', 'quiet', 'direct', 'both', 'unpersisted', 'files', 'report', '
           continue
         }
         if (row === b) {
-          if (mode === 'both') {
+          if (mode === 'both' || mode.startsWith('partial')) {
+            if (mode.startsWith('partial')) {
+              raw.patchCardMessage.mockRejectedValueOnce(new Error('offline'))
+            }
+            if (mode === 'partial double') {
+              raw.patchCardMessage.mockRejectedValueOnce(new Error('offline'))
+            }
             for (const r of [a, b]) {
+              if (r === b && mode === 'partial retry') {
+                await vi.waitFor(() =>
+                  expect(
+                    store.getPendingStatusCard(APP, 'om_reply_1')?.singleCardReplies?.[0]?.pending
+                  ).toBe(true)
+                )
+                await bridge.drainReplies(APP)
+                expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain(
+                  a.deliveryId
+                )
+              }
               endTurn({
                 stateOnly: false,
                 origin: 'delivery',
@@ -310,7 +461,16 @@ it.each(['retry', 'quiet', 'direct', 'both', 'unpersisted', 'files', 'report', '
                 lastAssistantMessage: r.deliveryId
               })
             }
-            await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(2))
+            await vi.waitFor(() =>
+              expect(raw.patchCardMessage).toHaveBeenCalledTimes(mode === 'partial retry' ? 3 : 2)
+            )
+            if (mode === 'partial double') {
+              expect(store.getPendingStatusCard(APP, 'om_reply_1')?.pendingFinal).toContain(
+                b.deliveryId
+              )
+              await bridge.drainReplies(APP)
+              expect(raw.patchCardMessage).toHaveBeenCalledTimes(3)
+            }
             const last = JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))
             expect(last).toContain(a.deliveryId)
             expect(last).toContain(b.deliveryId)

@@ -148,20 +148,18 @@ export function bindStatusCardDrainerCallbacks(turnUi: LarkTurnUi, stateStore: L
           }
         }
       }
-      if (parsed && isSingleCardApp(parsed.appId) && !isLocalDirectDeliveryId(ids[0])) {
-        const thread = stateStore.findThread(parsed.appId, { threadId: parsed.containerId })
-        const pending = stateStore.listPendingStatusCards(parsed.appId, extId)
-        if (
-          thread?.botId === process.env.ORCA_LARK_SINGLE_CARD_BOT_ID &&
-          thread?.chatId === process.env.ORCA_LARK_SINGLE_CARD_CHAT_ID &&
-          !pending.some(
-            (card) =>
-              card.deliveryIds.some((id) => ids.includes(id)) ||
-              card.singleCardReplies?.some((reply) => reply.id === answerId)
+      // 只拦截已按单卡接收的请求，启用前入队的回复仍走原流程。
+      if (
+        turnUi.turns
+          .get(extId)
+          ?.some(
+            (s) =>
+              s.meta.singleCard &&
+              s.deliveryIds.some((id) => ids.includes(id)) &&
+              (!s.statusRef || !stateStore.hasPendingStatusCard(s.accountId, s.statusRef))
           )
-        ) {
-          throw new Error('Missing original Lark request card')
-        }
+      ) {
+        throw new Error('Missing original Lark request card')
       }
       const cards = collectAnswered(turnUi, extId, ids, stateStore, answerId).filter(
         (c) => !isStatusCardRecalling(stateStore, c.appId, c.messageId)
@@ -171,10 +169,15 @@ export function bindStatusCardDrainerCallbacks(turnUi: LarkTurnUi, stateStore: L
         return undefined
       }
       const release = acquireStatusCardUpdate(stateStore, primary.appId, primary.messageId)
-      for (const s of cards) {
-        if (s.messageId !== primary.messageId) {
-          await deletePendingStatusCard(client, stateStore, s.appId, s.messageId)
+      try {
+        for (const s of cards) {
+          if (s.messageId !== primary.messageId) {
+            await deletePendingStatusCard(client, stateStore, s.appId, s.messageId)
+          }
         }
+      } catch (error) {
+        release()
+        throw error
       }
       const { appId: _appId, ...claimed } = primary
       return { ...claimed, release }

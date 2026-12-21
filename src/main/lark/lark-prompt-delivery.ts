@@ -24,7 +24,8 @@ export async function postLarkPromptCard(
   target: LarkDeliveryTarget,
   externalId: string,
   prompt: ConnectorPrompt,
-  replyInThreadDisabled: Set<string>
+  replyInThreadDisabled: Set<string>,
+  original?: { stateStore: LarkStateStore; messageId: string }
 ): Promise<LarkPendingPrompt | null> {
   if (prompt.kind === 'unsupported') {
     return null
@@ -44,6 +45,7 @@ export async function postLarkPromptCard(
     prompt.kind === 'approval' ? `Approve ${prompt.tool}` : (prompt.header ?? 'Question')
   const body = prompt.kind === 'approval' ? (prompt.summary ?? '') : prompt.question
   const card = buildPromptCard({
+    singleCard: Boolean(original),
     promptId: prompt.promptId,
     kind: prompt.kind,
     title: rawTitle,
@@ -58,28 +60,43 @@ export async function postLarkPromptCard(
   })
   const title = card.header?.title.content ?? rawTitle
   let sent: { messageId: string }
-  try {
-    sent = await deliverLarkMessage(client, target, 'interactive', card, {
-      replyInThreadDisabled
-    })
-  } catch (error: unknown) {
-    console.warn('[lark-bridge] failed to post prompt card; falling back to text prompt', {
-      appId: target.appId,
-      promptId: prompt.promptId,
-      error
-    })
-    const fallbackText =
-      prompt.kind === 'approval'
-        ? `${title}: please approve or deny in Orca.`
-        : `${title}: please answer in Orca.`
-    await deliverLarkMessage(
-      client,
-      target,
-      'text',
-      { text: fallbackText },
-      { replyInThreadDisabled }
-    )
-    return null
+  if (original) {
+    if (
+      (await patchLiveStatusCard(
+        client,
+        original.stateStore,
+        target.appId,
+        original.messageId,
+        card
+      )) !== 'sent'
+    ) {
+      throw new Error('Failed to update Lark prompt')
+    }
+    sent = original
+  } else {
+    try {
+      sent = await deliverLarkMessage(client, target, 'interactive', card, {
+        replyInThreadDisabled
+      })
+    } catch (error: unknown) {
+      console.warn('[lark-bridge] failed to post prompt card; falling back to text prompt', {
+        appId: target.appId,
+        promptId: prompt.promptId,
+        error
+      })
+      const fallbackText =
+        prompt.kind === 'approval'
+          ? `${title}: please approve or deny in Orca.`
+          : `${title}: please answer in Orca.`
+      await deliverLarkMessage(
+        client,
+        target,
+        'text',
+        { text: fallbackText },
+        { replyInThreadDisabled }
+      )
+      return null
+    }
   }
   return sent.messageId
     ? {
@@ -89,6 +106,7 @@ export async function postLarkPromptCard(
         kind: prompt.kind,
         title,
         openMessageId: sent.messageId,
+        ...(original ? { singleCard: true } : {}),
         options: prompt.options.map((opt) => ({ id: opt.id, label: opt.label }))
       }
     : null
@@ -109,6 +127,9 @@ export async function patchResolvedLarkPromptCard(
   actorOpenId: string,
   resolveActorName?: (appId: string, openId: string) => string
 ): Promise<void> {
+  if (prompt.singleCard) {
+    return
+  }
   const optionLabel = prompt.options?.find((opt) => opt.id === optionId)?.label ?? optionId
   const actorName = resolveActorName?.(prompt.appId, actorOpenId) || 'a member'
   const resolved = buildResolvedPromptCard({
@@ -131,6 +152,9 @@ export async function retireLarkPrompts(
   reason: PromptCardRetirement
 ): Promise<void> {
   for (const prompt of prompts) {
+    if (prompt.singleCard) {
+      continue
+    }
     const resolutionText =
       reason.kind === 'closed'
         ? 'This prompt is no longer pending.'
@@ -150,7 +174,7 @@ export async function retireLarkPrompts(
   }
 }
 
-export function handleLarkPromptSeamEvent(input: {
+export async function handleLarkPromptSeamEvent(input: {
   client: LarkRestClient
   router: LarkRouter
   stateStore: LarkStateStore
@@ -163,6 +187,7 @@ export function handleLarkPromptSeamEvent(input: {
 }): Promise<boolean> {
   const { client, appId, event } = input
   const { externalId } = event.conversation
+  let original: { stateStore: LarkStateStore; messageId: string } | undefined
   if (event.kind === 'prompt') {
     const slot = input.activeSlot
     // 重启后按原话题找未结算的请求，不能把确认写到已交接的卡上。
@@ -175,27 +200,46 @@ export function handleLarkPromptSeamEvent(input: {
           .findLast((c) => !c.patchedAnswerDeliveryId)
     if (slot?.meta.singleCard || card?.singleCard) {
       if (!card || card.patchedAnswerDeliveryId || !isSingleCardStatus(input.stateStore, card)) {
-        return Promise.resolve(false)
+        return false
       }
       if (slot) {
         clearTrailingPatchTimer(slot.meta)
       }
-      return patchLiveStatusCard(
-        client,
-        input.stateStore,
-        appId,
-        card.messageId,
-        buildStatusCard({
-          statusText: event.answered ? 'Resuming' : 'Waiting for confirmation in Orca',
-          canStop: true,
-          stopValue: { action: 'stop', externalId }
-        })
-      ).then((outcome) => {
-        if (outcome === 'sent' && slot) {
-          slot.meta.lastPatchedKey = undefined
+      if (
+        !event.answered &&
+        event.prompt.raisedBy === 'conversation' &&
+        event.prompt.kind !== 'unsupported' &&
+        event.prompt.options.length
+      ) {
+        original = { stateStore: input.stateStore, messageId: card.messageId }
+      } else {
+        if (
+          event.answered &&
+          input.router.promptCards.hasPending(externalId, event.prompt.promptId)
+        ) {
+          return true
         }
-        return outcome === 'sent'
-      })
+        await input.router.promptCards.handle(event, {
+          post: async () => null,
+          retire: (cards, why) => retireLarkPrompts(client, cards, why)
+        })
+        return patchLiveStatusCard(
+          client,
+          input.stateStore,
+          appId,
+          card.messageId,
+          buildStatusCard({
+            statusText: event.answered ? 'Resuming' : 'Waiting for confirmation in Orca',
+            canStop: true,
+            stopValue: { action: 'stop', externalId }
+          })
+        ).then((outcome) => {
+          if (outcome === 'sent' && slot) {
+            slot.meta.lastPatchedKey = undefined
+          }
+          return outcome === 'sent'
+        })
+      }
     }
   }
   return input.router.promptCards.handle(event, {
@@ -206,7 +250,14 @@ export function handleLarkPromptSeamEvent(input: {
       if (!target) {
         throw new Error('no Lark conversation to post the prompt to')
       }
-      return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled)
+      return postLarkPromptCard(
+        client,
+        target,
+        externalId,
+        prompt,
+        input.replyInThreadDisabled,
+        original
+      )
     },
     retire: (cards, why) => retireLarkPrompts(client, cards, why)
   })
@@ -233,7 +284,9 @@ export async function answerLarkPrompt(input: {
     : null
   if (delivery?.outcome !== 'accepted') {
     if (delivery?.outcome === 'refused' && delivery.reason === 'prompt_not_pending') {
-      input.router.promptCards.drop(prompt)
+      if (input.router.promptCards.find(`${prompt.appId}:${prompt.openMessageId}`) === prompt) {
+        input.router.promptCards.drop(prompt)
+      }
     }
     return false
   }

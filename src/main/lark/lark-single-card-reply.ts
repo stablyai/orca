@@ -1,3 +1,5 @@
+import type { LarkReplyDrainerDeps } from './lark-reply-drainer-types'
+import type { LarkRestClient } from './lark-rest-client'
 import { isLocalDirectDeliveryId } from '../external-conversations/local-connector-replies'
 import type { deliverLarkTurnReply } from './lark-status-card-updater'
 import { isSingleCardStatus, reserveSingleCardMention } from './lark-single-card-scope'
@@ -61,6 +63,7 @@ export async function deliverSingleCardReply(
       answer,
       {
         answerDeliveryId: patchId,
+        pendingFinal: !patchId && !claimed.partialIds ? text : undefined,
         singleCardRoot: params.handoffRoot,
         singleCardStatus:
           !params.handoffRoot && (card.singleCardTurnId !== undefined || hasPendingHandoff(card))
@@ -79,4 +82,70 @@ export async function deliverSingleCardReply(
       recordLarkSentReply(card.messageId, visible)
     }
   })
+}
+
+export async function retrySingleCardReplies(
+  deps: LarkReplyDrainerDeps,
+  client: LarkRestClient,
+  appId: string,
+  stopped: () => boolean,
+  pauseIfQuota: () => boolean
+): Promise<boolean | null> {
+  let hadFailure = false
+  const { stateStore } = deps
+  // 与原卡编辑串行，若另一份答案已交付则无需重发。
+  for (const pending of stateStore.listPendingStatusCards(appId)) {
+    if (pending.pendingFinal === undefined && !pending.singleCardReplies?.some((r) => r.pending)) {
+      continue
+    }
+    try {
+      await queueCardWrite(stateStore, appId, pending.messageId, async () => {
+        const current = stateStore.getPendingStatusCard(appId, pending.messageId)
+        if (
+          stopped() ||
+          !current ||
+          (current.pendingFinal === undefined &&
+            !current.singleCardReplies?.some((r) => r.pending)) ||
+          deps.getSingleCardBotId?.(appId) !== process.env.ORCA_LARK_SINGLE_CARD_BOT_ID ||
+          deps.hasPrompt?.(current.externalId) ||
+          !isSingleCardStatus(stateStore, current)
+        ) {
+          return
+        }
+        const card = makeCard([])
+        appendSingleCardResults(
+          card,
+          current,
+          [current.singleCardStatus, current.pendingFinal].filter(Boolean).join('\n\n')
+        )
+        await client.patchCardMessage(current.messageId, card)
+        const latest = stateStore.getPendingStatusCard(appId, current.messageId)
+        if (!latest) {
+          return
+        }
+        if (current.pendingFinal !== undefined && !hasPendingHandoff(latest)) {
+          stateStore.removePendingStatusCard(appId, current.messageId)
+        } else {
+          stateStore.upsertPendingStatusCard({
+            ...latest,
+            ...(current.pendingFinal !== undefined
+              ? {
+                  pendingFinal: undefined,
+                  patchConfirmed: true,
+                  singleCardStatus: current.pendingFinal
+                }
+              : {}),
+            singleCardReplies: latest.singleCardReplies?.map((r) => ({ ...r, pending: false }))
+          })
+        }
+        await stateStore.flush({ throwOnError: true })
+      })
+    } catch {
+      if (stopped() || pauseIfQuota()) {
+        return null
+      }
+      hadFailure = true
+    }
+  }
+  return hadFailure
 }

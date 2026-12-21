@@ -54,6 +54,9 @@ export function createLarkTurnUi(p: {
     onSlotStop: (s) => clearTrailingPatchTimer(s.meta),
     postStatus: async (s) => {
       const client = getClient(s.accountId)
+      if (!client && s.meta.singleCard) {
+        throw new Error('Lark disconnected before posting request card')
+      }
       const card = buildStatusCard({
         ...(await initialLarkStatus(client, s.meta.singleCard, s.meta.chatId)),
         canStop: true,

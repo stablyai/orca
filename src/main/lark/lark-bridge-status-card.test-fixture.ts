@@ -9,7 +9,7 @@ import { LarkBridge } from './lark-bridge'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
-import type { LarkRoutedMessage, LarkRouter } from './lark-router'
+import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
 
 export const APP = 'cli_a1b2c3d4e5f60001'
@@ -140,17 +140,21 @@ export function setup(
   const owed: JournalConnectorReplyRow[] = []
   const { journal, sent } = memoryJournal(owed)
   let nowMs = 1_700_000_000_000
+  const promptCards = new ConnectorPromptCards<LarkPendingPrompt>(
+    (card) => `${card.appId}:${card.openMessageId}`
+  )
+  const getClient = vi.fn((): LarkRestClient | null => client)
   const bridge = new LarkBridge({
     seam: () => seam,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these tests never read the host
     host: () => ({}) as never,
     stateStore: store,
-    getClient: () => client,
+    getClient,
     listConnectedAppIds: () => [APP],
     getBotNameForApp: () => 'Scout',
     getRouter: () =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only reads promptCards here
-      ({ promptCards: new ConnectorPromptCards(() => '') }) as unknown as LarkRouter,
+      ({ promptCards }) as unknown as LarkRouter,
     getSingleCardBotId: () => 'bot-1',
     readSingleCardProgress: async (_externalId, _root, follow) => {
       if (!handoff) {
@@ -233,6 +237,8 @@ export function setup(
     store.close()
   }
   return {
+    promptCards,
+    getClient,
     bridge,
     routed,
     owed,

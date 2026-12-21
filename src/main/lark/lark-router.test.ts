@@ -582,6 +582,7 @@ describe('LarkRouter', () => {
           kind: 'approval',
           title: 'Run shell command',
           openMessageId: 'om_prompt_1',
+          singleCard: true,
           options: [{ id: 'allow', label: 'Allow' }]
         }),
         retire: async () => undefined
@@ -615,12 +616,21 @@ describe('LarkRouter', () => {
     })
     expect(answers).toHaveLength(0)
 
+    const stale = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_owner_ada',
+      openMessageId: 'om_prompt_1',
+      openChatId: 'oc_grp_allowed',
+      actionValue: { action: 'answer', optionId: 'allow', promptId: 'old', singleCard: true }
+    })
+    expect(stale).toEqual({ toast: { type: 'info', content: 'This prompt is no longer pending.' } })
+    expect(answers).toHaveLength(0)
     const ownerApprove = await router.handleCardAction({
       appId: APP_A,
       operatorOpenId: 'ou_owner_ada',
       openMessageId: 'om_prompt_1',
       openChatId: 'oc_grp_allowed',
-      actionValue: { action: 'answer', optionId: 'allow' }
+      actionValue: { action: 'answer', optionId: 'allow', promptId: 'prompt_1', singleCard: true }
     })
     expect(ownerApprove).toEqual({ toast: { type: 'success', content: 'Response sent.' } })
     expect(answers).toEqual([

@@ -232,15 +232,26 @@ export class LarkRouter {
     const mapKey = `${event.appId}:${event.openMessageId}`
     const prompt = this.promptCards.find(mapKey)
     const optionId = asLarkString(event.actionValue.optionId)
+    // 同一卡可先后显示多个问题，旧按钮不能回答新问题或覆盖最终结果。
+    if (
+      (prompt?.singleCard || event.actionValue.singleCard === true) &&
+      (!prompt?.singleCard ||
+        prompt.promptId !== event.actionValue.promptId ||
+        !prompt.options?.some((o) => o.id === optionId))
+    ) {
+      return toast('info', 'This prompt is no longer pending.')
+    }
     if (!prompt || !optionId) {
       return staleCardResponse(prompt?.title ?? bot.name, 'This prompt has already been resolved.')
     }
     const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId)
     if (settled) {
-      this.promptCards.drop(prompt)
+      if (this.promptCards.find(mapKey) === prompt) {
+        this.promptCards.drop(prompt)
+      }
       return toast('success', 'Response sent.')
     }
-    return this.promptCards.find(mapKey)
+    return prompt.singleCard || this.promptCards.find(mapKey)
       ? toast('info', 'This prompt is no longer pending.')
       : staleCardResponse(prompt.title, 'This prompt is no longer pending.')
   }

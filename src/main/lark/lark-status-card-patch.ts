@@ -1,3 +1,5 @@
+import { acquireStatusCardUpdate, isStatusCardUpdating } from './lark-status-card-ownership'
+export { acquireStatusCardUpdate, isStatusCardUpdating }
 import { runSerializedByKey } from './lark-topic-turn'
 import { appendSingleCardResults } from './lark-single-card-results'
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
@@ -11,20 +13,8 @@ import type { LarkStateStore } from './lark-state-store'
 
 // Coordinate DELETE and final PATCH ownership per card across concurrent inbound, activity, and drain paths.
 const recallsInFlight = new WeakMap<LarkStateStore, Set<string>>()
-const updatesInFlight = new WeakMap<LarkStateStore, Map<string, number>>()
-const cardWrites = new WeakMap<LarkStateStore, Map<string, Promise<void>>>()
 
-function cardSetFor(
-  map: WeakMap<LarkStateStore, Set<string>>,
-  stateStore: LarkStateStore
-): Set<string> {
-  let set = map.get(stateStore)
-  if (!set) {
-    set = new Set<string>()
-    map.set(stateStore, set)
-  }
-  return set
-}
+const cardWrites = new WeakMap<LarkStateStore, Map<string, Promise<void>>>()
 
 export function isStatusCardRecalling(
   stateStore: LarkStateStore,
@@ -32,42 +22,6 @@ export function isStatusCardRecalling(
   messageId: string
 ): boolean {
   return recallsInFlight.get(stateStore)?.has(pairKey(appId, messageId)) ?? false
-}
-
-export function isStatusCardUpdating(
-  stateStore: LarkStateStore,
-  appId: string,
-  messageId: string
-): boolean {
-  return (updatesInFlight.get(stateStore)?.get(pairKey(appId, messageId)) ?? 0) > 0
-}
-
-/** Acquires refcounted final-update ownership for a card so concurrent recalls cannot delete it. */
-export function acquireStatusCardUpdate(
-  stateStore: LarkStateStore,
-  appId: string,
-  messageId: string
-): () => void {
-  let counts = updatesInFlight.get(stateStore)
-  if (!counts) {
-    counts = new Map<string, number>()
-    updatesInFlight.set(stateStore, counts)
-  }
-  const key = pairKey(appId, messageId)
-  counts.set(key, (counts.get(key) ?? 0) + 1)
-  let released = false
-  return () => {
-    if (released) {
-      return
-    }
-    released = true
-    const next = (counts.get(key) ?? 1) - 1
-    if (next <= 0) {
-      counts.delete(key)
-    } else {
-      counts.set(key, next)
-    }
-  }
 }
 
 export type LarkLivePatchOutcome = 'sent' | 'rejected' | 'skipped'
@@ -78,11 +32,13 @@ export async function patchLiveStatusCard(
   stateStore: LarkStateStore,
   appId: string,
   messageId: string,
-  card: LarkCard2
+  card: LarkCard2,
+  hasPrompt?: () => boolean
 ): Promise<LarkLivePatchOutcome> {
   let outcome: LarkLivePatchOutcome = 'skipped'
   await queueCardWrite(stateStore, appId, messageId, async () => {
     if (
+      hasPrompt?.() ||
       !stateStore.hasPendingStatusCard(appId, messageId) ||
       isStatusCardUpdating(stateStore, appId, messageId)
     ) {
@@ -145,6 +101,9 @@ async function setCardPatchState(
   patch: CardPatchState
 ): Promise<void> {
   if (!writeCardPatchStateInMemory(stateStore, appId, messageId, patch)) {
+    if (patch.singleCardRoot) {
+      throw new Error('Lost handoff card')
+    }
     return
   }
   await stateStore.flush({ throwOnError: true })
@@ -158,6 +117,7 @@ export async function updateOrRecallStatusCard(
   messageId: string,
   card: LarkCard2,
   options: {
+    pendingFinal?: string
     answerDeliveryId?: string
     singleCardStatus?: string
     singleCardRoot?: string
@@ -182,6 +142,29 @@ export async function updateOrRecallStatusCard(
       if (!stateStore.getPendingStatusCard(appId, messageId)?.singleCard) {
         await cardWrites.get(stateStore)?.get(key)
       }
+      // 直接完成没有发件箱。先保存共享卡上的这份答案，后续编辑也能一起带上。
+      const partial = options.partial
+      if (options.pendingFinal !== undefined) {
+        const current = stateStore.getPendingStatusCard(appId, messageId)
+        if (!current) {
+          throw new Error('Missing original card')
+        }
+        stateStore.upsertPendingStatusCard({ ...current, pendingFinal: options.pendingFinal })
+        await stateStore.flush({ throwOnError: true })
+      } else if (partial && !answerDeliveryId) {
+        const current = stateStore.getPendingStatusCard(appId, messageId)
+        if (!current) {
+          throw new Error('Missing shared card')
+        }
+        stateStore.upsertPendingStatusCard({
+          ...current,
+          singleCardReplies: [
+            ...(current.singleCardReplies ?? []).filter((r) => r.id !== partial.id),
+            { ...partial, pending: true }
+          ]
+        })
+        await stateStore.flush({ throwOnError: true })
+      }
       if (answerDeliveryId && !options.partial) {
         await setCardPatchState(stateStore, appId, messageId, {
           patchedAnswerDeliveryId: answerDeliveryId,
@@ -194,10 +177,16 @@ export async function updateOrRecallStatusCard(
     patchSucceeded = true
     if (stateStore) {
       if (options.partial) {
-        const current = stateStore.getPendingStatusCard(appId, messageId)!
+        const current = stateStore.getPendingStatusCard(appId, messageId)
+        if (!current) {
+          throw new Error('Lost partial reply card')
+        }
         stateStore.upsertPendingStatusCard({
           ...current,
-          singleCardReplies: [...(current.singleCardReplies ?? []), options.partial]
+          singleCardReplies: [
+            ...(current.singleCardReplies ?? []).filter((r) => r.id !== options.partial?.id),
+            options.partial
+          ]
         })
         await stateStore.flush({ throwOnError: true })
       } else if (answerDeliveryId) {
@@ -213,6 +202,7 @@ export async function updateOrRecallStatusCard(
         if (current && hasPendingHandoff(current)) {
           stateStore.upsertPendingStatusCard({
             ...current,
+            pendingFinal: undefined,
             patchConfirmed: true,
             singleCardStatus: options.singleCardStatus
           })
@@ -274,7 +264,11 @@ export async function deletePendingStatusCard(
     await client.deleteMessage(messageId).catch(() => undefined)
     return
   }
-  const inFlight = cardSetFor(recallsInFlight, stateStore)
+  let inFlight = recallsInFlight.get(stateStore)
+  if (!inFlight) {
+    inFlight = new Set<string>()
+    recallsInFlight.set(stateStore, inFlight)
+  }
   const key = pairKey(appId, messageId)
   const existing = stateStore.getPendingStatusCard(appId, messageId)
   if (

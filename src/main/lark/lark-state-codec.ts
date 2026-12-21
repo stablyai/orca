@@ -36,8 +36,15 @@ export type LarkPendingStatusCard = {
   singleCard?: boolean
   singleCardTurnId?: number
   singleCardTurnEnded?: boolean
-  singleCardReplies?: { id: string; ids: string[]; text: string; root?: string }[]
+  singleCardReplies?: {
+    id: string
+    ids: string[]
+    text: string
+    pending?: boolean
+    root?: string
+  }[]
   singleCardRoot?: string
+  pendingFinal?: string
   singleCardStatus?: string
   singleCardAsker?: string
   singleCardNotified?: boolean
@@ -93,11 +100,13 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
           id: z.string(),
           ids: z.array(z.string()),
           text: z.string(),
+          pending: z.boolean().optional(),
           root: z.string().optional()
         })
       )
       .optional(),
     singleCardRoot: z.string().optional(),
+    pendingFinal: z.string().optional(),
     singleCardStatus: z.string().optional(),
     singleCardAsker: z.string().optional(),
     singleCardNotified: z.boolean().optional(),
@@ -117,6 +126,20 @@ const LarkStateSnapshotSchema = lazyZodSchema(() =>
 
 export function pairKey(appId: string, id: string): string {
   return `${appId}\0${id}`
+}
+
+export const MAX_ACTIVE_SINGLE_CARDS = 500
+export function needsSingleCardSlot(card: LarkPendingStatusCard) {
+  return (
+    hasPendingHandoff(card) ||
+    Boolean(
+      card.singleCard &&
+      (card.pendingFinal !== undefined ||
+        card.singleCardReplies?.some((r) => r.pending) ||
+        !card.patchConfirmed ||
+        (card.singleCardTurnId !== undefined && !card.singleCardTurnEnded))
+    )
+  )
 }
 
 export function hasPendingHandoff(card: LarkPendingStatusCard) {
@@ -147,7 +170,7 @@ export function capThreads(
   if (threads.size <= max) {
     return
   }
-  const active = new Set([...cards.values()].filter(hasPendingHandoff).map((c) => c.externalId))
+  const active = new Set([...cards.values()].filter(needsSingleCardSlot).map((c) => c.externalId))
   capForApp(
     threads,
     appId,
@@ -158,7 +181,7 @@ export function capThreads(
 }
 
 export function capPendingCards(cards: Map<string, LarkPendingStatusCard>, appId: string) {
-  capForApp(cards, appId, 500, (c) => c.createdAt, hasPendingHandoff)
+  capForApp(cards, appId, 500, (c) => c.createdAt, needsSingleCardSlot)
 }
 
 /** Keeps an app's newest `max` entries; the size check skips the scan while no app can be over. */

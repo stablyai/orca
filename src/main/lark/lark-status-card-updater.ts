@@ -192,7 +192,7 @@ export async function deliverDirectLarkTurnEnd(params: {
       params.onSendOutcome?.(appId, 'sent')
     }
   } catch (err: unknown) {
-    if (ended?.partialIds) {
+    if (ended?.singleCard || ended?.partialIds) {
       throw err
     }
     if (!ended && isLarkSendPermissionError(err)) {
