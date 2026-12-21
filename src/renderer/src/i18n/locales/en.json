@@ -1548,6 +1548,7 @@
         "neverHeading_one": "Never saved for {{count}} site",
         "neverHeading_other": "Never saved for {{count}} sites",
         "removeNever": "Remove",
+        "importBlockedByTeam": "Password import is turned off by your team.",
         "importFailed": "Could not import passwords",
         "importDuplicates": "{{count}} already saved",
         "importConflicts": "{{count}} kept because a different password is saved",
@@ -2645,6 +2646,14 @@
         "hooksStillPresent": "Orca hooks are still in this file.",
         "otherBuildUsesHooks": "{{otherBuild}} still uses these hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} still uses them.",
+        "daemonsUnverified": "Could not verify which terminal daemons are running.",
+        "daemonStopUnconfirmed": "Could not confirm that the terminal background process stopped.",
+        "daemonReplaced": "A different terminal daemon started. Review the uninstall plan again.",
+        "retiredMacServiceStopUnconfirmed": "Could not confirm that the retired macOS terminal service stopped.",
+        "daemonStillRunning": "The terminal background process is still running.",
+        "macServicePidUnverified": "Could not verify the macOS terminal service PID",
+        "macServicesTooMany": "Too many macOS terminal services to recover safely",
+        "macServiceReleaseFailed": "Could not release the macOS terminal service.",
         "stillInstalledUnits": "Still installed: {{units}}",
         "stillUsedByAgents": "Still used by {{names}}.",
         "unverifiedDaemon": "Orca could not verify the process ID. Stop the terminal background process manually."
@@ -31609,14 +31618,6 @@
       "mentionLabelChat": "Mentioned bot: {{name}}, chat"
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "Switch {{name}} to {{agent}}?",
-      "description": "{{name}}'s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",
-      "kept": "Kept: soul, memory, automations, connectors",
-      "notKept": "Not kept: the current conversation",
-      "threads": "Slack threads with an existing Orca chat keep that chat's agent",
-      "action": "Switch to {{agent}}"
-    },
     "avatar": {
       "intake": {
         "tooBig": "That image is over 10 MB.",
@@ -35067,7 +35068,7 @@
     "homeAgentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
       "action": "Switch to {{agent}}",
-      "body": "This chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
+      "body": "Home Chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
@@ -36094,6 +36095,10 @@
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",
+    "folderDoesNotExist": "Folder does not exist: {{path}}. Choose an existing folder.",
+    "pathNotFolder": "Path is not a folder: {{path}}. Choose a folder instead.",
+    "sourceIdentityUnconfirmed": "Could not confirm the project identity on the source host.",
+    "folderInaccessible": "Cannot access folder: {{path}}. Check its permissions and try again.",
     "folderAlreadyLinked": "This folder is already linked to another project.",
     "folderRequired": "A folder project must link to a folder on the selected host.",
     "ambiguousSourceFolder": "Cannot identify a unique source folder. Select the project again.",

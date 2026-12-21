@@ -946,6 +946,12 @@
       "workspaceCount_other": "{{count}} workspaces"
     }
   },
+  "homeWorkspaces": {
+    "simple": {
+      "children_one": "{{count}} child workspace",
+      "children_other": "{{count}} child workspaces"
+    }
+  },
   "host": {
     "updates": {
       "failure": {

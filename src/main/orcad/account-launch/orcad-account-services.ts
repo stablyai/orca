@@ -107,13 +107,20 @@ export function createOrcadAccountServices(args: {
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
       // A pin saved on this host wins over the account the client's selection sent.
-      prepareCodexStructuredLaunch: async ({ launchEnv, worktreeId, pollWindowsSandboxMarker }) => {
-        const launchContext =
-          pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
+      prepareCodexStructuredLaunch: async ({
+        launchEnv,
+        worktreeId,
+        pollWindowsSandboxMarker,
+        assertHome,
+        reusePreparedLaunch
+      }) => {
+        const launchContext = { pollWindowsSandboxMarker, assertHome, reusePreparedLaunch }
         return codexRuntimeHome.hasHostAccountPin({ worktreeId })
           ? prepareCodexHome({ worktreeId }, launchEnv, launchContext)
-          : ((await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
-              prepareCodexHome(undefined, launchEnv, launchContext))
+          : ((await clientCodexHomes.selectLaunchHome(undefined, launchEnv, {
+              assertHome,
+              reusePreparedLaunch
+            })) ?? prepareCodexHome(undefined, launchEnv, launchContext))
       },
       resolveCodexStructuredLaunchHome: ({ launchEnv, worktreeId }) =>
         codexRuntimeHome.hasHostAccountPin({ worktreeId })
