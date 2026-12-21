@@ -1,0 +1,47 @@
+diff --git a/gyp/pylib/gyp/MSVSNew.py b/gyp/pylib/gyp/MSVSNew.py
+index 9149f40..a116464 100644
+--- a/gyp/pylib/gyp/MSVSNew.py
++++ b/gyp/pylib/gyp/MSVSNew.py
+@@ -254,7 +254,7 @@ class MSVSSolution:
+         # Open file and print header
+         f = writer(self.path)
+         f.write(
+-            "Microsoft Visual Studio Solution File, "
++            "\ufeffMicrosoft Visual Studio Solution File, "
+             "Format Version %s\r\n" % self.version.SolutionVersion()
+         )
+         f.write("# %s\r\n" % self.version.Description())
+diff --git a/gyp/pylib/gyp/easy_xml.py b/gyp/pylib/gyp/easy_xml.py
+index a5d9515..4e50eb3 100644
+--- a/gyp/pylib/gyp/easy_xml.py
++++ b/gyp/pylib/gyp/easy_xml.py
+@@ -122,25 +122,19 @@ def WriteXmlIfChanged(
+     if win32 and os.linesep != "\r\n":
+         xml_string = xml_string.replace("\n", "\r\n")
+ 
+-    try:  # getdefaultlocale() was removed in Python 3.11
+-        default_encoding = locale.getdefaultlocale()[1]
+-    except AttributeError:
+-        default_encoding = locale.getencoding()
+-
+-    if default_encoding and default_encoding.upper() != encoding.upper():
+-        xml_string = xml_string.encode(encoding)
++    xml_bytes = xml_string.encode(encoding)
+ 
+     # Get the old content
+     try:
+-        with open(path) as file:
++        with open(path, "rb") as file:
+             existing = file.read()
+     except OSError:
+         existing = None
+ 
+     # It has changed, write it
+-    if existing != xml_string:
++    if existing != xml_bytes:
+         with open(path, "wb") as file:
+-            file.write(xml_string)
++            file.write(xml_bytes)
+ 
+ 
+ _xml_escape_map = {
