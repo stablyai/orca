@@ -8,7 +8,7 @@ export const getBrowserSitePermissionsSearchEntry = createLocalizedCatalog(
     title: translate('settings.browser.sitePermissions.title', 'Site permissions'),
     description: translate(
       'settings.browser.sitePermissions.description',
-      'Sites ask before using your camera, microphone, location, opening other apps and more. Change what you allowed or blocked for each site.'
+      'Review site permissions for your camera, microphone, location, external apps and more.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),

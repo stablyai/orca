@@ -1,19 +1,21 @@
 import { useId, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { AlertTriangle, CircleCheck } from 'lucide-react-native'
 import type { AgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { useHostAgentCliUpdates } from '../../../../host-screen/identity/updates/host-agent-cli-updates'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { radii, spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatHostStatusCopy } from './native-chat-notice-copy'
+import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
+import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
 
 export function MobileNativeChatHostStatusRow({
@@ -21,15 +23,16 @@ export function MobileNativeChatHostStatusRow({
   tone,
   fontScale,
   names,
+  disclosureKey,
   onLongPress
 }: {
   presentation: AgentSessionHostStatusPresentation
   tone: string | undefined
   fontScale: number
   names: MobileNativeChatNoticeView
+  disclosureKey?: string
   onLongPress?: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   if (tone === 'warning') {
     return (
@@ -42,12 +45,13 @@ export function MobileNativeChatHostStatusRow({
     )
   }
   return (
-    <Text
-      selectable={INLINE_TEXT_SELECTION}
-      style={[styles.faint, scaledType(TEXT_SIZE, fontScale)]}
+    <MobileNativeChatQuietNotice
+      fontScale={fontScale}
+      disclosureKey={disclosureKey}
+      onLongPress={onLongPress}
     >
       {nativeChatHostStatusCopy(t)[presentation]}
-    </Text>
+    </MobileNativeChatQuietNotice>
   )
 }
 
@@ -109,6 +113,8 @@ function MobileNativeChatAntigravityUpdateCard({
   const state = useHostAgentCliUpdates(cliUpdate.hostId)
   const updated = state.updated?.antigravity === true
   const run = state.runs.antigravity
+  // Shown with the action: this card can't recheck, so a repaired install must stay updatable.
+  const explained = state.updates.find((update) => update.agent === 'antigravity')?.message
   const busy = run?.phase === 'running' || run?.phase === 'queued'
   const failed = run?.phase === 'failed'
   const failureOutput = failed && run.output.trim() ? run.output : null
@@ -131,7 +137,7 @@ function MobileNativeChatAntigravityUpdateCard({
       fontScale={fontScale}
       muted={updated}
       text={text}
-      statusLine={failed ? t('host.updates.updateFailed', 'Update failed') : null}
+      statusLine={explained ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null)}
       action={
         updated
           ? null
@@ -190,16 +196,15 @@ function WarningCardFrame({
   details?: React.JSX.Element | null
 }): React.JSX.Element {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
   const Icon = muted ? CircleCheck : AlertTriangle
   const toneColor = muted ? colors.textMuted : colors.statusAmber
   return (
-    <View style={muted ? styles.toneCard : [styles.card, styles.toneCard]}>
-      <Icon
-        size={16 * fontScale}
+    <View style={muted ? styles.toneCard : [styles.card, styles.toneCard, styles.toneFill]}>
+      <MobileNativeChatToneIcon
+        icon={Icon}
         color={muted ? colors.statusGreen : toneColor}
-        strokeWidth={2}
-        style={styles.toneIcon}
+        fontScale={fontScale}
       />
       <View style={styles.toneText}>
         <Text
@@ -236,36 +241,3 @@ function WarningCardFrame({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  faint: { color: colors.textMuted },
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    padding: spacing.md,
-    gap: spacing.sm
-  },
-  toneCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm
-  },
-  toneIcon: {
-    marginTop: 2
-  },
-  toneText: {
-    flex: 1
-  },
-  line: {
-    color: colors.textPrimary
-  },
-  statusLine: {
-    marginTop: spacing.xs
-  },
-  action: {
-    alignSelf: 'flex-start',
-    marginTop: spacing.sm
-  }
-}))

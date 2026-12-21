@@ -24,6 +24,7 @@ import {
   withoutWslMovedFolderWorkspaces,
   withoutWslMovedRepos
 } from '../../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { withoutWslEmptiedProjectGroups } from '../../../moving-wsl-projects/quiescence/wsl-move-emptied-project-groups'
 
 export const appUserDataPath = (): string => getAppEnvironment().getPath('userData')
 
@@ -32,7 +33,8 @@ export type CatalogStore = Pick<Store, 'getFolderWorkspaces' | 'getProjectGroups
 /** Delay journal reads until a host is fenced; scan the journal directory once across all fenced targets. */
 export function hiddenRetainedSourceTargetIds(
   getUserDataPath: () => string,
-  targets: readonly SshTarget[]
+  targets: readonly SshTarget[],
+  options?: { readonly hideJournalLessFenced?: boolean }
 ): string[] {
   const fenced = targets.filter((target) => target.orcadFence && !target.orcadFence.sourceChangedAt)
   if (fenced.length === 0) {
@@ -68,10 +70,11 @@ export function hiddenRetainedSourceTargetIds(
       continue
     }
     if (
-      head !== null &&
-      (head.phase === 'destination-committed' ||
-        head.phase === 'source-retired' ||
-        head.destinationEnvironmentId !== target.orcadFence!.environmentId)
+      (head !== null &&
+        (head.phase === 'destination-committed' ||
+          head.phase === 'source-retired' ||
+          head.destinationEnvironmentId !== target.orcadFence!.environmentId)) ||
+      (options?.hideJournalLessFenced === true && head === null && !target.orcadProvisioning)
     ) {
       hidden.push(target.id)
     }
@@ -108,22 +111,27 @@ function reposShownWith(allRepos: Repo[], hiddenTargets: ReadonlySet<string>): R
 }
 
 function projectGroupsShownWith(
-  groups: ProjectGroup[],
-  hiddenTargets: ReadonlySet<string>
+  store: CatalogStore,
+  hiddenTargets: ReadonlySet<string>,
+  allRepos?: Repo[]
 ): ProjectGroup[] {
+  const groups = withoutWslEmptiedProjectGroups(store.getProjectGroups(), () => ({
+    repos: allRepos ?? store.getRepos(),
+    folderWorkspaces: store.getFolderWorkspaces()
+  }))
   if (hiddenTargets.size === 0) {
     return groups
   }
   return groups.filter((group) => !projectGroupBelongsToAnyOrcadSource(group, hiddenTargets))
 }
 
-/** Keep local groups that merely contain host-owned projects. */
+/** Keep local groups that still contain a shown project or never held a moved one. */
 export function visibleProjectGroups(
-  store: Pick<Store, 'getProjectGroups' | 'getSshTargets'>,
+  store: CatalogStore & Pick<Store, 'getSshTargets'>,
   getUserDataPath = appUserDataPath
 ): ProjectGroup[] {
   const hidden = new Set(hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets()))
-  return projectGroupsShownWith(store.getProjectGroups(), hidden)
+  return projectGroupsShownWith(store, hidden)
 }
 
 export function visibleFolderWorkspaces(
@@ -232,7 +240,7 @@ export function visibleProjectCatalog(
   )
   const allRepos = store.getRepos()
   const repos = reposShownWith(allRepos, hiddenTargets)
-  const projectGroups = projectGroupsShownWith(store.getProjectGroups(), hiddenTargets)
+  const projectGroups = projectGroupsShownWith(store, hiddenTargets, allRepos)
   const setups = projectHostSetupsShownWith(
     store.getProjectHostSetups(),
     allRepos,

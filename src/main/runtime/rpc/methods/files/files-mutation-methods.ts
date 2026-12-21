@@ -56,20 +56,26 @@ export const FILE_MUTATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: FileWrite,
-    handler: async (params, { runtime }) =>
-      runtime.writeFileExplorerFile(
+    handler: async (params, { runtime, callerScope }) => {
+      const [generation, targetId, hostId] = sshMutationArguments(params)
+      return runtime.writeFileExplorerFile(
         params.worktree,
         params.relativePath,
         params.content,
-        ...sshMutationArguments(params)
+        generation,
+        targetId,
+        hostId,
+        undefined,
+        callerScope?.kind === 'bot-share'
       )
+    }
   }),
   defineMethod({
     name: 'files.writeIfUnchanged',
     permission: 'workspace',
     share: 'not-shared',
     params: FileWriteIfUnchanged,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime, callerScope }) =>
       runtime.writeFileExplorerFile(
         params.worktree,
         params.relativePath,
@@ -77,7 +83,8 @@ export const FILE_MUTATION_METHODS = [
         params.expectedSshConnectionGeneration,
         params.expectedSshTargetId,
         params.expectedExecutionHostId,
-        params.diskPrecondition
+        params.diskPrecondition,
+        callerScope?.kind === 'bot-share'
       )
   }),
   defineMethod({

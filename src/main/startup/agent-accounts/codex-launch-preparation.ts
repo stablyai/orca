@@ -8,8 +8,22 @@ export const prepareCodexRuntimeHomeForLaunch = createCodexRuntimeHomeLaunchPrep
 
 /** Launch preparation and side-effect-free catalog reads must resolve one account-home key. */
 export const codexStructuredLaunchHomeResolvers = {
-  prepareCodexStructuredLaunch: ({ launchEnv }: { launchEnv: NodeJS.ProcessEnv }) =>
-    prepareCodexRuntimeHomeForLaunch(undefined, launchEnv),
+  prepareCodexStructuredLaunch: ({
+    launchEnv,
+    pollWindowsSandboxMarker,
+    assertHome,
+    reusePreparedLaunch
+  }: {
+    launchEnv: NodeJS.ProcessEnv
+    assertHome?: (home: string | null) => void | Promise<void>
+    reusePreparedLaunch?: boolean
+    pollWindowsSandboxMarker?: boolean
+  }) =>
+    prepareCodexRuntimeHomeForLaunch(undefined, launchEnv, {
+      pollWindowsSandboxMarker,
+      assertHome,
+      reusePreparedLaunch
+    }),
   // Throw like preparation: null would silently key the catalog to the system home instead of the account.
   resolveCodexStructuredLaunchHome: ({ launchEnv }: { launchEnv: NodeJS.ProcessEnv }) => {
     const runtimeHome = state.core.codexRuntimeHome

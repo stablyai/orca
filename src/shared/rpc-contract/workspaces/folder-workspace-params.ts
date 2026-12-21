@@ -127,7 +127,9 @@ export const FolderWorkspaceDelete = lazyZodSchema(() =>
   FolderWorkspaceSelector.extend({
     requireUniqueId: RequireUniqueId,
     runHooks: z.boolean().optional(),
-    allowFailedArchiveHook: z.boolean().optional()
+    allowFailedArchiveHook: z.boolean().optional(),
+    // The caller runs inside the target: reply once every refusal passed, then stop it and forget the row.
+    replyBeforeCallerStop: z.boolean().optional()
   })
 )
 

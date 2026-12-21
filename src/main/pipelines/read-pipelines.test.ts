@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { readPipelineCatalog } from './read-pipelines'
 
-const race = vi.hoisted(() => ({
-  replace: undefined as (() => Promise<void>) | undefined,
+const race = vi.hoisted((): { replace?: () => Promise<void>; zeroInode: boolean } => ({
+  replace: undefined,
   zeroInode: false
 }))
 vi.mock('node:fs/promises', async (importOriginal) => {

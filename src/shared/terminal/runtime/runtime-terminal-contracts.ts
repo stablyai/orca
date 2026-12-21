@@ -1,4 +1,3 @@
-import type { TerminalLaunchResult } from '../../agent-session/lifecycle/agent-session-resume'
 import type * as AgentSessionResume from '../../agent-session/lifecycle/agent-session-resume'
 import type { StartupCommandDelivery } from '../../agent-launch/startup/codex-startup-delivery'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
@@ -273,8 +272,11 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   envToDelete?: string[]
   launchConfig?: AgentSessionResume.SleepingAgentLaunchConfig
   resumeProviderSession?: AgentSessionResume.AgentProviderSessionMetadata
+  resumeOrigin?: 'saved'
   launchToken?: string
   launchAgent?: TuiAgent
+  /** Options `command` applies; the window spawns with them so paired phones can show them. */
+  sessionOptions?: Record<string, string | boolean>
   trustWorktreeId?: string
   viewMode?: 'terminal' | 'chat'
   startupCommandDelivery?: StartupCommandDelivery
@@ -286,12 +288,11 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   shellOverride?: string
 }
 
-export type RuntimeTerminalCreateRequestPayload =
-  | (RuntimeTerminalCreateBaseRequestPayload & { source?: undefined })
-  | (RuntimeTerminalCreateBaseRequestPayload & {
-      worktreeId: string
-      source: 'runtime-session'
-    })
+export type RuntimeTerminalCreateRequestPayload = RuntimeTerminalCreateBaseRequestPayload &
+  (
+    | { source?: undefined; resolveWorktreeOnly?: true }
+    | { worktreeId: string; source: 'runtime-session' }
+  )
 
 export type RuntimeTerminalSplit = {
   handle: string
@@ -301,7 +302,7 @@ export type RuntimeTerminalSplit = {
   leafId?: string
 }
 
-export type RuntimeTerminalResolvePane = TerminalLaunchResult & {
+export type RuntimeTerminalResolvePane = AgentSessionResume.TerminalLaunchResult & {
   handle: string
   /** Host-owned PTY incarnation used to fence remote identity observations. */
   incarnationId?: string | null

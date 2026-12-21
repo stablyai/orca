@@ -69,3 +69,131 @@ const MARKER = '::browser-complete{title="Checked the browser settings"}'
 it('previews the reply before a Codex browser completion marker', () => {
   expect(statusAfter('All set.', MARKER).lastAssistantMessage).toBe('All set.')
 })
+
+it('treats multi-block quiet markers as quiet and keeps quietAnswer across a newer outside user row', () => {
+  type Row = {
+    itemId: string
+    prompt?: number
+    turnItemId: string | null
+    scope: AgentJournalRenderItem['turnScope']
+    body: AgentJournalItemBody
+  }
+  const run = (rows: Row[]) => {
+    const db = new Database(':memory:')
+    try {
+      db.exec(JOURNAL_DOMAIN_SCHEMA_001)
+      const insert = db.prepare(`INSERT INTO journal_items(
+        session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+        root, kind, message_role, command_entry, lifecycle_state, assistant_prose, turn_scope_kind,
+        prompt, turn_id, turn_item_id, wire_version, payload_json
+      ) VALUES('chat','epoch',?,?,1,?,0,1,1,?,?,?,?,?,?,?,?,?,?,?)`)
+      rows.forEach((row, index) => {
+        const sequence = index + 1
+        const item: AgentJournalRenderItem = {
+          itemId: row.itemId,
+          sequence,
+          revision: 1,
+          observedAt: 0,
+          body: row.body,
+          turnScope: row.scope
+        }
+        insert.run(
+          row.itemId,
+          sequence,
+          sequence,
+          row.body.kind,
+          ...journalItemStatusMetadata(item),
+          row.prompt ?? 0,
+          row.body.kind === 'turn' ? row.body.turnId : null,
+          row.turnItemId,
+          AGENT_SESSION_ITEM_WIRE_VERSION,
+          JSON.stringify(item)
+        )
+      })
+      db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+        VALUES('chat','folder:bot','epoch',?,1)`).run(rows.length)
+      return readJournalSqlRequestStatus(
+        new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+        undefined,
+        true
+      )
+    } finally {
+      db.close()
+    }
+  }
+
+  const turnScope = (turnItemId: string) => ({ kind: 'turn' as const, turnItemId })
+  const turn = (
+    id: string,
+    userItemId = `u-${id}`,
+    scope: AgentJournalRenderItem['turnScope'] = turnScope(id)
+  ): Row => ({
+    itemId: id,
+    turnItemId: id,
+    scope,
+    body: { kind: 'turn', turnId: id, state: 'completed', outcome: 'success', userItemId }
+  })
+  const reply = (id: string, turnItemId: string, ...texts: string[]): Row => ({
+    itemId: id,
+    turnItemId,
+    scope: turnScope(turnItemId),
+    body: {
+      kind: 'message',
+      role: 'assistant',
+      blocks: texts.map((text) => ({ type: 'text' as const, text }))
+    }
+  })
+  const prompt = (id: string, text: string, turnItemId: string | null = null): Row => ({
+    itemId: id,
+    prompt: 1,
+    turnItemId,
+    scope: turnItemId ? turnScope(turnItemId) : { kind: 'thread' },
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+  })
+
+  expect(
+    run([
+      turn('t1'),
+      reply('a1', 't1', 'Earlier.'),
+      turn('t2'),
+      reply('a2', 't2', 'NO_REPLY', 'NO_REPLY')
+    ])
+  ).toMatchObject({ quietAnswer: true, lastAssistantMessage: 'Earlier.' })
+
+  const outside = run([turn('t1'), reply('a1', 't1', 'NO_REPLY'), prompt('u2', 'Next mail')])
+  expect(outside.quietAnswer).toBe(true)
+  expect(outside.lastAssistantMessage).toBeUndefined()
+
+  expect(
+    run([turn('t1'), reply('a1', 't1', 'NO_REPLY'), prompt('u-s', 'Steer', 't1')]).quietAnswer
+  ).toBeUndefined()
+  expect(
+    run([
+      turn('t1'),
+      reply('a1', 't1', 'NO_REPLY'),
+      prompt('u-s', 'Steer', 't1'),
+      prompt('u2', 'Mail')
+    ]).quietAnswer
+  ).toBeUndefined()
+
+  // A skipped command turn (/compact) between the quiet turn and an outside user row must not mask t1.
+  const afterCommand = run([
+    turn('t1'),
+    reply('a1', 't1', 'NO_REPLY'),
+    {
+      itemId: 'cmd-u',
+      turnItemId: null,
+      scope: { kind: 'thread' },
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: '/compact' }],
+        command: { name: 'compact' }
+      }
+    },
+    turn('cmd-t', 'cmd-u', { kind: 'thread' }),
+    prompt('u2', 'Next mail')
+  ])
+  expect(afterCommand.quietAnswer).toBe(true)
+  expect(afterCommand.lastAssistantMessage).toBeUndefined()
+})

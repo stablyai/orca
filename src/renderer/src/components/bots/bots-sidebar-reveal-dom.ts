@@ -1,5 +1,54 @@
 // Finding and flashing the Bots section's rows for "Reveal current", by the attributes each row carries.
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  BOTS_GROUP_KEY,
+  getLineageGroupKey,
+  getWorktreeLineageGroupKey
+} from '../../../../shared/sidebar-list/sections/group-keys'
 import type { SidebarBotsRevealTarget } from '../../../../shared/sidebar-list/sidebar-reveal-target'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+
+export type BotsRevealEntry = {
+  id: string
+  home: { id: string; executionHostId?: ExecutionHostId | null }
+}
+
+/** Scope a reveal target to what this window draws: a popped-out bot is a marker row with no fold. */
+export function planBotsRevealTarget(
+  target: SidebarBotsRevealTarget,
+  entries: readonly BotsRevealEntry[],
+  preserveFolds?: ReadonlySet<string>
+): {
+  target: SidebarBotsRevealTarget
+  wanted: 1 | 2 | 3
+  homeOwned: boolean
+  toUnfold: Set<string>
+} {
+  const matched = entries.find((candidate) => candidate.id === target.entryKey)
+  const homeId = matched?.home.id ?? null
+  // When the entry isn't in `entries` yet (not loaded or filtered), preserve single-window reveal.
+  const homeOwned = matched
+    ? isWorkspaceOwnedByThisWindow(
+        folderWorkspaceKey(matched.home.id),
+        matched.home.executionHostId
+      )
+    : true
+  const homeGroup = homeId ? getLineageGroupKey(folderWorkspaceKey(homeId)) : null
+  const rowOnly = !homeOwned || (homeGroup && preserveFolds?.has(homeGroup))
+  const scoped = rowOnly ? { ...target, chatId: undefined, worker: undefined } : target
+  const wanted = wantedDepth(scoped)
+  const toUnfold = new Set<string>([BOTS_GROUP_KEY])
+  if (wanted > 1 && homeGroup) {
+    toUnfold.add(homeGroup)
+    if (wanted === 3) {
+      target.worker?.ancestors.forEach((ancestor) =>
+        toUnfold.add(getWorktreeLineageGroupKey(ancestor))
+      )
+    }
+  }
+  return { target: scoped, wanted, homeOwned, toUnfold }
+}
 
 export const FLASH_MS = 1500
 const FLASH_CLASS = 'scroll-to-current-workspace-reveal-highlight'
@@ -21,7 +70,7 @@ function escapeAttribute(value: string): string {
 /** The row each depth names, inside the bot's own entry. */
 export function findBotsRevealElement(
   container: HTMLElement,
-  target: SidebarBotsRevealTarget,
+  target: Pick<SidebarBotsRevealTarget, 'entryKey' | 'chatId' | 'worker'>,
   depth: 1 | 2 | 3
 ): HTMLElement | null {
   const entry = container.querySelector<HTMLElement>(

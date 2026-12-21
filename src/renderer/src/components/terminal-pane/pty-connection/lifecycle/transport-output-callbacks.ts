@@ -95,7 +95,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
             if (data.length > 0) {
               session.startupTiming?.mark('liveData')
             }
-            processExitState.detector.observe(data)
+            processExitState.detector?.observe(data)
             processExitState.wslDistroNotFound?.observe(data)
             session.dataCallback(data, meta, generation)
           }

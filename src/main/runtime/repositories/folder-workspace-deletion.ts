@@ -14,11 +14,13 @@ import {
   assertWslMoveProjectWritable,
   isLocalWslMoveRow
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { keepsWslMovedFolderSessions } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import {
   assertUniqueIdWhenRequired,
   type FolderWorkspaceMutationOptions
 } from './folder-workspace-unique-id-mutation'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-controller'
+import type { BeforeCallerStop } from '../workspaces/removal/reply-before-caller-stop'
 
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
@@ -28,6 +30,8 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
   assertNoLiveChildWorker?: (targetId: string) => void
+  /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
+  beforeCallerStop?: BeforeCallerStop
 }
 
 function hasUnsavedDraft(
@@ -148,6 +152,10 @@ export async function deleteFolderWorkspaceRow(
       }
       if (connectionId !== undefined) {
         gate = await deps.acquireFileWatcherRemoval(workspace.folderPath, connectionId ?? undefined)
+        await options.beforeCallerStop?.({
+          ...(archiveHookOverride ? { archiveHookOverride } : {}),
+          ...(archiveHookSkipped ? { archiveHookSkipped } : {})
+        })
         await deps.teardownFolderWorkspacePtys(worktreeId, connectionId)
       }
       // Twins share every record keyed by the id, so a twin added during teardown stops the delete here.
@@ -162,7 +170,10 @@ export async function deleteFolderWorkspaceRow(
       // only resolve after the purge has landed. `folder:<uuid>` ids parse to
       // no filesystem path, so the pretrust drop inside the purge skips here —
       // safe: the folder itself stays and sibling workspaces may share its path.
-      cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+      // A kept moved folder's tabs still need its history and metadata.
+      if (!keepsWslMovedFolderSessions(workspace)) {
+        cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+      }
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {

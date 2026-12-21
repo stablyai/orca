@@ -156,11 +156,12 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     const confirmed = await confirmAccess(
       {
         botName: bot.name,
-        details: { bot, connector: service.kind },
+        details: { bot, connector: service.kind, workspaceId: service.stamp.workspaceId },
         people: picked.map((member) => ({
           id: member.id,
           name: member.name || member.id,
           ...(member.kind === 'role' ? { role: true as const } : {}),
+          ...(member.kind === 'group' ? { group: true as const } : {}),
           ...(request ? { identity: accessRequestIdentity(request) } : {})
         })),
         connector: service.connector,
@@ -254,11 +255,44 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     )
   }
 
+  const liveRoleNames = listed
+    .filter((member) => member.kind === 'role' && service.roleMeta?.(member.id)?.deleted !== true)
+    .map((member) => member.name || member.id)
+  const groupNames = listed
+    .filter((member) => member.kind === 'group')
+    .map((member) => member.name || member.id)
+  const scopeNote =
+    liveRoleNames.length > 0
+      ? t(
+          'bots.discord.whoCanAsk.roleNote',
+          'Anyone with {{roles}} in {{server}} can ask {{name}} and use its tools. Approvals still need {{owner}}.',
+          {
+            roles: liveRoleNames.join(', '),
+            server: service.workspace || service.connector,
+            name: bot.name,
+            owner: onOwnAccount ? t('bots.discord.whoCanAsk.you', 'you') : owner
+          }
+        )
+      : groupNames.length === 1
+        ? t(
+            'bots.lark.whoCanAsk.groupNoteOne',
+            'Everyone in {{groups}} can ask by @mentioning {{name}} in that group. They can’t message it directly or approve actions.',
+            { groups: groupNames[0], name: bot.name }
+          )
+        : groupNames.length > 1
+          ? t(
+              'bots.lark.whoCanAsk.groupNoteMany',
+              'Everyone in {{groups}} can ask by @mentioning {{name}} in those groups. They can’t message it directly or approve actions.',
+              { groups: groupNames.join(', '), name: bot.name }
+            )
+          : null
+
   const cap = Math.min(service.max, BOT_MAX_MEMBERS - bot.members.length + listed.length)
   return {
     owner,
     onOwnAccount,
     listed,
+    scopeNote,
     requests,
     requestsWaitOnSignIn,
     pickerOpen,

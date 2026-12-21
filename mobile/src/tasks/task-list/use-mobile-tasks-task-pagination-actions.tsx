@@ -98,7 +98,10 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       }
       const result = linearAccountConnect.interpret(reply)
       if (result.ok === false) {
-        throw new Error(result.error ?? 'Failed to connect Linear')
+        throw new Error(
+          result.error ??
+            translate('tasks.listErrors.connectLinearFailed', 'Failed to connect Linear')
+        )
       }
       linearAccountBindingRef.current = null
       setLinearApiKeyDraft('')
@@ -125,7 +128,11 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
         return
       }
       setLinearConnectState('error')
-      setLinearConnectError(err instanceof Error ? err.message : 'Connection failed')
+      setLinearConnectError(
+        err instanceof Error
+          ? err.message
+          : translate('tasks.workspaceSshGate.connectionFailed', 'Connection failed')
+      )
     }
   }, [
     client,
@@ -150,8 +157,9 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
         return next
       })
       try {
-        // Use authoritative refresh so retries reset rows, errors, counts and pagination together.
-        await loadTasks({ silent: true })
+        // Use authoritative refresh so retries reset rows, errors, counts and pagination together,
+        // while scoping WSL wake permission only to the repo whose banner the user retried.
+        await loadTasks({ silent: true, wakeWslDistro: { repoPath } })
       } finally {
         setRetryingGithubSourceRepoPaths((current) => {
           const next = new Set(current)
@@ -279,7 +287,14 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       } catch (err) {
         if (isCurrent()) {
           setStoppedAt({ generation, page: targetPage })
-          setError(err instanceof Error ? err.message : 'Failed to load more GitHub tasks')
+          setError(
+            err instanceof Error
+              ? err.message
+              : translate(
+                  'tasks.listErrors.loadMoreGitHubTasksFailed',
+                  'Failed to load more GitHub tasks'
+                )
+          )
         }
       } finally {
         setGithubPaginationLoading(false)
