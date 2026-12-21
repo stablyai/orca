@@ -47,7 +47,7 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     this.ownedConversations = new AgentSessionOwnedConversationsIndex(
       loaded.ownedRows ?? [],
       transactions.state,
-      deletedChats
+      this.deletedChats
     )
     transactions.storeResultListeners.add(this.ownedConversations.applyResults)
   }

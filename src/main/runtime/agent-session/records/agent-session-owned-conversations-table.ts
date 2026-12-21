@@ -11,6 +11,7 @@ import {
 } from './agent-session-owned-conversation-rows'
 import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
 import type { AgentSessionStoreState } from './agent-session-store-state'
+import { journalDeletedChats } from '../../../native-chat/agent-session-journal/journal-deleted-chats'
 
 export type OwnedConversationsDelta = {
   upsert: StoredOwnedConversationRow[]
@@ -47,35 +48,52 @@ export function ownedConversationRows(db: Database.Database): StoredOwnedConvers
   }))
 }
 
-const UPSERT = `INSERT INTO agent_session_owned_conversations AS o (provider, native_id, session_id, account_home_json)
-  VALUES (?, ?, ?, ?) ON CONFLICT(provider, native_id) DO UPDATE SET
+const INSERT = `INSERT INTO agent_session_owned_conversations (provider, native_id, session_id, account_home_json)
+  VALUES (?, ?, ?, ?)`
+const UPSERT = `${INSERT} ON CONFLICT(provider, native_id) DO UPDATE SET
   session_id = excluded.session_id, account_home_json = excluded.account_home_json`
 
-// Unreadable records still have a row; unreadable tombstones are skipped as their readers skip them.
-const OVER_ABSENT = `${UPSERT}
-  WHERE NOT EXISTS (SELECT 1 FROM agent_session_records r WHERE r.session_id = o.session_id)
-  AND NOT EXISTS (SELECT 1 FROM agent_session_store_meta m,
-    json_each(CASE WHEN json_valid(m.value) THEN m.value ELSE '{}' END, '$.sessionIds') s
-    WHERE m.key >= 'chat.deleted:' AND m.key < 'chat.deleted;' AND s.value = o.session_id)`
+// Unreadable records still have a row; the prior owner must be unchanged since it was read.
+const REPLACE_ABSENT = `UPDATE agent_session_owned_conversations SET session_id = ?1, account_home_json = ?2
+  WHERE provider = ?3 AND native_id = ?4 AND session_id = ?5
+  AND NOT EXISTS (SELECT 1 FROM agent_session_records WHERE session_id = ?5)`
 
 /** Persist the delta inside the record transaction and return what actually changed. */
 export function writeAgentSessionOwnedConversations(
   db: Database.Database,
   delta: OwnedConversationsDelta
 ): OwnedConversationsDelta {
-  const run = (sql: string, rows: readonly StoredOwnedConversationRow[]) => {
-    const stmt = rows.length > 0 ? db.prepare(sql) : null
-    return rows.filter(
-      (r) => stmt!.run(r.provider, r.nativeId, r.sessionId, r.accountHomeJson).changes > 0
-    )
+  if (delta.upsert.length > 0) {
+    const stmt = db.prepare(UPSERT)
+    delta.upsert.forEach((r) => stmt.run(r.provider, r.nativeId, r.sessionId, r.accountHomeJson))
   }
-  run(UPSERT, delta.upsert)
-  const upsertOverAbsent = run(OVER_ABSENT, delta.upsertOverAbsent)
+  const upsertOverAbsent = delta.upsertOverAbsent.length > 0 ? writeOverAbsent(db, delta) : []
   if (delta.removeBySessionIds.length > 0) {
     const stmt = db.prepare('DELETE FROM agent_session_owned_conversations WHERE session_id = ?')
     delta.removeBySessionIds.forEach((id) => stmt.run(id))
   }
   return { ...delta, upsertOverAbsent }
+}
+
+// A same-owner row is already stored; tombstones are consulted only for a different prior owner.
+function writeOverAbsent(db: Database.Database, delta: OwnedConversationsDelta) {
+  const owner = db.prepare(
+    'SELECT session_id FROM agent_session_owned_conversations WHERE provider = ? AND native_id = ?'
+  )
+  const insert = db.prepare(INSERT)
+  const replace = db.prepare(REPLACE_ABSENT)
+  return delta.upsertOverAbsent.filter((r) => {
+    const prior = owner.get(r.provider, r.nativeId)?.session_id
+    if (prior === undefined) {
+      return insert.run(r.provider, r.nativeId, r.sessionId, r.accountHomeJson).changes > 0
+    }
+    const previous = String(prior)
+    return (
+      previous !== r.sessionId &&
+      !journalDeletedChats(db).hasSession(previous) &&
+      replace.run(r.sessionId, r.accountHomeJson, r.provider, r.nativeId, previous).changes > 0
+    )
+  })
 }
 
 const unchanged = (before: AgentSessionRecord, after: AgentSessionRecord) =>

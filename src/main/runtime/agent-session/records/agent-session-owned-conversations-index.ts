@@ -10,7 +10,7 @@ import type {
   JournalWriterEffectResult,
   JournalWriterStoreResult
 } from '../../../native-chat/agent-session-journal/journal-writer-effects'
-import type { DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
+import type { DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
 import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
 import {
   intactHandoffOwnedRows,
@@ -59,7 +59,7 @@ export class AgentSessionOwnedConversationsIndex {
   constructor(
     rows: readonly StoredOwnedConversationRow[],
     state: Pick<AgentSessionStoreState, 'records' | 'unreadableRecords'>,
-    deletedChats: readonly DeletedChat[] = []
+    deletedChats?: Pick<DeletedChats, 'hasSession'>
   ) {
     rows.forEach(this.addRow)
     // Upgraded handoffs: never overwrite an active match, a readable or unreadable owner, or a tombstone.
@@ -79,7 +79,7 @@ export class AgentSessionOwnedConversationsIndex {
           owner === undefined ||
           (!state.records.has(owner) &&
             !state.unreadableRecords.has(owner) &&
-            !deletedChats.some((chat) => chat.sessionIds.includes(owner)))
+            !deletedChats?.hasSession(owner))
         if (replaceable && !active.has(key)) {
           this.addRow(row)
         }

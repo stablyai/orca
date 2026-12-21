@@ -1,6 +1,7 @@
 // Perf contract (#76494): a write that leaves a record's provider identity untouched (lease
 // renewal, operation-only receipt) reads none of its links and adds no SQL however many displaced
-// rows exist, and resume lookups never decode an unrelated displaced account home.
+// rows exist, resume lookups never decode an unrelated displaced account home, and idle cleanup of
+// a handoff reads no deletion tombstone per link.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,14 +17,21 @@ import { findResumeOwnership } from '../../../ai-vault/structured-sessions/struc
 import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
+import { writeDeletedChat } from '../../../native-chat/agent-session-journal/journal-deleted-chats'
 import { emptyJournalWriterStoreRows } from '../../../native-chat/agent-session-journal/journal-writer-store-mutation'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
+import { encodePersistedAgentSessionProviderHandleChain } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { NodeSqliteStatement } from '../../../sqlite/node-sqlite-statement'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { AgentSessionOwnedConversationsIndex } from './agent-session-owned-conversations-index'
 import { deriveOwnedConversationsDelta } from './agent-session-owned-conversations-table'
-import { HOMES, NOW, releasedChat } from './agent-session-owned-conversations.test-fixture'
+import {
+  HOMES,
+  NOW,
+  ownedLinks,
+  releasedChat
+} from './agent-session-owned-conversations.test-fixture'
 import { storedTestAgentSessionRecord } from './agent-session-record-store-persistence.test-fixture'
 import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
 import type { AgentSessionStoreState } from './agent-session-store-state'
@@ -236,4 +244,98 @@ describe('displaced conversation ownership cost', () => {
       expect(decoded()).toBe(1)
     }
   )
+
+  it('reads tombstones at most once however many handoff links idle cleanup releases', () => {
+    const io = countIo()
+    cleanup.push(io.restore)
+    io.spy('sql', NodeSqliteStatement.prototype, 'run', 'get', 'all', 'iterate')
+    for (const size of [300, 3_000]) {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-owned-perf-'))
+      cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
+      const { db } = openJournalDomainDatabase(join(dir, 'domain.db'))
+      cleanup.push(() => db.close())
+      let tombstoneReads = 0
+      db.function('json_valid', (value) => {
+        tombstoneReads += 1
+        try {
+          JSON.parse(String(value))
+          return 1
+        } catch {
+          return 0
+        }
+      })
+      const save = db.prepare(
+        'INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)'
+      )
+      const own = db.prepare('INSERT INTO agent_session_owned_conversations VALUES (?, ?, ?, ?)')
+      runJournalTransaction(db, () => {
+        for (let i = 0; i < size; i += 1) {
+          writeDeletedChat(db, {
+            chatId: `gone-${i}`,
+            sessionIds: [`gone-${i}`],
+            conversations: []
+          })
+        }
+      })
+      // Ten handoff links each, owned by the chat itself or by a chat idle cleanup already forgot.
+      const forget = (sessionId: string, owner: string) => {
+        const links = ids(10).map((id) => `${sessionId}-${id}`)
+        const record = releasedChat(sessionId, 'codex', [], {
+          providerContextBoundary: { operationId: 'sw', afterFence: 2, clearedAt: NOW - 10_000 },
+          providerHandoff: {
+            fromProvider: 'claude',
+            toProvider: 'codex',
+            switchedAt: NOW - 10_000,
+            previousHandleChain: encodePersistedAgentSessionProviderHandleChain(
+              ownedLinks('claude', links, 'prev')
+            ),
+            previousAccountHome: HOMES.claude,
+            switchBoundaryOperationId: 'sw',
+            contextRequired: true
+          }
+        })
+        runJournalTransaction(db, () => {
+          save.run(sessionId, JSON.stringify(storedTestAgentSessionRecord(record)))
+          links.forEach((id) => own.run('claude', id, owner, JSON.stringify(HOMES.claude)))
+        })
+        tombstoneReads = 0
+        const start = io.read()
+        const result = runJournalTransaction(db, () =>
+          applyJournalWriterStoreEffect(db, {
+            kind: 'store',
+            mutation: {
+              input: {
+                kind: 'command',
+                command: {
+                  kind: 'forget-idle',
+                  sessionId,
+                  location: record.location,
+                  idleBefore: NOW,
+                  legacyTabIds: [],
+                  tabless: true
+                }
+              }
+            }
+          })
+        )
+        return [
+          result.ownedConversations?.upsertOverAbsent.length,
+          tombstoneReads,
+          io.delta(start).sql
+        ]
+      }
+      expect(
+        [
+          forget('chat-same', 'chat-same'),
+          forget('chat-stale-1', 'forgotten-1'),
+          forget('chat-stale-2', 'forgotten-2')
+        ],
+        `at ${size}`
+      ).toEqual([
+        [0, 2, 28],
+        [10, 2, 40],
+        [10, 2, 38]
+      ])
+    }
+  })
 })
