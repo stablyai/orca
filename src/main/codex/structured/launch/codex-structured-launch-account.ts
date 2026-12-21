@@ -103,11 +103,11 @@ export function codexRunAccount(
   }
 }
 
-export function codexReplayAccount(launch: {
-  codexHome: string | null
-  env?: NodeJS.ProcessEnv
-}): AgentSessionAccountHome {
-  const path = launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
+type ReplayLaunch = { codexHome: string | null; env?: NodeJS.ProcessEnv }
+const replayHome = (launch: ReplayLaunch) =>
+  launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
+export function codexReplayAccount(launch: ReplayLaunch): AgentSessionAccountHome {
+  const path = replayHome(launch)
   const epoch = codexAuthEpochForHome(path)
   return bindReplayAccountIdentity(agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path), () =>
     codexAuthIdentityCurrent(path, epoch)
@@ -116,18 +116,21 @@ export function codexReplayAccount(launch: {
 
 export function codexReplayAccountMatches(
   fence: AgentSessionAccountHome,
-  codexHome: string | null
+  launch: ReplayLaunch
 ): boolean {
   return (
     replayAccountIdentityCurrent(fence, true) &&
-    agentSessionAccountHomesEqual(fence, codexReplayAccount({ codexHome }))
+    agentSessionAccountHomesEqual(
+      fence,
+      agentSessionAccountHome(CODEX_STRUCTURED_AGENT, replayHome(launch))
+    )
   )
 }
 
 export function codexReplayHomeGuard(fence: AgentSessionAccountHome | undefined) {
   return fence
     ? (path: string | null) => {
-        if (!codexReplayAccountMatches(fence, path)) {
+        if (!codexReplayAccountMatches(fence, { codexHome: path })) {
           throw launchAccountFencedError()
         }
       }
