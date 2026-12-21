@@ -33,6 +33,29 @@ export function mergeExternalWorktreeInboxPaths(
   return merged
 }
 
+export function subtractExternalWorktreeInboxPaths(
+  existing: readonly string[],
+  removals: readonly string[]
+): string[] {
+  const removed = new Set(removals.map((path) => normalizeExternalWorktreeInboxPath(path)))
+  return existing.filter((path) => !removed.has(normalizeExternalWorktreeInboxPath(path)))
+}
+
+/** Importing a checkout removed from Orca brings it back. */
+export function forgottenPathsReleasedByImport(
+  repo: Pick<Repo, 'forgottenWorktreePaths'>,
+  updates: Pick<Repo, 'importedExternalWorktreePaths'>
+): Pick<Repo, 'forgottenWorktreePaths'> {
+  return updates.importedExternalWorktreePaths && repo.forgottenWorktreePaths?.length
+    ? {
+        forgottenWorktreePaths: subtractExternalWorktreeInboxPaths(
+          repo.forgottenWorktreePaths,
+          updates.importedExternalWorktreePaths
+        )
+      }
+    : {}
+}
+
 export function getHiddenExternalWorktrees(
   detected: DetectedWorktreeListResult | undefined
 ): DetectedWorktree[] {
