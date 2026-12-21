@@ -17,7 +17,7 @@ import {
   normalizeToolInput,
   summarizeToolInput
 } from './native-chat-tool-summary'
-import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
+import { MAX_TOOL_PREVIEW_LENGTH, unwrapPowerShellCommand } from './native-chat-tool-preview-prefix'
 import {
   ANTIGRAVITY_SUBAGENT_ROW_NAMES,
   ANTIGRAVITY_SUBAGENT_ROWS,
@@ -276,12 +276,15 @@ export function nativeChatToolLineLabel(
 
   if (command) {
     fullCommand = nativeChatFullCommand(call.input)
-    target = fullCommand === null ? target : summarizeToolInput(fullCommand)
     title = fullCommand ?? target
     if (fullCommand !== null) {
       commandLanguage = nativeChatCommandLanguage(call.name, call.input)
       const plainCommand = nativeChatPlainCommandInput(call.input)
-      if (plainCommand?.trim() === fullCommand) {
+      const plain = plainCommand?.trim() === fullCommand
+      target = summarizeToolInput(
+        plain && call.name === 'shell' ? unwrapPowerShellCommand(fullCommand) : fullCommand
+      )
+      if (plain) {
         commandDetail = plainCommand === target ? null : plainCommand
       }
     }
