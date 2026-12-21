@@ -6,10 +6,11 @@ import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
-  botItemQuestionLine,
+  botItemQuestionDisplayLine,
   type BotItemDecision,
   type BotItemQuickReply
 } from '../../../../../shared/bots/bot-item-ask'
+import { withNativeChatVisualDirectiveTitles } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { orderedReplies } from './BotItemQuickReplyRows'
 import { useBotItemHoverQuestion } from './use-bot-item-hover-question'
 import type { BotItemWaitingCard } from './bot-item-waiting-card'
@@ -98,7 +99,9 @@ function QuestionCard({
   const decisions = question.decisions ?? []
 
   if (decisions.length === 0 || question.partiallyAnswered) {
-    const prompt = question.gist || botItemQuestionLine(decisions[0]?.question ?? question.text)
+    const prompt = question.gist
+      ? withNativeChatVisualDirectiveTitles(question.gist)
+      : botItemQuestionDisplayLine(decisions[0]?.question ?? question.text)
     return (
       <>
         <p className={TITLE_CLASS}>{item.title}</p>
@@ -176,7 +179,7 @@ function DecisionStep({
   onPick: (stepIndex: number, reply: BotItemQuickReply, keyboard: boolean) => void
   onOpen: () => void
 }): React.JSX.Element {
-  const prompt = botItemQuestionLine(decision.question)
+  const prompt = botItemQuestionDisplayLine(decision.question)
   const canPickOptions = decision.replies.length > 0 && !decision.multi
   const counter =
     total > 1 ? (

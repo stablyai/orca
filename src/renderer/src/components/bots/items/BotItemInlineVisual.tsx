@@ -24,14 +24,9 @@ import {
   NATIVE_CHAT_VISUAL_TITLE_MAX_LENGTH,
   isNativeChatVisualFileName
 } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
-import {
-  readNativeChatVisualAttachment,
-  resolveNativeChatVisualAttachmentPath,
-  type NativeChatVisualAttachmentDocument
-} from '../../../../../shared/native-chat/visuals/native-chat-visual-attachment'
+import { resolveNativeChatVisualAttachmentPath } from '../../../../../shared/native-chat/visuals/native-chat-visual-attachment'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { observeTranscriptVisibility } from '../../native-chat/media/images/native-chat-image-visibility'
-import { createChatAttachmentReader } from '../../native-chat/media/text/native-chat-text-attachment-read'
 import { handleChatAttachmentClick } from '../../native-chat/media/text/native-chat-attachment-click'
 import { NativeChatAttachmentOpener } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { useNativeChatLinkClick } from '../../native-chat/links/actions/native-chat-link-click-context'
@@ -47,7 +42,11 @@ import {
   NATIVE_CHAT_VISUAL_PLACEHOLDER_PROPERTIES,
   nativeChatVisualRemarkPlugins
 } from '../../native-chat/media/visuals/native-chat-visual-markdown-syntax'
-import { NATIVE_CHAT_VISUAL_RETRY_DELAYS_MS } from '../../native-chat/media/visuals/use-native-chat-visual-document'
+import { NativeChatForwardedGestureContext } from '../../native-chat/viewport/scroll/native-chat-reader-scroll-input'
+import {
+  hasCachedBotItemAttachment,
+  useBotItemAttachmentVisualDocument
+} from './use-bot-item-attachment-visual'
 
 export type BotItemVisualHost = {
   target: RuntimeClientTarget
@@ -94,107 +93,6 @@ export function BotItemVisualHostProvider({
   return <BotItemVisualHostContext value={host}>{children}</BotItemVisualHostContext>
 }
 
-const MAX_CACHED_ATTACHMENTS = 24
-const MAX_CACHED_ATTACHMENT_CHARS = 6 * 1024 * 1024
-const attachmentCache = new Map<string, NativeChatVisualAttachmentDocument>()
-
-function attachmentCacheKey(target: RuntimeClientTarget, path: string): string {
-  const runtime = target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
-  return JSON.stringify([runtime, path])
-}
-
-function rememberAttachment(key: string, doc: NativeChatVisualAttachmentDocument): void {
-  attachmentCache.delete(key)
-  attachmentCache.set(key, doc)
-  let chars = 0
-  for (const entry of attachmentCache.values()) {
-    chars += entry.html.length
-  }
-  for (const [oldestKey, oldest] of attachmentCache) {
-    if (attachmentCache.size <= MAX_CACHED_ATTACHMENTS && chars <= MAX_CACHED_ATTACHMENT_CHARS) {
-      break
-    }
-    if (oldestKey === key) {
-      continue
-    }
-    attachmentCache.delete(oldestKey)
-    chars -= oldest.html.length
-  }
-}
-
-type AttachmentVisualState =
-  | { status: 'loading' }
-  | { status: 'ready'; document: NativeChatVisualAttachmentDocument }
-  | { status: 'unavailable' }
-
-function waitFor(ms: number, signal: AbortSignal): Promise<boolean> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(!signal.aborted), ms)
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer)
-        resolve(false)
-      },
-      { once: true }
-    )
-  })
-}
-
-function useBotItemAttachmentVisualDocument(
-  target: RuntimeClientTarget,
-  path: string,
-  enabled: boolean
-): AttachmentVisualState {
-  const [state, setState] = useState<AttachmentVisualState>(() => {
-    const cached = attachmentCache.get(attachmentCacheKey(target, path))
-    return cached ? { status: 'ready', document: cached } : { status: 'loading' }
-  })
-
-  useEffect(() => {
-    if (!enabled) {
-      return
-    }
-    const key = attachmentCacheKey(target, path)
-    const cached = attachmentCache.get(key)
-    if (cached) {
-      setState({ status: 'ready', document: cached })
-      return
-    }
-    const abort = new AbortController()
-    const reader = createChatAttachmentReader(target)
-    void (async () => {
-      for (let retry = 0; ; retry += 1) {
-        const outcome = await readNativeChatVisualAttachment({
-          read: reader,
-          path,
-          signal: abort.signal
-        })
-        if (abort.signal.aborted) {
-          return
-        }
-        if (outcome.ok) {
-          rememberAttachment(key, outcome.document)
-          setState({ status: 'ready', document: outcome.document })
-          return
-        }
-        const delay =
-          outcome.reason === 'unavailable' ? NATIVE_CHAT_VISUAL_RETRY_DELAYS_MS[retry] : undefined
-        if (delay === undefined) {
-          setState({ status: 'unavailable' })
-          return
-        }
-        if (!(await waitFor(delay, abort.signal))) {
-          return
-        }
-      }
-    })()
-    return () => abort.abort()
-  }, [enabled, path, target])
-
-  return state
-}
-
 function BotItemAttachmentVisual({
   target,
   path,
@@ -208,9 +106,8 @@ function BotItemAttachmentVisual({
   const boxRef = useRef<HTMLDivElement | null>(null)
   const onLinkClick = useNativeChatLinkClick()
   const openAttachment = useContext(NativeChatAttachmentOpener)
-  const [near, setNear] = useState(
-    () => attachmentCache.get(attachmentCacheKey(target, path)) !== undefined
-  )
+  const forwardGesture = useContext(NativeChatForwardedGestureContext)
+  const [near, setNear] = useState(() => hasCachedBotItemAttachment(target, path))
   const [retired, setRetired] = useState(false)
   const state = useBotItemAttachmentVisualDocument(target, path, near)
 
@@ -269,6 +166,7 @@ function BotItemAttachmentVisual({
             title={title}
             themeScope={boxRef}
             onRetired={() => setRetired(true)}
+            onReaderGesture={forwardGesture ?? undefined}
           />
         </>
       ) : (

@@ -3,7 +3,7 @@
 // "Question → answer", muted, and the answer's own comment is not drawn again.
 import { Pressable, Text, View } from 'react-native'
 import {
-  botItemQuestionLine,
+  botItemQuestionDisplayLine,
   type BotItemQuestionShape
 } from '../../../../src/shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../src/shared/bots/bot-item-answer-lines'
@@ -74,7 +74,7 @@ export function MobileBotItemQuestionLines({
         const words = answered[index]
         return words ? (
           <Text key={decision.question} style={styles.answerLine}>
-            {botItemQuestionLine(decision.question)} →{' '}
+            {botItemQuestionDisplayLine(decision.question)} →{' '}
             <Text style={styles.answerWords}>{words}</Text>
           </Text>
         ) : (

@@ -188,7 +188,12 @@ export const MobileBotItemVisual = memo(function MobileBotItemVisual({
   const title = directive.title ?? t('chat.nativeChatVisual.defaultTitle', 'Visualization')
   if (attachmentPath !== null) {
     return (
-      <MobileBotItemAttachmentVisual client={source.client} path={attachmentPath} title={title} />
+      <MobileBotItemAttachmentVisual
+        key={attachmentCacheKey(source.client, attachmentPath)}
+        client={source.client}
+        path={attachmentPath}
+        title={title}
+      />
     )
   }
   if (source.sessionId !== null) {

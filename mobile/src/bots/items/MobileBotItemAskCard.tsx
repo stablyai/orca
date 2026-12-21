@@ -6,7 +6,7 @@ import { useContext, useEffect, useState } from 'react'
 import { Alert, Keyboard, Pressable, Text } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
-  botItemQuestionLine,
+  botItemQuestionDisplayLine,
   type BotItemQuestionShape
 } from '../../../../src/shared/bots/bot-item-ask'
 import { botItemAnswersText } from '../../../../src/shared/bots/bot-item-answer-lines'
@@ -245,7 +245,7 @@ export function useMobileBotItemAskSlot({
     strip:
       askOpen && !askShown
         ? {
-            title: botItemQuestionLine(first.question),
+            title: botItemQuestionDisplayLine(first.question),
             expand: () => {
               setFolded(null)
               typingDeferral.expand()

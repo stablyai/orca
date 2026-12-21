@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  botItemLineHeads,
   botItemPickedReplies,
   botItemPicksText,
+  botItemQuestionDisplayLine,
   botItemQuestionLine,
   botItemSplitMultiAnswer
 } from './bot-item-ask'
@@ -26,11 +28,43 @@ describe('botItemQuestionLine', () => {
     expect(botItemQuestionLine('Use ` *foo* ` here?')).toBe('Use  *foo*  here?')
   })
 
-  it('replaces a leading visual directive with its title or filename', () => {
-    expect(botItemQuestionLine('::orca-visual{file="chart.html" title="Weekly Latency"}')).toBe(
-      'Weekly Latency'
+  it('keeps the durable head unchanged for visual directives and avoids title collisions', () => {
+    const directive = '::orca-visual{file="chart.html" title="Proceed?"}'
+    expect(botItemQuestionLine(directive)).toBe(directive)
+    expect(
+      botItemQuestionLine('::orca-visual{file="chart.html" title="Keep `__init__.py`?"}')
+    ).toBe('::orca-visual{file="chart.html" title="Keep __init__.py?"}')
+
+    const shape = {
+      body: '',
+      decisions: [
+        { question: directive, replies: [{ label: 'Yes', recommended: false }] },
+        { question: 'Proceed?', replies: [{ label: 'Yes', recommended: false }] }
+      ]
+    }
+    expect(botItemLineHeads(shape, 'Proceed? → Yes')).toEqual([undefined, 'Proceed? →'])
+    expect(botItemPickedReplies(shape, { text: 'Proceed? → Yes' })).toEqual([
+      [],
+      [{ label: 'Yes', recommended: false }]
+    ])
+  })
+})
+
+describe('botItemQuestionDisplayLine', () => {
+  it('returns literal visual directive titles without Markdown stripping', () => {
+    expect(botItemQuestionDisplayLine('::orca-visual{file="chart.html" title="1. Revenue"}')).toBe(
+      '1. Revenue'
     )
-    expect(botItemQuestionLine('::orca-visual{file="chart.html"}')).toBe('chart.html')
+    expect(
+      botItemQuestionDisplayLine('::orca-visual{file="chart.html" title="Keep `__init__.py`?"}')
+    ).toBe('Keep `__init__.py`?')
+    expect(botItemQuestionDisplayLine('::orca-visual{file="chart.html"}')).toBe('chart.html')
+    expect(
+      botItemQuestionDisplayLine('##\n\n::orca-visual{file="chart.html" title="Weekly Latency"}')
+    ).toBe('Weekly Latency')
+    expect(botItemQuestionDisplayLine('##\n\n**Merge** `__init__` now?')).toBe(
+      'Merge __init__ now?'
+    )
   })
 })
 

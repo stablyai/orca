@@ -37,7 +37,10 @@ import {
   botItemActorName,
   showsBotItemSenderHeader
 } from '../../../../../shared/bots/bot-item-actor-name'
-import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import {
+  botItemQuestionDisplayLine,
+  botItemQuestionShape
+} from '../../../../../shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
@@ -228,7 +231,7 @@ export function BotItemCommentCard({
             <>
               <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
               <span className="min-w-0 truncate font-medium text-foreground">
-                {botItemQuestionLine(shape.decisions[0]!.question)}
+                {botItemQuestionDisplayLine(shape.decisions[0]!.question)}
               </span>
             </>
           ) : (
