@@ -22,7 +22,14 @@ import {
   type UsageLimitRestart
 } from './structured-agent-session-usage-limit-send'
 
-export type UsageLimitFallbackAttempt = { identity: string; count: number; at: number; sent?: true }
+export type UsageLimitFallbackAttempt = {
+  identity: string
+  count: number
+  at: number
+  sent?: true
+  /** Agents whose move this cut's host refused; the next attempt tries the agent after them. */
+  refused?: readonly string[]
+}
 
 /** Tries a few times, one minute apart, before the chat is left to wait out its limit as before. */
 const FALLBACK_MAX_ATTEMPTS = 3
@@ -60,17 +67,31 @@ export async function sendUsageLimitProviderFallback(args: {
   if (prior && now < prior.at + FALLBACK_RETRY_MS) {
     return 'waiting'
   }
+  const refused = prior?.refused ?? []
   const to = fallback
     .candidates(record)
-    .find((agent) => agent !== record.provider && deps.canSwitchTo?.(record, agent) !== false)
+    .find(
+      (agent) =>
+        agent !== record.provider &&
+        !refused.includes(agent) &&
+        deps.canSwitchTo?.(record, agent) !== false
+    )
   if (!to) {
-    attempts.delete(id)
+    // Kept once anything was refused, so a later pass does not start the list over.
+    if (!prior) {
+      attempts.delete(id)
+    }
     return 'none'
   }
   if (args.admit?.(id) === false) {
     return 'waiting'
   }
-  const attempt: UsageLimitFallbackAttempt = { identity, count: (prior?.count ?? 0) + 1, at: now }
+  const attempt: UsageLimitFallbackAttempt = {
+    identity,
+    count: (prior?.count ?? 0) + 1,
+    at: now,
+    ...(refused.length ? { refused } : {})
+  }
   const target: StructuredAgentSessionTargetSelection = { agent: to }
   try {
     const mutation = await usageLimitContinueMutation({
@@ -112,7 +133,7 @@ export async function sendUsageLimitProviderFallback(args: {
       attempts.delete(id)
       return 'waiting'
     }
-    return failedAttempt(deps, attempts, id, attempt)
+    return failedAttempt(deps, attempts, id, { ...attempt, refused: [...refused, to] })
   } catch (error) {
     if (error instanceof RestartContinuationSupersededError) {
       fallback.abort(id)

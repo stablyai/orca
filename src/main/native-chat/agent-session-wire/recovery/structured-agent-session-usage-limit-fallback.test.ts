@@ -260,22 +260,42 @@ describe('usage-limit provider fallback', () => {
     expect(rig.sends).toHaveLength(3)
   })
 
-  it('stops after three refused sends and hands the cut back', async () => {
+  it('tries each next agent after a refusal and stops after three refused sends', async () => {
+    const rig = harness(['codex', 'gemini', 'grok', 'opencode'])
+    let now = RESET_AT
+    ;(rig.deps as { now: () => number }).now = () => now
+    ;(rig.deps as { send: unknown }).send = async (params: Record<string, unknown>) => {
+      rig.sends.push(params)
+      return { ok: false, refusal: { details: { reason: 'pickUnavailable' } } }
+    }
+    expect(await rig.move()).toBe('waiting')
+    now += 61_000
+    expect(await rig.move()).toBe('waiting')
+    now += 61_000
+    expect(await rig.move()).toBe('none')
+    now += 61_000
+    expect(await rig.move()).toBe('none')
+    expect(rig.sends.map((send) => (send.targetSelection as { agent: string }).agent)).toEqual([
+      'codex',
+      'gemini',
+      'grok'
+    ])
+  })
+
+  it('hands the cut back once every listed agent refused, without starting the list over', async () => {
     const rig = harness(['codex'])
     let now = RESET_AT
     ;(rig.deps as { now: () => number }).now = () => now
-    ;(rig.deps as { send: unknown }).send = async () => ({
-      ok: false,
-      refusal: { details: { reason: 'pickUnavailable' } }
-    })
-    expect(await rig.move()).toBe('waiting')
-    now += 61_000
+    ;(rig.deps as { send: unknown }).send = async (params: Record<string, unknown>) => {
+      rig.sends.push(params)
+      return { ok: false, refusal: { details: { reason: 'pickUnavailable' } } }
+    }
     expect(await rig.move()).toBe('waiting')
     now += 61_000
     expect(await rig.move()).toBe('none')
     now += 61_000
     expect(await rig.move()).toBe('none')
-    expect(rig.events.filter((event) => event.startsWith('abort'))).toHaveLength(3)
+    expect(rig.sends).toHaveLength(1)
   })
 
   it('hands the sweep only the chats whose limit did not move them', async () => {
