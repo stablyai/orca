@@ -80,6 +80,24 @@ describe('resuming a Claude session from a project folder linked into the projec
     expect(await admit(join(linked, 'escape', 'secret.jsonl'))).toBeNull()
   })
 
+  it("finds the transcript when the cwd's own project folder is a link", async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'orca-claude-linked-resume-')))
+    const projectsDir = join(root, '.claude', 'projects')
+    const store = join(root, 'nas', 'shared-project-sessions')
+    await mkdir(projectsDir, { recursive: true })
+    await mkdir(store, { recursive: true })
+    await writeFile(join(store, `${sessionId}.jsonl`), '{}\n')
+    await symlink(store, join(projectsDir, '-Users-ada-shared-project'), dirLinkType)
+
+    // cwdBucketOnly skips the every-folder pass, so only the cwd lookup can find it.
+    expect(
+      await findClaudeSessionFile(projectsDir, sessionId, {
+        cwd: '/Users/ada/shared-project',
+        cwdBucketOnly: true
+      })
+    ).toBe(join(projectsDir, '-Users-ada-shared-project', `${sessionId}.jsonl`))
+  })
+
   it('checks plain project folders before any linked one', async () => {
     const projectsDir = await projectsWithOfflineLinks()
     const plain = join(projectsDir, 'plain-project')
