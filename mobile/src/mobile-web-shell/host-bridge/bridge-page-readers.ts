@@ -1,4 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import type { BridgeHostRoute } from './bridge-host-route'
 import type { BridgeSessionBack } from './bridge-host-back'
 import { parseMobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
@@ -63,14 +64,44 @@ export class BridgePageReaders {
     return acceptsWorkspacePeerRoute(route.params ?? {}, this.workspacePeers === true)
   }
 
+  forInit(
+    routes: BridgeHostRoute,
+    clear: (key: 'open', value: string) => void
+  ): BridgeInitRoute | null {
+    const held = routes.current()
+    if (!held) {
+      return null
+    }
+    const route = this.forPage(held, clear)
+    if (route !== held) {
+      routes.publish(route, false)
+    }
+    return this.accepts(route) ? route : null
+  }
+
+  // Reject a one-shot target without replacing the host document that received it.
+  forPage(route: BridgeInitRoute, clear: (key: 'open', value: string) => void): BridgeInitRoute {
+    const { open, ...params } = route.params ?? {}
+    if (
+      !open ||
+      this.workspacePeers === undefined ||
+      acceptsWorkspacePeerRoute({ open }, this.workspacePeers)
+    ) {
+      return route
+    }
+    clear('open', open)
+    this.refuse(
+      acceptsWorkspacePeerRoute({ open }, true)
+        ? 'workspace-peer-open-unsupported'
+        : 'ambiguous-workspace-peer-route'
+    )
+    return { ...route, params }
+  }
+
   accepts(route: BridgeInitRoute): boolean {
     if (!this.acceptsPeer(route)) {
       if (this.workspacePeers !== undefined) {
-        this.refuse(
-          acceptsWorkspacePeerRoute(route.params ?? {}, true)
-            ? 'workspace-peer-routes-unsupported'
-            : 'ambiguous-workspace-peer-route'
-        )
+        this.refuse('workspace-peer-routes-unsupported')
       }
       return false
     }

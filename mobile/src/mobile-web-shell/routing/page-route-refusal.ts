@@ -13,6 +13,13 @@ export function reportPageRouteRefusal(
     documentFailed: (detail?: string) => void
   }
 ): void {
+  if (issue === 'ambiguous-workspace-peer-route') {
+    return
+  }
+  if (issue === 'workspace-peer-open-unsupported') {
+    args.updateNeeded()
+    return
+  }
   if (
     issue === 'relayed-group-rooms-unsupported' ||
     issue === 'workspace-peer-routes-unsupported'

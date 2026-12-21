@@ -4,11 +4,11 @@ import { isSameScreen } from './host-stack-route-match'
 import { workspacePeerHref } from './workspace-peer-route'
 import { HOST_SESSION_ROUTE } from './host-stack-navigation'
 
-it('keeps an existing pin for unverified opens and requires an exact peer for verified targets', () => {
+it('only reuses a session with the same peer identity', () => {
   const params = { hostId: 'seed', worktreeId: 'folder:/seed', executionHost: 'runtime:box' }
   const pinned = { ...params, expectedPeerFingerprint: 'original' }
   const focused = { key: 'session', name: HOST_SESSION_ROUTE, params: pinned }
-  expect(isSameScreen(focused, { name: HOST_SESSION_ROUTE, params })).toBe(true)
+  expect(isSameScreen(focused, { name: HOST_SESSION_ROUTE, params })).toBe(false)
   expect(
     isSameScreen(focused, {
       name: HOST_SESSION_ROUTE,
@@ -21,7 +21,10 @@ it('keeps an existing pin for unverified opens and requires an exact peer for ve
   const nativeRoute = { ...focused, name: `h/${HOST_SESSION_ROUTE}` }
   const state = { key: 'stack', routes: [nativeRoute] }
   const href = '/h/seed/session/folder%3A%2Fseed?executionHost=runtime%3Abox&paneKey=tty%3Aseed'
-  expect(nativeSessionReturn(state, href)?.routeKey).toBe('session')
+  expect(nativeSessionReturn(state, href)).toBeNull()
+  expect(nativeSessionReturn(state, `${href}&expectedPeerFingerprint=original`)?.routeKey).toBe(
+    'session'
+  )
   expect(nativeSessionReturn(state, `${href}&expectedPeerFingerprint=replacement`)).toBeNull()
   expect(
     nativeSessionReturn(

@@ -109,11 +109,11 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
    * no further attempt: nothing here holds a frame, and nothing retries one.
    */
   function sendInit(refreshTerminalShortcuts = false): void {
-    const route = routes.current()
-    if (route === null || (refreshTerminalShortcuts && !deliverable())) {
-      return
-    }
-    if (!pageReaders.accepts(route)) {
+    const route =
+      refreshTerminalShortcuts && !deliverable()
+        ? null
+        : pageReaders.forInit(routes, options.onRouteParamClear)
+    if (route === null) {
       return
     }
     initSent = true
@@ -318,8 +318,9 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       dispatch(read.message)
     },
     publishRoute: (next) => {
-      if (!initSent || pageReaders.accepts(next)) {
-        routes.publish(next, serving && initSent)
+      const route = initSent ? pageReaders.forPage(next, options.onRouteParamClear) : next
+      if (!initSent || pageReaders.accepts(route)) {
+        routes.publish(route, serving && initSent)
       }
     },
     publishSafeAreaInsets: (next) => routes.publishSafeAreaInsets(next, deliverable()),

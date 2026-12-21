@@ -47,8 +47,7 @@ export function isSameScreen(
     segmentsMatch &&
     paramExecutionHost(routeParam(focused.params, 'executionHost')) ===
       paramExecutionHost(target.params.executionHost) &&
-    (!target.params.expectedPeerFingerprint ||
-      routeParam(focused.params, 'expectedPeerFingerprint') ===
-        target.params.expectedPeerFingerprint)
+    (routeParam(focused.params, 'expectedPeerFingerprint') ?? '') ===
+      (target.params.expectedPeerFingerprint ?? '')
   )
 }
