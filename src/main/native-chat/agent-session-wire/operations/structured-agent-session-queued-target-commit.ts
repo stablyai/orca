@@ -102,8 +102,6 @@ export function createHostSwitchHandoverHooks(
     }
     return 'stop'
   }
-  const canFollowDefault = (r: Pick<AgentSessionRecord, 'stagedTargetSelection'>) =>
-    r.stagedTargetSelection === undefined || ps.isExternalStagedTarget(r.stagedTargetSelection)
 
   return {
     switchForSubmission: async (
@@ -130,7 +128,8 @@ export function createHostSwitchHandoverHooks(
       const defTarget = input.deps.resolveDefaultTargetSelection
       const resolveDynamic = (r: AgentSessionRecord) =>
         derived
-          ? canFollowDefault(r)
+          ? r.stagedTargetSelection === undefined ||
+            ps.isExternalStagedTarget(r.stagedTargetSelection)
             ? defTarget?.(r)
             : undefined
           : ps.isExternalStagedTarget(r.stagedTargetSelection)
@@ -148,6 +147,11 @@ export function createHostSwitchHandoverHooks(
       }
       let target: StructuredAgentSessionTargetSelection | undefined = candidate
       const ctx = getContext()
+      const retry = (): 'stop' => {
+        lookups.delete(sessionId)
+        wakeIfCurrent(sessionId, session)
+        return 'stop'
+      }
       if (derived) {
         const { state } = await readHostStructuredAgentSessionWork(
           { store: ctx.deps.store, sessions: ctx.sessions },
@@ -246,8 +250,7 @@ export function createHostSwitchHandoverHooks(
           ctx.deps.configuredPermissionMode
         )
         if (rechecked.agent !== target.agent || recheckedMode !== mode) {
-          lookups.delete(sessionId)
-          return 'continue'
+          return retry()
         }
         target = rechecked
       }
@@ -268,8 +271,7 @@ export function createHostSwitchHandoverHooks(
         ctx.deps.configuredPermissionMode
       )
       if (permissionMode !== mode) {
-        lookups.delete(sessionId)
-        return 'continue'
+        return retry()
       }
       lookups.delete(sessionId)
       const opts = filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options)
@@ -282,7 +284,6 @@ export function createHostSwitchHandoverHooks(
         : match && (derived ? stExt : !stExt)
           ? st.changedBy
           : undefined
-      const source = derived || admittedExternal ? ('default-follow' as const) : undefined
       const updated = await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,
@@ -290,10 +291,10 @@ export function createHostSwitchHandoverHooks(
         permissionMode,
         pickedPermissionMode: target.permissionMode,
         clientMessageId: submission.clientMessageId,
-        ...(source && { source }),
+        source: derived || admittedExternal ? 'default-follow' : undefined,
         ...(changedBy && { changedBy })
       })
-      return updated ? 'ready' : 'continue'
+      return updated ? 'ready' : retry()
     },
     clearSession: (sessionId: string) => void lookups.delete(sessionId),
     dispose: () => {
