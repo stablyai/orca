@@ -18,10 +18,11 @@ import {
   mergeHeadIdentityScopes,
   type WorktreeHeadIdentityScope
 } from './worktree-head-identity-scope'
+import type { WorktreeBaseRepoWatchConfig } from './worktree-base-directory-event-filter'
 
 type HeadIdentityWatchHost = {
   path: string
-  repos: ReadonlyMap<string, unknown>
+  repos: ReadonlyMap<string, Pick<WorktreeBaseRepoWatchConfig, 'primaryCheckoutPath'>>
   mainWindow: BroadcastableWindow | null
   disposed: boolean
 }
@@ -102,6 +103,15 @@ function scheduleRebaseline(
   }, dueInMs)
   timer.unref?.()
   state.rebaselineTimer = timer
+}
+
+function primaryCheckoutPathOf(host: HeadIdentityWatchHost): string | undefined {
+  for (const config of host.repos.values()) {
+    if (config.primaryCheckoutPath) {
+      return config.primaryCheckoutPath
+    }
+  }
+  return undefined
 }
 
 function headIdentitySignature(identity: { head: string; branch: string | null }): string {
@@ -199,7 +209,12 @@ export async function refreshWorktreeHeadIdentities(
   state.inFlight = true
   try {
     const { identities, complete, headlessEntryKeys, evictedEntryKeys } =
-      await readGitCommonHeadIdentities(host.path, state.cache, effectiveScope)
+      await readGitCommonHeadIdentities(
+        host.path,
+        state.cache,
+        effectiveScope,
+        primaryCheckoutPathOf(host)
+      )
     evictedNow = evictedEntryKeys.size > 0
     if (host.disposed || !hasLiveFullWindowOrFallback(host.mainWindow)) {
       return

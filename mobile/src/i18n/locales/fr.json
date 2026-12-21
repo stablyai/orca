@@ -10543,6 +10543,13 @@
     "notSent": "Le rapport de plantage n'a pas été envoyé. Vérifiez votre connexion et réessayez.",
     "details": "Détails",
     "sendReport": "Envoyer le rapport",
+    "test": {
+      "title": "Test de plantage",
+      "message": "Pour vérifier les rapports de plantage. Chaque test provoque volontairement une défaillance de l’application.",
+      "screen": "Provoquer une erreur sur cet écran",
+      "native": "Faire planter le code natif",
+      "app": "Faire planter l’application"
+    },
     "dontSend": "Ne pas envoyer"
   }
 }

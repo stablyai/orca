@@ -173,7 +173,11 @@ export function AutomationsPageListPanel({
           runtimeStatusByEnvironmentId={runtimeStatusByEnvironmentId}
           hostTargetFor={destination.automationHostTargetFor}
           hostLabelById={presentation.hostLabelById}
-          isActionEnabled={destination.isAutomationRowActionEnabled}
+          isActionEnabled={(row, action) =>
+            destination.isAutomationRowActionEnabled(row, action) &&
+            // Why: the list has no run history, so the host's acknowledgement releases its menus.
+            (action !== 'run' || local.runNowPending[row.key]?.acknowledgedAt !== null)
+          }
           needsMigration={(row) => !!destination.rowRecoveryHost(row.key)?.servedBy}
           externalActionKey={externalActionKey}
           selectAutomationRow={list.selectAutomationRow}
