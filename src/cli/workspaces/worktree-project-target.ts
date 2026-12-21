@@ -7,8 +7,9 @@ import { hostFilterMatchesHostId, resolveHostFlagTarget } from '../hosts/executi
 import { findProjectSetups, setupHostId } from '../projects/project-selector'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getPresentStringFlag } from '../arguments/flags'
+import { getPresentNonBlankRepeatedStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { getFolderWorkspaceMissingRepoError } from '../workspace-selection/caller-folder-workspace'
+import { resolveSelectedProjectGitMemberIds } from './worktree-project-members'
 
 export type ProjectCreateTarget = {
   repoSelector: string
@@ -34,6 +35,21 @@ export function assertWorkspaceTargetFlagsCompatible(flags: Map<string, string |
       'invalid_argument',
       '--host requires --project unless --project-host-setup is provided.'
     )
+  }
+  if (flags.has('member')) {
+    getPresentNonBlankRepeatedStringFlag(flags, 'member')
+    if (flags.has('repo')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Choose either --repo or --project with --member, not both.'
+      )
+    }
+    if (!flags.has('project') && !flags.has('project-host-setup')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--member requires --project or --project-host-setup.'
+      )
+    }
   }
 }
 
@@ -163,16 +179,12 @@ function getRepoSelectorFromWorktreeId(worktreeId: string | undefined): string |
 /** Forward repoHostId with the repo in every lookup; the same repo can exist on multiple hosts. */
 export type CliRepoTarget = { repo: string; repoHostId?: string }
 
-export async function getCreateRepoTarget(
+async function resolveFallbackCreateRepoTarget(
   flags: Map<string, string | boolean>,
   cwdParentWorktree: { worktreeId: string } | undefined,
   client: RuntimeClient,
   resolvedParentWorkspace?: string
 ): Promise<CliRepoTarget> {
-  const projectTarget = await resolveProjectCreateTarget(flags, client)
-  if (projectTarget) {
-    return { repo: projectTarget.repoSelector, repoHostId: projectTarget.repoHostId }
-  }
   const explicitRepo = getPresentStringFlag(flags, 'repo')
   if (explicitRepo) {
     return { repo: explicitRepo }
@@ -193,4 +205,48 @@ export async function getCreateRepoTarget(
     'invalid_argument',
     'Missing repo selector. Pass --repo or run from inside an Orca-managed worktree.'
   )
+}
+
+export async function getCreateRepoTarget(
+  flags: Map<string, string | boolean>,
+  cwdParentWorktree: { worktreeId: string } | undefined,
+  client: RuntimeClient,
+  resolvedParentWorkspace?: string
+): Promise<CliRepoTarget> {
+  const projectTarget = await resolveProjectCreateTarget(flags, client)
+  if (projectTarget) {
+    return { repo: projectTarget.repoSelector, repoHostId: projectTarget.repoHostId }
+  }
+  return resolveFallbackCreateRepoTarget(flags, cwdParentWorktree, client, resolvedParentWorkspace)
+}
+
+export async function getCreateWorkspaceTarget(
+  flags: Map<string, string | boolean>,
+  cwdRepoId: string | undefined,
+  client: RuntimeClient,
+  resolvedParentWorkspace?: string
+): Promise<{ repoTarget: CliRepoTarget; selectedGitMemberIds?: string[] }> {
+  if (cwdRepoId) {
+    return { repoTarget: { repo: `id:${cwdRepoId}` } }
+  }
+  const projectTarget = await resolveProjectCreateTarget(flags, client)
+  if (projectTarget) {
+    const selectedGitMemberIds = await resolveSelectedProjectGitMemberIds(
+      flags,
+      client,
+      projectTarget.setup
+    )
+    return {
+      repoTarget: { repo: projectTarget.repoSelector, repoHostId: projectTarget.repoHostId },
+      ...(selectedGitMemberIds ? { selectedGitMemberIds } : {})
+    }
+  }
+  return {
+    repoTarget: await resolveFallbackCreateRepoTarget(
+      flags,
+      undefined,
+      client,
+      resolvedParentWorkspace
+    )
+  }
 }
