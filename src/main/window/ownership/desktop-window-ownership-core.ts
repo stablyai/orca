@@ -33,6 +33,7 @@ export type DesktopWindowOwnershipCore = {
   ownerOfTab(ws: WorkspaceIdentity, tabId: string): string
   hasNonMainOwners(): boolean
   isWindowClosing(windowKey: string): boolean
+  currentClaimsSnapshot(): WindowOwnershipSnapshot
   claimsSnapshot(): Promise<WindowOwnershipSnapshot>
   listOtherWindowTabs(
     askingWindowKey: string
@@ -75,6 +76,7 @@ export function createInProcessDesktopWindowOwnershipCore(
     ownerOfTab: (ws, tabId) => ownership.groups.ownerOfTab(ws, tabId),
     hasNonMainOwners: () => ownership.hasNonMainOwners(),
     isWindowClosing: (windowKey) => ownership.isWindowClosing(windowKey),
+    currentClaimsSnapshot: () => ownership.claimsSnapshot(),
     claimsSnapshot: async () => {
       await ownership.claimsReady
       return ownership.claimsSnapshot()

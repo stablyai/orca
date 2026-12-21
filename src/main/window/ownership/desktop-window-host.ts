@@ -24,6 +24,7 @@ import { appWindowList } from '../window-list/app-window-list-coordinator'
 import { carryOverMovedBotFolds, notifyLiveSecondaryWindowUI } from './bot-fold-carryover-sync'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
+import { registerWindowDropHighlightIpc } from './window-drop-highlight'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
 import {
   createSecondaryFullWindowOpener,
@@ -79,6 +80,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
   }
 
   const ipc = installDesktopWindowOwnershipIpc({ core })
+  const disposeDropHighlight = registerWindowDropHighlightIpc(core)
 
   const windows: DesktopWindowHostWindowPort = {
     isLive: (windowKey) => {
@@ -263,6 +265,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     windows,
     persistence,
     dispose: () => {
+      disposeDropHighlight()
       ipc.dispose()
       unregisterRestore()
       unsubscribeRegistry()

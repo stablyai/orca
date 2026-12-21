@@ -67,6 +67,28 @@ export type TabsMoveRequest = {
 
 export type WindowDropPoint = { readonly x: number; readonly y: number }
 
+export const OWNERSHIP_DROP_HIGHLIGHT_CHANNEL = 'ownership:dropHighlight'
+export const OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL = 'ownership:dropHighlightChanged'
+
+export type WindowDropHighlightState = 'allowed' | 'refused'
+
+export type WindowDropHighlightAvailability = {
+  readonly available: boolean
+  readonly allowReleaseWhenUnavailable?: boolean
+  readonly isBotHome?: boolean
+}
+
+export type WindowDropHighlightItem = {
+  readonly claim: Exclude<WindowClaim, { kind: 'group' }>
+  readonly availability?: WindowDropHighlightAvailability
+}
+
+export type WindowDropHighlightRequest = {
+  readonly x: number
+  readonly y: number
+  readonly items: readonly WindowDropHighlightItem[]
+}
+
 export type ClaimOptions = {
   readonly dropPoint?: WindowDropPoint
   readonly cause: ClaimCause

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
+import { createWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
 import { clearWorkspaceKanbanSidebarDropTargetVisual } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import { setSidebarPointerDragDocumentStyles } from './worktree-sidebar-pointer-drag-dom'
 import type {
@@ -31,6 +32,7 @@ export function useWorktreeDragRuntime(args: {
     WORKTREE_ROW_DRAG_INITIAL_STATE
   )
   const worktreePointerDragRef = useRef<WorktreePointerDrag | null>(null)
+  const dropHighlightRef = useRef(createWindowDropHighlightTracker())
   const pointerAutoscrollFrameIdRef = useRef<number | null>(null)
   const pointerAutoscrollLastFrameTimeRef = useRef<number | null>(null)
   const nativeAutoscrollFrameIdRef = useRef<number | null>(null)
@@ -57,6 +59,7 @@ export function useWorktreeDragRuntime(args: {
 
   const cleanupWorktreePointerDrag = useCallback(() => {
     const drag = worktreePointerDragRef.current
+    dropHighlightRef.current.clear()
     cancelWorktreePointerAutoscroll()
     setNativeLineageDropTargetIdentity(null)
     if (!drag) {
@@ -99,6 +102,7 @@ export function useWorktreeDragRuntime(args: {
       worktreeDragState,
       setWorktreeDragState,
       worktreePointerDragRef,
+      dropHighlightRef,
       pointerAutoscrollFrameIdRef,
       pointerAutoscrollLastFrameTimeRef,
       nativeAutoscrollFrameIdRef,

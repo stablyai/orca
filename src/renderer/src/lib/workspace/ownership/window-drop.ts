@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import type { WindowClaim } from '../../../../../shared/window-ownership/window-claims'
 import type {
   ClaimResult,
+  WindowDropHighlightItem,
   WindowDropPoint,
   WindowMoveAction
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
@@ -46,6 +47,112 @@ export function classifyWindowDropRelease(args: {
     return 'transfer'
   }
   return 'cancel'
+}
+
+export type WindowDropHighlightPointerEvent = Pick<
+  PointerEvent,
+  'pointerType' | 'clientX' | 'clientY' | 'screenX' | 'screenY'
+>
+
+export type WindowDropHighlightTracker = {
+  update: (
+    event: WindowDropHighlightPointerEvent,
+    getItems: () => readonly WindowDropHighlightItem[] | null
+  ) => void
+  clear: () => void
+}
+
+/** Frame-throttled hover tracker that asks main to highlight the target window during outside drags. */
+export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
+  let frameId: number | null = null
+  let pending: {
+    readonly x: number
+    readonly y: number
+    readonly getItems: () => readonly WindowDropHighlightItem[] | null
+  } | null = null
+  let sentActive = false
+  let lastSentX: number | null = null
+  let lastSentY: number | null = null
+
+  const cancelFrame = (): void => {
+    if (frameId !== null) {
+      window.cancelAnimationFrame(frameId)
+      frameId = null
+    }
+  }
+
+  const sendClearIfActive = (): void => {
+    if (!sentActive) {
+      return
+    }
+    sentActive = false
+    lastSentX = null
+    lastSentY = null
+    window.api?.ownership?.updateDropHighlight?.(null)
+  }
+
+  const flush = (): void => {
+    frameId = null
+    const current = pending
+    pending = null
+    if (!current) {
+      return
+    }
+    const updateDropHighlight = window.api?.ownership?.updateDropHighlight
+    if (!updateDropHighlight) {
+      sentActive = false
+      lastSentX = null
+      lastSentY = null
+      return
+    }
+    if (sentActive && lastSentX === current.x && lastSentY === current.y) {
+      return
+    }
+    const items = current.getItems()
+    if (!items) {
+      sendClearIfActive()
+      return
+    }
+    sentActive = true
+    lastSentX = current.x
+    lastSentY = current.y
+    updateDropHighlight({ x: current.x, y: current.y, items })
+  }
+
+  return {
+    update: (event, getItems) => {
+      if (!window.api?.ownership?.updateDropHighlight || event.pointerType === 'touch') {
+        return
+      }
+      const decision = classifyWindowDropRelease({
+        clientX: event.clientX,
+        clientY: event.clientY,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight
+      })
+      if (decision === 'local') {
+        cancelFrame()
+        pending = null
+        sendClearIfActive()
+        return
+      }
+      if (!Number.isFinite(event.screenX) || !Number.isFinite(event.screenY)) {
+        cancelFrame()
+        pending = null
+        sendClearIfActive()
+        return
+      }
+      pending = { x: event.screenX, y: event.screenY, getItems }
+      if (frameId === null) {
+        frameId = window.requestAnimationFrame(flush)
+      }
+    },
+    clear: () => {
+      cancelFrame()
+      pending = null
+      sendClearIfActive()
+    }
+  }
 }
 
 /** Plan and execute a window drop for one or more claims; returns undefined if any claim is refused. */

@@ -11,6 +11,8 @@ import {
 } from '../../../shared/window-ownership/window-identity-arguments'
 import {
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
+  OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
+  OWNERSHIP_DROP_HIGHLIGHT_CHANNEL,
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
@@ -19,7 +21,8 @@ import {
   type OwnershipHeldInputSettledNotice,
   type OwnershipMoveFailedNotice,
   type OwnershipMovedNotice,
-  type OwnershipReleaseRequest
+  type OwnershipReleaseRequest,
+  type WindowDropHighlightState
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipApi } from './ownership-api'
 
@@ -28,6 +31,16 @@ export const ownershipApi: WindowOwnershipApi = {
   windowKind: readWindowKindArgument(process.argv),
   get: () => ipcRenderer.invoke('ownership:get'),
   dropTarget: (x, y) => ipcRenderer.invoke('ownership:dropTarget', x, y),
+  updateDropHighlight: (request) => {
+    ipcRenderer.send(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, request)
+  },
+  onDropHighlightChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      state: WindowDropHighlightState | null
+    ): void => callback(state)
+    return subscribeToIpc(OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL, listener)
+  },
   listOtherWindowTabs: () => ipcRenderer.invoke('ownership:listOtherWindowTabs'),
   onChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, snapshot: WindowOwnershipSnapshot): void =>

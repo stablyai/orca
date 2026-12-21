@@ -1,8 +1,9 @@
 import { dropInBotFolders, useBotFolderDrag, type FolderDrag } from './use-bot-folder-drag'
 import { dispatchWindowDropClaims, dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
+import type { WindowDropHighlightItem } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
@@ -70,39 +71,69 @@ export function useBotSidebarReorder(
     },
     [entries]
   )
-  function outside(event: PointerEvent, id: string) {
-    const draggedIds = batch.keys.includes(id) ? batch.keys : [id]
-    const clearSelection = batch.clearSelection
-    return dropOutsideWindow(event, (target, dropPoint) => {
-      const claims: BotWindowClaim[] = []
+  const [batch, setBatch] = useState<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
+  const batchRef = useRef<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
+
+  const buildBotDropItems = useCallback(
+    (id: string): readonly WindowDropHighlightItem[] | null => {
+      if (id.startsWith('folder:')) {
+        return null
+      }
+      const draggedIds = batchRef.current.keys.includes(id) ? batchRef.current.keys : [id]
+      const items: WindowDropHighlightItem[] = []
       for (const draggedId of draggedIds) {
+        if (draggedId.startsWith('folder:')) {
+          return null
+        }
         const entry = entries.find((candidate) => candidate.id === draggedId)
         if (!entry) {
-          return undefined
+          return null
         }
         const item = entry.kind === 'bot' ? entry.bot : entry.group
-        claims.push({
+        const claim: BotWindowClaim = {
           kind: 'bot',
           hostId: item.hostId,
           homeWorkspaceKey: folderWorkspaceKey(entry.home.id),
           botId: item.id
+        }
+        items.push({
+          claim,
+          availability: {
+            available: readBotHostState(item.hostId) === 'live',
+            allowReleaseWhenUnavailable: true
+          }
         })
       }
-      return dispatchWindowDropClaims(claims, target, dropPoint, {
-        planOptions: (claim) => ({
-          available: readBotHostState(claim.hostId) === 'live',
-          allowReleaseWhenUnavailable: true
-        }),
-        onSuccess: clearSelection
-      })
+      return items.length > 0 ? items : null
+    },
+    [entries]
+  )
+
+  function outside(event: PointerEvent, id: string) {
+    const clearSelection = batchRef.current.clearSelection
+    return dropOutsideWindow(event, (target, dropPoint) => {
+      const items = buildBotDropItems(id)
+      if (!items) {
+        return undefined
+      }
+      const availabilityByClaim = new Map(items.map((item) => [item.claim, item.availability]))
+      return dispatchWindowDropClaims(
+        items.map((item) => item.claim),
+        target,
+        dropPoint,
+        {
+          planOptions: (claim) => availabilityByClaim.get(claim) ?? {},
+          onSuccess: clearSelection
+        }
+      )
     })
   }
 
-  const [batch, setBatch] = useState<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: canReorder && !folderDrag ? commitOrder : () => {},
+    getWindowDropItems: buildBotDropItems,
     onWindowDrop:
       folderDrag || window.api?.ownership?.dropTarget
         ? (event, id) => {
@@ -114,13 +145,13 @@ export function useBotSidebarReorder(
               ) {
                 return true
               }
-              const keys = batch.keys
-              if (batch.clearSelection && keys.every((key) => dragItemById.has(key))) {
+              const keys = batchRef.current.keys
+              if (batchRef.current.clearSelection && keys.every((key) => dragItemById.has(key))) {
                 dropInBotFolders(
                   event,
                   id,
                   listRef.current,
-                  { ...folderDrag, clearSelection: batch.clearSelection },
+                  { ...folderDrag, clearSelection: batchRef.current.clearSelection },
                   keys,
                   canReorder
                 )
@@ -177,6 +208,7 @@ export function useBotSidebarReorder(
     }
     const session = drag.onHandlePointerDown(event, id, keys.length, pill)
     if (session) {
+      batchRef.current = { keys, clearSelection }
       setBatch({ keys, clearSelection })
     }
   }
