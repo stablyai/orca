@@ -155,7 +155,9 @@ function DiffCardRows({
 }) {
   const styles = useThemedStyles(toolStylesSheet)
   const frame = useThemedStyles(frameStylesSheet)
-  const onLayout = useMobileNativeChatOpenedDetail()
+  // An inline diff grows the run around it; one in a sheet floats over it and reports nothing.
+  const reportLayout = useMobileNativeChatOpenedDetail()
+  const onLayout = variant === 'sheet' ? undefined : reportLayout
   const type = toolType(fontScale).code
   const gutterChars = nativeChatEditGutterChars(file)
   const rowSegments = useMemo(() => diffRowSegments(file), [file])
@@ -246,8 +248,8 @@ export function MobileNativeChatDiffCard({
         <Text style={[styles.lineTarget, toolType(fontScale).row]} numberOfLines={1}>
           {sentence}
         </Text>
-        {/* A room has no changed-files card under its reply, so its edits keep their counts. */}
-        {bot?.showName && counts ? (
+        {/* A bot's chat or room draws no changed-files card (showsTurnDiffs), so its edits keep their counts. */}
+        {bot && counts ? (
           <View style={styles.lineTrailing}>
             <Text style={[styles.lineMeta, chatMetaType(fontScale)]}>
               {file.added > 0 ? <Text style={styles.countAdded}>{`+${file.added}`}</Text> : null}
