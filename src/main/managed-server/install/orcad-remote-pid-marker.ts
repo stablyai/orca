@@ -179,7 +179,8 @@ export function posixSlotLaunchGuardCommands(args: {
         'done < /proc/self/mountinfo; fi; ' +
         'case "$orcad_fsrc" in //*) orcad_fstype= ;; /dev/*) ;; *:*) orcad_fstype= ;; esac; ' +
         'case "$orcad_fstype" in ' +
-        'ext2 | ext3 | ext4 | xfs | btrfs | zfs | f2fs | jfs | reiserfs | bcachefs | tmpfs | ramfs | overlay | overlayfs | ecryptfs | vfat | exfat | ntfs | ntfs3 | apfs | hfsplus | ufs | nilfs2 | erofs | squashfs) return 0 ;; ' +
+        // virtiofs (Kata/pod VM homes) counts as local for probes, but its export may be shared across guests (#76514, #76557).
+        'ext2 | ext3 | ext4 | xfs | btrfs | zfs | f2fs | jfs | reiserfs | bcachefs | tmpfs | ramfs | overlay | overlayfs | ecryptfs | vfat | exfat | ntfs | ntfs3 | apfs | hfsplus | ufs | nilfs2 | erofs | squashfs | virtiofs) return 0 ;; ' +
         'fuseblk) case "$orcad_fsrc" in /dev/*) return 0 ;; esac ;; esac; return 1; };'
   const devFlag = args.host.os === 'darwin' ? '-f %d' : '-c %d'
   const fileMtimeExpr = (varName: string): string =>
@@ -193,8 +194,10 @@ export function posixSlotLaunchGuardCommands(args: {
   const localRebootCheck =
     `orcad_pm_mt=$(${fileMtimeExpr('orcad_need_reboot_check')}); ` +
     'orcad_is_local_fs=0; orcad_path_is_local "$orcad_need_reboot_check" && orcad_is_local_fs=1; ' +
+    // A shareable fs (virtiofs) never proves machine-local death by mtime alone; that falls to the probe chain (#76557).
+    'orcad_fs_shared=0; case "${orcad_fstype:-}" in virtiofs) orcad_fs_shared=1 ;; esac; ' +
     'orcad_same_machine=0; [ -n "$orcad_lmid" ] && [ "$orcad_pb_mid" = "$orcad_lmid" ] && orcad_same_machine=1; ' +
-    'if [ "$orcad_is_local_fs" = 1 ]; then ' +
+    'if { [ "$orcad_is_local_fs" = 1 ] && [ "$orcad_fs_shared" = 0 ]; } || [ "$orcad_same_machine" = 1 ]; then ' +
     'case "$orcad_pm_mt:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_pm_mt" -lt "$orcad_bt" ] && orcad_local_reboot=1 ;; esac; fi; ' +
     'if [ "$orcad_local_reboot" = 0 ]; then ' +
     `${dataRootOwnedCheck} orcad_ns_probe=$(orcad_ns_probe_fn); ` +

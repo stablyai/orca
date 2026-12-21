@@ -32,6 +32,7 @@ export function posixLaunchMutexOwnerGoneFunction(
     // Without flock on both sides, a same-kernel owner from an ended WSL PID namespace is still provably gone; otherwise require reboot.
     ...endedNamespace,
     `orcad_om=$(${fileMtimeExpr('orcad_of')});`,
-    'case "$orcad_om:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_om" -lt "$orcad_bt" ] && orcad_path_is_local "$orcad_of" && return 0 ;; esac; return 1; };'
+    // A shareable fs (virtiofs) export can carry a foreign owner file; its age never proves the owner gone (#76557).
+    'case "$orcad_om:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_om" -lt "$orcad_bt" ] && orcad_path_is_local "$orcad_of" && { [ -z "$orcad_fstype" ] || [ "$orcad_fstype" != virtiofs ]; } && return 0 ;; esac; return 1; };'
   ].join(' ')
 }
