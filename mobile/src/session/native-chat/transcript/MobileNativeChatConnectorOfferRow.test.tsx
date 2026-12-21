@@ -94,9 +94,13 @@ const { connectorOfferConnected, MobileNativeChatConnectorOfferRow } =
 const connectedBot: PhoneBot = {
   id: 'agent-1',
   name: 'Scout',
+  folder: 'scout',
+  folderWorkspaceId: 'fw-scout',
   agent: 'claude',
   avatar: null,
   paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
   slack: { appId: 'A_ACME', teamId: 'T_ACME' },
   linear: { workspaceId: 'L_ACME', workspaceName: 'Acme Inc', urlKey: 'acme' },
   linearWorkspaces: [{ workspaceId: 'L_ACME', workspaceName: 'Acme Inc', urlKey: 'acme' }],
