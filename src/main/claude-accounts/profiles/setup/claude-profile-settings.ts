@@ -221,18 +221,20 @@ export function syncClaudeProfileSettings(
       : undefined
   const lastSync = readClaudeProfileObject(record)
   const previousStatusLine = lastSync.kind === 'present' ? lastSync.value.statusLine : undefined
-  const retryStatusLine =
-    typeof previousStatusLine === 'string' &&
-    previousStatusLine.startsWith('deferred:') &&
-    getStatusLineSlotState(defaults) === 'managed'
+  const deferredPrefix = 'deferred:'
+  const previousDigest = typeof previousStatusLine === 'string' ? previousStatusLine : ''
+  const pending = previousDigest.startsWith(deferredPrefix)
+  const copiedDigest = pending ? previousDigest.slice(deferredPrefix.length) : previousDigest
+  const managedStatusLine =
+    (skipManagedHooks || pending) && getStatusLineSlotState(defaults) === 'managed'
+  const retryStatusLine = pending && managedStatusLine
   if (mode === 'resume' && !retryStatusLine) {
     return 'unchanged'
   }
   const digests = digestSettings(defaults)
-  const deferred = `deferred:${digests.statusLine}`
-  // Hooks have their own installer. Only the inherited status line needs a deferred retry.
-  if (skipManagedHooks && retryStatusLine) {
-    digests.statusLine = deferred
+  // While deferred, track the last copy, not the personal value still waiting to land.
+  if (skipManagedHooks && managedStatusLine) {
+    digests.statusLine = deferredPrefix + copiedDigest
   }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
   let planned: { read: string; settings: Record<string, unknown> } | undefined
@@ -267,15 +269,13 @@ export function syncClaudeProfileSettings(
     if (skipManagedHooks && settings.hooks !== account.hooks) {
       syncUserHooks(settings, account)
     }
-    if (
-      skipManagedHooks &&
-      settings.statusLine !== account.statusLine &&
-      getStatusLineSlotState(settings) === 'managed'
-    ) {
-      digests.statusLine = deferred
+    if (skipManagedHooks && managedStatusLine) {
       delete settings.statusLine
     }
-    if ((skipManagedHooks || retryStatusLine) && Object.hasOwn(account, 'statusLine')) {
+    if (
+      Object.hasOwn(account, 'statusLine') &&
+      (skipManagedHooks || (retryStatusLine && digestValue(account.statusLine) !== copiedDigest))
+    ) {
       settings.statusLine = account.statusLine
     }
     const unchanged =

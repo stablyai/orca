@@ -396,6 +396,37 @@ it('retries a failed hook release on the next trigger', async () => {
   expect(JSON.parse(readFileSync(target, 'utf8')).hooks.Stop.length).toBeGreaterThan(0)
 })
 
+it('retries failed settings on the next trigger even when hooks merged', async () => {
+  const { router, settings, installed, source, target } = selectedAccountFixture()
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+  await router.prepareAccount('account')
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
+  writeFileSync(source, '{')
+  router.resumeDeferredHooks()
+  await installed.promise
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toBeUndefined()
+  writeFileSync(source, JSON.stringify({ statusLine }))
+  router.resumeDeferredHooks()
+  await vi.waitFor(() =>
+    expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(statusLine)
+  )
+})
+
+it('updates a previously copied status line when deferred sync resumes', () => {
+  const source = join(dir, 'personal.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'settings-sync.json')
+  const latest = command('/home/other/.orca/agent-hooks/claude-statusline.sh')
+  writeFileSync(source, JSON.stringify({ statusLine }))
+  syncClaudeProfileSettings(source, target, record)
+  writeFileSync(source, JSON.stringify({ statusLine: latest }))
+  syncClaudeProfileSettings(source, target, record, 'defer')
+  expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(statusLine)
+  syncClaudeProfileSettings(source, target, record, 'resume')
+  expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(latest)
+})
+
 it.each([undefined, command('account')])(
   'resumes the latest managed status line with account slot %j',
   (own) => {
