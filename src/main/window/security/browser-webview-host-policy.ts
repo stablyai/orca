@@ -35,7 +35,6 @@ import {
   DOC_PREVIEW_PARTITION,
   parseDocPreviewUrl
 } from '../../../shared/document-preview/doc-preview-scheme'
-import { setDocPreviewFailureSink } from '../../browser/document-preview/doc-preview-failure-notice'
 import {
   getDocPreviewGrant,
   revokeAllDocPreviewGrants
@@ -130,7 +129,6 @@ export function installBrowserWebviewHostPolicy(
     activeWebviewHostCount = Math.max(0, activeWebviewHostCount - 1)
     if (activeWebviewHostCount === 0) {
       app.off('web-contents-created', associateCreatedGuest)
-      setDocPreviewFailureSink(null)
       revokeAllDocPreviewGrants()
     }
   })
@@ -251,8 +249,7 @@ export function installBrowserWebviewHostPolicy(
       return
     }
     if (isDocPreviewSession(guest.session)) {
-      // workspace-doc guests cannot use browser routing/popups/auth identity; attach this live host as their read-failure sink.
-      setDocPreviewFailureSink(mainWindow.webContents)
+      // workspace-doc guests cannot use browser routing/popups/auth identity.
       browserManager.attachGuestPolicies(guest, null, {
         profile: 'workspace-doc',
         host: mainWindow.webContents
