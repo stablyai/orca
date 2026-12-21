@@ -17,6 +17,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups, retainListedBotGroupHosts } from '@/lib/bot-group-catalog-snapshot'
+import { keepBotHostList } from '@/lib/bot-host-kept-lists'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { useAppStore } from '@/store/index'
 import { installSetWindowSelectionSync } from './set-window-selection-sync'
@@ -430,13 +431,25 @@ describe('window selection preservation across local workspace migration', () =>
       { hydrated: true }
     )
 
-    // Bot list is live and empty, group list has not landed yet -> must NOT release the paired group.
+    // Stale cached group list predates this new paired group; live bot list arrives first -> must NOT release.
+    keepBotHostList(remoteHost, {
+      groups: [
+        {
+          ...remoteGroup,
+          id: 'group-stale-earlier',
+          name: 'Earlier Crew',
+          folder: 'group-earlier-crew',
+          folderWorkspaceId: 'fw-earlier-group'
+        }
+      ]
+    })
     setBotHostListing({ hosts: [{ hostId: remoteHost, state: 'live' }], updateNeeded: [] })
+    retainListedBotGroupHosts()
     publishBots([], { threadReplies: false, webhooks: undefined }, remoteHost)
     installSetWindowSelectionSync(unsubs)
     expect(releaseCalls).toHaveLength(0)
 
-    // Group list lands containing the paired group -> still must NOT release.
+    // Live group list lands containing the paired group -> still must NOT release.
     publishBotGroups([remoteGroup], remoteHost)
     expect(releaseCalls).toHaveLength(0)
 
@@ -471,5 +484,6 @@ describe('window selection preservation across local workspace migration', () =>
 
     setBotHostListing({ hosts: [], updateNeeded: [] })
     retainListedBotGroupHosts()
+    localStorage.clear()
   })
 })

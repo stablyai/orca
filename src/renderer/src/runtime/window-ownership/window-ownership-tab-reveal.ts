@@ -10,6 +10,12 @@ import {
 } from '@/lib/workspace/ownership/active-workspace-host'
 import * as ownership from '@/lib/workspace/ownership/window-ownership-client'
 
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { openMovedInBotGroupOnce } from './open-moved-in-bot-group'
+
 let activationId = 0
 let queuedFolderReveal: PendingExplorerReveal | null = null
 
@@ -99,4 +105,24 @@ export function selectRevealedTabInWorktree(worktreeId: string, tabId: string): 
   }
   cancelPendingReveal = cleanup
   return false
+}
+
+export function finishWorktreeActivationReveal(
+  folder: { reveal?: () => void },
+  request: {
+    readonly worktreeId: string
+    readonly executionHostId?: ExecutionHostId
+    readonly tabId?: string
+    readonly providesInitialSurface?: boolean
+  },
+  activated = true
+): void {
+  if (activated) {
+    folder.reveal?.()
+  }
+  if (request.tabId) {
+    selectRevealedTabInWorktree(request.worktreeId, request.tabId)
+  } else if (activated && request.providesInitialSurface) {
+    openMovedInBotGroupOnce(request.worktreeId, request.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
+  }
 }

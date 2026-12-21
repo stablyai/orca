@@ -197,8 +197,7 @@ export function useBotSidebarReorder(
       ? selected.map((entry) => entry.id)
       : [id]
     const draggedCount = folderDrag || window.api?.ownership?.dropTarget ? keys.length : 1
-    const hideBadgeInsideScope = folderDrag ? null : listRef.current
-    const session = drag.onHandlePointerDown(event, id, draggedCount, hideBadgeInsideScope)
+    const session = drag.onHandlePointerDown(event, id, draggedCount, !folderDrag)
     if (session) {
       draggedIdRef.current = id
       setBatch({ keys, clearSelection })

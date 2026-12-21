@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { classifyWindowDropRelease } from '@/lib/workspace/ownership/window-drop'
 import { matchesDragPointerEnd, matchesDragPointerMove } from './drag-pointer-match'
 import type { UseProjectGroupHeaderDragArgs } from './project-group-header-drag-contract'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
@@ -9,7 +10,7 @@ import {
 
 type FloatingDrag = {
   draggedCount: number
-  hideBadgeBounds?: DOMRect
+  hideBadgeInLocalWindow: boolean
   badge?: HTMLElement | null
   sourceRow: HTMLElement
   pointer: { pointerX: number; pointerY: number }
@@ -21,15 +22,17 @@ function positionPreview(floating: FloatingDrag) {
   if (!floating.shown) {
     return
   }
-  const { badge, hideBadgeBounds: bounds, pointer } = floating
-  if (badge && bounds) {
-    // Inside the list without folders only the grabbed row reorders; outside, all selected items move.
-    const inside =
-      pointer.pointerX >= bounds.left &&
-      pointer.pointerX < bounds.right &&
-      pointer.pointerY >= 0 &&
-      pointer.pointerY < window.innerHeight
-    const display = inside ? 'none' : ''
+  const { badge, hideBadgeInLocalWindow, pointer } = floating
+  if (badge && hideBadgeInLocalWindow) {
+    // Inside the window without folders only the grabbed row reorders; outside, all selected items move.
+    const local =
+      classifyWindowDropRelease({
+        clientX: pointer.pointerX,
+        clientY: pointer.pointerY,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight
+      }) === 'local'
+    const display = local ? 'none' : ''
     if (badge.style.display !== display) {
       badge.style.display = display
     }
@@ -56,7 +59,7 @@ export function useFloatingProjectGroupHeaderDrag(
       ...floating.pointer,
       draggedCount: floating.draggedCount
     })
-    if (floating.draggedCount > 1 && floating.hideBadgeBounds) {
+    if (floating.draggedCount > 1 && floating.hideBadgeInLocalWindow) {
       floating.badge = floating.shown.preview.querySelector<HTMLElement>(
         '[data-worktree-sidebar-drag-count]'
       )
@@ -74,7 +77,7 @@ export function useFloatingProjectGroupHeaderDrag(
       event: ReactPointerEvent<HTMLElement>,
       groupId: string,
       draggedCount = 1,
-      hideBadgeInsideScope: HTMLElement | null = null
+      hideBadgeInLocalWindow = false
     ) => {
       const session = onHandlePointerDown(event, groupId)
       if (!session) {
@@ -98,8 +101,7 @@ export function useFloatingProjectGroupHeaderDrag(
       }
       const floating: FloatingDrag = {
         draggedCount,
-        hideBadgeBounds:
-          draggedCount > 1 ? hideBadgeInsideScope?.getBoundingClientRect() : undefined,
+        hideBadgeInLocalWindow: draggedCount > 1 && hideBadgeInLocalWindow,
         sourceRow: event.currentTarget,
         pointer: { pointerX: event.clientX, pointerY: event.clientY },
         shown: null,

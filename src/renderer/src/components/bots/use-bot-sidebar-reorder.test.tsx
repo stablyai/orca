@@ -164,7 +164,7 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
     return { view, clearSelection }
   }
 
-  it('hides the count badge inside the list and reorders only the grabbed row on in-list drop', async () => {
+  it('keeps the count badge hidden anywhere inside the window (even right of the sidebar) and reorders only the grabbed row', async () => {
     const { view } = mountList()
     const row0 = view.getByTestId('row-bot-1')
 
@@ -183,7 +183,7 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
       )
     })
 
-    // Move past threshold inside the sidebar list (below Gamma).
+    // Move right of the 260px sidebar list, still inside the 1200x800 viewport, below Gamma.
     await act(async () => {
       window.dispatchEvent(
         new PointerEvent('pointermove', {
@@ -193,7 +193,7 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
           buttons: 1,
           pointerId: 1,
           pointerType: 'mouse',
-          clientX: 100,
+          clientX: 400,
           clientY: 170
         })
       )
@@ -203,7 +203,7 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
     expect(badge).not.toBeNull()
     expect(badge?.style.display).toBe('none')
 
-    // Release inside the list: only the grabbed bot (Alpha) moves past Gamma; Beta stays untouched at index 0.
+    // Releasing inside the window commits a local single-row reorder (only Alpha moves past Gamma).
     await act(async () => {
       window.dispatchEvent(
         new PointerEvent('pointerup', {
@@ -213,7 +213,7 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
           buttons: 0,
           pointerId: 1,
           pointerType: 'mouse',
-          clientX: 100,
+          clientX: 400,
           clientY: 170
         })
       )
@@ -231,7 +231,7 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
     expect(rpcCalls.some((call) => call.method === 'window.claim')).toBe(false)
   })
 
-  it('shows the count badge once the pointer moves outside the list and moves all selected bots on outside drop', async () => {
+  it('shows the count badge only once the pointer leaves the window viewport and moves all selected bots on outside drop', async () => {
     const clearSelection = vi.fn()
     const { view } = mountList(clearSelection)
     const row0 = view.getByTestId('row-bot-1')
@@ -251,25 +251,7 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
       )
     })
 
-    // First promote drag inside list: badge is hidden.
-    await act(async () => {
-      window.dispatchEvent(
-        new PointerEvent('pointermove', {
-          bubbles: true,
-          cancelable: true,
-          button: 0,
-          buttons: 1,
-          pointerId: 2,
-          pointerType: 'mouse',
-          clientX: 110,
-          clientY: 40
-        })
-      )
-    })
-    const badge = document.querySelector<HTMLElement>('[data-worktree-sidebar-drag-count]')
-    expect(badge?.style.display).toBe('none')
-
-    // Move outside the sidebar list: badge becomes visible with count 2.
+    // Promote drag inside the window (both in the list and over the content pane): badge stays hidden.
     await act(async () => {
       window.dispatchEvent(
         new PointerEvent('pointermove', {
@@ -280,6 +262,24 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
           pointerId: 2,
           pointerType: 'mouse',
           clientX: 400,
+          clientY: 40
+        })
+      )
+    })
+    const badge = document.querySelector<HTMLElement>('[data-worktree-sidebar-drag-count]')
+    expect(badge?.style.display).toBe('none')
+
+    // Move outside the 1200x800 window viewport: badge becomes visible with count 2.
+    await act(async () => {
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 1,
+          pointerId: 2,
+          pointerType: 'mouse',
+          clientX: 1250,
           clientY: 120
         })
       )

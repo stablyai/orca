@@ -235,14 +235,8 @@ export function installAppLifetimeIpcEvents(): () => void {
           return
         }
       }
-      const reveal = (activated = true) => {
-        if (activated) {
-          folder.reveal?.()
-        }
-        if (tabId) {
-          tabReveal.selectRevealedTabInWorktree(worktreeId, tabId)
-        }
-      }
+      const reveal = (activated = true) =>
+        tabReveal.finishWorktreeActivationReveal(folder, request, activated)
       if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
         const activated = activateAndRevealWorkspace(worktreeId, {
           ...(executionHostId ? { executionHostId } : {}),

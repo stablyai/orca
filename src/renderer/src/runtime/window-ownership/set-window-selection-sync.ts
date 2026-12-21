@@ -13,7 +13,12 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readHostBots, subscribeToBotChanges } from '@/lib/bot-catalog'
 import { readBotHostListed, readBotHostState } from '@/lib/bot-catalog-snapshot'
-import { readBotGroupsOnHost, subscribeToBotGroupChanges } from '@/lib/bot-group-catalog-snapshot'
+import {
+  readBotGroupHostListed,
+  readBotGroupsOnHost,
+  subscribeToBotGroupChanges
+} from '@/lib/bot-group-catalog-snapshot'
+import { openMovedInBotGroupOnce } from './open-moved-in-bot-group'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -108,6 +113,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
           if (
             readBotHostState(claim.hostId) === 'live' &&
             readBotHostListed(claim.hostId) &&
+            readBotGroupHostListed(claim.hostId) &&
             hostGroups !== undefined &&
             !readHostBots(claim.hostId).some((entry) => entry.id === claim.botId) &&
             !hostGroups.some((entry) => entry.id === claim.botId)
@@ -162,6 +168,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
               // Home Chat is opened by BotHomeChat; never seed a bare terminal in a bot's home.
               providesInitialSurface: true
             })
+            openMovedInBotGroupOnce(claim.homeWorkspaceKey, claim.hostId)
             return
           }
           if (claim.hostId !== LOCAL_EXECUTION_HOST_ID && !isBotHostDown(claim.hostId)) {
