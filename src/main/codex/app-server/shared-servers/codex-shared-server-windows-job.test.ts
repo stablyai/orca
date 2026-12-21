@@ -176,17 +176,20 @@ describe('Windows shared Codex server containment', () => {
     await expect(opening).rejects.toBeInstanceOf(CodexSharedServerUncontainedError)
   })
 
-  it('passes spawnProcess by strict identity on non-Windows relayed fallback', async () => {
-    const child = fakeCodexLaunch()
-    const pool = setupPool()
-    relayControl.refuseNext = true
-    const conn = await pool.open(child.launch, chat().handlers, {
-      sessionId: 'posix-fallback',
-      skillRoots: []
-    })
-    expect(relayControl.lastSpawnImpl).toBe(spawnProcess)
-    await conn.close()
-  })
+  it.skipIf(process.platform === 'win32')(
+    'passes spawnProcess by strict identity on non-Windows relayed fallback',
+    async () => {
+      const child = fakeCodexLaunch()
+      const pool = setupPool()
+      relayControl.refuseNext = true
+      const conn = await pool.open(child.launch, chat().handlers, {
+        sessionId: 'posix-fallback',
+        skillRoots: []
+      })
+      expect(relayControl.lastSpawnImpl).toBe(spawnProcess)
+      await conn.close()
+    }
+  )
 
   it('falls back to dedicated without firing onClose/onExit when relay is refused and no Windows job exists', async () => {
     const child = fakeCodexLaunch()

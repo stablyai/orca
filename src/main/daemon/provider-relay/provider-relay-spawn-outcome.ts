@@ -35,7 +35,12 @@ export function observeProviderRelaySpawn(
     }
     if (child.pid !== undefined) {
       const agent = relay.info().agent
-      if (agent && SHARED_CONTAINED_AGENTS.has(agent) && ownsJob && !(await ownsJob())) {
+      if (
+        agent &&
+        SHARED_CONTAINED_AGENTS.has(agent) &&
+        ownsJob &&
+        (!(await ownsJob()) || !acceptsWork())
+      ) {
         if (!(await closeRelayForRemoval(relay, undefined, false)).closed) {
           throw new Error(PROVIDER_RELAY_SPAWN_UNPROVEN)
         }
