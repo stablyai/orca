@@ -201,12 +201,16 @@ describe('worker fallback agents', () => {
     expect(plan).not.toBeNull()
     await stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
     const report = vi.fn(() => true)
-    await moveWorkerToFallbackAgent(fixture.runtime, { ...plan, report })
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...plan,
+      report,
+      deliver: (write) => write()
+    })
     expect(report).toHaveBeenCalledTimes(1)
     expect(fixture.db.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
   })
 
-  it('escalates, and starts no later agent, when a fallback start comes back failed', async () => {
+  it('escalates with the failed fallback Dispatch to retry, and starts no later agent', async () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
     workerHandles(fixture)
@@ -216,14 +220,80 @@ describe('worker fallback agents', () => {
     const terminals = vi.mocked(fixture.runtime.createTerminal)
     const startsBefore = terminals.mock.calls.length
     terminals.mockRejectedValueOnce(new Error('terminal could not open'))
-    await moveWorkerToFallbackAgent(fixture.runtime, { ...plan, report: () => true })
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...plan,
+      report: () => true,
+      deliver: (write) => write()
+    })
     expect(terminals.mock.calls.length).toBe(startsBefore + 1)
     expect(
       fixture.db.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
     ).toBeUndefined()
-    expect(
-      fixture.db.getMessageById(stopReportId(first.dispatchId, 'agent-fallback-failed'))
-    ).toBeDefined()
+    const attempted = fixture.db.getDispatchContext(first.taskId)!.id
+    expect(attempted).not.toBe(first.dispatchId)
+    const escalation = fixture.db.getMessageById(
+      stopReportId(first.dispatchId, 'agent-fallback-failed')
+    )
+    expect(escalation?.body).toContain(
+      `worker-start --task ${first.taskId} --retry-of ${attempted} --agent`
+    )
+    expect(escalation?.body).not.toContain(`--retry-of ${first.dispatchId}`)
+  })
+
+  it('keeps the escalation owed when its mail cannot be written', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
+    vi.mocked(fixture.runtime.createTerminal).mockRejectedValueOnce(new Error('no terminal'))
+    const id = stopReportId(first.dispatchId, 'agent-fallback-failed')
+    const insertMessage = fixture.db.insertMessage.bind(fixture.db)
+    const insert = vi.spyOn(fixture.db, 'insertMessage').mockImplementation((message) => {
+      if (message.id === id) {
+        throw new Error('database is locked')
+      }
+      return insertMessage(message)
+    })
+    const writes: (() => boolean)[] = []
+    const report = vi.fn(() => true)
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...plan,
+      report,
+      deliver: (write) => {
+        writes.push(write)
+        return write()
+      }
+    })
+    expect(writes).toHaveLength(1)
+    expect(fixture.db.getMessageById(id)).toBeUndefined()
+    insert.mockRestore()
+    expect(writes[0]()).toBe(true)
+    expect(fixture.db.getMessageById(id)).toBeDefined()
+    expect(report).not.toHaveBeenCalled()
+  })
+
+  it('drops owed mail when a reset clears the mailbox', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const write = vi.fn(() => false)
+      const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+        move.deliver(write)
+      })
+      expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), () => true)).toBe(true)
+      await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+      handoffs.releaseOwedMail()
+      await vi.advanceTimersByTimeAsync(5 * 30_000)
+      expect(write).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps retrying the usual report a refused move falls back to until its mail is written', async () => {

@@ -27,7 +27,10 @@ A worker started with `--fallback-agent` (and no `--model`) may retry itself
 on the next agent in its list when its agent hits a usage limit or waits on a
 sign-in. Only a "Worker moved to fallback agent" status means it did: wait for
 the report of the Dispatch it names instead of retrying. A usual stop report
-or an escalation means no fallback worker started; act on that as usual.
+means no fallback worker started; act on it as usual. A "Worker could not
+move to a fallback agent" escalation names the Dispatch to retry; when it
+says a start may still be running, check `worker-show` on that Dispatch
+before any retry.
 
 `worker-stop` exits 1 with `stop_unknown` when it cannot prove the agent
 stopped; check `worker-show` before acting again.
