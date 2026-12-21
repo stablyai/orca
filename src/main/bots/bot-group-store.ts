@@ -163,7 +163,7 @@ export class BotGroupStore {
   memberOf(
     sessionId: string
   ): { group: BotGroup; member: BotGroupMember; threadId: string | undefined } | null {
-    for (const group of this.list()) {
+    for (const group of this.backend.listBotGroups(false, sessionId)) {
       for (const threadId of [undefined, ...(group.threads ?? []).map((thread) => thread.id)]) {
         const room = botGroupRoom(group, threadId)
         const member = room.members.find((member) => member.sessionId === sessionId)
@@ -265,12 +265,12 @@ export class BotGroupStore {
     return this.backend.getBotGroupWorkerOperation(dispatchId)
   }
 
-  /** Links a cross-machine message sent by a member to the room turn that sent it. */
+  /** Links a message a member sent to the room turn that sent it. */
   bindPeerMail(messageId: string, operationId: string): void {
     this.backend.bindBotGroupPeerMail(messageId, operationId)
   }
 
-  /** The group operation that sent this cross-machine message. */
+  /** The group operation that sent this member's message. */
   peerMailOperation(messageId: string): string | null {
     return this.backend.getBotGroupPeerMailOperation(messageId)
   }

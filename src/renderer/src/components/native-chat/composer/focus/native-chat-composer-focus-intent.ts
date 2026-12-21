@@ -63,6 +63,7 @@ export function captureNativeChatComposerFocusIntent(): NativeChatComposerFocusI
   if (typeof document === 'undefined') {
     return { request: () => undefined, cancel: () => undefined }
   }
+  const sourceDocument = document
   const sourceOverlays = getOverlayFocusSources()
   const cancel = (): void => {
     if (pendingFocusRequest !== pending) {
@@ -71,8 +72,8 @@ export function captureNativeChatComposerFocusIntent(): NativeChatComposerFocusI
     pendingFocusRequest = null
     clearTimeout(timeout)
     unsubscribe()
-    document.removeEventListener('pointerdown', cancel, true)
-    document.removeEventListener('keydown', cancelForNavigation, true)
+    sourceDocument.removeEventListener('pointerdown', cancel, true)
+    sourceDocument.removeEventListener('keydown', cancelForNavigation, true)
   }
   const cancelForNavigation = (event: KeyboardEvent): void => {
     if (event.key === 'Tab') {
@@ -110,8 +111,8 @@ export function captureNativeChatComposerFocusIntent(): NativeChatComposerFocusI
   const unsubscribe = subscribeOverlayFocusChanges(deliver)
   const timeout = setTimeout(cancel, PENDING_FOCUS_MS)
   pendingFocusRequest = pending
-  document.addEventListener('pointerdown', cancel, true)
-  document.addEventListener('keydown', cancelForNavigation, true)
+  sourceDocument.addEventListener('pointerdown', cancel, true)
+  sourceDocument.addEventListener('keydown', cancelForNavigation, true)
   return {
     request: (tabId, text) => {
       if (pendingFocusRequest !== pending) {
