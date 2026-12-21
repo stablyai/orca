@@ -119,7 +119,8 @@ function standingPrompts(listener: ConversationWatchListener): ConversationWatch
   const restated = new Map<string, string>()
   return (event) => {
     if (event.kind === 'prompt') {
-      const again = !event.answered && restated.get(event.paneKey) === event.prompt.promptId
+      const again =
+        !event.answered && !event.closed && restated.get(event.paneKey) === event.prompt.promptId
       restated.delete(event.paneKey)
       if (again) {
         return

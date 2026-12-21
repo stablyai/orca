@@ -69,6 +69,8 @@ export type JournalObserverResult = {
     activeTurn: { item: AgentJournalRenderItem; turnId: string } | null
     /** The message that opened the running turn (one sent into it joined it); null when none runs. */
     activeTurnOpener?: AgentJournalRenderItem | null
+    /** The turn-opening message behind an open async question, kept once its turn ends. */
+    asyncQuestionOpener?: AgentJournalRenderItem | null
     latestTurn: AgentSessionLatestTurn | null
     actionablePrompts: AgentJournalRenderItem[]
     restatedSubmissions: AgentJournalSubmission[]

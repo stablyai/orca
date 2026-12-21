@@ -31,6 +31,8 @@ import type { AgentSessionRecord } from './lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
+import type * as AwaitedWire from './agent-session-awaited-wire'
+export * from './agent-session-awaited-wire'
 import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
@@ -205,12 +207,6 @@ export type AgentSessionSubscribeEvent =
 
 // ─── Status feed ────────────────────────────────────────────────────────────
 
-/** An open async question: its row, which Skip names, and its text bounded like a status preview. */
-export type AgentSessionAwaitedQuestion = { itemId: string; text: string }
-
-/** An open approval: the tool it asks to run and its command's first line, bounded like a status preview. */
-export type AgentSessionAwaitedApproval = { tool: string; input?: string }
-
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
 export type AgentSessionStatusSummary = {
   usageLimitContinue?: AgentSessionUsageLimitContinue
@@ -267,13 +263,13 @@ export type AgentSessionStatusSummary = {
   awaitsAnswer?: true
   /** The question `awaitsAnswer` waits on, so a client that has not loaded its row can still show
    *  it and Skip it. Older hosts omit it. */
-  awaitsQuestion?: AgentSessionAwaitedQuestion
+  awaitsQuestion?: AwaitedWire.AgentSessionAwaitedQuestion
   /** The newest async question row the person skipped: clients hide it and every earlier question.
    *  Older hosts omit it, and their clients hide a skipped card on that screen only. */
   asyncQuestionsSkippedThrough?: string
   /** The first prompt waiting on the person, when it is an approval; set only while `status` is
    *  'attention'. Older hosts omit it. */
-  awaitsApproval?: AgentSessionAwaitedApproval
+  awaitsApproval?: AwaitedWire.AgentSessionAwaitedApproval
   /** The first prompt waiting on the person, when it is a question its turn stops for (Claude's
    *  AskUserQuestion): its text on one line. Set only while `status` is 'attention'. Older hosts omit it. */
   awaitsBlockingQuestion?: { text: string }

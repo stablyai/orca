@@ -12,14 +12,12 @@ import { canActOnLocalConversation } from '../local-connectors/admission'
 import type { StopTarget } from '../local-connectors/turn-ui'
 import {
   isPrivateTelegramChatId,
+  telegramReplyAccount,
   type TelegramConversationTarget,
   type TelegramRoutedCallback
 } from './telegram-addressing'
-import {
-  TelegramApiError,
-  type TelegramInlineKeyboardMarkup,
-  type TelegramMessage
-} from './telegram-api-types'
+import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
+import { buildPromptKeyboard, promptWithStatus } from './telegram-prompt-format'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   chunkTelegramHtml,
@@ -44,38 +42,7 @@ export type PendingTelegramPrompt = {
 }
 
 export { telegramReplyAccount } from './telegram-addressing'
-
-export const buildStopKeyboard = (id: string): TelegramInlineKeyboardMarkup => ({
-  inline_keyboard: [[{ text: 'Stop', callback_data: `s:${id.slice(0, 48)}`, style: 'danger' }]]
-})
-
-export function buildPromptKeyboard(
-  token: string,
-  options: readonly { id: string; label: string }[],
-  isApproval: boolean
-): TelegramInlineKeyboardMarkup {
-  const rows: TelegramInlineKeyboardMarkup['inline_keyboard'] = []
-  for (let i = 0; i < options.length; i += 2) {
-    rows.push(
-      options.slice(i, i + 2).map((opt, off) => {
-        const key = `${opt.id} ${opt.label}`
-        const style = !isApproval
-          ? undefined
-          : /deny|reject|decline|cancel/i.test(key)
-            ? 'danger'
-            : /approve|allow|yes|accept/i.test(key)
-              ? 'success'
-              : undefined
-        return {
-          text: sliceAtCodeUnitLimit(opt.label, 64),
-          callback_data: `p:${token}:${i + off}`.slice(0, 64),
-          ...(style ? { style } : {})
-        }
-      })
-    )
-  }
-  return { inline_keyboard: rows }
-}
+export { buildPromptKeyboard, buildStopKeyboard } from './telegram-prompt-format'
 
 export async function postTelegramPrompt(
   client: TelegramBotApiClient,
@@ -163,7 +130,19 @@ export async function resolveTelegramCallback(params: {
   }
   const pending = prompts.find(cb.token)
   if (!pending || answering.has(cb.token)) {
-    await answer('This prompt has already been answered.')
+    const closed = 'This prompt is no longer pending.'
+    await answer(answering.has(cb.token) ? undefined : closed)
+    const msg = !pending ? cb.query.message : undefined
+    if (msg?.text && !msg.text.endsWith(closed)) {
+      await client
+        .editMessageText({
+          chatId: msg.chat.id,
+          messageId: msg.message_id,
+          text: promptWithStatus(msg.text, closed),
+          parseMode: 'HTML'
+        })
+        .catch(() => undefined)
+    }
     return
   }
   const opt = pending.options[cb.optionIndex ?? -1]
@@ -174,8 +153,28 @@ export async function resolveTelegramCallback(params: {
   // Held while submitting so a double tap is not sent twice; a failed ack leaves the card open.
   answering.add(cb.token)
   const key = { source: 'telegram' as const, externalId: pending.externalId }
+  const answerMeta = {
+    deliveryId: `tg-answer:${cb.query.id}`,
+    asker: {
+      userId: cb.senderId,
+      name: cb.senderName,
+      role: cb.role === 'owner' ? ('owner' as const) : ('member' as const),
+      place: {
+        kind: isPrivateTelegramChatId(pending.chatId)
+          ? ('direct_message' as const)
+          : ('group_message' as const),
+        id: cb.query.message?.chat.title ?? `@${cb.botRef.botUsername}`
+      },
+      text: opt.label,
+      context: []
+    },
+    reply: {
+      account: telegramReplyAccount(cb.botRef.telegramBotId),
+      ...(cb.botRef.installationId ? { bindingId: cb.botRef.installationId } : {})
+    }
+  }
   const result = await answer()
-    .then(() => seam?.answer(host(), key, pending.promptId, opt.id))
+    .then(() => seam?.answer(host(), key, pending.promptId, opt.id, answerMeta))
     .catch(() => undefined)
     .finally(() => answering.delete(cb.token))
   if (result?.outcome === 'refused' && result.reason === 'prompt_not_pending') {
@@ -192,12 +191,6 @@ export async function resolveTelegramCallback(params: {
   const text = promptWithStatus(pending.promptText, `✓ ${verb} by ${cb.senderName}`)
   const { chatId, messageId } = pending
   await client.editMessageText({ chatId, messageId, text, parseMode: 'HTML' }).catch(() => {})
-}
-
-/** A prompt card's text plus a status line, clipped so the edit still fits one message. */
-function promptWithStatus(promptText: string, status: string): string {
-  const room = Math.max(0, TELEGRAM_MAX_MESSAGE_CHARS - status.length - 2)
-  return `${escapeTelegramHtml(sliceAtCodeUnitLimit(promptText, room))}\n\n${escapeTelegramHtml(status)}`
 }
 
 /** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */

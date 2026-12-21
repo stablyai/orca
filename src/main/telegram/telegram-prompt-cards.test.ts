@@ -218,8 +218,7 @@ it('refuses a stale Telegram tap without reopening the card', async () => {
   expect(
     h.fake.recordedCalls.filter(
       (c) =>
-        c.method === 'answerCallbackQuery' &&
-        c.body.text === 'This prompt has already been answered.'
+        c.method === 'answerCallbackQuery' && c.body.text === 'This prompt is no longer pending.'
     )
   ).toHaveLength(1)
 })

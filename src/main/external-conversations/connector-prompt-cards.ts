@@ -2,6 +2,7 @@
 // when the prompt is answered in Orca, superseded, or its turn ends. The card is recorded before it
 // is posted, so one whose prompt settles mid-post is closed as soon as the post returns.
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import { isAsyncQuestionPrompt } from './external-conversation-chat-prompts'
 import type { ConversationEvent } from './external-conversation-events'
 
 export type PromptCardRetirement = { kind: 'answered'; answeredWith?: string } | { kind: 'closed' }
@@ -10,11 +11,14 @@ export type PromptCardOps<C> = {
   /** Null when shown without buttons; rejects when nothing was shown. */
   post: (prompt: ConnectorPrompt) => Promise<C | null>
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
+  /** Called once `post` returned a live button card (not retired mid-post). */
+  onShown?: (promptId: string) => void
 }
 
 type Slot<C> = {
   externalId: string
   promptId: string
+  survivesTurnEnd: boolean
   /** Null while posting, or when the post showed no buttons (a note, a text fallback). */
   card: C | null
   retired: PromptCardRetirement | null
@@ -40,26 +44,38 @@ export class ConnectorPromptCards<C> {
       // A late end for an older turn must not close the newer turn's live prompt.
       const latest = this.latestTurnAt.get(externalId)
       if (latest === undefined || (event.turnId !== null && event.turnId >= latest)) {
-        await this.retire(externalId, () => true, { kind: 'closed' }, ops)
+        await this.retire(externalId, (slot) => !slot.survivesTurnEnd, { kind: 'closed' }, ops)
       }
+      return false
+    }
+    if (event.kind === 'unlinked') {
+      await this.retire(externalId, () => true, { kind: 'closed' }, ops)
       return false
     }
     if (event.kind !== 'prompt') {
       return false
     }
     const { promptId } = event.prompt
-    if (event.answered) {
-      const why = { kind: 'answered' as const, answeredWith: event.answeredWith }
-      await this.retire(externalId, (id) => id === promptId, why, ops)
+    if (event.answered || event.closed) {
+      const why: PromptCardRetirement = event.closed
+        ? { kind: 'closed' }
+        : { kind: 'answered', answeredWith: event.answeredWith }
+      await this.retire(externalId, (slot) => slot.promptId === promptId, why, ops)
       return true
     }
     const key = `${externalId}\n${promptId}`
     if (this.slots.has(key)) {
       return true
     }
-    const slot: Slot<C> = { externalId, promptId, card: null, retired: null }
+    const slot: Slot<C> = {
+      externalId,
+      promptId,
+      survivesTurnEnd: isAsyncQuestionPrompt(event.prompt),
+      card: null,
+      retired: null
+    }
     this.slots.set(key, slot)
-    await this.retire(externalId, (id) => id !== promptId, { kind: 'closed' }, ops)
+    await this.retire(externalId, (entry) => entry.promptId !== promptId, { kind: 'closed' }, ops)
     let card: C | null
     try {
       card = slot.retired ? null : await ops.post(event.prompt)
@@ -72,8 +88,15 @@ export class ConnectorPromptCards<C> {
     }
     if (card && slot.retired) {
       await ops.retire([card], slot.retired)
+    } else if (this.slots.get(key) !== slot) {
+      if (card) {
+        await ops.retire([card], { kind: 'closed' })
+      }
     } else {
       slot.card = card
+      if (card) {
+        ops.onShown?.(promptId)
+      }
     }
     return true
   }
@@ -118,13 +141,13 @@ export class ConnectorPromptCards<C> {
 
   private async retire(
     externalId: string,
-    match: (promptId: string) => boolean,
+    match: (slot: Slot<C>) => boolean,
     why: PromptCardRetirement,
     ops: PromptCardOps<C>
   ): Promise<void> {
     const cards: C[] = []
     for (const [key, slot] of this.slots) {
-      if (slot.externalId === externalId && match(slot.promptId)) {
+      if (slot.externalId === externalId && match(slot)) {
         this.slots.delete(key)
         slot.retired = why
         if (slot.card) {

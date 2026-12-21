@@ -9,6 +9,7 @@ import {
   endAdoptedTurn,
   endRepliedTurn,
   legacyTurnWords,
+  readTurnWithoutShown,
   turnReply,
   type ChatTurnEnd,
   type RepliedTurnEnd,
@@ -92,6 +93,7 @@ export async function settleReadTurnEnd(input: {
   heard: boolean
   persistedAdopted: LinkedConversation['link']['adoptedTurn']
   mirrored: SlackMirrorTurn | null | undefined
+  shownAsyncIds?: ReadonlySet<string>
   links: () => Promise<ConnectorWorkLink[]>
   emitEndedTurn: (input: {
     end: ChatTurnEnd
@@ -112,11 +114,12 @@ export async function settleReadTurnEnd(input: {
     heard,
     persistedAdopted,
     mirrored,
+    shownAsyncIds,
     links,
     emitEndedTurn,
     deps
   } = input
-  const turn = await end.news.readTurn()
+  const turn = await readTurnWithoutShown(end.news, shownAsyncIds)
   const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended: end.ended })
   const reportLink = originEnd.reported ? () => deps.linkedFor(paneKey)?.link : undefined
   const replied = await endRepliedTurn(

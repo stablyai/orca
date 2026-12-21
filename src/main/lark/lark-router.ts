@@ -1,6 +1,10 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
 import type { Bot } from '../../shared/bot-types'
-import { canActOnLocalConversation, LocalConnectorAdmission } from '../local-connectors/admission'
+import {
+  canActOnLocalConversation,
+  LocalConnectorAdmission,
+  localSenderRole
+} from '../local-connectors/admission'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -236,9 +240,17 @@ export class LarkRouter {
     const prompt = this.promptCards.find(mapKey)
     const optionId = asLarkString(event.actionValue.optionId)
     if (!prompt || !optionId) {
-      return staleCardResponse(prompt?.title ?? bot.name, 'This prompt has already been resolved.')
+      return staleCardResponse(prompt?.title ?? bot.name, 'This prompt is no longer pending.')
     }
-    const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId)
+    const role =
+      localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.operatorOpenId) ?? 'member'
+    const settled = await this.deps.onPromptAnswer?.(
+      prompt,
+      optionId,
+      event.operatorOpenId,
+      role,
+      app.installationId
+    )
     if (settled) {
       this.promptCards.drop(prompt)
       return toast('success', 'Response sent.')

@@ -3,6 +3,7 @@ import {
   cloudConversation,
   CONNECTOR_CLIENT_LIMITS,
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
+  CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE,
   type ConnectorCloudFeature,
   type ConnectorEvent
 } from '../../shared/connectors/connector-cloud-contract'
@@ -64,7 +65,11 @@ export function toConnectorEvent(
         prompt: wirePrompt(event.prompt),
         ...(event.answered
           ? { answered: true, ...(event.answeredWith ? { answeredWith: event.answeredWith } : {}) }
-          : {})
+          : event.closed
+            ? cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE)
+              ? { closed: true }
+              : { answered: true }
+            : {})
       })
     case 'turn-started':
       return {

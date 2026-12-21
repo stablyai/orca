@@ -66,6 +66,13 @@ export async function deliverToChat(
               delivery.images?.length ?? 0
             )
           : NOTHING_CARRIED
+      if (
+        delivery.answerAsyncQuestionId &&
+        chat.readStatusSummary?.(link.sessionId)?.awaitsQuestion?.itemId !==
+          delivery.answerAsyncQuestionId
+      ) {
+        return refused('prompt_not_pending')
+      }
       const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit)
       if (
         outcome.kind === 'refused' &&
@@ -98,9 +105,12 @@ export async function deliverToChat(
         ? { outcome: 'unknown', reason: 'writer_failed' }
         : { outcome: 'accepted' }
     }
-  } catch {
+  } catch (error) {
     if (admitted) {
       return { outcome: 'unknown', reason: 'writer_failed' }
+    }
+    if (error instanceof Error && error.message === 'prompt_not_pending') {
+      return refused('prompt_not_pending')
     }
     return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'agent_not_reachable')
   }
@@ -187,6 +197,13 @@ async function sendConnectorTurn(
       beforeRun: () => {
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
+        }
+        if (
+          delivery.answerAsyncQuestionId &&
+          chat.readStatusSummary?.(link.sessionId)?.awaitsQuestion?.itemId !==
+            delivery.answerAsyncQuestionId
+        ) {
+          throw new Error('prompt_not_pending')
         }
         admit()
       }

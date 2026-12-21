@@ -50,6 +50,7 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'publishedWork'
     | 'conversation'
   > & {
+    readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
     deps: {
       store: {
         getConversation(sessionId: string): { currentFence: number; provider?: string } | null

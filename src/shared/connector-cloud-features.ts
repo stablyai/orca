@@ -52,6 +52,9 @@ export type ConnectorCloudFeature = (typeof CONNECTOR_CLOUD_FEATURES)[number]
  *  keeps it: without it this Orca sends those prompts nowhere. */
 export const CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE = 'prompts.audience'
 
+/** The cloud distinguishes prompt `closed: true` (closed without an answer) from `answered: true`. */
+export const CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE = 'prompts.closed'
+
 /** The cloud marks a thread reply that @mentions the bot (`mentioned`), which is what brings back a
  *  bot that left the thread; without it no bot leaves a thread on that cloud. */
 export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'

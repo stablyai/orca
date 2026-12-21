@@ -1,7 +1,11 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { FakeLarkHttpState } from './fake-lark-http-types'
-import { handleFakeHistoryHttp, maybeRejectSendMessage } from './fake-lark-messages'
+import {
+  handleFakeHistoryHttp,
+  maybeRejectSendMessage,
+  rejectOversizedLarkUuid
+} from './fake-lark-messages'
 
 export type {
   FakeLarkAppConfig,
@@ -101,6 +105,9 @@ export function handleFakeLarkHttp(
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
+    if (rejectOversizedLarkUuid(str(data.uuid), res, sendJson)) {
+      return
+    }
     const msgType = str(data.msg_type)
     if (maybeRejectSendMessage(app, msgType, res, sendJson)) {
       return
@@ -132,10 +139,13 @@ export function handleFakeLarkHttp(
   }
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
+    const data = readFakeRecord(body)
+    if (rejectOversizedLarkUuid(str(data.uuid), res, sendJson)) {
+      return
+    }
     if (maybeRejectSendMessage(app, undefined, res, sendJson, false)) {
       return
     }
-    const data = readFakeRecord(body)
     if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
       return sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
     }

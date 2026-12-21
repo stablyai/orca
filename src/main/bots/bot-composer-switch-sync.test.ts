@@ -503,6 +503,7 @@ describe('stale bot.agent and connector link.agent fixes', () => {
       onAgentPaneChange: () => () => {},
       pendingPrompt: () => null,
       pendingPrompts: () => [],
+      openAsyncQuestionId: () => null,
       promptStanding: () => 'unknown',
       onChatNews: () => () => {},
       chatTurnOrigin: () => 'local',

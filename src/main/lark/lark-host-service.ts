@@ -102,8 +102,8 @@ export class LarkHostService {
         replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
-      onPromptAnswer: (prompt, optionId, actorOpenId) =>
-        this.bridge.answerPrompt(prompt, optionId, actorOpenId),
+      onPromptAnswer: (prompt, optionId, actorOpenId, role, bindingId) =>
+        this.bridge.answerPrompt(prompt, optionId, actorOpenId, role, bindingId),
       onStopRequested: (appId, externalId, openMessageId, turnId) =>
         this.bridge.cancelConversation(appId, externalId, openMessageId, turnId),
       now: deps.now

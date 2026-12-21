@@ -401,13 +401,13 @@ describe('Lark prompt lifecycle', () => {
       context: { open_message_id: secondOp.messageId, open_chat_id: 'oc_dm_retire' }
     })
     expect(staleAck.ackData).toMatchObject({
-      toast: { type: 'info', content: 'This prompt has already been resolved.' },
+      toast: { type: 'info', content: 'This prompt is no longer pending.' },
       card: {
         type: 'raw',
         data: {
           header: { template: 'grey' },
           body: {
-            elements: [{ tag: 'markdown', content: 'This prompt has already been resolved.' }]
+            elements: [{ tag: 'markdown', content: 'This prompt is no longer pending.' }]
           }
         }
       }
@@ -514,7 +514,7 @@ describe('Lark prompt lifecycle', () => {
       card: { data: { header: { template: 'grey' } } }
     })
     expect((await tap()).ackData).toMatchObject({
-      toast: { content: 'This prompt has already been resolved.' }
+      toast: { content: 'This prompt is no longer pending.' }
     })
     expect(answer).toHaveBeenCalledTimes(1)
   })

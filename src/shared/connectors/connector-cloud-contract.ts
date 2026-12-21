@@ -65,6 +65,7 @@ export { CONNECTOR_CLIENT_LIMITS } from './connector-client-limits'
 export {
   CONNECTOR_CLOUD_FEATURES,
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
+  CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE,
   CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
   CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE,
   CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
@@ -165,6 +166,8 @@ export type ConnectorEvent =
       prompt: ConnectorPrompt
       /** Answered in Orca; a connector that predates it reads the prompt as still shown, as before. */
       answered?: true
+      /** Closed without an answer; only sent to a cloud that lists `prompts.closed`. */
+      closed?: true
       answeredWith?: string
     })
   // deliveryId: the delivery the turn answers; an older cloud ignores it.
