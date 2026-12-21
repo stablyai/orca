@@ -5,7 +5,10 @@ import {
   type ProcessResult
 } from '@orca/process-host/process-spec'
 import { setSyncSpawnBoundary } from '@orca/process-host/spawn-observer'
-import { setDefaultWindowsTaskkillLauncher } from '@orca/process-host/windows-tree-kill'
+import {
+  setDefaultWindowsTaskkillLauncher,
+  WINDOWS_TASKKILL_DEADLINE_MS
+} from '@orca/process-host/windows-tree-kill'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import {
   setTaskkillWorker,
@@ -85,23 +88,27 @@ function launchTaskkill(
   return child
 }
 
-function waitForTaskkill(child: WorkerThreadChildProcess): Promise<boolean | undefined> {
+function waitForTaskkill(child: WorkerThreadChildProcess): Promise<number | null | 'unavailable'> {
   return new Promise((resolve) => {
-    let timer: NodeJS.Timeout | undefined
-    child.once('spawn', () => {
-      timer = setTimeout(() => {
-        child.kill()
-        resolve(false)
-      }, WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS)
-      timer.unref()
-    })
+    function abandon(): void {
+      child.off('spawn', onSpawn)
+      // The worker withdraws a queued launch or stops an already started taskkill.
+      child.kill()
+      resolve(null)
+    }
+    function onSpawn(): void {
+      clearTimeout(timer)
+      timer = setTimeout(abandon, WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS).unref()
+    }
+    let timer = setTimeout(abandon, WINDOWS_TASKKILL_DEADLINE_MS).unref()
+    child.once('spawn', onSpawn)
     child.once('close', (code) => {
       clearTimeout(timer)
-      resolve(code === 0)
+      resolve(code)
     })
     child.once('error', (error) => {
       clearTimeout(timer)
-      resolve(!child.pid && workerUnavailable(error) ? undefined : false)
+      resolve(!child.pid && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE' ? 'unavailable' : null)
     })
   })
 }
@@ -124,9 +131,13 @@ export async function prepareWindowsTreeStops(): Promise<void> {
       return native()
     }
     const target = { pid, createdBefore: Date.now() }
-    const ended = await waitForTaskkill(launchTaskkill(target, stops))
-    // Only retry a launch the worker never started, with the original cutoff.
-    return ended ?? (await waitForTaskkill(launchTaskkill(target))) ?? false
+    const code = await waitForTaskkill(launchTaskkill(target, stops))
+    // Only retry a launch the worker never accepted, with the original cutoff.
+    if (code !== 'unavailable') {
+      return code
+    }
+    const retry = await waitForTaskkill(launchTaskkill(target))
+    return retry === 'unavailable' ? null : retry
   })
 }
 

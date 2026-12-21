@@ -2,7 +2,7 @@ import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
-import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
+import { windowsTaskkillExitCode } from '../../pty/process-retirement/windows-process-tree-kill'
 
 /** Spawn seam for tests; production always goes through the hardened spawnProcess wrapper. */
 export type CodexAppServerSpawn = (
@@ -16,7 +16,11 @@ export const spawnCodexAppServerProcess: CodexAppServerSpawn = (program, args, o
 
 export function killCodexAppServerProcessTree(
   child: Pick<ChildProcess, 'pid' | 'kill' | 'exitCode' | 'signalCode'>,
-  options: { platform?: NodeJS.Platform; spawnImpl?: CodexAppServerSpawn } = {}
+  options: {
+    platform?: NodeJS.Platform
+    spawnImpl?: CodexAppServerSpawn
+    finishTree?: () => Promise<unknown>
+  } = {}
 ): Promise<void> | undefined {
   const platform = options.platform ?? process.platform
   const spawnImpl = options.spawnImpl ?? spawnCodexAppServerProcess
@@ -25,10 +29,15 @@ export function killCodexAppServerProcessTree(
       child.kill('SIGKILL')
       return undefined
     }
-    return terminateWindowsProcessTree(child.pid, {
+    return windowsTaskkillExitCode(child.pid, {
       site: 'codex-app-server-session-deadline'
-    }).then((ended) => {
-      if (!ended) {
+    }).then(async (code) => {
+      if (code === 0) {
+        return
+      }
+      if (code !== null && options.finishTree && !childProcessHasExited(child)) {
+        await options.finishTree()
+      } else {
         child.kill('SIGKILL')
       }
     })

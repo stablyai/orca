@@ -191,7 +191,9 @@ async function runCodexAppServerSessionOnce<T>(
     timedOut = true
     // A supervised child is stopped by the finally below, which this rejection runs at once.
     if (!managed.supervised) {
-      stopping ??= killCodexAppServerProcessTree(child)
+      stopping ??= killCodexAppServerProcessTree(child, {
+        finishTree: invocation.treeKillOnFinish ? managed.terminateTree : undefined
+      })
     }
     failPending(error)
     rejectDeadline(error)
@@ -199,15 +201,10 @@ async function runCodexAppServerSessionOnce<T>(
   const deadline =
     invocation.timeoutMs === null
       ? undefined
-      : setTimeout(
-          () =>
-            endSession(
-              new CodexAppServerTimeoutError(
-                `codex app-server session exceeded ${invocation.timeoutMs}ms (${invocation.command})`
-              )
-            ),
-          invocation.timeoutMs
-        )
+      : setTimeout(() => {
+          const message = `codex app-server session exceeded ${invocation.timeoutMs}ms (${invocation.command})`
+          endSession(new CodexAppServerTimeoutError(message))
+        }, invocation.timeoutMs)
   const onAbort = (): void => endSession(new Error('codex app-server session stopped'))
   if (invocation.signal?.aborted) {
     onAbort()
