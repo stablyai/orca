@@ -16,17 +16,20 @@ type AgentChildWorkOwnershipView = Pick<
   'id' | 'kind' | 'state' | 'membership' | 'parentChildWorkId'
 >
 
-/** Liveness of all live work beneath a child, at any depth — the same input a parent row folds. */
-export function agentChildWorkOwnedLiveness(
-  views: readonly AgentChildWorkOwnershipView[],
+/** Liveness of all live work beneath a child using a pre-grouped owner index. */
+export function agentChildWorkOwnedLivenessFromIndex(
+  ownedByOwner: ReadonlyMap<AgentChildWorkId | undefined, readonly AgentChildWorkOwnershipView[]>,
   ownerId: AgentChildWorkId
 ): AgentChildWorkLiveness {
-  const owned = groupedBy(views, (view) => view.parentChildWorkId)
+  const direct = ownedByOwner.get(ownerId)
+  if (!direct || direct.length === 0) {
+    return null
+  }
   const seen = new Set<AgentChildWorkId>([ownerId])
   const frontier = [ownerId]
   const liveDescendants: AgentChildWorkOwnershipView[] = []
   for (let owner = frontier.pop(); owner !== undefined; owner = frontier.pop()) {
-    for (const view of owned.get(owner) ?? []) {
+    for (const view of ownedByOwner.get(owner) ?? []) {
       if (!seen.has(view.id)) {
         seen.add(view.id)
         frontier.push(view.id)
@@ -37,6 +40,17 @@ export function agentChildWorkOwnedLiveness(
     }
   }
   return agentChildWorkLiveness(liveDescendants)
+}
+
+/** Liveness of all live work beneath a child, at any depth — the same input a parent row folds. */
+export function agentChildWorkOwnedLiveness(
+  views: readonly AgentChildWorkOwnershipView[],
+  ownerId: AgentChildWorkId
+): AgentChildWorkLiveness {
+  return agentChildWorkOwnedLivenessFromIndex(
+    groupedBy(views, (view) => view.parentChildWorkId),
+    ownerId
+  )
 }
 
 /** The dot a child row renders; every value is an `AgentStateDot` state. */
