@@ -29519,6 +29519,9 @@
       "remove": "Aus Orca entfernen…",
       "refusal": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca.",
       "driveRefusal": "Über {{distro}} geöffnete Projekte auf Windows-Laufwerken sind offline. Öffne sie unter ihrem Windows-Laufwerkspfad oder entferne sie aus Orca.",
+      "driveProjectRefusal": "Dieser Workspace liegt in {{distro}}, das Orca nicht mehr von Windows aus öffnet. Entferne den Workspace oder öffne ihn in einem WSL-Terminal, um seine Änderungen zu behalten.",
+      "workspaceTitle": "Offline: in {{distro}}",
+      "workspaceWhy": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Entferne diesen Workspace oder öffne ihn in einem WSL-Terminal, um seine Änderungen zu behalten.",
       "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Workspaces wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
       "restartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um dieses Projekt wieder von Windows aus zu öffnen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "folderWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe diese Ordner-Workspaces dann auf seinen Host, oder entferne sie aus Orca.",
@@ -32420,7 +32423,12 @@
         "pick": "Zugewiesen an: {{name}}",
         "paused": "Pausiert"
       },
-      "commentTextLimit": "Ein Kommentar darf bis zu {{max}} Zeichen lang sein. Kürze ihn und versuche es erneut."
+      "commentTextLimit": "Ein Kommentar darf bis zu {{max}} Zeichen lang sein. Kürze ihn und versuche es erneut.",
+      "search": {
+        "label": "Elemente suchen",
+        "placeholder": "Elemente suchen…",
+        "noMatches": "Keine Elemente passen zu „{{query}}“."
+      }
     },
     "search": {
       "open": "Bots suchen",
@@ -35724,7 +35732,8 @@
       "selected": "{{count}} von {{total}}",
       "selected_one": "{{count}} von {{total}}",
       "selected_other": "{{count}} von {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "„{{member}}“ liegt auf {{memberPlace}}, aber der Ordner dieses Workspaces liegt auf {{rootPlace}}, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Workspace-Ordner auf {{memberPlace}} oder lass „{{member}}“ weg und versuche es dann erneut."
   },
   "orchestration": {
     "progressNote": {
