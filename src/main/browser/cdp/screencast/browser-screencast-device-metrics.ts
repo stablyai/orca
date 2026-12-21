@@ -1,4 +1,10 @@
-import { clearGuestCdpInputScale } from '../debugger/guest-cdp-input-scale'
+import {
+  clearGuestCdpInputScale,
+  guestOwner,
+  ownsGuestCdpMetrics,
+  recoverGuestCdpScale,
+  type Owner
+} from '../debugger/guest-cdp-input-scale'
 import type { Debugger, WebContents } from 'electron'
 import {
   DEBUGGER_COMMAND_TIMEOUT_MS,
@@ -58,9 +64,28 @@ export function createBrowserScreencastDeviceMetrics(
   dbg: Debugger,
   options: BrowserScreencastOptions
 ): BrowserScreencastDeviceMetrics {
-  let ownsDeviceMetrics = (): boolean => false
-  const recordSubmission = (isCurrent: () => boolean): void => {
-    ownsDeviceMetrics = isCurrent
+  const owner: Owner = {
+    recover: function recover(isCurrent, sharedReset) {
+      let firstClear = false
+      const clear = (): Promise<void> =>
+        clearGuestViewportMetrics(
+          webContents,
+          undefined,
+          isCurrent,
+          owner,
+          sharedReset,
+          () => (firstClear = true)
+        )
+      void waitForOffscreenCaptureBeforeViewportChange(webContents)
+        .then((settled) => (settled ? clear() : undefined))
+        .catch(() => {})
+        .finally(() => {
+          if (firstClear) {
+            owner.recover = recover
+            recoverGuestCdpScale(webContents)
+          }
+        })
+    }
   }
   let mobileEmulated = false
   let appliedMetrics: AppliedDeviceMetrics | null = null
@@ -103,6 +128,8 @@ export function createBrowserScreencastDeviceMetrics(
 
   const dispose = (): void => {
     invalidateForNavigation()
+    owner.disposed = true
+    recoverGuestCdpScale(webContents)
     if (!dbg.isAttached()) {
       clearGuestCdpInputScale(webContents)
     }
@@ -121,10 +148,9 @@ export function createBrowserScreencastDeviceMetrics(
   const clearDeviceMetricsOverride = async (
     opts?: BrowserScreencastDeviceMetricsApplyOptions
   ): Promise<boolean> => {
-    const ownsAtClear = ownsDeviceMetrics
+    const ownsAtClear = (): boolean => guestOwner(webContents) === owner
     clearAppliedMetrics()
     if (webContents.isDestroyed() || !dbg.isAttached()) {
-      ownsDeviceMetrics = (): boolean => false
       mobileEmulated = false
       return true
     }
@@ -140,20 +166,18 @@ export function createBrowserScreencastDeviceMetrics(
       throw new Error('Timed out while running Emulation.clearDeviceMetricsOverride.')
     }
     if (webContents.isDestroyed() || !dbg.isAttached()) {
-      ownsDeviceMetrics = (): boolean => false
       mobileEmulated = false
       return true
     }
     const deadlineAt = opts?.deadlineAt
     await runDebuggerCommandWithTimeout(
       'Emulation.clearDeviceMetricsOverride',
-      () => clearGuestViewportMetrics(webContents, deadlineAt, ownsAtClear),
+      () => clearGuestViewportMetrics(webContents, deadlineAt, ownsAtClear, owner),
       commandTimeoutMsFor(deadlineAt)
     )
     if (readGuestDeviceMetricsEpoch(webContents) !== epochBefore) {
       return false
     }
-    ownsDeviceMetrics = (): boolean => false
     mobileEmulated = false
     return true
   }
@@ -167,7 +191,7 @@ export function createBrowserScreencastDeviceMetrics(
     const deviceScaleFactor = positiveNumber(viewport.deviceScaleFactor) ?? 1
     const mobile = viewport.mobile === true
     return (
-      ownsDeviceMetrics() &&
+      guestOwner(webContents) === owner &&
       appliedMetrics !== null &&
       appliedEpoch === readGuestDeviceMetricsEpoch(webContents) &&
       appliedMetrics.width === viewportWidth &&
@@ -184,7 +208,7 @@ export function createBrowserScreencastDeviceMetrics(
     const viewportWidth = positiveInteger(options.viewportWidth)
     const viewportHeight = positiveInteger(options.viewportHeight)
     if (!viewportWidth || !viewportHeight) {
-      if (ownsDeviceMetrics()) {
+      if (ownsGuestCdpMetrics(webContents, owner)) {
         return clearDeviceMetricsOverride(opts)
       }
       return true
@@ -231,7 +255,7 @@ export function createBrowserScreencastDeviceMetrics(
           },
           hostViewportSize,
           opts?.deadlineAt,
-          recordSubmission
+          owner
         ),
       commandTimeoutMs
     )
@@ -286,7 +310,7 @@ export function createBrowserScreencastDeviceMetrics(
     invalidate,
     invalidateForNavigation,
     dispose,
-    isOverridden: () => ownsDeviceMetrics(),
+    isOverridden: () => ownsGuestCdpMetrics(webContents, owner),
     isApplied,
     emulatesMobile: () => mobileEmulated,
     hostViewportScale: () => appliedMetrics?.hostViewportScale ?? 1
