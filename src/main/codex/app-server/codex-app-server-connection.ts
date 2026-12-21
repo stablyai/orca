@@ -321,10 +321,11 @@ export function spawnCodexAppServerConnection(
 
 /** An app-server run under the terminal daemon where it can, so it outlives a restart. */
 export function spawnRelayedCodexAppServerConnection(
-  relayAs: CodexAppServerRelayAs
+  relayAs: CodexAppServerRelayAs,
+  directSpawnImpl: ProviderProcessSpawner = spawnProcess
 ): typeof spawnCodexAppServerConnection {
-  return (launch, handlers = {}) =>
-    connectCodexAppServer(launch, handlers, spawnProcess, false, relayAs)
+  return (launch, handlers = {}, spawnImpl = directSpawnImpl) =>
+    connectCodexAppServer(launch, handlers, spawnImpl, false, relayAs)
 }
 
 export function openCodexAppServerConnection(
