@@ -87,7 +87,8 @@ function recordHooks(): string[] {
     wants: () => true,
     run: (event, payload) => {
       const chatId = typeof payload === 'object' && payload && 'chatId' in payload && payload.chatId
-      seen.push(`${event} ${String(chatId)}`)
+      const output = typeof payload === 'object' && payload && 'output' in payload ? ' +output' : ''
+      seen.push(`${event} ${String(chatId)}${output}`)
       return Promise.resolve({ kind: 'continue', payload })
     }
   })
@@ -110,14 +111,15 @@ it('reports a live call first seen finished once, but not one imported from hist
   expect(seen).toEqual(['agent.tool.before chat-1', 'agent.tool.after chat-1'])
 })
 
-it('keeps a started call past the chat cap so its after still fires', async () => {
+it('closes the oldest open call past the bound, once, so tracking stays bounded', async () => {
   const seen = recordHooks()
-  const hooks = createChatToolPluginHooks(() => record, 1)
+  const hooks = createChatToolPluginHooks(() => record, { open: 1, finished: 8 })
   const running = { kind: 'tool-call', name: 'read', input: {}, state: 'running' } as const
+  const output = { head: 'ok', byteLength: 2, digest: 'd', truncated: false }
 
   hooks.observe('chat-a', commit(running, 1))
   hooks.observe('chat-b', commit(running, 1))
-  hooks.observe('chat-a', commit({ ...running, state: 'completed' }, 2))
+  hooks.observe('chat-a', commit({ ...running, state: 'completed', output }, 2))
   hooks.observe('chat-a', commit(running, 3))
   await settle()
 

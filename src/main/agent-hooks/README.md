@@ -123,10 +123,13 @@ Claude chats (bots included) don't use the hook script: their launch registers C
 `PreToolUse`/`PostToolUse`/`PostToolUseFailure` callbacks through the Agent SDK
 (`claude/structured/launch/claude-chat-tool-plugin-hooks.ts`). They run on every call, Full access
 included, carry the chat's `workspaceId` and `chatId`, and honour `deny` with the same 6 s budget.
+The callbacks are registered when Claude starts, so a Claude chat that keeps running across an
+Orca update and reattaches gets them only once it is next launched.
 Other chat agents (Codex, ACP agents, pi) report from the chat's saved tool calls
 (`plugins/hooks/chat-tool-plugin-hooks.ts`): `before` once a call is seen running, `after` once it
 finishes, or both at once for a call first seen already finished, each once; history (catch-up,
-a replaced timeline, forks, crash recovery) is never reported.
+a replaced timeline, forks, crash recovery) is never reported. Orca tracks at most 4096 open calls
+across all chats: past that, the oldest gets its `after` early, without `output`.
 
 SSH and WSL agents post to a relay on their host, which answers locally and forwards status
 only, so their tool calls are not hooked yet.

@@ -174,7 +174,12 @@ async function sendStructuredSessionTurn(
     ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {}),
     ...(turn.targetSelection ? { targetSelection: turn.targetSelection } : {}),
     readRecord: (sessionId) =>
-      getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
+      getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null,
+    readSent: async () => {
+      const reads = await getStructuredAgentSessionHost()?.journalReads(send.sessionId)
+      const [sent] = reads ? await reads.historySourceItems([turn.operationId]) : []
+      return sent?.body.kind === 'message' ? sent.body : null
+    }
   })
   const message = structuredAgentSessionMessageSendMutation({
     sessionId: send.sessionId,

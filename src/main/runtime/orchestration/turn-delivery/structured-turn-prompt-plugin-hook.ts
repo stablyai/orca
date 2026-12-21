@@ -117,6 +117,43 @@ async function decide(
   return withText(body, result.prompt, quoted)
 }
 
+/** The body as an earlier try sent it: its text is the one plugins chose then. */
+function asSent(
+  body: AgentJournalMessageItem,
+  sent: AgentJournalMessageItem
+): AgentJournalMessageItem {
+  const texts = sent.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+  return texts.length === 1 ? withText(body, texts[0], sent.quoted) : body
+}
+
+async function firstDecision(
+  input: Parameters<typeof structuredTurnPromptPluginHook>[0],
+  prompt: string
+): Promise<AgentJournalMessageItem> {
+  // The chat keeps what an earlier try sent, past this cache and across restarts.
+  const sent = await input.readSent?.().catch(() => null)
+  if (sent) {
+    return asSent(input.body, sent)
+  }
+  for (let tries = 1; ; tries++) {
+    const record = input.readRecord(input.sessionId)
+    if (
+      !record ||
+      !pluginHookWanted('agent.prompt.before') ||
+      Buffer.byteLength(prompt, 'utf8') > TERMINAL_INPUT_MAX_BYTES
+    ) {
+      return input.body
+    }
+    const target = admitted(record, input.targetSelection)
+    const decision = await decide(input.sessionId, target, input.body, prompt)
+    // The staged agent can change while plugins decide: ask again for the one admission will use.
+    const now = input.readRecord(input.sessionId)
+    if (!now || admitted(now, input.targetSelection).provider === target.provider || tries === 3) {
+      return decision
+    }
+  }
+}
+
 /**
  * `agent.prompt.before` for a turn Orca sends into a chat (a connector message, mail, a task): the
  * body to send, with its text rewritten when a plugin changed it. Throws PluginHookDeniedError on a
@@ -130,6 +167,8 @@ export function structuredTurnPromptPluginHook(input: {
   /** The agent this send switches the chat to, when it names one. */
   targetSelection?: StructuredAgentSessionTargetSelection
   readRecord: (sessionId: string) => ChatRecord | null
+  /** The message this operation already put in the chat, if an earlier try got that far. */
+  readSent?: () => Promise<AgentJournalMessageItem | null>
 }): Promise<AgentJournalMessageItem> {
   const { body, sessionId } = input
   const key = `${sessionId}\n${input.operationId}`
@@ -144,14 +183,7 @@ export function structuredTurnPromptPluginHook(input: {
     return Promise.resolve(body)
   }
   const prompt = textOf(body)
-  const record = input.readRecord(sessionId)
-  const next =
-    prompt === null ||
-    !record ||
-    !pluginHookWanted('agent.prompt.before') ||
-    Buffer.byteLength(prompt, 'utf8') > TERMINAL_INPUT_MAX_BYTES
-      ? Promise.resolve(body)
-      : decide(sessionId, admitted(record, input.targetSelection), body, prompt)
+  const next = prompt === null ? Promise.resolve(body) : firstDecision(input, prompt)
   if (decided.size >= MAX_REMEMBERED_SENDS) {
     decided.delete(decided.keys().next().value ?? '')
   }
