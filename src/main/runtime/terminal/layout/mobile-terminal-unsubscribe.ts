@@ -17,6 +17,10 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
     this.notifyRemoteTerminalViewPresenceChanged(ptyId)
 
     if (inner.size > 0) {
+      const survivor = inner.values().next().value
+      if (survivor) {
+        survivor.reportFocusLost ??= subscriber.reportFocusLost
+      }
       // Donate the departing baseline to the earliest surviving subscriber; peer joiners against phone-fit dimensions have none.
       if (
         subscriber.previousCols != null &&
@@ -73,7 +77,12 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
           void this.applyRemoteDesktopLayout(ptyId, takeBack)
         }
       }
-      soft?.reportFocusLost?.()
+      const survivor = this.mobileSubscribers.get(ptyId)?.values().next().value
+      if (survivor) {
+        survivor.reportFocusLost ??= soft?.reportFocusLost
+      } else {
+        soft?.reportFocusLost?.()
+      }
     }, SOFT_LEAVE_GRACE_MS)
     if (typeof softTimer.unref === 'function') {
       softTimer.unref()
@@ -81,7 +90,7 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
     this.pendingSoftLeavers.set(ptyId, {
       clientId,
       timer: softTimer,
-      reportFocusLost: existingSoft?.reportFocusLost,
+      reportFocusLost: existingSoft?.reportFocusLost ?? subscriber.reportFocusLost,
       record: {
         clientId: subscriber.clientId,
         viewport: subscriber.viewport,

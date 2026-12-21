@@ -37,6 +37,7 @@ export type PendingSoftLeaverEntry = {
   clientId: string
   timer: ReturnType<typeof setTimeout>
   record: {
+    reportFocusLost?: () => void
     clientId: string
     viewport: { cols: number; rows: number } | null
     wasResizedToPhone: boolean

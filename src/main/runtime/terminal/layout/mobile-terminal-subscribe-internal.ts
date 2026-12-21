@@ -31,7 +31,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     if (softLeaver && softLeaver.clientId === clientId) {
       clearTimeout(softLeaver.timer)
       this.pendingSoftLeavers.delete(ptyId)
-      softLeaverRecord = softLeaver.record
+      softLeaverRecord = { ...softLeaver.record, reportFocusLost: softLeaver.reportFocusLost }
     }
 
     let inner = this.mobileSubscribers.get(ptyId)
@@ -73,7 +73,8 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
         previousCols,
         previousRows,
         subscribedAt,
-        lastActedAt: now
+        lastActedAt: now,
+        reportFocusLost: prior?.reportFocusLost
       })
       return false
     }
@@ -92,7 +93,8 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
         previousCols: null,
         previousRows: null,
         subscribedAt,
-        lastActedAt: now
+        lastActedAt: now,
+        reportFocusLost: prior?.reportFocusLost
       })
       return false
     }
@@ -104,7 +106,8 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
       previousCols,
       previousRows,
       subscribedAt,
-      lastActedAt: now
+      lastActedAt: now,
+      reportFocusLost: prior?.reportFocusLost
     })
 
     // Subscribe-fresh in auto mode takes the floor. Headless hosts start in desktop mode, so a lone viewer arrives here only after input or a phone-mode request.
