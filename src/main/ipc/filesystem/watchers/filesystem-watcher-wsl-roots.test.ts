@@ -155,6 +155,11 @@ describe("watching a distro's drive mount", () => {
     expect(await installLocalWatcher(key(upper), upper, upper, token(), vi.fn())).toBe('installed')
     expect(fake.subscribe.mock.calls[0]![0]).toBe('C:\\src\\proj')
     expect(fake.spawnProcess).not.toHaveBeenCalled()
+    const namespaced = '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\mnt\\C\\src'
+    expect(
+      await installLocalWatcher(key(namespaced), namespaced, namespaced, token(), vi.fn())
+    ).toBe('installed')
+    expect(fake.subscribe.mock.calls[1]![0]).toBe('C:\\src')
   })
 
   it('still waits on a stopped distro behind a drive mapped to its drive mount', async () => {

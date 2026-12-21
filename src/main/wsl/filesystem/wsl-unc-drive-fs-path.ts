@@ -36,7 +36,7 @@ export function windowsFsPathAnyDriveCase(
   platform: NodeJS.Platform = process.platform
 ): string {
   const folded = path.replace(
-    /^([\\/]{2}(?:wsl\.localhost|wsl\$)[\\/][^\\/]+[\\/]mnt[\\/])([A-Z])(?=[\\/]|$)/i,
+    /^([\\/]{2}(?:[?.][\\/]UNC[\\/])?(?:wsl\.localhost|wsl\$)[\\/][^\\/]+[\\/]mnt[\\/])([A-Z])(?=[\\/]|$)/i,
     (_match, prefix: string, letter: string) => `${prefix}${letter.toLowerCase()}`
   )
   return wslUncDriveFsPath(folded, platform) ?? path
