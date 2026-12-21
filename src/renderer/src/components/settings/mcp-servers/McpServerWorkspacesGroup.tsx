@@ -1,12 +1,14 @@
 // A server page's Workspaces: one checklist of the host's repos and folders, then the ones added
 // later. Everything checked reads "All workspaces", one unchecked "All but …", later off "Only …".
 import React, { useRef, useState } from 'react'
-import { Folder, FolderGit2, RefreshCw } from 'lucide-react'
+import { Bot, Folder, FolderGit2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotsEnabled } from '@/lib/bot-catalog'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { McpServerWorkspaces } from '../../../../../shared/mcp-servers/mcp-servers'
@@ -71,6 +73,13 @@ export function McpServerWorkspacesGroup({
 }): React.JSX.Element {
   const t = useTranslate()
   const botsEnabled = useBotsEnabled()
+  const bots = useBots(botsEnabled)
+  const hostId = getRuntimeTargetHostId(target)
+  const botHomes = new Set<string>(
+    bots
+      .filter((bot) => bot.hostId === hostId)
+      .map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))
+  )
   // Clicks made before the host answers build on each other, then save one after another; each
   // sends the choice it was made from, so the host keeps what another client saved meanwhile.
   const [pending, setPending] = useState<McpServerWorkspaces | null>(null)
@@ -152,6 +161,11 @@ export function McpServerWorkspacesGroup({
             >
               {workspace.kind === 'repo' ? (
                 <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
+              ) : botHomes.has(workspace.key) ? (
+                <>
+                  <Bot aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="sr-only">{t('bots.workspaces.botHeader', 'Bot')}</span>
+                </>
               ) : (
                 <Folder className="size-4 shrink-0 text-muted-foreground" />
               )}
