@@ -12,11 +12,12 @@ import { journalKeyBatches } from '../../../native-chat/agent-session-journal/jo
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
-  createHistoryCatchUpBatch,
   type HistoryCatchUpPlan
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { createHistoryCatchUpBatches } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
-const piEntrySchema = lazyZodSchema(() =>
+export const piEntrySchema = lazyZodSchema(() =>
   z.looseObject({
     id: z.string().min(1),
     parentId: z.string().min(1).nullable(),
@@ -83,6 +84,26 @@ function walkFromLeaf(
   return { path: path.toReversed(), stop: current }
 }
 
+/** A user prompt, assistant tool call or tool result at the tip is still in progress. */
+export function completedPiHistory(path: PiSessionEntry[]): PiSessionEntry[] {
+  let complete = 0
+  let pending = false
+  for (const [index, entry] of path.entries()) {
+    if (entry.type === 'message') {
+      const message = asRecord(entry.message)
+      if (message?.role === 'user' || message?.role === 'toolResult') {
+        pending = true
+      } else if (message?.role === 'assistant') {
+        pending = typeof message.stopReason !== 'string' || message.stopReason === 'toolUse'
+      }
+    }
+    if (!pending) {
+      complete = index + 1
+    }
+  }
+  return complete === path.length ? path : path.slice(0, complete)
+}
+
 /** Match adoption identities so both import paths deduplicate. */
 export function piHistoryEntryIdentity(
   sessionFile: string,
@@ -103,8 +124,8 @@ export async function createPiHistoryImportPlan(input: {
   divider: boolean
   check: () => void
   yieldTurn: () => Promise<void>
-}): Promise<HistoryCatchUpPlan | null> {
-  const batch = createHistoryCatchUpBatch()
+}): Promise<HistoryCatchUpPlan[] | null> {
+  const batch = createHistoryCatchUpBatches(() => {})
   // Alias writers (provider echoes, accepted-send provider ids, context replacement, imports) map a
   // Pi key only to itself: its user rows declare `echoOf`, which writes a self-alias. Since
   // canonicalItemId(k) === k through one, a direct visible-row lookup answers as a canonical one

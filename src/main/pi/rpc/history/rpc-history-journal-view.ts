@@ -40,7 +40,7 @@ export type PiHistoryJournalView = {
   sequence: number
   physicalCursor?: AgentJournalCursor
   hasRows: boolean
-  /** Include entries from every file in the conversation lineage. */
+  /** Imported ids in journal order, across every file in the conversation lineage. */
   accounted: ReadonlySet<string>
   /** Newest chat turn or accepted prompt, including prompts whose turn row never landed. */
   ownWorkSequence: number
@@ -66,11 +66,29 @@ export async function readPiHistoryJournalView(
 }
 
 /** Usable only in the journal it describes, and never past what that journal holds. */
-export function usablePiHistoryClaim(
+function usablePiHistoryClaim(
   claim: PiHistoryClaim | null,
   view: PiHistoryJournalView
 ): PiHistoryClaim | null {
   return claim && claim.epoch === view.epoch && claim.sequence <= view.sequence ? claim : null
+}
+
+/** Adoption imports Pi identities before the first RPC open can save a cursor. */
+export function piHistoryAnchor(
+  claim: PiHistoryClaim | null,
+  view: PiHistoryJournalView
+): string | null {
+  if (claim || view.ownWorkSequence > 0) {
+    const usable = usablePiHistoryClaim(claim, view)
+    return usable && view.ownWorkSequence <= usable.sequence ? usable.entry : null
+  }
+  let last: string | null = null
+  for (const id of view.accounted) {
+    if (!id.startsWith('continued-outside:')) {
+      last = id
+    }
+  }
+  return last && !last.startsWith('#') ? last : null
 }
 
 export function samePiHistoryJournalView(

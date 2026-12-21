@@ -13,7 +13,7 @@ import {
 } from './rpc-history-import'
 import {
   readPiHistoryJournalView,
-  usablePiHistoryClaim,
+  piHistoryAnchor,
   type PiHistoryClaim
 } from './rpc-history-journal-view'
 import type { PiRpcConnection } from '../rpc-session'
@@ -80,19 +80,17 @@ export async function catchUpPiSession(input: {
         check()
         return answer
       }
-      const claim = usablePiHistoryClaim(input.claim, view)
-      // Own work after a claim, or known history without a claim, makes the import boundary ambiguous.
-      const known = view.ownWorkSequence > 0 || view.accounted.size > 0
-      if (claim ? view.ownWorkSequence > claim.sequence : known) {
+      const anchor = piHistoryAnchor(input.claim, view)
+      if (!anchor && (view.ownWorkSequence > 0 || view.accounted.size > 0)) {
         leaf = { entry: await currentLeaf(input.sessionFile, read) }
         return null
       }
-      let answer = claim ? await readSince(read, claim.entry) : null
+      let answer = anchor ? await readSince(read, anchor) : null
       let branch: { path: PiSessionEntry[]; rewound: boolean } | null =
-        answer && claim ? piBranchSince(answer, claim.entry) : null
+        answer && anchor ? piBranchSince(answer, anchor) : null
       if (!answer || !branch) {
         answer = await read(null)
-        const inTree = piBranchInTree(answer, claim?.entry ?? null)
+        const inTree = piBranchInTree(answer, anchor)
         if (inTree === 'unknown-claim') {
           leaf = { entry: answer.leafId }
           return null
