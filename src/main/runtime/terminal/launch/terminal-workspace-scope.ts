@@ -40,7 +40,7 @@ import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../../shared/wo
 import { WORKTREE_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import { WorktreeIdRequiresFullPathError } from '../../workspaces/lineage/worktree-id-requires-full-path-error'
-import { triggerTerminalSpawnPushTargetMaterialization } from './runtime-terminal-spawn-push-target-materialization'
+import { triggerWorktreeLaunchPushTargetMaterialization } from './runtime-terminal-spawn-push-target-materialization'
 import { resolveCreatedWorktreeTerminalTarget } from './runtime-created-worktree-terminal-target'
 import { ephemeralSetupTerminalSelectorId } from '../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 const AGENT_HOOK_RUNTIME_ENV_KEYS = [
@@ -201,15 +201,7 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     }
     // Metadata only (display name, hook settings); the routing decision is `resolution.connectionId`.
     const repo = resolution.repo ?? this.store?.getRepo(worktree.repoId) ?? null
-    triggerTerminalSpawnPushTargetMaterialization(
-      worktree.path,
-      // A read must not add remotes or fetch; only a spawn prepares the push target.
-      options.readOnly ? undefined : worktree.pushTarget,
-      repo,
-      this.store,
-      worktree.repoId,
-      worktree.id
-    )
+    triggerWorktreeLaunchPushTargetMaterialization(worktree, repo, this.store, options)
     return {
       scope: {
         id: worktree.id,

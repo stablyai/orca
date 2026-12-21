@@ -24,7 +24,7 @@
 <h3 align="center"><a href="https://orca.dev/download"><ins>Orca'yı indirin</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>Botları keşfedin →</ins></a></h3>
 
 <p align="center">
-  <img src="../assets/readme-hero.jpg" alt="Kenar çubuğunda botlar ve paralel worktree'ler bulunan Orca masaüstü uygulaması, yanında aynı bot sohbetinin açık olduğu Orca mobil uygulaması" width="960" />
+  <img src="../assets/readme-hero.jpg" alt="Botları, bir ajan sohbetini, bir diff'i ve değişen dosyaları gösteren Orca masaüstü uygulaması; önde aynı düzeltmeyi bir bot sohbetinde gösteren Orca mobil uygulaması" width="960" />
 </p>
 
 ## Özellikler
