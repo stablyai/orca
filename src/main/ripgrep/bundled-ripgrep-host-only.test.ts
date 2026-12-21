@@ -87,6 +87,7 @@ describe('bundled rg on Windows', () => {
       'C:\\src\\proj'
     )
     expect(bundledRipgrepHostRoot('\\\\wsl$\\Ubuntu\\mnt\\D')).toBe('D:\\')
+    expect(bundledRipgrepHostRoot('\\\\?\\UNC\\wsl.localhost\\Ubuntu\\mnt\\C\\src')).toBe('C:\\src')
   })
 
   it('refuses a bridge markdown listing without probing the share for a missing root', async () => {

@@ -46,7 +46,7 @@ export function bundledRipgrepHostRoot(rootPath: string): string {
  */
 function driveMountLetterFolded(rootPath: string): string {
   return rootPath.replace(
-    /^([\\/]{2}(?:wsl\.localhost|wsl\$)[\\/][^\\/]+[\\/]mnt[\\/])([A-Z])(?=[\\/]|$)/i,
+    /^([\\/]{2}(?:[?.][\\/]UNC[\\/])?(?:wsl\.localhost|wsl\$)[\\/][^\\/]+[\\/]mnt[\\/])([A-Z])(?=[\\/]|$)/i,
     (_match, prefix: string, letter: string) => `${prefix}${letter.toLowerCase()}`
   )
 }
