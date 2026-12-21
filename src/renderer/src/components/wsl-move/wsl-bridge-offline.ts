@@ -70,6 +70,24 @@ export function selectWslBridgeOfflineRepoDistro(
   return path ? (wslUncPathSubject(path)?.distro ?? null) : null
 }
 
+/**
+ * The distro a local workspace sits inside while the bridge is offline, when its project's own
+ * folder isn't in WSL (a Windows-drive project on a WSL runtime): the header shows nothing, so the
+ * row says it. A pure path check, as main's offline cover is.
+ */
+export function selectWslBridgeOfflineWorkspaceDistro(
+  state: Pick<AppState, 'wslBridgeOffline'>,
+  owner: WslBridgeOfflineOwner,
+  workspacePath: string
+): string | null {
+  const projectPath = selectWslBridgeOfflineLocalPath(state, owner)
+  if (!projectPath || wslUncPathSubject(projectPath)) {
+    return null
+  }
+  const own = wslUncPathSubject(workspacePath)
+  return own && !own.drive ? own.distro : null
+}
+
 /** The Windows path an offline `\\wsl.localhost\<d>\mnt\<x>` project opens at; null otherwise. */
 export function wslBridgeOfflineDrivePath(path: string | null): string | null {
   const subject = path ? wslUncPathSubject(path) : null
