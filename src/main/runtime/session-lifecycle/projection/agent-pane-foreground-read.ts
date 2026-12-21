@@ -35,22 +35,24 @@ export async function readAgentPaneForeground(
   return recognized === 'claude-agent-teams' ? 'team' : recognized === agent
 }
 
-/** Whether a program other than `agent` or a shell is in front of the pane, confirmed by a fresh
- *  read: restarting the pane would stop it. An unread name or a bare node is no evidence. */
+/** Whether a program other than `agent` or a shell is in front of the pane, from a fresh read when
+ *  the controller has one: restarting the pane would stop it. An unread name or a bare node is no
+ *  evidence. */
 export async function readOtherProgramInFront(
   controller: ForegroundReads | null | undefined,
   ptyId: string,
   agent: TuiAgent
 ): Promise<boolean> {
-  const isOther = (name: string | null): boolean => {
-    if (!name || isShellProcess(name.replace(/^-/, '')) || isAgentForegroundWrapperProcess(name)) {
-      return false
-    }
-    const recognized = recognizeAgentProcess(name)?.agent
-    return recognized !== agent && recognized !== 'claude-agent-teams'
-  }
-  if (!controller || !isOther(await controller.getForegroundProcess(ptyId).catch(() => null))) {
+  if (!controller) {
     return false
   }
-  return isOther((await controller.confirmForegroundProcess?.(ptyId).catch(() => null)) ?? null)
+  // The cached name keeps an exited agent in front for a while.
+  const name = controller.confirmForegroundProcess
+    ? await controller.confirmForegroundProcess(ptyId).catch(() => null)
+    : await controller.getForegroundProcess(ptyId).catch(() => null)
+  if (!name || isShellProcess(name.replace(/^-/, '')) || isAgentForegroundWrapperProcess(name)) {
+    return false
+  }
+  const recognized = recognizeAgentProcess(name)?.agent
+  return recognized !== agent && recognized !== 'claude-agent-teams'
 }
