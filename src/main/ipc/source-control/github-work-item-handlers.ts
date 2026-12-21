@@ -147,9 +147,11 @@ export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegis
     }
   )
 
-  ipc.handle('gh:workItem', (_event, args: WorkItemArgs) => {
+  ipc.handle('gh:workItem', (_event, args: WorkItemArgs & { wakeWslDistro?: boolean }) => {
     const repo = assertRegisteredGitHubRepo(args, store)
-    return dispatchWorkItem(args, repo, getWorkItem, getGitHubLocalGitOptionArgs(store, repo)[0])
+    const read = async () =>
+      dispatchWorkItem(args, repo, getWorkItem, getGitHubLocalGitOptionArgs(store, repo)[0])
+    return readGitHubRepoUnlessWslStopped(store, repo, read, { wake: args.wakeWslDistro === true })
   })
 
   ipc.handle(
@@ -164,18 +166,24 @@ export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         number: number
         type: 'issue' | 'pr'
         preview?: boolean
+        /** A submit, pasted link or Refresh may start a stopped WSL distro (E9). */
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      return getWorkItemByOwnerRepo(
-        repo.path,
-        { owner: args.owner, repo: args.repo, ...(args.host ? { host: args.host } : {}) },
-        args.number,
-        args.type,
-        getGitHubRepoConnectionId(repo),
-        getGitHubLocalGitOptionArgs(store, repo)[0],
-        { preview: args.preview === true }
-      )
+      const read = () =>
+        getWorkItemByOwnerRepo(
+          repo.path,
+          { owner: args.owner, repo: args.repo, ...(args.host ? { host: args.host } : {}) },
+          args.number,
+          args.type,
+          getGitHubRepoConnectionId(repo),
+          getGitHubLocalGitOptionArgs(store, repo)[0],
+          { preview: args.preview === true }
+        )
+      return readGitHubRepoUnlessWslStopped(store, repo, read, {
+        wake: args.wakeWslDistro === true
+      })
     }
   )
 
