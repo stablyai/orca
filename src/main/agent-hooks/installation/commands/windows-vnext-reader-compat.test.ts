@@ -615,6 +615,34 @@ describe('v-next Windows pane-guarded hook command reader compatibility', () => 
       ])
     ).toBeNull()
 
+    // Cmd-wrapped encoded PowerShell forms (shell-neutral, quoted, argv, unquoted) are owned when intact and preserved when edited.
+    const psSn = psBody(`${spHooks}\\claude-hook.cmd`, { fallback: '{}' })
+    const psCop = psBody(`${spHooks}\\copilot-hook.cmd`, { arg: 'Stop', fallback: '{}' })
+    const psJc = psBody('C:\\Users\\B %B\\.orca\\agent-hooks\\jcode-hook.cmd')
+    const psAgy = psBody(`${spHooks}\\antigravity-pre-tool-use.cmd`)
+    const snWrap = `C:/Windows/System32/cmd.exe /d/v:off/c "(${PANE_CMD} (echo {}& exit 0)) & ${encodePs(psSn)}"`
+    const qWrap = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(${PANE_CMD} (echo {}& exit 0)) & ${encodePs(psCop)}"`
+    const aWrap = `'C:\\Windows\\System32\\cmd.exe' /d /v:off /c (${PANE_CMD} exit 0) & ${encodePs(psJc)}`
+    const uWrap = `C:\\Windows\\System32\\cmd.exe /d /v:off /c (${PANE_CMD} exit 0) ^& ${encodePs(psAgy)}`
+    const mJc = createManagedCommandMatcher('jcode-hook.cmd')
+    const mAgy = createManagedCommandMatcher('antigravity-pre-tool-use.cmd')
+    expect(mClaude(snWrap) && mCopilot(qWrap) && mJc(aWrap) && mAgy(uWrap)).toBe(true)
+    const snDr = `D:/System32/cmd.exe /d/v:off/c "(${PANE_CMD} (echo {}& exit 0)) & ${driveRootPs(psSn)}"`
+    expect(mClaude(snDr)).toBe(true)
+    const legacyPs = encodePs(
+      `if (Test-Path -LiteralPath '${spHooks}\\claude-hook.cmd' -PathType Leaf) { & '${spHooks}\\claude-hook.cmd'; exit $LASTEXITCODE }; Write-Output '{}'; exit 0`
+    )
+    const badCmdPs = [
+      snWrap.replace('C:/Windows', 'D:/Windows'),
+      snWrap.replace('(echo {}& exit 0)', 'exit 0'),
+      `C:/Windows/System32/cmd.exe /d/v:off/c "(${PANE_CMD} (echo {}& exit 0)) & ${legacyPs}"`
+    ]
+    expect(badCmdPs.some(mClaude)).toBe(false)
+    const curEnv = "$env:ORCA_CURSOR_HOOK_RESPONSE = '{}'; "
+    const curPs = encodePs(psBody(`${spHooks}\\cursor-hook.cmd`, { env: curEnv, fallback: '{}' }))
+    const badCurCmd = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(${PANE_CMD} (echo {}& exit 0)) & ${curPs}"`
+    expect(mCursor(badCurCmd)).toBe(false)
+
     // Edited runtime-home case arms, POSIX operands, empty PS fallback, and malformed elif chains stay preserved.
     const rt = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
     expect(

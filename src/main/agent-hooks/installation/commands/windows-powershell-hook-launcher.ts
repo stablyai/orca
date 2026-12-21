@@ -46,8 +46,22 @@ export function wrapWindowsPowerShellEncodedCommand(
 
 const STRICT_ORCA_SCRIPT_PATH =
   /^(?:[A-Za-z]:\/+|\/+)(?:[^/\r\n]+\/+)*\.orca\/agent-hooks\/([^/]+)$/i
-const CMD_INLINE_PS_PREFIX =
-  /^\(if\s+not\s+defined\s+ORCA_PANE_KEY\s+if\s+not\s+defined\s+ORCA_AGENT_PANE\s+(?:exit\s+0|\(echo\s+(\{\}|\{"continue":true\})&\s+exit\s+0\))\)\s+&\s+/i
+const CMD_PANE = 'if\\s+not\\s+defined\\s+ORCA_PANE_KEY\\s+if\\s+not\\s+defined\\s+ORCA_AGENT_PANE'
+const mkW = (e: string, q: string, a: string, f: string, t: string) =>
+  new RegExp(
+    `^${e}${q}\\(${CMD_PANE}\\s+(?:exit\\s+0|\\(echo\\s+${f}${a}\\s+exit\\s+0\\))\\)\\s+${a}\\s+${t}${q}$`,
+    'i'
+  )
+const BC =
+  '([A-Za-z]:\\\\(?:[A-Za-z0-9_.~-]+\\\\)*System32\\\\cmd\\.exe)\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+'
+const FC = '([A-Za-z]:\\/(?:[A-Za-z0-9_.~-]+\\/)*System32\\/cmd\\.exe)\\s+\\/d\\/v:off\\/c\\s+'
+const CMD_WRAPS = [
+  mkW('()', '', '&', '(\\{\\}|\\{"continue":true\\})', '(.+)'),
+  mkW(FC, '"', '&', '(\\{\\})', '([^"\\r\\n]+)'),
+  mkW(BC, '"', '&', '(\\{\\})', '([^"\\r\\n]+)'),
+  mkW(`'${BC.replace(')\\s+', ")'\\s+")}`, '', '&', '(\\{\\})', '(.+)'),
+  mkW(BC, '', '\\^&', '(\\{\\})', '(.+)')
+] as const
 const LEGACY_KIRO_PS_PREFIX = /^if\s+defined\s+ORCA_PANE_KEY\s+/i
 const CANONICAL_POWERSHELL_EXE =
   /^(?:powershell\.exe|"[A-Za-z]:[\\/](?:[^"\r\n]*[\\/])?System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe"|[A-Za-z]:[\\/](?:[^;&|<>\r\n"']*[\\/])?System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|"\$\{SYSTEMROOT-\}\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe")$/i
@@ -170,19 +184,25 @@ export function isManagedPowerShellScript(
   )
 }
 
+const ROOT_TAIL = /\/System32\/(?:cmd|WindowsPowerShell\/v1\.0\/powershell)\.exe$/i
+const rootOf = (p: string) => p.replaceAll('\\', '/').replace(ROOT_TAIL, '').toLowerCase()
+
 export function isManagedPowerShellEncodedCommand(
   command: string,
   deps: PowerShellOwnershipDeps
 ): boolean {
-  let trimmed = command.trim()
-  const inline = trimmed.match(CMD_INLINE_PS_PREFIX)
-  let reply: ReplyState = inline
-    ? mergeReply(undefined, inline[1] ?? null, deps.agentName)
-    : undefined
-  let guarded = inline !== null
-  trimmed = inline ? trimmed.slice(inline[0].length) : trimmed.replace(LEGACY_KIRO_PS_PREFIX, '')
-  const match = reply === false ? null : trimmed.match(POWERSHELL_ENCODED_COMMAND)
-  if (!match) {
+  const raw = command.trim()
+  const cur = deps.agentName === 'cursor'
+  const wrap = CMD_WRAPS.map((re) => raw.match(re)).find(Boolean) ?? null
+  let reply: ReplyState = !wrap
+    ? undefined
+    : wrap[1] && cur
+      ? false
+      : mergeReply(undefined, wrap[2] ?? null, deps.agentName)
+  let guarded = wrap !== null
+  const body = wrap ? wrap[3] : raw.replace(LEGACY_KIRO_PS_PREFIX, '')
+  const match = reply === false ? null : body.match(POWERSHELL_ENCODED_COMMAND)
+  if (!match || (wrap?.[1] && rootOf(wrap[1]) !== rootOf(match[1]))) {
     return false
   }
   let rest = Buffer.from(match[3], 'base64').toString('utf16le').trim()
@@ -192,16 +212,18 @@ export function isManagedPowerShellEncodedCommand(
     const pane = rest.match(POWERSHELL_PANE_GUARD_PREFIX)
     if (pane) {
       reply = mergeReply(reply, pane[1]?.replaceAll("''", "'") ?? null, deps.agentName)
-      hasInnerPane = true
-      guarded = true
+      hasInnerPane = guarded = true
       rest = rest.slice(pane[0].length)
     }
   }
+  const badExe =
+    guarded &&
+    (!CANONICAL_POWERSHELL_EXE.test(match[1]) || match[2].trim().toLowerCase() !== '-noprofile')
   if (
     reply === false ||
-    (deps.agentName === 'cursor' && (inline !== null) !== hasInnerPane) ||
-    (guarded &&
-      (!CANONICAL_POWERSHELL_EXE.test(match[1]) || match[2].trim().toLowerCase() !== '-noprofile'))
+    (wrap && !hasInnerPane) ||
+    (cur && (wrap !== null) !== hasInnerPane) ||
+    badExe
   ) {
     return false
   }
