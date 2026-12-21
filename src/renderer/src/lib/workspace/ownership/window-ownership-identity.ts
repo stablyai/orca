@@ -52,6 +52,12 @@ export function isSingleWorkspaceWindow(): boolean {
   return kind === 'workspace' || kind === 'tab'
 }
 
+/** Popped-out sidebar windows (bot, workspace, or mixed) share one claim-driven shell. */
+export function isSecondarySidebarWindow(): boolean {
+  const kind = currentWindowKind()
+  return kind === 'bot' || kind === 'workspace'
+}
+
 /** True for any popped-out full window (project, bot, workspace, or tab). */
 export function isSecondaryAppWindow(): boolean {
   const kind = currentWindowKind()

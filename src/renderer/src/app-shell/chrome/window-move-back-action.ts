@@ -62,7 +62,8 @@ export function useMoveBackDestinationLabel(): string {
   const t = useTranslate()
   const snapshot = useWindowOwnershipSnapshot()
   const tabWindow = isTabWindow()
-  const projectOrBot = isProjectWindow() || isBotWindow()
+  const projectWindow = isProjectWindow()
+  const botWindow = isBotWindow()
   const claim = primaryClaimForCurrentWindow(snapshot)
   const ref = currentWindowWorkspaceRef(snapshot)
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
@@ -70,7 +71,12 @@ export function useMoveBackDestinationLabel(): string {
   const worktreeLineageById = useAppStoreKey('worktreeLineageById')
 
   return useMemo(() => {
-    if (projectOrBot) {
+    const windowClaims = claimsForCurrentWindow(snapshot)
+    const hasNonWorkspaceClaim =
+      projectWindow ||
+      windowClaims.some((entry) => entry.kind === 'bot' || entry.kind === 'project') ||
+      (windowClaims.length === 0 && botWindow)
+    if (hasNonWorkspaceClaim) {
       return t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')
     }
     if (tabWindow) {
@@ -98,7 +104,7 @@ export function useMoveBackDestinationLabel(): string {
       snapshot.claims
     )
     const parentKey = sharedParentWindowKeyOfClaims(
-      claimsForCurrentWindow(snapshot),
+      windowClaims,
       snapshot.claims,
       roots,
       currentWindowKey()
@@ -117,9 +123,10 @@ export function useMoveBackDestinationLabel(): string {
     const parentLabel = formatWindowLabel(parentKey, snapshot, t)
     return t('window.tabHeader.moveBackTo', 'Move back to {{window}}', { window: parentLabel })
   }, [
+    botWindow,
     claim,
     folderWorkspaces,
-    projectOrBot,
+    projectWindow,
     ref,
     snapshot,
     t,

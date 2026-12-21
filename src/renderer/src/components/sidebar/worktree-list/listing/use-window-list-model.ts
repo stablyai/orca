@@ -29,6 +29,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     projectWindowScope
   } = args
   const isTabScope = projectWindowScope?.kind === 'tab'
+  const skipBotHiddenFilter = isTabScope || projectWindowScope?.kind === 'workspace'
   const effectiveFilterState = useMemo(
     () => getWindowSidebarFilters(filterState, projectWindowScope),
     [filterState, projectWindowScope]
@@ -49,7 +50,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     worktreeLineageById: args.worktreeLineageById,
     defaultHostId,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId,
-    ignoreBotListed: isTabScope,
+    ignoreBotListed: skipBotHiddenFilter,
     ignoreHiddenProjects: isTabScope
   })
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
@@ -93,7 +94,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     projectGroups: scopedProjectGroups,
     folderWorkspaces: scopedFolderWorkspaces,
     pairedDeviceIdsByEnvironment,
-    botListedWorktreeIdentities: isTabScope ? undefined : botListedWorktreeIdentities
+    botListedWorktreeIdentities: skipBotHiddenFilter ? undefined : botListedWorktreeIdentities
   })
   const isSingleWorkspaceScope =
     projectWindowScope?.kind === 'workspace' || projectWindowScope?.kind === 'tab'

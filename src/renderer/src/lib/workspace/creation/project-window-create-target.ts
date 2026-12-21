@@ -16,7 +16,7 @@ import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-li
 import {
   currentWindowProjectClaim,
   currentWindowWorkspaceClaims,
-  isWorkspaceWindow,
+  isSecondarySidebarWindow,
   type useCurrentWindowProjectClaim
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
@@ -96,7 +96,7 @@ export function buildWorkspaceWindowComposerModalData(
   },
   telemetrySource: WorkspaceSource
 ): ScopedWindowComposerModalData | null {
-  if (!isWorkspaceWindow()) {
+  if (!isSecondarySidebarWindow()) {
     return null
   }
   const claims = currentWindowWorkspaceClaims()

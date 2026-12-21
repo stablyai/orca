@@ -138,6 +138,7 @@ export function planSidebarFeedRows(
   const pairedDeviceIdsByEnvironment = feedPairedDeviceIdsByEnvironment(domains)
   const projectWindowScope = extras.projectWindowScope
   const isTabScope = projectWindowScope?.kind === 'tab'
+  const skipBotHiddenFilter = isTabScope || projectWindowScope?.kind === 'workspace'
   const hiddenProjects = isTabScope ? NO_HIDDEN_PROJECTS : indexHiddenProjects(repos, defaultHostId)
   const ownershipFilter = createPoppedOutOwnershipFilter(
     extras.hidePoppedOutWorkspaces === true && !projectWindowScope,
@@ -164,7 +165,7 @@ export function planSidebarFeedRows(
 
   const visibleWorktrees = selectVisibleSidebarWorktrees({
     rows: ownershipFilter.filterWorktrees(
-      isTabScope
+      skipBotHiddenFilter
         ? scopedWorktrees
         : withoutBotListedWorktrees(scopedWorktrees, extras.botListedWorktreeIdentities),
       resolveWorktreeHostId
@@ -173,7 +174,9 @@ export function planSidebarFeedRows(
       scopedAncestorByIdentity,
       resolveWorktreeHostId
     ),
-    botListedWorktreeIdentities: isTabScope ? undefined : extras.botListedWorktreeIdentities,
+    botListedWorktreeIdentities: skipBotHiddenFilter
+      ? undefined
+      : extras.botListedWorktreeIdentities,
     rankOf: (worktree) => rankByIdentity.get(getWorktreeHostIdentity(worktree)),
     filters: effectiveFilters,
     facts: {

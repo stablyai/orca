@@ -38,7 +38,8 @@ import {
   currentWindowBotClaims,
   currentWindowKey,
   currentWindowProjectScope,
-  isBotWindow
+  currentWindowWorkspaceClaims,
+  isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
@@ -139,14 +140,10 @@ function computeUnmountedVisibleWorktrees(
   }).scopedWorktrees
 }
 
-export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): HostSectionRow[] {
-  const state = useAppStore.getState()
-  if (isBotWindow()) {
-    const botClaims = currentWindowBotClaims()
-    return botClaims.length > 0
-      ? computeBotWindowUnmountedRows(state, readRuntimeStatuses(), botClaims)
-      : []
-  }
+function computeUnmountedWorkspaceRows(
+  state: ReturnType<typeof useAppStore.getState>,
+  collapsedGroups?: Set<string>
+): HostSectionRow[] {
   const projectScope = currentWindowProjectScope()
   if (projectScope?.kind === 'pending') {
     return []
@@ -158,7 +155,8 @@ export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): Host
   const statuses = readRuntimeStatuses()
   const repoMap = getIndexedRepoMap(state.repos)
   const isTab = projectScope?.kind === 'tab'
-  const botListedWorktreeIdentities = isTab
+  const skipBotHiddenFilter = isTab || projectScope?.kind === 'workspace'
+  const botListedWorktreeIdentities = skipBotHiddenFilter
     ? undefined
     : readBotHiddenWorktreeIdentities(state, statuses)
   const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
@@ -202,6 +200,32 @@ export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): Host
     hasFilters,
     hidePoppedOut
   })
+}
+
+export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): HostSectionRow[] {
+  const state = useAppStore.getState()
+  if (isSecondarySidebarWindow()) {
+    const botClaims = currentWindowBotClaims()
+    const workspaceClaims = currentWindowWorkspaceClaims()
+    if (botClaims.length > 0 && workspaceClaims.length === 0) {
+      return computeBotWindowUnmountedRows(state, readRuntimeStatuses(), botClaims)
+    }
+    if (botClaims.length === 0 && workspaceClaims.length === 0) {
+      return []
+    }
+    const botRows =
+      botClaims.length > 0
+        ? computeBotWindowUnmountedRows(state, readRuntimeStatuses(), botClaims)
+        : []
+    const workspaceRows = computeUnmountedWorkspaceRows(state, collapsedGroups)
+    if (botRows.length === 0) {
+      return workspaceRows
+    }
+    return state.sidebarProjectsFirst
+      ? [...workspaceRows, ...botRows]
+      : [...botRows, ...workspaceRows]
+  }
+  return computeUnmountedWorkspaceRows(state, collapsedGroups)
 }
 
 export function buildShortcutTargetsFromRenderedRows(

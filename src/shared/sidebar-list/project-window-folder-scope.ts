@@ -76,12 +76,13 @@ export function resolveFeedFolderScope(args: {
   readonly visibleProjectGroups: readonly ProjectGroup[]
 } {
   const isTabScope = args.projectWindowScope?.kind === 'tab'
+  const skipBotHiddenFilter = isTabScope || args.projectWindowScope?.kind === 'workspace'
   const scoped = scopeFolderWorkspacesForProjectWindow({
     scope: args.projectWindowScope,
     folderWorkspaces: args.folderWorkspaces,
     projectGroups: args.projectGroups
   })
-  const filteredFolders = isTabScope
+  const filteredFolders = skipBotHiddenFilter
     ? scoped.scopedFolderWorkspaces
     : withoutBotListedFolderWorkspaces(
         scoped.scopedFolderWorkspaces,
@@ -149,4 +150,69 @@ export function collectTabSubtreeIdentities(
     }
   }
   return included
+}
+
+/** Build an identity predicate excluding a mixed window's bot-owned workers while keeping directly moved workspaces. */
+export function createWindowBotClaimExcluder(
+  scope: ProjectWindowScope,
+  worktreeLineageById?: Readonly<Record<string, { readonly parentWorktreeId?: string | null }>>,
+  lineageParentIdentities?: ReadonlyMap<string, string>
+): ((identity: string) => boolean) | null {
+  if (scope.kind !== 'workspace' || !scope.botHomeIdentities?.length) {
+    return null
+  }
+  const botHomeIdentities = new Set(scope.botHomeIdentities)
+  const targets = scope.workspaceTargets ?? [
+    { hostId: scope.hostId, workspaceKey: scope.workspaceKey }
+  ]
+  const directWorkspaceIdentities = new Set(
+    targets.map((target) => workspaceIdentityOf(target.hostId, target.workspaceKey))
+  )
+  return (identity: string) =>
+    isOwnedByWindowBotClaim(
+      identity,
+      directWorkspaceIdentities,
+      botHomeIdentities,
+      worktreeLineageById,
+      lineageParentIdentities
+    )
+}
+
+/** True when a worktree belongs to a claimed bot home in this window and was not directly moved here. */
+export function isOwnedByWindowBotClaim(
+  identity: string,
+  directWorkspaceIdentities: ReadonlySet<string>,
+  botHomeIdentities: ReadonlySet<string>,
+  worktreeLineageById?: Readonly<Record<string, { readonly parentWorktreeId?: string | null }>>,
+  lineageParentIdentities?: ReadonlyMap<string, string>
+): boolean {
+  if (botHomeIdentities.size === 0 || directWorkspaceIdentities.has(identity)) {
+    return false
+  }
+  let cursor: string | null = identity
+  const seen = new Set<string>()
+  while (cursor && !seen.has(cursor)) {
+    if (directWorkspaceIdentities.has(cursor)) {
+      return false
+    }
+    if (botHomeIdentities.has(cursor)) {
+      return true
+    }
+    seen.add(cursor)
+    const crossStoreParent: string | undefined = lineageParentIdentities?.get(cursor)
+    if (crossStoreParent) {
+      cursor = crossStoreParent
+      continue
+    }
+    const separator = cursor.indexOf('|')
+    if (separator <= 0) {
+      break
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cursor was built by workspaceIdentityOf(hostId, id).
+    const cursorHostId = cursor.slice(0, separator) as ExecutionHostId
+    const cursorId = cursor.slice(separator + 1)
+    const parentId: string | null = worktreeLineageById?.[cursorId]?.parentWorktreeId ?? null
+    cursor = parentId ? workspaceIdentityOf(cursorHostId, parentId) : null
+  }
+  return false
 }

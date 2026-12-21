@@ -18,6 +18,7 @@ import type { Worktree } from '../worktree/types'
 import type { HostSectionRow } from './hosts/host-section-rows'
 import {
   collectTabSubtreeIdentities,
+  createWindowBotClaimExcluder,
   scopeFolderWorkspacesForProjectWindow
 } from './project-window-folder-scope'
 import type { RepoOfWorktree, Row } from './row-types'
@@ -53,6 +54,8 @@ export type ProjectWindowScope =
       readonly workspaceTargets?: readonly ScopedWorkspaceTarget[]
       readonly repoId: string | null
       readonly repoTargets?: readonly ScopedRepoTarget[]
+      /** Claimed bot home identities in a mixed window so bot worker trees stay under Bots, not Projects. */
+      readonly botHomeIdentities?: readonly string[]
       readonly snapshot: WindowOwnershipSnapshot
     }
 
@@ -266,12 +269,18 @@ export function scopeWorktreesForProjectWindow(args: {
         })()
       : (() => {
           const childWindowKeys = childWorkspaceWindowKeysOf(scope.snapshot, scope.windowKey)
-          return (worktree: Worktree) =>
-            isWorkspaceInProjectWindow(
-              worktreeOwnershipIdentity(worktree, repoOf, defaultHostId),
-              scope,
-              childWindowKeys
+          const excludeBotOwned = createWindowBotClaimExcluder(
+            scope,
+            args.worktreeLineageById,
+            args.lineageParentIdentities
+          )
+          return (worktree: Worktree) => {
+            const identity = worktreeOwnershipIdentity(worktree, repoOf, defaultHostId)
+            return (
+              isWorkspaceInProjectWindow(identity, scope, childWindowKeys) &&
+              !excludeBotOwned?.(identity)
             )
+          }
         })()
   const scopedWorktrees = allWorktrees.filter(matchesScope)
   const scopedAncestorByIdentity = new Map<string, Worktree>()
