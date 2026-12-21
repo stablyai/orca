@@ -1,11 +1,14 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { agyAccountView } from './antigravity-account-view'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 
 export function AntigravityAdcCard({ chatsOnAgy }: { chatsOnAgy: boolean }): React.JSX.Element {
   const t = useTranslate()
+  const env = t('accounts.antigravity.environment', 'Environment')
+  const title = t('accounts.antigravity.adcTitle', 'gcloud credentials')
   const copy = chatsOnAgy
     ? t(
         'accounts.antigravity.adcAuth',
@@ -15,54 +18,48 @@ export function AntigravityAdcCard({ chatsOnAgy }: { chatsOnAgy: boolean }): Rea
         'accounts.antigravity.adcAuthTerminal',
         'AGY_ADC_AUTH is set, so agy in the terminal uses gcloud · unset it to use a Google account'
       )
-  const env = t('accounts.antigravity.environment', 'Environment')
-  return (
-    <AccountCard
-      title={t('accounts.antigravity.adcTitle', 'gcloud credentials')}
-      tags={<AccountCardTag tone="runtime">{env}</AccountCardTag>}
-      detail={<span className="min-w-0">{copy}</span>}
-    />
-  )
+  const tags = <AccountCardTag tone="runtime">{env}</AccountCardTag>
+  return <AccountCard title={title} tags={tags} detail={<span className="min-w-0">{copy}</span>} />
 }
-
-export function AntigravitySystemDefaultCard(p: {
-  active: boolean
-  readOnly: boolean
-  email: string | null
-  runtimeLabel: string
-  limits?: ProviderRateLimits
+type SysProps = {
+  state: AntigravityAccountState
+  view: ReturnType<typeof agyAccountView>
+  runtimeLabel?: string
   error: React.ReactNode
   selecting: boolean
   busy: boolean
   onSelect: () => void
-}): React.JSX.Element {
+}
+export function AntigravitySystemDefaultCard(p: SysProps): React.JSX.Element {
   const t = useTranslate()
   const sys = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
-  const title = p.email
-    ? t('accounts.antigravity.systemDefaultNamed', 'System default: {{value0}}', {
-        value0: p.email
-      })
+  const active = !p.state.agyAdcAuth && p.state.selectedAccountId === null
+  const email = p.view.systemDefaultEmail
+  const host = p.runtimeLabel ?? t('accounts.antigravity.thisHost', 'this host')
+  const title = email
+    ? t('accounts.antigravity.systemDefaultNamed', 'System default: {{value0}}', { value0: email })
     : sys
   const copy = t(
     'accounts.antigravity.systemDefaultDetail',
     'Use the Antigravity login on {{value0}}.',
-    { value0: p.runtimeLabel }
+    { value0: host }
   )
-  const limits = p.active ? p.limits : undefined
-  const usage = limits && (
+  const limits = active ? p.view.systemLimits : undefined
+  const label = joinAccountDetails([t('accounts.antigravity.title', 'Antigravity'), sys, email])
+  const u = limits && (
     <AccountCardUsage provider="antigravity" reading={limits} isRefreshing={false} t={t} />
   )
   return (
     <AccountCard
       title={title}
-      label={joinAccountDetails([t('accounts.antigravity.title', 'Antigravity'), sys, p.email])}
-      active={p.active}
+      label={label}
+      active={active}
       selecting={p.selecting}
       selectDisabled={p.busy}
-      usage={usage}
+      usage={u}
       info={limits && <AccountUsageDetails limits={limits} />}
       detail={p.error ?? <span className="truncate">{copy}</span>}
-      onSelect={p.readOnly ? undefined : p.onSelect}
+      onSelect={p.state.readOnlySystemDefault ? undefined : p.onSelect}
     />
   )
 }

@@ -148,9 +148,8 @@ export function AntigravityChatSwitcherMenu({
   const profileMode = state?.profileAccounts === true
   const accounts = state?.accounts ?? []
   const usable = profileMode ? accounts.filter((a) => !a.needsReauth) : accounts
-  const signedOutList = profileMode ? accounts.filter((a) => a.needsReauth) : []
-  const ordered = profileMode ? [...usable, ...signedOutList] : accounts
-  const firstSignedOut = profileMode && signedOutList.length > 0 ? usable.length : -1
+  const ordered = profileMode ? [...usable, ...accounts.filter((a) => a.needsReauth)] : accounts
+  const firstSignedOut = profileMode && usable.length < accounts.length ? usable.length : -1
   const current = profileMode ? selectedAccountId : (selectedAccountId ?? activeAccountId)
   // In profile mode, System default is selectable whenever a saved account (even signed out) is selected.
   const count = profileMode ? (current !== null || usable.length > 0 ? 2 : 1) : accounts.length
@@ -165,6 +164,7 @@ export function AntigravityChatSwitcherMenu({
     return control?.button ?? null
   }
   const openSettings = () => openAntigravitySignInSettings(owner)
+  const signInProps = { isSigningIn: false, disabled: switching, onSignIn: openSettings }
   return (
     <DropdownMenu
       open={open}
@@ -197,12 +197,7 @@ export function AntigravityChatSwitcherMenu({
               label={t('auto.components.status.bar.StatusBar.c676918adc', 'System default')}
               active={current === null}
               disabled={switching || current === null}
-              onSelect={(e) => {
-                e.preventDefault()
-                if (current !== null) {
-                  void select(null)
-                }
-              }}
+              onSelect={(e) => (e.preventDefault(), void (current !== null && select(null)))}
             />
           ) : null}
           {ordered.map((account, index) => {
@@ -213,6 +208,7 @@ export function AntigravityChatSwitcherMenu({
               t('accounts.antigravity.saved', 'Saved Google account')
             )
             const detail = account.email && label !== account.email ? account.email : undefined
+            const canPick = signedOut ? !active : !profileMode || !active
             return (
               <AccountSwitchRowItem
                 key={account.id}
@@ -222,20 +218,13 @@ export function AntigravityChatSwitcherMenu({
                 active={active}
                 paused={HOST.runtime === 'host' && account.id !== null && paused?.has(account.id)}
                 disabled={switching || ((profileMode || signedOut) && active)}
-                onSelect={(event) => {
-                  event.preventDefault()
-                  if (signedOut ? !active : !profileMode || !active) {
-                    void (signedOut ? openSettings() : select(account.id))
-                  }
-                }}
+                onSelect={(e) => (
+                  e.preventDefault(),
+                  void (canPick && (signedOut ? openSettings() : select(account.id)))
+                )}
                 action={
                   signedOut ? (
-                    <InlineUsageSignInAction
-                      accountLabel={label}
-                      isSigningIn={false}
-                      disabled={switching}
-                      onSignIn={openSettings}
-                    />
+                    <InlineUsageSignInAction accountLabel={label} {...signInProps} />
                   ) : undefined
                 }
               />

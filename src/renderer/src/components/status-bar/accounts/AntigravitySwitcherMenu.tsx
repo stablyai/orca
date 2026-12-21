@@ -251,24 +251,17 @@ function AntigravitySwitcherForOwner({
   const profileMode = state
     ? state.profileAccounts === true
     : targetRuntime === 'host' && (localProfiles || scan.hasReauth)
-  const readOnlySystemDefault = state
-    ? state.readOnlySystemDefault === true
-    : targetRuntime === 'wsl' && localProfiles
+  const ro = state ? state.readOnlySystemDefault === true : targetRuntime === 'wsl' && localProfiles
   const unreadStatusFor = antigravityUnreadStatusResolver(
     antigravity.usageMetadata?.unverifiableOwner
       ? undefined
       : ownerUsage.rateLimits.inactiveAntigravityReads
   )
   const { launchesUse, changed } = antigravityDriftNotes(state)
+  const ids = { active: activeAccountId, selected: selectedAccountId, live: liveAccountId }
+  const flags = { profileMode, readOnlySystemDefault: ro, launchesUse }
   const model = contentActive
-    ? buildAntigravitySwitcherModel(
-        state,
-        streamAccounts,
-        { active: activeAccountId, selected: selectedAccountId, live: liveAccountId },
-        antigravity,
-        { profileMode, readOnlySystemDefault, launchesUse },
-        t
-      )
+    ? buildAntigravitySwitcherModel(state, streamAccounts, ids, antigravity, flags, t)
     : null
   const rows = model?.rows ?? []
   const cardProvider = model?.cardProvider ?? antigravity
@@ -291,11 +284,8 @@ function AntigravitySwitcherForOwner({
       return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
     }
     if (row.id === null) {
-      return (
-        <AccountUsageUnavailable
-          reason={t('accounts.usageRead.notReadInactive', 'Updates when this account is active')}
-        />
-      )
+      const r = t('accounts.usageRead.notReadInactive', 'Updates when this account is active')
+      return <AccountUsageUnavailable reason={r} />
     }
     const unread = unreadStatusFor(row.id)
     return unread === null ? null : <AntigravityUnreadUsage status={unread} />
@@ -318,6 +308,12 @@ function AntigravitySwitcherForOwner({
       />
     ) : null
 
+  const onOpen = openAccountSettings
+  const signInProps = { isSigningIn: false, disabled: isSwitching, onSignIn: onOpen }
+  const sOut = model?.activeSignedOut ? model.activeRow : null
+  const cardSignedOut = sOut && (
+    <AccountCardSignedOut accountLabel={sOut.label} disabled={isSwitching} onSignIn={onOpen} />
+  )
   return (
     <ProviderDetailsMenu
       provider={cardProvider}
@@ -329,15 +325,7 @@ function AntigravitySwitcherForOwner({
       )}
       variant="account"
       accountLabel={model?.accountLabel}
-      accountStatus={
-        model?.activeSignedOut && model.activeRow ? (
-          <AccountCardSignedOut
-            accountLabel={model.activeRow.label}
-            disabled={isSwitching}
-            onSignIn={openAccountSettings}
-          />
-        ) : undefined
-      }
+      accountStatus={cardSignedOut ?? undefined}
       panelFooter={
         changed || resetCreditsFooter ? (
           <div className="space-y-2">
@@ -386,12 +374,7 @@ function AntigravitySwitcherForOwner({
               }}
               action={
                 row.needsReauth ? (
-                  <InlineUsageSignInAction
-                    accountLabel={row.label}
-                    isSigningIn={false}
-                    disabled={isSwitching}
-                    onSignIn={openAccountSettings}
-                  />
+                  <InlineUsageSignInAction accountLabel={row.label} {...signInProps} />
                 ) : undefined
               }
             >

@@ -45,9 +45,8 @@ export function agyAccountView(
     ? state.selectedAccountId
     : (launchesUse ?? state?.activeAccountId)
   const launchAccount = state?.accounts.find((a) => a.id === launchId)
-  const reauthIds = new Set(
-    state?.profileAccounts ? state.accounts.filter((a) => a.needsReauth).map((a) => a.id) : []
-  )
+  const reauth = state?.profileAccounts ? state.accounts.filter((a) => a.needsReauth) : []
+  const reauthIds = new Set(reauth.map((a) => a.id))
   const readings = new Map<string, ProviderRateLimits>()
   if (!limits?.usageMetadata?.unverifiableOwner) {
     for (const { accountId, rateLimits } of accountUsage ?? []) {
@@ -66,28 +65,16 @@ export function agyAccountView(
       readings.set(liveId, limits)
     }
   }
-  const sysActive = isolated && state?.selectedAccountId === null
-  const sysMeta = limits?.usageMetadata
-  const systemLimits =
-    sysActive && limits && !sysMeta?.unverifiableOwner && (sysMeta?.account?.id ?? null) === null
-      ? limits
-      : undefined
-  const systemDefaultEmail = sysActive
-    ? (state?.currentAccount?.email ??
-      (sysMeta?.account?.id === null ? sysMeta.account.email : null))
-    : null
+  const [sysActive, meta] = [isolated && state?.selectedAccountId === null, limits?.usageMetadata]
+  const noId = (meta?.account?.id ?? null) === null
+  const systemLimits = sysActive && limits && !meta?.unverifiableOwner && noId ? limits : undefined
+  const sysEmail = noId ? (meta?.account?.email ?? null) : null
+  const systemDefaultEmail = sysActive ? (state?.currentAccount?.email ?? sysEmail) : null
   const unreadStatus = antigravityUnreadStatusResolver(
-    sysMeta?.unverifiableOwner ? undefined : inactiveReads
+    meta?.unverifiableOwner ? undefined : inactiveReads
   )
-  return {
-    currentExpiredAt,
-    launchesUse,
-    launchAccount,
-    systemLimits,
-    systemDefaultEmail,
-    readings,
-    unreadStatus
-  }
+  const extra = { systemLimits, systemDefaultEmail, readings, unreadStatus }
+  return { currentExpiredAt, launchesUse, launchAccount, ...extra }
 }
 
 export function agyCurrentLabel(
@@ -118,19 +105,19 @@ export function agyCurrentLabel(
     : (state.currentAccount?.email ?? undefined)
 }
 
-export const antigravitySectionDescription = (
+export function antigravitySectionDescription(
   t: Translate,
-  windowsHost: boolean,
+  win: boolean,
   chats: boolean,
-  profileMode: boolean,
-  readOnly: boolean
-): string =>
-  readOnly
+  prof: boolean,
+  ro: boolean
+): string {
+  return ro
     ? t(
         'accounts.antigravity.wslReadOnlyDescription',
         'Uses the default Antigravity login in this WSL distro.'
       )
-    : windowsHost && !profileMode
+    : win && !prof
       ? t(
           'accounts.antigravity.descriptionWindows',
           'Chats and agy share Google accounts. Switching changes the host’s default agy login. Chats can also use a Gemini API key or gcloud.'
@@ -144,19 +131,20 @@ export const antigravitySectionDescription = (
             'accounts.antigravity.terminalDescription',
             "Uses agy's own saved accounts. Switching applies to new agy sessions."
           )
+}
 
 export function agyHeaderLimits(
   state: AntigravityAccountState | null,
   view: ReturnType<typeof agyAccountView>,
   expired: boolean
 ): ProviderRateLimits | undefined {
-  if (!state || state.agyAdcAuth) {
-    return undefined
-  }
-  const isolated = state.profileAccounts || state.readOnlySystemDefault
-  if (isolated && state.selectedAccountId === null) {
-    return view.systemLimits
-  }
+  const iso = Boolean(state?.profileAccounts || state?.readOnlySystemDefault)
   const a = view.launchAccount
-  return a && (isolated ? !a.needsReauth : !expired) ? view.readings.get(a.id) : undefined
+  return !state || state.agyAdcAuth
+    ? undefined
+    : iso && state.selectedAccountId === null
+      ? view.systemLimits
+      : a && (iso ? !a.needsReauth : !expired)
+        ? view.readings.get(a.id)
+        : undefined
 }

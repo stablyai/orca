@@ -100,6 +100,7 @@ export function AntigravityAccountsSection({
   const {
     state,
     error: listError,
+    fresh: listFresh,
     shown,
     refresh,
     apply,
@@ -138,11 +139,12 @@ export function AntigravityAccountsSection({
     : hostSays
       ? (state?.agyInstalled ?? null)
       : (agents.detectedIds?.includes('antigravity') ?? null)
+  const retryGuard = !listFresh || state?.profileAccounts === true
   const signIn = useAntigravityChatSignInControls({
     owner,
     label,
     disabled: !chatsHere || agyInstalled !== true,
-    profileMode: state?.profileAccounts === true,
+    profileMode: retryGuard,
     onStart: () => setActionError(null)
   })
   const directory = useContext(ProviderDirectory)
@@ -254,15 +256,9 @@ export function AntigravityAccountsSection({
   const finishingSignIn = useSignInRefresh(signIn, chats && shown, reread)
   useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', () => void reread())
   const profileMode = state?.profileAccounts === true
-  const readOnlySystemDefault = state?.readOnlySystemDefault === true
-  const isolatedMode = profileMode || readOnlySystemDefault
-  const description = antigravitySectionDescription(
-    t,
-    windowsHost,
-    chats,
-    profileMode,
-    readOnlySystemDefault
-  )
+  const readOnly = state?.readOnlySystemDefault === true
+  const isolatedMode = profileMode || readOnly
+  const description = antigravitySectionDescription(t, windowsHost, chats, profileMode, readOnly)
 
   const view = agyAccountView(state, limits, accountUsage, inactiveReads)
   const login = state?.currentAccount
@@ -318,7 +314,7 @@ export function AntigravityAccountsSection({
         />
       }
       signIn={
-        google && <AntigravityAccountSignIn signIn={signIn} busy={busy} profileMode={profileMode} />
+        google && <AntigravityAccountSignIn signIn={signIn} busy={busy} profileMode={retryGuard} />
       }
       finishingSignIn={finishingSignIn}
       current={current}

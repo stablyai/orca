@@ -328,7 +328,7 @@ export function subscribeAntigravityChatSignIns(listener: () => void): () => voi
 
 export function readAntigravityChatSignInSnapshot(
   owner: RuntimeClientTarget
-): RevisionedHostSnapshot<AntigravityChatSignInStatus> {
+): RevisionedHostSnapshot<HostStatus> {
   return signIns.read(owner)
 }
 

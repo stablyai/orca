@@ -78,6 +78,8 @@ function failedLine(view: AntigravityChatSignInView, t: Translate): string {
 /** The install strip's sibling once agy is installed. One main control per state: Sign in with
  *  Google (what else Orca found waits in its menu), or, while this client signs in, the box for
  *  the code Google shows. A refused code returns here with its reason, ready to sign in again. */
+const HOST = { runtime: 'host' } as const
+
 export function NativeChatSignInStrip(props: {
   state: NativeChatSignInStripState
   agentLabel: string
@@ -86,15 +88,15 @@ export function NativeChatSignInStrip(props: {
   const auth = useNativeChatAntigravityAuth()
   const { prompt, view, agent, host } = props.state
   const failed = prompt === 'failed'
-  const { state: accountState } = useAgyAccountList(
-    host,
-    { runtime: 'host' },
-    { follow: failed && Boolean(view.flow?.verificationRequired) }
-  )
+  const fl = view.flow
+  const ver = failed && fl?.phase === 'failed' && Boolean(fl.verificationRequired)
+  const ambiguous = ver && !view.targetAccountId && fl.intent !== 'changeAccount'
+  const list = useAgyAccountList(host, HOST, { follow: ambiguous, modeOnly: true })
+  const prof = !ambiguous || !list.fresh || !list.state || list.state.profileAccounts === true
   const signIn = useAntigravityChatSignInControls({
     owner: host,
     disabled: false,
-    profileMode: accountState === null || accountState.profileAccounts === true
+    profileMode: prof
   })
   const verification = failed ? signIn.verification : null
   const alternatives = antigravityChatAuthAlternatives(auth?.detection ?? null)

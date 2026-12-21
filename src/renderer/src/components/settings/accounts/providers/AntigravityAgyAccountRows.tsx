@@ -63,12 +63,11 @@ export function AntigravityAgyAccountRows({
   const t = useTranslate()
   const locale = useIntlLocale()
   const profileMode = state?.profileAccounts === true
-  const readOnlySystemDefault = state?.readOnlySystemDefault === true
-  const isolatedMode = profileMode || readOnlySystemDefault
+  const isolatedMode = profileMode || state?.readOnlySystemDefault === true
   const signingIn = Boolean(signIn?.ownFlow || signIn?.pending)
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
   const unread = !isolatedMode && state?.currentAccount?.unread === true
-  const { currentExpiredAt, launchesUse, readings, systemLimits, systemDefaultEmail } = view
+  const { currentExpiredAt, launchesUse, readings } = view
   // agy started with AGY_ADC_AUTH signs in with gcloud; the Google logins below wait unused.
   const adc = state?.agyAdcAuth === true
   const signInVerification = !adc && !signingIn ? (signIn?.verification ?? null) : null
@@ -119,16 +118,11 @@ export function AntigravityAgyAccountRows({
         )
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
   const savedAccounts = state?.accounts ?? []
-  const rowSignInAlertId =
-    profileMode && signInAlert && signIn?.targetAccountId
-      ? (savedAccounts.find((a) => a.id === signIn.targetAccountId)?.id ?? null)
-      : null
+  const tgtId = profileMode && signInAlert ? signIn?.targetAccountId : null
+  const rowSignInAlertId = tgtId ? (savedAccounts.find((a) => a.id === tgtId)?.id ?? null) : null
   // An expired login shows a failed sign-in on its row; any other login, under the accounts.
-  const alertBelow =
-    !adc &&
-    !signingIn &&
-    currentExpiredAt === undefined &&
-    (isolatedMode ? !rowSignInAlertId : Boolean(state?.currentAccount))
+  const hasCur = isolatedMode ? !rowSignInAlertId : Boolean(state?.currentAccount)
+  const alertBelow = !adc && !signingIn && currentExpiredAt === undefined && hasCur
   // An error about the current login shows on its card when there is one, else above the cards.
   const currentCard = Boolean(
     state &&
@@ -285,6 +279,7 @@ export function AntigravityAgyAccountRows({
     )
   }
   const savedAccountFallback = t('accounts.antigravity.saved', 'Saved Google account')
+  const selId = profileMode ? state?.selectedAccountId : state?.activeAccountId
   if (savedAccounts.length > 0) {
     cards.push(
       <SavedAccountList
@@ -300,9 +295,7 @@ export function AntigravityAgyAccountRows({
         }
         getSearchText={(account) => agyAccountSearchText(account, savedAccountFallback)}
         renderAccount={(account, orderHandle) => {
-          const active = profileMode
-            ? state?.selectedAccountId === account.id
-            : state?.activeAccountId === account.id
+          const active = selId === account.id
           const needsReauth = profileMode && account.needsReauth === true
           const expiredAt = !profileMode && active ? currentExpiredAt : undefined
           const expired = expiredAt !== undefined
@@ -370,11 +363,9 @@ export function AntigravityAgyAccountRows({
     cards.push(
       <AntigravitySystemDefaultCard
         key="system-default"
-        active={!adc && state.selectedAccountId === null}
-        readOnly={readOnlySystemDefault}
-        email={systemDefaultEmail}
-        runtimeLabel={runtimeLabel ?? t('accounts.antigravity.thisHost', 'this host')}
-        limits={systemLimits}
+        state={state}
+        view={view}
+        runtimeLabel={runtimeLabel}
         error={currentError}
         selecting={selectingId === 'system'}
         busy={busy}
