@@ -24,7 +24,7 @@ type ComposerInitialTargetStateInput = Pick<
   | 'workspaceStatuses'
 >
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { isWorkspaceStatusId } from '../../../../../shared/workspace/status/workspace-statuses'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
 import {
@@ -135,22 +135,13 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
         : null
     )
 
-  const initialFolderProjectGroup = useMemo(
+  const [selectedGroupTarget, setSelectedGroupTarget] = useState<
+    ComposerInitialTargetModel['selectedGroupTarget']
+  >(
     () =>
-      findActionableFolderProjectGroup({
-        projectGroups,
-        groupId: initialProjectGroup?.projectGroupId ?? draftProjectGroupId,
-        hostId: initialProjectGroup?.hostId ?? savedHostId,
-        actionableHostIds
-      }),
-    [projectGroups, initialProjectGroup, draftProjectGroupId, savedHostId, actionableHostIds]
+      initialProjectGroup ??
+      (draftProjectGroupId ? { projectGroupId: draftProjectGroupId, hostId: savedHostId } : null)
   )
-
-  const [selectedGroupTarget, setSelectedGroupTarget] = useState(() =>
-    initialFolderProjectGroup ? folderProjectGroupTarget(initialFolderProjectGroup) : null
-  )
-
-  const initialProjectGroupAppliedRef = useRef(Boolean(initialFolderProjectGroup))
 
   const userSelectedHostRef = useRef(
     Boolean(initialWorkspaceTarget?.hostId || initialWorkspaceTarget?.projectHostSetupId)
@@ -171,20 +162,10 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     [actionableHostIds, projectGroups, selectedGroupTarget]
   )
 
-  if (selectedGroupTarget && !selectedProjectGroup) {
-    setSelectedGroupTarget(null)
+  // Once an older draft resolves to a unique group, keep that host across catalog refreshes.
+  if (selectedGroupTarget?.hostId === null && selectedProjectGroup) {
+    setSelectedGroupTarget(folderProjectGroupTarget(selectedProjectGroup))
   }
-
-  useEffect(() => {
-    if (
-      !selectedGroupTarget &&
-      initialFolderProjectGroup &&
-      !initialProjectGroupAppliedRef.current
-    ) {
-      initialProjectGroupAppliedRef.current = true
-      setSelectedGroupTarget(folderProjectGroupTarget(initialFolderProjectGroup))
-    }
-  }, [initialFolderProjectGroup, selectedGroupTarget])
 
   return {
     draftRepoId,
@@ -204,8 +185,8 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     setSelectedProjectHostSetupOverrideId,
     selectedProjectHostSetupOverrideHostId,
     setSelectedProjectHostSetupOverrideHostId,
+    selectedGroupTarget,
     setSelectedGroupTarget,
-    initialProjectGroupAppliedRef,
     userSelectedHostRef,
     projectError,
     setProjectError,

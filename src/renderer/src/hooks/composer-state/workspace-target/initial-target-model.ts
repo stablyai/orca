@@ -32,8 +32,8 @@ export type ComposerInitialTargetModel = {
   setSelectedProjectHostSetupOverrideHostId: React.Dispatch<
     React.SetStateAction<ExecutionHostId | null>
   >
-  setSelectedGroupTarget: React.Dispatch<React.SetStateAction<FolderProjectGroupTarget | null>>
-  initialProjectGroupAppliedRef: RefObject<boolean>
+  selectedGroupTarget: { projectGroupId: string; hostId: ExecutionHostId | null } | null
+  setSelectedGroupTarget: (target: FolderProjectGroupTarget | null) => void
   userSelectedHostRef: RefObject<boolean>
   projectError: string | null
   setProjectError: React.Dispatch<React.SetStateAction<string | null>>

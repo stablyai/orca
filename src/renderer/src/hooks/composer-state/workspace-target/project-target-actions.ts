@@ -14,7 +14,6 @@ type ProjectTargetActionsInput = Pick<
   | 'defaultWorktreeHostId'
   | 'eligibleRepos'
   | 'handleRepoChange'
-  | 'initialProjectGroupAppliedRef'
   | 'isProjectGroupTarget'
   | 'linkedWorkItem'
   | 'projectGroups'
@@ -68,7 +67,6 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
     defaultWorktreeHostId,
     eligibleRepos,
     handleRepoChange,
-    initialProjectGroupAppliedRef,
     isProjectGroupTarget,
     linkedWorkItem,
     projectGroups,
@@ -174,16 +172,14 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
       if (!group) {
         return false
       }
-      initialProjectGroupAppliedRef.current = true
       applyProjectGroupSelection(group, state.repos, state.projectGroups)
       return true
     },
-    [actionableHostIds, initialProjectGroupAppliedRef, applyProjectGroupSelection]
+    [actionableHostIds, applyProjectGroupSelection]
   )
 
   const handleProjectChange = useCallback(
     (projectId: string): void => {
-      initialProjectGroupAppliedRef.current = true
       const option = projectOptions.find((candidate) => candidate.id === projectId)
       if (projectId.startsWith(NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX)) {
         const nextProjectGroup =
@@ -265,7 +261,6 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
       selectedWorkspaceTarget,
       userSelectedHostRef,
       workspaceHostScope,
-      initialProjectGroupAppliedRef,
       setSelectedGroupTarget,
       setSelectedProjectHostSetupOverrideHostId,
       setSelectedProjectHostSetupOverrideId,

@@ -1,4 +1,3 @@
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useEffect } from 'react'
 import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import type { ComposerModel } from '../composer-model'
@@ -14,7 +13,6 @@ export type DraftTargetSyncInput = Pick<
   | 'eligibleRepos'
   | 'fetchSparsePresets'
   | 'folderSourceRepos'
-  | 'isProjectGroupTarget'
   | 'linkedGitLabIssue'
   | 'linkedGitLabMR'
   | 'linkedIssue'
@@ -26,7 +24,7 @@ export type DraftTargetSyncInput = Pick<
   | 'pendingInitialWorkspaceTarget'
   | 'projectHostSetups'
   | 'repoId'
-  | 'selectedProjectGroup'
+  | 'selectedGroupTarget'
   | 'selectedRepo'
   | 'selectedRepoIsGit'
   | 'selectedWorkspaceTarget'
@@ -49,7 +47,6 @@ export function useDraftTargetSync(state: DraftTargetSyncInput): void {
     eligibleRepos,
     fetchSparsePresets,
     folderSourceRepos,
-    isProjectGroupTarget,
     linkedGitLabIssue,
     linkedGitLabMR,
     linkedIssue,
@@ -61,7 +58,7 @@ export function useDraftTargetSync(state: DraftTargetSyncInput): void {
     pendingInitialWorkspaceTarget,
     projectHostSetups,
     repoId,
-    selectedProjectGroup,
+    selectedGroupTarget,
     selectedRepo,
     selectedRepoIsGit,
     selectedWorkspaceTarget,
@@ -81,20 +78,20 @@ export function useDraftTargetSync(state: DraftTargetSyncInput): void {
     setNewWorkspaceDraft({
       repoId: repoId || null,
       projectId:
-        selectedProjectGroup !== null
+        selectedGroupTarget !== null
           ? null
           : selectedWorkspaceTarget.status === 'ready'
             ? selectedWorkspaceTarget.target.projectId
             : null,
-      projectGroupId: selectedProjectGroup?.id ?? null,
+      projectGroupId: selectedGroupTarget?.projectGroupId ?? null,
       hostId:
-        selectedProjectGroup !== null
-          ? getRepoExecutionHostId(selectedProjectGroup)
+        selectedGroupTarget !== null
+          ? selectedGroupTarget.hostId
           : selectedWorkspaceTarget.status === 'ready'
             ? selectedWorkspaceTarget.target.hostId
             : null,
       projectHostSetupId:
-        selectedProjectGroup !== null
+        selectedGroupTarget !== null
           ? null
           : selectedWorkspaceTarget.status === 'ready'
             ? selectedWorkspaceTarget.target.projectHostSetupId
@@ -128,7 +125,7 @@ export function useDraftTargetSync(state: DraftTargetSyncInput): void {
     note,
     name,
     repoId,
-    selectedProjectGroup,
+    selectedGroupTarget,
     selectedWorkspaceTarget,
     setNewWorkspaceDraft,
     taskSourceContext,
@@ -136,7 +133,7 @@ export function useDraftTargetSync(state: DraftTargetSyncInput): void {
   ])
 
   useEffect(() => {
-    if (isProjectGroupTarget || pendingInitialWorkspaceTarget || repoId) {
+    if (selectedGroupTarget || pendingInitialWorkspaceTarget || repoId) {
       return
     }
     // Prefer the resolved default target (when listed) over the raw first listed repo; pin its setup to avoid duplicate-repo-id drift.
@@ -164,7 +161,7 @@ export function useDraftTargetSync(state: DraftTargetSyncInput): void {
     }
   }, [
     eligibleRepos,
-    isProjectGroupTarget,
+    selectedGroupTarget,
     pendingInitialWorkspaceTarget,
     projectHostSetups,
     repoId,
@@ -175,14 +172,14 @@ export function useDraftTargetSync(state: DraftTargetSyncInput): void {
   ])
 
   useEffect(() => {
-    if (!selectedProjectGroup) {
+    if (!selectedGroupTarget) {
       return
     }
     if (repoId && folderSourceRepos.some((repo) => repo.id === repoId)) {
       return
     }
     setRepoId(folderSourceRepos[0]?.id ?? '')
-  }, [folderSourceRepos, repoId, selectedProjectGroup, setRepoId])
+  }, [folderSourceRepos, repoId, selectedGroupTarget, setRepoId])
 
   // Load presets before sparse mode: its Advanced dropdown is always visible.
   useEffect(() => {
