@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { connect } from 'node:net'
 import { BrowserNetworkTunnelSession } from '../main/browser/network/tunnels/browser-network-tunnel-session'
+import { connectBrowserNetworkDirectTarget } from '../shared/browser/network/tunnels/browser-network-direct-connect'
 import {
   BROWSER_NETWORK_RELAY_FLOW_CONTROL,
   BROWSER_NETWORK_RELAY_WRITER_LIMITS
@@ -31,7 +31,7 @@ function main(): void {
   const session = new BrowserNetworkTunnelSession({
     tunnelGeneration: 1,
     flowControl: BROWSER_NETWORK_RELAY_FLOW_CONTROL,
-    connect: (target) => connect({ ...target, allowHalfOpen: true }),
+    connect: connectBrowserNetworkDirectTarget,
     sendBinary: (frame) => writer.send(frame),
     onClose: shutdown
   })
