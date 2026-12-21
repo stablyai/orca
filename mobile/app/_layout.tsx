@@ -112,7 +112,7 @@ function NotificationViewingTracker() {
     hostId?: string
     worktreeId?: string
     executionHost?: string
-    expectedPeerFingerprint?: string
+    expectedPeerFingerprint?: string | string[]
     environmentId?: string
     sessionId?: string
   }>()

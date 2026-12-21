@@ -23,7 +23,7 @@ export function notificationViewingOfRoute(
     hostId?: string
     worktreeId?: string
     executionHost?: string
-    expectedPeerFingerprint?: string
+    expectedPeerFingerprint?: string | string[]
     environmentId?: string
     sessionId?: string
   }
@@ -45,7 +45,8 @@ export function notificationViewingOfRoute(
   }
   if (pathname.includes('/session/') && typeof worktreeId === 'string') {
     // Alerts identify the relay alias, which may now point to a different peer.
-    if (params.expectedPeerFingerprint) {
+    const peer = params.expectedPeerFingerprint
+    if (Array.isArray(peer) ? peer.some(Boolean) : peer) {
       return null
     }
     return { hostId, worktreeId, ...(typeof executionHost === 'string' ? { executionHost } : {}) }
