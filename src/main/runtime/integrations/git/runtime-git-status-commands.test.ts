@@ -7,6 +7,8 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeGitCommandHost, RuntimeGitTarget } from './runtime-git-command-target'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
+import { RuntimeGitCommands } from './orca-runtime-git'
+import { GIT_METHODS } from '../../rpc/methods/source-control/git/git'
 import { RuntimeGitStatusCommands } from './runtime-git-status-commands'
 
 function targetFor(
@@ -102,4 +104,40 @@ describe('RuntimeGitStatusCommands.getRuntimeGitStatus', () => {
       'nested/nested.txt'
     ])
   })
+})
+
+it('keeps overlapping paired stages on the checkout selected for each user act', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'paired-stage-'))
+  try {
+    const paths = ['first', 'second'].map((name) => {
+      const path = join(root, name)
+      execFileSync('git', ['init', '-q', path])
+      writeFileSync(join(path, name), name)
+      return path
+    })
+    const pending = paths.map((path) => targetFor(path, 'git'))
+    const runtime = new RuntimeGitCommands({
+      getRuntimeSettings: () => ({}),
+      resolveRuntimeGitTarget: async () => {
+        const selected = pending.shift()
+        if (!selected) {
+          throw new Error('No active checkout remains')
+        }
+        return selected
+      }
+    })
+    const stage = GIT_METHODS.find((method) => method.name === 'git.stage')!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stage only consumes the Git commands on the runtime.
+    const context = { runtime } as unknown as Parameters<typeof stage.handler>[1]
+    await Promise.all(
+      ['first', 'second'].map((filePath) =>
+        stage.handler({ worktree: 'active', filePath }, context)
+      )
+    )
+    expect(
+      paths.map((path) => execFileSync('git', ['ls-files'], { cwd: path, encoding: 'utf8' }))
+    ).toEqual(['first\n', 'second\n'])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

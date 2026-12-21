@@ -9,7 +9,7 @@ import { defineGitUserActMethod } from './git-user-act-method'
 // Why the caller: an operation's status and Undo answer only the client that started it.
 function localBaseBranchSyncCall(
   operation: { worktree: string; repoId: string; operationId: string },
-  context: RpcContext
+  context: Pick<RpcContext, 'pairedDeviceId' | 'clientId'>
 ): LocalBaseBranchSyncCall {
   return {
     ...operation,

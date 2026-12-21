@@ -108,13 +108,13 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitContinueRebase,
     handler: async (params, { runtime }) => {
-      const run = () =>
-        runtime.continueRuntimeGitRebase(params.worktree, params.action, {
+      const run = (commands: Pick<typeof runtime, 'continueRuntimeGitRebase'>) =>
+        commands.continueRuntimeGitRebase(params.worktree, params.action, {
           expected: params.expected
         })
       // An effect sends `inspect` unasked, so it stays passive; Continue and Skip are user acts.
       return params.action === 'inspect'
-        ? run()
+        ? run(runtime)
         : runtime.runRuntimeGitUserAct(params.worktree, run)
     }
   }),
