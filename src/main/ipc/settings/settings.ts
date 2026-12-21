@@ -128,13 +128,18 @@ export function registerSettingsHandlers(
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
     const { handleSettingsSet } = await import('./settings-set-handler')
-    const { sanitizedArgs, before, result } = await handleSettingsSet(
+    const { sanitizedArgs, before, result, hookResult } = await handleSettingsSet(
       store,
       agentAwakeService,
       event,
       args,
       pendingRailSaves
     )
+    if (hookResult) {
+      const { sendAgentHookEnableResult } =
+        await import('../../agent-hooks/installation/agent-hook-enable-result')
+      sendAgentHookEnableResult(event.sender.id, hookResult.targets, true, hookResult.statuses)
+    }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
       applyAppIcon(result.appIcon)

@@ -7,7 +7,7 @@ import {
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import type { Store } from '../../persistence/loading-store/store'
+import { saveAgentHookEdit } from './agent-hook-settings-transition'
 
 export function sendAgentHookEnableResult(
   originWebContentsId: number | undefined,
@@ -34,7 +34,7 @@ export function sendAgentHookEnableResult(
 
 /** A Settings list row: turns one agent's CLI hooks on or off, merged with the saved selection. */
 export async function setAgentHookRow(
-  store: Store,
+  store: Parameters<typeof saveAgentHookEdit>[0],
   args: unknown,
   originWebContentsId: number
 ): Promise<void> {
@@ -46,7 +46,6 @@ export async function setAgentHookRow(
   if (!agent || typeof enabled !== 'boolean' || !readAgentHookAdmission(store.getSettings())) {
     throw new Error('Invalid agent hook row')
   }
-  const { saveAgentHookEdit } = await import('./agent-hook-settings-transition')
-  const saved = await saveAgentHookEdit(store, {}, undefined, { agent, enabled })
-  sendAgentHookEnableResult(originWebContentsId, saved.targets, enabled, saved.statuses)
+  const { hookResult } = await saveAgentHookEdit(store, {}, { agent, enabled })
+  sendAgentHookEnableResult(originWebContentsId, hookResult.targets, enabled, hookResult.statuses)
 }

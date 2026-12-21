@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Store } from '../../persistence/loading-store/store'
 import { setAgentHookRow } from './agent-hook-enable-result'
 
 vi.mock('electron', () => ({
@@ -8,33 +7,28 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] }
 }))
 
-type Saved = Partial<GlobalSettings>
-
-// Applies each save to whatever is current when it lands, like the profile store's serialized flush.
-function profile(initial: Saved): { store: Store; saved: () => Saved; writes: () => number } {
-  let settings = initial
+// Derives each save from whatever is current when it lands, like the profile store's serialized flush.
+function profile(initial: Partial<GlobalSettings>) {
+  let settings = initial as GlobalSettings
   let writes = 0
-  const fake = {
+  const store = {
     getSettings: () => settings,
     updateSettingsAndFlush: async (
-      updates: Saved,
-      options?: { shouldUpdate?: (current: Saved) => boolean }
+      updates: Partial<GlobalSettings>,
+      options?: { deriveUpdates?: (current: GlobalSettings) => Partial<GlobalSettings> }
     ) => {
       await Promise.resolve()
-      if (options?.shouldUpdate && !options.shouldUpdate(settings)) {
-        return settings
-      }
       writes++
-      settings = { ...settings, ...updates }
+      settings = { ...settings, ...updates, ...options?.deriveUpdates?.(settings) }
       return settings
     }
   }
-  return { store: fake as unknown as Store, saved: () => settings, writes: () => writes }
+  return { store, saved: () => settings, writes: () => writes }
 }
 
-const admitted = (selectedHookIds: string[]): Saved => ({
+const admitted = (selectedHookIds: ('pi' | 'opencode' | 'omp')[]): Partial<GlobalSettings> => ({
   agentStatusHooksEnabled: true,
-  agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: selectedHookIds as never }
+  agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds }
 })
 
 describe('setAgentHookRow', () => {
@@ -44,12 +38,10 @@ describe('setAgentHookRow', () => {
       setAgentHookRow(store, { agent: 'opencode', enabled: true }, 1),
       setAgentHookRow(store, { agent: 'omp', enabled: true }, 2)
     ])
-    expect(saved().agentStatusHooksEnabled).toBe(true)
-    expect(
-      new Set(
-        saved().agentHookAdmission?.version === 3 ? saved().agentHookAdmission.selectedHookIds : []
-      )
-    ).toEqual(new Set(['pi', 'opencode', 'omp']))
+    expect(saved()).toMatchObject({
+      agentStatusHooksEnabled: true,
+      agentHookAdmission: { version: 3, selectedHookIds: ['pi', 'opencode', 'omp'] }
+    })
   })
 
   it('keeps the switch on when the last row is turned off', async () => {
