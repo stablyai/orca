@@ -54,3 +54,14 @@ export function hasProseLetter(text: string, letter: RegExp): boolean {
 export function proseDirection(text: string): 'rtl' | 'auto' {
   return hasProseLetter(text, ARABIC_SCRIPT_LETTER) ? 'rtl' : 'auto'
 }
+
+export function proseDirectionProps(text: string): {
+  dir: 'rtl' | 'ltr' | 'auto'
+  style: { unicodeBidi: 'isolate' | 'plaintext' }
+} {
+  const prose = proseDirection(text)
+  // Why: dir=auto would read a quoted Persian letter and flip an English-led line, so Latin-first lines read left to right.
+  const first = withoutQuotedSpans(text).match(/\p{L}/u)?.[0]
+  const dir = prose === 'rtl' ? 'rtl' : first && LATIN_LETTER.test(first) ? 'ltr' : 'auto'
+  return { dir, style: { unicodeBidi: dir === 'auto' ? 'plaintext' : 'isolate' } }
+}

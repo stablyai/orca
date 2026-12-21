@@ -1,1 +1,4 @@
-export { proseDirection as nativeChatProseDirection } from '@/lib/text/prose-direction'
+export {
+  proseDirection as nativeChatProseDirection,
+  proseDirectionProps as nativeChatProseProps
+} from '@/lib/text/prose-direction'

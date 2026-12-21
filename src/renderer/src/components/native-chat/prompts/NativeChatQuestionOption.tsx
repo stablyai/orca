@@ -1,9 +1,10 @@
 import { Check } from 'lucide-react'
+import { nativeChatProseProps } from '@/components/native-chat/native-chat-prose-direction'
+import { NativeChatProse } from '@/components/native-chat/NativeChatProse'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
 import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
-import { detectMarkdownTextDirection } from '@/components/comment-markdown/markdown-text-direction'
 
 // Stable, so it runs when the preview opens rather than on every render; the option list is height-capped.
 function revealPreview(element: HTMLDivElement | null): void {
@@ -82,8 +83,8 @@ export function NativeChatQuestionOption({
         </span>
         <span className="min-w-0 flex-1">
           <span
-            dir={detectMarkdownTextDirection(shown)}
-            className="block break-words text-sm font-medium"
+            {...nativeChatProseProps(shown)}
+            className="block break-words text-start text-sm font-medium [unicode-bidi:plaintext]"
           >
             {recommended ? <span className="sr-only">{label}</span> : null}
             <span aria-hidden={recommended || undefined}>{shown}</span>
@@ -98,11 +99,8 @@ export function NativeChatQuestionOption({
             ) : null}
           </span>
           {description ? (
-            <span
-              dir={detectMarkdownTextDirection(description)}
-              className="mt-px block whitespace-pre-wrap break-words text-[length:calc(var(--text-sm)*13/14)] leading-snug text-muted-foreground"
-            >
-              {description}
+            <span className="mt-px block break-words text-[length:calc(var(--text-sm)*13/14)] leading-snug text-muted-foreground">
+              <NativeChatProse text={description} />
             </span>
           ) : null}
         </span>
