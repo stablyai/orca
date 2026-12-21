@@ -1142,6 +1142,7 @@
         "neverHeading_other": "Jamais enregistrés pour {{count}} sites",
         "neverHeading_many": "Jamais enregistrés pour {{count}} sites",
         "removeNever": "Retirer",
+        "importBlockedByTeam": "L’importation de mots de passe est désactivée par votre équipe.",
         "importFailed": "Impossible d'importer les mots de passe",
         "importDuplicates": "{{count}} déjà enregistrés",
         "importConflicts": "{{count}} conservés, car un autre mot de passe est enregistré",
@@ -1717,6 +1718,14 @@
         "hooksStillPresent": "Des hooks Orca sont toujours présents dans ce fichier.",
         "otherBuildUsesHooks": "{{otherBuild}} utilise toujours ces hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} les utilise toujours.",
+        "daemonsUnverified": "Impossible de vérifier quels daemons de terminal sont en cours d’exécution.",
+        "daemonStopUnconfirmed": "Impossible de confirmer l’arrêt du processus d’arrière-plan du terminal.",
+        "daemonReplaced": "Un autre daemon de terminal a démarré. Vérifiez à nouveau le plan de désinstallation.",
+        "retiredMacServiceStopUnconfirmed": "Impossible de confirmer l’arrêt de l’ancien service de terminal macOS.",
+        "daemonStillRunning": "Le processus d’arrière-plan du terminal est toujours en cours d’exécution.",
+        "macServicePidUnverified": "Impossible de vérifier le PID du service de terminal macOS",
+        "macServicesTooMany": "Trop de services de terminal macOS pour une récupération sûre",
+        "macServiceReleaseFailed": "Impossible de décharger le service de terminal macOS.",
         "stillInstalledUnits": "Toujours installés : {{units}}",
         "stillUsedByAgents": "Toujours utilisé par {{names}}.",
         "unverifiedDaemon": "Orca n’a pas pu vérifier l’identifiant du processus. Arrêtez manuellement le processus d’arrière-plan du terminal."
@@ -31748,14 +31757,6 @@
       "mentionLabelChat": "Bot mentionné : {{name}}, chat"
     },
     "newChatWithAgent": "Nouveau chat avec {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "Passer {{name}} à {{agent}} ?",
-      "description": "Le Home Chat de {{name}} repart de zéro avec {{agent}}. La conversation actuelle reste dans l’historique.",
-      "kept": "Conservés : âme, mémoire, automatisations, connecteurs",
-      "notKept": "Non conservée : la conversation actuelle",
-      "threads": "Les fils Slack liés à un chat Orca existant gardent l’agent de ce chat",
-      "action": "Passer à {{agent}}"
-    },
     "upcoming": {
       "empty": "Demandez à {{name}} dans le chat d’exécuter quelque chose selon un horaire ou lorsqu’un événement se produit.",
       "lookFirst": "Après votre premier chat · puis {{every}}",
@@ -35667,7 +35668,7 @@
     "homeAgentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
       "action": "Passer à {{agent}}",
-      "body": "Ce chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les autres chats et fils Slack ne changeront pas."
+      "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les autres chats et fils Slack ne changeront pas."
     },
     "followUpsChangeNotice": {
       "title": "Nouveau : les bots lisent plus tôt",
@@ -36673,6 +36674,10 @@
   },
   "projectSetup": {
     "absolutePath": "Le chemin du projet doit être un chemin absolu",
+    "folderDoesNotExist": "Le dossier n’existe pas : {{path}}. Choisissez un dossier existant.",
+    "pathNotFolder": "Le chemin n’est pas un dossier : {{path}}. Choisissez plutôt un dossier.",
+    "sourceIdentityUnconfirmed": "Impossible de confirmer l’identité du projet sur l’hôte source.",
+    "folderInaccessible": "Impossible d’accéder au dossier : {{path}}. Vérifiez ses autorisations et réessayez.",
     "folderAlreadyLinked": "Ce dossier est déjà lié à un autre projet.",
     "folderRequired": "Un projet de dossier doit être lié à un dossier sur l’hôte sélectionné.",
     "ambiguousSourceFolder": "Impossible d’identifier un dossier source unique. Sélectionnez de nouveau le projet.",

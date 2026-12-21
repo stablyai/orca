@@ -1557,6 +1557,7 @@
         "delete": "刪除…",
         "neverHeading_other": "{{count}} 個網站設為永不儲存",
         "removeNever": "移除",
+        "importBlockedByTeam": "你的團隊已關閉密碼匯入功能。",
         "importFailed": "無法匯入密碼",
         "importDuplicates": "{{count}} 個已儲存過",
         "importConflicts": "{{count}} 個已存有不同的密碼，因此保留原有密碼",
@@ -2474,6 +2475,14 @@
         "hooksStillPresent": "此檔案中仍有 Orca 鉤子。",
         "otherBuildUsesHooks": "{{otherBuild}} 仍在使用這些鉤子。",
         "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它們。",
+        "daemonsUnverified": "無法確認目前有哪些終端機常駐程式正在執行。",
+        "daemonStopUnconfirmed": "無法確認終端機背景行程是否已停止。",
+        "daemonReplaced": "另一個終端機常駐程式已啟動。請重新檢閱解除安裝計畫。",
+        "retiredMacServiceStopUnconfirmed": "無法確認 macOS 上不再使用的終端機服務是否已停止。",
+        "daemonStillRunning": "終端機背景行程仍在執行。",
+        "macServicePidUnverified": "無法驗證 macOS 終端機服務的行程 ID",
+        "macServicesTooMany": "macOS 終端機服務過多，無法安全復原",
+        "macServiceReleaseFailed": "無法解除載入 macOS 終端機服務。",
         "stillInstalledUnits": "仍處於安裝狀態：{{units}}",
         "stillUsedByAgents": "{{names}} 仍在使用。",
         "unverifiedDaemon": "Orca 無法驗證行程 ID。請手動停止終端機背景行程。"
@@ -31051,14 +31060,6 @@
       "mentionLabelChat": "已提及機器人：{{name}}，聊天"
     },
     "newChatWithAgent": "與 {{name}} 的新聊天 · {{agent}}",
-    "agentSwitch": {
-      "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
-      "description": "{{name}} 的 Home Chat 將在 {{agent}} 上重新開始。目前的對話會保留在歷史記錄中。",
-      "kept": "保留：靈魂、記憶、自動化、連接器",
-      "notKept": "不保留：目前的對話",
-      "threads": "已有 Orca 聊天的 Slack 討論串會繼續使用該聊天的代理程式",
-      "action": "切換到 {{agent}}"
-    },
     "avatar": {
       "intake": {
         "tooBig": "該圖片超過 10 MB。",
@@ -34890,7 +34891,7 @@
     "homeAgentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "action": "切換到 {{agent}}",
-      "body": "此聊天、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
+      "body": "Home Chat、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
     },
     "followUpsChangeNotice": {
       "title": "新變化：機器人會更早讀取訊息",
@@ -35996,6 +35997,10 @@
   },
   "projectSetup": {
     "absolutePath": "專案路徑必須是絕對路徑",
+    "folderDoesNotExist": "資料夾不存在：{{path}}。請選擇現有的資料夾。",
+    "pathNotFolder": "路徑不是資料夾：{{path}}。請改選資料夾。",
+    "sourceIdentityUnconfirmed": "無法確認來源主機上的專案身分。",
+    "folderInaccessible": "無法存取資料夾：{{path}}。請檢查權限後再試一次。",
     "folderAlreadyLinked": "這個資料夾已連結到其他專案。",
     "folderRequired": "資料夾專案必須連結到所選主機上的資料夾。",
     "ambiguousSourceFolder": "無法確定哪個資料夾是來源。請重新選取專案。",

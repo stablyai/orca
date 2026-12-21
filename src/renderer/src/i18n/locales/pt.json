@@ -2493,6 +2493,7 @@
         "neverHeading_other": "Nunca salvo em {{count}} sites",
         "neverHeading_many": "Nunca salvo em {{count}} sites",
         "removeNever": "Remover",
+        "importBlockedByTeam": "A importação de senhas foi desativada pela sua equipe.",
         "importFailed": "Não foi possível importar senhas",
         "importDuplicates": "{{count}} já salvo",
         "importConflicts": "{{count}} mantido porque uma senha diferente foi salva",
@@ -3370,6 +3371,14 @@
         "hooksStillPresent": "Os hooks do Orca ainda estão neste arquivo.",
         "otherBuildUsesHooks": "{{otherBuild}} ainda usa estes hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} ainda os usa.",
+        "daemonsUnverified": "Não foi possível verificar quais daemons do terminal estão em execução.",
+        "daemonStopUnconfirmed": "Não foi possível confirmar que o processo em segundo plano do terminal foi interrompido.",
+        "daemonReplaced": "Outro daemon do terminal foi iniciado. Revise o plano de desinstalação novamente.",
+        "retiredMacServiceStopUnconfirmed": "Não foi possível confirmar se o antigo serviço de terminal do macOS foi encerrado.",
+        "daemonStillRunning": "O processo em segundo plano do terminal ainda está em execução.",
+        "macServicePidUnverified": "Não foi possível verificar o PID do serviço de terminal do macOS",
+        "macServicesTooMany": "O número de serviços de terminal do macOS é alto demais para uma recuperação segura",
+        "macServiceReleaseFailed": "Não foi possível remover o registro do serviço de terminal do macOS.",
         "stillInstalledUnits": "Ainda instalados: {{units}}",
         "stillUsedByAgents": "Ainda usado por {{names}}.",
         "unverifiedDaemon": "O Orca não conseguiu verificar o ID do processo. Pare manualmente o processo em segundo plano do terminal."
@@ -34868,14 +34877,6 @@
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
     "newChatWithAgent": "Novo chat com {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "Trocar {{name}} para {{agent}}?",
-      "description": "O Home Chat de {{name}} começa do zero em {{agent}}. A conversa atual fica no histórico.",
-      "kept": "Mantido: alma, memória, automações, conectores",
-      "notKept": "Não mantido: a conversa atual",
-      "threads": "Threads do Slack que já têm um chat do Orca mantêm o agente desse chat",
-      "action": "Trocar para {{agent}}"
-    },
     "accessRequest": {
       "toast": "{{person}} pediu acesso a {{name}}",
       "toastMany": "{{count}} pessoas pediram acesso aos seus bots",
@@ -35583,7 +35584,7 @@
     "homeAgentSwitch": {
       "title": "Trocar {{name}} para {{agent}}?",
       "action": "Trocar para {{agent}}",
-      "body": "Este chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
+      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
     },
     "followUpsChangeNotice": {
       "title": "Novo: bots leem mais cedo",
@@ -36683,6 +36684,10 @@
   },
   "projectSetup": {
     "absolutePath": "O caminho do projeto deve ser um caminho absoluto",
+    "folderDoesNotExist": "A pasta não existe: {{path}}. Escolha uma pasta existente.",
+    "pathNotFolder": "O caminho não é uma pasta: {{path}}. Escolha uma pasta.",
+    "sourceIdentityUnconfirmed": "Não foi possível confirmar a identidade do projeto no host de origem.",
+    "folderInaccessible": "Não é possível acessar a pasta: {{path}}. Verifique as permissões e tente novamente.",
     "folderAlreadyLinked": "Esta pasta já está vinculada a outro projeto.",
     "folderRequired": "Um projeto de pasta deve ser vinculado a uma pasta no host selecionado.",
     "ambiguousSourceFolder": "Não foi possível identificar uma única pasta de origem. Selecione o projeto novamente.",
