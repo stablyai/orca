@@ -38,20 +38,33 @@ function idsOf(list: unknown): Set<unknown> {
   return new Set(Array.isArray(list) ? list.map(rowId) : [])
 }
 
+function normalizeMergedEditorFilePath(filePath: string): string {
+  if (
+    /^[a-zA-Z]:[\\/]/.test(filePath) ||
+    filePath.startsWith('\\\\') ||
+    filePath.startsWith('//')
+  ) {
+    return filePath.replace(/\\/g, '/').toLowerCase()
+  }
+  return filePath
+}
+
 function mergeEditorFiles(
   kept: PersistedOpenFile[] = [],
   moved: PersistedOpenFile[] = []
 ): PersistedOpenFile[] {
   const files = new Map<string, PersistedOpenFile>()
   for (const file of [...kept, ...moved]) {
-    const key = editorFileKey(file)
+    const key = editorFileKey({
+      filePath: normalizeMergedEditorFilePath(file.filePath),
+      runtimeEnvironmentId: file.runtimeEnvironmentId
+    })
     const existing = files.get(key)
     // A clean tab must not displace the only unsaved copy.
-    if (
-      !existing ||
-      (existing.dirtyDraftContent === undefined && file.dirtyDraftContent !== undefined)
-    ) {
+    if (!existing) {
       files.set(key, file)
+    } else if (existing.dirtyDraftContent === undefined && file.dirtyDraftContent !== undefined) {
+      files.set(key, { ...file, filePath: existing.filePath })
     }
   }
   return [...files.values()]

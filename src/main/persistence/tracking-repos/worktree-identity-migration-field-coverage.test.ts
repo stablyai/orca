@@ -44,9 +44,9 @@ describe('migrateWorktreeIdentity worktree-reference coverage', () => {
   it('preserves unsaved files when Windows startup merges two spellings of a checkout', () => {
     const oldId = 'repo::C:\\work\\app'
     const newId = 'repo::C:/work/app'
-    const file = (worktreeId: string, name: string) => ({
+    const file = (worktreeId: string, name: string, filePath = `C:/work/app/${name}`) => ({
       worktreeId,
-      filePath: `C:/work/app/${name}`,
+      filePath,
       relativePath: name,
       language: 'typescript'
     })
@@ -59,8 +59,11 @@ describe('migrateWorktreeIdentity worktree-reference coverage', () => {
           file(newId, 'shared.ts')
         ],
         [oldId]: [
-          { ...file(oldId, 'shared.ts'), dirtyDraftContent: 'edited' },
-          { ...file(oldId, 'notes.ts'), dirtyDraftContent: 'unsaved' }
+          {
+            ...file(oldId, 'shared.ts', 'c:\\work\\app\\shared.ts'),
+            dirtyDraftContent: 'edited'
+          },
+          { ...file(oldId, 'notes.ts', 'C:\\work\\app\\notes.ts'), dirtyDraftContent: 'unsaved' }
         ]
       }
     })
@@ -70,7 +73,7 @@ describe('migrateWorktreeIdentity worktree-reference coverage', () => {
       [newId]: [
         { ...file(newId, 'main.ts'), dirtyDraftContent: '' },
         { ...file(newId, 'shared.ts'), dirtyDraftContent: 'edited' },
-        { ...file(newId, 'notes.ts'), dirtyDraftContent: 'unsaved' }
+        { ...file(newId, 'notes.ts', 'C:\\work\\app\\notes.ts'), dirtyDraftContent: 'unsaved' }
       ]
     })
   })
