@@ -204,7 +204,11 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
   })
 }
 
-/** Only a notice the asker already read needs a correction. Later answers follow a payload, not a notice. */
+export function botRequestNoticePayload(requestId: string): string {
+  return JSON.stringify({ botRequestNotice: requestId })
+}
+
+/** Only a notice the asker already read needs a correction. A later answer supersedes the marker. */
 export function retireBotRequestNotice(
   db: OrchestrationDb,
   requestId: string,
@@ -212,9 +216,9 @@ export function retireBotRequestNotice(
   route: { sender: string } | { conversationId: string }
 ): boolean {
   const notice = db.db
-    .prepare(`SELECT m.id, m.read, m.payload IS NULL AS is_notice FROM messages m INDEXED BY idx_thread
+    .prepare(`SELECT m.id, m.read, m.payload FROM messages m INDEXED BY idx_thread
     LEFT JOIN peer_mail_messages peer ON peer.message_id=m.id
-    WHERE m.thread_id=? AND m.reply_to=? AND m.type='status'
+    WHERE m.thread_id=? AND m.reply_to=? AND m.type='status' AND m.payload IS NOT NULL
       AND peer.conversation_id IS ? AND (peer.conversation_id IS NOT NULL OR m.from_handle=?)
     ORDER BY m.rowid DESC LIMIT 1`)
     .get(
@@ -223,7 +227,7 @@ export function retireBotRequestNotice(
       'conversationId' in route ? route.conversationId : null,
       'sender' in route ? route.sender : null
     )
-  if (typeof notice?.id !== 'string' || notice.is_notice !== 1) {
+  if (typeof notice?.id !== 'string' || notice.payload !== botRequestNoticePayload(requestId)) {
     return false
   }
   db.markAsReadAndDelivered([notice.id], { kind: 'reply' })

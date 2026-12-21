@@ -95,6 +95,30 @@ describe('questions asked of an agent on a paired computer', () => {
       localParty: 'term_asker',
       localPaneKey: null
     }).conversation_id
+  it('a late paired answer retires the notice without consuming another status reply', () => {
+    asked('msg_q')
+    const conversation = db.getPeerMailConversation(conversationId())!
+    const reply = {
+      senderLabel: 'worker',
+      fromAddress: 'term_b',
+      subject: 'Re: question',
+      body: 'status',
+      threadId: 'msg_q',
+      replyTo: 'msg_q'
+    }
+    storePeerReply(runtime, db, conversation, 'msg_notice', {
+      ...reply,
+      notice: { requestId: 'msg_q' }
+    })
+    storePeerReply(runtime, db, conversation, 'msg_status', reply)
+    storePeerReply(runtime, db, conversation, 'msg_answer', {
+      ...reply,
+      botAnswer: { requestId: 'msg_q', view: { next: 'received' } }
+    })
+    expect(db.getMessageById('msg_notice')?.read).toBe(1)
+    expect(db.getMessageById('msg_status')?.read).toBe(0)
+  })
+
   const open = () =>
     db.db
       .prepare('SELECT message_id FROM peer_questions_out WHERE awaiting = 1 ORDER BY rowid')
