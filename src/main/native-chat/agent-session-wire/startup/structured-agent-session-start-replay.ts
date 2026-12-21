@@ -132,8 +132,11 @@ export function structuredAgentSessionStartReplay(
       let launched =
         result.replayAccount ??
         children.find((child) => child.generation === result.startKey)?.accountHome
-      if (key === 'codex-relay-no-spawn' && launched && startedFor) {
-        launched = pinSendReplayAccount(context, sessionId, startedFor, launched)
+      if (key === 'codex-relay-no-spawn') {
+        if (!launched || !replayAccountIdentityCurrent(launched, true)) {
+          return refuse(result, key, 'accountChanged')
+        }
+        launched = pinSendReplayAccount(context, sessionId, startedFor!, launched)
       }
       pending = { key, answer: result, ...(launched ? { launched } : {}) }
       log(key, { decision: 'replay' })
