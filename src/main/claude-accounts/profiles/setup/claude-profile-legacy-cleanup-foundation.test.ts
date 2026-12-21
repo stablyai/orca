@@ -171,10 +171,8 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     const txId2 = await io.writePrivateJsonAtomic(mvCtx, txPath, baseRec())
     const repl = join(root, 'foreign-tx.json')
     wr(repl, 'replacement-tx')
-    const hTx = once(
-      (a) => a === txPath,
-      () => fs.renameSync(repl, txPath)
-    )
+    const onTx = (a: string) => a === txPath
+    const hTx = once(onTx, () => fs.renameSync(repl, txPath))
     const r2 = await ret(txId2, { ...baseCtx, ...mkMv(rDir, hTx) })
     eq([r2, rd(txPath)], ['refused', 'replacement-tx'])
     const txId3 = await io.writePrivateJsonAtomic(mvCtx, txPath, baseRec())
@@ -226,7 +224,7 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     const mp = paths.claudeProfileMarkerPath(profile)
     const [hp, sp, lp] = [`${mp}.held`, `${mp}.stage`, `${mp}.lock`]
     const unv = { version: 1, accountId: 'acct1', runtime: 'host' }
-    const [v1, v2, v3, v4] = [1, 2, 3, 4].map((n) => ({ ...unv, cleanupVersion: n }))
+    const [v1, v2, v3, v4, v6] = [1, 2, 3, 4, 6].map((n) => ({ ...unv, cleanupVersion: n }))
     const pub = (cv: number, hook?: Hook, id = homeId) => {
       const o = { profile, cleanupVersion: cv, expectedHomeIdentity: id, ...mkMv(rDir, hook) }
       return io.publishClaudeProfileMarker(o)
@@ -239,6 +237,18 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
       await rejC(pub(cv, h), 'retained-conflict')
       eq(init ? [rdJ(mp), idOf(mp)] : [ex(mp)], init ? [init, origId] : [false])
       void (eq([ex(hp), rdJ(sp), idOf(sp)], [false, v1, subId]), rm(sp))
+    }
+    const onRb = (a: string, b: string) => a === mp && b === sp
+    for (const [init, cv] of [v4, null].map((x, i) => [x, i ? 2 : 5] as const)) {
+      void (init ? wrJ(mp, init) : rm(mp))
+      const [sub, hi] = ['s', '6'].map((k) => join(root, `rb-${k}-${cv}.json`))
+      const [hiId, ren] = [(wrJ(sub, v1), wrJ(hi, v6), idOf(hi)), fs.renameSync]
+      const [h1, h2] = [once(onStg, () => ren(sub, sp)), once(onRb, () => ren(hi, mp))]
+      const h: Hook = (a, b) => (h1(a, b), h2(a, b))
+      for (const hk of [h, undefined]) {
+        const got = [await pub(cv, hk), rdJ(mp), idOf(mp), ex(hp), ex(sp)]
+        eq(got, ['preserved-higher', v6, hiId, false, false])
+      }
     }
     for (const liveRec of [unv, v1]) {
       void (wrJ(mp, liveRec), wr(lp, 'FOREIGN'), fs.utimesSync(lp, 0, 0))
