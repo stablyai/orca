@@ -31,6 +31,25 @@ vi.mock('electron', () => ({
 }))
 
 const CLAUDE_COMPOSER = '\x1b[?2031h\x1b[?2004h│ ❯  │\x1b[?25h'
+const CODEX_PLAN_MENU = [
+  '  Proposed plan: fix the config restore',
+  '',
+  '  implement this plan?',
+  '  > 1. Yes, implement this plan',
+  '    2. No, stay in plan mode',
+  '  enter select · esc back'
+].join('\r\n')
+
+const CODEX_READY_SCREEN = [
+  '\x1b[2J\x1b[H',
+  '>_ OpenAI Codex (v0.158.0)',
+  '',
+  '  model:     gpt-5.2-codex   /model to change',
+  '  directory: /Users/welpher/coding/orca',
+  '',
+  '› Ask Codex to do anything',
+  '  ? for shortcuts'
+].join('\r\n')
 
 async function reattachedIdleClaude() {
   vi.useFakeTimers()
@@ -40,7 +59,38 @@ async function reattachedIdleClaude() {
   await runtime.listTerminals()
   // A restart reattached this idle process: its composer was drawn before Orca started, and its
   // status comes back from its last hook report.
-  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({ state: 'done' })
+  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({
+    state: 'done',
+    turnEndedAt: Date.now()
+  })
+  runtime.startReattachedOutputClock(PTY_ID)
+  runtime.restoreReattachedAgentStatus(PTY_ID)
+  await vi.advanceTimersByTimeAsync(0)
+  await runtime.serializeMainTerminalBuffer(PTY_ID)
+  return { db, ...harness }
+}
+
+async function reattachedCodex(
+  report: {
+    state: string
+    sessionBoundary?: boolean
+    turnEndedAt?: number
+    hookEventName?: string
+    agentType?: string
+    hostTurn?: { currentTurnKey: string; completed?: { turnKey: string } }
+  } | null,
+  retainedText?: string
+) {
+  vi.useFakeTimers()
+  const db = new OrchestrationDb(':memory:')
+  const harness = await createRuntime(db, { launchAgent: 'codex', foregroundProcess: 'codex' })
+  const { runtime } = harness
+  await runtime.listTerminals()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test names only the payload pick the read returns.
+  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue(report as never)
+  if (retainedText !== undefined) {
+    runtime.seedTerminalRestoreTail(PTY_ID, { text: retainedText })
+  }
   runtime.startReattachedOutputClock(PTY_ID)
   runtime.restoreReattachedAgentStatus(PTY_ID)
   await vi.advanceTimersByTimeAsync(0)
@@ -151,6 +201,7 @@ describe('orchestration mailbox crash recovery', () => {
     // Reattached agy pane whose last saved hook row had mainAgent done while subagents still ran.
     vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({
       state: 'working',
+      turnEndedAt: Date.now() - 5_000,
       mainAgent: { state: 'done', stateStartedAt: Date.now() - 5_000 }
     })
     runtime.seedHeadlessTerminal(PTY_ID, '', { cols: 120, rows: 40 })
@@ -193,6 +244,128 @@ describe('orchestration mailbox crash recovery', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
     expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    db.close()
+  })
+
+  it('delivers to a reattached Codex whose rest was restated after a completed turn', async () => {
+    // Its saved row says done + sessionBoundary: at rest, not a startup, but no trusted-screen rules.
+    const { db, runtime, write } = await reattachedCodex({
+      state: 'done',
+      sessionBoundary: true,
+      turnEndedAt: Date.now() - 4 * 24 * 60 * 60_000
+    })
+    const run = createBoundRun(db, 'Codex rest Run')
+    const message = insertDirectRunMessage(db, run.id, 'After restart')
+    runtime.onPtyData(PTY_ID, CODEX_READY_SCREEN, 2)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    db.close()
+  })
+
+  it('does not adopt a rest a session start carried over from the previous row', async () => {
+    // A real SessionStart restates the row it replaced, turnEndedAt included; that rest is not this session's.
+    const { db, runtime, write } = await reattachedCodex(
+      {
+        state: 'done',
+        sessionBoundary: true,
+        turnEndedAt: Date.now() - 60_000,
+        hookEventName: 'SessionStart'
+      },
+      CODEX_READY_SCREEN
+    )
+    const run = createBoundRun(db, 'Codex session start Run')
+    insertDirectRunMessage(db, run.id, 'While a new session starts')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(TERMINAL_HANDLE)?.kind).toBe('unverified')
+    db.close()
+  })
+
+  it('does not adopt a carried end without its own completed turn', async () => {
+    // A restatement can drop hookEventName; the host turn proves the end belongs to another turn.
+    const { db, runtime, write } = await reattachedCodex(
+      {
+        state: 'done',
+        sessionBoundary: true,
+        turnEndedAt: Date.now() - 60_000,
+        hostTurn: { currentTurnKey: 'turn:2', completed: { turnKey: 'turn:1' } }
+      },
+      CODEX_READY_SCREEN
+    )
+    const run = createBoundRun(db, 'Codex carried Run')
+    insertDirectRunMessage(db, run.id, 'While a carried rest is shown')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(TERMINAL_HANDLE)?.kind).toBe('unverified')
+    db.close()
+  })
+
+  it('does not adopt a session-end rest for an agent without trusted-screen rules', async () => {
+    const { db, runtime, write } = await reattachedCodex(
+      {
+        state: 'done',
+        sessionBoundary: true,
+        turnEndedAt: Date.now() - 60_000,
+        hookEventName: 'agent_end'
+      },
+      CODEX_READY_SCREEN
+    )
+    const run = createBoundRun(db, 'Codex agent-end Run')
+    insertDirectRunMessage(db, run.id, 'While a session end is shown')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(TERMINAL_HANDLE)?.kind).toBe('unverified')
+    db.close()
+  })
+
+  it('does not adopt a restored row that names another agent', async () => {
+    const { db, runtime, write } = await reattachedCodex(
+      { state: 'done', agentType: 'claude' },
+      CODEX_READY_SCREEN
+    )
+    const run = createBoundRun(db, 'Codex other-agent Run')
+    insertDirectRunMessage(db, run.id, 'While another agent row is restored')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(TERMINAL_HANDLE)?.kind).toBe('unverified')
+    db.close()
+  })
+
+  it('does not adopt a restored Codex rest over its retained plan menu', async () => {
+    // The turn reported done, but the menu owns the keyboard; idle here would let delivery pick a choice.
+    const { db, runtime, write } = await reattachedCodex(
+      { state: 'done', sessionBoundary: true, turnEndedAt: Date.now() - 4 * 24 * 60 * 60_000 },
+      CODEX_PLAN_MENU
+    )
+    const run = createBoundRun(db, 'Codex menu Run')
+    insertDirectRunMessage(db, run.id, 'While the plan menu is open')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(TERMINAL_HANDLE)?.kind).toBe('unverified')
+    db.close()
+  })
+
+  it('still holds mail to a session start that has not completed a turn', async () => {
+    const { db, runtime, write } = await reattachedCodex({
+      state: 'done',
+      sessionBoundary: true
+    })
+    const run = createBoundRun(db, 'Codex start Run')
+    insertDirectRunMessage(db, run.id, 'While Codex starts')
+    runtime.onPtyData(PTY_ID, CODEX_READY_SCREEN, 2)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(TERMINAL_HANDLE)?.kind).toBe('unverified')
     db.close()
   })
 })

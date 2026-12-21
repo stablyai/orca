@@ -243,6 +243,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     resolveSubmitTarget: (ptyId) => this.resolveOrchestrationPointerSubmitTarget(ptyId),
     isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId),
     redriveMailbox: this.deliverPendingMessagesForHandle.bind(this),
+    armInputProbe: this.armParkedMailProbe.bind(this),
     ...this.orchestrationPointerPty()
   })
 

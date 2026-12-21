@@ -13,6 +13,8 @@ export type HostTurnRecord = {
   owner: string
   currentTurnKey: string
   completed?: { turnKey: string; endedAt: number }
+  /** A live session boundary restated this row; its carried end is not a completed turn of it. */
+  boundary?: true
 }
 
 export type AgentHookEventPayload = {
@@ -71,6 +73,8 @@ export type AgentHookEventPayload = {
   turnEndedAt?: number
   /** How the host identified that end (agent-hook-turn-end-timing.ts); forwarded and restated with it. */
   turnEndDisposition?: TurnEndDisposition
+  /** The retained turn end came from a session boundary or another turn key (relay rows carry no hostTurn). */
+  turnEndCarried?: true
   /** Verified stop_hook_active reentry after a blocking Stop hook; in-process only. */
   stopHookActive?: true
   /** Provider turn identity folded into hostTurn; never stored or sent directly. */

@@ -138,6 +138,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
           !pty.lastAgentStatusObservedLive ||
           (agentStatus === 'idle' && !statusOnly && prevTitle !== recordedTitle))
       const observedAt = this.nextTitleObservationSequence()
+      pty.lastAgentStatusObservationSequence = observedAt
       const observedAtEpochMs = identityOnlyTitle ? null : Date.now()
       // A fresh title retires a stale-working display clear, so the row shows the agent again.
       const retiresDisplayClear = !statusOnly && pty.titleDisplayClear != null
@@ -301,6 +302,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       pty.lastOscTitleEpochMs = null
       pty.titleDisplayClear = null
       pty.lastAgentStatus = null
+      pty.lastAgentStatusObservationSequence = null
       // Why: the prior process's first-party status would otherwise veto idle for its
       // replacement — a stale `working` keeps tui-idle unresolved on the new generation.
       pty.lastExplicitAgentStatus = null

@@ -50,6 +50,9 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       canResumeDeferredEnter: (ptyId) => this.canResumeDeferredMailEnter(ptyId),
       readTypedInputRevision: (ptyId) => this.terminalRunFacts.readTypedInputRevision(ptyId),
       armDeliveryRecheck: (ptyId) => this.armDeliveryRecheck(ptyId),
+      onPointerWriteRefused: (ptyId) => this.restoreParkedMailIdle(ptyId),
+      onPointerWriteAccepted: (ptyId) => this.clearParkedMailIdle(ptyId),
+      onPointerWriteAmbiguous: (ptyId) => this.restoreParkedMailIdle(ptyId),
       armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
         this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
       reportHeldNotice: (terminal, messageIds) => {

@@ -130,6 +130,14 @@ export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
   status: NonNullable<RuntimeTerminalAgentStatus['status']>
   updatedAt: number
   stateStartedAt: number
+  /** A `done` row that marks a new session owning the pane, not the end of a turn. */
+  sessionBoundary?: true
+  /** The raw hook event name; a manual PostCompact is a session boundary that ended a turn. */
+  hookEventName?: string
+  /** The retained turn end is carried from a session boundary or another turn key. */
+  turnEndCarried?: true
+  /** When the main agent's own turn ended, retained across restatements. */
+  turnEndedAt?: number
   /** When the main agent's own turn began; null while it rests, even if child work keeps the row working. */
   mainAgentWorkingStartedAt: number | null
 } | null {
@@ -143,6 +151,10 @@ export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
     status: mapExplicitAgentStateToRuntimeTerminalStatus(row.state),
     updatedAt: row.receivedAt,
     stateStartedAt,
+    ...(row.sessionBoundary === true ? { sessionBoundary: true } : {}),
+    ...(row.hookEventName !== undefined ? { hookEventName: row.hookEventName } : {}),
+    ...(row.turnEndCarried === true ? { turnEndCarried: true } : {}),
+    ...(row.turnEndedAt !== undefined ? { turnEndedAt: row.turnEndedAt } : {}),
     mainAgentWorkingStartedAt:
       mainAgentState(row) === 'working' ? (row.mainAgent?.stateStartedAt ?? stateStartedAt) : null
   }

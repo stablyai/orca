@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { hasSeparateHookSessionAdmission } from '../../../shared/agent-hook-listener/pane-provider-session'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
+import { carriedTurnEnd } from '../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 
 // Why: cap metadata to prevent a misbehaving CLI growing the cache unboundedly.
 const MAX_HOOK_META_LEN = 64
@@ -57,6 +58,9 @@ export function buildRelayHookEnvelope(
     ...(event.restatesClientRow ? { restatesClientRow: true } : {}),
     isReplay: options.isReplay === true ? true : undefined,
     ...pickHostTurnEnd(event),
+    ...(event.turnEndCarried === true || carriedTurnEnd(event.hostTurn)
+      ? { turnEndCarried: true }
+      : {}),
     env,
     version,
     payload: event.payload

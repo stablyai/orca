@@ -105,6 +105,8 @@ export type AgentHookRelayEnvelope = {
   turnEndedAt?: number
   /** How the relay identified that end; older relays omit it (legacy). */
   turnEndDisposition?: TurnEndDisposition
+  /** The relay's retained turn end is carried from a session boundary or another turn key. */
+  turnEndCarried?: true
   /** Claude live work the child list does not show (a shell, a cron, an owed task notification), for input-interrupt inference on the receiving host. */
   claudeRunningNonAgentTask?: boolean
   /** Forward CLI env; the relay default remote names location, not build type. */

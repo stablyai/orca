@@ -191,6 +191,7 @@ export function sanitizeHydratedEntry(
     ...(isTurnEndDisposition(record.turnEndDisposition)
       ? { turnEndDisposition: record.turnEndDisposition }
       : {}),
+    ...(record.turnEndCarried === true ? { turnEndCarried: true } : {}),
     ...(hostTurn ? { hostTurn } : {})
   }
 }
@@ -199,12 +200,13 @@ function readHostTurnRecord(value: unknown): HostTurnRecord | undefined {
   if (!isRecord(value)) {
     return undefined
   }
-  const { owner, currentTurnKey, completed } = value
+  const { owner, currentTurnKey, completed, boundary } = value
   if (typeof owner !== 'string' || typeof currentTurnKey !== 'string') {
     return undefined
   }
+  const stamped = boundary === true ? { boundary: true as const } : {}
   if (completed === undefined) {
-    return { owner, currentTurnKey }
+    return { owner, currentTurnKey, ...stamped }
   }
   return isRecord(completed) &&
     typeof completed.turnKey === 'string' &&
@@ -212,6 +214,7 @@ function readHostTurnRecord(value: unknown): HostTurnRecord | undefined {
     ? {
         owner,
         currentTurnKey,
+        ...stamped,
         completed: { turnKey: completed.turnKey, endedAt: completed.endedAt }
       }
     : undefined

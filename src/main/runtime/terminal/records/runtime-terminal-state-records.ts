@@ -166,6 +166,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   lastExitOutput?: { incarnationId: PtyIncarnationId | null; text: string }
   lastAgentStatus: AgentStatus | null
   lastAgentStatusObservedLive: boolean
+  /** Sequence of the latest live status observation (title or OSC 7501), status-only ones included. */
+  lastAgentStatusObservationSequence?: number | null
   /** First-party OSC 9999 report, distinct from title-inferred lastAgentStatus; absent until one arrives. */
   lastExplicitAgentStatus?: {
     state: AgentStatusState

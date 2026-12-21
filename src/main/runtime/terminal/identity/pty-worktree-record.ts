@@ -119,6 +119,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         lastExitCause: null,
         lastAgentStatus: null,
         lastAgentStatusObservedLive: false,
+        lastAgentStatusObservationSequence: null,
         lastAgentStatusStartedAtEpochMs: null,
         lastAgentStatusRichInvalidatedAtEpochMs: null,
         lastOscTitle: null,
