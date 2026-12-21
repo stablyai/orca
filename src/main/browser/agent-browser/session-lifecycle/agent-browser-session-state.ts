@@ -11,6 +11,8 @@ export type SessionState = {
   activeCapture: boolean
   // Detect idle daemon retirement from the gap between commands.
   lastCommandAt: number
+  // When the last command the helper answered started; one that never reached it leaves this.
+  answeredCommandAt?: number
   // Revalidate after queue delay, when the tab may have disappeared.
   webContentsId: number
   activeProcess: ChildProcess | null

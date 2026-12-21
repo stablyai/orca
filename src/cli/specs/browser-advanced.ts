@@ -111,7 +111,7 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     booleanFlags: ['cursor'],
     notes: [
       'Needs ffmpeg on PATH on the machine running Orca. Records 30 fps unless --fps is given; --cursor draws the pointer.',
-      'Pass the same --page to record stop. While the take runs, Orca keeps that page session from closing when idle; Orca stops the take itself and saves it to --path an hour after record start, or at the next idle check after Browser Use is turned off for an agent.',
+      'Pass the same --page to record stop. While the take runs, Orca keeps that page session from closing when idle; Orca stops the take itself and saves it to --path an hour after record start, or at the next idle check after Browser Use is turned off for an agent, once any command already running on that page finishes.',
       'The file is written on the Orca host, so a remote caller must pass an absolute path on that host.',
       "Not available for a page shown on a paired desktop, or from an SSH host using the desktop's browser."
     ]

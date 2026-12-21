@@ -126,13 +126,39 @@ it('renews an idle take across other page commands until record stop saves it', 
   expect(pings()).toBe(2)
 })
 
-it('keeps renewing a take whose stop never reached the helper', async () => {
-  answerStop = (cb) => cb(Object.assign(new Error('spawn EMFILE'), { code: 'EMFILE' }), '', '')
+const EMFILE: (cb: ExecFileCallback) => void = (cb) =>
+  cb(Object.assign(new Error('spawn EMFILE'), { code: 'EMFILE' }), '', '')
+
+it('renews on time a take whose stop never reached the helper', async () => {
+  answerStop = EMFILE
   const bridge = await startTake()
+  await vi.advanceTimersByTimeAsync(8 * 60_000)
   await expect(bridge.exec('record stop', undefined, PAGE)).rejects.toThrow('EMFILE')
 
-  await vi.advanceTimersByTimeAsync(IDLE_MS)
+  // The daemon last heard from Orca at minute 0, so it retires at minute 10.
+  await vi.advanceTimersByTimeAsync(2 * 60_000 - 1)
   expect(pings()).toBe(1)
+})
+
+it('tries again shortly when its own hour-limit stop never reached the helper', async () => {
+  answerStop = EMFILE
+  await startTake()
+  await vi.advanceTimersByTimeAsync(60 * 60_000)
+  expect(stops()).toBe(1)
+
+  answerStop = (cb) => reply(cb, { path: '/tmp/run.webm', fps: 30, frames: 30 })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(stops()).toBe(2)
+  await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
+  expect(stops()).toBe(2)
+})
+
+it('stops renewing after a batch that records, which may have ended the take', async () => {
+  const bridge = await startTake()
+  await bridge.exec('batch "get title" "record stop"', undefined, PAGE)
+
+  await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
+  expect(pings()).toBe(0)
 })
 
 it('stops renewing once the helper answers the stop, even with an error', async () => {

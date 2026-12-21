@@ -12,7 +12,10 @@ import { captureBrowserUseAdmission } from './agent-browser-recording-admission'
 export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawProcess {
   protected readonly recordingKeepalive = new AgentBrowserRecordingKeepalive({
     idleTimeoutMs: this.agentBrowserIdleTimeoutMs,
-    lastCommandAt: (sessionName) => this.sessions.get(sessionName)?.lastCommandAt,
+    lastCommandAt: (sessionName) => {
+      const session = this.sessions.get(sessionName)
+      return session && (session.answeredCommandAt ?? session.lastCommandAt)
+    },
     send: (sessionName, choose) => this.sendRecordingCommand(sessionName, choose),
     captureAdmission: captureBrowserUseAdmission
   })
@@ -21,7 +24,7 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
   protected abstract sendRecordingCommand(
     sessionName: string,
     choose: () => readonly string[] | null
-  ): Promise<readonly string[] | null>
+  ): Promise<unknown>
 
   async onTabClosed(webContentsId: number): Promise<void> {
     const browserPageId = this.resolveTabIdSafe(webContentsId)

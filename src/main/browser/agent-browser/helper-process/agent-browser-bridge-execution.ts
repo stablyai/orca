@@ -103,7 +103,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()
     this.reinitializeIfDaemonIdledOut(sessionName, session)
-    session.lastCommandAt = Date.now()
+    const startedAt = Date.now()
+    session.lastCommandAt = startedAt
 
     const managesInterceptRoutes =
       commandArgs[0] === 'network' && (commandArgs[1] === 'route' || commandArgs[1] === 'unroute')
@@ -117,6 +118,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     let stdout: string
     try {
       stdout = await this.runAgentBrowserCommand(sessionName, session, commandArgs, execOptions)
+      session.answeredCommandAt = startedAt
     } finally {
       if (pointAtTarget) {
         session.proxy.pointAtNextNode(false)
