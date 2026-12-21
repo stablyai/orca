@@ -4,6 +4,13 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { hasWorkspaceKanbanSidebarDropBoard } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
+import { useAppStore } from '@/store'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { resolveWorkspaceDragPreviewBadges } from './sidebar-drag-preview-model'
 import {
   createSidebarDragPreview,
   isSidebarPointerDragBlocked,
@@ -110,11 +117,21 @@ export function useWorktreePointerDrag(args: {
 
   const beginWorktreePointerDrag = useCallback(
     (drag: WorktreePointerDrag) => {
-      const { preview, offsetX, offsetY, height } = createSidebarDragPreview({
+      const state = useAppStore.getState()
+      const badges = resolveWorkspaceDragPreviewBadges({
+        pressedKey: drag.worktreeKey,
+        draggedCopies: drag.pickedCopies,
+        worktrees: getIndexedAllWorktrees(selectWorktreesByRepo(state)),
+        repos: state.repos,
+        folderWorkspaces: selectFolderWorkspaces(state),
+        projectGroups: state.projectGroups
+      })
+      const { preview, offsetX, offsetY, grabOffsetY, height } = createSidebarDragPreview({
         sourceRow: drag.sourceRow,
         pointerX: drag.currentX,
         pointerY: drag.currentY,
-        draggedCount: drag.draggedIds.length
+        draggedCount: drag.draggedIds.length,
+        pill: { kind: 'workspaces', ...badges, totalCount: drag.pickedCopies.length }
       })
       drag.active = true
       drag.preview = preview
@@ -132,8 +149,8 @@ export function useWorktreePointerDrag(args: {
         reorderDraggedKeys: drag.reorderDraggedKeys,
         reorderUnitDraggedKeys: drag.reorderUnitDraggedKeys,
         rects: drag.rects,
-        // Hit-test the floating card’s visual offset rather than the raw pointer.
-        grab: getWorktreeSidebarDragGrab({ offsetY, height }),
+        // Hit-test the source card’s grab offset so reorder placement stays independent of pill size.
+        grab: getWorktreeSidebarDragGrab({ offsetY: grabOffsetY, height }),
         anchor: null
       }
       setWorktreeDragState({

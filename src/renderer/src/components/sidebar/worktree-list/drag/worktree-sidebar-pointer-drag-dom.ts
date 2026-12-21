@@ -1,6 +1,13 @@
+import {
+  POINTER_DRAG_PILL_ATTR,
+  populateSidebarDragPreviewPill,
+  type SidebarDragPreviewPillSpec
+} from './sidebar-drag-preview-pill-dom'
+
 const POINTER_DRAGGING_ATTR = 'data-worktree-sidebar-pointer-dragging'
 const POINTER_DRAG_PREVIEW_ATTR = 'data-worktree-sidebar-drag-preview'
-const POINTER_DRAG_COUNT_ATTR = 'data-worktree-sidebar-drag-count'
+const PILL_POINTER_OFFSET_X = 18
+const PILL_POINTER_OFFSET_Y = 18
 
 const INTERACTIVE_DRAG_BLOCKER_SELECTOR = [
   'button',
@@ -64,7 +71,9 @@ export function updateSidebarDragPreviewPosition(args: {
   // Keep the destination title visible while the pointer rests inside it.
   const x = nesting ? args.pointerX + 16 : args.pointerX - args.offsetX
   const y = nesting ? args.pointerY + 16 : args.pointerY - args.offsetY
-  args.preview.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1.015)`
+  args.preview.style.transform = args.preview.hasAttribute(POINTER_DRAG_PILL_ATTR)
+    ? `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`
+    : `translate3d(${x}px, ${y}px, 0) scale(1.015)`
 }
 
 export function createSidebarDragPreview(args: {
@@ -72,29 +81,45 @@ export function createSidebarDragPreview(args: {
   pointerX: number
   pointerY: number
   draggedCount: number
-}): { preview: HTMLElement; offsetX: number; offsetY: number; height: number } {
+  pill?: SidebarDragPreviewPillSpec
+}): {
+  preview: HTMLElement
+  offsetX: number
+  offsetY: number
+  grabOffsetY: number
+  height: number
+} {
   const rect = args.sourceRow.getBoundingClientRect()
   const preview = document.createElement('div')
-  const clone = cloneSidebarDragSource(args.sourceRow)
-  const offsetX = Math.min(Math.max(args.pointerX - rect.left, 0), rect.width)
-  const offsetY = Math.min(Math.max(args.pointerY - rect.top, 0), rect.height)
+  const isPill = args.pill !== undefined
+  const grabOffsetY = Math.min(Math.max(args.pointerY - rect.top, 0), rect.height)
+  const offsetX = isPill
+    ? PILL_POINTER_OFFSET_X
+    : Math.min(Math.max(args.pointerX - rect.left, 0), rect.width)
+  const offsetY = isPill ? PILL_POINTER_OFFSET_Y : grabOffsetY
 
   preview.setAttribute(POINTER_DRAG_PREVIEW_ATTR, 'true')
   preview.setAttribute('aria-hidden', 'true')
-  preview.appendChild(clone)
 
-  if (args.draggedCount > 1) {
-    const badge = document.createElement('span')
-    badge.setAttribute(POINTER_DRAG_COUNT_ATTR, 'true')
-    badge.textContent = String(args.draggedCount)
-    preview.appendChild(badge)
+  if (args.pill) {
+    populateSidebarDragPreviewPill({
+      preview,
+      sourceRow: args.sourceRow,
+      pill: args.pill,
+      cloneSource: cloneSidebarDragSource
+    })
+  } else {
+    const clone = cloneSidebarDragSource(args.sourceRow)
+    preview.appendChild(clone)
   }
 
   preview.style.position = 'fixed'
   preview.style.left = '0'
   preview.style.top = '0'
-  preview.style.width = `${rect.width}px`
-  preview.style.height = `${rect.height}px`
+  if (!isPill) {
+    preview.style.width = `${rect.width}px`
+    preview.style.height = `${rect.height}px`
+  }
   preview.style.pointerEvents = 'none'
   preview.style.transformOrigin = 'top left'
   updateSidebarDragPreviewPosition({
@@ -105,5 +130,5 @@ export function createSidebarDragPreview(args: {
     offsetY
   })
   document.body.appendChild(preview)
-  return { preview, offsetX, offsetY, height: rect.height }
+  return { preview, offsetX, offsetY, grabOffsetY, height: rect.height }
 }
