@@ -1,3 +1,4 @@
+import { withManualRetry } from './structured-agent-session-usage-limit-refill'
 import {
   cutRefForMovedCheck,
   followMove
@@ -45,7 +46,7 @@ export function resolveUsageLimitReadState(args: {
     return undefined
   }
   const record = deps.host.store.getRecord(id)
-  return resolvePublishedUsageLimitState({
+  const published = resolvePublishedUsageLimitState({
     cut,
     hold: holds.verdict(id, cut, now),
     cancel: record?.usageLimitContinueCancel,
@@ -55,6 +56,7 @@ export function resolveUsageLimitReadState(args: {
     auto: deps.host.usageLimitAutoContinue,
     now
   })
+  return withManualRetry(published, { id, cut, holds, host: deps.host, now })
 }
 
 export async function updateUsageLimitCancel(args: {
