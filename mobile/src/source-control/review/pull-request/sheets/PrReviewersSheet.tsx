@@ -85,7 +85,9 @@ export function PrReviewersSheet({
     request: tab.sheetRequest === request ? request : null,
     search: searching
   })
-  const { users, error } = people
+  const { users } = people
+  // Without a client no read can run: the sheet explains the connection instead of offering Retry.
+  const error = client ? people.error : null
   const { hostConnection, connState } = tab
   const presentedConnState = useCalmConnectionState(connState, hostConnection.lastConnectedAt)
   // Without candidates, an outage the calm presentation reveals explains the wait with the header's verdict.

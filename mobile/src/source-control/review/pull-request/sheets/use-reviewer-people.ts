@@ -88,6 +88,10 @@ export function useReviewerPeople(target: Target): ReviewerPeople & { demanded: 
   // A dropped connection is not a refusal: the sheet says it is connecting, and the connected edge reads again.
   const refused = activeQuery.isError && !isHostNotConnectedError(activeQuery.error)
   const retry = () => {
+    // Without a client the read cannot run: a note would linger for the reconnect read to take (E9).
+    if (!target.client || !demanded) {
+      return
+    }
     if (isGitLab) {
       noteUserOpen(gitlabSearchKey)
     }

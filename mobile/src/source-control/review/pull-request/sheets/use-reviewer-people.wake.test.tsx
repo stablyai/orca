@@ -6,7 +6,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createFakeRpcClient } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { hostQueryKey } from '../../../../query/host-query-key'
-import { gitlabAssignableUsersQuery } from '../mobile-gitlab-mr-queries'
+import {
+  gitlabAssignableUsersQuery,
+  gitlabReviewerSearchOpenKey
+} from '../mobile-gitlab-mr-queries'
+import { takeUserOpen } from '../../../../query/user-open-intent'
 import { useReviewerPeople, type ReviewerPeople } from './use-reviewer-people'
 
 type Client = ReturnType<typeof createFakeRpcClient>
@@ -32,7 +36,7 @@ function sentWake(params: unknown): boolean {
 
 let people: ReviewerPeople | null = null
 
-function Sheet({ client, search }: { client: Client; search: boolean }) {
+function Sheet({ client, search }: { client: Client | null; search: boolean }) {
   people = useReviewerPeople({
     provider: 'gitlab',
     hostId: 'h',
@@ -138,4 +142,35 @@ it("wakes only the read the sheet's Retry starts after a refusal", async () => {
   await act(async () => void queryClient.refetchQueries())
   await vi.waitFor(() => expect(client.requests[2]).toBeDefined())
   expect(sentWake(client.requests[2]!.args[1])).toBe(false)
+})
+
+it('leaves no open for a reconnect read to take when Retry has no client', async () => {
+  const client = createFakeRpcClient()
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const render = (current: Client | null) =>
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(Sheet, { client: current, search: true })
+    )
+  await act(async () => {
+    renderer = create(render(client))
+  })
+  await vi.waitFor(() => expect(client.requests[0]).toBeDefined())
+  const refusal =
+    "WSL distro 'Ubuntu' is not running. Retry, or open a terminal in it, to start it."
+  await act(async () =>
+    client.requests[0]!.resolve({
+      id: '1',
+      ok: false,
+      error: { code: 'runtime_error', message: refusal }
+    })
+  )
+  await vi.waitFor(() => expect(people?.error).toEqual({ message: refusal }))
+  await act(async () => renderer!.update(render(null)))
+
+  await act(async () => people!.retry())
+
+  expect(takeUserOpen(gitlabReviewerSearchOpenKey(worktreeId))).toBe(false)
+  expect(people?.error).toEqual({ message: refusal })
 })
