@@ -27,7 +27,10 @@ import {
   type RuntimeGitCommandHost,
   type RuntimeGitTarget
 } from './runtime-git-command-target'
-import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
+import {
+  assertRuntimeReadWslDistroRunning,
+  readRuntimeGitUnlessWslStopped
+} from './runtime-wsl-background-read-gate'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
@@ -124,10 +127,15 @@ export class RuntimeGitStatusCommands {
 
   async getRuntimeGitHistory(
     worktreeSelector: string,
-    options: GitHistoryOptions = {}
+    options: GitHistoryOptions = {},
+    wakeWslDistro = false
   ): Promise<GitHistoryResult> {
-    const target = await resolveGatedGitTarget(this.host, worktreeSelector)
-    return requireRuntimeGitProvider(target).getHistory(target.worktree.path, options)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    return readRuntimeGitUnlessWslStopped(
+      target,
+      () => requireRuntimeGitProvider(target).getHistory(target.worktree.path, options),
+      wakeWslDistro
+    )
   }
 
   async getRuntimeGitConflictOperation(worktreeSelector: string): Promise<GitConflictOperation> {
@@ -218,8 +226,15 @@ export class RuntimeGitStatusCommands {
     }
   }
 
-  async listRuntimeGitLocalBranches(worktreeSelector: string): Promise<RuntimeGitLocalBranches> {
+  async listRuntimeGitLocalBranches(
+    worktreeSelector: string,
+    wakeWslDistro = false
+  ): Promise<RuntimeGitLocalBranches> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    return requireRuntimeGitProvider(target).listLocalBranches(target.worktree.path)
+    return readRuntimeGitUnlessWslStopped(
+      target,
+      () => requireRuntimeGitProvider(target).listLocalBranches(target.worktree.path),
+      wakeWslDistro
+    )
   }
 }
