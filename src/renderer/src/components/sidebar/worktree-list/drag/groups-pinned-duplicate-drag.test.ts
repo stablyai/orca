@@ -5,6 +5,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getWorktreeDragGroups, getWorktreeDragIndexes } from './groups'
 import { getWorktreeDragUnitGroups } from './worktree-drag-units'
+import { buildManualOrderUpdatesForVisibleGroups } from './worktree-manual-order'
 
 const REPO = {
   id: 'repo',
@@ -86,5 +87,327 @@ describe('pinned duplicate drag groups', () => {
     expect(unitGroups.find((group) => group.key === PINNED_GROUP_KEY)?.worktreeIds).toEqual([
       worktreeKey
     ])
+  })
+
+  it('reorders a natural group without letting duplicate pinned rows invert rank', () => {
+    const wtP = makeWorktree({
+      id: 'wt-p',
+      repoId: REPO.id,
+      instanceId: 'wt-p#1',
+      displayName: 'wt-p',
+      manualOrder: 3000
+    })
+    const wtQ = makeWorktree({
+      id: 'wt-q',
+      repoId: REPO.id,
+      instanceId: 'wt-q#1',
+      displayName: 'wt-q',
+      manualOrder: 2000
+    })
+    const wtR = makeWorktree({
+      id: 'wt-r',
+      repoId: REPO.id,
+      instanceId: 'wt-r#1',
+      displayName: 'wt-r',
+      manualOrder: 1000
+    })
+    const idP = getWorktreeHostIdentity(wtP)
+    const idQ = getWorktreeHostIdentity(wtQ)
+    const idR = getWorktreeHostIdentity(wtR)
+    const rows: HostSectionRow[] = [
+      { type: 'header', key: PINNED_GROUP_KEY, count: 2, icon: { kind: 'pinned' } },
+      {
+        type: 'item',
+        rowKey: 'pinned:wt-p',
+        sectionKey: PINNED_GROUP_KEY,
+        worktree: wtP,
+        repo: REPO,
+        depth: 0,
+        groupDepth: 0,
+        isLastLineageChild: false,
+        lineageChildCount: 0
+      },
+      {
+        type: 'item',
+        rowKey: 'pinned:wt-q',
+        sectionKey: PINNED_GROUP_KEY,
+        worktree: wtQ,
+        repo: REPO,
+        depth: 0,
+        groupDepth: 0,
+        isLastLineageChild: true,
+        lineageChildCount: 0
+      },
+      { type: 'header', key: repoSectionKey, count: 3, icon: { kind: 'project' }, repo: REPO },
+      {
+        type: 'item',
+        rowKey: 'natural:wt-p',
+        sectionKey: repoSectionKey,
+        worktree: wtP,
+        repo: REPO,
+        depth: 0,
+        groupDepth: 0,
+        isLastLineageChild: false,
+        lineageChildCount: 0
+      },
+      {
+        type: 'item',
+        rowKey: 'natural:wt-q',
+        sectionKey: repoSectionKey,
+        worktree: wtQ,
+        repo: REPO,
+        depth: 0,
+        groupDepth: 0,
+        isLastLineageChild: false,
+        lineageChildCount: 0
+      },
+      {
+        type: 'item',
+        rowKey: 'natural:wt-r',
+        sectionKey: repoSectionKey,
+        worktree: wtR,
+        repo: REPO,
+        depth: 0,
+        groupDepth: 0,
+        isLastLineageChild: true,
+        lineageChildCount: 0
+      }
+    ]
+    const groups = getWorktreeDragGroups(rows)
+    const result = buildManualOrderUpdatesForVisibleGroups({
+      groups,
+      sourceGroupKey: repoSectionKey,
+      draggedIds: [idP],
+      dropIndex: 2,
+      now: 10000,
+      rankByWorktreeId: new Map([
+        [idP, 3000],
+        [idQ, 2000],
+        [idR, 1000]
+      ]),
+      allWorktreeIds: [idP, idQ, idR]
+    })
+    expect(result.changed).toBe(true)
+    expect(result.orderedIds).toEqual([idQ, idP, idR])
+    expect(result.updates.get(idP)?.manualOrder).toBe(1500)
+  })
+
+  it('reorders inside the pinned group when duplicate natural rows exist below', () => {
+    const wtP = makeWorktree({
+      id: 'wt-p',
+      repoId: REPO.id,
+      instanceId: 'wt-p#1',
+      displayName: 'wt-p',
+      manualOrder: 20000
+    })
+    const wtQ = makeWorktree({
+      id: 'wt-q',
+      repoId: REPO.id,
+      instanceId: 'wt-q#1',
+      displayName: 'wt-q',
+      manualOrder: 15000
+    })
+    const wtR = makeWorktree({
+      id: 'wt-r',
+      repoId: REPO.id,
+      instanceId: 'wt-r#1',
+      displayName: 'wt-r',
+      manualOrder: 1000
+    })
+    const idP = getWorktreeHostIdentity(wtP)
+    const idQ = getWorktreeHostIdentity(wtQ)
+    const idR = getWorktreeHostIdentity(wtR)
+    const result = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idP, idQ] },
+        { key: repoSectionKey, worktreeIds: [idP, idQ, idR] }
+      ],
+      sourceGroupKey: PINNED_GROUP_KEY,
+      draggedIds: [idQ],
+      dropIndex: 0,
+      now: 10000,
+      rankByWorktreeId: new Map([
+        [idP, 20000],
+        [idQ, 15000],
+        [idR, 1000]
+      ]),
+      allWorktreeIds: [idP, idQ, idR]
+    })
+    expect(result.changed).toBe(true)
+    expect(result.orderedIds).toEqual([idQ, idP, idR])
+    expect(result.updates.get(idQ)!.manualOrder).toBeGreaterThan(20000)
+  })
+
+  it('places an unpinned row dragged between two duplicate-pinned neighbors accurately', () => {
+    const idP = 'local:wt-p#1'
+    const idQ = 'local:wt-q#1'
+    const idR = 'local:wt-r#1'
+    const idX = 'local:wt-x#1'
+    const result = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idP, idQ] },
+        { key: 'repo:other', worktreeIds: [idX] },
+        { key: repoSectionKey, worktreeIds: [idP, idQ, idR] }
+      ],
+      sourceGroupKey: repoSectionKey,
+      draggedIds: [idR],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: new Map([
+        [idP, 3000],
+        [idX, 2500],
+        [idQ, 2000],
+        [idR, 1000]
+      ]),
+      allWorktreeIds: [idP, idX, idQ, idR]
+    })
+    expect(result.changed).toBe(true)
+    expect(result.orderedIds).toEqual([idP, idX, idR, idQ])
+    expect(result.updates.get(idR)?.manualOrder).toBe(2500)
+  })
+
+  it('preserves untouched pinned worktree order during fallback ranking when dragging in natural group', () => {
+    const idP = 'local:wt-p#1'
+    const idX = 'local:wt-x#1'
+    const idQ = 'local:wt-q#1'
+    const idR = 'local:wt-r#1'
+    const result = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idP, idX] },
+        { key: repoSectionKey, worktreeIds: [idP, idQ, idR] }
+      ],
+      sourceGroupKey: repoSectionKey,
+      draggedIds: [idR],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: new Map(),
+      allWorktreeIds: [idP, idX, idQ, idR]
+    })
+    expect(result.changed).toBe(true)
+    expect(result.orderedIds).toEqual([idP, idX, idR, idQ])
+    expect(result.updates.get(idP)!.manualOrder).toBeGreaterThan(
+      result.updates.get(idX)!.manualOrder
+    )
+    expect(result.updates.get(idR)!.manualOrder).toBeGreaterThan(
+      result.updates.get(idQ)!.manualOrder
+    )
+  })
+
+  it('preserves pinned tail order when a displaced pinned item moves after dragged natural row', () => {
+    const idP = 'local:wt-p#1'
+    const idQ = 'local:wt-q#1'
+    const idX = 'local:wt-x#1'
+    const idR = 'local:wt-r#1'
+    const result = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idQ, idX] },
+        { key: repoSectionKey, worktreeIds: [idP, idQ, idR] }
+      ],
+      sourceGroupKey: repoSectionKey,
+      draggedIds: [idR],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: new Map(),
+      allWorktreeIds: [idP, idQ, idX, idR]
+    })
+    expect(result.changed).toBe(true)
+    expect(result.orderedIds).toEqual([idP, idR, idQ, idX])
+    expect(result.updates.get(idQ)!.manualOrder).toBeGreaterThan(
+      result.updates.get(idX)!.manualOrder
+    )
+    expect(result.updates.get(idR)!.manualOrder).toBeGreaterThan(
+      result.updates.get(idQ)!.manualOrder
+    )
+  })
+
+  it('preserves untouched multi-pin order [Q, X, S] and sparse natural neighbors across groups', () => {
+    const idP = 'local:wt-p#1'
+    const idQ = 'local:wt-q#1'
+    const idX = 'local:wt-x#1'
+    const idS = 'local:wt-s#1'
+    const idR = 'local:wt-r#1'
+    const fallbackResult = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idQ, idX, idS] },
+        { key: repoSectionKey, worktreeIds: [idP, idQ, idS, idR] }
+      ],
+      sourceGroupKey: repoSectionKey,
+      draggedIds: [idR],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: new Map(),
+      allWorktreeIds: [idP, idQ, idX, idS, idR]
+    })
+    expect(fallbackResult.orderedIds).toEqual([idP, idR, idQ, idX, idS])
+    expect(fallbackResult.updates.get(idQ)!.manualOrder).toBeGreaterThan(
+      fallbackResult.updates.get(idX)!.manualOrder
+    )
+    expect(fallbackResult.updates.get(idX)!.manualOrder).toBeGreaterThan(
+      fallbackResult.updates.get(idS)!.manualOrder
+    )
+
+    const sparseResult = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idQ] },
+        { key: repoSectionKey, worktreeIds: [idP, idQ, idR, idS] }
+      ],
+      sourceGroupKey: repoSectionKey,
+      draggedIds: [idS],
+      dropIndex: 2,
+      now: 10000,
+      rankByWorktreeId: new Map([
+        [idP, 5000],
+        [idQ, 2000],
+        [idR, 1000],
+        [idS, 500]
+      ]),
+      allWorktreeIds: [idP, idQ, idR, idS]
+    })
+    expect(sparseResult.updates.get(idS)?.manualOrder).toBe(1500)
+  })
+
+  it('prioritizes untouched non-dragged order when breaking cycles in fallback ranking', () => {
+    const idA = 'local:wt-a#1'
+    const idX = 'local:wt-x#1'
+    const idB = 'local:wt-b#1'
+    const pinnedDrag = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idA, idB] },
+        { key: repoSectionKey, worktreeIds: [idA, idX, idB] }
+      ],
+      sourceGroupKey: PINNED_GROUP_KEY,
+      draggedIds: [idA],
+      dropIndex: 2,
+      now: 10000,
+      rankByWorktreeId: new Map(),
+      allWorktreeIds: [idA, idX, idB]
+    })
+    expect(pinnedDrag.orderedIds).toEqual([idX, idB, idA])
+    expect(pinnedDrag.updates.get(idX)!.manualOrder).toBeGreaterThan(
+      pinnedDrag.updates.get(idB)!.manualOrder
+    )
+    expect(pinnedDrag.updates.get(idB)!.manualOrder).toBeGreaterThan(
+      pinnedDrag.updates.get(idA)!.manualOrder
+    )
+
+    const middleStartDrag = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idA, idB] },
+        { key: repoSectionKey, worktreeIds: [idX, idA, idB] }
+      ],
+      sourceGroupKey: PINNED_GROUP_KEY,
+      draggedIds: [idA],
+      dropIndex: 2,
+      now: 10000,
+      rankByWorktreeId: new Map(),
+      allWorktreeIds: [idX, idA, idB]
+    })
+    expect(middleStartDrag.orderedIds).toEqual([idX, idB, idA])
+    expect(middleStartDrag.updates.get(idX)!.manualOrder).toBeGreaterThan(
+      middleStartDrag.updates.get(idB)!.manualOrder
+    )
+    expect(middleStartDrag.updates.get(idB)!.manualOrder).toBeGreaterThan(
+      middleStartDrag.updates.get(idA)!.manualOrder
+    )
   })
 })

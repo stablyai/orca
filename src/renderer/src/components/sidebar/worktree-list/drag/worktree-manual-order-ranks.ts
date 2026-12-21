@@ -52,6 +52,7 @@ function getManualOrderRank(
 
 export function buildSparseManualOrderUpdates(args: {
   orderedIds: readonly string[]
+  fallbackOrderedIds?: readonly string[]
   movedIds: readonly string[]
   rankByWorktreeId?: ReadonlyMap<string, number>
   /** Current order of every known row, including filtered/collapsed rows. */
@@ -60,12 +61,13 @@ export function buildSparseManualOrderUpdates(args: {
 }): Map<string, WorktreeManualOrderUpdate> {
   const movedSet = new Set(args.movedIds)
   const orderedMovedIds = args.orderedIds.filter((id) => movedSet.has(id))
+  const fallbackVisibleOrder = args.fallbackOrderedIds ?? args.orderedIds
   if (orderedMovedIds.length === 0) {
     return new Map()
   }
   if (!args.rankByWorktreeId) {
     return buildFallbackManualOrderUpdates(
-      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
+      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, fallbackVisibleOrder),
       args.now
     )
   }
@@ -73,7 +75,7 @@ export function buildSparseManualOrderUpdates(args: {
   // Materialize all known rows once if any lacks a durable rank; later drags can use sparse updates.
   if (args.allWorktreeIds.some((id) => getManualOrderRank(args.rankByWorktreeId!, id) === null)) {
     return buildFallbackManualOrderUpdates(
-      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
+      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, fallbackVisibleOrder),
       args.now
     )
   }
@@ -88,13 +90,13 @@ export function buildSparseManualOrderUpdates(args: {
 
   if (beforeId !== undefined && beforeRank === null) {
     return buildFallbackManualOrderUpdates(
-      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
+      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, fallbackVisibleOrder),
       args.now
     )
   }
   if (afterId !== undefined && afterRank === null) {
     return buildFallbackManualOrderUpdates(
-      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
+      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, fallbackVisibleOrder),
       args.now
     )
   }
@@ -117,7 +119,7 @@ export function buildSparseManualOrderUpdates(args: {
     // Repeated sparse inserts can exhaust numeric gaps; reindex only when the gap is too dense.
     if (gap <= orderedMovedIds.length) {
       return buildFallbackManualOrderUpdates(
-        mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
+        mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, fallbackVisibleOrder),
         args.now
       )
     }
@@ -135,4 +137,93 @@ export function buildSparseManualOrderUpdates(args: {
     }
   })
   return updates
+}
+
+export function mergeVisibleGroupOrders(args: {
+  groups: readonly { key: string; worktreeIds: readonly string[] }[]
+  sourceGroupKey: string
+  reorderedSourceIds: readonly string[]
+  draggedIds: readonly string[]
+}): string[] {
+  const appearanceIndex = new Map<string, number>()
+  const nodes: string[] = []
+  const groupOrders = args.groups.map((group) => {
+    const ids = [
+      ...new Set(group.key === args.sourceGroupKey ? args.reorderedSourceIds : group.worktreeIds)
+    ]
+    for (const id of ids) {
+      if (!appearanceIndex.has(id)) {
+        appearanceIndex.set(id, nodes.length)
+        nodes.push(id)
+      }
+    }
+    return { key: group.key, ids }
+  })
+
+  const adj = new Map<string, Set<string>>(nodes.map((id) => [id, new Set()]))
+  const inDegree = new Map<string, number>(nodes.map((id) => [id, 0]))
+  const canReach = (from: string, target: string): boolean => {
+    const visited = new Set<string>()
+    const stack = [from]
+    while (stack.length > 0) {
+      const cur = stack.pop()!
+      if (cur === target) {
+        return true
+      }
+      if (visited.has(cur)) {
+        continue
+      }
+      visited.add(cur)
+      for (const next of adj.get(cur) ?? []) {
+        if (!visited.has(next)) {
+          stack.push(next)
+        }
+      }
+    }
+    return false
+  }
+  const addEdges = (ids: readonly string[]) => {
+    for (let i = 0; i + 1 < ids.length; i += 1) {
+      const u = ids[i]!
+      const v = ids[i + 1]!
+      if (u !== v && !adj.get(u)!.has(v) && !canReach(v, u)) {
+        adj.get(u)!.add(v)
+        inDegree.set(v, (inDegree.get(v) ?? 0) + 1)
+      }
+    }
+  }
+
+  addEdges(groupOrders.find((entry) => entry.key === args.sourceGroupKey)?.ids ?? [])
+  const draggedSet = new Set(args.draggedIds)
+  for (const entry of groupOrders) {
+    if (entry.key !== args.sourceGroupKey) {
+      addEdges(entry.ids.filter((id) => !draggedSet.has(id)))
+    }
+  }
+  for (const entry of groupOrders) {
+    if (entry.key !== args.sourceGroupKey) {
+      addEdges(entry.ids)
+    }
+  }
+
+  const ready = nodes.filter((id) => (inDegree.get(id) ?? 0) === 0)
+  const orderedIds: string[] = []
+  while (ready.length > 0) {
+    let bestIdx = 0
+    for (let i = 1; i < ready.length; i += 1) {
+      if ((appearanceIndex.get(ready[i]!) ?? 0) < (appearanceIndex.get(ready[bestIdx]!) ?? 0)) {
+        bestIdx = i
+      }
+    }
+    const [current] = ready.splice(bestIdx, 1)
+    orderedIds.push(current!)
+    for (const next of adj.get(current!) ?? []) {
+      const deg = (inDegree.get(next) ?? 0) - 1
+      inDegree.set(next, deg)
+      if (deg === 0) {
+        ready.push(next)
+      }
+    }
+  }
+  return orderedIds
 }

@@ -1,5 +1,6 @@
 import {
   buildSparseManualOrderUpdates,
+  mergeVisibleGroupOrders,
   type WorktreeManualOrderUpdate
 } from './worktree-manual-order-ranks'
 
@@ -125,19 +126,17 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
   orderedIds: string[]
   updates: Map<string, WorktreeManualOrderUpdate>
 } {
-  const orderedIds: string[] = []
-  let changed = false
-
-  for (const group of args.groups) {
-    const ids =
-      group.key === args.sourceGroupKey
-        ? moveWorktreeIdsWithinGroup(group.worktreeIds, args.draggedIds, args.dropIndex)
-        : [...group.worktreeIds]
-    if (group.key === args.sourceGroupKey && !arraysEqual(ids, group.worktreeIds)) {
-      changed = true
-    }
-    appendWorktreeIds(orderedIds, ids)
-  }
+  const sourceGroup = args.groups.find((group) => group.key === args.sourceGroupKey)
+  const reorderedSourceIds = sourceGroup
+    ? moveWorktreeIdsWithinGroup(sourceGroup.worktreeIds, args.draggedIds, args.dropIndex)
+    : []
+  const changed = sourceGroup ? !arraysEqual(reorderedSourceIds, sourceGroup.worktreeIds) : false
+  const orderedIds = mergeVisibleGroupOrders({
+    groups: args.groups,
+    sourceGroupKey: args.sourceGroupKey,
+    reorderedSourceIds,
+    draggedIds: args.draggedIds
+  })
 
   if (!changed) {
     return { changed, orderedIds, updates: new Map() }
@@ -147,7 +146,8 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
     changed,
     orderedIds,
     updates: buildSparseManualOrderUpdates({
-      orderedIds,
+      orderedIds: reorderedSourceIds,
+      fallbackOrderedIds: orderedIds,
       movedIds: args.draggedIds,
       rankByWorktreeId: args.rankByWorktreeId,
       allWorktreeIds: args.allWorktreeIds,
