@@ -28,13 +28,19 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
         piRpcLaunchPart({
           logger: deps.logger,
           dataDirectory: deps.stateDirectory,
-          managedExtensionsEnabled: deps.piManagedExtensionsEnabled
+          managedExtensionsEnabled: deps.piManagedExtensionsEnabled,
+          ...(deps.nativeChatPromptSuggestions
+            ? { promptSuggestions: deps.nativeChatPromptSuggestions }
+            : {})
         })
       ),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
     ...(deps.piManagedExtensionsEnabled
       ? { managedExtensionsEnabled: deps.piManagedExtensionsEnabled }
+      : {}),
+    ...(deps.nativeChatPromptSuggestions
+      ? { promptSuggestions: deps.nativeChatPromptSuggestions }
       : {}),
     ...(deps.nativeChatBackgroundCompaction
       ? {
