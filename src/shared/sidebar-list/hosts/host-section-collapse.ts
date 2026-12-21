@@ -1,9 +1,16 @@
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
+import type { ProjectGroup } from '../../project/groups/project-group-types'
 import type { Row } from '../row-types'
-import type { HostSectionRow } from './host-section-rows'
+import { getProjectGroupExecutionHostIdForRows } from './host-filtering'
+import { getRowHostId, type HostSectionRow } from './host-section-rows'
 import {
   ALL_GROUP_KEY,
   PINNED_GROUP_KEY,
+  getProjectGroupHeaderKey,
   isProjectGroupHeaderKey,
   isProjectSectionGroupKey
 } from '../sections/group-keys'
@@ -26,81 +33,161 @@ export function isGroupByCollapseKey(key: string): boolean {
   )
 }
 
-export function getHostSectionCollapseKey(key: string, hostId: ExecutionHostId): string {
-  return hostId === 'local' || !isHostLaneSectionKey(key) ? key : `${key}:host:${hostId}`
+/**
+ * Keys whose header copies fold per host under host scoping: lanes, and project, repo and
+ * project-group headers. The unscoped view draws one copy of each header, so it folds on the
+ * bare key; a fold made there and one made under a host filter are separate on purpose.
+ */
+export function isHostScopedCollapseKey(key: string): boolean {
+  return isHostLaneSectionKey(key) || isProjectSectionGroupKey(key)
 }
 
-/** Host-lane and (if sections may draw) project-group collapse wait so each header copy places. */
+/** A host copy's collapse key; `key` is a bare row or path key, never one already carrying `:host:`. */
+export function getHostSectionCollapseKey(key: string, hostId: ExecutionHostId): string {
+  return hostId === LOCAL_EXECUTION_HOST_ID || !isHostScopedCollapseKey(key)
+    ? key
+    : `${key}:host:${hostId}`
+}
+
+/** The host a header copy's collapse key names; the inverse of getHostSectionCollapseKey. */
+export function getCollapseKeyHostId(rowKey: string, collapseKey: string): ExecutionHostId {
+  const prefix = `${rowKey}:host:`
+  return collapseKey.startsWith(prefix)
+    ? (normalizeExecutionHostId(collapseKey.slice(prefix.length)) ?? LOCAL_EXECUTION_HOST_ID)
+    : LOCAL_EXECUTION_HOST_ID
+}
+
+/**
+ * Host-scoped collapse waits until each header copy is placed and keyed for its host. When every
+ * row localizes to one host before planning, that host's project folds apply in the plan, so a
+ * folded project's rows are never built.
+ */
 export function deferHostSectionCollapse(
   collapsedGroups: Set<string>,
-  deferProjectGroups: boolean
+  localizedHostId?: ExecutionHostId
 ): Set<string> {
-  const isDeferred = (key: string): boolean =>
-    isHostLaneSectionKey(key) || (deferProjectGroups && isProjectGroupHeaderKey(key))
-  if (![...collapsedGroups].some(isDeferred)) {
+  const keys = [...collapsedGroups]
+  if (!keys.some(isHostScopedCollapseKey)) {
     return collapsedGroups
   }
-  return new Set([...collapsedGroups].filter((key) => !isDeferred(key)))
+  const planKeys = new Set(keys.filter((key) => !isHostScopedCollapseKey(key)))
+  if (localizedHostId) {
+    const suffix = `:host:${localizedHostId}`
+    for (const key of keys) {
+      if (!isProjectSectionGroupKey(key)) {
+        continue
+      }
+      if (localizedHostId === LOCAL_EXECUTION_HOST_ID) {
+        if (!key.includes(':host:')) {
+          planKeys.add(key)
+        }
+      } else if (key.endsWith(suffix)) {
+        planKeys.add(key.slice(0, -suffix.length))
+      }
+    }
+  }
+  return planKeys
 }
 
-/** Group header keys under a collapsed ancestor; planned rows keep the parentage sections drop. */
-function getGroupsUnderCollapsedGroup(
+/** Whether a group sits under one folded on a host; planned rows keep the parentage sections drop.
+ * With no host in context (above host sections), each ancestor is keyed for its own host. */
+function createCollapsedAncestorCheck(
   plannedRows: readonly Row[],
-  collapsedGroups: ReadonlySet<string>
-): ReadonlySet<string> {
-  const hidden = new Set<string>()
+  collapsedGroups: ReadonlySet<string>,
+  defaultHostId: ExecutionHostId
+): (groupId: string, contextHostId: ExecutionHostId | null) => boolean {
   if (![...collapsedGroups].some(isProjectGroupHeaderKey)) {
+    return () => false
+  }
+  const groupsById = new Map<string, ProjectGroup>()
+  for (const row of plannedRows) {
+    if (row.type === 'header' && row.projectGroup && row.projectGroup.id !== null) {
+      groupsById.set(row.projectGroup.id, row.projectGroup)
+    }
+  }
+  // A parent the plan did not list ends the chain.
+  const parentOf = (id: string): ProjectGroup | undefined => {
+    const parentId = groupsById.get(id)?.parentGroupId
+    return parentId ? groupsById.get(parentId) : undefined
+  }
+  const hiddenByHostAndGroup = new Map<string, boolean>()
+  return (groupId, contextHostId) => {
+    const memoKey = `${contextHostId ?? ''}\0${groupId}`
+    const known = hiddenByHostAndGroup.get(memoKey)
+    if (known !== undefined) {
+      return known
+    }
+    let hidden = false
+    const seen = new Set([groupId])
+    for (
+      let parent = parentOf(groupId);
+      parent && !seen.has(parent.id);
+      parent = parentOf(parent.id)
+    ) {
+      seen.add(parent.id)
+      const hostId = contextHostId ?? getProjectGroupExecutionHostIdForRows(parent, defaultHostId)
+      if (
+        collapsedGroups.has(getHostSectionCollapseKey(getProjectGroupHeaderKey(parent.id), hostId))
+      ) {
+        hidden = true
+        break
+      }
+    }
+    hiddenByHostAndGroup.set(memoKey, hidden)
     return hidden
   }
-  // Planned rows list a group's header before its child groups', so each parent is seen first.
-  const hidesChildrenByGroupId = new Map<string, boolean>()
-  for (const row of plannedRows) {
-    if (row.type !== 'header' || !row.projectGroup || !('parentGroupId' in row.projectGroup)) {
-      continue
-    }
-    const { id, parentGroupId } = row.projectGroup
-    const underCollapsed = !!parentGroupId && hidesChildrenByGroupId.get(parentGroupId) === true
-    if (underCollapsed) {
-      hidden.add(row.key)
-    }
-    hidesChildrenByGroupId.set(id, underCollapsed || collapsedGroups.has(row.key))
-  }
-  return hidden
 }
 
 export function scopeHostSectionCollapse(args: {
   rows: readonly HostSectionRow[]
-  /** The rows addHostSectionRows sectioned: every project group header the plan listed. */
+  /** The rows layoutHostSectionRows sectioned: every project group header the plan listed. */
   plannedRows: readonly Row[]
   collapsedGroups: ReadonlySet<string>
+  defaultHostId: ExecutionHostId
+  /** The one host flat rows belong to when no host headers are drawn. */
+  localizedHostId?: ExecutionHostId
 }): HostSectionRow[] {
-  const groupsUnderCollapsedGroup = getGroupsUnderCollapsedGroup(
+  const isUnderCollapsedGroup = createCollapsedAncestorCheck(
     args.plannedRows,
-    args.collapsedGroups
+    args.collapsedGroups,
+    args.defaultHostId
   )
   let sectionCollapsed = false
   // A collapsed project group hides its host section's rows until a header at its depth or above.
   let collapsedGroupDepth: number | null = null
+  let contextHostId: ExecutionHostId | null = args.localizedHostId ?? null
   return args.rows.flatMap((row): HostSectionRow[] => {
     if (row.type === 'host-header') {
       sectionCollapsed = false
       collapsedGroupDepth = null
+      contextHostId = row.hostId
     }
     if (row.type === 'header') {
       const depth = row.projectGroupDepth ?? 0
-      if (isProjectGroupHeaderKey(row.key)) {
-        if (groupsUnderCollapsedGroup.has(row.key)) {
-          return []
-        }
-        sectionCollapsed = false
-        collapsedGroupDepth = args.collapsedGroups.has(row.key) ? depth : null
-        return [row]
-      }
       if (collapsedGroupDepth !== null && depth > collapsedGroupDepth) {
         return []
       }
       collapsedGroupDepth = null
       sectionCollapsed = false
+      if (isProjectSectionGroupKey(row.key)) {
+        const group = row.repo || row.projectGroup?.id === null ? undefined : row.projectGroup
+        if (group && isUnderCollapsedGroup(group.id, contextHostId)) {
+          return []
+        }
+        const hostId =
+          row.hostId ??
+          contextHostId ??
+          getRowHostId(row, args.defaultHostId) ??
+          (group ? getProjectGroupExecutionHostIdForRows(group, args.defaultHostId) : null)
+        const collapseKey = hostId ? getHostSectionCollapseKey(row.key, hostId) : row.key
+        const collapsed = args.collapsedGroups.has(collapseKey)
+        if (isProjectGroupHeaderKey(row.key)) {
+          collapsedGroupDepth = collapsed ? depth : null
+        } else {
+          sectionCollapsed = collapsed
+        }
+        return [collapseKey === row.key ? row : { ...row, collapseKey }]
+      }
       if (!isHostLaneSectionKey(row.key)) {
         return [row]
       }

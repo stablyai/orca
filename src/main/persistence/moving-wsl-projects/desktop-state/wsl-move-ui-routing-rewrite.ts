@@ -22,6 +22,7 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
+import { addHostProjectGroups } from './wsl-move-project-fold-rewrite'
 import type { WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 
 export type WslMoveUiRoutingState = Pick<
@@ -123,7 +124,8 @@ export function rewriteWslMoveUiRouting(
   if (setupDismissals) {
     updates.setupScriptPromptDismissedRepoIds = setupDismissals
   }
-  const collapsed = addHostLineageGroups(ui.collapsedGroups, scope)
+  const withLineage = addHostLineageGroups(ui.collapsedGroups, scope)
+  const collapsed = addHostProjectGroups(withLineage ?? ui.collapsedGroups, scope) ?? withLineage
   if (collapsed) {
     updates.collapsedGroups = collapsed
   }

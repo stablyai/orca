@@ -21,9 +21,13 @@ import {
   createPendingPathCache,
   getProjectGroupHeaderDepth
 } from './host-section-header-path'
-import { getProjectGroupExecutionHostIdForRows, getVisibleSidebarHostIds } from './host-filtering'
+import {
+  getProjectGroupExecutionHostIdForRows,
+  getUpfrontLocalizedHost,
+  getVisibleSidebarHostIds
+} from './host-filtering'
 import { summarizeHostRows } from './host-section-workspace-count'
-import { localizeProjectHeader, localizeRowsToHost } from './project-header-localization'
+import { localizeProjectHeader, localizeSectionRows } from './project-header-localization'
 
 export type HostSectionOption = {
   id: ExecutionHostId
@@ -52,7 +56,7 @@ export type HostHeaderRow = Omit<HostSectionOption, 'id'> & {
 
 export type HostSectionRow = Row | HostHeaderRow
 
-function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId | null {
+export function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId | null {
   switch (row.type) {
     case 'item':
       return getWorktreeExecutionHostId(row.worktree, row.repo, defaultHostId)
@@ -84,7 +88,7 @@ function getFallbackHost(hostId: ExecutionHostId, localHostLabel: string): HostS
   }
 }
 
-export function addHostSectionRows(args: {
+type HostSectionArgs = {
   rows: readonly Row[]
   hostOptions: readonly HostSectionOption[]
   workspaceHostScope: ExecutionHostScope
@@ -99,7 +103,13 @@ export function addHostSectionRows(args: {
   preferProjectGrouping?: boolean
   /** Places a project group with no rows of its own in its projects' host sections. */
   getProjectGroupHostIds?: (groupId: string) => readonly ExecutionHostId[]
-}): HostSectionRow[] {
+}
+
+/** Host-sectioned rows; flat rows that all belong to one host name it as `localizedHostId`. */
+export function layoutHostSectionRows(args: HostSectionArgs): {
+  rows: HostSectionRow[]
+  localizedHostId?: ExecutionHostId
+} {
   const visibleHostIds = getVisibleSidebarHostIds(
     args.visibleWorkspaceHostIds,
     args.workspaceHostScope
@@ -109,13 +119,11 @@ export function addHostSectionRows(args: {
     args.workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE &&
     !args.visibleWorkspaceHostIds
   ) {
-    return [...args.rows]
+    return { rows: [...args.rows] }
   }
-  if (visibleHostIds && visibleHostIds.length <= 1) {
-    return localizeRowsToHost(args.rows, visibleHostIds[0])
-  }
-  if (args.hostOptions.length <= 1) {
-    return localizeRowsToHost(args.rows, args.hostOptions[0]?.id)
+  const upfrontLocalized = getUpfrontLocalizedHost(args)
+  if (upfrontLocalized) {
+    return localizeSectionRows(args.rows, upfrontLocalized.hostId)
   }
 
   const hostOptionsById = new Map(args.hostOptions.map((host) => [host.id, host]))
@@ -263,7 +271,7 @@ export function addHostSectionRows(args: {
 
   // Show host headers only for mixed hosts; registered empty hosts remain in the scope picker.
   if (contentHostIds.size <= 1) {
-    return localizeRowsToHost(args.rows, contentHostIds.values().next().value)
+    return localizeSectionRows(args.rows, contentHostIds.values().next().value)
   }
 
   const result: HostSectionRow[] = [...globalRows]
@@ -330,5 +338,5 @@ export function addHostSectionRows(args: {
     }
   }
 
-  return result
+  return { rows: result }
 }

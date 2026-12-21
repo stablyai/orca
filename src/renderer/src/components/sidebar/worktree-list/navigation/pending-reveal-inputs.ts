@@ -1,6 +1,10 @@
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
+import {
+  getCollapseKeyHostId,
+  getHostSectionCollapseKey
+} from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
+import { getRepoIdsFromHeaderRowKey, getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
 import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -15,7 +19,10 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostIdOrDefault,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { RenderRow } from '../listing/render-row'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type {
@@ -245,13 +252,35 @@ export function preparePendingSidebarRowReveal(
     return true
   }
 
-  let toggledAncestor = false
-  for (const groupKey of getSidebarRowRevealAncestorKeys({
+  const ancestorKeys = getSidebarRowRevealAncestorKeys({
     rowKey: request.rowKey,
     repoMap: args.repoMap,
     projectGroups: args.projectGroups,
     projectGrouping: args.projectGrouping
-  })) {
+  })
+  // Unfold one host's folded ancestor copies, the target's host first; a same-named group on
+  // another host stays folded. A local copy carries no collapseKey, so its row key is its key.
+  const foldedCopyHostIds = args.renderRows.flatMap((row) => {
+    const collapseKey = row.type === 'header' ? (row.collapseKey ?? row.key) : null
+    return row.type === 'header' &&
+      collapseKey &&
+      ancestorKeys.includes(row.key) &&
+      args.collapsedGroups.has(collapseKey)
+      ? [getCollapseKeyHostId(row.key, collapseKey)]
+      : []
+  })
+  const targetHostIds = new Set(
+    getRepoIdsFromHeaderRowKey(request.rowKey, args.repoMap, args.projectGrouping).map((repoId) =>
+      getRepoExecutionHostIdOrDefault(args.repoMap.get(repoId), args.defaultHostId)
+    )
+  )
+  const foldedHostId =
+    foldedCopyHostIds.find((hostId) => targetHostIds.has(hostId)) ?? foldedCopyHostIds[0] ?? null
+  let toggledAncestor = false
+  for (const ancestorKey of ancestorKeys) {
+    const groupKey = foldedHostId
+      ? getHostSectionCollapseKey(ancestorKey, foldedHostId)
+      : ancestorKey
     if (args.collapsedGroups.has(groupKey)) {
       args.toggleGroup(groupKey)
       toggledAncestor = true

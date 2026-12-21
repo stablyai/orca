@@ -31,8 +31,8 @@ import {
   deferHostSectionCollapse,
   scopeHostSectionCollapse
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
-import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { mayDrawHostSections } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { layoutHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { getUpfrontLocalizedHost } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
   mergeDraggedHostSectionOrder,
   orderHostSectionOptions
@@ -230,18 +230,14 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     folderWorkspaces: args.visibleFolderWorkspacesForRows,
     defaultHostId
   })
-  // Why a boolean: host status updates rebuild hostOptions and must not re-render the plan.
-  const hostSectionsMayDraw = mayDrawHostSections({
-    hostOptions,
-    workspaceHostScope: args.workspaceHostScope,
-    visibleWorkspaceHostIds: args.visibleWorkspaceHostIds
-  })
+  // Why a primitive: host status updates rebuild hostOptions and must not re-render the plan.
+  const upfrontLocalizedHostId = getUpfrontLocalizedHost({ ...args, hostOptions })?.hostId
   const rowCollapsedGroups = useMemo(
     () =>
       hostScopedGroups
-        ? deferHostSectionCollapse(effectiveCollapsedGroups, hostSectionsMayDraw)
+        ? deferHostSectionCollapse(effectiveCollapsedGroups, upfrontLocalizedHostId)
         : effectiveCollapsedGroups,
-    [effectiveCollapsedGroups, hostScopedGroups, hostSectionsMayDraw]
+    [effectiveCollapsedGroups, hostScopedGroups, upfrontLocalizedHostId]
   )
   const rows: Row[] = useMemo(
     () => rowPlan.render(rowCollapsedGroups),
@@ -264,7 +260,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
   )
   const sectionRows = useMemo(() => {
-    const sectioned = addHostSectionRows({
+    const sectioned = layoutHostSectionRows({
       rows,
       hostOptions: orderedHostOptions,
       workspaceHostScope: args.workspaceHostScope,
@@ -279,11 +275,13 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     })
     return hostScopedGroups
       ? scopeHostSectionCollapse({
-          rows: sectioned,
+          rows: sectioned.rows,
           plannedRows: rows,
-          collapsedGroups: effectiveCollapsedGroups
+          collapsedGroups: effectiveCollapsedGroups,
+          defaultHostId,
+          localizedHostId: sectioned.localizedHostId
         })
-      : sectioned
+      : sectioned.rows
   }, [
     args.visibleWorkspaceHostIds,
     args.workspaceHostScope,

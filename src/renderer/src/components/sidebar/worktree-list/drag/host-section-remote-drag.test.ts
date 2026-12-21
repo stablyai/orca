@@ -6,7 +6,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
-  addHostSectionRows,
+  layoutHostSectionRows,
   type HostSectionOption,
   type HostSectionRow
 } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
@@ -260,14 +260,14 @@ describe('host-sectioned remote workspace drag reorder and nesting', () => {
       worktreeMap,
       false
     )
-    const rows = addHostSectionRows({
+    const rows = layoutHostSectionRows({
       rows: baseRows,
       hostOptions: HOST_OPTIONS,
       workspaceHostScope: 'all',
       visibleWorkspaceHostIds: ['local', REMOTE_HOST],
       defaultHostId: 'local',
       localHostLabel: 'Local'
-    })
+    }).rows
     const draggedIndex = rows.findIndex(
       (row) =>
         row.type === 'item' &&
@@ -448,14 +448,14 @@ describe('host-sectioned remote workspace drag reorder and nesting', () => {
       worktreeMap,
       true
     )
-    const rows = addHostSectionRows({
+    const rows = layoutHostSectionRows({
       rows: baseRows,
       hostOptions: HOST_OPTIONS,
       workspaceHostScope: 'all',
       visibleWorkspaceHostIds: ['local', REMOTE_HOST],
       defaultHostId: 'local',
       localHostLabel: 'Local'
-    })
+    }).rows
     const draggedIndex = rows.findIndex(
       (row) =>
         row.type === 'item' && row.worktree.id === 'R2' && row.worktree.hostId === REMOTE_HOST

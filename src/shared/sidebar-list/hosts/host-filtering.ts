@@ -9,7 +9,6 @@ import {
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import type { Repo } from '../../repository/repo-types'
-import type { HostSectionOption } from './host-section-rows'
 
 /** null means "no host filter" — every host is visible. */
 export function getVisibleSidebarHostIds(
@@ -30,17 +29,23 @@ export function getVisibleSidebarHostIdSet(
   return visibleHostIds ? new Set<ExecutionHostId>(visibleHostIds) : null
 }
 
-/** False when addHostSectionRows cannot split rows by host: one host in view, or only one known. */
-export function mayDrawHostSections(args: {
-  hostOptions: readonly HostSectionOption[]
+/**
+ * The one host every row localizes to, known before any row is planned: one host in view, or
+ * only one known. Null when host sections may still split the rows by host.
+ */
+export function getUpfrontLocalizedHost(args: {
+  hostOptions: readonly { id: ExecutionHostId }[]
   workspaceHostScope: ExecutionHostScope
   visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
-}): boolean {
+}): { hostId?: ExecutionHostId } | null {
   const visibleHostIds = getVisibleSidebarHostIds(
     args.visibleWorkspaceHostIds,
     args.workspaceHostScope
   )
-  return (!visibleHostIds || visibleHostIds.length > 1) && args.hostOptions.length > 1
+  if (visibleHostIds && visibleHostIds.length <= 1) {
+    return { hostId: visibleHostIds[0] }
+  }
+  return args.hostOptions.length <= 1 ? { hostId: args.hostOptions[0]?.id } : null
 }
 
 // Use identical host filtering for visible cards and Cmd+1–9 numbering.

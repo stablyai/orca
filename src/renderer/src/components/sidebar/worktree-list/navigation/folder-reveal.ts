@@ -119,23 +119,26 @@ export function getFolderWorkspaceRevealGroupKeys(
       .map((group) => [group.id, group])
   )
   const owningGroup = groupsById.get(folderWorkspace.projectGroupId)
+  const folderHostId =
+    owningGroup && options?.defaultHostId
+      ? getFolderWorkspaceHostId(folderWorkspace, owningGroup, options.defaultHostId)
+      : null
   if (
     folderWorkspace.isPinned &&
     options?.pinnedDisplayPolicy === 'single-location' &&
     owningGroup
   ) {
-    if (!options.defaultHostId) {
+    if (!folderHostId) {
       return [PINNED_GROUP_KEY]
     }
-    const hostId = getFolderWorkspaceHostId(folderWorkspace, owningGroup, options.defaultHostId)
     return [
       options.hostScopedGroups
-        ? getHostSectionCollapseKey(PINNED_GROUP_KEY, hostId)
+        ? getHostSectionCollapseKey(PINNED_GROUP_KEY, folderHostId)
         : PINNED_GROUP_KEY,
-      `host:${hostId}`
+      `host:${folderHostId}`
     ]
   }
-  // Resolve parents from the unfiltered last same-ID group copy, matching the hostless headers the sidebar renders.
+  // Resolve parents from the last same-ID group copy; host-scoped views key each parent by the folder's host copy.
   const renderedGroupsById = new Map(projectGroups.map((group) => [group.id, group]))
   const keys: string[] = []
   const seen = new Set<string>()
@@ -148,7 +151,10 @@ export function getFolderWorkspaceRevealGroupKeys(
     if (!group) {
       break
     }
-    keys.unshift(getProjectGroupHeaderKey(group.id))
+    const key = getProjectGroupHeaderKey(group.id)
+    keys.unshift(
+      options?.hostScopedGroups && folderHostId ? getHostSectionCollapseKey(key, folderHostId) : key
+    )
     groupId = group.parentGroupId
   }
 
@@ -160,18 +166,13 @@ export function getFolderWorkspaceRevealGroupKeys(
       options.workspaceStatuses ?? []
     )
     keys.push(
-      options.hostScopedGroups && options.defaultHostId
-        ? getHostSectionCollapseKey(
-            laneKey,
-            getFolderWorkspaceHostId(folderWorkspace, owningGroup, options.defaultHostId)
-          )
+      options.hostScopedGroups && folderHostId
+        ? getHostSectionCollapseKey(laneKey, folderHostId)
         : laneKey
     )
   }
-  if (owningGroup && options?.defaultHostId) {
-    keys.push(
-      `host:${getFolderWorkspaceHostId(folderWorkspace, owningGroup, options.defaultHostId)}`
-    )
+  if (folderHostId) {
+    keys.push(`host:${folderHostId}`)
   }
   return keys
 }

@@ -1,7 +1,7 @@
 import { parseExecutionHostId } from '../../execution-host/execution-host'
-import { mayDrawHostSections } from '../hosts/host-filtering'
 import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
-import { addHostSectionRows } from '../hosts/host-section-rows'
+import { getUpfrontLocalizedHost } from '../hosts/host-filtering'
+import { layoutHostSectionRows } from '../hosts/host-section-rows'
 import {
   filterCollapsedGroupsForProjectWindow,
   filterRowsForProjectWindow
@@ -47,11 +47,15 @@ export function renderSidebarFeedRows(
     return { rows, sectionRows: rows }
   }
   const collapsed = new Set(collapsedGroups)
-  const sectionsMayDraw = mayDrawHostSections({ ...view, hostOptions: planned.orderedHostOptions })
   const rows = planned.plan.render(
-    planned.hostScoped ? deferHostSectionCollapse(collapsed, sectionsMayDraw) : collapsed
+    planned.hostScoped
+      ? deferHostSectionCollapse(
+          collapsed,
+          getUpfrontLocalizedHost({ ...view, hostOptions: planned.orderedHostOptions })?.hostId
+        )
+      : collapsed
   )
-  const sectioned = addHostSectionRows({
+  const sectioned = layoutHostSectionRows({
     rows,
     hostOptions: planned.orderedHostOptions,
     workspaceHostScope: view.workspaceHostScope,
@@ -64,8 +68,14 @@ export function renderSidebarFeedRows(
     getProjectGroupHostIds: planned.plan.getProjectGroupHostIds
   })
   const sectionRows = planned.hostScoped
-    ? scopeHostSectionCollapse({ rows: sectioned, plannedRows: rows, collapsedGroups: collapsed })
-    : sectioned
+    ? scopeHostSectionCollapse({
+        rows: sectioned.rows,
+        plannedRows: rows,
+        collapsedGroups: collapsed,
+        defaultHostId: view.defaultHostId,
+        localizedHostId: sectioned.localizedHostId
+      })
+    : sectioned.rows
   return { rows, sectionRows }
 }
 

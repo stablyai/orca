@@ -32,3 +32,11 @@ export function localizeRowsToHost(
       )
     : [...rows]
 }
+
+/** Flat rows localized to the one host they belong to, which they name as `localizedHostId`. */
+export function localizeSectionRows(
+  rows: readonly Row[],
+  hostId: ExecutionHostId | undefined
+): { rows: Row[]; localizedHostId?: ExecutionHostId } {
+  return { rows: localizeRowsToHost(rows, hostId), ...(hostId ? { localizedHostId: hostId } : {}) }
+}

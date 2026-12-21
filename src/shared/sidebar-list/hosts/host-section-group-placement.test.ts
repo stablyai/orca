@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
+import { createHostScopedRepoOf } from '../feed/sidebar-feed-index'
 import { renderSidebarFeedRows } from '../feed/sidebar-feed-rows'
 import { planSidebarRows } from '../sidebar-row-plan'
 
@@ -13,7 +15,13 @@ const repo = (id: string, extra: Partial<Repo> = {}): Repo => ({
   addedAt: 0,
   ...extra
 })
-const worktree = (id: string, repoId: string, isPinned = false): Worktree => ({
+const worktree = (
+  id: string,
+  repoId: string,
+  isPinned = false,
+  hostId?: ExecutionHostId
+): Worktree => ({
+  ...(hostId ? { hostId } : {}),
   id,
   repoId,
   path: `/w/${id}`,
@@ -48,13 +56,21 @@ const group = (id: string, extra: Partial<ProjectGroup> = {}): ProjectGroup => (
 const SSH = { connectionId: 'box' }
 
 /** The rendered rows with both hosts in the filter. */
-function hostSectionRows(repos: Repo[], worktrees: Worktree[], projectGroups: ProjectGroup[]) {
+function hostSectionRows(
+  repos: Repo[],
+  worktrees: Worktree[],
+  projectGroups: ProjectGroup[],
+  collapsedGroups: ReadonlySet<string> = new Set(),
+  visibleWorkspaceHostIds: ExecutionHostId[] = ['local', 'ssh:box']
+) {
+  const repoMap = new Map(repos.map((entry) => [entry.id, entry]))
   const plan = planSidebarRows({
     groupBy: 'repo',
     sortBy: 'manual',
     worktrees,
-    repoMap: new Map(repos.map((entry) => [entry.id, entry])),
+    repoMap,
     repos,
+    repoOfWorktree: createHostScopedRepoOf(repos, repoMap),
     prGroupOf: () => 'in-progress',
     workspaceStatuses: [],
     projectOrderBy: 'manual',
@@ -82,11 +98,11 @@ function hostSectionRows(repos: Repo[], worktrees: Worktree[], projectGroups: Pr
     },
     {
       workspaceHostScope: 'all',
-      visibleWorkspaceHostIds: ['local', 'ssh:box'],
+      visibleWorkspaceHostIds,
       defaultHostId: 'local',
       localHostLabel: 'local'
     },
-    new Set()
+    collapsedGroups
   )
   return sectionRows
 }
@@ -184,5 +200,91 @@ describe('project groups without rows in host sections', () => {
     expect(groupPlacement([repo('b', SSH)], [worktree('b1', 'b')], [group('E')])).toEqual({
       'above host sections': ['E']
     })
+  })
+})
+
+/** `key` is a header copy's fold key; workspaces have none. */
+type DrawnRow = { host: string; kind: 'group' | 'project' | 'item'; id: string; key: string }
+
+/** Every drawn group header, project header and workspace, with its host section and fold key. */
+function drawnRows(rows: ReturnType<typeof hostSectionRows>): DrawnRow[] {
+  const drawn: DrawnRow[] = []
+  let host = 'above host sections'
+  for (const row of rows) {
+    if (row.type === 'host-header') {
+      host = row.hostId
+    } else if (row.type === 'header' && (row.repo || row.projectGroup?.id)) {
+      const kind = row.repo ? 'project' : 'group'
+      const id = row.repo?.id ?? row.projectGroup?.id ?? ''
+      drawn.push({ host, kind, id, key: row.collapseKey ?? row.key })
+    } else if (row.type === 'item') {
+      drawn.push({ host, kind: 'item', id: row.worktree.id, key: '' })
+    }
+  }
+  return drawn
+}
+
+function itemsByHost(rows: readonly DrawnRow[]): Record<string, string[]> {
+  const items: Record<string, string[]> = {}
+  for (const row of rows) {
+    if (row.kind === 'item') {
+      ;(items[row.host] ??= []).push(row.id)
+    }
+  }
+  return items
+}
+
+// Folding one host's copy of a project or project group leaves the other host's copy open, and
+// that copy keeps its key and fold when a host filter shows it alone (#71952).
+describe('a fold applies only to its own host copy', () => {
+  const nested = {
+    header: { kind: 'group', id: 'O' },
+    repos: [repo('l', { projectGroupId: 'G' }), repo('r', { ...SSH, projectGroupId: 'G' })],
+    worktrees: [worktree('l1', 'l'), worktree('r1', 'r')],
+    groups: [group('O'), group('G', { parentGroupId: 'O' })]
+  }
+  const fixtures = {
+    'project group': { ...nested, header: { kind: 'group', id: 'G' }, groups: [group('G')] },
+    'nested project group': nested,
+    project: {
+      header: { kind: 'project', id: 'p' },
+      repos: [repo('p'), repo('p', SSH)],
+      worktrees: [worktree('l1', 'p', false, 'local'), worktree('r1', 'p', false, 'ssh:box')],
+      groups: []
+    }
+  }
+
+  it.each(Object.entries(fixtures))('%s', (_name, fixture) => {
+    const render = (collapsed: string[], hosts?: ExecutionHostId[]) =>
+      drawnRows(
+        hostSectionRows(fixture.repos, fixture.worktrees, fixture.groups, new Set(collapsed), hosts)
+      )
+    const copies = (rows: readonly DrawnRow[]) =>
+      rows.filter((row) => row.kind === fixture.header.kind && row.id === fixture.header.id)
+    const [local, remote] = copies(render([]))
+    expect([local?.host, remote?.host]).toEqual(['local', 'ssh:box'])
+    expect(remote.key).toBe(`${local.key}:host:ssh:box`)
+
+    expect(itemsByHost(render([local.key]))).toEqual({ 'ssh:box': ['r1'] })
+    expect(itemsByHost(render([remote.key]))).toEqual({ local: ['l1'] })
+
+    const remoteOnly = render([remote.key], ['ssh:box'])
+    expect(copies(remoteOnly).map((row) => row.key)).toEqual([remote.key])
+    expect(itemsByHost(remoteOnly)).toEqual({})
+    expect(itemsByHost(render([local.key], ['ssh:box']))['above host sections']).toContain('r1')
+  })
+
+  it('keeps a child group drawn on the host whose parent copy is open', () => {
+    const rows = drawnRows(
+      hostSectionRows(
+        nested.repos,
+        nested.worktrees,
+        nested.groups,
+        new Set(['project-group:O:host:ssh:box'])
+      )
+    )
+    expect(
+      rows.filter((row) => row.kind !== 'project').map((row) => `${row.host} ${row.id}`)
+    ).toEqual(['local O', 'local G', 'local l1', 'ssh:box O'])
   })
 })

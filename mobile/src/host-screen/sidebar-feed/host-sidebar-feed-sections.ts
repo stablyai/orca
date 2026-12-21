@@ -110,7 +110,7 @@ function drawnRow(
 }
 
 // Use desktop headers/order/nesting with phone live content and last-visited highlight; apply search locally because desktop search never reaches the feed.
-// Project and group headers repeat per host section but collapse as one.
+// Project and group headers repeat per host section; each host's copy folds on its own collapse key.
 function hostSectionKeys(
   collapseKey: string,
   sectionHostId: ExecutionHostId | null
