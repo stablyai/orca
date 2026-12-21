@@ -104,8 +104,55 @@ const worktreeCreate = z.object({ worktree: worktree.optional() })
 
 export type TerminalRow = z.infer<typeof terminalList>['terminals'][number]
 
-export function createOrcaCli(program: string, exec: Exec, userDataPath: string) {
+export type OrcaCliOptions = {
+  /** Short TTL cache for read-only list polls (terminals / agents). Defaults to 2000 ms. */
+  listCacheTtlMs?: number
+  now?: () => number
+}
+
+const DEFAULT_LIST_CACHE_TTL_MS = 2_000
+
+export function createOrcaCli(
+  program: string,
+  exec: Exec,
+  userDataPath: string,
+  options: OrcaCliOptions = {}
+) {
   const env = { ORCA_USER_DATA_PATH: userDataPath }
+  const listCacheTtlMs = Math.max(0, options.listCacheTtlMs ?? DEFAULT_LIST_CACHE_TTL_MS)
+  const now = options.now ?? (() => Date.now())
+  const inFlight = new Map<string, Promise<unknown>>()
+  const cache = new Map<string, { value: unknown; expiresAt: number }>()
+
+  function invalidateListCache(): void {
+    cache.clear()
+  }
+
+  function cachedCall<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+    if (listCacheTtlMs > 0) {
+      const hit = cache.get(key)
+      if (hit && hit.expiresAt > now()) {
+        return Promise.resolve(hit.value as T)
+      }
+    }
+    const existing = inFlight.get(key)
+    if (existing) {
+      return existing as Promise<T>
+    }
+    const promise = fetcher()
+      .then((value) => {
+        if (listCacheTtlMs > 0) {
+          cache.set(key, { value, expiresAt: now() + listCacheTtlMs })
+        }
+        return value
+      })
+      .finally(() => {
+        inFlight.delete(key)
+      })
+    inFlight.set(key, promise)
+    return promise
+  }
+
   async function call<T>(schema: z.ZodType<T>, args: string[]): Promise<T> {
     const { code, stdout } = await exec(program, [...args, '--json'], undefined, env)
     let reply: z.infer<typeof envelope>
@@ -125,8 +172,9 @@ export function createOrcaCli(program: string, exec: Exec, userDataPath: string)
   return {
     addRepo: (path: string, kind: 'git' | 'folder') =>
       call(z.unknown(), ['repo', 'add', `--path=${path}`, `--kind=${kind}`]),
-    terminals: () => call(terminalList, ['terminal', 'list', '--limit=1000']),
-    agents: () => call(worktreePs, ['worktree', 'ps', '--limit=1000']),
+    terminals: () =>
+      cachedCall('terminals', () => call(terminalList, ['terminal', 'list', '--limit=1000'])),
+    agents: () => cachedCall('agents', () => call(worktreePs, ['worktree', 'ps', '--limit=1000'])),
     worktrees: (repoPath: string) =>
       call(worktreeList, ['worktree', 'list', `--repo=path:${repoPath}`, '--limit=1000']),
     createWorktree: (input: {
@@ -146,21 +194,37 @@ export function createOrcaCli(program: string, exec: Exec, userDataPath: string)
         `--setup=${input.setup}`,
         '--no-parent'
       ]),
-    launchAgent: (worktreeSelector: string, agent: string, prompt: string) =>
-      call(launch, [
-        'agent',
-        'launch',
-        `--agent=${agent}`,
-        `--worktree=${worktreeSelector}`,
-        `--prompt=${prompt}`,
-        '--surface=terminal'
-      ]),
+    launchAgent: async (worktreeSelector: string, agent: string, prompt: string) => {
+      try {
+        return await call(launch, [
+          'agent',
+          'launch',
+          `--agent=${agent}`,
+          `--worktree=${worktreeSelector}`,
+          `--prompt=${prompt}`,
+          '--surface=terminal'
+        ])
+      } finally {
+        invalidateListCache()
+      }
+    },
     readTerminal: async (handle: string, limit: number) =>
       (await call(terminalRead, ['terminal', 'read', `--terminal=${handle}`, `--limit=${limit}`]))
         .terminal,
-    closeTerminal: (handle: string) =>
-      call(z.unknown(), ['terminal', 'close', `--terminal=${handle}`]),
-    removeWorktree: (id: string) => call(z.unknown(), ['worktree', 'rm', `--worktree=id:${id}`])
+    closeTerminal: async (handle: string) => {
+      try {
+        return await call(z.unknown(), ['terminal', 'close', `--terminal=${handle}`])
+      } finally {
+        invalidateListCache()
+      }
+    },
+    removeWorktree: async (id: string) => {
+      try {
+        return await call(z.unknown(), ['worktree', 'rm', `--worktree=id:${id}`])
+      } finally {
+        invalidateListCache()
+      }
+    }
   }
 }
 
