@@ -54,6 +54,7 @@ import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
 } from '../../../pty/environment/windows-app-path'
+import { resolveDiscoveryWindowsPiShim } from './rpc-windows-shim-resolution'
 
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
@@ -88,12 +89,14 @@ export function resolvePiRpcCommand(
 ): StructuredAgentCommand {
   const homePath = env.HOME ?? env.USERPROFILE
   const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
-  return resolveStructuredAgentCommand(
+  const opts = { pathEnv, ...(homePath ? { homePath } : {}) }
+  const resolved = resolveStructuredAgentCommand(
     'pi',
     commandSettings,
-    { pathEnv, ...(homePath ? { homePath } : {}) },
+    opts,
     resolve ? { resolve } : {}
   )
+  return resolveDiscoveryWindowsPiShim(resolved, env, commandSettings)
 }
 
 export function checkPiRpcVersion(

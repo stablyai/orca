@@ -156,10 +156,13 @@ export function mergeShellPathSegments(
       (segment) => seeds.has(pathKey(segment)) && !shellSegmentSet.has(pathKey(segment))
     )
   })
-  const baseline = [current, ...recovered].filter(Boolean).join(pathDelimiter)
+  const baseline = uniquePathSegments([...currentSegments, ...recovered], pathKey).join(
+    pathDelimiter
+  )
   const next = process.env[envKey] ?? ''
+  const nextDiscovery = windows ? (readWindowsDiscoveryPath(process.env, 'win32') ?? next) : next
   const retained = next.split(pathDelimiter).filter(Boolean)
-  if (next === current) {
+  if (next === current && nextDiscovery === currentForMerge) {
     return []
   }
   // Shell ordering must override seeded fallbacks that may resolve stale CLIs.

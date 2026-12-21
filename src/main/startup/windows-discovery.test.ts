@@ -282,7 +282,11 @@ it('resolves bare Windows CLIs in long-PATH tail directories while keeping child
   const tailDir = await mkdtemp(join(tmpdir(), 'orca-win-tail-cli-'))
   try {
     const exe = join(tailDir, 'tail-agent.exe')
+    const cmd = join(tailDir, 'tail-agent.cmd')
+    const doubleExtCmd = join(tailDir, 'tail-agent.exe.cmd')
     await writeFile(exe, '')
+    await writeFile(cmd, '')
+    await writeFile(doubleExtCmd, '')
     const longPath = [
       ...Array.from(
         { length: 340 },
@@ -304,10 +308,19 @@ it('resolves bare Windows CLIs in long-PATH tail directories while keeping child
     close(id, 'tail-agent 1.2.3\n')
     expect(await read).toEqual({ version: '1.2.3' })
 
+    const explicitRead = readAgentCliVersion({ program: 'tail-agent.exe', cwd: tailDir, env })
+    await vi.waitFor(() => {
+      expect(launches()).toHaveLength(2)
+    })
+    const explicitLaunch = latest('spawn')
+    expect(explicitLaunch.spec.program).toBe(exe)
+    close(explicitLaunch.id, 'tail-agent 1.2.3\n')
+    expect(await explicitRead).toEqual({ version: '1.2.3' })
+
     expect(
       await readAgentCliVersion({ program: 'definitely-missing-agent', cwd: tailDir, env })
     ).toEqual({ version: null, started: false })
-    expect(launches()).toHaveLength(1)
+    expect(launches()).toHaveLength(2)
   } finally {
     await rm(tailDir, { recursive: true, force: true })
   }

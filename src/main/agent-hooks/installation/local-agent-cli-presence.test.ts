@@ -116,7 +116,7 @@ describe('detectLocalManagedAgentCliPresence', () => {
   })
 
   it('finds a Windows agent CLI in a long-PATH tail directory beyond the child PATH budget', async () => {
-    const tailDir = 'C:\\tail-agent\\bin'
+    const tailDir = `C:\\tail-agent\\${'b'.repeat(120)}\\bin`
     const longPersisted = [
       ...Array.from(
         { length: 340 },
@@ -124,10 +124,12 @@ describe('detectLocalManagedAgentCliPresence', () => {
       ),
       tailDir
     ]
+    let fittedPath: string | undefined
     const spy = vi
       .spyOn(windowsEnvPath, 'mergePersistedWindowsPathAsync')
       .mockImplementation(async (env) => {
         applyWindowsAppPath(env, longPersisted.join(';'), { platform: 'win32' })
+        fittedPath = env.Path ?? env.PATH
       })
     try {
       const presence = await detectLocalManagedAgentCliPresence(claudeTarget, null, {
@@ -135,6 +137,8 @@ describe('detectLocalManagedAgentCliPresence', () => {
         guestWindowsDriveMounts: [],
         fileProbe: createFileProbe([`${tailDir}\\claude.EXE`])
       })
+      expect(fittedPath).toBeDefined()
+      expect(fittedPath).not.toContain(tailDir)
       expect(presence.claude).toEqual({
         state: 'found',
         executablePath: `${tailDir}\\claude.EXE`

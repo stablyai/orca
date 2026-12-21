@@ -1,5 +1,5 @@
 import { access, constants } from 'node:fs/promises'
-import { win32 } from 'node:path'
+import { join, win32 } from 'node:path'
 import {
   assertStructuredAgentResolutionCurrent,
   bareCommandAbsentFromSpawnPath,
@@ -23,12 +23,41 @@ import {
   isWindowsNoMemoryExitCode,
   windowsPathLength
 } from '../../../shared/shell/launch/windows-path-budget'
-import {
-  resolveCliCommandAsync,
-  withCliRuntimeOnPathAsync
-} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
+import { withCliRuntimeOnPathAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { pathEnvRelativeTo } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
+
+const EXPLICIT_WINDOWS_EXEC_EXT = /\.(com|exe|cmd|bat)$/i
+
+async function resolveBareWindowsDiscoveryProgram(
+  program: string,
+  pathEnv: string | undefined,
+  cwd: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  // Match spawn-compatible precedence (.com/.exe before shims) and keep explicit extensions literal.
+  const names = EXPLICIT_WINDOWS_EXEC_EXT.test(program)
+    ? [program]
+    : [`${program}.com`, `${program}.exe`, `${program}.cmd`, `${program}.bat`]
+  const resolvedPath = pathEnvRelativeTo(pathEnv, cwd, 'win32')
+  if (!resolvedPath) {
+    return null
+  }
+  for (const rawEntry of resolvedPath.split(';')) {
+    const dir = rawEntry.trim()
+    if (!dir) {
+      continue
+    }
+    for (const name of names) {
+      const candidate = join(dir, name)
+      if (await isRunnableCommandAsync('win32', candidate, { signal })) {
+        return candidate
+      }
+    }
+  }
+  return null
+}
 
 function warnRefused(program: string, why: string, output = ''): void {
   const said = output.trim().replace(/\s+/g, ' ').slice(0, 200)
@@ -104,14 +133,14 @@ export async function readAgentCliVersion(
   let program = launch.program
   if (windows && discoveryPath !== spawnPath && !/[\\/]/.test(program)) {
     // Budgeted child PATH may drop tail directories; resolve bare commands against the full OS PATH.
-    const found = await resolveCliCommandAsync(program, {
-      pathEnv: pathEnvRelativeTo(discoveryPath, launch.cwd ?? process.cwd(), 'win32'),
-      platform: 'win32',
-      installDirAllowed: () => false,
-      ...(operation?.signal ? { signal: operation.signal } : {})
-    })
+    const found = await resolveBareWindowsDiscoveryProgram(
+      program,
+      discoveryPath,
+      launch.cwd ?? process.cwd(),
+      operation?.signal
+    )
     assertStructuredAgentResolutionCurrent(operation)
-    if (!win32.isAbsolute(found)) {
+    if (!found || !win32.isAbsolute(found)) {
       return { version: null, started: false }
     }
     program = found
