@@ -1837,8 +1837,7 @@
         "automation": "Löschen einer Automatisierung",
         "title": "Bestätigungen",
         "running": "Schließen eines laufenden Chats oder Terminals",
-        "chat": "Löschen eines Chats",
-        "forcePush": "Erzwungener Push eines Branches"
+        "chat": "Löschen eines Chats"
       },
       "pages": {
         "folder": "Arbeitsbereichsordner",
@@ -1883,8 +1882,7 @@
           "orcaUpdates": "Orca-Updates",
           "aboutTitle": "Info",
           "nest": "verschachteln",
-          "nonOrca": "Nicht-Orca",
-          "force_push": "Push erzwingen"
+          "nonOrca": "Nicht-Orca"
         }
       },
       "cli": {
@@ -3198,6 +3196,8 @@
         "notSetUp": "Nicht eingerichtet",
         "manage": "Verwalten",
         "setUp": "Einrichten",
+        "saveFailed": "Die Anbietereinstellungen konnten nicht gespeichert werden. Versuche es erneut.",
+        "disconnectFailed": "Die Verbindung zum Anbieter konnte nicht getrennt werden. Versuche es erneut.",
         "cloudSandboxesConnect": "Cloud-Sandboxes:"
       },
       "env": {
@@ -3373,6 +3373,7 @@
           "disableTitle": "Neu starten, um Standard-Laufzeit wiederherzustellen",
           "readyTitle": "Bun-AOT-Laufzeit bereit",
           "downloadTitle": "Bun-AOT-Laufzeit wird heruntergeladen",
+          "pausedTitle": "Bun-AOT-Laufzeit pausiert",
           "disableDesc": "Orca wechselt beim Neustart zurück zur Standard-Electron-Hilfslaufzeit.",
           "readyDesc": "Starte Orca neu, um Hintergrund-Hilfsprozesse mit der kompilierten Bun-AOT-Laufzeit zu starten.",
           "downloadDesc": "Die native Bun-AOT-Hilfsdatei für dein System wird geladen. Du kannst jederzeit abbrechen, um bei der Standard-Laufzeit zu bleiben."
@@ -3385,6 +3386,10 @@
         "later": "Später neu starten",
         "escapeHatch": "Abbrechen & Standard-Laufzeit nutzen",
         "retry": "Download erneut versuchen",
+        "bundledCopy": "Mit der mitgelieferten nativen Bun-AOT-Laufzeit starten die Hintergrund-Hilfsprozesse schneller und benötigen weniger Speicher. Zum Anwenden neu starten. Deaktivieren, um wieder Electron zu verwenden.",
+        "killSwitched": "Durch eine Sicherheitsrichtlinie aus der Ferne vorübergehend pausiert. Orca verwendet die Standard-Laufzeit von Electron.",
+        "disabledAfterFailure": "Nach einem Fehler beim Start eines Hilfsprozesses für diese Version automatisch pausiert. Zum erneuten Versuch wieder aktivieren.",
+        "stayOnStandard": "Standard-Laufzeit beibehalten",
         "kw": {
           "bun": "bun",
           "aot": "aot",
@@ -15061,6 +15066,10 @@
           "plainClickLabel": "Normaler Klick",
           "plainClickDescriptionV2": "Wähle, was ein Klick bewirkt. Cmd/Ctrl-Klick öffnet den Link immer direkt.",
           "plainClickAriaLabelV2": "Link-Verhalten bei normalem Klick",
+          "requireCmdClickForFilesLabel": "Für Dateien ⌘-Klick erfordern",
+          "requireCtrlClickForFilesLabel": "Für Dateien Ctrl-Klick erfordern",
+          "plainClickNoneWebLinkHintMac": "Auch Weblinks im Terminal erfordern einen ⌘-Klick. In Chats lassen sich Weblinks weiterhin mit einem normalen Klick öffnen.",
+          "plainClickNoneWebLinkHintNonMac": "Auch Weblinks im Terminal erfordern einen Ctrl-Klick. In Chats lassen sich Weblinks weiterhin mit einem normalen Klick öffnen.",
           "middleClickLabel": "Mittelklick",
           "middleClickDescription": "Festlegen, was ein Mausradklick auf eine erkannte Terminal-URL bewirkt.",
           "middleClickAriaLabel": "Mittelklick",
@@ -25579,7 +25588,8 @@
           "botWorkActiveBlocker": "Bot-Arbeit aktiv",
           "botWorkspaceSharedBlocker": "Von einem Bot benötigt",
           "botStorageUnverifiedBlocker": "Bot-Status nicht überprüft",
-          "openPrBlocker": "Offener Pull Request"
+          "openPrBlocker": "Offener Pull Request",
+          "wslStoppedBlocker": "WSL-Distribution nicht verfügbar"
         },
         "confirm": {
           "title_one": "{{count}} Arbeitsbereich löschen?",
@@ -25613,7 +25623,8 @@
           "uncommittedFiles_one": "{{count}} nicht committete Datei",
           "uncommittedFiles_other": "{{count}} nicht committete Dateien",
           "couldntCheck": "Änderungen konnten nicht geprüft werden",
-          "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Zum Löschen erneut verbinden."
+          "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Zum Löschen erneut verbinden.",
+          "wslStopped": "Der Git-Status kann nicht geprüft werden, solange die WSL-Distribution nicht verfügbar ist."
         },
         "group": {
           "nothingLocal": "Nichts lokal"
@@ -26082,7 +26093,9 @@
             "save": "Speichern"
           },
           "saveFailed": "Die KI-Nachbearbeitung konnte nicht gespeichert werden.",
-          "noAgent": "Kein Agent kann die KI-Nachbearbeitung ausführen. Unten einen auswählen.",
+          "noAgent": "Wähle unten einen verfügbaren Agenten aus.",
+          "defaultUnavailable": "Der Standardagent ist nicht verfügbar. Deine Auswahl bleibt unverändert.",
+          "missingCommand": "Gib einen eigenen Befehl ein oder wähle einen anderen Agenten aus.",
           "title": "Nachbearbeitung",
           "label": "KI-Nachbearbeitung",
           "description": "Text, niemals Audio, an {{agent}} senden, um Zeichensetzung, Zahlen und gesprochene Korrekturen zu berichtigen.",
@@ -27671,11 +27684,6 @@
       "failedTitle": "{{count}} erforderliche(s) Secret(s) konnten nicht aufgelöst werden",
       "attentionTitle": "{{count}} erforderliche(s) Secret(s) erfordern Aufmerksamkeit",
       "configure": "Konfigurieren"
-    },
-    "forcePushConfirm": {
-      "title": "Push erzwingen",
-      "description": "Dadurch können Commits anderer auf {{upstream}} überschrieben werden.",
-      "descriptionRemote": "Dadurch können Commits anderer auf dem Remote überschrieben werden."
     }
   },
   "agentsSidebarIntro": {
@@ -32147,7 +32155,6 @@
         "previous": "Vorheriges Element",
         "place": "{{index}} / {{total}}",
         "next": "Nächstes Element",
-        "subWhere": "Element {{number}} · {{chat}}",
         "showEarlier": "Frühere anzeigen"
       },
       "activity": {
@@ -33378,7 +33385,7 @@
       "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
       "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden.",
       "attachmentsHostUnreachable": "{{host}} ist nicht erreichbar. Prüfe, ob der Host online und verbunden ist, und versuche es erneut.",
-      "needsTwo": "Erstelle mindestens zwei Bots für eine Gruppe."
+      "needsTwoBots": "Eine Gruppe braucht mindestens zwei Bots."
     },
     "googleSetup": {
       "receipt": {
@@ -36044,5 +36051,9 @@
     "agentIcon": "Agentensymbol",
     "timestamp": "Letzte Aktivität",
     "status": "Statusanzeige"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",
+    "startAndRetry": "Starten und erneut versuchen"
   }
 }

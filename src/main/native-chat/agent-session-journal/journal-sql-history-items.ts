@@ -22,11 +22,11 @@ export function journalDomainHistoryOpeners(
   itemId: string
 ): string[] {
   const rows = db
-    .prepare(`SELECT item_id FROM journal_items
+    .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_opener
     WHERE session_id=?1 AND epoch=?2 AND hidden=0 AND opener_item_id IN (
       SELECT ?3 UNION SELECT provider_item_id FROM journal_item_aliases
       WHERE session_id=?1 AND epoch=?2 AND item_id=?3)
-    ORDER BY ordinal LIMIT ?4`)
+    ORDER BY ordinal, rowid LIMIT ?4`)
     .all(...prefix, itemId, JOURNAL_HISTORY_ITEMS_LIMIT + 1)
   if (rows.length > JOURNAL_HISTORY_ITEMS_LIMIT) {
     throw new Error('history-workspace-too-large')
