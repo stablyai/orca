@@ -22,6 +22,7 @@ import {
   readSkillInstallRecoveryJournal,
   recoverSkillInstallTransaction,
   skillInstallJournalPath,
+  skillInstallPathExists,
   type SkillInstallJournalV1
 } from './skill-install-recovery'
 import { installLocalSkillPackage } from './skill-install-transaction'
@@ -355,5 +356,26 @@ describe('skill install recovery', () => {
     expect(await readFile(join(fixture.journal.backupPath, 'local.md'), 'utf8')).toBe(
       'changed after crash'
     )
+  })
+
+  it('checks path existence through filesystem.inspectPaths when provided', async () => {
+    const remotePath = '/nonexistent-wsl-root/.agents/skills/recovery-skill'
+    const remoteFilesystem: SkillInstallFilesystem = {
+      ...nativeSkillInstallFilesystem,
+      inspectPaths: async (paths) =>
+        new Map(
+          paths.map((path) => [
+            path,
+            {
+              kind: path === remotePath ? ('directory' as const) : ('missing' as const),
+              realpath: null,
+              mtimeMs: null
+            }
+          ])
+        )
+    }
+
+    expect(await skillInstallPathExists(remotePath, remoteFilesystem)).toBe(true)
+    expect(await skillInstallPathExists(`${remotePath}-other`, remoteFilesystem)).toBe(false)
   })
 })

@@ -190,7 +190,7 @@ export async function installLocalExtractedSkillPackage(
     if (!skillInstallReplacementAllowed(state, input)) {
       return skillInstallConflictResult(input.operationId, extracted.manifest, state)
     }
-    const destinationExists = await skillInstallPathExists(canonicalPath)
+    const destinationExists = await skillInstallPathExists(canonicalPath, filesystem)
     const backupDigest = 'digest' in state ? (state.digest ?? null) : null
     if (destinationExists && !backupDigest) {
       return skillInstallConflictResult(input.operationId, extracted.manifest, state)

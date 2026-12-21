@@ -42,7 +42,16 @@ export function skillInstallJournalPath(stateDirectory: string, canonicalPath: s
   return join(stateDirectory, 'journals', `${skillInstallStateKey(canonicalPath)}.json`)
 }
 
-export async function skillInstallPathExists(path: string): Promise<boolean> {
+export async function skillInstallPathExists(
+  path: string,
+  filesystem: SkillInstallFilesystem = nativeSkillInstallFilesystem
+): Promise<boolean> {
+  if (filesystem.inspectPaths) {
+    return await filesystem
+      .inspectPaths([path])
+      .then((inspections) => (inspections.get(path)?.kind ?? 'missing') !== 'missing')
+      .catch(() => false)
+  }
   return Boolean(await lstat(path).catch(() => null))
 }
 
@@ -173,7 +182,7 @@ async function removeJournalOwnedSkill(
   files: readonly SkillInstalledFileMode[],
   filesystem: SkillInstallFilesystem
 ): Promise<void> {
-  if (!(await skillInstallPathExists(path))) {
+  if (!(await skillInstallPathExists(path, filesystem))) {
     return
   }
   if (
@@ -194,8 +203,8 @@ export async function recoverSkillInstallTransaction(
   if (!journal) {
     return
   }
-  const destinationExists = await skillInstallPathExists(canonicalPath)
-  const backupExists = await skillInstallPathExists(journal.backupPath)
+  const destinationExists = await skillInstallPathExists(canonicalPath, filesystem)
+  const backupExists = await skillInstallPathExists(journal.backupPath, filesystem)
   const destinationIsRequested =
     destinationExists &&
     (await skillInstallDestinationMatches(
