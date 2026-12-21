@@ -63,6 +63,8 @@ type GitHubWorkItemDetailsLookupArgs = {
   expectedGhAccount?: GhAccountBinding | null
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
+  /** A user act: a dialog opened by a click, Retry or Refresh (E9). */
+  wakeWslDistro?: boolean
 }
 
 function runtimeRepoId(args: Pick<GitHubWorkItemLookupArgs, 'repoId' | 'sourceContext'>): string {
@@ -270,7 +272,8 @@ export async function lookupGitHubWorkItemDetailsForSource(
           sourceContext,
           number: args.number,
           type: args.type,
-          ...exact
+          ...exact,
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
     })
   } catch (error) {
