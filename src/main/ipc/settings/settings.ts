@@ -138,7 +138,7 @@ export function registerSettingsHandlers(
     if (hookResult) {
       const { sendAgentHookEnableResult } =
         await import('../../agent-hooks/installation/agent-hook-enable-result')
-      sendAgentHookEnableResult(event.sender.id, hookResult.targets, true, hookResult.statuses)
+      sendAgentHookEnableResult(hookResult.targets, hookResult.statuses)
     }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
@@ -152,10 +152,10 @@ export function registerSettingsHandlers(
     return readSettledSettings()
   })
 
-  ipcMain.handle('settings:set-agent-hook-enabled', async (event, args: unknown) => {
+  ipcMain.handle('settings:set-agent-hook-enabled', async (_event, args: unknown) => {
     const { setAgentHookRow } =
       await import('../../agent-hooks/installation/agent-hook-enable-result')
-    await setAgentHookRow(store, args, event.sender.id)
+    await setAgentHookRow(store, args)
   })
 
   ipcMain.handle(

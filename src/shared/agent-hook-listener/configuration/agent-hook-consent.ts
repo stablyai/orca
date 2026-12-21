@@ -232,12 +232,10 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
   return consent
 }
 
-/** One Settings hook edit's outcome; every window records failures, only the initiating one shows it. */
+/** One Settings hook edit's outcome, sent to every window so each row can show its own failure. */
 export type AgentHookEnableResult = {
   agents: AgentHookWriteTarget[]
-  enabled: boolean
   failures: AgentHookInstallStatus[]
-  initiatedHere: boolean
 }
 
 // Hook services report an unreadable config file as an error whose detail starts this way.

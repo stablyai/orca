@@ -35,8 +35,8 @@ describe('setAgentHookRow', () => {
   it('merges row edits from windows that saw the same old selection', async () => {
     const { store, saved } = profile(admitted(['pi']))
     await Promise.all([
-      setAgentHookRow(store, { agent: 'opencode', enabled: true }, 1),
-      setAgentHookRow(store, { agent: 'omp', enabled: true }, 2)
+      setAgentHookRow(store, { agent: 'opencode', enabled: true }),
+      setAgentHookRow(store, { agent: 'omp', enabled: true })
     ])
     expect(saved()).toMatchObject({
       agentStatusHooksEnabled: true,
@@ -46,7 +46,7 @@ describe('setAgentHookRow', () => {
 
   it('keeps the switch on when the last row is turned off', async () => {
     const { store, saved } = profile(admitted(['pi']))
-    await setAgentHookRow(store, { agent: 'pi', enabled: false }, 1)
+    await setAgentHookRow(store, { agent: 'pi', enabled: false })
     expect(saved()).toMatchObject({
       agentStatusHooksEnabled: true,
       agentHookAdmission: { version: 3, selectedHookIds: [] }
@@ -55,7 +55,7 @@ describe('setAgentHookRow', () => {
 
   it('never writes a saved profile', async () => {
     const { store, saved, writes } = profile({ agentStatusHooksEnabled: true })
-    await expect(setAgentHookRow(store, { agent: 'pi', enabled: false }, 1)).rejects.toThrow()
+    await expect(setAgentHookRow(store, { agent: 'pi', enabled: false })).rejects.toThrow()
     expect(writes()).toBe(0)
     expect(saved()).toEqual({ agentStatusHooksEnabled: true })
   })

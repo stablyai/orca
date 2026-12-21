@@ -10,23 +10,18 @@ import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 
 export function sendAgentHookEnableResult(
-  originWebContentsId: number | undefined,
   agents: readonly AgentHookWriteTarget[],
-  enabled: boolean,
   statuses: readonly AgentHookInstallStatus[]
 ): void {
   if (agents.length === 0) {
     return
   }
-  const failures = enabled ? statuses.filter(isAgentHookInstallFailure) : []
+  const result: AgentHookEnableResult = {
+    agents: [...agents],
+    failures: statuses.filter(isAgentHookInstallFailure)
+  }
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
-      const result: AgentHookEnableResult = {
-        agents: [...agents],
-        enabled,
-        failures,
-        initiatedHere: window.webContents.id === originWebContentsId
-      }
       window.webContents.send('agentHooks:enableResult', result)
     }
   }
@@ -35,8 +30,7 @@ export function sendAgentHookEnableResult(
 /** A Settings list row: turns one agent's CLI hooks on or off, merged with the saved selection. */
 export async function setAgentHookRow(
   store: Parameters<typeof saveAgentHookEdit>[0],
-  args: unknown,
-  originWebContentsId: number
+  args: unknown
 ): Promise<void> {
   const agent =
     args !== null && typeof args === 'object' && typeof Reflect.get(args, 'agent') === 'string'
@@ -47,5 +41,5 @@ export async function setAgentHookRow(
     throw new Error('Invalid agent hook row')
   }
   const { hookResult } = await saveAgentHookEdit(store, {}, { agent, enabled })
-  sendAgentHookEnableResult(originWebContentsId, hookResult.targets, enabled, hookResult.statuses)
+  sendAgentHookEnableResult(hookResult.targets, enabled ? hookResult.statuses : [])
 }

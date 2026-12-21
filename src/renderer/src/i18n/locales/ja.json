@@ -36050,14 +36050,10 @@
     "startAndRetry": "起動して再試行"
   },
   "agentHooks": {
-    "enabledFor": "{{agent}} の CLI フックを有効にしました",
-    "disabledFor": "{{agent}} の CLI フックを無効にしました",
-    "disabledAll": "CLI フックを無効にしました",
     "installFailedTitle": "{{agent}} の CLI フックをインストールできませんでした",
     "syntaxErrorLine": "設定ファイルに構文エラーがあります。",
     "syntaxErrorShort": "構文エラー",
     "fixThenRetry": "ファイルを修正してから、もう一度お試しください。",
-    "details": "詳細",
     "tryAgain": "再試行",
     "copyPath": "パスをコピー"
   }

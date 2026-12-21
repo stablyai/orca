@@ -36064,14 +36064,10 @@
     "startAndRetry": "Başlat ve yeniden dene"
   },
   "agentHooks": {
-    "enabledFor": "{{agent}} için CLI kancaları açıldı",
-    "disabledFor": "{{agent}} için CLI kancaları kapatıldı",
-    "disabledAll": "CLI kancaları kapatıldı",
     "installFailedTitle": "{{agent}} için CLI kancaları yüklenemedi",
     "syntaxErrorLine": "Ayar dosyasında bir söz dizimi hatası var.",
     "syntaxErrorShort": "Söz dizimi hatası",
     "fixThenRetry": "Dosyayı düzeltip yeniden deneyin.",
-    "details": "Ayrıntılar",
     "tryAgain": "Yeniden dene",
     "copyPath": "Yolu kopyala"
   }

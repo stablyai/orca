@@ -1,16 +1,7 @@
 import { useState } from 'react'
 import { ChevronRight, TriangleAlert } from 'lucide-react'
-import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import {
-  agentHookFailedTitle,
-  agentHookFailureLine,
-  openAgentHookInstallFailure
-} from '@/components/agent-hooks/AgentHookInstallResultHost'
-import {
-  clearAgentHookInstallFailures,
-  useAgentHookInstallFailures
-} from '@/components/agent-hooks/agent-hook-install-failures'
+import { useAgentHookInstallFailures } from '@/components/agent-hooks/agent-hook-install-failures'
 import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,6 +18,11 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
+import {
+  AgentHookInstallFailedDialog,
+  agentHookFailedTitle,
+  agentHookFailureLine
+} from './AgentHookInstallFailedDialog'
 
 type AgentStatusHooksSettingProps = {
   settings: GlobalSettings
@@ -44,15 +40,8 @@ export function AgentStatusHooksSetting({
   const listed = readAgentHookAdmission(settings) !== undefined && !isPairedWebClientWindow()
   const title = getAgentStatusHooksTitle(t)
   const toggle = (): void => {
-    const save = Promise.resolve(updateSettings({ agentStatusHooksEnabled: !enabled }))
-    if (!listed) {
-      return
-    }
-    clearAgentHookInstallFailures()
-    if (enabled) {
-      setOpen(false)
-      void save.then(() => toast.success(t('agentHooks.disabledAll', 'Disabled CLI hooks')))
-    }
+    setOpen(false)
+    void updateSettings({ agentStatusHooksEnabled: !enabled })
   }
   return (
     <>
@@ -88,20 +77,30 @@ export function AgentStatusHooksSetting({
   )
 }
 
+function setAgentHookEnabled(agent: string, enabled: boolean): void {
+  void window.api.settings
+    .setAgentHookEnabled?.({ agent, enabled })
+    .catch((error: unknown) => console.error('Failed to save agent hooks:', error))
+}
+
 function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.Element {
   const t = useTranslate()
   const { detectedIds } = useDetectedAgents({ kind: 'local' }, 'all')
   const failures = useAgentHookInstallFailures()
+  const [details, setDetails] = useState<string | null>(null)
   const agents = getAgentCatalog().filter(
     (entry) =>
       detectedIds?.includes(entry.id) &&
       normalizeAgentHookWriteTarget(entry.id) === entry.id &&
       isTuiAgentEnabled(entry.id, settings.disabledTuiAgents)
   )
+  const detailsEntry = agents.find((entry) => entry.id === details)
+  const detailsFailure = details ? failures.get(details) : undefined
   return (
     <SettingsGroupNestedRows className="pb-3">
       {agents.map((entry) => {
         const failure = failures.get(entry.id)
+        // A failed install reads as off, so turning the row on is the retry.
         const checked = !failure && isAgentStatusHooksEnabledForAgent(settings, entry.id)
         return (
           <div key={entry.id} className="flex min-h-7 items-start gap-2.5 py-0.5 text-sm">
@@ -113,8 +112,8 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
               {failure ? (
                 <button
                   type="button"
-                  aria-label={agentHookFailedTitle(entry.id, t)}
-                  onClick={() => openAgentHookInstallFailure(failure)}
+                  aria-label={agentHookFailedTitle(entry.label, t)}
+                  onClick={() => setDetails(entry.id)}
                   className="mt-0.5 mb-1.5 flex w-fit max-w-full items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-left text-xs text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   <TriangleAlert className="mt-px size-3.5 shrink-0 text-destructive" />
@@ -129,15 +128,19 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
             <Switch
               checked={checked}
               aria-label={entry.label}
-              onCheckedChange={(next) =>
-                void window.api.settings
-                  .setAgentHookEnabled?.({ agent: entry.id, enabled: next })
-                  .catch((error: unknown) => console.error('Failed to save agent hooks:', error))
-              }
+              onCheckedChange={(next) => setAgentHookEnabled(entry.id, next)}
             />
           </div>
         )
       })}
+      {detailsEntry && detailsFailure ? (
+        <AgentHookInstallFailedDialog
+          status={detailsFailure}
+          label={detailsEntry.label}
+          onClose={() => setDetails(null)}
+          onTryAgain={() => setAgentHookEnabled(detailsEntry.id, true)}
+        />
+      ) : null}
     </SettingsGroupNestedRows>
   )
 }

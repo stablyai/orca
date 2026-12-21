@@ -229,8 +229,7 @@ export async function handleSettingsSet(
     sanitizedArgs,
     heldProof: proof,
     before,
-    result,
-    originWebContentsId: event.sender.id
+    result
   })
   return { sanitizedArgs, before, result, ...(saved && { hookResult: saved.hookResult }) }
 }

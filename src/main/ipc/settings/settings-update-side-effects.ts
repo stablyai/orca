@@ -11,7 +11,6 @@ import {
   type SettingsChangedKey
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { isAgentHookInstallFailure } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isHookStartupQuitting,
   pendingAgentHookBirthProof
@@ -64,7 +63,6 @@ export async function applySettingsUpdateSideEffects(args: {
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
   result: GlobalSettings
-  originWebContentsId?: number
 }): Promise<void> {
   const { store, sanitizedArgs, before, result } = args
 
@@ -165,8 +163,10 @@ export async function applySettingsUpdateSideEffects(args: {
       ) {
         const { sendAgentHookEnableResult } =
           await import('../../agent-hooks/installation/agent-hook-enable-result')
-        const failed = statuses.filter(isAgentHookInstallFailure).map((status) => status.agent)
-        sendAgentHookEnableResult(args.originWebContentsId, failed, true, statuses)
+        sendAgentHookEnableResult(
+          statuses.map((status) => status.agent),
+          statuses
+        )
       }
     } catch (error) {
       console.warn('[settings] failed to reconcile managed agent hooks:', error)

@@ -37390,14 +37390,10 @@
     "startAndRetry": "Запустить и повторить"
   },
   "agentHooks": {
-    "enabledFor": "CLI-хуки для {{agent}} включены",
-    "disabledFor": "CLI-хуки для {{agent}} отключены",
-    "disabledAll": "CLI-хуки отключены",
     "installFailedTitle": "Не удалось установить CLI-хуки для {{agent}}",
     "syntaxErrorLine": "В файле настроек есть синтаксическая ошибка.",
     "syntaxErrorShort": "Синтаксическая ошибка",
     "fixThenRetry": "Исправьте файл и попробуйте снова.",
-    "details": "Подробности",
     "tryAgain": "Повторить",
     "copyPath": "Копировать путь"
   }

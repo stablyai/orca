@@ -36727,14 +36727,10 @@
     "startAndRetry": "Iniciar y reintentar"
   },
   "agentHooks": {
-    "enabledFor": "Hooks de CLI activados para {{agent}}",
-    "disabledFor": "Hooks de CLI desactivados para {{agent}}",
-    "disabledAll": "Hooks de CLI desactivados",
     "installFailedTitle": "No se pudieron instalar los hooks de CLI para {{agent}}",
     "syntaxErrorLine": "Su archivo de configuración tiene un error de sintaxis.",
     "syntaxErrorShort": "Error de sintaxis",
     "fixThenRetry": "Corrige el archivo y vuelve a intentarlo.",
-    "details": "Detalles",
     "tryAgain": "Reintentar",
     "copyPath": "Copiar ruta"
   }

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import type { AgentHookEnableResult } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
@@ -6,14 +6,7 @@ import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-liste
 let failures = new Map<string, AgentHookInstallStatus>()
 const listeners = new Set<() => void>()
 
-function publish(next: Map<string, AgentHookInstallStatus>): void {
-  failures = next
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-export function recordAgentHookEnableResult(result: AgentHookEnableResult): void {
+function recordAgentHookEnableResult(result: AgentHookEnableResult): void {
   const next = new Map(failures)
   for (const agent of result.agents) {
     next.delete(agent)
@@ -21,12 +14,9 @@ export function recordAgentHookEnableResult(result: AgentHookEnableResult): void
   for (const failure of result.failures) {
     next.set(failure.agent, failure)
   }
-  publish(next)
-}
-
-export function clearAgentHookInstallFailures(): void {
-  if (failures.size > 0) {
-    publish(new Map())
+  failures = next
+  for (const listener of listeners) {
+    listener()
   }
 }
 
@@ -37,4 +27,10 @@ function subscribe(listener: () => void): () => void {
 
 export function useAgentHookInstallFailures(): ReadonlyMap<string, AgentHookInstallStatus> {
   return useSyncExternalStore(subscribe, () => failures)
+}
+
+/** Root-mounted so a failure saved while Settings is closed still shows on its row later. */
+export function AgentHookInstallFailureRecorder(): null {
+  useEffect(() => window.api.settings.onAgentHookEnableResult?.(recordAgentHookEnableResult), [])
+  return null
 }
