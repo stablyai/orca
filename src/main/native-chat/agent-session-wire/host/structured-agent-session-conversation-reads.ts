@@ -29,8 +29,7 @@ import {
 } from '../delivery/structured-agent-session-queued-send-answer'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type { JournalMailAttempt } from '../../agent-session-journal/journal-mail-observation'
-import { captureVisibleDialogue } from '../publication/history/visible-dialogue-snapshot'
-import { readAgentSessionHistory } from '../publication/history/agent-session-history-page'
+import { readPiDialogueSnapshot } from '../publication/history/read-pi-dialogue-snapshot'
 import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
 import {
   quitKeepsStartingStructuredAgent,
@@ -135,20 +134,12 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       return page
     },
 
-    visibleDialogueSnapshot: async (id: string) => {
-      const journal = await journalOf(id)
-      return captureVisibleDialogue(id, {
-        cursor: () => journal.reads.cursor(),
-        page: (before) =>
-          readAgentSessionHistory(journal, {
-            sessionId: id,
-            direction: before ? 'before' : 'tail',
-            cursor: before,
-            limit: 100
-          }),
-        item: (itemId) => journal.reads.item(itemId)
-      })
-    },
+    visibleDialogueSnapshot: async (id: string) =>
+      readPiDialogueSnapshot(
+        id,
+        await journalOf(id),
+        () => context().deps.store.getRecord(id)?.providerHandleChain ?? []
+      ),
     readModelCatalog,
     attentionReads: {
       workspace: async (

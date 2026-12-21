@@ -54,7 +54,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       'Local owner CLI only. The exact Orca chat must have a saved Pi binding; a reset or concurrent change refuses rather than exporting a different or partial conversation.',
-      'Writes to a new file, not stdout. Uses the selected journal epoch, not abandoned branches or deleted history. Review the file locally before any indexing; pattern redaction cannot identify all personal information.'
+      'Writes the snapshot and its .receipt.json companion, not dialogue to stdout. The whole native linear history must match the selected retained journal; stale or unsupported coverage fails. Review privately before indexing.'
     ]
   },
   {

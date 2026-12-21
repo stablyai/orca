@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises'
+import { writeVisibleDialogueFiles } from './visible-dialogue-file'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
@@ -65,28 +65,25 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   'agent export-dialogue': async ({ flags, client, json }) => {
     const output = getRequiredStringFlag(flags, 'output')
     const response = await client.call<{
+      schema?: string
+      origin?: { method?: string }
       manifest: {
         complete: boolean
         source_count: number
         visible_count: number
         visible_sha256: string
+        captured_at: string
+        source_sha256: string
       }
     }>('agent.exportDialogue', {
       id: normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
     })
-    if (response.result.manifest?.complete !== true) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'Host did not return a complete dialogue snapshot.'
-      )
-    }
-    await writeFile(output, `${JSON.stringify(response.result)}\n`, { flag: 'wx', mode: 0o600 })
-    const { source_count, visible_count, visible_sha256 } = response.result.manifest
+    const result = await writeVisibleDialogueFiles(output, response.result)
     printResult(
-      { ...response, result: { source_count, visible_count, visible_sha256 } },
+      { ...response, result },
       json,
       () =>
-        `Saved ${visible_count} visible messages. Review locally before indexing. SHA-256: ${visible_sha256}`
+        `Saved ${result.visible_count} visible messages. Review locally before indexing. SHA-256: ${result.file_sha256}`
     )
   },
   'agent read': async ({ flags, client, json }) => {

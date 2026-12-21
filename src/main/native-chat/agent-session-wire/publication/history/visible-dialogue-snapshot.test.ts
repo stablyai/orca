@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { provePiDialogueSource } from '../../../../pi/rpc/history/rpc-dialogue-source-proof'
 import { captureVisibleDialogue } from './visible-dialogue-snapshot'
 
 const head = { epoch: 'test-epoch', sequence: 9 }
@@ -37,15 +38,36 @@ function page(items: AgentJournalRenderItem[], hasOlder: boolean): AgentSessionH
   }
 }
 
+function proofRows(words: ['user' | 'assistant', string][]) {
+  const jsonl = [
+    { type: 'session', version: 3, id: 'native-fixture' },
+    ...words.map(([role, text], i) => ({
+      type: 'message',
+      id: `m${i}`,
+      parentId: i ? `m${i - 1}` : null,
+      message: { role, content: [{ type: 'text', text }] }
+    }))
+  ]
+    .map((value) => JSON.stringify(value))
+    .join('\n')
+  return provePiDialogueSource(`${jsonl}\n`, `m${words.length - 1}`, 'sample-chat', head)
+}
+
 describe('visible dialogue snapshot', () => {
   it('reconstructs all retained pages without exporting reasoning, shortened text or credential-shaped text', async () => {
     const full = row('full-user', 2, 'user', longText)
+    const secretShapedText = ['password', 'synthetic-fixture'].join(': ')
     const reader = {
       cursor: async () => head,
+      sourceProof: async () =>
+        proofRows([
+          ['assistant', secretShapedText],
+          ['user', longText]
+        ]),
       page: async (before?: typeof head) => ({
         ok: true as const,
         page: before
-          ? page([row('old', 1, 'assistant', ['password', 'synthetic-fixture'].join(': '))], false)
+          ? page([row('old', 1, 'assistant', secretShapedText)], false)
           : page(
               [
                 { ...full, shortened: true as const },
@@ -57,13 +79,23 @@ describe('visible dialogue snapshot', () => {
       item: async () => full
     }
     const snapshot = await captureVisibleDialogue('sample-chat', reader)
-    expect(snapshot.manifest).toMatchObject({ complete: true, source_count: 3, visible_count: 2 })
+    expect(snapshot.manifest).toMatchObject({
+      complete: true,
+      source_count: 3,
+      visible_count: 2,
+      excluded: { reasoning: 1 },
+      last_visible: snapshot.rows[1].slice(0, 3)
+    })
+    expect(new Date(snapshot.manifest.captured_at).toISOString()).toEqual(
+      snapshot.manifest.captured_at
+    )
     expect(snapshot.rows.map((entry) => entry.slice(3))).toEqual([
-      ['assistant', '[REDACTED]'],
-      ['user', longText],
-      [null, null]
+      ['assistant', '[REDACTED]', null, true],
+      ['user', longText, null, false],
+      [null, null, 'reasoning', false]
     ])
-    expect(await captureVisibleDialogue('sample-chat', reader)).toEqual(snapshot)
+    expect(JSON.stringify(snapshot)).not.toContain('native-fixture')
+    expect((await captureVisibleDialogue('sample-chat', reader)).rows).toEqual(snapshot.rows)
   })
 
   it('refuses partial, substituted, and reset reads rather than certifying a prefix', async () => {
@@ -72,6 +104,7 @@ describe('visible dialogue snapshot', () => {
     const reader = {
       cursor: async () => head,
       item: async () => null,
+      sourceProof: async () => proofRows([['user', 'original']]),
       page: async () => ({ ok: true as const, page: page([short], false) })
     }
     await expect(captureVisibleDialogue('sample-chat', reader)).rejects.toThrow(
@@ -91,6 +124,36 @@ describe('visible dialogue snapshot', () => {
       captureVisibleDialogue('sample-chat', {
         ...reader,
         page: async () => ({ ok: true, page: page([ordinary], true) })
+      })
+    ).rejects.toThrow('Full dialogue snapshot')
+  })
+
+  it('fails closed when native text was not captured, page replays or output exceeds its cap', async () => {
+    const ordinary = row('message', 2, 'user', 'original')
+    const reader = {
+      cursor: async () => head,
+      sourceProof: async () =>
+        proofRows([
+          ['user', 'original'],
+          ['assistant', 'missing']
+        ]),
+      item: async () => null,
+      page: async () => ({ ok: true as const, page: page([ordinary], false) })
+    }
+    await expect(captureVisibleDialogue('sample-chat', reader)).rejects.toThrow(
+      'Full dialogue snapshot'
+    )
+    await expect(
+      captureVisibleDialogue('sample-chat', {
+        ...reader,
+        page: async () => ({ ok: true, page: page([ordinary, ordinary], true) })
+      })
+    ).rejects.toThrow('Full dialogue snapshot')
+    const big = row('large', 3, 'user', '긴'.repeat(1_500_000))
+    await expect(
+      captureVisibleDialogue('sample-chat', {
+        ...reader,
+        page: async () => ({ ok: true, page: page([big], false) })
       })
     ).rejects.toThrow('Full dialogue snapshot')
   })

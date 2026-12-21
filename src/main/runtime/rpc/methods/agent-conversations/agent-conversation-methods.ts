@@ -101,6 +101,7 @@ export const AGENT_CONVERSATION_METHODS = [
       if (
         resolved.orcaSessionId !== sessionId ||
         !current() ||
+        !!resolved.store.latestClearedFrom?.(sessionId) ||
         chain?.at(-1)?.handle.transport !== 'jsonl-rpc' ||
         chain.at(-1)?.handle.agent !== 'pi'
       ) {
