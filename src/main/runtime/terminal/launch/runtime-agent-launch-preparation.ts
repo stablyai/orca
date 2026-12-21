@@ -1,3 +1,4 @@
+import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { resolvePlainTerminalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { assertTerminalStartAllowed } from './terminal-start-ownership'
@@ -59,7 +60,8 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
           workspace,
           tabId
         )
-      if (resolveWslSessionContext({ cwd, ...pty })) {
+      const startupCwd = resolveTerminalStartupCwd(workspace.path, cwd) ?? workspace.path
+      if (resolveWslSessionContext({ cwd: startupCwd, ...pty })) {
         return
       }
     }

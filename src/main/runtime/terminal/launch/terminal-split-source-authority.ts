@@ -177,8 +177,11 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     if (!handle) {
       throw new Error('claude_agent_teams_requires_orca_terminal')
     }
-    const livePtyId = () =>
-      this.getLivePtyForHandle(handle)?.pty.ptyId ?? this.getLiveLeafForHandle(handle).leaf.ptyId
+    const livePtyId = () => {
+      const id =
+        this.getLivePtyForHandle(handle)?.pty.ptyId ?? this.getLiveLeafForHandle(handle).leaf.ptyId
+      return id && this.getPtyLivenessVerdict(id)?.status !== 'exited' ? id : null
+    }
     const ptyId = livePtyId()
     if (!ptyId) {
       throw new Error(TERMINAL_HANDLE_STALE_ERROR)
