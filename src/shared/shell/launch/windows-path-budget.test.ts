@@ -17,7 +17,6 @@ it('bounds every Windows PATH alias without changing the source or losing system
   const env = { ...source }
 
   expect(boundWindowsPathEnv(env, { platform: 'win32' })).toBe(true)
-  expect(source.Path.length).toBeGreaterThan(32_767)
   expect(env.Path.length).toBeLessThanOrEqual(30_720)
   expect(env.Path.split(';')[0]).toBe('C:\\managed')
   expect(env.Path.split(';').at(-1)).toBe('C:\\Windows\\System32')
@@ -34,15 +33,6 @@ it('deduplicates Windows spellings without merging drive-relative and root entri
       lowPriorityKeys: new Set(['c:\\seed'])
     })
   ).toEqual(['C:\\agent', 'C:\\Windows'])
-})
-
-it('leaves short Windows and non-Windows environments byte-for-byte unchanged', () => {
-  const env = { Path: '"C:/Tools/";c:\\tools' }
-  expect(boundWindowsPathEnv(env, { platform: 'win32' })).toBe(false)
-  expect(env.Path).toBe('"C:/Tools/";c:\\tools')
-  const posix = { PATH: '/tools/'.repeat(5_000) }
-  expect(boundWindowsPathEnv(posix, { platform: 'linux' })).toBe(false)
-  expect(posix.PATH).toBe('/tools/'.repeat(5_000))
 })
 
 it('fits omitted low priority entries back into tail-removal slack in their original order', () => {

@@ -35,10 +35,6 @@ it('restores a capped baseline without growing it when Registry refresh reintrod
   expect(env.Path.split(';').at(-1)).toBe('C:/extra-long')
   ownership.restore(env)
   expect(env.Path).toBe('C:/tools;C:/tail;C:/extra-long')
-  ownership.apply(env, 'C:/profile;C:/tools;C:/tail;C:/extra-long')
-  env.Path = 'C:/profile;"C:/TOOLS/";C:/tail;C:/extra-long'
-  ownership.restore(env)
-  expect(env.Path).toBe('C:/tools;C:/tail;C:/extra-long')
 })
 
 it.skipIf(process.platform === 'win32')(

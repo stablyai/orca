@@ -26,12 +26,29 @@ export function windowsAppPathOwner(env: NodeJS.ProcessEnv): object | undefined 
     : undefined
 }
 
-export function createWindowsAppPathSnapshot(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const snapshot = { ...env }
-  const record = seedRecovery.get(env)
-  if (record && windowsAppPathOwner(env) === record.owner) {
+export function createWindowsAppPathSnapshot(
+  env: NodeJS.ProcessEnv,
+  sourceEnv = env
+): Record<string, string> {
+  const snapshot = Object.fromEntries(
+    Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
+  const record = seedRecovery.get(sourceEnv)
+  if (
+    record &&
+    windowsAppPathOwner(sourceEnv) === record.owner &&
+    resolvePathEnvKey(snapshot, 'win32', sourceEnv) === record.pathKey &&
+    (snapshot[record.pathKey] ?? sourceEnv[record.pathKey]) === record.path
+  ) {
+    if (record.path !== undefined && snapshot[record.pathKey] === undefined) {
+      snapshot[record.pathKey] = expandWindowsEnvironmentVariables(record.path, {
+        ...sourceEnv,
+        ...snapshot
+      })
+    }
     seedRecovery.set(snapshot, {
       ...record,
+      path: snapshot[record.pathKey],
       owner: {},
       dropped: [...record.dropped],
       authoritativeKeys: new Set(record.authoritativeKeys)
