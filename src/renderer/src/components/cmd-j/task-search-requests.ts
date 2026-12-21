@@ -28,6 +28,7 @@ import { getRepoBackedProviderAvailability } from '../task-page/source-selection
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 import { makeCmdJTaskSearchResult, type CmdJTaskSearchResult } from './task-search-results'
 import { searchJira } from './task-search-jira'
+import { taskSourceHostLabel } from './task-source-host-label'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 
 const RESULT_LIMIT = 12
@@ -36,6 +37,8 @@ export type CmdJTaskSearchRequest = {
   provider: TaskProvider
   hostId: ExecutionHostId
   hostLabel: string
+  /** The repo a repo-backed source reads in; absent for account sources (Linear, Jira). */
+  repoPath?: string
   run: () => Promise<CmdJTaskSearchResult[]>
 }
 
@@ -80,7 +83,7 @@ export function createCmdJTaskSearchRequests(args: {
       ) {
         continue
       }
-      const hostLabel = hostLabels.get(source.hostId) ?? source.hostId
+      const hostLabel = taskSourceHostLabel(source.hostId, repo.path, hostLabels)
       const id = `${provider}:${source.hostId}:${repo.id}`
       const wakeWslDistro = args.wakeRequestIds?.has(id) === true
       requests.push({
@@ -88,6 +91,7 @@ export function createCmdJTaskSearchRequests(args: {
         provider,
         hostId: source.hostId,
         hostLabel,
+        repoPath: repo.path,
         run: async () => {
           if (signal.aborted) {
             return []
@@ -121,7 +125,7 @@ export function createCmdJTaskSearchRequests(args: {
             return items
               .filter((issue) => issue.type === 'issue')
               .map((issue) =>
-                makeCmdJTaskSearchResult({ provider, issue }, source, repo.id, hostLabel)
+                makeCmdJTaskSearchResult({ provider, issue }, source, repo.id, hostLabel, repo.path)
               )
           }
           const result = await gitLabApiFor({
@@ -155,7 +159,8 @@ export function createCmdJTaskSearchRequests(args: {
                 { provider, issue: item },
                 itemSource,
                 repo.id,
-                hostLabel
+                hostLabel,
+                repo.path
               )
             })
         }

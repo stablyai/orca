@@ -6,6 +6,7 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { forEachFairlyWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import { createCmdJTaskSearchRequests } from '../../cmd-j/task-search-requests'
+import { taskResultHostLabel, taskSourceFailureLabels } from '../../cmd-j/task-source-host-label'
 import {
   isCmdJTaskSearchQuery,
   makeCmdJTaskSearchResult,
@@ -45,6 +46,7 @@ type SearchSnapshot = {
     provider: string
     hostId: ExecutionHostId
     hostLabel: string
+    repoPath: string | undefined
     /** The stopped or unverifiable distro's refusal text, which a Retry may lift. */
     wslRefusal: string | null
   }[]
@@ -223,6 +225,7 @@ export function useWorktreeJumpPaletteTaskSearch({
                 provider: request.provider,
                 hostId: request.hostId,
                 hostLabel: request.hostLabel,
+                repoPath: request.repoPath,
                 wslRefusal: taskSearchWslRefusal(error)
               })
             }
@@ -265,7 +268,8 @@ export function useWorktreeJumpPaletteTaskSearch({
               { provider: 'github', issue },
               raw.sourceContext,
               raw.initialRepoId,
-              raw.hostLabel
+              raw.hostLabel,
+              raw.repoPath
             )
           : raw
       return [
@@ -274,18 +278,15 @@ export function useWorktreeJumpPaletteTaskSearch({
           type: 'task' as const,
           result: {
             ...result,
-            hostLabel: hostLabels.get(result.sourceContext.hostId) ?? result.hostLabel
+            hostLabel: taskResultHostLabel(result, hostLabels)
           }
         }
       ]
     })
   }, [current?.results, projected, hostLabels])
   const taskSearchFailures = useMemo(
-    () =>
-      current?.failures.map(
-        ({ provider, hostId, hostLabel }) => `${provider} · ${hostLabels.get(hostId) ?? hostLabel}`
-      ) ?? EMPTY_FAILURES,
-    [current?.failures, hostLabels]
+    () => (current ? taskSourceFailureLabels(current.failures, hostLabels) : EMPTY_FAILURES),
+    [current, hostLabels]
   )
   const retryTaskSearch = (): void => {
     forceHostRecheck.current = true
