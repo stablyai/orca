@@ -102,7 +102,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   // A row on another host names it, unless that is the computer already named.
   const host = view.hostContextLabel === props.computer ? null : view.hostContextLabel
   const project = props.hideProject ? null : item.repo
-  const where = [project, props.computer, host, when].filter(Boolean).join(' · ')
+  const where = [project, props.computer, host].filter(Boolean).join(' · ')
   const depth = Math.min(Math.max(0, view.lineageDepth ?? 0), MAX_LINEAGE_STEPS)
   const childCount = view.lineageChildCount ?? 0
   const childLabel =
@@ -127,7 +127,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
         })
       : null,
     failed ? t('agents.sections.failed', 'Failed') : null,
-    where
+    where,
+    when
   ]
     .filter(Boolean)
     .join(', ')
@@ -235,7 +236,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   </View>
                 ) : null}
               </View>
-              {session || where ? (
+              {session || where || when ? (
                 <View style={styles.whereLine}>
                   {session ? (
                     <Text style={[styles.where, styles.session]} numberOfLines={1}>
@@ -247,6 +248,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                       {session ? ` · ${where}` : where}
                     </Text>
                   ) : null}
+                  {/* Under the agent marks, so the right edge scans for recency. */}
+                  {when ? <Text style={styles.when}>{when}</Text> : null}
                 </View>
               ) : null}
               {props.unsavedName ? <WorktreeUnsavedName name={props.unsavedName} /> : null}
@@ -367,10 +370,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pr: { flexDirection: 'row', alignItems: 'center', gap: 1, flexShrink: 0 },
   prNumber: { ...type.meta, fontWeight: '500' },
   where: { ...type.rowSubtitle, color: colors.textMuted },
-  whereLine: { flexDirection: 'row', minWidth: 0 },
+  whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   // The chat's name gives way early so the time after it always shows.
   session: { flexShrink: 1, maxWidth: '55%' },
   whereRest: { flexShrink: 1, minWidth: 0 },
+  when: {
+    ...type.meta,
+    marginLeft: 'auto',
+    paddingLeft: spacing.sm,
+    flexShrink: 0,
+    color: colors.textMuted
+  },
   // Brand colour, toned down so a column of marks doesn't shout.
   toned: { opacity: 0.55 },
   children: {

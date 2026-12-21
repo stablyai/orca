@@ -39,15 +39,12 @@ export function MobileAgentSimpleRowContent(props: {
         }
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
-  // Like the desktop's thread rows: the workspace, unless the title already says it, then the age.
-  const where = [
+  // Like the desktop's thread rows: the workspace, unless the title already says it. The age sits
+  // under the mark, so the right edge scans for recency.
+  const where =
     props.footer === 'workspace' && row.entry.workspaceName !== row.title
       ? row.entry.workspaceName
-      : null,
-    age
-  ]
-    .filter(Boolean)
-    .join(' · ')
+      : null
   const mark = row.entry.bot ? (
     <MobileBotAvatar
       avatar={mobileBotAvatarSource(
@@ -76,10 +73,15 @@ export function MobileAgentSimpleRowContent(props: {
         </Text>
         {mark}
       </View>
-      {where ? (
-        <Text style={styles.where} numberOfLines={1}>
-          {where}
-        </Text>
+      {where || age ? (
+        <View style={styles.whereLine}>
+          {where ? (
+            <Text style={styles.where} numberOfLines={1}>
+              {where}
+            </Text>
+          ) : null}
+          {age ? <Text style={styles.age}>{age}</Text> : null}
+        </View>
       ) : null}
       {workers ? (
         <Pressable
@@ -134,7 +136,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   titleUnread: { fontWeight: '500' },
-  where: { ...type.rowSubtitle, color: colors.textMuted },
+  whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
+  where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
+  age: {
+    ...type.meta,
+    marginLeft: 'auto',
+    paddingLeft: spacing.sm,
+    flexShrink: 0,
+    color: colors.textMuted
+  },
   workers: {
     flexDirection: 'row',
     alignItems: 'center',
