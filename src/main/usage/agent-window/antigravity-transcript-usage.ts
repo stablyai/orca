@@ -86,6 +86,10 @@ export async function readAntigravityWindowUsage(
     throw new Error('Antigravity transcript is too large to read')
   }
   // One source per conversation: a full transcript repeats the compact one's steps.
-  const parts = await Promise.all(found.source.files.map((path) => readFile(path, 'utf8')))
+  // Bounded too: a stalled read would hold the single-flight usage pass until restart.
+  const signal = AbortSignal.timeout(TRANSCRIPT_READ_TIMEOUT_MS)
+  const parts = await Promise.all(
+    found.source.files.map((path) => readFile(path, { encoding: 'utf8', signal }))
+  )
   return sumAntigravityTranscriptUsage(parts.join('\n'), from, to)
 }
