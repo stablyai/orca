@@ -179,7 +179,8 @@ export function acpCompactionEnd(
     }
   }
   // Settlement already merged its detail behind the first diagnostic the agent reported.
-  const words = reply?.detail ?? (compaction.failure?.text || input.failureDetail)
+  // Prefer recorded provider diagnostics over a generic error reply from the same turn.
+  const words = compaction.failure?.text || input.failureDetail || reply?.detail
   const detail = words === undefined ? undefined : providerDiagnostic(words, 'person')
   const verdict = structuredCompactionOutcome({
     // Normal completion implies compaction unless the reply or a report says otherwise.

@@ -302,4 +302,35 @@ describe('ACP compaction context usage', () => {
       { type: 'turn.end', outcome: 'success' }
     ])
   })
+
+  it('prefers a recorded provider diagnostic over a generic agy error reply', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    })
+    lane.openPrompt('compact-1', 4, 'compact:1')
+    const events = [
+      ...lane.notification(
+        'session/update',
+        reply(
+          '\n\u26a0 agent executor error: pre-invocation hook: context summarization: Error 500, Message: Upstream failure, Status: INTERNAL, Details: []\n'
+        ),
+        5
+      ),
+      ...lane.notification('session/update', reply('Agent execution terminated due to error.'), 5),
+      ...lane.promptResult('compact-1', { stopReason: 'end_turn' }, 6)
+    ]
+    expect(events.some((event) => event.type === 'context.usage')).toBe(false)
+    expect(events).toMatchObject([
+      {
+        type: 'item.close',
+        body: {
+          kind: 'status',
+          tone: 'error',
+          failure: { detail: { text: 'Google returned an error: Upstream failure' } }
+        }
+      },
+      { type: 'turn.end', outcome: 'failure' }
+    ])
+  })
 })
