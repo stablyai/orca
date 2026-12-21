@@ -1,20 +1,17 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import type { RateLimitState } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { refreshRemoteCliUsage } from './RemoteCliUsageAccountsSection'
 import { appStoreActions } from '@/store/actions'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
-import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
-import { matchesSettingsSearch } from '../../search/settings-search'
-import {
-  getAccountsMistralVibeSearchEntries,
-  MISTRAL_VIBE_ACCOUNTS_SECTION_ID
-} from './mistral-vibe-accounts-search'
+import { MISTRAL_VIBE_ACCOUNTS_SECTION_ID } from './mistral-vibe-accounts-search'
 
 const VIBE_DOCS_URL = 'https://github.com/mistralai/mistral-vibe'
 
@@ -25,7 +22,7 @@ function credentialSourceLabel(source: string | undefined, t: Translate): string
     case 'env':
       return t('accounts.mistralVibe.source.env', 'API key from MISTRAL_API_KEY')
     case 'dotenv':
-      return t('accounts.mistralVibe.source.dotenv', 'API key from ~/.vibe/.env')
+      return t('accounts.mistralVibe.source.dotenv', 'API key from the Vibe .env file')
     case 'keyring':
       return t('accounts.mistralVibe.source.keyring', 'API key saved by Vibe in the system keyring')
     case 'oidc':
@@ -37,34 +34,59 @@ function credentialSourceLabel(source: string | undefined, t: Translate): string
 }
 
 /** Status derives from the usage reading itself; the credential never leaves main. */
-export function MistralVibeAccountsSection(): React.JSX.Element {
+export function MistralVibeAccountsSection({
+  remote
+}: {
+  remote?: {
+    environmentId: string
+    rateLimits: RateLimitState | null
+    onRefreshed: (provider: 'mistral-vibe', next: RateLimitState | null) => void
+  } | null
+}): React.JSX.Element {
   const t = useTranslate()
-  const usage = useAppStore((s) => s.rateLimits.mistralVibe)
+  const usage = useAppStoreKeyWhen(
+    !remote,
+    'rateLimits',
+    (limits) => limits.mistralVibe,
+    remote?.rateLimits?.mistralVibe ?? null
+  )
   const [refreshing, setRefreshing] = useState(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const handleRefreshUsage = (): void => {
     setRefreshing(true)
-    void appStoreActions.refreshRateLimits().finally(() => setRefreshing(false))
+    const finish = (): void => setRefreshing(false)
+    if (remote) {
+      void refreshRemoteCliUsage({
+        environmentId: remote.environmentId,
+        isActive: () => mounted.current,
+        onRefreshed: (next) => remote.onRefreshed('mistral-vibe', next),
+        onFinished: finish
+      })
+    } else {
+      void appStoreActions.refreshRateLimits().finally(finish)
+    }
   }
 
-  const failureKind = usage?.usageMetadata?.failureKind
-  const loading = usage == null || (usage.status === 'fetching' && !usage.monthly)
-  // A disabled meter is `unavailable` without a credential, so it proves no sign-in.
-  const signedIn =
-    !loading &&
-    failureKind !== 'missing-credentials' &&
-    (usage.status !== 'unavailable' || usage.usageMetadata?.credentialSource !== undefined)
-  const healthy = signedIn && usage?.status === 'ok'
+  const monthly = usage?.monthly
   const source = credentialSourceLabel(usage?.usageMetadata?.credentialSource, t)
-  const monthly = usage?.monthly ?? null
-
+  const missing = usage?.usageMetadata?.failureKind === 'missing-credentials'
+  const loading = usage == null || (usage.status === 'fetching' && !monthly)
+  const disabled = usage?.status === 'unavailable' && !usage.updatedAt
+  const healthy = usage?.status === 'ok'
   return (
     <AccountProvider
       id={MISTRAL_VIBE_ACCOUNTS_SECTION_ID}
       usageOnly
       name="Mistral Vibe"
-      limits={usage}
-      configured={signedIn}
+      limits={missing ? null : usage}
+      configured={!!source}
       title={
         <span className="flex items-center gap-2">
           <AgentIcon agent="mistral-vibe" size={16} />
@@ -100,14 +122,18 @@ export function MistralVibeAccountsSection(): React.JSX.Element {
             <p className="text-xs text-muted-foreground">
               {t('accounts.mistralVibe.loading', 'Loading…')}
             </p>
-          ) : signedIn ? (
-            <>
-              <p className="truncate text-xs font-medium">
-                {t('accounts.mistralVibe.signedIn', 'Signed in')}
-              </p>
-              {source ? <p className="text-xs text-muted-foreground">{source}</p> : null}
-            </>
-          ) : (
+          ) : disabled ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'accounts.mistralVibe.disabled',
+                'Usage tracking is off. Enable Mistral Vibe and its status bar item to see usage.'
+              )}
+            </p>
+          ) : healthy ? (
+            <p className="truncate text-xs font-medium">
+              {t('accounts.mistralVibe.signedIn', 'Signed in')}
+            </p>
+          ) : missing ? (
             <>
               <p className="text-xs font-medium">
                 {t('accounts.mistralVibe.notSignedIn', 'Not signed in to Mistral Vibe')}
@@ -115,19 +141,26 @@ export function MistralVibeAccountsSection(): React.JSX.Element {
               <p className="text-xs text-muted-foreground">
                 {t(
                   'accounts.mistralVibe.signInHint',
-                  'In a terminal, run vibe and sign in (or set MISTRAL_API_KEY), then click Refresh usage here.'
+                  'Run vibe and sign in or set MISTRAL_API_KEY on the host, then refresh usage.'
                 )}
               </p>
             </>
+          ) : (
+            <p
+              className={cn(
+                'text-xs',
+                usage.status === 'error' ? 'text-destructive' : 'text-muted-foreground'
+              )}
+            >
+              {usage.error}
+            </p>
           )}
-          {signedIn && usage?.status !== 'ok' && usage?.error ? (
-            <p className="text-xs text-destructive">{usage.error}</p>
-          ) : null}
+          {source && <p className="text-xs text-muted-foreground">{source}</p>}
         </div>
         <Button
           variant="outline"
           size="xs"
-          disabled={refreshing}
+          disabled={refreshing || disabled}
           onClick={handleRefreshUsage}
           className="shrink-0"
         >
@@ -141,39 +174,20 @@ export function MistralVibeAccountsSection(): React.JSX.Element {
       </div>
 
       {monthly ? (
-        <SearchableSetting
-          title={t('accounts.mistralVibe.monthlyTitle', 'Monthly budget')}
-          description={t(
-            'accounts.mistralVibe.monthlyDescription',
-            'Same Vibe Code usage % as the usage gauge in the vibe footer.'
-          )}
-          // The section renders only when its catalog entry matches, so its one data row must too.
-          forceVisible
-          className="py-3"
-        >
-          <div className="flex items-center gap-2 text-xs">
-            <Badge variant="secondary">{Math.round(monthly.usedPercent)}%</Badge>
-            {monthly.resetDescription ? (
-              <span className="text-muted-foreground">
-                {t('accounts.mistralVibe.resets', 'Resets {{when}}', {
-                  when: monthly.resetDescription
-                })}
-              </span>
-            ) : null}
-          </div>
-        </SearchableSetting>
+        <div className="flex flex-wrap items-center gap-2 py-3 text-xs">
+          <span className="font-medium">
+            {t('accounts.mistralVibe.monthlyTitle', 'Monthly budget used')}
+          </span>
+          <Badge variant="secondary">{Math.round(monthly.usedPercent)}%</Badge>
+          {monthly.resetDescription ? (
+            <span className="text-muted-foreground">
+              {t('accounts.mistralVibe.resets', 'Resets {{when}}', {
+                when: monthly.resetDescription
+              })}
+            </span>
+          ) : null}
+        </div>
       ) : null}
     </AccountProvider>
   )
-}
-
-/** Null when hidden by search or when the scope is a remote host this desktop cannot read. */
-export function renderMistralVibeAccountsSection(
-  searchQuery: string,
-  readsOwnerCredentials: boolean
-): React.JSX.Element | null {
-  return readsOwnerCredentials &&
-    matchesSettingsSearch(searchQuery, getAccountsMistralVibeSearchEntries()) ? (
-    <MistralVibeAccountsSection key="mistral-vibe" />
-  ) : null
 }

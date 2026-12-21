@@ -28612,17 +28612,17 @@
       "docs": "Vibe CLI docs",
       "loading": "Loading…",
       "signedIn": "Signed in",
+      "disabled": "Usage tracking is off. Enable Mistral Vibe and its status bar item to see usage.",
       "notSignedIn": "Not signed in to Mistral Vibe",
-      "signInHint": "In a terminal, run vibe and sign in (or set MISTRAL_API_KEY), then click Refresh usage here.",
+      "signInHint": "Run vibe and sign in or set MISTRAL_API_KEY on the host, then refresh usage.",
       "refresh": "Refresh usage",
-      "monthlyTitle": "Monthly budget",
-      "monthlyDescription": "Same Vibe Code usage % as the usage gauge in the vibe footer.",
+      "monthlyTitle": "Monthly budget used",
       "resets": "Resets {{when}}",
       "searchTitle": "Mistral Vibe Usage",
       "searchDescription": "Monthly Vibe Code budget from the vibe CLI sign-in or MISTRAL_API_KEY.",
       "source": {
         "env": "API key from MISTRAL_API_KEY",
-        "dotenv": "API key from ~/.vibe/.env",
+        "dotenv": "API key from the Vibe .env file",
         "keyring": "API key saved by Vibe in the system keyring",
         "oidc": "Vibe browser sign-in"
       }

@@ -1,6 +1,5 @@
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { getAccountsPaneSearchEntries } from '@/components/settings/accounts/accounts-search'
-import { getAccountsMistralVibeSearchEntries } from '@/components/settings/accounts/providers/mistral-vibe-accounts-search'
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents/agents-search'
 import { getComputerUsePaneSearchEntries } from '@/components/settings/computer-use/computer-use-search'
 import { getGeneralPaneSearchEntries } from '@/components/settings/general/general-search'
@@ -86,10 +85,7 @@ export function buildCapabilitySettingsSections(
         'Switch AI accounts and track provider usage.'
       ),
       icon: UserCog,
-      searchEntries: [
-        ...getAccountsPaneSearchEntries({ includeZcodeCliSetup: showZcodeCliSetup }),
-        ...getAccountsMistralVibeSearchEntries()
-      ],
+      searchEntries: getAccountsPaneSearchEntries({ includeZcodeCliSetup: showZcodeCliSetup }),
       group: 'capabilities'
     },
     {

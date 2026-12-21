@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFetchResponseJsonWithinLimit } from '../../../../shared/network/fetch-response-body'
 import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
@@ -11,8 +12,7 @@ import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import {
   isJsonRecord,
   readMistralVibeCredential,
-  type MistralVibeCredential,
-  type MistralVibeCredentialRead
+  type MistralVibeCredential
 } from './mistral-vibe-credentials'
 
 // Vibe's footer gauge reads this public billing endpoint (vibe/app_server/_billing.py).
@@ -48,15 +48,22 @@ function resetDescription(resetsAt: number | null): string | null {
 
 /** Map `/v1/billing/budget`; a missing or zero allowance means the plan has no Vibe Code budget. */
 export function mapMistralVibeBudgetResponse(data: unknown): ProviderRateLimits {
-  const budget = isJsonRecord(data) ? data.vibe_budget : undefined
-  if (!isJsonRecord(budget)) {
+  if (isJsonRecord(data) && data.vibe_budget == null) {
     return result('unavailable', 'No Mistral Vibe budget on this account')
   }
-  const { usage_percentage: usage, initial_budget: initial, reset_at: resetAt } = budget
-  if (typeof usage !== 'number' || !Number.isFinite(usage)) {
+  if (!isJsonRecord(data) || !isJsonRecord(data.vibe_budget)) {
     return result('error', 'Mistral Vibe usage response was invalid', { failureKind: 'parse' })
   }
-  if (typeof initial !== 'number' || !(initial > 0)) {
+  const { usage_percentage: usage, initial_budget: initial, reset_at: resetAt } = data.vibe_budget
+  if (
+    typeof usage !== 'number' ||
+    !Number.isFinite(usage) ||
+    typeof initial !== 'number' ||
+    !Number.isFinite(initial)
+  ) {
+    return result('error', 'Mistral Vibe usage response was invalid', { failureKind: 'parse' })
+  }
+  if (initial <= 0) {
     return result('unavailable', 'No Mistral Vibe budget on this account')
   }
   const parsedReset = typeof resetAt === 'string' ? Date.parse(resetAt) : Number.NaN
@@ -67,22 +74,7 @@ export function mapMistralVibeBudgetResponse(data: unknown): ProviderRateLimits 
     resetsAt,
     resetDescription: resetDescription(resetsAt)
   }
-  return { ...result('ok', null, { source: 'oauth' }), monthly }
-}
-
-function authHeaders(credential: MistralVibeCredential): Record<string, string> | null {
-  if (credential.kind === 'api-key') {
-    return { Authorization: `Bearer ${credential.apiKey}` }
-  }
-  if (credential.kind === 'oidc') {
-    // The gateway needs the tenant with an ID token (Vibe's _oidc_runtime.oidc_headers).
-    return {
-      Authorization: `Bearer ${credential.session.idToken}`,
-      'x-external-organization-id': credential.session.organizationId,
-      'x-external-workspace-id': credential.session.workspaceId
-    }
-  }
-  return null
+  return { ...result('ok', null, { source: 'web' }), monthly }
 }
 
 /** Always defined, so a switch to a sign-in Orca can't read still drops another account's reading. */
@@ -109,16 +101,17 @@ const MACOS_OIDC_UNREADABLE =
  * Vibe owns OIDC refresh-token rotation: never refresh or write its keyring slot. */
 export async function fetchMistralVibeRateLimits(options?: {
   signal?: AbortSignal
-  credentialRead?: MistralVibeCredentialRead
 }): Promise<ProviderRateLimits> {
-  const read = options?.credentialRead ?? (await readMistralVibeCredential())
+  const read = await readMistralVibeCredential()
   if (read.status === 'missing') {
     return result('unavailable', 'Not signed in to Mistral Vibe', {
       failureKind: 'missing-credentials'
     })
   }
   if (read.status === 'error') {
-    return result('error', read.error, { failureKind: 'keychain-unavailable' })
+    return result('error', 'Unable to read the Mistral Vibe keyring', {
+      failureKind: 'keychain-unavailable'
+    })
   }
   const { credential } = read
   const credentialSource = credential.kind === 'api-key' ? credential.source : 'oidc'
@@ -132,23 +125,31 @@ export async function fetchMistralVibeRateLimits(options?: {
   if (credential.kind === 'oidc-unreadable') {
     return result('error', MACOS_OIDC_UNREADABLE, metadata({ failureKind: 'keychain-unavailable' }))
   }
-  if (credential.kind === 'oidc-without-tenant') {
-    return result('error', RUN_VIBE, metadata({ failureKind: 'delegated-refresh-required' }))
-  }
-  if (credential.kind === 'oidc' && !isIdTokenFresh(credential.session.idTokenExpiresAt)) {
+  if (
+    credential.kind === 'oidc-without-tenant' ||
+    (credential.kind === 'oidc' && !isIdTokenFresh(credential.session.idTokenExpiresAt))
+  ) {
     // Same account: the stale policy keeps its last reading until Vibe refreshes the token.
     return result('error', RUN_VIBE, metadata({ failureKind: 'delegated-refresh-required' }))
   }
-  const headers = authHeaders(credential)
-  if (!headers) {
-    return result('error', RUN_VIBE, metadata({ failureKind: 'delegated-refresh-required' }))
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (credential.kind === 'api-key') {
+    headers.Authorization = `Bearer ${credential.apiKey}`
+  } else {
+    headers.Authorization = `Bearer ${credential.session.idToken}`
+    headers['x-external-organization-id'] = credential.session.organizationId
+    headers['x-external-workspace-id'] = credential.session.workspaceId
   }
-
   try {
     const res = await getMainHttpClient().fetch(BUDGET_URL, {
-      headers: { ...headers, Accept: 'application/json' },
+      headers,
+      redirect: 'error',
+      credentials: 'omit',
       signal: abortSignalWithTimeout(options?.signal, API_TIMEOUT_MS)
     })
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined)
+    }
     if (res.status === 401) {
       return result(
         'error',
@@ -187,12 +188,14 @@ export async function fetchMistralVibeRateLimits(options?: {
         metadata({ failureKind: res.status >= 500 ? 'server' : 'unknown' })
       )
     }
-    const mapped = mapMistralVibeBudgetResponse(await res.json())
+    const mapped = mapMistralVibeBudgetResponse(
+      await readFetchResponseJsonWithinLimit(res, 64 * 1024)
+    )
     return { ...mapped, usageMetadata: { ...mapped.usageMetadata, ...metadata() } }
   } catch (err) {
     return result(
       'error',
-      err instanceof Error ? err.message : 'Mistral Vibe usage request failed',
+      'Mistral Vibe usage request failed',
       metadata({ failureKind: classifyThrownUsageRequestError(err) })
     )
   }

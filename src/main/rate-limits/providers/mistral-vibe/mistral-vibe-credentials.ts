@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { parseEnv } from 'node:util'
 import { runProcess } from '@orca/process-host'
 import { secretServiceProcessEnvironment } from '../../../linux-secret-service/session-bus-environment'
 import { loadWindowsSecurityAsync } from '../../../../shared/secure-storage/windows-security-addon'
@@ -31,7 +32,7 @@ export type MistralVibeCredential =
 
 export type MistralVibeCredentialRead =
   | { status: 'missing' }
-  | { status: 'error'; error: string }
+  | { status: 'error' }
   | { status: 'ok'; credential: MistralVibeCredential }
 
 export function isJsonRecord(value: unknown): value is Record<string, unknown> {
@@ -43,22 +44,8 @@ export function getMistralVibeHome(env: NodeJS.ProcessEnv = process.env): string
   return override ? override : join(homedir(), '.vibe')
 }
 
-/** The `MISTRAL_API_KEY` assignment of a dotenv file, following python-dotenv's quoting rules. */
 export function parseMistralApiKeyFromDotenv(raw: string): string | null {
-  let found: string | null = null
-  for (const line of raw.split(/\r?\n/)) {
-    const match = /^\s*(?:export\s+)?MISTRAL_API_KEY\s*=\s*(.*)$/.exec(line)
-    if (!match) {
-      continue
-    }
-    const raw = match[1].trim()
-    const quote = raw[0]
-    const quoted = (quote === '"' || quote === "'") && raw.lastIndexOf(quote) > 0
-    const value = quoted ? raw.slice(1, raw.lastIndexOf(quote)) : raw.replace(/\s+#.*$/, '')
-    // python-dotenv keeps the last assignment; Vibe ignores an empty one.
-    found = value.trim() || null
-  }
-  return found
+  return parseEnv(raw)[API_KEY_ENV]?.trim() || null
 }
 
 function decodeWindowsKeyringBlob(bytes: Uint8Array): string | null {
@@ -78,8 +65,9 @@ async function readWindowsKeyring(service: string, username: string): Promise<st
   if ('error' in loaded) {
     throw new Error('The Windows credential store is unavailable')
   }
-  // Python keyring uses the bare service as target, or `user@service` once a second user shares it.
-  for (const target of [`${username}@${service}`, service]) {
+  // The generic legacy name can belong to another app and the addon cannot check the username.
+  const qualified = `${username}@${service}`
+  for (const target of service === 'vibe' ? [qualified] : [qualified, service]) {
     let bytes: Uint8Array | null
     try {
       bytes = loaded.addon.readGenericCredential(target)
@@ -100,42 +88,31 @@ async function readWindowsKeyring(service: string, username: string): Promise<st
   return null
 }
 
-async function readMacOSKeychain(service: string, account: string): Promise<string | null> {
+async function readMacOSKeychain(
+  service: string,
+  account: string,
+  attributesOnly = false
+): Promise<string | null> {
   const result = await runProcess({
     program: '/usr/bin/security',
-    args: ['find-generic-password', '-s', service, '-a', account, '-w'],
+    args: [
+      'find-generic-password',
+      '-s',
+      service,
+      '-a',
+      account,
+      ...(attributesOnly ? [] : ['-w'])
+    ],
     timeoutMs: KEYRING_TIMEOUT_MS,
     maxOutputBytes: 64 * 1024
-  }).catch(() => {
-    // Child-process errors may embed credential-bearing output.
-    throw new Error('The macOS Keychain could not be read')
   })
-  if (result.timedOut || result.signal || result.outputTruncated) {
-    throw new Error('The macOS Keychain could not be read')
-  }
   if (result.code === 44) {
     return null
   }
-  if (result.code !== 0) {
+  if (result.code !== 0 || result.timedOut || result.signal || result.outputTruncated) {
     throw new Error('The macOS Keychain could not be read')
   }
-  return result.stdout.replace(/\r?\n$/, '')
-}
-
-/** Whether a Keychain item exists, from its attributes only, so macOS shows no access prompt. */
-async function hasMacOSKeychainItem(service: string, account: string): Promise<boolean> {
-  const result = await runProcess({
-    program: '/usr/bin/security',
-    args: ['find-generic-password', '-s', service, '-a', account],
-    timeoutMs: KEYRING_TIMEOUT_MS,
-    maxOutputBytes: 64 * 1024
-  }).catch(() => {
-    throw new Error('The macOS Keychain could not be read')
-  })
-  if (!result.timedOut && !result.signal && (result.code === 0 || result.code === 44)) {
-    return result.code === 0
-  }
-  throw new Error('The macOS Keychain could not be read')
+  return result.stdout.trim()
 }
 
 async function readLinuxKeyring(service: string, username: string): Promise<string | null> {
@@ -165,7 +142,11 @@ async function readLinuxKeyring(service: string, username: string): Promise<stri
     }
     throw new Error('The Linux keyring could not be read')
   }
-  return /^secret = (.*)$/m.exec(result.stdout)?.[1] ?? null
+  const secret = /^secret = (.*)$/m.exec(result.stdout)?.[1]
+  if (!secret && /^\[/m.test(result.stdout)) {
+    throw new Error('The Linux keyring is locked')
+  }
+  return secret ?? null
 }
 
 function readKeyring(service: string, username: string): Promise<string | null> {
@@ -179,15 +160,6 @@ function readKeyring(service: string, username: string): Promise<string | null> 
     return readLinuxKeyring(service, username)
   }
   return Promise.resolve(null)
-}
-
-function withTimeout<T>(pending: Promise<T>, message: string): Promise<T> {
-  return Promise.race([
-    pending,
-    new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error(message)), KEYRING_TIMEOUT_MS).unref?.()
-    })
-  ])
 }
 
 async function readDotenvApiKey(home: string): Promise<string | null> {
@@ -220,14 +192,16 @@ export function parseMistralVibeOidcTokens(raw: string): MistralVibeCredential |
     return null
   }
   const idToken = value.id_token
-  if (typeof idToken !== 'string' || idToken.length === 0) {
+  if (typeof idToken !== 'string' || !idToken.trim()) {
     return null
   }
   const tenant = value.tenant
   if (
     !isJsonRecord(tenant) ||
     typeof tenant.organization_id !== 'string' ||
-    typeof tenant.workspace_id !== 'string'
+    typeof tenant.workspace_id !== 'string' ||
+    !tenant.organization_id.trim() ||
+    !tenant.workspace_id.trim()
   ) {
     return { kind: 'oidc-without-tenant' }
   }
@@ -247,7 +221,7 @@ export function parseMistralVibeOidcTokens(raw: string): MistralVibeCredential |
 async function readKeyringOidc(): Promise<MistralVibeCredential | null> {
   // macOS: the item's ACL trusts only Vibe's Python, so reading it would prompt on every poll.
   if (process.platform === 'darwin') {
-    return (await hasMacOSKeychainItem(OIDC_SERVICE, OIDC_ENTRY))
+    return (await readMacOSKeychain(OIDC_SERVICE, OIDC_ENTRY, true))
       ? { kind: 'oidc-unreadable' }
       : null
   }
@@ -267,21 +241,18 @@ export async function readMistralVibeCredential(
   if (dotenvKey) {
     return { status: 'ok', credential: { kind: 'api-key', apiKey: dotenvKey, source: 'dotenv' } }
   }
-  let keyringError: string | null = null
   try {
-    const keyringKey = await withTimeout(readKeyringApiKey(), 'The keyring did not respond')
+    const keyringKey = await readKeyringApiKey()
     if (keyringKey) {
       return {
         status: 'ok',
         credential: { kind: 'api-key', apiKey: keyringKey, source: 'keyring' }
       }
     }
-    const oidc = await withTimeout(readKeyringOidc(), 'The keyring did not respond')
-    if (oidc) {
-      return { status: 'ok', credential: oidc }
-    }
-  } catch (error) {
-    keyringError = error instanceof Error ? error.message : 'The keyring could not be read'
+    const oidc = await readKeyringOidc()
+    return oidc ? { status: 'ok', credential: oidc } : { status: 'missing' }
+  } catch {
+    // A process error can include the keyring's output.
+    return { status: 'error' }
   }
-  return keyringError ? { status: 'error', error: keyringError } : { status: 'missing' }
 }

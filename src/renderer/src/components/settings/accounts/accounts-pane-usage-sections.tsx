@@ -14,7 +14,8 @@ import {
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
-import { renderMistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
+import { MistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
+import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
@@ -36,7 +37,10 @@ export function renderAccountsUsageSections(options: {
     hostLabel: string
     rateLimits: RateLimitState | null
     loaded: boolean
-    onRefreshed: (provider: 'cursor' | 'copilot', next: RateLimitState | null) => void
+    onRefreshed: (
+      provider: 'cursor' | 'copilot' | 'mistral-vibe',
+      next: RateLimitState | null
+    ) => void
   } | null
   usageCredentialHost: UsageCredentialHost
   /** Whether the remote label is the environment's real name, not the prose fallback. */
@@ -111,7 +115,10 @@ export function renderAccountsUsageSections(options: {
         />
       ) : null
     ) : null,
-    renderMistralVibeAccountsSection(searchQuery, readsOwnerGrokCursor),
+    (readsOwnerGrokCursor || remoteCliUsage?.rateLimits?.mistralVibe) &&
+    matchesSettingsSearch(searchQuery, getAccountsMistralVibeSearchEntries()) ? (
+      <MistralVibeAccountsSection key={`mistral-vibe:${accountOwnerKey}`} remote={remoteCliUsage} />
+    ) : null,
     matchesSettingsSearch(
       searchQuery,
       getAccountsZcodePlanSearchEntries({

@@ -61,6 +61,14 @@ export function isProviderConfigured(
   if (provider == null) {
     return false
   }
+  // A failed keyring probe alone doesn't establish a Vibe account.
+  if (
+    provider.provider === 'mistral-vibe' &&
+    provider.usageMetadata?.failureKind === 'keychain-unavailable' &&
+    !provider.usageMetadata.credentialSource
+  ) {
+    return false
+  }
   // An API-key login with tracking on has today's spend to show in place of plan windows; chats
   // billing Google Cloud have that source to show.
   if (provider.status === 'unavailable') {
