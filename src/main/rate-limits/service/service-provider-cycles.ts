@@ -1,6 +1,7 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
 import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import type { AntigravityFetchOptions } from './antigravity-reading-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -116,7 +117,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
   protected async runFetchClaudeOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean; explicit?: boolean; allowDisabled?: boolean }
+    options?: { force?: boolean; explicit?: boolean; allowDisabled?: boolean; requestedAt?: number }
   ): Promise<void> {
     if (signal.aborted) {
       return
@@ -126,25 +127,22 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
       return
     }
-    const claudeProviderSignal = this.providerUsageAbortSignal('claude')
-    const claudeSignal = allowDisabled
-      ? AbortSignal.any([signal, this.claudeUsageAbortController.signal])
-      : AbortSignal.any([signal, this.claudeUsageAbortController.signal, claudeProviderSignal])
     // Why: automated checks must honor the endpoint's Retry-After even when live display is available.
     if (!options?.force && this.shouldSkipAutomatedFetch('claude', this.state.claude)) {
       return
     }
+    const claudeProviderSignal = this.providerUsageAbortSignal('claude')
+    const claudeSignal = allowDisabled
+      ? AbortSignal.any([signal, this.claudeUsageAbortController.signal])
+      : AbortSignal.any([signal, this.claudeUsageAbortController.signal, claudeProviderSignal])
     const oauthEnabled = this.isClaudeOAuthUsageEnabled()
     const claudeTarget = this.claudeFetchTarget
-    // Why: capture before the resolver await so an account switch during it invalidates both the snapshot and the state apply.
     const claudeGeneration = this.claudeFetchGeneration
-    const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (
+    const isAborted = () =>
       signal.aborted ||
-      (!allowDisabled &&
-        (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude'))) ||
-      claudeGeneration !== this.claudeFetchGeneration
-    ) {
+      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
+    const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
+    if (isAborted() || claudeGeneration !== this.claudeFetchGeneration) {
       return
     }
     this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
@@ -155,20 +153,16 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     }
     const claudeProvenance = claudeAuthPreparation?.provenance ?? 'system'
     const previousState = this.state
-
-    this.updateState({
-      ...previousState,
-      claude: this.withFetchingStatus(previousState.claude, 'claude')
-    })
-
+    const startClaude = this.withFetchingStatus(previousState.claude, 'claude')
+    if (previousState.claude?.status !== 'fetching' && startClaude !== previousState.claude) {
+      this.updateState({ ...previousState, claude: startClaude })
+    }
     const watchDir = this.claudeWatchConfigDir(claudeAuthPreparation)
     await this.watchHostCredential('claude', claudeTarget.runtime, watchDir, claudeSignal)
-    if (
-      signal.aborted ||
-      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
-    ) {
+    if (isAborted()) {
       return
     }
+    const explicit = options?.explicit === true
     const claude = await import('../providers/claude/claude-active-usage-fetch')
       .then(({ fetchActiveClaudeRateLimits }) =>
         claudeSignal.aborted
@@ -178,8 +172,10 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
               allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
               networkProxySettings: this.networkProxySettingsResolver?.(),
-              explicit: options?.explicit === true,
+              explicit,
+              requestedAt: options?.requestedAt,
               previousReading: previousState.claude,
+              ...this.bindClaudeOutcome(explicit, claudeTarget, claudeGeneration),
               signal: claudeSignal
             })
       )
@@ -191,19 +187,11 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
         error: err instanceof Error ? err.message : 'Unknown error',
         status: 'error'
       }))
-
-    if (
-      signal.aborted ||
-      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
-    ) {
+    if (isAborted()) {
       return
     }
-
     const latestClaudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (
-      signal.aborted ||
-      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
-    ) {
+    if (isAborted()) {
       return
     }
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
@@ -211,22 +199,20 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       claudeGeneration === this.claudeFetchGeneration &&
       claudeProvenance === latestClaudeProvenance &&
       this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
-
     if (shouldApplyClaude) {
+      const nextClaude = this.resolveClaudeFetchApply(claude, previousState.claude)
+      const identical = isIdenticalClaudeObservation(this.state.claude, nextClaude)
       this.trackWatchedProviderSettlement('claude', claude)
-      this.rememberUsageReadingAccount(
-        'claude',
-        claudeTarget,
-        claudeAuthPreparation?.configDir,
-        claudeProvenance
-      )
+      if (!identical) {
+        this.rememberUsageReadingAccount(
+          'claude',
+          claudeTarget,
+          claudeAuthPreparation?.configDir,
+          claudeProvenance
+        )
+        this.updateState({ ...this.state, claude: nextClaude })
+      }
     }
-    this.updateState({
-      ...this.state,
-      claude: shouldApplyClaude
-        ? this.resolveClaudeFetchApply(claude, previousState.claude)
-        : this.state.claude
-    })
   }
 
   protected async runFetchGrokOnlyCycle(
