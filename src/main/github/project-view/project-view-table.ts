@@ -15,6 +15,11 @@ import {
   type RawProjectView
 } from './project-view-config'
 import type { RawProjectV2Field } from './project-view-field-normalization'
+import {
+  fillIssueFieldOptions,
+  getIssueFieldOptions,
+  viewHasOptionlessSingleSelect
+} from './project-view-issue-field-options'
 import { fetchAllItems, fetchItemsCountOnly } from './project-view-items'
 
 export async function getProjectViewTable(
@@ -151,6 +156,10 @@ export async function getProjectViewTable(
     }
   }
 
+  // Overlap the owner's issue-field options lookup with item paging instead of adding latency.
+  const issueFieldOptions = viewHasOptionlessSingleSelect(selectedView)
+    ? getIssueFieldOptions(args.owner, args.ownerType, args.host)
+    : null
   const items = await fetchAllItems({
     owner: args.owner,
     ownerType: args.ownerType,
@@ -176,7 +185,9 @@ export async function getProjectViewTable(
       title: project.title,
       url: project.url
     },
-    selectedView,
+    selectedView: issueFieldOptions
+      ? fillIssueFieldOptions(selectedView, await issueFieldOptions)
+      : selectedView,
     rows: items.rows,
     totalCount: items.totalCount,
     parentFieldDropped: items.parentFieldDropped
