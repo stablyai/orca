@@ -1,3 +1,7 @@
+import {
+  codexReplayAccount,
+  codexReplayAccountMatches
+} from '../../../codex/structured/launch/codex-structured-launch-account'
 import { CodexAccountRegistration } from '../../account-management/codex-account-registration'
 import {
   codexAuthEpochForHome,
@@ -5,7 +9,7 @@ import {
 } from '../../../codex/structured/launch/codex-auth-epoch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { chmodSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, rmSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -90,6 +94,14 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
       'synthetic-restriction'
     )
     expect(readFileSync(join(a, 'rules', 'default.rules'), 'utf8')).toBe('synthetic-local')
+    const pinned = codexReplayAccount({ codexHome: a })
+    writeFileSync(
+      join(a, 'replacement.json'),
+      createCodexAuthJson('new@synthetic.test', 'new', 'new')
+    )
+    renameSync(join(a, 'replacement.json'), join(a, 'auth.json'))
+    expect(codexAuthEpochForHome(a)).toBe(0)
+    expect(codexReplayAccountMatches(pinned, { codexHome: a })).toBe(false)
     store.updateSettings({
       activeCodexManagedAccountId: 'B',
       activeCodexManagedAccountIdsByRuntime: { host: 'B', wsl: {} }
