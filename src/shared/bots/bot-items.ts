@@ -1,6 +1,7 @@
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
+import type { BotItemDescriptionFields } from './bot-item-description-snippet'
 import type { BotItemQuestion } from './bot-item-question-view'
 import type { BotChatPerson } from './bot-chat-tree'
 
@@ -278,14 +279,13 @@ export type BotItemEvent = {
   at: number
 }
 
-export type BotItem = {
+export type BotItem = BotItemDescriptionFields & {
   uid: string
   number: number
   owner: { botId: string; name: string | null }
   /** Who is assigned to act on this item: the owning bot (default) or the human owner. Absent from older hosts. */
   assignee?: BotItemAssignee
   title: string
-  description: string | null
   doneMeans: string | null
   status: BotItemStatus
   /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments. */
