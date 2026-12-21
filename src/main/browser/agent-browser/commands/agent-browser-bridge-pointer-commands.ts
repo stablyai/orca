@@ -17,6 +17,7 @@ import {
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import { prepareGuestCdpInput } from '../../cdp/debugger/guest-cdp-input-scale'
 import { AgentBrowserBridgeInputCommands } from './agent-browser-bridge-input-commands'
 import { isEmbeddedGuest } from '../../cdp/input/guest-direct-key-input'
 import { enablePageFocusEmulation } from '../../cdp/input/agent-input-focus-guard'
@@ -77,7 +78,13 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       if (preMoveParams) {
         await this.browserManager.showAgentPointer(wc, preMoveParams)
         assertExpectedPageUrlForStep()
+        if (params.type === 'mouseWheel') {
+          prepareGuestCdpInput(wc, 'Input.dispatchMouseEvent', params)
+        }
         await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', preMoveParams)
+        if (params.type === 'mouseWheel') {
+          Object.assign(preDispatch, { x: preMoveParams.x, y: preMoveParams.y })
+        }
       }
       await this.browserManager.showAgentPointer(wc, params)
       if (press) {
@@ -151,8 +158,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'move the pointer', (state) => {
           assertFinitePointerValues({ x, y })
-          state.x = x
-          state.y = y
+          Object.assign(state, { x, y })
           return {
             params: {
               type: 'mouseMoved',
@@ -190,8 +196,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       button: state.button,
       buttons: state.buttons
     }
-    state.x = x
-    state.y = y
+    Object.assign(state, { x, y })
     return { positioned: true, preMoveParams }
   }
 
@@ -285,12 +290,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       browserPageId,
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'scroll', (state) => {
-          assertFinitePointerValues({
-            dy,
-            ...(dx == null ? {} : { dx })
-          })
+          assertFinitePointerValues({ dy, dx: dx ?? 0 })
           const { positioned, preMoveParams } = this.preparePositionedPreMove(state, x, y)
-          const deltaX = dx ?? 0
           return {
             preMoveParams,
             // Wheel events must target the scrollable under the tracked cursor.
@@ -298,13 +299,13 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
               type: 'mouseWheel',
               x: state.x,
               y: state.y,
-              deltaX,
+              deltaX: dx ?? 0,
               deltaY: dy,
               buttons: state.buttons
             },
             result: {
               scrolled: true,
-              deltaX,
+              deltaX: dx ?? 0,
               deltaY: dy,
               ...(positioned ? { positioned: true } : {})
             }
