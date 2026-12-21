@@ -19,6 +19,7 @@ import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-str
 import { resumeQuitAbortedRuntimeProjection } from '../terminal/surface/main-terminal-surfaces'
 import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
+import { createRuntimeEnvironmentTitleNames } from './runtime-environment-title-names'
 import {
   prunePendingWorktreesForItemGone,
   prunePendingWorktreesFromScan,
@@ -60,6 +61,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     resolveWorkspace: (key) => this.resolveWorkspaceIdentity(key),
     apply: (command, run) => this.applySplitWorkspaceCommand(command, run)
   })
+  /** Window title publishers keep these current with `watch` while they run. */
+  readonly environmentTitleNames = createRuntimeEnvironmentTitleNames()
   private ownStoreInstallationId: string | undefined
   private readonly pendingCreatedWorktrees = new Map<WorkspaceIdentity, Worktree>()
   private readonly layoutReadyWindowCounts = new Map<string, number>()
@@ -106,6 +109,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         getStore: () => this.store,
         getWorkspaceRows: () => this.getOwnershipWorkspaceRows(),
         getPairedServerRows: () => this.getOwnershipPairedServerRows(),
+        getRuntimeEnvironmentName: this.environmentTitleNames.get,
         getRemoteServerLayouts: () => this.remoteServerLayouts,
         getCachedResolvedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
         refreshResolvedWorktrees: async () => {

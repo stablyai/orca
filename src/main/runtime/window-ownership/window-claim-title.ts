@@ -11,6 +11,7 @@ import {
   type WindowClaim,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { getHostSettingOverride } from '../../../shared/execution-host/host-setting-overrides'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import {
   folderWorkspaceKey,
@@ -34,6 +35,7 @@ export function describeWindowClaimTitles(params: {
   readonly claims: readonly WindowClaim[]
   readonly store: RuntimeStore | null
   readonly pairedServerRows: PairedServerRowsProducer | null
+  readonly getRuntimeEnvironmentName?: (environmentId: string) => string | undefined
   readonly pairedBotRosters?: readonly CachedPairedBotRoster[]
   readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
   readonly collectRows: () => readonly Worktree[]
@@ -43,6 +45,7 @@ export function describeWindowClaimTitles(params: {
     claims,
     store,
     pairedServerRows,
+    getRuntimeEnvironmentName,
     pairedBotRosters,
     getLocalBotGroups,
     collectRows,
@@ -85,8 +88,17 @@ export function describeWindowClaimTitles(params: {
     if (parsed?.kind === 'ssh') {
       return sshLabelByTargetId.get(parsed.targetId) ?? parsed.targetId
     }
+    const pairedLabel = pairedLabelByHostId.get(hostId)
+    if (pairedLabel) {
+      return pairedLabel
+    }
+    if (parsed?.kind !== 'runtime') {
+      return null
+    }
+    // Same order as the renderer's host label: user rename, saved environment name, raw ID.
     return (
-      pairedLabelByHostId.get(hostId) ?? (parsed?.kind === 'runtime' ? parsed.environmentId : null)
+      getHostSettingOverride(store?.getSettings(), hostId, 'displayLabel') ??
+      (getRuntimeEnvironmentName?.(parsed.environmentId)?.trim() || parsed.environmentId)
     )
   }
 
@@ -215,6 +227,7 @@ export function describeWindowClaimTitle(params: {
   readonly claim: WindowClaim
   readonly store: RuntimeStore | null
   readonly pairedServerRows: PairedServerRowsProducer | null
+  readonly getRuntimeEnvironmentName?: (environmentId: string) => string | undefined
   readonly pairedBotRosters?: readonly CachedPairedBotRoster[]
   readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
   readonly collectRows: () => readonly Worktree[]
@@ -225,6 +238,7 @@ export function describeWindowClaimTitle(params: {
       claims: [params.claim],
       store: params.store,
       pairedServerRows: params.pairedServerRows,
+      getRuntimeEnvironmentName: params.getRuntimeEnvironmentName,
       pairedBotRosters: params.pairedBotRosters,
       getLocalBotGroups: params.getLocalBotGroups,
       collectRows: params.collectRows,
