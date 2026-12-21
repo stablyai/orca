@@ -1,9 +1,7 @@
 // Card JSON 2.0 templates for interactive prompts, notes, and final answers.
 import {
   LARK_CARD_MAX_BYTES,
-  buildStepsPanel,
   escapeCardHtml,
-  fitStepsToCardLimit,
   formatCardSummary,
   formatSettledStatusTitle,
   makeCard,
@@ -11,12 +9,12 @@ import {
   serializedCardByteLength,
   truncateUtf8,
   type LarkCard2,
-  type LarkCardStep,
   type LarkSettledStatusKind
 } from './lark-progress-cards'
 
 export {
   LARK_CARD_MAX_BYTES,
+  LARK_WORKING_STATUS_TEXT,
   buildStatusCard,
   serializedCardByteLength,
   type LarkCard2,
@@ -53,41 +51,30 @@ const SETTLED_STATUS_ICONS: Record<LarkSettledStatusKind, { token: string; color
   stopped: { token: 'stop_outlined', color: 'grey' }
 }
 
-/** Compact folded status card replacing the live Thinking/Stop card at turn end without the answer text. */
+/** Compact 1-line settled status card replacing the live Working/Stop card at turn end. */
 export function buildSettledStatusCard(input: {
   kind: LarkSettledStatusKind
-  steps?: readonly LarkCardStep[]
-  totalSteps?: number
-  totalStepsCapped?: boolean
   tookMs?: number
   footerText?: string
 }): LarkCard2 {
-  const steps = input.steps?.filter((step) => step.title.trim().length > 0) ?? []
-  const title = formatSettledStatusTitle({
-    kind: input.kind,
-    stepsCount: steps.length,
-    totalSteps: input.totalSteps,
-    totalStepsCapped: input.totalStepsCapped,
-    tookMs: input.tookMs
-  })
-  const summary = formatCardSummary(title)
+  const title = formatSettledStatusTitle(input)
+  const icon = SETTLED_STATUS_ICONS[input.kind]
   const footerText = input.footerText
     ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
     : undefined
-  const footer = footerText ? [footerElement(footerText)] : []
-  const icon = SETTLED_STATUS_ICONS[input.kind]
-  const make = (visibleSteps: readonly LarkCardStep[]): LarkCard2 => {
-    const primary: Record<string, unknown> =
-      visibleSteps.length > 0
-        ? buildStepsPanel({ title, steps: visibleSteps, expanded: false })
-        : {
-            tag: 'div',
-            icon: { tag: 'standard_icon', token: icon.token, color: icon.color },
-            text: { tag: 'plain_text', content: title, lines: 1 }
-          }
-    return makeCard([primary, ...footer], undefined, summary, 'compact')
-  }
-  return fitStepsToCardLimit(steps, make)
+  return makeCard(
+    [
+      {
+        tag: 'div',
+        icon: { tag: 'standard_icon', token: icon.token, color: icon.color },
+        text: { tag: 'plain_text', content: title, lines: 1 }
+      },
+      ...(footerText ? [footerElement(footerText)] : [])
+    ],
+    undefined,
+    formatCardSummary(title),
+    'compact'
+  )
 }
 
 function fitCardBodyToLimit(
