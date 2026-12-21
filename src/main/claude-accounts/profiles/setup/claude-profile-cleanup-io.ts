@@ -138,7 +138,6 @@ export async function assertNoSourceAlias(src: string, snap: string): Promise<vo
   const st = sch.isPresent(snap) ? await fsp.stat(src, { bigint: true }).catch(() => null) : null
   req(!st || !snap.startsWith(`${idOf(st)}:`), 'retained-conflict', 'Source/target alias')
 }
-const unlinkOwn = (p: string, id: string, c?: MvCtx) => isoUnlink(p, id, c).catch(swallow)
 export async function writeExclusiveFile(p: string, data: Buffer, c?: MvCtx) {
   req(data.length <= sch.CLEANUP_MAX_BYTES, 'unreadable', 'Staged settings exceed limit')
   let [fh, id]: [fsp.FileHandle, string?] = [await fsp.open(p, WX_FLAGS, 0o600)]
@@ -147,7 +146,7 @@ export async function writeExclusiveFile(p: string, data: Buffer, c?: MvCtx) {
     await (await fh.writeFile(data), await fh.sync(), fh.close())
     return { fileId: id, snap: `${id}:${data.length}:${sha(data)}` }
   } catch (e) {
-    await (await fh.close().catch(swallow), id && unlinkOwn(p, id, c))
+    await (await fh.close().catch(swallow), id && isoUnlink(p, id, c).catch(swallow))
     throw e
   }
 }
@@ -226,7 +225,8 @@ export async function publishClaudeProfileMarker(opts: PubOpts) {
         const [st, g] = [await statNull(mp).catch(nil), await readTry(mp)]
         const out = outOf(g)
         if (out) {
-          return (await (hId && (out === 'written' ? unlinkOwn(hp, hId, mc) : recover(mc))), out)
+          const fin = hId ? (await recover(mc), await readVer(mp)) : null
+          return fin ? (outOf({ c: fin.cur, l: fin.live }) ?? out) : out
         }
         const kp = kId && st && idOf(st) === kId && (!kSnap || g?.c.snap === kSnap)
         const [id, sn] = k < 2 && !kp ? [g ? g.c.fileId : st && idOf(st), g?.c.raw && g.c.snap] : []
