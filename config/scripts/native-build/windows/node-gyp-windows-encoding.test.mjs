@@ -50,7 +50,7 @@ const VERIFY_SCRIPT = [
   'before_mtime = os.stat(xml_path).st_mtime_ns',
   'easy_xml.WriteXmlIfChanged(["Project", {}, non_ascii], xml_path)',
   'after_mtime = os.stat(xml_path).st_mtime_ns',
-  'assert after_mtime == before_mtime, f"identical XML rewritten: {before_mtime} != {after_mtime}"',
+  'if after_mtime != before_mtime: raise RuntimeError(f"identical XML rewritten: {before_mtime} != {after_mtime}")',
   'sln_path = os.path.join(out_dir, "binding.sln")',
   'version = msvs_version.VisualStudioVersion("2022", "Visual Studio 2022", solution_version="12.00", project_version="17.0", flat_sln=False, uses_vcxproj=True, path="C:\\\\VS", sdk_based=False)',
   'folder = msvs_new.MSVSFolder(os.path.join(out_dir, non_ascii), name=f"({non_ascii})")',
