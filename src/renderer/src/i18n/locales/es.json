@@ -33288,7 +33288,12 @@
         "pick": "Asignado: {{name}}",
         "paused": "En pausa"
       },
-      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo."
+      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo.",
+      "search": {
+        "label": "Buscar elementos",
+        "placeholder": "Buscar elementos…",
+        "noMatches": "Ningún elemento coincide con «{{query}}»."
+      }
     },
     "search": {
       "open": "Buscar bots",

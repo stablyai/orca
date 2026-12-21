@@ -32337,7 +32337,12 @@
         "pick": "负责人：{{name}}",
         "paused": "已暂停"
       },
-      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。"
+      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。",
+      "search": {
+        "label": "搜索事项",
+        "placeholder": "搜索事项…",
+        "noMatches": "没有与“{{query}}”匹配的事项"
+      }
     },
     "usageLimit": {
       "continuesAt": "将于 {{time}} 继续",
