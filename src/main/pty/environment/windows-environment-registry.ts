@@ -1,5 +1,4 @@
 import { isValidEnvironmentVariableName } from '../../../shared/shell/launch/environment-overlay'
-import { expandWindowsEnvironmentVariablesWithLookup } from '../../../shared/shell/launch/windows-environment-expansion'
 import {
   loadWindowsNativeRegistry,
   WINDOWS_REG_EXPAND_SZ,
@@ -7,6 +6,10 @@ import {
   type WindowsNativeRegistryModule,
   type WindowsNativeRegistryValue
 } from '../../windows/windows-native-registry'
+import {
+  resolveMergedRegistryValues,
+  type WindowsRegistryEnvEntry
+} from './windows-environment-registry-expansion'
 
 const MACHINE_ENVIRONMENT_KEY = 'SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'
 const USER_ENVIRONMENT_KEY = 'Environment'
@@ -18,9 +21,7 @@ const SKIPPED_REGISTRY_ENV_KEYS = new Set(['PATH'])
 const DEFAULT_VOLATILE_PROTECTED_KEYS = new Set(['USERNAME'])
 
 type RegistryLoader = () => WindowsNativeRegistryModule
-
-type RegistryEnvEntry = { name: string; upper: string; value: string; expand: boolean }
-type HiveReadResult = { ok: boolean; entries: RegistryEnvEntry[] }
+type HiveReadResult = { ok: boolean; entries: WindowsRegistryEnvEntry[] }
 
 export type WindowsRegistryEnvironmentOptions = {
   platform?: NodeJS.Platform
@@ -83,7 +84,7 @@ function readHive(
     if (!values || typeof values !== 'object') {
       return { ok: false, entries: [] }
     }
-    const entries: RegistryEnvEntry[] = []
+    const entries: WindowsRegistryEnvEntry[] = []
     for (const [name, entry] of Object.entries(values)) {
       if (!isValidEnvironmentVariableName(name)) {
         continue
@@ -136,7 +137,7 @@ function readMergedRegistrySnapshot(
   const hklm = readHive(registry, registry.HK.LM, MACHINE_ENVIRONMENT_KEY)
   const hkcu = readHive(registry, registry.HK.CU, USER_ENVIRONMENT_KEY)
   const volatileKeys = readVolatileKeys(registry, useModuleState)
-  const merged = new Map<string, RegistryEnvEntry>()
+  const merged = new Map<string, WindowsRegistryEnvEntry>()
   for (const entry of hklm.entries) {
     if (!volatileKeys.has(entry.upper)) {
       merged.set(entry.upper, entry)
@@ -148,60 +149,7 @@ function readMergedRegistrySnapshot(
   return { hklmOk: hklm.ok, hkcuOk: hkcu.ok, volatileKeys, merged }
 }
 
-function resolveMergedRegistryValues(
-  merged: Map<string, RegistryEnvEntry>,
-  baseEnv: NodeJS.ProcessEnv
-): Map<string, string> {
-  const inheritedLookup = new Map<string, string>()
-  for (const key of Object.keys(baseEnv)) {
-    const upper = key.toUpperCase()
-    const value = baseEnv[key]
-    if (typeof value === 'string' && !inheritedLookup.has(upper)) {
-      inheritedLookup.set(upper, value)
-    }
-  }
-
-  const expandedCache = new Map<string, string>()
-  const visiting = new Set<string>()
-  const resolveValue = (upper: string): { value: string | undefined; cyclic: boolean } => {
-    const entry = merged.get(upper)
-    if (!entry) {
-      return { value: inheritedLookup.get(upper), cyclic: false }
-    }
-    if (!entry.expand) {
-      return { value: entry.value, cyclic: false }
-    }
-    const cached = expandedCache.get(upper)
-    if (cached !== undefined) {
-      return { value: cached, cyclic: false }
-    }
-    if (visiting.has(upper)) {
-      return { value: undefined, cyclic: true }
-    }
-    visiting.add(upper)
-    let cyclic = false
-    const expanded = expandWindowsEnvironmentVariablesWithLookup(entry.value, (ref) => {
-      const resolved = resolveValue(ref.toUpperCase())
-      if (resolved.cyclic) {
-        cyclic = true
-      }
-      return resolved.value
-    })
-    visiting.delete(upper)
-    if (!cyclic) {
-      expandedCache.set(upper, expanded)
-    }
-    return { value: expanded, cyclic }
-  }
-
-  const resolvedValues = new Map<string, string>()
-  for (const [upper, entry] of merged) {
-    resolvedValues.set(upper, resolveValue(upper).value ?? entry.value)
-  }
-  return resolvedValues
-}
-
-function recordKnownPersistedKeys(merged: Map<string, RegistryEnvEntry>): void {
+function recordKnownPersistedKeys(merged: Map<string, WindowsRegistryEnvEntry>): void {
   // Retain every key ever seen so subsequent spawns copying frozen process.env still delete removed ones.
   const known = moduleKnownPersistedKeys ?? new Set<string>()
   for (const upper of merged.keys()) {
@@ -278,39 +226,62 @@ export function applyWindowsRegistryEnvironment(
     }
 
     const explicitKeysByUpper = new Map<string, string>()
+    const effectiveOverrides = new Map<string, string>()
+    const registryResolved = resolveMergedRegistryValues(merged, env)
+    const keptInherited = new Set<string>()
+    for (const [upper, entry] of merged) {
+      const existingKeys = existingKeysByUpper.get(upper) ?? []
+      // Keep inherited values while HKCU is unreadable or the persisted value matches startup baseline.
+      const keep =
+        existingKeys.length > 0 &&
+        (!hkcuOk ||
+          (loaded.useModuleState &&
+            moduleBaselineValues !== undefined &&
+            moduleBaselineValues.get(upper) === (registryResolved.get(upper) ?? entry.value)))
+      if (keep) {
+        keptInherited.add(upper)
+        const inheritedValue = env[existingKeys[0]]
+        if (typeof inheritedValue === 'string') {
+          effectiveOverrides.set(upper, inheritedValue)
+        }
+      }
+    }
     for (const [key, value] of Object.entries(options?.explicitEnv ?? {})) {
       const upper = key.toUpperCase()
       if (value !== undefined && !explicitKeysByUpper.has(upper)) {
         explicitKeysByUpper.set(upper, key)
+        effectiveOverrides.set(upper, value)
       }
     }
 
-    const resolvedValues = resolveMergedRegistryValues(merged, env)
+    const finalResolved =
+      effectiveOverrides.size > 0
+        ? resolveMergedRegistryValues(merged, env, effectiveOverrides)
+        : registryResolved
     for (const [upper, entry] of merged) {
-      // Never let HKLM replace an inherited value when HKCU could not be read.
-      if (!hkcuOk && existingKeysByUpper.has(upper)) {
-        continue
-      }
-      const finalValue = resolvedValues.get(upper) ?? entry.value
-      // Keep launch-time inherited overrides while the persisted value matches startup baseline.
-      if (
-        loaded.useModuleState &&
-        existingKeysByUpper.has(upper) &&
-        moduleBaselineValues !== undefined &&
-        moduleBaselineValues.get(upper) === finalValue
-      ) {
-        continue
-      }
       const existingKeys = existingKeysByUpper.get(upper) ?? []
       const targetKey = explicitKeysByUpper.get(upper) ?? existingKeys[0] ?? entry.name
+      if (keptInherited.has(upper)) {
+        // Rename preserved inherited keys to the explicit spelling so exact-key envToDelete removes them.
+        if (!existingKeys.includes(targetKey)) {
+          const inheritedValue = env[existingKeys[0]]
+          for (const key of existingKeys) {
+            delete env[key]
+          }
+          if (typeof inheritedValue === 'string') {
+            env[targetKey] = inheritedValue
+          }
+        }
+        continue
+      }
       for (const key of existingKeys) {
         delete env[key]
       }
-      env[targetKey] = finalValue
+      env[targetKey] = finalResolved.get(upper) ?? entry.value
     }
 
     if (loaded.useModuleState && hklmOk && hkcuOk && moduleBaselineValues === undefined) {
-      moduleBaselineValues = resolvedValues
+      moduleBaselineValues = registryResolved
     }
   } catch {
     // Registry refresh is best-effort and must never abort PTY creation.

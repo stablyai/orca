@@ -405,4 +405,47 @@ describe('windows-environment-registry', () => {
     applyWindowsRegistryEnvironment(changedSpawn)
     expect(changedSpawn).toEqual({ HTTP_PROXY: 'corp-v2', BASE: 'v2', DERIVED: 'v2\\bin' })
   })
+
+  it('expands REG_EXPAND_SZ references against preserved inherited values and explicit overrides', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let hkcu: MockHive = { FOO: regSz('FOO', 'persistent') }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hkcu }))
+
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hkcu = {
+      FOO: regSz('FOO', 'persistent'),
+      BAR: regExpandSz('BAR', '%FOO%\\x')
+    }
+    const inheritedEnv: NodeJS.ProcessEnv = { FOO: 'launch' }
+    applyWindowsRegistryEnvironment(inheritedEnv)
+    expect(inheritedEnv).toEqual({ FOO: 'launch', BAR: 'launch\\x' })
+
+    const explicitOverrideEnv: NodeJS.ProcessEnv = { FOO: 'launch' }
+    applyWindowsRegistryEnvironment(explicitOverrideEnv, {
+      explicitEnv: { FOO: 'explicit' }
+    })
+    expect(explicitOverrideEnv).toEqual({ FOO: 'launch', BAR: 'explicit\\x' })
+  })
+
+  it('renames preserved inherited keys to the explicit spelling so envToDelete removes them', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    vi.stubEnv('MY_VAR', 'old')
+    __setWindowsEnvironmentRegistryLoaderForTests(() =>
+      makeRegistry({ hkcu: { MY_VAR: regSz('MY_VAR', 'persistent') } })
+    )
+
+    primeWindowsEnvironmentRegistryBaseline()
+    const unchangedLocal = buildInheritedLocalPtyEnvironment({ my_var: 'pane' }, ['my_var'])
+    expect(Object.keys(unchangedLocal).filter((key) => key.toUpperCase() === 'MY_VAR')).toEqual([])
+
+    __setWindowsEnvironmentRegistryLoaderForTests(() =>
+      makeRegistry({
+        hklm: { MY_VAR: regSz('MY_VAR', 'machine') },
+        hkcu: new Error('ERROR_ACCESS_DENIED')
+      })
+    )
+    const partialLocal = buildInheritedLocalPtyEnvironment({ my_var: 'pane' }, ['my_var'])
+    expect(Object.keys(partialLocal).filter((key) => key.toUpperCase() === 'MY_VAR')).toEqual([])
+  })
 })
