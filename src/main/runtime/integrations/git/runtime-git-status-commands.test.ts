@@ -1,13 +1,14 @@
-import {
-  partialRuntimeStore,
-  storeFolderWorkspace
-} from '../../construction/test-context/runtime-store-partial-fixture'
-import { OrcaRuntimeService } from '../../orca-runtime'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  partialRuntimeStore,
+  storeFolderWorkspace
+} from '../../construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeGitCommandHost, RuntimeGitTarget } from './runtime-git-command-target'
@@ -147,31 +148,44 @@ it('keeps overlapping paired stages on the checkout selected for each user act',
   }
 })
 
-it('refuses a pending stage when its folder registration is removed but the checkout remains', async () => {
-  const folderPath = mkdtempSync(join(tmpdir(), 'paired-folder-'))
-  try {
-    execFileSync('git', ['init', '-q', folderPath])
-    writeFileSync(join(folderPath, 'file'), 'content')
-    const folders = [
-      storeFolderWorkspace({
+it.each(['folder', 'repo'])(
+  'refuses a pending stage after %s removal leaves the checkout intact',
+  async (kind) => {
+    const folderPath = mkdtempSync(join(tmpdir(), 'paired-folder-'))
+    try {
+      execFileSync('git', ['init', '-q', folderPath])
+      writeFileSync(join(folderPath, 'file'), 'content')
+      const folder = storeFolderWorkspace({
         id: 'one',
         projectGroupId: 'group',
         folderPath,
         executionHostId: 'local'
       })
-    ]
-    const runtime = new OrcaRuntimeService(
-      partialRuntimeStore({ getFolderWorkspaces: () => folders })
-    )
-    await expect(
-      runtime.runRuntimeGitUserAct('folder:one', async (commands) => {
-        folders.pop()
-        return commands.stageRuntimeGitPath('folder:one', 'file')
-      })
-    ).rejects.toThrow('selector_not_found')
-    expect(folders).toHaveLength(0)
-    expect(execFileSync('git', ['ls-files'], { cwd: folderPath, encoding: 'utf8' })).toBe('')
-  } finally {
-    rmSync(folderPath, { recursive: true, force: true })
+      const repo = targetFor(folderPath, 'git').repo!
+      const selector =
+        kind === 'folder'
+          ? 'folder:one'
+          : ['id:repo-1', folderPath.replaceAll('\\', '/')].join('::')
+      let registered = true
+      const runtime = new OrcaRuntimeService(
+        partialRuntimeStore({
+          getFolderWorkspaces: () => (registered && kind === 'folder' ? [folder] : []),
+          getRepos: () => (registered && kind === 'repo' ? [repo] : []),
+          getRepoForHost: (id, host) =>
+            registered && id === repo.id && host === 'local' ? repo : undefined,
+          setWorktreeMeta: (_target, patch) => mergeWorktreeMetaForWrite(undefined, patch)
+        })
+      )
+      await expect(
+        runtime.runRuntimeGitUserAct(selector, async (commands) => {
+          registered = false
+          return commands.stageRuntimeGitPath(selector, 'file')
+        })
+      ).rejects.toThrow('selector_not_found')
+      expect(registered).toBe(false)
+      expect(execFileSync('git', ['ls-files'], { cwd: folderPath, encoding: 'utf8' })).toBe('')
+    } finally {
+      rmSync(folderPath, { recursive: true, force: true })
+    }
   }
-})
+)

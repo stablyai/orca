@@ -37,7 +37,7 @@ export type RuntimeGitTarget = {
 
 export type RuntimeGitCommandHost = {
   resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
-  assertGitFolderStillRegistered?(selector: string, target: RuntimeGitTarget): void
+  assertGitTargetStillRegistered?(selector: string, target: RuntimeGitTarget): void
   getRuntimeSettings(): SourceControlAiSettingsInput &
     Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined
