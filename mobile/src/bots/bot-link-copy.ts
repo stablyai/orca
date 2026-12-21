@@ -11,9 +11,21 @@ export function joinHostNames(
   intlLocale: string,
   type: 'conjunction' | 'disjunction' = 'conjunction'
 ): string {
-  return hostNames.length > 0
-    ? new Intl.ListFormat(intlLocale, { type }).format([...hostNames])
-    : t('bots.link.computer', 'your computer')
+  if (hostNames.length === 0) {
+    return t('bots.link.computer', 'your computer')
+  }
+  if (hostNames.length === 1) {
+    return hostNames[0]
+  }
+  if (typeof Intl.ListFormat === 'function') {
+    return new Intl.ListFormat(intlLocale, { type }).format([...hostNames])
+  }
+  if (intlLocale !== 'en') {
+    return hostNames.join(t('bots.needs.listSeparator', ', '))
+  }
+  const word = type === 'disjunction' ? 'or' : 'and'
+  const prefix = hostNames.slice(0, -1).join(', ')
+  return `${prefix}${hostNames.length > 2 ? ',' : ''} ${word} ${hostNames.at(-1)}`
 }
 
 export function botLinkUpdateNeededLine(
