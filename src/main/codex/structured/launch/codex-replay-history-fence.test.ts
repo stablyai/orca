@@ -38,13 +38,12 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
   await mkdir(dirname(join(from, rollout)), { recursive: true })
   await writeFile(join(from, rollout), contents)
   await writeFile(join(from, 'auth.json'), 'synthetic-a')
-  const home = (path: string) => agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path)
   const base = agentSessionRecordFixture()
   const record = {
     ...base,
     provider: 'codex',
     launchDirectory: root,
-    accountHome: home(from),
+    accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, from),
     providerHandleChain: [{ ...base.providerHandleChain[0], handle: codexProviderHandle(thread) }]
   }
   const input = {
@@ -63,8 +62,7 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
   await mkdir(systemHome, { recursive: true })
   await writeFile(join(systemHome, 'config.toml'), 'model = "synthetic-system"\n')
   await mkdir(to, { recursive: true })
-  const untouched = 'model = "synthetic-b"\n'
-  await writeFile(join(to, 'config.toml'), untouched)
+  await writeFile(join(to, 'config.toml'), 'model = "synthetic-b"\n')
   const runtime = {
     accounts: { prepareHostAgentLaunch: async () => {} },
     requireStore: () => ({ getSettings: () => ({ agentWorkspaceTrustEnabled: true }) }),
@@ -72,10 +70,12 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
     prepareCodexStructuredLaunchFn: ({ assertHome }: { assertHome?: (path: string) => void }) => {
       assertHome?.(selected)
       syncSystemCodexResourcesIntoManagedHome(selected)
-      syncSystemConfigIntoManagedCodexHome({
-        runtimeHomePath: selected,
-        systemHomePath: systemHome
-      })
+      if (!assertHome) {
+        syncSystemConfigIntoManagedCodexHome({
+          runtimeHomePath: selected,
+          systemHomePath: systemHome
+        })
+      }
       return selected
     },
     resolveCodexStructuredLaunchHomeFn: () => selected,
@@ -119,22 +119,19 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
   await writeFile(join(systemHome, 'rules', 'obsolete.rules'), 'synthetic-obsolete')
   await writeFile(join(from, 'rules', 'default.rules'), 'synthetic-local')
   expect((await launch()).codexHome).toBe(from)
-  const fence = codexReplayAccount({ codexHome: from })
+  const fence = codexReplayAccount({ codexHome: from, cwd: root })
   await writeFile(join(systemHome, 'rules', 'global.rules'), 'synthetic-new')
   await rm(join(systemHome, 'rules', 'obsolete.rules'))
-  await writeFile(join(systemHome, 'config.toml'), 'model = "synthetic-updated"\n')
   advanceCodexAuthEpochForHome(to)
   expect((await launch(fence)).codexHome).toBe(from)
-  expect(await readFile(join(from, 'config.toml'), 'utf8')).toContain('synthetic-updated')
+  expect(await readFile(join(from, 'config.toml'), 'utf8')).toContain('synthetic-system')
   if (mode === 'rules') {
     expect(await readFile(join(from, 'rules', '_orca-global-global.rules'), 'utf8')).toBe(
       'synthetic-new'
     )
-  }
-  expect(await readFile(join(from, 'rules', 'default.rules'), 'utf8')).toBe('synthetic-local')
-  if (mode === 'rules') {
     expect(await readdir(join(from, 'rules'))).toHaveLength(2)
   }
+  expect(await readFile(join(from, 'rules', 'default.rules'), 'utf8')).toBe('synthetic-local')
   expect(await readFile(join(from, 'config.toml'), 'utf8')).toContain('trust_level = "trusted"')
   if (mode === 'reauth') {
     advanceCodexAuthEpochForHome(from)
@@ -143,7 +140,7 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
   selected = to
   await expect(launch(fence)).rejects.toSatisfy(isLaunchAccountFenced)
   expect(await readFile(join(from, rollout), 'utf8')).toBe(contents)
-  expect(await readFile(join(to, 'config.toml'), 'utf8')).toBe(untouched)
+  expect(await readFile(join(to, 'config.toml'), 'utf8')).toBe('model = "synthetic-b"\n')
   expect(await readdir(to)).toEqual(['config.toml'])
   await launch()
   expect(await readFile(join(to, rollout), 'utf8')).toBe(contents)

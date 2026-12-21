@@ -5,7 +5,7 @@ import { CodexAppServerRequestError } from '../../../../codex/app-server/codex-a
 import { sendReplayAccount } from '../../startup/structured-agent-session-send-account'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
 import { DaemonRequestTimeoutError } from '../../../../daemon/protocol/daemon-errors'
 import { ProviderRelayHost } from '../../../../daemon/provider-relay/provider-relay-host'
@@ -35,15 +35,19 @@ import {
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { HOST_TEST_NOW } from './structured-agent-session-host-test-data.test-fixture'
 
-let accountRoot = ''
+const fx = vi.hoisted(() => ({ home: '' }))
 let chat = ''
 let rig: QueuedMessageTestRig | undefined
 let daemon: ProviderRelayHost | undefined
 
+vi.mock(import('node:os'), async (load) => ({
+  ...(await load()),
+  homedir: () => fx.home
+}))
 afterEach(async () => {
   await rig?.dispose()
   await daemon?.dispose()
-  await rm(accountRoot, { recursive: true, force: true })
+  await rm(fx.home, { recursive: true, force: true })
   installProviderRelayRoute(null)
   takeProviderRelayFrontPin(chat)
   takeProviderRelayFrontRefused(chat)
@@ -70,8 +74,8 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
   let spawnRequests = 0
   let attempts = 0
   let opened = 0
-  accountRoot = await mkdtemp(join(tmpdir(), 'unsent-auth-'))
-  let selected = join(accountRoot, 'a')
+  fx.home = await mkdtemp(join(tmpdir(), 'unsent-auth-'))
+  let selected = join(fx.home, 'a')
   await mkdir(selected)
   await writeFile(join(selected, 'auth.json'), 'synthetic-a')
   const fakeClient = {
@@ -145,7 +149,7 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
                 advanceCodexAuthEpochForHome(selected)
               }
               if (attempts === 3 && mode === 'retry-switch') {
-                selected = join(accountRoot, 'b')
+                selected = join(fx.home, 'b')
               }
               return {
                 command: 'never-executed',
@@ -241,7 +245,7 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
       replayIdentityRequired: true
     })
     if (mode === 'next-flight') {
-      selected = join(accountRoot, 'b')
+      selected = join(fx.home, 'b')
     }
     await state.conversationDelivery.loop.wake(SESSION)
   }
