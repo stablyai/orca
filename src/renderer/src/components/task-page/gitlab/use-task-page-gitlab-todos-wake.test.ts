@@ -4,6 +4,7 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 
 const todos = vi.fn(async (_args: { wakeWslDistro?: boolean }) => [])
 vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({
@@ -21,7 +22,8 @@ beforeEach(() => {
 const setters = {
   setGitlabTodos: vi.fn(),
   setGitlabTodosLoading: vi.fn(),
-  setGitlabTodosError: vi.fn()
+  setGitlabTodosError: vi.fn(),
+  visibleTaskProviders: ['github', 'gitlab'] satisfies TaskProvider[]
 }
 const wakes = () => todos.mock.calls.map(([args]) => args.wakeWslDistro)
 

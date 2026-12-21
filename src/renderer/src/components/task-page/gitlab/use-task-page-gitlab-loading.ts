@@ -1,5 +1,5 @@
 import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
@@ -58,6 +58,7 @@ type GitLabLoadingInput = Pick<
   | 'unreachableTaskSourceHostIds'
   | 'unreachableTaskSourceHostKey'
   | 'recheckUnreachableTaskSourceHosts'
+  | 'visibleTaskProviders'
 >
 
 export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model: Model): Model {
@@ -80,6 +81,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     recheckUnreachableTaskSourceHosts
   } = model
   const gitlabQuery = appliedGitlabSearch.trim()
+  // An entry into a GitLab the page hides is GitHub's, so leaving GitLab must not spend it.
+  const readVisibleProviders = useEffectEvent(() => model.visibleTaskProviders)
   const currentListQueryKey = gitLabListQueryKey(
     gitlabView,
     activeGitlabFilter,
@@ -103,7 +106,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     if (taskSource !== 'gitlab') {
       // Coming back to GitLab opens the list again, but only the user's entry may wake (E9).
       // An entry made while GitLab already showed is spent here, so a flap back is no user act.
-      useAppStore.getState().consumeTaskOpenAct('gitlab')
+      useAppStore.getState().consumeTaskOpenAct('gitlab', readVisibleProviders())
       settledIntentRef.current = null
       enteredRef.current = false
       return
@@ -126,6 +129,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       (gitlabView === 'issues' && !activeIssueFilter) ||
       (gitlabView === 'mrs' && !activeMRFilter)
     ) {
+      enteredRef.current = false
       return
     }
     // Exclude folder workspaces without project remotes; read each repo on the host holding its GitLab sign-in.

@@ -17,6 +17,7 @@ type GitLabTodosLoadingInput = Pick<
   | 'setGitlabTodos'
   | 'setGitlabTodosLoading'
   | 'setGitlabTodosError'
+  | 'visibleTaskProviders'
 >
 
 /** Todos are user-scoped and ignore repo/chip filters, so they load on their own. */
@@ -27,13 +28,16 @@ export function useTaskPageGitLabTodosLoading({
   primaryRepo,
   setGitlabTodos,
   setGitlabTodosLoading,
-  setGitlabTodosError
+  setGitlabTodosError,
+  visibleTaskProviders
 }: GitLabTodosLoadingInput): void {
   // A rewritten repo row is a new object; only its identity re-reads todos.
   const primaryRepoKey = primaryRepo
     ? JSON.stringify([primaryRepo.id, getRepoExecutionHostId(primaryRepo), primaryRepo.path])
     : null
   const readPrimaryRepo = useEffectEvent(() => primaryRepo)
+  // An entry into a GitLab the page hides is GitHub's, so leaving GitLab must not spend it.
+  const readVisibleProviders = useEffectEvent(() => visibleTaskProviders)
   // The act a settled read answered: entering the view or a Refresh may start a stopped distro (E9).
   // `inGitLab`: a GitLab tab already showed here, so switching to todos is the user's tab click.
   const settledAct = useRef({ inTodos: false, inGitLab: false, nonce: gitlabRefreshNonce })
@@ -42,7 +46,7 @@ export function useTaskPageGitLabTodosLoading({
   useEffect(() => {
     if (taskSource !== 'gitlab') {
       // An entry made while GitLab already showed is spent here, so a flap back is no user act.
-      useAppStore.getState().consumeTaskOpenAct('gitlab')
+      useAppStore.getState().consumeTaskOpenAct('gitlab', readVisibleProviders())
       settledAct.current = { ...settledAct.current, inTodos: false, inGitLab: false }
       enteredRef.current = false
       return
