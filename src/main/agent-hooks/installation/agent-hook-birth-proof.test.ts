@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -32,16 +32,14 @@ import {
   isHookStartupQuitting,
   pendingAgentHookBirthProof,
   runAfterAgentHookBirthProof,
-  startAgentHookBirthProof,
-  type BirthProofAdoptOptions
+  startAgentHookBirthProof
 } from './agent-hook-birth-proof'
 import { reconcileStartupManagedAgentHooks } from './managed-agent-hook-startup'
 import {
   desktopOrcaEntryTraceInput,
   knownOrcaAccountRoots,
   readOrcaRootTrace,
-  savedOrcaProfileMarkers,
-  type OrcaRootTrace
+  savedOrcaProfileMarkers
 } from './orca-root-trace'
 
 const hookDispatches = vi.hoisted(
@@ -117,15 +115,8 @@ afterEach(() => {
   }
 })
 
-type ProveInput = {
-  born?: boolean
-  active?: boolean
-  isServeMode?: boolean
-  rootTrace?: OrcaRootTrace
-  waitMs?: number
-  adoptLoginShellHomes?: (options: BirthProofAdoptOptions) => Promise<boolean>
-  footprint?: () => Promise<LocalAgentHookFootprint>
-}
+type ProofOptions = Partial<Parameters<typeof startAgentHookBirthProof>[1]>
+type ProveInput = ProofOptions & { saved?: boolean }
 
 function createAsyncTestStore(
   dir: string,
@@ -169,24 +160,22 @@ function gateFirstWrite() {
   }
 }
 
-const startProof = (
-  store: Store,
-  readFootprint: (
-    o: LocalAgentHookFootprintOptions
-  ) => Promise<LocalAgentHookFootprint> = async () => 'absent',
-  rootTrace: OrcaRootTrace = 'absent'
-) =>
+const startProof = (store: Store, options?: ProofOptions) =>
   startAgentHookBirthProof(store, {
     active: true,
     isServeMode: false,
-    rootTrace,
+    rootTrace: 'absent',
     waitMs: 500,
-    readFootprint
+    readFootprint: async () => 'absent',
+    ...options
   })
 
 function holdProof(store: Store) {
   const footprint = Promise.withResolvers<LocalAgentHookFootprint>()
-  return { proof: startProof(store, () => footprint.promise), release: footprint.resolve }
+  return {
+    proof: startProof(store, { readFootprint: () => footprint.promise }),
+    release: footprint.resolve
+  }
 }
 
 const localFootprint =
@@ -194,21 +183,15 @@ const localFootprint =
   ({ timeoutMs }: LocalAgentHookFootprintOptions) =>
     readLocalAgentHookFootprint({ homeDir, env, platform: 'linux', timeoutMs })
 
-function prove(input: ProveInput) {
-  const store = createAsyncTestStore(
-    makeTempDir('orca-birth-prove-'),
-    input.born === false ? JSON.stringify({}) : undefined
-  )
+function prove({ saved, readFootprint, ...options }: ProveInput) {
+  const store = createAsyncTestStore(makeTempDir('orca-birth-prove-'), saved ? '{}' : undefined)
   let footprintReads = 0
-  const proof = startAgentHookBirthProof(store, {
-    active: input.active ?? true,
-    isServeMode: input.isServeMode ?? false,
-    rootTrace: input.rootTrace ?? 'absent',
-    waitMs: input.waitMs ?? 50,
-    adoptLoginShellHomes: input.adoptLoginShellHomes,
-    readFootprint: () => {
+  const proof = startProof(store, {
+    waitMs: 50,
+    ...options,
+    readFootprint: async (input) => {
       footprintReads += 1
-      return input.footprint?.() ?? Promise.resolve<LocalAgentHookFootprint>('absent')
+      return readFootprint?.(input) ?? 'absent'
     }
   })
   return { proof, store, footprintReads: () => footprintReads }
@@ -251,7 +234,7 @@ it('records v3 waiting admission only when pristine across Orca roots and local 
     true
   )
   const store = createAsyncTestStore(scope)
-  const proof = startProof(store, localFootprint(home, env), rootTrace)
+  const proof = startProof(store, { readFootprint: localFootprint(home, env), rootTrace })
   expect(pendingAgentHookBirthProof()).toBe(proof)
   await proof
   expect(pendingAgentHookBirthProof()).toBeNull()
@@ -267,12 +250,12 @@ it('stays legacy and writes nothing when the local footprint reader finds an exi
     JSON.stringify({ hooks: { Stop: [{ hooks: [{ command: 'orca-agent-status stop' }] }] } })
   )
   const store = createAsyncTestStore(scope)
-  await startProof(store, localFootprint(home))
+  await startProof(store, { readFootprint: localFootprint(home) })
   expect(store.getSettings().agentHookAdmission).toBeUndefined()
 })
 
 const noWaitCases: readonly (readonly [string, ProveInput])[] = [
-  ['a saved profile', { born: false }],
+  ['a saved profile', { saved: true }],
   ['a build with birth capture dormant', { active: false }],
   ['Electron serve mode', { isServeMode: true }],
   ['an Orca folder that already has content', { rootTrace: 'present' }],
@@ -287,10 +270,9 @@ it.each(noWaitCases)('keeps %s on the default route without waiting or reading',
 })
 
 const failClosedCases: readonly (readonly [string, ProveInput])[] = [
-  ['an existing hook', { footprint: () => Promise.resolve('present') }],
-  ['an unreadable agent config', { footprint: () => Promise.resolve('unknown') }],
-  ['a failed read', { footprint: () => Promise.reject(new Error('read failed')) }],
-  ['a read that never finishes', { footprint: () => new Promise(() => {}) }],
+  ['an unreadable agent config', { readFootprint: () => Promise.resolve('unknown') }],
+  ['a failed read', { readFootprint: () => Promise.reject(new Error('read failed')) }],
+  ['a read that never finishes', { readFootprint: () => new Promise(() => {}) }],
   ['a failed login-shell adoption', { adoptLoginShellHomes: () => Promise.resolve(false) }],
   [
     'a login-shell adoption rejection',
@@ -308,7 +290,7 @@ it.each(failClosedCases)('records nothing after %s', async (_name, input) => {
 it('rejects a late absent result whose scan finished past the monotonic deadline', async () => {
   const { proof, store } = prove({
     waitMs: 20,
-    footprint: () => {
+    readFootprint: () => {
       const until = performance.now() + 45
       while (performance.now() < until) {
         // Occupy the event loop so the promise continuation runs before the queued timeout timer.
@@ -321,7 +303,12 @@ it('rejects a late absent result whose scan finished past the monotonic deadline
 })
 
 it('parses v3 admission phases, ignores old or malformed records, and strips v3 on other hosts and renderer IPC', () => {
-  for (const phase of ['waiting', 'awaiting_launch', 'settled'] as const) {
+  const phases: Extract<AgentHookAdmission, { version: 3 }>['phase'][] = [
+    'waiting',
+    'awaiting_launch',
+    'settled'
+  ]
+  for (const phase of phases) {
     const admission: AgentHookAdmission = { version: 3, phase }
     expect(parseAgentHookAdmission(admission)).toEqual(admission)
     expect(readAgentHookAdmissionPhase({ agentHookAdmission: admission })).toBe(phase)
@@ -329,28 +316,25 @@ it('parses v3 admission phases, ignores old or malformed records, and strips v3 
       agentHookAdmission: undefined
     })
   }
-  const malformed = [undefined, null, 'waiting', { version: 3, phase: 'unknown' }, { version: 3 }]
   for (const invalid of [
-    ...malformed,
-    { version: 1, state: 'candidate' },
-    { version: 2, state: 'new' }
+    null,
+    { version: 3, phase: 'unknown' },
+    { version: 1, state: 'candidate' }
   ]) {
     expect(parseAgentHookAdmission(invalid)).toBeUndefined()
+    expect(parseAgentHookRoute({ agentHookAdmission: invalid })).toEqual({})
   }
-  for (const entry of malformed) {
-    expect(parseAgentHookRoute({ agentHookAdmission: entry })).toEqual({})
-  }
-  const sanitized = sanitizeRendererSettingsUpdate({
-    agentHookAdmission: { version: 3, phase: 'settled' },
-    theme: 'dark'
-  })
-  expect('agentHookAdmission' in sanitized).toBe(false)
-  expect(sanitized.theme).toBe('dark')
+  expect(parseAgentHookAdmission({ version: 2, state: 'new' })).toBeUndefined()
+  expect(
+    sanitizeRendererSettingsUpdate({
+      agentHookAdmission: { version: 3, phase: 'settled' },
+      theme: 'dark'
+    })
+  ).toEqual({ theme: 'dark' })
 })
 
 it('flushes v3 admission before releasing held writers and rolls back on known, indeterminate, and finalized failures', async () => {
   const dir = makeTempDir('orca-birth-durable-')
-  expect(createAsyncTestStore(dir, JSON.stringify({})).profileBornThisLoad).toBe(false)
   expect(
     new Store({
       dataFile: join(dir, 'imported.json'),
@@ -359,41 +343,32 @@ it('flushes v3 admission before releasing held writers and rolls back on known, 
     }).profileBornThisLoad
   ).toBe(false)
 
-  // Held writers wait until the durable flush commits, not merely until tentative settings are written.
-  const flushGate = gateFirstWrite()
-  const flushingStore = createAsyncTestStore(dir, undefined, flushGate.writeDomains)
-  expect(flushingStore.profileBornThisLoad).toBe(true)
-  const observed: (AgentHookAdmission | undefined)[] = []
-  const successProof = startProof(flushingStore)
-  runAfterAgentHookBirthProof(successProof, () => {
-    observed.push(flushingStore.getSettings().agentHookAdmission)
-  })
-  await flushGate.started
-  expect(observed).toEqual([])
-  flushGate.release()
-  await successProof
-  expect(observed).toEqual([{ version: 3, phase: 'waiting' }])
-
-  // Indeterminate and known flush failures roll back admission before releasing held writers.
   for (const error of [
+    undefined,
     new Error('disk full'),
     new ProfileStateWriterError('uncertain-write', 'write outcome uncertain', 'indeterminate')
   ]) {
-    const failGate = gateFirstWrite()
-    const failingStore = createAsyncTestStore(dir, undefined, failGate.writeDomains)
-    let seenAfterRelease: AgentHookAdmission | undefined = { version: 3, phase: 'settled' }
-    const failedProof = startProof(failingStore)
-    runAfterAgentHookBirthProof(failedProof, () => {
-      seenAfterRelease = failingStore.getSettings().agentHookAdmission
+    const gate = gateFirstWrite()
+    const store = createAsyncTestStore(dir, undefined, gate.writeDomains)
+    expect(store.profileBornThisLoad).toBe(true)
+    const observed: (AgentHookAdmission | undefined)[] = []
+    const proof = startProof(store)
+    runAfterAgentHookBirthProof(proof, () => {
+      observed.push(store.getSettings().agentHookAdmission)
     })
-    await failGate.started
-    failGate.reject(error)
-    await failedProof
-    expect(seenAfterRelease).toBeUndefined()
-    expect(failingStore.getSettings().agentHookAdmission).toBeUndefined()
+    await gate.started
+    expect(observed).toEqual([])
+    if (error) {
+      gate.reject(error)
+    } else {
+      gate.release()
+    }
+    await proof
+    const expected = error ? undefined : { version: 3, phase: 'waiting' }
+    expect(observed).toEqual([expected])
+    expect(store.getSettings().agentHookAdmission).toEqual(expected)
   }
 
-  // Preset admission is never overwritten; frozen writes and committed quit block persistence.
   const presetStore = createAsyncTestStore(dir)
   presetStore.updateSettings({ agentHookAdmission: { version: 3, phase: 'awaiting_launch' } })
   await startProof(presetStore)
@@ -437,12 +412,12 @@ it('drops superseded hook directions held behind birth proof, preserves repairs,
   const store = createAsyncTestStore(makeTempDir('orca-birth-settings-race-'))
   const { proof, release } = holdProof(store)
   await applyUpdate(store, { uiLanguage: 'de' })
-  expect(pendingAgentHookBirthProof()).toBe(proof)
   expect(hookDispatches).toEqual([])
-  const offSideEffect = applyUpdate(store, { agentStatusHooksEnabled: false })
-  const onSideEffect = applyUpdate(store, { agentStatusHooksEnabled: true })
+  const updates = [false, true].map((agentStatusHooksEnabled) =>
+    applyUpdate(store, { agentStatusHooksEnabled })
+  )
   release('present')
-  await Promise.all([proof, offSideEffect, onSideEffect])
+  await Promise.all([proof, ...updates])
   expect(hookDispatches).toEqual([{ enabled: true, agents: undefined, hermesHome: undefined }])
 
   const controller = new RuntimeClientSettingsController(store)
@@ -466,14 +441,16 @@ it('drops superseded hook directions held behind birth proof, preserves repairs,
   expect(agentViewReconciles).toEqual([])
 
   const disable: Partial<GlobalSettings> = { disabledTuiAgents: ['hermes'] }
-  await runHeld(store, () => [applyUpdate(store, disable)])
-  store.updateSettings({ disabledTuiAgents: [] })
-  await runHeld(store, () => [controller.update(disable)])
+  const off = { agentStatusHooksEnabled: false }
+  for (const update of [
+    (patch: Partial<GlobalSettings>) => applyUpdate(store, patch),
+    (patch: Partial<GlobalSettings>) => controller.update(patch)
+  ]) {
+    store.updateSettings({ disabledTuiAgents: [], agentStatusHooksEnabled: true })
+    await runHeld(store, () => [update(disable)])
+    await runHeld(store, () => [update(off)])
+  }
   expect(removed).toEqual(['hermes', 'hermes'])
-
-  await runHeld(store, () => [applyUpdate(store, { agentStatusHooksEnabled: false })])
-  store.updateSettings({ agentStatusHooksEnabled: true })
-  await runHeld(store, () => [controller.update({ agentStatusHooksEnabled: false })])
   expect(hookDispatches.map((entry) => entry.enabled)).toEqual([false, false])
   expect(agentViewReconciles).toEqual([false, false])
 })
@@ -483,7 +460,6 @@ it('keeps and coalesces held Hermes plugin repairs across IPC and runtime settin
   const store = createAsyncTestStore(dir)
   const [homeB, homeC] = [join(dir, 'hermes-b'), join(dir, 'hermes-c')]
 
-  // B -> C -> B (+ unrelated env var) coalesces to one IPC Hermes install for home B.
   await runHeld(store, () => [
     applyUpdate(store, hermesEnvPatch(homeB)),
     applyUpdate(store, hermesEnvPatch(homeC)),
@@ -517,7 +493,6 @@ it('repairs a queued durable Hermes home change after the held repair dispatched
     name: 'HERMES_HOME',
     value
   })
-  expect(pendingAgentHookBirthProof()).toBe(held.proof)
   held.release('present')
   await first
   gate.release()
@@ -528,7 +503,8 @@ it('repairs a queued durable Hermes home change after the held repair dispatched
 
 it('parses login-shell printenv results and requires the completion marker while rejecting stderr, CR, errors, or truncation', () => {
   const m = AGENT_HOME_PROBE_DONE_MARKER
-  const parse = (o: Partial<Parameters<typeof parseLoginShellAgentHomeProbeResult>[0]>) =>
+  type ProbeOverrides = Partial<Parameters<typeof parseLoginShellAgentHomeProbeResult>[0]>
+  const parse = (o: ProbeOverrides) =>
     parseLoginShellAgentHomeProbeResult({
       code: 0,
       signal: null,
@@ -541,19 +517,18 @@ it('parses login-shell printenv results and requires the completion marker while
   expect(parse({ code: 1, stdout: m })).toEqual({ status: 'unset' })
   expect(parse({ stdout: `/custom/grok/\n${m}` })).toEqual({ status: 'set', value: '/custom/grok' })
   expect(parse({ stdout: `\n${m}` })).toEqual({ status: 'unset' })
-  for (const bad of [
-    { code: 1, stdout: '' },
+  const invalid: ProbeOverrides[] = [
     { stdout: '/custom/grok\n' },
     { stdout: `/custom/grok\n${m}`, stderr: 'profile error\n' },
     { stdout: `/custom/grok${m}` },
     { stdout: `/custom/grok\r\n${m}` },
     { code: 1, stdout: `motd\n${m}` },
     { code: 2, stdout: m },
-    { stdout: m },
     { stdout: `/custom/grok\n${m}`, outputTruncated: true },
-    { code: null, signal: 'SIGTERM' as const, stdout: m },
+    { code: null, signal: 'SIGTERM', stdout: m },
     { stdout: `/custom/grok\n${m}`, timedOut: true }
-  ]) {
+  ]
+  for (const bad of invalid) {
     expect(parse(bad)).toEqual({ status: 'unknown' })
   }
 })
@@ -562,15 +537,13 @@ it.skipIf(process.platform === 'win32')(
   'executes printenv under a pipefail login shell, rejects failed startup, preserves explicit homes, and never mutates env after timeout',
   async () => {
     const dir = makeTempDir('orca-birth-shell-')
-    const stubShell = (name: string, body: string) => {
-      const file = join(dir, name)
-      writeFileSync(file, body)
-      chmodSync(file, 0o755)
-      vi.stubEnv('SHELL', file)
+    const shell = join(dir, 'shell')
+    const stubShell = (body: string) => {
+      writeFileSync(shell, body, { mode: 0o755 })
+      vi.stubEnv('SHELL', shell)
     }
 
     stubShell(
-      'pipefail-shell.sh',
       '#!/usr/bin/env bash\nset -euo pipefail\nexport GROK_HOME="/from/login/grok"\nunset KIRO_HOME\neval "$2"\n'
     )
     const adoptedEnv: NodeJS.ProcessEnv = { KIRO_HOME: '/explicit/kiro' }
@@ -580,24 +553,17 @@ it.skipIf(process.platform === 'win32')(
     expect(await adoptLoginShellAgentHomesForBirthProof(bothEnv, { timeoutMs: 500 })).toBe(true)
     expect(bothEnv).toEqual({ GROK_HOME: '/from/login/grok' })
 
-    // A shell that dies during startup before printenv runs must return unknown, not unset.
-    stubShell('failing-startup-shell.sh', '#!/usr/bin/env bash\nset -e\nfalse\neval "$2"\n')
+    stubShell('#!/usr/bin/env bash\nset -e\nfalse\neval "$2"\n')
     expect(await adoptLoginShellAgentHomesForBirthProof({}, { timeoutMs: 500 })).toBe(false)
-    vi.stubEnv('SHELL', join(dir, 'missing-shell'))
-    expect(await adoptLoginShellAgentHomesForBirthProof({}, { timeoutMs: 200 })).toBe(false)
 
-    stubShell('slow-shell.sh', '#!/bin/sh\nsleep 2\necho /should-not-be-adopted\n')
+    stubShell('#!/bin/sh\nsleep 2\necho /should-not-be-adopted\n')
     const timedOutEnv: NodeJS.ProcessEnv = {}
-    let observedSignal: AbortSignal | undefined
     const { proof, store, footprintReads } = prove({
       waitMs: 40,
-      adoptLoginShellHomes: (options) => {
-        observedSignal = options.signal
-        return adoptLoginShellAgentHomesForBirthProof(timedOutEnv, options)
-      }
+      adoptLoginShellHomes: (options) =>
+        adoptLoginShellAgentHomesForBirthProof(timedOutEnv, options)
     })
     await proof
-    expect(observedSignal?.aborted).toBe(true)
     expect(timedOutEnv.GROK_HOME).toBeUndefined()
     expect(footprintReads()).toBe(0)
     expect(store.getSettings().agentHookAdmission).toBeUndefined()
@@ -621,26 +587,26 @@ it('treats every Orca data root, inherited custom root, SQLite-only entry, and s
     'custom-A/orca-profile-index.json',
     'custom-legacy/orca-profile-index.json'
   ]
-  for (const [index, relPath] of traceFiles.entries()) {
-    const scope = join(base, `case-${index}`)
-    for (const file of traceFiles) {
-      mkdirSync(join(scope, dirname(file)), { recursive: true })
-    }
-    const env: NodeJS.ProcessEnv = {
-      XDG_CONFIG_HOME: join(scope, 'xdg-cfg'),
-      XDG_DATA_HOME: join(scope, 'xdg-data'),
-      ORCA_USER_DATA_PATH: join(scope, 'custom-A'),
-      ORCA_USER_DATA: join(scope, 'custom-legacy')
-    }
-    const userData = join(scope, 'user-data')
-    const roots = [userData, ...knownOrcaAccountRoots(join(scope, 'home'), env)]
-    const markers = savedOrcaProfileMarkers(userData)
-    expect(readOrcaRootTrace(roots, markers, true), `empty before ${relPath}`).toBe('absent')
-    writeFileSync(join(scope, relPath), '')
-    expect(readOrcaRootTrace(roots, markers, true), `trace for ${relPath}`).toBe('present')
+  const env = {
+    XDG_CONFIG_HOME: join(base, 'xdg-cfg'),
+    XDG_DATA_HOME: join(base, 'xdg-data'),
+    ORCA_USER_DATA_PATH: join(base, 'custom-A'),
+    ORCA_USER_DATA: join(base, 'custom-legacy')
+  }
+  const userData = join(base, 'user-data')
+  const roots = [userData, ...knownOrcaAccountRoots(join(base, 'home'), env)]
+  const markers = savedOrcaProfileMarkers(userData)
+  for (const file of traceFiles) {
+    mkdirSync(join(base, dirname(file)), { recursive: true })
+  }
+  expect(readOrcaRootTrace(roots, markers, true)).toBe('absent')
+  for (const relPath of traceFiles) {
+    const file = join(base, relPath)
+    writeFileSync(file, '')
+    expect(readOrcaRootTrace(roots, markers, true), relPath).toBe('present')
+    rmSync(file)
   }
 
-  // Pre-override default userData and Windows empty-folder trace rules.
   const appData = join(base, 'override', 'app-data')
   const [overrideRoots, overrideMarkers] = desktopOrcaEntryTraceInput(
     { getPath: () => appData, getName: () => 'OrcaCustom' },

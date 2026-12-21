@@ -10,8 +10,8 @@ import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivat
 import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
 
 type ReconcileConfig = {
-  isWriteAllowed?: () => boolean
   isEnabled: () => boolean
+  prepareManagedHome?: (home: string) => Promise<void> | undefined
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
   resolveLaunchHome: () => string | null
 }
@@ -27,13 +27,11 @@ type ReconcileRequest = {
 let config: ReconcileConfig | null = null
 // Releases a startup run still held for `startAfter`, so a launch never waits on it.
 let releaseStartup: (() => void) | null = null
-let deferredHashLookup: readonly [Promise<unknown>, Promise<unknown>] | null = null
-let answerWarmStarted = false
-let startupProof: Promise<unknown> | null = null
 let running: Promise<void> | null = null
 let rerun = false
 // Retain conversion requests while hooks are off or another home is selected.
 let convertRequested = false
+let prepareManagedRequested = false
 // Consume launch requests on the next run; their launch proceeds even if reconciliation cannot.
 let realHomeLaunchRequested = false
 // Until its file pass, a run may still settle on a Codex an install or upgrade has since moved.
@@ -42,39 +40,15 @@ let findingCodexAnswer = false
 // Leave room in the launch's 3s budget to write stopgap approvals.
 const ANSWER_WAIT_MS = 500
 
-export const isCodexLegacyWriteAllowed = (): boolean => config?.isWriteAllowed?.() ?? true
-
-export const waitForCodexHookStartupProof = (): Promise<unknown> | null => startupProof
-
-export function ensureCodexHookHashLookupReady(): void {
-  if (!deferredHashLookup || !config?.isEnabled()) {
-    return
-  }
-  const [pathReady, ready] = deferredHashLookup
-  deferredHashLookup = null
-  startCodexHookHashLookup(pathReady, ready)
-}
-
-function warmCodexHookAnswerOnce(): void {
-  if (answerWarmStarted || !config?.isEnabled()) {
-    return
-  }
-  ensureCodexHookHashLookupReady()
-  answerWarmStarted = true
-  void resolveCodexHookAnswer()
-}
-
 /** Start app-main hash lookup and reconciliation after shell PATH hydration and `startAfter`. */
 export function startCodexHooks({
   pathReady: hydrating,
   startAfter = Promise.resolve(),
-  birthProof = null,
   ...appConfig
 }: ReconcileConfig & {
   pathReady: Promise<unknown>
   /** Hold background work for host readiness or first paint; launches never wait on it. */
   startAfter?: Promise<unknown>
-  birthProof?: Promise<unknown> | null
 }): void {
   const pathReady = hydrating.catch(() => {})
   config = appConfig
@@ -84,20 +58,9 @@ export function startCodexHooks({
     pathReady,
     Promise.race([startAfter.catch(() => {}), released.promise])
   ])
-  answerWarmStarted = false
-  startupProof = birthProof ? birthProof.catch(() => {}) : null
-  if (birthProof) {
-    deferredHashLookup = [pathReady, ready]
-  } else {
-    deferredHashLookup = null
-    startCodexHookHashLookup(pathReady, ready)
-  }
-  // Warm the hash cache once before the first managed launch once enabled.
-  void ready.then(() => {
-    if (config === appConfig) {
-      warmCodexHookAnswerOnce()
-    }
-  })
+  startCodexHookHashLookup(pathReady, ready)
+  // Warm the hash cache before the first managed launch.
+  void ready.then(() => (appConfig.isEnabled() ? resolveCodexHookAnswer() : undefined))
   // Early launches must join this run and wait for PATH hydration.
   void reconcileAfter(ready, { convertOlderForms: true })
 }
@@ -109,13 +72,14 @@ export function reconcileCodexHooks(request: ReconcileRequest = {}): Promise<voi
 }
 
 function reconcileAfter(ready: Promise<unknown>, request: ReconcileRequest): Promise<void> {
+  prepareManagedRequested ||= request.convertOlderForms === true
   convertRequested ||= request.convertOlderForms === true
   realHomeLaunchRequested ||= request.realHomeLaunch === true
   if (running) {
     rerun = true
     return running
   }
-  running = (startupProof ? Promise.all([startupProof, ready]) : ready).then(runUntilSettled)
+  running = ready.then(runUntilSettled)
   return running
 }
 
@@ -179,23 +143,29 @@ async function runUntilSettled(): Promise<void> {
 
 async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   const current = config
+  const prepareManaged = prepareManagedRequested
+  prepareManagedRequested = false
   if (!current?.isEnabled()) {
     return
   }
-  ensureCodexHookHashLookupReady()
-  if (!(realHomeLaunch || resolveHome(current).kind === 'real')) {
-    warmCodexHookAnswerOnce()
-    return
+  if (!realHomeLaunch) {
+    const home = resolveHome(current)
+    if (home.kind === 'managed' && prepareManaged) {
+      const preparation = current.prepareManagedHome?.(home.path)
+      if (preparation) {
+        await preparation
+      }
+    }
+    if (home.kind !== 'real') {
+      return
+    }
   }
   findingCodexAnswer = true
   let answer: CodexHookAnswer | null
   try {
-    answer = await findCodexAnswer(realHomeLaunch, current)
+    answer = await findCodexAnswer(realHomeLaunch)
   } finally {
     findingCodexAnswer = false
-  }
-  if (config !== current || !current.isEnabled()) {
-    return
   }
   if (answer?.kind === 'refused' || (answer?.kind === 'pending' && answer.codexMissing)) {
     return
@@ -209,23 +179,14 @@ async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   })
 }
 
-async function findCodexAnswer(
-  realHomeLaunch: boolean,
-  current: ReconcileConfig
-): Promise<CodexHookAnswer | null> {
+async function findCodexAnswer(realHomeLaunch: boolean): Promise<CodexHookAnswer | null> {
   // Every native spawn runs this; resolve once (#35565).
   const codexPath = await resolveAppCodexPath()
-  if (config !== current || !current.isEnabled()) {
-    return null
-  }
   const lookup = resolveCodexHookAnswer(codexPath)
   const live = await withTimeout<CodexHookAnswer | null>(lookup, ANSWER_WAIT_MS, null)
   if (!live) {
-    void lookup.then(() =>
-      config === current && current.isEnabled()
-        ? reconcileCodexHooks({ realHomeLaunch })
-        : undefined
-    )
+    // Replace stopgap approvals once Codex's answer arrives.
+    void lookup.then(() => reconcileCodexHooks({ realHomeLaunch }))
   }
   // Reuse Codex's saved answer so a slow startup probe does not disturb existing hooks.
   return live && live.kind !== 'pending' ? live : readKnownCodexHookAnswerAsync(codexPath)
@@ -235,12 +196,10 @@ export const _internals = {
   resetForTesting(): void {
     config = null
     releaseStartup = null
-    deferredHashLookup = null
-    answerWarmStarted = false
-    startupProof = null
     running = null
     rerun = false
     convertRequested = false
+    prepareManagedRequested = false
     realHomeLaunchRequested = false
     findingCodexAnswer = false
   },

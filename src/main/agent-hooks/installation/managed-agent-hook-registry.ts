@@ -1,3 +1,5 @@
+import { errorStatus } from './managed-agent-hook-status-report'
+import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { codebuddyHookService } from '../../codebuddy/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
@@ -64,7 +66,7 @@ export type ManagedAgentHookStatusReader = readonly [
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
   ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
   ['openclaude', () => openClaudeHookService.install()],
-  ['codex', (options) => codexHookService.reconcileHooks(options)],
+  ['codex', () => codexHookService.reconcileHooks()],
   ['gemini', () => geminiHookService.install()],
   ['qoder', () => qoderHookService.install()],
   ['qoder-cn', () => qoderCnHookService.install()],
@@ -167,3 +169,32 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['jcode', () => jcodeHookService.getStatus()],
   ['kiro', () => kiroHookService.getStatus()]
 ]
+
+export function selectedInstallers(options: {
+  agents?: readonly AgentHookTarget[]
+}): readonly ManagedAgentHookInstaller[] {
+  if (!options.agents) {
+    return MANAGED_AGENT_HOOK_INSTALLERS
+  }
+  const allowed = new Set(options.agents)
+  return MANAGED_AGENT_HOOK_INSTALLERS.filter(([agent]) => allowed.has(agent))
+}
+
+export async function runInstaller(
+  entry: ManagedAgentHookInstaller,
+  onInstallError: ((agent: AgentHookTarget, error: unknown) => void) | undefined,
+  options: ManagedAgentHookInstallOptions
+): Promise<AgentHookInstallStatus> {
+  const [agent, install] = entry
+  try {
+    return await install(options)
+  } catch (error) {
+    console.error(`[agent-hooks] Failed to install ${agent} managed hooks:`, error)
+    try {
+      onInstallError?.(agent, error)
+    } catch (telemetryError) {
+      console.error('[agent-hooks] Failed to record install-failure telemetry:', telemetryError)
+    }
+    return errorStatus(agent, error)
+  }
+}

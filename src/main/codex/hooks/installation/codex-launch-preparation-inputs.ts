@@ -84,15 +84,16 @@ export async function readCodexLaunchPreparationInputs(
       return null
     }
     recordPath('promotion-write', systemToml, systemTomlPath)
-    const baseline = await snapshotFile(getCodexSettingsBaselinePath(runtimeHomePath), facts)
-    files.push(baseline.observation)
     if (mirrorOnly) {
+      const baseline = await snapshotFile(getCodexSettingsBaselinePath(runtimeHomePath), facts)
+      files.push(baseline.observation)
       facts.push([...paths], files)
       return { digest: digestFileContent(JSON.stringify(facts)), files, paths }
     }
     let scriptMode: number | null = null
     let legacyWritePath: string | null = null
     for (const filePath of [
+      getCodexSettingsBaselinePath(runtimeHomePath),
       getProvenancePath(runtimeHomePath),
       getLegacyCodexProfileTomlPath(),
       getManagedScriptPath()
