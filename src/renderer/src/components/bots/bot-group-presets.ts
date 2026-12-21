@@ -104,7 +104,7 @@ export function updateBotGroupPreset(
   const next = presets.map((preset) => (preset.id === id ? { ...preset, ...change } : preset))
   const changed = next.find((preset) => preset.id === id)
   const others = next.filter((preset) => preset.id !== id)
-  if (changed && hasBotGroupPreset(others, changed.name, changed.botKeys)) {
+  if (!changed || hasBotGroupPreset(others, changed.name, changed.botKeys)) {
     return false
   }
   return write(next)

@@ -25,7 +25,9 @@ export function openCreatedBotGroup(group: BotGroup): Promise<void> {
         )
       }
     }
-    await openBotGroup(group)
+    if ((await openBotGroup(group, undefined, 'shown')) === null) {
+      throw new Error(translate('bots.groups.roomNotShown', 'The window did not open the room.'))
+    }
   }
   return open().catch((error: unknown) => {
     toast.error(

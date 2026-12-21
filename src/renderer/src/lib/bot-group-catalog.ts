@@ -66,7 +66,11 @@ function showRoomTab(workspace: string, tabId: string, executionHostId?: Executi
 }
 
 /** Restores the group's last local thread when returning, or opens the requested room. */
-export async function openBotGroup(group: BotGroup, threadId?: string): Promise<string | null> {
+export async function openBotGroup(
+  group: BotGroup,
+  threadId?: string,
+  completion: 'submitted' | 'shown' = 'submitted'
+): Promise<string | null> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const state = useAppStore.getState()
@@ -96,7 +100,9 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
     group,
     roomId,
     botGroupRoomLabel(group, roomId === group.id ? undefined : roomId),
-    current
+    current,
+    undefined,
+    completion
   )
   return opened ? roomId : null
 }

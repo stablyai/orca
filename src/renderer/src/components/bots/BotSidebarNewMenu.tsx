@@ -88,7 +88,7 @@ export function BotSidebarNewMenu({
             <BotIcon />
             {newBotLabel}
           </DropdownMenuItem>
-          {hideNewGroupWhenUnavailable && !canCreateGroup ? null : presets.length > 0 ? (
+          {presets.length > 0 ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <Users />
@@ -128,7 +128,7 @@ export function BotSidebarNewMenu({
                 </DropdownMenuItem>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-          ) : (
+          ) : hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
             <MenuItemBlockedReason
               reason={blockedReason}
               label={groupLabel}
