@@ -24,6 +24,12 @@ import {
   type OwnershipReleaseRequest,
   type WindowDropHighlight
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import {
+  FLOATING_DRAG_ROW_PLATFORMS,
+  OWNERSHIP_FLOATING_ROW_CHANNEL,
+  OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL,
+  type FloatingRowEvent
+} from '../../../shared/window-ownership/floating-drag-row-contract'
 import type { WindowOwnershipApi } from './ownership-api'
 
 export const ownershipApi: WindowOwnershipApi = {
@@ -34,6 +40,16 @@ export const ownershipApi: WindowOwnershipApi = {
   updateDropHighlight: (request) => {
     ipcRenderer.send(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, request)
   },
+  floatingRow: FLOATING_DRAG_ROW_PLATFORMS.includes(process.platform)
+    ? {
+        send: (message) => ipcRenderer.send(OWNERSHIP_FLOATING_ROW_CHANNEL, message),
+        onEvent: (callback) => {
+          const listener = (_event: Electron.IpcRendererEvent, event: FloatingRowEvent): void =>
+            callback(event)
+          return subscribeToIpc(OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL, listener)
+        }
+      }
+    : undefined,
   onDropHighlightChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, state: WindowDropHighlight | null): void =>
       callback(state)

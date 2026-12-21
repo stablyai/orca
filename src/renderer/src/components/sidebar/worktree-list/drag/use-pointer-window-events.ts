@@ -56,7 +56,15 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
-      dropHighlight.update(event, workspaceDropHighlightSource(drag.pickedCopies))
+      dropHighlight.update(event, {
+        ...workspaceDropHighlightSource(drag.pickedCopies),
+        preview: drag.preview && {
+          element: drag.preview,
+          offsetX: drag.previewOffsetX,
+          offsetY: drag.previewOffsetY,
+          list: ctx.scrollRef.current
+        }
+      })
       scheduleWorktreePointerDragFrame(drag)
     }
 

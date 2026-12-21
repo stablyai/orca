@@ -18,6 +18,7 @@ import {
   windowOfSender,
   type AppWindowEntry
 } from '../app-window-registry'
+import type { FloatingDragRowView } from './floating-drag-row-window'
 import { parseWindowDropHighlightRequest } from './window-drop-highlight-request'
 import { resolveWindowDropTarget } from './window-drop-target'
 
@@ -78,8 +79,11 @@ function holdsSharedBot(windowKey: string, { claims }: WindowOwnershipSnapshot):
   )
 }
 
-export function createWindowDropHighlightCoordinator(deps: { readonly core: HighlightCore }) {
-  const { core } = deps
+export function createWindowDropHighlightCoordinator(deps: {
+  readonly core: HighlightCore
+  readonly floatingRow?: FloatingDragRowView
+}) {
+  const { core, floatingRow } = deps
   let active: ActiveHighlight | null = null
   let session: DragSession | null = null
 
@@ -100,6 +104,18 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     }
   }
 
+  // While the dragged row itself is visible, the target draws only its outline.
+  const highlightFor = (
+    sourceWebContentsId: number,
+    targetWindowKey: string,
+    state: WindowDropHighlight['state']
+  ): WindowDropHighlight =>
+    floatingRow?.isShownFor(sourceWebContentsId)
+      ? { state, rowShown: true }
+      : state === 'refused' || holdsSharedBot(targetWindowKey, core.currentClaimsSnapshot())
+        ? { state }
+        : { state, label: session?.label }
+
   const clearActive = (notifyTarget: boolean): void => {
     if (!active) {
       return
@@ -107,6 +123,7 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     const previous = active
     active = null
     previous.detachWatchers()
+    floatingRow?.setRefused(previous.sourceWebContentsId, false)
     if (notifyTarget) {
       sendState(previous.targetWindowKey, null)
     }
@@ -149,6 +166,14 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     }
   })
 
+  const unsubscribeRow = floatingRow?.onShownChanged(() => {
+    if (active) {
+      const { sourceWebContentsId, targetWindowKey, state } = active
+      sendState(targetWindowKey, highlightFor(sourceWebContentsId, targetWindowKey, state))
+      floatingRow?.setRefused(sourceWebContentsId, state === 'refused')
+    }
+  })
+
   return {
     update: (source: AppWindowEntry | null, request: WindowDropHighlightRequest): void => {
       if (!source || isAppWindowRendererCrashed(source)) {
@@ -174,12 +199,11 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
         clearActive(true)
         return
       }
-      const snapshot = core.currentClaimsSnapshot()
       const state = evaluateTargetHighlight({
         sourceWindowKey: source.windowKey,
         targetWindowKey: target,
         items,
-        snapshot,
+        snapshot: core.currentClaimsSnapshot(),
         isWindowLive
       })
       if (
@@ -206,24 +230,24 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
         state,
         detachWatchers: attachWatchers(source, targetEntry)
       }
-      sendState(
-        target,
-        state === 'refused' || holdsSharedBot(target, snapshot)
-          ? { state }
-          : { state, label: session?.label }
-      )
+      sendState(target, highlightFor(source.webContentsId, target, state))
+      floatingRow?.setRefused(source.webContentsId, state === 'refused')
     },
     clearFromSender: endDragFrom,
     dispose: (): void => {
       unsubscribeRegistry()
+      unsubscribeRow?.()
       session = null
       clearActive(true)
     }
   }
 }
 
-export function registerWindowDropHighlightIpc(core: HighlightCore): () => void {
-  const coordinator = createWindowDropHighlightCoordinator({ core })
+export function registerWindowDropHighlightIpc(
+  core: HighlightCore,
+  floatingRow?: FloatingDragRowView
+): () => void {
+  const coordinator = createWindowDropHighlightCoordinator({ core, floatingRow })
   const onDropHighlight = (event: IpcMainEvent, raw: unknown): void => {
     if (!isFullTrustWindowSender(event.sender)) {
       return

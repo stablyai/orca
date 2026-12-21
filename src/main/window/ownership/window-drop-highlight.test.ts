@@ -35,6 +35,7 @@ function addWindow(args: {
 }) {
   const sent: unknown[] = []
   const labels: unknown[] = []
+  const payloads: unknown[] = []
   let destroyed = false
   let crashed = false
   const webContents = Object.assign(new EventEmitter(), {
@@ -43,6 +44,7 @@ function addWindow(args: {
     isCrashed: () => crashed,
     send: (ch: string, payload: (WindowDropHighlight & { label?: unknown }) | null) => {
       if (ch === OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL) {
+        payloads.push(payload)
         sent.push(payload && payload.state)
         if (payload && 'label' in payload) {
           labels.push(payload.label)
@@ -78,7 +80,7 @@ function addWindow(args: {
     restore: 'window-list',
     windowKey: args.windowKey
   })
-  return { entry, win, sent, labels }
+  return { entry, win, sent, labels, payloads }
 }
 
 const HOST = LOCAL_EXECUTION_HOST_ID
@@ -412,6 +414,59 @@ describe('window-drop-highlight', () => {
       expect(ws.sent.at(-1)).toBe('refused')
       secSource.win.closeNow()
       expect(ws.sent.at(-1)).toBeNull()
+    } finally {
+      coordinator.dispose()
+    }
+  })
+
+  it('leaves only the outline to the target while the dragged row is visible', () => {
+    const main = addWindow({
+      windowKey: MAIN_WINDOW_KEY,
+      kind: 'main',
+      bounds: { x: 0, y: 0, width: 800, height: 600 }
+    })
+    const ws = addWindow({
+      windowKey: 'win-ws',
+      kind: 'workspace',
+      bounds: { x: 800, y: 0, width: 800, height: 600 }
+    })
+    let shown = false
+    let onShownChanged = (): void => {}
+    const refusals: boolean[] = []
+    const coordinator = createWindowDropHighlightCoordinator({
+      core: {
+        currentClaimsSnapshot: () => ({
+          claims: [{ windowKey: 'win-ws', claims: [WS_B] }],
+          ownerByWorkspace: { [workspaceIdentityOf(HOST, WS_B.workspaceKey)]: 'win-ws' }
+        }),
+        isWindowClosing: () => false
+      },
+      floatingRow: {
+        isShownFor: () => shown,
+        setRefused: (_id, refused) => refusals.push(refused),
+        onShownChanged: (listener) => {
+          onShownChanged = listener
+          return () => {}
+        }
+      }
+    })
+    try {
+      const label = { kind: 'name', name: 'Release Notes' } as const
+      coordinator.update(main.entry, { x: 900, y: 200, items: [{ claim: WS_A }], label })
+      expect(ws.payloads.at(-1)).toEqual({ state: 'allowed', label })
+      shown = true
+      onShownChanged()
+      expect(ws.payloads.at(-1)).toEqual({ state: 'allowed', rowShown: true })
+      shown = false
+      onShownChanged()
+      expect(ws.payloads.at(-1)).toEqual({ state: 'allowed', label })
+
+      shown = true
+      coordinator.update(main.entry, { x: 900, y: 200, items: [{ claim: BOT_A }], label })
+      expect(ws.payloads.at(-1)).toEqual({ state: 'refused', rowShown: true })
+      expect(refusals.at(-1)).toBe(true)
+      coordinator.update(main.entry, { x: 5000, y: 200 })
+      expect(refusals.at(-1)).toBe(false)
     } finally {
       coordinator.dispose()
     }

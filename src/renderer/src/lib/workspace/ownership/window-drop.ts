@@ -9,6 +9,7 @@ import {
   type WindowDropPoint,
   type WindowMoveAction
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import { createFloatingDragRow, type FloatingDragRowPreview } from './floating-drag-row'
 import {
   claimWindowItems,
   currentWindowKey,
@@ -58,6 +59,7 @@ type HighlightPointerEvent = Pick<
 export type WindowDropHighlightSource = {
   readonly deps: readonly unknown[]
   readonly build: () => WindowDropPayload | null
+  readonly preview?: FloatingDragRowPreview | null
 }
 
 export type WindowDropPayload = {
@@ -107,6 +109,7 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
   } | null = null
   let lastSent: { readonly x: number; readonly y: number } | null = null
   let cachedDeps: readonly unknown[] | null = null
+  const floatingRow = createFloatingDragRow()
 
   const clear = (): void => {
     if (frameId !== null) {
@@ -150,6 +153,9 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
 
   return {
     update: (event, source) => {
+      if (source.preview) {
+        floatingRow.update(event, source.preview)
+      }
       if (!window.api?.ownership?.updateDropHighlight || event.pointerType === 'touch') {
         return
       }
@@ -172,7 +178,10 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
         frameId = window.requestAnimationFrame(flush)
       }
     },
-    clear
+    clear: () => {
+      floatingRow.clear()
+      clear()
+    }
   }
 }
 

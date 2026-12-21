@@ -44,8 +44,27 @@ function positionPreview(floating: FloatingDrag) {
 export function useFloatingProjectGroupHeaderDrag(
   args: Omit<UseProjectGroupHeaderDragArgs, 'floatingPreview'>
 ) {
-  const drag = useProjectGroupHeaderDrag({ ...args, floatingPreview: true })
   const floatingRef = useRef<FloatingDrag | null>(null)
+  const { getWindowDropSource, getScrollContainer } = args
+  const drag = useProjectGroupHeaderDrag({
+    ...args,
+    getWindowDropSource: (groupId) => {
+      const source = getWindowDropSource?.(groupId)
+      const shown = floatingRef.current?.shown
+      return source && shown
+        ? {
+            ...source,
+            preview: {
+              element: shown.preview,
+              offsetX: shown.offsetX,
+              offsetY: shown.offsetY,
+              list: getScrollContainer()
+            }
+          }
+        : (source ?? null)
+    },
+    floatingPreview: true
+  })
   const { onHandlePointerDown } = drag
   const draggingGroupId = drag.state.draggingGroupId
   useEffect(() => {
