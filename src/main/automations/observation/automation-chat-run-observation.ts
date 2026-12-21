@@ -1,5 +1,6 @@
 import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../shared/agent-session/agent-session-wire'
+import { journalRowReplyText } from '../../../shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   readAgentJournalTurn,
@@ -9,8 +10,13 @@ import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launc
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import {
   automationRunFailure,
+  automationRunProviderDetail,
   type AutomationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
+import {
+  structuredAgentSessionFailureDetail,
+  structuredAgentSessionTurnFailureDetail
+} from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
 
 export function resolveChatAutomationRun(
   snapshot: AgentJournalSnapshot,
@@ -65,12 +71,19 @@ function observationForResolvedRun(
     ) {
       return { status: 'dispatch_failed', ...automationAgentDidNotStartFailure(agent) }
     }
-    return submission.dispatchState === 'rejected' || submission.dispatchState === 'unknown'
-      ? {
-          status: 'dispatch_failed',
-          ...automationRunFailure('agentCouldNotConfirmPromptOpenChatRunningItAgain', { agent })
-        }
-      : null
+    if (submission.dispatchState !== 'rejected' && submission.dispatchState !== 'unknown') {
+      return null
+    }
+    const failure = automationRunFailure('agentCouldNotConfirmPromptOpenChatRunningItAgain', {
+      agent
+    })
+    return {
+      status: 'dispatch_failed',
+      ...failure,
+      ...automationRunProviderDetail(structuredAgentSessionFailureDetail(submission.rejection), [
+        failure.error
+      ])
+    }
   }
   if (turn.state === 'running') {
     return null
@@ -88,7 +101,7 @@ function observationForResolvedRun(
     }
     for (const block of item.body.blocks) {
       if (block.type === 'text') {
-        buffer.append(`${block.text}\n`)
+        buffer.append(`${journalRowReplyText(item.itemId, 'assistant', block.text)}\n`)
       }
     }
   }
@@ -104,6 +117,44 @@ function observationForResolvedRun(
             : 'agentDidNotComplete',
           { agent }
         ))
+  }
+}
+
+/** A failed turn's provider words added for the run's Details. The run's snapshot holds only
+ *  assistant messages, so its status rows are read once, and only for a failed turn. */
+export async function withProviderDetail(
+  observation: AutomationRunCompletionObservation,
+  turnItem: AgentJournalSnapshot['items'][number] | undefined,
+  host: {
+    journalReads(sessionId: string): Promise<{
+      requestFailure(kind: 'turn', id: string): Promise<AgentJournalSnapshot>
+    }>
+  },
+  sessionId: string
+): Promise<AutomationRunCompletionObservation> {
+  const turn = turnItem ? readAgentJournalTurn(turnItem.body) : null
+  if (
+    observation.status !== 'dispatch_failed' ||
+    !turnItem ||
+    !turn ||
+    turn.state === 'interrupted' ||
+    readAgentJournalTurnOutcome(turn) !== 'failure'
+  ) {
+    return observation
+  }
+  try {
+    const { items } = await (
+      await host.journalReads(sessionId)
+    ).requestFailure('turn', turnItem.itemId)
+    return {
+      ...observation,
+      ...automationRunProviderDetail(
+        structuredAgentSessionTurnFailureDetail(items, turnItem.itemId),
+        [observation.error, observation.outputSnapshot?.content]
+      )
+    }
+  } catch {
+    return observation
   }
 }
 

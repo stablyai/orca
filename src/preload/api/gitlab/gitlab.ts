@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron'
-import type { GitLabMRInvolvement } from '../../../shared/gitlab/gitlab-types'
+import type { GitLabMergeMRResult, GitLabMRInvolvement } from '../../../shared/gitlab/gitlab-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 
 type GitLabRepoSelectorArgs = {
@@ -32,6 +32,7 @@ export const glApi = {
       perPage?: number
       query?: string
       involvement?: GitLabMRInvolvement
+      wakeWslDistro?: boolean
     }
   ) => ipcRenderer.invoke('gitlab:listMRs', args),
 
@@ -53,6 +54,8 @@ export const glApi = {
       assignee?: string
       limit?: number
       page?: number
+      query?: string
+      wakeWslDistro?: boolean
     }
   ) => ipcRenderer.invoke('gitlab:listIssues', args),
 
@@ -75,13 +78,14 @@ export const glApi = {
   addIssueComment: (args: GitLabRepoSelectorArgs & { number: number; body: string }) =>
     ipcRenderer.invoke('gitlab:addIssueComment', args),
 
-  listLabels: (args: GitLabRepoSelectorArgs): Promise<string[]> =>
+  listLabels: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }): Promise<string[]> =>
     ipcRenderer.invoke('gitlab:listLabels', args),
 
-  listAssignableUsers: (args: GitLabRepoSelectorArgs) =>
+  listAssignableUsers: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) =>
     ipcRenderer.invoke('gitlab:listAssignableUsers', args),
 
-  todos: (args: GitLabRepoSelectorArgs) => ipcRenderer.invoke('gitlab:todos', args),
+  todos: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) =>
+    ipcRenderer.invoke('gitlab:todos', args),
 
   workItemDetails: (
     args: GitLabRepoSelectorArgs & {
@@ -115,8 +119,7 @@ export const glApi = {
       projectRef?: unknown
       method?: 'merge' | 'squash' | 'rebase'
     }
-  ): Promise<{ ok: true } | { ok: false; error: string }> =>
-    ipcRenderer.invoke('gitlab:mergeMR', args),
+  ): Promise<GitLabMergeMRResult> => ipcRenderer.invoke('gitlab:mergeMR', args),
 
   updateMR: (
     args: GitLabRepoSelectorArgs & {

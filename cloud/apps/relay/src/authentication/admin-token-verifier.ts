@@ -46,7 +46,7 @@ export const RELAY_FENCE_BROKER_ADMIN_ROUTES = [
   '/v1/admin/migration-supersede-cell'
 ] as const
 
-type RelayAdminIdentity =
+export type RelayAdminIdentity =
   | 'deploy'
   | 'capacity'
   | 'asia-proof'
@@ -54,12 +54,24 @@ type RelayAdminIdentity =
   | 'fence'
   | 'fence-broker'
 
+// Share one remote JWKSet closure per JWKS URL across all Google token verifiers in the process.
+const sharedRemoteJwksByUrl = new Map<string, ReturnType<typeof createRemoteJWKSet>>()
+
+function getSharedRemoteJWKSet(jwksUrl: string): ReturnType<typeof createRemoteJWKSet> {
+  let jwks = sharedRemoteJwksByUrl.get(jwksUrl)
+  if (!jwks) {
+    jwks = createRemoteJWKSet(new URL(jwksUrl))
+    sharedRemoteJwksByUrl.set(jwksUrl, jwks)
+  }
+  return jwks
+}
+
 function createGoogleServiceTokenVerifier(input: {
   jwksUrl: string
   audience: string
   serviceAccount: string
 }): (token: string) => Promise<boolean> {
-  const jwks = createRemoteJWKSet(new URL(input.jwksUrl))
+  const jwks = getSharedRemoteJWKSet(input.jwksUrl)
   return async (token) => {
     try {
       const { payload } = await jwtVerify(token, jwks, {
@@ -79,7 +91,7 @@ function createGoogleServiceTokenIdentityVerifier(input: {
   audience: string
   serviceAccounts: ReadonlyMap<string, RelayAdminIdentity>
 }): (token: string) => Promise<RelayAdminIdentity | null> {
-  const jwks = createRemoteJWKSet(new URL(input.jwksUrl))
+  const jwks = getSharedRemoteJWKSet(input.jwksUrl)
   return async (token) => {
     try {
       const { payload } = await jwtVerify(token, jwks, {
@@ -115,24 +127,13 @@ export function relayAdminIdentityMayAccess(
   return (RELAY_FENCE_BROKER_ADMIN_ROUTES as readonly string[]).includes(route)
 }
 
-export function createReadOnlyAdminTokenVerifier(
-  config: RelayConfig
-): (token: string) => Promise<boolean> {
-  const serviceAccounts = new Map<string, RelayAdminIdentity>()
-  if (config.monitorServiceAccount) serviceAccounts.set(config.monitorServiceAccount, 'monitor')
-  if (config.fenceServiceAccount) serviceAccounts.set(config.fenceServiceAccount, 'fence')
-  if (serviceAccounts.size === 0) return async () => false
-  const verifyIdentity = createGoogleServiceTokenIdentityVerifier({
-    jwksUrl: config.adminJwksUrl,
-    audience: config.adminAudience,
-    serviceAccounts
-  })
-  return async (token) => (await verifyIdentity(token)) !== null
+export function isReadOnlyAdminIdentity(identity: RelayAdminIdentity): boolean {
+  return identity === 'monitor' || identity === 'fence'
 }
 
-export function createAdminTokenVerifier(
+export function createAdminIdentityVerifier(
   config: RelayConfig
-): (token: string, route?: string) => Promise<boolean> {
+): (token: string) => Promise<RelayAdminIdentity | null> {
   const serviceAccounts = new Map<string, RelayAdminIdentity>([
     [config.deployServiceAccount, 'deploy']
   ])
@@ -147,11 +148,38 @@ export function createAdminTokenVerifier(
   if (config.fenceBrokerServiceAccount) {
     serviceAccounts.set(config.fenceBrokerServiceAccount, 'fence-broker')
   }
+  return createGoogleServiceTokenIdentityVerifier({
+    jwksUrl: config.adminJwksUrl,
+    audience: config.adminAudience,
+    serviceAccounts
+  })
+}
+
+export function createReadOnlyAdminTokenVerifier(
+  config: RelayConfig
+): (token: string) => Promise<boolean> {
+  const serviceAccounts = new Map<string, RelayAdminIdentity>()
+  if (config.monitorServiceAccount) {
+    serviceAccounts.set(config.monitorServiceAccount, 'monitor')
+  }
+  if (config.fenceServiceAccount) {
+    serviceAccounts.set(config.fenceServiceAccount, 'fence')
+  }
+  if (serviceAccounts.size === 0) {
+    return async () => false
+  }
   const verifyIdentity = createGoogleServiceTokenIdentityVerifier({
     jwksUrl: config.adminJwksUrl,
     audience: config.adminAudience,
     serviceAccounts
   })
+  return async (token) => (await verifyIdentity(token)) !== null
+}
+
+export function createAdminTokenVerifier(
+  config: RelayConfig
+): (token: string, route?: string) => Promise<boolean> {
+  const verifyIdentity = createAdminIdentityVerifier(config)
   return async (token, route) => {
     const identity = await verifyIdentity(token)
     return identity !== null && (!route || relayAdminIdentityMayAccess(identity, route))

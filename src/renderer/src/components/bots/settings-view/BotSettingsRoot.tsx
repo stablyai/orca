@@ -22,8 +22,9 @@ import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
+import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
@@ -168,7 +169,7 @@ function AccessGroup({
   const t = useTranslate()
   const values = useAccessValues(bot)
   const { view } = useBotTools(bot, 'finished')
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const own = useBotOwnSkills(bot)
   const skills = countValue(
     botSkillSourceNames(
@@ -219,8 +220,9 @@ function AccessGroup({
 function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const notificationsMuted = useAppStore(
-    (s) => s.notificationsMutedByWorktree?.[workspaceId] === true
+  const notificationsMuted = useAppStoreKey(
+    'notificationsMutedByWorktree',
+    (notificationsMutedByWorktree) => notificationsMutedByWorktree?.[workspaceId] === true
   )
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   const muteLabel = t('settings.bots.muteNotifications', 'Mute notifications')
@@ -280,6 +282,8 @@ export function BotSettingsRoot({
 }): React.JSX.Element {
   const t = useTranslate()
   const computer = useBotComputerName(bot)
+  const agent = botAgentLabel(bot.agent)
+  const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const permissionValue = useBotPermissionRowValue(bot, computer)
   const deleteBot = useDeleteBot(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
@@ -335,8 +339,8 @@ export function BotSettingsRoot({
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
         <SettingsInsetRow
           icon={<BotIcon />}
-          title={t('settings.bots.agent', 'Agent')}
-          value={botAgentLabel(bot.agent)}
+          title={t('bots.settingsView.agent', 'Agent and model')}
+          value={model ? `${agent} · ${model}` : agent}
           page="agent"
           onOpen={() => open('agent')}
         />
@@ -366,9 +370,13 @@ export function BotSettingsRoot({
           }
         />
       </SettingsInsetGroup>
-      <BotProjectBindingGroup bot={bot} update={update} />
+      <SettingsInsetGroup>
+        <BotProjectBindingGroup bot={bot} update={update} />
+      </SettingsInsetGroup>
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
-      <BotItemsSettingsGroup bot={bot} update={update} />
+      <SettingsInsetGroup>
+        <BotItemsSettingsGroup bot={bot} update={update} />
+      </SettingsInsetGroup>
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />
       <BotSharingGroup bot={bot} open={open} />

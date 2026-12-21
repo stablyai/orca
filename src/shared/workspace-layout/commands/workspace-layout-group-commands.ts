@@ -52,7 +52,7 @@ export function moveTab(
   }
   const order = target.tabOrder.filter((id) => id !== command.tabId)
   const visibleIds = context.visibility
-    ? new Set(workspace.tabs.filter(context.visibility).map((tab) => tab.id))
+    ? new Set(workspace.tabs.filter(context.visibility.tab).map((tab) => tab.id))
     : undefined
   const shown = visibleIds ? order.filter((id) => visibleIds.has(id)) : order
   const index = canonicalTabGap(
@@ -144,7 +144,7 @@ export function splitGroup(
     return refuse('group_not_found')
   }
   if (context.visibility && source.id === command.besideGroupId) {
-    const visibleIds = new Set(workspace.tabs.filter(context.visibility).map((tab) => tab.id))
+    const visibleIds = new Set(workspace.tabs.filter(context.visibility.tab).map((tab) => tab.id))
     if (source.tabOrder.filter((id) => visibleIds.has(id)).length === 1) {
       return refuse('invalid_params')
     }

@@ -114,6 +114,9 @@ export function writeWslMoveCutover(userDataPath: string, cutover: WslMoveCutove
   if (!existing && parsed.terminalRestoreHints !== undefined) {
     throw new Error('wsl_move_restore_hints_changed')
   }
+  if (!existing && parsed.released !== undefined) {
+    throw new Error('wsl_move_ledger_changed')
+  }
   if (!existing) {
     // New moves only: a record already on disk must stay resumable whatever its size.
     assertWslMoveManifestFits(parsed.manifest)
@@ -162,6 +165,23 @@ function assertWslMoveUpdate(
   assertWslMoveLedgerUpdate(existing, next)
   assertWslMoveRestoreHintsUpdate(existing, next)
   assertWslMoveAutomationsUpdate(existing, next)
+  assertWslMoveReleasedUpdate(existing, next)
+}
+
+/** Released projects only grow, and only on a finished move, so a stale writer never re-fences one. */
+function assertWslMoveReleasedUpdate(existing: WslMoveCutover, next: WslMoveCutover): void {
+  const ids = (cutover: WslMoveCutover): string[] => [
+    ...(cutover.released?.repoIds ?? []).map((id) => `repo:${id}`),
+    ...(cutover.released?.folderWorkspaceIds ?? []).map((id) => `folder:${id}`)
+  ]
+  const before = ids(existing)
+  const after = new Set(ids(next))
+  if (
+    !before.every((id) => after.has(id)) ||
+    (after.size > before.length && !isWslMoveCutoverFinished(next))
+  ) {
+    throw new Error('wsl_move_ledger_changed')
+  }
 }
 
 /** Written once, with the `quiesced` record that captured them, and never changed after. */

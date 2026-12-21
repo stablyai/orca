@@ -38,7 +38,10 @@ import {
 
 type Target = { sessionId: string; epoch: string }
 
-export type JournalDomainQueueOperation = JournalSqlQueueWrite
+/** `queue-unsteer` is writer-internal: a steer the running turn can't take waits as a card. */
+export type JournalDomainQueueOperation =
+  | JournalSqlQueueWrite
+  | { kind: 'queue-unsteer'; messageId: string }
 
 export type JournalDomainQueueResult =
   | { kind: 'queue-insert'; card: QueuedMessageRow }
@@ -48,6 +51,7 @@ export type JournalDomainQueueResult =
   | { kind: 'queue-withdraw'; cards: QueuedMessageRow[] }
   | { kind: 'queue-move'; move: AgentSessionQueuedMessageMoveResult }
   | { kind: 'queue-steer'; card: QueuedMessageRow | null }
+  | { kind: 'queue-unsteer' }
 
 export type JournalDomainQueuePlacement = { messageId: string; position: number }
 
@@ -139,6 +143,7 @@ export function applyJournalDomainQueueCommand(
         ...(options ? { options } : {}),
         ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
+        ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
@@ -238,6 +243,13 @@ export function applyJournalDomainQueueCommand(
         changes = [{ prior, card: { ...prior.card, deliveryMode, holdReason: null } }]
       }
       result = { kind: 'queue-steer', card: changes[0]?.card ?? prior?.card ?? null }
+      break
+    }
+    case 'queue-unsteer': {
+      const prior = current(operation.messageId)
+      const steers = prior?.card.state === 'waiting' && prior.card.deliveryMode === 'steer'
+      changes = steers ? [{ prior, card: { ...prior.card, deliveryMode: 'queue' } }] : []
+      result = { kind: 'queue-unsteer' }
       break
     }
   }

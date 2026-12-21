@@ -1,4 +1,4 @@
-import { messagesAccounts } from './imessage-permissions'
+import { messagesAccounts, openMessages } from './imessage-permissions'
 import { createIMessageSetup } from './imessage-setup'
 import type {
   IMessageAction,
@@ -10,65 +10,36 @@ import { join } from 'node:path'
 import type { ConnectorHostOptions } from '../connector-cloud/connector-host-install'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  currentWorkerEntryLayout,
-  resolveWorkerThreadEntryPath
-} from '../worker-threads/worker-thread-entry-path'
-import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
-import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
-import { createIMessageSession, openMessages } from './imessage-session'
-import { imessageWorkerData, imessageConnectorOn } from './imessage-switch'
-import type { Probe, Command, Result, Setup, Transport } from './imessage-transport'
+import type { OutboundFileItem } from '../local-connectors/outbound-files'
+import { createIMessageSession } from './imessage-session'
+import { imessageConnectorOn } from './imessage-switch'
+import type { Probe, Setup, Transport } from './imessage-transport'
+import { createIMessageWorkerQueue as worker } from './imessage-worker-queue'
 
-function worker(userData: string, idleTeardownMs = 2_147_483_647) {
-  const unavailable = () => 'IMESSAGE_UNAVAILABLE'
-  return new WorkerThreadRequestQueue<
-    { id: number; command: Command | Probe },
-    Result & { id: number }
-  >({
-    factory: () => {
-      const workerData = imessageWorkerData(userData)
-      if (!workerData) {
-        throw new Error(unavailable())
-      }
-      const path = resolveWorkerThreadEntryPath(
-        currentWorkerEntryLayout(__dirname),
-        'imessage-worker-entry.js'
-      )
-      return spawnWorkerThread(path, { name: 'orca-imessage', workerData })
-    },
-    maxConsecutiveDeaths: 1,
-    idleTeardownMs,
-    awaitRetirement: true,
-    queueCap: { maxQueuedCalls: 8, describeFull: unavailable },
-    createUnavailableError: () => new Error(unavailable()),
-    describeTimeout: unavailable,
-    describeExit: unavailable,
-    describeCrashLoop: unavailable,
-    onUnavailable: () => {}
-  })
-}
-
-export function installIMessageHost({
-  runtime,
-  store,
-  userDataPath,
-  isFenced
-}: ConnectorHostOptions) {
+export function installIMessageHost(options: ConnectorHostOptions) {
+  const { runtime, store, userDataPath, isFenced } = options
   let queue: ReturnType<typeof worker> | undefined
   let bridge: ReturnType<typeof createIMessageSession> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
-  let opening: { botId?: string; cancel: () => void; done: Promise<void> } | undefined
+  let opening:
+    | { botId?: string; identified: Promise<void>; cancel: () => void; done: Promise<void> }
+    | undefined
+  let disconnected = true
   let connectedId: string | undefined
+  let connectedGeneration: string | undefined
   const enabled = () => !stopped && !isFenced() && imessageConnectorOn()
   const call: Transport = async (command) => {
     if (!enabled() || !queue) {
       throw new Error('IMESSAGE_UNAVAILABLE')
     }
-    const result = await queue.dispatch((id) => ({ id, command }), 20_000)
+    const timeout = command.kind === 'reply' && command.reply.file ? 100_000 : 20_000
+    const result = await queue.dispatch((id) => ({ id, command }), timeout)
     if (result.error) {
       throw new Error(result.error)
+    }
+    if (command.kind === 'disconnect') {
+      disconnected = true
     }
     return result
   }
@@ -77,14 +48,21 @@ export function installIMessageHost({
     bridge?.stop()
     bridge = undefined
     connectedId = undefined
-    queue?.dispose()
+    connectedGeneration = undefined
+    const retiring = queue
     queue = undefined
+    retiring?.dispose()
+    return retiring
   }
   async function disconnect() {
     const current = bridge
     if (!current) {
       opening?.cancel()
-      return opening?.done
+      await opening?.done
+      if (!disconnected) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+      return
     }
     clearTimeout(timer)
     bridge = undefined
@@ -127,7 +105,9 @@ export function installIMessageHost({
       throw new Error('IMESSAGE_UNAVAILABLE')
     }
     const cancellation = Promise.withResolvers<void>()
+    const identified = Promise.withResolvers<void>()
     const finished = Promise.withResolvers<void>()
+    let rollback: string | undefined
     let cancelled = false
     opening = {
       botId: setup?.botId,
@@ -135,42 +115,37 @@ export function installIMessageHost({
         cancelled = true
         cancellation.resolve()
       },
+      identified: identified.promise,
       done: finished.promise
     }
     try {
       if (!setup) {
         await access(join(userDataPath, 'imessage', 'state.sqlite'))
+        disconnected = false
       }
       if (!enabled()) {
         return
       }
       queue = worker(userDataPath)
       const { binding } = await call({ kind: 'open', setup })
+      disconnected = !binding
       if (!binding || !enabled()) {
-        release()
         return
       }
       opening.botId = binding.botId
+      identified.resolve()
+      rollback = binding.generation
       const removed = () => cancelled || !store.getBots().some((bot) => bot.id === binding.botId)
       if (!removed()) {
         await Promise.race([runtime.ensureStructuredAgentSessionHost(), cancellation.promise])
       }
-      if (removed()) {
-        const retiring = queue
-        try {
-          await call({ kind: 'disconnect', generation: binding.generation })
-        } finally {
-          release()
-          await retiring.retired()
-        }
-        return
-      }
-      const seam = runtime.getExternalConversationSeam()
-      if (!seam || !enabled()) {
-        release()
+      cancelled = removed()
+      const seam = !cancelled && enabled() && runtime.getExternalConversationSeam()
+      if (!seam) {
         return
       }
       connectedId = binding.botId
+      connectedGeneration = binding.generation
       bridge = createIMessageSession(binding, {
         accounts: messagesAccounts,
         openMessages,
@@ -198,13 +173,24 @@ export function installIMessageHost({
       })
       runtime.notifyBotsChanged({ kinds: ['settings'] })
       void poll()
+      rollback = undefined
       return binding
-    } catch (error) {
-      release()
-      throw error
     } finally {
-      opening = undefined
-      finished.resolve()
+      identified.resolve()
+      try {
+        if (rollback && (setup || cancelled)) {
+          await call({ kind: 'disconnect', generation: rollback })
+        }
+      } finally {
+        try {
+          if (!bridge) {
+            await release()?.retired()
+          }
+        } finally {
+          opening = undefined
+          finished.resolve()
+        }
+      }
     }
   }
   let checks: ReturnType<typeof worker> | undefined
@@ -259,20 +245,44 @@ export function installIMessageHost({
         throw new Error('IMESSAGE_UNAVAILABLE')
       }
       if (opening && !opening.botId) {
-        await restored
+        await (action.action === 'disconnect' ? opening.identified : restored)
       }
       const id = connectedId ?? opening?.botId
       if (id && id !== action.botId) {
         return { step: 'in-use' }
       }
       if (action.action === 'disconnect') {
+        const expired = setup(action)
         await disconnect()
-        return { step: 'expired' }
+        return expired
       }
       if (connectedId) {
         return { step: 'connected' }
       }
       return setup(action)
+    },
+    async ownerPlace(botId: string) {
+      await restored
+      return enabled() && bridge && connectedId === botId && connectedGeneration
+        ? {
+            source: 'imessage' as const,
+            externalId: `imessage:${connectedGeneration}`,
+            label: 'your iMessage chat',
+            lastUsedAt: 0
+          }
+        : null
+    },
+    repliesFilled() {
+      void bridge?.drain().catch(() => undefined)
+    },
+    bridge: {
+      sendFiles: async (id: string, replyId: string, files: readonly OutboundFileItem[]) => {
+        await restored
+        const active = enabled() ? bridge : undefined
+        await active?.ready()
+        const sent = active?.bridge()?.sendFiles(id, replyId, files)
+        return sent ?? { sent: 0, failed: 'unreachable' as const }
+      }
     },
     disconnect,
 

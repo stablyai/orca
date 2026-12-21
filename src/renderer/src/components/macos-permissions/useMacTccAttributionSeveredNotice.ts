@@ -6,7 +6,7 @@ import type {
   PtyManagementMacTccAttributionHealth
 } from '../../../../preload/api/terminal/pty-management-api'
 import { isPluginUiLanguage } from '../../../../shared/i18n/ui-language'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   usePluginLanguagePackStore,
   usePluginLanguagePacks
@@ -29,7 +29,7 @@ export function useMacTccAttributionSeveredNotice(): void {
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
-  const uiLanguage = useAppStore((s) => s.settings?.uiLanguage ?? null)
+  const uiLanguage = useAppStoreKey('settings', (settings) => settings?.uiLanguage ?? null)
   const pluginLanguagePacks = usePluginLanguagePacks()
   const pluginLanguagePacksLoaded = usePluginLanguagePackStore((s) => s.loaded)
   const { i18n } = useTranslation()

@@ -28,7 +28,10 @@ import {
   placeMobileSessionTabEntries
 } from './mobile-session-tabs-sheet-sections'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
-import { mobileSessionTabStopKind, type MobileSessionTabStop } from './MobileSessionTabStopConfirm'
+import {
+  mobileSessionTabStopPrompt,
+  type MobileSessionTabStop
+} from './MobileSessionTabStopConfirm'
 import {
   SIDEBAR_MARK_SIZE,
   SidebarRow,
@@ -44,7 +47,7 @@ const GROUP_ORDER: readonly MobileSessionTabGroup[] = ['needs-you', 'working', '
 
 type Entry = MobileSessionTabEntry<MobileSessionTabRow>
 
-/** Every tab in the workspace, what needs you first; tap one to go there, × to close it. */
+/** Every tab in the workspace, what needs you first; tap one to go there, × to close it (a bot's Home has none). */
 // Memoized: a session update that leaves the tabs alone redraws the sidebar's shell, not every row.
 export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   activeSessionTabId,
@@ -54,6 +57,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   frozen,
   onPick,
   onStopTabs,
+  keepsRunningOnClose,
   onCurrentLayout
 }: {
   activeSessionTabId: MobileSessionController['activeSessionTabId']
@@ -65,6 +69,8 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onPick: (tab: MobileSessionTabSummary['tab']) => void
   /** Asks before a close that needs it. */
   onStopTabs: (stop: MobileSessionTabStop) => void
+  /** Chats whose close only hides the tab (the host's `runsForBot`) skip the stop confirm. */
+  keepsRunningOnClose?: (tab: MobileSessionTabSummary['tab']) => boolean
   onCurrentLayout: (row: HostInstance) => void
 }) {
   const colors = useMobileColors()
@@ -122,10 +128,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       return
     }
     // Any pane still running asks first, whatever the split's most urgent state says.
-    const running = closing.find((row) => mobileSessionTabStopKind(row.dotState) !== null)
-    const stop = running ? mobileSessionTabStopKind(running.dotState) : null
-    if (running && stop) {
-      onStopTabs({ tabs: closing.map((row) => row.tab), title: running.title, kind: stop })
+    const stop = mobileSessionTabStopPrompt(closing, keepsRunningOnClose)
+    if (stop) {
+      onStopTabs(stop)
       return
     }
     closingKeysRef.current.add(key)
@@ -172,9 +177,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
           .filter(Boolean)
           .join(', ')}
         current={row.tab.id === activeSessionTabId}
-        closeLabel={closeLabel(row.title)}
+        closeLabel={row.botAvatar ? undefined : closeLabel(row.title)}
         onPress={() => onPick(row.tab)}
-        onClose={() => closeRows(row.tab.id, [row])}
+        onClose={row.botAvatar ? undefined : () => closeRows(row.tab.id, [row])}
         onCurrentLayout={onCurrentLayout}
       >
         <SidebarRowMark

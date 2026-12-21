@@ -25,6 +25,7 @@ import {
 } from '../../provider-relay/provider-relay-route'
 import type {
   CodexAppServerConnection,
+  CodexAppServerRequestOptions,
   CodexAppServerConnectionHandlers,
   CodexAppServerExit
 } from './codex-app-server-connection-types'
@@ -113,7 +114,7 @@ async function connectCodexAppServer(
     withLostProviderOutcome(terminalError, child)
     if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
       exitReported = true
-      handlers.onExit?.(terminalError, codexAppServerExitFacts(child, closing, endedBy))
+      handlers.onExit?.(terminalError, codexAppServerExitFacts(managed, closing, endedBy))
     }
   }
 
@@ -169,7 +170,7 @@ async function connectCodexAppServer(
   function request(
     method: string,
     params?: Record<string, unknown>,
-    options: { timeoutMs?: number | null; onReply?: (result?: unknown) => void } = {}
+    options: CodexAppServerRequestOptions = {}
   ): Promise<unknown> {
     if (closing) {
       return Promise.reject(new Error(`codex app-server connection is closed (${method})`))
@@ -184,6 +185,7 @@ async function connectCodexAppServer(
       return Promise.resolve(keptInitialize)
     }
     const id = nextRequestId++
+    options.onRequestId?.(id)
     const timeoutMs =
       options.timeoutMs === undefined ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS : options.timeoutMs
     return new Promise<unknown>((resolve, reject) => {
@@ -237,7 +239,7 @@ async function connectCodexAppServer(
       .then((result) => {
         if (result.root === 'exited' && !exitReported) {
           exitReported = true
-          const exit = codexAppServerExitFacts(child, closing, endedBy)
+          const exit = codexAppServerExitFacts(managed, closing, endedBy)
           handlers.onExit?.(terminalError ?? buildExitError(), exit)
         }
         dispatcher.failPending(new Error('codex app-server connection closed'))
