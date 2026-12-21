@@ -44,6 +44,14 @@ export async function steerCodexTurn(
       ) {
         refuseLiveInput()
       }
+      const content = turnInputFor(
+        host,
+        input.body,
+        input.mcpAppContext,
+        input.audio?.models.has(host.appliedTurnOptions?.model ?? host.reportedOptions?.model ?? '')
+          ? input.audio.paths
+          : undefined
+      )
       host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
         kind: 'sent' as const,
@@ -53,16 +61,7 @@ export async function steerCodexTurn(
             threadId: host.threadId,
             expectedTurnId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(
-              host,
-              input.body,
-              input.mcpAppContext,
-              input.audio?.models.has(
-                host.appliedTurnOptions?.model ?? host.reportedOptions?.model ?? ''
-              )
-                ? input.audio.paths
-                : undefined
-            )
+            input: content
           },
           { timeoutMs: input.timeoutMs, onReply: input.onReply }
         )
@@ -81,10 +80,11 @@ export async function steerCodexTurn(
     const answer = await admission.response
     return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
+    if (error instanceof StructuredAgentSessionInputNotAdmitted) {
+      host.dispatchEchoes.disarm(input.clientMessageId)
+      throw error
+    }
     if (input.liveTurnId !== undefined) {
-      if (error instanceof StructuredAgentSessionInputNotAdmitted) {
-        host.dispatchEchoes.disarm(input.clientMessageId)
-      }
       throw error
     }
     if (isCodexAppServerRequestError(error)) {

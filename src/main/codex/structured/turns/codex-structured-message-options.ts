@@ -209,7 +209,9 @@ export function turnInputFor(
         throw new StructuredAgentSessionInputNotAdmitted({
           state: 'rejected',
           ...codexDispatchRejection({
-            ...agentSessionFailureFact('attachmentUnreadable'),
+            ...agentSessionFailureFact('attachmentInvalid', {
+              attachment: { reason: 'totalTooLarge', limit: AGENT_SESSION_ATTACHMENT_MAX_BYTES }
+            }),
             neverReachedAgent: true
           })
         })

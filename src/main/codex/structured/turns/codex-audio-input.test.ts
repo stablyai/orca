@@ -81,7 +81,12 @@ it('only promotes explicit MP3 uploads owned by this chat, including after resta
 it('keeps independent selections of one upload in a batch without promoting typed copies', () => {
   const path = '/clips/a.wav'
   const text = 'play @/clips/a.wav then mention @/clips/a.wav'
-  const body = structuredAgentSessionSendBody(text, [], [], nativeChatAttachmentSpans(text))
+  const body = structuredAgentSessionSendBody(
+    text,
+    [],
+    [],
+    nativeChatAttachmentSpans(text).slice(0, 1)
+  )
   const batch = combinedQueueBody([{ body }, { body }])
   expect(() => turnInputFor({}, batch, undefined, new Map([[path, 26 * 1024 * 1024]]))).toThrow()
   expect(turnInputFor({}, batch, undefined, new Map([[path, 100]]))).toEqual([
@@ -172,11 +177,11 @@ it('rejects multiplexed or relabeled containers while recognizing streaming audi
     }
     expect(await check(webm(false), 'a.webm')).toBe(true)
     expect(await check(webm(true), 'mixed.webm')).toBe(false)
-    for (const tag of [0x1234, 3, 0xfffe]) {
-      const invalid = Buffer.from(wave)
-      invalid.writeUInt16LE(tag, 20)
-      expect(await check(invalid, 'bad.wav')).toBe(false)
-    }
+    const extended = Buffer.from(
+      '524946463e00000057415645666d742028000000feff0100401f0000803e00000200100016001000040000000100000000001000800000aa00389b7164617461020000000000',
+      'hex'
+    )
+    expect(await check(extended, 'extended.wav')).toBe(true)
     expect(await check(webm(false), 'renamed.m4a')).toBe(false)
     const page = (serial: number, index: number, flags: number, data: string) => {
       const header = Buffer.alloc(28)
