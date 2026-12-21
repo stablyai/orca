@@ -82,7 +82,7 @@
       {
         "key": "organisations",
         "title": "Organisations",
-        "description": "JSON list of {\"name\", \"engineUrl\", \"engineTokenFile\", \"maxConcurrent\"}; maxConcurrent caps the working agents counted in the Workers tab. Switch between them from the status bar or any panel.",
+        "description": "JSON list of {\"name\", \"engineUrl\", \"engineTokenFile\", \"maxConcurrent\"}; maxConcurrent caps the working agents counted in the Workers tab when no engine machine reports its dispatcher cap. Switch between them from the status bar or any panel.",
         "type": "string",
         "multiline": true,
         "default": ""

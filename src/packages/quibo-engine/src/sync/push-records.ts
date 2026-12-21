@@ -198,7 +198,14 @@ async function machine(tx: Queryable, before: Row | null, after: Row): Promise<v
     return
   }
   // "Run agents" travels as its toggle event; a late heartbeat must not undo a newer one.
-  const columns = ['name', 'last_seen_at', 'version', 'secret_names', 'blocked_reason']
+  const columns = [
+    'name',
+    'last_seen_at',
+    'version',
+    'secret_names',
+    'blocked_reason',
+    'max_concurrent'
+  ]
   await tx.query(
     `UPDATE machines t SET ${columns.map((column) => `${column} = x.${column}`).join(', ')}
      FROM ${record('machines', 1)} x, ${record('machines', 2)} o

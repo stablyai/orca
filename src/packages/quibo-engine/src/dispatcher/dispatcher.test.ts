@@ -161,6 +161,15 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     expect(started).toBe(1)
   })
 
+  it('reports its own maxConcurrent on the host machine, and a change to it', async () => {
+    hostOptions.maxConcurrent = 3
+    await dispatcher.start()
+    const cap = async () => (await context.machines.get(owner, 'host')).maxConcurrent
+    await expect.poll(cap, { timeout: 5_000 }).toBe(3)
+    hostOptions.maxConcurrent = 5
+    await expect.poll(cap, { timeout: 5_000 }).toBe(5)
+  })
+
   it('pauses the machine at a usage limit and resumes once it resets', async () => {
     let now = NOW
     context.clock.now = () => now

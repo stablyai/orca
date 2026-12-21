@@ -47,9 +47,9 @@ async function shortOfRoom(limits: RoomLimits): Promise<string | null> {
 export async function findHost(
   context: EngineContext,
   engineActor: (host?: Machine) => Actor,
-  options: RoomLimits & { machineId?: string; secretNames?: string[] }
+  options: RoomLimits & { machineId?: string; secretNames?: string[]; maxConcurrent?: number }
 ): Promise<{ host?: Machine; machines: Machine[] }> {
-  const { machineId, secretNames } = options
+  const { machineId, secretNames, maxConcurrent } = options
   // Measured before the read, so a pause written meanwhile is not overwritten.
   const short = await shortOfRoom(options)
   const machines = await context.machines.list(engineActor())
@@ -60,10 +60,15 @@ export async function findHost(
   const blockedReason = activeUsagePause(host.blockedReason, context.clock.now()) ?? short
   const seenAt = host.lastSeenAt ? Date.parse(host.lastSeenAt) : 0
   const fresh = context.clock.now().getTime() - seenAt < CLAIM_HEARTBEAT_MS
-  if (fresh && blockedReason === host.blockedReason) {
+  const capSame = maxConcurrent === undefined || maxConcurrent === host.maxConcurrent
+  if (fresh && blockedReason === host.blockedReason && capSame) {
     return { host, machines }
   }
-  await context.machines.seen(engineActor(host), host.id, { secretNames, blockedReason })
+  await context.machines.seen(engineActor(host), host.id, {
+    secretNames,
+    blockedReason,
+    maxConcurrent
+  })
   const refreshed = await context.machines.list(engineActor())
   return { host: refreshed.find((machine) => machine.id === host.id), machines: refreshed }
 }

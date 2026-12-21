@@ -27,7 +27,8 @@ const laptop: Machine = {
   lastSeenAt: ago(0),
   version: '1',
   secretNames: [],
-  blockedReason: null
+  blockedReason: null,
+  maxConcurrent: null
 }
 
 const ticket: Ticket = {

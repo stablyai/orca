@@ -67,7 +67,8 @@ describe('status command', () => {
       lastSeenAt: null,
       version: null,
       secretNames: [],
-      blockedReason: 'low disk'
+      blockedReason: 'low disk',
+      maxConcurrent: null
     }
     const engine = fakeEngine(
       [machine],

@@ -5,7 +5,17 @@ import {
   type TemporaryDatabase
 } from '../db/__fixtures__/temporary-database'
 import { createEngine, type Engine } from '../engine'
-import { createEngineClient } from '.'
+import { createEngineClient, parseMachine } from '.'
+
+describe('parseMachine', () => {
+  it('reads a cap an older engine leaves out, or a malformed one, as null', () => {
+    const old = { id: 'm', name: 'mini' }
+    expect(parseMachine(old)).toEqual({ id: 'm', name: 'mini', maxConcurrent: null })
+    expect(parseMachine({ ...old, maxConcurrent: 0 })).toMatchObject({ maxConcurrent: null })
+    expect(parseMachine({ ...old, maxConcurrent: '4' })).toMatchObject({ maxConcurrent: null })
+    expect(parseMachine({ ...old, maxConcurrent: 4 })).toMatchObject({ maxConcurrent: 4 })
+  })
+})
 
 const engineActor: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'owner' }
 
@@ -76,6 +86,20 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine client', () => {
     })
     await expect(again).rejects.toMatchObject({ code: 'unauthorized' })
     expect(client.state()).toBe('unauthorized')
+    client.close()
+  })
+
+  it('serves each machine’s reported dispatcher cap, null where none was reported', async () => {
+    const [laptop] = await engine.machines.list(person)
+    const quiet = await engine.machines.register(person, { name: 'quiet', kind: 'computer' })
+    await engine.machines.seen(engineActor, laptop!.id, { maxConcurrent: 4 })
+    // A heartbeat that leaves the cap out keeps the one reported before.
+    await engine.machines.seen(engineActor, laptop!.id, { blockedReason: null })
+    const client = createEngineClient({ url, token, version: '1.0.0' })
+    await client.connect()
+    const served = await client.machines.list()
+    expect(served.find((machine) => machine.id === laptop!.id)?.maxConcurrent).toBe(4)
+    expect(served.find((machine) => machine.id === quiet.id)?.maxConcurrent).toBeNull()
     client.close()
   })
 })

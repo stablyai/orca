@@ -36,8 +36,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a launch while the central database
     await syncDatabases(local.db, central.db)
     for (const { db } of [central, local]) {
       await db.query(
-        `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)
-         VALUES ('host', 'owner', 'Host', 'computer', true, now())`
+        `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at, max_concurrent)
+         VALUES ('host', 'owner', 'Host', 'computer', true, now(), 1)`
       )
     }
 

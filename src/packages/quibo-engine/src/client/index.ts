@@ -22,6 +22,24 @@ const ACTOR_KINDS: unknown[] = ['person', 'agent', 'machine', 'engine', 'doctor'
 const isActor = (value: unknown): value is Actor =>
   typeof value === 'object' && value !== null && 'kind' in value && ACTOR_KINDS.includes(value.kind)
 
+/** Engines before the dispatcher reported its cap leave `maxConcurrent` out: read it as null. */
+export function parseMachine(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) {
+    return value
+  }
+  const cap = 'maxConcurrent' in value ? value.maxConcurrent : undefined
+  const valid = typeof cap === 'number' && Number.isInteger(cap) && cap > 0
+  return { ...value, maxConcurrent: valid ? cap : null }
+}
+
+const PARSE_RESULT: Record<string, (result: unknown) => unknown> = {
+  'machines.list': (result) => (Array.isArray(result) ? result.map(parseMachine) : result),
+  'machines.get': parseMachine,
+  'machines.register': parseMachine,
+  'machines.setRunAgents': parseMachine,
+  'machines.seen': parseMachine
+}
+
 const FIRST_RETRY_MS = 500
 const MAX_RETRY_MS = 10_000
 const CONNECT_TIMEOUT_MS = 10_000
@@ -233,7 +251,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
         method,
         args
       })
-      return reply.result
+      return PARSE_RESULT[method]?.(reply.result) ?? reply.result
     } catch (error) {
       const code = error instanceof EngineError ? error.code : null
       if (code === 'offline' || code === 'unauthorized' || code === 'update-required') {

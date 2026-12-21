@@ -2,7 +2,9 @@ import type { Actor, Id, Machine } from './records'
 
 export type MachineRegistration = Pick<Machine, 'name' | 'kind'>
 
-export type MachineReport = Partial<Pick<Machine, 'version' | 'secretNames' | 'blockedReason'>>
+export type MachineReport = Partial<
+  Pick<Machine, 'version' | 'secretNames' | 'blockedReason' | 'maxConcurrent'>
+>
 
 export type MachineService = {
   list: (actor: Actor) => Promise<Machine[]>

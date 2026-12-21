@@ -23,6 +23,7 @@ type MachineRow = {
   version: string | null
   secret_names: string[]
   blocked_reason: string | null
+  max_concurrent: number | null
 }
 
 const SELECT_MACHINE = `SELECT m.*, o.role AS owner_role
@@ -36,7 +37,8 @@ const registrationSchema = z.object({
 const reportSchema = z.object({
   version: z.string().max(100).nullable().optional(),
   secretNames: z.array(z.string().max(200)).max(500).optional(),
-  blockedReason: z.string().max(500).nullable().optional()
+  blockedReason: z.string().max(500).nullable().optional(),
+  maxConcurrent: z.number().int().positive().max(1000).nullable().optional()
 })
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -60,7 +62,8 @@ function toMachine(row: MachineRow): Machine {
     lastSeenAt: row.last_seen_at?.toISOString() ?? null,
     version: row.version,
     secretNames: row.secret_names,
-    blockedReason: row.blocked_reason
+    blockedReason: row.blocked_reason,
+    maxConcurrent: row.max_concurrent ?? null
   }
 }
 
@@ -214,12 +217,21 @@ export function createMachineService(context: EngineContext): MachineService {
           version: changes.version === undefined ? row.version : changes.version,
           secret_names: changes.secretNames ?? row.secret_names,
           blocked_reason:
-            changes.blockedReason === undefined ? row.blocked_reason : changes.blockedReason
+            changes.blockedReason === undefined ? row.blocked_reason : changes.blockedReason,
+          max_concurrent:
+            changes.maxConcurrent === undefined ? row.max_concurrent : changes.maxConcurrent
         }
         await tx.query(
           `UPDATE machines SET last_seen_at = $2, version = $3, secret_names = $4,
-           blocked_reason = $5 WHERE id = $1`,
-          [machineId, next.last_seen_at, next.version, next.secret_names, next.blocked_reason]
+           blocked_reason = $5, max_concurrent = $6 WHERE id = $1`,
+          [
+            machineId,
+            next.last_seen_at,
+            next.version,
+            next.secret_names,
+            next.blocked_reason,
+            next.max_concurrent
+          ]
         )
         // Heartbeats are not history; only a change in why it stopped claiming is.
         if (next.blocked_reason !== row.blocked_reason) {
