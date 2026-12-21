@@ -14,7 +14,6 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import {
   formatTelegramChatRef,
   formatTelegramMessageRef,
-  formatTelegramTopicRef,
   formatTelegramWorkspaceRef,
   parseTelegramRef,
   type ParsedTelegramRef
@@ -57,10 +56,6 @@ describe('telegram action refs', () => {
       { kind: 'message', telegramBotId: '777001', chatId: 5001, messageId: 42 }
     ],
     [
-      'telegram:777001:-1009001:topic:7',
-      { kind: 'topic', telegramBotId: '777001', chatId: -1009001, threadId: 7 }
-    ],
-    [
       'telegram:777001:-1009001:7:42',
       { kind: 'message', telegramBotId: '777001', chatId: -1009001, threadId: 7, messageId: 42 }
     ]
@@ -73,36 +68,24 @@ describe('telegram action refs', () => {
         ? formatTelegramWorkspaceRef(expected.telegramBotId)
         : expected.kind === 'chat'
           ? formatTelegramChatRef(expected.telegramBotId, expected.chatId)
-          : expected.kind === 'topic'
-            ? formatTelegramTopicRef(expected.telegramBotId, expected.chatId, expected.threadId)
-            : formatTelegramMessageRef(
-                expected.telegramBotId,
-                expected.chatId,
-                expected.messageId,
-                expected.threadId
-              )
+          : formatTelegramMessageRef(
+              expected.telegramBotId,
+              expected.chatId,
+              expected.messageId,
+              expected.threadId
+            )
     expect(formatted).toBe(text)
   })
 
-  it('accepts double-colon and topic-prefixed message refs while rejecting invalid refs', () => {
-    expect(parseTelegramRef('telegram:777001:5001::42')).toEqual({
-      kind: 'message',
-      telegramBotId: '777001',
-      chatId: 5001,
-      messageId: 42
-    })
-    expect(parseTelegramRef('telegram:777001:-1009001:topic:7:42')).toEqual({
-      kind: 'message',
-      telegramBotId: '777001',
-      chatId: -1009001,
-      threadId: 7,
-      messageId: 42
-    })
+  it('rejects invalid and unsupported ref spellings', () => {
     for (const bad of [
       'telegram:',
       'telegram:05001:5001',
       'telegram:777001:0',
       'telegram:777001:5001:dm',
+      'telegram:777001:5001::42',
+      'telegram:777001:-1009001:topic:7',
+      'telegram:777001:-1009001:topic:7:42',
       'telegram:777001:-1009001:chain:42',
       'telegram:777001:9999999999999999',
       'lark:cli_1:oc_1'
@@ -307,7 +290,7 @@ describe('orca telegram actions via connector.act', () => {
       ok: true,
       result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${SAM}:1002` } } }
     })
-    const topicPost = await act('post', `telegram:${SCOUT}:${GROUP}:topic:12`, {
+    const topicPost = await act('post', `telegram:${SCOUT}:${GROUP}:12:42`, {
       text: 'In topic.'
     })
     expect(topicPost).toMatchObject({
@@ -360,7 +343,8 @@ describe('orca telegram actions via connector.act', () => {
         text: 'In topic.',
         parse_mode: 'HTML',
         link_preview_options: { is_disabled: true },
-        message_thread_id: 12
+        message_thread_id: 12,
+        reply_parameters: { message_id: 42 }
       },
       {
         token: SCOUT_TOKEN,

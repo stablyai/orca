@@ -51,6 +51,16 @@ export function abortedLocalAction(
     : null
 }
 
+/** Resolves a running local connector host, lazily starting it if configured on this host. */
+export async function resolveLocalActionHost<THost>(
+  live: unknown,
+  lifecycle: { startIfConfigured(): Promise<unknown> } | null | undefined,
+  isHost: (value: unknown) => value is THost
+): Promise<THost | null> {
+  const candidate = live ?? (await lifecycle?.startIfConfigured().catch(() => null))
+  return isHost(candidate) ? candidate : null
+}
+
 /** Wraps a local chat-action adapter so its implementation module loads only once configured or invoked. */
 export function createLazyLocalChatActions(
   source: LocalConnectorSource,

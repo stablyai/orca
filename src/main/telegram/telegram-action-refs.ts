@@ -5,6 +5,7 @@ import type {
 } from '../../shared/connector-action-contract'
 import {
   abortedLocalAction,
+  resolveLocalActionHost,
   USE_REPLY_REFUSAL,
   type LocalActionContext,
   type LocalChatActionRuntime
@@ -22,62 +23,56 @@ import type { TelegramHostService } from './telegram-host-service'
 export type ParsedTelegramRef =
   | { kind: 'workspace'; telegramBotId: string }
   | { kind: 'chat'; telegramBotId: string; chatId: number }
-  | { kind: 'topic'; telegramBotId: string; chatId: number; threadId: number }
   | { kind: 'message'; telegramBotId: string; chatId: number; threadId?: number; messageId: number }
 
 export type PostableTelegramRef = Exclude<ParsedTelegramRef, { kind: 'workspace' }>
 
-const REF_RE =
-  /^telegram:([1-9]\d{0,19}):(?:(workspace)|(-?[1-9]\d{0,15})(?::(?:topic:([1-9]\d{0,15})(?::([1-9]\d{0,15}))?|([1-9]\d{0,15})?:([1-9]\d{0,15})|([1-9]\d{0,15})))?)$/
+const BOT_ID_RE = /^[1-9]\d{0,19}$/
+const SIGNED_ID_RE = /^-?[1-9]\d{0,15}$/
+const POS_ID_RE = /^[1-9]\d{0,15}$/
 
-const safeNum = (raw: string | undefined): number | undefined => {
-  if (!raw) {
-    return undefined
+const parseId = (raw: string | undefined, re: RegExp): number | null => {
+  if (!raw || !re.test(raw)) {
+    return null
   }
   const n = Number(raw)
-  return Number.isSafeInteger(n) ? n : Number.NaN
+  return Number.isSafeInteger(n) ? n : null
 }
 
-/** Parses `telegram:<botId>:<chatId>[:<threadId>][:<messageId>]` (and `:workspace` / `:topic:<id>`). */
+/** Parses `telegram:<botId>:workspace`, `chat`, `chat:msg`, or `chat:thread:msg`. */
 export function parseTelegramRef(raw: string): ParsedTelegramRef | null {
-  const m = REF_RE.exec(raw.trim())
-  if (!m) {
+  const parts = raw.trim().split(':')
+  const [prefix, botId, third, fourth, fifth] = parts
+  if (prefix !== 'telegram' || !botId || !BOT_ID_RE.test(botId)) {
     return null
   }
-  const [, botId, ws, chatRaw, t1, tm1, t2, tm2, msgOnly] = m
-  if (ws) {
-    return { kind: 'workspace', telegramBotId: botId! }
+  if (parts.length === 3 && third === 'workspace') {
+    return { kind: 'workspace', telegramBotId: botId }
   }
-  const chatId = safeNum(chatRaw)
-  const threadId = safeNum(t1 ?? t2)
-  const messageId = safeNum(tm1 ?? tm2 ?? msgOnly)
-  if (
-    chatId === undefined ||
-    Number.isNaN(chatId) ||
-    Number.isNaN(threadId) ||
-    Number.isNaN(messageId)
-  ) {
+  const chatId = parseId(third, SIGNED_ID_RE)
+  if (chatId === null) {
     return null
   }
-  if (messageId !== undefined) {
-    return {
-      kind: 'message',
-      telegramBotId: botId!,
-      chatId,
-      ...(threadId ? { threadId } : {}),
-      messageId
-    }
+  if (parts.length === 3) {
+    return { kind: 'chat', telegramBotId: botId, chatId }
   }
-  return threadId !== undefined
-    ? { kind: 'topic', telegramBotId: botId!, chatId, threadId }
-    : { kind: 'chat', telegramBotId: botId!, chatId }
+  if (parts.length === 4) {
+    const messageId = parseId(fourth, POS_ID_RE)
+    return messageId === null ? null : { kind: 'message', telegramBotId: botId, chatId, messageId }
+  }
+  if (parts.length === 5) {
+    const threadId = parseId(fourth, POS_ID_RE)
+    const messageId = parseId(fifth, POS_ID_RE)
+    return threadId === null || messageId === null
+      ? null
+      : { kind: 'message', telegramBotId: botId, chatId, threadId, messageId }
+  }
+  return null
 }
 
 export const formatTelegramWorkspaceRef = (botId: string) => `telegram:${botId}:workspace`
 export const formatTelegramChatRef = (botId: string, chatId: number) =>
   `telegram:${botId}:${chatId}`
-export const formatTelegramTopicRef = (botId: string, chatId: number, threadId: number) =>
-  `telegram:${botId}:${chatId}:topic:${threadId}`
 export const formatTelegramMessageRef = (
   botId: string,
   chatId: number,
@@ -98,7 +93,7 @@ export function isTelegramWakingTarget(
   if (!w || w.telegramBotId !== dest.telegramBotId || w.chatId !== dest.chatId) {
     return false
   }
-  const thread = dest.kind === 'topic' || dest.kind === 'message' ? dest.threadId : undefined
+  const thread = dest.kind === 'message' ? dest.threadId : undefined
   if (w.kind === 'dm') {
     return thread === undefined
   }
@@ -135,23 +130,18 @@ const CLIENT_ERRORS: readonly [RegExp, string, (who: string) => string][] = [
     () => 'The message you tried to reply to no longer exists in Telegram. Nothing sent.'
   ],
   [
-    /message thread not found/i,
-    'not_found',
-    () => 'That Telegram topic was not found. Nothing sent.'
-  ],
-  [
     /bot was kicked|not enough rights|have no rights|chat_write_forbidden|need administrator rights/i,
     'no_permission',
     (w) => `This bot can't post in ${w}: it was removed or lacks permission there. Nothing sent.`
   ]
 ]
 
-/** Maps Telegram Bot API failures to plain-language refusals without leaking tokens. */
+/** Maps Telegram Bot API send failures to plain-language refusals without leaking tokens. */
 export function mapTelegramActionError(
   error: unknown,
-  context: { label?: string; isWrite?: boolean }
+  label?: string
 ): Extract<ConnectorActionResponse, { ok: false }> {
-  const who = context.label || 'that Telegram chat'
+  const who = label || 'that Telegram chat'
   const err = (refusal: string, message: string) => ({ ok: false as const, refusal, message })
   if (error instanceof TelegramApiError) {
     if (error.kind === 'rate_limit') {
@@ -174,12 +164,10 @@ export function mapTelegramActionError(
           )
     }
   }
-  return context.isWrite
-    ? err(
-        'post_uncertain',
-        `Telegram didn't finish answering, so the post to ${who} may have gone through. Check the chat before trying again.`
-      )
-    : err('unavailable', 'Could not reach Telegram right now.')
+  return err(
+    'post_uncertain',
+    `Telegram didn't finish answering, so the post to ${who} may have gone through. Check the chat before trying again.`
+  )
 }
 
 export type TelegramActionHost = Pick<
@@ -187,22 +175,15 @@ export type TelegramActionHost = Pick<
   'getClient' | 'getCredential' | 'stateStore'
 >
 
-const isHost = (v: unknown): v is TelegramActionHost =>
+const isTelegramHost = (v: unknown): v is TelegramActionHost =>
   typeof v === 'object' &&
   v !== null &&
   'getClient' in v &&
   'getCredential' in v &&
   'stateStore' in v
 
-/** Resolves the running TelegramHostService (starting it lazily if configured on this host). */
-export async function resolveTelegramActionHost(
-  runtime: LocalChatActionRuntime
-): Promise<TelegramActionHost | null> {
-  const h =
-    runtime.telegramHost ??
-    (await runtime.telegramHostLifecycle?.startIfConfigured().catch(() => null))
-  return isHost(h) ? h : null
-}
+export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
+  resolveLocalActionHost(runtime.telegramHost, runtime.telegramHostLifecycle, isTelegramHost)
 
 /** Validates text, enforces waking-conversation refusal, and posts one message to Telegram. */
 export async function sendTelegramActionPost(
@@ -246,7 +227,7 @@ export async function sendTelegramActionPost(
   if (aborted) {
     return aborted
   }
-  const destThread = dest.kind === 'topic' || dest.kind === 'message' ? dest.threadId : undefined
+  const destThread = dest.kind === 'message' ? dest.threadId : undefined
   try {
     const sent = await entry.client.sendMessageWithHtmlFallback({
       chatId: dest.chatId,
@@ -270,6 +251,6 @@ export async function sendTelegramActionPost(
     const ref = formatTelegramMessageRef(dest.telegramBotId, dest.chatId, sent.message_id, threadId)
     return { ok: true, result: { target: { ref, label: entry.label } } }
   } catch (error) {
-    return mapTelegramActionError(error, { label: entry.label, isWrite: true })
+    return mapTelegramActionError(error, entry.label)
   }
 }

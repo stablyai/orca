@@ -12,7 +12,7 @@ import {
   formatTelegramChatRef,
   formatTelegramWorkspaceRef,
   parseTelegramRef,
-  resolveTelegramActionHost,
+  resolveTelegramHost,
   sendTelegramActionPost,
   type PostableTelegramRef,
   type TelegramActionHost
@@ -139,6 +139,32 @@ function listDestinations(
     : "No one has claimed this bot in Telegram yet, so it can't write to anyone. Ask your owner to finish connecting it under Connectors → Telegram."
 }
 
+function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly = false) {
+  const q = (rawQuery ?? '').trim()
+  const personOnly = q.startsWith('@')
+  const needle = (personOnly ? normalizeTelegramUsername(q) : q).toLowerCase()
+  const isExact = (e: Dest) =>
+    Boolean(needle) &&
+    (e.username?.toLowerCase() === needle ||
+      (!personOnly && (e.name.toLowerCase() === needle || String(e.chatId) === needle)))
+  return entries
+    .filter(
+      (e) =>
+        (!seenOnly || e.seen) &&
+        (!personOnly || e.kind !== 'group') &&
+        (!needle ||
+          `${e.label} ${e.name} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
+            .toLowerCase()
+            .includes(needle))
+    )
+    .map((entry) => ({
+      entry,
+      ref: formatTelegramChatRef(entry.botId, entry.chatId),
+      exact: isExact(entry)
+    }))
+    .sort((a, b) => Number(b.exact) - Number(a.exact))
+}
+
 function resolveTarget(
   entries: readonly Dest[],
   rawRef: string | undefined
@@ -163,34 +189,24 @@ function resolveTarget(
     if (!parsed || parsed.kind === 'workspace') {
       return fail(
         'invalid_args',
-        `${shown} isn't a Telegram chat, topic, or message ref. Use a ref from \`orca telegram find\` or \`post\`. Nothing sent.`
+        `${shown} isn't a Telegram chat or message ref. Use a ref from \`orca telegram find\` or \`post\`. Nothing sent.`
       )
     }
     entry = entries.find((e) => e.botId === parsed.telegramBotId && e.chatId === parsed.chatId)
     dest = parsed
   } else {
-    const numeric = /^-?[1-9]\d{0,15}$/.test(trimmed)
-    const handle = trimmed.startsWith('@')
-      ? normalizeTelegramUsername(trimmed).toLowerCase()
-      : undefined
-    const found = entries.filter((e) =>
-      numeric
-        ? String(e.chatId) === trimmed
-        : handle
-          ? e.kind !== 'group' && e.username?.toLowerCase() === handle
-          : e.name.toLowerCase() === lowered
-    )
-    if (found.length > 1) {
-      const list = found
+    const exact = matchDestinations(entries, trimmed).filter((m) => m.exact)
+    if (exact.length > 1) {
+      const list = exact
         .slice(0, 8)
-        .map((e) => `  ${formatTelegramChatRef(e.botId, e.chatId)}  ${e.label}`)
+        .map((m) => `  ${m.ref}  ${m.entry.label}`)
         .join('\n')
       return fail(
         'ambiguous',
         `"${shown}" matches more than one Telegram destination. Nothing sent. Choose one ref:\n${list}`
       )
     }
-    entry = found[0]
+    entry = exact[0]?.entry
   }
   if (!entry) {
     return fail(
@@ -234,7 +250,7 @@ export const telegramChatActions: LocalChatActions = {
         unavailableReason: 'Telegram is turned off on this host.'
       }
     }
-    const host = await resolveTelegramActionHost(runtime)
+    const host = await resolveTelegramHost(runtime)
     const available = Boolean(
       host &&
       bots.some(({ telegramBotId: id }) => {
@@ -255,7 +271,7 @@ export const telegramChatActions: LocalChatActions = {
   async act({ verb, ref, args }, context) {
     const host = abortedLocalAction(context.signal)
       ? null
-      : await resolveTelegramActionHost(context.runtime)
+      : await resolveTelegramHost(context.runtime)
     const aborted = abortedLocalAction(context.signal)
     if (aborted) {
       return aborted
@@ -271,25 +287,10 @@ export const telegramChatActions: LocalChatActions = {
       return fail('not_connected', verb === 'post' ? `${listed} Nothing sent.` : listed)
     }
     if (verb === 'find') {
-      const q = (ref ?? '').trim()
-      const needle = q.replace(/^@/, '').trim().toLowerCase()
-      const matches = listed
-        .filter((e) => e.seen && (!q.startsWith('@') || e.kind !== 'group'))
-        .map((e) => ({
-          ref: formatTelegramChatRef(e.botId, e.chatId),
-          label: e.label,
-          exact:
-            Boolean(needle) &&
-            [e.name.toLowerCase(), e.username?.toLowerCase(), String(e.chatId)].includes(needle),
-          ok:
-            !needle ||
-            `${e.label} ${e.name} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
-              .toLowerCase()
-              .includes(needle)
-        }))
-        .filter((m) => m.ok)
-        .sort((a, b) => Number(b.exact) - Number(a.exact))
-        .map(({ ref: matchRef, label }) => ({ ref: matchRef, label }))
+      const matches = matchDestinations(listed, ref, true).map((m) => ({
+        ref: m.ref,
+        label: m.entry.label
+      }))
       return { ok: true, result: { matches, note: FIND_NOTE } }
     }
     const resolved = resolveTarget(listed, ref)
