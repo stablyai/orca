@@ -50,12 +50,10 @@ const mv = async (s: TxSes, a: string, b: string, enoent = true) => {
 }
 export const assertRealDir = (dir: string) =>
   lstat(dir).then((s) => (req(mk.isDir(s), 'retained-conflict', 'Not a real directory'), idOf(s)))
-export async function verifyOwnedTxPaths(c: OwnedTxIdentity): Promise<boolean> {
-  const { parentDir: pd, dir: d, parentId: pi, dirId: di } = c
-  const ok = isCanon(pd) && isCanon(d) && d !== pd && dirname(d) === pd
-  const all = ok ? [assertRealDir(pd), assertRealDir(d), fsp.realpath(pd), fsp.realpath(d)] : []
-  const chk = ([p, x, rp, rd]: string[]) => p === pi && x === di && rp === pd && rd === d
-  return ok ? Promise.all(all).then(chk, () => false) : false
+export async function verifyOwnedTxPaths({ parentDir: p, dir: d, parentId: a, dirId: b }: TxId) {
+  const ok = isCanon(p) && isCanon(d) && d !== p && dirname(d) === p
+  const all = ok ? [assertRealDir(p), assertRealDir(d), fsp.realpath(p), fsp.realpath(d)] : []
+  return ok && Promise.all(all).then(([i, j, r, q]) => i === a && j === b && r === p && q === d, F)
 }
 async function isoUnlink(p: string, id: string, c?: MvCtx, v?: VFn, alias = false) {
   const [s, rd, rid] = [c?.session, c?.retireDir, c?.retireDirId]
@@ -146,8 +144,7 @@ export async function assertNoSourceAlias(src: string, snap: string): Promise<vo
 const unlinkOwn = (p: string, id: string, c?: MvCtx) => isoUnlink(p, id, c).catch(swallow)
 export async function writeExclusiveFile(p: string, data: Buffer, c?: MvCtx) {
   req(data.length <= sch.CLEANUP_MAX_BYTES, 'unreadable', 'Staged settings exceed limit')
-  const fh = await fsp.open(p, WX_FLAGS, 0o600)
-  let id: string | undefined
+  let [fh, id]: [fsp.FileHandle, string?] = [await fsp.open(p, WX_FLAGS, 0o600)]
   try {
     id = idOf(await fh.stat({ bigint: true }))
     await (await fh.writeFile(data), await fh.sync(), fh.close())
@@ -186,13 +183,12 @@ export async function publishClaudeProfileMarker(opts: PubOpts) {
   const { profile: prof, cleanupVersion: cv, expectedHomeIdentity: exp } = opts
   req(mk.isValidCleanupVersion(cv), 'invalid-profile', 'Cleanup version invalid')
   const [mp, pd, hm] = [paths.claudeProfileMarkerPath(prof), dirname(prof.home), prof.home]
-  const [hp, sp] = [`${mp}.held`, `${mp}.stage`]
+  const [hp, sp, rd64] = [`${mp}.held`, `${mp}.stage`, (p: string) => readVerifiedFile(p, 65536)]
   const check = async () => {
     const [pid, hid] = [await assertRealDir(pd), exp ? await assertRealDir(hm) : exp]
-    return (req(!exp || hid === exp, 'retained-conflict', 'Home changed'), pid)
+    return (req(!exp || hid === exp, RC, 'Home changed'), pid)
   }
   const body = (await check(), Buffer.from(`${mk.formatProfileMarkerRecord(prof, cv)}\n`, 'utf8'))
-  const rd64 = (p: string) => readVerifiedFile(p, 64 * 1024)
   const mkOf = (b: Buffer) => valMk(flt.parseStrictProfileJson(b), prof)
   const mkTry = (b?: Buffer) => (b ? Promise.resolve(b).then(mkOf).catch(nil) : null)
   const readVer = (p: string) => rd64(p).then((c) => ({ cur: c, live: c.raw ? mkOf(c.raw) : null }))
@@ -213,7 +209,7 @@ export async function publishClaudeProfileMarker(opts: PubOpts) {
         const [h, { cur, live }] = await Promise.all([readVer(hp), readVer(mp)])
         if (!h.live || (cur.raw && (live?.cleanupVersion ?? 0) >= (h.live.cleanupVersion ?? 0))) {
           const r = h.cur.fileId ? await isoUnlink(hp, h.cur.fileId, mc) : 'absent'
-          return req(r !== 'mismatch', 'retained-conflict', 'Failed to retire held marker')
+          return req(r !== 'mismatch', RC, 'Failed to retire held marker')
         }
         await (cur.raw ? isoUnlink(mp, cur.fileId!, mc, slotEq(cur.snap)) : mv(mc.session!, hp, mp))
       }
@@ -225,25 +221,25 @@ export async function publishClaudeProfileMarker(opts: PubOpts) {
       if (!(await mv(s, src, mp, false).catch(onErr))) {
         return null
       }
-      const g = await readTry(mp)
+      const [st0, g] = [await statNull(mp).catch(nil), await readTry(mp)]
       const out = g?.c.snap === sSnap ? ('written' as const) : verDone(g?.l?.cleanupVersion, cv)
-      if (out === 'written' || out === 'preserved-higher') {
+      if (out) {
         return (await (hId && (out === 'written' ? unlinkOwn(hp, hId, mc) : recover(mc))), out)
       }
-      const rb = g?.c.raw ? g.c.snap : null
-      const m = rb && (await mv(s, mp, src).catch(F)) ? ((await readTry(src)) ?? 'bad') : null
-      const r = m !== null && (m === 'bad' || m.c.snap !== rb) && (await mv(s, src, mp).catch(F))
-      const mvOut = r && m && m !== 'bad' ? verDone(m.l?.cleanupVersion, cv) : null
-      const fin = (await (hId && recover(mc)), mvOut ? await verOf().catch(nil) : null)
+      const [rbId, rbSnap] = [g ? g.c.fileId : st0 && idOf(st0), g?.c.raw ? g.c.snap : null]
+      const ok = Boolean(rbId) && (await mv(s, mp, src).catch(F))
+      const [mSt, m] = ok ? await Promise.all([statNull(src).catch(nil), readTry(src)]) : []
+      const diff = ok && (!mSt || idOf(mSt) !== rbId || (rbSnap !== null && m?.c.snap !== rbSnap))
+      const r = diff && (await mv(s, src, mp).catch(F)) ? verDone(m?.l?.cleanupVersion, cv) : null
+      const fin = (await (hId && recover(mc)), r ? await verOf().catch(nil) : null)
       return (req(Boolean(fin), RC, 'Staged marker changed'), fin!)
     }
     for (let i = 0; ; i++) {
-      req(i < 4, 'retained-conflict', 'Claude profile marker kept changing')
+      req(i < 4, RC, 'Claude profile marker kept changing')
       const { cur, live } = (await check().then(() => recover(mc)), await readVer(mp))
       let res = verDone(live?.cleanupVersion, cv) ?? (!cur.raw ? await put() : null)
       if (!res && cur.raw && (await mv(s, mp, hp))) {
-        const ok = (await verifySlot(hp, cur.snap)) === 'match'
-        res = ok ? await put(cur.fileId!) : (await mv(s, hp, mp), null)
+        res = (await slotEq(cur.snap)(hp)) ? await put(cur.fileId!) : (await mv(s, hp, mp), null)
       }
       if (res) {
         return res
