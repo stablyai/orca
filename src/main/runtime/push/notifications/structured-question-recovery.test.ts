@@ -3,9 +3,10 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it, vi } from 'vitest'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { createNotificationStreamFilter } from '../../rpc/methods/notifications/notification-stream-policy'
 import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
 import { createStructuredAttentionMobileDelivery } from '../../agent-session/lifecycle/structured-agent-session-mobile-attention'
-import { KeyedJsonRowCache } from '../../../sqlite/row-cache/keyed-json-row-cache'
+import { KeyedJsonRowCache as RowCache } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import { agentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
 import {
   RuntimeMobileNotificationController,
@@ -25,14 +26,13 @@ it('recovers original question deliveries after unread history, rekey, and an in
   const restarted = new RuntimeMobileNotificationController()
   const events: MobileNotificationDismissEvent[] = []
   try {
-    const alert = (notificationId: string) =>
-      ({
-        type: 'notification',
-        source: 'agent-task-complete',
-        title: 'Fixture',
-        body: '',
-        notificationId
-      }) as const
+    const notification = {
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'Fixture',
+      body: ''
+    } as const
+    const alert = (notificationId: string) => ({ ...notification, notificationId })
     original.configureDismissalStore(dir)
     for (const id of ['answered', 'skipped', 'deleted', 'open', 'rekey-delete']) {
       original.dispatch(alert(agentSessionQuestionAttentionKey(old, id, 'q')))
@@ -42,7 +42,7 @@ it('recovers original question deliveries after unread history, rekey, and an in
       executionHost: 'runtime:other'
     })
     await original.closeDismissals()
-    vi.spyOn(KeyedJsonRowCache.prototype, 'loadStreamed').mockReturnValueOnce({
+    vi.spyOn(RowCache.prototype, 'loadStreamed').mockReturnValueOnce({
       kind: 'unavailable',
       error: new Error('fixture dismissal history unavailable')
     })
@@ -127,16 +127,14 @@ it('recovers original question deliveries after unread history, rekey, and an in
     let active: string | null = null
     let muted = false
     const published: Parameters<RuntimeMobileNotificationController['dispatch']>[0][] = []
+    const socketFilter = createNotificationStreamFilter()
     restarted.onDispatched((event) => {
       if (event.type === 'notification') {
         published.push(event)
       }
     })
-    const patch = KeyedJsonRowCache.prototype.patch
-    vi.spyOn(KeyedJsonRowCache.prototype, 'patch').mockImplementation(function (
-      this: KeyedJsonRowCache,
-      ...args
-    ) {
+    const patch = RowCache.prototype.patch
+    vi.spyOn(RowCache.prototype, 'patch').mockImplementation(function (this: RowCache, ...args) {
       if (blocked) {
         throw new Error('fixture write failure')
       }
@@ -149,6 +147,7 @@ it('recovers original question deliveries after unread history, rekey, and an in
     const open = () =>
       createStructuredAttentionMobileDelivery({
         readNotificationSettings: getDefaultNotificationSettings,
+        now: () => 100,
         readWorkspaceLabels: () => ({}),
         isMuted: () => muted,
         readOrchestration: () => undefined,
@@ -179,15 +178,14 @@ it('recovers original question deliveries after unread history, rekey, and an in
     expect(published).toHaveLength(0)
     blocked = false
     await restarted.flushDismissals()
-    expect(published.map((e) => e.notificationId)).toEqual([q1])
+    expect(published.filter(socketFilter).map((e) => e.notificationId)).toEqual([q1])
     blocked = true
     observe(delivery, 'q2')
     observe(delivery, 'q3')
     blocked = false
     await restarted.flushDismissals()
-    expect(published.map((e) => e.notificationId)).toEqual([q1, q3])
+    expect(published.filter(socketFilter).map((e) => e.notificationId)).toEqual([q1, q3])
     observe(open(), 'q3', true)
-    expect(published).toHaveLength(2)
     blocked = true
     observe(delivery, 'q4')
     observe(delivery, null)

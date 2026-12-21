@@ -60,9 +60,7 @@ export function createStructuredQuestionAttention(deps: QuestionAttentionDeps) {
         )
       }
     },
-    forget: (sessionId: string): void => {
-      observed.delete(sessionId)
-    },
+    forget: (sessionId: string): void => void observed.delete(sessionId),
     clear: (): void => observed.clear()
   }
 }

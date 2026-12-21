@@ -1,16 +1,13 @@
-import type { StructuredQuestionReader } from '../../push/notifications/structured-question-recovery'
+import type { StructuredQuestionReader as Reader } from '../../push/notifications/structured-question-recovery'
 import type { OpenedAgentSessionRecordStore } from '../records/agent-session-record-store-slot'
-import type { RuntimeMobileNotificationController } from '../../push/notifications/runtime-mobile-notification-controller'
+import type { RuntimeMobileNotificationController as Controller } from '../../push/notifications/runtime-mobile-notification-controller'
 import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
 
-const owners = new WeakMap<
-  RuntimeMobileNotificationController,
-  [OpenedAgentSessionRecordStore['store'], StructuredQuestionReader]
->()
+const owners = new WeakMap<Controller, [OpenedAgentSessionRecordStore['store'], Reader]>()
 
 /** Serving opens even an empty saved ledger, so interrupted deletion needs no chat host. */
 export function recoverStructuredSessionQuestions(
-  controller: RuntimeMobileNotificationController,
+  controller: Controller,
   { store, journalDatabase }: OpenedAgentSessionRecordStore
 ): void {
   if (journalDatabase.isClosed) {
@@ -22,7 +19,7 @@ export function recoverStructuredSessionQuestions(
     return
   }
   let stop: () => void = () => {}
-  const reader: StructuredQuestionReader = async (sessionId, signal) => {
+  const reader: Reader = async (sessionId, signal) => {
     if (journalDatabase.isClosed) {
       stop()
       return undefined

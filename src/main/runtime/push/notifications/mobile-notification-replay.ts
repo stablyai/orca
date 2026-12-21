@@ -67,6 +67,7 @@ export function recordMobileNotificationDelivery(
   store: MobileNotificationDismissalStore | null,
   event: MobileNotificationEvent,
   questions: StructuredQuestionRecovery,
+  cooldowns: Map<string, number>,
   retry?: Parameters<StructuredQuestionRecovery['defer']>[1]
 ): ReplayableMobileNotification | undefined {
   const persist = (seq: number): boolean => {
@@ -81,6 +82,12 @@ export function recordMobileNotificationDelivery(
   const question =
     event.type === 'notification' && isAgentSessionQuestionAttentionKey(event.notificationId)
   const seq = replay.record(event, question ? persist : undefined)
+  if (seq === undefined && event.type === 'notification') {
+    if (event.legacySocketAllowed && event.emittedAt !== undefined) {
+      const { executionHost, attentionKey, worktreeId } = event
+      cooldowns.delete(JSON.stringify([executionHost, attentionKey ?? worktreeId ?? 'global']))
+    }
+  }
   if (seq !== undefined && !question) {
     persist(seq)
   }

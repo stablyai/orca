@@ -222,6 +222,7 @@ export class RuntimeMobileNotificationController {
       this.dismissalStore,
       event,
       this.questions,
+      this.legacyCooldown,
       retry
     )
     if (recorded) {
