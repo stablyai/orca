@@ -2,6 +2,7 @@ import { buildFreshShellAfterHistorySequence } from '../../../shared/terminal/vi
 import type { ITerminalOptions, Terminal } from '@xterm/headless'
 import type { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { writeHeadlessSync, type TerminalWithSynchronousWrite } from './headless-sync-write'
 import { loadXtermHeadless, loadXtermSerialize } from './headless-xterm-lazy'
 import { activateOrcaTerminalUnicodeProvider } from '../../../shared/terminal/appearance/terminal-unicode-provider'
 import { advancePreScannedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
@@ -58,8 +59,6 @@ export type HeadlessEmulatorWriteOptions = {
   /** Pre-extracted OSC title from live ingestion; reused only when the chunk has no OSC 7 and ends cleanly. */
   preScannedOscTitle?: { title: string | null; cleanTail: boolean }
 }
-
-type TerminalWithSynchronousWrite = Terminal & { _core?: { writeSync?: (data: string) => void } }
 
 export class HeadlessEmulator {
   protected terminal: Terminal
@@ -239,7 +238,7 @@ export class HeadlessEmulator {
     const forwardDelta = opts?.forwardQueryReplies === true ? 1 : 0
     this.queryReplyForwardingDepth += forwardDelta
     try {
-      core.writeSync(data)
+      writeHeadlessSync(core, data)
     } finally {
       this.queryReplyForwardingDepth -= forwardDelta
     }
