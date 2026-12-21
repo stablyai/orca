@@ -134,7 +134,7 @@ export function codexReplayAccountMatches(
   launch: ReplayLaunch
 ): boolean {
   return (
-    replayAccountIdentityCurrent(fence, true) &&
+    replayAccountIdentityCurrent(fence) &&
     agentSessionAccountHomesEqual(
       fence,
       agentSessionAccountHome(CODEX_STRUCTURED_AGENT, replayHome(launch))
