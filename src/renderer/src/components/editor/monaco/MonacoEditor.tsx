@@ -25,7 +25,7 @@ import { monacoFindOptions } from './monaco-find-options'
 import { MONACO_CARD_INSET_CLASS, MONACO_TOP_PADDING } from './monaco-surface-insets'
 import { useEditorUnicodeHighlightOptions } from './editor-unicode-highlight-options'
 import { useMonacoRevealScheduler } from './use-monaco-reveal-scheduler'
-import { modelRevealPosition } from './monaco-reveal-range'
+import { useMonacoPendingReveal } from './use-monaco-pending-reveal'
 import type { MonacoContentSyncMode } from '../model-lifetime/buffer-text/monaco-content-sync'
 import { useMonacoContentSyncBridge } from '../model-lifetime/buffer-text/use-monaco-content-sync-bridge'
 import { useMonacoMarkdownAnnotations } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
@@ -133,7 +133,7 @@ export default function MonacoEditor({
     'settings',
     (settings) => settings?.primarySelectionMiddleClickPaste ?? isLinuxUserAgent()
   )
-  const { setPendingEditorReveal, setEditorCursorLine } = appStoreActions
+  const { setEditorCursorLine } = appStoreActions
   const typography = useEditorTypography()
   const typographyOptions = useMemo(() => monacoTypographyOptions(typography), [typography])
   // Mirrors Monaco's automatic spacing closely enough to size before mount.
@@ -296,45 +296,16 @@ export default function MonacoEditor({
     }
   })
 
-  useEffect(() => {
-    if (!revealLine || !editorRef.current) {
-      return
-    }
-    const reveal = useAppStore.getState().pendingEditorReveal
-    if (reveal?.viewStateId && (reveal.fileId !== fileId || reveal.viewStateId !== viewStateId)) {
-      return
-    }
-    const target = modelRevealPosition(contentRef.current, {
-      line: revealLine,
-      column: revealColumn ?? 1,
-      lfPosition: reveal?.lfPosition
-    })
-    queueReveal(
-      editorRef.current,
-      target.line,
-      target.column,
-      revealMatchLength ?? 0,
-      () => {
-        reveal?.onApplied?.()
-        // Why: a newer request may arrive during the editor-owned reveal frames.
-        if (useAppStore.getState().pendingEditorReveal === reveal) {
-          setPendingEditorReveal(null)
-        }
-      },
-      reveal?.canApply
-        ? () =>
-            useAppStore.getState().pendingEditorReveal === reveal && reveal.canApply?.() !== false
-        : undefined
-    )
-  }, [
-    queueReveal,
+  useMonacoPendingReveal({
+    editorRef,
+    contentRef,
+    fileId,
+    viewStateId,
     revealLine,
     revealColumn,
     revealMatchLength,
-    setPendingEditorReveal,
-    fileId,
-    viewStateId
-  ])
+    queueReveal
+  })
 
   // Memoize options so @monaco-editor/react does not call editor.updateOptions() on every keystroke.
   const editorOptions = useMemo(
