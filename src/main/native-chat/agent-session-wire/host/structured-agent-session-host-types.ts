@@ -1,3 +1,4 @@
+import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
@@ -16,10 +17,7 @@ import type {
 import type { createStructuredAgentSessionConversationLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
-import type {
-  StructuredAgentSessionIdleDeath,
-  StructuredAgentSessionRequestFailure
-} from '../observations/structured-agent-session-request-failures'
+import type * as failures from '../observations/structured-agent-session-request-failures'
 import type { StructuredAgentSessionCommandHandoverContext } from '../operations/structured-agent-session-command-turn'
 import type { ProviderSwitchedHook } from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
@@ -55,10 +53,7 @@ import type { DeferredStructuredAgentSessionEventSink } from '../journal-ingress
 import type { JournalStopSettle } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 import type { QueuedMessageOwed } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type {
-  StructuredAgentSessionAdapter,
-  StructuredAgentSessionProviderChildPhase
-} from '../providers/structured-agent-session-adapter'
+import type * as Provider from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionChildEndCause,
   StructuredAgentSessionStopCause
@@ -123,7 +118,7 @@ export type StructuredAgentSessionChildClose = {
 /** Written only by structured-agent-session-provider-child. */
 export type StructuredAgentSessionProviderChild = StructuredAgentSessionProviderChildIdentity & {
   /** No input or authoritative options until host open settles. */
-  phase: StructuredAgentSessionProviderChildPhase
+  phase: Provider.StructuredAgentSessionProviderChildPhase
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */
   readonly startedFor?: string
   /** Launch-time permission mode, memory-only (updated if a first-start Auto falls back to Ask). */
@@ -132,6 +127,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   readonly accountHome?: AccountHome
   /** The saved account it launched on, when its home can't tell (memory only). */
   readonly accountKey?: string
+  /** Selection it was prepared for, when a failed restore leaves `accountKey` elsewhere (memory only). */
+  readonly accountTarget?: string
   /** The launch source that may publish observations for this child. */
   readonly catalogSource?: AgentModelCatalogSource
   /** Read adapter-held sends at each decision. */
@@ -181,6 +178,7 @@ export type StructuredAgentSessionHostSession = {
   lastEndedChild?: StructuredAgentSessionEndedChild
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
+  restartSelection?: Provider.RestartSelection
   /** One live restart action owns progress. */
   restartResume?: NonNullable<AgentSessionStatusSummary['restartResume']> & { operationId: string }
 }
@@ -191,7 +189,7 @@ export type StructuredAgentSessionHostDeps = {
   /** The read gate's group membership, as a non-throwing predicate; absent means every session. */
   sessionMembershipCurrent?: (sessionId: string) => boolean
   store: AgentSessionRecordStore
-  adapter: StructuredAgentSessionAdapter
+  adapter: Provider.StructuredAgentSessionAdapter
   /** Capabilities come from registry declarations, never adapters. */
   agents: StructuredAgentRegistry
   /** Advisory recovery storage, independent of conversation backups. */
@@ -283,9 +281,9 @@ export type StructuredAgentSessionHostDeps = {
   /** Where every failure the host carries on past is reported. Required: a host without one would
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger
-  onRequestFailure?: (failure: StructuredAgentSessionRequestFailure) => void
+  onRequestFailure?: (failure: failures.StructuredAgentSessionRequestFailure) => void
   /** A provider died on its own with no running or failed request to carry the news. */
-  onIdleProviderDeath?: (death: StructuredAgentSessionIdleDeath) => void
+  onIdleProviderDeath?: (death: failures.StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
   /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
@@ -294,6 +292,9 @@ export type StructuredAgentSessionHostDeps = {
   resolveDefaultTargetSelection?: (
     record: AgentSessionRecord
   ) => StructuredAgentSessionTargetSelection | undefined
+  /** The mode `agent` starts this chat in when nothing sets one: its bot's Permissions, else the
+   *  Settings default. Absent: Ask. */
+  configuredPermissionMode?: ConfiguredPermissionModeReader
   onChildEnded?: (sessionId: string) => Promise<void>
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
@@ -383,6 +384,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   workChanged?: () => void
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
   settleEndedInput?: (owner: () => void) => Promise<void>
+  /** The journal recorded this send as accepted or rejected. */
+  settled?: (clientMessageId: string) => void
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined

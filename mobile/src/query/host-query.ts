@@ -254,11 +254,7 @@ export function useHostQuery<TInput extends HostQueryParams, TData, TSelected = 
 ): UseQueryResult<TSelected> {
   const { hostId, client } = host
   const enabled = client !== null && options?.enabled !== false
-  const refetchInterval = options?.refetchInterval
-  const staleTime = options?.staleTime
-  const subscribed = options?.subscribed
-  const notifyOnChangeProps = options?.notifyOnChangeProps
-  const select = options?.select
+  const { refetchInterval, staleTime, subscribed, notifyOnChangeProps, select } = options ?? {}
   const isRefetchIntervalFn = typeof refetchInterval === 'function'
   const refetchIntervalFnRef = useRef<((data: TData | undefined) => number | false) | undefined>(
     isRefetchIntervalFn ? refetchInterval : undefined

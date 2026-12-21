@@ -22,6 +22,90 @@ describe('terminal file-link line suffix', () => {
   })
 
   it.each([
+    ['  File "C:\\work\\src\\leak.py", lineno 7', 12, 'C:\\work\\src\\leak.py', 7],
+    ['  File "/home/u/my app/leak.py", lineno 12', 20, '/home/u/my app/leak.py', 12]
+  ])('reads the line Python tracemalloc prints in %s', (lineText, hoverColumn, pathText, line) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
+    ['C:\\work\\tests\\math.cpp(9)', 4, 'C:\\work\\tests\\math.cpp', 9],
+    ['C:\\my work\\math.cpp(9)', 12, 'C:\\my work\\math.cpp', 9],
+    ['math.cpp(9)', 2, 'math.cpp', 9],
+    [
+      '----\nFactorials\n----\nC:\\work\\tests\\math.cpp(9)\n.......',
+      25,
+      'C:\\work\\tests\\math.cpp',
+      9
+    ]
+  ])(
+    'reads the line Catch2 prints on Windows at the end of %s',
+    (lineText, hoverColumn, pathText, line) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+    }
+  )
+
+  it.each([
+    ['   Loc: [../tests/tst_math.cpp(12)]', 12, '../tests/tst_math.cpp', 12],
+    ['   Loc: [/home/u/my app/tst_math.cpp(12)]', 20, '/home/u/my app/tst_math.cpp', 12],
+    ['   Loc: [tst_math.cpp(12)]', 12, 'tst_math.cpp', 12]
+  ])('reads the line Qt Test prints in %s', (lineText, hoverColumn, pathText, line) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
+    [
+      "C:\\jobs\\deploy.vbs(3, 1) Microsoft VBScript runtime error: Type mismatch: 'CInt'",
+      12,
+      'C:\\jobs\\deploy.vbs',
+      3,
+      1
+    ],
+    ['C:\\my jobs\\a.vbs(13, 5) Deploy tool: No config', 14, 'C:\\my jobs\\a.vbs', 13, 5],
+    [
+      'C:\\jobs\\run.vbs(3, 1) (null): The system cannot find the file specified. ',
+      12,
+      'C:\\jobs\\run.vbs',
+      3,
+      1
+    ],
+    ['C:\\jobs\\job.wsf(3, 2) Microsoft VBScript runtime error: x', 12, 'C:\\jobs\\job.wsf', 3, 2]
+  ])('reads the location cscript prints in %s', (lineText, hoverColumn, pathText, line, column) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+  })
+
+  it.each([
+    ['/app/src/server.nim(28) parseConfig', 8, '/app/src/server.nim', 28, null],
+    ['src/app.nim(36)          app', 6, 'src/app.nim', 36, null],
+    ['C:\\my app\\src\\app.nim(12) app', 14, 'C:\\my app\\src\\app.nim', 12, null],
+    ['/app/src/app.nim(12) at module app', 8, '/app/src/app.nim', 12, null],
+    [
+      '/app/src/app.nim(14, 26) template/generic instantiation from here',
+      8,
+      '/app/src/app.nim',
+      14,
+      26
+    ],
+    [
+      'Error: unhandled exception: /app/src/app.nim(3, 8) `a == b`  [AssertionDefect]',
+      32,
+      '/app/src/app.nim',
+      3,
+      8
+    ]
+  ])('reads the location Nim prints in %s', (lineText, hoverColumn, pathText, line, column) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+  })
+
+  it.each([
+    ['./Photos(3)', 4],
+    ['see src/report.pdf(3) for more', 6],
+    ['see [src/report.pdf(3)] for more', 7]
+  ])('reads no line from a parenthesized number in %s', (lineText, hoverColumn) => {
+    expect(readingsAt(lineText, hoverColumn).map(({ line }) => line)).toEqual([null])
+  })
+
+  it.each([
     ['src/main.f90:4.12:', 5, 'src/main.f90', 4, 13],
     ['/home/u/app/Main.F90:4.12-15:', 12, '/home/u/app/Main.F90', 4, 13],
     ['./src/legacy.f:3.4-9:', 3, './src/legacy.f', 3, 5],

@@ -62,6 +62,7 @@ export function createAccountSwitchController(
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
   const begin = (
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
+    attributionCurrent: (id: string) => boolean,
     scopedSessionIds?: ReadonlySet<string>
   ) => {
     const active = verdicts.active
@@ -164,11 +165,24 @@ export function createAccountSwitchController(
                 : candidateKeys[i]
             )
             .join(',')}`
-          const record = (m?: Extract<typeof result, AutomaticAccountSwitchCut>) =>
-            verdicts.recordCandidates(candidates, m, isMovedBySwitch, processedKeys, released)
+          const record = (
+            batchCuts: readonly AutomaticAccountSwitchCut[],
+            moved?: Extract<typeof result, AutomaticAccountSwitchCut>
+          ) => {
+            const changed = verdicts.recordCandidates(
+              batchCuts,
+              moved,
+              (c) =>
+                isCurrent(c) && (attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'),
+              deferredKeys,
+              processedKeys,
+              released
+            )
+            movedAny ||= changed
+          }
           const prior = skipped.get(provider)
           if (prior && prior.stamp === stamp && now < prior.until) {
-            record()
+            record(candidates)
             continue
           }
           const commitAtCut = <T>(trigger: AutomaticAccountSwitchCut, run: () => Promise<T>) =>
@@ -193,7 +207,7 @@ export function createAccountSwitchController(
                   : !read.signedOut
                 const currentCut =
                   sameSignedOut &&
-                  read.chain === 0 &&
+                  read.chain === trigger.cut.chain &&
                   read.switchOnly === trigger.cut.switchOnly &&
                   read.turnEndedAt === trigger.cut.turnEndedAt &&
                   usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)
@@ -219,16 +233,16 @@ export function createAccountSwitchController(
           const decided = takeDeferredSwitchCuts(result, candidates, candidateKeys, deferredKeys)
           trackChatAccountSwitchAttempt(provider, store.hostId, decided, result, failed)
           const canNote = (cut: AutomaticAccountSwitchCut) =>
-            cut.cut.turnEndedAt > adapter.after() && isCurrent(cut)
+            cut.cut.turnEndedAt > adapter.after() &&
+            isCurrent(cut) &&
+            (!!moved || attributionCurrent(cut.id))
           const wroteReasons =
             result && 'reasons' in result && active()
               ? await notes.writeResult(result, adapter.label, canNote)
               : true
           if (moved) {
-            const movedList = moved.handled?.length ? moved.handled : [moved]
-            movedAny ||= movedList.some((c) => !verdicts.wasSwitched(c.id, c.cut))
             skipped.delete(provider)
-            record(moved)
+            record(candidates, moved)
             if (active()) {
               await notes.writeResult(moved, adapter.label, canNote)
             }
@@ -239,7 +253,7 @@ export function createAccountSwitchController(
                 until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
               })
             }
-            verdicts.recordCandidates(decided, undefined, isMovedBySwitch, processedKeys, released)
+            record(decided)
           }
         }
         await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released, {

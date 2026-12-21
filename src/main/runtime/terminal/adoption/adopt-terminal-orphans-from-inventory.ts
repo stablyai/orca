@@ -1,3 +1,5 @@
+import { shownTerminalHandle } from '../../session-lifecycle/projection/mobile-terminal-ready-pty'
+import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
@@ -25,6 +27,8 @@ import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-work
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 
 export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends OrcaRuntimeWithSubscribeToTerminalResize {
+  protected abstract getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost
+
   protected abstract issueHandle(
     leaf: RuntimeLeafRecord,
     context?: TerminalIdentityReadContext
@@ -196,12 +200,12 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     this.assertGraphReady()
 
     // Why: every terminal tab has an activeLeafId, so the tab loop alone picks the leftmost tab.
-    const shown =
-      targetWorktreeId && !options.requireUnambiguous
-        ? await this.findShownTerminal(targetWorktreeId)
-        : null
-    if (shown) {
-      return shown
+    if (targetWorktreeId && !options.requireUnambiguous) {
+      const snapshot = this.mobileSessionTabsByWorktree.get(targetWorktreeId)
+      const shown = snapshot && shownTerminalHandle(snapshot, this.getMobileSessionProjectionHost())
+      if (shown) {
+        return shown
+      }
     }
 
     // Prefer last-focused panes only outside identity claims.

@@ -25,6 +25,7 @@ export type BackendDocument = {
   frameToken: string | null
   token: string
   id: string
+  terminalAdmitted?: boolean
   identity: Identity
   isCurrent(): boolean
   retire(reason?: RetirementReason): void
@@ -47,6 +48,7 @@ function readFrameToken(frame: { readonly frameToken?: string } | null | undefin
 
 export type BackendDocumentPortBrokerDeps = {
   isDesiredRunning: () => boolean
+  tracksTerminalWindows?: boolean
   onActivity: () => void
   onDocumentRetired: (documentId: string, reason: RetirementReason) => void
   acquireReady: (purpose: BackendConnectionPurpose) => {
@@ -66,6 +68,7 @@ export type BackendDocumentPortBrokerDeps = {
  */
 export class BackendDocumentPortBroker {
   private readonly documents = new Map<number, BackendDocument>()
+  private readonly closeObservers = new Map<number, (closed: boolean) => void>()
   private readonly admitRequest: typeof admitBackendPortRequest
   private readonly createMessageChannel: BackendPortChannelFactory
 
@@ -89,6 +92,9 @@ export class BackendDocumentPortBroker {
   retireAll(): void {
     for (const document of Array.from(this.documents.values())) {
       document.retire('closed')
+    }
+    for (const finish of this.closeObservers.values()) {
+      finish(true)
     }
   }
 
@@ -202,6 +208,9 @@ export class BackendDocumentPortBroker {
       contents.off('dom-ready', onReplacementCheck)
       contents.off('render-process-gone', replaced)
       contents.off('destroyed', closed)
+      if (reason === 'replaced' && document.terminalAdmitted) {
+        this.observeWindowClose(document)
+      }
       this.deps.onDocumentRetired(document.id, reason)
     }
     const onFrameNavigate = (
@@ -231,6 +240,20 @@ export class BackendDocumentPortBroker {
     return document
   }
 
+  // An admitted window can close after a crash, before a replacement document connects.
+  private observeWindowClose({ contents, id }: BackendDocument): void {
+    const closed = (): void => finish(true)
+    const finish = (notify: boolean): void => {
+      contents.off('destroyed', closed)
+      this.closeObservers.delete(contents.id)
+      if (notify) {
+        this.deps.onDocumentRetired(id, 'closed')
+      }
+    }
+    this.closeObservers.set(contents.id, finish)
+    contents.once('destroyed', closed)
+  }
+
   private deliverPort(
     child: Pick<UtilityProcess, 'postMessage'>,
     document: BackendDocument,
@@ -249,6 +272,10 @@ export class BackendDocumentPortBroker {
       port2.close()
       document.retire()
       throw error
+    }
+    if (this.deps.tracksTerminalWindows && document.identity.trust === 'full') {
+      document.terminalAdmitted = true
+      this.closeObservers.get(document.contents.id)?.(false)
     }
     const delivery: BackendPortDelivery = { token: document.token, incarnation }
     try {

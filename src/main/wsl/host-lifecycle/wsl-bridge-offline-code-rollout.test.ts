@@ -1,5 +1,5 @@
-// The bridge offline rollout once a release raises it from 0: shipped here at 5 percent, under
-// Stage 2's 10, by the same install bucket.
+// The bridge offline rollout in code, mocked here at 5 percent, under
+// Stage 2's percent, by the same install bucket.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,7 +31,7 @@ const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 // Where the move orchestrator runs, with the WSL hosts setting on and automatic moves allowed.
 const CAN_MOVE = true
 const INSIDE = installWithBucket((bucket) => bucket < 5)
-// In Stage 2 (10 percent), outside the bridge's 5.
+// In Stage 2, outside the bridge's 5.
 const STAGE2_ONLY = installWithBucket((bucket) => bucket >= 5 && bucket < 10)
 
 describe('the bridge offline rollout in code', () => {
@@ -47,6 +47,7 @@ describe('the bridge offline rollout in code', () => {
     vi.unstubAllEnvs()
     resetWslBridgeOfflineForTests()
     resetWslBridgeOfflineRolloutForTests()
+    resetWslMoveAutoMoveForTests()
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
