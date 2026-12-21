@@ -718,4 +718,55 @@ describe('windows-environment-registry', () => {
       { failed: false, segments: ['C:\\new'] }
     ])
   })
+
+  it('preserves inherited session overrides when a key absent at startup is later added and removed', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let hkcu: MockHive = {}
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hkcu }))
+    primeWindowsEnvironmentRegistryBaseline({ env: { FOO: 'session' } })
+
+    hkcu = { FOO: regSz('FOO', 'registry') }
+    invalidatePersistedWindowsPathCache()
+    const appliedEnv: NodeJS.ProcessEnv = { FOO: 'session' }
+    applyWindowsRegistryEnvironment(appliedEnv)
+    expect(appliedEnv.FOO).toBe('registry')
+
+    hkcu = {}
+    invalidatePersistedWindowsPathCache()
+
+    const sessionEnv: NodeJS.ProcessEnv = { FOO: 'session' }
+    applyWindowsRegistryEnvironment(sessionEnv)
+    expect(sessionEnv.FOO).toBe('session')
+
+    const registryEnv: NodeJS.ProcessEnv = { FOO: 'registry' }
+    applyWindowsRegistryEnvironment(registryEnv)
+    expect('FOO' in registryEnv).toBe(false)
+  })
+
+  it('preserves inherited REG_EXPAND_SZ values when HKLM cannot be read while still applying HKCU changes', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let hklm: MockHive = { JAVA_OPTS: regSz('JAVA_OPTS', '-Xmx2g') }
+    let hkcu: MockHive = {
+      JAVA_OPTS: regExpandSz('JAVA_OPTS', '%JAVA_OPTS% -Dfoo'),
+      PLAIN: regSz('PLAIN', 'v1')
+    }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hklm, hkcu }))
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hklm = new Error('ERROR_ACCESS_DENIED')
+    hkcu = {
+      JAVA_OPTS: regExpandSz('JAVA_OPTS', '%JAVA_OPTS% -Dfoo'),
+      PLAIN: regSz('PLAIN', 'v2'),
+      HKCU_NEW: regSz('HKCU_NEW', 'added')
+    }
+    invalidatePersistedWindowsPathCache()
+
+    const env: NodeJS.ProcessEnv = { JAVA_OPTS: '-Xmx2g -Dfoo', PLAIN: 'v1' }
+    applyWindowsRegistryEnvironment(env)
+    expect(env).toEqual({
+      JAVA_OPTS: '-Xmx2g -Dfoo',
+      PLAIN: 'v2',
+      HKCU_NEW: 'added'
+    })
+  })
 })

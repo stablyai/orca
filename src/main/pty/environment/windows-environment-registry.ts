@@ -7,8 +7,7 @@ import {
 } from '../../windows/windows-native-registry'
 import {
   resolveMergedRegistryValues,
-  type WindowsRegistryEnvEntry,
-  type WindowsRegistryHiveEntries
+  type WindowsRegistryEnvEntry
 } from './windows-environment-registry-expansion'
 import {
   __setWindowsRegistryReaderLoaderForTests,
@@ -32,7 +31,7 @@ export type WindowsRegistryEnvironmentOptions = {
 }
 
 let registryLoaderOverride: RegistryLoader | null | undefined
-let moduleKnownPersistedKeys: Set<string> | undefined
+let moduleKnownPersistedValues: Map<string, Set<string>> | undefined
 let moduleBaselineValues: Map<string, string> | undefined
 
 // Require the worker global too: leaked VITEST=true must not disable reads in real apps.
@@ -78,14 +77,7 @@ function parseHiveEntries(
   return entries
 }
 
-function readSnapshot(options?: WindowsRegistryEnvironmentOptions): {
-  hklmOk: boolean
-  hkcuOk: boolean
-  volatileKeys: ReadonlySet<string>
-  hives: WindowsRegistryHiveEntries
-  merged: Map<string, WindowsRegistryEnvEntry>
-  useModuleState: boolean
-} | null {
+function readSnapshot(options?: WindowsRegistryEnvironmentOptions) {
   const useModuleState = options?.loader === undefined
   if (useModuleState && registryLoaderOverride === undefined && isVitestWorker()) {
     return null
@@ -114,12 +106,13 @@ function readSnapshot(options?: WindowsRegistryEnvironmentOptions): {
   }
 }
 
-function recordKnownPersistedKeys(merged: ReadonlyMap<string, WindowsRegistryEnvEntry>): void {
-  // Retain every key ever seen so subsequent spawns copying frozen process.env still delete removed ones.
-  const known = (moduleKnownPersistedKeys ??= new Set())
-  for (const upper of merged.keys()) {
-    known.add(upper)
-  }
+function recordPersistedValue(upper: string, value: string): void {
+  const known = (moduleKnownPersistedValues ??= new Map())
+  known.set(upper, (known.get(upper) ?? new Set<string>()).add(value))
+}
+
+function recordPersistedValues(resolved: ReadonlyMap<string, string>): void {
+  resolved.forEach((value, upper) => recordPersistedValue(upper, value))
 }
 
 /** Captures startup registry keys and expanded values so later additions, changes, and deletions are detected. */
@@ -138,8 +131,9 @@ export function primeWindowsEnvironmentRegistryBaseline(options?: {
   }
   const snapshot = readSnapshot(options)
   if (snapshot && snapshot.useModuleState && snapshot.hklmOk && snapshot.hkcuOk) {
-    moduleBaselineValues = resolveMergedRegistryValues(snapshot.hives, options?.env ?? process.env)
-    recordKnownPersistedKeys(snapshot.merged)
+    const resolved = resolveMergedRegistryValues(snapshot.hives, options?.env ?? process.env)
+    moduleBaselineValues = resolved
+    recordPersistedValues(resolved)
   }
 }
 
@@ -157,23 +151,19 @@ export function applyWindowsRegistryEnvironment(
   }
   try {
     const { hklmOk, hkcuOk, volatileKeys, hives, merged, useModuleState } = snapshot
-    if (useModuleState && hklmOk && hkcuOk) {
-      if (moduleKnownPersistedKeys && moduleBaselineValues) {
-        for (const key of Object.keys(env)) {
-          const upper = key.toUpperCase()
-          if (
-            !merged.has(upper) &&
-            !volatileKeys.has(upper) &&
-            moduleKnownPersistedKeys.has(upper)
-          ) {
-            const baselineValue = moduleBaselineValues.get(upper)
-            if (baselineValue === undefined || env[key] === baselineValue) {
-              delete env[key]
-            }
-          }
+    if (useModuleState && hklmOk && hkcuOk && moduleKnownPersistedValues && moduleBaselineValues) {
+      for (const key of Object.keys(env)) {
+        const upper = key.toUpperCase()
+        const value = env[key]
+        if (
+          typeof value === 'string' &&
+          !merged.has(upper) &&
+          !volatileKeys.has(upper) &&
+          moduleKnownPersistedValues.get(upper)?.has(value)
+        ) {
+          delete env[key]
         }
       }
-      recordKnownPersistedKeys(merged)
     }
 
     const existingKeysByUpper = new Map<string, string[]>()
@@ -187,6 +177,9 @@ export function applyWindowsRegistryEnvironment(
     const explicitKeysByUpper = new Map<string, string>()
     const effectiveOverrides = new Map<string, string>()
     const registryResolved = resolveMergedRegistryValues(hives, env)
+    if (useModuleState && hklmOk && hkcuOk) {
+      recordPersistedValues(registryResolved)
+    }
     const keptInherited = new Set<string>()
     for (const [upper, entry] of merged) {
       const existingKeys = existingKeysByUpper.get(upper) ?? []
@@ -195,6 +188,7 @@ export function applyWindowsRegistryEnvironment(
       const keep =
         existingKeys.length > 0 &&
         (!hkcuOk ||
+          (!hklmOk && entry.expand) ||
           !useModuleState ||
           moduleBaselineValues === undefined ||
           (moduleBaselineValues.has(upper) && moduleBaselineValues.get(upper) === currentValue))
@@ -237,7 +231,11 @@ export function applyWindowsRegistryEnvironment(
       for (const key of existingKeys) {
         delete env[key]
       }
-      env[targetKey] = finalResolved.get(upper) ?? entry.value
+      const nextValue = finalResolved.get(upper) ?? entry.value
+      env[targetKey] = nextValue
+      if (useModuleState && hklmOk && hkcuOk) {
+        recordPersistedValue(upper, nextValue)
+      }
     }
 
     if (useModuleState && hklmOk && hkcuOk && moduleBaselineValues === undefined) {
@@ -269,9 +267,10 @@ export function applyWindowsRegistryEnvironmentDelta(
     const registryResolved = resolveMergedRegistryValues(hives, inheritedBaseEnv)
     if (moduleBaselineValues === undefined) {
       moduleBaselineValues = registryResolved
-      recordKnownPersistedKeys(merged)
+      recordPersistedValues(registryResolved)
       return
     }
+    recordPersistedValues(registryResolved)
     const inheritedByUpper = new Map<string, string>()
     for (const [key, value] of Object.entries(inheritedBaseEnv)) {
       const upper = key.toUpperCase()
@@ -305,7 +304,9 @@ export function applyWindowsRegistryEnvironmentDelta(
       }
       const currentValue = registryResolved.get(upper) ?? entry.value
       if (!moduleBaselineValues.has(upper) || moduleBaselineValues.get(upper) !== currentValue) {
-        targetEnv[entry.name] = finalResolved.get(upper) ?? entry.value
+        const nextValue = finalResolved.get(upper) ?? entry.value
+        targetEnv[entry.name] = nextValue
+        recordPersistedValue(upper, nextValue)
       }
     }
   } catch {
@@ -317,7 +318,7 @@ export function __setWindowsEnvironmentRegistryLoaderForTests(
   loader: RegistryLoader | null | undefined
 ): void {
   registryLoaderOverride = loader
-  moduleKnownPersistedKeys = undefined
+  moduleKnownPersistedValues = undefined
   moduleBaselineValues = undefined
   __setWindowsRegistryReaderLoaderForTests(loader)
 }
