@@ -1,3 +1,4 @@
+import type { RuntimeConstructionDependencies } from '../../../runtime/construction/runtime-construction-dependencies'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   agentSessionAccountHome,
@@ -127,12 +128,24 @@ export function codexReplayAccountMatches(
   )
 }
 
-export function codexReplayHomeGuard(fence: AgentSessionAccountHome | undefined) {
-  return fence
-    ? (path: string | null) => {
+type PrepareHome = NonNullable<RuntimeConstructionDependencies['prepareCodexStructuredLaunch']>
+export function fencedCodexLaunchPreparer(
+  prepare: PrepareHome | null,
+  fence?: AgentSessionAccountHome
+): PrepareHome | null {
+  if (!fence) {
+    return prepare
+  }
+  if (!prepare) {
+    throw launchAccountFencedError()
+  }
+  return (input) =>
+    prepare({
+      ...input,
+      assertHome: (path) => {
         if (!codexReplayAccountMatches(fence, { codexHome: path })) {
           throw launchAccountFencedError()
         }
       }
-    : undefined
+    })
 }

@@ -42,7 +42,6 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     if (!registration) {
       return null
     }
-    const prepareCodex = this.prepareCodexStructuredLaunchFn
     return async ({ launchEnv, location }, permissionMode?: string) =>
       registration.resolveAccountHome(
         {
@@ -59,13 +58,10 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
         },
         {
           getClaudeConfigDirectory: (target) => this.accounts.getClaudeConfigDirectory(target),
-          prepareCodexLaunchHome: prepareCodex
-            ? (input) =>
-                prepareCodex({
-                  ...input,
-                  assertHome: codexAccount.codexReplayHomeGuard(accountFence)
-                })
-            : null,
+          prepareCodexLaunchHome: codexAccount.fencedCodexLaunchPreparer(
+            this.prepareCodexStructuredLaunchFn,
+            accountFence
+          ),
           readCodexLaunchHome: this.resolveCodexStructuredLaunchHomeFn,
           workspaceTrustSettings: () => this.requireStore().getSettings(),
           workspaceTrustRepoDecision: (launchLocation) =>
