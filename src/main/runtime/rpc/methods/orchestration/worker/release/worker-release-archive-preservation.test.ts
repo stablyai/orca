@@ -1,6 +1,7 @@
 import { writeFileSync, rmSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import { releaseRemoteAttachment } from '../../../../../orchestration/legacy-remote/federated-worker-release-host'
 import {
   createWorkerReleaseFixture,
   deferred,
@@ -264,6 +265,33 @@ describe('worker release archive preservation (#19219)', () => {
       f.call('orchestration.workerRead', { dispatch: dispatchId, source: 'terminal' })
     ).rejects.toMatchObject({ code: 'worker_identity_changed' })
 
+    // A stored transcript-only archive on a retained missing worker keeps source: 'terminal' failing with worker_identity_changed.
+    f.db.storeWorkerTerminalArchiveBeforeStop({
+      dispatchId,
+      resourceId: resource.id,
+      kind: 'transcript_pin',
+      content: JSON.stringify({
+        version: 3,
+        agent: 'claude',
+        sessionId,
+        transcriptPath
+      }),
+      archiveSource: 'transcript',
+      archiveStatus: 'captured'
+    })
+    await expect(
+      f.call('orchestration.workerRead', { dispatch: dispatchId, source: 'terminal' })
+    ).rejects.toMatchObject({ code: 'worker_identity_changed' })
+    expect(
+      JSON.stringify(
+        await f.call('orchestration.workerRead', { dispatch: dispatchId, source: 'transcript' })
+      )
+    ).toContain('post-worktree-rm transcript')
+    expect(
+      JSON.stringify(await f.call('orchestration.workerRead', { dispatch: dispatchId }))
+    ).toContain('post-worktree-rm transcript')
+    f.db.db.prepare('DELETE FROM worker_terminal_archives WHERE dispatch_id = ?').run(dispatchId)
+
     // A settled worker whose terminal resolved to a different incarnation still fails.
     f.terminalBack()
     vi.mocked(f.runtime.getTerminalProcessIncarnation).mockReturnValue(
@@ -291,5 +319,100 @@ describe('worker release archive preservation (#19219)', () => {
     } finally {
       fActive.db.close()
     }
+  })
+
+  it('returns retained and does not mark a remote attachment released if Keep open wins during closeTerminal', async () => {
+    const f = setup()
+    const dispatchId = 'ctx_remote_keep_open_race'
+    const worktreeId = 'repo::/wt/remote-keep-open'
+    const remoteHandle = 'term_remote_worker'
+    const remoteIncarnation = 'pty-remote:22222222-2222-4222-8222-222222222222'
+    f.db.createRemoteDispatchAttachment({
+      runId: f.activeRunId,
+      dispatchId,
+      taskId: 't_keep_open_race',
+      homePeerFingerprint: 'peer_home',
+      protocolVersion: 1,
+      runtimeEpoch: 'epoch_remote',
+      mutationReceipt: {
+        callerFingerprint: 'peer_home',
+        requestId: 'req_keep_open_race',
+        method: 'orchestration.federationAttachStart',
+        payloadHash: 'h_keep_open_race'
+      }
+    })
+    f.db.prepareRemoteAttachmentAuthority({
+      dispatchId,
+      paneKey: workerPaneKey,
+      processIncarnation: remoteIncarnation,
+      worktreeId,
+      terminalHandle: remoteHandle,
+      setupState: 'completed',
+      effects: [
+        {
+          kind: 'worktree',
+          action: 'created_top_level',
+          id: worktreeId,
+          hostScope: JSON.stringify({ kind: 'local', hostId: 'local' })
+        },
+        { kind: 'terminal', role: 'agent', action: 'created', id: remoteHandle }
+      ],
+      hostScope: 'local',
+      terminalOwnership: 'created'
+    })
+    f.db.recordRemoteAttachmentStage({
+      dispatchId,
+      stage: 'ready',
+      state: 'succeeded'
+    })
+    vi.spyOn(f.runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+      handle === remoteHandle ? workerPaneKey : null
+    )
+    vi.spyOn(f.runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
+      handle === remoteHandle ? remoteIncarnation : null
+    )
+    const closing = deferred<{ handle: string; tabId: string; ptyKilled: boolean }>()
+    vi.mocked(f.runtime.closeTerminal).mockImplementationOnce(() => closing.promise)
+
+    const releasePromise = releaseRemoteAttachment({
+      runtime: f.runtime,
+      attachment: f.db.getRemoteDispatchAttachment(dispatchId)!,
+      observation: {
+        exact: true,
+        status: 'live',
+        terminal: {
+          handle: remoteHandle,
+          ptyId: 'pty-remote',
+          worktreeId,
+          worktreePath: '/wt/remote-keep-open',
+          branch: 'main',
+          tabId: 'tab-remote',
+          leafId: 'leaf-remote',
+          title: 'worker',
+          connected: true,
+          writable: true,
+          lastOutputAt: null,
+          preview: '',
+          paneRuntimeId: 1,
+          rendererGraphEpoch: 1
+        }
+      }
+    })
+    await vi.waitFor(() => expect(f.runtime.closeTerminal).toHaveBeenCalledTimes(1))
+    const resource = f.db.getWorkerTerminalResourceByOwner(dispatchId)!
+    f.db.db
+      .prepare(
+        "UPDATE worker_terminal_resources SET release_state = 'retained', retained_reason = 'user_kept' WHERE id = ?"
+      )
+      .run(resource.id)
+    closing.resolve({ handle: remoteHandle, tabId: 'tab-remote', ptyKilled: true })
+
+    await expect(releasePromise).resolves.toMatchObject({
+      dispatchId,
+      state: 'retained',
+      reason: 'user_kept',
+      processAction: 'closed_agent_terminal'
+    })
+    expect(f.db.getRemoteDispatchAttachment(dispatchId)?.stage).not.toBe('released')
   })
 })

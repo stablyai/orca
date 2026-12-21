@@ -84,17 +84,16 @@ export async function readSettledMissingWorkerOutput(args: {
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   }
-  if (db.hasWorkerTerminalArchive(dispatchId)) {
-    return readArchivedWorkerOutput({
-      db,
-      dispatchId,
-      workerState,
-      resource,
-      source,
-      cursor,
-      limit,
-      liveness: 'unverifiable'
-    })
+  const readBase = { db, dispatchId, workerState, resource, source, cursor, limit }
+  const archive = db.getWorkerTerminalArchive(dispatchId)
+  if (archive) {
+    if (
+      source === 'terminal' &&
+      (archive.kind !== 'terminal_tail' || isWorkerOutputReference(archive))
+    ) {
+      return null
+    }
+    return readArchivedWorkerOutput({ ...readBase, liveness: 'unverifiable' })
   }
   if (source === 'terminal') {
     return null
@@ -106,7 +105,7 @@ export async function readSettledMissingWorkerOutput(args: {
   }
   const { kind, content } = releaseCommitFieldsForCapturedArchive(saved)
   return readReleasedWorkerOriginal(
-    { db, dispatchId, workerState, resource, source, cursor, limit, liveness: 'unverifiable' },
+    { ...readBase, liveness: 'unverifiable' },
     {
       dispatch_id: dispatchId,
       resource_id: resource.id,

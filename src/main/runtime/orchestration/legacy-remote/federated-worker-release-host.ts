@@ -20,7 +20,7 @@ import { WorkerTerminalReleaseSingleFlight } from '../../rpc/methods/orchestrati
 import { yieldAutoReleaseToWorkingAgent } from '../terminal-authority/release/worker-terminal-auto-release-working-yield'
 import {
   archiveSummary,
-  retainedReason
+  receiptForUnchangedRelease
 } from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
 import type { WorkerReleaseReceipt } from '../../rpc/methods/orchestration/worker/release/worker-release-completion'
 import { releaseUnknownRecovery } from '../../rpc/methods/orchestration/worker/release/worker-release-unknown-recovery'
@@ -192,10 +192,10 @@ async function completeRemoteAttachmentRelease(
     }
   }
   const liveness =
-    observation.status === 'unverifiable'
-      ? 'unverifiable'
-      : observation.status === 'exited'
-        ? 'exited'
+    observation.status === 'exited'
+      ? 'exited'
+      : observation.status === 'unverifiable'
+        ? 'unverifiable'
         : 'live'
   let committed
   let output
@@ -243,13 +243,7 @@ async function completeRemoteAttachmentRelease(
       ? db.revertWorkerTerminalReleaseToRetained(resource.id, 'identity_unproven')
       : yieldAutoReleaseToWorkingAgent(runtime, current)
   if (!isStillReleasing(releasing)) {
-    return {
-      dispatchId: attachment.dispatch_id,
-      state: 'retained',
-      reason: retainedReason(releasing),
-      processAction: 'none',
-      archive: archiveSummary(releasing)
-    }
+    return receiptForUnchangedRelease(attachment.dispatch_id, releasing)
   }
   const withOutput = (nextLiveness: 'live' | 'unverifiable' | 'exited') =>
     output ? { output: projectArchivedOutputLiveness(output, nextLiveness) } : {}
@@ -290,19 +284,26 @@ async function completeRemoteAttachmentRelease(
       }
     }
   }
+  const processAction =
+    observation.status === 'exited' ? 'closed_exited_terminal' : 'closed_agent_terminal'
   const released = settleWorkerTerminalReleaseWithArchive(
     db,
     resource.id,
     attachment.dispatch_id,
     archive
   )
+  if (
+    released.owner_dispatch_id !== attachment.dispatch_id ||
+    released.release_state !== 'released'
+  ) {
+    return receiptForUnchangedRelease(attachment.dispatch_id, released, processAction)
+  }
   db.recordRemoteAttachmentStage({ dispatchId: attachment.dispatch_id, stage: 'released' })
   await closeWorkerBoundTerminals(runtime, db, resource.origin_dispatch_id)
   return {
     dispatchId: attachment.dispatch_id,
     state: 'released',
-    processAction:
-      observation.status === 'exited' ? 'closed_exited_terminal' : 'closed_agent_terminal',
+    processAction,
     archive: archiveSummary(released),
     ...withOutput('exited')
   }
