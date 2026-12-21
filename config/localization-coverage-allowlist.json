@@ -30,28 +30,28 @@
   {
     "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
     "kind": "object-property:keywords",
-    "text": "\uc5b8\uc5b4",
+    "text": "언어",
     "dynamic": false,
     "count": 1
   },
   {
     "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
     "kind": "object-property:keywords",
-    "text": "\u8a00\u8a9e",
+    "text": "言語",
     "dynamic": false,
     "count": 1
   },
   {
     "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
     "kind": "object-property:keywords",
-    "text": "\u8a9e\u8a00",
+    "text": "語言",
     "dynamic": false,
     "count": 1
   },
   {
     "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
     "kind": "object-property:keywords",
-    "text": "\u8bed\u8a00",
+    "text": "语言",
     "dynamic": false,
     "count": 1
   },
@@ -135,7 +135,7 @@
   {
     "filePath": "src/renderer/src/component-fixtures/component-fixture-explorer.tsx",
     "kind": "jsx-text",
-    "text": "fixtures \u00b7 files named *.fixture.tsx under src/renderer/src",
+    "text": "fixtures · files named *.fixture.tsx under src/renderer/src",
     "dynamic": false,
     "count": 1
   },
@@ -228,7 +228,7 @@
   {
     "filePath": "src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx",
     "kind": "jsx-text",
-    "text": "\u00b7 ~/projects/acme-web",
+    "text": "· ~/projects/acme-web",
     "dynamic": false,
     "count": 1,
     "reason": "Literal sample workspace path and CLI separator in the terminal still; paths are not translated."
@@ -260,7 +260,7 @@
   {
     "filePath": "src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx",
     "kind": "jsx-text",
-    "text": "\u23bf Read 84 lines",
+    "text": "⎿ Read 84 lines",
     "dynamic": false,
     "count": 1,
     "reason": "Actual Claude CLI tool-result line in the terminal still; preserve the illustrative output and line count."
@@ -464,7 +464,7 @@
   {
     "filePath": "src/renderer/src/components/bots/telegram/BotTelegramSetupSteps.tsx",
     "kind": "jsx-attribute:placeholder",
-    "text": "123456789:ABC\u2026",
+    "text": "123456789:ABC…",
     "dynamic": false,
     "count": 1,
     "reason": "Shape of a Telegram bot token, not prose."
@@ -655,7 +655,7 @@
     "filePath": "src/renderer/src/components/quibo-sidebars/OrgSwitcher.tsx",
     "kind": "jsx-attribute:aria-label",
     "text": "Organisation:",
-    "dynamic": false,
+    "dynamic": true,
     "count": 1
   },
   {
