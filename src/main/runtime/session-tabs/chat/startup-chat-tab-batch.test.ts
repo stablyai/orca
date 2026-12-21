@@ -1,8 +1,12 @@
 import { afterEach, expect, it } from 'vitest'
 import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import { emptyTerminalSessionProfile } from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { ChatTabChange } from './agent-session-tab-layout'
-import { filterRestorableStartupChatTabChanges } from './startup-chat-tab-batch'
+import {
+  buildPartitionChatTabBatches,
+  filterRestorableStartupChatTabChanges
+} from './startup-chat-tab-batch'
 
 const KEY = 'folder:folder-1'
 const OPEN: ChatTabChange = { open: { sessionId: 'session-1', agent: 'claude', tabId: 'chat-1' } }
@@ -37,4 +41,58 @@ it("restores a row-less moved folder's chat", async () => {
   )
 
   expect(entries).toEqual([{ worktreeId: KEY, changes: [OPEN] }])
+})
+
+it('ignores a detached activeGroupId hidden by ownerPlacementVisibilityFor while honoring explicit placement', () => {
+  const workspace = {
+    worktreeId: KEY,
+    groups: [
+      { id: 'g-owner', tabOrder: ['t-owner'] },
+      { id: 'g-detached', tabOrder: ['t-detached'] }
+    ],
+    tabs: []
+  }
+  const batches = buildPartitionChatTabBatches(
+    [
+      { worktreeId: KEY, change: OPEN },
+      {
+        worktreeId: KEY,
+        change: {
+          open: {
+            sessionId: 'session-2',
+            agent: 'claude',
+            tabId: 'chat-2',
+            placement: { groupId: 'g-detached' }
+          }
+        }
+      }
+    ],
+    {
+      hostIdsForTab: () => [LOCAL_EXECUTION_HOST_ID],
+      tryHostIdForWorktree: () => LOCAL_EXECUTION_HOST_ID,
+      ownerPlacementVisibilityFor: () => ({
+        tab: () => true,
+        group: (groupId) => groupId === 'g-owner'
+      })
+    }
+  )
+
+  expect(batches).toHaveLength(1)
+  const [implicitStep, explicitStep] = batches[0]!.steps
+  const session = JSON.parse(emptyTerminalSessionProfile()).workspaceSession
+  expect(implicitStep!.nextCommand(workspace, 'g-detached', session)).toEqual({
+    type: 'openAgentSessionTab',
+    workspace: KEY,
+    sessionId: 'session-1',
+    agent: 'claude',
+    tabId: 'chat-1'
+  })
+  expect(explicitStep!.nextCommand(workspace, 'g-detached', session)).toEqual({
+    type: 'openAgentSessionTab',
+    workspace: KEY,
+    sessionId: 'session-2',
+    agent: 'claude',
+    tabId: 'chat-2',
+    groupId: 'g-detached'
+  })
 })

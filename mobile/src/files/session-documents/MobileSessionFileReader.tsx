@@ -86,9 +86,6 @@ function FileReaderDocument({
     [doc, language, relativePath, title]
   )
   const [diffSyntax, setDiffSyntax] = useState<DiffSyntaxState | null>(null)
-  const [noteAnnouncement, setNoteAnnouncement] = useState<{ id: number; text: string } | null>(
-    null
-  )
   const [activeCommentLine, setActiveCommentLine] = useState<number | null>(null)
   const [previewMode, setPreviewMode] = useState<MobilePreviewMode>('preview')
   const [keptNote, setKeptNote] = useDurableDraftField(noteDraftKey ?? null, 'note')
@@ -132,17 +129,13 @@ function FileReaderDocument({
         return
       }
       const note = commentDraft
-      void diffCommentActions
-        .onAdd(relativePath, lineNumber, note, (text) => {
-          setNoteAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, text }))
-        })
-        .then((added) => {
-          if (added) {
-            setActiveCommentLine(null)
-            // Only the saved text; a note typed since in a reopened reader stays.
-            setCommentDraft((current) => (current === note ? '' : current))
-          }
-        })
+      void diffCommentActions.onAdd(relativePath, lineNumber, note).then((added) => {
+        if (added) {
+          setActiveCommentLine(null)
+          // Only the saved text; a note typed since in a reopened reader stays.
+          setCommentDraft((current) => (current === note ? '' : current))
+        }
+      })
     },
     [commentDraft, diffCommentActions, relativePath]
   )
@@ -236,21 +229,6 @@ function FileReaderDocument({
         {diffCommentActions ? (
           <View style={styles.diffNotesToolbar}>
             {copyAnnouncement}
-            {Platform.OS === 'web' ? (
-              <View
-                aria-live="polite"
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  width: 1,
-                  height: 1,
-                  overflow: 'hidden',
-                  opacity: 0
-                }}
-              >
-                {noteAnnouncement && <Text key={noteAnnouncement.id}>{noteAnnouncement.text}</Text>}
-              </View>
-            ) : null}
             <View style={styles.diffNotesTitleRow}>
               <MessageSquare size={14} color={colors.textSecondary} strokeWidth={2.2} />
               <Text style={styles.diffNotesTitle}>

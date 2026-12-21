@@ -94,9 +94,18 @@ export function createNearMissMatcher<T>(
     return best?.term
   }
   return (keys) => {
-    const isCommon = isCommonWord
-    if (!isCommon) {
+    const lookup = isCommonWord
+    if (!lookup) {
       return null
+    }
+    const common = new Map<string, boolean>()
+    const isCommon = (key: string): boolean => {
+      let found = common.get(key)
+      if (found === undefined) {
+        found = lookup(key)
+        common.set(key, found)
+      }
+      return found
     }
     const seen = new Map<string, T | undefined>()
     const found = keys.map((key) => {
