@@ -94,6 +94,9 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
 
   // `sameStatus`: only the compare moved, so worktree diffs keyed to the shown status read still hold.
   const buildSnapshot = useEffectEvent(async (status?: GitStatusRead, sameStatus = false) => {
+    // Taken before any early return, so a later reconnect's build never inherits this Retry.
+    const retried = retryBuildRef.current
+    retryBuildRef.current = false
     const generation = loadGenerationRef.current + 1
     loadGenerationRef.current = generation
     const isCurrent = () => generation === loadGenerationRef.current
@@ -158,8 +161,6 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
       }
       // Without a cached read, join the one the status query is making; the compare base starts alongside it.
       // A regular read, not an action's: an effect runs this build, so only a noted open or Retry may wake (E9).
-      const retried = retryBuildRef.current
-      retryBuildRef.current = false
       builtFromRef.current = status ?? AWAITING
       const statusInput = status
         ? Promise.resolve(status)
@@ -312,7 +313,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     const before = queryClient.getQueryData<GitStatusRead>(statusKey)
     // With no rows yet the rebuild reads status itself, as this Retry's live read.
     if (!client || !worktreeReview || before === undefined) {
-      retryBuildRef.current = worktreeReview && client !== null
+      retryBuildRef.current = worktreeReview && client !== null && connState === 'connected'
       setReloadNonce((nonce) => nonce + 1)
       retryFailedDiff()
       return
@@ -331,7 +332,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     }
     retryFailedDiff()
     await rebuilt
-  }, [client, hostId, queryClient, retryFailedDiff, statusKey, target, worktreeReview])
+  }, [client, connState, hostId, queryClient, retryFailedDiff, statusKey, target, worktreeReview])
 
   return { screenState, setScreenState, statusRevision, target, loadReviewData }
 }

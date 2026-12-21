@@ -29,14 +29,14 @@ afterEach(() => {
   }
 })
 
-it("Retry after a remount's refused read wakes", async () => {
+function retryHarness() {
   const client = createFakeRpcClient()
   const queryClient = new QueryClient()
   let retry: () => Promise<void> = async () => {}
-  function Review() {
+  function Review({ connected }: { connected: boolean }) {
     retry = useMobileDiffReviewSnapshot({
       client,
-      connState: 'connected',
+      connState: connected ? 'connected' : 'disconnected',
       hostId: 'host-1',
       worktreeId: 'repo-1::/src/app',
       commitOid: null,
@@ -45,24 +45,52 @@ it("Retry after a remount's refused read wakes", async () => {
     }).loadReviewData
     return null
   }
-  const statusReads = () => client.requests.filter((request) => request.method === 'git.status')
-  await act(async () => {
-    renderer = create(
-      createElement(QueryClientProvider, { client: queryClient }, createElement(Review))
+  const review = (connected: boolean) =>
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(Review, { connected })
     )
+  const statusReads = () => client.requests.filter((request) => request.method === 'git.status')
+  const wakes = () =>
+    statusReads().map((request) => {
+      const params = request.args[1]
+      return typeof params === 'object' && params !== null && 'wakeWslDistro' in params
+    })
+  const refuseReads = () => {
+    for (const request of statusReads()) {
+      request.reject(new Error('stopped'))
+    }
+  }
+  return { review, retry: () => retry(), statusReads, wakes, refuseReads }
+}
+
+it("Retry after a remount's refused read wakes, and a reconnect after it does not", async () => {
+  const { review, retry, statusReads, wakes, refuseReads } = retryHarness()
+  await act(async () => {
+    renderer = create(review(true))
   })
   await vi.waitFor(() => expect(statusReads().length).toBeGreaterThan(0))
-  await act(async () => statusReads()[0]!.reject(new Error('stopped')))
+  await act(async () => refuseReads())
   await act(async () => void retry())
+  await vi.waitFor(() => expect(wakes()).toEqual([false, true]))
+  await act(async () => refuseReads())
+  await act(async () => renderer!.update(review(false)))
+  await act(async () => renderer!.update(review(true)))
 
-  await vi.waitFor(() =>
-    expect(
-      statusReads().map((request) => {
-        const params = request.args[1]
-        return typeof params === 'object' && params !== null && 'wakeWslDistro' in params
-      })
-    ).toEqual([false, true])
-  )
+  await vi.waitFor(() => expect(wakes()).toEqual([false, true, false]))
+})
+
+it('a Retry while waiting for the host leaves the reconnect read passive', async () => {
+  const { review, retry, statusReads, wakes } = retryHarness()
+  await act(async () => {
+    renderer = create(review(false))
+  })
+  await act(async () => void retry())
+  await act(async () => renderer!.update(review(true)))
+
+  await vi.waitFor(() => expect(statusReads().length).toBeGreaterThan(0))
+  expect(wakes()).toEqual([false])
 })
 
 it('a shell remount, the compare setting arriving and a reconnect all read status passively', async () => {
