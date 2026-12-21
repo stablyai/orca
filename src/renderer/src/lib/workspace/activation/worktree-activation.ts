@@ -25,6 +25,7 @@ import {
 } from './worktree-activation-sidebar-filters'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { openFloatingWorkspace } from './worktree-activation-floating'
+import { dismissWorkspaceOverlays } from './workspace-surface-reveal'
 import { findPendingWorktreeCreationId } from '../creation/pending-worktree-creation'
 import { buildActivationStateTransition, recordShownTabFocus } from './worktree-activation-visit'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './folder-workspace-activation'
@@ -48,6 +49,9 @@ export function activateAndRevealWorktreeWithOutcome(
 ): WorkspaceActivationOutcome {
   const state = useAppStore.getState()
   if (isFloatingWorkspaceId(worktreeId)) {
+    if (opts?.fromOwnerRouting) {
+      dismissWorkspaceOverlays(state)
+    }
     return openFloatingWorkspace(state)
   }
   const wt = state.getKnownWorktreeById(worktreeId, opts?.executionHostId)
@@ -61,6 +65,9 @@ export function activateAndRevealWorktreeWithOutcome(
     state.setActivePendingWorktreeCreation(pendingCreationId)
     state.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
     state.setActiveView('terminal')
+    if (opts?.fromOwnerRouting) {
+      dismissWorkspaceOverlays(state)
+    }
     return { opened: { primaryTabId: null } }
   }
   const hasActivationWork = Boolean(
@@ -91,6 +98,9 @@ export function activateAndRevealWorktreeWithOutcome(
   signalWorkspaceActivation()
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
+  }
+  if (opts?.fromOwnerRouting) {
+    dismissWorkspaceOverlays(state)
   }
   noteUserWorkspaceOpen(worktreeId, opts?.navigationIntent)
   const postActivationState = useAppStore.getState()

@@ -21,6 +21,7 @@ import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-r
 import { markVisited, readPreviousActive, recordShownTabFocus } from './worktree-activation-visit'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
+import { dismissWorkspaceOverlays } from './workspace-surface-reveal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type {
   FolderWorkspaceActivationOptions,
@@ -87,6 +88,9 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   signalWorkspaceActivation()
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
+  }
+  if (opts?.fromOwnerRouting) {
+    dismissWorkspaceOverlays(state)
   }
 
   const providesInitialSurface = activationProvidesInitialSurface(opts)

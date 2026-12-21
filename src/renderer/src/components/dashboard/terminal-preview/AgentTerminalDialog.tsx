@@ -57,11 +57,13 @@ function AgentTerminalFrame({
         <span className="inline-flex shrink-0">
           <AgentTypeIcon agentType={card.agentType} size={13} />
         </span>
-        {title}
-        <span className="shrink-0 text-[11px] text-muted-foreground">
-          {formatAgentTypeLabel(card.agentType)} ·{' '}
-          {agentStateLabel(dashboardCardDisplayState(card))}
-        </span>
+        <div className="flex min-w-0 select-text items-center gap-1.5">
+          {title}
+          <span className="shrink-0 text-[11px] text-muted-foreground">
+            {formatAgentTypeLabel(card.agentType)} ·{' '}
+            {agentStateLabel(dashboardCardDisplayState(card))}
+          </span>
+        </div>
         <Button
           type="button"
           variant="ghost"
@@ -99,7 +101,7 @@ function AgentTerminalFrame({
           onRequestClose={() => onOpenChange(false)}
         />
       ) : (
-        <div className="scrollbar-sleek max-h-[calc(100vh-140px)] min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
+        <div className="scrollbar-sleek max-h-[calc(100vh-140px)] min-h-0 flex-1 overflow-y-auto px-2.5 pb-2 select-text">
           <div className="text-[11px] text-muted-foreground">
             {terminalPreviewUnavailableMessage({ hostKind: card.hostKind }, t)}
           </div>

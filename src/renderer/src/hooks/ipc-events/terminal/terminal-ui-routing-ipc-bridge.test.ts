@@ -9,6 +9,11 @@ import { localStructuredSessionVersionByWorktree } from '@/runtime/local-structu
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import {
+  CLOSE_WORKSPACE_BOARD_EVENT,
+  setWorkspaceBoardOpenState
+} from '@/components/sidebar/workspace-board/surface/workspace-board-open-state'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   diffPublishedLayouts,
@@ -51,6 +56,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setWorkspaceBoardOpenState(false)
   for (const unsub of unsubs) {
     unsub()
   }
@@ -280,4 +286,55 @@ describe('main-owned layout frames', () => {
       expect(newHome.lastFocusedAt).toBeUndefined()
     }
   )
+})
+
+describe('overlay dismissal on notification focus (#14419)', () => {
+  it.each([
+    ['another worktree', 'repo-2::/other', 'repo-1::/active'],
+    ['the already-active worktree', 'repo-1::/active', 'repo-1::/active'],
+    ['a folder workspace', 'folder:fw-1', 'repo-1::/active'],
+    ['the floating workspace', FLOATING_TERMINAL_WORKTREE_ID, 'repo-1::/active']
+  ])('closes Dashboard drawer and Workspace Board when focusing %s', (_, targetId, activeId) => {
+    const onCloseBoard = vi.fn()
+    window.addEventListener(CLOSE_WORKSPACE_BOARD_EVENT, onCloseBoard)
+    try {
+      const store = useAppStore.getState()
+      useAppStore.setState({
+        activeWorktreeId: activeId,
+        activeView: 'terminal',
+        agentDashboardDrawerOpen: true,
+        floatingWorkspacePanelOpen: false,
+        settings: store.settings
+          ? { ...store.settings, floatingTerminalEnabled: true }
+          : store.settings
+      })
+      setWorkspaceBoardOpenState(true)
+
+      listeners.get('onFocusTerminal')!({
+        tabId: 'tab-target',
+        worktreeId: targetId
+      })
+
+      expect(useAppStore.getState().agentDashboardDrawerOpen).toBe(false)
+      expect(onCloseBoard).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener(CLOSE_WORKSPACE_BOARD_EVENT, onCloseBoard)
+    }
+  })
+
+  it('closes Dashboard drawer on user-initiated chat focus while leaving inPlace focus alone', () => {
+    useAppStore.setState({ activeWorktreeId: HOME, activeView: 'terminal' })
+    hostLists(['chat-1'], 1, 'chat-1')
+
+    useAppStore.setState({ agentDashboardDrawerOpen: true })
+    focusInPlace('chat-1')
+    expect(useAppStore.getState().agentDashboardDrawerOpen).toBe(true)
+
+    listeners.get('onFocusEditorTab')!({
+      tabId: 'agent-session:chat-1',
+      worktreeId: HOME,
+      userInitiated: true
+    })
+    expect(useAppStore.getState().agentDashboardDrawerOpen).toBe(false)
+  })
 })

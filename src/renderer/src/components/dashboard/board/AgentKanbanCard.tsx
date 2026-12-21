@@ -187,6 +187,17 @@ function sameRepoIcon(a: RepoIcon | null | undefined, b: RepoIcon | null | undef
   return a.src === image.src && a.source === image.source && a.label === image.label
 }
 
+function hasSelectionWithin(container: HTMLElement): boolean {
+  const selection = window.getSelection()
+  if (!selection || selection.isCollapsed || !selection.toString()) {
+    return false
+  }
+  return (
+    (selection.anchorNode !== null && container.contains(selection.anchorNode)) ||
+    (selection.focusNode !== null && container.contains(selection.focusNode))
+  )
+}
+
 type AgentKanbanCardProps = {
   card: DashboardCard
   /** The card repo's icon. null renders the default folder glyph. */
@@ -218,6 +229,22 @@ export const AgentKanbanCard = memo(
     const heading = card.conversationName ?? card.worktreeName
     const worktreeInFooter = card.conversationName !== undefined
 
+    const handleOpenClick = (event: React.MouseEvent<HTMLDivElement>): void => {
+      if (hasSelectionWithin(event.currentTarget)) {
+        return
+      }
+      onOpenTerminal(card)
+    }
+    const handleOpenKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+      if (event.target !== event.currentTarget) {
+        return
+      }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        onOpenTerminal(card)
+      }
+    }
+
     return (
       <div
         // Stable view-transition names animate bucket moves; escape paneKey characters forbidden in custom-ident.
@@ -231,10 +258,12 @@ export const AgentKanbanCard = memo(
               : 'border-border/60 bg-card hover:border-border hover:bg-accent/40'
         )}
       >
-        <button
-          type="button"
-          onClick={() => onOpenTerminal(card)}
-          className="flex w-full flex-col gap-1.5 text-left focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={handleOpenClick}
+          onKeyDown={handleOpenKeyDown}
+          className="flex w-full cursor-pointer select-text flex-col gap-1.5 text-left focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <div className="flex w-full items-center gap-1.5">
             {/* Why: a bare <svg> flex item shrinks with the row. */}
@@ -268,7 +297,7 @@ export const AgentKanbanCard = memo(
               <span className="line-clamp-2">{card.askSummary}</span>
             </div>
           ) : null}
-        </button>
+        </div>
 
         {card.subagents?.length ? (
           <>
@@ -284,7 +313,7 @@ export const AgentKanbanCard = memo(
               />
             </button>
             {subagentsOpen ? (
-              <div className="ml-1 flex flex-col gap-1 border-l border-border pl-2">
+              <div className="ml-1 flex select-text flex-col gap-1 border-l border-border pl-2">
                 {card.subagents.map((subagent) => (
                   <div
                     key={subagent.id}
@@ -299,10 +328,12 @@ export const AgentKanbanCard = memo(
           </>
         ) : null}
 
-        <button
-          type="button"
-          onClick={() => onOpenTerminal(card)}
-          className="flex w-full items-center gap-2 rounded-md text-left text-[11px] text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={handleOpenClick}
+          onKeyDown={handleOpenKeyDown}
+          className="flex w-full cursor-pointer select-text items-center gap-2 rounded-md text-left text-[11px] text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <Tooltip>
             <TooltipTrigger asChild>
@@ -330,7 +361,7 @@ export const AgentKanbanCard = memo(
               {formatStartedAgo(displayTimestamp(card), now, t)}
             </span>
           ) : null}
-        </button>
+        </div>
       </div>
     )
   },

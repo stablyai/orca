@@ -19,7 +19,7 @@ export function AgentCardLastMessages({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className={cn('flex w-full flex-col gap-0.5', className)}>
+    <div className={cn('flex w-full select-text flex-col gap-0.5', className)}>
       {card.lastUserMessage ? (
         <div
           className={cn(

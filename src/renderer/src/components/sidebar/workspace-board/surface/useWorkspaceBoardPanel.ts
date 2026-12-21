@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
-import { setWorkspaceBoardOpenState } from './workspace-board-open-state'
+import {
+  CLOSE_WORKSPACE_BOARD_EVENT,
+  setWorkspaceBoardOpenState
+} from './workspace-board-open-state'
 import { isXtermHelperTextarea } from '../../../terminal-pane/input/focus/regular-terminal-focus-ownership'
 
 const WORKSPACE_BOARD_SHEET_SELECTOR = '[data-workspace-board-sheet]'
@@ -166,8 +169,12 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
 
   useEffect(() => {
     window.addEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-    return () => window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-  }, [toggleWorkspaceBoard])
+    window.addEventListener(CLOSE_WORKSPACE_BOARD_EVENT, closeWorkspaceBoard)
+    return () => {
+      window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
+      window.removeEventListener(CLOSE_WORKSPACE_BOARD_EVENT, closeWorkspaceBoard)
+    }
+  }, [closeWorkspaceBoard, toggleWorkspaceBoard])
 
   return {
     workspaceBoardOpen,

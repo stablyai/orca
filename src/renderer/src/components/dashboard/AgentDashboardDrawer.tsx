@@ -109,9 +109,9 @@ export function AgentDashboardDrawer({
   const sidebarWidth = useAppStoreKey('sidebarWidth')
   const [menuOpen, setMenuOpen] = useState(false)
   const boardRef = useRef<HTMLDivElement | null>(null)
-  const focusReturnRef = useRef<{ opener: HTMLElement | null; handoff: boolean }>({
+  const focusReturnRef = useRef<{ opener: HTMLElement | null; returnToOpener: boolean }>({
     opener: null,
-    handoff: false
+    returnToOpener: false
   })
 
   // Capture per open transition: a reopen during the exit animation reuses the Sheet without open autofocus.
@@ -120,31 +120,33 @@ export function AgentDashboardDrawer({
       return
     }
     const focusReturn = focusReturnRef.current
-    focusReturn.handoff = false
+    focusReturn.returnToOpener = false
     const active = document.activeElement
     if (!boardRef.current?.closest('[data-slot="sheet-content"]')?.contains(active)) {
       focusReturn.opener = active instanceof HTMLElement && active !== document.body ? active : null
     }
   }, [open])
 
-  // No Radix trigger exists for this store-driven drawer, so return focus only when unmount dropped it to body.
+  // No Radix trigger exists for this store-driven drawer, so return focus only on explicit close when focus fell to body.
   const handleCloseAutoFocus = useCallback((event: Event) => {
     event.preventDefault()
-    const { opener, handoff } = focusReturnRef.current
-    if (!handoff && (!document.activeElement || document.activeElement === document.body)) {
+    const { opener, returnToOpener } = focusReturnRef.current
+    if (returnToOpener && (!document.activeElement || document.activeElement === document.body)) {
       opener?.focus({ preventScroll: true })
     }
   }, [])
   // Radix does not report close for unmounted menus; reset or the next drawer open could block outside dismissal.
   const close = useCallback(() => {
+    focusReturnRef.current.returnToOpener = true
     setMenuOpen(false)
     setOpen(false)
   }, [setOpen])
   // Outside dismissal, agent reveal and pop-out move focus themselves.
   const closeForFocusHandoff = useCallback(() => {
-    focusReturnRef.current.handoff = true
-    close()
-  }, [close])
+    focusReturnRef.current.returnToOpener = false
+    setMenuOpen(false)
+    setOpen(false)
+  }, [setOpen])
   // Store-driven closes bypass close(); clear menu state for sidebar collapse and workspace-board exclusivity too.
   if (!open && menuOpen) {
     setMenuOpen(false)

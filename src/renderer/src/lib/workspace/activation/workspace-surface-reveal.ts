@@ -1,5 +1,9 @@
 import type { AppState } from '@/store/types'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import {
+  CLOSE_WORKSPACE_BOARD_EVENT,
+  isWorkspaceBoardOpenState
+} from '../../../components/sidebar/workspace-board/surface/workspace-board-open-state'
 import { revealFloatingWorkspacePanel } from '../../../components/floating-terminal/workspace/floating-workspace-panel-reveal'
 import { markVisited, readPreviousActive } from './worktree-activation-visit'
 import {
@@ -12,9 +16,23 @@ type FloatingPanelState = Pick<
   'settings' | 'updateSettings' | 'floatingWorkspacePanelOpen'
 >
 
+type OverlayDismissState = Partial<
+  Pick<AppState, 'agentDashboardDrawerOpen' | 'setAgentDashboardDrawerOpen'>
+>
+
+export function dismissWorkspaceOverlays(state: OverlayDismissState): void {
+  if (state.agentDashboardDrawerOpen) {
+    state.setAgentDashboardDrawerOpen?.(false)
+  }
+  if (typeof window !== 'undefined' && isWorkspaceBoardOpenState()) {
+    window.dispatchEvent(new CustomEvent(CLOSE_WORKSPACE_BOARD_EVENT))
+  }
+}
+
 /** Reveal floating workspaces in their panel (main selection would blank it); others become visited main selection. createdTabIds protects requested empty groups from activation pruning. */
 export function revealWorkspaceSurface(
   state: FloatingPanelState &
+    OverlayDismissState &
     Pick<
       AppState,
       | 'setActiveView'
@@ -30,7 +48,9 @@ export function revealWorkspaceSurface(
   createdTabIds?: readonly string[]
 ): void {
   if (isFloatingWorkspaceId(worktreeId)) {
-    revealFloatingWorkspacePanel(state)
+    if (revealFloatingWorkspacePanel(state)) {
+      dismissWorkspaceOverlays(state)
+    }
     return
   }
   const previousActive = readPreviousActive(state)
@@ -46,6 +66,7 @@ export function revealWorkspaceSurface(
     return
   }
   state.setActiveView('terminal')
+  dismissWorkspaceOverlays(state)
   markVisited(state, worktreeId, previousActive)
   if (!state.isNavigatingHistory) {
     state.recordWorktreeVisit(worktreeId)
