@@ -18,6 +18,19 @@ permissions:
   contents: read
 
 env:
+  ORCA_INSTALL_PATHS: |
+    /*
+    !/*/
+    /.github/actions/
+    /config/
+    /mobile/pnpm-lock.yaml
+    /native/
+    /resources/build/icon.ico
+    /src/packages/
+    /src/shared/archives/
+    /src/shared/filesystem/
+    /src/shared/node-runtime/
+    /src/shared/remote-runtime/orcad-distribution/
   ORCA_COMPAT_OLD_RELEASE: '1.4.304'
   ORCA_COMPAT_OLD_RELEASE_SHA512: 'GNKISpvfZtbN1Wu8F5V5NeJxEbJAypSKS/nDnoIk+0pybkJBxKDYPYJ3lVMvlZupdbzZJlciAAxTTtUmwH5J4g=='
 
@@ -26,8 +39,7 @@ jobs:
   code_paths:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: detect changes and check repository guards
-    # Sparse checkout fits one vCPU on ubuntu-slim.
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     permissions:
       contents: read
@@ -59,6 +71,7 @@ jobs:
       e2e_layout_cache_oracle: ${{ steps.e2e_filter.outputs.layout_cache_oracle }}
       wsl_source_changed: ${{ steps.e2e_filter.outputs.wsl_source_changed }}
       unit_shards: ${{ steps.unit_matrix.outputs.shards }}
+      unit_shard_count: ${{ steps.unit_matrix.outputs.count }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -76,6 +89,9 @@ jobs:
             /.github/scripts/check-pull-request-job-timeouts.mjs
             /.github/workflows/
             /config/.bun-version
+            /config/bun-aot-policy/
+            /config/scripts/release/check-bun-aot-policy.mjs
+            /src/shared/runtime/bun-aot-rollout-policy.ts
             /config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
             /config/scripts/workflow/source-routing/pr-code-change-scope.mjs
             /config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs
@@ -110,6 +126,13 @@ jobs:
 
       - name: Check PR job time limits
         run: bun .github/scripts/check-pull-request-job-timeouts.mjs
+
+      - name: Validate Bun AOT rollout policy files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          DIFF_BASE="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$BASE_SHA")"
+          bun config/scripts/release/check-bun-aot-policy.mjs "$DIFF_BASE"
 
       # Readiness changes eligibility for advisory tests, not the already-tested source.
       - name: Find identical successful required checks
@@ -192,7 +215,11 @@ jobs:
           steps.filter.outputs.test == 'true' &&
           !(vars.ORCA_UNIT_SELECTION_MODE == 'selected' && github.event.pull_request.draft == true)
         env:
-          ORCA_UNIT_FULL_SHARD_COUNT: ${{ vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
+          # Approved fork runs can lack both shard-count settings.
+          ORCA_UNIT_FULL_SHARD_COUNT: >-
+            ${{ steps.filter.outputs.package == 'false' && steps.filter.outputs.package_windows == 'false' &&
+            (vars.ORCA_UNIT_NO_PACKAGE_SHARD_COUNT || vars.ORCA_UNIT_FULL_SHARD_COUNT || '40') ||
+            vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
         run: node config/scripts/ci/unit-selection/ci-unit-matrix.mjs
 
   preflight:
@@ -206,12 +233,22 @@ jobs:
       managed_hook_node18: ${{ steps.managed_hook_node18.outcome }}
 
     steps:
-      - name: Checkout
+      - &preflight_checkout
+        name: Checkout
         uses: actions/checkout@v6
         with:
-          # Fetch 50 for merge HEAD^1, no merge-base graph needed. Full-tree checkout omits blob:none to avoid refetching ~30k blobs (23s versus ~11s).
           fetch-depth: 50
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+
+      - &preflight_full_source
+        name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh 50
 
       # The dependency action below restores Node 24 before installing or building packages.
       - name: Prepare Node 18 smoke runtime
@@ -230,13 +267,15 @@ jobs:
         run: node -p '"executable=" + process.execPath' >> "$GITHUB_OUTPUT"
 
       # Choose one root/mobile install: root-only store is 321MB/4.6s versus mixed 537MB/8.6s, saving unused mobile downloads on most PRs.
-      - uses: ./.github/actions/install-node-dependencies
+      - &root_install
+        uses: ./.github/actions/install-node-dependencies
         if: needs.code_paths.outputs.mobile_dependencies != 'true'
         with:
           native-runtime: node
           node-version: '24'
 
-      - uses: ./.github/actions/install-node-dependencies
+      - &root_mobile_install
+        uses: ./.github/actions/install-node-dependencies
         if: needs.code_paths.outputs.mobile_dependencies == 'true'
         with:
           native-runtime: node
@@ -251,6 +290,8 @@ jobs:
         with:
           bun-version-file: config/.bun-version
           no-cache: true
+
+      - wait: full-source
 
       # Run gate scripts directly to avoid repeated package-manager startup.
       - name: Check process-host imports
@@ -384,7 +425,7 @@ jobs:
         env:
           ORCA_UNIT_SELECTION_MODE: shadow
           ORCA_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          ORCA_UNIT_FULL_SHARD_COUNT: ${{ vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
+          ORCA_UNIT_FULL_SHARD_COUNT: ${{ needs.code_paths.outputs.unit_shard_count || vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
         run: node config/scripts/ci/unit-selection/ci-unit-plan.mjs
 
       - name: Share shadow unit selection
@@ -407,26 +448,13 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 50
-          persist-credentials: false
+      - *preflight_checkout
+      - *preflight_full_source
 
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies != 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
+      - *root_install
+      - *root_mobile_install
 
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies == 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+      - wait: full-source
 
       - name: Enforce focused code-quality plugins
         if: '!cancelled()'
@@ -472,28 +500,11 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          # Fetch 50 for merge HEAD^1, no merge-base graph needed. Full-tree checkout omits blob:none to avoid refetching ~30k blobs (23s versus ~11s).
-          fetch-depth: 50
-          persist-credentials: false
+      - *preflight_checkout
+      - *preflight_full_source
 
-      # Choose one root/mobile install: root-only store is 321MB/4.6s versus mixed 537MB/8.6s, saving unused mobile downloads on most PRs.
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies != 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies == 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+      - *root_install
+      - *root_mobile_install
 
       # The dependency installer links the pinned Bun binary used by the project runner.
       - name: Restore main typecheck cache
@@ -503,6 +514,8 @@ jobs:
           key: bun-check-v1-${{ runner.os }}-${{ runner.arch }}-4-${{ hashFiles('config/.bun-version', 'pnpm-lock.yaml', 'config/tsconfig*.json') }}-${{ github.event.pull_request.base.sha }}
           restore-keys: |
             bun-check-v1-${{ runner.os }}-${{ runner.arch }}-4-${{ hashFiles('config/.bun-version', 'pnpm-lock.yaml', 'config/tsconfig*.json') }}-
+
+      - wait: full-source
 
       # Mobile sources resolve their types from mobile/node_modules.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -519,28 +532,11 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          # Fetch 50 for merge HEAD^1, no merge-base graph needed. Full-tree checkout omits blob:none to avoid refetching ~30k blobs (23s versus ~11s).
-          fetch-depth: 50
-          persist-credentials: false
+      - *preflight_checkout
+      - *preflight_full_source
 
-      # Choose one root/mobile install: root-only store is 321MB/4.6s versus mixed 537MB/8.6s, saving unused mobile downloads on most PRs.
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies != 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies == 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+      - *root_install
+      - *root_mobile_install
 
       # Bun 1.4.3 introduces the compiler used by this job.
       - name: Set up Bun for preflight checks
@@ -548,6 +544,8 @@ jobs:
         with:
           bun-version-file: config/.bun-version
           no-cache: true
+
+      - wait: full-source
 
       # Mobile sources resolve their types from mobile/node_modules.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -619,11 +617,8 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 50
-          persist-credentials: false
+      - *preflight_checkout
+      - *preflight_full_source
 
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -635,6 +630,8 @@ jobs:
         with:
           bun-version-file: config/.bun-version
           no-cache: true
+
+      - wait: full-source
 
       # Runs every config/scripts/check-*-ratchet(s).mjs, so a new ratchet needs no step here.
       - name: Enforce ratchets
@@ -651,28 +648,13 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          # Fetch 50 for merge HEAD^1, no merge-base graph needed. Full-tree checkout omits blob:none to avoid refetching ~30k blobs (23s versus ~11s).
-          fetch-depth: 50
-          persist-credentials: false
+      - *preflight_checkout
+      - *preflight_full_source
 
-      # Choose one root/mobile install: root-only store is 321MB/4.6s versus mixed 537MB/8.6s, saving unused mobile downloads on most PRs.
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies != 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
+      - *root_install
+      - *root_mobile_install
 
-      - uses: ./.github/actions/install-node-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies == 'true'
-        with:
-          native-runtime: node
-          node-version: '24'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+      - wait: full-source
 
       - name: Decide whether the orcad terminal smoke runs
         id: orcad-smoke-scope
@@ -748,10 +730,21 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
-      - name: Checkout
+      - &shallow_checkout
+        name: Checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+
+      - &shallow_full_source
+        name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
       - name: Install fish
         id: install-fish
@@ -763,7 +756,7 @@ jobs:
           native-runtime: node
           node-version: '24'
 
-      - wait: install-fish
+      - wait: [full-source, install-fish]
 
       - name: Run fish shell test
         env:
@@ -781,20 +774,20 @@ jobs:
     uses: ./.github/workflows/unit-tests.yml
     with:
       node_versions: '["24"]'
-      # Free hosted ARM: 32 shards cut per-shard wall-clock while keeping runner cost free.
       runner: ubuntu-24.04-arm
-      module_cache: job
+      module_cache: shared
       phase_diagnostics: true
       shards: ${{ needs.unit_plan.outputs.shards || needs.code_paths.outputs.unit_shards }}
       download_selection_plan: ${{ needs.unit_plan.outputs.selection_planned == 'true' }}
 
   # Keep advisory evidence sibling to tests and outside verify.needs; reusable-workflow dependency otherwise added ~36s after last shard.
   unit_selection_evidence:
-    needs: [unit_plan, test, preflight]
+    needs: [code_paths, unit_plan, test, preflight]
     if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'failure') }}
     uses: ./.github/workflows/unit-selection-evidence.yml
     with:
       rebuild_plan: ${{ needs.unit_plan.outputs.selection_planned != 'true' }}
+      full_shard_count: ${{ needs.code_paths.outputs.unit_shard_count }}
 
   # Build and verify the shipped mobile web bundle.
   mobile_web_app:
@@ -944,10 +937,8 @@ jobs:
     timeout-minutes: 90
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+      - *shallow_checkout
+      - *shallow_full_source
 
       # Electron and builder releases fix what this downloads; the lockfile churns far more often.
       - name: Resolve electron-builder download versions
@@ -976,6 +967,8 @@ jobs:
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
+
+      - wait: full-source
 
       - uses: ./.github/actions/desktop-rust-cache
         continue-on-error: true
@@ -1107,7 +1100,6 @@ jobs:
 
       - wait: shutdown-fixture-cache
 
-      # The ~60s container gate overlaps the remaining package checks.
       - name: Verify headless serve signal shutdown
         if: '!cancelled()'
         id: headless-serve-shutdown
@@ -1146,10 +1138,11 @@ jobs:
           if dpkg-deb --fsys-tarfile "$deb" | tar -t | grep '/resources/node-runtime' >/dev/null; then
             echo "The deb must not carry the AppImage's Node"; exit 1
           fi
-          if rpm2cpio "$rpm" | cpio --quiet -t | grep '/resources/node-runtime' >/dev/null; then
+          rpm_files="$(rpm2cpio "$rpm" | cpio --quiet -t)"
+          if grep '/resources/node-runtime' <<< "$rpm_files" >/dev/null; then
             echo "The rpm must not carry the AppImage's Node"; exit 1
           fi
-          if rpm2cpio "$rpm" | cpio --quiet -t | grep -F 'usr/lib/.build-id' >/dev/null; then
+          if grep -F 'usr/lib/.build-id' <<< "$rpm_files" >/dev/null; then
             echo "The rpm must not carry /usr/lib/.build-id links; they clash with other Electron RPMs (#53086)"; exit 1
           fi
           appimage_root="$(mktemp -d)"
@@ -1185,10 +1178,12 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+      - &parallel_windows_checkout
+        name: Parallelize Windows checkout
+        shell: bash
+        run: git config --global checkout.workers 0
+      - *shallow_checkout
+      - *shallow_full_source
 
       # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
       - uses: ./.github/actions/prepare-windows-package-rust
@@ -1200,7 +1195,7 @@ jobs:
           native-runtime: node
           persist-native-cache: 'false'
 
-      - wait: windows-rust
+      - wait: [windows-rust, full-source]
 
       # Files come from WINDOWS_BOUNDARY_TESTS, the same list that decides whether this job runs.
       - name: Test Windows-specific boundaries
@@ -1227,14 +1222,9 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Parallelize Windows checkout
-        shell: bash
-        run: git config --global checkout.workers 0
-
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+      - *parallel_windows_checkout
+      - *shallow_checkout
+      - *shallow_full_source
 
       # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
       - uses: ./.github/actions/prepare-windows-package-rust
@@ -1256,7 +1246,7 @@ jobs:
           # Release builds seed this exact path set; PR-local copies cannot serve other PRs.
           key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-win-
+            electron-builder-win-electron
 
       # Do not save Node cache post-job: later Electron rebuild mutates the same paths to another ABI.
       - uses: ./.github/actions/install-node-dependencies
@@ -1267,6 +1257,8 @@ jobs:
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
+
+      - wait: full-source
 
       # Without a producer or on a rerun, start a local export early.
       - name: Install mobile dependencies and build the mobile web bundle

@@ -108,6 +108,11 @@ export function applyUpdateCapturingRefusal(
   }
 }
 
+export const shouldRollbackSettingsOnIndeterminate = (
+  updates: Partial<GlobalSettings>,
+  enablingRail: boolean
+): boolean => enablingRail || 'agentCliUpdateMode' in updates || 'agentHookAdmission' in updates
+
 /**
  * The durable mutation for a settings flush: never let a later unrelated flush
  * persist an unconfirmed choice, and republish live changes after a rail rollback.
@@ -144,7 +149,7 @@ export function createSettingsFlushMutation(
         }
       }
     },
-    rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
+    rollbackOnIndeterminate: shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
   }
 }
 

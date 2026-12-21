@@ -196,9 +196,8 @@ export async function initializeReadyFoundation(): Promise<void> {
     void import('../ssh/authentication/ssh2-module-load').then(({ preloadSsh2 }) => preloadSsh2())
   }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
-  setRequireOsBackedCredentialProtectionResolver(
-    () => store.getSettings().requireOsBackedCredentialProtection === true
-  )
+  const requireOsBacked = () => store.getSettings().requireOsBackedCredentialProtection === true
+  setRequireOsBackedCredentialProtectionResolver(requireOsBacked)
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
   // Skip importing the move startup graph when no cutover journal, spool, or retained mark exists.
   state.wslMoveStartupRewriteReady = wslHostsServing()
@@ -219,13 +218,22 @@ export async function initializeReadyFoundation(): Promise<void> {
     }
   )
   installElectronProxyRequestGuard(session.defaultSession)
-  if (!state.isServeMode && process.platform === 'win32') {
-    void state.initialProxyApplicationReady.then(async () => {
+  void state.initialProxyApplicationReady.then(async () => {
+    if (app.isPackaged) {
+      const bunAot = await import('../runtime/bun-aot-runtime-early-safety')
+      bunAot.scheduleBunAotPolicyLiveUpdates({
+        store,
+        appVersion: app.getVersion(),
+        isPackaged: true,
+        onWillQuit: (cleanup) => app.once('will-quit', cleanup)
+      })
+    }
+    if (!state.isServeMode && process.platform === 'win32') {
       const { startWslHostsPolicyLiveUpdates } =
         await import('../wsl/host-lifecycle/wsl-hosts-policy-live-update')
       startWslHostsPolicyLiveUpdates()
-    })
-  }
+    }
+  })
   // Wait for profile-sidecar location, then defer potentially blocking OS-keyring probes past first paint (STA-5765).
   scheduleSecretProtectionGapReport({
     dataFile: profile.dataFile,

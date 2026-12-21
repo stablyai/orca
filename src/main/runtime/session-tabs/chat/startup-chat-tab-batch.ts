@@ -23,6 +23,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   chatTabLayoutCommand,
+  resolveVisibleActiveGroupId,
   type ChatTabChange,
   type ChatTabLayoutCommand
 } from './agent-session-tab-layout'
@@ -133,10 +134,18 @@ export function buildPartitionChatTabBatches(
         leafIds: [],
         ...(initialGroupIds ? { groupIds: initialGroupIds } : {})
       },
-      nextCommand: (workspace, activeGroupId) =>
-        eligible && !eligible()
-          ? null
-          : chatTabLayoutCommand(workspace, activeGroupId, worktreeId, change),
+      nextCommand: (workspace, activeGroupId) => {
+        if (eligible && !eligible()) {
+          return null
+        }
+        const effectiveActiveGroupId = resolveVisibleActiveGroupId(
+          activeGroupId,
+          worktreeId,
+          change,
+          routing.ownerPlacementVisibilityFor
+        )
+        return chatTabLayoutCommand(workspace, effectiveActiveGroupId, worktreeId, change)
+      },
       admitClose: (session, command) => {
         const tab = session.unifiedTabs?.[worktreeId]?.find(
           (candidate) => candidate.id === command.tabIds[0]
@@ -237,6 +246,7 @@ export function createRuntimeChatTabLayoutQueue(host: {
     sessionOf: host.sessionOf,
     hostIdOf: host.hostIdOf,
     cacheOwner: host.store,
+    ownerPlacementVisibilityFor: host.ownerPlacementVisibilityFor,
     apply: host.apply,
     applyBatch: (changes) =>
       applyQueuedChatTabBatch(changes, {

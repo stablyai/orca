@@ -1089,8 +1089,7 @@
         "automation": "删除自动化",
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
-        "chat": "删除聊天",
-        "forcePush": "强制推送分支"
+        "chat": "删除聊天"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -1135,8 +1134,7 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "关于",
           "nest": "嵌套",
-          "nonOrca": "非 Orca",
-          "force_push": "强制推送"
+          "nonOrca": "非 Orca"
         }
       },
       "cli": {
@@ -1372,7 +1370,7 @@
       "notifyNeedsPermission": "需要权限",
       "notifyNeedsPermissionDescription": "当 bot 或工作者需要你批准时",
       "notifyTaskComplete": "任务完成",
-      "notifyTaskCompleteDescription": "当话题、自动化或工作者完成时",
+      "notifyTaskCompleteDescription": "当对话、自动化或工作者完成时",
       "notifyCouldNotFinish": "无法完成",
       "notifyCouldNotFinishDescription": "当自动化运行或工作者失败时",
       "notifications": "通知",
@@ -2120,7 +2118,9 @@
         "notSetUp": "未设置",
         "manage": "管理",
         "setUp": "设置",
-        "cloudSandboxesConnect": "云沙箱："
+        "cloudSandboxesConnect": "云沙箱：",
+        "saveFailed": "无法保存提供方设置。请重试。",
+        "disconnectFailed": "无法断开提供方连接。请重试。"
       },
       "env": {
         "keyPlaceholder": "ENV_NAME",
@@ -2297,7 +2297,8 @@
           "downloadTitle": "正在下载 Bun AOT 运行时",
           "disableDesc": "Orca 将在重启后切回标准 Electron 辅助运行时。",
           "readyDesc": "重启 Orca 以使用预编译的 Bun AOT 运行时启动后台辅助进程。",
-          "downloadDesc": "正在为你的电脑获取原生 Bun AOT 辅助程序二进制文件。你可以随时取消并继续使用标准运行时。"
+          "downloadDesc": "正在为你的电脑获取原生 Bun AOT 辅助程序二进制文件。你可以随时取消并继续使用标准运行时。",
+          "pausedTitle": "Bun AOT 运行时已暂停"
         },
         "verifying": "正在验证校验和…",
         "stalled": "下载停滞——已 {{seconds}} 秒未收到数据。",
@@ -2314,7 +2315,11 @@
           "memory": "内存",
           "performance": "性能",
           "startup": "启动"
-        }
+        },
+        "bundledCopy": "使用内置的原生 Bun AOT 运行时运行后台辅助进程，以加快启动并降低内存占用。重启后生效。关闭可切回 Electron。",
+        "killSwitched": "已被远程安全策略暂时暂停。Orca 将使用标准 Electron 运行时。",
+        "disabledAfterFailure": "因辅助进程启动失败，已在此版本中自动暂停。重新开启即可重试。",
+        "stayOnStandard": "继续使用标准运行时"
       },
       "slackQuestionCards": {
         "title": "Bots 的 Slack 提问卡片",
@@ -2326,6 +2331,10 @@
           "bots": "机器人",
           "items": "事项"
         }
+      },
+      "threadsView": {
+        "title": "对话视图",
+        "description": "在侧边栏中显示各工作区的智能体对话。"
       }
     },
     "recoverServer": {
@@ -4024,7 +4033,6 @@
         "ba8e329d92": "取消标记已查看",
         "3f79ffc8b7": "打开 PR 详情以查看当前评审人",
         "5c1c973855": "移除评审人",
-        "commentTooLarge": "评论过长，无法安全提交",
         "timeline": {
           "someone": "某人",
           "activity": "活动",
@@ -4136,7 +4144,6 @@
         "3a051b8ade": "工作项",
         "32f8bef818": "无日志输出",
         "4168eb2c51": "解决",
-        "commentTooLarge": "评论过长，无法安全提交，",
         "gitlabActionFailed": "GitLab 操作失败",
         "approvalsRemainingOfRequired_other": "共需 {{required}} 个批准，还差 {{count}} 个",
         "approvalsRemaining_other": "还需 {{count}} 个批准",
@@ -4167,8 +4174,7 @@
         "fa132c8aed": "添加评论失败",
         "ea21952aa3": "无法更新 Jira 议题",
         "666cfdd835": "未知",
-        "ef21405c6d": "Jira 议题",
-        "commentTooLarge": "评论过长，无法安全提交"
+        "ef21405c6d": "Jira 议题"
       },
       "Landing": {
         "f9eaa9e12d": "添加项目",
@@ -4290,7 +4296,6 @@
         "39883467f4": "Linear 议题",
         "fda549766e": "{{value0}} 发表评论",
         "d71cd3003e": "+ 负责人",
-        "commentTooLarge": "评论过长，无法安全提交",
         "openAttachedWorkspace": "打开关联到议题的工作区",
         "openWorkspace": "打开工作区",
         "moreWorkspaceActions": "更多议题工作区操作",
@@ -4513,7 +4518,6 @@
         "19628e058d": "无法添加评论",
         "56ec6eafb7": "打开 PR 详情以查看当前评审人",
         "7f964a365a": "移除评审人",
-        "commentTooLarge": "评论过长，无法安全提交",
         "checkActionRequiredHint": "需要在 GitHub 上执行手动操作（例如批准运行）才能解除合并阻止",
         "71a3c0f9d2": "启动工作区",
         "filesUnavailable": "无法加载变更的文件",
@@ -4919,6 +4923,7 @@
         "gitlabSearchIssues": "搜索 GitLab 议题或 #123",
         "gitlabSearchMrs": "搜索 GitLab 合并请求",
         "blockedBadge": "已阻塞",
+        "blockedByOpenIssues_one": "被 {{count}} 个未关闭的议题阻塞",
         "blockedByOpenIssues_other": "被 {{count}} 个未关闭的议题阻塞"
       },
       "Terminal": {
@@ -5212,8 +5217,7 @@
                 "c3e829b4d9": "保存",
                 "463d030ae4": "删除",
                 "8564f58542": "编辑",
-                "5f104bf855": "还没有评论",
-                "commentTooLarge": "评论过长，无法安全提交"
+                "5f104bf855": "还没有评论"
               },
               "LabelsEditor": {
                 "34dd57d6c8": "加载中…",
@@ -6236,6 +6240,7 @@
           "nativeChatCliFork": {
             "cannotOpenInCli": "无法在 CLI 中打开此会话",
             "queuedPromptsTitle": "排队中的提示词不会移至终端",
+            "queuedPromptsDescription_one": "此聊天有 {{count}} 条排队中的提示词。终端会话无法带走 Orca 的提示词队列，这些提示词会留在聊天中，之后仍可能在聊天中运行。",
             "queuedPromptsDescription_other": "此聊天有 {{count}} 条排队中的提示词。终端会话无法带走 Orca 的提示词队列，这些提示词会留在聊天中，之后仍可能在聊天中运行。",
             "queuedPromptsUnknownDescription": "Orca 无法确认此聊天是否有排队中的提示词。终端会话无法带走 Orca 的提示词队列，排队中的提示词会留在聊天中，之后仍可能在聊天中运行。"
           },
@@ -14386,7 +14391,11 @@
           "middleClickAriaLabel": "中键单击",
           "actionsLabelV2": "显示操作",
           "openLinkLabel": "打开链接",
-          "defaultBehaviorLabel": "使用默认行为"
+          "defaultBehaviorLabel": "使用默认行为",
+          "requireCmdClickForFilesLabel": "文件需要 ⌘+点击",
+          "requireCtrlClickForFilesLabel": "文件需要 Ctrl+点击",
+          "plainClickNoneWebLinkHintMac": "终端中的网页链接同样需要 ⌘+点击。聊天中的网页链接仍可单击打开。",
+          "plainClickNoneWebLinkHintNonMac": "终端中的网页链接同样需要 Ctrl+点击。聊天中的网页链接仍可单击打开。"
         },
         "ReleaseChannelSection": {
           "switchFailed": "无法切换到此版本",
@@ -19478,7 +19487,6 @@
             "2b3ce6d394": "取消",
             "e05063cfc1": "行 {{value0}}",
             "c845170b3b": "行 {{value0}}-{{value1}}",
-            "commentTooLarge": "评论过长，无法安全提交",
             "f6c449191e": "为 AI 添加注释",
             "5fa4bfebaa": "添加备注",
             "5e9b3d0c2e": "添加…"
@@ -19930,7 +19938,9 @@
             "3ccd29d771": "切换到 {{value0}} 配置文件",
             "569bce8eb1": "创建",
             "bf648471c5": "创建中…",
+            "c5f0e4d3b2a1_one": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
             "c5f0e4d3b2a1_other": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
+            "d6a1f5e4c3b2_one": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
             "d6a1f5e4c3b2_other": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
             "zoom": "缩放",
             "zoomOut": "缩小",
@@ -20663,13 +20673,13 @@
           "1b633f5c1e": "连接终端...",
           "8de7c5beaa": "终端不可用",
           "866083500b": "拖动以调整大小",
-          "443690186e": "调整活动线程列表的大小",
+          "443690186e": "调整活动对话列表的大小",
           "7cd632006b": "没有智能体活动与这些筛选条件匹配",
           "a2b4437bfb": "{{value0}} 活动",
           "023ff75afe": "标记全部已读",
           "f70e4bec47": "紧凑模式",
-          "db8a1878b5": "线程列表选项",
-          "d1a88df9a8": "仅显示未读主题",
+          "db8a1878b5": "对话列表选项",
+          "d1a88df9a8": "仅显示未读对话",
           "f6396e1f85": "智能体",
           "b29191b3e0": "工作树",
           "8c3b621ddf": "项目",
@@ -20679,8 +20689,8 @@
           "795cbf26e2": "筛选...",
           "4616ea39fd": "跳转到工作区",
           "showSearch": "显示搜索",
-          "markThreadRead": "将话题标记为已读",
-          "59b131fbd9": "将话题标记为未读",
+          "markThreadRead": "将对话标记为已读",
+          "59b131fbd9": "将对话标记为未读",
           "5651b216c6": "未知项目",
           "22b22034bc": "独立终端在活动中不可用",
           "afdc2139a8": "智能体终端关闭，在此工作区中打开一个新终端以继续",
@@ -20705,9 +20715,9 @@
           },
           "filtersSection": "筛选",
           "viewSection": "视图",
-          "threadListOptionsActiveFilters_other": "线程列表选项（{{count}} 个筛选条件已启用）",
+          "threadListOptionsActiveFilters_other": "对话列表选项（{{count}} 个筛选条件已启用）",
           "activityOptionsFilterCount_other": "活动选项（{{count}} 个筛选条件）",
-          "threadListOptionsActiveFilters_one": "会话列表选项（已启用 {{count}} 个筛选）",
+          "threadListOptionsActiveFilters_one": "对话列表选项（{{count}} 个筛选条件已启用）",
           "activityOptionsFilterCount_one": "活动选项（{{count}} 个筛选）"
         },
         "ActivityScopeFilterControls": {
@@ -23162,7 +23172,7 @@
         "skills": "管理和使用技能",
         "import": "从 Claude Code 导入设置",
         "hooks": "查看生命周期钩子",
-        "renameThread": "重命名当前线程",
+        "renameThread": "重命名当前对话",
         "renameSession": "重命名会话",
         "newChat": "开始新聊天",
         "newSession": "开始新会话",
@@ -23176,8 +23186,8 @@
         "planSwitch": "切换到计划模式",
         "planToggle": "切换计划模式",
         "goal": "设置或查看目标",
-        "agent": "切换当前智能体线程",
-        "subagents": "切换当前智能体线程",
+        "agent": "切换当前智能体对话",
+        "subagents": "切换当前智能体对话",
         "side": "开始旁支对话",
         "copy": "将最后一条回复复制为 Markdown",
         "raw": "切换原始回滚模式",
@@ -24377,7 +24387,8 @@
           "botWorkActiveBlocker": "bot 工作进行中",
           "botWorkspaceSharedBlocker": "bot 需要使用",
           "botStorageUnverifiedBlocker": "bot 状态未验证",
-          "openPrBlocker": "未关闭的拉取请求"
+          "openPrBlocker": "未关闭的拉取请求",
+          "wslStoppedBlocker": "WSL 发行版不可用"
         },
         "confirm": {
           "title_other": "删除 {{count}} 个工作区？",
@@ -24411,7 +24422,8 @@
           "uncommittedFiles_other": "{{count}} 个未提交的文件",
           "couldntCheck": "无法检查更改",
           "unreachableReconnectOnly": "无法连接到 {{host}}。请重新连接后再删除。",
-          "uncommittedFiles_one": "{{count}} 个未提交的文件"
+          "uncommittedFiles_one": "{{count}} 个未提交的文件",
+          "wslStopped": "WSL 发行版不可用时，无法检查其 Git 状态。"
         },
         "group": {
           "nothingLocal": "无本地内容"
@@ -25026,7 +25038,9 @@
             "save": "保存"
           },
           "saveFailed": "无法保存 AI 整理设置",
-          "noAgent": "没有可运行 AI 整理的智能体，请在下方选择一个",
+          "noAgent": "请在下方选择可用的智能体。",
+          "defaultUnavailable": "默认智能体不可用，已保留当前选择。",
+          "missingCommand": "请输入自定义命令或选择其他智能体。",
           "title": "整理",
           "label": "AI 整理",
           "description": "仅将文本发送给 {{agent}}，从不发送音频，以修正标点、数字和口头更正。",
@@ -26456,6 +26470,7 @@
     "import": {
       "unavailableInWeb": "网页客户端无法导入浏览器数据",
       "menuItem": "导入浏览器数据…",
+      "fileImported_one": "已从文件导入 {{count}} 个 Cookie",
       "fileImported_other": "已从文件导入 {{count}} 个 Cookie",
       "category": {
         "passwords": "已保存的密码",
@@ -26488,10 +26503,13 @@
       },
       "cookieWarning": {
         "undecryptable": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
+        "undecryptable_one": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
         "undecryptable_other": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
         "partitionSkipped": "有 {{count}} 个 Cookie 的站点分区无法读取",
+        "partitionSkipped_one": "有 {{count}} 个 Cookie 的站点分区无法读取。",
         "partitionSkipped_other": "有 {{count}} 个 Cookie 的站点分区无法读取。",
         "writeRejected": "无法将 {{count}} 个 Cookie 写入会话",
+        "writeRejected_one": "无法将 {{count}} 个 Cookie 写入会话。",
         "writeRejected_other": "无法将 {{count}} 个 Cookie 写入会话。"
       },
       "actionShort": "导入",
@@ -26524,12 +26542,16 @@
       "canceled": "导入已取消。",
       "closeBrowserFirst": "请确保 {{browser}} 已完全关闭",
       "cookiesAppBound": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
+      "cookiesAppBound_one": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
       "cookiesAppBound_other": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
       "cookiesKeyringUnavailable": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
+      "cookiesKeyringUnavailable_one": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
       "cookiesKeyringUnavailable_other": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
       "cookiesPartitionSkipped": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
+      "cookiesPartitionSkipped_one": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
       "cookiesPartitionSkipped_other": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
       "cookiesUndecryptable": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
+      "cookiesUndecryptable_one": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
       "cookiesUndecryptable_other": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
       "extensions": {
         "cantImportFromBrowser": "无法从 {{browser}} 导入扩展。",
@@ -26548,6 +26570,7 @@
       "passwordsFailed": "无法导入密码。",
       "passwordsFailedShort": "无法导入密码",
       "passwordsUndecryptableCsvHint": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
+      "passwordsUndecryptableCsvHint_one": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。"
     },
@@ -26987,6 +27010,9 @@
       "botRemoved": "Bot 已删除",
       "botUnavailable": "无法加载 Bot",
       "workspaceRemoved": "源工作区已移除"
+    },
+    "threadsSplit": {
+      "resize": "调整对话区域的高度"
     }
   },
   "editor": {
@@ -27524,6 +27550,8 @@
       },
       "enableSourceControlAi": "请在设置 -> Git 中启用源代码控制 AI",
       "chooseBaseBranch": "请先选择基础分支，再生成",
+      "savedDraftRepo": "已为此仓库保存先前的草稿。",
+      "savedDraftGlobal": "已将先前的草稿保存为全局默认值。",
       "savedCommitRecipeRepo": "已为此仓库保存提交消息预设",
       "savedCommitRecipeGlobal": "已将提交消息预设保存为全局默认值",
       "savedReviewRecipeRepo": "已为此仓库保存托管评审预设",
@@ -27642,11 +27670,6 @@
       "failedTitle": "有 {{count}} 个必需密钥解析失败",
       "attentionTitle": "有 {{count}} 个必需密钥需要处理",
       "configure": "配置"
-    },
-    "forcePushConfirm": {
-      "title": "强制推送",
-      "description": "这可能会覆盖 {{upstream}} 上其他人的提交。",
-      "descriptionRemote": "这可能会覆盖远端上其他人的提交。"
     }
   },
   "rendererRecovery": {
@@ -30254,6 +30277,9 @@
       "remove": "从 Orca 中移除…",
       "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
       "driveRefusal": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
+      "driveProjectRefusal": "此工作区位于 {{distro}} 中，Orca 已不再从 Windows 打开它。请移除该工作区，或从 WSL 终端打开它以保留其更改。",
+      "workspaceTitle": "离线：位于 {{distro}} 中",
+      "workspaceWhy": "Orca 已不再从 Windows 打开 WSL 中的文件夹。请移除此工作区，或从 WSL 终端打开它以保留其更改。",
       "folderRestartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开这些文件夹工作区，或将其从 Orca 中移除。你的文件会保留在原处。",
       "restartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此项目，或将其从 Orca 中移除。你的文件会保留在原处。",
       "folderWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将这些文件夹工作区移到其主机，或从 Orca 中移除。",
@@ -32043,7 +32069,6 @@
         "links": "链接",
         "showLess": "收起",
         "showMore": "展开",
-        "subWhere": "事项 {{number}} · {{chat}}",
         "showEarlier": "显示更早的",
         "place": "{{index}} / {{total}}",
         "deleted": "此事项已被删除",
@@ -33119,9 +33144,9 @@
       "save": "保存",
       "tabKey": "Tab",
       "pickOne": "请选择一个 bot",
-      "newThread": "在 {{name}} 中新建话题",
+      "newThread": "在 {{name}} 中新建对话",
       "newThreadHint": "全新开始",
-      "newThreadTab": "新话题",
+      "newThreadTab": "新对话",
       "items": {
         "orNames": "{{names}} 或 {{last}}",
         "emptyBotsNeedsYou": "{{names}} 暂无事项需要你",
@@ -33147,11 +33172,11 @@
       "starting": "正在启动…",
       "notStarted": "尚未启动",
       "continuedInNextMessage": "已在你的下一条消息中继续",
-      "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Orca，才能重命名话题",
+      "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Orca，才能重命名对话",
       "pickLocalBot": "选择本机上的 bot",
       "claimWindowFailed": "无法将此分组添加到此窗口。",
       "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。",
-      "needsTwo": "请先创建至少两个 bot，再创建群组。"
+      "needsTwoBots": "群组至少需要两个 bot。"
     },
     "settingsView": {
       "project": "项目",
@@ -34272,7 +34297,7 @@
       "toolSourceManaged": "这个工具由 Orca 管理。请到你设置它的地方更改",
       "toolValuesUnmoved": "有个工具仍保存着它的值。请重新打开机器人的工具以迁移这些值",
       "toolCodexCheckFailed": "Codex 无法检查或连接这些工具。请检查它的设置后重试",
-      "toolCodexNoThread": "Codex 没有启动用于检查工具的线程",
+      "toolCodexNoThread": "Codex 没有启动用于检查工具的对话",
       "toolSignInFolderFailed": "无法准备登录文件夹：{{detail}}",
       "toolClaudePrepareFailed": "无法在 Claude Code 中准备 {{name}}。请检查工具配置",
       "toolNameTaken": "这个机器人已经有名为 {{name}} 的工具",
@@ -34299,7 +34324,7 @@
       "groupLocalOnly": "群组目前只支持这台本地主机上的机器人",
       "groupChanged": "群组已更改。请重新打开此对话框后重试",
       "groupReplierGone": "请在“房间回复”中选择一位当前成员",
-      "groupEmptyBeforeThread": "所有机器人都已离开这个群组。开始话题前请添加一个机器人",
+      "groupEmptyBeforeThread": "所有机器人都已离开这个群组。开始对话前请添加一个机器人",
       "groupNeedsLocalBot": "这个群组至少需要一个在这台电脑上的机器人",
       "groupNameTaken": "{{name}} 已在这个群组中。成员需要不同的名称，提及才不会混淆",
       "groupPostFromHost": "要在包含其他电脑上机器人的群组中发帖，请使用 {{host}}",
@@ -34963,6 +34988,7 @@
       "down": "下移",
       "one": "1 个需要你",
       "many": "{{count}} 个需要你",
+      "size_one": "{{count}} 个机器人",
       "items_other": "{{count}} 项",
       "items_one": "{{count}} 项",
       "size_other": "{{count}} 个机器人",
@@ -35099,7 +35125,8 @@
     },
     "offline": {
       "wslWorktrees": "WSL Git 在 Windows 驱动器之外创建了这些工作区，Git for Windows 无法使用它们：{{paths}}。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
-      "projectSplit": "此项目还包含不在 Windows 驱动器上的仓库，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
+      "projectSplit": "此项目还包含另一个 Orca 无法与它一起在 {{drivePath}} 打开的仓库。你可以将此项目从 Orca 中移除。你的文件会保留在原处。",
+      "projectSplitNamed": "Orca 无法在 {{drivePath}} 打开整个项目。此项目还包含 {{paths}}，Orca 不会通过 {{distro}} 打开它们。请先从 Orca 中移除列出的项目，即可在 {{drivePath}} 打开其余部分；或移除此项目。你的文件会保留在原处。",
       "mixed": "此项目的部分文件夹位于 WSL 内，而不在 Windows 驱动器上，因此 Orca 无法在 {{drivePath}} 打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。",
       "notDriveMount": "在 {{distro}} 中，此文件夹不是从 {{drivePath}} 挂载的，因此 Orca 无法在那里打开它。你可以将其从 Orca 中移除。你的文件会保留在原处。"
     },
@@ -35704,7 +35731,8 @@
       "selected": "{{count}} / {{total}}",
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
-    }
+    },
+    "wslMemberOnWindowsDrive": "“{{member}}”位于 WSL（{{distro}}）中，但此工作区的文件夹位于 Windows 驱动器上，其检出在那里无法正常工作。请在此项目的设置中选择 {{distro}} 内的工作区文件夹，或不包含“{{member}}”，然后重试。"
   },
   "orchestration": {
     "progressNote": {
@@ -35981,7 +36009,59 @@
     "folderLinkUpdateRequired": "请更新此主机上的 Orca 以关联文件夹项目"
   },
   "forms": {
+    "commentLeadingWhitespace": "请删除评论开头多余的空格或空行。",
+    "positiveInteger": "请输入大于零的整数。",
     "required": "此项为必填项。",
     "port": "请输入 1 到 65535 之间的端口号。"
+  },
+  "threads": {
+    "untitled": "新对话",
+    "error": "无法发起对话",
+    "reopenError": "无法重新打开对话",
+    "new": "新建对话",
+    "title": "对话",
+    "expand": "展开对话",
+    "collapse": "收起对话",
+    "reopen": "重新打开对话",
+    "markDone": "标记为已完成",
+    "delete": "删除对话",
+    "deleteTitle": "删除对话“{{title}}”？",
+    "deleteClosed": "此操作会从侧边栏移除该对话。已保存的会话和工作区文件会保留。",
+    "deleteOpen": "此操作会关闭窗格，停止正在运行的智能体，并从侧边栏移除该对话。已保存的会话和工作区文件会保留。",
+    "changed": "对话已更改，请重试。",
+    "stopUnconfirmed": "无法确认智能体是否已停止。请再次选择“删除对话”。",
+    "closeError": "无法关闭对话。",
+    "deleteError": "无法删除对话。",
+    "doneError": "无法保存对话状态。",
+    "closed": "已关闭",
+    "open": "已打开",
+    "done": "已完成",
+    "location": "选择新对话的位置…",
+    "search": "搜索工作区…",
+    "noMatch": "没有匹配的工作区",
+    "home": "首页",
+    "currentLabel": "当前",
+    "noResume": "此终端智能体未提供可恢复的对话。",
+    "findOlder": "搜索全部会话历史记录？",
+    "findOlderDescription": "最近的结果中没有这个对话。搜索所在主机上的全部会话可能需要一些时间。",
+    "findAll": "搜索全部会话",
+    "missing": "无法从会话历史中打开此对话。",
+    "unavailable": "此工作区不可用。请选择其他工作区。",
+    "loading": "请等待设置加载完成后重试。",
+    "host": "此主机不支持使用首页。请在已打开的工作区中创建对话。",
+    "homeError": "无法打开首页。",
+    "noAgent": "请在设置中选择可用的默认智能体，然后创建对话。",
+    "moved": "工作区的主机已更改，请重试。",
+    "display": "对话显示选项",
+    "projectBadge": "项目徽标",
+    "workspaceName": "工作区名称",
+    "projectName": "项目名称",
+    "agentIcon": "智能体图标",
+    "timestamp": "最后活动时间",
+    "status": "状态指示器"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
+    "startAndRetry": "启动并重试"
   }
 }
