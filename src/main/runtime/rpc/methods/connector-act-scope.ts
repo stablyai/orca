@@ -96,12 +96,20 @@ export async function dispatchLocalConnectorAction(
       message: `${CONNECTOR_SOURCE_NAMES[effectiveSource]} actions aren't available on this host yet. Nothing sent.`
     }
   }
+  if (context.signal?.aborted) {
+    return { ok: false, refusal: 'request_aborted', message: 'Request cancelled. Nothing sent.' }
+  }
   const { runtime } = context
   const target =
     runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ?? null
   const answer = await adapter.act(
     { verb: input.verb, ref: input.ref, args: input.args },
-    { bot: input.bot, runtime, wakingTarget: target }
+    {
+      bot: input.bot,
+      runtime,
+      wakingTarget: target,
+      ...(context.signal ? { signal: context.signal } : {})
+    }
   )
   if (input.verb === 'post' && answer.ok) {
     await noteBotRequestPost(runtime, input.sessionId, input.ref).catch((error: unknown) =>

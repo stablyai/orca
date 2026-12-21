@@ -7,7 +7,7 @@ import type {
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import type { LocalChatActionRuntime, LocalChatActions } from '../local-connectors/chat-actions'
 import { listLarkCandidatePeople } from './lark-people-directory'
-import { resolveLarkHost, type LarkActionHost } from './lark-action-context'
+import { abortedLarkAction, resolveLarkHost, type LarkActionHost } from './lark-action-context'
 import { handleLarkDelete, handleLarkEdit, handleLarkReact } from './lark-action-message-ops'
 import { handleLarkRead } from './lark-action-reads'
 import {
@@ -194,7 +194,15 @@ export const larkChatActions: LocalChatActions = {
   },
 
   async act({ verb, ref, args }, context): Promise<ConnectorActionResponse> {
+    const aborted = abortedLarkAction(context.signal)
+    if (aborted) {
+      return aborted
+    }
     const host = await resolveLarkHost(context.runtime)
+    const abortedAfterHost = abortedLarkAction(context.signal)
+    if (abortedAfterHost) {
+      return abortedAfterHost
+    }
     if (!host) {
       return {
         ok: false,
@@ -216,6 +224,10 @@ export const larkChatActions: LocalChatActions = {
       }
     }
     const target = await resolveTarget(host, context.bot, ref, args.workspace)
+    const abortedAfterTarget = abortedLarkAction(context.signal)
+    if (abortedAfterTarget) {
+      return abortedAfterTarget
+    }
     if ('refusal' in target) {
       return target.refusal
     }

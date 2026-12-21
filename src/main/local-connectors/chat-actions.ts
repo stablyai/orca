@@ -22,6 +22,7 @@ export type LocalActionContext = {
   readonly bot: Bot
   readonly runtime: LocalChatActionRuntime
   readonly wakingTarget: ReplyTarget | null
+  readonly signal?: AbortSignal
 }
 
 export type LocalChatActions = {

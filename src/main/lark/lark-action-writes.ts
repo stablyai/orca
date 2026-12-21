@@ -11,6 +11,7 @@ import { parseLarkConversationExternalId, parseLarkOwnerOpenIdContainer } from '
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
 import {
+  abortedLarkAction,
   getLarkMessage,
   matchesParsedWaking,
   resolveBotLarkClient,
@@ -79,10 +80,7 @@ export async function checkNotLarkWaking(
       : null
   }
   if (dest.kind === 'message') {
-    const wakingChatId = wakingThread?.chatId ?? (!wakingIsThread ? parsed.containerId : undefined)
-    if (wakingChatId && dest.chatId && dest.chatId !== wakingChatId) {
-      return null
-    }
+    // Always verify the message's actual chat/thread from Lark; caller-supplied dest.chatId is untrusted.
     const msg = await getLarkMessage(client, dest.messageId).catch(() => null)
     if (!msg) {
       return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
@@ -93,6 +91,11 @@ export async function checkNotLarkWaking(
   }
   return null
 }
+
+export type ResolvedLarkDeliveryTarget =
+  | { kind: 'chat'; chatId: string }
+  | { kind: 'user'; openId: string }
+  | { kind: 'reply'; replyId: string; appId: string; chatId: string }
 
 async function resolveThreadRootId(
   host: LarkActionHost,
@@ -113,28 +116,23 @@ async function resolveThreadRootId(
   return asc.items[0]?.messageId ?? null
 }
 
-export async function sendLarkToDestination(
+/** Validates destination kind and resolves any thread root before file preparation or uploads. */
+export async function resolveLarkDeliveryTarget(
   host: LarkActionHost,
   client: LarkRestClient,
-  dest: ParsedLarkRef,
-  msgType: 'interactive' | 'file' | 'image',
-  content: Record<string, unknown>,
-  uuid: string | undefined
-): Promise<LarkMessageResult | Extract<ConnectorActionResponse, { ok: false }>> {
-  if (dest.kind === 'chat' || dest.kind === 'user') {
-    return client.sendMessage({
-      receiveIdType: dest.kind === 'chat' ? 'chat_id' : 'open_id',
-      receiveId: dest.kind === 'chat' ? dest.chatId : dest.openId,
-      msgType,
-      content,
-      uuid
-    })
+  dest: ParsedLarkRef
+): Promise<ResolvedLarkDeliveryTarget | Extract<ConnectorActionResponse, { ok: false }>> {
+  if (dest.kind === 'chat') {
+    return { kind: 'chat', chatId: dest.chatId }
   }
-  if (dest.kind === 'message' || dest.kind === 'thread') {
-    const replyId =
-      dest.kind === 'message'
-        ? dest.messageId
-        : await resolveThreadRootId(host, client, dest.appId, dest.threadId)
+  if (dest.kind === 'user') {
+    return { kind: 'user', openId: dest.openId }
+  }
+  if (dest.kind === 'message') {
+    return { kind: 'reply', replyId: dest.messageId, appId: dest.appId, chatId: dest.chatId }
+  }
+  if (dest.kind === 'thread') {
+    const replyId = await resolveThreadRootId(host, client, dest.appId, dest.threadId)
     if (!replyId) {
       return {
         ok: false,
@@ -142,19 +140,45 @@ export async function sendLarkToDestination(
         message: "Couldn't find the root message of that Feishu / Lark thread. Nothing sent."
       }
     }
-    return replyPreferringThread(
-      (replyInThread) =>
-        client.replyMessage({ messageId: replyId, msgType, content, replyInThread, uuid }),
-      host.bridge?.replyInThreadDisabled,
-      dest.appId,
-      dest.chatId
-    )
+    return { kind: 'reply', replyId, appId: dest.appId, chatId: dest.chatId }
   }
   return {
     ok: false,
     refusal: 'invalid_args',
     message: 'Pass a Feishu / Lark chat, thread, message, or person ref. Nothing sent.'
   }
+}
+
+export async function sendLarkToDestination(
+  host: LarkActionHost,
+  client: LarkRestClient,
+  target: ResolvedLarkDeliveryTarget,
+  msgType: 'interactive' | 'file' | 'image',
+  content: Record<string, unknown>,
+  uuid: string | undefined
+): Promise<LarkMessageResult> {
+  if (target.kind === 'chat' || target.kind === 'user') {
+    return client.sendMessage({
+      receiveIdType: target.kind === 'chat' ? 'chat_id' : 'open_id',
+      receiveId: target.kind === 'chat' ? target.chatId : target.openId,
+      msgType,
+      content,
+      uuid
+    })
+  }
+  return replyPreferringThread(
+    (replyInThread) =>
+      client.replyMessage({
+        messageId: target.replyId,
+        msgType,
+        content,
+        replyInThread,
+        uuid
+      }),
+    host.bridge?.replyInThreadDisabled,
+    target.appId,
+    target.chatId
+  )
 }
 
 export function larkPostedRef(dest: ParsedLarkRef, sent: LarkMessageResult): string {
@@ -197,21 +221,28 @@ export async function handleLarkPost(
     }
   }
   const text = normalizeLarkCardMentions(rawText)
+  let writeAttempted = false
   let fileAlreadySent = false
   try {
+    const target = await resolveLarkDeliveryTarget(host, client, dest)
+    if ('ok' in target) {
+      return target
+    }
+    const aborted = abortedLarkAction(context.signal)
+    if (aborted) {
+      return aborted
+    }
     const delivery = prepareAnswerDelivery({ markdown: text })
     if (delivery.mode === 'card') {
+      writeAttempted = true
       const sent = await sendLarkToDestination(
         host,
         client,
-        dest,
+        target,
         'interactive',
         delivery.card,
         larkActionUuid(args.postId)
       )
-      if ('ok' in sent) {
-        return sent
-      }
       recordLarkSentReply(sent.messageId, text)
       return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
     }
@@ -227,37 +258,33 @@ export async function handleLarkPost(
         message: 'Feishu / Lark refused the long-reply attachment. Nothing sent.'
       }
     }
+    const abortedBeforeSend = abortedLarkAction(context.signal)
+    if (abortedBeforeSend) {
+      return abortedBeforeSend
+    }
     // Send the full file first so a summary card never goes out claiming an attachment that failed.
-    const fileSent = await sendLarkToDestination(
+    writeAttempted = true
+    await sendLarkToDestination(
       host,
       client,
-      dest,
+      target,
       'file',
       { file_key: uploaded.fileKey },
       larkActionUuid(args.postId, 'f')
     )
-    if ('ok' in fileSent) {
-      return fileSent
-    }
     fileAlreadySent = true
     const cardSent = await sendLarkToDestination(
       host,
       client,
-      dest,
+      target,
       'interactive',
       delivery.summaryCard,
       larkActionUuid(args.postId, 'c')
     )
-    if ('ok' in cardSent) {
-      return {
-        ...cardSent,
-        message: `${stripNothingSent(cardSent.message)} The full reply file was already sent; do not resend it.`
-      }
-    }
     recordLarkSentReply(cardSent.messageId, text)
     return { ok: true, result: { target: { ref: larkPostedRef(dest, cardSent), label } } }
   } catch (error) {
-    const mapped = mapLarkActionError(error, { verb: 'post', label, isWrite: true })
+    const mapped = mapLarkActionError(error, { verb: 'post', label, isWrite: writeAttempted })
     if (!fileAlreadySent) {
       return mapped
     }

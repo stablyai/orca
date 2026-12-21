@@ -9,6 +9,7 @@ import { normalizeLarkEmoji } from './lark-emoji'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
 import {
+  abortedLarkAction,
   getLarkMessage,
   isOwnLarkMessage,
   listLarkReactions,
@@ -100,24 +101,38 @@ export async function handleLarkReact(
   }
   const { client, botOpenId } = resolved
   const targetRef = formatLarkMessageRef(dest.appId, dest.chatId, dest.messageId, dest.threadId)
+  let writeAttempted = false
   try {
     if (args.remove) {
-      const reactions = await listLarkReactions(client, dest.messageId, emojiType)
-      const own = reactions.find(
-        (r) =>
-          r.emojiType === emojiType &&
-          (!r.operatorType || r.operatorType === 'app') &&
-          (r.operatorId === dest.appId || (Boolean(botOpenId) && r.operatorId === botOpenId))
-      )
+      const isOwnReaction = (r: {
+        emojiType: string
+        operatorId: string
+        operatorType: string
+      }): boolean =>
+        r.emojiType === emojiType &&
+        (!r.operatorType || r.operatorType === 'app') &&
+        (r.operatorId === dest.appId || (Boolean(botOpenId) && r.operatorId === botOpenId))
+      const reactions = await listLarkReactions(client, dest.messageId, emojiType, isOwnReaction)
+      const own = reactions.find(isOwnReaction)
       if (own) {
+        const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
+        if (aborted) {
+          return aborted
+        }
+        writeAttempted = true
         await client.deleteReaction(dest.messageId, own.reactionId)
       }
       return { ok: true, result: { target: { ref: targetRef, label: emojiType } } }
     }
+    const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
+    if (aborted) {
+      return aborted
+    }
+    writeAttempted = true
     await client.addReaction(dest.messageId, emojiType)
     return { ok: true, result: { target: { ref: targetRef, label: emojiType } } }
   } catch (error) {
-    return mapLarkActionError(error, { verb: 'react' })
+    return mapLarkActionError(error, { verb: 'react', isWrite: writeAttempted })
   }
 }
 
@@ -135,10 +150,15 @@ export async function handleLarkEdit(
       message: 'Pass replacement text to edit. Nothing changed.'
     }
   }
+  let writeAttempted = false
   try {
     const owned = await resolveOwnMessage(host, dest, context, 'edit')
     if ('refusal' in owned) {
       return owned.refusal
+    }
+    const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
+    if (aborted) {
+      return aborted
     }
     const { client, existing } = owned
     const text = normalizeLarkCardMentions(rawText)
@@ -151,8 +171,10 @@ export async function handleLarkEdit(
           message: 'Edited text exceeds Feishu / Lark’s 24 KB card limit. Nothing changed.'
         }
       }
+      writeAttempted = true
       await client.patchCardMessage(owned.dest.messageId, card)
     } else if (existing.msgType === 'text') {
+      writeAttempted = true
       await updateLarkMessage(client, owned.dest.messageId, 'text', { text: rawText })
     } else {
       return {
@@ -177,7 +199,7 @@ export async function handleLarkEdit(
       }
     }
   } catch (error) {
-    return mapLarkActionError(error, { verb: 'edit', isWrite: true })
+    return mapLarkActionError(error, { verb: 'edit', isWrite: writeAttempted })
   }
 }
 
@@ -186,11 +208,17 @@ export async function handleLarkDelete(
   dest: ParsedLarkRef,
   context: LocalActionContext
 ): Promise<ConnectorActionResponse> {
+  let writeAttempted = false
   try {
     const owned = await resolveOwnMessage(host, dest, context, 'delete')
     if ('refusal' in owned) {
       return owned.refusal
     }
+    const aborted = abortedLarkAction(context.signal, 'Nothing deleted.')
+    if (aborted) {
+      return aborted
+    }
+    writeAttempted = true
     await owned.client.deleteMessage(owned.dest.messageId)
     return {
       ok: true,
@@ -207,6 +235,6 @@ export async function handleLarkDelete(
       }
     }
   } catch (error) {
-    return mapLarkActionError(error, { verb: 'delete', isWrite: true })
+    return mapLarkActionError(error, { verb: 'delete', isWrite: writeAttempted })
   }
 }

@@ -4,7 +4,12 @@ import type {
   ConnectorActionResponse
 } from '../../shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
-import { getLarkMessage, resolveBotLarkClient, type LarkActionHost } from './lark-action-context'
+import {
+  getLarkMessage,
+  isOwnLarkMessage,
+  resolveBotLarkClient,
+  type LarkActionHost
+} from './lark-action-context'
 import {
   formatLarkChatRef,
   formatLarkMessageRef,
@@ -60,23 +65,33 @@ export async function handleLarkRead(
   const { client, botOpenId } = resolved
   let resolvedThreadId =
     dest.kind === 'thread' ? dest.threadId : dest.kind === 'message' ? dest.threadId : undefined
-  if (dest.kind === 'message' && !resolvedThreadId) {
-    const fetched = await getLarkMessage(client, dest.messageId).catch(() => null)
-    if (fetched?.threadId) {
-      resolvedThreadId = fetched.threadId
-    }
-  }
-  const containerIdType: 'chat' | 'thread' = resolvedThreadId ? 'thread' : 'chat'
-  const containerId = resolvedThreadId ?? dest.chatId
-  const pageSize = Math.min(MAX_LARK_READ_LIMIT, Math.max(1, args.limit ?? DEFAULT_LARK_READ_LIMIT))
-  const listQuery = {
-    containerId,
-    containerIdType,
-    sortType: 'ByCreateTimeDesc' as const,
-    pageSize,
-    ...(args.before ? { pageToken: args.before } : {})
-  }
   try {
+    if (dest.kind === 'message' && !resolvedThreadId) {
+      const fetched = await getLarkMessage(client, dest.messageId)
+      if (!fetched) {
+        return {
+          ok: false,
+          refusal: 'not_found',
+          message: "Couldn't find that Feishu / Lark message."
+        }
+      }
+      if (fetched.threadId) {
+        resolvedThreadId = fetched.threadId
+      }
+    }
+    const containerIdType: 'chat' | 'thread' = resolvedThreadId ? 'thread' : 'chat'
+    const containerId = resolvedThreadId ?? dest.chatId
+    const pageSize = Math.min(
+      MAX_LARK_READ_LIMIT,
+      Math.max(1, args.limit ?? DEFAULT_LARK_READ_LIMIT)
+    )
+    const listQuery = {
+      containerId,
+      containerIdType,
+      sortType: 'ByCreateTimeDesc' as const,
+      pageSize,
+      ...(args.before ? { pageToken: args.before } : {})
+    }
     let usedUserCardContent = true
     let page: Awaited<ReturnType<typeof client.listMessages>>
     try {
@@ -99,7 +114,11 @@ export async function handleLarkRead(
             (msg) =>
               msg.msgType === 'interactive' &&
               !msg.deleted &&
-              !(msg.senderType === 'app' && lookupLarkSentReply(msg.messageId)) &&
+              !(
+                msg.senderType === 'app' &&
+                isOwnLarkMessage(msg, dest.appId, botOpenId) &&
+                lookupLarkSentReply(msg.messageId)
+              ) &&
               extractLarkCardText(msg.bodyContent) === '[card]'
           )
           .slice(0, MAX_CARD_FALLBACK_LOOKUPS)
@@ -123,13 +142,24 @@ export async function handleLarkRead(
       const chatId = msg.chatId ?? dest.chatId
       const threadId = msg.threadId ?? resolvedThreadId
       const isApp = msg.senderType === 'app'
-      const author = isApp
+      const isSelf = isApp && isOwnLarkMessage(msg, dest.appId, botOpenId)
+      const author = isSelf
         ? resolved.app.botName || 'App'
-        : (msg.senderId && seen.get(msg.senderId)) || msg.senderId || 'someone'
+        : isApp
+          ? msg.senderId || 'App'
+          : (msg.senderId && seen.get(msg.senderId)) || msg.senderId || 'someone'
       const at = Number(msg.createTime)
       const effectiveMsg = downgradedById.has(msg.messageId)
         ? { ...msg, bodyContent: downgradedById.get(msg.messageId) }
         : msg
+      // Prefer full API card bodies over the 2,000-char clipped history cache; only fall back when API yields [card].
+      const localCardText =
+        isSelf &&
+        effectiveMsg.msgType === 'interactive' &&
+        !effectiveMsg.deleted &&
+        extractLarkCardText(effectiveMsg.bodyContent) === '[card]'
+          ? lookupLarkSentReply(msg.messageId)
+          : undefined
       return {
         ref: formatLarkMessageRef(dest.appId, chatId, msg.messageId, threadId),
         label: msg.messageId,
@@ -138,7 +168,7 @@ export async function handleLarkRead(
         text:
           formatLarkListedMessage(effectiveMsg, {
             botOpenId,
-            localCardText: isApp ? lookupLarkSentReply(msg.messageId) : undefined,
+            localCardText,
             mentionNames: seen,
             placeholder: true
           }) ?? `[${msg.msgType}]`,

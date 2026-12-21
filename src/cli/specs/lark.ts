@@ -9,6 +9,8 @@ const AS_BOT =
   "Run it from a bot's chat or one of its automation runs; it acts as that bot's own Feishu / Lark app locally on this host."
 const PLACE =
   'A place or message is a ref from `orca lark find` or `read` (lark:<appId>:<chatId>[:<threadId>][:<messageId>]) or an exact group/@person name.'
+const READ_PLACE =
+  'A place is a group chat, thread, or message ref from `orca lark find` or `read` (lark:<appId>:<chatId>[:<threadId>][:<messageId>]) or an exact group name.'
 const TO_PERSON =
   'Pass a person ref from `orca lark find @name` (lark:<appId>:user:<openId>) to DM them directly.'
 const OWN_ONLY =
@@ -32,7 +34,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       usage: 'orca lark read <place> [--limit <n>] [--before <token>] [--json]',
       notes: [
         AS_BOT,
-        PLACE,
+        READ_PLACE,
         '--limit is 1 to 50 (default 20). When older messages remain, the output ends with the --before token that reads them.',
         'Reading group chat history requires admin approval for the im:message.group_msg permission in Feishu / Lark.'
       ]

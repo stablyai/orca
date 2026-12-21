@@ -299,4 +299,39 @@ describe('connector.act scoped routing', () => {
       )
     ).rejects.toMatchObject({ code: 'not_a_bot_session' })
   })
+
+  it('forwards context.signal to local chat adapters and short-circuits already-aborted requests', async () => {
+    const act = vi.fn(async () => ({ ok: true as const, result: {} }))
+    cleanups.push(
+      registerLocalChatActions({
+        source: 'lark',
+        places: async () => [],
+        capabilities: async () => null,
+        act
+      })
+    )
+    const controller = new AbortController()
+    await CONNECTOR_ACT_METHOD.handler(
+      { sessionId: 's1', source: 'lark', verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
+      { ...makeContext({ features: null }), signal: controller.signal }
+    )
+    expect(act).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ signal: controller.signal })
+    )
+
+    controller.abort()
+    const aborted = await CONNECTOR_ACT_METHOD.handler(
+      {
+        sessionId: 's1',
+        source: 'lark',
+        verb: 'post',
+        ref: 'lark:cli_1:oc_2',
+        args: { text: 'x' }
+      },
+      { ...makeContext({ features: null }), signal: controller.signal }
+    )
+    expect(aborted).toMatchObject({ ok: false, refusal: 'request_aborted' })
+    expect(act).toHaveBeenCalledTimes(1)
+  })
 })

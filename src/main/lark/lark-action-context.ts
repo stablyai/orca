@@ -1,5 +1,6 @@
 // Thin REST helpers, host/app resolution, ownership verification, and waking-thread checks for `orca lark`.
 import { botLarkApps, type Bot, type BotLarkLink } from '../../shared/bot-types'
+import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import type { LocalChatActionRuntime } from '../local-connectors/chat-actions'
 import type { LarkHostService } from './lark-host-service'
 import { asLarkRecord, asLarkString } from './lark-http-transport'
@@ -60,35 +61,63 @@ export async function updateLarkMessage(
   })
 }
 
-/** Lists reactions on a message so `--remove` can locate this bot's own reaction_id. */
+const MAX_REACTION_PAGES = 20
+
+/** Returns a refusal if the caller aborted the RPC before an outbound mutation started. */
+export function abortedLarkAction(
+  signal: AbortSignal | undefined,
+  nothing = 'Nothing sent.'
+): Extract<ConnectorActionResponse, { ok: false }> | null {
+  return signal?.aborted
+    ? { ok: false, refusal: 'request_aborted', message: `Request cancelled. ${nothing}` }
+    : null
+}
+
+/** Lists reactions on a message across pages so `--remove` can locate this bot's own reaction_id. */
 export async function listLarkReactions(
   client: Pick<LarkRestClient, 'authedGet'>,
   messageId: string,
-  emojiType?: string
+  emojiType?: string,
+  stopWhen?: (record: LarkReactionRecord) => boolean
 ): Promise<LarkReactionRecord[]> {
-  const q = new URLSearchParams({
-    ...(emojiType ? { reaction_type: emojiType } : {}),
-    page_size: '50'
-  }).toString()
-  const res = await client.authedGet(`/open-apis/im/v1/messages/${enc(messageId)}/reactions?${q}`)
-  const items = asLarkRecord(res.data)?.items
-  if (!Array.isArray(items)) {
-    return []
-  }
   const out: LarkReactionRecord[] = []
-  for (const raw of items) {
-    const rec = asLarkRecord(raw)
-    const reactionId = asLarkString(rec?.reaction_id)
-    const operator = asLarkRecord(rec?.operator)
-    const reaction = asLarkRecord(rec?.reaction_type)
-    if (reactionId) {
-      out.push({
-        reactionId,
-        emojiType: asLarkString(reaction?.emoji_type) ?? '',
-        operatorId: asLarkString(operator?.operator_id) ?? '',
-        operatorType: asLarkString(operator?.operator_type) ?? ''
-      })
+  const seenTokens = new Set<string>()
+  let pageToken: string | undefined
+  for (let page = 0; page < MAX_REACTION_PAGES; page += 1) {
+    const q = new URLSearchParams({
+      ...(emojiType ? { reaction_type: emojiType } : {}),
+      ...(pageToken ? { page_token: pageToken } : {}),
+      page_size: '50'
+    }).toString()
+    const res = await client.authedGet(`/open-apis/im/v1/messages/${enc(messageId)}/reactions?${q}`)
+    const data = asLarkRecord(res.data)
+    const items = data?.items
+    if (Array.isArray(items)) {
+      for (const raw of items) {
+        const rec = asLarkRecord(raw)
+        const reactionId = asLarkString(rec?.reaction_id)
+        const operator = asLarkRecord(rec?.operator)
+        const reaction = asLarkRecord(rec?.reaction_type)
+        if (reactionId) {
+          const entry: LarkReactionRecord = {
+            reactionId,
+            emojiType: asLarkString(reaction?.emoji_type) ?? '',
+            operatorId: asLarkString(operator?.operator_id) ?? '',
+            operatorType: asLarkString(operator?.operator_type) ?? ''
+          }
+          out.push(entry)
+          if (stopWhen?.(entry)) {
+            return out
+          }
+        }
+      }
     }
+    const nextToken = data?.has_more === true ? asLarkString(data.page_token) : undefined
+    if (!nextToken || seenTokens.has(nextToken)) {
+      break
+    }
+    seenTokens.add(nextToken)
+    pageToken = nextToken
   }
   return out
 }
@@ -171,18 +200,23 @@ export function matchesParsedWaking(
     return dest.kind === 'user' && dest.openId === wakingOwner
   }
   const thread = appId ? stateStore?.findThread(appId, { threadId: wakingContainerId }) : null
-  if (thread) {
+  const wakingThreadId =
+    thread?.threadId ?? (wakingContainerId.startsWith('omt_') ? wakingContainerId : undefined)
+  if (wakingThreadId) {
     if (dest.kind === 'thread') {
-      return dest.threadId === thread.threadId
+      return dest.threadId === wakingThreadId
     }
     if (dest.kind === 'message') {
-      if (dest.threadId === thread.threadId || dest.messageId === thread.rootMessageId) {
+      if (
+        dest.threadId === wakingThreadId ||
+        (thread?.rootMessageId !== undefined && dest.messageId === thread.rootMessageId)
+      ) {
         return true
       }
       if (fetchedMessage) {
         return (
-          fetchedMessage.threadId === thread.threadId ||
-          fetchedMessage.rootId === thread.rootMessageId
+          fetchedMessage.threadId === wakingThreadId ||
+          (thread?.rootMessageId !== undefined && fetchedMessage.rootId === thread.rootMessageId)
         )
       }
     }
