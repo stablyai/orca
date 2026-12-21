@@ -6,6 +6,7 @@ import { BotFolderProvider } from './BotFolderProvider'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from './use-review-folder'
 import React, { useMemo, useRef, useState } from 'react'
+import { MinimizedClones } from '@/components/sidebar/project-admission/dialog/MinimizedClones'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -247,6 +248,7 @@ export function SidebarBotsSectionContent({
             onNewGroup={() => setEditingGroup('new')}
           />
         ) : null}
+        {windowScoped && <MinimizedClones />}
         {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}
         <BotSidebarSearchHost
           search={search}

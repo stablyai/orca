@@ -142,8 +142,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     cloneDestination,
     cloneError,
     cloneFolder,
-    cloneProgress,
-    isCloning,
+    cloneActivity,
     changeCloneUrl,
     changeCloneDestination,
     changeCloneFolderName,
@@ -154,6 +153,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   } = useAddRepoCloneFlow({
     step,
     hostId: hostSelection.selectedHostId,
+    hostLabel: hostSelection.selectedHostLabel,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
     workspaceDir: settings?.workspaceDir,
     fetchWorktrees,
@@ -284,7 +284,11 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     ) ||
     nestedSelectedPaths.size > 0
   const isBusy =
-    isAdding || isCloning || isAddingServerPath || isAddingRemote || createRepo.isCreating
+    isAdding ||
+    cloneActivity !== null ||
+    isAddingServerPath ||
+    isAddingRemote ||
+    createRepo.isCreating
   const openManageHosts = useManageHostsSettingsAction(hasUnsavedManageHostsDraft, resetState)
   // Refused before the discard question, so an add in flight never asks and then stays.
   const handleManageHosts = (): void => {
@@ -299,7 +303,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
       step={step}
       hideBack={directEntry}
       isAdding={isAdding}
-      isCloning={isCloning}
+      cloneActivity={cloneActivity}
       onBack={handleBack}
       onCloseAutoFocus={hosted?.onCloseAutoFocus}
       onOpenChange={handleOpenChange}
@@ -321,8 +325,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         cloneDestination={cloneDestination}
         cloneError={cloneError}
         cloneFolder={cloneFolder}
-        cloneProgress={cloneProgress}
-        isCloning={isCloning}
+        cloneActivity={cloneActivity}
         sshTargets={sshTargets}
         selectedTargetId={selectedTargetId}
         selectedHostLabel={hostSelection.selectedHostLabel}

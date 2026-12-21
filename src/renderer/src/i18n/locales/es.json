@@ -8941,7 +8941,11 @@
           }
         },
         "useAddRepoCloneFlow": {
-          "4d0013cc93": "Repositorio clonado",
+          "cloningProject": "Clonando {{name}}",
+          "checking": "Comprobando la carpeta…",
+          "adding": "Agregando el proyecto…",
+          "canceling": "Cancelando…",
+          "failed": "No se pudo clonar el repositorio",
           "0dc4d1b657": "Introduce una ruta del host para el destino del clon."
         },
         "useAddRepoLocalFolderFlow": {

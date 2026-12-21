@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { toast } from 'sonner'
+import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
+import { createCloneActivity, type CloneActivity } from './clone-activity'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import { normalizeGitRemoteUrl } from '../../../../../../shared/git/remotes/git-remote-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getCloneDestinationAutoFill } from '../create/clone-defaults'
 import type { AddRepoDialogStep } from './add-repo-dialog-types'
@@ -21,6 +24,7 @@ import {
 export function useAddRepoCloneFlow({
   step,
   hostId,
+  hostLabel,
   activeRuntimeEnvironmentId,
   workspaceDir,
   fetchWorktrees,
@@ -29,6 +33,7 @@ export function useAddRepoCloneFlow({
   step: AddRepoDialogStep
   /** The dialog's chosen host; null while it is unresolved, which blocks the clone. */
   hostId?: string | null
+  hostLabel: string | null
   activeRuntimeEnvironmentId: string | null | undefined
   workspaceDir: string | null | undefined
   fetchWorktrees: (
@@ -48,8 +53,7 @@ export function useAddRepoCloneFlow({
   cloneDestination: string
   cloneError: string | null
   cloneFolder: CloneFolderOverride | null
-  cloneProgress: { phase: string; percent: number } | null
-  isCloning: boolean
+  cloneActivity: CloneActivity | null
   changeCloneUrl: (url: string) => void
   changeCloneDestination: (destination: string) => void
   changeCloneFolderName: (name: string) => void
@@ -60,14 +64,11 @@ export function useAddRepoCloneFlow({
 } {
   const [cloneUrl, setCloneUrl] = useState('')
   const [cloneDestination, setCloneDestination] = useState('')
-  const [isCloning, setIsCloning] = useState(false)
+  const [cloneActivity, setCloneActivity] = useState<CloneActivity | null>(null)
+  const activeCloneRef = useRef<ReturnType<typeof createCloneActivity> | null>(null)
   const [cloneError, setCloneError] = useState<string | null>(null)
-  const { cloneFolder, cloneArgs, setCloneFolderName, resetCloneFolder, checkCloneFolderTaken } =
+  const { cloneFolder, cloneArgs, setCloneFolderName, resetCloneFolder, resolveCloneFolder } =
     useCloneFolderOverride(cloneUrl, cloneDestination)
-  const [cloneProgress, setCloneProgress] = useState<{
-    phase: string
-    percent: number
-  } | null>(null)
   const hostToken = activeRuntimeEnvironmentId?.trim() ?? ''
   const hostTokenRef = useRef(hostToken)
   hostTokenRef.current = hostToken
@@ -76,12 +77,12 @@ export function useAddRepoCloneFlow({
   // Allow late settings hydration to fill the default once per clone-step entry.
   const [cloneStepAutoFilled, setCloneStepAutoFilled] = useState(false)
 
-  useEffect(() => {
-    if (!isCloning) {
-      return
-    }
-    return window.api.repos.onCloneProgress(setCloneProgress)
-  }, [isCloning])
+  const detachClone = useCallback(() => {
+    cloneGenRef.current++
+    activeCloneRef.current?.minimize()
+    activeCloneRef.current = null
+  }, [])
+  useEffect(() => detachClone, [detachClone])
 
   const cloneDestinationAutoFill = getCloneDestinationAutoFill({
     step,
@@ -101,14 +102,13 @@ export function useAddRepoCloneFlow({
   }
 
   const resetCloneFlow = useCallback((): void => {
-    cloneGenRef.current++
+    detachClone()
     setCloneUrl('')
     setCloneDestination('')
-    setIsCloning(false)
+    setCloneActivity(null)
     setCloneError(null)
     resetCloneFolder()
-    setCloneProgress(null)
-  }, [resetCloneFolder])
+  }, [detachClone, resetCloneFolder])
 
   // Each edit clears the last clone failure, which no longer describes these inputs.
   const changeCloneUrl = useCallback((url: string): void => {
@@ -155,14 +155,22 @@ export function useAddRepoCloneFlow({
     const gen = ++cloneGenRef.current
     const isCurrent = (): boolean =>
       gen === cloneGenRef.current && requestHostToken === hostTokenRef.current
-    setIsCloning(true)
+    setCloneActivity({ stage: 'checking' })
     setCloneError(null)
-    setCloneProgress(null)
+    let request: ReturnType<typeof createCloneActivity> | undefined
     try {
       const target = resolveAddRepoRuntimeTarget(activeRuntimeEnvironmentId)
-      if (await checkCloneFolderTaken(target, isCurrent)) {
+      const folder = await resolveCloneFolder(target, isCurrent)
+      if (!folder || !isCurrent()) {
         return
       }
+      const details = {
+        folderName: folder.folderName ?? normalizeGitRemoteUrl(cloneArgs.url)?.split('/').at(-1),
+        destination: cloneArgs.destination,
+        hostLabel: target.kind === 'environment' ? hostLabel : null
+      }
+      request = createCloneActivity(details, target.kind === 'local', setCloneActivity)
+      activeCloneRef.current = request
       const repo =
         target.kind === 'environment'
           ? // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
@@ -172,41 +180,45 @@ export function useAddRepoCloneFlow({
                 wake: true
               })
             ).repo
-          : await window.api.repos.clone(cloneArgs)
-      if (!isCurrent()) {
-        return
-      }
+          : await window.api.repos.clone({ ...cloneArgs, cloneId: request.id })
+
       const { repo: ownedRepo } = upsertAddedRepoWithProjectHostSetup(repo, {
         runtimeEnvironmentId: activeRuntimeEnvironmentId
       })
-      toast.success(
-        translate('auto.components.sidebar.useAddRepoCloneFlow.4d0013cc93', 'Repository cloned'),
-        { description: ownedRepo.displayName }
-      )
-      // A persisted repo should still reveal after a transient non-authoritative refresh.
+      // Once registered, the normal project row owns workspace loading and any scan errors.
+      request.dispose()
+      request = undefined
+      if (isCurrent()) {
+        activeCloneRef.current = null
+        setCloneActivity({ ...details, stage: 'adding' })
+      }
       const ownerOptions = worktreeRefreshOptions(activeRuntimeEnvironmentId)
       await fetchWorktrees(ownedRepo.id, ownerOptions)
       if (!isCurrent()) {
+        void markOnboardingProjectAdded('addedRepo')
         return
       }
+      setCloneActivity({ ...details, stage: 'opening' })
       await onGitRepoReady(ownedRepo.id, 'clone_url', ownerOptions.executionHostId)
     } catch (err) {
-      if (!isCurrent()) {
-        return
-      }
       const message = extractIpcErrorMessage(err, String(err))
-      setCloneError(message)
+      if (!request?.fail(message) && isCurrent()) {
+        setCloneError(message)
+      }
     } finally {
+      request?.dispose()
       if (isCurrent()) {
-        setIsCloning(false)
+        activeCloneRef.current = null
+        setCloneActivity(null)
       }
     }
   }, [
     activeRuntimeEnvironmentId,
-    checkCloneFolderTaken,
+    resolveCloneFolder,
     cloneArgs,
     fetchWorktrees,
     hostId,
+    hostLabel,
     onGitRepoReady
   ])
 
@@ -215,8 +227,7 @@ export function useAddRepoCloneFlow({
     cloneDestination,
     cloneError,
     cloneFolder,
-    cloneProgress,
-    isCloning,
+    cloneActivity,
     changeCloneUrl,
     changeCloneDestination,
     changeCloneFolderName,

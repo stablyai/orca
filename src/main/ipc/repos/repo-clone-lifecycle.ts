@@ -30,26 +30,36 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
+import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
 import { runWithResolvedClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
-import { emitCloneProgressFromText } from './repo-clone-progress'
+import { emitCloneProgress, emitCloneProgressFromText } from './repo-clone-progress'
 import { resolveClonedFolderConversion } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import {
-  abortActiveDesktopClones,
-  addPendingDesktopCloneController,
+  abortDesktopClone,
   cleanupOwnedDesktopCloneTarget,
-  clearActiveDesktopClone,
-  clearDesktopCloneGeneration,
-  deletePendingDesktopCloneController,
+  clearDesktopCloneAbortTarget,
+  clearDesktopClonePath,
   registerActiveDesktopClone,
+  registerPendingDesktopClone,
   settleDesktopCloneAbortCleanup,
+  unregisterDesktopClone,
   waitPendingDesktopAbortCleanup,
   type ActiveCloneMetadata
 } from './repo-clone-abort-state'
+
+type DesktopCloneArgs = CloneTargetArgs & { cloneId?: string }
+
+function desktopCloneKey(senderId: number, cloneId: string): string {
+  if (typeof cloneId !== 'string' || !cloneId) {
+    throw new Error('Invalid clone ID')
+  }
+  return `${senderId}:${cloneId}`
+}
 
 export function registerRepoCloneHandlers(
   mainWindow: BrowserWindow | null,
@@ -57,8 +67,8 @@ export function registerRepoCloneHandlers(
   enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
   ipc: IpcHandleRegistrar
 ): void {
-  ipc.handle('repos:cloneAbort', async () => {
-    abortActiveDesktopClones()
+  ipc.handle('repos:cloneAbort', async (event, cloneId: string) => {
+    abortDesktopClone(desktopCloneKey(event.sender.id, cloneId))
   })
 
   // Remote projects can share this path string without belonging to this clone host.
@@ -83,11 +93,17 @@ export function registerRepoCloneHandlers(
     checkCloneTarget(args, findLocalSaved, LOCAL_EXECUTION_HOST_ID)
   )
 
-  ipc.handle('repos:clone', async (event, args: CloneTargetArgs): Promise<Repo> => {
+  ipc.handle('repos:clone', async (event, args: DesktopCloneArgs): Promise<Repo> => {
+    // The requesting window may already have closed while the lazy handler loaded.
+    if (event.sender.isDestroyed()) {
+      throw new Error('Clone aborted')
+    }
     const clonePath = deriveValidatedClonePath(args)
+    const key = desktopCloneKey(event.sender.id, args.cloneId ?? randomUUID())
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
-    const pendingController = new AbortController()
-    addPendingDesktopCloneController(pendingController)
+    const pendingController = registerPendingDesktopClone(key)
+    const lifetime = abortWhenRendererGone(event.sender)
+    lifetime.signal.addEventListener('abort', () => abortDesktopClone(key), { once: true })
     let savedPathKeys: string[] = []
     const findSaved = (): Repo | undefined => findLocalSaved(savedPathKeys)
     let repo: Repo
@@ -140,10 +156,11 @@ export function registerRepoCloneHandlers(
                 throw new Error(`Clone failed: ${message}`)
               }
             } finally {
-              deletePendingDesktopCloneController(pendingController)
+              clearDesktopCloneAbortTarget(key)
             }
             await new Promise<void>((resolve, reject) => {
               const metadata = registerActiveDesktopClone(
+                key,
                 resolvedClonePath,
                 lockKey,
                 claimedTarget,
@@ -156,7 +173,7 @@ export function registerRepoCloneHandlers(
               proc.stderr!.on('data', (chunk: Buffer) => {
                 const text = chunk.toString()
                 stderrTail = (stderrTail + text).slice(-4096)
-                emitCloneProgressFromText(event.sender, text)
+                emitCloneProgressFromText(event.sender, text, args.cloneId)
               })
 
               const finishClone = async (
@@ -168,7 +185,7 @@ export function registerRepoCloneHandlers(
                   return
                 }
                 settled = true
-                clearActiveDesktopClone(proc)
+                clearDesktopCloneAbortTarget(key)
 
                 const cloneSucceeded = !err && code === 0 && !signal
                 if (!cloneSucceeded) {
@@ -183,11 +200,14 @@ export function registerRepoCloneHandlers(
                 if (metadata.abortRequested && !cloneSucceeded) {
                   settleDesktopCloneAbortCleanup(metadata)
                 }
-                clearDesktopCloneGeneration(metadata)
+                clearDesktopClonePath(metadata)
 
                 if (err) {
                   reject(new Error(`Clone failed: ${err.message}`))
-                } else if (code === 0 && !signal) {
+                } else if (cloneSucceeded) {
+                  if (args.cloneId) {
+                    emitCloneProgress(event.sender, args.cloneId, { stage: 'adding' })
+                  }
                   resolve()
                 } else if (metadata.abortRequested || signal === 'SIGTERM') {
                   reject(new Error('Clone aborted'))
@@ -265,7 +285,8 @@ export function registerRepoCloneHandlers(
         pendingController.signal
       )
     } finally {
-      deletePendingDesktopCloneController(pendingController)
+      lifetime.dispose()
+      unregisterDesktopClone(key)
     }
     enqueueMetadata([repo])
     return repo

@@ -8,14 +8,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import type { CloneFolderOverride } from '../clone-folder/use-clone-folder-override'
 import { CloneFolderNameField } from '../clone-folder/CloneFolderNameField'
+import { CloneProgress } from './CloneProgress'
+import { cloneActivityLabel, type CloneActivity } from './clone-activity'
 
 type CloneStepProps = {
   cloneUrl: string
   cloneDestination: string
   cloneError: string | null
   cloneFolder?: CloneFolderOverride | null
-  cloneProgress: { phase: string; percent: number } | null
-  isCloning: boolean
+  cloneActivity: CloneActivity | null
   disableDestinationPicker?: boolean
   runtimeEnvironmentId?: string | null
   cloneTargetLabel?: string | null
@@ -33,8 +34,7 @@ export function CloneStep({
   cloneDestination,
   cloneError,
   cloneFolder,
-  cloneProgress,
-  isCloning,
+  cloneActivity,
   disableDestinationPicker = false,
   runtimeEnvironmentId,
   cloneTargetLabel,
@@ -53,6 +53,7 @@ export function CloneStep({
   const [attempted, setAttempted] = useSubmitAttempt()
   const urlError = useFieldError(attempted && !cloneUrl.trim())
   const destError = useFieldError(attempted && !cloneDestination.trim())
+  const isCloning = cloneActivity !== null
   const canClone =
     !!cloneUrl.trim() &&
     !!cloneDestination.trim() &&
@@ -69,6 +70,10 @@ export function CloneStep({
       e.preventDefault()
       submit()
     }
+  }
+
+  if (cloneActivity && cloneActivity.stage !== 'checking') {
+    return <CloneProgress task={cloneActivity} />
   }
 
   if (browsingDestination && runtimeEnvironmentId) {
@@ -209,26 +214,10 @@ export function CloneStep({
         )}
 
         <Button onClick={submit} disabled={isCloning || submitDisabled} className="w-full">
-          {isCloning
-            ? t('auto.components.sidebar.AddRepoSteps.69f5b5380d', 'Cloning...')
+          {cloneActivity
+            ? cloneActivityLabel(cloneActivity, t)
             : t('auto.components.sidebar.AddRepoSteps.32a7256d85', 'Clone')}
         </Button>
-
-        {/* Place progress below the button so its appearance cannot shift the target. */}
-        {isCloning && cloneProgress && (
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>{cloneProgress.phase}</span>
-              <span>{cloneProgress.percent}%</span>
-            </div>
-            <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
-              <div
-                className="h-full rounded-full bg-foreground transition-[width] duration-300 ease-out"
-                style={{ width: `${cloneProgress.percent}%` }}
-              />
-            </div>
-          </div>
-        )}
       </div>
     </>
   )

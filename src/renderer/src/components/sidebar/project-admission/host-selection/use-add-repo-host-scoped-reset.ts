@@ -62,8 +62,6 @@ export function useAddRepoHostScopedReset({
   )
 
   const resetState = useCallback(() => {
-    // Closing/backing out must abort an active clone instead of leaving it running on disk.
-    void window.api.repos.cloneAbort()
     setStep('add')
     resetHostScopedState()
     resetNestedImportFlow()

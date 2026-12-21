@@ -9596,7 +9596,11 @@
           }
         },
         "useAddRepoCloneFlow": {
-          "4d0013cc93": "Dépôt cloné",
+          "cloningProject": "Clonage de {{name}}",
+          "checking": "Vérification du dossier…",
+          "adding": "Ajout du projet…",
+          "canceling": "Annulation en cours…",
+          "failed": "Impossible de cloner le dépôt",
           "0dc4d1b657": "Saisissez un chemin d'hôte pour la destination du clone."
         },
         "useAddRepoLocalFolderFlow": {

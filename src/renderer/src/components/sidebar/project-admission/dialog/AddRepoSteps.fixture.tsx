@@ -9,6 +9,39 @@ const LONG_PATH =
 
 const noop = (): void => {}
 
+const cloning = {
+  stage: 'cloning' as const,
+  folderName: 'billing',
+  destination: '/home/dev/projects',
+  progress: { phase: 'Receiving objects', percent: 42 },
+  cancel: noop
+}
+
+export const cloneInProgress = defineFixture({
+  width: 560,
+  render: () => (
+    <AddRepoDialogChrome
+      isOpen
+      step="clone"
+      isAdding={false}
+      cloneActivity={cloning}
+      onBack={noop}
+      onOpenChange={noop}
+    >
+      <CloneStep
+        cloneUrl="https://github.com/acme/billing.git"
+        cloneDestination="/home/dev/projects"
+        cloneError={null}
+        cloneActivity={cloning}
+        onUrlChange={noop}
+        onDestChange={noop}
+        onPickDestination={noop}
+        onClone={noop}
+      />
+    </AddRepoDialogChrome>
+  )
+})
+
 // Long paths in clone, SSH add and create errors wrap inside the dialog instead of being clipped.
 export const cloneLongPathError = defineFixture({
   width: 560,
@@ -17,7 +50,7 @@ export const cloneLongPathError = defineFixture({
       isOpen
       step="clone"
       isAdding={false}
-      isCloning={false}
+      cloneActivity={null}
       onBack={noop}
       onOpenChange={noop}
     >
@@ -25,8 +58,7 @@ export const cloneLongPathError = defineFixture({
         cloneUrl="https://github.com/acme/billing.git"
         cloneDestination={LONG_PATH}
         cloneError={`fatal: could not create work tree dir '${LONG_PATH}/billing': Permission denied`}
-        cloneProgress={null}
-        isCloning={false}
+        cloneActivity={null}
         onUrlChange={noop}
         onDestChange={noop}
         onPickDestination={noop}
@@ -43,7 +75,7 @@ export const remoteLongPathError = defineFixture({
       isOpen
       step="remote"
       isAdding={false}
-      isCloning={false}
+      cloneActivity={null}
       onBack={noop}
       onOpenChange={noop}
     >
@@ -79,7 +111,7 @@ export const createLongPathError = defineFixture({
       isOpen
       step="create"
       isAdding={false}
-      isCloning={false}
+      cloneActivity={null}
       onBack={noop}
       onOpenChange={noop}
     >
@@ -106,7 +138,7 @@ export const createFolderMode = defineFixture({
       isOpen
       step="create"
       isAdding={false}
-      isCloning={false}
+      cloneActivity={null}
       onBack={noop}
       onOpenChange={noop}
     >

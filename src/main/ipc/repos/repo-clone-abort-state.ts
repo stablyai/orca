@@ -14,24 +14,30 @@ export type ActiveCloneMetadata = {
   process: ChildProcess
   abortRequested: boolean
   treeTerminationVerified: Promise<boolean> | null
-  generation: number
   pendingAbortCleanup: Promise<void> | null
   resolvePendingAbortCleanup: (() => void) | null
 }
 
-// Module scope preserves cancellation across macOS window recreation.
-let activeClone: ActiveCloneMetadata | null = null
-const pendingLocalCloneControllers = new Set<AbortController>()
-let nextCloneGeneration = 1
-const latestCloneGenerationByPath = new Map<string, number>()
+// Keep the ID reserved during finalization even after cancellation is no longer possible.
+const desktopClones = new Map<string, AbortController | ActiveCloneMetadata | null>()
+const latestCloneByPath = new Map<string, ActiveCloneMetadata>()
 const pendingAbortCleanupByPath = new Map<string, Promise<void>>()
 
-export function addPendingDesktopCloneController(controller: AbortController): void {
-  pendingLocalCloneControllers.add(controller)
+export function registerPendingDesktopClone(key: string): AbortController {
+  if (desktopClones.has(key)) {
+    throw new Error('Clone request already in progress')
+  }
+  const controller = new AbortController()
+  desktopClones.set(key, controller)
+  return controller
 }
 
-export function deletePendingDesktopCloneController(controller: AbortController): void {
-  pendingLocalCloneControllers.delete(controller)
+export function clearDesktopCloneAbortTarget(key: string): void {
+  desktopClones.set(key, null)
+}
+
+export function unregisterDesktopClone(key: string): void {
+  desktopClones.delete(key)
 }
 
 export function waitPendingDesktopAbortCleanup(
@@ -43,13 +49,12 @@ export function waitPendingDesktopAbortCleanup(
 }
 
 export function registerActiveDesktopClone(
+  key: string,
   path: string,
   pathKey: string,
   claimedTarget: ClaimedCloneTarget,
   process: ChildProcess
 ): ActiveCloneMetadata {
-  const generation = nextCloneGeneration++
-  latestCloneGenerationByPath.set(pathKey, generation)
   const metadata: ActiveCloneMetadata = {
     path,
     pathKey,
@@ -57,23 +62,17 @@ export function registerActiveDesktopClone(
     process,
     abortRequested: false,
     treeTerminationVerified: null,
-    generation,
     pendingAbortCleanup: null,
     resolvePendingAbortCleanup: null
   }
-  activeClone = metadata
+  latestCloneByPath.set(pathKey, metadata)
+  desktopClones.set(key, metadata)
   return metadata
 }
 
-export function clearActiveDesktopClone(proc: ChildProcess): void {
-  if (activeClone?.process === proc) {
-    activeClone = null
-  }
-}
-
-export function clearDesktopCloneGeneration(metadata: ActiveCloneMetadata): void {
-  if (latestCloneGenerationByPath.get(metadata.pathKey) === metadata.generation) {
-    latestCloneGenerationByPath.delete(metadata.pathKey)
+export function clearDesktopClonePath(metadata: ActiveCloneMetadata): void {
+  if (latestCloneByPath.get(metadata.pathKey) === metadata) {
+    latestCloneByPath.delete(metadata.pathKey)
   }
 }
 
@@ -89,38 +88,29 @@ async function stopActiveCloneProcess(child: ChildProcess): Promise<boolean> {
   return inFlight ? (await inFlight) === 'exited' : false
 }
 
-export function abortActiveDesktopClones(): void {
-  for (const controller of pendingLocalCloneControllers) {
-    controller.abort(new Error('Clone aborted'))
+export function abortDesktopClone(key: string): void {
+  const clone = desktopClones.get(key)
+  if (clone instanceof AbortController) {
+    clone.abort(new Error('Clone aborted'))
+    return
   }
-  pendingLocalCloneControllers.clear()
-  if (activeClone) {
-    const clone = activeClone
-    clone.abortRequested = true
-    if (!clone.resolvePendingAbortCleanup) {
-      clone.pendingAbortCleanup = new Promise<void>((resolve) => {
-        clone.resolvePendingAbortCleanup = resolve
-      })
-      pendingAbortCleanupByPath.set(clone.pathKey, clone.pendingAbortCleanup)
-    }
-    activeClone = null
-    clone.treeTerminationVerified = stopActiveCloneProcess(clone.process)
+  if (!clone || clone.abortRequested) {
+    return
   }
+  clone.abortRequested = true
+  clone.pendingAbortCleanup = new Promise<void>((resolve) => {
+    clone.resolvePendingAbortCleanup = resolve
+  })
+  pendingAbortCleanupByPath.set(clone.pathKey, clone.pendingAbortCleanup)
+  clone.treeTerminationVerified = stopActiveCloneProcess(clone.process)
 }
 
 export async function cleanupOwnedDesktopCloneTarget(metadata: ActiveCloneMetadata): Promise<void> {
+  // An aborted clone must not delete a newer retry targeting the same path.
   if (
     !metadata.claimedTarget.canCleanup ||
     !metadata.claimedTarget.ownedDirectoryIdentity ||
-    latestCloneGenerationByPath.get(metadata.pathKey) !== metadata.generation
-  ) {
-    return
-  }
-  // An aborted clone must not delete a newer retry targeting the same path.
-  if (
-    activeClone &&
-    activeClone.process !== metadata.process &&
-    activeClone.pathKey === metadata.pathKey
+    latestCloneByPath.get(metadata.pathKey) !== metadata
   ) {
     return
   }

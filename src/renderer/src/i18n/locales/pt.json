@@ -16381,7 +16381,11 @@
           }
         },
         "useAddRepoCloneFlow": {
-          "4d0013cc93": "Repositório clonado",
+          "cloningProject": "Clonando {{name}}",
+          "checking": "Verificando a pasta…",
+          "adding": "Adicionando o projeto…",
+          "canceling": "Cancelando…",
+          "failed": "Não foi possível clonar o repositório",
           "0dc4d1b657": "Digite um caminho de host para o destino do clone."
         },
         "DeleteWorktreeDialogFooter": {

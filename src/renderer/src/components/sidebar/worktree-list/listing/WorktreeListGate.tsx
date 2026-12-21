@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { MinimizedClones } from '../../project-admission/dialog/MinimizedClones'
 import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
 import {
   isSecondaryAppWindow,
@@ -259,6 +260,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   }
   return (
     <>
+      <MinimizedClones />
       {showLoading ? (
         <SidebarLoadingStatus section="workspaces" delayMs={showStartupLoading ? undefined : 350} />
       ) : null}

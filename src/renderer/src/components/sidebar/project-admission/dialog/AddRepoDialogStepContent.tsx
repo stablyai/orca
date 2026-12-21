@@ -6,6 +6,7 @@ import { CreateStep } from './AddRepoCreateStep'
 import { AddRepoLocalStartStep } from './AddRepoStartSteps'
 import { AddRepoServerPathStartStep } from './AddRepoServerStartStep'
 import { AddRepoNestedImportStep } from '../nested-import/AddRepoNestedImportStep'
+import type { CloneActivity } from './clone-activity'
 import type { AddRepoDialogStep } from './add-repo-dialog-types'
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
 import type {
@@ -33,8 +34,7 @@ type AddRepoDialogStepContentProps = {
   cloneDestination: string
   cloneError: string | null
   cloneFolder: CloneFolderOverride | null
-  cloneProgress: { phase: string; percent: number } | null
-  isCloning: boolean
+  cloneActivity: CloneActivity | null
   sshTargets: (SshTarget & { state?: SshConnectionState })[]
   selectedTargetId: string | null
   selectedHostLabel?: string | null
@@ -104,8 +104,7 @@ export function AddRepoDialogStepContent({
   cloneDestination,
   cloneError,
   cloneFolder,
-  cloneProgress,
-  isCloning,
+  cloneActivity,
   sshTargets,
   selectedTargetId,
   selectedHostLabel,
@@ -228,8 +227,7 @@ export function AddRepoDialogStepContent({
         cloneDestination={cloneDestination}
         cloneError={cloneError}
         cloneFolder={cloneFolder}
-        cloneProgress={cloneProgress}
-        isCloning={isCloning}
+        cloneActivity={cloneActivity}
         disableDestinationPicker={isRuntimeEnvironmentActive}
         runtimeEnvironmentId={activeRuntimeEnvironmentId}
         cloneTargetLabel={isRuntimeEnvironmentActive ? selectedHostLabel : null}

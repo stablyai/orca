@@ -22,7 +22,7 @@ export function useLazyModalMounts(): {
       return
     }
     if (shouldMountAddRepoDialog && !unmountAddRepoDialogTimerRef.current) {
-      // Let AddRepo’s closed render abort cloning before unmounting its remote subscriptions.
+      // Let AddRepo’s closed render reset the form before unmounting its remote subscriptions.
       unmountAddRepoDialogTimerRef.current = setTimeout(() => {
         setShouldMountAddRepoDialog(false)
         unmountAddRepoDialogTimerRef.current = null

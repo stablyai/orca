@@ -39,6 +39,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import { createHostScopedRepoOf } from '../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { SidebarLoadingStatus } from '../SidebarLoadingStatus'
+import { MinimizedClones } from '../project-admission/dialog/MinimizedClones'
 import { ScopedWindowSidebarList } from './ScopedWindowSidebarList'
 import { readWorktreeListShortcut } from '../worktree-list/navigation/use-keyboard'
 import { watchSidebarInput } from '../worktree-list/navigation/watch-pending-sidebar-rename'
@@ -89,6 +90,7 @@ function TabWindowFallbackSidebar({
       data-tab-window-fallback={isFloating ? 'floating' : scope.reason}
       className="flex min-h-0 flex-1 flex-col pt-1 px-1"
     >
+      <MinimizedClones />
       <div
         role="status"
         className="flex items-center gap-2 rounded-md px-2 py-2 text-muted-foreground"
@@ -254,7 +256,11 @@ export function TabWindowSidebarHost({
   }, [scope.kind, tabIdentity])
 
   if (scope.kind === 'pending') {
-    return <div data-scoped-window-sidebar="" className="flex min-h-0 flex-1 flex-col pt-1" />
+    return (
+      <div data-scoped-window-sidebar="" className="flex min-h-0 flex-1 flex-col pt-1">
+        <MinimizedClones />
+      </div>
+    )
   }
 
   if (scope.kind === 'bot' && botScopedClaims) {
