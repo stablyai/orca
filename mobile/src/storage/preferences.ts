@@ -247,8 +247,12 @@ export async function loadBrowserDrawing(): Promise<MobileBrowserDrawing> {
   }
 }
 
+// Saves run in order, so a rejected later write cannot settle before an earlier one's readback (as saveLinkOpenMode).
+let browserDrawingWrites: Promise<void> = Promise.resolve()
 export function saveBrowserDrawing(drawing: MobileBrowserDrawing): Promise<void> {
-  return persistMirrored(BROWSER_DRAWING_KEY, drawing)
+  const write = browserDrawingWrites.then(() => persistMirrored(BROWSER_DRAWING_KEY, drawing))
+  browserDrawingWrites = write.catch(() => undefined)
+  return write
 }
 
 function stringArray(value: unknown): string[] {

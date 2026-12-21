@@ -83,6 +83,8 @@ export function useNativeLocalBrowser(
   const startingUrl = useRef<string | null>(null)
   // The placed tab's page, layout and network as the user changes them.
   const live = useRef<Tab | null>(null)
+  // Bumped when the page document goes; a show still reading the setting then belongs to a page that is gone.
+  const documentGeneration = useRef(0)
   const [pageOrigin, setPageOrigin] = useState({ x: 0, y: 0 })
   const [toast, setToast] = useState<string | null>(null)
   const dismissToast = useCallback(() => setToast(null), [])
@@ -105,6 +107,8 @@ export function useNativeLocalBrowser(
   // A new page document starts with nothing drawn over it.
   useEffect(() => {
     return () => {
+      documentGeneration.current += 1
+      wanted.current = null
       endPlaced('hidden')
       setFullScreen(null)
     }
@@ -123,7 +127,11 @@ export function useNativeLocalBrowser(
     async (params: unknown) => {
       const parsed = browserLocalParamsSchema.parse(params)
       requireLocal()
+      const generation = documentGeneration.current
       const network = settingNetwork(await loadBrowserDrawing())
+      if (generation !== documentGeneration.current) {
+        return {}
+      }
       setFullScreen({
         worktreeId: parsed.worktreeId,
         url: parsed.url,
@@ -174,8 +182,9 @@ export function useNativeLocalBrowser(
       wanted.current = parsed.id
       startingFrame.current = null
       startingUrl.current = null
+      const generation = documentGeneration.current
       const drawing = await loadBrowserDrawing()
-      if (wanted.current !== parsed.id) {
+      if (wanted.current !== parsed.id || generation !== documentGeneration.current) {
         return { ended: 'hidden' }
       }
       if (!parsed.network && drawing === 'stream') {
