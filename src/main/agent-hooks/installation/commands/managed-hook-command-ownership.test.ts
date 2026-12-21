@@ -267,7 +267,7 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     const codexScriptPath = '/home/dev/.orca/agent-hooks/codex-hook.sh'
     const readableCurrent = wrapReadablePosixHookCommand(codexScriptPath)
     const sshOrdinaryCurrent = buildCodexRemoteHookCommand(codexScriptPath, false)
-    const sshOrdinaryHistorical = wrapPosixHookCommand(codexScriptPath)
+    const sshOrdinaryHistorical = `if [ -n "\${ORCA_PANE_KEY-}\${ORCA_AGENT_PANE-}" ] && [ -f '${codexScriptPath}' ] && [ -r '${codexScriptPath}' ] && [ -x '${codexScriptPath}' ]; then /bin/sh '${codexScriptPath}'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
     const readableHistorical = `if [ -f '${codexScriptPath}' ] && [ -r '${codexScriptPath}' ]; then /bin/sh '${codexScriptPath}'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
     expect(matchesCodex(codexForm2)).toBe(true)
     expect(matchesCodex(codexForm4)).toBe(true)
@@ -291,6 +291,8 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       `${readableCurrent}; echo user`,
       readableCurrent.replace('; if ', '; echo user; if '),
       readableCurrent.replace('; if ', `; ${POSIX_HOOK_ASYNC_FLAG}if `),
+      readableCurrent.replace('${ORCA_AGENT_PANE-}', ''),
+      sshOrdinaryCurrent.replace('${ORCA_AGENT_PANE-}', ''),
       readableCurrent.replace('then /bin/sh', 'then MY_FLAG=custom /bin/sh'),
       sshOrdinaryCurrent.replace('then /bin/sh', 'then MY_FLAG=custom /bin/sh'),
       readableCurrent.replace('&& [ -r ', '&& [ -x '),
@@ -320,11 +322,15 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
         edited
       ).toHaveLength(1)
     }
+    expect(matchesKiro(readableCurrent)).toBe(false)
+    expect(matchesKiro(sshOrdinaryCurrent)).toBe(false)
     expect(
-      matchesKiro(wrapReadablePosixHookCommand('/home/dev/.orca/agent-hooks/kiro-hook.sh'))
-    ).toBe(false)
-    expect(
-      matchesKiro(buildCodexRemoteHookCommand('/home/dev/.orca/agent-hooks/kiro-hook.sh', false))
+      matchesKiro(
+        wrapPosixHookCommand('/home/dev/.orca/agent-hooks/kiro-hook.sh').replace(
+          '${ORCA_AGENT_PANE-}',
+          ''
+        )
+      )
     ).toBe(false)
 
     const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')

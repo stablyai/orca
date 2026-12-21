@@ -28,14 +28,14 @@ import {
 } from '../definitions/codex-hook-definition'
 import { getManagedScript } from '../definitions/codex-hook-script'
 
-// Codex does not restore ORCA_AGENT_PANE, so both remote wrappers require ORCA_PANE_KEY.
+// Keep the alias-aware pane guard so older builds recognize and replace both remote wrappers on downgrade.
 export function buildCodexRemoteHookCommand(
   remoteScriptPath: string,
   redirectedCodexHome = false
 ): string {
   return redirectedCodexHome
     ? wrapReadablePosixHookCommand(remoteScriptPath)
-    : wrapPosixHookCommand(remoteScriptPath, {}, { acceptScrubSafeAlias: false })
+    : wrapPosixHookCommand(remoteScriptPath)
 }
 
 export async function installCodexHooksRemote(

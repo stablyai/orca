@@ -161,8 +161,8 @@ export function wrapLegacyReadablePosixHookCommand(scriptPath: string): string {
 }
 
 export function wrapReadablePosixHookCommand(scriptPath: string): string {
-  // /bin/sh avoids unreliable WSL/UNC exec bits; exit outside Orca first, drain missing scripts inside Orca.
-  return `${buildPosixPaneEarlyExitCommand()}; ${wrapLegacyReadablePosixHookCommand(scriptPath)}`
+  // /bin/sh avoids unreliable WSL/UNC exec bits; exit outside Orca first using the alias-aware guard older builds recognize.
+  return `${buildPosixPaneEarlyExitCommand({ acceptScrubSafeAlias: true })}; ${wrapLegacyReadablePosixHookCommand(scriptPath)}`
 }
 
 export function getReadablePosixHookCommands(scriptPath: string): readonly [string, string] {

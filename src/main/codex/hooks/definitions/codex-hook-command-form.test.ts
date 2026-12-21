@@ -11,6 +11,7 @@ import {
 import { createServer, type Server } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
+import type { SFTPWrapper } from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runProcess, runProcessSync } from '@orca/process-host'
 import {
@@ -24,11 +25,24 @@ import {
   CODEX_EVENTS,
   computeOrcaCodexHookHashes,
   getCodexManagedHookInstallMaterial,
+  wrapLegacyReadablePosixHookCommand,
   wrapReadablePosixHookCommand
 } from './codex-hook-definition'
 import { getManagedScript } from './codex-hook-script'
-import { buildCodexRemoteHookCommand } from '../installation/codex-hook-remote-install'
-import { buildWindowsHookEnvironmentGuardLines } from '../../../agent-hooks/installation/scripts/hook-stdin-contract'
+import {
+  buildCodexRemoteHookCommand,
+  installCodexHooksRemote
+} from '../installation/codex-hook-remote-install'
+import {
+  removeManagedCommands,
+  type ManagedCommandPredicate
+} from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
+import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
+import { parseHooksJsonText } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  buildWindowsHookEnvironmentGuardLines,
+  POSIX_HOOK_STDIN_DRAIN_COMMAND
+} from '../../../agent-hooks/installation/scripts/hook-stdin-contract'
 
 const EXPECTED_POSIX_FORM_3 =
   ': orca-agent-hook-form=3; [ -n "${ORCA_PANE_KEY-}" ] || exit 0; if [ -n "${ORCA_AGENT_HOOK_ROOT-}" ] && [ -f "${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" ]; then /bin/sh "${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" || :; elif [ -z "${ORCA_AGENT_HOOK_ROOT-}" ] && [ -n "${ORCA_AGENT_HOOK_PORT-}" ] && [ -f "${HOME-}/.orca/agent-hooks/codex-hook.sh" ]; then /bin/sh "${HOME-}/.orca/agent-hooks/codex-hook.sh" || :; else { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'
@@ -124,8 +138,147 @@ function runShWithHeldOpenStdin(
   })
 }
 
+// Frozen older-build unmarked POSIX wrapper matcher:
+// - v1.4.316 & origin/main strip `/^\[ -n "\$\{ORCA_PANE_KEY-[^"\r\n]*" \]\s*\|\|\s*exit 0;\s*/`
+// - PR #75546 (the stacked base) strictly requires the exact alias-aware prefix on unmarked wrappers.
+const OLD_V14316_PANE_EXIT_PREFIX = /^\[ -n "\$\{ORCA_PANE_KEY-[^"\r\n]*" \]\s*\|\|\s*exit 0;\s*/
+const OLD_BASE_ALIAS_PANE_EXIT_PREFIX = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] || exit 0; '
+
+function matchesOlderBuildUnmarkedCodexWrapper(
+  command: string | undefined,
+  scriptPath: string
+): boolean {
+  if (typeof command !== 'string') {
+    return false
+  }
+  // Both v1.4.316/origin/main AND the stacked base must accept the prefix.
+  if (
+    !OLD_V14316_PANE_EXIT_PREFIX.test(command) ||
+    !command.startsWith(OLD_BASE_ALIAS_PANE_EXIT_PREFIX)
+  ) {
+    return false
+  }
+  const rest = command.slice(OLD_BASE_ALIAS_PANE_EXIT_PREFIX.length)
+  const readableBody = wrapLegacyReadablePosixHookCommand(scriptPath)
+  const quoted = `'${scriptPath.replaceAll("'", "'\\''")}'`
+  const executableBody = `if [ -f ${quoted} ] && [ -r ${quoted} ] && [ -x ${quoted} ]; then /bin/sh ${quoted}; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+  return rest === readableBody || rest === executableBody
+}
+
+function createMemorySftp(): { sftp: SFTPWrapper; files: Map<string, string> } {
+  const files = new Map<string, string>()
+  const dirs = new Set<string>(['/'])
+  const sftpDouble = {
+    readFile(
+      p: string,
+      encOrCb: string | ((err: Error | null, data?: string | Buffer) => void),
+      maybeCb?: (err: Error | null, data?: string | Buffer) => void
+    ) {
+      const cb = typeof encOrCb === 'function' ? encOrCb : maybeCb!
+      const val = files.get(p)
+      if (val === undefined) {
+        cb(Object.assign(new Error('No such file'), { code: 2 }))
+      } else {
+        cb(null, typeof encOrCb === 'string' ? val : Buffer.from(val, 'utf8'))
+      }
+    },
+    writeFile(
+      p: string,
+      data: string | Buffer,
+      optsOrCb: Record<string, unknown> | ((err?: Error | null) => void),
+      maybeCb?: (err?: Error | null) => void
+    ) {
+      const cb = typeof optsOrCb === 'function' ? optsOrCb : maybeCb!
+      files.set(p, typeof data === 'string' ? data : data.toString('utf8'))
+      cb(null)
+    },
+    mkdir(p: string, cb: (err?: Error | null) => void) {
+      dirs.add(p)
+      cb(null)
+    },
+    readdir(p: string, cb: (err: Error | null, list?: unknown[]) => void) {
+      if (dirs.has(p)) {
+        cb(null, [])
+      } else {
+        cb(Object.assign(new Error('No such dir'), { code: 2 }))
+      }
+    },
+    chmod(_p: string, _mode: number, cb: (err?: Error | null) => void) {
+      cb(null)
+    },
+    rename(oldP: string, newP: string, cb: (err?: Error | null) => void) {
+      const val = files.get(oldP)
+      if (val === undefined) {
+        cb(Object.assign(new Error('No such file'), { code: 2 }))
+      } else {
+        files.set(newP, val)
+        files.delete(oldP)
+        cb(null)
+      }
+    },
+    unlink(p: string, cb: (err?: Error | null) => void) {
+      files.delete(p)
+      cb(null)
+    },
+    stat(
+      p: string,
+      cb: (
+        err: Error | null,
+        stats?: { size: number; mode: number; isDirectory: () => boolean }
+      ) => void
+    ) {
+      const val = files.get(p)
+      if (val === undefined) {
+        cb(Object.assign(new Error('No such file'), { code: 2 }))
+      } else {
+        cb(null, { size: Buffer.byteLength(val, 'utf8'), mode: 0o100600, isDirectory: () => false })
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: in-memory test double implements every SFTPWrapper method used by remote hook installation
+  const sftp = sftpDouble as unknown as SFTPWrapper
+  return { sftp, files }
+}
+
+function runOldRemoteInstallPass(
+  hooksJsonRaw: string,
+  oldCommand: string,
+  oldMatcher: ManagedCommandPredicate,
+  prepend: boolean
+): string {
+  const parsed = parseHooksJsonText(hooksJsonRaw)
+  if (!parsed) {
+    throw new Error('Expected valid hooks.json in downgrade test')
+  }
+  const nextHooks: Record<string, HookDefinition[]> = { ...parsed.hooks }
+  for (const eventName of CODEX_EVENTS) {
+    const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
+    const cleaned = removeManagedCommands(current, oldMatcher)
+    const definition: HookDefinition = { hooks: [buildCodexManagedHook(oldCommand, eventName)] }
+    nextHooks[eventName] = prepend ? [definition, ...cleaned] : [...cleaned, definition]
+  }
+  return `${JSON.stringify({ ...parsed, hooks: nextHooks }, null, 2)}\n`
+}
+
+function getRemoteEventHandlerCounts(hooksJsonRaw: string): Record<string, number> {
+  const parsed = parseHooksJsonText(hooksJsonRaw)
+  if (!parsed) {
+    throw new Error('Expected valid hooks.json in downgrade test')
+  }
+  return Object.fromEntries(
+    CODEX_EVENTS.map((eventName) => {
+      const defs = parsed.hooks?.[eventName] ?? []
+      const count = defs.reduce(
+        (sum, def) => sum + (Array.isArray(def.hooks) ? def.hooks.length : 1),
+        0
+      )
+      return [eventName, count]
+    })
+  )
+}
+
 describe('Codex hook command form 3, wrappers, and scripts', () => {
-  it('freezes form 3 POSIX bytes, key-only SSH/WSL wrappers, Windows command bytes, statusMessage, and hashes', () => {
+  it('freezes form 3 POSIX bytes, alias-aware SSH/WSL wrappers, Windows command bytes, statusMessage, and hashes', () => {
     expect(CODEX_HOOK_COMMAND_FORM).toBe(3)
 
     const posixCmd = buildCodexHookCommand('/Users/dev/.orca/agent-hooks/codex-hook.sh', 'darwin')
@@ -159,13 +312,13 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
     const quotedPath = "/home/dev/o'brien/.orca/agent-hooks/codex-hook.sh"
     const readable = wrapReadablePosixHookCommand(quotedPath)
     expect(readable).toBe(
-      `[ -n "\${ORCA_PANE_KEY-}" ] || exit 0; if [ -f '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ] && [ -r '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ]; then /bin/sh '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh'; else { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi`
+      `[ -n "\${ORCA_PANE_KEY-}\${ORCA_AGENT_PANE-}" ] || exit 0; if [ -f '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ] && [ -r '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ]; then /bin/sh '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh'; else { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi`
     )
     expect(buildCodexRemoteHookCommand(quotedPath, true)).toBe(readable)
 
     const sshOrdinary = buildCodexRemoteHookCommand(quotedPath, false)
     expect(sshOrdinary).toBe(
-      `[ -n "\${ORCA_PANE_KEY-}" ] || exit 0; if [ -f '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ] && [ -r '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ] && [ -x '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ]; then /bin/sh '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh'; else { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi`
+      `[ -n "\${ORCA_PANE_KEY-}\${ORCA_AGENT_PANE-}" ] || exit 0; if [ -f '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ] && [ -r '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ] && [ -x '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ]; then /bin/sh '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh'; else { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi`
     )
     expect(codexHookCommandCarriesStatusMessage(readable)).toBe(false)
     expect(codexHookCommandCarriesStatusMessage(sshOrdinary)).toBe(false)
@@ -176,6 +329,110 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
     for (const eventName of CODEX_EVENTS) {
       const hook = buildCodexManagedHook(posixCmd, eventName)
       expect(hook.statusMessage).toBe('Reporting status to Orca')
+    }
+  })
+
+  it('keeps ordinary SSH downgrade-compatible across older builds (1 handler across new->old->new) and exits before stdin outside Orca', async () => {
+    const remoteHome = '/home/dev'
+    const remoteScriptPath = `${remoteHome}/.orca/agent-hooks/codex-hook.sh`
+    const remoteConfigPath = `${remoteHome}/.codex/hooks.json`
+    const newCommand = buildCodexRemoteHookCommand(remoteScriptPath, false)
+    const oldV14316Command = `if [ -n "\${ORCA_PANE_KEY-}\${ORCA_AGENT_PANE-}" ] && [ -f '${remoteScriptPath}' ] && [ -r '${remoteScriptPath}' ] && [ -x '${remoteScriptPath}' ]; then /bin/sh '${remoteScriptPath}'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+    const oldMatcher: ManagedCommandPredicate = (command) =>
+      matchesOlderBuildUnmarkedCodexWrapper(command, remoteScriptPath)
+
+    expect(oldMatcher(newCommand)).toBe(true)
+
+    const { sftp, files } = createMemorySftp()
+    const expectedCounts = Object.fromEntries(CODEX_EVENTS.map((ev) => [ev, 1]))
+
+    // Install new -> downgrade to older build -> re-upgrade to new: every event stays at 1 handler.
+    const first = await installCodexHooksRemote(sftp, remoteHome)
+    expect(first.state).toBe('installed')
+    expect(getRemoteEventHandlerCounts(files.get(remoteConfigPath)!)).toEqual(expectedCounts)
+
+    files.set(
+      remoteConfigPath,
+      runOldRemoteInstallPass(files.get(remoteConfigPath)!, oldV14316Command, oldMatcher, false)
+    )
+    expect(getRemoteEventHandlerCounts(files.get(remoteConfigPath)!)).toEqual(expectedCounts)
+
+    const reupgraded = await installCodexHooksRemote(sftp, remoteHome)
+    expect(reupgraded.state).toBe('installed')
+    expect(getRemoteEventHandlerCounts(files.get(remoteConfigPath)!)).toEqual(expectedCounts)
+
+    if (process.platform !== 'win32') {
+      const tmpDir = mkdtempSync(join(tmpdir(), TMP_DIR_PREFIX))
+      try {
+        const scriptPath = join(tmpDir, '.orca', 'agent-hooks', 'codex-hook.sh')
+        const markerFile = join(tmpDir, 'invoked.marker')
+        mkdirSync(join(tmpDir, '.orca', 'agent-hooks'), { recursive: true })
+        writeFileSync(scriptPath, `#!/bin/sh\nprintf ran > "${markerFile}"\nexit 9\n`, {
+          mode: 0o755
+        })
+        const result = await runShWithHeldOpenStdin(
+          buildCodexRemoteHookCommand(scriptPath, false),
+          buildIsolatedEnv(tmpDir)
+        )
+        expect(result).toEqual({ code: 0, stdout: '', stderr: '' })
+        expect(existsSync(markerFile)).toBe(false)
+      } finally {
+        rmSync(assertSafeTempDir(tmpDir, 'tmpDir'), { recursive: true, force: true })
+      }
+    }
+  })
+
+  it('keeps readable-only WSL and redirected-SSH wrapper downgrade-compatible across older builds (1 handler across new->old->new) and exits before stdin outside Orca', async () => {
+    const remoteHome = '/home/dev'
+    const redirectedHome = '/home/dev/.codex-custom'
+    const remoteScriptPath = `${redirectedHome}/.orca/agent-hooks/codex-hook.sh`
+    const remoteConfigPath = `${redirectedHome}/hooks.json`
+    const newCommand = wrapReadablePosixHookCommand(remoteScriptPath)
+    const oldCommand = wrapLegacyReadablePosixHookCommand(remoteScriptPath)
+    const oldMatcher: ManagedCommandPredicate = (command) =>
+      matchesOlderBuildUnmarkedCodexWrapper(command, remoteScriptPath)
+
+    expect(buildCodexRemoteHookCommand(remoteScriptPath, true)).toBe(newCommand)
+    expect(oldMatcher(newCommand)).toBe(true)
+
+    const { sftp, files } = createMemorySftp()
+    const expectedCounts = Object.fromEntries(CODEX_EVENTS.map((ev) => [ev, 1]))
+
+    // Install new -> downgrade to older build -> re-upgrade to new: every event stays at 1 handler.
+    const first = await installCodexHooksRemote(sftp, remoteHome, { codexHomeDir: redirectedHome })
+    expect(first.state).toBe('installed')
+    expect(getRemoteEventHandlerCounts(files.get(remoteConfigPath)!)).toEqual(expectedCounts)
+
+    files.set(
+      remoteConfigPath,
+      runOldRemoteInstallPass(files.get(remoteConfigPath)!, oldCommand, oldMatcher, true)
+    )
+    expect(getRemoteEventHandlerCounts(files.get(remoteConfigPath)!)).toEqual(expectedCounts)
+
+    const reupgraded = await installCodexHooksRemote(sftp, remoteHome, {
+      codexHomeDir: redirectedHome
+    })
+    expect(reupgraded.state).toBe('installed')
+    expect(getRemoteEventHandlerCounts(files.get(remoteConfigPath)!)).toEqual(expectedCounts)
+
+    if (process.platform !== 'win32') {
+      const tmpDir = mkdtempSync(join(tmpdir(), TMP_DIR_PREFIX))
+      try {
+        const scriptPath = join(tmpDir, '.orca', 'agent-hooks', 'codex-hook.sh')
+        const markerFile = join(tmpDir, 'invoked.marker')
+        mkdirSync(join(tmpDir, '.orca', 'agent-hooks'), { recursive: true })
+        writeFileSync(scriptPath, `#!/bin/sh\nprintf ran > "${markerFile}"\nexit 9\n`, {
+          mode: 0o644
+        })
+        const result = await runShWithHeldOpenStdin(
+          wrapReadablePosixHookCommand(scriptPath),
+          buildIsolatedEnv(tmpDir)
+        )
+        expect(result).toEqual({ code: 0, stdout: '', stderr: '' })
+        expect(existsSync(markerFile)).toBe(false)
+      } finally {
+        rmSync(assertSafeTempDir(tmpDir, 'tmpDir'), { recursive: true, force: true })
+      }
     }
   })
 
@@ -248,7 +505,7 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
       }
     })
 
-    it('exits immediately outside Orca (including alias-only on present and missing targets) and preserves in-pane execution across form 3, readable WSL/SSH, and ordinary SSH', async () => {
+    it('exits immediately outside Orca (and alias-only on form 3) and preserves in-pane execution across form 3, readable WSL/SSH, and ordinary SSH', async () => {
       const rootDir = join(tmpDir, 'hook-root')
       const rootScriptDir = join(rootDir, 'agent-hooks')
       const sharedScriptDir = join(tmpDir, '.orca', 'agent-hooks')
@@ -263,43 +520,55 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
       writeFileSync(sharedScript, outsideScriptBody, { mode: 0o755 })
 
       const form3 = buildCodexHookCommand(sharedScript, 'linux')
-      const presentCommands = [
-        form3,
+      const remotePresentCommands = [
         wrapReadablePosixHookCommand(sharedScript),
         buildCodexRemoteHookCommand(sharedScript, false)
       ]
-      const missingCommands = [
-        form3,
+      const remoteMissingCommands = [
         wrapReadablePosixHookCommand(missingScript),
         buildCodexRemoteHookCommand(missingScript, false)
       ]
 
-      const outsideCases: Record<string, string | undefined>[] = [
+      const noPaneCases: Record<string, string | undefined>[] = [
         { ORCA_AGENT_HOOK_ROOT: rootDir, ORCA_AGENT_HOOK_PORT: String(port) },
         { ORCA_PANE_KEY: '', ORCA_AGENT_HOOK_ROOT: rootDir, ORCA_AGENT_HOOK_PORT: String(port) },
         {
-          ORCA_AGENT_PANE: 'tab-1:leaf-1',
+          ORCA_PANE_KEY: '',
+          ORCA_AGENT_PANE: '',
           ORCA_AGENT_HOOK_ROOT: rootDir,
           ORCA_AGENT_HOOK_PORT: String(port)
         }
       ]
+      const aliasOnlyCase: Record<string, string | undefined> = {
+        ORCA_AGENT_PANE: 'tab-1:leaf-1',
+        ORCA_AGENT_HOOK_ROOT: rootDir,
+        ORCA_AGENT_HOOK_PORT: String(port)
+      }
 
-      // Present targets must exit immediately without reading stdin or executing the target script.
-      for (const command of presentCommands) {
-        for (const overrides of outsideCases) {
+      // Form 3 exits immediately outside Orca and on alias-only, for both present and missing targets.
+      for (const overrides of [...noPaneCases, aliasOnlyCase]) {
+        const result = await runShWithHeldOpenStdin(form3, buildIsolatedEnv(tmpDir, overrides))
+        expect(result).toEqual({ code: 0, stdout: '', stderr: '' })
+      }
+      for (const overrides of [
+        { ORCA_AGENT_HOOK_ROOT: join(tmpDir, 'absent-root') },
+        {
+          ORCA_AGENT_PANE: 'tab-1:leaf-1',
+          ORCA_AGENT_HOOK_ROOT: join(tmpDir, 'absent-root')
+        }
+      ]) {
+        const result = await runShWithHeldOpenStdin(form3, buildIsolatedEnv(tmpDir, overrides))
+        expect(result).toEqual({ code: 0, stdout: '', stderr: '' })
+      }
+      // Alias-aware WSL/SSH wrappers exit immediately outside Orca (no pane identity) on present and missing targets.
+      for (const command of remotePresentCommands) {
+        for (const overrides of noPaneCases) {
           const result = await runShWithHeldOpenStdin(command, buildIsolatedEnv(tmpDir, overrides))
           expect(result).toEqual({ code: 0, stdout: '', stderr: '' })
         }
       }
-      // Missing targets must also exit immediately without waiting on held-open stdin (including alias-only).
-      for (const command of missingCommands) {
-        for (const overrides of [
-          { ORCA_AGENT_HOOK_ROOT: join(tmpDir, 'absent-root') },
-          {
-            ORCA_AGENT_PANE: 'tab-1:leaf-1',
-            ORCA_AGENT_HOOK_ROOT: join(tmpDir, 'absent-root')
-          }
-        ]) {
+      for (const command of remoteMissingCommands) {
+        for (const overrides of [{}, { ORCA_PANE_KEY: '', ORCA_AGENT_PANE: '' }]) {
           const result = await runShWithHeldOpenStdin(command, buildIsolatedEnv(tmpDir, overrides))
           expect(result).toEqual({ code: 0, stdout: '', stderr: '' })
         }

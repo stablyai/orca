@@ -255,8 +255,8 @@ export function isManagedPosixWrapperCommand(
     }
     rest = unwrapped.trim()
   }
-  if (ctx.agentName === 'codex' && rest.startsWith(CODEX_SILENT_PANE_EXIT_PREFIX)) {
-    return isExactUnmarkedCodexPosixWrapper(rest.slice(CODEX_SILENT_PANE_EXIT_PREFIX.length), ctx)
+  if (ctx.agentName === 'codex' && rest.startsWith(ALIAS_SILENT_PANE_EXIT_PREFIX)) {
+    return isExactUnmarkedCodexPosixWrapper(rest.slice(ALIAS_SILENT_PANE_EXIT_PREFIX.length), ctx)
   }
   const stripped = stripLeadingPosixWrapperPrefixes(rest, ctx)
   if (!stripped) {
