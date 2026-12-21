@@ -215,7 +215,7 @@ it('evicts inactive Claude cache before async syncForCurrentSelection and clears
         },
         publishAll: noop,
         prepareAccountFolder: vi.fn(),
-        removeAccountFolder: noop
+        removeAccountFolder: async () => 'removed' as const
       }
     )
     const dig = holds.hashClaudeUsageToken('tok-x')
