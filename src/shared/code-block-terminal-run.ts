@@ -156,17 +156,19 @@ export async function runCodeBlockScript(args: {
       ptyId: created.terminal.ptyId ?? null
     }
     const input: CodeBlockRunInput = {
-      // A reply after the block finished would run at the shell prompt, so it is checked first.
+      // A reply after the block finished would run at the shell prompt, so it is refused like one
+      // the host did not take: the caller keeps the line.
       send: async (line) => {
         const read = await call<TerminalRead>('terminal.read', { terminal, limit: 50 })
         if (
-          read.terminal.status !== 'exited' &&
-          codeBlockRunOutput(read.terminal.tail, mark, true).exitCode === null
+          read.terminal.status === 'exited' ||
+          codeBlockRunOutput(read.terminal.tail, mark, true).exitCode !== null
         ) {
-          assertAccepted(
-            await call<SentInput>('terminal.send', { terminal, text: line, enter: true })
-          )
+          throw new Error('code_block_run_input_refused')
         }
+        assertAccepted(
+          await call<SentInput>('terminal.send', { terminal, text: line, enter: true })
+        )
       },
       interrupt: async () => {
         assertAccepted(await call<SentInput>('terminal.send', { terminal, interrupt: true }))
