@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   getDesktopCoreOwner,
   isDesktopCoreOwnerBackend
@@ -67,7 +67,19 @@ describe('desktop-core-owner-store', () => {
       '{not-json',
       'null',
       JSON.stringify({ version: 2, enabled: true }),
-      JSON.stringify({ version: 1, enabled: 'yes' })
+      JSON.stringify({ version: 1, enabled: 'yes' }),
+      JSON.stringify({
+        version: 1,
+        enabled: true,
+        pendingBoot: { appVersion: '1.0.0', attempts: '2' }
+      }),
+      JSON.stringify({ version: 1, enabled: true, pendingBoot: null }),
+      JSON.stringify({
+        version: 1,
+        enabled: true,
+        disabledAfterFailure: { appVersion: '1.0.0', reason: 'unknown', at: 1 }
+      }),
+      JSON.stringify({ version: 1, enabled: false, disabledAfterFailure: 'bad' })
     ]) {
       resetDesktopCoreOwnerStoreForTests()
       const dir = makeUserDataDir()
@@ -80,6 +92,7 @@ describe('desktop-core-owner-store', () => {
       })
       expect(status.appliedOwner).toBe('main')
       expect(status.configuredEnabled).toBe(false)
+      expect(status.disabledAfterFailure).toBeNull()
       expect(readFileSync(recordPath(dir), 'utf-8')).toBe(raw)
     }
   })
@@ -371,5 +384,92 @@ describe('desktop-core-owner-store', () => {
 
     markDesktopCoreOwnerBackendReady()
     expect(readRawRecord(dir)).toEqual({ version: 1, enabled: false })
+  })
+
+  it('retries pendingBoot clear and backend-unavailable fallback after transient write failures', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const withUnwritableDir = (dir: string, run: () => void): void => {
+      const parkedDir = `${dir}.parked`
+      renameSync(dir, parkedDir)
+      try {
+        run()
+      } finally {
+        if (existsSync(parkedDir) && !existsSync(dir)) {
+          renameSync(parkedDir, dir)
+        }
+      }
+    }
+    try {
+      const dir = makeUserDataDir()
+      writeFileSync(recordPath(dir), JSON.stringify({ version: 1, enabled: true }))
+      initializeDesktopCoreOwnerForStartup({
+        userDataPath: dir,
+        appVersion: '5.0.0',
+        isServeMode: false,
+        env: {}
+      })
+
+      // Failed ready write keeps pendingBoot retryable on clean quit.
+      withUnwritableDir(dir, () => markDesktopCoreOwnerBackendReady())
+      expect(readRawRecord(dir)).toEqual({
+        version: 1,
+        enabled: true,
+        pendingBoot: { appVersion: '5.0.0', attempts: 1 }
+      })
+      clearDesktopCoreOwnerPendingBootOnCleanQuit()
+      expect(readRawRecord(dir)).toEqual({ version: 1, enabled: true })
+
+      // Failed backend-unavailable fallback stays retryable and persists on clean quit.
+      withUnwritableDir(dir, () => {
+        expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 9_000)).toBe(false)
+      })
+      expect(getDesktopCoreOwnerStatus()).toEqual({
+        appliedOwner: 'backend',
+        configuredEnabled: true,
+        envOverride: null,
+        disabledAfterFailure: null,
+        restartRequired: false
+      })
+      expect(readRawRecord(dir)).toEqual({ version: 1, enabled: true })
+
+      clearDesktopCoreOwnerPendingBootOnCleanQuit()
+      expect(readRawRecord(dir)).toEqual({
+        version: 1,
+        enabled: false,
+        disabledAfterFailure: {
+          appVersion: '5.0.0',
+          reason: 'backend_unavailable',
+          at: 9_000
+        }
+      })
+      expect(getDesktopCoreOwnerStatus().configuredEnabled).toBe(false)
+      expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 10_000)).toBe(false)
+
+      // Failed backend-unavailable fallback is also directly retryable on a later call.
+      resetDesktopCoreOwnerStoreForTests()
+      const retryDir = makeUserDataDir()
+      writeFileSync(recordPath(retryDir), JSON.stringify({ version: 1, enabled: true }))
+      initializeDesktopCoreOwnerForStartup({
+        userDataPath: retryDir,
+        appVersion: '5.0.0',
+        isServeMode: false,
+        env: {}
+      })
+      withUnwritableDir(retryDir, () => {
+        expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 11_000)).toBe(false)
+      })
+      expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 12_000)).toBe(true)
+      expect(readRawRecord(retryDir)).toEqual({
+        version: 1,
+        enabled: false,
+        disabledAfterFailure: {
+          appVersion: '5.0.0',
+          reason: 'backend_unavailable',
+          at: 11_000
+        }
+      })
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

@@ -35,6 +35,7 @@ type DesktopCoreOwnerStoreState = {
   envOverride: DesktopCoreOwner | null
   disabledAfterFailure: DesktopCoreOwnerDisabledAfterFailure | null
   pendingBootActive: boolean
+  pendingFallbackFailure: DesktopCoreOwnerDisabledAfterFailure | null
 }
 
 export type InitializeDesktopCoreOwnerOptions = {
@@ -107,6 +108,12 @@ function readRecord(userDataPath: string): DesktopCoreOwnerRecord {
     }
     const pendingBoot = parsePendingBoot(parsed.pendingBoot)
     const disabledAfterFailure = parseDisabledAfterFailure(parsed.disabledAfterFailure)
+    if (
+      (parsed.pendingBoot !== undefined && !pendingBoot) ||
+      (parsed.disabledAfterFailure !== undefined && !disabledAfterFailure)
+    ) {
+      return defaultRecord()
+    }
     return {
       version: DESKTOP_CORE_OWNER_VERSION,
       enabled: parsed.enabled,
@@ -160,21 +167,20 @@ export function initializeDesktopCoreOwnerForStartup(
 ): DesktopCoreOwnerStatus {
   const now = options.now ?? Date.now
   const envOverride = readDesktopCoreOwnerEnvOverride(options.env)
-  const base = {
+  const base: DesktopCoreOwnerStoreState = {
     userDataPath: options.userDataPath,
     appVersion: options.appVersion,
     isServeMode: options.isServeMode,
-    envOverride
+    envOverride,
+    appliedOwner: 'main',
+    configuredEnabled: false,
+    disabledAfterFailure: null,
+    pendingBootActive: false,
+    pendingFallbackFailure: null
   }
 
   if (options.isServeMode) {
-    return latchStartupState({
-      ...base,
-      appliedOwner: 'main',
-      configuredEnabled: false,
-      disabledAfterFailure: null,
-      pendingBootActive: false
-    })
+    return latchStartupState(base)
   }
 
   const record = readRecord(options.userDataPath)
@@ -183,8 +189,7 @@ export function initializeDesktopCoreOwnerForStartup(
       ...base,
       appliedOwner: envOverride ?? 'main',
       configuredEnabled: record.enabled,
-      disabledAfterFailure: record.disabledAfterFailure ?? null,
-      pendingBootActive: false
+      disabledAfterFailure: record.disabledAfterFailure ?? null
     })
   }
 
@@ -201,13 +206,7 @@ export function initializeDesktopCoreOwnerForStartup(
       enabled: false,
       disabledAfterFailure: failure
     })
-    return latchStartupState({
-      ...base,
-      appliedOwner: 'main',
-      configuredEnabled: false,
-      disabledAfterFailure: failure,
-      pendingBootActive: false
-    })
+    return latchStartupState({ ...base, disabledAfterFailure: failure })
   }
 
   const persisted = writeRecordBestEffort(options.userDataPath, {
@@ -219,23 +218,34 @@ export function initializeDesktopCoreOwnerForStartup(
     ...base,
     appliedOwner: persisted ? 'backend' : 'main',
     configuredEnabled: persisted,
-    disabledAfterFailure: null,
     pendingBootActive: persisted
   })
 }
 
 function clearPendingBootIfActive(): void {
-  if (!storeState || !storeState.pendingBootActive || storeState.envOverride !== null) {
+  if (
+    !storeState ||
+    storeState.envOverride !== null ||
+    (!storeState.pendingBootActive && !storeState.pendingFallbackFailure)
+  ) {
+    return
+  }
+  const pendingFailure = storeState.pendingFallbackFailure
+  const disabledAfterFailure = pendingFailure ?? storeState.disabledAfterFailure
+  const persisted = writeRecordBestEffort(storeState.userDataPath, {
+    version: DESKTOP_CORE_OWNER_VERSION,
+    enabled: pendingFailure ? false : storeState.configuredEnabled,
+    ...(disabledAfterFailure ? { disabledAfterFailure } : {})
+  })
+  if (!persisted) {
     return
   }
   storeState.pendingBootActive = false
-  writeRecordBestEffort(storeState.userDataPath, {
-    version: DESKTOP_CORE_OWNER_VERSION,
-    enabled: storeState.configuredEnabled,
-    ...(storeState.disabledAfterFailure
-      ? { disabledAfterFailure: storeState.disabledAfterFailure }
-      : {})
-  })
+  if (pendingFailure) {
+    storeState.configuredEnabled = false
+    storeState.disabledAfterFailure = pendingFailure
+    storeState.pendingFallbackFailure = null
+  }
 }
 
 export function markDesktopCoreOwnerBackendReady(): void {
@@ -258,19 +268,24 @@ export function disableDesktopCoreOwnerAfterBackendUnavailable(
   ) {
     return false
   }
-  const failure: DesktopCoreOwnerDisabledAfterFailure = {
+  const failure: DesktopCoreOwnerDisabledAfterFailure = storeState.pendingFallbackFailure ?? {
     appVersion: storeState.appVersion,
     reason: 'backend_unavailable',
     at: now()
   }
-  storeState.configuredEnabled = false
-  storeState.pendingBootActive = false
-  storeState.disabledAfterFailure = failure
-  writeRecordBestEffort(storeState.userDataPath, {
+  const persisted = writeRecordBestEffort(storeState.userDataPath, {
     version: DESKTOP_CORE_OWNER_VERSION,
     enabled: false,
     disabledAfterFailure: failure
   })
+  if (!persisted) {
+    storeState.pendingFallbackFailure = failure
+    return false
+  }
+  storeState.configuredEnabled = false
+  storeState.pendingBootActive = false
+  storeState.disabledAfterFailure = failure
+  storeState.pendingFallbackFailure = null
   return true
 }
 
@@ -301,6 +316,7 @@ export function setDesktopCoreOwnerEnabled(enabled: boolean): DesktopCoreOwnerSt
   storeState.configuredEnabled = enabled
   storeState.pendingBootActive = false
   storeState.disabledAfterFailure = null
+  storeState.pendingFallbackFailure = null
   return buildStatus(storeState)
 }
 
