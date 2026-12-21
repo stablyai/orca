@@ -829,6 +829,23 @@ impl WindowsStartupWriteQueue {
     }
 
     fn push_back_sequenced(target: &mut VecDeque<SequencedChunk>, seq: u64, mut data: &[u8]) {
+        // ConPTY can type the closing marker literally if a 4 KiB read ends in ESC or ESC [.
+        // Shift the opener only after admitting the entire paste.
+        const OPEN: &[u8] = b"\x1b[200~";
+        const CLOSE: &[u8] = b"\x1b[201~";
+        if data.len() <= 64 * 1024 + OPEN.len()
+            && matches!(data.len() % 4096, 4 | 5)
+            && data
+                .strip_prefix(OPEN)
+                .and_then(|body| body.strip_suffix(CLOSE))
+                .is_some_and(|body| !body.contains(&0x1b))
+        {
+            target.push_back(SequencedChunk {
+                seq,
+                bytes: OPEN.to_vec(),
+            });
+            data = &data[OPEN.len()..];
+        }
         while !data.is_empty() {
             let split = Self::utf8_safe_split_len(data);
             target.push_back(SequencedChunk {
@@ -1227,6 +1244,32 @@ mod tests {
         // Query headroom is now full, yet another priority SIGINT still fits in control_cap.
         assert_eq!(q2.enqueue(b"\x1b[?1;0c", t0, cap, query_cap, control_cap, false), Err(()));
         assert_eq!(q2.enqueue(b"\x03", t0, cap, query_cap, control_cap, true), Ok(false));
+    }
+
+    #[test]
+    fn conpty_paste_is_admitted_whole_before_shifting_the_closing_marker() {
+        let now = Instant::now();
+        let mut queue = WindowsStartupWriteQueue::new(now);
+        let paste = format!("\x1b[200~{}\x1b[201~", "x".repeat(4089));
+        assert_eq!(
+            queue.enqueue(paste.as_bytes(), now, 6, 0, 0, false),
+            Err(())
+        );
+        assert_eq!(queue.next_action(now, 6), NextWriteAction::Idle);
+
+        let cap = paste.len();
+        assert_eq!(
+            queue.enqueue(paste.as_bytes(), now, cap, 0, 0, false),
+            Ok(true)
+        );
+        assert_eq!(
+            queue.next_action(now, cap),
+            NextWriteAction::Write(b"\x1b[200~".to_vec())
+        );
+        assert_eq!(
+            queue.next_action(now, cap),
+            NextWriteAction::Write(paste.as_bytes()[6..].to_vec())
+        );
     }
 
     #[test]

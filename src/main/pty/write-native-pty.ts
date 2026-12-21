@@ -34,7 +34,7 @@ export function iteratePtyWriteChunks(data: string, ptyId: string) {
 }
 
 export function writeNativePty(proc: { write(data: string): void }, data: string): void {
-  // The Rust host splits after checking room for the entire write in its queue.
+  // The Rust host admits the whole paste before splitting its Windows write slices.
   if (process.platform === 'win32' && !('isRustPtyHost' in proc && proc.isRustPtyHost)) {
     const prefix = conptyPastePrefixLength(data)
     if (prefix) {
