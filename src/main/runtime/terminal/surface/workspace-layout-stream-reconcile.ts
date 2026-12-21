@@ -82,28 +82,40 @@ export function reconcileWorkspaceLayoutStream(args: {
     return
   }
   const workspaces = diffShownWorkspaceChanges(removed, changed)
-  const remoteWorkspaces = remotePool.projectChanges(
-    removed,
-    changed.keys(),
-    args.remoteDirty,
-    recheckAll,
-    phase
-  )
-  // A close can change only window-private records; the frame still carries it to the windows.
-  const closes = closedTabs.size > 0 ? closedTabs : undefined
-  if (workspaces.length === 0 && remoteWorkspaces.length === 0 && !closes) {
-    notifyLayoutStreamState(shown, fresh, `${phase}-empty`)
-    return
-  }
-  const seq = nextSeq()
-  if (args.localCount > 0) {
-    const frame = { type: 'records' as const, epoch, seq, workspaces }
-    deliverLocal(frame, closes)
-    if (workspaces.length > 0) {
-      notifyLayoutStreamState(shown, fresh, `${phase}-frame`, frame, before, !reproject)
+  const publish = (
+    remoteWorkspaces: ReturnType<RemoteLayoutSubscriptionPool['projectChanges']>
+  ) => {
+    // A close can change only window-private records; the frame still carries it to the windows.
+    const closes = closedTabs.size > 0 ? closedTabs : undefined
+    if (workspaces.length === 0 && remoteWorkspaces.length === 0 && !closes) {
+      notifyLayoutStreamState(shown, fresh, `${phase}-empty`)
+      return
     }
+    const seq = nextSeq()
+    if (args.localCount > 0) {
+      const frame = { type: 'records' as const, epoch, seq, workspaces }
+      deliverLocal(frame, closes)
+      if (workspaces.length > 0) {
+        notifyLayoutStreamState(shown, fresh, `${phase}-frame`, frame, before, !reproject)
+      }
+    }
+    remotePool.deliver(seq, remoteWorkspaces)
   }
-  remotePool.deliver(seq, remoteWorkspaces)
+  let remoteWorkspaces: ReturnType<RemoteLayoutSubscriptionPool['projectChanges']>
+  try {
+    remoteWorkspaces = remotePool.projectChanges(
+      removed,
+      changed.keys(),
+      args.remoteDirty,
+      recheckAll,
+      phase
+    )
+  } catch (error) {
+    // Local shown state already advanced. Deliver it even when remote projection fails.
+    publish([])
+    throw error
+  }
+  publish(remoteWorkspaces)
 }
 
 /** Flush either a projection/live-title reconcile or a remote-handle-only pass, returning whether recheckAll must arm. */
