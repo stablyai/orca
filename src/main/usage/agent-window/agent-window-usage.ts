@@ -150,6 +150,14 @@ async function antigravityTranscriptWindowUsage(
       'An Antigravity transcript could not be read for this window.'
     )
   }
+  if (sums.some((sum) => sum && sum !== 'failed' && sum.firstSecondSkipped)) {
+    return unavailableAgentUsage(
+      Date.now(),
+      'antigravity',
+      'ambiguous_session',
+      "A step in this turn's first second may be the previous turn's, so its tokens can't be told apart."
+    )
+  }
   // Keep each sum beside its conversation so the result names one that wrote steps.
   const found = ids.flatMap((id, index) => {
     const sum = sums[index]

@@ -14,6 +14,9 @@ export type AntigravityWindowUsage = {
   model: string | null
   /** The newest model step counted (agy numbers each conversation's steps); null when none was. */
   lastStep: number | null
+  /** With no cursor, a step stamped in the window's first second but before `from` was left out:
+   *  it may belong to this window or the one before, so the sum is not known. */
+  firstSecondSkipped?: true
 }
 
 const count = (value: unknown): number =>
@@ -54,6 +57,9 @@ export function sumAntigravityTranscriptUsage(
     const start = takeFirstSecond || afterStep !== null ? Math.floor(from / 1000) * 1000 : from
     const index =
       'step_index' in step && typeof step.step_index === 'number' ? step.step_index : null
+    if (afterStep === null && at >= Math.floor(from / 1000) * 1000 && at < start && at <= to) {
+      sum.firstSecondSkipped = true
+    }
     if (
       !Number.isFinite(at) ||
       at < start ||
@@ -119,7 +125,7 @@ const lastTurnSteps = new Map<string, number>()
 const turnReads = new Map<string, Promise<void>>()
 
 /** One chat turn's steps; each step counts for one turn. Without a remembered step (Orca restarted)
- *  a step in the turn's first second is left to the earlier turn. */
+ *  a step in the turn's first second may be either turn's, so the turn is then unknown. */
 export function readAntigravityTurnUsage(
   chat: StructuredAgentSessionGoneRun['record'],
   conversationId: string,

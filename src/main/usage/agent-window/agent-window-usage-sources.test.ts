@@ -66,11 +66,12 @@ describe('Antigravity transcript usage', () => {
       model: 'model-a',
       lastStep: 0
     })
-    // A chat's next turn starts just after the previous one ended, mid-second: that second's step
-    // was the previous turn's.
+    // A chat's next turn starts just after the previous one ended, mid-second. With no cursor that
+    // second's step may be either turn's, so the turn is flagged rather than silently short.
     expect(sumAntigravityTranscriptUsage(transcript, from, to, false)).toMatchObject({
       steps: 1,
-      inputTokens: 1_000
+      inputTokens: 1_000,
+      firstSecondSkipped: true
     })
   })
 
