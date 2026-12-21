@@ -126,6 +126,28 @@ describe('mergeDiffCommentMutation', () => {
     expect(applyDiffCommentWrite([rerun], write)).toEqual([rerun])
   })
 
+  it('drops a delivered joined finding but keeps a person’s later edit of the note', () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't',
+      also: [{ reviewerId: 'y', reviewerLabel: 'Y', severity: 'nit', title: 'u', body: 'b' }]
+    }
+    const delivered = note({ aiReview: tag })
+    const edited = note({ body: 'my words', updatedAt: 5, aiReview: tag })
+    const [left, ...rest] = applyDiffCommentWrite([edited], {
+      deliveredDiffCommentSnapshots: [delivered]
+    })!
+    expect(rest).toEqual([])
+    expect([left.body, left.aiReview?.reviewerId, left.aiReview?.also]).toEqual([
+      'my words',
+      'x',
+      undefined
+    ])
+  })
+
   it('keeps no finding twice when a changed source stays next to its successor', () => {
     const joined = (reviewerId: string) => ({
       reviewerId,
