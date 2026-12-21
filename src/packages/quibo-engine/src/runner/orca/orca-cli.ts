@@ -9,16 +9,17 @@ export type Exec = (
   program: string,
   args: string[],
   cwd?: string,
-  env?: Record<string, string>
+  env?: Record<string, string>,
+  timeoutMs?: number
 ) => Promise<{ code: number | null; stdout: string }>
 
-export const execProcess: Exec = async (program, args, cwd, env) => {
+export const execProcess: Exec = async (program, args, cwd, env, timeoutMs = 120_000) => {
   const result = await runProcess({
     program,
     args,
     cwd,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env },
-    timeoutMs: 120_000,
+    timeoutMs,
     maxOutputBytes: 8 * 1024 * 1024,
     killOnOutputLimit: true
   })

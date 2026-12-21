@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { accessSync, constants, existsSync } from 'node:fs'
+import { accessSync, constants, existsSync, lstatSync, realpathSync, unlinkSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 function isExecutable(filePath, platform, access = accessSync) {
   if (platform === 'win32') {
@@ -72,6 +72,24 @@ export function runInternalDevSetup({
   return 0
 }
 
+/** `pnpm install` runs next and would rewrite another checkout through such a link. */
+function removeForeignNodeModules(workspace) {
+  const modules = join(workspace, 'node_modules')
+  if (!lstatSync(modules, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    return
+  }
+  if (existsSync(modules)) {
+    const path = relative(realpathSync(workspace), realpathSync(modules))
+    if (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)) {
+      return
+    }
+  }
+  unlinkSync(modules)
+  console.warn(`Removed a node_modules link that left this checkout: ${modules}`)
+}
+
 if (process.argv[1] && resolve(import.meta.filename) === resolve(process.argv[1])) {
-  process.exit(runInternalDevSetup())
+  const code = runInternalDevSetup()
+  removeForeignNodeModules(process.cwd())
+  process.exit(code)
 }

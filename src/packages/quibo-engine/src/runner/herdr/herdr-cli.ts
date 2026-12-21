@@ -4,16 +4,18 @@ import { z } from 'zod'
 export type HerdrExec = (
   program: string,
   args: string[],
-  cwd?: string
+  cwd?: string,
+  env?: Record<string, string>,
+  timeoutMs?: number
 ) => Promise<{ code: number | null; stdout: string; stderr: string }>
 
-export const execProcess: HerdrExec = async (program, args, cwd) => {
+export const execProcess: HerdrExec = async (program, args, cwd, env, timeoutMs = 120_000) => {
   const result = await runProcess({
     program,
     args,
     cwd,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-    timeoutMs: 120_000,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env },
+    timeoutMs,
     maxOutputBytes: 8 * 1024 * 1024,
     killOnOutputLimit: true
   })
