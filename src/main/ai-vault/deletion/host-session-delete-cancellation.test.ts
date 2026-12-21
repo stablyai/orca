@@ -87,6 +87,84 @@ it('signals the desktop only after a paired deletion succeeds and its cache is i
     expect(result.outcome).toBe('deleted')
     expect(existsSync(filePath)).toBe(false)
     expect(events).toEqual(['invalidated', 'notify'])
+
+    const companion = join(root, 'session-env', '00000003-0000-4000-8000-000000000000')
+    mkdirSync(companion, { recursive: true })
+    const retry = await deleteAiVaultSessionForRemoteClient({ agent: 'claude', filePath })
+    expect(retry).toEqual({ outcome: 'deleted' })
+    expect(existsSync(companion)).toBe(false)
+    expect(events).toEqual(['invalidated', 'notify', 'invalidated'])
+
+    writeFileSync(filePath, '')
+    const target = { agent: 'claude', filePath } as const
+    const batch = await deleteHostAiVaultSessionsPermanently([target], async () => true)
+    expect(batch).toEqual({ deleted: 1, failed: 0, freedBytes: 0 })
+    expect(events.slice(3)).toEqual(['invalidated', 'notify'])
+
+    const again = await deleteHostAiVaultSessionsPermanently([target], async () => true)
+    expect(again).toEqual({ deleted: 0, failed: 0, freedBytes: 0 })
+    expect(events.slice(5)).toEqual(['invalidated'])
+
+    writeFileSync(filePath, 'gone')
+    const moved = await deleteHostAiVaultSessionsPermanently([target], async () => {
+      rmSync(filePath)
+      return true
+    })
+    expect(moved).toEqual({ deleted: 0, failed: 0, freedBytes: 0 })
+    expect(events.slice(6)).toEqual(['invalidated'])
+
+    writeFileSync(filePath, 'once')
+    const results = await Promise.all([
+      deleteHostAiVaultSessionsPermanently([target]),
+      deleteHostAiVaultSessionsPermanently([target])
+    ])
+    expect(results).toContainEqual({ deleted: 1, failed: 0, freedBytes: 4 })
+    expect(results).toContainEqual({ deleted: 0, failed: 0, freedBytes: 0 })
+    expect(events.slice(7).sort()).toEqual(['invalidated', 'invalidated', 'notify'])
+  } finally {
+    configureRemoteAiVaultSessionDelete(previousDeps)
+    vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('checks cleanup eligibility after a competing Trash request releases the transcript', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-cleanup-turn-'))
+  const previousDeps = getRemoteAiVaultSessionDeleteDeps()
+  vi.stubEnv('CLAUDE_CONFIG_DIR', root)
+  try {
+    const project = join(root, 'projects', 'example')
+    mkdirSync(project, { recursive: true })
+    const filePath = join(project, '00000004-0000-4000-8000-000000000000.jsonl')
+    writeFileSync(filePath, 'keep')
+    const target = { agent: 'claude', filePath } as const
+    let eligible = true
+    let cleanup: ReturnType<typeof deleteHostAiVaultSessionsPermanently> | undefined
+    const events: string[] = []
+    configureRemoteAiVaultSessionDelete({
+      removePath: async () => {
+        cleanup = deleteHostAiVaultSessionsPermanently([target], async () => eligible)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        eligible = false
+        throw new Error('Trash unavailable')
+      },
+      onLocalSessionDeleted: () => {
+        events.push('notify')
+      }
+    })
+    const first = await deleteAiVaultSessionForRemoteClient(target)
+    expect(first.outcome).toBe('failed')
+    expect(await cleanup).toEqual({ deleted: 0, failed: 0, freedBytes: 0 })
+    expect(existsSync(filePath)).toBe(true)
+    expect(events).toEqual([])
+
+    const switched = await deleteHostAiVaultSessionsPermanently([target], async () => {
+      vi.stubEnv('CLAUDE_CONFIG_DIR', join(root, 'other-profile'))
+      return true
+    })
+    expect(switched).toEqual({ deleted: 0, failed: 1, freedBytes: 0 })
+    expect(existsSync(filePath)).toBe(true)
+    expect(events).toEqual([])
   } finally {
     configureRemoteAiVaultSessionDelete(previousDeps)
     vi.unstubAllEnvs()

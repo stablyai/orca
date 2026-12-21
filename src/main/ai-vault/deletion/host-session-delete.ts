@@ -55,22 +55,32 @@ export async function deleteHostAiVaultSession(
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const agent = args?.agent as AiVaultAgent
   const filePath = args?.filePath ?? ''
+  let changed = true
+  const onAlreadyAbsent = (): void => {
+    changed = false
+  }
   const result =
     agent === 'codex'
-      ? await deleteHostCodexSession({
-          filePath,
-          sessionId: args?.sessionId,
-          executionHostId: args?.executionHostId,
-          wslHomeDirs
-        })
-      : isAiVaultDatabaseRowAgent(agent)
-        ? await deleteHostOpenCodeSession({
-            agent,
+      ? await deleteHostCodexSession(
+          {
             filePath,
             sessionId: args?.sessionId,
             executionHostId: args?.executionHostId,
             wslHomeDirs
-          })
+          },
+          onAlreadyAbsent
+        )
+      : isAiVaultDatabaseRowAgent(agent)
+        ? await deleteHostOpenCodeSession(
+            {
+              agent,
+              filePath,
+              sessionId: args?.sessionId,
+              executionHostId: args?.executionHostId,
+              wslHomeDirs
+            },
+            onAlreadyAbsent
+          )
         : await deleteAiVaultSessionFile(
             {
               agent,
@@ -79,13 +89,15 @@ export async function deleteHostAiVaultSession(
               executionHostId: args?.executionHostId,
               wslHomeDirs
             },
-            deps.removePath
+            deps.removePath,
+            onAlreadyAbsent
           )
 
   if (result.outcome === 'deleted') {
     await invalidateDeletedAiVaultSessionPaths(
       deletedCachePaths(agent, filePath, args?.sessionId),
-      deps
+      deps,
+      changed
     )
   }
 
@@ -134,22 +146,34 @@ export async function deleteHostAiVaultSessionsPermanently(
       if (signal?.aborted) {
         break
       }
-      if (!(await shouldDelete(target))) {
-        continue
-      }
+      let alreadyAbsent = false
       const result = await deleteAiVaultSessionFile(
         { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },
-        removeAndMeasure
+        removeAndMeasure,
+        () => {
+          alreadyAbsent = true
+        },
+        async () => !signal?.aborted && (await shouldDelete(target)) && !signal?.aborted
       )
+      if (result === null) {
+        continue
+      }
       if (result.outcome === 'deleted') {
-        deleted += 1
+        // Cleanup reports drive a second refresh path. Count only actual transcript removals.
+        if (!alreadyAbsent) {
+          deleted += 1
+        }
         deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
       } else {
         failed += 1
       }
     }
   } finally {
-    await invalidateDeletedAiVaultSessionPaths(deletedPaths)
+    await invalidateDeletedAiVaultSessionPaths(
+      deletedPaths,
+      getRemoteAiVaultSessionDeleteDeps(),
+      deleted > 0
+    )
   }
   return { deleted, failed, freedBytes }
 }
@@ -171,12 +195,16 @@ function deletedCachePaths(
 /** Notify all windows once per deletion batch, including partial progress before cancellation. */
 export async function invalidateDeletedAiVaultSessionPaths(
   deletedPaths: readonly string[],
-  deps: HostAiVaultSessionDeleteDeps = getRemoteAiVaultSessionDeleteDeps()
+  deps: HostAiVaultSessionDeleteDeps = getRemoteAiVaultSessionDeleteDeps(),
+  changed = true
 ): Promise<void> {
   if (deletedPaths.length === 0) {
     return
   }
   await invalidateHostSessionCaches(deletedPaths, deps)
+  if (!changed) {
+    return
+  }
   try {
     deps.onLocalSessionDeleted?.()
   } catch (error) {
