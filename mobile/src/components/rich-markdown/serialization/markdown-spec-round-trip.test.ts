@@ -87,7 +87,12 @@ const CORPUS: readonly string[] = [
   'Run this:\n\n\t# install deps\n\t- not a list',
   '    a\n \t- literal\n  \t\tdeeper',
   '    a\n    \u2003',
-  '> a\n>\n    *b*'
+  '> a\n>\n    *b*',
+  // #74941: a checklist with plain items
+  '- [ ] Standup\n- [ ] Review PR\n- Lunch\n\n- [ ] a\n- b',
+  // #74949: a block after a nested list under a cleared or fence-like task
+  '- [ ]\n  - [x] flights\n\n  Renew passport first.\n- [ ] Groceries',
+  '- [ ] ```js\n  - [x] flights\n\n  Renew passport first.\n- [ ] Groceries'
 ]
 
 const reference = new MarkdownIt()
@@ -159,3 +164,32 @@ it.each(CORPUS.map((markdown) => [JSON.stringify(markdown), markdown]))(
     expect(load(currentMarkdown(scope)).html).toBe(html)
   }
 )
+
+// CommonMark §5.2: a block indented to an item's content stays in it, also after a nested list
+// (Example 325); GFM tasks may be numbered.
+it.each([
+  '- one\n\n  two',
+  '- one\n\n two',
+  '1.  foo\n\n    - bar',
+  '- one\n\n  two\nlazy',
+  '1. [ ] a\n2. [x] b',
+  '3. [ ] a\n   - [x] b\n4. [ ] c',
+  '* foo\n  * bar\n\n  baz',
+  '- [ ] Trip\n  - [x] flights\n\n  Renew passport first.\n  - hotel\n- [ ] Groceries',
+  '1. Trip\n   - flights\n     - aisle\n\n     Ask at the desk.\n\n   ```\n   check-in\n   ```\n2. Groceries',
+  '- Trip\n\n  Pack light.\n  - flights\n\n  Renew passport first.',
+  '- Trip\n  - flights\n\n  &#35; not a heading'
+])('saves %j so CommonMark reads the same list items', (markdown) => {
+  expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
+})
+
+// An authored break in its own item paragraph is no caret placeholder; lists write every `<br>` form as `<br />`.
+it.each([
+  ['- a\n\n  <br />', '- a\n\n  <br />'],
+  ['- [ ] a\n\n  <br />', '- [ ] a\n\n  <br />'],
+  ['1. a\n\n   <br />\n2. b', '1. a\n\n   <br />\n2. b'],
+  ['- a\n\n  <br />\n\n  b', '- a\n\n  <br />\n\n  b'],
+  ['- a\n\n  <br>', '- a\n\n  <br />']
+])('keeps the authored break in %j when saving', (markdown, saved) => {
+  expect(currentMarkdown(load(markdown).scope)).toBe(saved)
+})

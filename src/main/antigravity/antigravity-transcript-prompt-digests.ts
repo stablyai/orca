@@ -30,6 +30,72 @@ export function digestAntigravityText(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
+export type AntigravityPromptMatchCache = {
+  candidatesByTurn: WeakMap<AntigravityTranscriptTurn, readonly string[]>
+  pairMatches: WeakMap<AntigravityJournalTurn, WeakMap<AntigravityTranscriptTurn, boolean>>
+  digests: Map<string, Map<number, string>>
+  contextPrefixes: Map<string, Map<number, boolean>>
+  budget?: { comparisonsLeft: number; workBytesLeft: number; exceeded: boolean }
+}
+
+export const createAntigravityPromptMatchCache = (): AntigravityPromptMatchCache => ({
+  candidatesByTurn: new WeakMap(),
+  pairMatches: new WeakMap(),
+  digests: new Map(),
+  contextPrefixes: new Map()
+})
+
+export function transcriptPromptCandidates(
+  turn: AntigravityTranscriptTurn,
+  cache?: AntigravityPromptMatchCache
+): readonly string[] {
+  const cached = cache?.candidatesByTurn.get(turn)
+  if (cached || !turn.user) {
+    return cached ?? []
+  }
+  const u = turn.user
+  const list = [
+    ...new Set(
+      [u.fullText, u.boundedText, u.rawBoundedText, u.altFullText].filter((s) => s !== undefined)
+    )
+  ]
+  cache?.candidatesByTurn.set(turn, list)
+  return list
+}
+
+function chargeWorkBytes(bytes: number, cache?: AntigravityPromptMatchCache): boolean {
+  const b = cache?.budget
+  if (b && (b.exceeded || (b.workBytesLeft -= bytes) < 0)) {
+    b.exceeded = true
+    return false
+  }
+  return true
+}
+
+function cachedOffset<V>(
+  map: Map<string, Map<number, V>> | undefined,
+  text: string,
+  offset: number,
+  bytes: number,
+  cache: AntigravityPromptMatchCache | undefined,
+  compute: () => V,
+  fallback: V
+): V {
+  let byOffset = map?.get(text)
+  const hit = byOffset?.get(offset)
+  if (hit !== undefined) {
+    return hit
+  }
+  if (!chargeWorkBytes(bytes, cache)) {
+    return fallback
+  }
+  const value = compute()
+  if (map) {
+    ;(byOffset ?? map.set(text, (byOffset = new Map())).get(text)!).set(offset, value)
+  }
+  return value
+}
+
 const LEADING_SLASH_COMMANDS = /^(?:\/\S+\s+)+(?=\S)/
 
 /** agy records a prompt's leading slash commands as `/a /b rest`, dropping the composer's extra whitespace. */
@@ -48,25 +114,51 @@ export function matchesAntigravityPromptText(
   transcriptText: string,
   journalDigest: string,
   journalLength: number,
-  allowSingleNewline = false
+  allowSingleNewline = false,
+  cache?: AntigravityPromptMatchCache
 ): boolean {
+  if (cache?.budget && (cache.budget.exceeded || --cache.budget.comparisonsLeft < 0)) {
+    cache.budget.exceeded = true
+    return false
+  }
   if (journalLength === 0) {
     return transcriptText.length === 0
   }
   if (transcriptText.length < journalLength) {
     return false
   }
-  if (transcriptText.length === journalLength) {
-    return digestAntigravityText(transcriptText) === journalDigest
-  }
   const offset = transcriptText.length - journalLength
-  const hasBoundary = allowSingleNewline
-    ? offset >= 1 && transcriptText[offset - 1] === '\n'
-    : offset >= 2 && transcriptText.startsWith('\n\n', offset - 2)
-  if (!hasBoundary && !isAntigravityReconcileContextPrefix(transcriptText, offset)) {
-    return false
+  const t = transcriptText
+  const hash = (o: number) =>
+    cachedOffset(
+      cache?.digests,
+      t,
+      o,
+      t.length - o + 256,
+      cache,
+      () => digestAntigravityText(o ? t.slice(o) : t),
+      ''
+    )
+  if (offset === 0) {
+    return hash(0) === journalDigest
   }
-  return digestAntigravityText(transcriptText.slice(offset)) === journalDigest
+  const hasBoundary = allowSingleNewline
+    ? offset >= 1 && t[offset - 1] === '\n'
+    : offset >= 2 && t.startsWith('\n\n', offset - 2)
+  const c = t.charCodeAt(0)
+  const ctx =
+    !hasBoundary &&
+    (c === 91 || c === 60 || c === 73 || c === 84) &&
+    cachedOffset(
+      cache?.contextPrefixes,
+      t,
+      offset,
+      t.length + 64,
+      cache,
+      () => isAntigravityReconcileContextPrefix(t, offset),
+      false
+    )
+  return (hasBoundary || ctx) && hash(offset) === journalDigest
 }
 
 /**
@@ -76,14 +168,22 @@ export function matchesAntigravityPromptText(
 export function matchesAntigravityAttachmentPromptText(
   transcriptText: string,
   journalDigest: string,
-  journalLength: number
+  journalLength: number,
+  cache?: AntigravityPromptMatchCache
 ): boolean {
   const seen = new Set<string>([transcriptText])
   const queue: string[] = [transcriptText]
-  while (queue.length > 0 && seen.size <= MAX_FILE_REF_STRIP_STEPS * 2) {
+  while (
+    queue.length > 0 &&
+    seen.size <= MAX_FILE_REF_STRIP_STEPS * 2 &&
+    !cache?.budget?.exceeded
+  ) {
     const current = queue.shift()!
-    if (matchesAntigravityPromptText(current, journalDigest, journalLength, true)) {
+    if (matchesAntigravityPromptText(current, journalDigest, journalLength, true, cache)) {
       return true
+    }
+    if (!chargeWorkBytes(current.length, cache)) {
+      return false
     }
     const lead = FILE_REF_TOKEN.exec(current)
     if (lead && (lead[0].length === current.length || /^\s/.test(current.slice(lead[0].length)))) {

@@ -85,7 +85,8 @@ export function hostedReviewMountAdapters(
             return service
               .resolveMobileHostedReviewPrefill(client, WORKTREE, {
                 branch: 'feature',
-                title: 'Recorded title'
+                title: 'Recorded title',
+                wakeWslDistro: true
               })
               .then((value) => {
                 prefill = value

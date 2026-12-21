@@ -17,6 +17,7 @@ export type RepoLifecycleOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'gitUsernameCache'
   | 'heldLayouts'
+  | 'loadProvedReposUnmoved'
   | 'projectHostSetupOperations'
   | 'repoOrderOperations'
   | 'repoUpdateOperations'
