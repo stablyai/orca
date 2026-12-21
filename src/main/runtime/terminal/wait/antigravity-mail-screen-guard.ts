@@ -11,6 +11,7 @@ import { hasFreshHookPermissionState, type HookTurnRowRead } from './tui-idle-ho
 export type AntigravityDeliveryScreenHold =
   | 'prompt'
   | 'feedback-survey'
+  | 'overlay'
   | 'restoring'
   | 'unsettled'
   | null
@@ -37,6 +38,24 @@ export function isAntigravityConfirmedPermissionScreen(
   return screen !== null && hasAntigravityInteractiveDialog(screen.lines)
 }
 
+// Enter accepts a selection. Only the bottom rows count because transcripts can quote the hints.
+const PICKER_FOOTER = new RegExp(
+  String.raw`^(?:Keyboard:)?\u2191\/\u2193Navigate(?:\u00b7|\u2190\/\u2192Effort)enterSelect(?:\u00b7tabComplete|escGoBack)$`,
+  'i'
+)
+
+function hasPickerFooter(lines: readonly string[], bottom: number): boolean {
+  let footer = ''
+  // The model picker hint spans four rows at 20 columns.
+  for (let i = bottom; i >= Math.max(0, bottom - 3); i--) {
+    footer = lines[i].replace(/\s/g, '') + footer
+    if (PICKER_FOOTER.test(footer)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Fail-closed delivery screen gate for agy: wake text contains '1', which accepts option 1 immediately. */
 export function evaluateAntigravityDeliveryScreenHold(args: {
   screen: TrustedTerminalScreen | null
@@ -44,11 +63,15 @@ export function evaluateAntigravityDeliveryScreenHold(args: {
   hydrationPending: boolean
 }): AntigravityDeliveryScreenHold {
   const { screen } = args
-  if (!screen || !screen.lines.some((line) => line.trim() !== '')) {
+  const bottom = screen?.lines.findLastIndex((line) => line.trim() !== '') ?? -1
+  if (!screen || bottom === -1) {
     return args.providerSnapshotPreferred || args.hydrationPending ? 'restoring' : 'unsettled'
   }
   if (hasAntigravityInteractiveDialog(screen.lines)) {
     return 'prompt'
+  }
+  if (hasPickerFooter(screen.lines, bottom)) {
+    return 'overlay'
   }
   return hasAntigravityFeedbackSurvey(screen.lines) ? 'feedback-survey' : null
 }
