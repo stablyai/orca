@@ -74,6 +74,9 @@ export function storePeerReply(
         return undefined
       }
       const { requestId, view } = payload.botAnswer
+      if (payload.replyTo !== undefined && payload.replyTo !== requestId) {
+        return undefined
+      }
       const seen = retireBotRequestNotice(db, requestId, payload.threadId ?? requestId, {
         conversationId: conversation.conversation_id
       })

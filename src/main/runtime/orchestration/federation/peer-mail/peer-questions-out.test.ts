@@ -111,10 +111,14 @@ describe('questions asked of an agent on a paired computer', () => {
       notice: { requestId: 'msg_q' }
     })
     storePeerReply(runtime, db, conversation, 'msg_status', reply)
-    storePeerReply(runtime, db, conversation, 'msg_answer', {
+    const botAnswer = { requestId: 'msg_q', view: { next: 'received' } }
+    storePeerReply(runtime, db, conversation, 'msg_other', {
       ...reply,
-      botAnswer: { requestId: 'msg_q', view: { next: 'received' } }
+      replyTo: 'msg_other_request',
+      botAnswer
     })
+    expect(db.getMessageById('msg_notice')?.read).toBe(0)
+    storePeerReply(runtime, db, conversation, 'msg_answer', { ...reply, botAnswer })
     expect(db.getMessageById('msg_notice')?.read).toBe(1)
     expect(db.getMessageById('msg_status')?.read).toBe(0)
   })
