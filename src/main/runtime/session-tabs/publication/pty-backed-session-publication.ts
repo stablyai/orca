@@ -58,11 +58,12 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
       return
     }
     const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
-    const ownerAgent = pty.launchAgent ?? pty.foregroundAgent
+    const launchAgent = pty.launchAgent ?? pty.launchCommandAgent
+    const ownerAgent = launchAgent ?? pty.foregroundAgent
     const title = normalizeCompatibleAgentTitleForOwner(
       args.title ?? getLatestPtyTitle(this.getPtyDisplayRecord(pty)) ?? 'Terminal',
       ownerAgent,
-      { ownerIsLaunch: Boolean(pty.launchAgent) }
+      { ownerIsLaunch: Boolean(launchAgent) }
     )
     const existingTab = existing?.tabs.find(
       (candidate): candidate is RuntimeMobileSessionTerminalTab =>
@@ -117,7 +118,7 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
       incarnationId: pty.incarnationId,
       title,
       ...(customTitle !== undefined ? { customTitle } : {}),
-      ...(pty.launchAgent ? { launchAgent: pty.launchAgent } : {}),
+      ...(launchAgent ? { launchAgent } : {}),
       ...(args.startupCwd ? { startupCwd: args.startupCwd } : {}),
       ...(viewMode ? { viewMode } : {}),
       parentLayout,

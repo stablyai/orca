@@ -273,7 +273,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           launchOpts: {
             ...launchOpts,
             title: launch.effectiveTitle?.trim() || pty?.title || undefined,
-            launchAgent: pty?.launchAgent ?? undefined,
+            launchAgent: pty?.launchAgent ?? pty?.launchCommandAgent ?? undefined,
             viewMode: launch.effectiveViewMode
           },
           effectiveLaunchConfig: pty?.launchConfig ?? undefined,

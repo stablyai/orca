@@ -239,6 +239,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       existingSurface?.customTitle !== undefined
         ? existingSurface.customTitle
         : this.getPtyManualTitle(livePty.pty) || undefined
+    const startupCwd = terminal.savedStartupCwd ?? cwd
+    const launchAgent = livePty.pty.launchAgent ?? livePty.pty.launchCommandAgent
     const tab: RuntimeMobileSessionTerminalTab = {
       type: 'terminal',
       id: `${parentTabId}::${leafId}`,
@@ -249,10 +251,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       title: terminal.title ?? livePty.pty.title ?? 'Terminal',
       ...(customTitle !== undefined ? { customTitle } : {}),
       // Omit only a proven root correction; an unverifiable fallback keeps its saved request.
-      ...((terminal.savedStartupCwd ?? cwd) && (terminal.savedStartupCwd ?? cwd) !== workspace.path
-        ? { startupCwd: terminal.savedStartupCwd ?? cwd }
-        : {}),
-      ...(livePty.pty.launchAgent ? { launchAgent: livePty.pty.launchAgent } : {}),
+      ...(startupCwd && startupCwd !== workspace.path ? { startupCwd } : {}),
+      ...(launchAgent ? { launchAgent } : {}),
       ...(!terminal.agentResumeRefused && opts.viewMode ? { viewMode: opts.viewMode } : {}),
       parentLayout,
       isActive: activate

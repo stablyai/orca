@@ -26,6 +26,7 @@ import {
 import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
+import { resolveLaunchCommandPaneAgent } from './runtime-agent-launch-resolution'
 
 type Spawn = NonNullable<RuntimePtyController['spawn']>
 type PaneStartStatusSink = Pick<PaneStartStatuses, 'set' | 'clear'>
@@ -67,6 +68,7 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
     }
   }
   const row = placement?.kind === 'new-tab' ? placement.row : undefined
+  const launchAgent = args.launchAgent ?? resolveLaunchCommandPaneAgent(args.command) ?? undefined
   return {
     type: 'createTerminalTab',
     workspace,
@@ -76,11 +78,11 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
     ...(row?.viewMode ? { viewMode: row.viewMode } : {}),
     ...(row?.customTitle ? { title: row.customTitle } : {}),
-    ...(args.cwd || args.launchAgent || args.launchRuntime?.pty.shellOverride
+    ...(args.cwd || launchAgent || args.launchRuntime?.pty.shellOverride
       ? {
           creation: {
             ...(args.cwd ? { startupCwd: args.cwd } : {}),
-            ...(args.launchAgent ? { launchAgent: args.launchAgent } : {}),
+            ...(launchAgent ? { launchAgent } : {}),
             ...(args.launchRuntime?.pty.shellOverride
               ? { shellOverride: args.launchRuntime.pty.shellOverride }
               : {})
