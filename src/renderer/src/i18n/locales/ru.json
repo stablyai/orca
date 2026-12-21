@@ -24780,7 +24780,9 @@
       "railEmptyMessage": "Сообщение",
       "railFilterPlaceholder": "Фильтр сообщений",
       "railNoMatches": "Нет подходящих сообщений",
+      "railForkedHere": "Ответвлено здесь",
       "railTickLabel": "Сообщение {{index}} из {{count}}: {{text}}",
+      "railTickForkedLabel": "Сообщение {{index}} из {{count}}, первое после ответвления: {{text}}",
       "railMatchCount": "{{count}} из {{total}}",
       "prompt": {
         "collapse": "Свернуть",

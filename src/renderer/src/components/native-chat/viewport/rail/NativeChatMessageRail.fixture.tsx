@@ -39,6 +39,26 @@ function chat(count: number): NativeChatMessage[] {
   return rows
 }
 
+// Inherited history ends after `at` prompts; the fork's own prompts follow the divider.
+function forkedChat(count: number, at: number): NativeChatMessage[] {
+  const rows = chat(count)
+  rows.splice(at * 2, 0, {
+    id: 'forked-from',
+    role: 'system',
+    source: 'transcript',
+    timestamp: STARTED_AT + at * 7 * 60_000 - 1,
+    blocks: [
+      {
+        type: 'text',
+        text: 'Forked from Rail polish',
+        presentation: 'forked-from',
+        forkedFrom: { sessionId: 'source' }
+      }
+    ]
+  })
+  return rows
+}
+
 function sessionOf(rows: NativeChatMessage[]): NativeChatLiveSession {
   return {
     messages: rows,
@@ -85,16 +105,18 @@ async function filterFor(frame: HTMLElement, query: string): Promise<void> {
 function Chat({
   count,
   height = 640,
-  composer = false
+  composer = false,
+  forkAt
 }: {
   count: number
   height?: number
   composer?: boolean
+  forkAt?: number
 }): React.JSX.Element {
   return (
     <div className="flex flex-col" style={{ height }}>
       <NativeChatMessageList
-        session={sessionOf(chat(count))}
+        session={sessionOf(forkAt === undefined ? chat(count) : forkedChat(count, forkAt))}
         isWorking={false}
         expandSignal={false}
       />
@@ -178,4 +200,23 @@ export const shortPaneListOpen = defineFixture({
   width: 760,
   render: () => <Chat count={12} height={236} composer />,
   interact: openSearch
+})
+
+export const forkedChatRest = defineFixture({
+  width: 760,
+  render: () => <Chat count={12} forkAt={8} />,
+  interact: async () => {
+    await pause(300)
+  }
+})
+
+export const forkedChatPreview = defineFixture({
+  width: 760,
+  render: () => <Chat count={12} forkAt={8} />,
+  interact: async (frame) => {
+    await pause(300)
+    const tick = frame.querySelectorAll('[data-native-chat-rail-tick]')[8]
+    tick?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    await pause(300)
+  }
 })

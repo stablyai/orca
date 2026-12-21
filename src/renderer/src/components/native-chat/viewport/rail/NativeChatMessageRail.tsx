@@ -1,3 +1,4 @@
+import { GitFork } from 'lucide-react'
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -77,14 +78,15 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     return next === -1 ? results.length - 1 : next
   }, [search, positions, results, matches])
   const resultId = results[resultIndex]?.id ?? null
+  const forkId = useMemo(() => items.find((item) => item.forkedHere)?.id ?? null, [items])
   const overview = useMemo(
     () =>
       selectNativeChatRailTicks({
         items: results,
-        keepIds: openerId ? [resultId, openerId] : [rail.activeId, focusId, pendingId],
+        keepIds: openerId ? [resultId, openerId] : [rail.activeId, focusId, pendingId, forkId],
         maxTicks: rail.maxTicks
       }),
-    [results, rail.activeId, openerId, resultId, focusId, pendingId, rail.maxTicks]
+    [results, rail.activeId, openerId, resultId, focusId, pendingId, forkId, rail.maxTicks]
   )
   const index = target && positions.get(target.id)
   const open =
@@ -295,15 +297,27 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
               type="button"
               data-native-chat-rail-tick={hidden ? undefined : item.id}
               tabIndex={tabStop ? 0 : -1}
-              aria-label={t(
-                'components.native-chat.railTickLabel',
-                'Message {{index}} of {{count}}: {{text}}',
-                {
-                  index: (positions.get(item.id) ?? 0) + 1,
-                  count: items.length,
-                  text: nativeChatRailItemLabel(item, t)
-                }
-              )}
+              aria-label={
+                item.forkedHere
+                  ? t(
+                      'components.native-chat.railTickForkedLabel',
+                      'Message {{index}} of {{count}}, the first after the fork: {{text}}',
+                      {
+                        index: (positions.get(item.id) ?? 0) + 1,
+                        count: items.length,
+                        text: nativeChatRailItemLabel(item, t)
+                      }
+                    )
+                  : t(
+                      'components.native-chat.railTickLabel',
+                      'Message {{index}} of {{count}}: {{text}}',
+                      {
+                        index: (positions.get(item.id) ?? 0) + 1,
+                        count: items.length,
+                        text: nativeChatRailItemLabel(item, t)
+                      }
+                    )
+              }
               aria-expanded={tabStop ? openerId !== null : undefined}
               aria-controls={tabStop && openerId ? panelId : undefined}
               aria-keyshortcuts={tabStop ? 'Alt+ArrowDown' : undefined}
@@ -331,9 +345,15 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
               className={
                 hidden
                   ? 'sr-only'
-                  : 'flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                  : 'relative flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
               }
             >
+              {item.forkedHere && !hidden && (
+                <GitFork
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 right-full size-2.5 -translate-y-1/2 text-theme-accent"
+                />
+              )}
               <span
                 aria-hidden
                 className={cn(

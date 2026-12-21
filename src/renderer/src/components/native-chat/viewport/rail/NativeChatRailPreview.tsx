@@ -1,3 +1,4 @@
+import { GitFork } from 'lucide-react'
 import { useState, type Ref } from 'react'
 import { Presence } from 'radix-ui/internal'
 import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
@@ -343,6 +344,12 @@ function PreviewReel({
                       ref={active ? measure : undefined}
                       className="flex w-full min-w-0 flex-col gap-1 p-3"
                     >
+                      {message.forkedHere && (
+                        <span className="flex items-center gap-1 text-2xs text-theme-accent">
+                          <GitFork aria-hidden className="size-3" />
+                          {t('components.native-chat.railForkedHere', 'Forked here')}
+                        </span>
+                      )}
                       <span className="line-clamp-2 text-sm leading-snug font-medium">
                         {label(message, active ? index : slide.index)}
                       </span>

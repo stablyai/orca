@@ -22821,7 +22821,9 @@
       "railEmptyMessage": "消息",
       "railFilterPlaceholder": "筛选你的消息",
       "railNoMatches": "没有匹配的消息",
+      "railForkedHere": "从这里分叉",
       "railTickLabel": "第 {{index}} 条消息，共 {{count}} 条：{{text}}",
+      "railTickForkedLabel": "第 {{index}} 条消息，共 {{count}} 条，分叉后的第一条：{{text}}",
       "railMatchCount": "{{count}} / {{total}}",
       "ask": {
         "awaiting": "等待用户输入：",

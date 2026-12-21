@@ -23899,7 +23899,9 @@
       "railEmptyMessage": "Nachricht",
       "railFilterPlaceholder": "Nachrichten filtern",
       "railNoMatches": "Keine passenden Nachrichten",
+      "railForkedHere": "Hier abgezweigt",
       "railTickLabel": "Nachricht {{index}} von {{count}}: {{text}}",
+      "railTickForkedLabel": "Nachricht {{index}} von {{count}}, die erste nach der Abzweigung: {{text}}",
       "railMatchCount": "{{count}} von {{total}}",
       "prompt": {
         "collapse": "Einklappen",

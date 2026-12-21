@@ -24941,7 +24941,9 @@
       "railEmptyMessage": "Mensagem",
       "railFilterPlaceholder": "Filtrar suas mensagens",
       "railNoMatches": "Nenhuma mensagem corresponde",
+      "railForkedHere": "Bifurcado aqui",
       "railTickLabel": "Mensagem {{index}} de {{count}}: {{text}}",
+      "railTickForkedLabel": "Mensagem {{index}} de {{count}}, a primeira após a bifurcação: {{text}}",
       "railMatchCount": "{{count}} de {{total}}",
       "question": {
         "otherPlaceholder": "Digite sua resposta",

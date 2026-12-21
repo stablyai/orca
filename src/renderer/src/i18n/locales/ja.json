@@ -22919,7 +22919,9 @@
       "railEmptyMessage": "メッセージ",
       "railFilterPlaceholder": "メッセージを絞り込む",
       "railNoMatches": "一致するメッセージはありません",
+      "railForkedHere": "ここでフォーク",
       "railTickLabel": "メッセージ {{index}}/{{count}}: {{text}}",
+      "railTickForkedLabel": "メッセージ {{index}}/{{count}}（フォーク後の最初）: {{text}}",
       "railMatchCount": "{{count}} / {{total}}",
       "ask": {
         "awaiting": "ユーザー入力を待っています:",
