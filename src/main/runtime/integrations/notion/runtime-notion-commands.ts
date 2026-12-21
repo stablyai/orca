@@ -13,6 +13,7 @@ import type {
 import { connect, disconnect, getStatus, testConnection } from '../../../notion/client'
 import { getDataSourceSchema, listDataSources } from '../../../notion/data-sources'
 import { getTask, listTasks } from '../../../notion/tasks'
+import { listBoardTickets, syncBoardTickets } from '../../../notion/board-sync'
 import { readNotionTaskMappings, setNotionTaskMapping } from '../../../notion/task-mapping-store'
 
 export class RuntimeNotionCommands {
@@ -49,6 +50,14 @@ export class RuntimeNotionCommands {
 
   async notionListTasks(args: NotionListTasksArgs): ReturnType<typeof listTasks> {
     return listTasks(args)
+  }
+
+  async notionListBoardTickets(): ReturnType<typeof listBoardTickets> {
+    return listBoardTickets()
+  }
+
+  async notionSyncBoardTickets(): ReturnType<typeof syncBoardTickets> {
+    return syncBoardTickets()
   }
 
   async notionUpdateTaskStatus(

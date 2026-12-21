@@ -12,6 +12,8 @@ export const NOTION_ASYNC_COMMAND_NAMES = [
   'notionTestConnection',
   'notionListDataSources',
   'notionListTasks',
+  'notionListBoardTickets',
+  'notionSyncBoardTickets',
   'notionGetTask',
   'notionUpdateTaskStatus',
   'notionAddTaskComment',

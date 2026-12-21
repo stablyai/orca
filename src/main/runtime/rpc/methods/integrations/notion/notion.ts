@@ -71,6 +71,18 @@ export const NOTION_METHODS = [
     handler: async (params, { runtime }) => runtime.notionListTasks(params)
   }),
   defineMethod({
+    name: 'notion.listBoardTickets',
+    ...notShared('workspace'),
+    params: null,
+    handler: async (_params, { runtime }) => runtime.notionListBoardTickets()
+  }),
+  defineMethod({
+    name: 'notion.syncBoardTickets',
+    ...notShared('workspace'),
+    params: null,
+    handler: async (_params, { runtime }) => runtime.notionSyncBoardTickets()
+  }),
+  defineMethod({
     name: 'notion.updateTaskStatus',
     ...notShared('workspace'),
     params: UpdateTaskStatus,

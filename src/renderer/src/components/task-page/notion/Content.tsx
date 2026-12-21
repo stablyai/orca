@@ -172,30 +172,26 @@ function ConnectedNotionTasks({
       />
     )
   }
-  // The board store lives on this machine, so remote hosts only get the list.
-  const canShowBoard = target.kind !== 'environment'
   return (
     <>
-      {canShowBoard ? (
-        <div className="mb-2 flex gap-1">
-          <Button
-            variant={view === 'list' ? 'secondary' : 'ghost'}
-            size="sm"
-            onClick={() => setView('list')}
-          >
-            {t('auto.components.TaskPage.notionViewList', 'List')}
-          </Button>
-          <Button
-            variant={view === 'board' ? 'secondary' : 'ghost'}
-            size="sm"
-            onClick={() => setView('board')}
-          >
-            {t('auto.components.TaskPage.notionViewBoard', 'Board')}
-          </Button>
-        </div>
-      ) : null}
-      {canShowBoard && view === 'board' ? (
-        <NotionTaskBoard />
+      <div className="mb-2 flex gap-1">
+        <Button
+          variant={view === 'list' ? 'secondary' : 'ghost'}
+          size="sm"
+          onClick={() => setView('list')}
+        >
+          {t('auto.components.TaskPage.notionViewList', 'List')}
+        </Button>
+        <Button
+          variant={view === 'board' ? 'secondary' : 'ghost'}
+          size="sm"
+          onClick={() => setView('board')}
+        >
+          {t('auto.components.TaskPage.notionViewBoard', 'Board')}
+        </Button>
+      </div>
+      {view === 'board' ? (
+        <NotionTaskBoard target={target} />
       ) : (
         <NotionTaskList
           list={list}

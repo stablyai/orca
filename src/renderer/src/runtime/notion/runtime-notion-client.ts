@@ -136,10 +136,14 @@ export function notionAddTaskComment(
     : window.api.notion.addTaskComment(args)
 }
 
-export function notionListBoardTickets(): Promise<BoardTicket[]> {
-  return window.api.notion.listBoardTickets()
+export function notionListBoardTickets(target: RuntimeClientTarget): Promise<BoardTicket[]> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.listBoardTickets', undefined, TIMEOUT)
+    : window.api.notion.listBoardTickets()
 }
 
-export function notionSyncBoardTickets(): Promise<NotionBoardResult> {
-  return window.api.notion.syncBoardTickets()
+export function notionSyncBoardTickets(target: RuntimeClientTarget): Promise<NotionBoardResult> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc(target, 'notion.syncBoardTickets', undefined, { timeoutMs: 120_000 })
+    : window.api.notion.syncBoardTickets()
 }

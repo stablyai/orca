@@ -6,6 +6,8 @@ export type RunRequest = {
   project: Project
   step: WorkflowStep
   claimNumber: number
+  /** Whose own tokens override the org's for this run; null when no member owns the host. */
+  memberId?: Id | null
   /** Must be true before any push. */
   holdsClaim: () => Promise<boolean>
   /** Only this step's environment; null when the step has none. */

@@ -149,6 +149,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     project: run.project,
     step,
     claimNumber: claim.claimNumber,
+    memberId: actor.memberId,
     holdsClaim: async () => {
       await renewClaim()
       return !claimLost && online(() => context.claims.holds(actor, claim))

@@ -3,6 +3,7 @@ import {
   notionListBoardTickets,
   notionSyncBoardTickets
 } from '@/runtime/notion/runtime-notion-client'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BoardTicket } from '../../../../../packages/quibo/src/tickets/board-tickets'
 
 export type BoardTicketsState = {
@@ -12,7 +13,9 @@ export type BoardTicketsState = {
   unmapped: boolean
 }
 
-export function useBoardTickets(): BoardTicketsState & { sync: () => void } {
+export function useBoardTickets(
+  target: RuntimeClientTarget
+): BoardTicketsState & { sync: () => void } {
   const [state, setState] = useState<BoardTicketsState>({
     tickets: [],
     syncing: true,
@@ -25,7 +28,7 @@ export function useBoardTickets(): BoardTicketsState & { sync: () => void } {
   const sync = useCallback(() => {
     const current = ++generation.current
     setState((previous) => ({ ...previous, syncing: true, error: null }))
-    void notionSyncBoardTickets()
+    void notionSyncBoardTickets(target)
       .catch((error: unknown) => ({
         ok: false as const,
         error: error instanceof Error ? error.message : 'Could not reach Notion.',
@@ -46,11 +49,11 @@ export function useBoardTickets(): BoardTicketsState & { sync: () => void } {
               }
         )
       })
-  }, [])
+  }, [target])
 
   useEffect(() => {
     let cancelled = false
-    void notionListBoardTickets()
+    void notionListBoardTickets(target)
       .then((tickets) => {
         if (!cancelled) {
           setState((previous) => (previous.tickets.length ? previous : { ...previous, tickets }))
@@ -62,7 +65,7 @@ export function useBoardTickets(): BoardTicketsState & { sync: () => void } {
       cancelled = true
       generation.current += 1
     }
-  }, [sync])
+  }, [sync, target])
 
   return { ...state, sync }
 }

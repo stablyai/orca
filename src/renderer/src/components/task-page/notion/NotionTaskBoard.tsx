@@ -1,4 +1,5 @@
 import { LoaderCircle, RefreshCw } from 'lucide-react'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useBoardTickets } from './use-board-tickets'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -23,9 +24,9 @@ function TicketCard({ ticket }: { ticket: BoardTicket }): React.JSX.Element {
   )
 }
 
-export function NotionTaskBoard(): React.JSX.Element {
+export function NotionTaskBoard({ target }: { target: RuntimeClientTarget }): React.JSX.Element {
   const t = useTranslate()
-  const board = useBoardTickets()
+  const board = useBoardTickets(target)
   const columnLabels: Record<BoardColumn, string> = {
     queued: t('auto.components.TaskPage.boardQueued', 'Queued'),
     spec: t('auto.components.TaskPage.boardSpec', 'Spec'),
