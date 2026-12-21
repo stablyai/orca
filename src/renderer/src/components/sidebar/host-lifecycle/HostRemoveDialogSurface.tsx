@@ -158,12 +158,14 @@ function HostRemoveDialogBody({
       async () => {
         try {
           if (target.kind === 'wsl') {
-            await removeWslHost(target.environmentId)
-            // Drop orphaned label overrides via the serialized throwing path so persistence failures surface.
-            await clearRemovedHostDisplayLabel(useAppStore.getState, hostId, {
-              displayName: label,
-              t
-            })
+            const serverStop = await removeWslHost(target.environmentId)
+            if (!(serverStop?.stopped === false && serverStop.kept)) {
+              // Drop orphaned label overrides via the throwing path so persistence failures surface.
+              await clearRemovedHostDisplayLabel(useAppStore.getState, hostId, {
+                displayName: label,
+                t
+              })
+            }
           } else {
             const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
             // Main refuses a managed server's host before any workspace is forgotten, and on

@@ -113,6 +113,18 @@ export function clearHostSettingOverride(
   return next
 }
 
+let hostSettingOverridesWriteQueue: Promise<void> = Promise.resolve()
+
+/** Serialize full-map hostSettingOverrides writes so overlapping writers read fresh state. */
+export function enqueueHostSettingOverridesWrite<T>(work: () => Promise<T>): Promise<T> {
+  const run = hostSettingOverridesWriteQueue.then(work, work)
+  hostSettingOverridesWriteQueue = run.then(
+    () => undefined,
+    () => undefined
+  )
+  return run
+}
+
 const EMPTY_HOST_DISPLAY_LABEL_OVERRIDES: ReadonlyMap<ExecutionHostId, string> = new Map()
 
 /** Builds the `displayLabel` lookup map the host registry consumes. */

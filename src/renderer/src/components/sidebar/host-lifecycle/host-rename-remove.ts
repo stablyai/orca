@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import {
   clearHostSettingOverride,
+  enqueueHostSettingOverridesWrite,
   getHostSettingOverride,
   setHostSettingOverride,
   type HostSettingOverrides
@@ -119,18 +120,6 @@ export const resolveRuntimeEnvironmentDisplayLabel = (
     resolveHostDisplayLabelIdentity(toRuntimeExecutionHostId(environment.id), state, environment)
   ) ?? environment.name
 
-let displayLabelWriteQueue: Promise<void> = Promise.resolve()
-
-/** Serialize full-map hostSettingOverrides writes so overlapping renames and cleanups read fresh state. */
-export function enqueueHostDisplayLabelWrite<T>(work: () => Promise<T>): Promise<T> {
-  const run = displayLabelWriteQueue.then(work, work)
-  displayLabelWriteQueue = run.then(
-    () => undefined,
-    () => undefined
-  )
-  return run
-}
-
 export function applyResolvedHostRename(
   settings: OverridesSlice | null | undefined,
   identity: Pick<HostDisplayLabelIdentity, 'canonicalHostId' | 'legacyRuntimeHostId'>,
@@ -162,7 +151,7 @@ export function clearRemovedHostDisplayLabel(
   hostId: ExecutionHostId,
   notice?: { displayName?: string; t?: Translate }
 ): Promise<boolean> {
-  return enqueueHostDisplayLabelWrite(async () => {
+  return enqueueHostSettingOverridesWrite(async () => {
     const state = typeof stateOrReader === 'function' ? stateOrReader() : stateOrReader
     if (getHostDisplayLabelOverride(state.settings, hostId) === undefined) {
       return false

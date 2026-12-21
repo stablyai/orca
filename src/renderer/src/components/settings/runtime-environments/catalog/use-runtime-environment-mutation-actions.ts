@@ -162,8 +162,10 @@ export function useRuntimeEnvironmentMutationActions({
       const hostId = toRuntimeExecutionHostId(environment.id)
       const displayName = displayLabelOf(environment)
       const removal = await window.api.runtimeEnvironments.remove({ selector: environment.id })
-      // Drop only the departed runtime identity's display label; a surviving SSH twin keeps its own.
-      await clearRemovedHostDisplayLabel(useAppStore.getState, hostId, { displayName, t })
+      if (!(removal?.serverStop?.stopped === false && removal.serverStop.kept)) {
+        // Drop only the departed runtime identity's display label; a surviving SSH twin keeps its own.
+        await clearRemovedHostDisplayLabel(useAppStore.getState, hostId, { displayName, t })
+      }
       forgetCachedRuntimeHostDetails(environment.id)
       await loadEnvironments()
       // A WSL host whose Remove couldn't prove its server stopped says so instead of "Removed".

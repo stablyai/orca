@@ -18,9 +18,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { enqueueHostSettingOverridesWrite } from '../../../../../shared/execution-host/host-setting-overrides'
 import {
   applyResolvedHostRename,
-  enqueueHostDisplayLabelWrite,
   hasHostDisplayLabelIdentityChanged,
   resolveHostDisplayLabelIdentity,
   resolveHostDisplayLabelOverride
@@ -72,7 +72,7 @@ export function HostRenameDialog({
     setSaving(true)
     await runWithFinally(
       () =>
-        enqueueHostDisplayLabelWrite(async () => {
+        enqueueHostSettingOverridesWrite(async () => {
           const liveState = useAppStore.getState()
           const currentIdentity = resolveHostDisplayLabelIdentity(hostId, liveState)
           const { nextOverrides, changed } = applyResolvedHostRename(

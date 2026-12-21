@@ -6,7 +6,11 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { resolveHostDisplay } from '../../../../../shared/execution-host/host-display-resolution'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
+import {
+  enqueueHostSettingOverridesWrite,
+  getHostDisplayLabelOverrides,
+  setHostSettingOverride
+} from '../../../../../shared/execution-host/host-setting-overrides'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeEnvironmentStatusFromSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -17,7 +21,6 @@ import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/r
 import {
   applyResolvedHostRename,
   clearRemovedHostDisplayLabel,
-  enqueueHostDisplayLabelWrite,
   hasHostDisplayLabelIdentityChanged,
   resolveHostDisplayLabelIdentity,
   resolveHostDisplayLabelOverride,
@@ -445,9 +448,10 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
     ).toBe('Custom Fresh')
   })
 
-  it('serializes overlapping rename and removal cleanup writes so neither drops the other', async () => {
+  it('serializes overlapping rename, preference override, and removal cleanup writes so none drops another', async () => {
     const hostX = toRuntimeExecutionHostId('env-x')
     const hostY = toRuntimeExecutionHostId('env-y')
+    const hostZ = toRuntimeExecutionHostId('env-z')
     let persisted: GlobalSettings['hostSettingOverrides'] = {
       [hostY]: { displayLabel: 'Departing Y' }
     }
@@ -465,7 +469,7 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
       }
     })
 
-    const renamePromise = enqueueHostDisplayLabelWrite(async () => {
+    const renamePromise = enqueueHostSettingOverridesWrite(async () => {
       const state = stateReader()
       const { nextOverrides } = applyResolvedHostRename(
         state.settings,
@@ -474,12 +478,26 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
       )
       await state.updateSettingsOrThrow({ hostSettingOverrides: nextOverrides })
     })
+    const workDirPromise = enqueueHostSettingOverridesWrite(async () => {
+      const state = stateReader()
+      await state.updateSettingsOrThrow({
+        hostSettingOverrides: setHostSettingOverride(
+          state.settings,
+          hostZ,
+          'defaultWorktreeLocation',
+          '/srv/worktrees'
+        )
+      })
+    })
     const cleanupPromise = clearRemovedHostDisplayLabel(stateReader, hostY)
 
     await Promise.resolve()
     firstWriteGate.resolve()
-    await Promise.all([renamePromise, cleanupPromise])
+    await Promise.all([renamePromise, workDirPromise, cleanupPromise])
 
-    expect(persisted).toEqual({ [hostX]: { displayLabel: 'Renamed X' } })
+    expect(persisted).toEqual({
+      [hostX]: { displayLabel: 'Renamed X' },
+      [hostZ]: { defaultWorktreeLocation: '/srv/worktrees' }
+    })
   })
 })
