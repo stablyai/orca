@@ -25519,6 +25519,9 @@
           "hostUnreachable": "Orca 無法確認此聊天的主機是否能儲存名稱。請在連線後再試一次。",
           "windowOnly": "僅在此視窗中重新命名",
           "windowOnlyUnavailable": "此主機不支援儲存聊天名稱，或 Orca 版本不相容，因此其他視窗與裝置會保留舊名稱。"
+        },
+        "chatTab": {
+          "newChat": "新聊天"
         }
       }
     },
@@ -32697,7 +32700,7 @@
         "copyLink": "複製連結",
         "linkUntil": "（僅能使用一次，有效期限至 {{time}}）。",
         "linkOnce": "（僅能使用一次）。",
-        "tryIt": "在任意頻道或私訊中試試",
+        "tryIt": "在任意頻道或私訊中提及 @{{name}}",
         "preview": {
           "label": "在 Slack 中提及 @{{name}} 即可向它提問。",
           "now": "剛剛",

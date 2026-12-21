@@ -24428,6 +24428,9 @@
           "hostUnreachable": "Orca가 이 채팅의 호스트에서 이름을 저장할 수 있는지 확인하지 못했습니다. 연결된 후 다시 시도하세요.",
           "windowOnly": "이 창에서만 이름이 변경됨",
           "windowOnlyUnavailable": "이 호스트에서 채팅 이름 저장을 사용할 수 없거나 Orca 버전이 호환되지 않아 다른 창과 기기에서는 이전 이름이 유지됩니다."
+        },
+        "chatTab": {
+          "newChat": "새 채팅"
         }
       }
     },
@@ -32881,7 +32884,7 @@
         "copyLink": "링크 복사",
         "linkUntil": "({{time}}까지 한 번만 사용 가능).",
         "linkOnce": "(한 번만 사용 가능).",
-        "tryIt": "아무 채널이나 DM에서 사용해 보세요",
+        "tryIt": "아무 채널이나 DM에서 @{{name}}을(를) 멘션하세요",
         "preview": {
           "label": "Slack에서 @{{name}}을(를) 멘션해 요청하세요.",
           "now": "방금",

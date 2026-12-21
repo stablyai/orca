@@ -67,12 +67,20 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     connect: typeof spawnCodexAppServerConnection = spawnCodexAppServerConnection,
     readonly sweep?: CodexSharedServerProcessSweep,
     /** Run under the terminal daemon (a kept one's relay and chats, when it is reattached). */
-    readonly relayed?: CodexSharedServerRelayed
+    readonly relayed?: CodexSharedServerRelayed,
+    wrapRelayed?: (
+      open: typeof spawnCodexAppServerConnection
+    ) => typeof spawnCodexAppServerConnection
   ) {
-    const opener = relayed
+    const relayedOpener = relayed
       ? spawnRelayedCodexAppServerConnection(
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
+      : null
+    const opener = relayedOpener
+      ? wrapRelayed
+        ? wrapRelayed(relayedOpener)
+        : relayedOpener
       : connect
     this.ready = startCodexSharedServer(this, opener, relayed)
   }

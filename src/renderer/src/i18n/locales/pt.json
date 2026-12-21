@@ -26872,6 +26872,9 @@
           "hostUnreachable": "O Orca não conseguiu confirmar se o host deste chat pode salvar nomes. Tente novamente quando ele estiver conectado.",
           "windowOnly": "Renomeado apenas nesta janela",
           "windowOnlyUnavailable": "Salvar nomes de chat não está disponível neste host ou as versões do Orca são incompatíveis, então outras janelas e dispositivos mantêm o nome antigo."
+        },
+        "chatTab": {
+          "newChat": "Novo chat"
         }
       }
     },
@@ -33369,7 +33372,7 @@
         "copyLink": "Copiar link",
         "linkUntil": "(funciona uma vez, até {{time}}).",
         "linkOnce": "(funciona uma vez).",
-        "tryIt": "Teste em qualquer canal ou DM",
+        "tryIt": "Mencione @{{name}} em qualquer canal ou DM",
         "connectAnother": "Conectar outro workspace do Slack",
         "continue": "Continuar configuração",
         "connect": "Conectar Slack",
