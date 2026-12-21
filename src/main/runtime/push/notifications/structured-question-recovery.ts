@@ -4,19 +4,18 @@ import { setImmediate } from 'node:timers/promises'
 import type { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { DeliveredNotificationRecord } from './mobile-notification-dismissal-entries'
-import { DISMISSAL_LIMIT } from './mobile-notification-dismissal-entries'
+import {
+  DISMISSAL_LIMIT,
+  type DeliveredNotificationRecord
+} from './mobile-notification-dismissal-entries'
 import { questionDeliverySession, reconcileQuestion } from './structured-attention-reconcile'
-
 type QuestionState = { scope: AgentSessionExecutionLocation; questionId: string | null }
 export type StructuredQuestionReader = (
   sessionId: string,
   signal: AbortSignal
 ) => Promise<QuestionState | null | undefined>
-
 type QuestionRead = { promise: ReturnType<StructuredQuestionReader>; abort: AbortController }
 export type QuestionPublication = { retry: (scope: AgentSessionExecutionLocation) => void }
-
 export class StructuredQuestionRecovery {
   private reader?: StructuredQuestionReader
   private flight?: Promise<void>
@@ -28,12 +27,10 @@ export class StructuredQuestionRecovery {
   private abort = new AbortController()
   private readonly publications = new Map<string, QuestionPublication>()
   private readonly reads = new Map<string, QuestionRead>()
-
   constructor(
     private readonly store: () => MobileNotificationDismissalStore | null,
     private readonly retire: (delivery: DeliveredNotificationRecord) => void
   ) {}
-
   defer(id: string, retry?: (scope: AgentSessionExecutionLocation) => void): void {
     if (this.closed) {
       return
@@ -47,32 +44,36 @@ export class StructuredQuestionRecovery {
       this.publications.delete(this.publications.keys().next().value ?? id)
     }
   }
-
   reconcile = (
     _scope: AgentSessionExecutionLocation,
     sessionId: string,
     questionId: string | null
   ): void => {
-    this.reads.get(sessionId)?.abort.abort()
+    const read = this.reads.get(sessionId)
+    read?.abort.abort()
     this.reads.delete(sessionId)
     const deliveries = this.store()?.liveDeliveries() ?? []
     reconcileQuestion(deliveries, sessionId, questionId, this.retireIfLive)
+    if (
+      read &&
+      deliveries.some(
+        (d) => this.publications.has(d.notificationId) && questionDeliverySession(d) === sessionId
+      )
+    ) {
+      this.recover()
+    }
   }
-
   private retireIfLive = (delivery: DeliveredNotificationRecord): void => {
     if (this.store()?.hasLiveDelivery(delivery.notificationId, delivery)) {
       this.publications.delete(delivery.notificationId)
       this.retire(delivery)
     }
   }
-
   attach(reader: StructuredQuestionReader): () => void {
     if (this.closed || this.reader === reader) {
       return () => {}
     }
-    if (this.reader) {
-      this.stop()
-    }
+    this.stop()
     this.abort = new AbortController()
     this.reader = reader
     this.recover()
@@ -82,12 +83,11 @@ export class StructuredQuestionRecovery {
       }
     }
   }
-
   close(): void {
     this.closed = true
     this.stop()
+    this.publications.clear()
   }
-
   stop(): void {
     this.reader = undefined
     this.dirty = false
@@ -96,9 +96,7 @@ export class StructuredQuestionRecovery {
     this.retryTimer = undefined
     this.abort.abort()
     this.reads.clear()
-    this.publications.clear()
   }
-
   recover = (): void => {
     clearTimeout(this.retryTimer)
     this.retryTimer = undefined
@@ -106,7 +104,6 @@ export class StructuredQuestionRecovery {
     this.dirty = true
     this.start()
   }
-
   private start(): void {
     if (!this.reader || this.flight) {
       return
@@ -128,7 +125,6 @@ export class StructuredQuestionRecovery {
       }
     })
   }
-
   private async run(): Promise<void> {
     while (this.dirty && this.reader) {
       this.dirty = false
@@ -151,7 +147,7 @@ export class StructuredQuestionRecovery {
           this.reads.delete(id)
         }
       }
-      let retired = 0
+      let processed = 0
       let observed = 0
       let timedOut: string | undefined
       for (const id of retries ?? sessions.keys()) {
@@ -175,7 +171,10 @@ export class StructuredQuestionRecovery {
             read = { promise, abort }
             this.reads.set(id, read)
           }
-          const state = await waitForPromiseWithSignal(read.promise, signal)
+          const state = await waitForPromiseWithSignal(
+            read.promise,
+            AbortSignal.any([signal, read.abort.signal])
+          )
           if (++observed % 16 === 0) {
             await setImmediate(undefined, { signal })
           }
@@ -188,23 +187,16 @@ export class StructuredQuestionRecovery {
             continue
           }
           this.retryDelay = 0
-          const settled = state === null ? entries : []
+          const settled = new Set(state === null ? entries : [])
           if (state) {
-            reconcileQuestion(entries, id, state.questionId, (entry) => settled.push(entry))
-          }
-          for (const entry of settled) {
-            if (this.reader !== reader || this.reads.get(id) !== read) {
-              break
-            }
-            this.retireIfLive(entry)
-            // Large restart recoveries yield between batches of synchronous dismissal writes.
-            if (++retired % 16 === 0) {
-              await setImmediate(undefined, { signal })
-            }
+            reconcileQuestion(entries, id, state.questionId, (entry) => settled.add(entry))
           }
           for (const entry of entries) {
             if (this.reader !== reader || this.reads.get(id) !== read) {
               break
+            }
+            if (settled.has(entry)) {
+              this.retireIfLive(entry)
             }
             const publication = this.publications.get(entry.notificationId)
             if (
@@ -217,6 +209,9 @@ export class StructuredQuestionRecovery {
               if (this.publications.get(entry.notificationId) === publication) {
                 this.publications.delete(entry.notificationId)
               }
+            }
+            if (++processed % 16 === 0) {
+              await setImmediate(undefined, { signal })
             }
           }
           if (this.reads.get(id) === read) {
@@ -242,7 +237,6 @@ export class StructuredQuestionRecovery {
       }
     }
   }
-
   async drain(): Promise<void> {
     while (this.flight) {
       await this.flight

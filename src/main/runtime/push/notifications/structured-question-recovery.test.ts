@@ -8,10 +8,7 @@ import { getDefaultNotificationSettings } from '../../../../shared/notifications
 import { createStructuredAttentionMobileDelivery } from '../../agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { KeyedJsonRowCache as RowCache } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import { agentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
-import {
-  RuntimeMobileNotificationController,
-  type MobileNotificationDismissEvent
-} from './runtime-mobile-notification-controller'
+import { RuntimeMobileNotificationController } from './runtime-mobile-notification-controller'
 
 it('recovers original question deliveries after unread history, rekey, and an interrupted deletion', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-question-recovery-'))
@@ -24,7 +21,7 @@ it('recovers original question deliveries after unread history, rekey, and an in
   const current = { ...old, workspaceId: 'new' }
   const original = new RuntimeMobileNotificationController()
   const restarted = new RuntimeMobileNotificationController()
-  const events: MobileNotificationDismissEvent[] = []
+  const events = () => restarted.getMissedSince(0).filter((event) => event.type === 'dismiss')
   try {
     const notification = {
       type: 'notification',
@@ -48,11 +45,6 @@ it('recovers original question deliveries after unread history, rekey, and an in
     })
     restarted.configureDismissalStore(dir)
     vi.restoreAllMocks()
-    restarted.onDispatched((event) => {
-      if (event.type === 'dismiss') {
-        events.push(event)
-      }
-    })
     const entered = Promise.withResolvers<void>()
     const resume = Promise.withResolvers<void>()
     restarted.recoverStructuredQuestions(async (id) => {
@@ -77,7 +69,7 @@ it('recovers original question deliveries after unread history, rekey, and an in
     resume.resolve()
     await flushing
     expect(
-      events.map(({ dismissedDelivery: d }) => [
+      events().map(({ dismissedDelivery: d }) => [
         d?.notificationId,
         d?.notificationEpoch,
         d?.notificationSeq
@@ -88,15 +80,14 @@ it('recovers original question deliveries after unread history, rekey, and an in
       ['agent-attention:local%00%00old:deleted:question:q', original.getEpoch(), 3]
     ])
     restarted.reconcileStructuredQuestionAttention(current, 'rekey-delete', null)
-    expect(events.at(-1)?.dismissedDelivery).toEqual({
+    expect(events().at(-1)?.dismissedDelivery).toEqual({
       notificationId: 'agent-attention:local%00%00old:rekey-delete:question:q',
       notificationEpoch: original.getEpoch(),
       notificationSeq: 5
     })
-    expect(events).toHaveLength(4)
+    expect(events()).toHaveLength(4)
     restarted.reconcileStructuredQuestionAttention(current, 'open', null)
-    expect(events.at(-1)?.dismissedDelivery?.notificationSeq).toBe(4)
-
+    expect(events().at(-1)?.dismissedDelivery?.notificationSeq).toBe(4)
     for (let index = 0; index < 20; index++) {
       restarted.dispatch(alert(agentSessionQuestionAttentionKey(current, 'late-live', `q${index}`)))
     }
@@ -115,12 +106,12 @@ it('recovers original question deliveries after unread history, rekey, and an in
     restarted.reconcileStructuredQuestionAttention(current, 'late-live', 'q19')
     await batchFlush
     expect(
-      events.some(
+      events().some(
         (event) => event.notificationId === 'agent-attention:local%00%00new:late-live:question:q19'
       )
     ).toBe(false)
     restarted.reconcileStructuredQuestionAttention(current, 'late-live', null)
-    expect(events.at(-1)?.notificationId).toBe(
+    expect(events().at(-1)?.notificationId).toBe(
       'agent-attention:local%00%00new:late-live:question:q19'
     )
     let blocked = true
@@ -140,10 +131,8 @@ it('recovers original question deliveries after unread history, rekey, and an in
       }
       return patch.apply(this, args)
     })
-    restarted.recoverStructuredQuestions(async () => ({
-      scope: current,
-      questionId: active
-    }))
+    const reader = async () => ({ scope: current, questionId: active })
+    const detach = restarted.recoverStructuredQuestions(reader)
     const open = () =>
       createStructuredAttentionMobileDelivery({
         readNotificationSettings: getDefaultNotificationSettings,
@@ -176,6 +165,11 @@ it('recovers original question deliveries after unread history, rekey, and an in
     observe(delivery, 'q1')
     observe(delivery, 'q1')
     expect(published).toHaveLength(0)
+    restarted.recoverStructuredQuestions(async () => ({ scope: current, questionId: active }))
+    detach()
+    const detachCurrent = restarted.recoverStructuredQuestions(reader)
+    detachCurrent()
+    restarted.recoverStructuredQuestions(reader)
     blocked = false
     await restarted.flushDismissals()
     expect(published.filter(socketFilter).map((e) => e.notificationId)).toEqual([q1])

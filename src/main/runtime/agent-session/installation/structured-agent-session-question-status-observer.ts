@@ -1,19 +1,10 @@
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
-import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
-
-export function structuredQuestionStatusObserver(
-  deps: Pick<
-    StructuredAgentSessionRuntimeDeps,
-    'attentionDelivery' | 'onSessionStatusChanged' | 'logger'
-  >,
-  store: Pick<AgentSessionRecordStore, 'getConversation'>
-): NonNullable<StructuredAgentSessionRuntimeDeps['onSessionStatusChanged']> {
-  if (!deps.attentionDelivery) {
-    return deps.onSessionStatusChanged ?? (() => {})
-  }
-  return (summary, options) => {
+import type { StructuredAgentSessionRuntimeDeps as Deps } from './structured-agent-session-runtime-contract'
+export const structuredQuestionStatusObserver =
+  (deps: Deps, store: AgentSessionRecordStore): NonNullable<Deps['onSessionStatusChanged']> =>
+  (summary, options) => {
     try {
-      const location = store.getConversation(summary.sessionId)?.location
+      const location = deps.attentionDelivery && store.getConversation(summary.sessionId)?.location
       if (location) {
         deps.attentionDelivery?.observeStatus(summary, location, options)
       }
@@ -26,4 +17,3 @@ export function structuredQuestionStatusObserver(
     }
     deps.onSessionStatusChanged?.(summary, options)
   }
-}

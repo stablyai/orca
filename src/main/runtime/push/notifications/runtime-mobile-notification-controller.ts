@@ -10,9 +10,10 @@ import {
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type {
-  StructuredAttentionOrigin,
-  StructuredAttentionState
+import {
+  structuredPromptNoLongerPending,
+  type StructuredAttentionOrigin,
+  type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
   MobilePushTestResult,
@@ -25,17 +26,13 @@ import {
 } from './mobile-notification-replay'
 // Shared contract, not the dispatcher: phones typecheck this file and must not pull in Node timers.
 import type { NotificationPushCoverageRequest as PushCoverageRequest } from '../../../../shared/rpc-contract/notifications/notifications-params'
-import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
+import { notifyRuntimeListeners as notify } from '../../events/runtime-listener-delivery'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
-import { reconcilePrompt } from './structured-attention-reconcile'
-import {
-  StructuredQuestionRecovery,
-  type QuestionPublication,
-  type StructuredQuestionReader
-} from './structured-question-recovery'
+import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
+import { StructuredQuestionRecovery as Worker } from './structured-question-recovery'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -107,18 +104,14 @@ export class RuntimeMobileNotificationController {
   private dismissalStore: MobileNotificationDismissalStore | null = null
   private readonly desktopClients = new DesktopClientPresenceTracker()
 
-  private readonly questions = new StructuredQuestionRecovery(
-    () => this.dismissalStore,
-    (delivery) => this.retireDelivery(delivery)
-  )
+  private readonly questions = new Worker(() => this.dismissalStore, this.retireDelivery.bind(this))
 
   configureDismissalStore(userDataPath: string): void {
     this.dismissalStore = new MobileNotificationDismissalStore(userDataPath, this.questions.recover)
     this.questions.recover()
   }
 
-  recoverStructuredQuestions = (reader: StructuredQuestionReader): (() => void) =>
-    this.questions.attach(reader)
+  recoverStructuredQuestions = this.questions.attach.bind(this.questions)
 
   /** Waits for the pending dismissal write without closing the store. */
   async flushDismissals(): Promise<void> {
@@ -194,7 +187,7 @@ export class RuntimeMobileNotificationController {
     return this.listeners.size
   }
 
-  dispatch(event: MobileNotificationEvent, retry?: QuestionPublication['retry']): void {
+  dispatch(event: MobileNotificationEvent, retry?: Parameters<Worker['defer']>[1]): void {
     if (event.type === 'notification') {
       if (this.attentionReads.covers({ ...event, origin: event.structuredOrigin })) {
         return
@@ -226,11 +219,7 @@ export class RuntimeMobileNotificationController {
       retry
     )
     if (recorded) {
-      notifyRuntimeListeners(
-        this.listeners,
-        (listener) => listener({ ...recorded }),
-        'mobile-notification'
-      )
+      notify(this.listeners, (listener) => listener({ ...recorded }), 'mobile-notification')
     }
   }
 
@@ -250,7 +239,7 @@ export class RuntimeMobileNotificationController {
     this.dispatch({ type: 'dismiss', notificationId })
   }
 
-  private retireDelivery = (delivery: DeliveredNotificationIdentity): void => {
+  private retireDelivery(delivery: DeliveredNotificationIdentity): void {
     this.dispatch({
       type: 'dismiss',
       notificationId: delivery.notificationId,
@@ -281,7 +270,18 @@ export class RuntimeMobileNotificationController {
   }
 
   reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
-    reconcilePrompt(this.dismissalStore?.liveDeliveries() ?? [], state, this.retireDelivery)
+    const workspaceId = unscopeSharedFolderWorkspaceKey(state.scope.workspaceId)
+    const next =
+      workspaceId === state.scope.workspaceId
+        ? state
+        : { ...state, scope: { ...state.scope, workspaceId } }
+    for (const delivery of this.dismissalStore?.liveDeliveries() ?? []) {
+      if (
+        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
+      ) {
+        this.retireDelivery(delivery)
+      }
+    }
   }
 
   reconcileStructuredQuestionAttention = this.questions.reconcile
