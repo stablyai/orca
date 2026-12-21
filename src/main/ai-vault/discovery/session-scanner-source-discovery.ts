@@ -4,6 +4,7 @@ import type {
   AiVaultScanIssue
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { discoverFiles } from './session-scanner-discovery'
+import type { SessionRootChildLinks } from './session-root-child-links'
 import { opencodeDiscoveries } from '../scanners/opencode/session-scanner-opencode-sources'
 import { zcodeDiscoveries } from '../scanners/zcode/session-scanner-zcode-sources'
 import { devinDatabaseDiscoveries } from '../scanners/devin/session-scanner-devin-sources'
@@ -103,6 +104,11 @@ async function agentDiscoveries(
   ) {
     return rootDirs.map((rootDir) => ({ agent, rootDir, files: [] }))
   }
+  let rootChildLinks: SessionRootChildLinks | undefined
+  if (source.followRootChildLinks) {
+    const { SessionRootChildLinks } = await import('./session-root-child-links')
+    rootChildLinks = new SessionRootChildLinks(rootDirs, options.signal)
+  }
   const discover = async (rootDir: string): Promise<SessionFileDiscovery> => {
     // WSL roots keep the whole listing (a refused distro drops every file it gave), as do Pi and OMP,
     // whose shared roots are deduplicated across both listings. Codex with several homes keeps a
@@ -126,6 +132,7 @@ async function agentDiscoveries(
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),
       overflow,
       statCache: options.statCache,
+      rootChildLinks,
       signal: options.signal
     })
     const aliasRootDirs = aliases?.get(rootDir)

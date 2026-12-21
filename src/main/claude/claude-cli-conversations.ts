@@ -22,7 +22,8 @@ const CLAUDE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
       claudeProjectsDir: store,
       cwd: workspaceCwd,
       strictErrors
-    })
+    }),
+  admitLinkedSessionFolders: true
 })
 
 const CLAUDE_SESSION_HISTORY: StructuredAgentSessionHistory = {

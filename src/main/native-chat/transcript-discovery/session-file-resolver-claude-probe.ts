@@ -37,12 +37,11 @@ export function joinClaudeProjectsPath(base: string, ...segments: string[]): str
 
 type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurrent?: () => void }
 
-// lstat, like the discovery walk's Dirent checks: symlinked buckets and files can point outside this account.
-async function isEntry(
+// lstat, like the discovery walk's Dirent checks: symlinked files and deeper links can point outside this account.
+async function entryKind(
   path: string,
-  kind: 'file' | 'directory',
   options: ProbeOptions & { hint?: boolean }
-): Promise<boolean> {
+): Promise<'file' | 'directory' | 'link' | null> {
   options.signal?.throwIfAborted()
   options.assertCurrent?.()
   let info
@@ -59,11 +58,32 @@ async function isEntry(
     ) {
       throw error
     }
-    return false
+    return null
   }
   options.signal?.throwIfAborted()
   options.assertCurrent?.()
-  return kind === 'file' ? info.isFile() : info.isDirectory()
+  if (info.isFile()) {
+    return 'file'
+  }
+  if (info.isDirectory()) {
+    return 'directory'
+  }
+  if (info.isSymbolicLink()) {
+    return 'link'
+  }
+  return null
+}
+
+// The scan lists linked project folders, so resume looks in them too. Like the scan, it skips a
+// linked folder it can't read, so a dead link never stops the lookup in other folders or accounts.
+async function isLinkedBucket(path: string, options: ProbeOptions): Promise<boolean> {
+  options.assertCurrent?.()
+  const { resolveLinkedSessionFolder } =
+    await import('../../ai-vault/discovery/session-root-child-links')
+  const linked = await resolveLinkedSessionFolder(path, options.signal)
+  options.signal?.throwIfAborted()
+  options.assertCurrent?.()
+  return linked.kind === 'folder'
 }
 
 function addBuckets(target: Set<string>, buckets: Iterable<string>): void {
@@ -119,11 +139,14 @@ export async function findClaudeCwdSessionFile(
   const fileName = `${sessionId}.jsonl`
   const preferred = await claudeCwdBuckets(options.cwd, projectsDir, Boolean(options.cwdBucketOnly))
   const hintOptions = { ...options, hint: true }
+  const linkOptions = { signal: options.signal, assertCurrent: options.assertCurrent }
   for (const bucket of preferred) {
     const bucketDir = joinClaudeProjectsPath(projectsDir, bucket)
+    const kind = await entryKind(bucketDir, hintOptions)
     if (
-      (await isEntry(bucketDir, 'directory', hintOptions)) &&
-      (await isEntry(joinClaudeProjectsPath(bucketDir, fileName), 'file', hintOptions))
+      (kind === 'directory' ||
+        (kind === 'link' && (await isLinkedBucket(bucketDir, linkOptions)))) &&
+      (await entryKind(joinClaudeProjectsPath(bucketDir, fileName), hintOptions)) === 'file'
     ) {
       return joinClaudeProjectsPath(bucketDir, fileName)
     }
@@ -161,15 +184,37 @@ export async function findClaudeSessionFile(
     }
     return null
   }
+  // Plain folders first, so a stalled link never delays them.
+  const linkedBuckets: string[] = []
   for (const bucket of buckets) {
     options.assertCurrent?.()
+    if (bucket.isSymbolicLink()) {
+      linkedBuckets.push(join(projectsDir, bucket.name))
+      continue
+    }
     if (!bucket.isDirectory()) {
       continue
     }
     const candidate = join(projectsDir, bucket.name, fileName)
-    if (await isEntry(candidate, 'file', options)) {
+    if ((await entryKind(candidate, options)) === 'file') {
       return candidate
     }
+  }
+  // All links at once, so stalled ones share one bounded wait. Read without strictErrors, so one
+  // unreadable link never fails the lookup.
+  const linkOptions = { signal: options.signal, assertCurrent: options.assertCurrent }
+  const linkedCandidates = await Promise.all(
+    linkedBuckets.map(async (bucketDir) => {
+      const candidate = join(bucketDir, fileName)
+      return (await isLinkedBucket(bucketDir, linkOptions)) &&
+        (await entryKind(candidate, linkOptions)) === 'file'
+        ? candidate
+        : null
+    })
+  )
+  const linkedCandidate = linkedCandidates.find((candidate) => candidate !== null)
+  if (linkedCandidate) {
+    return linkedCandidate
   }
   // A listing with no project folders probes nothing, so check cancellation before reporting a miss.
   options.signal?.throwIfAborted()
