@@ -146,7 +146,7 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
     changed,
     orderedIds,
     updates: buildSparseManualOrderUpdates({
-      orderedIds: reorderedSourceIds,
+      orderedIds,
       fallbackOrderedIds: orderedIds,
       movedIds: args.draggedIds,
       rankByWorktreeId: args.rankByWorktreeId,

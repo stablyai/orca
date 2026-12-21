@@ -263,7 +263,32 @@ describe('pinned duplicate drag groups', () => {
     })
     expect(result.changed).toBe(true)
     expect(result.orderedIds).toEqual([idP, idX, idR, idQ])
-    expect(result.updates.get(idR)?.manualOrder).toBe(2500)
+    expect(result.updates.get(idR)?.manualOrder).toBe(2250)
+  })
+
+  it('keeps a pinned drag above an unpinned repo neighbor that sits between the saved ranks', () => {
+    const idA = 'local:wt-a#1'
+    const idB = 'local:wt-b#1'
+    const idX = 'local:wt-x#1'
+    const result = buildManualOrderUpdatesForVisibleGroups({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idA, idB] },
+        { key: repoSectionKey, worktreeIds: [idA, idX] }
+      ],
+      sourceGroupKey: PINNED_GROUP_KEY,
+      draggedIds: [idA],
+      dropIndex: 2,
+      now: 10000,
+      rankByWorktreeId: new Map([
+        [idA, 3000],
+        [idB, 2000],
+        [idX, 1900]
+      ]),
+      allWorktreeIds: [idA, idB, idX]
+    })
+    expect(result.changed).toBe(true)
+    expect(result.orderedIds).toEqual([idB, idA, idX])
+    expect(result.updates.get(idA)?.manualOrder).toBe(1950)
   })
 
   it('preserves untouched pinned worktree order during fallback ranking when dragging in natural group', () => {
