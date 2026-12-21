@@ -61,6 +61,7 @@ export type TerminalShortcutAction =
   | { type: 'setTitle' }
   | { type: 'clearPaneTitle' }
   | { type: 'copySessionId' }
+  | { type: 'toggleSideChat' }
   | { type: 'closeActivePane' }
   | { type: 'splitActivePane'; direction: 'vertical' | 'horizontal' }
   | { type: 'scrollViewport'; position: 'top' | 'bottom' }
@@ -72,6 +73,20 @@ export type TerminalShortcutAction =
     }
   | { type: 'trackNativeOptionDeadKey' }
   | { type: 'switchInputSource' }
+
+// Checked in order; each fires once per press.
+const NON_REPEATING_SHORTCUTS: readonly (readonly [KeybindingActionId, TerminalShortcutAction])[] =
+  [
+    ['terminal.search', { type: 'toggleSearch' }],
+    ['terminal.clear', { type: 'clearActivePane' }],
+    ['terminal.focusPreviousPane', { type: 'focusPane', direction: 'previous' }],
+    ['terminal.focusNextPane', { type: 'focusPane', direction: 'next' }],
+    ['terminal.equalizePaneSizes', { type: 'equalizePaneSizes' }],
+    ['terminal.expandPane', { type: 'toggleExpandActivePane' }],
+    ['terminal.setTitle', { type: 'setTitle' }],
+    ['terminal.clearPaneTitle', { type: 'clearPaneTitle' }],
+    ['terminal.toggleSideChat', { type: 'toggleSideChat' }]
+  ]
 
 /** Resolve platform-aware Orca shortcuts and byte fallbacks before xterm encoding. */
 export function resolveTerminalShortcutAction(
@@ -130,36 +145,10 @@ export function resolveTerminalShortcutAction(
   }
 
   if (!event.repeat) {
-    if (matches('terminal.search')) {
-      return { type: 'toggleSearch' }
-    }
-
-    if (matches('terminal.clear')) {
-      return { type: 'clearActivePane' }
-    }
-
-    if (matches('terminal.focusPreviousPane')) {
-      return { type: 'focusPane', direction: 'previous' }
-    }
-
-    if (matches('terminal.focusNextPane')) {
-      return { type: 'focusPane', direction: 'next' }
-    }
-
-    if (matches('terminal.equalizePaneSizes')) {
-      return { type: 'equalizePaneSizes' }
-    }
-
-    if (matches('terminal.expandPane')) {
-      return { type: 'toggleExpandActivePane' }
-    }
-
-    if (matches('terminal.setTitle')) {
-      return { type: 'setTitle' }
-    }
-
-    if (matches('terminal.clearPaneTitle')) {
-      return { type: 'clearPaneTitle' }
+    for (const [actionId, action] of NON_REPEATING_SHORTCUTS) {
+      if (matches(actionId)) {
+        return action
+      }
     }
 
     // Treat remapped terminal-scope tab.close as pane close; floating L2 defers so splits never close the whole tab.

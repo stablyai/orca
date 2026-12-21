@@ -2,6 +2,8 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import {
   CLOSE_TERMINAL_PANE_EVENT,
   SET_TERMINAL_PANE_TITLE_EVENT,
+  OPEN_SIDE_CHAT_EVENT,
+  type OpenSideChatDetail,
   type CloseTerminalPaneDetail,
   type SetTerminalPaneTitleDetail
 } from '@/constants/terminal'
@@ -25,12 +27,15 @@ import {
   resolvePaneMoveTargetGroup
 } from '../layout/detach/terminal-pane-move-request-routing'
 import { createTabWindowEventRouter } from './terminal-tab-window-event-router'
+import { openSideChatInTab, takePendingSideChatInTab } from '../side-chat/side-chat-tab-open'
 
 const registerSetPaneTitleHandler = createTabWindowEventRouter<SetTerminalPaneTitleDetail>(
   SET_TERMINAL_PANE_TITLE_EVENT
 )
 const registerClosePaneHandler =
   createTabWindowEventRouter<CloseTerminalPaneDetail>(CLOSE_TERMINAL_PANE_EVENT)
+const registerOpenSideChatHandler =
+  createTabWindowEventRouter<OpenSideChatDetail>(OPEN_SIDE_CHAT_EVENT)
 
 export function installTerminalPaneMountEvents(args: {
   manager: PaneManager
@@ -148,8 +153,24 @@ export function installTerminalPaneMountEvents(args: {
     }
   })
 
+  const openSideChat = (): void => {
+    const manager = deps.managerRef.current
+    if (manager) {
+      openSideChatInTab({ manager, tabId: deps.tabId, worktreeId: deps.worktreeId })
+    }
+  }
+  const unregisterOpenSideChatHandler = registerOpenSideChatHandler(deps.tabId, openSideChat)
+  // A parked tab's menu asked before this mount; its panes connect after this install.
+  const pendingSideChatTimer = takePendingSideChatInTab(deps.tabId)
+    ? setTimeout(openSideChat, 0)
+    : null
+
   return () => {
     unregisterSetPaneTitleHandler()
+    unregisterOpenSideChatHandler()
+    if (pendingSideChatTimer !== null) {
+      clearTimeout(pendingSideChatTimer)
+    }
     unregisterPaneMoveHandler()
     unregisterTerminalPaneSplitRequestHandler()
     unregisterClosePaneHandler()

@@ -42,6 +42,8 @@ import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCom
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
+import type { SideChatMenuActions } from '../side-chat/side-chat-actions'
+import { SideChatPaneMenuItems } from '../side-chat/SideChatPaneMenuItems'
 
 type TerminalContextMenuProps = {
   open: boolean
@@ -77,6 +79,7 @@ type TerminalContextMenuProps = {
   canResumeInNewNativeChat: boolean
   onResumeInNewNativeChat: () => void
   onCopyAgentSessionContext: () => void
+  sideChat?: SideChatMenuActions
   quickCommandHosts: TerminalQuickCommandMenuHost[]
   quickCommandHostLoadFailed: boolean
   quickCommandHostOwnershipPending: boolean
@@ -181,6 +184,7 @@ function TerminalContextMenuItems({
   canResumeInNewNativeChat,
   onResumeInNewNativeChat,
   onCopyAgentSessionContext,
+  sideChat,
   quickCommandHosts,
   quickCommandHostLoadFailed,
   quickCommandHostOwnershipPending,
@@ -256,6 +260,7 @@ function TerminalContextMenuItems({
       {canContinueAgentSessionInNewSession ? (
         <AgentSessionContinuationMenuItem onSelect={onContinueAgentSessionInNewSession} />
       ) : null}
+      {sideChat ? <SideChatPaneMenuItems sideChat={sideChat} keybindings={keybindings} /> : null}
       <DropdownMenuItem onSelect={onForkAgentSession}>
         <GitFork />
         {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent Session…')}

@@ -13,6 +13,7 @@ import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMen
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
+import { SideChatTabMenuItem } from '../session-actions/SideChatTabMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
@@ -121,6 +122,7 @@ export function SortableTabContextMenu({
           </ContextMenuItem>
         </>
       ) : null}
+      <SideChatTabMenuItem tabId={tab.id} isActive={isActive} onActivate={onActivate} />
       {/* Moving a chat to the terminal retires its tab, so a tab that stays open cannot move. */}
       {closable && canContinueInTerminal ? (
         <TabSessionSurfaceSwitchMenuItems

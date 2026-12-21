@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useReadOnScreenAttention } from '../attention/useReadOnScreenAttention'
 import { useOsc52ClipboardDefaultOnNotice } from '../components/terminal-pane/clipboard/osc52-clipboard-default-on-notice'
@@ -11,6 +12,7 @@ import { useClaudeThemeSyncOffer } from '../components/terminal-pane/provider-no
 import { usePerfNotices } from '../components/perf-notices/use-perf-notices'
 import { useVisibleHostedReviewRefresh } from '../store/slices/hosted-review/refresh/use-visible-hosted-review-refresh'
 import { useProfileStateSaveDelayNotice } from './storage/use-profile-state-save-delay-notice'
+import { installSideChatTracking } from '../lib/agent-session/side-chat/side-chat-registry'
 
 /** Notices and store-reconciling services that tolerate mounting a chunk load after first paint. */
 export default function AppShellDeferredServices(): null {
@@ -29,5 +31,6 @@ export default function AppShellDeferredServices(): null {
   useBotFollowUpsChangeNotice()
   useClaudeThemeSyncOffer()
   usePerfNotices()
+  useEffect(() => installSideChatTracking(), [])
   return null
 }

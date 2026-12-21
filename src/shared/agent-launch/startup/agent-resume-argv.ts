@@ -5,6 +5,7 @@ import type {
 import type { TuiAgent } from '../catalog/tui-agent'
 import { ompTranscriptProfileArgs } from './omp-profile'
 import { hermesStateDbProfileArgs } from './hermes-profile'
+import { isSideChatProviderSession } from '../side-chat/side-chat'
 
 /** Launch choices that the resume command must retain instead of the current picker defaults. */
 export function getAgentResumeLaunchModelArgs(
@@ -32,6 +33,10 @@ export function getAgentResumeArgv(
   providerSession: AgentProviderSessionMetadata,
   ompResumeFilePath?: string | null
 ): string[] | null {
+  // Side chats are ephemeral forks; nothing may resume one.
+  if (isSideChatProviderSession(agent, providerSession)) {
+    return null
+  }
   const id = providerSession.id
   switch (agent) {
     case 'codebuddy':
@@ -146,5 +151,10 @@ export function getAgentForkArgv(
   providerSession: AgentProviderSessionMetadata
 ): string[] | null {
   const forkArgv = FORK_ARGV[agent]
-  return forkArgv && providerSession.key === 'session_id' ? forkArgv(providerSession) : null
+  // A side chat is ephemeral, so it cannot seed another conversation.
+  return forkArgv &&
+    providerSession.key === 'session_id' &&
+    !isSideChatProviderSession(agent, providerSession)
+    ? forkArgv(providerSession)
+    : null
 }
