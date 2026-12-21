@@ -44,7 +44,8 @@ describe('prepareStructuredNoteImages', () => {
         'Note: Screenshots could not be attached and their local paths above are not accessible from this host:',
         '- /tmp/shot-1.png (status.get timed out)'
       ].join('\n'),
-      attachments: []
+      attachments: [],
+      imagesIncomplete: true
     })
 
     const uploadRejected = await prepareStructuredNoteImages(
@@ -72,6 +73,59 @@ describe('prepareStructuredNoteImages', () => {
         'Note: Screenshots could not be attached and their local paths above are not accessible from this host:',
         '- /tmp/shot-1.png (IPC channel closed)'
       ].join('\n'),
+      attachments: [],
+      imagesIncomplete: true
+    })
+  })
+
+  it('marks partial or skipped uploads incomplete while keeping unsupported hosts as full text-only fallback', async () => {
+    const partial = await prepareStructuredNoteImages(
+      {
+        prompt: 'Compare /tmp/shot-1.png and /tmp/shot-2.png',
+        imagePaths: ['/tmp/shot-1.png', '/tmp/shot-2.png'],
+        sourceHostId: LOCAL_EXECUTION_HOST_ID,
+        sessionId: 'sess-1',
+        runtime: REMOTE_RUNTIME
+      },
+      {
+        resolveOwner: () => RUNTIME_OWNER,
+        prepareUpload: async () => ({ ok: true, target: UPLOAD_TARGET }),
+        uploadPaths: async () => ({
+          uploaded: [{ sourcePath: '/tmp/shot-1.png', path: '/remote/shot-1.png' }],
+          skipped: [{ sourcePath: '/tmp/shot-2.png', reason: 'permission-denied' }],
+          failed: []
+        })
+      }
+    )
+    expect(partial).toEqual({
+      ok: true,
+      prompt: [
+        'Compare /remote/shot-1.png and /tmp/shot-2.png',
+        '',
+        'Note: Some screenshots could not be attached and their local paths above are not accessible from this host:',
+        '- /tmp/shot-2.png (skipped: permission-denied)'
+      ].join('\n'),
+      attachments: [{ path: '/remote/shot-1.png', previewUri: '' }],
+      imagesIncomplete: true
+    })
+
+    const unsupported = await prepareStructuredNoteImages(
+      {
+        prompt: 'Review /tmp/shot-1.png',
+        imagePaths: ['/tmp/shot-1.png'],
+        sourceHostId: LOCAL_EXECUTION_HOST_ID,
+        sessionId: 'sess-1',
+        runtime: REMOTE_RUNTIME
+      },
+      {
+        resolveOwner: () => RUNTIME_OWNER,
+        prepareUpload: async () => ({ ok: false, notice: 'Update Orca on this host' })
+      }
+    )
+    expect(unsupported).toEqual({
+      ok: true,
+      prompt:
+        'Review /tmp/shot-1.png\n\nNote: Screenshots could not be attached because this paired host does not support chat image uploads; the local image paths above are not accessible from this host.',
       attachments: []
     })
   })

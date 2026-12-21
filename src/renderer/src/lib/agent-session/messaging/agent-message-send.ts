@@ -2,47 +2,50 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import {
-  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
-  type AgentSessionAttachmentPathUploadResult
-} from '../../../../../shared/agent-session/agent-session-attachments'
 import type { StructuredAgentSessionAttachment } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
 import type { AgentMessageTarget } from './agent-message-target'
-import {
-  formatUnsupportedHostImageUploadPrompt,
-  resolveCrossHostNoteImageUpload
-} from './cross-workspace-notes-context'
 import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
+import {
+  needsCrossHostNoteImageUpload,
+  normalizeStructuredNoteImagePaths,
+  prepareStructuredNoteImages,
+  type StructuredNoteImageUploadDeps
+} from './structured-note-image-upload'
 import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
 import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-agent-session-launch-registry'
 import { structuredAgentSessionLaunchHasRetainedInput } from '../launch/structured-agent-session-launch-input'
 import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import type { StructuredAgentSessionAttachmentPreparation } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-slot'
+import { UPLOAD_STALL_TIMEOUT_MS } from '@/components/native-chat/session/structured/delivery/structured-agent-session-upload-queue'
 import {
   executionHostIdForStructuredTarget,
   structuredAgentSessionTargetForTab
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveNativeChatRuntimeSessionAttachmentOwner } from '@/components/native-chat/attachments/uploads/native-chat-attachment-owner'
-import {
-  prepareNativeChatSessionAttachmentUpload,
-  uploadNativeChatSessionAttachmentPaths
-} from '@/components/native-chat/attachments/uploads/native-chat-session-attachment-upload'
 import { openBotChat } from '@/lib/bot-catalog'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store/index'
 
-function uploadErrorReason(error: unknown): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message.trim()
-  }
-  if (typeof error === 'string' && error.trim()) {
-    return error.trim()
-  }
-  return 'upload failed'
-}
+export { prepareStructuredNoteImages, type StructuredNoteImageUploadDeps }
 
-export async function prepareStructuredNoteImages(
+type StructuredSendPreparation =
+  | {
+      ok: true
+      attachments: StructuredAgentSessionAttachment[]
+      prepareAttachments?: StructuredAgentSessionAttachmentPreparation
+      prepareForRelaunch?: (
+        sessionId: string,
+        target: RuntimeClientTarget,
+        controls?: { signal?: AbortSignal }
+      ) => Promise<{ text: string; attachments: StructuredAgentSessionAttachment[] }>
+      imagesIncomplete: () => boolean
+      earlyRefusal: () => ActiveAgentNotesSendResult | null
+    }
+  | { ok: false; result: ActiveAgentNotesSendResult }
+
+function createStructuredSendPreparation(
   input: {
     prompt: string
     imagePaths: readonly string[] | undefined
@@ -50,33 +53,20 @@ export async function prepareStructuredNoteImages(
     sessionId: string
     runtime: RuntimeClientTarget
   },
-  deps: {
-    resolveOwner?: typeof resolveNativeChatRuntimeSessionAttachmentOwner
-    prepareUpload?: typeof prepareNativeChatSessionAttachmentUpload
-    uploadPaths?: typeof uploadNativeChatSessionAttachmentPaths
-  } = {}
-): Promise<
-  | { ok: true; prompt: string; attachments: StructuredAgentSessionAttachment[] }
-  | { ok: false; result: ActiveAgentNotesSendResult }
-> {
-  const uniquePaths = [
-    ...new Set((input.imagePaths ?? []).map((p) => p.trim()).filter(Boolean))
-  ].slice(0, AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT)
-  if (uniquePaths.length === 0) {
-    return { ok: true, prompt: input.prompt, attachments: [] }
-  }
-  const targetHostId = executionHostIdForStructuredTarget(input.runtime)
-  if (input.sourceHostId === targetHostId) {
+  deps: StructuredNoteImageUploadDeps
+): StructuredSendPreparation {
+  if (!needsCrossHostNoteImageUpload(input)) {
+    const uniquePaths = normalizeStructuredNoteImagePaths(input.imagePaths)
+    const sameHost = input.sourceHostId === executionHostIdForStructuredTarget(input.runtime)
     return {
       ok: true,
-      prompt: input.prompt,
-      attachments: uniquePaths.map((path) => ({ path, previewUri: '' }))
+      attachments: sameHost ? uniquePaths.map((path) => ({ path, previewUri: '' })) : [],
+      imagesIncomplete: () => false,
+      earlyRefusal: () => null
     }
   }
-  if (input.sourceHostId === LOCAL_EXECUTION_HOST_ID && input.runtime.kind === 'environment') {
-    const resolveOwner = deps.resolveOwner ?? resolveNativeChatRuntimeSessionAttachmentOwner
-    const prepareUpload = deps.prepareUpload ?? prepareNativeChatSessionAttachmentUpload
-    const uploadPaths = deps.uploadPaths ?? uploadNativeChatSessionAttachmentPaths
+  const resolveOwner = deps.resolveOwner ?? resolveNativeChatRuntimeSessionAttachmentOwner
+  if (input.runtime.kind === 'environment') {
     const owner = resolveOwner({
       sessionId: input.sessionId,
       runtimeEnvironmentId: input.runtime.environmentId
@@ -84,47 +74,81 @@ export async function prepareStructuredNoteImages(
     if (owner.kind !== 'runtime-session') {
       return { ok: false, result: { status: 'not-ready', code: 'session-send-refused' } }
     }
-    let uploadResult: AgentSessionAttachmentPathUploadResult
-    try {
-      const prepared = await prepareUpload(owner)
-      if (!prepared.ok) {
-        return {
-          ok: true,
-          prompt: formatUnsupportedHostImageUploadPrompt(input.prompt),
-          attachments: []
-        }
-      }
-      uploadResult = await uploadPaths(uniquePaths, prepared.target)
-    } catch (error) {
-      const reason = uploadErrorReason(error)
-      uploadResult = {
-        uploaded: [],
-        skipped: [],
-        failed: uniquePaths.map((sourcePath) => ({ sourcePath, reason }))
-      }
-    }
-    const resolved = resolveCrossHostNoteImageUpload(input.prompt, uploadResult)
-    return {
-      ok: true,
-      prompt: resolved.prompt,
-      attachments: resolved.attachmentPaths.map((path) => ({ path, previewUri: '' }))
-    }
   }
-  // Remote/SSH source images live on another host that this client cannot upload from; keep paths in text only.
-  return { ok: true, prompt: input.prompt, attachments: [] }
+
+  let incomplete = false
+  let refusal: ActiveAgentNotesSendResult | null = null
+
+  const runPrepare = async (
+    sessionId: string,
+    runtime: RuntimeClientTarget,
+    controls?: { signal?: AbortSignal; onProgress?: () => void; stallTimeoutMs?: number }
+  ): Promise<{ text: string; attachments: StructuredAgentSessionAttachment[] }> => {
+    const prepared = await prepareStructuredNoteImages(
+      {
+        prompt: input.prompt,
+        imagePaths: input.imagePaths,
+        sourceHostId: input.sourceHostId,
+        sessionId,
+        runtime
+      },
+      deps,
+      controls
+    )
+    if (!prepared.ok) {
+      refusal = prepared.result
+      throw new Error('Attachment upload owner unavailable')
+    }
+    incomplete = Boolean(prepared.imagesIncomplete)
+    return { text: prepared.prompt, attachments: prepared.attachments }
+  }
+
+  return {
+    ok: true,
+    attachments: [],
+    prepareAttachments: (_input, _isCurrent, controls) =>
+      runPrepare(input.sessionId, input.runtime, {
+        signal: controls?.signal,
+        onProgress: controls?.onProgress,
+        ...(deps.stallTimeoutMs !== undefined ? { stallTimeoutMs: deps.stallTimeoutMs } : {})
+      }),
+    prepareForRelaunch: (sessionId, runtime, controls) =>
+      runPrepare(sessionId, runtime, {
+        signal: controls?.signal,
+        stallTimeoutMs: deps.stallTimeoutMs ?? UPLOAD_STALL_TIMEOUT_MS
+      }),
+    imagesIncomplete: () => incomplete,
+    earlyRefusal: () => refusal
+  }
 }
 
-export async function sendMessageToAgent(args: {
-  worktreeId: string
-  target: AgentMessageTarget
-  prompt: string
-  /** Optional image paths (e.g. browser annotation screenshots) to attach to structured/bot chats. */
-  imagePaths?: readonly string[]
-  /** Execution host where `imagePaths` live; defaults to local. */
-  sourceHostId?: ExecutionHostId
-  /** False leaves the prompt unsent in a terminal agent's input; a chat takes it in its composer instead. */
-  submit?: boolean
-}): Promise<ActiveAgentNotesSendResult> {
+function settledStructuredSendResult(
+  outcome: 'recorded' | 'unconfirmed' | 'other',
+  prep: Extract<StructuredSendPreparation, { ok: true }>
+): ActiveAgentNotesSendResult {
+  if (outcome === 'recorded') {
+    return prep.imagesIncomplete() ? { status: 'sent-without-all-images' } : { status: 'sent' }
+  }
+  if (outcome === 'unconfirmed') {
+    return { status: 'unconfirmed', code: 'runtime-unverifiable' }
+  }
+  return prep.earlyRefusal() ?? { status: 'not-writable', code: 'session-send-refused' }
+}
+
+export async function sendMessageToAgent(
+  args: {
+    worktreeId: string
+    target: AgentMessageTarget
+    prompt: string
+    /** Optional image paths (e.g. browser annotation screenshots) to attach to structured/bot chats. */
+    imagePaths?: readonly string[]
+    /** Execution host where `imagePaths` live; defaults to local. */
+    sourceHostId?: ExecutionHostId
+    /** False leaves the prompt unsent in a terminal agent's input; a chat takes it in its composer instead. */
+    submit?: boolean
+  },
+  deps: StructuredNoteImageUploadDeps = {}
+): Promise<ActiveAgentNotesSendResult> {
   const { target, worktreeId, submit = true, imagePaths } = args
   const prompt = args.prompt.trim()
   if (!prompt) {
@@ -162,21 +186,19 @@ export async function sendMessageToAgent(args: {
     if (!sessionId) {
       return { status: 'not-writable', code: 'session-send-refused' }
     }
-    const preparedImages = await prepareStructuredNoteImages({
-      prompt,
-      imagePaths,
-      sourceHostId,
-      sessionId,
-      runtime
-    })
-    if (!preparedImages.ok) {
-      return preparedImages.result
+    const prep = createStructuredSendPreparation(
+      { prompt, imagePaths, sourceHostId, sessionId, runtime },
+      deps
+    )
+    if (!prep.ok) {
+      return prep.result
     }
     const sent = sendStructuredAgentSessionMessage({
       sessionId,
       target: runtime,
-      text: preparedImages.prompt,
-      ...(preparedImages.attachments.length > 0 ? { attachments: preparedImages.attachments } : {}),
+      text: prompt,
+      ...(prep.attachments.length > 0 ? { attachments: prep.attachments } : {}),
+      ...(prep.prepareAttachments ? { prepareAttachments: prep.prepareAttachments } : {}),
       delivery: 'queue-if-active',
       callerKeepsText: true
     })
@@ -184,11 +206,10 @@ export async function sendMessageToAgent(args: {
       return { status: 'not-ready', code: 'session-send-refused' }
     }
     const outcome = await sent.outcome
-    return outcome === 'recorded'
-      ? { status: 'sent' }
-      : outcome === 'unconfirmed'
-        ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
-        : { status: 'not-writable', code: 'session-send-refused' }
+    return settledStructuredSendResult(
+      outcome === 'recorded' ? 'recorded' : outcome === 'unconfirmed' ? 'unconfirmed' : 'other',
+      prep
+    )
   }
 
   const targetWorktreeId = target.worktreeId ?? worktreeId
@@ -211,38 +232,36 @@ export async function sendMessageToAgent(args: {
   ) {
     return { status: 'not-ready', code: 'session-send-refused' }
   }
-  const preparedImages = await prepareStructuredNoteImages({
-    prompt,
-    imagePaths,
-    sourceHostId,
-    sessionId: target.sessionId,
-    runtime
-  })
-  if (!preparedImages.ok) {
-    return preparedImages.result
+  const prep = createStructuredSendPreparation(
+    { prompt, imagePaths, sourceHostId, sessionId: target.sessionId, runtime },
+    deps
+  )
+  if (!prep.ok) {
+    return prep.result
   }
   const relaunched = relaunchFailedStructuredAgentSessionWithMessage(
     targetWorktreeId,
     target.sessionId,
-    preparedImages.prompt,
+    prompt,
     {
       callerKeepsText: true,
-      ...(preparedImages.attachments.length > 0 ? { attachments: preparedImages.attachments } : {})
+      ...(prep.attachments.length > 0 ? { attachments: prep.attachments } : {}),
+      ...(prep.prepareForRelaunch ? { prepare: prep.prepareForRelaunch } : {})
     }
   )
   if (relaunched) {
     const result = await relaunched
-    return result.delivered
-      ? { status: 'sent' }
-      : result.unconfirmed
-        ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
-        : { status: 'not-writable', code: 'session-send-refused' }
+    return settledStructuredSendResult(
+      result.delivered ? 'recorded' : result.unconfirmed ? 'unconfirmed' : 'other',
+      prep
+    )
   }
   const sent = sendStructuredAgentSessionMessage({
     sessionId: target.sessionId,
     target: runtime,
-    text: preparedImages.prompt,
-    ...(preparedImages.attachments.length > 0 ? { attachments: preparedImages.attachments } : {}),
+    text: prompt,
+    ...(prep.attachments.length > 0 ? { attachments: prep.attachments } : {}),
+    ...(prep.prepareAttachments ? { prepareAttachments: prep.prepareAttachments } : {}),
     ...(target.delivery ? { delivery: target.delivery } : {}),
     callerKeepsText: true
   })
@@ -251,9 +270,8 @@ export async function sendMessageToAgent(args: {
     return { status: 'not-ready', code: 'session-send-refused' }
   }
   const outcome = await sent.outcome
-  return outcome === 'recorded'
-    ? { status: 'sent' }
-    : outcome === 'unconfirmed'
-      ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
-      : { status: 'not-writable', code: 'session-send-refused' }
+  return settledStructuredSendResult(
+    outcome === 'recorded' ? 'recorded' : outcome === 'unconfirmed' ? 'unconfirmed' : 'other',
+    prep
+  )
 }

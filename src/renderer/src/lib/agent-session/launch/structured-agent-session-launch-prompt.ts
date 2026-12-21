@@ -30,8 +30,20 @@ function sendStagedPrompt(
   prompt.delivery ??= (async () => {
     noteStructuredAgentSessionFence(prompt.sessionId, receipt.fence)
     if (prompt.prepare) {
+      const prepareAbort = new AbortController()
+      let prepareDone = false
+      const abortPrepare = (): void => {
+        if (!prepareDone && !prepareAbort.signal.aborted) {
+          prepareAbort.abort('cancelled')
+        }
+      }
+      void prompt.whenDiscarded.then(abortPrepare)
+      void prompt.slot?.outcome.then(abortPrepare)
       try {
-        const input = await prompt.prepare(prompt.sessionId, target)
+        const input = await prompt.prepare(prompt.sessionId, target, {
+          signal: prepareAbort.signal
+        })
+        prepareDone = true
         if (prompt.discarded) {
           return { delivered: false, inComposer: false }
         }
@@ -48,6 +60,7 @@ function sendStagedPrompt(
           }
         }
       } catch (error) {
+        prepareDone = true
         if (prompt.discarded) {
           return { delivered: false, inComposer: false }
         }
@@ -62,9 +75,11 @@ function sendStagedPrompt(
         }
         unstageStructuredLaunchPrompt(prompt)
         const inComposer = handBackStagedLaunchPrompt(prompt)
-        publishStructuredAgentSessionSends(prompt.sessionId, {
-          notice: error instanceof Error ? error.message : String(error)
-        })
+        if (!prompt.callerKeepsText) {
+          publishStructuredAgentSessionSends(prompt.sessionId, {
+            notice: error instanceof Error ? error.message : String(error)
+          })
+        }
         return { delivered: false, inComposer, failureNotified: true }
       }
     }

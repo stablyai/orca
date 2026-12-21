@@ -6,7 +6,10 @@ import {
   type StructuredPromptDeliveryResult
 } from './structured-agent-session-launch-callers'
 import type { StructuredAgentSessionAttachment } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { stageStructuredLaunchPrompt } from './structured-agent-session-staged-prompt'
+import {
+  stageStructuredLaunchPrompt,
+  type StructuredLaunchPromptOptions
+} from './structured-agent-session-staged-prompt'
 
 import { getStructuredAgentSessionLaunchLifecycle } from './structured-agent-session-launch-registry'
 import { getStructuredLaunchStateBySessionId } from './structured-agent-session-launch-state-store'
@@ -15,7 +18,10 @@ import { retryStructuredAgentSessionLaunch } from './structured-agent-session-la
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { trackStructuredLaunchPromptOutcome } from './structured-agent-session-launch-prompt-outcome'
 import { structuredAgentSessionLaunchHasRetainedInput } from './structured-agent-session-launch-input'
-import { structuredAgentSessionSendOut } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+import {
+  structuredAgentSessionSendOut,
+  structuredAgentSessionSendsHeld
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 
 /** Null when the chat's start has not failed, or its restart could not begin. */
 export function relaunchFailedStructuredAgentSessionWithMessage(
@@ -25,10 +31,12 @@ export function relaunchFailedStructuredAgentSessionWithMessage(
   options: {
     callerKeepsText?: true
     attachments?: readonly StructuredAgentSessionAttachment[]
+    prepare?: StructuredLaunchPromptOptions['preparePrompt']
   } = {}
 ): Promise<StructuredPromptDeliveryResult> | null {
   if (
     getStructuredAgentSessionLaunchLifecycle(worktreeId, sessionId) !== 'failed' ||
+    structuredAgentSessionSendsHeld(sessionId) ||
     !retryStructuredAgentSessionLaunch(worktreeId, sessionId)
   ) {
     return null
@@ -44,7 +52,8 @@ export function relaunchFailedStructuredAgentSessionWithMessage(
     options: {
       requestId: createNonSecureContextUuid(),
       prompt: text,
-      ...(options.attachments?.length ? { promptAttachments: options.attachments } : {})
+      ...(options.attachments?.length ? { promptAttachments: options.attachments } : {}),
+      ...(options.prepare ? { preparePrompt: options.prepare } : {})
     },
     stagedPrompt: stageStructuredLaunchPrompt(sessionId, text, options)
   })

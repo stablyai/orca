@@ -200,6 +200,17 @@ export function ReviewNotesSendMenuContent({
             return
           }
 
+          if (result.status === 'sent-without-all-images') {
+            toast.warning(
+              t(
+                'components.agentNotes.sentWithoutAllImages',
+                'Notes sent, but some screenshots could not be attached. Your notes were kept so you can retry.'
+              ),
+              { id: pending }
+            )
+            return
+          }
+
           if (options.structured && result.status === 'unconfirmed') {
             const notify = onUnconfirmed ?? toast.dismiss
             notify(pending)

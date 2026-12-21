@@ -29,7 +29,11 @@ export type StructuredLaunchPromptOptions = {
   onPromptDelivered?: () => void
   promptAttachments?: StructuredAgentSessionSendInput['attachments']
   promptSkills?: StructuredAgentSessionSendInput['skills']
-  preparePrompt?: (sessionId: string, target: RuntimeClientTarget) => Promise<LaunchMessage>
+  preparePrompt?: (
+    sessionId: string,
+    target: RuntimeClientTarget,
+    controls?: { signal?: AbortSignal }
+  ) => Promise<LaunchMessage>
 }
 
 /** Share one staged-text send across launch callers; reserve the chat send slot at click so typed messages cannot overtake it before create. */

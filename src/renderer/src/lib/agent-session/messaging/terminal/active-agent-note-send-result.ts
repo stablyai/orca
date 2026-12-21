@@ -3,6 +3,8 @@ import { translate } from '@/i18n/i18n'
 
 export type ActiveAgentNotesSendStatus =
   | 'sent'
+  /** Text was delivered, but one or more screenshots failed or were skipped on a capable host. */
+  | 'sent-without-all-images'
   | 'empty'
   | 'no-active-terminal'
   | 'no-agent'
@@ -152,6 +154,12 @@ export function activeAgentNotesSendFailureMessage(
       break
     case 'unconfirmed':
       message = agentSessionWriteNoticeEnglish(['sendOutcomeLost'])
+      break
+    case 'sent-without-all-images':
+      message = translate(
+        'components.agentNotes.sentWithoutAllImages',
+        'Notes sent, but some screenshots could not be attached. Your notes were kept so you can retry.'
+      )
       break
     case 'sent':
       message = ''
