@@ -23,9 +23,15 @@ describe('mountVisibleGridViewMembers', () => {
         tabsByWorktree: { b: [LIVE_TAB, SAVED_TAB] },
         backgroundMountTabIdsByWorktreeRef: { current: restrictions },
         mountedWorktreeIdsRef: { current: mounted },
-        activationDeferredMountTabIdsByWorktreeRef: { current: new Map() }
+        activationDeferredMountTabIdsByWorktreeRef: { current: new Map() },
+        probeHoldsByWorktreeRef: { current: new Map() }
       },
-      { ptyIdsByTabId: {}, terminalLayoutsByTabId: {}, pendingStartupByTabId: {} },
+      {
+        ptyIdsByTabId: {},
+        terminalLayoutsByTabId: {},
+        pendingStartupByTabId: {},
+        terminalPaneStartsByPaneKey: {}
+      },
       () => new Set([LIVE_TAB.id])
     )
     undoTerminalPrewarmNarrowing({

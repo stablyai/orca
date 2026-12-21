@@ -1,8 +1,10 @@
 import { carryActivationAdmissionDrained } from './activation-deferred-tab-admission'
 import { applyBackgroundMountTabRestriction } from './background-terminal-worktree-mount'
 import { touchMountedWorktreeRecency } from './mounted-worktree-lru-eviction'
+import type { AppState } from '../../../store/types'
 import {
   isUnboundRestoredTerminalTab,
+  shouldDeferHiddenRestoredTab,
   type UnboundRestoredTabState
 } from './unbound-restored-terminal-tab'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
@@ -24,8 +26,9 @@ export function mountVisibleGridViewMembers(
     | 'backgroundMountTabIdsByWorktreeRef'
     | 'mountedWorktreeIdsRef'
     | 'activationDeferredMountTabIdsByWorktreeRef'
+    | 'probeHoldsByWorktreeRef'
   >,
-  storeState: UnboundRestoredTabState,
+  storeState: UnboundRestoredTabState & Pick<AppState, 'terminalPaneStartsByPaneKey'>,
   shownTabIdsFor: (workspaceId: string) => ReadonlySet<string>
 ): void {
   const restrictions = controller.backgroundMountTabIdsByWorktreeRef.current
@@ -54,6 +57,23 @@ export function mountVisibleGridViewMembers(
       carryActivationAdmissionDrained(restriction, owned)
       gridViewOwnedRestrictions.add(owned)
       restrictions.set(workspaceId, owned)
+    }
+    // As in the active workspace, a hidden tab whose saved session is still being probed waits for
+    // the answer, so a sleeping pane never mounts empty. The hold delays only the view.
+    const holds = controller.probeHoldsByWorktreeRef.current
+    const waiting = holds.get(workspaceId)?.tabIds ?? new Set<string>()
+    for (const tab of memberTabs) {
+      if (shownTabIds.has(tab.id)) {
+        waiting.delete(tab.id)
+      } else if (
+        !isUnboundRestoredTerminalTab(tab, storeState) &&
+        shouldDeferHiddenRestoredTab(tab, storeState)
+      ) {
+        waiting.add(tab.id)
+      }
+    }
+    if (waiting.size > 0 && !holds.has(workspaceId)) {
+      holds.set(workspaceId, { tabIds: waiting })
     }
     mountedWorktreeIds.add(workspaceId)
     touchMountedWorktreeRecency(mountedWorktreeIds, workspaceId)
