@@ -5,16 +5,32 @@ import type { Project, ProjectHostSetup } from '../project/project-types'
 import type { Repo } from '../repository/repo-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-// An unscoped true cannot prove which checkout the owner approved. Off needs no snapshot.
+const bindingSchema = () =>
+  z.object({
+    projectId: z.string().min(1).max(256),
+    repoId: z.string().min(1),
+    path: z.string().min(1),
+    addedAt: z.number()
+  })
+
+// Only the host supplies checkoutId. Strip any caller-supplied identity at the request boundary.
 export const BotProjectAgentsMdSchema = lazyZodSchema(() =>
+  z.union([z.literal(false), bindingSchema()])
+)
+
+// Optimistic settings edits can lack an identity. Never restore such a grant from a profile.
+export const BotProjectAgentsMdGrantSchema = lazyZodSchema(() =>
   z.union([
     z.literal(false),
-    z.object({
-      projectId: z.string().min(1).max(256),
-      repoId: z.string().min(1),
-      path: z.string().min(1),
-      addedAt: z.number()
-    })
+    bindingSchema()
+      .extend({
+        checkoutId: z
+          .string()
+          .max(128)
+          .regex(/^(?:linux1-\d+-\d+-\d+|mac1-\d+-\d+-\d+-\d+|win1-[0-9a-f]{64})$/)
+          .optional()
+      })
+      .refine((grant) => !!grant.checkoutId)
   ])
 )
 

@@ -151,6 +151,20 @@ export async function classifyDriveLetters(
   })
 }
 
+// Never enumerate, return or publish a share name. Neither the WSL cache nor the advisory
+// is evidence for a grant or a read. Require a fresh positive answer for each operation.
+export async function probeLocalDrive(
+  letter: string,
+  deps: DriveKindDeps = defaultDeps
+): Promise<boolean> {
+  if (!LETTER.test(letter) || letter === 'C') {
+    return false
+  }
+  const script = `$ErrorActionPreference = 'Stop'; $l = '${letter}'; if (!(Test-Path -LiteralPath "HKCU:\\Network\\$l")) { ([System.IO.DriveInfo]::new($l)).DriveType.ToString() }`
+  const type = (await deps.run(script).catch(() => null))?.trim()
+  return type === 'Fixed' || type === 'Removable'
+}
+
 /** An advisory can learn locality without publishing a mapping to the session or WSL caches.
  * Keep only the boolean promise, scoped to this consumer, for at most ten seconds per letter. */
 export function createLocalDriveAdvisory(deps: DriveKindDeps = defaultDeps) {
@@ -164,13 +178,7 @@ export function createLocalDriveAdvisory(deps: DriveKindDeps = defaultDeps) {
     if (prior && at >= prior.at && at - prior.at < 10_000) {
       return prior.local
     }
-    const local = deps
-      .run(driveKindsScript([letter]))
-      .then((output) => {
-        const kinds = parseDriveKinds(output ?? '', [letter])
-        return kinds.length === 1 && kinds[0].share === null
-      })
-      .catch(() => false)
+    const local = probeLocalDrive(letter, deps)
     recent.set(letter, { at, local })
     return local
   }

@@ -67,9 +67,9 @@ export function registerWslDriveProjectHandlers(
       return false
     }
     const eligible = () => {
-      // The normal WSL access gate can schedule a global refresh. A hint must only observe it.
+      // A remembered WSL mapping may be stale. Use only the private locality probe below.
       const bot = store.getBots().find((entry) => entry.id === botId)
-      if (bot?.projectId !== binding.projectId || isWslMappedDriveLastKnownInWsl(letter)) {
+      if (bot?.projectId !== binding.projectId) {
         return false
       }
       const repo = agentsMdEligibility(

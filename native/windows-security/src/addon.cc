@@ -659,10 +659,10 @@ Napi::Value DpapiProtectData(const Napi::CallbackInfo& info) {
 
 }  // namespace
 
-Napi::Value ProjectAgentsMdAsync(const Napi::CallbackInfo& info);
+Napi::Value ProjectAgentsMdBoundAsync(const Napi::CallbackInfo& info);
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
-  exports.Set("projectAgentsMdAsync", Napi::Function::New(env, ProjectAgentsMdAsync));
+  exports.Set("projectAgentsMdBoundAsync", Napi::Function::New(env, ProjectAgentsMdBoundAsync));
   exports.Set("currentUserSid", Napi::Function::New(env, CurrentUserSid));
   exports.Set("getDaclAces", Napi::Function::New(env, GetDaclAces));
   exports.Set("readFileWithDacl", Napi::Function::New(env, ReadFileWithDacl));

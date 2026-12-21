@@ -1,18 +1,20 @@
 import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { agentsMdBinding, matchesAgentsMdBinding } from '../../shared/bots/bot-project-agents-md'
-import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import type { Bot } from '../../shared/bot-types'
 import {
   getRepoExecutionHostId,
-  isNativeLocalLocation,
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
-import { canDiscoverAgentsMd, readBoundedProjectInstructions } from './bot-project-agents-md'
+import {
+  type HomeLaunch,
+  newOwnerHome,
+  canDiscoverAgentsMd,
+  readBoundedProjectInstructions
+} from './bot-project-agents-md'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
 export type BotSessionStore = BotProjectRuntimeEnvStore & {
@@ -198,27 +200,6 @@ export function currentAgentsMdBinding(bot: Pick<Bot, 'projectId'>, store: BotSe
     : undefined
 }
 
-type HomeLaunch = Pick<
-  AgentSessionRecord,
-  'sessionId' | 'location' | 'providerHandleChain' | 'forkedFrom' | 'providerSwitchedAtFence'
->
-
-// Agents that rebuild their preamble on restart still resume the previous conversation.
-function newOwnerHome(
-  bot: Bot,
-  record: HomeLaunch,
-  rootOfSession?: (id: string) => string
-): boolean {
-  return (
-    record.providerHandleChain.length === 0 &&
-    !record.forkedFrom &&
-    record.providerSwitchedAtFence === undefined &&
-    isNativeLocalLocation(record.location) &&
-    record.location.workspaceId === folderWorkspaceKey(bot.folderWorkspaceId) &&
-    botHomeOfSession(bot, record.sessionId, rootOfSession) === 'owner'
-  )
-}
-
 function projectGuidance(project: Project, localRepos: Repo[]): string {
   const repoById = new Map(localRepos.map((repo) => [repo.id, repo]))
 
@@ -287,8 +268,9 @@ export async function appendBotBoundProjectInstructions(
   if (!bot || !context) {
     return base
   }
+  const checkoutId = bot.loadProjectAgentsMd ? bot.loadProjectAgentsMd.checkoutId : undefined
   const source =
-    !context.explicit && bot.loadProjectAgentsMd && newOwnerHome(bot, record, rootOfSession)
+    !context.explicit && checkoutId && newOwnerHome(bot, record, rootOfSession)
       ? currentAgentsMdBinding(bot, store)
       : undefined
   let file =
@@ -296,7 +278,12 @@ export async function appendBotBoundProjectInstructions(
     (matchesAgentsMdBinding(bot.loadProjectAgentsMd, source) ? 'AGENTS.md' : undefined)
   // Rebuild guidance from the current binding after I/O. Follow a changed explicit path at most once.
   for (let attempt = 0; attempt < 2 && file && context.root; attempt++) {
-    const content = await readBoundedProjectInstructions(context.root, file, !context.explicit)
+    const content = await readBoundedProjectInstructions(
+      context.root,
+      file,
+      !context.explicit,
+      checkoutId
+    )
     const latest = getStore()
     const current = latest.getBots?.().find((entry) => entry.id === bot.id)
     const next = current && projectContext(current, latest)
@@ -310,7 +297,9 @@ export async function appendBotBoundProjectInstructions(
       context.root === next.root &&
       context.explicit === next.explicit &&
       (context.explicit ||
-        (newOwnerHome(current, record, rootOfSession) &&
+        (current.loadProjectAgentsMd &&
+          current.loadProjectAgentsMd.checkoutId === checkoutId &&
+          newOwnerHome(current, record, rootOfSession) &&
           matchesAgentsMdBinding(current.loadProjectAgentsMd, source) &&
           matchesAgentsMdBinding(currentAgentsMdBinding(current, latest), source)))
     ) {

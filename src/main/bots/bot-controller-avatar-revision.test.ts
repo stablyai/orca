@@ -75,7 +75,13 @@ describe('BotController', () => {
   it('revokes and processes the next bot edit while a disposable cache save is pending', async () => {
     const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
     const other = await bots.create({ name: 'Scout', avatar: mascotAvatar('A1') })
-    const grant = { projectId: 'A', repoId: 'repo', path: '/repo', addedAt: 1 }
+    const grant = {
+      projectId: 'A',
+      repoId: 'repo',
+      path: '/repo',
+      addedAt: 1,
+      checkoutId: 'linux1-1-2-3'
+    }
     store.saveBot({ ...bot, projectId: 'A', loadProjectAgentsMd: grant })
     const started = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
@@ -100,7 +106,13 @@ describe('BotController', () => {
 
   it('keeps the old project with discovery off until revocation persists, including on retry', async () => {
     const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
-    const grant = { projectId: 'A', repoId: 'repo', path: '/repo', addedAt: 1 }
+    const grant = {
+      projectId: 'A',
+      repoId: 'repo',
+      path: '/repo',
+      addedAt: 1,
+      checkoutId: 'linux1-1-2-3'
+    }
     store.saveBot({ ...bot, projectId: 'A', loadProjectAgentsMd: grant })
     await store.flushPendingOrThrowAsync()
     const flush = vi.spyOn(store, 'flushPendingOrThrowAsync')

@@ -1,7 +1,7 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { matchesAgentsMdBinding } from '../../../../shared/bots/bot-project-agents-md'
-import { localDiscoveryRoot } from '../../../bots/bot-project-agents-md'
+import { projectCheckoutIdentity } from '../../../bots/bot-project-agents-md'
 import { currentAgentsMdBinding } from '../../../bots/bot-project-session-context'
 import {
   commitAgentSessionPublicationFence,
@@ -200,10 +200,12 @@ async function enableProjectAgentsMd(
   // another switch-off while already off) or a failed eligibility check cancels the grant.
   const held = holdAgentSessionPublicationFence([JSON.stringify(['bot', botId])])
   try {
-    if (!(await localDiscoveryRoot(grant.path))) {
+    const checkoutId = await projectCheckoutIdentity(grant.path)
+    if (!checkoutId) {
       throw new InvalidArgumentError('Orca cannot safely open this local checkout for AGENTS.md.')
     }
-    return await runtime.bots.update(botId, { loadProjectAgentsMd: grant }, () => {
+    const approved = { ...grant, checkoutId }
+    return await runtime.bots.update(botId, { loadProjectAgentsMd: approved }, () => {
       validate()
       try {
         commitAgentSessionPublicationFence(held.fence)

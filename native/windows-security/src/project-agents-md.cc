@@ -68,11 +68,40 @@ Handle Open(HANDLE parent, const std::wstring& name, bool directory) {
   return handle;
 }
 
+void AppendHex(std::string& out, const void* value, size_t length) {
+  constexpr char hex[] = "0123456789abcdef";
+  const auto* bytes = static_cast<const BYTE*>(value);
+  for (size_t i = 0; i < length; ++i) {
+    out += hex[bytes[i] >> 4];
+    out += hex[bytes[i] & 15];
+  }
+}
+
+// The same directory handle supplies both the consent identity and the relative open.
+std::string CheckoutId(HANDLE directory) {
+  FILE_ID_INFO id{};
+  BY_HANDLE_FILE_INFORMATION info{};
+  if (!GetFileInformationByHandleEx(directory, FileIdInfo, &id, sizeof(id)) ||
+      !GetFileInformationByHandle(directory, &info) || !id.VolumeSerialNumber ||
+      (!info.ftCreationTime.dwLowDateTime && !info.ftCreationTime.dwHighDateTime)) {
+    return {};
+  }
+  bool hasId = false;
+  for (BYTE byte : id.FileId.Identifier) hasId |= byte != 0;
+  if (!hasId) return {};
+  std::string identity = "win1-";
+  AppendHex(identity, &id.VolumeSerialNumber, sizeof(id.VolumeSerialNumber));
+  AppendHex(identity, id.FileId.Identifier, sizeof(id.FileId.Identifier));
+  AppendHex(identity, &info.ftCreationTime, sizeof(info.ftCreationTime));
+  return identity;
+}
+
 class ProjectAgentsMdWorker final : public Napi::AsyncWorker {
  public:
-  ProjectAgentsMdWorker(Napi::Env env, const std::u16string& root, bool probe)
+  ProjectAgentsMdWorker(Napi::Env env, const std::u16string& root,
+                        const std::string& expected)
       : Napi::AsyncWorker(env), result_(Napi::Promise::Deferred::New(env)),
-        path_(root.begin(), root.end()), probe_(probe) {}
+        path_(root.begin(), root.end()), expected_(expected) {}
 
   Napi::Promise Promise() { return result_.Promise(); }
 
@@ -102,10 +131,13 @@ class ProjectAgentsMdWorker final : public Napi::AsyncWorker {
       if (end == std::wstring::npos) break;
       start = end + 1;
     }
-    if (probe_) {
+    identity_ = CheckoutId(current.get());
+    if (identity_.empty()) return;
+    if (expected_.empty()) {
       ok_ = true;
       return;
     }
+    if (expected_ != identity_) return;
     auto file = Open(current.get(), L"AGENTS.md", false);
     ok_ = file && ReadFile(file.get(), bytes_.data(), static_cast<DWORD>(bytes_.size()),
                            &length_, nullptr);
@@ -116,13 +148,18 @@ class ProjectAgentsMdWorker final : public Napi::AsyncWorker {
       result_.Resolve(Env().Null());
       return;
     }
+    if (expected_.empty()) {
+      result_.Resolve(Napi::String::New(Env(), identity_));
+      return;
+    }
     result_.Resolve(Napi::Buffer<BYTE>::Copy(Env(), bytes_.data(), length_));
   }
 
  private:
   Napi::Promise::Deferred result_;
   std::wstring path_;
-  bool probe_;
+  std::string expected_;
+  std::string identity_;
   bool ok_ = false;
   DWORD length_ = 0;
   std::array<BYTE, 32768> bytes_{};
@@ -130,14 +167,23 @@ class ProjectAgentsMdWorker final : public Napi::AsyncWorker {
 
 }  // namespace
 
-Napi::Value ProjectAgentsMdAsync(const Napi::CallbackInfo& info) {
-  if (info.Length() != 2 || !info[0].IsString() || !info[1].IsBoolean()) {
-    Napi::TypeError::New(info.Env(), "Expected a checkout path and a probe flag")
+Napi::Value ProjectAgentsMdBoundAsync(const Napi::CallbackInfo& info) {
+  if (info.Length() != 2 || !info[0].IsString() || (!info[1].IsNull() && !info[1].IsString())) {
+    Napi::TypeError::New(info.Env(), "Expected a checkout path and a checkout identity or null")
         .ThrowAsJavaScriptException();
     return info.Env().Undefined();
   }
+  std::string expected;
+  if (info[1].IsString()) {
+    expected = info[1].As<Napi::String>().Utf8Value();
+    if (expected.size() != 69) {
+      auto denied = Napi::Promise::Deferred::New(info.Env());
+      denied.Resolve(info.Env().Null());
+      return denied.Promise();
+    }
+  }
   auto* worker = new ProjectAgentsMdWorker(info.Env(), info[0].As<Napi::String>().Utf16Value(),
-                                          info[1].As<Napi::Boolean>().Value());
+                                          expected);
   auto promise = worker->Promise();
   worker->Queue();
   return promise;

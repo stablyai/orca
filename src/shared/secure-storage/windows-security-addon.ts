@@ -13,7 +13,7 @@ export type WindowsSecurityAddon = typeof WindowsSecurityModule
 export type RawWindowsSecurityBinding = Omit<
   WindowsSecurityAddon,
   | 'hasNativeExport'
-  | 'projectAgentsMdAsync'
+  | 'projectAgentsMdBoundAsync'
   | 'compareAndWriteGenericCredential'
   | 'dpapiUnprotectData'
   | 'dpapiProtectData'
@@ -22,7 +22,7 @@ export type RawWindowsSecurityBinding = Omit<
     Pick<
       WindowsSecurityAddon,
       | 'hasNativeExport'
-      | 'projectAgentsMdAsync'
+      | 'projectAgentsMdBoundAsync'
       | 'compareAndWriteGenericCredential'
       | 'dpapiUnprotectData'
       | 'dpapiProtectData'
@@ -193,8 +193,8 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
     userSid: raw.currentUserSid(),
     addon: {
       // The native reader requires the original drive path and rejects namespace paths.
-      projectAgentsMdAsync: (root, probe) =>
-        raw.projectAgentsMdAsync?.(root, probe) ?? Promise.resolve(null),
+      projectAgentsMdBoundAsync: (root, expected) =>
+        raw.projectAgentsMdBoundAsync?.(root, expected) ?? Promise.resolve(null),
       getDaclAces: (path) => raw.getDaclAces(toNamespacedPath(path)),
       setDaclSddl: (path, sddl) => raw.setDaclSddl(toNamespacedPath(path), sddl),
       setDaclSddlAsync: (path, sddl) =>

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { projectHostSetupProjectionFromRepos } from '../../shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '../../shared/repository/repo-types'
-import { readBoundedProjectInstructions } from './bot-project-agents-md'
+import { projectCheckoutIdentity, readBoundedProjectInstructions } from './bot-project-agents-md'
 import { makeTestBot } from './bot.test-fixture'
 import { appendBotBoundProjectInstructions } from './bot-project-session-context'
 
@@ -24,9 +24,16 @@ it('only delivers discovered AGENTS.md while the same local repository remains t
   }
   const repos = [repo]
   const { projects, setups } = projectHostSetupProjectionFromRepos(repos)
+  const checkoutId = await projectCheckoutIdentity(path)
   const bot = makeTestBot({
     projectId: projects[0].id,
-    loadProjectAgentsMd: { projectId: projects[0].id, repoId: 'api', path, addedAt: 1 },
+    loadProjectAgentsMd: {
+      projectId: projects[0].id,
+      repoId: 'api',
+      path,
+      addedAt: 1,
+      checkoutId: checkoutId ?? undefined
+    },
     chatSessionId: 'home'
   })
   const instructions = () =>
@@ -52,11 +59,28 @@ it('only delivers discovered AGENTS.md while the same local repository remains t
       }
     )
 
-  if (!['linux', 'darwin', 'win32'].includes(process.platform)) {
+  if (
+    !['linux', 'darwin', 'win32'].includes(process.platform) ||
+    (process.platform === 'darwin' &&
+      !(await (
+        await import('../git/worktrees/creation/worktree-cow-clone-helper')
+      ).resolveWorktreeCowHelperPath()))
+  ) {
     expect(await instructions()).not.toContain('local-only guidance')
     return
   }
   expect(await instructions()).toContain('local-only guidance')
+  const other = await mkdtemp(join(path, 'other-'))
+  const otherId = await projectCheckoutIdentity(other)
+  expect(otherId).toBeTruthy()
+  expect(otherId).not.toBe(checkoutId)
+  const grant = bot.loadProjectAgentsMd
+  if (!grant || !otherId) {
+    throw new Error('missing checkout grant')
+  }
+  bot.loadProjectAgentsMd = { ...grant, checkoutId: otherId }
+  expect(await instructions()).not.toContain('local-only guidance')
+  bot.loadProjectAgentsMd = grant
   // Re-registering a checkout under the same project and repo IDs needs fresh consent.
   repo.addedAt = 2
   expect(await instructions()).not.toContain('local-only guidance')
@@ -104,11 +128,15 @@ it.runIf(process.platform === 'linux')(
     const root = await mkdtemp(join(tmpdir(), 'orca-bot-descriptors-'))
     onTestFinished(() => rm(root, { recursive: true, force: true }))
     await writeFile(join(root, 'AGENTS.md'), 'configured guidance')
+    const checkoutId = await projectCheckoutIdentity(root)
+    expect(checkoutId).toBeTruthy()
     const probe = vi.spyOn(fs, 'statfs').mockRejectedValueOnce(new Error('unavailable'))
     onTestFinished(() => {
       probe.mockRestore()
     })
-    expect(await readBoundedProjectInstructions(root, 'AGENTS.md', true)).toBeNull()
+    expect(
+      await readBoundedProjectInstructions(root, 'AGENTS.md', true, checkoutId ?? undefined)
+    ).toBeNull()
     expect(await readBoundedProjectInstructions(root, 'AGENTS.md', false)).toBe(
       'configured guidance'
     )

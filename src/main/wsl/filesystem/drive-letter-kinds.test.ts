@@ -6,7 +6,10 @@ import {
 import {
   classifyDriveLetters,
   clearDriveLetterKindsForTest,
-  driveKindsScript
+  createLocalDriveAdvisory,
+  driveKindsScript,
+  probeLocalDrive,
+  settledDriveLetterKinds
 } from './drive-letter-kinds'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
@@ -29,6 +32,18 @@ function askFor(letter: string, shares: Record<string, string | null>): string[]
 
 describe('classifyDriveLetters', () => {
   beforeEach(() => clearDriveLetterKindsForTest())
+
+  it('keeps private locality checks out of the shared cache and never reuses a hint for authorization', async () => {
+    const run = vi.fn(async (_script: string) => 'Network').mockResolvedValueOnce('Fixed')
+    const deps = { run, now: () => 1 }
+    const hint = createLocalDriveAdvisory(deps)
+    expect(await hint('D')).toBe(true)
+    expect(await probeLocalDrive('D', deps)).toBe(false)
+    expect(await hint('D')).toBe(true)
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(run.mock.calls[0]?.[0]).not.toMatch(/RemotePath|EnumNetworkDrives/i)
+    expect(settledDriveLetterKinds()).toEqual([])
+  })
 
   it('settles a local disk and a saved mapping without reading a drive, and leaves the rest unknown', async () => {
     const run = vi.fn(async (_script: string) => OUTPUT)
