@@ -71,8 +71,15 @@ export function buildHookProcessCapture(
     '            orca_agent_stat_fields ${orca_agent_stat##*) }',
     '          fi ;; esac ;; esac ;; esac',
     '    IFS= read -r orca_agent_boot 2>/dev/null < /proc/sys/kernel/random/boot_id',
+    // procfs exposes the namespace inode in fdinfo without forking readlink.
+    '    orca_agent_ns_field=',
+    '    { while read -r orca_agent_key orca_agent_ns; do',
+    '        [ "$orca_agent_key" = ino: ] || continue',
+    '        case "$orca_agent_ns" in ""|*[!0-9]*) ;; *) orca_agent_ns_field=",\\"pidNamespace\\":\\"pid:[$orca_agent_ns]\\"" ;; esac',
+    '        break',
+    '      done < /proc/self/fdinfo/9; } 2>/dev/null 9< /proc/self/ns/pid || :',
     '    case "$orca_agent_start" in ""|*[!0-9]*) ;; *)',
-    '      [ -z "$orca_agent_boot" ] || orca_agent_process="{\\"pid\\":$orca_agent_pid,\\"platform\\":\\"linux\\",\\"startTime\\":\\"$orca_agent_boot:$orca_agent_start\\"}" ;; esac',
+    '      [ -z "$orca_agent_boot" ] || orca_agent_process="{\\"pid\\":$orca_agent_pid,\\"platform\\":\\"linux\\",\\"startTime\\":\\"$orca_agent_boot:$orca_agent_start\\"$orca_agent_ns_field}" ;; esac',
     // Bash sets OSTYPE on macOS; other shells still ask uname.
     '  elif case "${OSTYPE-}" in darwin*) ;; *) [ "$(uname -s 2>/dev/null)" = Darwin ] ;; esac; then',
     ...darwin,

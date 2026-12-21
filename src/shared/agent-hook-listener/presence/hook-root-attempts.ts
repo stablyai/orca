@@ -25,6 +25,10 @@ const HOOK_ROOT_WORK_MS = 5_000
 // Retrying unproven evidence once per turn bounds the cost to turns, never tool calls.
 const TURN_EVENTS = new Set(['SessionStart', 'UserPromptSubmit', 'PreInvocation'])
 
+export function isHookRootTurn(eventName: unknown): boolean {
+  return typeof eventName === 'string' && TURN_EVENTS.has(eventName)
+}
+
 /** How a host applies an answer the hook that asked could no longer wait for. */
 export type HookRootAcquisition = {
   read: HookRootEvidenceReader
@@ -94,8 +98,7 @@ export function attemptHookRootEvidence(
   // Lineage under another agent outlives every turn; other answers can change.
   if (
     existing &&
-    (existing.evidence?.verdict === 'nested' ||
-      (!hook.exit && (typeof hook.eventName !== 'string' || !TURN_EVENTS.has(hook.eventName))))
+    (existing.evidence?.verdict === 'nested' || (!hook.exit && !isHookRootTurn(hook.eventName)))
   ) {
     return undefined
   }

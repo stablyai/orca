@@ -1,3 +1,4 @@
+import type { LinuxHookPidResolver } from './linux-hook-process'
 import {
   recognizeAgentProcess,
   recognizeAgentProcessFromCommandLine
@@ -57,9 +58,10 @@ export type HookRootEvidenceRequest = {
 }
 
 /** Undefined: this pane's executor or endpoint predates root binding, so the legacy path applies. */
-export type HookRootEvidenceReader = (
-  request: HookRootEvidenceRequest
-) => Promise<HookRootEvidence | undefined>
+export type HookRootEvidenceReader = {
+  (request: HookRootEvidenceRequest): Promise<HookRootEvidence | undefined>
+  resolveLinuxPid?: LinuxHookPidResolver
+}
 
 /** The inner pane an outer pane's foreground tmux client shows, or `elsewhere`: no client in this
  *  pane, and every client showing the hinted pane runs outside it. */
@@ -231,11 +233,10 @@ export function classifyPaneHookProcess(input: {
   return role === 'shell' ? 'foreign' : 'bridged'
 }
 
-async function collectRows(
+export async function readHookTerminal(
   io: HookPaneProcessIo,
-  rootPid: number,
-  senderPid: number
-): Promise<ProcessTableRow[] | null> {
+  rootPid: number
+): Promise<Map<number, ProcessTableRow> | null> {
   const [root] = await io.readProcesses([rootPid])
   if (!root || !hasControllingTty(root.tty)) {
     return null
@@ -246,6 +247,18 @@ async function collectRows(
   }
   const byPid = new Map(terminal.map((row) => [row.pid, row]))
   byPid.set(root.pid, root)
+  return byPid
+}
+
+async function collectRows(
+  io: HookPaneProcessIo,
+  rootPid: number,
+  senderPid: number
+): Promise<ProcessTableRow[] | null> {
+  const byPid = await readHookTerminal(io, rootPid)
+  if (!byPid) {
+    return null
+  }
   let pid = senderPid
   for (let depth = 0; depth <= MAX_ANCESTRY_DEPTH && pid !== rootPid && pid > 1; depth++) {
     let row = byPid.get(pid)

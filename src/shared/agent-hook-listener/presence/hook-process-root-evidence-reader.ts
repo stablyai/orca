@@ -1,3 +1,4 @@
+import { createLinuxHookPidResolver } from './linux-hook-process'
 import {
   probeAgentProcessPresence,
   readAgentProcess
@@ -24,10 +25,10 @@ export function createLocalHookRootEvidenceReader(
   resolveRoot: HookPaneProcessIo['resolveRoot'],
   slots = new PrioritySemaphore(MAX_ACTIVE_HOOK_ROOT_READS)
 ): HookRootEvidenceReader {
-  return (request) => {
+  const createIo = (signal?: AbortSignal) => {
     // Each leaf read holds a slot only while it runs; an expired attempt's queued reads give up.
     const gate: ProcessReadGate = async (read) => {
-      const release = await slots.acquire(0, request.signal)
+      const release = await slots.acquire(0, signal)
       try {
         return await read()
       } finally {
@@ -42,6 +43,12 @@ export function createLocalHookRootEvidenceReader(
       readTerminal: (tty) => readTerminalRows(tty, gate).catch(() => []),
       readTmux: (socket, rootPid, pane) => readTmuxPaneBridge(socket, rootPid, pane, gate)
     }
-    return readHookRootEvidence(request, io)
+    return { io, gate }
   }
+  const read: HookRootEvidenceReader = (request) =>
+    readHookRootEvidence(request, createIo(request.signal).io)
+  if (process.platform === 'linux') {
+    read.resolveLinuxPid = createLinuxHookPidResolver(createIo)
+  }
+  return read
 }
