@@ -75,6 +75,7 @@ export default function SortableTab({
   isBotHome = false,
   canContinueInTerminal = true,
   identityIcon,
+  hideIdentityIcon = false,
   identityDetail,
   unread = false,
   fork
@@ -153,7 +154,8 @@ export default function SortableTab({
     shell: shellForIcon,
     showUnreadActivity,
     progress: programProgress,
-    identity: identityIcon
+    identity: identityIcon,
+    hideIdentity: hideIdentityIcon
   }
   // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.
   const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
@@ -339,7 +341,10 @@ export default function SortableTab({
                     : t('tabHoverCard.terminal', 'Terminal'))
               }
               icon={
-                <TabLeadingIcon spec={{ ...leadingIcon, showUnreadActivity: false }} isActive />
+                <TabLeadingIcon
+                  spec={{ ...leadingIcon, showUnreadActivity: false, hideIdentity: false }}
+                  isActive
+                />
               }
               alert={
                 naming

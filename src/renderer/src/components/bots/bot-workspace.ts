@@ -1,6 +1,7 @@
 // An agent's page is its home folder workspace; these resolve the agent behind a workspace or tab.
 import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   hostlessChatsAreLocal,
   workspaceIsProvenLocal
@@ -127,6 +128,16 @@ export function useBotForChatTab(
   const bots = useWorkspaceAgents(workspaceId)
   const hostlessLocal = useHostlessChatsAreLocal(tabHostId ? NO_BOTS : bots, workspaceId)
   return findBotForChatTab(bots, workspaceId, tabHostId, () => hostlessLocal)
+}
+
+/** Whether bot chat tabs omit their leading bot avatar (subscribed only for bot tabs). */
+export function useHideBotChatTabAvatar(isBotTab: boolean): boolean {
+  return useAppStoreKeyWhen(
+    isBotTab,
+    'settings',
+    (settings) => settings?.showBotAvatarInChatTabs === false,
+    false
+  )
 }
 
 /** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */

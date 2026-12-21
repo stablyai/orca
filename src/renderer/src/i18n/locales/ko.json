@@ -1127,6 +1127,8 @@
       "slackConnected": "연결됨",
       "enable": "봇 활성화",
       "enableDescription": "로컬 및 원격 봇을 표시하고 로컬 봇의 메시지 수신과 자동화 실행을 허용합니다. 끄면 봇이 숨겨지지만 파일, 메모리, 채팅은 유지됩니다.",
+      "showChatTabAvatars": "채팅 탭에 봇 아바타 표시",
+      "showChatTabAvatarsDescription": "각 채팅 탭에 봇의 프로필 이미지를 표시합니다. 끄면 탭 제목을 표시할 공간이 더 넓어집니다.",
       "slackStatus": {
         "unknown": "확인할 수 없음",
         "notInstalled": "설치되지 않음",

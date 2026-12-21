@@ -2475,6 +2475,8 @@
       "slackConnected": "Bağlandı",
       "enable": "Botları etkinleştir",
       "enableDescription": "Yerel ve uzak botları gösterin; yerel botların mesaj almasına ve otomasyon çalıştırmasına izin verin. Kapatmak botları gizler, dosyaları, hafızayı ve sohbetleri korur.",
+      "showChatTabAvatars": "Sohbet sekmelerinde bot avatarını göster",
+      "showChatTabAvatarsDescription": "Botun resmini her sohbet sekmesinde gösterir. Sekme başlıklarına daha fazla yer açmak için kapatın.",
       "slackStatus": {
         "unknown": "Kontrol edilemiyor",
         "notInstalled": "Kurulu değil",
