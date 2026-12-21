@@ -4,10 +4,6 @@ import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identi
 import type { MacosUpgradeSupport } from '../../shared/updater/requirements/macos-upgrade-support'
 import type { E2EConfig } from '../../shared/app-lifecycle/launch/e2e-config'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type {
-  WriteTerminalRenderDesyncEvidenceArgs,
-  WriteTerminalRenderDesyncEvidenceResult
-} from '../../shared/terminal/diagnostics/terminal-render-desync-evidence'
 import type { MacCapturedDigitRowChord } from '../../shared/keybindings/macos-symbolic-hotkeys'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
@@ -95,10 +91,6 @@ export type AppApi = {
   pickFloatingMarkdownDocument: () => Promise<MarkdownDocument | null>
   /** Picks a directory and authorizes Floating Workspace markdown creation. */
   pickFloatingWorkspaceDirectory: () => Promise<string | null>
-  /** Persists flag-gated terminal render evidence under app-owned userData. */
-  writeTerminalRenderDesyncEvidence: (
-    args: WriteTerminalRenderDesyncEvidenceArgs
-  ) => Promise<WriteTerminalRenderDesyncEvidenceResult>
 }
 
 export type PlatformApi = {
