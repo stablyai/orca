@@ -52,6 +52,23 @@ export {
   publishTerminalViewAttributesAtAppStart
 }
 
+type LayoutStyleSnapshot = {
+  dividerThicknessPx: number
+  paddingX: number | undefined
+  paddingY: number | undefined
+}
+
+type MetricOptionsSnapshot = {
+  fontSize: number
+  fontFamily: string
+  fontWeight: string | number
+  fontWeightBold: string | number
+  lineHeight: number
+}
+
+const lastAppliedLayoutStyles = new WeakMap<PaneManager, LayoutStyleSnapshot>()
+const lastAppliedMetricOptions = new WeakMap<ManagedPane['terminal'], MetricOptionsSnapshot>()
+
 // Value equality over composed ITheme objects (flat string slots plus the extendedAnsi array); gates the options.theme write.
 function composedTerminalThemesEqual(a: ITheme | undefined, b: ITheme): boolean {
   if (!a) {
@@ -123,6 +140,20 @@ export function applyTerminalAppearance(
     paddingX: settings.terminalPaddingX,
     paddingY: settings.terminalPaddingY
   })
+  const nextLayoutStyles: LayoutStyleSnapshot = {
+    dividerThicknessPx: paneStyles.dividerThicknessPx,
+    paddingX: settings.terminalPaddingX,
+    paddingY: settings.terminalPaddingY
+  }
+  const prevLayoutStyles = lastAppliedLayoutStyles.get(manager)
+  const layoutStylesChanged =
+    prevLayoutStyles === undefined ||
+    prevLayoutStyles.dividerThicknessPx !== nextLayoutStyles.dividerThicknessPx ||
+    prevLayoutStyles.paddingX !== nextLayoutStyles.paddingX ||
+    prevLayoutStyles.paddingY !== nextLayoutStyles.paddingY
+  if (!targetPane) {
+    lastAppliedLayoutStyles.set(manager, nextLayoutStyles)
+  }
 
   for (const pane of targetPane ? [targetPane] : manager.getPanes()) {
     // Why value-gated: writing options.theme rebuilds the palette, discarding TUI OSC 4/10/11/12 mutations; skip on no-op change.
@@ -155,11 +186,21 @@ export function applyTerminalAppearance(
       fontWeightBold: terminalFontWeights.fontWeightBold,
       lineHeight: normalizeTerminalLineHeight(settings.terminalLineHeight)
     }
+    const prevMetrics = lastAppliedMetricOptions.get(pane.terminal)
+    const metricInputsChanged =
+      prevMetrics === undefined ||
+      prevMetrics.fontSize !== metricOptions.fontSize ||
+      prevMetrics.fontFamily !== metricOptions.fontFamily ||
+      prevMetrics.fontWeight !== metricOptions.fontWeight ||
+      prevMetrics.fontWeightBold !== metricOptions.fontWeightBold ||
+      prevMetrics.lineHeight !== metricOptions.lineHeight
+    lastAppliedMetricOptions.set(pane.terminal, metricOptions)
     // Skip unchanged metrics: checking measurability forces layout and a no-op deferral needlessly schedules refit.
     // Defer metric-triggered clear/resize/refresh until the pane can measure and fit.
-    if (!paneMetricOptionsAlreadySettled(pane, metricOptions)) {
-      applyOrDeferPaneMetricOptions(pane, metricOptions, canApplyPaneMetricOptions(pane))
-    }
+    const metricsApplied =
+      !paneMetricOptionsAlreadySettled(pane, metricOptions) &&
+      applyOrDeferPaneMetricOptions(pane, metricOptions, canApplyPaneMetricOptions(pane)) ===
+        'applied'
     pane.terminal.options.scrollSensitivity = normalizeTerminalScrollSensitivity(
       settings.terminalScrollSensitivity
     )
@@ -185,15 +226,23 @@ export function applyTerminalAppearance(
     if (transport) {
       maybePushMode2031Flip(pane.id, appearance.mode, transport, paneMode2031, paneLastThemeMode)
     }
+    const needsLayoutFit =
+      targetPane !== undefined || layoutStylesChanged || metricInputsChanged || metricsApplied
+    if (!needsLayoutFit) {
+      continue
+    }
     // Why: PTY is already at phone dimensions under a mobile-fit override — don't resize it back to desktop.
     const appearancePtyId = transport?.getPtyId()
     if (transport?.isConnected() && (!appearancePtyId || !getFitOverrideForPty(appearancePtyId))) {
+      const prevCols = pane.terminal.cols
+      const prevRows = pane.terminal.rows
       safeFitAndThen(pane, 'appearance-pty-resize', () => {
         const currentTransport = paneTransports.get(pane.id)
         if (
           currentTransport !== transport ||
           !transport.isConnected() ||
-          transport.getPtyId() !== appearancePtyId
+          transport.getPtyId() !== appearancePtyId ||
+          (!targetPane && pane.terminal.cols === prevCols && pane.terminal.rows === prevRows)
         ) {
           return
         }
