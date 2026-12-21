@@ -20,7 +20,7 @@ export const NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS =
 
 /** Hover/focus-only visibility on hover-capable devices; always visible on touch devices or while open. */
 export const NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS =
-  'transition-[opacity,transform] motion-reduce:transition-none can-hover:opacity-0 group-hover/timeline-row:opacity-100 group-focus-visible/timeline-row:opacity-100 group-has-[:focus-visible]/timeline-row:opacity-100 group-open/timeline-row:opacity-100 group-data-[state=open]/timeline-row:opacity-100'
+  'transition-[opacity,transform,rotate] motion-reduce:transition-none can-hover:opacity-0 group-hover/timeline-row:opacity-100 group-focus-visible/timeline-row:opacity-100 group-has-[:focus-visible]/timeline-row:opacity-100 group-open/timeline-row:opacity-100 group-data-[state=open]/timeline-row:opacity-100'
 
 export function NativeChatTimelineRightSlot({
   kind,

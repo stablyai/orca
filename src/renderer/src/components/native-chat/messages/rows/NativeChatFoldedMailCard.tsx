@@ -389,7 +389,7 @@ function FoldedMailMessageRow({
           <ChevronRight
             aria-hidden
             className={cn(
-              'relative ml-auto pointer-events-none size-3 shrink-0 text-chat-foreground-faint transition-transform dark:opacity-70',
+              'relative ml-auto pointer-events-none size-3 shrink-0 text-chat-foreground-faint transition-transform dark:text-chat-foreground-faint/70',
               bodyShown ? 'rotate-90' : NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS
             )}
           />
