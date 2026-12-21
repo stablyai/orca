@@ -23,6 +23,7 @@ import {
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
+import { withoutWin32Namespace } from './win32-namespaced-project-path'
 
 type RuntimeRepositoryRegistrationDependencies = {
   getStore: () => RuntimeStore | null
@@ -35,13 +36,14 @@ export class RuntimeRepositoryRegistrationController {
   constructor(private readonly deps: RuntimeRepositoryRegistrationDependencies) {}
 
   async add(
-    path: string,
+    requestedPath: string,
     kind: 'git' | 'folder' = 'git',
     executionHostId?: ExecutionHostId | null,
     displayName?: string,
     options?: { preserveExistingKind?: boolean; allowWindowsDrive?: boolean }
   ): Promise<{ repo: Repo; created: boolean }> {
     const store = this.requireStore()
+    const path = withoutWin32Namespace(requestedPath)
     if (!isAbsolute(path)) {
       throw new Error('Project path must be an absolute path')
     }
