@@ -2,13 +2,14 @@ import { useEffect } from 'react'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { openBotHome, openBotHomeTab } from '@/lib/bot-home-open'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { openBotViewChatTab } from '@/lib/bot-view/bot-view-local-tabs'
 import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store/index'
-import { subscribeAppStoreKeys, type AppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   buildBotViewWindowPayload,
@@ -25,17 +26,6 @@ export {
 
 const SAVE_DEBOUNCE_MS = 200
 
-const PERSISTED_KEYS: readonly AppStoreKey[] = [
-  'workspaceSessionReady',
-  'activeWorktreeId',
-  'activeWorkspaceExecutionHostId',
-  'unifiedTabsByWorktree',
-  'groupsByWorktree',
-  'activeGroupIdByWorktree',
-  'layoutByWorktree',
-  'folderWorkspaces'
-]
-
 function startBotViewWindowPersistence(): () => void {
   let disposed = false
   let activatedInitial = false
@@ -43,6 +33,12 @@ function startBotViewWindowPersistence(): () => void {
   let fetchedRemoteFoldersForHost: string | null = null
   let lastTitle: string | null = null
   let saveTimer: ReturnType<typeof setTimeout> | null = null
+  const initialIntent = watchChatOpenIntent()
+
+  const finishInitialActivation = (): void => {
+    activatedInitial = true
+    initialIntent.stop()
+  }
 
   const syncTitle = (): void => {
     const updateTitle = window.api?.ownership?.updateBotViewTitle
@@ -90,6 +86,10 @@ function startBotViewWindowPersistence(): () => void {
     if (disposed || activatedInitial || activatingInitial || !hasLoadedBotViewInitialPayload()) {
       return
     }
+    if (initialIntent.moved()) {
+      finishInitialActivation()
+      return
+    }
     const state = useAppStore.getState()
     if (!state.workspaceSessionReady) {
       return
@@ -100,7 +100,7 @@ function startBotViewWindowPersistence(): () => void {
       if (!firstBot) {
         return
       }
-      activatedInitial = true
+      finishInitialActivation()
       void openBotHomeTab(firstBot)
       syncTitle()
       return
@@ -126,20 +126,27 @@ function startBotViewWindowPersistence(): () => void {
         fetchedRemoteFoldersForHost = bot.hostId
         void state
           .fetchFolderWorkspaces({
-            runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
+            runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId)),
+            throwOnError: true
           })
-          .then(() => tryActivateInitialTarget())
-          .catch(() => {})
+          .then(
+            () => tryActivateInitialTarget(),
+            () => {
+              if (fetchedRemoteFoldersForHost === bot.hostId) {
+                fetchedRemoteFoldersForHost = null
+              }
+            }
+          )
       }
       return
     }
     activatingInitial = true
     try {
-      const opened = openBotHome(bot)
+      const opened = initialIntent.navigate(() => openBotHome(bot))
       if (!opened) {
         return
       }
-      activatedInitial = true
+      finishInitialActivation()
       const existingTabs = useAppStore.getState().unifiedTabsByWorktree[homeKey] ?? []
       if (target.sessionId) {
         openBotViewChatTab({
@@ -153,24 +160,47 @@ function startBotViewWindowPersistence(): () => void {
         void openBotHomeTab(bot)
       }
       syncTitle()
-      scheduleSave()
+      flushSave()
     } finally {
       activatingInitial = false
     }
   }
 
   let lastActiveWorktreeId = useAppStore.getState().activeWorktreeId
-  const unsubscribeStore = subscribeAppStoreKeys(PERSISTED_KEYS, () => {
-    tryActivateInitialTarget()
-    syncTitle()
-    const nextActiveWorktreeId = useAppStore.getState().activeWorktreeId
-    if (nextActiveWorktreeId !== lastActiveWorktreeId) {
-      lastActiveWorktreeId = nextActiveWorktreeId
-      flushSave()
-    } else {
-      scheduleSave()
+  let lastGroupsByWorktree = useAppStore.getState().groupsByWorktree
+  let lastLayoutByWorktree = useAppStore.getState().layoutByWorktree
+  let lastActiveGroupIdByWorktree = useAppStore.getState().activeGroupIdByWorktree
+  const unsubscribeStore = subscribeAppStoreKeys(
+    [
+      'workspaceSessionReady',
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId',
+      'unifiedTabsByWorktree',
+      'groupsByWorktree',
+      'activeGroupIdByWorktree',
+      'layoutByWorktree',
+      'folderWorkspaces'
+    ],
+    () => {
+      tryActivateInitialTarget()
+      syncTitle()
+      const nextState = useAppStore.getState()
+      const layoutChanged =
+        nextState.activeWorktreeId !== lastActiveWorktreeId ||
+        nextState.groupsByWorktree !== lastGroupsByWorktree ||
+        nextState.layoutByWorktree !== lastLayoutByWorktree ||
+        nextState.activeGroupIdByWorktree !== lastActiveGroupIdByWorktree
+      if (layoutChanged) {
+        lastActiveWorktreeId = nextState.activeWorktreeId
+        lastGroupsByWorktree = nextState.groupsByWorktree
+        lastLayoutByWorktree = nextState.layoutByWorktree
+        lastActiveGroupIdByWorktree = nextState.activeGroupIdByWorktree
+        flushSave()
+      } else {
+        scheduleSave()
+      }
     }
-  })
+  )
 
   const unsubscribeBots = subscribeToBotChanges(() => {
     tryActivateInitialTarget()
@@ -187,6 +217,7 @@ function startBotViewWindowPersistence(): () => void {
 
   return () => {
     disposed = true
+    initialIntent.stop()
     if (saveTimer !== null) {
       clearTimeout(saveTimer)
       saveTimer = null

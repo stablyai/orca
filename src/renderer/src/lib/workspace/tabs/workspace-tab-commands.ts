@@ -3,6 +3,7 @@ import {
   toVisibleTabType,
   type Tab
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { useAppStore } from '@/store/index'
 import {
   guardPinnedTabClose,
@@ -154,7 +155,9 @@ export function moveActiveTab(worktreeId: string | null, direction: -1 | 1): boo
     return false
   }
   // Step past visible neighbors in drawn order, so a stale order entry never swallows the move.
-  const { refs, pinnedHomeTabId } = displayedTabNavOrder(state, worktreeId)
+  const navOrder = displayedTabNavOrder(state, worktreeId)
+  const { refs } = navOrder
+  const pinnedHomeTabId = isBotViewWindow() ? null : navOrder.pinnedHomeTabId
   // A bot's Home keeps its fixed slot at the left: it does not move, and nothing moves past it.
   if (tabId === pinnedHomeTabId) {
     return false
@@ -211,7 +214,7 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
     if (command.context === 'terminal' && tab.contentType === 'terminal') {
       return false
     }
-    if (isBotChatTab(tab, state)) {
+    if (!isBotViewWindow() && isBotChatTab(tab, state)) {
       return true
     }
     const commands = createWorkspaceTabCloseCommands({

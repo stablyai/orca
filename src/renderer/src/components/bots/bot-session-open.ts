@@ -123,6 +123,10 @@ export async function openBotChatTab(
         return false
       }
     }
+    if (signal?.aborted || intent.moved()) {
+      intent.stop()
+      return false
+    }
     const outcome = admitHome(bot)
     intent.stop()
     if (!('opened' in outcome)) {

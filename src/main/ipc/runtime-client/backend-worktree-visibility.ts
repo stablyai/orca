@@ -46,7 +46,7 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
     )
     .join('|')
   const labels = `${state.labels?.mainWindow ?? ''}\0${state.labels?.floatingTerminal ?? ''}`
-  return `${+state.live}|${+state.visible}|${+state.battery}|${labels}|${rows}`
+  return `${+state.live}|${+state.visible}|${+state.focused}|${+state.battery}|${labels}|${rows}`
 }
 
 export function installBackendWorktreeVisibility(backend: BackendRuntimeControlClient) {

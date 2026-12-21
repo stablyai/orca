@@ -73,6 +73,11 @@ export const ownershipApi: WindowOwnershipApi = {
       callback(ref)
     return subscribeToIpc('ownership:moveRemoteFolderToNewWindow', listener)
   },
+  onOpenRemoteBotInNewWindow: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, ref: WindowWorkspaceRef): void =>
+      callback(ref)
+    return subscribeToIpc('ownership:openRemoteBotInNewWindow', listener)
+  },
   launchAgent: (request) => ipcRenderer.invoke(OWNERSHIP_LAUNCH_AGENT_CHANNEL, request),
   onLaunchAgent: (callback) => {
     const listener = (

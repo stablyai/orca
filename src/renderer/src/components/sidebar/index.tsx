@@ -319,17 +319,12 @@ function Sidebar({
             <>
               <SidebarSectionDragArea sidebarStyle={leftSidebarStyle}>
                 <SidebarContentViewport>
-                  {botViewWindow ? (
+                  {botViewWindow || botScoped ? (
                     <SidebarBotsSection.WithFallback
                       fallback={<SidebarLoadingStatus section="bots" />}
                       onOpenBot={closeWorkspaceBoard}
-                      fillSidebar
-                    />
-                  ) : botScoped ? (
-                    <SidebarBotsSection.WithFallback
-                      fallback={<SidebarLoadingStatus section="bots" />}
-                      onOpenBot={closeWorkspaceBoard}
-                      windowScoped
+                      windowScoped={botScoped}
+                      fillSidebar={botViewWindow}
                     />
                   ) : workspaceScoped || projectScoped ? (
                     <ScopedWindowSidebarHost

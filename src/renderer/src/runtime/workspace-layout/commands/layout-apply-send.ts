@@ -226,11 +226,10 @@ export function sendLayoutApply(
   const tabHolds = handlers.drawn ? drawnTabHolds(worktreeId, command) : []
   const tabHold = tabHolds.length > 0 ? holdDrawnTabs(tabHolds) : null
   const { replied, release } = releaseLayoutApplyHolds(command.type, [hold, tabHold])
-  const target: RuntimeClientTarget = server
-    ? server.viaDesktopMain
-      ? { kind: 'local' }
-      : { kind: 'environment', environmentId: server.route.environmentId }
-    : { kind: 'local' }
+  const target: RuntimeClientTarget =
+    server && !server.viaDesktopMain
+      ? { kind: 'environment', environmentId: server.route.environmentId }
+      : { kind: 'local' }
   const { framed } = handlers
   const stopWatching =
     framed && !server

@@ -17,6 +17,7 @@ import {
 import { resolveStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
+import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { isBotChatTab } from '@/components/bots/bot-workspace'
 
 export function createWorkspaceTabCloseCommands({
@@ -63,7 +64,7 @@ export function createWorkspaceTabCloseCommands({
         // Checked when the close runs, not only when it was asked for: a hostless Home locks once this
         // app's records arrive, which can land while admission or a confirmation is still pending.
         const live = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === item.id)
-        if (isBotChatTab(live ?? item, state)) {
+        if (!isBotViewWindow() && isBotChatTab(live ?? item, state)) {
           return
         }
         if (state.closeUnifiedTab(item.id)) {

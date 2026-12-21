@@ -32,7 +32,7 @@ import {
   isTabOwnedByThisWindow,
   routeWorkspaceSelectionToOwner
 } from './workspace/ownership/window-ownership-client'
-import { openBotViewChatTab } from './bot-view/bot-view-local-tabs'
+import { openBotViewHomeTab } from './bot-view/bot-view-local-tabs'
 import {
   isBotHomeTabOwnedLocally,
   isFromOwnerRouting,
@@ -170,37 +170,13 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     }
   }
   if (isBotViewWindow()) {
-    const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-    if (!useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
-      await useAppStore.getState().fetchFolderWorkspaces({
-        runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
-      })
-    }
-    if (options?.current?.() === false || !openBotHome(bot)) {
-      return false
-    }
-    const chatSessionId = bot.chatSessionId ?? (await readChatSessionId())
-    if (options?.current?.() === false) {
-      return false
-    }
-    if (chatSessionId) {
-      openBotViewChatTab({
-        worktreeId,
-        executionHostId: bot.hostId,
-        sessionId: chatSessionId,
-        agent: bot.agent
-      })
-      if (options?.draft) {
-        appendNativeChatDraftCache(
-          structuredAgentSessionDraftScopeKey(chatSessionId),
-          options.draft
-        )
-        requestNativeChatComposerFocus(structuredAgentSessionTabId(chatSessionId), {
-          revealDraft: true
-        })
-      }
-    }
-    return true
+    return openBotViewHomeTab({
+      bot,
+      draft: options?.draft,
+      current: options?.current,
+      openHome: openBotHome,
+      readChatSessionId
+    })
   }
   const intent = watchChatOpenIntent()
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)

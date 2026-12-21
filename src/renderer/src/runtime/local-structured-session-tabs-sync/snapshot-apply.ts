@@ -164,19 +164,15 @@ export function applyLocalStructuredSessionTabSnapshots<
     if (getExecutionHostIdForWorktree(current, snapshot.worktree) !== 'local') {
       continue
     }
-    if (isBotViewWindow()) {
-      emitDrawnChatLabelChanges(
-        current.unifiedTabsByWorktree[snapshot.worktree],
-        snapshot,
-        options.onDrawnChatLabel
-      )
-      continue
-    }
+    const botView = isBotViewWindow()
     // When main owns layout, skip workspaces owned by another window so we never re-inject their tabs here.
-    const ownedHere = isWorkspaceOwnedByThisWindow(snapshot.worktree, LOCAL_EXECUTION_HOST_ID)
+    const ownedHere =
+      !botView && isWorkspaceOwnedByThisWindow(snapshot.worktree, LOCAL_EXECUTION_HOST_ID)
     const inTabWindowHere =
-      !ownedHere && isCurrentTabWindowWorkspace(snapshot.worktree, LOCAL_EXECUTION_HOST_ID)
-    if (!ownedHere && !inTabWindowHere) {
+      !botView &&
+      !ownedHere &&
+      isCurrentTabWindowWorkspace(snapshot.worktree, LOCAL_EXECUTION_HOST_ID)
+    if (!botView && !ownedHere && !inTabWindowHere) {
       continue
     }
     // Forced none-epoch placeholders prove no absence: neither apply nor record, which would retire the renderer epoch. Retain cursor to fence genuinely stale frames.
@@ -209,6 +205,23 @@ export function applyLocalStructuredSessionTabSnapshots<
       (snapshot.snapshotVersion < prior.snapshotVersion ||
         (sameVersion && !options.reacceptCurrentVersion && options.authoritative !== true))
     ) {
+      continue
+    }
+    if (botView) {
+      emitDrawnChatLabelChanges(
+        current.unifiedTabsByWorktree[snapshot.worktree],
+        snapshot,
+        options.onDrawnChatLabel
+      )
+      registriesGrew ||= !prior
+      localStructuredSessionVersionByWorktree.set(snapshot.worktree, {
+        publicationEpoch: snapshot.publicationEpoch,
+        snapshotVersion: snapshot.snapshotVersion
+      })
+      localStructuredSessionEpochHistoryByWorktree.set(
+        snapshot.worktree,
+        noteRetiredValue(epochHistory, snapshot.publicationEpoch, 8)
+      )
       continue
     }
     const effectiveSnapshot = suppressCancelledStructuredSessionTabs(snapshot, { kind: 'local' })

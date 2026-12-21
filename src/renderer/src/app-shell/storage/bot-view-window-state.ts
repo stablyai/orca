@@ -15,6 +15,9 @@ import type {
   TabGroupLayoutNode,
   WorkspaceVisibleTabType
 } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { collectFolderWorkspaceKeysFromSession } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 
@@ -58,10 +61,10 @@ function toStoreGroup(worktreeId: string, group: BotViewPersistedGroup): TabGrou
 }
 
 export function applyBotViewWindowPayloadToStore(payload: BotViewWindowPayload | null): void {
-  const unifiedTabsByWorktree: Record<string, Tab[]> = {}
-  const groupsByWorktree: Record<string, TabGroup[]> = {}
+  const unifiedTabs: Record<string, Tab[]> = {}
+  const tabGroups: Record<string, TabGroup[]> = {}
   const activeGroupIdByWorktree: Record<string, string> = {}
-  const layoutByWorktree: Record<string, TabGroupLayoutNode> = {}
+  const tabGroupLayouts: Record<string, TabGroupLayoutNode> = {}
   const activeTabTypeByWorktree: Record<string, WorkspaceVisibleTabType> = {}
 
   if (payload) {
@@ -71,20 +74,35 @@ export function applyBotViewWindowPayloadToStore(payload: BotViewWindowPayload |
       if (tabs.length === 0 || groups.length === 0) {
         continue
       }
-      unifiedTabsByWorktree[workspaceKey] = tabs
-      groupsByWorktree[workspaceKey] = groups
+      unifiedTabs[workspaceKey] = tabs
+      tabGroups[workspaceKey] = groups
       activeGroupIdByWorktree[workspaceKey] = workspace.activeGroupId ?? groups[0].id
-      layoutByWorktree[workspaceKey] = workspace.layout ?? { type: 'leaf', groupId: groups[0].id }
+      tabGroupLayouts[workspaceKey] = workspace.layout ?? { type: 'leaf', groupId: groups[0].id }
       activeTabTypeByWorktree[workspaceKey] = 'agent-session'
     }
   }
 
-  useAppStore.setState({
-    unifiedTabsByWorktree,
-    groupsByWorktree,
+  const activeTabId: WorkspaceSessionState['activeTabId'] = null
+  const tabsByWorktree: WorkspaceSessionState['tabsByWorktree'] = {}
+  const activeTabIdByWorktree: WorkspaceSessionState['activeTabIdByWorktree'] = {}
+  const terminalLayoutsByTabId: WorkspaceSessionState['terminalLayoutsByTabId'] = {}
+  const session: WorkspaceSessionState = {
+    activeRepoId: null,
+    activeWorktreeId: null,
+    activeTabId,
+    activeTabIdByWorktree,
+    tabsByWorktree,
+    terminalLayoutsByTabId,
+    unifiedTabs,
+    tabGroups,
+    tabGroupLayouts,
     activeGroupIdByWorktree,
-    layoutByWorktree,
-    activeTabTypeByWorktree,
+    activeTabTypeByWorktree
+  }
+  useAppStore.getState().hydrateTabsSession(session, {
+    additionalValidWorkspaceKeys: collectFolderWorkspaceKeysFromSession(session)
+  })
+  useAppStore.setState({
     activeView: 'terminal',
     workspaceSessionReady: true,
     hydrationSucceeded: true
@@ -132,7 +150,7 @@ export function buildBotViewWindowPayload(
   bots: readonly BotViewBotRef[]
 ): BotViewWindowPayload {
   const workspaces: Record<string, BotViewPersistedWorkspace> = {}
-  for (const [workspaceKey, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  for (const [workspaceKey, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
     const persistedTabs: BotViewPersistedTab[] = []
     const keptIds = new Set<string>()
     for (const tab of tabs) {
