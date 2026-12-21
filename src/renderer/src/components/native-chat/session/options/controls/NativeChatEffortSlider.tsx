@@ -115,37 +115,42 @@ export function NativeChatEffortSlider({
   // The label rises while a pointer holds the thumb or the keyboard drives it.
   const open = !off && current !== undefined && (drag !== null || keyFocus)
 
+  // Layout sizes, not getBoundingClientRect(): that includes a popover's entrance scale, which a
+  // ResizeObserver never reports changing, so the outline would stay drawn at the scaled size.
+  // One pixel over `offsetWidth`, which rounds down, so the label never truncates by a fraction.
+  const measureLabel = (): void => {
+    const level = levelSizer.current ? levelSizer.current.offsetWidth + 1 : 0
+    if (level > 1) {
+      setLabelSize({ full: (fullSizer.current?.offsetWidth ?? 0) + 1, level })
+    }
+  }
   useLayoutEffect(() => {
     const element = track.current
     if (!element) {
       return
     }
-    const measure = (): void => {
-      const rect = element.getBoundingClientRect()
-      if (rect.width > 0 && rect.height > 0) {
-        setSize({ width: rect.width, height: rect.height })
+    const measure = (width: number, height: number): void => {
+      if (width > 0 && height > 0) {
+        setSize({ width, height })
       }
     }
-    measure()
+    measure(element.offsetWidth, element.offsetHeight)
     if (typeof ResizeObserver === 'undefined') {
       return
     }
-    const observer = new ResizeObserver(measure)
+    // A chat UI size change resizes the track and the label's text together.
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry?.borderBoxSize?.[0]
+      measure(box?.inlineSize ?? element.offsetWidth, box?.blockSize ?? element.offsetHeight)
+      measureLabel()
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
 
   const labelText = current ? `${contextLabel ?? ''}\u0000${current.name ?? current.label}` : ''
   const measured = size.width > 0
-  useLayoutEffect(() => {
-    // Rounded up from the fractional width; `offsetWidth` rounds down and the label would truncate.
-    const widthOf = (element: HTMLElement | null): number =>
-      element ? Math.ceil(element.getBoundingClientRect().width) : 0
-    const level = widthOf(levelSizer.current)
-    if (level > 0) {
-      setLabelSize({ full: widthOf(fullSizer.current), level })
-    }
-  }, [labelText, measured])
+  useLayoutEffect(measureLabel, [labelText, measured])
 
   // Geometry in pixels from the measured track; the thumb is a circle at rest and stretches while held.
   const h = size.height
