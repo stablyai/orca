@@ -1,5 +1,6 @@
-import type { PhrasingContent } from 'mdast'
-import { Fragment, type ReactNode } from 'react'
+import type { Mention, PhrasingContent } from 'mdast'
+import { createElement, Fragment, useContext, type ReactNode } from 'react'
+import { MobileMarkdownBotAvatarContext } from './mobile-markdown-mentions'
 import type { TextProps } from 'react-native'
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
 import { openExternalLink } from '../../../platform/external-links/external-link'
@@ -32,6 +33,11 @@ export type MarkdownInlineContext = {
 }
 
 type SpanStyle = TextProps['style']
+
+function MentionAvatar({ bot, scale }: { bot: NonNullable<Mention['bot']>; scale: number }) {
+  const Avatar = useContext(MobileMarkdownBotAvatarContext)
+  return Avatar ? createElement(Avatar, { ...bot, size: Math.round(14 * scale) }) : null
+}
 
 // Send web/mail links to system handler; desktop-compatible file:/scheme-less targets go to onOpenFile.
 export function openMarkdownHref(
@@ -255,6 +261,7 @@ function renderPhrasing(
     case 'mention':
       return (
         <MarkdownText key={key} style={[outer, ctx.styles.mention]}>
+          {node.bot ? <MentionAvatar bot={node.bot} scale={ctx.textScale} /> : null}
           {node.value}
         </MarkdownText>
       )

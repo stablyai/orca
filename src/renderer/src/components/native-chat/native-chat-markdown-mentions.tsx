@@ -1,12 +1,16 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import type { ExtraProps } from 'react-markdown'
+import { Bot, BotOff } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { NativeChatBotMentionTargetContext } from './native-chat-room-context'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { botGroupMentionSegments } from '../../../../shared/bots/bot-group-mentions'
 import {
   BOT_CHAT_MENTION_PREFIX,
   botChatIdLabel,
-  botMentionLabel,
-  botMentionTokens
+  botMentionAt,
+  botMentionPillLabel,
+  type BotMention
 } from '../../../../shared/bots/bot-mention-context'
 import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
 import {
@@ -48,6 +52,9 @@ export const NativeChatMentionEveryoneContext = createContext(true)
 
 // Hast property sanitize must let through to the span renderer.
 const MENTION_PROPERTY = 'dataOrcaMention'
+const BOT_PROPERTY = 'dataOrcaBot'
+const SERVER_PROPERTY = 'dataOrcaBotServer'
+const CLIENT_PROPERTY = 'dataOrcaBotClient'
 const BOT_CHAT_PROPERTY = 'dataOrcaBotChat'
 const SKIPPED = new Set([
   'code',
@@ -67,13 +74,19 @@ type MarkdownNode = {
   children?: MarkdownNode[]
 }
 
-function mentionNode(text: string, chat?: string): MarkdownNode {
+function mentionNode(text: string, bot?: BotMention): MarkdownNode {
   return {
     type: 'text',
     value: text,
     data: {
       hName: 'span',
-      hProperties: { [MENTION_PROPERTY]: 'true', ...(chat ? { [BOT_CHAT_PROPERTY]: chat } : {}) }
+      hProperties: {
+        [MENTION_PROPERTY]: 'true',
+        ...(bot && { [BOT_PROPERTY]: bot.id }),
+        ...(bot?.chatId && { [BOT_CHAT_PROPERTY]: bot.chatId }),
+        ...(bot?.server && { [SERVER_PROPERTY]: bot.server }),
+        ...(bot?.client && { [CLIENT_PROPERTY]: bot.client })
+      }
     }
   }
 }
@@ -91,13 +104,11 @@ function pickedBot(node: MarkdownNode, source: string): MarkdownNode | null {
   if (node.type !== 'link' || start?.offset === undefined || end?.offset === undefined) {
     return null
   }
-  const [token] = botMentionTokens(source.slice(start.offset, end.offset))
-  if (!token) {
+  const token = botMentionAt(source, start.offset)
+  if (!token || token.end !== end.offset) {
     return null
   }
-  return token.chatId
-    ? mentionNode(botMentionLabel(token), `${token.id}/${token.chatId}`)
-    : mentionNode(botMentionLabel(token))
+  return mentionNode(botMentionPillLabel(token), token)
 }
 
 function plainText(node: MarkdownNode): string {
@@ -140,11 +151,27 @@ const MENTION_CHIP = 'rounded-sm bg-accent px-0.5 font-medium text-foreground'
 
 function MentionSpan({
   node: _node,
-  'data-orca-bot-chat': chat,
+  'data-orca-bot': id,
+  'data-orca-bot-chat': chatId,
+  'data-orca-bot-server': server,
+  'data-orca-bot-client': client,
   ...props
-}: SpanProps & { 'data-orca-bot-chat'?: string }): React.JSX.Element {
-  if (chat) {
-    return <BotChatMentionChip {...props} chat={chat} />
+}: SpanProps & {
+  'data-orca-bot'?: string
+  'data-orca-bot-chat'?: string
+  'data-orca-bot-server'?: string
+  'data-orca-bot-client'?: string
+}): React.JSX.Element {
+  if (id && typeof props.children === 'string') {
+    return (
+      <BotMentionChip
+        id={id}
+        server={server}
+        client={client}
+        chatId={chatId}
+        text={props.children}
+      />
+    )
   }
   return 'data-orca-mention' in props ? (
     <span {...props} className={MENTION_CHIP} />
@@ -153,27 +180,42 @@ function MentionSpan({
   )
 }
 
-/** `@Bot › Chat`: the bot's name as the token saved it, the chat's title as it reads now. */
-function BotChatMentionChip({
-  chat,
-  children,
-  ...props
-}: ComponentPropsWithoutRef<'span'> & { chat: string }): React.JSX.Element {
+/** Keep the sent name even after a rename; the picture and chat title follow the picked ids. */
+function BotMentionChip({
+  id,
+  server,
+  client,
+  chatId,
+  text
+}: Omit<BotMention, 'name'> & { text: string }): React.JSX.Element {
+  const target = useContext(NativeChatBotMentionTargetContext)(id, server, client)
   const title = useContext(NativeChatBotChatTitleContext)
-  const [botId = '', chatId = ''] = chat.split('/')
-  // The text is `@<name> › chat <id start>`; the name part stays, the chat part reads by id.
-  const fallback = ` › ${botChatIdLabel(chatId)}`
-  const text = typeof children === 'string' ? children : ''
+  const fallback = chatId ? ` › ${botChatIdLabel(chatId)}` : ''
+  const Icon = target === null ? BotOff : Bot
+  const label =
+    chatId && title && text.endsWith(fallback) ? (
+      <>
+        {text.slice(0, -fallback.length)} › {title(id, chatId) ?? botChatIdLabel(chatId)}
+      </>
+    ) : (
+      text
+    )
   return (
-    <span {...props} className={MENTION_CHIP}>
-      {title && text.endsWith(fallback) ? (
-        <>
-          {text.slice(0, -fallback.length)} › {title(botId, chatId)}
-        </>
-      ) : (
-        children
-      )}
-    </span>
+    // Flex children introduce line breaks when copying a selection across the pill.
+    <Badge
+      variant="promptPill"
+      data-orca-mention="true"
+      dir="ltr"
+      className="relative inline-block align-middle"
+    >
+      <span
+        aria-hidden
+        className="absolute top-1/2 left-1.5 flex size-3.5 -translate-y-1/2 items-center justify-center select-none [&>span]:absolute"
+      >
+        {target?.avatar ?? <Icon className="size-3" />}
+      </span>
+      <span className="inline-block max-w-full truncate pl-4.5 align-top">{label}</span>
+    </Badge>
   )
 }
 
@@ -194,7 +236,9 @@ export function createNativeChatMentionExtension(
         splitMentions(tree, names, everyone, String(file.value), slackMentions)
       }
     ],
-    sanitizeAttributes: { span: [MENTION_PROPERTY, BOT_CHAT_PROPERTY] },
+    sanitizeAttributes: {
+      span: [MENTION_PROPERTY, BOT_PROPERTY, BOT_CHAT_PROPERTY, SERVER_PROPERTY, CLIENT_PROPERTY]
+    },
     components: { span: MentionSpan }
   }
 }

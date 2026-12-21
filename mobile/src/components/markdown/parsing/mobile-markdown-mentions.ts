@@ -1,9 +1,11 @@
-import { createContext } from 'react'
+import { createContext, type ComponentType } from 'react'
+import type { Mention } from 'mdast'
+import type MarkdownIt from 'markdown-it'
 import {
-  BOT_CHAT_MENTION_PREFIX,
-  botMentionLabel
+  botMentionAt,
+  botMentionPillLabel
 } from '../../../../../src/shared/bots/bot-mention-context'
-import { BOT_ADDRESS_PREFIX } from '../../../../../src/shared/bot-roster'
+import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import {
   SLACK_MENTION_HREF,
   type SlackPeople
@@ -11,6 +13,44 @@ import {
 
 /** The Slack people the chat knows; with them, Slack's `<@U…>` tokens in its text draw as names. */
 export const MobileMarkdownSlackPeopleContext = createContext<SlackPeople | null>(null)
+
+export const MobileMarkdownBotAvatarContext = createContext<ComponentType<
+  NonNullable<Mention['bot']> & { size: number }
+> | null>(null)
+
+// Read the picked name before Markdown turns its punctuation into formatting.
+export function mobileBotMentions(markdown: MarkdownIt): void {
+  markdown.inline.ruler.before('link', 'bot_mention', (state, silent) => {
+    if (!state.src.startsWith('[Bot: ', state.pos)) {
+      return false
+    }
+    const picked = botMentionAt(state.src, state.pos)
+    if (!picked || picked.end > state.posMax) {
+      return false
+    }
+    if (!silent) {
+      const token = state.push('bot_mention', '', 0)
+      token.content = botMentionPillLabel(picked)
+      token.attrSet('name', picked.name)
+      if (!picked.server && !picked.client) {
+        token.attrSet('localId', picked.id)
+      }
+    }
+    state.pos = picked.end
+    return true
+  })
+}
+
+export function botMentionNode(token: Token): Mention {
+  return {
+    type: 'mention',
+    value: token.content,
+    bot: {
+      name: token.attrGet('name') ?? token.content,
+      localId: token.attrGet('localId') ?? undefined
+    }
+  }
+}
 
 type MarkdownNode = { type: string; value?: string; url?: string; children?: MarkdownNode[] }
 
@@ -28,29 +68,6 @@ export function drawMobileMarkdownSlackMentions(node: MarkdownNode): void {
       return { type: 'mention', value: plainText(child) }
     }
     drawMobileMarkdownSlackMentions(child)
-    return child
-  })
-}
-
-const BOT_TOKEN_TEXT = 'Bot: '
-
-/** A picked bot's `[Bot: <name>](bot:<id>)`, or one of its chats', drawn as the desktop's `@` chip. */
-export function drawMobileMarkdownBotMentions(node: MarkdownNode): void {
-  if (!node.children) {
-    return
-  }
-  node.children = node.children.map((child) => {
-    const text = child.type === 'link' ? plainText(child) : ''
-    const url = child.url ?? ''
-    if (
-      text.startsWith(BOT_TOKEN_TEXT) &&
-      (url.startsWith(BOT_ADDRESS_PREFIX) || url.startsWith(BOT_CHAT_MENTION_PREFIX))
-    ) {
-      const name = text.slice(BOT_TOKEN_TEXT.length)
-      const chatId = url.startsWith(BOT_CHAT_MENTION_PREFIX) ? url.split('/')[1] : undefined
-      return { type: 'mention', value: botMentionLabel({ name, chatId }) }
-    }
-    drawMobileMarkdownBotMentions(child)
     return child
   })
 }

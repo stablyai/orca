@@ -24,11 +24,14 @@ export const BOT_INLINE_FACE = 48
 export function MobileBotAvatar({
   avatar,
   size = 16,
-  circular = false
+  circular = false,
+  inline = false
 }: {
   avatar: MobileBotAvatarSource
   size?: number
   circular?: boolean
+  /** Inside selectable prose, keep the tile and letter out of the copied text flow. */
+  inline?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const upload = useBotAvatarUpload(
@@ -36,7 +39,13 @@ export function MobileBotAvatar({
     avatar.kind === 'upload' ? avatar.avatar : null,
     avatar.kind === 'upload' ? avatar.hostKey : undefined
   )
-  const frame = { width: size, height: size, borderRadius: circular ? size / 2 : size / 4 }
+  const position = inline ? ('absolute' as const) : undefined
+  const frame = {
+    width: size,
+    height: size,
+    borderRadius: circular ? size / 2 : size / 4,
+    position
+  }
   const picture = (uri: string) => (
     <Image source={{ uri }} style={[styles.tile, frame]} accessibilityIgnoresInvertColors />
   )
@@ -49,7 +58,9 @@ export function MobileBotAvatar({
   if (avatar.kind !== 'mascot') {
     return (
       <View style={[styles.tile, frame]}>
-        <Text style={[styles.letter, { fontSize: Math.round(size * 0.6) }]}>{avatar.text}</Text>
+        <Text style={[styles.letter, { fontSize: Math.round(size * 0.6), position }]}>
+          {avatar.text}
+        </Text>
       </View>
     )
   }

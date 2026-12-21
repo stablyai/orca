@@ -17,8 +17,7 @@ import {
 import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,
-  NativeChatMentionEveryoneContext,
-  NativeChatMentionNamesContext
+  NativeChatMentionEveryoneContext
 } from '../native-chat/native-chat-markdown-mentions'
 import { useBotChatMentionTitle } from './BotChatMentionTitle'
 import { useNativeChatTabOwnerWorktreeId } from '../native-chat/pane/ownership/use-native-chat-tab-owner'
@@ -142,7 +141,7 @@ export function useBotChatComposerRoom(
 
 const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null
 
-/** `@` lists the owner's bots, which render as chips, as in a group room. */
+/** Workspace chats bind picked bots by id. Only group rooms address members by typed name. */
 export function BotChatRoom({
   tabId,
   sessionId,
@@ -191,23 +190,18 @@ export function BotWorkspaceChatRoom({
   // Bots a draft names show as they are now, room or not: deleted, paused or renamed.
   const mentionTargets = useBotMentionTargets(hostId)
   const chatTitle = useBotChatMentionTitle(hostId)
-  // Keyed by the names so transcript markdown keeps its extension across polls.
-  const key = room?.mentions.map((mention) => mention.name).join('\n') ?? ''
-  const names = useMemo(() => (key ? key.split('\n') : null), [key])
   // No group here, so `@everyone` is plain text.
   return (
     <NativeChatMentionEveryoneContext.Provider value={false}>
-      <NativeChatMentionNamesContext.Provider value={names}>
-        <NativeChatBotChatRoomContext.Provider value={room}>
-          <NativeChatBotMentionTargetContext.Provider value={mentionTargets}>
-            <NativeChatBotChatPickerContext.Provider value={picker}>
-              <NativeChatBotChatTitleContext.Provider value={chatTitle}>
-                {children}
-              </NativeChatBotChatTitleContext.Provider>
-            </NativeChatBotChatPickerContext.Provider>
-          </NativeChatBotMentionTargetContext.Provider>
-        </NativeChatBotChatRoomContext.Provider>
-      </NativeChatMentionNamesContext.Provider>
+      <NativeChatBotChatRoomContext.Provider value={room}>
+        <NativeChatBotMentionTargetContext.Provider value={mentionTargets}>
+          <NativeChatBotChatPickerContext.Provider value={picker}>
+            <NativeChatBotChatTitleContext.Provider value={chatTitle}>
+              {children}
+            </NativeChatBotChatTitleContext.Provider>
+          </NativeChatBotChatPickerContext.Provider>
+        </NativeChatBotMentionTargetContext.Provider>
+      </NativeChatBotChatRoomContext.Provider>
     </NativeChatMentionEveryoneContext.Provider>
   )
 }
