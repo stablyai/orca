@@ -298,7 +298,7 @@ export function keptRows(
       executionHost: place.executionHost,
       hostLabel: place.hostLabel,
       title,
-      // Nothing names the computer on the row, so the line says why it's dimmed.
+      // The row adds its computer's name, so the line says why its picture is dimmed.
       preview: offline ? botsOfflineWord(t) : '',
       age: offline && at > 0 ? formatTimeAgo(at, now, t) : null,
       unread: false,
