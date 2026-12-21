@@ -300,7 +300,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,
-      terminalOpenRelayDir: await terminalOpenRelayDirFor(hasPairedRemoteClients, userDataPath),
+      terminalOpenRelayDir: await terminalOpenRelayDirFor(deps.runtime, userDataPath),
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false,
       deferGitConfigGuardToDaemon:
         args.provider.supportsGitCredentialGuardHost?.(sessionId) === true

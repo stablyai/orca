@@ -2,7 +2,7 @@ import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { DeviceRegistry } from './pairing/device-registry'
-import { isPairedRemoteClientDevice } from './pairing/device-entry'
+import { isPairedMobileDevice, isPairedRemoteClientDevice } from './pairing/device-entry'
 import { hasPersistedPairedRemoteClients } from './pairing/device-registry-file-read'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
@@ -24,13 +24,15 @@ import {
 export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
   constructor(options: OrcaRuntimeRpcServerOptions) {
     super(options)
-    this.runtime.setHasPairedRemoteClients?.(() =>
-      this.deviceRegistry
-        ? this.deviceRegistry.listDevices({ fresh: true }).some(isPairedRemoteClientDevice)
+    this.runtime.setHasPairedRemoteClients?.((scope) => {
+      // A phone paired on this computer (a simulator) still shows terminal previews.
+      const matches = scope === 'mobile' ? isPairedMobileDevice : isPairedRemoteClientDevice
+      return this.deviceRegistry
+        ? this.deviceRegistry.listDevices({ fresh: true }).some(matches)
         : this.enableWebSocket && !this.pairingInitializationFailure
-          ? hasPersistedPairedRemoteClients(this.userDataPath)
+          ? hasPersistedPairedRemoteClients(this.userDataPath, matches)
           : false
-    )
+    })
   }
 
   /** A channel closes like its stream's own socket would: its stream cleanups, then its handlers. */

@@ -120,7 +120,7 @@ export function configureLocalPtyProvider(args: {
       ])
     await readPersistedWindowsPathSegmentsAsync()
     const terminalOpenRelayDir = await terminalOpenRelayDirFor(
-      hasPairedRemoteClients,
+      runtime,
       getAppEnvironment().getPath('userData')
     )
     const env = buildPtyHostEnv(id, baseEnv, {

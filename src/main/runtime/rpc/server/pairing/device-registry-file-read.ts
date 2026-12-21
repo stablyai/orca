@@ -67,7 +67,10 @@ export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFile
 }
 
 /** Async read-only check before DeviceRegistry boots so startup PTYs see existing paired remote clients (#74772). */
-export async function hasPersistedPairedRemoteClients(userDataPath: string): Promise<boolean> {
+export async function hasPersistedPairedRemoteClients(
+  userDataPath: string,
+  matches: (device: DeviceEntry) => boolean = isPairedRemoteClientDevice
+): Promise<boolean> {
   try {
     const parsed: unknown = JSON.parse(
       await readFile(join(userDataPath, DEVICE_REGISTRY_FILENAME), 'utf-8')
@@ -77,7 +80,7 @@ export async function hasPersistedPairedRemoteClients(userDataPath: string): Pro
     }
     return parsed.some((raw) => {
       const device = normalizeLoadedDeviceRow(raw)
-      return device !== null && device.ephemeral !== true && isPairedRemoteClientDevice(device)
+      return device !== null && device.ephemeral !== true && matches(device)
     })
   } catch {
     return false

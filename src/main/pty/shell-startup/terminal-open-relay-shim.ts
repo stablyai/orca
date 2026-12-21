@@ -75,14 +75,15 @@ export function prepareTerminalOpenRelayShimDir(
   return pending
 }
 
-/** The relay folder for a new terminal, prepared only while a phone is paired. */
-export function terminalOpenRelayDirFor(
-  hasPairedRemoteClients: boolean,
+/** The relay folder for a new terminal, prepared only while a phone is paired: a paired desktop alone never sees the
+ *  preview, so it gets no shim and no relay process. */
+export async function terminalOpenRelayDirFor(
+  runtime: { hasPairedRemoteClients?: (scope?: 'mobile') => Promise<boolean> } | null | undefined,
   userDataPath: string
 ): Promise<string | null> {
-  return hasPairedRemoteClients
+  return (await runtime?.hasPairedRemoteClients?.('mobile')) === true
     ? prepareTerminalOpenRelayShimDir(userDataPath)
-    : Promise.resolve(null)
+    : null
 }
 
 async function writeRelayShim(dir: string, tool: RelayTool): Promise<boolean> {
