@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { terminalLayoutSnapshotSchema } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-snapshot-schema'
-import { PTY_A, TAB_ID, setupMainOwnedWorkspace } from './main-owned-workspace-runtime-fixture'
+import {
+  LEAF_A,
+  PTY_A,
+  TAB_ID,
+  setupMainOwnedWorkspace
+} from './main-owned-workspace-runtime-fixture'
 
 async function heldPhoneFitWithDesktopViewer(mobileAutoRestoreFitMs?: number) {
   const workspace = await setupMainOwnedWorkspace({ mobileAutoRestoreFitMs })
@@ -22,6 +27,27 @@ async function heldPhoneFitWithDesktopViewer(mobileAutoRestoreFitMs?: number) {
   await runtime.applyMobileDisplayMode(PTY_A)
   expect(sizes.get(PTY_A)).toEqual({ cols: 45, rows: 20 })
   return { ...workspace, size: () => sizes.get(PTY_A) }
+}
+
+async function restartedPhoneFit() {
+  const first = await heldPhoneFitWithDesktopViewer()
+  first.runtime.onClientDisconnected('phone')
+  await first.runtime.flushPaneGrids()
+  const layout = terminalLayoutSnapshotSchema.parse(first.session().terminalLayoutsByTabId[TAB_ID])
+  const { runtime, setSession, session } = await setupMainOwnedWorkspace()
+  setSession({ ...session(), terminalLayoutsByTabId: { [TAB_ID]: layout } })
+  let grid = { cols: 45, rows: 20 }
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    getSize: () => grid,
+    resize: (_, cols, rows) => {
+      grid = { cols, rows }
+      return true
+    }
+  })
+  return { runtime, size: () => grid, session }
 }
 
 describe('phone fit hold with a remote desktop viewer attached', () => {
@@ -73,38 +99,39 @@ describe('phone fit hold with a remote desktop viewer attached', () => {
   it.each(['phone', 'preview'])(
     'resumes a saved phone grid when %s reconnects first',
     async (firstViewer) => {
-      const first = await heldPhoneFitWithDesktopViewer()
-      first.runtime.onClientDisconnected('phone')
-      await first.runtime.flushPaneGrids()
-      const layout = terminalLayoutSnapshotSchema.parse(
-        first.session().terminalLayoutsByTabId[TAB_ID]
-      )
-      const { runtime, setSession, session } = await setupMainOwnedWorkspace()
-      setSession({ ...session(), terminalLayoutsByTabId: { [TAB_ID]: layout } })
-      let grid = { cols: 45, rows: 20 }
-      runtime.setPtyController({
-        write: () => true,
-        kill: () => true,
-        getForegroundProcess: async () => null,
-        getSize: () => grid,
-        resize: (_, cols, rows) => {
-          grid = { cols, rows }
-          return true
-        }
-      })
+      const { runtime, size } = await restartedPhoneFit()
       if (firstViewer === 'preview') {
         await runtime.updateRemoteDesktopViewer(PTY_A, 'board', 'dashboard-preview:board', 119, 35)
-        expect(grid).toEqual({ cols: 45, rows: 20 })
+        expect(size()).toEqual({ cols: 45, rows: 20 })
       }
       await runtime.handleMobileSubscribe(PTY_A, 'phone', { cols: 47, rows: 21 })
-      expect(grid).toEqual({ cols: 47, rows: 21 })
+      expect(size()).toEqual({ cols: 47, rows: 21 })
       runtime.onClientDisconnected('phone')
       await runtime.reclaimTerminalForDesktop(PTY_A)
-      expect(grid).toEqual(
+      expect(size()).toEqual(
         firstViewer === 'preview' ? { cols: 119, rows: 35 } : { cols: 120, rows: 32 }
       )
     }
   )
+
+  it.each(['preview', 'host'])('restores the %s grid before a phone reconnects', async (target) => {
+    const { runtime, size } = await restartedPhoneFit()
+    if (target === 'preview') {
+      await runtime.updateRemoteDesktopViewer(PTY_A, 'board', 'dashboard-preview:board', 119, 35)
+    }
+    expect(await runtime.reclaimTerminalForDesktop(PTY_A)).toBe(true)
+    expect(size()).toEqual(target === 'preview' ? { cols: 119, rows: 35 } : { cols: 120, rows: 32 })
+  })
+
+  it('clears the saved phone hold when the desktop takes the same grid', async () => {
+    const { runtime, session } = await restartedPhoneFit()
+    await runtime.updateDesktopViewport(PTY_A, { cols: 45, rows: 20 })
+    await runtime.flushPaneGrids()
+    expect(session().terminalLayoutsByTabId[TAB_ID].lastGridsByLeafId?.[LEAF_A]).toEqual({
+      cols: 45,
+      rows: 20
+    })
+  })
 
   it('ignores a departing socket after another phone has taken control', async () => {
     const { runtime, size } = await heldPhoneFitWithDesktopViewer(5_000)

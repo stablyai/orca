@@ -83,6 +83,8 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     const modeChanged = (prev?.kind ?? 'desktop') !== target.kind
 
     const prevFitOverride = this.terminalFitOverrides.get(ptyId) ?? null
+    const releasesSavedFit =
+      !prev && target.kind !== 'phone' && !!this.savedPhoneFitBaseline(ptyId, currentSize)
 
     // Tentative writes — the resize is the point of no return.
     this.layouts.set(ptyId, next)
@@ -136,7 +138,8 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     }
 
     // Publish remote-desktop ownership even at equal geometry; also notify on override changes to repair inconsistent held banners (#7588).
-    const overrideChanged = (prevFitOverride != null) !== (target.kind === 'phone')
+    const overrideChanged =
+      releasesSavedFit || (prevFitOverride != null) !== (target.kind === 'phone')
     if (dimsChanged || overrideChanged) {
       this.notePaneGrid(ptyId, target.cols, target.rows)
     }

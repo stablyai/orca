@@ -13,7 +13,8 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
   // Hold desktop mode across passive phone resubscribes; explicit mobile open or input reclaims it (#28487, #58757).
   async reclaimTerminalForDesktop(ptyId: string): Promise<boolean> {
     this.cancelPendingDriverMutations(ptyId)
-    if (this.isMobileSubscriberActive(ptyId)) {
+    const savedBaseline = this.savedPhoneFitBaseline(ptyId)
+    if (!savedBaseline && this.isMobileSubscriberActive(ptyId)) {
       this.holdMobileDisplayModeForDesktopRestore(ptyId)
       await this.applyMobileDisplayMode(ptyId)
       if (this.getMobileDisplayMode(ptyId) !== 'desktop') {
@@ -26,17 +27,8 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
       return true
     }
     const heldOverride = this.terminalFitOverrides.get(ptyId)
-    if (heldOverride && this.remoteDesktopFloor.hasLayoutState(ptyId)) {
-      const pending = this.pendingRestoreTimers.get(ptyId)
-      if (pending) {
-        clearTimeout(pending.timer)
-        this.pendingRestoreTimers.delete(ptyId)
-      }
-      const softLeaver = this.pendingSoftLeavers.get(ptyId)
-      if (softLeaver) {
-        clearTimeout(softLeaver.timer)
-        this.pendingSoftLeavers.delete(ptyId)
-      }
+    // The floor can apply the first layout after restart, using the saved baseline if no preview owns it.
+    if (savedBaseline || (heldOverride && this.remoteDesktopFloor.hasLayoutState(ptyId))) {
       this.setDriver(ptyId, { kind: 'idle' })
       this.holdMobileDisplayModeForDesktopRestore(ptyId)
       const converged = await this.applyRemoteDesktopLayout(ptyId)
@@ -47,7 +39,8 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
         // Explicit take-back always clears the lock; resize convergence is
         // best-effort and the desktop renderer will retry on its next frame.
         this.releaseDesktopTakeBack(ptyId)
-        return true
+        // Failed resizes leave the persisted grid intact, so a saved hold still needs Restore.
+        return savedBaseline === undefined
       }
       this.setDriver(ptyId, { kind: 'desktop' })
       return true
