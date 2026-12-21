@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
@@ -32,9 +33,9 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 export function registerRepoUpdateHandler(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'repos:update',
@@ -79,6 +80,7 @@ export function registerRepoUpdateHandler(
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
           browserProfileId?: string | null
+          importedExternalWorktreePathsBase?: string[]
         }
       }
     ): Promise<Repo | null> => {
@@ -236,13 +238,16 @@ export function registerRepoUpdateHandler(
           delete updates.externalWorktreeInboxBaselinePaths
         }
       }
-      if (
-        'importedExternalWorktreePaths' in updates &&
-        updates.importedExternalWorktreePaths !== undefined
-      ) {
-        const value = updates.importedExternalWorktreePaths as unknown
-        if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
-          delete updates.importedExternalWorktreePaths
+      for (const key of [
+        'importedExternalWorktreePaths',
+        'importedExternalWorktreePathsBase'
+      ] as const) {
+        const value: unknown = updates[key]
+        if (
+          value !== undefined &&
+          (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string'))
+        ) {
+          delete updates[key]
         }
       }
       // Null clears Source Control AI; retain the field as undefined for the store update.

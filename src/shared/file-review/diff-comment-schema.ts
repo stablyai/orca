@@ -57,6 +57,7 @@ export const DiffCommentSchema = lazyZodSchema(() =>
     oldPath: z.string().optional(),
     diffIdentity: z.string().optional(),
     reviewedCommit: ReviewedCommitSchema.optional(),
+    unstagedDiffContentId: z.string().optional(),
     side: z.literal('modified')
   })
 )

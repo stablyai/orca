@@ -224,7 +224,14 @@ export function openReportContinuationStore() {
     }
   }
 
-  function buildRealWorkerDoneBody(): AgentJournalMessageItem {
+  function buildRealWorkerDoneBody(options?: {
+    turnSource?: 'connector' | null
+    answerDeliveryId?: string | null
+    workerHandle?: string
+    subject?: string
+  }): AgentJournalMessageItem {
+    const workerHandle = options?.workerHandle ?? 'worker_00000001'
+    const turnSource = options?.turnSource === undefined ? 'connector' : options.turnSource
     const run = orchDb.createRun({
       objective: 'Finish example task',
       coordinatorHandle: null,
@@ -234,15 +241,20 @@ export function openReportContinuationStore() {
     const task = orchDb.createTask({ runId: run.id, spec: 'Implement example change' })
     const dispatch = orchDb.createDispatchContext({
       taskId: task.id,
-      assigneeHandle: 'worker_00000001',
-      creator: { kind: 'session', orcaSessionId: SESSION_ID, turnSource: 'connector' },
+      assigneeHandle: workerHandle,
+      creator: {
+        kind: 'session',
+        orcaSessionId: SESSION_ID,
+        ...(turnSource ? { turnSource } : {}),
+        ...(options?.answerDeliveryId ? { answerDeliveryId: options.answerDeliveryId } : {})
+      },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
     const message = orchDb.insertMessage({
       runId: run.id,
-      from: 'worker_00000001',
+      from: workerHandle,
       to: `run:${run.id}`,
-      subject: 'PR #123 ready for review',
+      subject: options?.subject ?? 'PR #123 ready for review',
       body: 'PR #123 checks passed on head abc1234.',
       type: 'worker_done',
       payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' }),
@@ -254,7 +266,7 @@ export function openReportContinuationStore() {
       dispatchId: null,
       message,
       cliCommand: 'orca',
-      senderSnapshot: () => ({ name: 'worker_00000001', agent: 'antigravity' }),
+      senderSnapshot: () => ({ name: workerHandle, agent: 'antigravity' }),
       followUp: undefined,
       sessionId: SESSION_ID,
       conversationPlace: (from) => chatMailPlace(store, SESSION_ID, from)

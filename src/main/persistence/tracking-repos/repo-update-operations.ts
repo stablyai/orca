@@ -7,6 +7,7 @@ import {
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 
 import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/worktree/visibility/external-worktree-visibility'
+import { applyExternalWorktreeImport } from '../../../shared/worktree/visibility/external-worktree-inbox'
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
@@ -21,7 +22,7 @@ export type RepoUpdateMutationOperations = {
     Partial<Pick<PersistedState, 'settings'>>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   syncProjectHostSetupCompatibilityState: () => void
-  scheduleSave: () => void
+  scheduleSave: (options?: { preservesRoutingCatalog?: boolean }) => void
   hydrateRepo: (repo: Repo) => Repo
 }
 
@@ -80,8 +81,8 @@ export class RepoUpdatePersistenceOperations {
     this.operations.syncProjectHostSetupCompatibilityState()
   }
 
-  private scheduleSave(): void {
-    this.operations.scheduleSave()
+  private scheduleSave(options?: { preservesRoutingCatalog?: boolean }): void {
+    this.operations.scheduleSave(options)
   }
 
   private hydrateRepo(repo: Repo): Repo {
@@ -114,10 +115,12 @@ export class RepoUpdatePersistenceOperations {
         | 'externalWorktreeVisibilityPromptDismissedAt'
         | 'externalWorktreeInboxBaselinePaths'
         | 'importedExternalWorktreePaths'
+        | 'forgottenWorktreePaths'
         | 'customWorktreeVisibilitySources'
         | 'worktreeVisibilitySourcePreferences'
         | 'projectGroupId'
         | 'projectHostSetupMethod'
+        | 'linkedFolderProjectId'
       >
     > & {
       projectGroupOrder?: number | null
@@ -129,6 +132,7 @@ export class RepoUpdatePersistenceOperations {
       hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
       browserProfileId?: string | null
+      importedExternalWorktreePathsBase?: string[]
     }
   ): Repo | null {
     const repo = findRepoRowForHostScopedWrite(
@@ -139,12 +143,19 @@ export class RepoUpdatePersistenceOperations {
     if (!repo) {
       return null
     }
+    const bound = repo.linkedFolderProjectId
+    if (bound && 'linkedFolderProjectId' in updates && updates.linkedFolderProjectId !== bound) {
+      throw new Error('This folder is already linked to another project.')
+    }
     assertKindChangeKeepsFolderWorkspaces(repo, updates.kind, this.state.worktreeMeta)
     if (updates.kind === 'folder' && !isFolderRepo(repo)) {
       repo.hadGitWorktreeCatalog = true
     }
     const previousGhAccount = repo.ghAccount
+    const previousExecutionHostId = getRepoExecutionHostId(repo)
+    const previousKind = repo.kind
     const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
+    applyExternalWorktreeImport(repo, sanitizedUpdates)
     if (
       'executionHostId' in updates &&
       getRepoExecutionHostId({ ...repo, ...updates }) !== getRepoExecutionHostId(repo)
@@ -296,9 +307,11 @@ export class RepoUpdatePersistenceOperations {
       }
     }
     Object.assign(repo, sanitizedUpdates)
+    const preservesRoutingCatalog =
+      getRepoExecutionHostId(repo) === previousExecutionHostId && repo.kind === previousKind
     this.bumpLocalWorktreeScanGeneration(repo.id)
     this.syncProjectHostSetupCompatibilityState()
-    this.scheduleSave()
+    this.scheduleSave(preservesRoutingCatalog ? { preservesRoutingCatalog: true } : undefined)
     return this.hydrateRepo(repo)
   }
 }

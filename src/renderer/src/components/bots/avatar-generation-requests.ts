@@ -1,8 +1,9 @@
 // Avatar generation runs, kept outside React: a run outlives the picker (and the dialog or settings view)
 // that asked for it, and its picture lands on the bot it was asked for, once, unless a newer choice was
-// made since. A picture for a bot that exists is uploaded only here, and only behind the host's revision
-// check, so it can never overwrite a picture or color set after Generate was pressed.
+// made since. A picture for a bot that exists is uploaded here behind the host's revision check; a host
+// without the check gets it from the open picker instead (BotPictureButton), still only while eligible.
 import { useSyncExternalStore } from 'react'
+import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { botHostHas } from '@/lib/bot-host-status'
 import { useAppStore } from '@/store'
@@ -80,7 +81,7 @@ function land(request: Request, made: GeneratedAvatar): void {
   if (request.owner.kind === 'creating') {
     return
   }
-  request.host?.landed(made, false)
+  request.host?.landed(made, request.eligible)
   tryApply(request)
 }
 
@@ -102,7 +103,7 @@ function fail(request: Request, failure: AvatarGenerationFailure): void {
 }
 
 function imageBlob(image: GeneratedAvatarImage): Blob {
-  const bytes = Uint8Array.from(atob(image.base64), (char) => char.charCodeAt(0))
+  const bytes = decodeBase64Bytes(image.base64)
   return new Blob([bytes], { type: image.mimeType })
 }
 

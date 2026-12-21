@@ -13,7 +13,11 @@ import type {
   BrowserScreencastOptions,
   PendingScreencastFrame
 } from './browser-screencast-stream-types'
-import { positiveInteger, scaleSnapshotToFit } from './browser-screencast-viewport-fit'
+import {
+  positiveInteger,
+  scaleSnapshotToFit,
+  screencastScreenshotClip
+} from './browser-screencast-viewport-fit'
 import {
   captureScreencastNativePageImage,
   hasActiveScreencastOffscreenCapture
@@ -243,13 +247,11 @@ export function createBrowserScreencastSnapshotCapture(
         if (cleanOptions?.deadlineAt !== undefined && Date.now() >= cleanOptions.deadlineAt) {
           return false
         }
+        const clip = screencastScreenshotClip(viewportWidth, viewportHeight, options)
         const screenshotParams = {
           format: options.format,
           ...(options.format === 'jpeg' ? { quality: options.quality } : {}),
-          // Keep fallback frames in the live viewport's coordinate space under mobile emulation and DPR.
-          ...(viewportWidth && viewportHeight
-            ? { clip: { x: 0, y: 0, width: viewportWidth, height: viewportHeight, scale: 1 } }
-            : {}),
+          ...(clip ? { clip } : {}),
           captureBeyondViewport: false
         }
         // Not raced with stop or short clean deadlines: a clipped capture Chromium finishes late re-applies metrics after clear.

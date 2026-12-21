@@ -1,4 +1,5 @@
-import { mkdir } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, mkdir } from 'node:fs/promises'
 import { dirname, join, parse } from 'node:path'
 import { threadId } from 'node:worker_threads'
 import {
@@ -34,24 +35,79 @@ export function usageSourceCachePath(cacheFile: string): string {
 
 /** The last scan's records still attributed correctly; none when unreadable or from another schema. */
 export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise<T[]> {
+  return (await loadUsageSourceCache<T>(ref)).sources
+}
+
+type LoadedUsageSourceCache<T> = {
+  sources: T[]
+  unchangedGzip?: Stats
+}
+
+export async function loadUsageSourceCache<T>(
+  ref: UsageSourceCacheRef
+): Promise<LoadedUsageSourceCache<T>> {
   try {
+    let gzip: Stats | undefined
     const parsed = await parseUsageCacheJson<{
       schemaVersion: number
       worktreeFingerprint: string | null
       sources: T[]
-    }>(decodedUsageCacheText(ref.path))
+    }>(
+      decodedUsageCacheText(ref.path, (info) => {
+        gzip = info
+      })
+    )
     if (parsed?.schemaVersion !== ref.schemaVersion || !Array.isArray(parsed.sources)) {
-      return []
+      return { sources: [] }
     }
-    // The sidecar can commit before its report, so validate attribution against its own fingerprint.
-    return await reattributeUsageSourcesForWorktrees(
-      parsed.sources.filter(isSourceRecord),
+    // A sidecar can commit before its report. Check its own attribution fingerprint.
+    const valid = parsed.sources.filter(isSourceRecord)
+    if (parsed.worktreeFingerprint === ref.worktreeFingerprint) {
+      return {
+        sources: valid,
+        unchangedGzip: valid.length === parsed.sources.length ? gzip : undefined
+      }
+    }
+    const sources = await reattributeUsageSourcesForWorktrees(
+      valid,
       typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
       ref.worktreeFingerprint
     )
+    return { sources }
   } catch {
-    return []
+    return { sources: [] }
   }
+}
+
+// The Codex scanner returns the original objects only for unchanged files.
+export async function canKeepCodexUsageCache<T>(
+  path: string,
+  previous: LoadedUsageSourceCache<T>,
+  processed: readonly T[]
+): Promise<boolean> {
+  const original = previous.unchangedGzip
+  if (
+    !original ||
+    processed.length !== previous.sources.length ||
+    !processed.every((file, index) => file === previous.sources[index])
+  ) {
+    return false
+  }
+  const current = await lstat(path).catch(() => null)
+  if (
+    !current?.isFile() ||
+    current.nlink !== 1 ||
+    (process.platform !== 'win32' && (current.mode & 0o7777) !== 0o600) ||
+    current.dev !== original.dev ||
+    current.ino !== original.ino ||
+    current.ctimeMs !== original.ctimeMs ||
+    current.mtimeMs !== original.mtimeMs ||
+    current.size !== original.size
+  ) {
+    return false
+  }
+  await removeStaleDurableWriteTempFiles(path)
+  return true
 }
 
 // One unreadable entry would otherwise fail every later scan, since a failed scan never rewrites the sidecar.

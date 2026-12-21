@@ -1,3 +1,5 @@
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import type {
   CodexPaneAccountRecord,
   CodexPaneAccountRegistryFile
@@ -17,10 +19,16 @@ export class CodexPaneAccountRegistryMutations {
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private retryAttempt = 0
   private needsPersistence = false
+  private flushInFlight: Promise<void> | null = null
+  private writeEpoch = 0
+  private tempSeq = 0
+  private hadWriteSinceReset = false
 
   constructor(private readonly dependencies: MutationStoreDependencies) {}
 
   record(ptyId: string, record: CodexPaneAccountRecord | null): void {
+    this.writeEpoch += 1
+    this.hadWriteSinceReset = true
     this.pending.delete(ptyId)
     this.pending.set(ptyId, record)
     if (this.pending.size > MAX_TRACKED_PANES) {
@@ -43,11 +51,9 @@ export class CodexPaneAccountRegistryMutations {
       this.scheduleRetry()
       return
     }
-    let changed = false
-    for (const [ptyId, record] of this.pending) {
-      changed = applyMutation(registry, ptyId, record) || changed
-    }
-    trimRegistry(registry)
+    const changed = applyEntries(registry, this.pending)
+    this.writeEpoch += 1
+    this.hadWriteSinceReset = true
     if ((changed || this.needsPersistence) && !this.dependencies.write(registry)) {
       this.needsPersistence = true
       this.scheduleRetry()
@@ -56,6 +62,73 @@ export class CodexPaneAccountRegistryMutations {
     this.needsPersistence = false
     this.pending.clear()
     this.clearRetryState()
+  }
+
+  flushAsync(registryPath: string, onWritten: () => void): Promise<void> {
+    if (this.flushInFlight) {
+      return this.flushInFlight
+    }
+    const run = (async () => {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        if (this.pending.size === 0 && !this.needsPersistence) {
+          return this.clearRetryState()
+        }
+        const registry = this.dependencies.read()
+        if (!registry) {
+          return this.scheduleRetry()
+        }
+        const epoch = this.writeEpoch
+        const snapshot = [...this.pending.entries()]
+        const next: CodexPaneAccountRegistryFile = { ...registry, panes: { ...registry.panes } }
+        if (applyEntries(next, snapshot) || this.needsPersistence) {
+          const tempPath = `${registryPath}.${process.pid}.${++this.tempSeq}.tmp`
+          try {
+            await mkdir(dirname(registryPath), { recursive: true })
+            await writeFile(tempPath, `${JSON.stringify(next)}\n`, {
+              encoding: 'utf-8',
+              mode: 0o600
+            })
+            if (this.writeEpoch !== epoch) {
+              return void (await rm(tempPath, { force: true }).catch(() => {}))
+            }
+            await rename(tempPath, registryPath)
+          } catch (error) {
+            console.warn('[codex-pane-accounts] Failed to persist pane account registry:', error)
+            await rm(tempPath, { force: true }).catch(() => {})
+            if (this.writeEpoch === epoch) {
+              this.needsPersistence = true
+              this.scheduleRetry()
+            }
+            return
+          }
+          if (this.writeEpoch !== epoch) {
+            if (!this.hadWriteSinceReset) {
+              return
+            }
+            this.needsPersistence = true
+            continue
+          }
+          onWritten()
+        }
+        registry.panes = next.panes
+        this.needsPersistence = false
+        for (const [ptyId, record] of snapshot) {
+          if (this.pending.get(ptyId) === record) {
+            this.pending.delete(ptyId)
+          }
+        }
+        if (this.pending.size === 0) {
+          this.clearRetryState()
+        }
+        return
+      }
+      this.scheduleRetry()
+    })().finally(() => {
+      if (this.flushInFlight === run) {
+        this.flushInFlight = null
+      }
+    })
+    return (this.flushInFlight = run)
   }
 
   getPendingRegistry(): CodexPaneAccountRegistryFile | null {
@@ -77,6 +150,8 @@ export class CodexPaneAccountRegistryMutations {
     if (!changed) {
       return
     }
+    this.writeEpoch += 1
+    this.hadWriteSinceReset = true
     if (!this.dependencies.write(registry)) {
       this.needsPersistence = true
       this.scheduleRetry()
@@ -88,6 +163,9 @@ export class CodexPaneAccountRegistryMutations {
   }
 
   reset(): void {
+    this.writeEpoch += 1
+    this.hadWriteSinceReset = false
+    this.flushInFlight = null
     this.needsPersistence = false
     this.pending.clear()
     this.clearRetryState()
@@ -112,6 +190,18 @@ export class CodexPaneAccountRegistryMutations {
     }
     this.retryAttempt = 0
   }
+}
+
+function applyEntries(
+  registry: CodexPaneAccountRegistryFile,
+  entries: Iterable<[string, CodexPaneAccountRecord | null]>
+): boolean {
+  let changed = false
+  for (const [ptyId, record] of entries) {
+    changed = applyMutation(registry, ptyId, record) || changed
+  }
+  trimRegistry(registry)
+  return changed
 }
 
 function applyMutation(

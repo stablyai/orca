@@ -96,6 +96,7 @@ export type RepositoryApi = {
       ghAccount?: GhAccountBinding | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       browserProfileId?: string | null
+      importedExternalWorktreePathsBase?: string[]
     }
   }) => Promise<Repo>
   pickFolder: () => Promise<string | null>
@@ -115,12 +116,14 @@ export type RepositoryApi = {
   getBaseRefDefault: (args: {
     repoId: string
     hostId?: ExecutionHostId
+    wakeWslDistro?: boolean
   }) => Promise<BaseRefDefaultResult>
   searchBaseRefs: (args: {
     repoId: string
     query: string
     limit?: number
     hostId?: ExecutionHostId
+    wakeWslDistro?: boolean
   }) => Promise<string[]>
   searchBaseRefDetails: (args: {
     repoId: string
@@ -157,6 +160,7 @@ export type ProjectsApi = {
     discoverNested?: boolean
     maxDepth?: number
     ignoreRelativePaths?: string[]
+    wakeWslDistro?: boolean
   }) => Promise<MultiRepoWorkspaceStatusSnapshot>
   listSecretBindings: (args: { projectId: string }) => Promise<ProjectSecretBindingSummary[]>
   setSecretBinding: (args: SetProjectSecretBindingArgs) => Promise<ProjectSecretBindingSummary>
@@ -180,9 +184,12 @@ export type ProjectsApi = {
     worktreeId: string
     memberRootPath: string
     message: string
+    selectedPaths?: string[]
+    expectedStatus?: string
     stageAllIfIndexEmpty?: boolean
   }) => Promise<{ commitHash: string; committedStagedOnly: boolean }>
   pushCompanionMember: (args: {
+    expectedStatus?: string
     worktreeId: string
     memberRootPath: string
   }) => Promise<{ branch: string; remote: string; compareUrl: string | null }>
@@ -191,6 +198,7 @@ export type ProjectsApi = {
     memberRootPath: string
     filePath: string
     untracked?: boolean
+    wakeWslDistro?: boolean
   }) => Promise<{ diff: string }>
   listHostSetups: () => Promise<ProjectHostSetup[]>
   createHostSetup: (args: ProjectHostSetupCreateArgs) => Promise<ProjectHostSetupCreateResult>
@@ -214,9 +222,13 @@ export type ProjectGroupsApi = {
     mutations: readonly ProjectGroupMutation[]
   }) => Promise<ProjectGroup[] | null>
   delete: (args: { groupId: string }) => Promise<boolean>
-  upgradeToMultiRepoProject: (args: {
-    groupId: string
-  }) => Promise<{ upgraded: boolean; projectId?: string; repoId?: string }>
+  upgradeToMultiRepoProject: (args: { groupId: string }) => Promise<{
+    upgraded: boolean
+    projectId?: string
+    repoId?: string
+    migratedWorktreeIds?: readonly (readonly [string, string])[]
+    sessionRekeyFailed?: boolean
+  }>
   moveProject: (args: {
     projectId: string
     groupId: string | null

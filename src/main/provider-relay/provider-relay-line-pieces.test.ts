@@ -60,6 +60,7 @@ function harness() {
     exit: () => events.push('exit'),
     ackWanted: (seq) => events.push(`ackWanted:${seq}`),
     disconnected: () => {},
+    hostStopped: () => {},
     unbound: () => {}
   }
   channel.bind(RELAY, sink)

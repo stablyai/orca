@@ -31,6 +31,7 @@ import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
 import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
+import type { BotItemSlackDrain } from './bot-item-slack-drain'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
 export type BotItemsHostDeps = {
@@ -73,6 +74,7 @@ export class BotItemsHost {
   private readonly usageLimitWaits: BotItemUsageLimitWaits
   private readonly waitingCheckBacks: BotItemWaitingCheckBacks
   private mailAgain = false
+  slackDrain: BotItemSlackDrain | null = null
 
   constructor(private readonly deps: BotItemsHostDeps) {
     this.join = new BotItemLinkJoin(deps.workRuntime, deps.githubCache, deps.automations)
@@ -148,13 +150,19 @@ export class BotItemsHost {
   /** Once the runtime has its bot hooks: an existing items file sends what a crash left owed and
    *  catches up worker and PR evidence, scheduler or not. */
   startRecovery(): void {
-    void this.recover().catch(warn)
+    void this.existingStore()
+      .then(
+        (store) => store && Promise.all([this.sendOwedMail(), this.slackDrain?.startRecovery()])
+      )
+      .catch(warn)
   }
 
-  private async recover(): Promise<void> {
-    if (await this.existingStore()) {
-      await this.sendOwedMail()
-    }
+  /** Releases a deleted bot's open items, active holds, owed mail, and PR watches. */
+  async forgetBot(botId: string): Promise<void> {
+    await this.existingStore(false)
+      .then((store) => store?.forgetBot(botId))
+      .catch(warn)
+    this.slackDrain?.nudge()
   }
 
   /** This profile's store, opened only when its items file exists. */
@@ -168,6 +176,8 @@ export class BotItemsHost {
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */
   dispose(): void {
+    this.slackDrain?.dispose()
+    this.slackDrain = null
     this.itemWrites.closed()
     this.usageLimitWaits.stop()
     this.waitingCheckBacks.reset()
@@ -194,13 +204,8 @@ export class BotItemsHost {
     return { kind: 'chat', title }
   }
 
-  chatRootOf(sessionId: string): string {
-    return this.deps.chatRoot(sessionId)
-  }
-
-  chatTitleOf(chatId: string): string | null {
-    return this.deps.chatTitle(chatId)
-  }
+  chatRootOf = (sessionId: string): string => this.deps.chatRoot(sessionId)
+  chatTitleOf = (chatId: string): string | null => this.deps.chatTitle(chatId)
 
   /** The chat that owns an item, as the item view shows it. */
   owningChat({
@@ -230,6 +235,7 @@ export class BotItemsHost {
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
       this.waitingCheckBacks.noteChanged()
+      this.slackDrain?.nudge()
     }
   }
 
@@ -254,14 +260,8 @@ export class BotItemsHost {
   }
 
   /** The scheduler's minute: a usage-limit stop whose time passed unannounced ends. */
-  usageLimitTick(now: number): void {
-    this.usageLimitWaits.tick(now)
-  }
-
-  /** The scheduler's minute: note-only Waiting items past 3 days check back once (at most every 15 min). */
-  waitingCheckBackTick(now: number): Promise<void> {
-    return this.waitingCheckBacks.tick(now)
-  }
+  usageLimitTick = (now: number): void => this.usageLimitWaits.tick(now)
+  waitingCheckBackTick = (now: number): Promise<void> => this.waitingCheckBacks.tick(now)
 
   /** Mail every change still owed. One pass at a time; a call during one makes it run again,
    *  so a change written meanwhile is not left owed. */
@@ -300,17 +300,16 @@ export class BotItemsHost {
     /** Each Needs you item's waiting ask too: for the item's own view. */
     withWaitingAsks = false,
     /** Whose unseen marks `othersLastEventId` carries (`botItemAuthorViewer`): the owner's by default. */
-    viewer?: string
+    viewer?: string,
+    includeLinks = true,
+    includeDescriptionSnippet = false
   ): Promise<BotItem[]> {
     if (items.length === 0) {
       return []
     }
-    const rows = await this.store().viewRows(
-      items.map((item) => item.uid),
-      withWaitingAsks,
-      viewer
-    )
-    return botItemViewsFromRows(this.viewDeps(), items, rows, summary)
+    const uids = items.map((item) => item.uid)
+    const rows = await this.store().viewRows(uids, withWaitingAsks, viewer, includeLinks)
+    return botItemViewsFromRows(this.viewDeps(), items, rows, summary, includeDescriptionSnippet)
   }
 
   async showView(
