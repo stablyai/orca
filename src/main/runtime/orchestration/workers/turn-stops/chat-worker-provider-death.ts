@@ -66,7 +66,7 @@ export function reportChatWorkerClosedByUser(
     }
     for (const { dispatch, from } of chatWorkerDispatches(closed.sessionId, db)) {
       const fence = `${closed.sessionId}:${closed.fence}`
-      const ended = endedChatWorkerEnd(db, runtimeId, dispatch.id, 'closed', fence, from)
+      const ended = endedChatWorkerEnd('closed', fence, from)
       observeWorkerEnd(db, runtimeId, dispatch, ended, deps)
     }
   } catch (error) {

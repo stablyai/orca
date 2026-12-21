@@ -23,7 +23,7 @@ export async function setStructuredAgentSessionTabVisibility(
           options?: AgentSessionTabVisibilityOptions
         ) => Promise<void>
       }
-      onSessionTabHidden?: (sessionId: string, tabId?: string) => void
+      onSessionTabHiding?: (sessionId: string) => void
     }
     restartResume: { dismiss: (sessionIds: readonly string[]) => Promise<number> }
   },
@@ -32,8 +32,19 @@ export async function setStructuredAgentSessionTabVisibility(
   tabId?: string,
   options?: AgentSessionTabVisibilityOptions
 ): Promise<void> {
-  await (options
-    ? host.deps.store.setSessionTabVisibility(sessionId, visible, tabId, options)
+  const hiding = !visible && !options?.background && host.deps.onSessionTabHiding
+  // A chat's work settles inside the hide's own check: after the caller's check passes, before the commit.
+  const opts: AgentSessionTabVisibilityOptions | undefined = hiding
+    ? {
+        ...options,
+        check: () => {
+          options?.check?.()
+          hiding(sessionId)
+        }
+      }
+    : options
+  await (opts
+    ? host.deps.store.setSessionTabVisibility(sessionId, visible, tabId, opts)
     : host.deps.store.setSessionTabVisibility(sessionId, visible, tabId))
   if (!visible) {
     dismissRecovery(host, [sessionId])
@@ -205,15 +216,11 @@ export function createStructuredAgentSessionTabSurface(
       sessionIds.forEach(delivery.publishStatus)
       return result
     },
-    notifySessionTabHidden: (sessionId: string, tabId?: string): void =>
-      notifyTabHidden(host, sessionId, tabId),
     setSessionTabVisibility: async (
       sessionId: string,
       visible: boolean,
       tabId?: string,
-      /** Defer hidden notices while a failed close could restore visibility. */
       options?: {
-        deferHiddenNotice?: boolean
         check?: () => void
         writerFence?: Int32Array
         capture?: (tabId: string | null) => void
@@ -221,22 +228,13 @@ export function createStructuredAgentSessionTabSurface(
         background?: boolean
       }
     ): Promise<void> => {
-      let actualId: string | null = null
       await setStructuredAgentSessionTabVisibility(host, sessionId, visible, tabId, {
         check: options?.check,
         writerFence: options?.writerFence,
-        capture: (id) => {
-          actualId = id
-          options?.capture?.(id)
-        },
+        capture: options?.capture,
         background: options?.background,
         ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
       })
-      if (!visible) {
-        if (!options?.deferHiddenNotice) {
-          notifyTabHidden(host, sessionId, actualId ?? undefined)
-        }
-      }
       publishVisibility(sessionId, visible, options?.background)
     },
     /** Closing a chat with neither a tab nor a background run removes its row; before
@@ -262,20 +260,4 @@ function removeClosedChatStatus(
   }
   delivery.removeStatus([{ sessionId, agent: record.provider }])
   return true
-}
-
-function notifyTabHidden(
-  host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0],
-  sessionId: string,
-  tabId?: string
-): void {
-  try {
-    host.deps.onSessionTabHidden?.(sessionId, tabId)
-  } catch (error) {
-    host.deps.logger.warn('a chat tab close listener failed', {
-      scope: 'tab-hidden-listener',
-      sessionId,
-      error
-    })
-  }
 }

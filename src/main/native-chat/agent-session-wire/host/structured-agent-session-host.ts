@@ -208,7 +208,6 @@ export class StructuredAgentSessionHost {
   finishHiddenSessionTabs = this.tabs.finishHiddenSessionTabs
   showSessionTabs = this.tabs.showSessionTabs
   setSessionTabVisibility = this.tabs.setSessionTabVisibility
-  notifySessionTabHidden = this.tabs.notifySessionTabHidden
   /** Includes unreadable chat records. */
   holdsSessions = this.reads.holdsSessions
   onSessionsHeld = this.reads.onSessionsHeld

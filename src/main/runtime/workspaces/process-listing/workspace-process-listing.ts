@@ -303,7 +303,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
           this.workerAutoReleaseActivity.observeChat(summary),
         firstWorkRenameRuntime: this,
         structuredAgentStatusSinkFn: this.structuredAgentStatusSinkFn,
-        onStructuredSessionTabHidden: (sessionId) => this.onStructuredSessionTabHidden(sessionId),
+        onStructuredSessionTabHiding: (sessionId) => this.onStructuredSessionTabHiding(sessionId),
         structuredChatMailOwed: (sessionId, from) => this.structuredChatMailOwed(sessionId, from),
         assertStructuredChatAcquireAdmissible: (record) =>
           this.assertStructuredChatAcquireAdmissible(record),
@@ -320,7 +320,6 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
           backfillInstalledBotBackgroundChats(() => this.wiredBots()),
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
         ...structuredHostBotChatSweeps(this as unknown as OrcaRuntimeService),
-        settleEndedChatsAtStart: () => this.settleEndedChatsAtStart(),
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request

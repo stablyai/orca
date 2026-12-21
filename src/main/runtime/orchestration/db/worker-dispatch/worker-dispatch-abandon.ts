@@ -1,4 +1,3 @@
-import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { WorkerDispatchRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import {
@@ -24,7 +23,8 @@ export function abandonWorkerDispatch(
       superseded: boolean
     }
   | ({ disposition: 'context_only' } & ContextOnlyDispatchReleaseResult) {
-  return runLifecycleWriteTransaction(this.db, 'abandon_worker', () => {
+  this.db.exec('BEGIN IMMEDIATE')
+  try {
     const worker = this.getWorkerDispatch(dispatchId)
     const dispatch = this.getDispatchContextById(dispatchId)
     if (!dispatch) {
@@ -35,6 +35,7 @@ export function abandonWorkerDispatch(
       if (!released.alreadySettled) {
         this.closeQuestionsForDispatch(dispatchId)
       }
+      this.db.exec('COMMIT')
       return { disposition: 'context_only', ...released }
     }
     // Only this runtime's own in-flight stop is refused: it always ends in stopped or stop_unknown.
@@ -86,6 +87,7 @@ export function abandonWorkerDispatch(
         retainTerminalResourceInTransaction(this, terminal.id, dispatchId)
       }
     }
+    this.db.exec('COMMIT')
     return {
       disposition: settles
         ? 'abandoned'
@@ -95,7 +97,10 @@ export function abandonWorkerDispatch(
       superseded,
       worker: this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
     }
-  })
+  } catch (error) {
+    this.db.exec('ROLLBACK')
+    throw error
+  }
 }
 
 export type WorkerDispatchAbandonMethods = {

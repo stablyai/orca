@@ -1,12 +1,8 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { RunRow } from '../orchestration-records'
 import { stampQuestionTakes } from '../messages/mail-taker'
 import { noteRunQuestionTakers } from './run-question-takers'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
-
-/** Set while the start settles an ended chat: the asks its unbind drops wake no worker. */
-export const settlingAtStart = new AsyncLocalStorage<true>()
 
 /** A Run no one reads mail for: no coordinator, or one that is the chat `retiredChat` names. */
 function readerless(run: RunRow, retiredChat?: string): boolean {

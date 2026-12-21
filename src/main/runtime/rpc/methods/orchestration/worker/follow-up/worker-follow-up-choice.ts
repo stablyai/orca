@@ -90,9 +90,8 @@ export async function chooseWorkerFollowUpPlacement(
   assertWorkerFollowUpUnclaimed(db, latest.id)
   if (resource && chat) {
     refuseUnsettledWorkerTerminalRelease(resource)
-    // Orca never reopens a chat it only borrowed, nor one whose workspace is gone.
-    const seen = observeChatAssignee(chat, db)
-    if (seen.status === 'exited' || (seen.status === 'unverifiable' && seen.workspaceGone)) {
+    // Orca never reopens a chat it only borrowed.
+    if (observeChatAssignee(chat, db).status === 'exited') {
       throw notRestartable(latest.id)
     }
     return { delivery: 'follow_up', worktreeId, terminal: resource.terminal_handle }

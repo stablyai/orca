@@ -7,10 +7,8 @@
  * the lineage root's address (`canonicalOrcaSessionId`), and mail reaches the lineage's live session.
  *
  * A released lease does not end a session: the host stops an idle chat's agent, and the send that
- * points its mail starts it again. For mail, a conversation has ended only when its chat was closed or
- * its workspace was removed.
+ * points its mail starts it again. For mail, a conversation has ended only when its chat was closed.
  */
-import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 import type { SessionPartyReader } from '../../addressing/session-party-reader'
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -62,7 +60,7 @@ export type StructuredSessionMailReach =
   | { kind: 'other-host' }
   /** The lineage names a session with no record, or loops: not being able to look, not an end. */
   | { kind: 'unverifiable'; reason: string }
-  | { kind: 'ended'; reason: 'closed' | 'worker-identity-lost' | 'workspace-gone' }
+  | { kind: 'ended'; reason: 'closed' | 'worker-identity-lost' }
 
 /** Whether mail to `record`'s conversation can reach the session that runs it now. */
 export function structuredSessionMailReach(
@@ -173,10 +171,6 @@ export function deriveStructuredSessionMailReach(
   if (visible?.present && !visible.isListed(live.sessionId)) {
     // Do not revive chats a person closed into invisible turns; their mail waits.
     return { kind: 'ended', reason: 'closed' }
-  }
-  const { workspaceId, executionHostId } = live.location
-  if (getStructuredAgentSessionHost()?.deps.isWorkspaceGone?.(workspaceId, executionHostId)) {
-    return { kind: 'ended', reason: 'workspace-gone' }
   }
   return { kind: 'reachable', session: live }
 }

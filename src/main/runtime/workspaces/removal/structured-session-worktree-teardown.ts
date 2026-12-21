@@ -257,6 +257,8 @@ async function retireCapturedWorkspaceTabs(
           getStructuredAgentSessionHost() === host &&
           structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime)
       )
+      // The same pre-commit settle as a single hide (setStructuredAgentSessionTabVisibility).
+      admitted.forEach(({ sessionId }) => host.deps.onSessionTabHiding?.(sessionId))
       return admitted.map(({ sessionId }) => sessionId)
     })
   } catch {

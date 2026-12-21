@@ -96,7 +96,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   ) => void
   firstWorkRenameRuntime: FirstWorkRenameRuntime
   structuredAgentStatusSinkFn: StructuredAgentSessionStatusSink | null
-  onStructuredSessionTabHidden: NonNullable<StructuredHostDeps['onSessionTabHidden']>
+  onStructuredSessionTabHiding: NonNullable<StructuredHostDeps['onSessionTabHiding']>
   structuredChatMailOwed: NonNullable<StructuredHostDeps['queuedAgentMessageOwed']>
   assertStructuredChatAcquireAdmissible: NonNullable<StructuredHostDeps['assertNoTerminalWriter']>
   botAttentionDeliveryDeps: () => ReturnType<OrcaRuntimeService['botAttentionDeliveryDeps']>
@@ -110,8 +110,6 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   closeFinishedBotChatsOnStart?: () => void
   /** Piggybacked on the existing idle-sweep tick; runs at most once per day. */
   onIdleSweepTick?: (now: number) => Promise<void> | void
-  /** Chats that ended holding work, settled once their saved state is readable; before restored mail. */
-  settleEndedChatsAtStart: () => Promise<void>
   /** Mail restored before chats could be resolved; run once per install. */
   redriveRestoredStructuredMail: () => void
 }
@@ -216,7 +214,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         withOrchestrationDb: context.withOrchestrationDb
       }),
       conversationNaming: nameChat,
-      onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
+      onSessionTabHiding: (sessionId) => context.onStructuredSessionTabHiding(sessionId),
       queuedAgentMessageOwed: (sessionId, from) => context.structuredChatMailOwed(sessionId, from),
       assertNoTerminalWriter: (record) => context.assertStructuredChatAcquireAdmissible(record),
       attentionDelivery: createStructuredAttentionMobileDelivery({
@@ -245,10 +243,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           null && acpAutoVersionFallbackAllowed(agent, installed, minimum)
     }
   }, request).then(async () => {
+    if (installs) {
+      context.redriveRestoredStructuredMail()
+    }
     await context.backfillBotBackgroundChats()
     if (installs) {
-      // Restored mail waits for ended chats to settle; the install does not.
-      void context.settleEndedChatsAtStart().then(() => context.redriveRestoredStructuredMail())
       context.closeFinishedBotChatsOnStart?.()
     }
   })
