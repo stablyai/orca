@@ -116,7 +116,7 @@ it.each([
         const read = reads.continuationContext.bind(reads)
         vi.spyOn(reads, 'continuationContext').mockImplementation(async (args) => {
           const result = await read(args)
-          if (args.checkHistoryOnly && !changed) {
+          if (args?.checkHistoryOnly && !changed) {
             changed = true
             configured = 'ask'
           }
