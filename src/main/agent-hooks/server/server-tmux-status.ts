@@ -110,6 +110,7 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     this.recordCurrentAuthorityObservation(after)
     this.notifyStatusChangeListeners()
     this.emitEnrichedStatus(tmuxCliWriterEvent(after))
+    this.firstLocalHook?.(event.paneKey)
   }
 
   protected hookPaneAgent: HookServerStartOptions['hookPaneAgent']
@@ -152,20 +153,15 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     return this.allowLocalHook?.('claude', this.hookPaneKey(body)) !== false
   }
 
-  /** `live`: a hook just received over HTTP, not a replay or a recheck. */
-  protected acceptsHook(source: AgentHookSource, body: unknown, live = false): boolean {
+  protected acceptsHook(source: AgentHookSource, body: unknown): boolean {
     if (!this.allowLocalHook) {
       return true
     }
     const paneKey = this.hookPaneKey(body)
     const agent = source === 'claude' ? this.claudeHookAgent(body, paneKey) : source
-    const accepted = agent
+    return agent
       ? this.allowLocalHook(agent, paneKey)
       : this.allowLocalHook('claude', paneKey) || this.allowLocalHook('openclaude', paneKey)
-    if (accepted && live && paneKey) {
-      this.firstLocalHook?.(paneKey)
-    }
-    return accepted
   }
 
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {

@@ -199,7 +199,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     source: AgentHookSource,
     aliasedBody: unknown
   ): NormalizedLocalHook['event'] {
-    if (!this.acceptsHook(source, aliasedBody, true)) {
+    if (!this.acceptsHook(source, aliasedBody)) {
       return null
     }
     const normalized = this.normalizeLocalHookPayload(source, aliasedBody)
@@ -213,7 +213,6 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
           this.readHookRootEvidence === undefined
         )
       : { disposition: 'suppress' as const, liftRestartTokenFence: undefined }
-    let toolCallOwner: NormalizedLocalHook['event'] = null
     if (normalized.event && statusDisposition !== 'suppress') {
       const restartedAuthority =
         statusDisposition === 'restart' && source === 'omp'
@@ -237,7 +236,6 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         this.observations.rebind(event.paneKey)
       }
       this.recordCurrentAuthorityObservation(event)
-      toolCallOwner = event
       const enriched = this.applyLocalHookAndReply(
         source,
         aliasedBody,
@@ -247,9 +245,11 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       if (enriched) {
         this.checkAgentPresenceAfterHook(event, enriched)
         this.scheduleTranscriptPoll(source, aliasedBody, enriched)
+        this.firstLocalHook?.(enriched.paneKey)
       }
+      return event
     }
-    return toolCallOwner
+    return null
   }
 
   // Spool records are durable replay evidence, not a live observation.

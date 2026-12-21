@@ -1,5 +1,8 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  AGENT_HOOK_TARGETS,
+  type AgentHookInstallStatus
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
@@ -15,6 +18,7 @@ import {
   runAfterAgentHookBirthProof,
   type BirthProofStore
 } from './agent-hook-birth-proof'
+import { noteFirstLaunchInstall } from './first-cli-launch-hook-notice'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
@@ -25,6 +29,7 @@ export function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
   isQuitting: () => boolean
   shouldHydrateShellPath: boolean
+  onInstalled?: (statuses: AgentHookInstallStatus[]) => void
 }): Promise<void> {
   return import('./managed-agent-hook-controls')
     .then(async ({ installManagedAgentHooks: installHooks, refreshManagedAgentHookScripts }) => {
@@ -39,7 +44,7 @@ export function reconcileStartupManagedAgentHooks(host: {
         return
       }
       // Desktop Codex has its own startup pass, including the selected account.
-      await installHooks(settings, {
+      const statuses = await installHooks(settings, {
         agents:
           readAgentHookAdmissionPhase(settings) === null
             ? undefined
@@ -49,6 +54,7 @@ export function reconcileStartupManagedAgentHooks(host: {
         shouldContinue: (agent) =>
           !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
       })
+      host.onInstalled?.(statuses)
     })
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
@@ -76,7 +82,8 @@ export function startDesktopAgentHooks(host: {
     void reconcileStartupManagedAgentHooks({
       getSettings: () => host.store.getSettings(),
       isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting,
-      shouldHydrateShellPath: host.isPackaged
+      shouldHydrateShellPath: host.isPackaged,
+      onInstalled: noteFirstLaunchInstall
     })
   }
   const isCodexEnabled = () => {

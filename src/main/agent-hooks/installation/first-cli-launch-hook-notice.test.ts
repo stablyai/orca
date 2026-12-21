@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readAgentHookAdmission } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import {
+  AGENT_HOOK_NOTICE_CHANNEL,
+  type AgentHookNotice
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { paneKeyPtyId, ptyPaneKey, rememberPaneKeyForPty } from '../../ipc/pty/pane/key-state'
 import { AgentHookServer } from '../server/agent-hook-server'
@@ -16,6 +20,8 @@ import { applyHookSettings, hookServerSettings } from './agent-hook-host-setting
 import {
   bindFirstCliLaunch,
   firstLocalCliHookListener,
+  noteAgentHookSettingsEdit,
+  noteFirstLaunchInstall,
   resetFirstCliLaunchHookNoticeForTesting,
   type FirstCliLaunchStore
 } from './first-cli-launch-hook-notice'
@@ -35,6 +41,7 @@ class FixtureServer extends AgentHookServer {
 type Settings = Partial<GlobalSettings>
 let server: FixtureServer
 let notices: { ptyId: string; notice: AgentHookNotice }[]
+let broadcasts: [string, unknown][]
 
 /** The profile as main sees it: writes judged against the current record; listeners re-apply hook settings. */
 function profile(settings: Settings) {
@@ -55,7 +62,11 @@ function profile(settings: Settings) {
       }
     }
   } satisfies FirstCliLaunchStore & { settings: Settings; calls: typeof calls }
-  bindFirstCliLaunch({ store, sendToPty: (ptyId, notice) => notices.push({ ptyId, notice }) })
+  bindFirstCliLaunch({
+    store,
+    sendToPty: (ptyId, notice) => notices.push({ ptyId, notice }),
+    sendToWindows: (channel, payload) => broadcasts.push([channel, payload])
+  })
   return store
 }
 
@@ -64,7 +75,7 @@ const awaiting = (): Settings => ({
   agentHookAdmission: { version: 3, phase: 'awaiting_launch', selectedHookIds: ['claude'] }
 })
 const sessionStart = (paneKey: string) =>
-  buildBody({ hook_event_name: 'SessionStart', session_id: 's1' }, { paneKey })
+  buildBody({ hook_event_name: 'SessionStart', session_id: 's1', source: 'startup' }, { paneKey })
 
 async function startServer(settings: Settings): Promise<void> {
   server = new FixtureServer()
@@ -73,6 +84,7 @@ async function startServer(settings: Settings): Promise<void> {
 
 beforeEach(() => {
   notices = []
+  broadcasts = []
   resetFirstCliLaunchHookNoticeForTesting()
   rememberPaneKeyForPty('pty-local', PANE)
   rememberPaneKeyForPty('pty-wsl', GOOD_PANE)
@@ -80,7 +92,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  server.stop()
+  server?.stop()
   wslLocalPtyPresence.noteExited('pty-wsl')
   paneKeyPtyId.clear()
   ptyPaneKey.clear()
@@ -113,6 +125,74 @@ it('ignores remote, WSL guest and chat hooks, staying armed for a local one', as
   expect(store.calls.writes).toBe(0)
   await postHookEvent(server, sessionStart(PANE))
   await vi.waitFor(() => expect(notices).toHaveLength(1))
+})
+
+it('stays armed through a hook that applies no status row', async () => {
+  const store = profile(awaiting())
+  await startServer(store.settings)
+  await postHookEvent(server, buildBody({ hook_event_name: 'NotAHookEvent' }, { paneKey: PANE }))
+  expect(store.calls.writes).toBe(0)
+  await postHookEvent(server, sessionStart(PANE))
+  await vi.waitFor(() => expect(notices).toHaveLength(1))
+})
+
+it('shows the Chat to CLI notice only when every targeted agent installed', async () => {
+  const chat: Settings = {
+    ...awaiting(),
+    agentHookAdmission: {
+      version: 3,
+      phase: 'awaiting_launch',
+      selectedHookIds: ['claude', 'codex']
+    },
+    agentDefaultSurface: 'chat'
+  }
+  const installed: AgentHookInstallStatus = {
+    agent: 'claude',
+    state: 'installed',
+    configPath: '/qa/.claude/settings.json',
+    managedHooksPresent: true,
+    detail: null
+  }
+  const store = profile(chat)
+  const sent: AgentHookNotice[] = []
+  for (const codex of [
+    { state: 'partial', managedHooksPresent: true },
+    { state: 'skipped', skipReason: 'cli_presence_unknown' }
+  ] as const) {
+    store.settings = chat
+    const finish = noteAgentHookSettingsEdit(store, chat, {
+      ...chat,
+      agentDefaultSurface: 'terminal'
+    })
+    store.settings = { ...chat, agentDefaultSurface: 'terminal' }
+    const statuses: AgentHookInstallStatus[] = [
+      installed,
+      { ...installed, agent: 'codex', ...codex }
+    ]
+    expect(await finish(statuses, (notice) => sent.push(notice))).toBe(false)
+  }
+  expect(sent).toEqual([])
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
+})
+
+it('shows a startup install failure once per agent while the first hook is awaited', async () => {
+  profile(awaiting())
+  // The listener loads the failure map on demand; load it first so the wait covers only the toast.
+  await import('./agent-hook-settings-transition')
+  const failed: AgentHookInstallStatus = {
+    agent: 'claude',
+    state: 'error',
+    configPath: '/qa/.claude/settings.json',
+    managedHooksPresent: false,
+    detail: 'Could not parse settings.json'
+  }
+  noteFirstLaunchInstall([failed])
+  noteFirstLaunchInstall([failed])
+  const toast: [string, unknown] = [AGENT_HOOK_NOTICE_CHANNEL, { kind: 'failed', status: failed }]
+  await vi.waitFor(() =>
+    expect(broadcasts.filter(([channel]) => channel === AGENT_HOOK_NOTICE_CHANNEL)).toEqual([toast])
+  )
+  expect(broadcasts).toContainEqual(['agentHooks:installFailures', [failed]])
 })
 
 it('does not show it again after a restart once settled', async () => {

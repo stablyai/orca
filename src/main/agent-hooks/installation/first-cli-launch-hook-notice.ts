@@ -1,10 +1,12 @@
 import {
-  isAgentHookInstallFailure,
   readAgentHookAdmission,
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import {
+  AGENT_HOOK_NOTICE_CHANNEL,
+  type AgentHookNotice
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import {
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
@@ -33,7 +35,11 @@ export type FirstCliLaunchStore = {
 type Send = (notice: AgentHookNotice) => unknown
 
 let desktop:
-  | { store: FirstCliLaunchStore; sendToPty: (ptyId: string, notice: AgentHookNotice) => unknown }
+  | {
+      store: FirstCliLaunchStore
+      sendToPty: (ptyId: string, notice: AgentHookNotice) => unknown
+      sendToWindows: (channel: string, payload: unknown) => unknown
+    }
   | undefined
 let settling = false
 let globalEdits = 0
@@ -93,33 +99,42 @@ export function firstLocalCliHookListener(
   return isAwaitingLaunch(settings) ? noteFirstLocalCliHook : undefined
 }
 
+/** Startup and post-onboarding installs: while the first hook is awaited, each failed agent's toast shows once. */
+export function noteFirstLaunchInstall(statuses: readonly AgentHookInstallStatus[]): void {
+  const bound = desktop
+  if (!bound || !isAwaitingLaunch(bound.store.getSettings())) {
+    return
+  }
+  void import('./agent-hook-settings-transition').then(
+    ({ recordAgentHookOutcomes, readAgentHookWriteFailures }) => {
+      recordAgentHookOutcomes(statuses, false)
+      const failures = readAgentHookWriteFailures(bound.store.getSettings())
+      bound.sendToWindows('agentHooks:installFailures', failures)
+      for (const status of failures) {
+        if (!failureShown.has(status.agent) && statuses.some((s) => s.agent === status.agent)) {
+          failureShown.add(status.agent)
+          const notice: AgentHookNotice = { kind: 'failed', status }
+          bound.sendToWindows(AGENT_HOOK_NOTICE_CHANNEL, notice)
+        }
+      }
+    }
+  )
+}
+
 /**
  * A desktop Settings edit that installed hooks. Call when it commits; the returned step takes its result.
- * A failure while the first hook is awaited shows its toast; a global switch from Chat to CLI shows the notice.
+ * Only a global switch from Chat to CLI that installed every targeted agent shows the notice; failures stay on their rows.
  */
 export function noteAgentHookSettingsEdit(
   store: FirstCliLaunchStore,
   before: NoticeSettings,
   after: NoticeSettings
-): (
-  statuses: readonly AgentHookInstallStatus[],
-  failures: readonly AgentHookInstallStatus[],
-  send: Send
-) => Promise<boolean> {
+): (statuses: readonly AgentHookInstallStatus[], send: Send) => Promise<boolean> {
   const toCli = before.agentDefaultSurface === 'chat' && after.agentDefaultSurface !== 'chat'
   // A later surface edit supersedes this one, so an older result never looks current.
   const edit = before.agentDefaultSurface !== after.agentDefaultSurface ? ++globalEdits : 0
   const claimsFirstLaunch = isAwaitingLaunch(after)
-  return async (statuses, failures, send) => {
-    const current = store.getSettings()
-    if (isAwaitingLaunch(current)) {
-      for (const status of failures) {
-        if (!failureShown.has(status.agent) && statuses.some((s) => s.agent === status.agent)) {
-          failureShown.add(status.agent)
-          send({ kind: 'failed', status })
-        }
-      }
-    }
+  return async (statuses, send) => {
     const stillCli = (settings: NoticeSettings): boolean =>
       edit === globalEdits &&
       settings.agentDefaultSurface !== 'chat' &&
@@ -127,11 +142,9 @@ export function noteAgentHookSettingsEdit(
       statuses.every((status) => isAgentStatusHooksEnabledForAgent(settings, status.agent))
     if (
       !toCli ||
-      !statuses.some((status) => status.state === 'installed') ||
-      statuses.some(
-        (status) => isAgentHookInstallFailure(status) || status.skipReason === 'hooks_disabled'
-      ) ||
-      !stillCli(current) ||
+      statuses.length === 0 ||
+      statuses.some((status) => status.state !== 'installed') ||
+      !stillCli(store.getSettings()) ||
       // This edit kept the first-launch claim, so it shows the notice only if it settles it.
       (claimsFirstLaunch && !(await settleAwaitingLaunch(store, stillCli)))
     ) {

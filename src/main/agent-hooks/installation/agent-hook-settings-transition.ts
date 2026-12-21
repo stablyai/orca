@@ -40,7 +40,10 @@ type HookChange = {
 // Latest failed hook write per agent, shared by every window; that agent's next real outcome replaces it.
 const failedWrites = new Map<string, { status: AgentHookInstallStatus; removing: boolean }>()
 
-function recordAgentHookOutcomes(statuses: readonly AgentHookInstallStatus[], removing: boolean) {
+export function recordAgentHookOutcomes(
+  statuses: readonly AgentHookInstallStatus[],
+  removing: boolean
+) {
   for (const status of statuses) {
     if (isAgentHookInstallFailure(status)) {
       failedWrites.set(status.agent, { status, removing })

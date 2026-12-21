@@ -140,11 +140,11 @@ export function registerSettingsHandlers(
       void Promise.all([
         import('../../agent-hooks/installation/agent-hook-enable-result'),
         import('../../agent-hooks/installation/first-cli-launch-hook-notice')
-      ]).then(async ([{ publishAgentHookResult, readAgentHookInstallFailures }, notice]) => {
+      ]).then(async ([{ publishAgentHookResult }, notice]) => {
         const finish = notice.noteAgentHookSettingsEdit(store, before, result)
         const statuses = await hookResult
         publishAgentHookResult(store)
-        await finish(statuses, readAgentHookInstallFailures(store), (next) => {
+        await finish(statuses, (next) => {
           if (!event.sender.isDestroyed()) {
             event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
           }
