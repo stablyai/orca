@@ -2624,7 +2624,7 @@
         },
         "github": {
           "f129c42773": "GitHub は新規コメントを返しませんでした。",
-          "683a21264b": "行には所有者/repo/番号がありません。",
+          "683a21264b": "行には所有者/リポジトリ/番号がありません。",
           "83f9b126ad": "Issue タイプは Issue にのみ設定できます。",
           "f963485d37": "行が見つかりません",
           "a967f23983": "プロジェクトビューがロードされていません",
@@ -2806,7 +2806,7 @@
         "runtime": {
           "status": {
             "runtimeHostDisconnectedDescription": "Orca がこのサーバー上で実行されていること、およびネットワーク接続が機能していることを確認してから、再試行してください。",
-            "runtimeHostUnreachableNamed": "{{hostName}} に連絡できません",
+            "runtimeHostUnreachableNamed": "{{hostName}} に接続できません",
             "runtimeHostUnreachable": "Orca サーバーにアクセスできません",
             "tryAgain": "再試行"
           }
@@ -6063,7 +6063,7 @@
             "ba1369dd24": "すべてのエディターのタブを閉じる",
             "1ba8492c5b": "閉じる",
             "68cc610e7f": "名前を変更する",
-            "fdd29eb669": "ピンタブ",
+            "fdd29eb669": "タブを固定する",
             "8e9d603a09": "タブの固定を解除する"
           },
           "QuickLaunchButton": {
@@ -6115,7 +6115,7 @@
             "c2d8b0991f": "紫",
             "cb3eadefd2": "青",
             "20baa43c05": "なし",
-            "60f958ec75": "ピンタブ",
+            "60f958ec75": "タブを固定する",
             "417722e9c2": "タブの固定を解除する",
             "splitTerminalRight": "ターミナルを右に分割",
             "splitTerminalDown": "ターミナルを下に分割"
@@ -6360,7 +6360,7 @@
             "moreSshHosts_one": "他 {{count}} 台の SSH ホストから検索…",
             "moreSshHosts_other": "他 {{count}} 台の SSH ホストから検索…",
             "runtime_unavailable_transport_up": "Orca は利用できません",
-            "runtime_workspace_window_closed": "ワークスペースウィンドウを閉じた"
+            "runtime_workspace_window_closed": "ワークスペースウィンドウが閉じられています"
           },
           "CaffeinateStatusSegment": {
             "active": "アクティブ",
@@ -6395,11 +6395,11 @@
             "a79c64f87e": "Fable",
             "11e2354daf": "Claude 使用ランタイム",
             "3dd7ddfae1": "Claude の詳細とアカウント切り替えを開く",
-            "59c6e7b4e0": "表示されているセッションが再開されます。他のものは、ワークツリーがアクティブになると再起動します。",
+            "59c6e7b4e0": "表示中のセッションは今すぐ再起動します。その他は、ワークツリーがアクティブになったときに再起動します。",
             "c676918adc": "システムのデフォルト",
-            "3325d996cb": "レート制限をリセット",
-            "cd9d7b40ff": "{{value0}} セッションを再起動します",
-            "6cd6650b4c": "セッションを再開する",
+            "3325d996cb": "レート制限を更新",
+            "cd9d7b40ff": "{{value0}} 件のセッションを再起動",
+            "6cd6650b4c": "セッションを再起動",
             "25d8bbde69": "リセットを使用中…",
             "e159fc1fd7": "リセットを使用",
             "972a1ff497": "Codex の制限をリセットしますか？",
@@ -6636,7 +6636,7 @@
             "f21b2ba897": "クレジット",
             "56c0d70577": "無制限",
             "87b5bda4d3_one": "利用可能 {{value0}} クレジット",
-            "87b5bda4d3_other": "利用可能 {{value0}} クレジット",
+            "87b5bda4d3_other": "{{value0}} クレジット利用可能",
             "minimax": {
               "expired": {
                 "label": "サインインの有効期限が切れました",
@@ -6786,7 +6786,7 @@
             "runtime_unavailable_explanation": "リモートホストがまだ実行されている可能性があります。 Orca ランタイム接続のみが利用できません。",
             "contact_note": "ホストはまだ実行中の可能性があります。 Orca 接続のみが利用できません。",
             "last_connected": "最後に接続したのは {{value0}}",
-            "reconnect_attempt": "{{value0}} を試みます",
+            "reconnect_attempt": "試行 {{value0}}",
             "access_revoked": "アクセス取り消し済み",
             "access_revoked_summary": "このサーバーはこのコンピュータへのアクセスを取り消しました",
             "access_revoked_explanation": "サーバーで発行した新規ペアリングリンクで再度ペアリングし、接続し直してください。",
@@ -7309,7 +7309,7 @@
           "01c5a15e02": "スキルを共有",
           "01c5a15e06": "このスキルをそのマシン上で開いて共有します。",
           "01c5a15e07": "このスキルを共有する前にインストールしてください。",
-          "01c5a15e08": "共有できるのは自宅とワークスペースのスキルのみです。",
+          "01c5a15e08": "共有できるのはホームとワークスペースのスキルのみです。",
           "01c5a15e09": "この名前のスキルはすでに別のソースから選択されています。"
         },
         "SkillRow": {
@@ -7458,7 +7458,7 @@
           "30985d4fc0": "キャンセル",
           "3af85f6add": "完了",
           "publishBundle": "バンドルの公開",
-          "cancelRequestFailed": "Orca はキャンセルリクエストを送信できませんでした。アップロードはまだ完了している可能性があります。"
+          "cancelRequestFailed": "Orca はキャンセルリクエストを送信できませんでした。アップロードはそのまま完了する可能性があります。"
         },
         "SkillCard": {
           "d25a1b8ae6": "スキルをシェアする",
@@ -7472,7 +7472,7 @@
           "d198ec91e5": "閉じる",
           "fcbec627cc": "シェアスキルをインストールする",
           "01c5a14e01": "共有スキルをインストールする",
-          "opening": "このリンクを開くと…"
+          "opening": "このリンクを開いています…"
         },
         "SkillInstallManagementDialog": {
           "8095927ff3": "閉じる",
@@ -7509,10 +7509,10 @@
           "cb47652227": "実行環境",
           "a4dfd33095": "1 つのワークスペース",
           "c779621aa0": "グローバルスキル",
-          "63cc9e31fe": "行き先",
+          "63cc9e31fe": "インストール先",
           "0785d0a503": "— アップデートが必要です",
           "8562dd1e6e": "このコンピュータ",
-          "b8a0b706ad": "機械"
+          "b8a0b706ad": "マシン"
         },
         "SkillInstallWorkspaceCombobox": {
           "search": "ワークスペースを検索…",
@@ -7556,7 +7556,7 @@
           "01c5a11e13": "{{value0}} ({{value1}}) を置き換えます"
         },
         "skill-install-progress-state": {
-          "currentSkill": "{{value0}} または {{value1}} をインストールしています: {{value2}}…"
+          "currentSkill": "{{value1}} 件中 {{value0}} 件目をインストールしています: {{value2}}…"
         },
         "share": {
           "fileExecutable": "実行可能",
@@ -7620,7 +7620,7 @@
           "deselectAll": "すべての選択を解除",
           "selectAll": "すべて選択",
           "canonicalHeader": "標準 Agent (常に含まれます)",
-          "canonicalExplanation": "これらの Agent はネイティブで {{root}} を読み取り、Orca はデフォルトでこれをインストールします。",
+          "canonicalExplanation": "これらの Agent はネイティブで {{root}} を読み取り、Orca はデフォルトでここにインストールします:",
           "additionalAgentsHeader": "追加の Agent ディレクトリ",
           "namesAndMore": "{{names}}、ほか {{count}} 件",
           "agentCount_other": "{{count}} エージェント",
@@ -7654,7 +7654,7 @@
           "titleMore": "{{name}} +{{count}}",
           "scopeWorkspace": "このワークスペース",
           "scopeGlobal": "どこでも",
-          "installedOn": "{{date}} がインストールされました",
+          "installedOn": "{{date}} にインストール済み",
           "stateEdited": "インストール後に編集しました",
           "stateMissing": "ファイルがありません",
           "skillEdited": "編集済み",
@@ -7687,7 +7687,7 @@
           "confirmPermanent": "これを元に戻すことはできません。",
           "failed": "スキルを削除できませんでした",
           "hostUnavailable": "選択したマシンに到達できませんでした。更新して再試行してください。",
-          "hostUnresolved": "これらのスキルを備えたマシンはまだ見つかりません。",
+          "hostUnresolved": "これらのスキルを所有するマシンを特定しています。",
           "hostUpdateRequired": "選択したマシンで Orca を更新してスキルを削除します。",
           "nothingOne": "そのスキルはここから削除できません。",
           "placementSummaryParts": "{{roots}} 間の {{parts}} を削除します。",
@@ -19837,7 +19837,7 @@
             "f4ecd61552": "このタブはスマートフォンから操作されています。デスクトップで使うには、操作を取り戻してください。",
             "d9768ec642": "ブラウザ入力が一時停止されています",
             "20539eca03": "モバイルがこのブラウザを操作しています",
-            "7c31b0da94": "このタブを元に戻すことができませんでした。電話セッションを確認して、もう一度試してください。"
+            "7c31b0da94": "このタブの操作を取り戻せませんでした。スマートフォンのセッションを確認して、もう一度試してください。"
           },
           "BrowserPane": {
             "1ded0d3168": "スクリーンショットをコピー",
@@ -21161,7 +21161,7 @@
           "signIn": "サインイン",
           "publishingOffTitle": "成果物の共有はオフになっています",
           "publishingOffDescription": "公開リンクについて確認し、設定で共有を有効にしてください。",
-          "openSettings": "成果物の設定を開く",
+          "openSettings": "アーティファクト設定を開く",
           "sharing": "共有中…",
           "sharePublicLink": "リンクを生成",
           "shareAnyway": "このまま共有",
@@ -21208,11 +21208,11 @@
           "publicLink": "このリンクを知っている人は誰でも閲覧できます",
           "close": "閉じる"
         },
-        "updatedAt": "{{when}} を更新しました",
+        "updatedAt": "更新: {{when}}",
         "updatedRecently": "最近",
         "expiryUnknown": "有効期限不明",
         "expired": "リンクの有効期限が切れました",
-        "expires": "リンクの有効期限が切れます {{when}}",
+        "expires": "リンクの有効期限: {{when}}",
         "ArtifactDetailDrawer": {
           "description": "この共有アーティファクトをプレビューして管理します。"
         },
@@ -21226,7 +21226,7 @@
           "type": "タイプ",
           "size": "サイズ",
           "updated": "更新済み",
-          "expires": "有効期限が切れます",
+          "expires": "有効期限",
           "actions": "操作",
           "selectAll": "すべて選択"
         },
