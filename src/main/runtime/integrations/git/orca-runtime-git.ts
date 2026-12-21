@@ -116,6 +116,7 @@ export class RuntimeGitCommands {
           if (requested !== selector) {
             throw new Error('Git user action changed its worktree selector')
           }
+          host.assertGitFolderStillRegistered?.(requested, target)
           return target
         }
       })

@@ -4,6 +4,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  folderCatalogOf,
+  resolveKeyedFolderWorkspace,
+  WORKSPACE_SELECTOR_NOT_FOUND
+} from '../workspaces/catalog/workspace-selector-candidates'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import { runtimeVisibleRepos } from '../workspaces/catalog/runtime-visible-catalog'
 import { createScopedWorktreeReads } from '../workspaces/catalog/scoped-worktree-row-resolution'
@@ -49,6 +55,19 @@ import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/wor
 export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithFileCommands {
   protected readonly gitCommands = new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
+    assertGitFolderStillRegistered: (selector, target) => {
+      if (folderIdOfSelector(selector) === undefined) {
+        return
+      }
+      // Removing a folder leaves the checkout intact. Recheck its registration without another stat.
+      const folder = resolveKeyedFolderWorkspace(folderCatalogOf(this.requireStore()), selector)
+      if (
+        folder?.folderPath !== target.worktree.path ||
+        folder.executionHostId !== target.executionHostId
+      ) {
+        throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+      }
+    },
     getRuntimeSettings: () => this.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment(),
     getStructuredAgentModelCatalog: () => this.structuredAgentModelCatalog(),

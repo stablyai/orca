@@ -1,3 +1,8 @@
+import {
+  partialRuntimeStore,
+  storeFolderWorkspace
+} from '../../construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../../orca-runtime'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -139,5 +144,34 @@ it('keeps overlapping paired stages on the checkout selected for each user act',
     ).toEqual(['first\n', 'second\n'])
   } finally {
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('refuses a pending stage when its folder registration is removed but the checkout remains', async () => {
+  const folderPath = mkdtempSync(join(tmpdir(), 'paired-folder-'))
+  try {
+    execFileSync('git', ['init', '-q', folderPath])
+    writeFileSync(join(folderPath, 'file'), 'content')
+    const folders = [
+      storeFolderWorkspace({
+        id: 'one',
+        projectGroupId: 'group',
+        folderPath,
+        executionHostId: 'local'
+      })
+    ]
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getFolderWorkspaces: () => folders })
+    )
+    await expect(
+      runtime.runRuntimeGitUserAct('folder:one', async (commands) => {
+        folders.pop()
+        return commands.stageRuntimeGitPath('folder:one', 'file')
+      })
+    ).rejects.toThrow('selector_not_found')
+    expect(folders).toHaveLength(0)
+    expect(execFileSync('git', ['ls-files'], { cwd: folderPath, encoding: 'utf8' })).toBe('')
+  } finally {
+    rmSync(folderPath, { recursive: true, force: true })
   }
 })
