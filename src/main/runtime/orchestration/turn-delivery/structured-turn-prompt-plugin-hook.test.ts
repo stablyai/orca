@@ -6,6 +6,7 @@ import {
 } from '../../../plugins/hooks/plugin-hook-dispatch'
 import {
   checkPromptDecisionAgent,
+  structuredTurnPromptDecision,
   structuredTurnPromptPluginHook
 } from './structured-turn-prompt-plugin-hook'
 
@@ -150,6 +151,20 @@ describe('structuredTurnPromptPluginHook', () => {
         [17, 22]
       ]
     })
+    const nested: AgentJournalMessageItem = {
+      ...quoting,
+      blocks: [{ type: 'text', text: '/plan x /plan now' }],
+      quoted: [
+        [0, 5],
+        [8, 17]
+      ]
+    }
+    await expect(send(nested, 'op-nested')).resolves.toMatchObject({
+      quoted: [
+        [9, 14],
+        [17, 26]
+      ]
+    })
   })
 
   it('names the agent admission will send to: the one the send names, else the staged one', async () => {
@@ -259,21 +274,64 @@ describe('structuredTurnPromptPluginHook', () => {
         return Promise.resolve({ kind: 'continue', payload })
       }
     })
-    await structuredTurnPromptPluginHook({
+    const { agent } = await structuredTurnPromptDecision({
       ...restaged,
       operationId: 'op-late',
       body: slackMessage
     })
-    expect(() => checkPromptDecisionAgent({ ...restaged, operationId: 'op-late' })).not.toThrow()
+    const late = { ...restaged, operationId: 'op-late', agent }
+    expect(() => checkPromptDecisionAgent(late)).not.toThrow()
     staged += 1
-    expect(() => checkPromptDecisionAgent({ ...restaged, operationId: 'op-late' })).toThrow(
-      PluginHookDeniedError
-    )
+    expect(() => checkPromptDecisionAgent(late)).toThrow(PluginHookDeniedError)
     await structuredTurnPromptPluginHook({
       ...restaged,
       operationId: 'op-late',
       body: slackMessage
     })
     expect(asked).toBe(5)
+  })
+
+  it("never hooks a bot automation's own prompt", async () => {
+    let asked = 0
+    setPluginHookRunner({
+      wants: () => true,
+      run: () => {
+        asked += 1
+        return Promise.resolve({ kind: 'deny', pluginKey: 'guard', reason: 'no' })
+      }
+    })
+    const run: AgentJournalMessageItem = { ...slackMessage, origin: 'automation-run' }
+
+    await expect(send(run, 'op-automation')).resolves.toBe(run)
+    expect(asked).toBe(0)
+  })
+
+  it('still checks a pending send whose decision the retry cache has since dropped', async () => {
+    let staged = 'gemini'
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => Promise.resolve({ kind: 'continue', payload })
+    })
+    const chat = {
+      sessionId: 'chat-1',
+      readRecord: () => ({ ...record, stagedTargetSelection: { agent: staged } })
+    }
+    const { agent } = await structuredTurnPromptDecision({
+      ...chat,
+      operationId: 'op-pending',
+      body: slackMessage
+    })
+    for (let index = 0; index < 300; index++) {
+      await structuredTurnPromptDecision({
+        ...chat,
+        operationId: `flood-${index}`,
+        body: slackMessage
+      })
+    }
+    staged = 'codex'
+
+    expect(() => checkPromptDecisionAgent({ ...chat, operationId: 'op-pending', agent })).toThrow(
+      PluginHookDeniedError
+    )
   })
 })

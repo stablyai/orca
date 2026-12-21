@@ -23,7 +23,7 @@ import type { RuntimeAgentPromptWriteOptions } from '../../terminal/input/agent-
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   checkPromptDecisionAgent,
-  structuredTurnPromptPluginHook
+  structuredTurnPromptDecision
 } from './structured-turn-prompt-plugin-hook'
 
 /** now steers a running turn; queue holds busy-chat input until its turn ends. */
@@ -177,7 +177,7 @@ async function sendStructuredSessionTurn(
     readRecord: (sessionId: string) =>
       getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
   }
-  const body = await structuredTurnPromptPluginHook({
+  const { body, agent } = await structuredTurnPromptDecision({
     ...decision,
     body: turn.body,
     ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {}),
@@ -203,7 +203,7 @@ async function sendStructuredSessionTurn(
       ...(turn.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
       admitting: () => {
-        checkPromptDecisionAgent(decision)
+        checkPromptDecisionAgent({ ...decision, agent })
         turn.admitting?.()
       },
       ...(turn.admitted ? { admitted: turn.admitted } : {}),

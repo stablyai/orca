@@ -106,8 +106,8 @@ it records status (`tool-events/agent-tool-plugin-hooks.ts`). Only Claude Code's
 answer: it sends `X-Orca-Hook-Decision: claude-pre-tool-use-v1` on PreToolUse, waits at most 8 s
 (Orca answers within 6 s), and prints Orca's `hookSpecificOutput` (a `deny`, or `updatedInput`
 without an approval) or `{}`. When plugins haven't decided in 6 s, Orca denies if one lists the
-hook with `onError: "deny"`, else answers `{}`. A timeout, an error or Orca being down prints `{}`, so the call
-proceeds as if Orca were not there. Every other script discards the reply, so for those agents
+hook with `onError: "deny"`, else answers `{}`. If the script's own 8 s wait runs out, the request
+fails, or Orca is down, it prints `{}`, so the call proceeds as if Orca were not there. Every other script discards the reply, so for those agents
 `agent.tool.before` only observes.
 
 | Agent                                                                                                                         | Tool events Orca receives        | Blocks?                                             |
@@ -128,7 +128,8 @@ Orca update and reattaches gets them only once it is next launched.
 Other chat agents (Codex, ACP agents, pi) report from the chat's saved tool calls
 (`plugins/hooks/chat-tool-plugin-hooks.ts`): `before` once a call is seen running, `after` once it
 finishes, or both at once for a call first seen already finished, each once; history (catch-up,
-a replaced timeline, forks, crash recovery) is never reported. Orca tracks at most 4096 open calls
+a replaced timeline, forks, crash recovery) is never reported. Repeats are suppressed using the
+8192 most recently finished call ids, so this is an audit trail, not an exact execution count. Orca tracks at most 4096 open calls
 across all chats: past that, the oldest gets its `after` early, without `output`.
 
 SSH and WSL agents post to a relay on their host, which answers locally and forwards status
