@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AGENT_HOOK_WRITE_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+import { cursorHookService } from '../../cursor/hook-service'
+import { geminiHookService } from '../../gemini/hook-service'
 import { kimiHookService } from '../../kimi/hook-service'
 import { profileStateDatabaseFile } from '../../../shared/orca-profiles/profile-state-storage-paths'
 import {
@@ -104,6 +106,54 @@ function kimiStore() {
   store.updateSettings({ agentCmdOverrides: { kimi: command, cursor: command } })
   return store
 }
+
+it('installs hooks for both agents inheriting a global switch to CLI and skips Chat overrides', async () => {
+  const store = kimiStore()
+  const commands = store.getSettings().agentCmdOverrides
+  store.updateSettings({
+    agentCmdOverrides: { ...commands, gemini: commands.kimi },
+    nativeChatProviders: Object.fromEntries(
+      AGENT_HOOK_WRITE_TARGETS.filter((id) => id !== 'kimi' && id !== 'cursor').map((id) => [
+        id,
+        true
+      ])
+    )
+  })
+  await new RuntimeClientSettingsController(store).update({ agentDefaultSurface: 'terminal' })
+  await serializeManagedAgentHookWork(store.getSettings(), async () => {})
+  expect(kimiHookService.getStatus().state).toBe('installed')
+  expect(cursorHookService.getStatus().state).toBe('installed')
+  expect(geminiHookService.getStatus().state).toBe('not_installed')
+})
+
+function installedKimiStore() {
+  const store = kimiStore()
+  store.updateSettings({
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['kimi'] }
+  })
+  expect(kimiHookService.install().state).toBe('installed')
+  return store
+}
+
+it('reports Kimi as uninstalled immediately after an online master off reply', async () => {
+  const store = installedKimiStore()
+  await new RuntimeClientSettingsController(store).update({ agentStatusHooksEnabled: false })
+  expect(kimiHookService.getStatus().state).toBe('not_installed')
+})
+
+it.skipIf(process.platform !== 'linux')(
+  'keeps shared Kimi hooks on direct WSL row removal',
+  async () => {
+    const store = installedKimiStore()
+    vi.stubEnv('ORCA_WSL_ORCAD_HOST', '1')
+    vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
+    const saved = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: false })
+    await saved.hookResult
+    expect(saved.result.agentHookAdmission).toMatchObject({ selectedHookIds: [] })
+    expect(kimiHookService.getStatus().state).toBe('installed')
+  }
+)
 
 it.each<'waiting' | 'settled'>(['waiting', 'settled'])(
   'keeps unrelated hooks when disabling an agent during %s automatic off',
