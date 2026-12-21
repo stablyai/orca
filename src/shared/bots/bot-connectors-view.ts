@@ -289,19 +289,33 @@ function serviceLines(service: BotConnectorService, botName: string): string[] {
   ]
 }
 
-export function formatBotConnectors(view: BotConnectorsView): string {
-  const places = view.workspaces.flatMap((workspace) => [
+const AUTOMATION_WORKSPACE_SOURCES: ReadonlySet<string> = new Set(['slack', 'github', 'linear'])
+
+function formatWorkspaceLines(workspaces: readonly BotConnectorWorkspace[]): string[] {
+  return workspaces.flatMap((workspace) => [
     `${workspace.ref}  ${workspace.source}: ${workspace.label}`,
     ...(workspace.places ?? []).map((place) => `  ${place.ref}  ${place.label}`)
   ])
+}
+
+export function formatBotConnectors(view: BotConnectorsView): string {
+  const automationPlaces = formatWorkspaceLines(
+    view.workspaces.filter((workspace) => AUTOMATION_WORKSPACE_SOURCES.has(workspace.source))
+  )
+  const otherPlaces = formatWorkspaceLines(
+    view.workspaces.filter((workspace) => !AUTOMATION_WORKSPACE_SOURCES.has(workspace.source))
+  )
   const placeLines =
-    places.length > 0
-      ? [...places, ...(view.workspacesNote ? [view.workspacesNote] : [])]
+    automationPlaces.length > 0
+      ? [...automationPlaces, ...(view.workspacesNote ? [view.workspacesNote] : [])]
       : [view.workspacesNote ?? 'Nowhere yet.']
   return [
     ...view.services.flatMap((service) => serviceLines(service, view.bot)),
     '',
     `Where ${view.bot} is (refs for automations):`,
-    ...placeLines
+    ...placeLines,
+    ...(otherPlaces.length > 0
+      ? ['', 'Other chat places (not for automations):', ...otherPlaces]
+      : [])
   ].join('\n')
 }

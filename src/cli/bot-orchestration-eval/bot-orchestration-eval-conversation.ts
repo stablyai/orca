@@ -163,13 +163,6 @@ export async function runBotThread(input: {
     const readState = (): EvalHostState => JSON.parse(readFileSync(statePath, 'utf8'))
     const record = evalWorkRecord(readState, evalWorkStorePath(statePath))
     await seedEvalWork(record, state)
-    const preamble = buildBotPreamble({
-      name: botName,
-      agent: input.agent,
-      soul: input.soul ?? null,
-      memory: input.memory ?? null,
-      chatApps: state.bots[0] ? botConnectedChatApps(state.bots[0]) : []
-    })
     // As in the app: the rules ride each turn until the owner's first turn has run.
     let inFirstRun = input.firstRun === true
     const turns: EvalTurnOutcome[] = []
@@ -202,6 +195,13 @@ export async function runBotThread(input: {
         turns.push({ ...NOT_RUN, error: `harness: ${message.message}` })
         break
       }
+      const preamble = buildBotPreamble({
+        name: botName,
+        agent: input.agent,
+        soul: input.soul ?? null,
+        memory: input.memory ?? null,
+        chatApps: current.bots[0] ? botConnectedChatApps(current.bots[0]) : []
+      })
       const result = await runProcess({
         program: input.agent,
         args: turnArgs(input.agent, preamble, message, home, sessionId),

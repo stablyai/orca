@@ -92,7 +92,7 @@ export function chatAppConnectorServices(
       actsAs: entry.actsAs,
       signedIn: entry.available,
       ...(!entry.available && entry.unavailableReason ? { gap: entry.unavailableReason } : {}),
-      wakes: true,
+      wakes: entry.available,
       ...(entry.verbs?.length ? { verbs: [...entry.verbs] } : {}),
       ...(entry.restrictions?.length ? { restrictions: [...entry.restrictions] } : {}),
       ...(detail ? { detail } : {})

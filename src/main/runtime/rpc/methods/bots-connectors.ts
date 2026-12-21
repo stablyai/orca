@@ -14,6 +14,8 @@ import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
 import { botOfSession } from '../../../bots/bot-session-tabs'
+import { larkConnectorOn } from '../../../lark/lark-switch'
+import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
 
@@ -54,12 +56,14 @@ async function readLocalChatConnectors(
   const workspaces: BotConnectorWorkspace[] = []
   const larkApps = botLarkApps(bot)
   if (larkApps.length > 0) {
+    const larkOn = larkConnectorOn()
     const pairedOwner = larkApps.some((app) => Boolean(app.ownerOpenId))
     services.push({
       source: 'lark',
       tool: pairedOwner ? 'orca bot post --to owner' : 'orca bot reply',
       actsAs: 'bot',
-      available: true,
+      available: larkOn,
+      ...(!larkOn ? { unavailableReason: 'Feishu / Lark is turned off for this account.' } : {}),
       detail: pairedOwner
         ? 'replies in waking chats; paired owner DM via `orca bot post --to owner`'
         : 'replies in waking chats'
@@ -74,12 +78,14 @@ async function readLocalChatConnectors(
   }
   const telegramBots = botTelegramBots(bot)
   if (telegramBots.length > 0) {
+    const telegramOn = telegramConnectorOn()
     const pairedOwner = telegramBots.some((tb) => Boolean(tb.ownerTelegramUserId))
     services.push({
       source: 'telegram',
       tool: pairedOwner ? 'orca bot post --to owner' : 'orca bot reply',
       actsAs: 'bot',
-      available: true,
+      available: telegramOn,
+      ...(!telegramOn ? { unavailableReason: 'Telegram is turned off on this host.' } : {}),
       restrictions: ['no history'],
       detail: pairedOwner
         ? 'replies in waking chats; paired owner DM via `orca bot post --to owner`; no history'

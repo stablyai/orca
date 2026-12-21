@@ -88,7 +88,10 @@ describe('orca bot connectors, merged cloud and local chat apps', () => {
     const text = formatBotConnectors({
       bot: 'Scout',
       services,
-      workspaces: [{ source: 'lark', ref: 'lark:cli_1:workspace', label: 'Acme' }],
+      workspaces: [
+        { source: 'slack', ref: 'slack:T1:workspace', label: 'Acme Slack' },
+        { source: 'lark', ref: 'lark:cli_1:workspace', label: 'Acme' }
+      ],
       workspacesNote: 'Orca Cloud offline.'
     })
 
@@ -98,7 +101,12 @@ describe('orca bot connectors, merged cloud and local chat apps', () => {
     expect(text).toContain(
       'Discord: `orca bot reply`, as Scout. Couldn’t check connection. Orca Cloud offline.'
     )
-    expect(text).toContain('lark:cli_1:workspace  lark: Acme')
+    expect(text).toContain(
+      'Where Scout is (refs for automations):\nslack:T1:workspace  slack: Acme Slack'
+    )
+    expect(text).toContain(
+      'Other chat places (not for automations):\nlark:cli_1:workspace  lark: Acme'
+    )
     expect(text).toContain('Orca Cloud offline.')
     expect(text).not.toContain('--offer lark')
     expect(text).not.toContain('--offer discord')

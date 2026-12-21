@@ -165,6 +165,38 @@ describe('connector.act scoped routing', () => {
     })
   })
 
+  it('uses explicit source rather than ref heuristic when selecting Slack local-path redaction', async () => {
+    await CONNECTOR_ACT_METHOD.handler(
+      {
+        sessionId: 's1',
+        source: 'discord',
+        verb: 'post',
+        ref: '#ops',
+        args: { text: 'See /Users/ada/report.txt' }
+      },
+      makeContext({ features: ['actions', 'actions.source'] })
+    )
+    expect(postConnectorAction.mock.calls[0]?.[1]).toMatchObject({
+      source: 'discord',
+      args: { text: 'See /Users/ada/report.txt' }
+    })
+
+    await CONNECTOR_ACT_METHOD.handler(
+      {
+        sessionId: 's1',
+        source: 'slack',
+        verb: 'post',
+        ref: 'ops',
+        args: { text: 'See /Users/ada/report.txt' }
+      },
+      makeContext({ features: ['actions', 'actions.source'] })
+    )
+    expect(postConnectorAction.mock.calls[1]?.[1]).toMatchObject({
+      source: 'slack',
+      args: { text: 'See report.txt' }
+    })
+  })
+
   it('fails closed for non-Slack cloud chat apps when cloud lacks actions.source', async () => {
     await expect(
       CONNECTOR_ACT_METHOD.handler(

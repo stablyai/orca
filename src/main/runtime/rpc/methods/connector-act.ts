@@ -209,7 +209,11 @@ export async function actAsBot(
   if (args.card) {
     requireCardCapability(proactiveCard, cloud.cloudFeatures())
   }
-  const toSlack = proactiveCard || actionGoesToSlack({ verb, ref, title: args.title, conversation })
+  const toSlack =
+    proactiveCard ||
+    (source !== undefined
+      ? source === 'slack'
+      : actionGoesToSlack({ verb, ref, title: args.title, conversation }))
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
   // and a staged file or scheduled post hasn't posted yet.
   const intoThread =
