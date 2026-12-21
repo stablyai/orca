@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { cubicBezierCss } from '../../motion/sheet-motion-values'
 import { ease } from '../../../ui/motion/motion-tokens'
+import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
 
 export const WORD_FADE_MS = 180
 
@@ -17,6 +18,10 @@ function fadeIn(node: unknown): void {
   if (node instanceof HTMLElement) {
     node.animate(FADE_IN, FADE_TIMING)
   }
+}
+
+export function useWordFadeAllowed(): boolean {
+  return !useReduceMotion()
 }
 
 export const fadeInRef: ((node: unknown) => void) | null = fadeIn

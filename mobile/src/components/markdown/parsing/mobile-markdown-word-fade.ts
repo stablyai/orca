@@ -1,7 +1,6 @@
 import type { Nodes, Root, RootContent } from 'mdast'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
-import { fadeInSpan, WORD_FADE_MS } from './mobile-markdown-fade-in'
+import { useWordFadeAllowed, WORD_FADE_MS } from './mobile-markdown-fade-in'
 
 /** The text drawn in the last fade window, in counted characters of the whole drawing. */
 export type MobileMarkdownWordFade = {
@@ -83,8 +82,7 @@ export function useMobileMarkdownWordFade(
   growing: boolean,
   enabled: boolean
 ): MobileMarkdownWordFade | undefined {
-  const reduceMotion = useReduceMotion()
-  const on = enabled && fadeInSpan !== null && !reduceMotion
+  const on = useWordFadeAllowed() && enabled
   // The drawn length at each commit, back to the last one before the window as of the last commit,
   // so a word keeps its span for the window and at most one step more.
   const samples = useRef<Sample[] | null>(null)
