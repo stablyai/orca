@@ -139,19 +139,24 @@ it('keeps the claim open when the pane owner window is gone at claim time', asyn
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
 })
 
-it('ignores remote, WSL guest and chat hooks, staying armed for a local one', async () => {
+it('shows nothing for a remote host or its panes, WSL guest or chat hooks, only a local CLI pane', async () => {
   const store = profile(awaiting())
   await startServer(store.settings)
+  // An SSH or paired host relays its panes' live status; even a pane key with a local PTY stays silent.
+  server.beginRemoteRelaySession('ssh-host')
   server.ingestRemote(
     { paneKey: PANE, source: 'claude', payload: { agentType: 'claude', state: 'working' } },
     'ssh-host'
   )
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
   await postHookEvent(server, sessionStart(GOOD_PANE))
   // A chat session's pane key has no local terminal behind it.
   await postHookEvent(server, sessionStart(FRESH_PANE))
   expect(store.calls.writes).toBe(0)
+  expect([notices, broadcasts]).toEqual([[], []])
   await postHookEvent(server, sessionStart(PANE))
   await vi.waitFor(() => expect(notices).toHaveLength(1))
+  expect(broadcasts).toEqual([])
 })
 
 it('stays armed through a hook that applies no status row', async () => {
