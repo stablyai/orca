@@ -24439,6 +24439,9 @@
           "hostUnreachable": "このチャットのホストで名前を保存できるか確認できませんでした。接続後に再度お試しください。",
           "windowOnly": "このウィンドウでのみ名前を変更しました",
           "windowOnlyUnavailable": "このホストではチャット名の保存が利用できないか Orca のバージョンに互換性がないため、他のウィンドウやデバイスでは以前の名前が維持されます。"
+        },
+        "chatTab": {
+          "newChat": "新しいチャット"
         }
       }
     },
@@ -25854,7 +25857,8 @@
         "ghostHostLine": "{{host}} は保存済みのホストではなくなりました。ファイルはそのホストに残ります。",
         "disconnectedHostLine": "{{host}} は接続されていません。ファイルはホストに残ります。",
         "filesStayLine": "ファイルは {{host}} に残ります。",
-        "removing": "削除中…"
+        "removing": "削除中…",
+        "wslOfflineLine": "{{name}} には {{distro}} 内のファイルがあり、Orca は Windows から開かなくなりました。Orca はターミナルを停止し、このワークスペースを登録解除します。ファイルはすべてそのまま残ります。"
       }
     },
     "terminal": {
@@ -30357,9 +30361,10 @@
       "remove": "Orca から削除…",
       "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
       "driveRefusal": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
-      "driveProjectRefusal": "このワークスペースは {{distro}} 内にあり、Orca は Windows から開かなくなりました。ワークスペースを削除するか、変更を残すには WSL ターミナルから開いてください。",
+      "driveProjectRefusal": "このワークスペースは {{distro}} 内にあり、Orca は Windows から開かなくなりました。Orca から削除する（ファイルは {{distro}} に残ります）か、WSL ターミナルから開いてください。",
+      "hostRefusal": "{{distro}} がホストコンピューター上でオフラインの間、そこにある Orca はこのワークスペースを開けません。そのコンピューターの Orca から削除してください。",
       "workspaceTitle": "オフライン: {{distro}} 内",
-      "workspaceWhy": "Orca は WSL 内のフォルダーを Windows から開かなくなりました。このワークスペースを削除するか、変更を残すには WSL ターミナルから開いてください。",
+      "workspaceWhy": "Orca は WSL 内のフォルダーを Windows から開かなくなりました。Orca から削除する（ファイルは WSL に残ります）か、WSL ターミナルから開いてください。",
       "folderRestartWhy": "WSL ホストはオフです。Orca を再起動すると、これらのフォルダーワークスペースを再び Windows から開けます。Orca から削除することもできます。ファイルはそのまま残ります。",
       "restartWhy": "WSL ホストはオフです。Orca を再起動すると、このプロジェクトを再び Windows から開けます。Orca から削除することもできます。ファイルはそのまま残ります。",
       "folderWsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこれらのフォルダーワークスペースをホストに移動するか、Orca から削除してください。",
@@ -32727,7 +32732,12 @@
         "pick": "担当者：{{name}}",
         "paused": "一時停止中"
       },
-      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。"
+      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。",
+      "search": {
+        "label": "項目を検索",
+        "placeholder": "項目を検索…",
+        "noMatches": "「{{query}}」に一致する項目はありません。"
+      }
     },
     "search": {
       "open": "ボットを検索",
@@ -32945,7 +32955,7 @@
         "copyLink": "リンクをコピー",
         "linkUntil": "(1 回のみ有効、{{time}} まで)。",
         "linkOnce": "(1 回のみ有効)。",
-        "tryIt": "任意のチャンネルや DM で試してください",
+        "tryIt": "任意のチャンネルや DM で @{{name}} にメンションしてください",
         "preview": {
           "label": "Slack で @{{name}} をメンションして依頼します。",
           "now": "たった今",
@@ -35717,7 +35727,7 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
-    "wslMemberOnWindowsDrive": "「{{member}}」は WSL（{{distro}}）内にありますが、このワークスペースのフォルダーは Windows ドライブ上にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{distro}} 内のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
+    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
   },
   "orchestration": {
     "progressNote": {
