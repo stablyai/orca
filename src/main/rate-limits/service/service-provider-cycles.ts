@@ -162,6 +162,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     if (isAborted()) {
       return
     }
+    const explicit = options?.explicit === true
     const claude = await import('../providers/claude/claude-active-usage-fetch')
       .then(({ fetchActiveClaudeRateLimits }) =>
         claudeSignal.aborted
@@ -171,9 +172,10 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
               allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
               networkProxySettings: this.networkProxySettingsResolver?.(),
-              explicit: options?.explicit === true,
+              explicit,
               requestedAt: options?.requestedAt,
               previousReading: previousState.claude,
+              ...this.bindClaudeOutcome(explicit, claudeTarget, claudeGeneration),
               signal: claudeSignal
             })
       )
