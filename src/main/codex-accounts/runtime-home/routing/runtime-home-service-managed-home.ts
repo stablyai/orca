@@ -22,7 +22,7 @@ import {
   toSelfContainedManagedHomeResolution
 } from './self-contained-managed-home-resolution'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
-import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill'
+import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill-paths'
 import {
   hasCompletedCodexSessionBackfillMarker,
   markCodexSessionBackfillMarkerNeedsFullScan
@@ -91,7 +91,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     }
   }
 
-  protected getManagedHostAccountHomesForSessionDiscovery(): string[] {
+  getManagedHostAccountHomesForSessionDiscovery(): string[] {
     const settings = this.store.getSettings()
     const homes: string[] = []
     for (const account of settings.codexManagedAccounts) {

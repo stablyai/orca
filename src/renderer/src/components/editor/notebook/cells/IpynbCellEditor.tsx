@@ -73,8 +73,8 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
     setPress(nextPress)
     onActivate()
   }
-  const activateOnEnter = (event: React.KeyboardEvent): void => {
-    if (event.key === 'Enter' && event.target === event.currentTarget) {
+  const activateOnKeyDown = (event: React.KeyboardEvent): void => {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
       event.preventDefault()
       activate(null)
     }
@@ -86,9 +86,9 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
         role={canEdit ? 'button' : undefined}
         // Why a tabIndex even when protected: Shift+Enter walks focus to the next [tabindex="0"].
         tabIndex={0}
-        className="min-h-8 rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="min-h-8 cursor-text rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
         onDoubleClick={canEdit ? () => activate(null) : undefined}
-        onKeyDown={canEdit ? activateOnEnter : undefined}
+        onKeyDown={canEdit ? activateOnKeyDown : undefined}
       >
         <IpynbCellAttachments attachments={cell.attachments}>
           <IpynbMarkdownCell source={source} components={IPYNB_MARKDOWN_CELL_COMPONENTS} />
@@ -135,7 +135,7 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
                 }
               : undefined
           }
-          onKeyDown={canEdit ? activateOnEnter : undefined}
+          onKeyDown={canEdit ? activateOnKeyDown : undefined}
         >
           <IpynbCodePreview source={source} language={cell.language} />
         </div>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { rmSync, mkdtempSync, mkdirSync } from 'node:fs'
+import { rmSync, mkdtempSync, mkdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -11,7 +11,9 @@ import {
   writeDataFile,
   makeRepo
 } from './persistence-test-harness'
+import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
+import { loadWslMoveFenceAndMovedChats } from './moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import './persistence-session-fixtures'
 import '../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
@@ -141,27 +143,29 @@ describe('Store', () => {
     })
   })
 
-  it('garbage-collects stale local worktreeMeta at load with a 30-day grace', async () => {
+  it('garbage-collects stale local worktreeMeta after load with a 30-day grace', async () => {
     const OLD = Date.now() - 40 * 24 * 60 * 60 * 1000
     const RECENT = Date.now() - 1 * 24 * 60 * 60 * 1000
-    const missing = (name: string): string => join(testState.dir, 'gone', name)
+    const worktreePath = (name: string): string => join(testState.dir, 'worktrees', name)
     const meta = (lastActivityAt: number, extra: Record<string, unknown> = {}) => ({
       displayName: '',
       comment: '',
       lastActivityAt,
       ...extra
     })
-    const liveKey = `r1::${testState.dir}`
-    const deadKey = `r1::${missing('dead')}`
-    const recentKey = `r1::${missing('recent')}`
+    // A live sibling proves the worktrees' volume is mounted.
+    const liveKey = `r1::${worktreePath('live')}`
+    const deadKey = `r1::${worktreePath('dead')}`
+    const recentKey = `r1::${worktreePath('recent')}`
     const sshKey = `ssh-repo::/home/alice/gone`
-    const remoteHostKey = `r1::${missing('remote-host')}`
-    const orphanKey = `removed-repo::${missing('orphan')}`
+    const remoteHostKey = `r1::${worktreePath('remote-host')}`
+    const orphanKey = `removed-repo::${worktreePath('orphan')}`
     const wslKey = `r1::\\\\wsl$\\Ubuntu\\home\\gone`
 
+    mkdirSync(worktreePath('live'), { recursive: true })
     writeDataFile({
       repos: [
-        makeRepo(),
+        makeRepo({ path: testState.dir }),
         makeRepo({ id: 'ssh-repo', path: '/home/alice/repo', connectionId: 'conn-1' })
       ],
       worktreeMeta: {
@@ -175,8 +179,13 @@ describe('Store', () => {
       },
       worktreeLineageById: { [deadKey]: { parentWorktreeId: liveKey } }
     })
+    // As startup does: a readable moved-chat record lets the load sweep drop the orphan's state.
+    await loadWslMoveFenceAndMovedChats(testState.dir)
 
-    const store = await createStore()
+    const store = createStore()
+    expect(Object.keys(store.getAllWorktreeMeta())).toContain(deadKey)
+
+    expect(await store.gcStaleWorktreeMeta()).toBe(1)
     const kept = Object.keys(store.getAllWorktreeMeta())
 
     expect(kept).toContain(liveKey)
@@ -187,7 +196,74 @@ describe('Store', () => {
     expect(kept).not.toContain(deadKey)
     expect(kept).not.toContain(orphanKey)
     expect(store.getWorktreeLineage(deadKey)).toBeUndefined()
+    await store.flushPendingOrThrowAsync()
+    await closeTestStores()
+    expect(Object.keys(createStore().getAllWorktreeMeta())).not.toContain(deadKey)
   })
+
+  it('keeps stale worktreeMeta the user edits while the GC probes run', async () => {
+    const root = join(testState.dir, 'worktrees')
+    const key = `r1::${join(root, 'gone')}`
+    mkdirSync(join(root, 'live'), { recursive: true })
+    const meta = { displayName: '', comment: '', lastActivityAt: 1 }
+    writeDataFile({
+      repos: [makeRepo({ path: testState.dir })],
+      worktreeMeta: { [`r1::${join(root, 'live')}`]: meta, [key]: meta }
+    })
+    const store = createStore()
+
+    const gc = store.gcStaleWorktreeMeta()
+    store.setWorktreeMeta(hostWorktreeTarget({ id: key, hostId: 'local' }), { comment: 'keep' })
+
+    expect(await gc).toBe(0)
+    expect(store.getAllWorktreeMeta()[key]).toMatchObject({ comment: 'keep' })
+  })
+
+  it('keeps idle worktreeMeta whose worktree links to an unplugged drive', async () => {
+    const root = join(testState.dir, 'worktrees')
+    const key = `r1::${join(root, 'feat')}`
+    mkdirSync(join(root, 'live'), { recursive: true })
+    symlinkSync(join(testState.dir, 'unplugged-drive', 'feat'), join(root, 'feat'), 'junction')
+    const meta = { displayName: '', comment: '', lastActivityAt: 1 }
+    writeDataFile({
+      repos: [makeRepo({ path: testState.dir })],
+      worktreeMeta: { [`r1::${join(root, 'live')}`]: meta, [key]: meta }
+    })
+
+    expect(await createStore().gcStaleWorktreeMeta()).toBe(0)
+  })
+
+  it.each([
+    ['is gone', false],
+    ['left its empty mount folder', true]
+  ])(
+    'keeps idle worktreeMeta while the unplugged drive of its repo %s',
+    async (_name, leavesFolder) => {
+      const drive = join(testState.dir, 'unplugged-drive')
+      if (leavesFolder) {
+        mkdirSync(drive)
+      }
+      const key = `r1::${join(drive, 'linked')}`
+      writeDataFile({
+        repos: [makeRepo({ path: drive })],
+        worktreeMeta: {
+          [key]: {
+            displayName: 'Payments rewrite',
+            comment: 'ask Ana first',
+            lastActivityAt: 1
+          }
+        }
+      })
+
+      const store = createStore()
+
+      expect(await store.gcStaleWorktreeMeta()).toBe(0)
+      expect(store.getAllWorktreeMeta()[key]).toMatchObject({
+        displayName: 'Payments rewrite',
+        comment: 'ask Ana first'
+      })
+    }
+  )
 
   it('never GCs folder-workspace instance metas — the meta IS the workspace', async () => {
     const OLD = Date.now() - 40 * 24 * 60 * 60 * 1000
@@ -199,7 +275,8 @@ describe('Store', () => {
       }
     })
 
-    const store = await createStore()
+    const store = createStore()
+    await store.gcStaleWorktreeMeta()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(folderInstanceKey)
   })
 
@@ -214,7 +291,8 @@ describe('Store', () => {
     })
 
     await withPlatform('win32', async () => {
-      const store = await createStore()
+      const store = createStore()
+      await store.gcStaleWorktreeMeta()
       expect(Object.keys(store.getAllWorktreeMeta())).toContain(wslLinkedKey)
     })
   })

@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getUpstreamStatus, invalidateGitUpstreamStatusReads } from './upstream'
 
 let root = ''
@@ -20,8 +20,11 @@ async function commitFile(cwd: string, name: string, content: string, msg = name
   git(cwd, ['commit', '-qm', msg])
 }
 beforeEach(async () => {
+  // A developer's global remote.pushDefault would change where plain Push lands.
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   invalidateGitUpstreamStatusReads()
   root = await realpath(await mkdtemp(join(tmpdir(), 'orca-upstream-exact-diff-')))
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'no-global-gitconfig'))
   remote = join(root, 'remote.git')
   work = join(root, 'work')
   git(root, ['init', '-q', '--bare', 'remote.git'])
@@ -35,6 +38,7 @@ beforeEach(async () => {
   git(work, ['push', '-q', '-u', 'origin', 'topic'])
 })
 afterEach(async () => {
+  vi.unstubAllEnvs()
   invalidateGitUpstreamStatusReads()
   await rm(root, { recursive: true, force: true })
 })
@@ -56,6 +60,7 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
 
     git(work, ['fetch', '-q', '--prune'])
     await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    const localTip = git(work, ['rev-parse', 'HEAD'])
     expect(await getUpstreamStatus(work)).toEqual({
       hasUpstream: true,
       upstreamName: 'origin/topic',
@@ -63,6 +68,8 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
       behind: 1,
       behindCommitsArePatchEquivalent: false,
       hasPatchIdCollision: true,
+      pushesToUpstream: true,
+      headOid: localTip,
       upstreamOid: remoteTip
     })
 
@@ -120,12 +127,14 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
     await commitFile(work, 'crlf.txt', `zero\r\n${seed.replace('one', 'ONE')}`)
     git(work, ['checkout', '-q', 'topic'])
     git(work, ['rebase', '-q', 'base'])
+    const rebasedTip = git(work, ['rev-parse', 'HEAD'])
     expect(await getUpstreamStatus(work)).toEqual({
       hasUpstream: true,
       upstreamName: 'origin/topic',
       ahead: 2,
       behind: 1,
       behindCommitsArePatchEquivalent: true,
+      headOid: rebasedTip,
       upstreamOid: pushedTip
     })
     await writeFile(
@@ -135,5 +144,41 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
     git(work, ['add', 'crlf.txt'])
     git(work, ['commit', '-q', '--amend', '--no-edit'])
     expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
+  })
+
+  it('never coalesces an exact Sync preflight onto an in-flight fast automatic poll', async () => {
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    const remoteTip = git(other, ['rev-parse', 'HEAD'])
+
+    git(work, ['fetch', '-q', '--prune'])
+    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    const localTip = git(work, ['rev-parse', 'HEAD'])
+    await mkdir(join(work, '.git', 'reftable'), { recursive: true })
+
+    const [fast, exact] = await Promise.all([
+      getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' }),
+      getUpstreamStatus(work)
+    ])
+    expect(fast).toEqual({
+      hasUpstream: true,
+      upstreamName: 'origin/topic',
+      ahead: 1,
+      behind: 1,
+      headOid: localTip,
+      upstreamOid: remoteTip
+    })
+    expect(exact).toEqual({
+      hasUpstream: true,
+      upstreamName: 'origin/topic',
+      ahead: 1,
+      behind: 1,
+      behindCommitsArePatchEquivalent: false,
+      hasPatchIdCollision: true,
+      pushesToUpstream: true,
+      headOid: localTip,
+      upstreamOid: remoteTip
+    })
   })
 })

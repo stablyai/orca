@@ -19,5 +19,12 @@ export function readDesktopCoreOwner(
   return 'main'
 }
 
-export const ORCA_DESKTOP_CORE_OWNER: DesktopCoreOwner = readDesktopCoreOwner()
+export const BACKEND_OWNER_ARGUMENT = '--orca-desktop-core-owner=backend'
+
+export const ORCA_DESKTOP_CORE_OWNER: DesktopCoreOwner =
+  typeof process !== 'undefined' && process.type === 'renderer'
+    ? process.argv.includes(BACKEND_OWNER_ARGUMENT)
+      ? 'backend'
+      : 'main'
+    : readDesktopCoreOwner()
 export const ORCA_DESKTOP_CORE_OWNER_IS_BACKEND = ORCA_DESKTOP_CORE_OWNER === 'backend'

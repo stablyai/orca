@@ -63,13 +63,24 @@ export function isSshCommandExitError(error: unknown): error is SshCommandExitEr
   )
 }
 
+// Launch scripts run to ~30k characters; quoting one whole would bury the output in the shown error.
+const MAX_QUOTED_COMMAND_CHARS = 300
+
+/** The command as an error quotes it: short ones whole, long ones by their start and length. */
+export function quotedCommandForError(command: string): string {
+  const redacted = redactRelayInstallMarkerTokens(command)
+  return redacted.length <= MAX_QUOTED_COMMAND_CHARS
+    ? redacted
+    : `${redacted.slice(0, MAX_QUOTED_COMMAND_CHARS)}... (${redacted.length} characters)`
+}
+
 export function sshCommandExitError(
   command: string,
   code: number,
   stdout: string,
   output = stdout.trim()
 ): SshCommandExitError {
-  const message = `Command "${redactRelayInstallMarkerTokens(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
+  const message = `Command "${quotedCommandForError(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
   return Object.assign(new Error(message), {
     exitCode: code,
     stdout: redactRelayInstallMarkerTokens(stdout)
@@ -285,9 +296,7 @@ async function execCommandOnce(
       requestTermination(
         Object.assign(
           new Error(
-            `Command "${redactRelayInstallMarkerTokens(command)}" timed out after ${
-              timeoutMs / 1000
-            }s`
+            `Command "${quotedCommandForError(command)}" timed out after ${timeoutMs / 1000}s`
           ),
           { code: SSH_EXEC_TIMEOUT_CODE }
         )

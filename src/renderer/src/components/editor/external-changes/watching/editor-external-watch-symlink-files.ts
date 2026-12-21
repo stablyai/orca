@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import { isCoveredByRecursiveWatch } from './editor-external-watch-symlink-coverage'
 import {
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
@@ -17,6 +18,7 @@ type LinkEntry = {
   linkKey: string
   rootPath: string
   targetKey: string | undefined
+  wasWatched?: boolean
 }
 
 /** Open tabs on symlinked files whose target is inside the workspace: reports each change to a target under its links too. */
@@ -29,6 +31,16 @@ export class SymlinkedTabFiles {
   private readonly pendingByRoot = new Map<string, [tabId: string, entry: LinkEntry][]>()
   private rootsTargets: readonly EditorExternalWatchTarget[] | null = null
   private rootsByWorktreeId = new Map<string, string[]>()
+
+  constructor(private readonly onResolved: () => void = () => {}) {}
+
+  /** Whether this tab is a link whose target the workspace watch reports on, copied to the tab here. */
+  watchesTab(tabId: string): boolean {
+    const entry = this.links.get(tabId)
+    return (
+      entry?.targetKey !== undefined && isCoveredByRecursiveWatch(entry.targetKey, entry.rootPath)
+    )
+  }
 
   /** Checks each newly opened local tab once and forgets closed ones. */
   sync(openFiles: AppState['openFiles'], targets: readonly EditorExternalWatchTarget[]): void {
@@ -137,11 +149,15 @@ export class SymlinkedTabFiles {
   }
 
   private resolve(tabId: string, linkPath: string, rootPath: string): void {
+    const previous = this.links.get(tabId)
+    const wasWatched =
+      previous?.targetKey === undefined ? Boolean(previous?.wasWatched) : this.watchesTab(tabId)
     const entry: LinkEntry = {
       linkPath,
       linkKey: normalizeRuntimePathForComparison(linkPath),
       rootPath,
-      targetKey: undefined
+      targetKey: undefined,
+      wasWatched
     }
     this.links.set(tabId, entry)
     if (this.pendingByRoot.size === 0) {
@@ -162,6 +178,7 @@ export class SymlinkedTabFiles {
         // Why swallow: a tab that can't be resolved keeps today's behavior, reloading only on its own path.
         .catch(() => [])
         .then((resolved) => {
+          let changed = false
           for (const [index, [tabId, entry]] of pending.entries()) {
             // Why: the tab may have closed or been resolved again while main answered.
             if (this.links.get(tabId) !== entry) {
@@ -173,6 +190,12 @@ export class SymlinkedTabFiles {
             } else {
               this.links.delete(tabId)
             }
+            if (entry.wasWatched || this.watchesTab(tabId)) {
+              changed = true
+            }
+          }
+          if (changed) {
+            this.onResolved()
           }
         })
     }

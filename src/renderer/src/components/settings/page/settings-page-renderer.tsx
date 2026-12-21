@@ -1,4 +1,5 @@
 import { PanelLeft } from 'lucide-react'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { Sheet, SheetContent, SheetTitle } from '../../ui/sheet'
 import { Button } from '../../ui/button'
@@ -15,7 +16,10 @@ import {
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
-import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
+import {
+  ActiveSettingsPageSectionsProvider,
+  ActiveSettingsSectionProvider
+} from '../section-layout/SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
 import { useSettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
 import { SettingsSidebar } from '../navigation/SettingsSidebar'
@@ -152,7 +156,8 @@ function SettingsNavigation({
       activeSectionId={model.activeSectionId}
       activeCheckout={view.activeCheckout}
       revealRequestTick={model.pendingNavRequestTick}
-      generalGroups={view.generalNavGroups}
+      pageGroups={view.pageNavGroups}
+      pageRows={view.pageRows}
       repoSections={view.repoNavSections}
       projectTree={view.projectTree}
       searchCandidates={navigation.searchCandidates}
@@ -183,6 +188,7 @@ function SettingsNavigation({
       onOpenChange={(open) => (open ? setNavigationOpen(true) : closeNavigation())}
     >
       <SheetContent
+        data-settings-navigation-sheet={isMainWindow() ? '' : undefined}
         side="left"
         aria-describedby={undefined}
         className="top-(--app-header-height) h-auto w-72 max-w-full"
@@ -262,8 +268,9 @@ export function renderSettingsPage(
             // A bot's page is under Bots; its view draws its own crumb below.
             (botIdFromSettingsSectionId(model.activeSectionId) !== null
               ? t('settings.bots.title', 'Bots')
-              : navigation.navSections.find((section) => section.id === model.activeSectionId)
-                  ?.title) ?? t('settings.breadcrumb.settings', 'Settings')
+              : (view.activePageRow?.title ??
+                navigation.navSections.find((section) => section.id === model.activeSectionId)
+                  ?.title)) ?? t('settings.breadcrumb.settings', 'Settings')
           }
           subPageTitle={
             model.settingsSearchQuery.trim()
@@ -294,6 +301,7 @@ export function renderSettingsPage(
         />
         <div
           ref={interactions.setContentScrollNode}
+          data-settings-active-section={model.activeSectionId}
           tabIndex={-1}
           className={cn(
             'min-h-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
@@ -305,7 +313,8 @@ export function renderSettingsPage(
         >
           <div
             className={cn(
-              'mx-auto flex w-full flex-col gap-6 px-3 pt-6 sm:px-8',
+              'mx-auto flex w-full flex-col px-3 pt-6 sm:px-8',
+              navigation.activePageSectionIds.length > 1 ? 'gap-16' : 'gap-6',
               view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24',
               view.isFocusedSetupGuidePane || view.isWidePluginsPane ? 'max-w-6xl' : 'max-w-[784px]'
             )}
@@ -321,11 +330,13 @@ export function renderSettingsPage(
             ) : (
               <SettingsContentScrollElementProvider value={interactions.contentScrollElement}>
                 <ActiveSettingsSectionProvider value={model.activeSectionId}>
-                  <PickedSettingsHostProvider
-                    value={model.isWebClient ? null : getSettingsHostServerName(model, t)}
-                  >
-                    <LazyActiveSettingsSections context={context} t={t} />
-                  </PickedSettingsHostProvider>
+                  <ActiveSettingsPageSectionsProvider value={navigation.activePageSectionIds}>
+                    <PickedSettingsHostProvider
+                      value={model.isWebClient ? null : getSettingsHostServerName(model, t)}
+                    >
+                      <LazyActiveSettingsSections context={context} t={t} />
+                    </PickedSettingsHostProvider>
+                  </ActiveSettingsPageSectionsProvider>
                 </ActiveSettingsSectionProvider>
               </SettingsContentScrollElementProvider>
             )}
