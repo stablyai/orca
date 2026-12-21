@@ -5,7 +5,6 @@ import {
   normalizeUiLanguage,
   type UiLanguage
 } from '../../../../shared/i18n/ui-language'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { loadRendererUiLanguage, RendererLanguageLoadError, translate } from '@/i18n/i18n'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { useAppStore } from '@/store'
@@ -14,7 +13,6 @@ const LATE_LOAD_GRACE_MS = 5_000
 
 type LanguageBaseline = {
   storeLanguage: UiLanguage | undefined
-  webLanguage: UiLanguage | undefined
   commitSeq: number
 }
 
@@ -25,21 +23,9 @@ let lastSelfCommittedLanguage: UiLanguage | undefined
 
 export const uiLanguageSelectionRevision = (): number => selectionRevision
 
-function readSharedWebUiLanguage(): UiLanguage | undefined {
-  if (!isWebClientLocation()) {
-    return undefined
-  }
-  try {
-    return window.api?.settings?.getSync?.()?.uiLanguage
-  } catch {
-    return undefined
-  }
-}
-
 function readLanguageBaseline(): LanguageBaseline {
   return {
     storeLanguage: useAppStore.getState().settings?.uiLanguage,
-    webLanguage: readSharedWebUiLanguage(),
     commitSeq: selfCommitSeq
   }
 }
@@ -65,17 +51,6 @@ function enqueueCommit(
       (ownCommitRan && settings.uiLanguage === lastSelfCommittedLanguage)
     if (!matchesStore) {
       return false
-    }
-    // Other browser tabs update shared storage without updating this tab's store.
-    if (baseline.webLanguage !== undefined) {
-      const currentWebLanguage = readSharedWebUiLanguage()
-      const matchesWeb =
-        currentWebLanguage === undefined ||
-        currentWebLanguage === baseline.webLanguage ||
-        (ownCommitRan && currentWebLanguage === lastSelfCommittedLanguage)
-      if (!matchesWeb) {
-        return false
-      }
     }
     const current = settings.uiLanguage
     await useAppStore.getState().updateSettingsOrThrow({

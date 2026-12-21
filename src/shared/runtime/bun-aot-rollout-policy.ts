@@ -2,7 +2,7 @@ export type BunAotRolloutPlatform = 'darwin' | 'linux' | 'win32'
 
 export const BUN_AOT_POLICY_MAX_BYTES = 8 * 1024
 
-/** Dormant until widened via `bun-aot-policy.json` or a subsequent release. */
+/** Dormant until widened via `config/bun-aot-policy/{next,stable}.json` or a subsequent release. */
 export const BUN_AOT_RUNTIME_DEFAULT_ROLLOUT_PERCENT = 0
 
 export type BunAotRolloutPolicy = {
