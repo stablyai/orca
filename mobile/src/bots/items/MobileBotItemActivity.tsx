@@ -14,6 +14,8 @@ import {
 import type { Bot } from '../../../../src/shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import type { BotItemPendingComments } from '../../../../src/shared/bots/bot-item-pending-comments'
+import { botItemWorkerRow } from '../../../../src/shared/bots/bot-item-link-rows'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { botItemRepliedAsks } from '../../../../src/shared/bots/bot-item-replying'
 import { botItemPendingCommentRow } from '../../../../src/shared/bots/bot-item-pending-comment-row'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
@@ -52,7 +54,8 @@ export function MobileBotItemActivity({
   asking,
   hasEarlier = false,
   onLoadEarlier,
-  onExpandEarlier
+  onExpandEarlier,
+  onOpenWorker
 }: {
   /** The bot as this phone has it: a teammate's copy names who is looking. */
   viewer: Pick<Bot, 'shareViewer'>
@@ -77,6 +80,8 @@ export function MobileBotItemActivity({
   onLoadEarlier?: () => void
   /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
   onExpandEarlier?: () => void
+  /** Opens a worker a line names; a line stays plain text without it. */
+  onOpenWorker?: (worker: BotChatTreeWorker) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -178,7 +183,17 @@ export function MobileBotItemActivity({
           </View>
           <View style={styles.eventBody}>
             {entry.kind === 'worker' ? (
-              <MobileBotItemWorkerLine entry={entry} actor={botName} />
+              onOpenWorker && !entry.link.neverStarted ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => onOpenWorker(botItemWorkerRow(entry.link))}
+                  style={({ pressed }) => pressed && pressedStyle}
+                >
+                  <MobileBotItemWorkerLine entry={entry} actor={botName} />
+                </Pressable>
+              ) : (
+                <MobileBotItemWorkerLine entry={entry} actor={botName} />
+              )
             ) : (
               <MobileBotItemEventLine event={entry.event} item={item} viewer={viewer} />
             )}

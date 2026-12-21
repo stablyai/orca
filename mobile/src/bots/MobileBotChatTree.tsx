@@ -147,7 +147,11 @@ function ChatGroup({
       key={each.key}
       bot={bot}
       worker={each}
-      onOpen={each.worktreeId ? () => actions.openWorker(each) : undefined}
+      onOpen={
+        each.worktreeId || (each.dispatchId && !each.neverStarted)
+          ? () => actions.openWorker(each)
+          : undefined
+      }
     />
   )
   const opens = actions.opens?.(chat) ?? true
