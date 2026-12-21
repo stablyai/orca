@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Check, Copy, ExternalLink, RefreshCw, ShieldAlert, X } from 'lucide-react'
+import { ExternalLink, RefreshCw, ShieldAlert, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { AntigravityVerificationTarget } from '../../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { Button } from '../ui/button'
@@ -27,7 +27,6 @@ export function AntigravityVerificationCallout({
 }): React.JSX.Element {
   const t = useTranslate()
   const [openedHref, setOpenedHref] = useState<string | null>(null)
-  const copy = useClipboardTextCopyFeedback(verification.href)
   const hasDirectLink = verification.kind === 'verify'
   const opened = hasDirectLink && openedHref === verification.href
 
@@ -75,6 +74,14 @@ export function AntigravityVerificationCallout({
             : t('accounts.antigravity.googleVerificationHelp', 'Google verification help')}
         </a>
       </Button>
+      {hasDirectLink && (
+        <CopyTextButton
+          variant="outline"
+          size="icon-xs"
+          text={verification.href}
+          label={t('accounts.antigravity.copyVerificationLink', 'Copy link')}
+        />
+      )}
       <Button
         type="button"
         size="xs"
@@ -85,14 +92,6 @@ export function AntigravityVerificationCallout({
         <RefreshCw />
         {t('accounts.antigravity.signInAgain', 'Sign in again')}
       </Button>
-      {hasDirectLink ? (
-        <Button type="button" size="xs" variant="ghost" onClick={() => void copy.copyText()}>
-          {copy.status === 'copied' ? <Check /> : <Copy />}
-          {copy.status === 'copied'
-            ? t('accounts.antigravity.chatCopied', 'Copied')
-            : t('accounts.antigravity.copyVerificationLink', 'Copy link')}
-        </Button>
-      ) : null}
       {extraAction}
     </div>
   )

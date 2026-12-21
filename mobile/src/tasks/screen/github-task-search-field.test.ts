@@ -17,4 +17,10 @@ describe('GitHub search field', () => {
     expect(query).toBe('is:closed label:bug')
     expect(githubSearchFieldText(query, PRESET)).toBe('is:closed label:bug')
   })
+
+  it('keeps the preset when a colon belongs to the searched text', () => {
+    for (const typed of ['TypeError: x is undefined', '"fatal error: connection reset"']) {
+      expect(githubQueryFromSearchField(typed, PRESET)).toBe(`${PRESET} ${typed}`)
+    }
+  })
 })
