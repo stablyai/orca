@@ -1,13 +1,10 @@
+import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
+import { taskPageShownSource } from '@/lib/work-items/task-page-shown-source'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { findPrevLiveNonTaskStackHistoryIndex } from './workspace-navigation-history'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import {
-  normalizeVisibleTaskProviders,
-  restoreAvailableDefaultTaskProvider,
-  resolveVisibleTaskProvider
-} from '../../../../../shared/work-items/task-providers'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
   getTaskPagePerRepoLimit,
@@ -20,6 +17,7 @@ import {
 import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
+import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
 
@@ -41,13 +39,52 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     taskPageData: {},
     taskResumeState: undefined,
     taskListPosition: null,
+    taskOpenAct: { nonce: 0, source: 'github' },
+    consumedTaskOpenActNonce: 0,
+    recordTaskOpenAct: (requested) =>
+      set((state) => ({
+        taskOpenAct: {
+          nonce: state.taskOpenAct.nonce + 1,
+          source: taskPageShownSource(state, requested)
+        }
+      })),
+    consumeTaskOpenAct: (source, shownProviders) => {
+      const { taskOpenAct, consumedTaskOpenActNonce } = get()
+      // A stale preflight may record a source the page then hides.
+      const entered = shownProviders
+        ? resolveVisibleTaskProvider(taskOpenAct.source, shownProviders)
+        : taskOpenAct.source
+      if (
+        taskOpenAct.nonce <= consumedTaskOpenActNonce ||
+        (source !== undefined && source !== entered)
+      ) {
+        return null
+      }
+      set({ consumedTaskOpenActNonce: taskOpenAct.nonce })
+      return entered
+    },
     githubTaskDrawerWorkItem: null,
+    consumedGitHubOpenAct: 0,
+    consumeGitHubOpenAct: (act) => {
+      if (act <= get().consumedGitHubOpenAct) {
+        return false
+      }
+      set({ consumedGitHubOpenAct: act })
+      return true
+    },
     newWorkspaceDraft: null,
-    openTaskPage: (data = {}, options = {}) => {
+    openTaskPage: (requested = {}, options = {}) => {
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'tasks' })
         return
       }
+      // Every open of a GitHub item is the user's act, even of the item already shown.
+      const data = requested.openGitHubWorkItem
+        ? {
+            ...requested,
+            openGitHubOpenAct: nextGitHubItemOpenAct(requested.openGitHubWorkItem)
+          }
+        : requested
       if (options.recordTasksInteraction !== false) {
         const wasTasksPreviouslyInteracted = hasFeatureInteraction(
           get().featureInteractions,
@@ -121,22 +158,11 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
         taskPageData: data
       }))
       // Warm work-item SWR cache during first render so the page effect joins it (~300–800ms saved).
+      if (options.inPage !== true) {
+        get().recordTaskOpenAct(data.taskSource)
+      }
       const state = get()
-      const preferredVisibleTaskProviders = normalizeVisibleTaskProviders(
-        state.settings?.visibleTaskProviders
-      )
-      const visibleTaskProviders = restoreAvailableDefaultTaskProvider(
-        preferredVisibleTaskProviders,
-        {
-          gitlabInstalled: state.preflightStatus?.glab?.installed === true,
-          linearConnected: state.linearStatus?.connected === true
-        },
-        state.settings?.defaultTaskSource
-      )
-      const resolvedSource = resolveVisibleTaskProvider(
-        data.taskSource ?? state.settings?.defaultTaskSource,
-        visibleTaskProviders
-      )
+      const resolvedSource = taskPageShownSource(state, data.taskSource)
       const resolvedMode = state.taskResumeState?.githubMode ?? 'items'
       if (resolvedSource === 'github' && resolvedMode === 'items') {
         const eligibleRepos = getTaskEligibleRepos(state.repos)

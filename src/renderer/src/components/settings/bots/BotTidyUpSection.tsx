@@ -63,8 +63,9 @@ export function BotTidyUpSection({
   const timeChoices = tidyUpTimeChoices(setting.at)
   const last = view?.last ?? null
   return (
-    <section className="space-y-4">
+    <section className="space-y-1 wrap-anywhere">
       <SettingsSubsectionHeader
+        className="flex-nowrap pb-2"
         title={t('settings.bots.tidyUp.title', 'Memory upkeep')}
         description={
           setting.on
@@ -89,7 +90,7 @@ export function BotTidyUpSection({
               )
             : t(
                 'settings.bots.tidyUp.onDescription',
-                'Merges repeats, marks facts that changed, files details into topic files and moves old lines to memory/archive.md. Changes memory files only; it can’t post or touch projects.'
+                'Merge duplicates, flag changes, organize topics and move old notes to memory/archive.md. Only memory files change.'
               )}
         </p>
       ) : null}

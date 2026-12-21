@@ -1,22 +1,16 @@
 // Refreshes an already-open idle conversation from external provider history without starting
 // a provider child or holding the conversation serialization lane across filesystem I/O.
 
-import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import type {
   AgentSessionConversationView,
   AgentSessionOwnerObservation
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
-import type {
-  StructuredAgentSessionConversationOpenDeps,
-  StructuredAgentSessionGoneRun
-} from './structured-agent-session-conversation-open'
+import type { StructuredAgentSessionConversationOpenDeps } from './structured-agent-session-conversation-open'
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import { createStructuredAgentSessionAtRestHistoryScheduler } from './structured-agent-session-at-rest-history-scheduler'
-import { refreshIdleChildStructuredAgentSessionAtRestHistory } from './structured-agent-session-idle-child-history-refresh'
 import type { AgentSessionSubscribeInput } from '../publication/subscribers/agent-session-subscribe-input'
 import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 
@@ -69,37 +63,10 @@ export function buildAtRestAuthorityCheck(
 }
 
 export type RefreshOpenAtRestHistoryContext = {
-  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'store' | 'logger' | 'agents'> & {
-    hasOpenDispatch?: (record: AgentSessionConversationView) => boolean
-    adapter?: { holdsDispatch?: (id: string) => boolean }
-  }
+  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'store' | 'logger' | 'agents'>
   sessions: Map<string, StructuredAgentSessionHostSession>
   isStarting: (id: string) => boolean
-  runtimeState?: {
-    hasDeliveryWork?: (id: string) => boolean
-    acquireAborts?: { has: (id: string) => boolean }
-    hasPendingIngress?: (id: string) => boolean
-  }
-  clientDelivery?: { childWorkOpen?: (id: string) => boolean }
-  retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
   signal?: AbortSignal
-}
-
-export async function withAtRestProofSignal<T>(
-  outer: AbortSignal | undefined,
-  timeoutMs: number,
-  run: (signal: AbortSignal) => Promise<T>
-): Promise<T> {
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(new Error('at-rest-deadline')), timeoutMs)
-  timer.unref?.()
-  const signal = outer ? AbortSignal.any([outer, ctrl.signal]) : ctrl.signal
-  try {
-    signal.throwIfAborted()
-    return await waitForPromiseWithSignal(run(signal), signal)
-  } finally {
-    clearTimeout(timer)
-  }
 }
 
 export async function refreshOpenStructuredAgentSessionAtRestHistory(
@@ -111,17 +78,10 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
   if (!session || !record) {
     return
   }
-  if (session.child) {
-    await refreshIdleChildStructuredAgentSessionAtRestHistory(context, sessionId, session, record, {
-      isOwnerObservationAtRest,
-      withAtRestProofSignal,
-      reconcileAtRestSession
-    })
-    return
-  }
   const adapter = context.deps.agents?.registration(record.provider)?.adapter
   if (
     !adapter?.reconcileAtRestHistory ||
+    session.child ||
     context.isStarting(sessionId) ||
     keptRunningProviderRelayPid(sessionId) !== null ||
     isRewindInFlight(record) ||
@@ -132,16 +92,6 @@ export async function refreshOpenStructuredAgentSessionAtRestHistory(
   if (await structuredAgentSessionKeptAtOpen(record)) {
     return
   }
-  await reconcileAtRestSession(context, sessionId, session, record, adapter.reconcileAtRestHistory)
-}
-
-export async function reconcileAtRestSession(
-  context: RefreshOpenAtRestHistoryContext,
-  sessionId: string,
-  session: StructuredAgentSessionHostSession,
-  record: AgentSessionConversationView,
-  reconcile: (input: StructuredAgentSessionGoneRun) => Promise<void>
-): Promise<void> {
   const assertCurrent = buildAtRestAuthorityCheck(context.deps.store, record, () => {
     if (context.signal?.aborted || context.sessions.get(sessionId) !== session) {
       throw new Error('session-closed-or-replaced')
@@ -152,7 +102,7 @@ export async function reconcileAtRestSession(
   })
   try {
     assertCurrent()
-    await reconcile({
+    await adapter.reconcileAtRestHistory({
       record,
       journal: session.journal,
       logger: context.deps.logger,
@@ -178,17 +128,15 @@ export async function reconcileAtRestSession(
 export function scheduleOpenStructuredAgentSessionAtRestHistory(
   context: () => Omit<RefreshOpenAtRestHistoryContext, 'isStarting' | 'signal'> & {
     sessions: Pick<StructuredAgentSessionConversations, 'observeConversationPublications'>
-    runtimeState: NonNullable<RefreshOpenAtRestHistoryContext['runtimeState']> & {
-      startFlights: { has: (id: string) => boolean }
-    }
+    runtimeState: { startFlights: { has: (id: string) => boolean } }
   }
 ) {
   const scheduler = createStructuredAgentSessionAtRestHistoryScheduler({
     logger: () => context().deps.logger,
     run: (sessionId, signal) => {
-      const c = context()
+      const { deps, sessions, runtimeState } = context()
       return refreshOpenStructuredAgentSessionAtRestHistory(
-        { ...c, isStarting: (sid) => c.runtimeState.startFlights.has(sid), signal },
+        { deps, sessions, isStarting: (sid) => runtimeState.startFlights.has(sid), signal },
         sessionId
       )
     },

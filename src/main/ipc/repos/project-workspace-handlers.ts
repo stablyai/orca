@@ -168,6 +168,7 @@ export function registerProjectWorkspaceHandlers(
         memberRootPath: string
         filePath: string
         untracked?: boolean
+        wakeWslDistro?: boolean
       }
     ): Promise<{ diff: string }> => {
       return getCompanionFileDiff({ store, ...args })

@@ -4,12 +4,15 @@ import {
   isOpenBotItemStatus,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import { botItemQuestionShape } from '../../shared/bots/bot-item-ask'
+import { botItemQuestionPairing } from '../../shared/bots/bot-item-question-answers'
 import type SyncDatabase from '../sqlite/sync-database'
 import { BOT_ITEM_EVENT_NOT_BY_VIEWER, BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { BotItemError } from './bot-item-error'
 import {
   itemColumns,
   eventRecordOf,
+  eventViewOf,
   integer,
   itemRecordOf,
   linkRecordOf,
@@ -23,6 +26,8 @@ export type BotItemViewRows = {
   items: BotItemRecord[]
   links: Record<string, BotItemLinkRecord[]>
   questions: Record<string, BotItemEventRecord>
+  /** Multi-question Needs you items where an earlier owner comment already answered at least one line. */
+  partiallyAnsweredQuestions?: Record<string, boolean>
   /** Waiting items' status events, whose note says what each waits on. */
   waits: Record<string, BotItemEventRecord>
   othersLast: Record<string, number>
@@ -35,7 +40,8 @@ export function readBotItemViewRows(
   waitingAskOf: (item: BotItemRecord) => number | null,
   withWaitingAsks = false,
   viewer = BOT_ITEM_OWNER_VIEWER,
-  currentSchema = false
+  currentSchema = false,
+  includeLinks = true
 ): BotItemViewRows {
   const columns = itemColumns(currentSchema)
   const ids = JSON.stringify(uids)
@@ -61,28 +67,67 @@ export function readBotItemViewRows(
     }
   }
   const links: Record<string, BotItemLinkRecord[]> = {}
-  for (const row of db
-    .prepare(
-      `SELECT ${columns.link} FROM item_links WHERE item_uid IN (SELECT value FROM json_each(?))
-        ORDER BY added_event, ref`
-    )
-    .all(ids)) {
-    const record = linkRecordOf(row)
-    if (record) {
-      ;(links[record.itemUid] ??= []).push(record)
+  if (includeLinks) {
+    for (const row of db
+      .prepare(
+        `SELECT ${columns.link} FROM item_links WHERE item_uid IN (SELECT value FROM json_each(?))
+          ORDER BY added_event, ref`
+      )
+      .all(ids)) {
+      const record = linkRecordOf(row)
+      if (record) {
+        ;(links[record.itemUid] ??= []).push(record)
+      }
     }
   }
   const questions: Record<string, BotItemEventRecord> = {}
   const waits: Record<string, BotItemEventRecord> = {}
   const questionIds = new Set(items.flatMap((item) => item.questionEvent ?? []))
   const waitIds = items.flatMap((item) => (item.status === 'waiting' ? (item.waitEvent ?? []) : []))
-  for (const row of db
-    .prepare(
-      `SELECT ${columns.event} FROM item_events WHERE id IN (SELECT value FROM json_each(?))`
+  const eventIds = [...questionIds, ...waitIds]
+  if (eventIds.length > 0) {
+    for (const row of db
+      .prepare(
+        `SELECT ${columns.event} FROM item_events WHERE id IN (SELECT value FROM json_each(?))`
+      )
+      .all(JSON.stringify(eventIds))) {
+      const event = eventRecordOf(row)
+      ;(questionIds.has(event.id) ? questions : waits)[event.itemUid] = event
+    }
+  }
+  const partiallyAnsweredQuestions: Record<string, boolean> = {}
+  const multiQuestionItems = items.flatMap((item) => {
+    const question = item.status === 'needs_you' ? questions[item.uid] : undefined
+    return question && botItemQuestionShape(question.data).decisions.length > 1
+      ? [{ item, question }]
+      : []
+  })
+  if (multiQuestionItems.length > 0) {
+    const hasOwnerCommentAfter = db.prepare(
+      `SELECT 1 FROM item_events
+         WHERE item_uid = ? AND id > ? AND kind = 'commented'
+           AND json_extract(actor, '$.kind') = 'owner'
+         LIMIT 1`
     )
-    .all(JSON.stringify([...questionIds, ...waitIds]))) {
-    const event = eventRecordOf(row)
-    ;(questionIds.has(event.id) ? questions : waits)[event.itemUid] = event
+    const readAskEvents = db.prepare(
+      `SELECT ${columns.event} FROM item_events WHERE item_uid = ?
+         AND (id >= ? OR (kind = 'commented' AND json_extract(data, '$.ask') IS NOT NULL))
+       ORDER BY id`
+    )
+    for (const { item, question } of multiQuestionItems) {
+      if (!hasOwnerCommentAfter.get(item.uid, question.id)) {
+        continue
+      }
+      const askEvents = readAskEvents
+        .all(item.uid, question.id)
+        .map((row) => eventViewOf(eventRecordOf(row)))
+      const entry = botItemQuestionPairing(item, askEvents).questions.get(
+        botItemEventId(question.id)
+      )
+      if (entry?.answers.some(Boolean)) {
+        partiallyAnsweredQuestions[item.uid] = true
+      }
+    }
   }
   const waitingAsks: Record<string, string> = {}
   for (const item of withWaitingAsks ? items : []) {
@@ -91,7 +136,15 @@ export function readBotItemViewRows(
       waitingAsks[item.uid] = botItemEventId(ask)
     }
   }
-  return { items, links, questions, waits, othersLast, waitingAsks }
+  return {
+    items,
+    links,
+    questions,
+    partiallyAnsweredQuestions,
+    waits,
+    othersLast,
+    waitingAsks
+  }
 }
 
 export type BotItemOwnerStatusTarget = {

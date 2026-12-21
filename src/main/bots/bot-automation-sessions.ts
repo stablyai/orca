@@ -97,6 +97,38 @@ export function chatThatTookIt(sent: {
   }
 }
 
+/** A run's result send to its Chat. Its id is the run's own, so a replay refused for a changed
+ *  payload (the automation was renamed since) was delivered when the Chat took that earlier send. */
+export async function chatTookRunResult(
+  sending: Promise<Parameters<typeof chatThatTookIt>[0]>,
+  messageId: string,
+  earlierTaken: (sessionId: string, messageId: string) => Promise<boolean> = chatTookEarlierSend
+): Promise<void> {
+  const sent = await sending
+  const { outcome } = sent
+  const reused =
+    outcome.kind === 'refused' &&
+    outcome.refusal.code === 'agent_session_operation_conflict' &&
+    outcome.refusal.details?.reason === 'operationIdReused'
+  if (!reused || !(await earlierTaken(sent.sessionId, messageId))) {
+    chatThatTookIt(sent)
+  }
+}
+
+/** Sent and not rejected, or still queued to send. */
+async function chatTookEarlierSend(sessionId: string, messageId: string): Promise<boolean> {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return false
+  }
+  const { journal } = await host.conversation(sessionId)
+  const [submission, card] = await Promise.all([
+    journal.reads.submission(messageId),
+    journal.queuedMessages.get(messageId)
+  ])
+  return submission ? submission.dispatchState !== 'rejected' : card !== null
+}
+
 /** The Home Chat may be linked to another conversation: a wait's answer for its gone chat's thread
  *  must not post there. */
 function withoutConversation(run: BotRunFields | undefined): BotRunFields | undefined {

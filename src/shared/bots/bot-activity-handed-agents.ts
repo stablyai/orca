@@ -4,7 +4,10 @@
 // the bot takes it over by asking it (the take-over skill), never by rewriting the Dispatch.
 import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-types'
 import { agentRowDotState } from '../agent-row-dot-state'
-import { isRestartContinuationInstruction } from '../agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import {
+  AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+  AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
+} from '../agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { parseAskFromStatus } from '../native-chat/input/native-chat-ask'
 import { botWorkerTool, clipActivityTitle } from './bot-activity-recorded-workers'
 import type { BotActivityStatus, BotWorkerRow } from './bot-activity-model'
@@ -20,6 +23,8 @@ export type BotHandedAgentObservation = {
   title?: string
   /** The paired computer it runs on; absent on this computer. */
   hostId?: `runtime:${string}`
+  /** Durable bot chat session that created this workspace, when stamped on a paired workspace. */
+  originChatSessionId?: string
 }
 
 export function handedAgentRows(agents: readonly BotHandedAgentObservation[]): BotWorkerRow[] {
@@ -51,7 +56,11 @@ export function handedAgentRows(agents: readonly BotHandedAgentObservation[]): B
 
 /** Orca writes these prompts itself (mail, restart notes), so they never name the agent's work. */
 function isOrcaWrittenPrompt(prompt: string): boolean {
-  return prompt.startsWith('──── From: ') || isRestartContinuationInstruction(prompt)
+  return (
+    prompt.startsWith('──── From: ') ||
+    prompt.startsWith(AGENT_SESSION_RESTART_CONTINUATION_MESSAGE) ||
+    prompt.startsWith(AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE)
+  )
 }
 
 function handedAgentTitle(agent: BotHandedAgentObservation): string {

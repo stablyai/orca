@@ -37,7 +37,10 @@ import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
-import { revealBotItemComment, useScrollToInitialBotItemQuestion } from './bot-item-comment-reveal'
+import {
+  useBotItemQuestionReveal,
+  useScrollToInitialBotItemQuestion
+} from './bot-item-comment-reveal'
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
@@ -285,6 +288,7 @@ export function BotItemBody({
     activityMounted,
     follow.scrollMessageToTop
   )
+  const questionReveal = useBotItemQuestionReveal(scrollRef, follow.scrollMessageToTop)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useBotItemLinkHost(fileContext?.fileLinkContext ?? null, pane, resolveWebLinkSource)
   return (
@@ -376,6 +380,7 @@ export function BotItemBody({
                                   events={view.events}
                                   pending={pending}
                                   quickReplies={quickReplies}
+                                  onWindowDrawn={follow.repinIfFollowing}
                                 />
                               </BotItemBotNamesContext>
                             ) : null}
@@ -405,9 +410,8 @@ export function BotItemBody({
                 nav={nav}
                 question={waitingOn}
                 replyMark={replyMark}
-                onShowQuestion={(eventId) =>
-                  revealBotItemComment(scrollRef.current, eventId, 'flash')
-                }
+                onShowQuestion={questionReveal.show}
+                onHeld={questionReveal.held}
                 onSend={fromBox}
               />
             )}

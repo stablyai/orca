@@ -16,6 +16,11 @@ import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
+import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
+import {
+  planDocumentChecklist,
+  planStepLabelMarkdown
+} from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
@@ -50,7 +55,6 @@ import {
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
-import { agentSessionRestartFailureDetail } from './agent-session-restart-note-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
@@ -69,6 +73,19 @@ function toneClass(tone: NativeChatNoticeTone): string {
     : tone === 'error'
       ? 'text-destructive'
       : 'text-chat-foreground-faint'
+}
+
+function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
+  return (
+    <NativeChatMarkdown
+      rowKey={rowKey}
+      content={content}
+      variant="document"
+      renderCodeBlock={NativeChatCodeBlock}
+      className="text-sm text-chat-foreground"
+      linkifyFilePaths
+    />
+  )
 }
 
 export function NativeChatNoticeRow({
@@ -179,6 +196,7 @@ export function NativeChatNoticeRow({
     return <NativeChatPermissionNextMessageRow look={look} />
   }
   if (look.kind === 'plan') {
+    const checklist = planDocumentChecklist(block.text)
     return (
       <Card className="gap-3 py-3 shadow-xs">
         <CardHeader className="px-4">
@@ -187,14 +205,14 @@ export function NativeChatNoticeRow({
           </CardTitle>
         </CardHeader>
         <CardContent className="px-4 text-sm leading-relaxed text-foreground">
-          <NativeChatMarkdown
-            rowKey={messageId === undefined ? undefined : `plan:${messageId}`}
-            content={block.text}
-            variant="document"
-            renderCodeBlock={NativeChatCodeBlock}
-            className="text-sm text-chat-foreground"
-            linkifyFilePaths
-          />
+          {checklist ? (
+            <NativeChatChecklist
+              list={checklist}
+              renderLabel={(text) => planMarkdown(planStepLabelMarkdown(text))}
+            />
+          ) : (
+            planMarkdown(block.text, messageId === undefined ? undefined : `plan:${messageId}`)
+          )}
         </CardContent>
       </Card>
     )
@@ -286,12 +304,7 @@ export function NativeChatNoticeRow({
     return <NativeChatNoticeAuthRecovery block={block} agentName={agentName} standalone />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
-  const shownDetail = agentSessionRestartFailureDetail(
-    block.text,
-    failure,
-    detail && nativeChatHostDetailText(detail, t),
-    agentName
-  )
+  const shownDetail = detail && nativeChatHostDetailText(detail, t)
   const tone = named ? 'notice' : look.kind === 'line' ? look.tone : null
   const Icon =
     tone === 'warning'
@@ -302,7 +315,7 @@ export function NativeChatNoticeRow({
           ? Info
           : null
   const details =
-    block.providerFrame || shownDetail ? (
+    block.providerFrame || detail ? (
       <Details.ProviderFrameRow
         block={block}
         detail={shownDetail}

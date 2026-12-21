@@ -247,6 +247,19 @@ export function getTabEntryOptions(
     (file) => file.matchKind === 'exact-path' || file.matchKind === 'exact-basename'
   )
 
+  if (domainReadiness === 'failed') {
+    const failure = blockedOption(
+      'domain-lookup-failed',
+      t(
+        'auto.components.tab.bar.tab.create.entry.classifier.domainLookupFailed',
+        'Could not verify domain. Enter an http:// or https:// URL.'
+      )
+    )
+    const matches = toOptions(existingFiles, actionLimit)
+    // Implicit submits use the first classification. Only an exact file may win over a failed lookup.
+    return exactExistingFiles.length ? [...matches, failure] : [failure, ...matches]
+  }
+
   if (exactExistingFiles.length > 0) {
     const options: TabEntryActionClassification[] = [...exactExistingFiles]
     if (hostUrl?.kind === 'host-url') {
@@ -261,23 +274,13 @@ export function getTabEntryOptions(
   if (domainReadiness === 'loading') {
     return [
       blockedOption(
-        'loading',
-        t('auto.components.tab.bar.tab.create.entry.classifier.097a982ee0', 'Loading files...')
+        'domain-loading',
+        t(
+          'auto.components.tab.bar.tab.create.entry.classifier.checkingDomain',
+          'Checking domain...'
+        )
       )
     ]
-  }
-  if (domainReadiness === 'failed') {
-    return existingFiles.length > 0
-      ? toOptions(existingFiles, actionLimit)
-      : [
-          blockedOption(
-            'invalid-url',
-            t(
-              'auto.components.tab.bar.tab.create.entry.classifier.90eb94dc48',
-              'Enter an http:// or https:// URL.'
-            )
-          )
-        ]
   }
   if (hostUrl?.kind === 'blocked') {
     return [blockedOption('invalid-url', hostUrl.message)]
