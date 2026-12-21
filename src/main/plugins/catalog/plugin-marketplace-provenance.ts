@@ -110,17 +110,24 @@ export async function cacheValidatedMarketplace(
 ): Promise<PluginMarketplaceFetchResult> {
   validateMarketplaceProvenance(source, fetched)
   if (cache) {
-    // A fresh catalog can contain thousands of images, each opening several files.
-    await forEachWithConcurrency(fetched.images ?? [], 16, async (image) => {
-      try {
-        await cache.put(image)
-      } catch (error) {
-        console.warn('[plugins] could not cache marketplace image:', error)
-      }
-    })
+    await cacheMarketplaceImages(cache, fetched.images ?? [])
   }
   // Only metadata is persisted. Release the Git batch buffers before snapshot validation and I/O.
   return { marketplaceCommit: fetched.marketplaceCommit, marketplace: fetched.marketplace }
+}
+
+export async function cacheMarketplaceImages(
+  cache: PluginImageCache,
+  images: Buffer[]
+): Promise<void> {
+  // A fresh catalog can contain thousands of images, each opening several files.
+  await forEachWithConcurrency(images, 16, async (image) => {
+    try {
+      await cache.put(image)
+    } catch (error) {
+      console.warn('[plugins] could not cache marketplace image:', error)
+    }
+  })
 }
 
 export function validateMarketplaceProvenance(

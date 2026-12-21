@@ -29,7 +29,7 @@ export async function reuseCachedCatalogBlobs(input: {
   const { pending, objects, local, files, listed, expectedHashes, imageCache, reusedImages } = input
   let retainedBytes = 0
   for (const file of files.values()) {
-    retainedBytes += file?.bytes?.byteLength ?? 0
+    retainedBytes += file?.released ? file.size : (file?.bytes?.byteLength ?? 0)
   }
   let reusedBytes = 0
   const remaining = new Map<string, number>()

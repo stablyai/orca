@@ -6,6 +6,7 @@ import {
   type CatalogBlobReader,
   type CatalogBufferMemo
 } from './plugin-catalog-image-extraction'
+import { canCacheCatalogPrefix, CatalogImagePrefix } from './plugin-catalog-image-progress'
 import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
 import {
   CATALOG_BLOB_CACHE_MAX_BYTES,
@@ -31,7 +32,9 @@ function isPendingCatalogFile(
   maxBytes: number
 ): boolean {
   const file = files.get(path)
-  return file === undefined || (file !== null && !file.bytes && file.size <= maxBytes)
+  return (
+    file === undefined || (file !== null && !file.bytes && !file.released && file.size <= maxBytes)
+  )
 }
 
 function loadedCatalogBytes(
@@ -59,6 +62,10 @@ export async function extractBatchedMarketplaceImages(
   catalogUrl: string,
   state: CatalogLoadState
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] } | null> {
+  const prefix =
+    state.blobFetcher && state.imageCache && canCacheCatalogPrefix(index, catalogUrl)
+      ? new CatalogImagePrefix(state.imageCache)
+      : undefined
   // Rerun extraction until every file it asks for is loaded, so each round's misses share a few Git calls.
   for (;;) {
     const missing = new Map<string, number>()
@@ -76,16 +83,31 @@ export async function extractBatchedMarketplaceImages(
     const extracted = await extractCatalogImages(
       index,
       readBlob,
-      (entry, read, remainingBudget) =>
-        fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
+      prefix
+        ? undefined
+        : (entry, read, remainingBudget) =>
+            fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
       state.memo,
       state.blobFetcher
         ? (path, maxBytes, ruleMaxBytes) =>
             isOverBudgetCatalogImage(state.objects, path, maxBytes, ruleMaxBytes)
-        : undefined
+        : undefined,
+      prefix && {
+        cachedSizes: prefix.cachedSizes,
+        verified: (image, bytes) => {
+          // Only the prefix before the first miss has a final budget and verification order.
+          if (missing.size === 0) {
+            prefix.add(image, bytes)
+          }
+        }
+      }
     )
     if (missing.size === 0) {
       return extracted
+    }
+    if (prefix) {
+      extracted.images.length = 0
+      await prefix.flush(state)
     }
     let ready: ReadonlyMap<string, number>
     try {
@@ -94,7 +116,7 @@ export async function extractBatchedMarketplaceImages(
       if (!(error instanceof GitCommandTimeoutError)) {
         throw error
       }
-      return extractLoadedMarketplaceImages(index, catalogUrl, state, error)
+      return extractLoadedMarketplaceImages(index, catalogUrl, state, error, prefix)
     }
     if (!(await loadCatalogFiles(repository, commit, ready, state))) {
       return null
@@ -109,7 +131,8 @@ async function extractLoadedMarketplaceImages(
   index: PluginMarketplace,
   catalogUrl: string,
   state: CatalogLoadState,
-  timeout: GitCommandTimeoutError
+  timeout: GitCommandTimeoutError,
+  prefix: CatalogImagePrefix | undefined
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const readLoaded: CatalogBlobReader = async (path, maxBytes) =>
     loadedCatalogBytes(state.files, path, maxBytes)
@@ -136,7 +159,8 @@ async function extractLoadedMarketplaceImages(
     state.memo,
     (path, maxBytes, ruleMaxBytes) =>
       isOverBudgetCatalogImage(state.objects, path, maxBytes, ruleMaxBytes) ||
-      isPendingCatalogFile(state.files, path, maxBytes)
+      isPendingCatalogFile(state.files, path, maxBytes),
+    prefix
   )
 }
 
@@ -151,7 +175,7 @@ export async function loadCatalogFiles(
 ): Promise<boolean> {
   let retainedBytes = 0
   for (const file of files.values()) {
-    retainedBytes += file?.bytes?.byteLength ?? 0
+    retainedBytes += file?.released ? file.size : (file?.bytes?.byteLength ?? 0)
   }
   const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
   let roundBytes = 0

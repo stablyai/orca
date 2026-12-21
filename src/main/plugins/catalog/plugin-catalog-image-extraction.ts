@@ -47,6 +47,11 @@ export type CatalogEntryImageFill = (
 
 export type CatalogImageDefer = (path: string, maxBytes: number, ruleMaxBytes: number) => boolean
 
+export type CatalogImageProgress = {
+  cachedSizes: ReadonlyMap<CatalogImage, number>
+  verified?: (image: CatalogImage, bytes: Buffer) => void
+}
+
 /** Reads every image a catalog references from the catalog repository at its commit, keeps the
  *  ones whose bytes match their hash, size and format, and drops the rest from the listing.
  *  With `deferUnread`, an unread image that passes it stays listed to be fetched when shown. */
@@ -55,9 +60,11 @@ export async function extractCatalogImages(
   readBlob: CatalogBlobReader,
   fill?: CatalogEntryImageFill,
   memo?: CatalogBufferMemo,
-  deferUnread?: CatalogImageDefer
+  deferUnread?: CatalogImageDefer,
+  progress?: CatalogImageProgress
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
-  const verified = new Map<string, Buffer>()
+  const verified = new Set<string>()
+  const images: Buffer[] = []
   const rejected = new Set<string>()
   const deferred = new Set<string>()
   let budget = CATALOG_IMAGES_MAX_BYTES
@@ -72,13 +79,21 @@ export async function extractCatalogImages(
     if (rejected.has(image.sha256)) {
       return false
     }
+    const cachedSize = progress?.cachedSizes.get(image)
+    if (cachedSize !== undefined) {
+      budget -= cachedSize
+      verified.add(image.sha256)
+      return true
+    }
     const ruleMaxBytes = PLUGIN_IMAGE_RULES[kind].maxBytes
     const maxBytes = Math.min(ruleMaxBytes, budget)
     const bytes =
       maxBytes > 0 ? await read(image.path, maxBytes, image.sha256).catch(() => null) : null
     if (bytes && catalogImageMatches(image, kind, bytes, memo)) {
       budget -= bytes.byteLength
-      verified.set(image.sha256, bytes)
+      verified.add(image.sha256)
+      images.push(bytes)
+      progress?.verified?.(image, bytes)
       return true
     }
     if (!bytes && (deferUnread?.(image.path, maxBytes, ruleMaxBytes) ?? false)) {
@@ -127,7 +142,7 @@ export async function extractCatalogImages(
     }
     plugins.push({ ...entry, releases })
   }
-  return { marketplace: { ...marketplace, plugins }, images: [...verified.values()] }
+  return { marketplace: { ...marketplace, plugins }, images }
 }
 
 /** Whether bytes are the declared image: its hash, dimensions and its kind's format and size. */

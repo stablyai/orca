@@ -40,7 +40,12 @@ export async function pluginGitFetchesBlobsOnDemand(url: string): Promise<boolea
 }
 
 /** A regular file's size and, when it fit the largest requested limit, its bytes; null when absent. */
-export type CatalogFile = { size: number; bytes: Buffer | null } | null
+export type CatalogFile = {
+  size: number
+  bytes: Buffer | null
+  /** Already verified and released. Still counts against the original batch budget. */
+  released?: boolean
+} | null
 export type ListedBlob = { object: string; size: number } | null
 
 export type CatalogFetchState = {

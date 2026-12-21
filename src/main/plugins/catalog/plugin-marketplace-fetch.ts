@@ -41,7 +41,10 @@ import {
 } from '../installation/plugin-git-repository'
 import type { PluginGitObjectFetcher } from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
-import { allSnapshotImagesCached } from './plugin-marketplace-provenance'
+import {
+  allSnapshotImagesCached,
+  validateMarketplaceProvenance
+} from './plugin-marketplace-provenance'
 import type {
   PluginMarketplaceCachedSnapshot,
   PluginMarketplaceRegisteredSource
@@ -55,14 +58,14 @@ const CATALOG_INDEX_FILENAMES = [PLUGIN_CATALOG_FILENAME, PLUGIN_MARKETPLACE_FIL
 export type PluginMarketplaceFetchResult = {
   marketplaceCommit: string
   marketplace: PluginMarketplace
-  /** Catalog images whose bytes matched their declared hash, size and format. */
+  /** Verified images still to cache after incremental writes. */
   images?: Buffer[]
 }
 
 export type FetchPluginMarketplaceOptions = {
   /** Current cached snapshot; lets an unchanged remote commit skip cloning. */
   cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
-  /** Local verified image cache; lets refreshes reuse unchanged catalog images without fetching them. */
+  /** Reuses verified images and accepts completed batches before the next fetch. */
   imageCache?: PluginImageCache | null
 }
 
@@ -103,7 +106,7 @@ export async function fetchPluginMarketplace(
       return readMarketplaceAtCommit(
         repository,
         commit,
-        url,
+        source,
         blobFetcher,
         options.imageCache ?? null
       )
@@ -118,10 +121,11 @@ export async function fetchPluginMarketplace(
 async function readMarketplaceAtCommit(
   repository: string,
   commit: string,
-  catalogUrl: string,
+  source: PluginMarketplaceRegisteredSource,
   blobFetcher: PluginGitObjectFetcher | undefined,
   imageCache: PluginImageCache | null
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
+  const catalogUrl = source.source.url
   const options = catalogGitOptions(repository)
   const indexes = await listCatalogObjects(repository, commit, CATALOG_INDEX_FILENAMES)
   const filename = indexes.get(PLUGIN_CATALOG_FILENAME)
@@ -139,6 +143,7 @@ async function readMarketplaceAtCommit(
     throw isMaxBufferOverflowError(error) ? new Error(`${filename} exceeds its size limit`) : error
   })
   const index = parsePluginMarketplaceIndex(filename, bytes.stdout)
+  validateMarketplaceProvenance(source, { marketplaceCommit: commit, marketplace: index })
   const reusedImages = new Set<Buffer>()
   const loaded: CatalogLoadState = {
     files: new Map(),
