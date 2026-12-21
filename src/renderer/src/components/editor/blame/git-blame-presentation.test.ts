@@ -48,6 +48,17 @@ describe('blameHoverMarkdown', () => {
     )
     expect(value).toContain('see http://localhost:3000/?q=a&bogus;=b then \\&nbsp;')
   })
+
+  it('keeps a ")" or "." after an autolinked URL out of the link', () => {
+    const closingParen = blameHoverMarkdown(
+      commitWithSummary('Fix foo (https://example.com/issues/1)')
+    )
+    const fullStop = blameHoverMarkdown(commitWithSummary('See https://example.com/docs.'))
+    const glob = blameHoverMarkdown(commitWithSummary('See https://example.com/files/*.*'))
+    expect(closingParen.value).toContain('Fix foo \\(https://example\\.com/issues/1)')
+    expect(fullStop.value).toContain('See https://example\\.com/docs.')
+    expect(glob.value).toContain('files/\\*\\.\\*')
+  })
 })
 
 function commitWithSummary(summary: string) {

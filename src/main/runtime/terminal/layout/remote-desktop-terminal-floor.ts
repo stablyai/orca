@@ -1,3 +1,4 @@
+import { isTerminalPreviewClient } from '../../../../shared/terminal/replay/terminal-preview'
 import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 
 type Viewport = { cols: number; rows: number }
@@ -134,6 +135,8 @@ export class RemoteDesktopTerminalFloor {
     claim = true
   ): Promise<boolean> {
     const viewport = clampTerminalViewport(cols, rows)
+    // Register the preview as the next desktop owner without releasing a held phone grid.
+    const takeBack = claim && !isTerminalPreviewClient(clientId)
     const claims =
       claim || (!this.owners.has(ptyId) && this.orphanedOwnerClientIds.get(ptyId) === clientId)
     if (claims) {
@@ -153,7 +156,7 @@ export class RemoteDesktopTerminalFloor {
       if (claims && this.owners.get(ptyId) === subscriptionKey) {
         const size = this.dependencies.getTerminalSize(ptyId)
         if (size?.cols !== viewport.cols || size.rows !== viewport.rows) {
-          return this.applyLayout(ptyId, claim)
+          return this.applyLayout(ptyId, takeBack)
         }
       }
       return true
@@ -163,8 +166,7 @@ export class RemoteDesktopTerminalFloor {
     this.bumpRevision(ptyId)
     if (claims) {
       this.setOwner(ptyId, subscriptionKey)
-      // A passive reconnect resumes ownership without taking back a held phone fit.
-      return this.applyLayout(ptyId, claim)
+      return this.applyLayout(ptyId, takeBack)
     }
     return true
   }

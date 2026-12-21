@@ -1,3 +1,6 @@
+import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
+import { sendReplayAccount } from '../startup/structured-agent-session-send-account'
+import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
 import type {
   StructuredAgentSessionProviderChild,
@@ -18,6 +21,27 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+
+/** A host-origin submission's original queued card ID, when automatic delivery claimed a card. */
+export function hostQueuedCardId(
+  submission: Pick<AgentJournalSubmission, 'origin' | 'queuedMessageId'>
+): string | undefined {
+  return submission.origin === 'host' ? submission.queuedMessageId : undefined
+}
+
+/** Follow a queued restart continuation across its generated submission ID. */
+export function followRestartSelection(
+  session: Pick<StructuredAgentSessionHostSession, 'restartSelection'>,
+  submission: Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
+): string | undefined {
+  const cardId = hostQueuedCardId(submission)
+  const selection = session.restartSelection
+  if (selection && cardId !== undefined && cardId === (selection.cardId ?? selection.messageId)) {
+    selection.cardId = cardId
+    selection.messageId = submission.clientMessageId
+  }
+  return cardId
+}
 
 /** A settled restart send needs no account check and no journal read on the next restart. */
 export function settleRestartSelection(
@@ -130,12 +154,17 @@ export async function assertStructuredAgentSessionInputReady(input: {
     })
   }
   const selection = session.restartSelection
+  const replayAccount = sendReplayAccount(session.journal, next.clientMessageId)
   if (
-    selection?.messageId === next.clientMessageId &&
-    !selection.current(
-      binding.accountTarget ?? binding.accountKey,
-      deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
-    )
+    (replayAccount &&
+      (!replayAccountIdentityCurrent(replayAccount) ||
+        !binding.accountHome ||
+        !agentSessionAccountHomesEqual(replayAccount, binding.accountHome))) ||
+    (selection?.messageId === next.clientMessageId &&
+      !selection.current(
+        binding.accountTarget ?? binding.accountKey,
+        deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
+      ))
   ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',

@@ -77,13 +77,11 @@ export function BotShareHero({
 export function BotShareLinkBlock({
   url,
   copied,
-  meta,
-  onCopy
+  meta
 }: {
   url: string | null
   copied: boolean
   meta: React.ReactNode
-  onCopy: () => void
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-2">
@@ -99,7 +97,7 @@ export function BotShareLinkBlock({
               <SkeletonBar width={200} />
             </span>
           )}
-          {url ? <ShareLinkCopyButton onCopy={onCopy} copied={copied} /> : null}
+          {url ? <ShareLinkCopyButton url={url} copied={copied} /> : null}
         </div>
       </SettingsInsetGroup>
       {url && meta ? (

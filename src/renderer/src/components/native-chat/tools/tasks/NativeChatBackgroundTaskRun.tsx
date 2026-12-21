@@ -82,7 +82,11 @@ export function NativeChatBackgroundTaskRun({
   const isCommand = row.kind === 'command'
   // A command row is one line; its output and log path wait behind the disclosure.
   const outputFile = isCommand && showsCommand ? row.output : null
-  const discloses = showsCommand && (commandOutput !== null || outputFile !== null)
+  // A finished command's outcome sentence waits with its log; a failure keeps it as the row's reason.
+  const settledSentence =
+    isCommand && showsCommand && !failed && row.exitCode === null ? row.sentence : null
+  const panelOutput = commandOutput ?? settledSentence
+  const discloses = showsCommand && (panelOutput !== null || outputFile !== null)
   const open = !showsCommand || disclosure.open
   // The row names what ran; the `cd … &&` and env setup stay in the tooltip and the open panel.
   const label =
@@ -163,19 +167,19 @@ export function NativeChatBackgroundTaskRun({
         </button>
       )}
       {/* A sentence that only says how the command exited repeats the exit code beside it. */}
-      {row.sentence === null || row.exitCode !== null ? null : (
+      {row.sentence === null || row.exitCode !== null || settledSentence !== null ? null : (
         <p
           className={cn('mt-1 pl-5 text-xs [overflow-wrap:anywhere]', failed && 'text-destructive')}
         >
           {row.sentence}
         </p>
       )}
-      {commandOutput === null && outputFile === null ? null : (
+      {panelOutput === null && outputFile === null ? null : (
         <div className="pl-5">
           <NativeChatExpandable open={open}>
             <CommandOutputPanel
               command={showsCommand ? row.label : null}
-              output={commandOutput}
+              output={panelOutput}
               outputFile={outputFile}
               failed={failed}
             />

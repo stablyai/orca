@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import {
@@ -47,10 +47,14 @@ import {
   mobileNativeChatSubagentReport
 } from './mobile-native-chat-step-words'
 import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
+import { nativeChatToolOutputText } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-output'
 
 function subagentPrompt(input: unknown): string | null {
-  const prompt =
-    typeof input === 'object' && input !== null && 'prompt' in input ? input.prompt : null
+  if (typeof input !== 'object' || input === null) {
+    return null
+  }
+  // Claude sends `prompt`; Antigravity's invoke_subagent sends `Prompt`.
+  const prompt = 'prompt' in input ? input.prompt : 'Prompt' in input ? input.Prompt : null
   return typeof prompt === 'string' && prompt.trim() ? prompt.trim() : null
 }
 
@@ -61,7 +65,7 @@ const ERROR_LINE = /\b(?:FAIL|ERR!?|Error|error|fatal|failed|cannot|No such file
  *  last line. A long output is only its head plus a "… (2143 bytes)" marker, whose last line is just
  *  where the cut fell, so then only a line that names an error is shown. */
 function failureLine(output: string | undefined): string | null {
-  const all = (output ?? '')
+  const all = nativeChatToolOutputText(output ?? '')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
@@ -180,7 +184,7 @@ function MobileNativeChatToolLineSheetHost({
   )
 }
 
-export function MobileNativeChatToolLine({
+export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
   memberId,
   block,
   result,
@@ -356,4 +360,4 @@ export function MobileNativeChatToolLine({
       ) : null}
     </View>
   )
-}
+})

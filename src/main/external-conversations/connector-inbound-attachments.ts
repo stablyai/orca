@@ -143,7 +143,11 @@ async function fetchAndStore<TMessage>(
 export async function resolveInboundAttachments<TMessage>(
   adapter: PlatformAttachmentAdapter<TMessage>,
   message: TMessage,
-  options: { agent?: string; ensureChat?: () => Promise<unknown> | undefined } = {}
+  options: {
+    agent?: string
+    ensureChat?: () => Promise<unknown> | undefined
+    signal?: AbortSignal
+  } = {}
 ): Promise<{ promptLines: string[]; inlineImagePaths: string[]; notice: string | null }> {
   const allItems = adapter.listAttachments(message)
   if (allItems.length === 0) {
@@ -174,7 +178,8 @@ export async function resolveInboundAttachments<TMessage>(
 
   const store = downloadable.length > 0 ? await resolveAttachmentStore(options.ensureChat) : null
   const storeFile: StoreFile | null = store ? (n, b) => store.storeFile(n, b) : null
-  const bounded = AbortSignal.timeout(INBOUND_ATTACHMENTS_BUDGET_MS)
+  const timeout = AbortSignal.timeout(INBOUND_ATTACHMENTS_BUDGET_MS)
+  const bounded = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   const outcomes = await Promise.all(
     downloadable.map(({ item, name }) => fetchAndStore(adapter, item, name, storeFile, bounded))
   )

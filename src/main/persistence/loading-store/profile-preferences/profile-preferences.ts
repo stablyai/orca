@@ -27,6 +27,7 @@ import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
   createSettingsFlushRollback,
+  shouldRollbackSettingsOnIndeterminate,
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -163,7 +164,7 @@ export class ProfilePreferences {
             }
           }
         },
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
+        rollbackOnIndeterminate: shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
       }
     })
     publishLiveChanges(options.originWebContentsId)
@@ -181,11 +182,19 @@ export class ProfilePreferences {
     return (items ?? DEFAULT_STATUS_BAR_ITEMS).includes(item)
   }
 
+  getActivityBarPosition(): PersistedState['ui']['activityBarPosition'] {
+    return this[profilePreferencesContext].runtime.state.ui?.activityBarPosition
+  }
+
   getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
     return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
   }
 
   getOnboardingProgress(): OnboardingProgress {
+    return this[profilePreferencesContext].runtime.state.ui ?? {}
+  }
+
+  getActivityMarkRecords(): Partial<PersistedState['ui']> {
     return this[profilePreferencesContext].runtime.state.ui ?? {}
   }
 
@@ -197,10 +206,8 @@ export class ProfilePreferences {
   }
 
   getUI(): PersistedState['ui'] {
-    return getPersistedUI(
-      this[profilePreferencesContext].runtime.state,
-      this[profilePreferencesContext].runtime.activeViewPreference.get()
-    )
+    const { state, activeViewPreference } = this[profilePreferencesContext].runtime
+    return getPersistedUI(state, activeViewPreference.get())
   }
 
   updateUI(updates: Partial<PersistedState['ui']>): void {
@@ -254,11 +261,8 @@ export class ProfilePreferences {
   }
 
   getChatUiLaunchTipVariant(): ChatUiLaunchTipVariant {
-    return chatUiLaunchTipVariant(
-      parseChatUiLaunchTipAudience(
-        this[profilePreferencesContext].runtime.state.chatUiLaunchTipAudience
-      )
-    )
+    const { state } = this[profilePreferencesContext].runtime
+    return chatUiLaunchTipVariant(parseChatUiLaunchTipAudience(state.chatUiLaunchTipAudience))
   }
 
   getGitHubCache(): PersistedState['githubCache'] {

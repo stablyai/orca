@@ -44,13 +44,10 @@ export const WINDOW_OWNERSHIP_METHODS = [
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
       const cause = params.cause ?? (ctx.windowKey ? 'user' : 'agent')
-      const discardUnsavedBrowserPages =
-        ctx.windowKey !== undefined && params.discardUnsavedBrowserPages === true
       const opts = {
         cause,
         ...(params.dropPoint ? { dropPoint: params.dropPoint } : {}),
-        ...(params.select !== undefined ? { select: params.select } : {}),
-        ...(discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {})
+        ...(params.select !== undefined ? { select: params.select } : {})
       }
       if ('items' in params) {
         const parsedItems = params.items
@@ -89,10 +86,8 @@ export const WINDOW_OWNERSHIP_METHODS = [
       if (!hostId) {
         return { ok: false as const, code: 'item_not_found' as const }
       }
-      const discardUnsavedBrowserPages =
-        ctx.windowKey !== undefined && params.discardUnsavedBrowserPages === true
       return ctx.runtime.windowOwnership.groups.moveTabs(
-        { ...params, hostId, discardUnsavedBrowserPages },
+        { ...params, hostId },
         { cause: ctx.windowKey ? 'user' : 'agent' }
       )
     }
@@ -104,8 +99,6 @@ export const WINDOW_OWNERSHIP_METHODS = [
     params: WindowReleaseParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
-      const discardUnsavedBrowserPages =
-        ctx.windowKey !== undefined && params.discardUnsavedBrowserPages === true
       if ('items' in params) {
         const parsedItems = params.items
           .map((entry) => parseWindowClaim(entry))
@@ -113,23 +106,15 @@ export const WINDOW_OWNERSHIP_METHODS = [
         if (parsedItems.length !== params.items.length) {
           throw new Error('Invalid window claim item')
         }
-        const ok = await ctx.runtime.windowOwnership.releaseItems(parsedItems, {
-          discardUnsavedBrowserPages
-        })
-        return { ok }
+        await ctx.runtime.windowOwnership.releaseItems(parsedItems)
+        return { ok: true }
       }
       const parsedItem = params.item ? parseWindowClaim(params.item) : undefined
       if (params.item && !parsedItem) {
         throw new Error('Invalid window claim item')
       }
-      const ok = await ctx.runtime.windowOwnership.release(
-        params.windowKey,
-        parsedItem ?? undefined,
-        {
-          discardUnsavedBrowserPages
-        }
-      )
-      return { ok }
+      await ctx.runtime.windowOwnership.release(params.windowKey, parsedItem ?? undefined)
+      return { ok: true }
     }
   }),
   defineMethod({

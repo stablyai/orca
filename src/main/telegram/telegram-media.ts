@@ -106,7 +106,11 @@ export async function prepareInboundTelegramText(
   target: { chatId: number; kind: 'dm' | 'topic' | 'chain'; threadId?: number },
   parts: (string | undefined)[],
   claimNotices: () => Promise<boolean>,
-  options?: { agent?: string; ensureChat?: () => Promise<unknown> | undefined }
+  options?: {
+    agent?: string
+    ensureChat?: () => Promise<unknown> | undefined
+    signal?: AbortSignal
+  }
 ): Promise<{ text: string; images: string[] }> {
   const resolved = await resolveInboundAttachments(
     {
@@ -130,6 +134,9 @@ export async function prepareInboundTelegramText(
     msg,
     options
   )
+  if (options?.signal?.aborted) {
+    return { text: '', images: [] }
+  }
   const threadId = target.kind === 'topic' ? target.threadId : undefined
   // Claimed once per message, so a retried update does not post its skip notice again.
   if (resolved.notice && (await claimNotices())) {
@@ -146,28 +153,6 @@ export async function prepareInboundTelegramText(
   return {
     text: formatInboundPromptWithAttachments(parts, resolved.promptLines),
     images: resolved.inlineImagePaths
-  }
-}
-
-export async function dispatchAttachmentWithRetry(
-  run: () => Promise<void>,
-  isLive: () => boolean,
-  onError: (err: unknown) => void,
-  release: () => Promise<void>
-): Promise<void> {
-  for (let i = 1; i <= 3 && isLive(); i += 1) {
-    try {
-      return await run()
-    } catch (error) {
-      onError(error)
-      if (!isLive()) {
-        return
-      }
-      await release().catch(() => undefined)
-      if (i < 3) {
-        await new Promise<void>((r) => setTimeout(r, 100 * i).unref?.())
-      }
-    }
   }
 }
 

@@ -93,6 +93,20 @@ export const createPaneForegroundAgentSlice: StateCreator<
   }
 })
 
+/** Foreground identity for tab precedence; launch records are excluded because they can outlive their process. */
+export function foregroundProcessAgent(
+  entry: PaneForegroundAgentEntry | undefined
+): TerminalAgent | null {
+  return entry?.agentEvidence === 'launch-record' ? null : (entry?.agent ?? null)
+}
+
+/** Daemon reattach launch identity; tab precedence ranks it below completed hooks and launch intent. */
+export function reattachLaunchRecordAgent(
+  entry: PaneForegroundAgentEntry | undefined
+): TerminalAgent | null {
+  return entry?.agentEvidence === 'launch-record' ? entry.agent : null
+}
+
 export function buildPaneForegroundAgentTabPrefixClearPatch(
   entries: Record<string, PaneForegroundAgentEntry>,
   tabPrefixes: readonly string[]

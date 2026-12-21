@@ -47,12 +47,6 @@
   "auto.components.GitHubItemDialog.829674460a": {
     "ko": "PR 커밋 SHA가 누락되어 diff를 사용할 수 없습니다."
   },
-  "auto.components.GitHubItemDialog.8b15a5e91c": {
-    "ko": "리뷰어 삭제 {{value0}}"
-  },
-  "auto.components.GitHubItemDialog.8c45901789": {
-    "ko": "리뷰어 요청 {{value0}}"
-  },
   "auto.components.GitHubItemDialog.9157d48ddb": {
     "ko": "체크 수정"
   },
@@ -63,7 +57,7 @@
     "ko": "체크를 다시 실행하지 못했습니다."
   },
   "auto.components.GitHubItemDialog.af924014f8": {
-    "ko": "봤음"
+    "ko": "확인함"
   },
   "auto.components.GitHubItemDialog.b7bf31b8de": {
     "ko": "본 상태를 GitHub와 동기화하지 못했습니다."
@@ -78,7 +72,7 @@
     "ko": "댓글 L"
   },
   "auto.components.GitHubItemDialog.c0253318d6": {
-    "ko": "이 PR의 조회 상태를 동기화할 수 없습니다."
+    "ko": "이 PR의 본 상태를 동기화할 수 없습니다."
   },
   "auto.components.GitHubItemDialog.d23bbb6416": {
     "ko": "{{value0}} 건너뜀"
@@ -107,14 +101,8 @@
   "auto.components.GitHubItemDialog.f4b1292569": {
     "ko": "이 체크에 기본 AI 에이전트 시작"
   },
-  "auto.components.GitHubItemDialog.fedc09eeb9": {
-    "ko": "리뷰어 요청 취소 {{value0}}"
-  },
   "auto.components.GitLabItemDialog.00d0d25825": {
     "ko": "파일, 줄, 댓글이 필요합니다."
-  },
-  "auto.components.GitLabItemDialog.1b19cdc510": {
-    "ko": "리뷰어 삭제 {{value0}}"
   },
   "auto.components.GitLabItemDialog.4168eb2c51": {
     "ko": "해결"
@@ -138,7 +126,7 @@
     "ko": "이 MR에 실행된 파이프라인이 없습니다."
   },
   "auto.components.GitLabItemDialog.ffdd9a78e1": {
-    "ko": "인라인 댓글에는 MR diff 참조를 사용할 수 없습니다."
+    "ko": "인라인 댓글에 필요한 MR diff 참조를 사용할 수 없습니다."
   },
   "auto.components.JiraIssueWorkspace.666cfdd835": {
     "ko": "알 수 없음"
@@ -236,12 +224,6 @@
   "auto.components.PullRequestPage.246b2c6456": {
     "ko": "체크를 새로고침하지 못했습니다."
   },
-  "auto.components.PullRequestPage.36b514a457": {
-    "ko": "{{value0}} 리뷰 요청 취소"
-  },
-  "auto.components.PullRequestPage.41d275d3ec": {
-    "ko": "리뷰어 {{value0}} 요청"
-  },
   "auto.components.PullRequestPage.45877f5089": {
     "ko": "체크를 찾을 수 없습니다."
   },
@@ -278,9 +260,6 @@
   "auto.components.PullRequestPage.a053bdd082": {
     "ko": "AI로 실패한 체크 수정"
   },
-  "auto.components.PullRequestPage.ae9a38fd4a": {
-    "ko": "리뷰어 {{value0}} 삭제"
-  },
   "auto.components.PullRequestPage.b8c6cbb8c4": {
     "ko": "PR {{value0}}에 실패했습니다."
   },
@@ -298,9 +277,6 @@
   },
   "auto.components.PullRequestPage.e04c027d98": {
     "ko": "체크 세부 정보를 로드하지 못했습니다."
-  },
-  "auto.components.PullRequestPage.f119e5f5ef": {
-    "ko": "답장"
   },
   "auto.components.QuickOpen.1cf8561ab4": {
     "ko": "빠르고 gitignore를 인식하는 목록을 활성화하려면 원격 호스트에서 다음을 수행하세요:"
@@ -336,7 +312,7 @@
     "ko": "보기"
   },
   "auto.components.TaskPage.3f9604efc7": {
-    "ko": "이슈 #{{value0}}을 열었습니다"
+    "ko": "이슈 #{{value0}}을(를) 열었습니다"
   },
   "auto.components.TaskPage.3feb524d42": {
     "ko": "Linear 이슈 새로 만들기"
@@ -849,7 +825,7 @@
     "ko": "localhost:3000"
   },
   "auto.components.feature.wall.BrowserAnimatedVisual.eb88125c6f": {
-    "ko": "✓ 검증됨 — 무료 체험판은 여전히 작동합니다."
+    "ko": "✓ 확인됨 — '무료로 체험'이 여전히 정상 작동합니다."
   },
   "auto.components.feature.wall.BrowserAnimatedVisual.f39be6ca14": {
     "ko": "/signup"
@@ -903,7 +879,7 @@
     "ko": "탐색기"
   },
   "auto.components.feature.wall.ReviewPRViewAnimatedVisual.6f4c2d7cb7": {
-    "ko": "다음에 대한 커버리지 케이스 추가:"
+    "ko": "병합 전"
   },
   "auto.components.feature.wall.ReviewPRViewAnimatedVisual.8ed213397c": {
     "ko": "실행 중"
@@ -992,9 +968,6 @@
   "auto.components.github.PRFilterDropdowns.01f3f3d161": {
     "ko": "작성자"
   },
-  "auto.components.github.PRFilterDropdowns.7f1ba66c3e": {
-    "ko": "리뷰한 사람"
-  },
   "auto.components.github.PRFilterDropdowns.9d0f2eda6d": {
     "ko": "라벨"
   },
@@ -1026,7 +999,7 @@
     "ko": "체크 통과"
   },
   "auto.components.github.pr.merge.state.b289646bcd": {
-    "ko": "GitHub가 이 PR에 대해 변경을 요청했다고 보고합니다."
+    "ko": "GitHub에 따르면 이 PR에 변경 요청이 있습니다."
   },
   "auto.components.github.pr.merge.state.fbd4f57f0a": {
     "ko": "체크를 통과했습니다. 병합 전에 병합 가능 여부를 다시 확인합니다."
@@ -1356,7 +1329,7 @@
     "ko": "프로토콜"
   },
   "auto.components.right.sidebar.PortsPanel.c9d106547a": {
-    "ko": "포워드"
+    "ko": "전달"
   },
   "auto.components.right.sidebar.SourceControl.6d7f2a47e5": {
     "ko": "폴더 변경 사항 버리기"
@@ -1389,7 +1362,7 @@
     "ko": "나중에 소스 제어 AI 설정에서 변경할 수 있습니다."
   },
   "auto.components.right.sidebar.SourceControlAgentActionDialogForm.c29f9cf266": {
-    "ko": "이 프롬프트를 저장하고 다음에는 이 리뷰를 표시하지 않기"
+    "ko": "이 프롬프트를 저장하고 다음에는 이 확인 화면을 표시하지 않기"
   },
   "auto.components.right.sidebar.SourceControlAgentActionDialogForm.f4f3c9ca4a": {
     "ko": "프롬프트 템플릿"
@@ -1419,7 +1392,7 @@
     "ko": "아래 체크와 댓글은 현재 가져온 컨텍스트를 보여줍니다."
   },
   "auto.components.right.sidebar.checks.panel.content.d7a2f9c401": {
-    "ko": "해결되지 않은 댓글 {{value0}}개 보내기"
+    "ko": "해결되지 않은 {{value0}} 댓글 보내기"
   },
   "auto.components.right.sidebar.checks.panel.content.ee07b33924": {
     "ko": "알 수 없음"
@@ -3791,9 +3764,6 @@
   "auto.components.terminal.pane.TerminalErrorToast.5c8ce20be6": {
     "ko": "문제가 계속되면"
   },
-  "auto.components.terminal.pane.TerminalSessionStateSaveFailureDialog.6bee0c8f17": {
-    "ko": "디스크 공간 분석기 열기"
-  },
   "auto.components.terminal.pane.TerminalSshReconnectOverlay.removeWorkspaceButton": {
     "ko": "워크스페이스 제거"
   },
@@ -5048,12 +5018,6 @@
   "auto.components.settings.SshPassphraseDialog.c624f64b86": {
     "ko": "계속"
   },
-  "auto.components.settings.SshTargetForm.allowRemoteCliControl": {
-    "ko": "이 호스트가 워크스페이스의 Orca 브라우저 탭을 제어하도록 허용"
-  },
-  "auto.components.settings.SshTargetForm.allowRemoteCliControlHelp": {
-    "ko": "새 호스트에서는 기본적으로 켜져 있습니다. 이 호스트의 에이전트와 orca 명령은 이 호스트의 워크스페이스에서만, 연결되어 있는 동안에만 이 데스크톱의 Orca 브라우저 탭을 열고 읽고 사용할 수 있습니다. 제어 중인 탭에는 호스트 이름이 표시됩니다. 이 호스트에서 이전 버전의 Orca가 시작한 터미널에서 orca 오케스트레이션 명령을 실행하려면 이 설정도 켜져 있어야 합니다. 파일, 클립보드, 쿠키는 읽을 수 없습니다."
-  },
   "auto.components.settings.AdvancedNetworkSettingsSection.3e431564b5": {
     "ko": "localhost, 127.0.0.1, *.internal"
   },
@@ -5461,5 +5425,23 @@
   },
   "auto.components.TaskPage.issueStateDuplicate": {
     "ko": "중복"
+  },
+  "settings.bots.tidyUp.review": {
+    "ko": "검토"
+  },
+  "auto.components.workspace.cleanup.WorkspaceCleanupDialog.4a35c08764": {
+    "ko": "검토"
+  },
+  "auto.components.status.bar.WorkspaceSpaceCompactPanel.6a5dc3c61a": {
+    "ko": "검토"
+  },
+  "components.native-chat.reply.action": {
+    "ko": "답장"
+  },
+  "common.new": {
+    "ko": "새로 만들기"
+  },
+  "components.tabGroup.splitPaneLanding.new": {
+    "ko": "새로 만들기"
   }
 }
