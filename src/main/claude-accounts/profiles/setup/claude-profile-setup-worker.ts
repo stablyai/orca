@@ -15,7 +15,6 @@ export type ClaudeProfileSetupJob = {
   userConfigDir: string | undefined
   hooks: boolean
   claudeVersion: string | undefined
-  excludeManagedHooks?: boolean
 }
 
 const WORKER_FILENAME = 'claude-profile-setup-worker-entry.js'

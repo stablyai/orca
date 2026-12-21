@@ -97,11 +97,6 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
-const CLAUDE_AGENT_VIEW_FILES: ReadonlySet<string> = new Set([
-  'keybindings.json',
-  'orca-agent-view.json'
-])
-
 // Saved copies (`settings.json.bak.1`, `x.old`, `x.tmp`, `x~`, `settings copy.json`) can hold old
 // keys. Only unambiguous backup forms: settings may read any other file from the account folder.
 const DATA_EXT = '(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)'
@@ -189,8 +184,6 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
-  /** Omit Orca's managed Claude hooks from the settings copy when Claude hook writes are disallowed. */
-  excludeManagedHooks?: boolean
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -219,12 +212,7 @@ export async function provisionClaudeProfile(args: {
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
-      const lower = name.toLowerCase()
-      if (
-        !entry?.isFile() ||
-        isUnsharedFile(lower) ||
-        (args.excludeManagedHooks && CLAUDE_AGENT_VIEW_FILES.has(lower))
-      ) {
+      if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
         return 'absent'
       }
       return name === 'CLAUDE.md' && imported
@@ -237,8 +225,7 @@ export async function provisionClaudeProfile(args: {
       join(defaultHome, 'settings.json'),
       join(args.profileHome, 'settings.json'),
       // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json'),
-      args.excludeManagedHooks ? { excludeManagedHooks: true } : undefined
+      join(dirname(args.profileHome), 'settings-sync.json')
     )
   )
   const statePath = (configDir: string | undefined): Promise<string> =>

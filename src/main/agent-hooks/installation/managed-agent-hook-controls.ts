@@ -79,37 +79,32 @@ export function shouldContinueManagedHookStartup(
   return !isQuitting && isAgentStatusHooksEnabledForAgent(settings, agent)
 }
 
-function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallStatus {
-  return {
-    agent,
-    state: 'error',
-    configPath: '',
-    managedHooksPresent: false,
-    detail: error instanceof Error ? error.message : String(error)
-  }
-}
+const errorStatus = (agent: AgentHookTarget, error: unknown): AgentHookInstallStatus => ({
+  agent,
+  state: 'error',
+  configPath: '',
+  managedHooksPresent: false,
+  detail: error instanceof Error ? error.message : String(error)
+})
 
-function skippedStatus(
+const skippedStatus = (
   agent: AgentHookTarget,
   skipReason: NonNullable<AgentHookInstallStatus['skipReason']>,
   detail: string
-): AgentHookInstallStatus {
-  return {
-    agent,
-    state: 'skipped',
-    configPath: '',
-    managedHooksPresent: false,
-    detail,
-    skipReason
-  }
-}
+): AgentHookInstallStatus => ({
+  agent,
+  state: 'skipped',
+  configPath: '',
+  managedHooksPresent: false,
+  detail,
+  skipReason
+})
 
 function selectedInstallers(options: InstallOptions): readonly ManagedAgentHookInstaller[] {
-  if (!options.agents) {
-    return MANAGED_AGENT_HOOK_INSTALLERS
-  }
-  const allowed = new Set(options.agents)
-  return MANAGED_AGENT_HOOK_INSTALLERS.filter(([agent]) => allowed.has(agent))
+  const allowed = options.agents ? new Set(options.agents) : null
+  return allowed
+    ? MANAGED_AGENT_HOOK_INSTALLERS.filter(([agent]) => allowed.has(agent))
+    : MANAGED_AGENT_HOOK_INSTALLERS
 }
 
 async function runInstaller(
@@ -131,19 +126,23 @@ async function runInstaller(
   }
 }
 
-type RefreshOptions = Pick<InstallOptions, 'agents'> & ManagedAgentHookScriptRefreshOptions
+type RefreshOptions = Pick<InstallOptions, 'agents' | 'getSettings'> &
+  ManagedAgentHookScriptRefreshOptions
 
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
 export async function refreshManagedAgentHookScripts(
   settings: ManagedHookSettings = null,
   options: RefreshOptions = {}
 ): Promise<void> {
-  if (readAgentHookAdmissionPhase(settings) !== null && !isAgentStatusHooksEnabled(settings)) {
-    return
-  }
+  const currentSettings = (): ManagedHookSettings => options.getSettings?.() ?? settings
   const allowed = options.agents ? new Set(options.agents) : null
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
-    if ((allowed && !allowed.has(agent)) || !isAgentHookWriteAllowed(settings, agent)) {
+    const live = currentSettings()
+    if (
+      (allowed && !allowed.has(agent)) ||
+      (readAgentHookAdmissionPhase(live) !== null && !isAgentStatusHooksEnabled(live)) ||
+      !isAgentHookWriteAllowed(live, agent)
+    ) {
       continue
     }
     try {
@@ -160,9 +159,10 @@ export async function installManagedAgentHooks(
 ): Promise<AgentHookInstallStatus[]> {
   const currentSettings = (): ManagedHookSettings => options.getSettings?.() ?? settings
   await refreshManagedAgentHookScripts(currentSettings(), options)
-  const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
+  const latestAfterRefresh = currentSettings()
+  const disabled = new Set(normalizeDisabledTuiAgents(latestAfterRefresh?.disabledTuiAgents))
   const eligible = selectedInstallers(options).filter(
-    ([agent]) => disabled.has(agent) || isAgentHookWriteAllowed(currentSettings(), agent)
+    ([agent]) => disabled.has(agent) || isAgentHookWriteAllowed(latestAfterRefresh, agent)
   )
   const targets = eligible.flatMap(([agent]) =>
     disabled.has(agent) ? [] : (getManagedAgentHookTarget(agent) ?? [])
@@ -170,9 +170,9 @@ export async function installManagedAgentHooks(
   let presenceByAgent
   try {
     presenceByAgent =
-      targets.length === 0
+      targets.length === 0 && readAgentHookAdmissionPhase(latestAfterRefresh) !== null
         ? {}
-        : await detectLocalManagedAgentCliPresence(targets, currentSettings(), {
+        : await detectLocalManagedAgentCliPresence(targets, latestAfterRefresh, {
             shouldHydrateShellPath: options.shouldHydrateShellPath
           })
   } catch (error) {

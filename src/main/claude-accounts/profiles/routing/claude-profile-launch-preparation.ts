@@ -1,16 +1,7 @@
 import { existsSync } from 'node:fs'
-import {
-  isAgentHookWriteAllowed,
-  type AgentHookWriteSettings
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
-import type { ClaudeProfileSetupJob } from '../setup/claude-profile-setup-worker'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
 
@@ -31,49 +22,6 @@ export async function prepareClaudeProfileForLaunch(
     console.warn('[claude-profile] Account refresh failed:', error)
   })
   await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
-}
-
-/** Run account setup in a worker, gating hook installation and Agent View on write eligibility. */
-export async function runClaudeProfileSetup(args: {
-  profile: ClaudeProfileDescriptor
-  dataRoot: string
-  userHome: () => string
-  userConfigDir: () => string | undefined
-  envReady: Promise<unknown>
-  removalWait: () => Promise<void> | undefined
-  getSettings: () => AgentHookWriteSettings
-  resolveCommand: () => string
-  runSetup: (job: ClaudeProfileSetupJob) => Promise<ClaudeProfileSetupReport>
-  invalidateAccountHomes: () => void
-}): Promise<ClaudeProfileSetupReport> {
-  await args.removalWait()?.catch(() => {})
-  await Promise.all([args.envReady, pendingAgentHookBirthProof()])
-  const canInstall = (s: AgentHookWriteSettings) =>
-    isAgentHookWriteAllowed(s, 'claude') && isAgentStatusHooksEnabledForAgent(s, 'claude')
-  const claudeVersion = canInstall(args.getSettings())
-    ? await probeRecentClaudeCliVersion(args.resolveCommand())
-    : null
-  const settings = args.getSettings()
-  try {
-    const report = await args.runSetup({
-      dataRoot: args.dataRoot,
-      profile: args.profile,
-      userHome: args.userHome(),
-      userConfigDir: args.userConfigDir(),
-      hooks: canInstall(settings),
-      claudeVersion: claudeVersion ?? undefined,
-      ...(!isAgentHookWriteAllowed(settings, 'claude') ? { excludeManagedHooks: true } : {})
-    })
-    if (report.outcome === 'prepared' && isAgentHookWriteAllowed(args.getSettings(), 'claude')) {
-      await getClaudeAgentViewService(args.dataRoot).prepareProfile(args.profile.home)
-    }
-    if (report.outcome === 'refused' || report.warnings.length > 0) {
-      console.warn('[claude-profile] Account setup was incomplete:', report)
-    }
-    return report
-  } finally {
-    args.invalidateAccountHomes()
-  }
 }
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */

@@ -5,6 +5,7 @@ import {
   agentHookSettingsForOtherHost,
   isAgentHookInstallAllowed,
   isAgentHookWriteAllowed,
+  parseAgentHookAdmission,
   parseAgentHookConsent,
   parseAgentHookRoute,
   type AgentHookConsentGlobalSettings
@@ -162,11 +163,7 @@ it('enforces the v3 write predicate across mixed modes, CLI-only agents, overrid
   for (const admission of [
     undefined,
     { version: 1, state: 'new' } as const,
-    { version: 2, state: 'new' } as const,
-    {
-      version: 3,
-      phase: 'bogus'
-    } as unknown as AgentHookConsentGlobalSettings['agentHookAdmission']
+    { version: 2, state: 'new' } as const
   ]) {
     expect(
       isAgentHookWriteAllowed(
@@ -175,6 +172,8 @@ it('enforces the v3 write predicate across mixed modes, CLI-only agents, overrid
       )
     ).toBe(true)
   }
+  expect(parseAgentHookAdmission({ version: 3, phase: 'bogus' })).toBeUndefined()
+  expect(parseAgentHookRoute({ agentHookAdmission: { version: 3, phase: 'bogus' } })).toEqual({})
   const stripped = agentHookSettingsForOtherHost(waiting)
   expect(isAgentHookWriteAllowed(stripped, 'claude')).toBe(true)
 })

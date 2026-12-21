@@ -6,10 +6,11 @@ import {
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import * as profileLifecycle from './claude-profile-launch-preparation'
+import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { AgentHookConsentGlobalSettings } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
@@ -18,6 +19,7 @@ import {
 import { claudeProfileMissing } from './claude-profile-launch-errors'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { resolveClaudeCommand } from '../../../codex-cli/command'
 import {
@@ -59,10 +61,7 @@ export type ClaudeProfileRouterSettings = Pick<
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'agentStatusHooksEnabled'
   | 'disabledTuiAgents'
-  | 'agentDefaultSurface'
-  | 'nativeChatProviders'
-> &
-  AgentHookConsentGlobalSettings
+>
 
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
@@ -262,22 +261,35 @@ export class ClaudeProfileRouter {
     if (running) {
       return running
     }
-    const run = profileLifecycle
-      .runClaudeProfileSetup({
-        profile,
-        dataRoot: this.args.dataRoot,
-        userHome: () => this.userHome,
-        userConfigDir: () => this.userConfigDir(),
-        envReady: this.envReady,
-        removalWait: () => this.removalLock.wait(profile.accountId),
-        getSettings: this.args.getSettings,
-        resolveCommand: resolveClaudeCommand,
-        runSetup: this.args.runSetup ?? runClaudeProfileSetupInWorker,
-        invalidateAccountHomes: () => this.homesCache.invalidateAccountHomes()
-      })
-      .finally(() => this.setups.delete(profile.accountId))
+    const run = this.runSetup(profile).finally(() => this.setups.delete(profile.accountId))
     this.setups.set(profile.accountId, run)
     return run
+  }
+
+  private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
+    await this.removalLock.wait(profile.accountId)?.catch(() => {})
+    await this.envReady
+    const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
+    const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
+    try {
+      const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
+        dataRoot: this.args.dataRoot,
+        profile,
+        userHome: this.userHome,
+        userConfigDir: this.userConfigDir(),
+        hooks,
+        claudeVersion: claudeVersion ?? undefined
+      })
+      if (report.outcome === 'prepared') {
+        await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
+      }
+      if (report.outcome === 'refused' || report.warnings.length > 0) {
+        console.warn('[claude-profile] Account setup was incomplete:', report)
+      }
+      return report
+    } finally {
+      this.homesCache.invalidateAccountHomes()
+    }
   }
 
   launchEnv(): ClaudeEnvPatch {

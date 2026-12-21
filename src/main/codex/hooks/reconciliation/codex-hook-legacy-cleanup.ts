@@ -39,16 +39,18 @@ export function getLegacyCodexProfileTomlPath(): string {
   return join(getSystemCodexHomePath(), `${LEGACY_ORCA_PROFILE_NAME}.config.toml`)
 }
 
-export function cleanupLegacySystemManagedHooks(): Promise<void> {
+export function cleanupLegacySystemManagedHooks(shouldContinue?: () => boolean): Promise<void> {
   // Serialize with reconciliation: both write real-home hooks and trust.
-  return runExclusivelyForCodexTrustConfig(
-    getSystemCodexConfigTomlPath(),
-    sweepLegacySystemManagedHooks
+  return runExclusivelyForCodexTrustConfig(getSystemCodexConfigTomlPath(), () =>
+    sweepLegacySystemManagedHooks(shouldContinue)
   )
 }
 
 // Current hooks are shared across builds; remove them only on explicit opt-out.
-async function sweepLegacySystemManagedHooks(): Promise<void> {
+async function sweepLegacySystemManagedHooks(shouldContinue?: () => boolean): Promise<void> {
+  if (shouldContinue && !shouldContinue()) {
+    return
+  }
   const legacyConfigPath = getSystemConfigPath()
   const runtimeConfigPath = getConfigPath()
   if (legacyConfigPath === runtimeConfigPath) {
@@ -167,9 +169,17 @@ function cleanupLegacyCodexProfileHooks(): void {
   observeFilePublication(profilePath, null)
 }
 
-export async function cleanupLegacyManagedHookRepresentations(): Promise<boolean> {
+export async function cleanupLegacyManagedHookRepresentations(
+  shouldContinue?: () => boolean
+): Promise<boolean> {
   try {
-    await cleanupLegacySystemManagedHooks()
+    if (shouldContinue && !shouldContinue()) {
+      return false
+    }
+    await cleanupLegacySystemManagedHooks(shouldContinue)
+    if (shouldContinue && !shouldContinue()) {
+      return false
+    }
     cleanupLegacyCodexProfileHooks()
     return true
   } catch (error) {

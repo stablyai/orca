@@ -178,7 +178,6 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       const livePtyIds = await listLiveDaemonPtyIds()
       if (livePtyIds) {
         reconcileCodexPaneAccountsWithLivePtys(livePtyIds)
-        const settings = state.store?.getSettings()
         // #16441: retained homes may each need an app-server grant; awaiting N sessions delays first paint, while shells cannot invoke Codex before provider readiness.
         if (hasRetainedManagedHostPane) {
           const runtimeHomePaths =
@@ -192,17 +191,15 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
             ? Promise.all([imports, birthProof]).then(([mods]) => mods)
             : imports
           void ready
-            .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) => {
-              const currentSettings = birthProof ? state.store?.getSettings() : settings
-              if (!isAgentHookWriteAllowed(currentSettings, 'codex')) {
-                return
-              }
-              return reconcileRetainedCodexHookHomes({
+            .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) =>
+              reconcileRetainedCodexHookHomes({
                 hookService: codexHookService,
-                hooksEnabled: isAgentStatusHooksEnabledForAgent(currentSettings, 'codex'),
+                isHooksEnabled: () =>
+                  isAgentStatusHooksEnabledForAgent(state.store?.getSettings(), 'codex'),
+                isWriteAllowed: () => isAgentHookWriteAllowed(state.store?.getSettings(), 'codex'),
                 runtimeHomePaths
               })
-            })
+            )
             .catch((error) =>
               console.warn('[codex-hook-service] retained Codex home reconcile failed:', error)
             )
