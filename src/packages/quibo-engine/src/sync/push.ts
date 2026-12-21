@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Actor, Database, Id, Queryable } from '../contracts'
 import { keepsOutrun, OUTRUN_REASON } from './dropped-result'
-import { pushRecord, unlessRefused, type RecordTable } from './push-records'
+import { pushRecord, unlessRefused } from './push-records'
+import { flagOutrunRuns, isClaimLost, requeuedUnderRun, runsIn, type Change } from './late-runs'
 import { discard, missingOnCentral } from './discard-refused'
 import { addMilestone, linkTicket, saveGoal } from './push-goals'
 import { lockable } from './locked-row'
@@ -20,21 +21,8 @@ export type SyncConflict = {
   claimLost?: true
   /** The claim that outran it. */
   claimNumber?: number
-}
-
-type Change = {
-  id: number
-  change_id: string
-  table_name:
-    | 'tickets'
-    | 'messages'
-    | 'events'
-    | 'goals'
-    | 'milestones'
-    | 'milestone_tickets'
-    | RecordTable
-  old_row: Row | null
-  new_row: Row
+  /** A run finished offline after recovery requeued its ticket; nobody claimed it, so `kept` is its result. */
+  lateOffline?: true
 }
 
 const EDITABLE = [
@@ -67,9 +55,6 @@ async function createTicket(tx: Queryable, ticket: Row): Promise<void> {
   )
 }
 
-const isClaimLost = (data: unknown): boolean =>
-  typeof data === 'object' && data !== null && 'claimLost' in data && Boolean(data.claimLost)
-
 /** A status flag set mid-run would be overwritten by the holder, so it waits for the run to end. */
 async function needsPerson(
   tx: Queryable,
@@ -93,7 +78,12 @@ async function needsPerson(
   return outrun.length > 0
 }
 
-async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<SyncConflict[]> {
+async function updateTicket(
+  tx: Queryable,
+  before: Row,
+  after: Row,
+  runBy: string | undefined
+): Promise<SyncConflict[]> {
   const ticketId = String(after.id)
   const [found] = await tx.query<{ row: Row }>(
     'SELECT to_jsonb(t) AS row FROM tickets t WHERE id = $1 FOR UPDATE',
@@ -101,7 +91,7 @@ async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<Syn
   )
   // Missing too when central refused the ticket's creation.
   const current = lockable(found)
-  const conflicts: SyncConflict[] = []
+  let conflicts: SyncConflict[] = []
   const staleClaim = Number(after.claim_number) < Number(current.row.claim_number)
   const changes = new Map<string, unknown>()
   const claimNumber = Number(current.row.claim_number)
@@ -119,6 +109,25 @@ async function updateTicket(tx: Queryable, before: Row, after: Row): Promise<Syn
     } else {
       conflicts.push({ ticketId, field, kept, rejected: wanted })
     }
+  }
+  // The result the run would have written had it renewed online: keep it, and say so.
+  if (
+    runBy &&
+    !staleClaim &&
+    before.status === 'running' &&
+    conflicts.some((conflict) => conflict.field === 'status') &&
+    (await requeuedUnderRun(tx, ticketId, current.row, runBy))
+  ) {
+    conflicts = conflicts.filter(({ field }) => field !== 'status' && field !== 'reason')
+    changes.set('status', after.status).set('reason', after.reason)
+    conflicts.push({
+      ticketId,
+      field: 'status',
+      kept: after.status,
+      rejected: current.row.status,
+      lateOffline: true,
+      claimNumber
+    })
   }
   if (await needsPerson(tx, ticketId, current.row, changes, conflicts)) {
     changes.set('status', 'needs-owner').set('reason', OUTRUN_REASON)
@@ -180,7 +189,10 @@ async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[] |
   return unlessRefused(
     tx,
     () => replay(tx, changes),
-    async () => record(tx, ENGINE, await refusals(tx, changes))
+    async () => {
+      await flagOutrunRuns(tx, changes)
+      return record(tx, ENGINE, await refusals(tx, changes))
+    }
   )
 }
 
@@ -224,6 +236,7 @@ async function flagDropped(tx: Queryable, event: Row): Promise<void> {
 async function replay(tx: Queryable, changes: Change[]): Promise<SyncConflict[]> {
   const dropped: Row[] = []
   const conflicts: SyncConflict[] = []
+  const runs = runsIn(changes)
   let author = ENGINE
   for (const { table_name: table, old_row: before, new_row: after } of changes) {
     if (table === 'messages') {
@@ -252,7 +265,8 @@ async function replay(tx: Queryable, changes: Change[]): Promise<SyncConflict[]>
     } else if (table !== 'tickets') {
       conflicts.push(...(await pushRecord(tx, table, before, after)))
     } else if (before) {
-      conflicts.push(...(await updateTicket(tx, before, after)))
+      const run = runs.get(String(after.id))
+      conflicts.push(...(await updateTicket(tx, before, after, run?.machineId)))
     } else {
       await createTicket(tx, after)
     }

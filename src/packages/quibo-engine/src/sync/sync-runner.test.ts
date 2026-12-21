@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cloudBudgetRefusal } from '../budget'
-import { TEST_DSN_ENV } from '../contracts'
+import { TEST_DSN_ENV, type Actor, type EngineContext } from '../contracts'
 import { createDatabase } from '../db'
 import {
   createTemporaryDatabase,
   type TemporaryDatabase
 } from '../db/__fixtures__/temporary-database'
+import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { linkLocalDatabase, syncDatabases } from '.'
+import { OUTRUN_REASON } from './dropped-result'
 
 describe.skipIf(!process.env[TEST_DSN_ENV])('what a cloud runner can push', () => {
   const temps: TemporaryDatabase[] = []
@@ -98,6 +100,55 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('what a cloud runner can push', () =
     ]) {
       await expect(member.query(sql)).rejects.toMatchObject({ code: '42501' })
     }
+  })
+
+  it('flags the ticket when another machine took it over before its result arrived', async () => {
+    const claimed = (machine: string, number: number) =>
+      central.query(
+        `INSERT INTO events (id, ticket_id, author, type, data)
+         VALUES ($1, 't', '{"type":"system","name":"engine"}', 'claim.claimed', $2)`,
+        [`claimed-${number}`, JSON.stringify({ machineId: machine, claimNumber: number })]
+      )
+    await claimed('box', 1)
+    await central.query(`UPDATE tickets SET claim_number = 1, status = 'running'`)
+    await sync()
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tickets read only these
+    const context = { db: local, clock: { now: () => new Date() } } as EngineContext
+    context.events = createEventStore(context)
+    context.members = createMemberService(context)
+    context.tickets = createTicketService(context)
+    const run: Actor = { kind: 'engine', memberId: 'r', machineId: 'box', role: 'owner' }
+    const { version } = await context.tickets.get(run, 't')
+    await context.tickets.update(run, 't', version, { status: 'done', reason: '' })
+
+    await central.query(`INSERT INTO members (id, name, role) VALUES ('o', 'O', 'owner')`)
+    await central.query(`INSERT INTO machines (id, owner_id, name, kind, run_agents)
+      VALUES ('other', 'o', 'other', 'computer', true)`)
+    await claimed('other', 2)
+    await central.query(`DELETE FROM claims`)
+    await central.query(`UPDATE tickets SET claim_number = 2, status = 'done'`)
+    await sync()
+
+    expect(await central.query(`SELECT status, reason FROM tickets`)).toEqual([
+      { status: 'needs-owner', reason: OUTRUN_REASON }
+    ])
+    expect(
+      await central.query(
+        `SELECT data FROM events WHERE ticket_id = 't' AND type = 'ticket.conflict'`
+      )
+    ).toEqual([
+      {
+        data: {
+          field: 'status',
+          kept: 'done',
+          rejected: 'done',
+          claimLost: true,
+          claimNumber: 2,
+          lostClaimNumber: 1
+        }
+      }
+    ])
   })
 
   it('counts run spend once on central, whether or not the claim survived', async () => {

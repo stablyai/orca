@@ -51,7 +51,9 @@ export async function flagDroppedResult(
           kept: ticket.status,
           rejected,
           claimLost: true,
-          claimNumber: ticket.claim_number
+          claimNumber: ticket.claim_number,
+          // Lets central check the flag itself, as the lost claim may hide the ticket from us.
+          lostClaimNumber: claim.claimNumber
         }
       })
       if (!keepsOutrun(ticket.status)) {

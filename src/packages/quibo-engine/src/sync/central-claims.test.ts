@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TEST_DSN_ENV, type Actor, type ClaimService, type EngineContext } from '../contracts'
+import { createClaimService } from '../claims'
 import { createDatabase } from '../db'
 import { createMachineService } from '../machines'
 import { setTicketStatusWhileClaimed } from '../dispatcher/ticket-status'
@@ -156,6 +157,38 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
 
     await a.claims.release(owner, mine)
     expect(await finish('open')).toBe('done')
+  })
+
+  it('keeps a result finished offline after recovery requeued the ticket, and flags it', async () => {
+    const run: Actor = { kind: 'engine', memberId: 'owner', machineId: 'a', role: 'owner' }
+    const mine = (await a.claims.claim(run, ticketId, 'a'))!
+    expect(await setTicketStatusWhileClaimed(a, run, mine, 'running', '')).toBe(true)
+    await syncDatabases(a.db, central.db)
+
+    // While a is offline its lease lapses, and recovery queues the ticket again.
+    await expireLease()
+    const queued = await central.tickets.get(owner, ticketId)
+    await central.tickets.update(owner, ticketId, queued.version, {
+      status: 'open',
+      reason: 'Queued again after its lease expired'
+    })
+    const recovery: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'owner' }
+    await createClaimService(central).release(recovery, mine, true)
+    expect(await setTicketStatusWhileClaimed(a, run, mine, 'done', '')).toBe(true)
+
+    const { conflicts } = await syncDatabases(a.db, central.db)
+    expect(conflicts).toEqual([
+      {
+        ticketId,
+        field: 'status',
+        kept: 'done',
+        rejected: 'open',
+        lateOffline: true,
+        claimNumber: mine.claimNumber
+      }
+    ])
+    expect(await central.tickets.get(owner, ticketId)).toMatchObject({ status: 'done', reason: '' })
+    expect(await a.tickets.get(owner, ticketId)).toMatchObject({ status: 'done', reason: '' })
   })
 
   it('grants nothing while central is unreachable, keeping local work', async () => {
