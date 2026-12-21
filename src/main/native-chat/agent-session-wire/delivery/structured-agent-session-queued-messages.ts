@@ -18,6 +18,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import { bindLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
@@ -179,11 +180,16 @@ export class StructuredAgentSessionQueuedMessageDrain {
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
+      if (result.liveTurnId !== undefined) {
+        bindLiveBatchTurn(journal, result.clientMessageId, result.liveTurnId)
+      }
       // A picked card is told at its handover, whatever agent the chat is on by then.
       if (!(this.deps.isProviderSwitchReleased?.() && result.targetSelection)) {
         this.admitted(sessionId, result)
       }
       this.deps.wakeDelivery(sessionId)
+    } else if (result.kind === 'withdrawn') {
+      this.schedule(sessionId)
     } else if (result.kind === 'failed') {
       throw restoreJournalSqlFailure(result.failure)
     }

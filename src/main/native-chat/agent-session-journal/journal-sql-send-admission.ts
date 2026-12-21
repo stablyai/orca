@@ -168,15 +168,13 @@ export function applyJournalSqlSendAdmission(
   }
   let queue = false
   let staleMail = false
-  if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
+  if (operation.queueOnly === 'active-turn') {
+    queue = eligibility.activeTurnId !== undefined && eligibility.prompts.length === 0
+  } else if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
     if (!queue && operation.fromAgent) {
-      queue = readJournalDomainQueuePauseContext(
-        db,
-        scope,
-        facts.reopenFloor ?? null,
-        []
-      ).pauses.some(failureHoldsMail)
+      const floor = facts.reopenFloor ?? null
+      queue = readJournalDomainQueuePauseContext(db, scope, floor, []).pauses.some(failureHoldsMail)
     }
     if (!queue) {
       const next = nextJournalDomainQueueCard(db, scope, {
@@ -258,16 +256,19 @@ export function applyJournalSqlSendAdmission(
     if (result.result.kind !== 'queue-insert') {
       throw new Error('send admission did not insert its queue card')
     }
+    if (operation.queueOnly === 'active-turn') {
+      db.prepare(
+        "UPDATE journal_queue_cards SET payload_json=json_set(payload_json,'$.activeTurnOnly',json('true')) WHERE session_id=? AND epoch=? AND message_id=?"
+      ).run(...scope.prefix, id)
+    }
     const { position, state } = result.result.card
+    const queued = { messageId: id, position, state }
     return finishJournalSqlCommand(
       db,
       stateDirectory,
       command,
       { ...result, cards: [...settled.cards, ...result.cards], items: [], receipts: [] },
-      {
-        kind: 'admitted',
-        value: { clientMessageId: id, queued: { messageId: id, position, state } }
-      },
+      { kind: 'admitted', value: { clientMessageId: id, queued } },
       [...settled.coordinates, { kind: 'queue', epoch: target.epoch, seq: result.cursor.sequence }]
     )
   }

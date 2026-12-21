@@ -112,6 +112,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         payload: runGroup ? undefined : params.payload,
         type: params.type
       })
+      const rawStatus = params.type === 'status'
       const finished = runGroup
         ? undefined
         : finishedWorkerSend(db, { ...sender, processIncarnation }, routing, params)
@@ -133,14 +134,13 @@ export const ORCHESTRATION_SEND_METHODS = [
       assertSendRecipient(to, routing)
 
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
-      const { forItem, params: forParams } = splitForItem(to, params)
-      params = forParams
-      const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
+      const { forItem, params: p } = splitForItem(to, params)
+      const mail = { params: p, from, to, sender, routing, explicitStatus: rawStatus && !finished }
+      const botRoute = await routeBotMail(context, mail)
       if ('receipt' in botRoute) {
         return botRoute.receipt
       }
-      to = botRoute.to
-      params = botRoute.body === undefined ? params : { ...params, body: botRoute.body }
+      ;[to, params] = [botRoute.to, botRoute.body === undefined ? p : { ...p, body: botRoute.body }]
 
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id

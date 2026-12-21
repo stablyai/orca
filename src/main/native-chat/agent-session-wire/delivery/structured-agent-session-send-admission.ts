@@ -1,4 +1,5 @@
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -60,6 +61,8 @@ export type StructuredSendAdmissionParams = {
   expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
+  /** Refuse instead of starting a fresh turn when the journal snapshot has no active turn. */
+  queueOnly?: 'active-turn'
 }
 
 export type StructuredSendHostParams = Pick<
@@ -68,6 +71,7 @@ export type StructuredSendHostParams = Pick<
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
   | 'admitting'
+  | 'queueOnly'
   | 'failedTurnContinuationOfTurnItemId'
 >
 
@@ -169,10 +173,11 @@ export async function admitStructuredAgentSessionSend(
     !source &&
     isBotGroupMemberSession(ctx.sessionId) &&
     (ctx.resolvedBy.startsWith('bot-group:') || ctx.resolvedBy.startsWith('bot-chat:'))
-  const session = switchesAgent && !queueOnly ? context.sessions.get(ctx.sessionId) : undefined
+  const queueMode = queueOnly ? true : params.queueOnly
+  const session = switchesAgent && !queueMode ? context.sessions.get(ctx.sessionId) : undefined
   // Queue a cross-agent send when persistent owed work would park handover past turn end.
   const switchOwesWork =
-    switchesAgent && !queueOnly && record
+    switchesAgent && !queueMode && record
       ? session
         ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session)) !== null
         : context.deps.hasOpenDispatch?.(record) === true
@@ -225,7 +230,7 @@ export async function admitStructuredAgentSessionSend(
         deliveryMode,
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
-        ...(queueOnly ? { queueOnly: true } : {}),
+        ...(queueMode ? { queueOnly: queueMode } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
           : params.failedTurnContinuationOfTurnItemId !== undefined
@@ -261,10 +266,21 @@ export async function admitStructuredAgentSessionSend(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this named command returns its admission result.
     const result = commit.value as JournalSendAdmissionResult
     if (result.kind === 'immediate') {
-      if (!queueOnly) {
-        throw new Error('send admission did not accept the message')
+      if (queueOnly) {
+        return null
       }
-      return null
+      if (params.queueOnly) {
+        const msg = 'Passive mail requires an active turn.'
+        return {
+          ok: false as const,
+          refusal: refuse(
+            'agent_session_operation_invalid',
+            { reason: 'continuationSuperseded' },
+            msg
+          )
+        }
+      }
+      throw new Error('send admission did not accept the message')
     }
     if (result.kind === 'refused') {
       return { ok: false as const, refusal: result.refusal }

@@ -5,6 +5,7 @@ import { queuedCardTurnOptions } from '../../../shared/agent-session/lifecycle/p
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { JournalAutomaticSubmissionResult } from './journal-automatic-submission'
 import { selectJournalAutomaticSubmission } from './journal-domain-automatic-selection'
+import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
 import { journalDomainEditLeaseDeadline } from './journal-domain-edit-leases'
@@ -61,7 +62,13 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   if (selected.kind === 'needs-owed-work') {
     return empty({ kind: 'needs-owed-work' })
   }
-  if (selected.card && selected.owed === 'stale') {
+  const activeTurnOnly =
+    selected.card?.body.from !== undefined && Reflect.get(selected.card, 'activeTurnOnly') === true
+  const liveTurnId =
+    activeTurnOnly && selected.steer
+      ? journalDomainInputEligibility(scope, selection.authority).activeTurnId
+      : undefined
+  if (selected.card && (selected.owed === 'stale' || (activeTurnOnly && !liveTurnId))) {
     return queueChange(
       { kind: 'queue-withdraw', messageIds: [selected.card.messageId], systemMail: true },
       { kind: 'withdrawn', messageId: selected.card.messageId }
@@ -149,6 +156,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         clientMessageId: operation.clientMessageId,
         body: card.body,
         steer: steer === true,
+        ...(liveTurnId !== undefined ? { liveTurnId } : {}),
         ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
       } satisfies JournalAutomaticSubmissionResult,
       journalSqlInputCoordinates(target.epoch, result.coordinates),
