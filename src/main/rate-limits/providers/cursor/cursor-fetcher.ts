@@ -27,6 +27,7 @@ import {
   cursorAccountFingerprint,
   cursorUsageSource,
   fetchCursorDashboardJson,
+  fetchCursorPeriodRpc,
   makeCursorRateLimitResult,
   type CursorDashboardJsonOutcome
 } from './cursor-request-session'
@@ -44,6 +45,21 @@ type CurrentPeriodOutcome =
   | { kind: 'result'; result: ProviderRateLimits }
   | { kind: 'summary' }
 
+type RequestOptions = { signal?: AbortSignal; networkProxySettings?: NetworkProxySettings }
+
+async function resolveWebChallenge(
+  challenge: ProviderRateLimits,
+  session: CursorAuthSession,
+  options: RequestOptions
+): Promise<CurrentPeriodOutcome> {
+  const rpc = await fetchCursorPeriodRpc(session, options.signal, options.networkProxySettings)
+  if (rpc?.kind === 'result' && rpc.httpStatus === 429) {
+    return { kind: 'result', result: rpc.result }
+  }
+  const usage = rpc?.kind === 'data' ? mapCursorCurrentPeriodUsage(rpc.data, 'rpc') : null
+  return usage ? { kind: 'usage', usage } : { kind: 'result', result: challenge }
+}
+
 function hasNonZeroUsage(usage: {
   monthly: { usedPercent: number } | null
   buckets: readonly { usedPercent: number }[]
@@ -57,8 +73,7 @@ function hasNonZeroUsage(usage: {
 /** Unified plans always use current-period usage; other plans use it for sub-monthly cycles or when summary reports 0%. */
 async function fetchCurrentPeriodUsage(
   session: CursorAuthSession,
-  signal: AbortSignal | undefined,
-  networkProxySettings: NetworkProxySettings | undefined,
+  options: RequestOptions,
   unified: boolean
 ): Promise<CurrentPeriodOutcome> {
   let current: CursorDashboardJsonOutcome
@@ -66,8 +81,8 @@ async function fetchCurrentPeriodUsage(
     current = await fetchCursorDashboardJson(
       CURRENT_PERIOD_USAGE_URL,
       session,
-      signal,
-      networkProxySettings,
+      options.signal,
+      options.networkProxySettings,
       'POST'
     )
   } catch (error) {
@@ -77,6 +92,9 @@ async function fetchCurrentPeriodUsage(
     return { kind: 'summary' }
   }
   if (current.kind === 'result') {
+    if (current.webChallenge) {
+      return resolveWebChallenge(current.result, session, options)
+    }
     // Only retired routes (including HTML app-shell replies) justify fallback; other failures must not publish obsolete zeros.
     const retired =
       [404, 405, 501].includes(current.httpStatus ?? 0) ||
@@ -120,10 +138,7 @@ function credentialFailure(readResult: CursorAuthReadResult): ProviderRateLimits
 
 async function fetchSummaryWithAuthFallback(
   sessionRef: { current: CursorAuthSession },
-  options: {
-    signal?: AbortSignal
-    networkProxySettings?: NetworkProxySettings
-  }
+  options: RequestOptions
 ): Promise<CursorDashboardJsonOutcome> {
   const initialSession = sessionRef.current
   const triedTokens = new Set<string>()
@@ -213,10 +228,12 @@ export async function fetchCursorRateLimits(
       credentialSource: activeSession.source,
       authProvenance: cursorAccountFingerprint(activeSession)
     }
-    if (outcome.kind === 'result') {
+    if (outcome.kind === 'result' && !outcome.webChallenge) {
       return outcome.result
     }
-    const mapped = mapCursorUsageSummary(parseCursorUsageSummary(outcome.data))
+    const mapped = mapCursorUsageSummary(
+      outcome.kind === 'data' ? parseCursorUsageSummary(outcome.data) : {}
+    )
 
     const unified = mapped.planType?.startsWith('unified_') === true
     const planPools = mapped.buckets.filter(
@@ -227,13 +244,11 @@ export async function fetchCursorRateLimits(
       !mapped.isUnlimited &&
       (mapped.monthly !== null || planPools.length > 0) &&
       !hasNonZeroUsage({ monthly: mapped.monthly, buckets: planPools })
-    if (unified || summaryIdle) {
-      const current = await fetchCurrentPeriodUsage(
-        activeSession,
-        options.signal,
-        options.networkProxySettings,
-        unified
-      )
+    if (outcome.kind === 'result' || unified || summaryIdle) {
+      const current =
+        outcome.kind === 'result'
+          ? await resolveWebChallenge(outcome.result, activeSession, options)
+          : await fetchCurrentPeriodUsage(activeSession, options, unified)
       if (current.kind === 'result') {
         return current.result
       }

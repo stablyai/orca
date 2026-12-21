@@ -23,6 +23,8 @@ export const CURSOR_EXPIRED_MESSAGE =
   'Cursor sign-in expired — sign in with Cursor IDE or run `cursor-agent login` again'
 
 const CURSOR_SESSION_PARTITION = 'orca-cursor-rate-limit-fetch'
+const CURRENT_PERIOD_RPC =
+  'https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage'
 const API_TIMEOUT_MS = 10_000
 const CLEANUP_TIMEOUT_MS = 2_000
 
@@ -72,6 +74,7 @@ export type CursorDashboardResponse = {
   status: number
   retryAfter: string | null
   bodyText: string
+  webChallenge?: boolean
 }
 
 async function readResponsePayload(res: Response): Promise<CursorDashboardResponse> {
@@ -79,7 +82,15 @@ async function readResponsePayload(res: Response): Promise<CursorDashboardRespon
   if (res.status < 200 || res.status >= 300) {
     // Cancel unused error bodies immediately so large 401/429/5xx payloads are neither buffered nor leaked.
     await res.body?.cancel().catch(() => undefined)
-    return { status: res.status, retryAfter, bodyText: '' }
+    // A generic 403 (even HTML) can be an access denial. Only trust an explicit challenge marker.
+    const webChallenge =
+      res.status === 403 &&
+      !retryAfter &&
+      !res.headers.has('www-authenticate') &&
+      /^text\/html(?:;|$)/i.test(res.headers.get('content-type') ?? '') &&
+      (res.headers.get('cf-mitigated') === 'challenge' ||
+        res.headers.get('x-vercel-mitigated') === 'challenge')
+    return { status: res.status, retryAfter, bodyText: '', webChallenge }
   }
   const bodyText = await res.text().catch(() => '')
   return { status: res.status, retryAfter, bodyText }
@@ -198,7 +209,47 @@ export function makeCursorRateLimitResult(
 
 export type CursorDashboardJsonOutcome =
   | { kind: 'data'; data: unknown }
-  | { kind: 'result'; result: ProviderRateLimits; httpStatus?: number }
+  | { kind: 'result'; result: ProviderRateLimits; httpStatus?: number; webChallenge?: boolean }
+
+/** Use the active session only. This response must never drive credential discovery or rejection. */
+export async function fetchCursorPeriodRpc(
+  session: CursorAuthSession,
+  signal: AbortSignal | undefined,
+  networkProxySettings: NetworkProxySettings | undefined
+): Promise<CursorDashboardJsonOutcome | null> {
+  const client = getMainHttpClient()
+  const init: RequestInit = {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${session.token.raw}`,
+      'Content-Type': 'application/json',
+      'Connect-Protocol-Version': '1'
+    },
+    body: '{}',
+    credentials: 'omit',
+    redirect: 'manual',
+    cache: 'no-store',
+    signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
+  }
+  try {
+    signal?.throwIfAborted()
+    const response = client.fetchFromPartition
+      ? await client.fetchFromPartition(
+          'orca-cursor-usage-rpc',
+          CURRENT_PERIOD_RPC,
+          init,
+          networkProxySettings
+        )
+      : await client.fetch(CURRENT_PERIOD_RPC, init)
+    const res = await readResponsePayload(response)
+    if (init.signal?.aborted || (res.status !== 200 && res.status !== 429)) {
+      return null
+    }
+    return parseCursorDashboardResponse(res, session)
+  } catch {
+    return null
+  }
+}
 
 export async function fetchCursorDashboardJson(
   url: string,
@@ -207,13 +258,20 @@ export async function fetchCursorDashboardJson(
   networkProxySettings: NetworkProxySettings | undefined,
   method: 'GET' | 'POST' = 'GET'
 ): Promise<CursorDashboardJsonOutcome> {
-  const source = cursorUsageSource(session)
-  const provenance = cursorAccountFingerprint(session)
   const res = await fetchCursorDashboard(url, session.token, {
     method,
     signal,
     networkProxySettings
   })
+  return parseCursorDashboardResponse(res, session)
+}
+
+function parseCursorDashboardResponse(
+  res: CursorDashboardResponse,
+  session: CursorAuthSession
+): CursorDashboardJsonOutcome {
+  const source = cursorUsageSource(session)
+  const provenance = cursorAccountFingerprint(session)
   const baseMeta = { source, credentialSource: session.source, authProvenance: provenance }
   if (res.status === 401) {
     return {
@@ -243,6 +301,7 @@ export async function fetchCursorDashboardJson(
     return {
       kind: 'result',
       httpStatus: res.status,
+      webChallenge: res.webChallenge,
       result: makeCursorRateLimitResult(
         'error',
         `Cursor usage request failed (HTTP ${res.status})`,

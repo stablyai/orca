@@ -181,8 +181,27 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
 
 export type CursorCurrentPeriodUsage = CursorUsageMapping & { periodMinutes: number }
 
-export function mapCursorCurrentPeriodUsage(payload: unknown): CursorCurrentPeriodUsage | null {
-  const parsed = cursorCurrentPeriodSchema.safeParse(payload)
+// Connect can omit default values. Only map explicit percentages, never infer usage from spend.
+const cursorPeriodRpcSchema = lazyZodSchema(() => {
+  const percent = z.number().nonnegative().optional()
+  return cursorCurrentPeriodSchema.extend({
+    error: z.never().optional(),
+    isUnlimited: z.literal(false).optional(),
+    planUsage: z.object({
+      enabled: z.literal(true).optional(),
+      totalPercentUsed: percent,
+      autoPercentUsed: percent,
+      apiPercentUsed: percent
+    })
+  })
+})
+
+export function mapCursorCurrentPeriodUsage(
+  payload: unknown,
+  source: 'dashboard' | 'rpc' = 'dashboard'
+): CursorCurrentPeriodUsage | null {
+  const schema = source === 'rpc' ? cursorPeriodRpcSchema : cursorCurrentPeriodSchema
+  const parsed = schema.safeParse(payload)
   if (!parsed.success) {
     return null
   }
@@ -192,6 +211,7 @@ export function mapCursorCurrentPeriodUsage(payload: unknown): CursorCurrentPeri
     startMs === null ||
     endMs === null ||
     endMs <= startMs ||
+    (source === 'rpc' && (startMs > Date.now() || endMs <= Date.now())) ||
     !Number.isFinite(new Date(startMs).getTime()) ||
     !Number.isFinite(new Date(endMs).getTime())
   ) {

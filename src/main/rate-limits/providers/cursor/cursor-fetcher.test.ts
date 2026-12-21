@@ -23,7 +23,67 @@ function makeSession(raw: string, source: 'cli' | 'desktop'): cursorAuth.CursorA
 afterEach(() => {
   clearRejectedCursorTokens()
   setMainHttpClient(null)
+  vi.useRealTimers()
   vi.restoreAllMocks()
+})
+
+it('uses only the resolved account for a web challenge and leaves a plain HTML denial alone', async () => {
+  vi.useFakeTimers().setSystemTime(new Date('2026-12-04T00:00:00Z'))
+  vi.spyOn(cursorAuth, 'readCursorAuthSession').mockResolvedValue({
+    status: 'ok',
+    session: makeSession(ideJwt, 'desktop')
+  })
+  let challenge = false
+  const bearerRequests: string[] = []
+  setMainHttpClient({
+    proxySession: () => null,
+    fetch: async (url, init) => {
+      const headers = new Headers(init?.headers)
+      if (url === 'https://cursor.com/api/usage-summary') {
+        if (headers.get('Cookie')?.includes(cliJwt)) {
+          return new Response(null, { status: 401 })
+        }
+        return new Response(null, {
+          status: 403,
+          headers: {
+            'Content-Type': 'text/html',
+            ...(challenge ? { 'cf-mitigated': 'challenge' } : {})
+          }
+        })
+      }
+      bearerRequests.push(url)
+      if (
+        headers.get('Authorization') !== `Bearer ${ideJwt}` ||
+        headers.has('Cookie') ||
+        init?.credentials !== 'omit' ||
+        init.redirect !== 'manual'
+      ) {
+        return new Response(null, { status: 403 })
+      }
+      return Response.json({
+        billingCycleStart: '2026-12-01T00:00:00Z',
+        billingCycleEnd: '2026-12-08T00:00:00Z',
+        planUsage: { totalPercentUsed: 37 }
+      })
+    }
+  })
+
+  const denied = await fetchCursorRateLimits()
+  expect(denied.status).toBe('error')
+  expect(bearerRequests).toEqual([])
+
+  challenge = true
+  const recovered = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: makeSession(cliJwt, 'cli') }
+  })
+  expect(recovered).toMatchObject({
+    status: 'ok',
+    monthly: { usedPercent: 37, windowMinutes: 10080 },
+    usageMetadata: { credentialSource: 'desktop', authProvenance: '991d094f263c' }
+  })
+  expect(bearerRequests).toEqual([
+    'https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage'
+  ])
 })
 
 it('sends the Cursor session cookie via an isolated partition cookie jar on desktop and clears it after fetch (#23612)', async () => {
