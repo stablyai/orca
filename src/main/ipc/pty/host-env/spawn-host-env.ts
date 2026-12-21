@@ -10,10 +10,7 @@ import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isAgentHookWriteAllowed } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import {
-  pendingAgentHookBirthProof,
-  runSyncOrAfterAgentHookBirthProof
-} from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
@@ -21,7 +18,7 @@ import {
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
-import { buildPtyHostEnv } from './assembly'
+import { buildPtyHostEnv, ptyHookWritePermission } from './assembly'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -52,16 +49,17 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
   const target = args.codexSelectionTarget
   const isWslTarget =
     target.runtime === 'wsl' || shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
+  const proof = isWslTarget ? null : pendingAgentHookBirthProof()
+  if (proof) {
+    await proof
+  }
   return runAsWslLaunchUserAct(
     {
       isWsl: target.runtime === 'wsl',
       passiveRestore: args.wslPassiveRestore === true,
       distro: args.expectedWslDistro || target.wslDistro?.trim() || null
     },
-    () =>
-      isWslTarget
-        ? resolvePtySpawnHostEnvForAct(args)
-        : runSyncOrAfterAgentHookBirthProof(() => resolvePtySpawnHostEnvForAct(args))
+    () => resolvePtySpawnHostEnvForAct(args)
   )
 }
 
@@ -214,10 +212,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       ])
     await readPersistedWindowsPathSegmentsAsync()
     const userDataPath = getAppEnvironment().getPath('userData')
-    const isHookWriteAllowed = deps.getSettings
-      ? (agent: string) =>
-          !pendingAgentHookBirthProof() && isAgentHookWriteAllowed(deps.getSettings?.(), agent)
-      : undefined
+    const isHookWriteAllowed = ptyHookWritePermission(ptySettings, deps.getSettings)
     buildPtyHostEnv(
       sessionId,
       env,

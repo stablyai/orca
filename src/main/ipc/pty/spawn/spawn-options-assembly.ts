@@ -15,6 +15,7 @@ import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/age
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { getStartupTerminalIngressIntent } from '../host-env/terminal-startup-color-query-replies'
+import { suppressDeniedDaemonExtensions } from '../host-env/pi-agent'
 import { promoteAgentTeamsShimPath } from '../host-env/path'
 import { resolveConfiguredTerminalShellArgs } from '../host-env/configured-terminal-shell-args'
 import { ptySizes } from '../delivery/visibility-state'
@@ -122,6 +123,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   const settings = input.getSettings?.()
   const env = { ...openCodeLaunch.env }
+  if (input.isDaemonHostSpawn && isLocalHostShell && input.expectedWslDistro === null) {
+    suppressDeniedDaemonExtensions(env, input.envToDelete, settings)
+  }
   const inlineImagesEnabled = applyTerminalImageEnvironment(
     env,
     input.envToDelete,
@@ -163,6 +167,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     env,
     historyIsolationEnabled:
       input.historyIsolationEnabled ?? settings?.terminalScopeHistoryByWorktree ?? true,
+    ...(launchAgent ? { launchAgent } : {}),
+    ...(input.spawnIntent ? { spawnIntent: input.spawnIntent } : {}),
     ...(input.isNewSession ? { isNewSession: true } : {}),
     envToDelete: input.envToDelete
   }
@@ -193,14 +199,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   if (args.startupCommandDelivery !== undefined) {
     spawnOptions.startupCommandDelivery = args.startupCommandDelivery
   }
-  if (launchAgent) {
-    spawnOptions.launchAgent = launchAgent
-  }
   if (args.worktreeId !== undefined) {
     spawnOptions.worktreeId = args.worktreeId
-  }
-  if (input.spawnIntent) {
-    spawnOptions.spawnIntent = input.spawnIntent
   }
   const startupIngress = getStartupTerminalIngressIntent(args)
   if (startupIngress) {

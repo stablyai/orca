@@ -28,12 +28,8 @@ type PresenceEntry = {
   settled?: ReadonlySet<TuiAgent>
 }
 
-type PresencePopulation = 'native' | 'wsl'
-
-const cachedByPopulation: Record<PresencePopulation, PresenceEntry | null> = {
-  native: null,
-  wsl: null
-}
+// Native and WSL share a probe when their candidate lists and overrides agree.
+const recentProbes: PresenceEntry[] = []
 
 async function detect(
   candidates: readonly BareShellPluginAgent[],
@@ -53,7 +49,6 @@ export function detectBareShellPluginAgentsOnPath(
   settings: OverrideSettings,
   options?: { isWsl?: boolean }
 ): Promise<ReadonlySet<TuiAgent>> {
-  const population: PresencePopulation = options?.isWsl ? 'wsl' : 'native'
   const effectiveSettings = options?.isWsl ? agentHookSettingsForOtherHost(settings) : settings
   const candidates = BARE_SHELL_PLUGIN_AGENTS.filter((agent) =>
     isAgentHookWriteAllowed(effectiveSettings, agent)
@@ -63,12 +58,13 @@ export function detectBareShellPluginAgentsOnPath(
   }
   const key = JSON.stringify(candidates.map((a) => [a, settings?.agentCmdOverrides?.[a]]))
   const now = Date.now()
-  let entry = cachedByPopulation[population]
-  if (!entry || entry.key !== key || now - entry.at > PRESENCE_TTL_MS) {
+  const index = recentProbes.findIndex((probe) => probe.key === key)
+  let entry = index === -1 ? undefined : recentProbes.splice(index, 1)[0]
+  if (!entry || now - entry.at > PRESENCE_TTL_MS) {
     const nextEntry: PresenceEntry = {
       key,
       at: now,
-      settled: entry?.key === key ? entry.settled : undefined,
+      settled: entry?.settled,
       agents: detect(candidates, settings).catch((error: unknown) => {
         console.warn(
           '[agent-hooks] Agent CLI detection failed; skipping plain-shell plugins:',
@@ -80,8 +76,11 @@ export function detectBareShellPluginAgentsOnPath(
     void nextEntry.agents.then((agents) => {
       nextEntry.settled = agents
     })
-    cachedByPopulation[population] = nextEntry
     entry = nextEntry
+  }
+  recentProbes.unshift(entry)
+  if (recentProbes.length > 2) {
+    recentProbes.pop()
   }
   return entry.settled
     ? Promise.resolve(entry.settled)

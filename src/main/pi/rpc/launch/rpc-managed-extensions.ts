@@ -1,4 +1,4 @@
-import { runSyncOrAfterAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { piTitlebarExtensionService } from '../../managed-extensions/titlebar-extension-service'
 
 export type PiManagedExtensionsMode = 'all' | 'non-status' | 'none'
@@ -26,7 +26,7 @@ export function installPiRpcManagedExtensions(
       : managedExtensionsEnabled()
         ? 'all'
         : 'none'
-  return runSyncOrAfterAgentHookBirthProof(() => {
+  const install = (): void => {
     const mode = resolveMode()
     if (mode === 'none') {
       return
@@ -34,5 +34,7 @@ export function installPiRpcManagedExtensions(
     piTitlebarExtensionService.installManagedExtensions(accountDir, 'pi', {
       includeStatusExtension: mode === 'all'
     })
-  })
+  }
+  const proof = pendingAgentHookBirthProof()
+  return proof ? proof.then(install) : install()
 }

@@ -7,7 +7,6 @@ import {
   ORCA_MANAGED_EXTENSION_MARKER,
   withOrcaManagedExtensionMarker
 } from '../../pi/managed-extensions/titlebar-extension-service'
-import { RenameCancelledError } from '../../filesystem/windows-rename-retry'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 import {
   cliRefusal,
@@ -35,34 +34,24 @@ async function installPiMcpExtension(
   const source = withOrcaManagedExtensionMarker(
     piMcpServersExtensionSource(PI_TERMINAL_MCP_SERVERS_ENV)
   )
-  let hasManagedCopy = false
   try {
     const installed = await readFile(path, 'utf8').catch(() => undefined)
-    hasManagedCopy = installed !== undefined && installed.includes(ORCA_MANAGED_EXTENSION_MARKER)
     if (installed === source) {
       return 'installed'
     }
     if (isAllowed && !isAllowed()) {
-      // A retained managed extension auto-loads from the home; passing --extension too would register twice.
-      return hasManagedCopy ? 'installed' : 'denied'
+      return 'denied'
     }
-    if (installed !== undefined && !hasManagedCopy) {
+    if (installed !== undefined && !installed.includes(ORCA_MANAGED_EXTENSION_MARKER)) {
       return 'failed'
     }
     await mkdir(dir, { recursive: true })
     if (isAllowed && !isAllowed()) {
-      return hasManagedCopy ? 'installed' : 'denied'
+      return 'denied'
     }
-    await writePluginFileAtomically(
-      path,
-      source,
-      isAllowed ? { shouldCommit: isAllowed } : undefined
-    )
+    await writePluginFileAtomically(path, source)
     return 'installed'
-  } catch (error) {
-    if (error instanceof RenameCancelledError) {
-      return hasManagedCopy ? 'installed' : 'denied'
-    }
+  } catch {
     return 'failed'
   }
 }

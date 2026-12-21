@@ -1,4 +1,8 @@
 import {
+  isAgentHookWriteAllowed,
+  type AgentHookWriteSettings
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
   PRIMARY_AGENT_DIR_ENV_BY_KIND,
   SOURCE_AGENT_DIR_ENV_BY_KIND,
   type PiAgentKind
@@ -125,6 +129,22 @@ export function removeCodexHomeDeletionRequests(keys: string[] | undefined): str
   return filtered?.length ? filtered : undefined
 }
 
+export function suppressDeniedDaemonExtensions(
+  env: Record<string, string>,
+  envToDelete: string[],
+  settings: AgentHookWriteSettings
+): void {
+  for (const [agent, key] of [
+    ['omp', 'ORCA_OMP_STATUS_EXTENSION'],
+    ['prime-agent', 'ORCA_PRIME_AGENT_STATUS_EXTENSION']
+  ] as const) {
+    if (!isAgentHookWriteAllowed(settings, agent)) {
+      delete env[key]
+      envToDelete.push(key)
+    }
+  }
+}
+
 export function getInheritedAgentHookEnvKeysToDelete(
   spawnEnv: Record<string, string> | undefined
 ): string[] {
@@ -138,9 +158,7 @@ export function getInheritedAgentHookEnvKeysToDelete(
     'ORCA_OPENCODE_CONFIG_DIR',
     'ORCA_OPENCODE_SOURCE_CONFIG_DIR',
     'ORCA_MIMOCODE_CONFIG_DIR',
-    'ORCA_MIMOCODE_SOURCE_CONFIG_DIR',
-    'ORCA_OMP_STATUS_EXTENSION',
-    'ORCA_PRIME_AGENT_STATUS_EXTENSION'
+    'ORCA_MIMOCODE_SOURCE_CONFIG_DIR'
   ].filter((key) => env[key] === undefined)
 }
 

@@ -1,4 +1,9 @@
 import {
+  isAgentHookWriteAllowed,
+  type AgentHookWriteSettings
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import {
   applyClaudeAgentViewEnv,
   applyClaudeHookPluginEnv,
   applyWslClaudeAgentViewEnv,
@@ -45,6 +50,32 @@ import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './ope
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
 export type AgentHookWritePermission = (agent: string) => boolean
+
+export function ptyHookWritePermission(
+  initial: AgentHookWriteSettings,
+  getSettings: (() => AgentHookWriteSettings) | undefined
+): AgentHookWritePermission | undefined {
+  if (!getSettings) {
+    return undefined
+  }
+  // Keep launch mode fixed while admission and disable switches remain live.
+  return (agent) => {
+    if (pendingAgentHookBirthProof()) {
+      return false
+    }
+    const current = getSettings()
+    return isAgentHookWriteAllowed(
+      {
+        agentDefaultSurface: initial?.agentDefaultSurface,
+        nativeChatProviders: initial?.nativeChatProviders,
+        agentHookAdmission: current?.agentHookAdmission,
+        agentStatusHooksEnabled: current?.agentStatusHooksEnabled,
+        disabledTuiAgents: current?.disabledTuiAgents
+      },
+      agent
+    )
+  }
+}
 
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
 export function buildPtyHostEnv(

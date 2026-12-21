@@ -1,8 +1,10 @@
 // The spawn assembly's MCP step, for both spawn lanes (window and runtime).
 import {
   isAgentHookWriteAllowed,
+  readAgentHookAdmissionPhase,
   type AgentHookWriteSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
@@ -36,6 +38,7 @@ export async function withSpawnTerminalMcpServers(
 ): Promise<{ command: string | undefined; pane: TerminalMcpPaneLaunch | null }> {
   const sequenced = launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
   const isFreshLaunch = !spawn.preAdoptedStablePane && spawn.launchCommand !== undefined
+  let isPiExtensionInstallAllowed: (() => boolean) | undefined
   if (
     !launch.connectionId &&
     spawn.codexRuntime !== 'wsl' &&
@@ -46,10 +49,18 @@ export async function withSpawnTerminalMcpServers(
     if (birthProof) {
       await birthProof
     }
+    const allowedAtStart = isAgentHookWriteAllowed(launch.getSettings?.(), 'pi')
+    isPiExtensionInstallAllowed = () => {
+      if (!allowedAtStart || pendingAgentHookBirthProof()) {
+        return false
+      }
+      const settings = launch.getSettings?.()
+      const phase = readAgentHookAdmissionPhase(settings)
+      return (
+        phase === null || (phase !== 'waiting' && isAgentStatusHooksEnabledForAgent(settings, 'pi'))
+      )
+    }
   }
-  const isPiExtensionInstallAllowed = launch.getSettings
-    ? () => !pendingAgentHookBirthProof() && isAgentHookWriteAllowed(launch.getSettings?.(), 'pi')
-    : undefined
   const result = await withTerminalMcpServers({
     launchAgent: launch.launchAgent,
     command: sequenced ?? launch.command,

@@ -3,7 +3,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync
@@ -41,6 +40,7 @@ import { installPiRpcManagedExtensions } from '../../../pi/rpc/launch/rpc-manage
 import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-startup-env'
 import { structuredAgentSettingGates } from '../../../runtime/agent-session/launch/structured-agent-setting-gates'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
+import { suppressDeniedDaemonExtensions } from './pi-agent'
 import { buildPtyHostEnv } from './assembly'
 import { resolvePtySpawnHostEnv } from './spawn-host-env'
 import type { BuildPtyHostEnvOptions } from './types'
@@ -244,7 +244,8 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
   function runDaemonOmpDeletion(
     sessionId: string,
     env: Record<string, string>,
-    settings: GlobalSettings
+    settings: GlobalSettings,
+    isWsl = false
   ) {
     const deletions = assemblePtySpawnEnvDeletions({
       env,
@@ -257,6 +258,9 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
       codexResumeHomeSelected: false,
       settings
     })
+    if (!isWsl && deletions.env) {
+      suppressDeniedDaemonExtensions(deletions.env, deletions.envToDelete, settings)
+    }
     const daemonOpts = { sessionId, cols: 80, rows: 24, cwd: root, ...deletions }
     return { deletions, createDaemonEnv: () => createDaemonPtyEnvironment(daemonOpts) }
   }
@@ -564,17 +568,35 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
       launchCommand: 'omp'
     })
     const baseGlobalSettings = getDefaultSettings(tempHome)
-    const nativeDaemon = runDaemonOmpDeletion(
-      'pty-omp-chat-daemon',
-      ompChatNativeEnv,
-      baseGlobalSettings
+    const nativeDaemon = runDaemonOmpDeletion('pty-omp-chat-daemon', ompChatNativeEnv, {
+      ...baseGlobalSettings,
+      ...chatDefault
+    })
+    const wslDaemon = runDaemonOmpDeletion(
+      'pty-omp-wsl-daemon',
+      wslOmpDrvfsEnv,
+      { ...baseGlobalSettings, ...chatDefault },
+      true
     )
-    const wslDaemon = runDaemonOmpDeletion('pty-omp-wsl-daemon', wslOmpDrvfsEnv, baseGlobalSettings)
     expect(nativeDaemon.deletions.envToDelete).toContain('ORCA_OMP_STATUS_EXTENSION')
     expect(wslDaemon.deletions.envToDelete).not.toContain('ORCA_OMP_STATUS_EXTENSION')
     process.env.ORCA_OMP_STATUS_EXTENSION = drvfsExtension
     expect(nativeDaemon.createDaemonEnv().ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
     expect(wslDaemon.createDaemonEnv().ORCA_OMP_STATUS_EXTENSION).toBe(drvfsExtension)
+    process.env.ORCA_PRIME_AGENT_STATUS_EXTENSION = drvfsExtension
+    const inherited = (settings: GlobalSettings, isWsl = false) =>
+      runDaemonOmpDeletion('pty-inherited', {}, settings, isWsl).createDaemonEnv()
+    const waitingSettings = { ...baseGlobalSettings, ...waitingV3 }
+    expect(inherited(waitingSettings).ORCA_PRIME_AGENT_STATUS_EXTENSION).toBeUndefined()
+    for (const env of [
+      inherited(baseGlobalSettings),
+      inherited(waitingSettings, true),
+      inherited({ ...baseGlobalSettings, ...v3Chat({ omp: false }) })
+    ]) {
+      expect(env.ORCA_OMP_STATUS_EXTENSION).toBe(drvfsExtension)
+      expect(env.ORCA_PRIME_AGENT_STATUS_EXTENSION).toBe(drvfsExtension)
+    }
+    delete process.env.ORCA_PRIME_AGENT_STATUS_EXTENSION
     delete process.env.ORCA_OMP_STATUS_EXTENSION
 
     const wslPiDir = d('wsl-pi-agent')
@@ -618,18 +640,17 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
     await installPiRpcManagedExtensions(rpcPiDir, gates.piManagedExtensionsEnabled)
     expect(existsSync(join(rpcPiDir, 'extensions', 'orca-agent-status.ts'))).toBe(true)
 
-    // 5. Pi terminal MCP: flipping Pi to Chat mid-probe or after temp write discards persistent write
-    //    and uses launch-scoped delivery; retained managed extensions after CLI->Chat avoid double registration.
+    // Pi MCP keeps the launch mode across the version probe.
     await changeBotToolEntries(mcpHostListFolder(), () => [
       {
         server: { name: 'plain', url: 'https://plain.example.test/mcp' },
         extras: { id: 'id-plain-001' }
       }
     ])
-    let probeSwitchedToChat = false
+    let probeSwitchedToCli = false
     const probeGate = createServer((socket) => {
-      probeSwitchedToChat = true
-      currentSettings = chatDefault
+      probeSwitchedToCli = true
+      currentSettings = v3Chat({ pi: false })
       socket.end()
     })
     const probePort = await new Promise<number>((done) =>
@@ -645,10 +666,10 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
         'fake-pi.cjs',
         `const net=require('node:net');const s=net.connect(${probePort},'127.0.0.1');s.on('end',()=>{console.log('1.0.0');process.exit(0)});\n`
       )
-      currentSettings = v3Chat({ pi: false })
+      currentSettings = chatDefault
       const piMcpDir = d('pi-mcp-agent')
       const { result, env } = await runPiMcpLaunch(piMcpDir, binDir, () => currentSettings)
-      expect(probeSwitchedToChat).toBe(true)
+      expect(probeSwitchedToCli).toBe(true)
       expect(result.command).toContain('--extension')
       expect(result.command).toContain(launchDir)
       expect(env[PI_TERMINAL_MCP_SERVERS_ENV]).toContain('plain')
@@ -663,29 +684,7 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
       "console.log('1.0.0')\n"
     )
 
-    // Flipping Pi to Chat after temp file write (before atomic rename) discards the temp file and uses launch delivery.
-    const piPostTempDir = d('pi-mcp-post-temp')
-    const piPostTempExtDir = join(piPostTempDir, 'extensions')
-    let postTempSettings: AgentHookWriteSettings = v3Chat({ pi: false })
-    let sawTempBeforeRename = false
-    const postTemp = await runPiMcpLaunch(piPostTempDir, staticBinDir, () => {
-      if (
-        existsSync(piPostTempExtDir) &&
-        readdirSync(piPostTempExtDir).some((n) => n.endsWith('.tmp'))
-      ) {
-        sawTempBeforeRename = true
-        postTempSettings = chatDefault
-      }
-      return postTempSettings
-    })
-    expect(sawTempBeforeRename).toBe(true)
-    expect(existsSync(join(piPostTempExtDir, 'orca-mcp-servers.ts'))).toBe(false)
-    expect(readdirSync(piPostTempExtDir)).toEqual([])
-    expect(postTemp.result.command).toContain('--extension')
-    expect(postTemp.result.command).toContain(launchDir)
-    expect(postTemp.env[PI_TERMINAL_MCP_SERVERS_ENV]).toContain('plain')
-
-    // Retained managed extension after CLI->Chat (current or older copy) uses a single registration without --extension.
+    // Only the exact generated copy can supply the servers without --extension.
     const piRetainedDir = d('pi-mcp-retained')
     const piRetainedFile = join(piRetainedDir, 'extensions', 'orca-mcp-servers.ts')
     const cliRetained = await runPiMcpLaunch(piRetainedDir, staticBinDir, () =>
@@ -699,7 +698,8 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
     const oldManagedCopy = `// ${ORCA_MANAGED_EXTENSION_MARKER}\n// older retained copy\n`
     writeFileSync(piRetainedFile, oldManagedCopy, 'utf8')
     const oldRetained = await runPiMcpLaunch(piRetainedDir, staticBinDir, () => chatDefault)
-    expect(oldRetained.result.command).toBe('pi')
+    expect(oldRetained.result.command).toContain('--extension')
+    expect(oldRetained.result.command).toContain(launchDir)
     expect(oldRetained.env[PI_TERMINAL_MCP_SERVERS_ENV]).toContain('plain')
     expect(readFileSync(piRetainedFile, 'utf8')).toBe(oldManagedCopy)
   })
@@ -715,6 +715,13 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
     const detect = async (s: AgentHookWriteSettings, o?: { isWsl?: boolean }) =>
       [...(await detectBareShellPluginAgentsOnPath(s, o))].sort()
     const piOnlyNative = v3Chat({ pi: false })
+    const [native, guest] = await Promise.all([
+      detectBareShellPluginAgentsOnPath(undefined),
+      detectBareShellPluginAgentsOnPath(undefined, { isWsl: true })
+    ])
+    expect([...native].sort()).toEqual(['omp', 'opencode', 'opencode2', 'pi'])
+    expect(guest).toBe(native)
+    expect(await detectBareShellPluginAgentsOnPath(undefined)).toBe(guest)
     expect(await detect(waitingV3)).toEqual([])
     expect(await detect(v3Chat({ opencode: false }))).toEqual(['opencode'])
     expect(await detect(v3Chat({ opencode: false, pi: false }))).toEqual(['opencode', 'pi'])
@@ -840,21 +847,6 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
         existsSync(join(xdgConfigHome, 'opencode')),
         readFileSync(legacyPlugin, 'utf8')
       ]).toEqual([true, undefined, false, sentinel])
-
-      // Launch failure after host preparation begins sweeps the minted session ID without leaving plugin writes behind.
-      await expect(
-        resolvePtySpawnHostEnv({
-          ...baseSpawnArgs,
-          sessionId: 'pty-prep-failure-after-start',
-          provider: {
-            supportsGitCredentialGuardHost: () => {
-              throw new Error('injected prep failure')
-            },
-            hasPty: () => false
-          }
-        })
-      ).rejects.toThrow('injected prep failure')
-      expect(existsSync(join(xdgConfigHome, 'opencode'))).toBe(false)
     } finally {
       gate.resolve('absent')
       await proof
