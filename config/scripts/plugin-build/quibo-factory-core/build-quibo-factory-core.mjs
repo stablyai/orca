@@ -17,7 +17,12 @@ const result = await build({
     { in: 'src/packages/quibo/src/workers/herdr-workers.ts', out: 'quibo-herdr' },
     // Outside the package because it reuses the app's usage parsers and prices.
     { in: 'src/main/quibo-usage/usage-scan.ts', out: 'quibo-usage' },
-    { in: 'src/packages/quibo-engine/src/client/index.ts', out: 'quibo-engine-client' }
+    { in: 'src/packages/quibo-engine/src/client/index.ts', out: 'quibo-engine-client' },
+    { in: 'src/packages/quibo/src/insights/plugin-insights.ts', out: 'quibo-insights' },
+    {
+      in: 'src/renderer/src/components/quibo-insights/insights-fixture-data.ts',
+      out: 'quibo-insights-fixture'
+    }
   ],
   outdir: workerDir,
   outExtension: { '.js': '.mjs' },

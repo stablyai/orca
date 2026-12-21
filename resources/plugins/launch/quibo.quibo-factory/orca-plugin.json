@@ -201,6 +201,13 @@
         "default": ""
       },
       {
+        "key": "otelExportPath",
+        "title": "OTel export file",
+        "description": "Path to an OTLP/JSON export from Claude Code, read by the Insights panel.",
+        "type": "string",
+        "default": ""
+      },
+      {
         "key": "usageDays",
         "title": "Usage window (days)",
         "description": "Days of transcripts the Costs panel reads. Empty uses 30.",

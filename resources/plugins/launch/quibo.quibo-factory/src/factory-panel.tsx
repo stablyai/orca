@@ -5,6 +5,7 @@ import * as costs from './costs-panel'
 import * as goals from './goals-panel'
 import * as health from './health-panel'
 import * as inbox from './inbox-panel'
+import * as insights from './insights-panel'
 import * as machines from './machines-panel'
 import * as members from './members-panel'
 import * as board from './panel'
@@ -20,6 +21,7 @@ const VIEWS = {
   inbox,
   workers,
   goals,
+  insights,
   members,
   workflows,
   machines,
@@ -108,6 +110,9 @@ export default function FactoryPanel() {
         </Tab>
         <Tab value="goals" label="Goals">
           {content('goals', active)}
+        </Tab>
+        <Tab value="insights" label="Insights">
+          {content('insights', active)}
         </Tab>
         <Tab value="org" label="Org">
           {active === 'org' ? (

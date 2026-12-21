@@ -16,6 +16,7 @@ import { startHealthStatus } from './health-status.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
 import { watchUnread } from './unread.mjs'
+import { registerInsights } from './insights.mjs'
 import { createUsage, registerUsage } from './usage.mjs'
 import { registerWorktree } from './worktree.mjs'
 import { createEngineSource, isEngineError } from './engine.mjs'
@@ -53,6 +54,7 @@ export default async function activate(orca) {
   const usage = createUsage(orca)
   registerUsage(orca, usage)
   watchBudgets(orca, usage)
+  registerInsights(orca)
   registerWorktree(orca)
   registerAgents(orca, projects.session)
   const monitor = startHealthStatus(orca, projects.health)
