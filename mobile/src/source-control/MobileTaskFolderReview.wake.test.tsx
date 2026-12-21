@@ -63,7 +63,7 @@ const repo = (rootPath: string, changes: string[]) => ({
   changes: changes.map((path) => ({ path, staged: false, unstaged: true, untracked: false }))
 })
 
-it('leaves no wake for a later diff read when a tap joins a still-running read', async () => {
+it("leaves no wake for a later diff read when a tap joins a still-running read of another member's same path", async () => {
   const client = createFakeRpcClient()
   fake.client = client
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -90,15 +90,23 @@ it('leaves no wake for a later diff read when a tap joins a still-running read',
     worktree: {
       taskFolderRoot: '/t',
       path: '/t/app',
-      taskFolderMembers: [{ kind: 'git', checkoutPath: '/t/api' }]
+      taskFolderMembers: [
+        { kind: 'git', checkoutPath: '/t/api' },
+        { kind: 'git', checkoutPath: '/t/web' }
+      ]
     }
   })
   await reply('git.taskFolderStatus', {
-    repositories: [repo('/t/app', []), repo('/t/api', ['a.txt', 'b.txt'])]
+    repositories: [repo('/t/app', []), repo('/t/api', ['a.txt']), repo('/t/web', ['a.txt'])]
   })
-  const tap = async (title: string) => {
-    const row = await vi.waitFor(() => renderer!.root.findByProps({ title }))
-    await act(async () => row.props.onPress())
+  // The same path in two members: `member` picks which one's row to tap.
+  const tap = async (member: number) => {
+    const rows = await vi.waitFor(() => {
+      const found = renderer!.root.findAllByProps({ title: 'a.txt' })
+      expect(found).toHaveLength(2)
+      return found
+    })
+    await act(async () => rows[member]!.props.onPress())
   }
   const diffs = () => client.requests.filter((entry) => entry.method === 'git.taskFolderMemberDiff')
   const wakes = () =>
@@ -112,9 +120,9 @@ it('leaves no wake for a later diff read when a tap joins a still-running read',
       )
     })
 
-  await tap('a.txt')
-  await tap('b.txt')
-  await tap('a.txt')
+  await tap(0)
+  await tap(1)
+  await tap(0)
   await vi.waitFor(() => expect(wakes()).toEqual([true, true]))
 
   await act(async () => diffs()[0]!.resolve(ok({ diff: '' })))

@@ -242,6 +242,8 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
       ) {
         noteUserOpen(diffOpenKey)
         void queryClient.refetchQueries({ queryKey: diffKey, exact: true, type: 'active' })
+        // A refetch that joined a read already out never ran the queryFn; end the open so a later read stays passive.
+        takeUserOpen(diffOpenKey)
       }
     })
   }
