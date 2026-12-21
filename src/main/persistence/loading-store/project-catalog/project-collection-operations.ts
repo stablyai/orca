@@ -3,13 +3,9 @@ import type { ProjectGroup } from '../../../../shared/project/groups/project-gro
 import type {
   Project,
   ProjectCreateArgs,
-  ProjectHostSetup,
   ProjectHostSetupCreateArgs,
-  ProjectHostSetupCreateResult,
   ProjectHostSetupDeleteArgs,
-  ProjectHostSetupDeleteResult,
   ProjectHostSetupUpdateArgs,
-  ProjectHostSetupUpdateResult,
   ProjectUpdateArgs
 } from '../../../../shared/project/project-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -84,6 +80,12 @@ export class ProjectCollectionOperations {
     }
   }
 
+  updateLocalForgottenPaths(
+    ...args: Parameters<ProjectHostPersistenceOperations['updateLocalForgottenPaths']>
+  ) {
+    return getProjectHostOperations(this).updateLocalForgottenPaths(...args)
+  }
+
   getRepos(): Repo[] {
     return getProjectHostOperations(this).getRepos()
   }
@@ -115,19 +117,19 @@ export class ProjectCollectionOperations {
     return result
   }
 
-  getProjectHostSetups(): ProjectHostSetup[] {
+  getProjectHostSetups() {
     return getProjectHostOperations(this).getProjectHostSetups()
   }
 
-  createProjectHostSetup(args: ProjectHostSetupCreateArgs): ProjectHostSetupCreateResult | null {
+  createProjectHostSetup(args: ProjectHostSetupCreateArgs) {
     return getProjectHostOperations(this).createProjectHostSetup(args)
   }
 
-  updateProjectHostSetup(args: ProjectHostSetupUpdateArgs): ProjectHostSetupUpdateResult | null {
+  updateProjectHostSetup(args: ProjectHostSetupUpdateArgs) {
     return getProjectHostOperations(this).updateProjectHostSetup(args)
   }
 
-  deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult | null {
+  deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs) {
     return getProjectHostOperations(this).deleteProjectHostSetup(args)
   }
 
