@@ -64,7 +64,7 @@
 1 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
 5 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
-5 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
+1 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 26 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 4 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
 1 src/main/claude-accounts/profiles/setup/claude-profile-settings.ts
@@ -121,9 +121,7 @@
 1 src/main/codex/configuration/shared-server/codex-daemon-socket-path-guard.ts
 7 src/main/codex/configuration/toml/config-toml-atomic-write.ts # compare-before-publish re-read of config.toml so a save made after Orca read it is never overwritten (moved here from the worker-only trust transaction)
 4 src/main/codex/history/backfill/codex-session-backfill-marker.ts
-14 src/main/codex/history/bridges/codex-session-bridge.ts
-1 src/main/codex/history/rollouts/codex-session-file-listing.ts
-2 src/main/codex/history/rollouts/codex-session-link.ts
+3 src/main/codex/history/bridges/codex-session-bridge.ts
 1 src/main/codex/hooks/installation/codex-hook-local-maintenance.ts
 1 src/main/codex/hooks/installation/codex-hook-managed-strip.ts # moved from codex-hook-local-maintenance with the managed-hook strip
 1 src/main/codex/hooks/reconciliation/codex-hook-legacy-cleanup.ts
@@ -438,6 +436,7 @@
 2 src/main/startup/configure-process.ts
 1 src/main/startup/diagnostics/startup-diagnostics.ts
 4 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
+2 src/main/startup/linux-display/single-i915-gpu.ts # one-shot sysfs probe before Wayland GPU startup
 7 src/main/startup/linux-display/x-display-artifacts.ts
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts

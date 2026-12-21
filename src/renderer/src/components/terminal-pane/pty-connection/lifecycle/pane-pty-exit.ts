@@ -219,7 +219,7 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       exitCode !== 0 &&
       session.spawnedFreshPtyId === ptyId &&
       !processExitState.inputAttempt.attempted &&
-      processExitState.detector.detected()
+      processExitState.detector?.detected()
     if (gitBashConsoleCapacityFailure && session.deps.onPaneProcessDied) {
       session.deps.onPaneProcessDied({
         paneId: session.pane.id,

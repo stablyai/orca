@@ -21,6 +21,13 @@ export function nativeChatSlotKey(slot: NativeChatTranscriptSlot): string {
   }
 }
 
+export function nativeChatSlotKeys(
+  slots: readonly NativeChatTranscriptSlot[],
+  newKeys?: readonly string[] | null
+): readonly string[] {
+  return newKeys ?? slots.map(nativeChatSlotKey)
+}
+
 // Per slot list (a streamed text revision shares its base's), each looked-up row's slot index.
 const slotIndexes = new WeakMap<readonly NativeChatTranscriptSlot[], Map<string, number>>()
 

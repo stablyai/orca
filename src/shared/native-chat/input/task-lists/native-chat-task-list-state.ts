@@ -16,14 +16,14 @@ export function nativeChatTaskListFromCall(
 }
 
 type DockEntry = { list: NativeChatTaskList; running: boolean }
-const snapshots = new WeakMap<NativeChatMessage, DockEntry[]>()
+const snapshots = new WeakMap<NativeChatMessage, DockEntry[] | null>()
 
-function messageSnapshots(message: NativeChatMessage): DockEntry[] {
+function messageSnapshots(message: NativeChatMessage): DockEntry[] | null {
   const cached = snapshots.get(message)
-  if (cached) {
+  if (cached !== undefined) {
     return cached
   }
-  const entries: DockEntry[] = []
+  let entries: DockEntry[] | null = null
   if (message.role === 'assistant') {
     for (const { call, result } of pairToolBlocks(message.blocks)) {
       if (!call || call.state === 'failed' || result?.isError) {
@@ -31,6 +31,7 @@ function messageSnapshots(message: NativeChatMessage): DockEntry[] {
       }
       const list = nativeChatTaskListFromCall(call)
       if (list) {
+        entries ??= []
         entries.push({ list, running: call.state === 'running' })
       }
     }
@@ -86,6 +87,9 @@ function newestSnapshot(
       continue
     }
     const entries = messageSnapshots(message)
+    if (!entries) {
+      continue
+    }
     for (let i = entries.length - 1; i >= 0; i--) {
       const { list, running } = entries[i]!
       if (list.planId && removed.has(list.planId)) {

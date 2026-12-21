@@ -80,16 +80,5 @@ export const homeListStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.md,
     paddingRight: LIST_ROW_PADDING
   },
-  meta: { ...type.meta, color: colors.textMuted },
-  // A computer's needs-you count: the one badge every needs-you count wears.
-  countBadge: {
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: spacing.xsm,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.agentQuestion
-  },
-  countBadgeText: { ...type.badge, color: colors.onAgentQuestion, fontVariant: ['tabular-nums'] }
+  meta: { ...type.meta, color: colors.textMuted }
 }))

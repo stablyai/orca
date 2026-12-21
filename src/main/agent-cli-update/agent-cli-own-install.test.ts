@@ -611,6 +611,38 @@ describe('the folder holding an installed CLI', () => {
       }
     }
   )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'checks versions and bundles folders for a native macOS Claude .app bundle',
+    async () => {
+      const dir = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-claude-app-')))
+      const versions = join(dir, 'claude/versions')
+      const bundles = join(versions, 'bundles')
+      const macOsDir = join(bundles, '2.1.352@ab4ef419b2ae.54654170/claude.app/Contents/MacOS')
+      const binary = join(macOsDir, 'claude')
+      const otherMacOsDir = join(dir, 'Applications/claude.app/Contents/MacOS')
+      const otherBinary = join(otherMacOsDir, 'claude')
+      await mkdir(macOsDir, { recursive: true })
+      await mkdir(otherMacOsDir, { recursive: true })
+      try {
+        await chmod(macOsDir, 0o555)
+        await chmod(otherMacOsDir, 0o555)
+        expect(await unwritableInstallDirectory(binary, 'darwin')).toBeUndefined()
+        expect(await unwritableInstallDirectory(binary, 'linux')).toBe(macOsDir)
+        expect(await unwritableInstallDirectory(otherBinary, 'darwin')).toBe(otherMacOsDir)
+        await chmod(bundles, 0o555)
+        expect(await unwritableInstallDirectory(binary, 'darwin')).toBe(bundles)
+        await chmod(versions, 0o555)
+        expect(await unwritableInstallDirectory(binary, 'darwin')).toBe(versions)
+      } finally {
+        await chmod(versions, 0o755)
+        await chmod(bundles, 0o755)
+        await chmod(macOsDir, 0o755)
+        await chmod(otherMacOsDir, 0o755)
+        await rm(dir, { recursive: true, force: true })
+      }
+    }
+  )
 })
 
 // Each layout as its installer writes it, found through a real PATH.
@@ -621,9 +653,9 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     await mkdir(dirname(join(dir, at)), { recursive: true })
     await symlink(target, join(dir, at))
   }
-  async function file(at: string): Promise<void> {
+  async function file(at: string, content = ''): Promise<void> {
     await mkdir(dirname(join(dir, at)), { recursive: true })
-    await writeFile(join(dir, at), '', { mode: 0o755 })
+    await writeFile(join(dir, at), content, { mode: 0o755 })
   }
   beforeAll(async () => {
     const actual = await vi.importActual<{ resolveCliCommandAsync: (name: string) => unknown }>(
@@ -690,6 +722,37 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
   })
   afterAll(() => rm(dir, { recursive: true, force: true }))
 
+  it('keeps a linked desktop Codex off the standalone release before and after caching it', async () => {
+    const { checkAgentCliUpdates } = await import('./agent-cli-update-service')
+    const bundled = 'ChatGPT.app/Contents/Resources/codex-cli/bin/codex'
+    const standalone = 'packages/standalone/releases/0.178.0-alpha.5/codex'
+    const script = '#!/bin/sh\necho codex-cli 0.178.0-alpha.5\n'
+    await file(bundled, script)
+    await file(standalone, script)
+    await link(join(dir, bundled), 'bin/codex')
+    const model = { id: 'next', name: 'Next', minVersion: '0.179.0' }
+    fetchMock.mockImplementation(async (url: string) =>
+      Response.json(
+        url === 'https://api.github.com/repos/openai/codex/releases/latest'
+          ? { tag_name: 'rust-v0.179.0' }
+          : { models: [{ agent: 'codex', ...model }] }
+      )
+    )
+
+    launchEnv.PATH = join(dir, 'bin')
+    const desktop = await checkAgentCliUpdates({}, ['codex'])
+    expect(desktop).toMatchObject({
+      updates: [],
+      channelLags: [{ agent: 'codex', installedVersion: '0.178.0-alpha.5', models: [model] }]
+    })
+    launchEnv.PATH = dirname(join(dir, standalone))
+    expect(await checkAgentCliUpdates({}, ['codex'])).toMatchObject({
+      updates: [{ agent: 'codex', latestVersion: '0.179.0', runnable: true }]
+    })
+    launchEnv.PATH = join(dir, 'bin')
+    expect(await checkAgentCliUpdates({}, ['codex'])).toEqual(desktop)
+  })
+
   const OTHER = 'other/bin'
   it.each([
     ["npm's link", ['nvm/bin', OTHER], 'nvm/bin', false],
@@ -734,5 +797,73 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
       program: join(start, 'omp'),
       env: { PATH: folderFirst ? `${start}:${launchEnv.PATH}` : launchEnv.PATH }
     })
+  })
+})
+
+// Store paths linked as home-manager, nix-darwin and Nix link them, found through a real PATH.
+describe.skipIf(process.platform === 'win32')('a CLI in the Nix store', () => {
+  const PACKAGE = 'nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-omp-1.0.0/bin'
+  const HOME_MANAGER = 'nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-home-manager-path'
+  const ENVIRONMENT = 'nix/store/cccccccccccccccccccccccccccccccc-user-environment'
+  const DARWIN_ETC = 'nix/store/dddddddddddddddddddddddddddddddd-etc'
+  const DARWIN_ENVIRONMENT = 'nix/store/ffffffffffffffffffffffffffffffff-user-environment'
+  const PROFILE = 'nix/store/gggggggggggggggggggggggggggggggg-profile'
+  let dir: string
+  async function link(target: string, at: string): Promise<void> {
+    await mkdir(dirname(join(dir, at)), { recursive: true })
+    await symlink(target, join(dir, at))
+  }
+  beforeAll(async () => {
+    const actual = await vi.importActual<{ resolveCliCommandAsync: (name: string) => unknown }>(
+      '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+    )
+    resolveCliCommandAsync.mockImplementation(actual.resolveCliCommandAsync)
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-nix-')))
+    await mkdir(join(dir, PACKAGE), { recursive: true })
+    await writeFile(join(dir, PACKAGE, 'omp'), '', { mode: 0o555 })
+    await link(join(dir, PACKAGE, 'omp'), `${HOME_MANAGER}/bin/omp`)
+    // Standalone home-manager: its packages alone in the user's profile, which links their bin/.
+    await link(join(dir, HOME_MANAGER, 'bin'), `${ENVIRONMENT}/bin`)
+    await link(join(dir, ENVIRONMENT), 'home/.local/state/nix/profiles/profile-12-link')
+    await link('profile-12-link', 'home/.local/state/nix/profiles/profile')
+    await link(join(dir, 'home/.local/state/nix/profiles/profile'), 'home/.nix-profile')
+    // home-manager as a nix-darwin module, whose profile is the same file only past macOS's /etc
+    // link; the user's own link to the store comes first on PATH.
+    await link('private/etc', 'etc')
+    await link(join(dir, 'etc/static/profiles/per-user/me'), 'private/etc/profiles/per-user/me')
+    await link(join(dir, DARWIN_ETC, 'etc'), 'private/etc/static')
+    await link(join(dir, DARWIN_ENVIRONMENT), `${DARWIN_ETC}/etc/profiles/per-user/me`)
+    await link(join(dir, HOME_MANAGER, 'bin/omp'), `${DARWIN_ENVIRONMENT}/bin/omp`)
+    await link(join(dir, PACKAGE, 'omp'), 'home/.local/bin/omp')
+    // `nix profile install` links the package itself.
+    await link(join(dir, PACKAGE, 'omp'), `${PROFILE}/bin/omp`)
+    await link(join(dir, PROFILE), 'home/.local/state/nix/profiles/imperative')
+  })
+  afterAll(async () => {
+    launchEnv.PATH = ''
+    await rm(dir, { recursive: true, force: true })
+  })
+  beforeEach(() => {
+    invalidateAgentCliReleaseCache()
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify({ version: '9.9.9' }), { status: 200 })
+    )
+  })
+
+  // Only a configuration's rebuild moves what its profile holds, so the installed release is latest.
+  it.each([
+    ["home-manager's profile", ['home/.nix-profile/bin'], '1.0.0'],
+    [
+      "a link to the file nix-darwin's user profile holds",
+      ['home/.local/bin', 'etc/profiles/per-user/me/bin'],
+      '1.0.0'
+    ],
+    ['a `nix profile` install', ['home/.local/state/nix/profiles/imperative/bin'], '9.9.9']
+  ])('%s', async (_layout, path, latest) => {
+    launchEnv.PATH = path.map((folder) => join(dir, folder)).join(':')
+    const cli = await findOwnAgentCli('omp', {})
+    expect(cli?.program).toBe(join(dir, path[0], 'omp'))
+    expect(cli && (await latestReleaseFor('omp', cli, '1.0.0'))).toBe(latest)
   })
 })

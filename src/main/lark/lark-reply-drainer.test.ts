@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { larkReplyAccount } from './lark-message-text'
 import { LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
+import { acquireStatusCardUpdate, deletePendingStatusCard } from './lark-status-card-patch'
 
 const APP = 'cli_a1b2c3d4e5f60001'
 const OTHER_APP = 'cli_a1b2c3d4e5f60002'
@@ -557,4 +560,197 @@ describe('LarkReplyDrainer', () => {
       store.close()
     }
   })
+
+  it.each([
+    ['success', 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
+    ['success', '', null, null, false],
+    [null, '', null, null, false],
+    [
+      'failure',
+      'Partial leaked text.',
+      'Failed · 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    [
+      'interruption',
+      'Partial leaked text.',
+      'Failed · 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    [
+      'superseded',
+      'Partial leaked text.',
+      'Failed · 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    [
+      'unconfirmed',
+      'Partial leaked text.',
+      'Failed · 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    ['cancellation', 'Partial leaked text.', 'Stopped · 7s', 'Stopped · 7s', false],
+    [null, 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
+    ['cancellation', 'Partial leaked text.', 'Stopped · 7s', 'Stopped · 7s', true],
+    [
+      'superseded',
+      'Partial leaked text.',
+      'Failed · 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      true
+    ]
+  ] as const)(
+    'produces identical card outcomes on journalled and direct paths for stopReason=%s prose=%j (patchFails=%s)',
+    async (stopReason: AgentTurnOutcome | null, prose, expectedFold, expectedText, patchFails) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const externalId = `${APP}:oc_dm_parity`
+      const startedAt = 1_700_000_000_000
+      const nowMs = 1_700_000_007_000
+
+      const runPath = async (mode: 'journal' | 'direct') => {
+        const patched: unknown[] = []
+        const sent: unknown[] = []
+        const deleted: string[] = []
+        const client = new LarkRestClient({ appId: APP, appSecret: 'sec_test_1', region: 'lark' })
+        vi.spyOn(client, 'patchCardMessage').mockImplementation(async (_id, card) => {
+          if (patchFails) {
+            throw new Error('patch failed')
+          }
+          patched.push(card)
+        })
+        vi.spyOn(client, 'sendMessage').mockImplementation(async (input) => {
+          sent.push(input.content)
+          return { messageId: `om_out_${sent.length}` }
+        })
+        vi.spyOn(client, 'deleteMessage').mockImplementation(async (id) => {
+          deleted.push(id)
+        })
+        const store = new LarkStateStore(':memory:')
+        const cardId = 'om_status_1'
+        store.upsertPendingStatusCard({
+          appId: APP,
+          externalId,
+          messageId: cardId,
+          deliveryIds: ['d_1'],
+          createdAt: startedAt
+        })
+        const resolved = connectorReplyTurnOutcome({
+          outcome: stopReason ?? 'success',
+          prose,
+          bot: true
+        })
+        const journalOutcome = resolved.outcome === 'no_answer' ? 'quiet' : resolved.outcome
+        const rows: JournalConnectorReplyRow[] =
+          mode === 'journal'
+            ? [
+                {
+                  account: larkReplyAccount(APP),
+                  deliveryId: 'd_1',
+                  conversation: { source: 'lark', externalId },
+                  sessionId: 's1',
+                  epoch: 'e1',
+                  messageId: 'm1',
+                  queued: false,
+                  fill: {
+                    outcome: journalOutcome,
+                    answerDeliveryId: 'd_1',
+                    ...(resolved.prose ? { prose: resolved.prose } : {}),
+                    ...(journalOutcome === 'answered' ? { tookMs: nowMs - startedAt } : {}),
+                    filledAt: nowMs
+                  }
+                }
+              ]
+            : []
+        const journal: ConnectorReplyJournal = {
+          read: async () => rows,
+          readOwed: async () => rows,
+          fillOutcomes: async () => true,
+          sent: async () => {
+            rows.length = 0
+          }
+        }
+        const drainer = new LarkReplyDrainer({
+          stateStore: store,
+          getClient: () => client,
+          listConnectedAppIds: () => [APP],
+          getBotNameForApp: () => 'Scout',
+          replyJournal: () => (mode === 'journal' ? journal : null),
+          replyInThreadDisabled: new Set(),
+          claimStatusCard: async () => ({
+            messageId: cardId,
+            alreadyPatched: false,
+            createdAt: startedAt,
+            release: acquireStatusCardUpdate(store, APP, cardId)
+          }),
+          recallStatusCard: async (c) => {
+            await deletePendingStatusCard(c, store, APP, cardId)
+          }
+        })
+        try {
+          await (mode === 'journal'
+            ? drainer.drain(APP)
+            : drainer.handleTurnEnded(
+                APP,
+                {
+                  kind: 'turn-ended',
+                  conversation: { source: 'lark', externalId },
+                  worktreeId: 'ws-1',
+                  paneKey: 'pane:1',
+                  turnId: 1,
+                  stopReason,
+                  origin: 'delivery',
+                  ...(prose ? { lastAssistantMessage: prose } : {}),
+                  at: nowMs
+                },
+                {
+                  appId: APP,
+                  botName: 'Scout',
+                  chatId: 'oc_dm_parity',
+                  isGroup: false,
+                  deliveryIds: ['d_1'],
+                  statusMessageId: cardId,
+                  lastPatchedAt: startedAt,
+                  startedAt
+                },
+                nowMs
+              ))
+          return { patched, sent, deleted }
+        } finally {
+          drainer.stop()
+          store.close()
+        }
+      }
+
+      const journalled = await runPath('journal')
+      const direct = await runPath('direct')
+      expect(direct).toEqual(journalled)
+
+      if (expectedFold === null) {
+        expect(direct).toEqual({ patched: [], sent: [], deleted: ['om_status_1'] })
+      } else if (patchFails) {
+        expect(direct.patched).toEqual([])
+        expect(direct.deleted).toEqual(['om_status_1'])
+        expect(direct.sent).toHaveLength(1)
+        expect(JSON.stringify(direct.sent[0])).toContain(expectedText)
+        expect(JSON.stringify(direct.sent[0])).not.toContain('Partial leaked text.')
+      } else {
+        expect(direct.deleted).toEqual([])
+        expect(direct.patched).toHaveLength(1)
+        expect(JSON.stringify(direct.patched[0])).toContain(expectedFold)
+        if (stopReason === 'cancellation') {
+          expect(direct.sent).toEqual([])
+          expect(JSON.stringify(direct.patched[0])).toContain(expectedText)
+          expect(JSON.stringify(direct.patched[0])).not.toContain('Stopped on Orca.')
+        } else {
+          expect(direct.sent).toHaveLength(1)
+          expect(JSON.stringify(direct.sent[0])).toContain(expectedText)
+          expect(JSON.stringify(direct.sent[0])).not.toContain('Partial leaked text.')
+        }
+      }
+    }
+  )
 })

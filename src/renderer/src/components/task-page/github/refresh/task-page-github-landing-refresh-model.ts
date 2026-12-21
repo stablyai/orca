@@ -25,6 +25,7 @@ export type TaskPageGitHubLandingRefreshModel = Pick<
   | 'lastFetchedInvalidationNonceRef'
   | 'paginationGenerationRef'
   | 'landingGitHubRefreshKeysRef'
+  | 'settledLandingIntentRef'
   | 'githubPerRepoPageLimit'
   | 'githubPageSize'
   | 'githubResumeContextKey'
