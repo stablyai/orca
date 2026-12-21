@@ -1,60 +1,12 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { TranscriptMessage } from '../../ai-vault/transcripts/session-transcript-consumers'
 import { identifierShadowText } from './session-search-identifier-split'
-
-const CHUNK_TARGET_CHARS = 8000
-
-// Folded diacritics remain inside tokens; see sqlite3Fts5UnicodeIsdiacritic in fts5_unicode2.c.
-const FOLDED_DIACRITIC =
-  /[\u0300-\u0304\u0306-\u030c\u030f\u0311\u031b\u0323-\u0328\u032d-\u032e\u0330-\u0331]/
-const TOKEN_BOUNDARY = /[^\p{L}\p{N}\p{Co}_.\-/+\uD800-\uDFFF]/u
-
-function lastTokenBoundaryEnd(text: string, floor: number, end: number): number {
-  for (let at = end - 1; at >= floor; at--) {
-    if (TOKEN_BOUNDARY.test(text[at]!) && !FOLDED_DIACRITIC.test(text[at]!)) {
-      return at + 1
-    }
-  }
-  return -1
-}
-
-/** Prefer token boundaries; phrases spanning separate FTS rows cannot match. */
-function* textChunks(text: string): Generator<string> {
-  if (text.length <= CHUNK_TARGET_CHARS) {
-    yield text
-    return
-  }
-  let start = 0
-  while (start < text.length) {
-    let end = Math.min(text.length, start + CHUNK_TARGET_CHARS)
-    if (end < text.length) {
-      // Search only the latter half to avoid tiny chunks; hard-cut if no boundary exists there.
-      const split = lastTokenBoundaryEnd(text, start + CHUNK_TARGET_CHARS / 2, end)
-      if (split > start) {
-        end = split
-      }
-    }
-    yield text.slice(start, end)
-    start = end
-  }
-}
-
-/** Chunk conversation text for FTS ranking; tool output is not indexed. */
-export function* searchMessageRows(
-  messages: Iterable<TranscriptMessage>
-): Generator<TranscriptMessage> {
-  for (const message of messages) {
-    if (message.role === 'tool') {
-      continue
-    }
-    for (const text of textChunks(message.text)) {
-      yield { ...message, text }
-    }
-  }
-}
+import { cjkMessageTokens, hasCjk } from './session-search-cjk'
 
 type InsertMessageStatements = {
   insertMessage: ReturnType<SyncDatabase['prepare']>
+  insertCjk?: ReturnType<SyncDatabase['prepare']>
+  cjkCharsUntilAnalysis: number
   insertFts: ReturnType<SyncDatabase['prepare']>
 }
 
@@ -77,6 +29,7 @@ export function insertSearchMessage(
   let stmts = insertStatementsByDb.get(db)
   if (!stmts) {
     stmts = {
+      cjkCharsUntilAnalysis: 256 * 1024,
       insertMessage: db.prepare(
         'INSERT INTO messages(session_row_id, role, ts, text_truncated) VALUES (?, ?, ?, ?)'
       ),
@@ -97,6 +50,39 @@ export function insertSearchMessage(
   const assistant = message.role === 'assistant' ? text : ''
   const tool = message.role === 'tool' ? text : ''
   stmts.insertFts.run(id, user, assistant, tool, identifierShadowText(text))
+  if (message.role !== 'tool' && hasCjk(text)) {
+    stmts.insertCjk ??= db.prepare(
+      'INSERT INTO messages_cjk_fts(rowid, user_text, assistant_text) VALUES (?, ?, ?)'
+    )
+    const terms = cjkMessageTokens(text)
+    stmts.insertCjk.run(id, user ? terms : '', assistant ? terms : '')
+    if (stmts.cjkCharsUntilAnalysis > 0) {
+      stmts.cjkCharsUntilAnalysis -= text.length
+      if (stmts.cjkCharsUntilAnalysis <= 0) {
+        refreshCjkEstimate(db)
+      }
+    }
+  }
+}
+
+// CJK imports can start long after the primary index grows. Only analyze a small, growing table.
+function refreshCjkEstimate(db: SyncDatabase): void {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'sqlite_stat1'").get()) {
+    return
+  }
+  const stale = db.prepare(`
+    SELECT 1 FROM sqlite_stat1
+    WHERE tbl = 'messages_cjk_fts_data' AND idx IS NULL AND CAST(stat AS INTEGER) < 9
+      AND EXISTS (SELECT 1 FROM messages_cjk_fts_data LIMIT 1 OFFSET 8)
+      AND NOT EXISTS (SELECT 1 FROM messages_cjk_fts_data LIMIT 1 OFFSET 512)
+  `)
+  try {
+    if (stale.get()) {
+      db.exec('ANALYZE messages_cjk_fts_data')
+    }
+  } finally {
+    stale.close?.()
+  }
 }
 
 /** Delete matching metadata and FTS rows in the caller’s transaction; limit retention work per step. */

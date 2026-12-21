@@ -1,12 +1,15 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { SessionSearchScope } from './session-search-engine-types'
 import type { MessageRow } from './session-search-hit-ranking'
+import { CJK_TOKEN_SEPARATOR } from '../storage/session-search-cjk'
 import { scopedExpression } from './session-search-query-planner'
 
 const CONVERSATION_WINDOW = 128
 const MAX_NEARBY_GAP = 8
 const EXAMINED_POSTINGS_LIMIT = 10_000
 export const SESSION_SEARCH_MESSAGE_CANDIDATES = 2000
+
+export type SessionSearchFtsTable = 'messages_fts' | 'messages_cjk_fts'
 
 type PostingWindow = {
   rows: MessageRow[]
@@ -36,11 +39,25 @@ export class SessionSearchPostings {
     return true
   }
 
-  *matching(expression: string): Generator<MessageRow> {
-    let window = this.windows.get(expression)
+  *matching(
+    expression: string,
+    table: SessionSearchFtsTable = 'messages_fts'
+  ): Generator<MessageRow> {
+    // Readers can open a pre-upgrade cache before the first new writer starts.
+    if (
+      table === 'messages_cjk_fts' &&
+      (expression.includes(CJK_TOKEN_SEPARATOR) ||
+        !this.db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'messages_cjk_fts'")
+          .get())
+    ) {
+      return
+    }
+    const cacheKey = `${table}\0${expression}`
+    let window = this.windows.get(cacheKey)
     if (!window) {
       window = { rows: [], after: null, complete: false }
-      this.windows.set(expression, window)
+      this.windows.set(cacheKey, window)
     }
     // Why: an own-term probe and its later retrieval must share the already-examined window.
     yield* window.rows
@@ -49,19 +66,18 @@ export class SessionSearchPostings {
     }
     // Why: LEFT JOINs keep tool and orphaned postings, so every posting spends the budget.
     const statement = this.db.prepare(
-      `SELECT messages_fts.rowid, s.id AS session_row_id, m.role, m.ts FROM messages_fts
-       LEFT JOIN messages m ON m.id = messages_fts.rowid AND m.role != 'tool'
+      `SELECT ${table}.rowid, s.id AS session_row_id, m.role, m.ts FROM ${table}
+       LEFT JOIN messages m ON m.id = ${table}.rowid AND m.role != 'tool'
        LEFT JOIN sessions s ON s.id = m.session_row_id
-       WHERE messages_fts MATCH ?
-       ${window.after === null ? '' : 'AND messages_fts.rowid < CAST(? AS INTEGER)'}
-       ORDER BY messages_fts.rowid DESC`
+       WHERE ${table} MATCH ?
+       ${window.after === null ? '' : `AND ${table}.rowid < CAST(? AS INTEGER)`}
+       ORDER BY ${table}.rowid DESC`
     )
     const values = window.after === null ? [expression] : [expression, window.after]
-    const point = this.db.prepare(
-      'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
-    )
     const matchesConversation =
-      this.scope === 'conversation' ? this.conversationMatcher(expression, point) : null
+      this.scope === 'conversation' && table === 'messages_fts'
+        ? this.conversationMatcher(expression)
+        : null
     for (const posting of statement.iterate(...values)) {
       if (!this.examinePosting()) {
         return
@@ -87,10 +103,10 @@ export class SessionSearchPostings {
   }
 
   // Eligible IDs arrive in descending order. Share a bounded FTS seek only for nearby IDs.
-  private conversationMatcher(
-    expression: string,
-    point: ReturnType<SyncDatabase['prepare']>
-  ): (id: number) => boolean {
+  private conversationMatcher(expression: string): (id: number) => boolean {
+    const point = this.db.prepare(
+      'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
+    )
     const match = scopedExpression(this.scope, expression)
     let range: ReturnType<SyncDatabase['prepare']> | undefined
     let lower = Infinity

@@ -9,7 +9,7 @@ import type { AiVaultSearchSettings } from '../../shared/ai-vault/search/ai-vaul
 import { SessionSearchIndexer } from './indexing/session-search-indexer'
 import { SessionSearchReaders } from './worker/session-search-readers'
 import { sessionSearchHistoryCutoffMs } from './session-search-retention-policy'
-import { removeSessionSearchDatabaseAsync } from './storage/session-search-schema'
+import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
 import type { SessionSearchScanRoots } from './discovery/session-search-scan-roots'
 import type {
   SessionSearchIndexerOptions,
@@ -179,5 +179,15 @@ export class SessionSearchInstance {
     }
     live.indexer.close()
     await Promise.all([live.indexer.retired(), live.readers.close()])
+  }
+}
+
+/** Async lock retries keep scanner/server deadlines responsive after all workers have retired. */
+async function removeSessionSearchDatabaseAsync(path: string): Promise<void> {
+  if (path === ':memory:') {
+    return
+  }
+  for (const suffix of ['', '-wal', '-shm', '-journal']) {
+    await removeTree(`${path}${suffix}`)
   }
 }
