@@ -56,34 +56,45 @@ export function dashboardRowWorkspaceResolver(
     const entry = state.agentStatusByPaneKey.get(key) ?? row.entry
     const stamp = stamps.get(tab.id)
     const owner = getAgentPaneExecutionHost(state, key, entry, tab.ptyId, stamp)
-    const host = owner === 'foreign' && stamp && stamp !== 'local' ? stamp : owner
-    if (host === 'foreign') {
-      return choices.find((workspace) => workspace.executionHostId !== 'local') ?? choices[0]
-    }
-    if (!host) {
+    if (!owner) {
       return choices[0]
     }
     // A paired server can publish both its own and an SSH checkout with this id.
-    const ptyId = host.startsWith('runtime:')
-      ? getAgentPanePtyId(state, key, entry, tab.ptyId)
-      : null
+    const ptyId =
+      owner === 'foreign' || owner.startsWith('runtime:')
+        ? getAgentPanePtyId(state, key, entry, tab.ptyId)
+        : null
     const remote = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
-    const nested = remote
+    const target = remote
       ? (parseAppSshPtyId(remote.handle)?.connectionId ?? entry.connectionId)
       : null
-    const physical = nested ? toSshExecutionHostId(nested) : host
+    const ssh = target ? toSshExecutionHostId(target) : null
     const matched =
-      choices.find((w) => w.ownerHostId === host && w.executionHostId === physical) ??
-      choices.find((w) => w.ownerHostId === host || w.executionHostId === host)
-    // Old remote:ssh:<target>@@<pty> ids put the SSH host in the owner slot.
-    if (!matched && stamp?.startsWith('runtime:') && remote?.environmentId?.startsWith('ssh:')) {
-      return (
-        choices.find(
-          (w) => w.ownerHostId === stamp && w.executionHostId === remote.environmentId
-        ) ?? choices[0]
-      )
+      choices.find((w) => w.ownerHostId === owner && w.executionHostId === (ssh ?? owner)) ??
+      choices.find((w) => w.ownerHostId === owner || w.executionHostId === owner)
+    if (matched) {
+      return matched
     }
-    return matched ?? choices[0]
+    // Old remote:ssh:<target>@@<pty> ids put the SSH host in the owner slot.
+    const legacySsh = remote?.environmentId?.startsWith('ssh:') ? remote.environmentId : null
+    if (remote && (owner === 'foreign' || legacySsh)) {
+      const checkout = ssh ?? legacySsh
+      const candidates = choices.filter((w) =>
+        checkout ? w.executionHostId === checkout : w.executionHostId.startsWith('runtime:')
+      )
+      const candidate =
+        candidates.find((w) => w.ownerHostId === stamp) ??
+        candidates.find((w) => w.ownerHostId.startsWith('runtime:')) ??
+        candidates[0]
+      if (candidate) {
+        return candidate
+      }
+    }
+    return (
+      choices.find((w) => w.executionHostId === stamp && stamp !== 'local') ??
+      choices.find((w) => w.executionHostId !== 'local') ??
+      choices[0]
+    )
   }
 }
 
