@@ -43,8 +43,6 @@ export function isAtTail(event: MobileScrollTailMetrics): boolean {
 export type MobileNativeChatListHandle = {
   scrollToOffset: (params: { animated: boolean; offset: number }) => void
   scrollToEnd: (params: { animated: boolean }) => void
-  /** Puts the drawn row `key`'s start at the top of the view; only the page list draws row keys. */
-  scrollRowToTop?: (key: string) => void
 }
 
 export type MobileNativeChatTailFollow = {
@@ -60,7 +58,6 @@ export type MobileNativeChatTailFollow = {
   pinToTailAfterContentResize: (_width: number, height: number) => void
   jumpToTail: () => void
   releaseFollow: () => void
-  scrollRowToTop: (key: string) => void
   beginUserScroll: () => void
   endUserDrag: (event: MobileScrollTailEvent) => void
   beginMomentum: () => void
@@ -80,8 +77,7 @@ export function useMobileNativeChatTailFollow(args: {
 }): MobileNativeChatTailFollow {
   const { hasItems, scopeKey } = args
   const listRef = useRef<MobileNativeChatListHandle | null>(null)
-  const [following, setFollowingFlag] = useState(true)
-  const [atTail, setAtTailFlag] = useState(true)
+  const [showJumpToTail, setShowJumpToTail] = useState(false)
   // Event handlers read intent at event time, before a re-render lands.
   const followingRef = useRef(true)
   const atTailRef = useRef(true)
@@ -90,22 +86,32 @@ export function useMobileNativeChatTailFollow(args: {
   const scopeKeyRef = useRef(scopeKey)
   const restoredScopeRef = useRef<string | null>(null)
 
-  // Single writer, so the event-time ref and the render flag cannot disagree.
-  const setFollowing = useCallback((next: boolean) => {
-    if (followingRef.current === next) {
-      return
-    }
-    followingRef.current = next
-    setFollowingFlag(next)
+  const syncJumpToTail = useCallback(() => {
+    setShowJumpToTail(!followingRef.current && !atTailRef.current)
   }, [])
 
-  const setAtTail = useCallback((next: boolean) => {
-    if (atTailRef.current === next) {
-      return
-    }
-    atTailRef.current = next
-    setAtTailFlag(next)
-  }, [])
+  // Single writer, so the event-time ref and the render flag cannot disagree.
+  const setFollowing = useCallback(
+    (next: boolean) => {
+      if (followingRef.current === next) {
+        return
+      }
+      followingRef.current = next
+      syncJumpToTail()
+    },
+    [syncJumpToTail]
+  )
+
+  const setAtTail = useCallback(
+    (next: boolean) => {
+      if (atTailRef.current === next) {
+        return
+      }
+      atTailRef.current = next
+      syncJumpToTail()
+    },
+    [syncJumpToTail]
+  )
 
   const attachList = useCallback((list: MobileNativeChatListHandle | null) => {
     listRef.current = list
@@ -182,15 +188,6 @@ export function useMobileNativeChatTailFollow(args: {
     userScrollActiveRef.current = false
     setFollowing(false)
   }, [clearUserScrollSettle, setFollowing])
-
-  // Release the follow first, as desktop's scrollMessageToTop does, so streaming cannot pull the row away.
-  const scrollRowToTop = useCallback(
-    (key: string) => {
-      releaseFollow()
-      listRef.current?.scrollRowToTop?.(key)
-    },
-    [releaseFollow]
-  )
 
   const beginUserScroll = useCallback(() => {
     clearUserScrollSettle()
@@ -278,12 +275,11 @@ export function useMobileNativeChatTailFollow(args: {
   return {
     listProps: { ref: attachList },
     pageListProps: { ref: attachList, isFollowing, onEndDistance, onPlaceRestored },
-    showJumpToTail: !following && !atTail,
+    showJumpToTail,
     pinToTail,
     pinToTailAfterContentResize,
     jumpToTail,
     releaseFollow,
-    scrollRowToTop,
     beginUserScroll,
     endUserDrag,
     beginMomentum,

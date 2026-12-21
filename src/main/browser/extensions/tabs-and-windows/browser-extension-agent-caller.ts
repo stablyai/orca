@@ -1,3 +1,4 @@
+import { webContents } from 'electron'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { getLastBrowserGuestInputInSession } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 import type { BrowserExtensionCaller } from '../api-runtime/browser-extension-namespace-registry'
@@ -5,15 +6,32 @@ import {
   BROWSER_EXTENSION_USER_GESTURE_WINDOW_MS,
   getBrowserExtensionUserGestureAt
 } from '../permissions/browser-extension-user-gesture'
-import type { openBrowserExtensionTab } from './browser-extension-tab-model'
+import type { BrowserExtensionTabOpenPlacement } from './browser-extension-tab-open'
 
-export type BrowserExtensionTabPlacement = Parameters<typeof openBrowserExtensionTab>[2]
+export type BrowserExtensionTabPlacement = BrowserExtensionTabOpenPlacement
 
-type AgentPage = { worktreeId: string | null }
+type AgentPage = { worktreeId: string | null; browserPageId: string | null }
 
 function pageOfGuest(guestWebContentsId: number): AgentPage {
   const tabId = browserManager.getOwningTabIdForGuestWebContentsId(guestWebContentsId)
-  return { worktreeId: (tabId && browserManager.getWorktreeIdForTab(tabId)) ?? null }
+  return {
+    worktreeId: (tabId && browserManager.getWorktreeIdForTab(tabId)) ?? null,
+    browserPageId: tabId ?? null
+  }
+}
+
+function pageIdForSessionTab(
+  sess: Electron.Session,
+  tabId: number | undefined
+): string | undefined {
+  if (tabId === undefined) {
+    return undefined
+  }
+  const contents = webContents.fromId(tabId)
+  if (!contents || contents.isDestroyed() || contents.session !== sess) {
+    return undefined
+  }
+  return browserManager.getOwningTabIdForGuestWebContentsId(tabId) ?? undefined
 }
 
 /**
@@ -46,11 +64,19 @@ export function findBrowserExtensionCallerAgentPage(
 /** An agent's extension tab opens in the background beside its page, never in the user's view. */
 export function placeBrowserExtensionCallerTab(
   caller: BrowserExtensionCaller,
-  active: boolean
+  active: boolean,
+  sourceTabId?: number
 ): BrowserExtensionTabPlacement {
   const agentPage = findBrowserExtensionCallerAgentPage(caller)
-  if (!agentPage) {
-    return { active }
+  if (agentPage) {
+    return {
+      active: false,
+      ...(agentPage.worktreeId ? { worktreeId: agentPage.worktreeId } : {}),
+      ...(agentPage.browserPageId ? { sourcePageId: agentPage.browserPageId } : {})
+    }
   }
-  return { active: false, ...(agentPage.worktreeId ? { worktreeId: agentPage.worktreeId } : {}) }
+  const sourcePageId =
+    pageIdForSessionTab(caller.session, sourceTabId) ??
+    pageIdForSessionTab(caller.session, caller.webContents?.id)
+  return { active, ...(sourcePageId ? { sourcePageId } : {}) }
 }

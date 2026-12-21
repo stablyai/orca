@@ -2,6 +2,7 @@ import { runJournalSqlCommand } from './journal-sql-command-dispatch'
 import type { JournalForkStages } from './journal-fork-stages'
 import { journalForkStageHeld } from './journal-fork-stage-state'
 import { beginJournalRequestEvents } from './journal-writer-request-events'
+import { readJournalDomainWaitingCardCount } from './journal-domain-queue-revision'
 import type Database from '../../sqlite/sync-database'
 
 import type { JournalWriterCommand } from './journal-writer-command'
@@ -35,6 +36,13 @@ export class JournalSqlCommand {
       const commit = installation
         ? {
             ...result,
+            queueWaitingCount:
+              result.queueWaitingCount ??
+              readJournalDomainWaitingCardCount(
+                this.db,
+                command.target.sessionId,
+                command.target.epoch
+              ),
             forkInstalled: {
               epoch: command.target.epoch,
               boundary:

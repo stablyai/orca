@@ -5,7 +5,10 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function bindInitialAgentStatus(session: ConnectPanePtySession): void {
   session.applyInitialAgentStatus = (terminalTitle?: string): void => {
-    const startup = session.paneStartup
+    // A pane main started may hold no startup of its own (a remount, a reload): main's facts stand in.
+    const startup = session.paneStartup?.initialAgentStatus
+      ? session.paneStartup
+      : session.mainLaunchFacts
     const initialStatus = startup?.initialAgentStatus
     const routing = session.resolveCurrentAgentStatusRouting()
     if (!initialStatus || !routing || startup.resumeSource?.cancelled) {
@@ -24,12 +27,13 @@ export function bindInitialAgentStatus(session: ConnectPanePtySession): void {
         kind: 'transition'
       })
     }
-    if (session.paneStartup.launchConfig) {
+    if (startup.launchConfig) {
+      const launchToken = session.launchToken ?? startup.launchToken
       useAppStore
         .getState()
         .setAgentStatus(session.cacheKey, statusPayload, terminalTitle, undefined, routing, {
-          launchConfig: session.paneStartup.launchConfig,
-          ...(session.launchToken ? { launchToken: session.launchToken } : {})
+          launchConfig: startup.launchConfig,
+          ...(launchToken ? { launchToken } : {})
         })
     } else {
       useAppStore

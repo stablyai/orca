@@ -226,10 +226,13 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
     newLinearIssueTargetTeam?.workspaceId
   )
   useEffect(() => {
-    const defaultState =
-      newLinearStates.data.find((s) => s.type === 'unstarted') ?? newLinearStates.data[0]
-    if (!newLinearIssueStateId && defaultState) {
-      setNewLinearIssueStateId(defaultState.id)
+    // Why: a team switch clears the state, but this effect can first run against the previous
+    // team's states and pick one of them. Reset whenever the state is not in the current list.
+    // While the new list loads or after it fails, null lets Linear use the team's default.
+    if (!newLinearStates.data.some((s) => s.id === newLinearIssueStateId)) {
+      const defaultState =
+        newLinearStates.data.find((s) => s.type === 'unstarted') ?? newLinearStates.data[0]
+      setNewLinearIssueStateId(defaultState?.id ?? null)
     }
   }, [newLinearStates.data, newLinearIssueStateId, setNewLinearIssueStateId])
   const [linearConnectOpen, setLinearConnectOpen] = useState(false)

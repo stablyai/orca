@@ -1,11 +1,15 @@
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { getAiVaultResumeWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
+import {
+  getAiVaultResumeWorkspacePath,
+  resolveAiVaultResumeWindowsShell
+} from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
 import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { isWslShellName } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
 
 export type AiVaultResumePlatformState = Parameters<typeof resolveWorktreeExecutionHostPlatform>[0]
 
@@ -38,5 +42,20 @@ export function getAiVaultResumePlatform(
   }
 
   const workspacePath = getAiVaultResumeWorkspacePath(state, targetWorktreeId)
-  return workspacePath && parseWslUncPath(workspacePath) ? 'linux' : CLIENT_PLATFORM
+  if (workspacePath && parseWslUncPath(workspacePath)) {
+    return 'linux'
+  }
+  // A Windows folder whose tabs open wsl.exe runs the agent in Linux, so its transcript path and
+  // homes need their Linux spellings, like a WSL project's.
+  return CLIENT_PLATFORM === 'win32' &&
+    isWslShellName(
+      resolveAiVaultResumeWindowsShell({
+        state,
+        worktreeId: targetWorktreeId,
+        projectRuntime,
+        workspacePath
+      }) ?? undefined
+    )
+    ? 'linux'
+    : CLIENT_PLATFORM
 }

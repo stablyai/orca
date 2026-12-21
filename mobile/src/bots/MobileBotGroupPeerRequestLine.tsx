@@ -8,12 +8,13 @@ import {
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
+  EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../session/native-chat/transcript/messages/MobileNativeChatEventRow'
-import { styles as messageStyles } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { stylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
 
 // No default: a new peer-line kind must fail the typecheck instead of rendering the wrong text.
 function peerLineText(t: Translate, line: BotGroupPeerLine): string {
@@ -58,8 +59,15 @@ function marked(line: BotGroupPeerLine): BotGroupPeerLine {
 }
 
 /** A bot-to-bot hand-off, as one quiet line over the turn it starts: who asked or told whom, or whose reply the asker read. */
-export function MobileBotGroupPeerRequestLine({ message }: { message: BotGroupMessage }) {
-  useMobileColorScheme()
+export function MobileBotGroupPeerRequestLine({
+  message,
+  fontScale
+}: {
+  message: BotGroupMessage
+  fontScale: number
+}) {
+  const messageStyles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const line = botGroupPeerLine(message)
   const parts = peerLineText(t, marked(line)).split(MARK)
@@ -68,9 +76,9 @@ export function MobileBotGroupPeerRequestLine({ message }: { message: BotGroupMe
   return (
     <View style={messageStyles.row}>
       <MobileNativeChatEventRow
-        icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+        icon={<Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
         label={parts.join('')}
-        fontScale={1}
+        fontScale={fontScale}
         wordsLines={2}
       >
         {/* Words, a name, words, a name, words: at most two names, in whatever order the language puts them. */}

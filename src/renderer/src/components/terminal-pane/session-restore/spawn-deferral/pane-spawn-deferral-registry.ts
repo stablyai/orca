@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 
 export type PaneSpawnDeferral = {
   reason: SpawnDeferralReason
@@ -14,22 +15,26 @@ export type PaneSpawnDeferral = {
 const deferralsByPaneKey = new Map<string, PaneSpawnDeferral>()
 // Why: a hidden pane holding its sleeping agent's resume until shown owns that session too, with no overlay.
 const revealHoldsByPaneKey = new Map<string, () => boolean>()
-const listeners = new Set<() => void>()
+const listenersByPaneKey = new Map<string, Set<() => void>>()
 
-function notify(): void {
-  for (const listener of listeners) {
+function notify(paneKey: string): void {
+  const paneListeners = listenersByPaneKey.get(paneKey)
+  if (!paneListeners) {
+    return
+  }
+  for (const listener of paneListeners) {
     listener()
   }
 }
 
 export function setPaneSpawnDeferral(paneKey: string, deferral: PaneSpawnDeferral): void {
   deferralsByPaneKey.set(paneKey, deferral)
-  notify()
+  notify(paneKey)
 }
 
 export function clearPaneSpawnDeferral(paneKey: string): void {
   if (deferralsByPaneKey.delete(paneKey)) {
-    notify()
+    notify(paneKey)
   }
 }
 
@@ -73,13 +78,37 @@ export function isPaneResumingInPlace(paneKey: string): boolean {
   return [...(inPlaceResumesByPaneKey.get(paneKey) ?? [])].some((isLive) => isLive())
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
+/** By tab, since the restart has already cleared the leaf binding that would name the pane. */
+export function getTabIdsResumingInPlace(): Set<string> {
+  const tabIds = new Set<string>()
+  for (const paneKey of inPlaceResumesByPaneKey.keys()) {
+    const tabId = parsePaneKey(paneKey)?.tabId
+    if (tabId && isPaneResumingInPlace(paneKey)) {
+      tabIds.add(tabId)
+    }
+  }
+  return tabIds
+}
+
+function subscribePane(paneKey: string, listener: () => void): () => void {
+  let paneListeners = listenersByPaneKey.get(paneKey)
+  if (!paneListeners) {
+    paneListeners = new Set()
+    listenersByPaneKey.set(paneKey, paneListeners)
+  }
+  paneListeners.add(listener)
   return () => {
-    listeners.delete(listener)
+    paneListeners.delete(listener)
+    if (paneListeners.size === 0 && listenersByPaneKey.get(paneKey) === paneListeners) {
+      listenersByPaneKey.delete(paneKey)
+    }
   }
 }
 
 export function usePaneSpawnDeferral(paneKey: string): PaneSpawnDeferral | undefined {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribePane(paneKey, listener),
+    [paneKey]
+  )
   return useSyncExternalStore(subscribe, () => deferralsByPaneKey.get(paneKey))
 }

@@ -12,10 +12,16 @@ export type StructuredAgentSessionRequestFailure = {
   kind: 'turn' | 'refused-send'
   id: string
   outcome: 'failure' | 'interruption'
+  /** Ordered with this session's journal writes; the callback runs only while this turn is current. */
+  turn?: {
+    superseded: AbortSignal
+    runIfCurrent: (run: () => void) => Promise<void>
+  }
   capturePendingOutput?: () => (() => boolean) | undefined
   death?: NonNullable<StructuredAgentSessionHostSession['lastEndedChild']> &
     AgentSessionFailureWordsContext
-  read: () => Promise<AgentJournalSnapshot | null>
+  /** Undefined when the exit fact already supplies the report. Null when the request is stale. */
+  read: () => Promise<AgentJournalSnapshot | null | undefined>
 }
 
 /** A provider that died on its own while no request of it was running or failed. */
@@ -39,6 +45,9 @@ type Source = {
   counted: Set<string>
   ended: StructuredAgentSessionHostSession['lastEndedChild']
   death?: Death
+  recoveredExitRequest?: { fence: number; key: string }
+  latestTurn?: string
+  turnLifetime?: AbortController
 }
 
 /** The writer supplies outcome edges; the host attaches live authority and deduplicates delivery. */
@@ -59,9 +68,14 @@ export class StructuredAgentSessionRequestFailures {
   ) {}
 
   forget = (sessionId: string): void => {
+    this.sources.get(sessionId)?.turnLifetime?.abort()
     this.sources.delete(sessionId)
   }
-  clear = (): void => this.sources.clear()
+  clear = (): void => {
+    for (const sessionId of this.sources.keys()) {
+      this.forget(sessionId)
+    }
+  }
 
   observe = (
     sessionId: string,
@@ -70,7 +84,8 @@ export class StructuredAgentSessionRequestFailures {
   ): void => {
     const epoch = journal.cursor().epoch
     let source = this.sources.get(sessionId)
-    if (!commit || !source || source.journal !== journal || source.epoch !== epoch) {
+    if (!source || source.journal !== journal || source.epoch !== epoch) {
+      this.forget(sessionId)
       source = {
         journal,
         epoch,
@@ -89,6 +104,14 @@ export class StructuredAgentSessionRequestFailures {
       }
       if (event.cleared) {
         source.counted.clear()
+        source.turnLifetime?.abort()
+        source.turnLifetime = undefined
+        source.latestTurn = undefined
+      }
+      for (const id of event.startedTurns) {
+        source.turnLifetime?.abort()
+        source.turnLifetime = undefined
+        source.latestTurn = id
       }
       for (const outcome of event.outcomes) {
         this.forward(sessionId, source, outcome, ended)
@@ -118,15 +141,20 @@ export class StructuredAgentSessionRequestFailures {
       return
     }
     const stopSettle = session.journal.stopMarks.fact()
+    const exit =
+      ended.observedAt === undefined
+        ? undefined
+        : { fence: ended.fence, observedAt: ended.observedAt }
     const running = session.journal
-      .readInOrder((reads) => reads.runningRequest(stopSettle))
+      .readInOrder((reads) => reads.runningRequest(stopSettle, exit))
       .then((request) => {
-        if (this.current(sessionId, source) && request?.turnState === 'running') {
+        if (request && this.current(sessionId, source)) {
           this.forward(
             sessionId,
             source,
             { ...request, outcome: 'interruption', linked: undefined },
-            ended
+            ended,
+            request.mark === 'interruption'
           )
         }
       })
@@ -150,8 +178,11 @@ export class StructuredAgentSessionRequestFailures {
     if (!death || death.ended !== ended) {
       return
     }
-    source.death = undefined
     await death.running
+    if (source.death !== death) {
+      return
+    }
+    source.death = undefined
     if (!death.reported && this.current(sessionId, source)) {
       this.deps.onIdleDeath?.({
         sessionId,
@@ -174,7 +205,8 @@ export class StructuredAgentSessionRequestFailures {
     sessionId: string,
     source: Source,
     candidate: JournalRequestOutcome,
-    ended: Source['ended']
+    ended: Source['ended'],
+    recoveredExit = false
   ): void {
     let request = candidate
     const unexpected = (value: JournalRequestOutcome) =>
@@ -189,10 +221,16 @@ export class StructuredAgentSessionRequestFailures {
       return
     }
     const key = `${request.kind}:${request.id}`
-    if (source.counted.has(key)) {
+    const recovered = source.recoveredExitRequest
+    if (source.counted.has(key) || (recovered?.fence === request.fence && recovered.key === key)) {
       return
     }
-    source.counted.add(key)
+    if (recoveredExit) {
+      // Only the latest proven exit can match a late interruption from the writer.
+      source.recoveredExitRequest = { fence: request.fence, key }
+    } else {
+      source.counted.add(key)
+    }
     if (source.death && request.fence === source.death.ended.fence) {
       source.death.reported = true
     }
@@ -202,13 +240,21 @@ export class StructuredAgentSessionRequestFailures {
     const generation = child?.fence === request.fence ? child.generation : undefined
     const clientMessageId = request.clientMessageId
     const death = outcome === 'interruption' && ended ? { ...ended } : undefined
-    const words = death ? this.deps.wordsContext?.(sessionId) : undefined
+    const turn =
+      request.kind === 'turn' && outcome === 'failure'
+        ? this.turnAuthority(sessionId, source, request.id)
+        : undefined
+    let words:
+      | AgentSessionFailureWordsContext
+      | Promise<AgentSessionFailureWordsContext>
+      | undefined
     this.deps.onFailure({
       sessionId,
       agent: journal.identity.agent,
       kind: request.kind,
       id: request.id,
       outcome,
+      turn,
       death,
       capturePendingOutput: () =>
         clientMessageId && generation
@@ -224,12 +270,42 @@ export class StructuredAgentSessionRequestFailures {
           if (!this.current(sessionId, source)) {
             return null
           }
-          if (death && words) {
-            Object.assign(death, await words)
+          if (death?.duringStartup) {
+            words ??= this.deps.wordsContext?.(sessionId)
+            if (words) {
+              Object.assign(death, await words)
+            }
+          }
+          if (recoveredExit) {
+            // The adapter supplied this exit's reason with its fence and time.
+            return this.current(sessionId, source) ? undefined : null
           }
           const snapshot = await reads.requestFailure(request.kind, request.id)
           return this.current(sessionId, source) ? snapshot : null
         })
     })
+  }
+
+  private turnAuthority(
+    sessionId: string,
+    source: Source,
+    id: string
+  ): NonNullable<StructuredAgentSessionRequestFailure['turn']> {
+    const superseded =
+      source.latestTurn !== undefined && source.latestTurn !== id
+        ? AbortSignal.abort()
+        : (source.turnLifetime ??= new AbortController()).signal
+    return {
+      superseded,
+      runIfCurrent: async (run) => {
+        if (!superseded.aborted && this.current(sessionId, source)) {
+          await source.journal.readInOrder(() => {
+            if (!superseded.aborted && this.current(sessionId, source)) {
+              run()
+            }
+          })
+        }
+      }
+    }
   }
 }

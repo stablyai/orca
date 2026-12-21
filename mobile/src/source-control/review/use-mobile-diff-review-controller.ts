@@ -11,6 +11,7 @@ import {
   type MobileDiffReviewQueueFilter
 } from './diff-state/mobile-diff-review-queue'
 import { useMobileDiffReviewSelection } from './diff-state/use-mobile-diff-review-selection'
+import { buildMobileDiffIdentity } from './diff-state/mobile-diff-review-state'
 import type { MobileDiffReviewInitialTarget } from './diff-state/mobile-diff-review-positioning'
 import { useMobileDiffReviewSnapshot } from './diff-loading/use-mobile-diff-review-snapshot'
 import { useMobileDiffReviewDiffLoading } from './diff-loading/use-mobile-diff-review-diff-loading'
@@ -18,7 +19,6 @@ import { canOpenMobileBranchCompareDiff } from '../branches/mobile-branch-compar
 import {
   NO_REVIEW_SHEETS,
   reduceReviewSheets,
-  reviewComposer,
   reviewSheetIntents
 } from './diff-actions/mobile-diff-review-sheets'
 import { useMobileDiffReviewInteractions } from './diff-actions/use-mobile-diff-review-interactions'
@@ -26,10 +26,11 @@ import { resolveMobileAgentLaunchAvailability } from '../../session/agent-launch
 import { useMobilePrSidebarController } from './pull-request/use-mobile-pr-sidebar-controller'
 import { useMobileDiffReviewGitHub } from './diff-actions/use-mobile-diff-review-github'
 import { mobileDiffReviewThreadsForItem } from './diff-actions/mobile-diff-review-github'
-import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-comments'
+import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-review-notes-for-item'
 import { useMobileDiffReviewNoteDraft } from './review-notes/use-mobile-diff-review-note-draft'
 import { workspaceDraftRowKey } from '../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
+import type { LineRange } from './diff-screen/MobileDiffReviewLines'
 
 const NO_COMMENTS: readonly DiffComment[] = []
 
@@ -54,7 +55,7 @@ type ControllerInput = {
 }
 
 export function useMobileDiffReviewController(input: ControllerInput) {
-  useMobileTranslation()
+  const t = useMobileTranslation()
   const {
     client,
     connState,
@@ -76,7 +77,6 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const clearScrollToLine = useCallback(() => setPendingLine(null), [])
   const [sheets, dispatchSheets] = useReducer(reduceReviewSheets, NO_REVIEW_SHEETS)
   const sheetIntents = useMemo(() => reviewSheetIntents(dispatchSheets), [])
-  const composer = reviewComposer(sheets)
   const executionHost = useWorkspaceExecutionHost()
   const noteDraft = useMobileDiffReviewNoteDraft({
     draftKey: workspaceDraftRowKey('reviewNote', { hostId, executionHost, worktreeId }, ''),
@@ -85,7 +85,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const { composerBody, setComposerBody } = noteDraft
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState<string | null>(null)
-  const worktreeLabel = getWorktreeLabel(name, worktreeId)
+  const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
   const { screenState, setScreenState, statusRevision, target, loadReviewData } =
     useMobileDiffReviewSnapshot({
       client,
@@ -166,10 +166,41 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     statusRevision
   })
 
+  const unstagedDiffContent = diffState.kind === 'ready' ? diffState.unstagedDiffContent : undefined
+  // Hashed lazily, once per fetched text, only when a note needs the id.
+  const readUnstagedDiffContentId = useMemo(() => {
+    if (!unstagedDiffContent) {
+      return undefined
+    }
+    let contentId: string | undefined
+    return () => (contentId ??= buildMobileDiffIdentity(unstagedDiffContent))
+  }, [unstagedDiffContent])
+
+  // Lines picked in the loaded diff; another file or a reload of this one starts with none.
+  const loadedLines = diffState.kind === 'ready' ? diffState.lines : null
+  const [selection, setSelection] = useState<{ lines: object; range: LineRange } | null>(null)
+  const lineSelection =
+    selection !== null && selection.lines === loadedLines ? selection.range : null
+  const selectLines = useCallback(
+    (range: LineRange | null) =>
+      setSelection(range && loadedLines ? { lines: loadedLines, range } : null),
+    [loadedLines]
+  )
+  // A send that settles late clears only the lines it was about, never a pick made since.
+  const clearLines = useCallback(
+    (range: LineRange) =>
+      setSelection((current) =>
+        current?.range.startLine === range.startLine && current.range.line === range.line
+          ? null
+          : current
+      ),
+    []
+  )
+
   const comments = screenState.kind === 'ready' ? screenState.comments : NO_COMMENTS
   const { commentsByLine, staleCommentIds } = useMemo(
-    () => mobileDiffReviewNotesForItem(comments, currentItem),
-    [comments, currentItem]
+    () => mobileDiffReviewNotesForItem(comments, currentItem, readUnstagedDiffContentId),
+    [comments, currentItem, readUnstagedDiffContentId]
   )
 
   const interactions = useMobileDiffReviewInteractions({
@@ -180,10 +211,11 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet: sheets.requested,
     composerBody,
     setScreenState,
     selectIndex,
@@ -205,6 +237,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     ...prSidebar,
     // A past commit has no branch context to find its pull request from.
     prSidebarIsGithubRepo: prSidebar.prSidebarIsGithubRepo && commitOid === null,
+    prSidebarIsSupportedRepo: prSidebar.prSidebarIsSupportedRepo && commitOid === null,
     ...sheetIntents,
     agentLaunchAvailability: resolveMobileAgentLaunchAvailability({
       hostCapabilities,
@@ -231,12 +264,14 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     actionError,
     busyAction,
     commentsByLine,
-    composer,
     composerBody,
     currentIndex,
     currentItem,
     diffState,
     fileNotes: commentsByLine.get(0) ?? [],
+    lineSelection,
+    selectLines,
+    clearLines,
     filter,
     filteredQueue,
     queue,

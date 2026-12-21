@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -10,53 +11,22 @@ import {
 } from '@/components/ui/select'
 import { RefreshCw } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import type { WslHostDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { getWslHostServerFilesMissingLabel } from './wsl-host-row-status'
-import { wslSetVersion2Command } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import { wslMoveAutoMovesBridgeProjects } from '../../../../../../shared/wsl-move/wsl-move-rollout-stage'
-
-export function wslDistroStateLabel(distro: WslHostDistro, t: Translate = translate): string {
-  if (distro.version === 1) {
-    return t('auto.components.sidebar.AddWslHostFormPanel.wsl1', 'WSL 1 · not supported')
-  }
-  if (distro.environmentId) {
-    return t('auto.components.sidebar.AddWslHostFormPanel.added', 'Already a host')
-  }
-  if (distro.state === 'unverifiable') {
-    return t('auto.components.sidebar.AddWslHostFormPanel.unverifiable', 'Unknown')
-  }
-  return distro.state === 'running'
-    ? t('auto.components.sidebar.AddWslHostFormPanel.running', 'Running')
-    : t('auto.components.sidebar.AddWslHostFormPanel.stopped', 'Stopped')
-}
-
-/** Why a WSL 1 row is disabled, with the command that converts it. */
-export function wsl1DistroReason(name: string, t: Translate = translate): string {
-  return t(
-    'auto.components.sidebar.AddWslHostFormPanel.wsl1Reason',
-    'WSL 1 can’t run an Orca host; convert with {{command}}',
-    { command: wslSetVersion2Command(name) }
-  )
-}
-
-/** A version the registry did not report may be WSL 2, so only a known WSL 1 is excluded. */
-export function hasWsl2Distro(distros: readonly WslHostDistro[]): boolean {
-  return distros.some((distro) => distro.version !== 1)
-}
-
-/** The dialog's Add is the user's explicit start for a stopped distro, or one WSL couldn't vouch for. */
-export function wslHostAddRequest(distro: WslHostDistro): {
-  distro: string
-  startIfStopped: boolean
-} {
-  return { distro: distro.name, startIfStopped: distro.state !== 'running' }
-}
-
-export function canAddWslDistro(distro: WslHostDistro | undefined): boolean {
-  return distro !== undefined && distro.version !== 1 && distro.environmentId === null
-}
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import {
+  useWslMoveOrchestratorStatus,
+  wslMoveOrchestratorRecordFor
+} from '../../../wsl-move/wsl-move-orchestrator-status'
+import { wslAddHostSaysAutoMove } from './wsl-host-auto-move-copy'
+import {
+  canAddWslDistro,
+  hasWsl2Distro,
+  wsl1DistroReason,
+  wslDistroStateLabel
+} from './wsl-host-distro-model'
 
 export function AddWslHostFormPanel({
   distros,
@@ -89,12 +59,27 @@ export function AddWslHostFormPanel({
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [listOpen, setListOpen] = useState(false)
+  const footerGuard = useRowClickFooterGuard()
+  const autoMovesBridgeProjects = useAppStoreKey('wslMoveAutoMovesBridgeProjects')
+  const optedIn = useWslHostsAcceptNewWork()
+  const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
+  const moveChoicesLoaded = useWslMoveOrchestratorStatus((s) => s.choicesLoaded)
   const selected = distros.find((distro) => distro.name === selectedDistro)
   // The closed select hides each row's reason, so the first WSL 1 distro's is repeated below it.
   const wsl1Distro = distros.find((distro) => distro.version === 1)
   const noWsl2Distros = !loading && !serverFilesMissing && !error && !hasWsl2Distro(distros)
   const stopped = selected?.state === 'stopped' && canAddWslDistro(selected)
   const unverifiable = selected?.state === 'unverifiable' && canAddWslDistro(selected)
+  // Only a chosen distro that never answered no may be promised an automatic move.
+  const saysAutoMove =
+    selectedDistro !== '' &&
+    wslAddHostSaysAutoMove({
+      autoMovesBridgeProjects,
+      optedIn,
+      choicesLoaded: moveChoicesLoaded,
+      record: wslMoveOrchestratorRecordFor(moveRecords, selectedDistro)
+    })
   return (
     <>
       <DialogHeader>
@@ -102,7 +87,7 @@ export function AddWslHostFormPanel({
           {t('auto.components.sidebar.AddWslHostFormPanel.title', 'Add WSL distro')}
         </DialogTitle>
         <DialogDescription>
-          {wslMoveAutoMovesBridgeProjects()
+          {saysAutoMove
             ? t(
                 'auto.components.sidebar.AddWslHostFormPanel.descriptionAutoMove',
                 'Git, files and terminals run natively in Linux. Your WSL projects move here once their terminals are idle.'
@@ -133,6 +118,8 @@ export function AddWslHostFormPanel({
           )}
         </div>
         <Select
+          open={listOpen}
+          onOpenChange={setListOpen}
           value={selectedDistro}
           // Radix resets its hidden native select to empty; ignore this non-user choice.
           onValueChange={(name) => name && onSelectDistro(name)}
@@ -151,21 +138,40 @@ export function AddWslHostFormPanel({
             />
           </SelectTrigger>
           <SelectContent>
-            {distros.map((distro) => (
-              <SelectItem key={distro.name} value={distro.name} disabled={!canAddWslDistro(distro)}>
-                <span className="flex min-w-0 flex-col">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate">{distro.name}</span>
-                    <span className="text-muted-foreground">{wslDistroStateLabel(distro, t)}</span>
-                  </span>
-                  {distro.version === 1 ? (
-                    <span className="text-2xs text-muted-foreground">
-                      {wsl1DistroReason(distro.name, t)}
+            {distros.map((distro) => {
+              const addable = canAddWslDistro(distro)
+              return (
+                <SelectItem
+                  key={distro.name}
+                  value={distro.name}
+                  disabled={!addable}
+                  // Unaddable rows still close the list so it never stays over the footer.
+                  className={addable ? undefined : 'data-[disabled]:pointer-events-auto'}
+                  onClick={
+                    addable
+                      ? undefined
+                      : (event) => {
+                          footerGuard.arm({ x: event.clientX, y: event.clientY })
+                          setListOpen(false)
+                        }
+                  }
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate">{distro.name}</span>
+                      <span className="text-muted-foreground">
+                        {wslDistroStateLabel(distro, t)}
+                      </span>
                     </span>
-                  ) : null}
-                </span>
-              </SelectItem>
-            ))}
+                    {distro.version === 1 ? (
+                      <span className="text-2xs text-muted-foreground">
+                        {wsl1DistroReason(distro.name, t)}
+                      </span>
+                    ) : null}
+                  </span>
+                </SelectItem>
+              )
+            })}
           </SelectContent>
         </Select>
         {serverFilesMissing ? (
@@ -221,13 +227,21 @@ export function AddWslHostFormPanel({
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="text-xs text-destructive">
+          <p role="alert" className="text-xs text-destructive wrap-anywhere">
             {error}
           </p>
         ) : null}
       </div>
 
-      <DialogFooter className="sm:justify-between">
+      <DialogFooter
+        className="sm:justify-between"
+        onClickCapture={(event) => {
+          if (footerGuard.blocks(event)) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}
+      >
         <span />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={onCancel} disabled={adding}>
@@ -249,4 +263,49 @@ export function AddWslHostFormPanel({
       </DialogFooter>
     </>
   )
+}
+
+type Point = { x: number; y: number }
+
+/** Where an unaddable row closed the list; a double-click's second half must not hit the footer under it. */
+function useRowClickFooterGuard(): {
+  arm: (point: Point) => void
+  blocks: (event: React.MouseEvent) => boolean
+} {
+  const spot = useRef<Point | null>(null)
+  const release = useRef<((event: PointerEvent) => void) | null>(null)
+  const disarm = useCallback(() => {
+    spot.current = null
+    if (release.current) {
+      window.removeEventListener('pointermove', release.current)
+      window.removeEventListener('pointerdown', release.current, true)
+      release.current = null
+    }
+  }, [])
+  useEffect(() => disarm, [disarm])
+  const arm = useCallback(
+    (point: Point) => {
+      spot.current = point
+      if (release.current) {
+        return
+      }
+      // Touch taps send no pointermove, so a press elsewhere also releases the spot.
+      release.current = (event) => {
+        if (spot.current && !nearPoint(event, spot.current)) {
+          disarm()
+        }
+      }
+      window.addEventListener('pointermove', release.current)
+      window.addEventListener('pointerdown', release.current, true)
+    },
+    [disarm]
+  )
+  // A drifting second tap releases the spot, so the browser's own double-click count also blocks.
+  const blocks = (event: React.MouseEvent): boolean =>
+    event.detail >= 2 || (event.detail !== 0 && spot.current !== null)
+  return { arm, blocks }
+}
+
+function nearPoint(event: { clientX: number; clientY: number }, point: Point): boolean {
+  return Math.abs(event.clientX - point.x) <= 4 && Math.abs(event.clientY - point.y) <= 4
 }

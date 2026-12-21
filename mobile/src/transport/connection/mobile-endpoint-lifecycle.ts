@@ -1,4 +1,4 @@
-import * as ExpoCrypto from 'expo-crypto'
+import { randomSecureBytes } from '../../platform/random-secure-bytes'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { ForegroundNudgeReason } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
@@ -6,12 +6,16 @@ import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/
 import { connect } from '../rpc/direct-rpc-connect'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import { connectMobileRelayRpcSession } from '../relay/mobile-relay-rpc-session'
-import { resolveMobileRelayEndpoint } from '../relay/mobile-relay-resume-director'
+import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   readMobileRelayCredentialBundle,
   writeMobileRelayCredentialBundle
 } from '../../host-credentials/mobile-relay-credential-bundle'
 import { setRelayRouting } from '../../host-catalog/host-store'
+import {
+  setHostReachesOffLan,
+  setHostUsesRelay
+} from '../../host-descriptors/direct-pairing-installations'
 import {
   lastGoodPathWasDirectHere,
   readLocalNetworkFingerprint,
@@ -28,9 +32,12 @@ import {
   createHostDirectEndpointFollower,
   type HostDirectEndpointFollower
 } from './host-direct-endpoint-follower'
+import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
 
 type EndpointLifecycle = {
-  setForeground(foreground: boolean): void
+  setForeground(foreground: boolean, fromBackground?: boolean): void
+  setHeld?(held: boolean): void
+  demand?(): void
   nudge(reason: ForegroundNudgeReason): void
   stop(): void
 }
@@ -46,6 +53,7 @@ export function startMobileEndpointLifecycle(
 ): EndpointLifecycle {
   let stopped = false
   let foreground = true
+  let held = true
   let owner: EndpointOwner
   // The desktop may move its direct address mid-session; the saved endpoint follows once the new one answers.
   const directEndpoints = createHostDirectEndpointFollower({
@@ -54,6 +62,7 @@ export function startMobileEndpointLifecycle(
     saved: initialHost,
     openDirect: (endpoint) => openHostDirect(initialHost, endpoint, onLog),
     isForeground: () => foreground,
+    onRelay: () => logical.getActivePath() === 'relay',
     now: Date.now
   })
   const unsubscribeDirectEndpoints = logical.onStateChange((state) => {
@@ -69,7 +78,11 @@ export function startMobileEndpointLifecycle(
     const supervisor = createSupervisor(logical, initialHost, directEndpoints, relay, onLog)
     owner.stop()
     owner = supervisor
+    // Upgraded to Relay in place: this host now reaches off its network.
+    setHostReachesOffLan(initialHost.id, true)
+    setHostUsesRelay(initialHost.id, true)
     supervisor.setForeground(foreground)
+    supervisor.setHeld(held)
     await supervisor.start()
   }
 
@@ -82,7 +95,7 @@ export function startMobileEndpointLifecycle(
         upgradeDirectMobileRelay({
           client,
           host,
-          dependencies: { randomBytes: ExpoCrypto.getRandomBytes }
+          dependencies: { randomBytes: randomSecureBytes }
         }),
       onUpgraded: ({ relay }) => startSupervisor(relay)
     })
@@ -90,12 +103,19 @@ export function startMobileEndpointLifecycle(
   }
 
   return {
-    setForeground(next) {
+    setForeground(next, fromBackground) {
       foreground = next
       if (!next) {
         directEndpoints.cancel()
       }
-      owner.setForeground(next)
+      owner.setForeground(next, fromBackground)
+    },
+    demand() {
+      owner.demand?.()
+    },
+    setHeld(next) {
+      held = next
+      owner.setHeld?.(next)
     },
     nudge(reason) {
       // Why: a focus nudge can precede the AppState listener; keep the closure in
@@ -116,7 +136,16 @@ export function startMobileEndpointLifecycle(
 }
 
 function openHostDirect(host: HostProfile, endpoint: string, onLog: ConnectionLogSink) {
-  return connect(endpoint, host.deviceToken, host.publicKeyB64, { onLog, hostId: host.id })
+  return connect(endpoint, host.deviceToken, host.publicKeyB64, {
+    onLog,
+    hostId: host.id,
+    prepareDeviceKeyAuth: (allowDeviceKey) =>
+      prepareMobileDeviceKeyAuthSession({
+        hostId: host.id,
+        allowDeviceKey,
+        deviceToken: host.deviceToken
+      })
+  })
 }
 
 function createSupervisor(
@@ -148,18 +177,26 @@ function createSupervisor(
         desktopPublicKeyB64: host.publicKeyB64,
         onHostCloseReason,
         onLog,
-        hostId: host.id
+        hostId: host.id,
+        prepareDeviceKeyAuth: (allowDeviceKey) =>
+          prepareMobileDeviceKeyAuthSession({
+            hostId: host.id,
+            allowDeviceKey,
+            deviceToken: host.deviceToken
+          })
       }),
-    resolveRelay: resolveMobileRelayEndpoint,
+    resolveRelay: resolveRelayEndpoint,
     readBundle: readMobileRelayCredentialBundle,
     writeBundle: writeMobileRelayCredentialBundle,
     setRelayRouting,
     lastGoodPathWasDirectHere,
     recordGoodPath: recordHostGoodPath,
     readLocalNetwork: readLocalNetworkFingerprint,
+    // Only a real move: iOS and Android repeat network-change nudges on an unchanged network.
+    onNetworkMoved: () => directEndpoints.onNetworkMoved(),
     onLog,
     now: Date.now,
-    randomBytes: ExpoCrypto.getRandomBytes,
+    randomBytes: randomSecureBytes,
     setTimer: defaultScheduleTimer,
     clearTimer: defaultCancelTimer
   })

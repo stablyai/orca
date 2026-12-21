@@ -2,29 +2,42 @@
 
 import { delimiter, isAbsolute } from 'node:path'
 import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import {
-  isManagedAgentCopyPath,
-  managedAgentCommandFor
-} from '../../managed-agent-cli/managed-agent-cli-registry'
 import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import {
   resolveStructuredAgentCommand,
+  resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   copyBesidePinnedMembers,
   resolveInstalledRuntimeRelease
 } from '../../node-runtime/managed-runtime-release'
+import {
+  copyBesidePinnedMembersAsync,
+  resolveInstalledRuntimeReleaseAsync
+} from '../../node-runtime/managed-runtime-release-async'
+import {
+  isUnderWindowsDriveMount,
+  isWslGuestProcessAsync,
+  readGuestWindowsDriveMountsAsync,
+  withoutWindowsDriveMountDirs
+} from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
 import type {
   AcpHostBackendInput,
   AcpHostBackendSettings,
   AcpLaunchSpec
 } from './acp-launch-contract'
+
+const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCommand) =>
+  spec.commandSettingArgs
+    ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs) }
+    : resolved
 
 /** Prefer explicit commands, then managed releases, then complete pinned copies on PATH. */
 export function resolveAcpLaunchCommand(
@@ -42,17 +55,18 @@ export function resolveAcpLaunchCommand(
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const managedCopy = spec.managedCopyAllowed?.(options.commandSettings ?? {}) !== false
   const resolve = (searchPath: string) =>
-    resolveStructuredAgentCommand(
-      spec.agent,
-      settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        managedCopy,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+    withCommandSettingArgs(
+      spec,
+      resolveStructuredAgentCommand(
+        spec.agent,
+        settings,
+        { pathEnv: searchPath, homePath },
+        {
+          command: spec.command,
+          ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+        }
+      )
     )
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
@@ -66,6 +80,50 @@ export function resolveAcpLaunchCommand(
   }
   const { command } = resolve(pathEnv)
   const pinned = command !== spec.command && copyBesidePinnedMembers(command, pin)
+  return { command: pinned || spec.command, prefixArgs: [] }
+}
+
+/** Async counterpart to resolveAcpLaunchCommand, keeping PATH probes off the main thread. */
+export async function resolveAcpLaunchCommandAsync(
+  spec: AcpLaunchSpec,
+  env: Readonly<Record<string, string>>,
+  options: {
+    commandSettings?: StructuredAgentCommandSettings
+    resolveCommand?: typeof resolveCliCommandAsync
+    homePath?: string
+    dataDirectory: string | null
+  }
+): Promise<StructuredAgentCommand & { version?: string }> {
+  const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
+  const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
+    .filter((entry): entry is string => Boolean(entry))
+    .join(delimiter)
+  const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
+  const resolve = async (searchPath: string) =>
+    withCommandSettingArgs(
+      spec,
+      await resolveStructuredAgentCommandAsync(
+        spec.agent,
+        settings,
+        { pathEnv: searchPath, homePath },
+        {
+          command: spec.command,
+          ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+        }
+      )
+    )
+  const { managedRuntime } = spec
+  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+    return resolve(pathEnv)
+  }
+  const pin = managedRuntime.pin()
+  const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)
+  const release = root ? (await resolveInstalledRuntimeReleaseAsync(root, pin)).release : null
+  if (release) {
+    return { ...(await resolve(release.folder)), version: release.version }
+  }
+  const { command } = await resolve(pathEnv)
+  const pinned = command !== spec.command && (await copyBesidePinnedMembersAsync(command, pin))
   return { command: pinned || spec.command, prefixArgs: [] }
 }
 
@@ -111,23 +169,61 @@ export function selectAcpHostAccountHomeForCatalog(
 
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z]\//i
 
+function stripWslDriveMountDirs(
+  pathValue: string | null,
+  guestMounts: readonly string[],
+  isWslGuest: boolean
+): string | null {
+  if (guestMounts.length > 0) {
+    const value = pathValue ?? process.env.PATH ?? null
+    return value === null ? null : withoutWindowsDriveMountDirs(value, guestMounts)
+  }
+  if (!isWslGuest) {
+    return pathValue
+  }
+  const value = pathValue ?? process.env.PATH ?? null
+  if (value === null) {
+    return null
+  }
+  return value
+    .split(delimiter)
+    .filter((dir) => !WINDOWS_DRIVE_MOUNT.test(`${dir.replace(/\/+$/, '')}/`))
+    .join(delimiter)
+}
+
 /** `command` on PATH or in its installers' folders, found without blocking; null when absent. A
  *  WSL host can't run a Windows-drive copy, so that copy doesn't count. */
 export async function findHostProgram(
   command: string,
   env: Readonly<Record<string, string>>,
-  installDirectories: readonly string[]
+  installDirectories: readonly string[],
+  options?: {
+    guestWindowsDriveMounts?: readonly string[]
+    isWslGuest?: boolean
+    resolveCommand?: typeof resolveCliCommandAsync
+  }
 ): Promise<string | null> {
   const homePath = env.HOME ?? env.USERPROFILE
   const path = env.PATH ?? env.Path ?? null
-  const resolved = await resolveCliCommandAsync(command, {
-    pathEnv:
-      installDirectories.length > 0
-        ? [path, ...installDirectories].filter(Boolean).join(delimiter)
-        : path,
+  const combinedPath =
+    installDirectories.length > 0
+      ? [path, ...installDirectories].filter(Boolean).join(delimiter)
+      : path
+  const guestMounts = options?.guestWindowsDriveMounts ?? (await readGuestWindowsDriveMountsAsync())
+  const isWslGuest =
+    options?.isWslGuest ?? (guestMounts.length > 0 || (await isWslGuestProcessAsync(env)))
+  const resolve = options?.resolveCommand ?? resolveCliCommandAsync
+  const resolved = await resolve(command, {
+    pathEnv: stripWslDriveMountDirs(combinedPath, guestMounts, isWslGuest),
     ...(homePath ? { homePath } : {})
   })
-  return isAbsolute(resolved) && !WINDOWS_DRIVE_MOUNT.test(resolved) ? resolved : null
+  if (!isAbsolute(resolved)) {
+    return null
+  }
+  if (guestMounts.length > 0) {
+    return isUnderWindowsDriveMount(resolved, guestMounts) ? null : resolved
+  }
+  return isWslGuest && WINDOWS_DRIVE_MOUNT.test(resolved) ? null : resolved
 }
 
 /** `startsProgram`: someone is using the agent, so answering may start its program. */
@@ -153,19 +249,40 @@ export async function acpHostBackendInput(
   Object.assign(env, backend.spec.env)
   const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
   const { command } = backend.spec
-  const found = await findHostProgram(
-    command,
-    env,
-    backend.spec.installDirectories({ env, homePath })
-  )
-  // The user's own program wins; Orca's copy serves hosts that have none, where it may run. A copy
-  // found on PATH (inherited from an Orca terminal) is Orca's, never the user's own.
-  const managedCopy = managedAgentCommandFor(spec.agent, command, { use: false })
-  const allowed = backend.spec.managedCopyAllowed?.(settings) !== false
-  const own = found !== null && !isManagedAgentCopyPath(spec.agent, found) ? found : null
-  const program = own ?? (allowed ? managedCopy : null) ?? command
+  let resolvedCommand = command
+  let prefixArgs: string[] = []
+  let commandResolutionError: Error | undefined
+  const explicitCommand =
+    !backend.spec.ignoreAgentCommandSetting &&
+    hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
+  if (explicitCommand) {
+    try {
+      const resolved = await resolveAcpLaunchCommandAsync(backend.spec, env, {
+        commandSettings: settings,
+        homePath,
+        dataDirectory: null
+      })
+      resolvedCommand = resolved.command
+      prefixArgs = resolved.prefixArgs
+    } catch (error) {
+      if (!isAgentSessionPreSpawnError(error)) {
+        throw error
+      }
+      commandResolutionError = error
+    }
+  } else {
+    const found = await findHostProgram(
+      command,
+      env,
+      backend.spec.installDirectories({ env, homePath })
+    )
+    resolvedCommand = found ?? command
+  }
   return {
-    command: program,
+    command: resolvedCommand,
+    ...(prefixArgs.length > 0 ? { prefixArgs } : {}),
+    ...(explicitCommand ? { explicitCommand: true } : {}),
+    ...(commandResolutionError ? { commandResolutionError } : {}),
     env,
     envToDelete,
     homePath,
@@ -185,7 +302,7 @@ export async function selectAcpHostAccountHome(
   question: AcpHostQuestion = {}
 ): Promise<AgentSessionAccountHome | null> {
   const input = await acpHostBackendInput(spec, shellEnv, stateDirectory, settings, question)
-  // A backend may pin new chats to a program not installed yet, so Install lands where they run.
+  // A backend may pin new chats to a program not installed yet, so a later install lands where they run.
   return input && spec.hostBackend ? spec.hostBackend.select(input) : null
 }
 

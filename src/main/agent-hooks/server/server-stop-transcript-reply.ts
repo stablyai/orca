@@ -4,6 +4,10 @@ import { droidVerdictFields } from '../../../shared/agent-hook-listener/provider
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { retainClaudeLeadModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import { claudeReplyModelChange } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-transcript-reply-model'
+import {
+  areAllAntigravityReadSlotsAbandoned,
+  isAntigravityTranscriptPathStalled
+} from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-async-reads'
 import { normalizeAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
   replyModelRead,
@@ -13,7 +17,12 @@ import {
   type StopTranscriptRead
 } from './server-stop-transcript-reads'
 import { AgentHookServerStatusRetries } from './server-status-retries'
-import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
+import {
+  stampReplayedHookTimestamp,
+  type EnrichedAgentHookEventPayload,
+  type IncomingAgentHookEvent,
+  type NormalizedLocalHook
+} from './server-types'
 
 /** One Stop's pending transcript reads. Each retries on its own timer and publishes its find at
  *  once; any later hook that changes the row ends them all. */
@@ -59,7 +68,7 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
   protected applyLocalHookAndReply(
     source: AgentHookSource,
     body: unknown,
-    event: AgentHookEventPayload,
+    event: IncomingAgentHookEvent,
     normalized: NormalizedLocalHook
   ): EnrichedAgentHookEventPayload | undefined {
     const rowBefore = this.state.lastStatusByPaneKey.get(event.paneKey)
@@ -82,7 +91,8 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
     receivedAt: number
   ): EnrichedAgentHookEventPayload | undefined {
     const rowBefore = this.state.lastStatusByPaneKey.get(event.paneKey)
-    const enriched = this.applyObservedLocalHook(event, normalized.onAccepted, receivedAt)
+    const replay = stampReplayedHookTimestamp(event, receivedAt, rowBefore)
+    const enriched = this.applyObservedLocalHook(replay, normalized.onAccepted, receivedAt)
     if (enriched) {
       this.followStopReply(rowBefore, enriched, normalized)
     }
@@ -108,7 +118,14 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
       return
     }
     const reads: [string, StopTranscriptRead][] = []
-    if (stopTranscriptPath) {
+    if (
+      stopTranscriptPath &&
+      !(
+        enriched.payload.agentType === 'antigravity' &&
+        (isAntigravityTranscriptPathStalled(stopTranscriptPath) ||
+          areAllAntigravityReadSlotsAbandoned())
+      )
+    ) {
       const format = enriched.payload.agentType === 'copilot' ? 'copilot' : 'shared'
       reads.push([stopTranscriptPath, replyRead(stopTranscriptPath, format)])
     }

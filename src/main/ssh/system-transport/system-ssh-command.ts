@@ -6,6 +6,7 @@ import { wrapRemoteCommandForPosixShell } from '../remote-exec/ssh-posix-command
 import type { SshExecOptions } from '../connection/ssh-exec-options'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
+import { terminateSystemSsh } from './system-ssh-termination'
 
 type SystemSshProcess = {
   stdin: NodeJS.WritableStream
@@ -32,7 +33,7 @@ export function spawnSystemSsh(
   target: SshTarget,
   options?: SystemSshBuildArgsOptions
 ): SystemSshProcess {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use FIDO2 keys or ControlMaster.'
@@ -42,7 +43,8 @@ export function spawnSystemSsh(
   const args = buildSshArgs(target, options)
   const proc = spawn(sshPath, args, {
     stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true
+    windowsHide: true,
+    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
   })
 
   return wrapChildProcess(proc)
@@ -53,7 +55,7 @@ export function spawnSystemSshCommand(
   command: string,
   options?: SystemSshCommandOptions
 ): SystemSshCommandChannel {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use ProxyUseFdpass, FIDO2 keys, or ControlMaster.'
@@ -66,7 +68,8 @@ export function spawnSystemSshCommand(
       : wrapRemoteCommandForPosixShell(command, { compress: options?.compressCommand === true })
   const proc = spawn(sshPath, [...buildSshArgs(target, options), remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true
+    windowsHide: true,
+    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
   })
   const channel = wrapCommandProcess(proc)
   if (options?.closeStdin) {
@@ -121,11 +124,7 @@ function wrapCommandProcess(proc: ChildProcess): SystemSshCommandChannel {
   mutableChannel._process = proc
   mutableChannel.close = () => {
     mutableChannel._closeRequested = true
-    try {
-      proc.kill('SIGTERM')
-    } catch {
-      // Process may already be dead
-    }
+    terminateSystemSsh(proc)
   }
 
   const cleanupProcessListeners = (): void => {
