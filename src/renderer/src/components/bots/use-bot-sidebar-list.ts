@@ -28,11 +28,15 @@ export function useBotSidebarList(
   // Compute home & worker statuses once and share across sorting and folded preview.
   const ownershipIndex = useWindowOwnershipIndex()
   const poppedOutEntryKeys = poppedOutBotEntryKeys(savedEntries, ownershipIndex)
-  const savedHomeBots = savedEntries.map((entry) => ({
-    home: entry.home,
-    bot: entry.kind === 'bot' && !poppedOutEntryKeys.has(entry.id) ? entry.bot : null
-  }))
-  const homeWorkers = useBotHomeWorkers(savedHomeBots)
+  let botCount = 0
+  const savedHomeBots = savedEntries.map((entry) => {
+    const bot = entry.kind === 'bot' && !poppedOutEntryKeys.has(entry.id) ? entry.bot : null
+    if (bot) {
+      botCount++
+    }
+    return { home: entry.home, bot }
+  })
+  const homeWorkers = useBotHomeWorkers(savedHomeBots, botCount)
   const homeWorkersByHostIdentity = new Map(
     savedEntries.map(({ home }, i) => [getFolderWorkspaceHostIdentity(home), homeWorkers[i]!])
   )

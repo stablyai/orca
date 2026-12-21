@@ -69,7 +69,8 @@ export type BotHomeWorkersEntry = {
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
 export function useBotHomeWorkers(
-  homes: readonly { home: FolderWorkspace; bot: BotRef | null }[]
+  homes: readonly { home: FolderWorkspace; bot: BotRef | null }[],
+  botCount: number
 ): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
   const stampedRows = useAppStore(selectStampedBotWorktrees)
@@ -80,7 +81,7 @@ export function useBotHomeWorkers(
   )
   const workersByHome = useMemo(() => {
     const installationIds = installationKey.split('\n')
-    const stampsFor = createBotWorkerStampsLookup(stampedRows, homes.length)
+    const stampsFor = createBotWorkerStampsLookup(stampedRows, botCount)
     return homes.map(
       ({ home, bot }, index) =>
         getBotWorkerWorktrees(
@@ -95,7 +96,7 @@ export function useBotHomeWorkers(
             : undefined
         ).childWorktrees
     )
-  }, [homes, childrenByParent, stampedRows, installationKey])
+  }, [homes, childrenByParent, stampedRows, installationKey, botCount])
   const statusInputs = useMemo(
     () => homes.map(({ bot }, index) => ({ bot, workers: workersByHome[index]! })),
     [homes, workersByHome]
