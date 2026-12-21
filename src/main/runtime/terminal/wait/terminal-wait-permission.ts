@@ -267,7 +267,12 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     payload: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeAction(ptyId, action, payload, this.withInputGuards(options))
+    return this.terminalWriter.writeAction(
+      ptyId,
+      action,
+      payload,
+      this.withInputGuards(options, payload)
+    )
   }
 
   protected writeTerminalInputChunks(
@@ -275,15 +280,16 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     text: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeChunks(ptyId, text, this.withInputGuards(options))
+    return this.terminalWriter.writeChunks(ptyId, text, this.withInputGuards(options, text))
   }
 
-  private withInputGuards(options: RuntimeTerminalWriteOptions): RuntimeTerminalWriteOptions {
+  private withInputGuards(options: RuntimeTerminalWriteOptions, payload: string) {
     return createTerminalWriteGuards(
       this,
       options,
       (id) => this.ptyController?.prepareInput?.(id),
-      (id) => this.getPtyLifecycleGeneration(id)
+      (id) => this.getPtyLifecycleGeneration(id),
+      payload
     )
   }
 

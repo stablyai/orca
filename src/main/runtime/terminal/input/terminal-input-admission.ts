@@ -46,12 +46,15 @@ export function createTerminalWriteGuards(
   runtime: InputDriver,
   options: RuntimeTerminalWriteOptions,
   prepareInput: (ptyId: string) => Promise<void> | undefined,
-  getGeneration: (ptyId: string) => number
+  getGeneration: (ptyId: string) => number,
+  payload?: string
 ): RuntimeTerminalWriteOptions {
   const reserve = createTerminalInputReservation(runtime, options.inputSource, options.reserveWrite)
   if (options.inputSource !== 'mobile' || options.inputKind !== 'driving') {
     return { ...options, reserveWrite: reserve }
   }
+  // Compare the whole payload: signal bytes must not wait for focus, but text with a control suffix must.
+  const needsFocus = payload !== '\x03' && payload !== '\x1c' && payload !== '\x1a'
   let reserved = false
   let preparation: { generation: number; floor: ReturnType<InputDriver['getDriver']> } | undefined
   const assertCurrent = (ptyId: string): void => {
@@ -78,7 +81,9 @@ export function createTerminalWriteGuards(
         reserved = true
         preparation = { generation, floor: runtime.getDriver(ptyId) }
         try {
-          await waitForPromiseWithSignal(Promise.resolve(prepareInput(ptyId)), options.signal)
+          if (needsFocus) {
+            await waitForPromiseWithSignal(Promise.resolve(prepareInput(ptyId)), options.signal)
+          }
         } catch (cause) {
           assertCurrent(ptyId)
           // Only a focus report may have reached the PTY; the keyboard bytes were never dispatched.
