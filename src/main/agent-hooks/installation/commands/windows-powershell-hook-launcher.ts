@@ -69,18 +69,18 @@ const STRICT_ORCA_SCRIPT_PATH =
 const CMD_PANE = 'if\\s+not\\s+defined\\s+ORCA_PANE_KEY\\s+if\\s+not\\s+defined\\s+ORCA_AGENT_PANE'
 const mkW = (e: string, q: string, a: string, f: string, t: string) =>
   new RegExp(
-    `^${e}${q}\\(${CMD_PANE}\\s+(?:exit\\s+0|\\(echo\\s+${f}${a}\\s+exit\\s+0\\))\\)\\s+${a}\\s+${t}${q}$`,
+    `^${e}${q}\\(${CMD_PANE}\\s+(?:exit\\s+0|\\(echo\\s+${f}${a}\\s+exit\\s+0\\))\\)\\s+${a}[ \\t]+${t}${q}$`,
     'i'
   )
 const BC =
   '([A-Za-z]:\\\\(?:[A-Za-z0-9_.~-]+\\\\)*System32\\\\cmd\\.exe)\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+'
 const FC = '([A-Za-z]:\\/(?:[A-Za-z0-9_.~-]+\\/)*System32\\/cmd\\.exe)\\s+\\/d\\/v:off\\/c\\s+'
 const CMD_WRAPS = [
-  mkW('()', '', '&', '(\\{\\}|\\{"continue":true\\})', '(.+)'),
-  mkW(FC, '"', '&', '(\\{\\})', '([^"\\r\\n]+)'),
-  mkW(BC, '"', '&', '(\\{\\})', '([^"\\r\\n]+)'),
-  mkW(`'${BC.replace(')\\s+', ")'\\s+")}`, '', '&', '(\\{\\})', '(.+)'),
-  mkW(BC, '', '\\^&', '(\\{\\})', '(.+)')
+  mkW('()', '', '&', '(\\{\\}|\\{"continue":true\\})', '(\\S[^\\r\\n]*)'),
+  mkW(FC, '"', '&', '(\\{\\})', '([^"\\s][^"\\r\\n]*)'),
+  mkW(BC, '"', '&', '(\\{\\})', '([^"\\s][^"\\r\\n]*)'),
+  mkW(`'${BC.replace(')\\s+', ")'\\s+")}`, '', '&', '(\\{\\})', '(\\S[^\\r\\n]*)'),
+  mkW(BC, '', '\\^&', '(\\{\\})', '(\\S[^\\r\\n]*)')
 ] as const
 const LEGACY_KIRO_PS_PREFIX = /^if\s+defined\s+ORCA_PANE_KEY\s+/i
 const CANONICAL_POWERSHELL_EXE =
@@ -123,6 +123,7 @@ const isAllowedHookEnv = (n: string, v: string, d: PowerShellOwnershipDeps, g: b
       : !g && isAgy(d.agentName) && /^[A-Za-z_]+$/.test(v)
 type ReplyState = string | null | undefined | false
 const unq = (s: string) => s.replaceAll("''", "'")
+const uq = (s: string | undefined) => (s === undefined ? null : unq(s))
 const mergeReply = (cur: ReplyState, next: string | null, a: string): ReplyState =>
   cur !== false && isAllowedOut(next, a) && (cur === undefined || cur === next) ? next : false
 
@@ -156,7 +157,7 @@ export function isManagedPowerShellScript(
   const { agentName: a, scriptNames: s } = deps
   const raw = script.trim()
   const pane = raw.match(POWERSHELL_PANE_GUARD_PREFIX)
-  const reply = pane ? mergeReply(expectedReply, pane[1] ? unq(pane[1]) : null, a) : expectedReply
+  const reply = pane ? mergeReply(expectedReply, uq(pane[1]), a) : expectedReply
   const rest = pane ? raw.slice(pane[0].length) : raw
   const lit = reply === false ? null : rest.match(POWERSHELL_TEST_PATH_BRANCH)
   if (lit) {
@@ -201,7 +202,7 @@ export function isManagedPowerShellEncodedCommand(
     rest = rest.replace(pre, '')
     const pane = rest.match(POWERSHELL_PANE_GUARD_PREFIX)
     if (pane) {
-      reply = mergeReply(reply, pane[1] ? unq(pane[1]) : null, deps.agentName)
+      reply = mergeReply(reply, uq(pane[1]), deps.agentName)
       hasPane = guarded = true
       rest = rest.slice(pane[0].length)
     }
