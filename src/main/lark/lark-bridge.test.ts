@@ -304,6 +304,31 @@ describe('LarkHostService + LarkBridge', () => {
     return { dir, server, service, credStore, stateStore, fake, replyOutbox, bots }
   }
 
+  it('binds a native Stop to its authorized Feishu chat, bubble and original turn only', async () => {
+    const { server, bots, fake } = await createHarness()
+    bots[1].larkApps = [{ appId: APP_PIP, region: 'feishu', nativeProgress: true }]
+    await server.pushEvent(APP_PIP, 'im.message.receive_v1', dmMessage('om_1', 'oc_dm', 'run'))
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    const externalId = larkConversationExternalId(APP_PIP, 'oc_dm')
+    const conversation = { source: 'lark' as const, externalId }
+    const pane = { conversation, worktreeId: 'folder:pip', paneKey: 'pane:1' }
+    fake.emit({ ...pane, kind: 'turn-started', at: 42, deliveryId: 'om_1' })
+    const writes = () => server.ops.filter((op) => op.msgType === 'message_cot')
+    await vi.waitFor(() => expect(writes()[1]?.kind).toBe('patch'))
+    const stop = (operator = 'ou_owner_ada', cot = 'ct_1') =>
+      server.pushEvent(APP_PIP, 'card.action.trigger', {
+        operator: { open_id: operator },
+        action: { tag: 'cot_stop', value: { cot_id: cot, message_id: 'om_bubble' } },
+        context: { open_message_id: 'om_bubble', open_chat_id: 'oc_dm' }
+      })
+    await stop('ou_member_sam')
+    await stop(undefined, 'ct_wrong')
+    expect(fake.cancels).toEqual([])
+    await Promise.all([stop(), stop()])
+    expect(fake.cancels).toEqual([{ externalId, turnId: 42 }])
+    await vi.waitFor(() => expect(writes()[2]?.targetId).toContain('complete/ct_1'))
+  })
+
   it('routes 1:1 per appId order-independently, enforces per-app member scope, and ignores unmentioned top-level group chatter', async () => {
     const { server, stateStore, fake } = await createHarness()
     expect(answersThroughOutbox('lark')).toBe(true)

@@ -283,6 +283,9 @@ export async function saveAndConnectLarkApp(
       {
         appId: saved.appId,
         region: saved.region,
+        ...(existing.larkApps?.some((a) => a.appId === saved.appId && a.nativeProgress)
+          ? { nativeProgress: true }
+          : {}),
         ...(saved.botName ? { botName: saved.botName } : {}),
         ...(saved.tenantName ? { tenantName: saved.tenantName } : {}),
         ...(saved.ownerOpenId ? { ownerOpenId: saved.ownerOpenId } : {}),

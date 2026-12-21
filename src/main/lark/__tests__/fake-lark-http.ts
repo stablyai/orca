@@ -89,6 +89,16 @@ export function handleFakeLarkHttp(
   if (!app) {
     return sendJson(res, 401, { code: 99991663, msg: 'invalid token' })
   }
+  if (path.startsWith('/open-apis/im/v1/message_cot')) {
+    state.ops.push({
+      kind: req.method === 'PUT' ? 'patch' : 'send',
+      msgType: 'message_cot',
+      messageId: 'om_bubble',
+      targetId: req.url,
+      content: body
+    })
+    return sendJson(res, 200, { code: 0, data: { cot_id: 'ct_1', message_id: 'om_bubble' } })
+  }
   if (path === '/open-apis/bot/v3/info') {
     return sendJson(res, 200, {
       code: 0,

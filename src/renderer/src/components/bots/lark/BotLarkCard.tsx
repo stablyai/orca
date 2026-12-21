@@ -8,10 +8,11 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
-import { refreshBotHost } from '@/lib/bot-catalog'
+import { SettingsSwitchRow } from '@/components/settings/form-controls/SettingsFormControls'
+import { refreshBotHost, updateBot } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
-import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
+import { botLarkApps, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../AttentionDot'
 import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
@@ -72,6 +73,7 @@ export function BotLarkCard(p: {
   const confirm = useConfirmationDialog()
   const view = useBotLark(bot.hostId)
   const face = larkCardFace(app, view)
+  const [savingProgress, setSavingProgress] = useState(false)
   const [checkingApproval, setCheckingApproval] = useState(false)
   const [updatingCredentials, setUpdatingCredentials] = useState(false)
   const isLocal = bot.hostId === LOCAL_EXECUTION_HOST_ID
@@ -367,6 +369,27 @@ export function BotLarkCard(p: {
               </p>
             </div>
           </BotConnectorSection>
+          {app.region === 'feishu' && (
+            <SettingsSwitchRow
+              label={t('bots.lark.connection.nativeProgress', 'Feishu thinking bubble')}
+              description={t(
+                'bots.lark.connection.nativeProgressDetail',
+                'Show activity and plan updates as the bot works. Use Stop in the bubble to cancel the turn.'
+              )}
+              checked={app.nativeProgress ?? false}
+              disabled={savingProgress}
+              onChange={(enabled) => {
+                setSavingProgress(true)
+                void updateBot(bot, {
+                  larkApps: botLarkApps(bot).map((entry) =>
+                    entry.appId === app.appId ? { ...entry, nativeProgress: enabled } : entry
+                  )
+                })
+                  .catch((error: unknown) => toast.error(botErrorMessage(error)))
+                  .finally(() => setSavingProgress(false))
+              }}
+            />
+          )}
           <BotWhoCanAskInsetList bot={bot} service={people} />
         </>
       }

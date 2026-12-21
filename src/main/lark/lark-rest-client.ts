@@ -10,6 +10,7 @@ import {
   type LarkRawRecord,
   type LarkRestClientOptions
 } from './lark-http-transport'
+import { LarkNativeProgressApi } from './lark-native-progress-api'
 import { probeLarkAccess } from './lark-probe-error'
 import { decodeListedLarkMessage, type LarkListedMessage } from './lark-ws-events'
 
@@ -79,8 +80,11 @@ function mapPageItems<T>(
 export class LarkRestClient {
   private readonly transport: LarkHttpTransport
 
+  readonly nativeProgress: LarkNativeProgressApi
+
   constructor(options: LarkRestClientOptions) {
     this.transport = new LarkHttpTransport(options)
+    this.nativeProgress = new LarkNativeProgressApi(this.transport)
   }
 
   get appId(): string {

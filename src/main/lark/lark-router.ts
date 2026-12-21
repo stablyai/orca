@@ -187,9 +187,13 @@ export class LarkRouter {
       app.ownerOpenId,
       event.operatorOpenId
     )
-    if (action === 'stop') {
+    if (event.actionTag === 'cot_stop' || action === 'stop') {
       if (!allowed) {
         return toast('warning', `Only authorized members can stop ${bot.name}.`)
+      }
+      if (event.actionTag === 'cot_stop') {
+        const stopped = await this.deps.onNativeStop?.(event)
+        return stopped ? toast('info', 'Stopping…') : toast('info', 'No active turn to stop.')
       }
       const externalId = asLarkString(event.actionValue.externalId)
       const parsed = externalId ? parseLarkConversationExternalId(externalId) : null

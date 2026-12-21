@@ -1,4 +1,6 @@
 // Lark adapter over shared LocalTurnUi: Working/Stop cards, OnIt ack reactions, in-place claim, and orphan sweep.
+import { botLarkApps } from '../../shared/bot-types'
+import type { LarkNativeProgress } from './lark-native-progress'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import { INITIAL_STATUS_KEY, clearTrailingPatchTimer } from './lark-activity-patch'
@@ -21,7 +23,11 @@ import {
 } from './lark-status-card-patch'
 
 export type LarkTurnContext = LarkDeliveryTarget &
-  LarkTurnActivityState & { inboundMessageId: string }
+  LarkTurnActivityState & {
+    inboundMessageId: string
+    nativeProgressEnabled?: boolean
+    progress?: LarkNativeProgress
+  }
 export type LarkTurnSlot = ActiveTurnSlot<LarkTurnContext, string>
 export type LarkTurnUi = LocalTurnUi<LarkTurnContext, string>
 export type ClaimedLarkStatusCard = {
@@ -51,7 +57,10 @@ export function createLarkTurnUi(p: {
   return new LocalTurnUi<LarkTurnContext, string>({
     now,
     activityThrottleMs: patchThrottleMs,
-    onSlotStop: (s) => clearTrailingPatchTimer(s.meta),
+    onSlotStop: (s) => {
+      clearTrailingPatchTimer(s.meta)
+      s.meta.progress?.finish(true)
+    },
     postStatus: async (s) => {
       const client = getClient(s.accountId)
       const card = buildStatusCard({
@@ -126,6 +135,9 @@ export function openLarkMessageTurn(
       replyToMessageId: routed.isGroup ? replyToMessageId : undefined,
       isGroup: routed.isGroup,
       inboundMessageId: messageId,
+      nativeProgressEnabled:
+        routed.app.region === 'feishu' &&
+        botLarkApps(routed.bot).some((a) => a.appId === appId && a.nativeProgress),
       ...(statusMessageId ? { lastPatchedKey: INITIAL_STATUS_KEY } : {})
     }
   })

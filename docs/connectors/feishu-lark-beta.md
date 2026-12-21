@@ -35,6 +35,12 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
    4. **Version Management & Release:** create a version and publish.
    5. Direct message the app in Lark. If Orca shows a `pair <code>` message, send exactly that message so Orca knows you own the app; the dialog switches to the connected screen once it arrives.
 
+### Native progress (Feishu)
+
+Expand the connected Feishu app under the bot’s **Connectors** and turn on **Show progress in Feishu’s thinking bubble**. It is off by default. On the next task, the native bubble keeps a history of the activity and current plan steps shared with the chat. Anyone who can see the conversation can see that history. Orca sends no private reasoning or raw tool output.
+
+Use **Stop** in the bubble to cancel that turn. The existing status card and final answer still work if the app or client lacks native progress support. For manual setup, keep the `card.action.trigger` callback enabled.
+
 ### Core Verification Checklist
 
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
@@ -74,6 +80,12 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON，将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
 
 > Lark（国际版）目前仅支持上述手动配置，不提供扫码创建。
+
+### 飞书原生进度
+
+在机器人的「连接器」中展开已连接的飞书应用，开启「在飞书原生思考气泡中显示进度」。此选项默认关闭。下一次任务开始后，气泡会保留已向会话公开的操作和当前计划步骤。能看到会话的人都能查看这些记录。Orca 不会发送模型的私有推理或原始工具输出。
+
+点击气泡中的「终止」可停止对应任务。若飞书应用或客户端不支持此功能，原有进度卡片和最终回复仍然可用。手动配置时请保留 `card.action.trigger` 回调。
 
 ### 反馈问题与导出脱敏诊断信息
 

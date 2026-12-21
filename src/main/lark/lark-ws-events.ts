@@ -149,7 +149,11 @@ export function decodeCardActionEvent(appId: string, raw: unknown): LarkCardActi
   const action = asLarkRecord(root.action)
   const context = asLarkRecord(root.context)
   const operatorOpenId = asLarkString(operator?.open_id) ?? ''
-  const openMessageId = asLarkString(context?.open_message_id) ?? asLarkString(root.open_message_id)
+  const actionValue = asLarkRecord(action?.value) ?? {}
+  const openMessageId =
+    asLarkString(context?.open_message_id) ??
+    asLarkString(root.open_message_id) ??
+    (action?.tag === 'cot_stop' ? asLarkString(actionValue.message_id) : undefined)
   const openChatId = asLarkString(context?.open_chat_id) ?? asLarkString(root.open_chat_id)
   if (!operatorOpenId || !openMessageId || !openChatId) {
     return null
@@ -161,7 +165,7 @@ export function decodeCardActionEvent(appId: string, raw: unknown): LarkCardActi
     openChatId,
     token: asLarkString(root.token),
     actionTag: asLarkString(action?.tag),
-    actionValue: asLarkRecord(action?.value) ?? {}
+    actionValue
   }
 }
 

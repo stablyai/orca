@@ -106,6 +106,7 @@ export class LarkHostService {
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
         this.bridge.answerPrompt(prompt, optionId, actorOpenId),
+      onNativeStop: (event) => this.bridge.stopProgress(event),
       onStopRequested: (appId, externalId, openMessageId, turnId) =>
         this.bridge.cancelConversation(appId, externalId, openMessageId, turnId),
       now: deps.now

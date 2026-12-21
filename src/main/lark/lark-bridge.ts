@@ -10,6 +10,8 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
+import * as nativeProgress from './lark-native-progress'
+import type { LarkCardActionEvent } from './lark-ws-events'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
@@ -113,14 +115,14 @@ export class LarkBridge {
   stopWatching(): void {
     this.unwatch?.()
     this.unwatch = null
-    this.turnUi.clearAccount()
+    nativeProgress.clear(this.turnUi)
     clearLarkTopicState()
     this.ackReactions.forget()
     this.drainer.stop()
   }
 
   clearApp(appId: string): void {
-    this.turnUi.clearAccount(appId)
+    nativeProgress.clear(this.turnUi, appId)
     const prefix = `${appId}:`
     ;[...this.replyInThreadDisabled].forEach(
       (k) => k.startsWith(prefix) && this.replyInThreadDisabled.delete(k)
@@ -247,6 +249,10 @@ export class LarkBridge {
     })
   }
 
+  stopProgress(event: LarkCardActionEvent) {
+    return nativeProgress.stop(this.turnUi, event, this.cancelConversation.bind(this))
+  }
+
   cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
     return cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
   }
@@ -264,6 +270,7 @@ export class LarkBridge {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
     }
     const client = this.deps.getClient(parsed.appId)
+    nativeProgress.handle(this.turnUi, client, event)
     if (
       client &&
       (await handleLarkPromptSeamEvent({

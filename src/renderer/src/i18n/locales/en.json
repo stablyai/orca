@@ -34940,6 +34940,8 @@
         "diagnosticsFailed": "Could not export {{service}} diagnostics.",
         "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
         "removeFailed": "Could not remove {{service}}. Try again.",
+        "nativeProgress": "Feishu thinking bubble",
+        "nativeProgressDetail": "Show activity and plan updates as the bot works. Use Stop in the bubble to cancel the turn.",
         "updateCredentials": "Update credentials",
         "failedDetail": "{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed.",
         "disconnectedRetrying": "Disconnected, retrying",

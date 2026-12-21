@@ -34828,6 +34828,8 @@
         "diagnosticsFailed": "无法导出 {{service}} 诊断信息。",
         "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板",
         "removeFailed": "无法移除 {{service}}。请重试。",
+        "nativeProgress": "在飞书原生思考气泡中显示进度",
+        "nativeProgressDetail": "实时显示操作和计划进度。点击气泡中的「终止」可停止本轮任务。",
         "updateCredentials": "更新凭据",
         "failedDetail": "{{service}} 拒绝了已保存的凭据。应用可能已被删除，或其 App Secret 已更改。",
         "disconnectedRetrying": "已断开，正在重试",

@@ -2,7 +2,7 @@
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkStateStore } from './lark-state-store'
-import type { LarkInboundMessageEvent } from './lark-ws-events'
+import type { LarkCardActionEvent, LarkInboundMessageEvent } from './lark-ws-events'
 
 export type LarkBufferedLine = { userId: string; name?: string; text: string }
 
@@ -47,6 +47,7 @@ export type LarkRouterDeps = {
     optionId: string,
     actorOpenId: string
   ) => Promise<boolean>
+  onNativeStop?: (event: LarkCardActionEvent) => Promise<boolean>
   onStopRequested?: (
     appId: string,
     externalId: string,
