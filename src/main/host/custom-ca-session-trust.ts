@@ -57,8 +57,9 @@ export function acquireCustomCaTrust(url: string, caCertificate: string): (() =>
   } catch {
     return null
   }
+  const normalizedCa = normalized
   const hostname = hostnameForUrl(url)
-  if (!hostname || !normalized) {
+  if (!hostname || !normalizedCa) {
     return null
   }
   installCertificateVerifyProc(session.defaultSession)
@@ -67,7 +68,7 @@ export function acquireCustomCaTrust(url: string, caCertificate: string): (() =>
     certificates = new Map()
     activeCertificatesByHost.set(hostname, certificates)
   }
-  certificates.set(normalized, (certificates.get(normalized) ?? 0) + 1)
+  certificates.set(normalizedCa, (certificates.get(normalizedCa) ?? 0) + 1)
   let released = false
   return () => {
     if (released) {
@@ -78,11 +79,11 @@ export function acquireCustomCaTrust(url: string, caCertificate: string): (() =>
     if (!counts) {
       return
     }
-    const remaining = (counts.get(normalized) ?? 0) - 1
+    const remaining = (counts.get(normalizedCa) ?? 0) - 1
     if (remaining > 0) {
-      counts.set(normalized, remaining)
+      counts.set(normalizedCa, remaining)
     } else {
-      counts.delete(normalized)
+      counts.delete(normalizedCa)
     }
     if (counts.size === 0) {
       activeCertificatesByHost.delete(hostname)
