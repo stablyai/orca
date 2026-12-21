@@ -151,6 +151,7 @@ export function BrowserPagePane({
     isActive,
     chromeShortcutScope,
     browserTab,
+    flashFeedback: (label) => zoom.feedbackBadgeRef.current?.flash(label),
     addressBarInputRef,
     guestFocus,
     inputLocked

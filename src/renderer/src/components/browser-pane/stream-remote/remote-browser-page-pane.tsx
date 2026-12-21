@@ -77,6 +77,7 @@ export function RemoteBrowserPagePane({
     isActive,
     chromeShortcutScope,
     browserTab,
+    flashFeedback: (label) => zoom.feedbackBadgeRef.current?.flash(label),
     addressBarInputRef,
     guestFocus
   })

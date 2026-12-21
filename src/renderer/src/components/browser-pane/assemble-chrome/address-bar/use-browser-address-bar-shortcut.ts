@@ -1,5 +1,6 @@
 import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { useEffect, useEffectEvent } from 'react'
+import { translate } from '@/i18n/i18n'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { getLiveBrowserUrl } from '../../describe-page/live-browser-url-registry'
@@ -12,12 +13,14 @@ import type { BrowserChromeShortcutScope } from '../../describe-page/browser-pag
 
 export function useBrowserAddressBarShortcut({
   browserTab,
+  flashFeedback,
   isActive,
   workspaceId,
   chromeShortcutScope,
   focusAddressBarNow
 }: {
   browserTab: Pick<BrowserPage, 'id' | 'url' | 'loading'>
+  flashFeedback: (label: string) => void
   isActive: boolean
   workspaceId: string
   chromeShortcutScope: BrowserChromeShortcutScope
@@ -26,13 +29,13 @@ export function useBrowserAddressBarShortcut({
   const browserTabId = browserTab.id
   const keybindings = useAppStoreKey('keybindings')
 
-  const copyPageUrl = useEffectEvent(() => {
+  const copyPageUrl = useEffectEvent(async () => {
     // The live URL still belongs to the previous document until navigation commits.
     const url = toDisplayUrl(
       browserTab.loading ? browserTab.url : (getLiveBrowserUrl(browserTabId) ?? browserTab.url)
     )
-    if (url) {
-      void copyLinkText(url)
+    if (url && (await copyLinkText(url))) {
+      flashFeedback(translate('components.native-chat.webhookSetup.copiedReceipt', '✓ URL copied'))
     }
   })
 
@@ -42,7 +45,7 @@ export function useBrowserAddressBarShortcut({
     }
     return window.api.ui.onCopyBrowserPageUrl(({ browserPageId }) => {
       if (browserPageId === browserTabId) {
-        copyPageUrl()
+        void copyPageUrl()
       }
     })
   }, [browserTabId, isActive])
@@ -82,7 +85,7 @@ export function useBrowserAddressBarShortcut({
       if (focus) {
         focusAddressBarNow()
       } else if (!event.repeat) {
-        copyPageUrl()
+        void copyPageUrl()
       }
     }
     addAppKeyListener('keydown', handleKeyDown, { first: true })

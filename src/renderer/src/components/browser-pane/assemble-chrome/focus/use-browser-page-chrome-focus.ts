@@ -30,6 +30,7 @@ const GUEST_ATTACH_WAIT_FRAMES = 120
 /** Share chrome/page focus ownership, blank-tab grabs and platform chords across local, client-hosted and streamed panes. */
 export function useBrowserPageChromeFocus({
   browserTab,
+  flashFeedback,
   workspaceId,
   isActive,
   chromeShortcutScope,
@@ -38,6 +39,7 @@ export function useBrowserPageChromeFocus({
   inputLocked = false
 }: {
   browserTab: Pick<BrowserPage, 'id' | 'url' | 'loading'>
+  flashFeedback: (label: string) => void
   workspaceId: string
   isActive: boolean
   chromeShortcutScope: BrowserChromeShortcutScope
@@ -162,6 +164,7 @@ export function useBrowserPageChromeFocus({
 
   useBrowserAddressBarShortcut({
     browserTab,
+    flashFeedback,
     isActive,
     workspaceId,
     chromeShortcutScope,
