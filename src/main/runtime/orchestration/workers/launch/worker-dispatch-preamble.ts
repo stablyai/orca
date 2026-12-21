@@ -148,7 +148,8 @@ Terminals you open with \`${cli} terminal create\` or \`split\` close with this 
 ${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
 ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # ${AGENT_MAIL_QUOTING_RULE}
   # Never use heredocs (<<) or here-strings (<<<). They can hang the shell.
-  # Write multiline text with your file tool and use --body-file, --note-file or --spec-file.
+  # Keep --subject and --question on one line. For a multiline body, note or spec,
+  # use your file tool and pass --body-file, --note-file or --spec-file respectively.
   # Follow the CLI's recovery instructions. If a command may have taken effect,
   # keep the file unchanged and never retry with a new request ID.
 
