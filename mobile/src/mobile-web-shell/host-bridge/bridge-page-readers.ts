@@ -5,6 +5,7 @@ import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../bridge/page-lifecycle/bridge-app-inactive'
 import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed'
+import { workspacePeerRouteRequired } from '../bridge/page-lifecycle/workspace-peer-route-support'
 
 const GROUP_ROUTE_PATHNAME = /^\/h\/[^/]+\/group\/[^/]+\/?$/
 
@@ -26,6 +27,7 @@ export class BridgePageReaders {
   connectorReturnFrames: boolean
   private itemLinks: boolean | undefined
   private relayedGroups: boolean | undefined
+  private workspacePeers: boolean | undefined
 
   constructor(
     previous: BridgeSessionBack | undefined,
@@ -39,6 +41,7 @@ export class BridgePageReaders {
     this.connectorReturnFrames = previous?.connectorReturnFrames === true
     this.itemLinks = established ? previous?.botItemLinks === true : undefined
     this.relayedGroups = established ? previous?.relayedGroupRooms === true : undefined
+    this.workspacePeers = established ? previous?.workspacePeerRoutes === true : undefined
   }
 
   ready(message: Extract<BridgeClientMessage, { type: 'ready' }>): void {
@@ -49,6 +52,7 @@ export class BridgePageReaders {
     this.connectorReturnFrames = message.connectorReturnFrames === true
     this.itemLinks = message.botItemLinks === true
     this.relayedGroups = message.relayedGroupRooms === true
+    this.workspacePeers = message.workspacePeerRoutes === true
   }
 
   reads(frame: BridgeAppFrame['type']): boolean {
@@ -56,6 +60,12 @@ export class BridgePageReaders {
   }
 
   accepts(route: BridgeInitRoute): boolean {
+    if (workspacePeerRouteRequired(route.params ?? {}) && !this.workspacePeers) {
+      if (this.workspacePeers === false) {
+        this.refuse('workspace-peer-routes-unsupported')
+      }
+      return false
+    }
     if (isRelayedGroupRoute(route)) {
       if (this.relayedGroups === undefined) {
         return false
@@ -86,7 +96,8 @@ export class BridgePageReaders {
       ...(this.appResumedFrames ? { appResumedFrames: true as const } : {}),
       ...(this.connectorReturnFrames ? { connectorReturnFrames: true as const } : {}),
       ...(this.itemLinks ? { botItemLinks: true as const } : {}),
-      ...(this.relayedGroups ? { relayedGroupRooms: true as const } : {})
+      ...(this.relayedGroups ? { relayedGroupRooms: true as const } : {}),
+      ...(this.workspacePeers ? { workspacePeerRoutes: true as const } : {})
     }
   }
 }

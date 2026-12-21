@@ -7,6 +7,9 @@ import {
   type PendingHostStackNavigation
 } from './host-stack-navigation'
 import { WorkspacePeerContext } from './workspace-peer-route'
+import { useWorkspacePeerRouteSupport } from './use-workspace-peer-route-support'
+import { workspacePeerRouteRequired } from '../mobile-web-shell/bridge/page-lifecycle/workspace-peer-route-support'
+import { workspaceExecutionHostsMatch } from './route-param-reader'
 
 // One root navigator needs one pending transition so Resume and Tasks pushes can cancel each other.
 let pendingNavigation: PendingHostStackNavigation | null = null
@@ -28,6 +31,7 @@ export function useOpenHostStackRoute(
   )
   const router = useRouter()
   const peer = useContext(WorkspacePeerContext)
+  const supportsPeerRoutes = useWorkspacePeerRouteSupport()
   // Unmount may cancel only its own transition, never another screen’s notification push.
   const armedRef = useRef<PendingHostStackNavigation | null>(null)
 
@@ -44,24 +48,30 @@ export function useOpenHostStackRoute(
 
   return useCallback(
     (hostId, target) => {
+      const destination =
+        peer?.expectedPeerFingerprint &&
+        peer.hostId === hostId &&
+        workspaceExecutionHostsMatch(peer.executionHost, target.params.executionHost) &&
+        !target.params.expectedPeerFingerprint
+          ? {
+              ...target,
+              params: { ...target.params, expectedPeerFingerprint: peer.expectedPeerFingerprint }
+            }
+          : target
+      if (workspacePeerRouteRequired(destination.params) && !supportsPeerRoutes) {
+        console.warn('[page-bridge] workspace peer routes need a newer mobile app')
+        return
+      }
       pendingNavigation = coordinateHostStackNavigation(
         pendingNavigation,
         navigation,
         router,
         hostId,
-        peer?.expectedPeerFingerprint &&
-          peer.hostId === hostId &&
-          peer.executionHost === target.params.executionHost &&
-          !target.params.expectedPeerFingerprint
-          ? {
-              ...target,
-              params: { ...target.params, expectedPeerFingerprint: peer.expectedPeerFingerprint }
-            }
-          : target,
+        destination,
         openInHostDocument
       )
       armedRef.current = pendingNavigation
     },
-    [navigation, openInHostDocument, router, peer]
+    [navigation, openInHostDocument, router, peer, supportsPeerRoutes]
   )
 }

@@ -39,4 +39,8 @@ it('keeps an existing pin for unverified opens and requires an exact peer for ve
     `${href}&expectedPeerFingerprint=replacement`
   )
   expect(workspacePeerHref(href, { ...pinned, hostId: 'other' })).toBe(href)
+  const wsl = '/h/seed/session/workspace?executionHost=runtime%3Awsl%3AUbuntu'
+  expect(workspacePeerHref(wsl, { ...pinned, executionHost: 'runtime:wsl%3AUbuntu' })).toBe(
+    `${wsl}&expectedPeerFingerprint=original`
+  )
 })

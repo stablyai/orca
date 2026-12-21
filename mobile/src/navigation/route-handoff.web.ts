@@ -15,6 +15,10 @@ import { stringifyRouteHref, type RouterHref } from './route-href'
 import { useBackClaim } from './use-back-claim.web'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
+import {
+  BRIDGE_WORKSPACE_PEER_ROUTES_GRANT,
+  workspacePeerHrefRequired
+} from '../mobile-web-shell/bridge/page-lifecycle/workspace-peer-route-support'
 
 function pathnameOf(href: string): string {
   const cut = href.search(/[?#]/)
@@ -97,6 +101,13 @@ export function handOffRoute(
   report: (reason: RouteHandoffRefusal, target: string) => void,
   replace = false
 ): RouteHandoffOutcome {
+  if (
+    workspacePeerHrefRequired(target) &&
+    !(client.getShellSession()?.grants.native ?? []).includes(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT)
+  ) {
+    report('shell-refused', target)
+    return 'refused'
+  }
   return servedHere(client, target) ? 'local' : postRouteToShell(client, target, report, replace)
 }
 
