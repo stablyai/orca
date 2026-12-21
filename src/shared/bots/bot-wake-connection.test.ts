@@ -46,6 +46,7 @@ const BOT_FIELD_WAKE_CLASSIFICATION: Record<keyof Bot, 'wake' | 'other'> = {
   projectId: 'other',
   projectSecretGrants: 'other',
   sidebarOrder: 'other',
+  pinnedAt: 'other',
   chatSessionId: 'other',
   chatStartedAt: 'other',
   chatAgent: 'other',
