@@ -10,8 +10,10 @@ import { SessionLaunchNote } from './session-launch-note'
 import { SessionRepaintNudge } from './session-repaint-nudge'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
+import { assertSessionInputOpen } from './session-input-path'
 
 export abstract class SessionProcessInspection {
+  abstract readonly sessionId: string
   /** Main's launch note for this process; Session feeds it the output that can retire it. */
   readonly launchNote = new SessionLaunchNote()
 
@@ -114,12 +116,15 @@ export abstract class SessionProcessInspection {
     return this._lastActivityAt
   }
 
-  prepareInput(): Promise<void> | undefined {
-    return this.isAlive
-      ? this.focusReport.prepareInput(this.recoveryBarrier.focusReportingArming, (data) =>
-          this.subprocess.write(data)
-        )
-      : undefined
+  async prepareInput(): Promise<void> {
+    assertSessionInputOpen(this)
+    if (this.isAlive) {
+      await this.focusReport.prepareInput(this.recoveryBarrier.focusReportingArming, (data) => {
+        this.subprocess.write(data)
+        assertSessionInputOpen(this)
+      })
+      assertSessionInputOpen(this)
+    }
   }
 
   protected noteOutput(): void {

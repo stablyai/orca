@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeTerminalWriteOptions } from './runtime-terminal-writer'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 
 export type TerminalInputSource = 'desktop' | 'programmatic' | 'mobile' | 'legacy'
 export class TerminalInputPausedError extends Error {}
@@ -56,25 +57,32 @@ export function createTerminalWriteGuards(
     if (options.signal?.aborted) {
       throw new Error('request_aborted')
     }
-    if (getGeneration(ptyId) !== preparation?.generation) {
+    if (!preparation) {
+      return
+    }
+    if (getGeneration(ptyId) !== preparation.generation) {
       throw new Error('terminal_handle_stale')
     }
     if (reserved && options.reserveWrite && runtime.getDriver(ptyId) !== preparation?.floor) {
-      throw new Error('mobile_input_floor_unavailable')
+      throw new Error('terminal_not_writable')
     }
   }
   return {
     ...options,
     beforeWrite: async (ptyId, data) => {
+      assertCurrent(ptyId)
       if (!preparation) {
-        if (options.signal?.aborted) {
-          throw new Error('request_aborted')
-        }
         const generation = getGeneration(ptyId)
         reserve(ptyId)
         reserved = true
         preparation = { generation, floor: runtime.getDriver(ptyId) }
-        await prepareInput(ptyId)
+        try {
+          await waitForPromiseWithSignal(Promise.resolve(prepareInput(ptyId)), options.signal)
+        } catch (cause) {
+          assertCurrent(ptyId)
+          // Only a focus report may have reached the PTY; the keyboard bytes were never dispatched.
+          throw new Error('terminal_not_writable', { cause })
+        }
       }
       assertCurrent(ptyId)
       await options.beforeWrite?.(ptyId, data)
