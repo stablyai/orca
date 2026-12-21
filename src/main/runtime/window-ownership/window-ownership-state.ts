@@ -23,14 +23,13 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import { sharedParentWindowKeyOfClaims } from '../../../shared/window-ownership/window-claim-batch-mutations'
 import {
-  desiredOwners,
   diffWorkspaceOwners,
   ownerByWorkspaceRecord,
   type OwnershipWorkspaceRow,
   type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
-import { normalizeMembershipInput } from './window-ownership-validation'
+import { normalizeMembershipInput, planWindowMembership } from './window-ownership-validation'
 import {
   persistedParentOf,
   splitByWorkspaceOf,
@@ -247,10 +246,7 @@ export class WindowOwnershipState {
     readonly diff: WorkspaceOwnerDiff
   } {
     const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-    const roots = hasMembershipClaim(windows)
-      ? resolveWindowClaimMembershipRoots(membershipInput, windows)
-      : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-    const desired = desiredOwners(windows, rows, roots)
+    const { roots, desired } = planWindowMembership(windows, membershipInput, this.applied)
     const diff = diffWorkspaceOwners(this.applied, desired)
     return { rows, roots, desired, diff }
   }

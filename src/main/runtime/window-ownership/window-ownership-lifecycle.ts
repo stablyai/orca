@@ -1,8 +1,4 @@
 import {
-  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
-  resolveWindowClaimMembershipRoots
-} from '../../../shared/window-ownership/project-membership-roots'
-import {
   dropAllBotClaims,
   dropClaimsForItemGone,
   pruneStaleClaimsForRows,
@@ -14,18 +10,14 @@ import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   cloneWindowClaim,
-  hasMembershipClaim,
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import {
-  desiredOwners,
-  diffWorkspaceOwners
-} from '../../../shared/window-ownership/window-owner-resolution'
+import { diffWorkspaceOwners } from '../../../shared/window-ownership/window-owner-resolution'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
-import { normalizeMembershipInput } from './window-ownership-validation'
+import { normalizeMembershipInput, planWindowMembership } from './window-ownership-validation'
 import { groupOwnersOfClaims } from './window-group-ownership'
 import type { WindowGroupOwnership } from './window-group-service'
 
@@ -56,12 +48,10 @@ export function applyRestoreReserveToState(
     state.syncHasClaims()
     return
   }
-  const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-  const roots = hasMembershipClaim(windowClaims)
-    ? resolveWindowClaimMembershipRoots(membershipInput, windowClaims)
-    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
+  const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
+  const { roots, desired } = planWindowMembership(windowClaims, membershipInput, state.applied)
   state.syncParentWindowKeys(roots)
-  state.applied = desiredOwners(windowClaims, rows, roots)
+  state.applied = desired
   // §8 step 2: reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
   state.publishStateChanged(ports)
@@ -115,10 +105,8 @@ export function reconcileNewProjectWorkspacesSync(
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
-  const roots = hasMembershipClaim(pruned.windows)
-    ? resolveWindowClaimMembershipRoots(membershipInput, pruned.windows)
-    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-  const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
+  const { desired } = planWindowMembership(pruned.windows, membershipInput, state.applied)
+  const diff = diffWorkspaceOwners(state.applied, desired)
   const committedCount = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
   const hasRemainingLiveChange =
     diff.changes.length > committedCount &&
@@ -250,11 +238,9 @@ export async function runMembershipReconcile(params: {
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
-  const roots = hasMembershipClaim(pruned.windows)
-    ? resolveWindowClaimMembershipRoots(membershipInput, pruned.windows)
-    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
+  const { roots, desired } = planWindowMembership(pruned.windows, membershipInput, state.applied)
   const parentChanged = state.syncParentWindowKeys(roots)
-  const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
+  const diff = diffWorkspaceOwners(state.applied, desired)
   // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce (F8/R3).
   const committedImmediate = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
   const hasRemainingLiveChange =

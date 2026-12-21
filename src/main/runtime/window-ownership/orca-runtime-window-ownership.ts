@@ -93,9 +93,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       this.getOwnershipLayoutStream().invalidatePartitionExclusion(hostId)
     )
     this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
-    const membershipScan = new WindowMembershipScan(
-      (workspace) => this.windowOwnership.ownerOf(workspace) !== MAIN_WINDOW_KEY
-    )
+    const membershipScan = new WindowMembershipScan()
     this.windowOwnership.setPorts({
       layout: {
         publishOwnerChange: (workspaces) => {

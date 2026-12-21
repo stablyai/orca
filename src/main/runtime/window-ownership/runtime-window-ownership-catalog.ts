@@ -69,7 +69,7 @@ export function createRuntimeWindowOwnershipCatalog(
 
   return {
     getMembershipInput() {
-      const { store, rows, installationIdByStoreKey, pairedMetaByIdentity } =
+      const { store, rows, installationIdByStoreKey, pairedMetaByIdentity, unavailableWorktrees } =
         collectUnfilteredCatalogRows(deps, deps.membershipScan)
       const lineageById = store?.getAllWorktreeLineage?.() ?? {}
       const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
@@ -88,6 +88,7 @@ export function createRuntimeWindowOwnershipCatalog(
       )
       return {
         rows,
+        unavailableWorktrees,
         lineageById,
         crossStoreLineage,
         folderRecordOf: (row) => {

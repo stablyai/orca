@@ -19,6 +19,7 @@ import {
 } from '../../../shared/workspace/identity/workspace-scope'
 import { OWN_LINEAGE_STORE_KEY } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import type { WorkspaceLineageEdge } from '../../../shared/worktree/lineage-types'
+import { isNonProjectWorkspaceRow } from '../../../shared/window-ownership/project-membership-roots'
 import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
 import type { Worktree } from '../../../shared/worktree/types'
 import { prunePendingWorktreesForItemGone } from './runtime-window-ownership-bot-catalog'
@@ -28,19 +29,28 @@ import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
 export const rowHostOf = (hostId?: string | null): ExecutionHostId =>
   normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
 
-// The fallback catalog is absent during a Git scan. Only membership can reuse its last rows.
+// Keep the previous identities for ownership, but never use old rows to resolve new lineage.
 export class WindowMembershipScan {
   private source?: readonly Worktree[]
   private remaining?: Map<WorkspaceIdentity, Worktree>
-
-  constructor(readonly isAssigned: (workspace: WorkspaceIdentity) => boolean) {}
 
   read(scan: readonly Worktree[] | undefined): Iterable<Worktree> {
     if (scan && scan !== this.source) {
       this.source = scan
       this.remaining = undefined
     }
-    return this.remaining?.values() ?? this.source ?? []
+    return scan ? (this.remaining?.values() ?? scan) : []
+  }
+
+  missingFrom(seen: ReadonlySet<WorkspaceIdentity>): ReadonlySet<WorkspaceIdentity> {
+    const missing = new Set<WorkspaceIdentity>()
+    for (const row of this.remaining?.values() ?? this.source ?? []) {
+      const identity = workspaceIdentityOf(rowHostOf(row.hostId), row.id)
+      if (!seen.has(identity) && !isNonProjectWorkspaceRow(row)) {
+        missing.add(identity)
+      }
+    }
+    return missing
   }
 
   remove(event: ItemGoneEvent, scan: readonly Worktree[] | undefined): void {
@@ -80,12 +90,6 @@ export function collectUnfilteredCatalogRows(
   for (const wt of localWorktrees) {
     const hostId = rowHostOf(wt.hostId)
     const identity = workspaceIdentityOf(hostId, wt.id)
-    if (
-      !current &&
-      (!membershipScan?.isAssigned(identity) || parseWorkspaceKey(wt.id)?.type === 'folder')
-    ) {
-      continue
-    }
     const pending = pendingCreated?.get(identity)
     // Scan rows stay authoritative once they carry the fresh instanceId; only supersede when a stale scan predates a re-create (Decision 5).
     const row =
@@ -142,7 +146,8 @@ export function collectUnfilteredCatalogRows(
     }
   }
 
-  return { store, rows, installationIdByStoreKey, pairedMetaByIdentity }
+  const unavailableWorktrees = current ? undefined : membershipScan?.missingFrom(seen)
+  return { store, rows, installationIdByStoreKey, pairedMetaByIdentity, unavailableWorktrees }
 }
 
 export function findCatalogWorkspaceRow(
