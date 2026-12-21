@@ -31,7 +31,7 @@ export async function readClipboardPasteContent(
     }
     throw error
   })
-  const text = await assertClipboardTextWithinLimitWithYield(plain, options)
+  const text = await assertClipboardTextWithinLimitWithYield(plain ?? '', options)
   if (textOnly) {
     return { text, filePaths: [], linkHtml: '', hasImage: null }
   }
@@ -45,6 +45,9 @@ export async function readClipboardPasteContent(
           return ''
         })
     : ''
+  if (plain === null && !linkHtml) {
+    throw new Error(CLIPBOARD_READ_INTERRUPTED_ERROR)
+  }
   const content = { text, filePaths, linkHtml, clipboardChangeCount }
   if (!shouldProbeClipboardPasteImage(options.imageProbe, text, filePaths, process.platform)) {
     return { ...content, hasImage: null }

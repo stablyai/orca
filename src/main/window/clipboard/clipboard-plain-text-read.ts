@@ -24,19 +24,16 @@ function decodeUtf8Text(buffer: Buffer): string {
 export async function readClipboardPlainText(
   clipboard: ClipboardTextReader,
   allowAlternateFormats = false
-): Promise<string> {
-  let textError: unknown
-  try {
-    const text = await clipboard.readText()
-    if (text || process.platform !== 'darwin') {
-      return text
-    }
-  } catch (error) {
+): Promise<string | null> {
+  const text = await clipboard.readText().catch((error) => {
     if (!allowAlternateFormats) {
       throw error
     }
     throwIfClipboardReadInterrupted(error)
-    textError = error
+    return null
+  })
+  if (text || process.platform !== 'darwin') {
+    return text
   }
   // A copied image or file can carry a source URL; paste must keep treating it as an image or file.
   if (
@@ -51,8 +48,6 @@ export async function readClipboardPlainText(
       return fallback
     }
   }
-  if (textError) {
-    throw textError
-  }
-  return ''
+  // Null means the owner promised text but failed to deliver it.
+  return text
 }

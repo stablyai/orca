@@ -85,11 +85,14 @@ export async function pasteTerminalClipboard({
       onTextPasteError?.(error)
       return { status: 'skipped', reason: 'text-too-large' }
     }
-    // A newer copy must not supply an image for the previous paste.
     if (isClipboardReadInterruptedError(error)) {
-      return { status: 'skipped', reason: 'text-paste-failed' }
+      if (!copiedFiles || eventCopiedFilePaths.length === 0) {
+        return { status: 'skipped', reason: 'text-paste-failed' }
+      }
+      // Keep the event's paths without looking for an image on the replacement clipboard.
+      content.hasImage = false
     }
-    // Image-only clipboards can reject text reads; still try the screenshot path.
+    // Other read failures can still fall through to the screenshot path.
   }
   const { text } = content
   const copiedFilePaths = content.filePaths.length > 0 ? content.filePaths : eventCopiedFilePaths

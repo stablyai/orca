@@ -139,6 +139,10 @@ export function useNativeChatComposerPaste({
             })
           },
           (error) => {
+            if (isClipboardReadInterruptedError(error)) {
+              void continueFiles(chips.transfer())
+              return
+            }
             chips.reserved.forEach(({ chipId }) => dropImagePaste(chipId))
             if (canPaste()) {
               setNativeChatPasteFailure(setNotice, error)
