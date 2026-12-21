@@ -40,6 +40,20 @@ export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
   '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
 ] as const
 
+// Adding a project and polling its processes otherwise load the workspace and misc domains.
+export const PACKED_BACKEND_REPO_CREATION_CHUNK = 'packed-backend-lazy-repo-creation'
+export const REPO_CREATION_ROOT_SUFFIXES = [
+  '/src/main/ipc/repos/repo-creation-handlers.ts'
+] as const
+export const PACKED_BACKEND_WORKTREE_PS_CHUNK = 'packed-backend-lazy-worktree-ps'
+export const WORKTREE_PS_ROOT_SUFFIXES = [
+  '/src/main/runtime/rpc/methods/workspaces/worktree-catalog-methods.ts',
+  '/src/main/runtime/workspaces/process-listing/runtime-worktree-agent-sources.ts',
+  '/src/main/runtime/workspaces/process-listing/runtime-worktree-ps-activity.ts',
+  '/src/main/runtime/workspaces/process-listing/runtime-worktree-ps-unverifiable-terminals.ts',
+  '/src/main/runtime/workspaces/process-listing/runtime-worktree-agent-row-waits.ts'
+] as const
+
 // @xterm/headless and the emulators built on it load with the first terminal; in node-daemon they would also load its relay code.
 export const TERMINAL_EMULATION_CHUNK = 'node-daemon-emulation'
 export const TERMINAL_EMULATION_ROOT_SUFFIXES = [
@@ -141,6 +155,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/jira/client.ts',
   '/src/main/ipc/pty/ipc/pty-management.ts',
   '/src/main/ipc/ephemeral-vm/ephemeral-vm.ts',
+  '/src/main/ephemeral-vm/workspace-lifecycle-result.ts',
   '/src/main/ipc/crash-reporting/crash-reporting.ts',
   '/src/main/ipc/rate-limits.ts',
   '/src/main/ipc/keybindings.ts',

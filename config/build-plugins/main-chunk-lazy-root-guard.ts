@@ -3,7 +3,11 @@ import {
   AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
   ORCHESTRATION_DB_ROOT_SUFFIXES,
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
-  PACKED_BACKEND_ORCHESTRATION_DB_CHUNK
+  PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
+  PACKED_BACKEND_REPO_CREATION_CHUNK,
+  PACKED_BACKEND_WORKTREE_PS_CHUNK,
+  REPO_CREATION_ROOT_SUFFIXES,
+  WORKTREE_PS_ROOT_SUFFIXES
 } from './main-chunk-classification-rules'
 import {
   normalizeModulePath,
@@ -27,6 +31,18 @@ const ISOLATED_LAZY_CHUNKS = [
     roots: ORCHESTRATION_DB_ROOT_SUFFIXES,
     rootsName: 'ORCHESTRATION_DB_ROOT_SUFFIXES',
     why: 'A profile with an orchestration database loads only the database class graph.'
+  },
+  {
+    name: PACKED_BACKEND_REPO_CREATION_CHUNK,
+    roots: REPO_CREATION_ROOT_SUFFIXES,
+    rootsName: 'REPO_CREATION_ROOT_SUFFIXES',
+    why: 'Adding a project should not load unrelated workspace services.'
+  },
+  {
+    name: PACKED_BACKEND_WORKTREE_PS_CHUNK,
+    roots: WORKTREE_PS_ROOT_SUFFIXES,
+    rootsName: 'WORKTREE_PS_ROOT_SUFFIXES',
+    why: 'Polling worktree processes should not load unrelated services.'
   },
   {
     name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}terminal-rpc`,

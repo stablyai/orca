@@ -33,7 +33,6 @@ import {
   WorktreeTeardownMissingTerminalsParams,
   WorktreeResolveCallerParent
 } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
-import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
@@ -49,7 +48,6 @@ import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/cr
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 
 export const WORKTREE_METHODS = [
-  ...WORKTREE_CATALOG_METHODS,
   defineMethod({
     name: 'worktree.teardownMissingTerminals',
     ...notShared('workspace'),
