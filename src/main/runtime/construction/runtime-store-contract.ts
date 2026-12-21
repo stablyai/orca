@@ -302,5 +302,6 @@ export type RuntimeStore = {
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
   ) => unknown
   updateSettingsAndFlush?: Store['updateSettingsAndFlush']
+  isWritesFrozen?: Store['isWritesFrozen']
   onSettingsChanged?: Store['onSettingsChanged']
 }

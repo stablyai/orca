@@ -17,16 +17,22 @@ let pendingProof: Promise<void> | null = null
 
 export const pendingAgentHookBirthProof = (): Promise<void> | null => pendingProof
 
+const dispatchedHeldHermesRepairs = new WeakMap<Promise<void>, WeakSet<object>>()
+
+export function claimHeldHermesRepair(proof: Promise<void>, owner: object): boolean {
+  const owners = dispatchedHeldHermesRepairs.get(proof) ?? new WeakSet<object>()
+  dispatchedHeldHermesRepairs.set(proof, owners)
+  if (owners.has(owner)) {
+    return false
+  }
+  owners.add(owner)
+  return true
+}
+
 export function isHookStartupQuitting(store?: Pick<BirthProofStore, 'isWritesFrozen'>): boolean {
   return Boolean(
     isHostShuttingDown() || quitTeardownStartGate.hasStarted() || store?.isWritesFrozen?.()
   )
-}
-
-export function runSyncOrAfterAgentHookBirthProof<T>(run: () => Promise<T>): Promise<T>
-export function runSyncOrAfterAgentHookBirthProof<T>(run: () => T): T | Promise<T>
-export function runSyncOrAfterAgentHookBirthProof<T>(run: () => T | Promise<T>): T | Promise<T> {
-  return pendingProof ? pendingProof.then(run) : run()
 }
 
 function trackAgentHookBirthProof(proof: Promise<void>): Promise<void> {
@@ -142,7 +148,10 @@ export function startAgentHookBirthProof(
       if (footprint === 'absent' && !isHookStartupQuitting(store)) {
         await store.updateSettingsAndFlush(
           { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION },
-          { shouldUpdate: (current) => current.agentHookAdmission === undefined }
+          {
+            shouldUpdate: (current) =>
+              current.agentHookAdmission === undefined && !isHookStartupQuitting(store)
+          }
         )
       }
     })
