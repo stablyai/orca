@@ -10,7 +10,16 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
 
     if (mode === 'desktop') {
       if (this.savedPhoneFitBaseline(ptyId)) {
-        return this.reclaimTerminalForDesktop(ptyId)
+        const restored = await this.reclaimTerminalForDesktop(ptyId)
+        // Mobile learns the mode from its subscription even if the provider refused the resize.
+        if (
+          !restored &&
+          this.getMobileDisplayMode(ptyId) === mode &&
+          this.savedPhoneFitBaseline(ptyId)
+        ) {
+          this.notifyMobileModeChange(ptyId, mode)
+        }
+        return restored
       }
       // Clear fitted flags for future auto toggles, but retain them for rollback if resize fails.
       const clearedFitSubscribers = inner
@@ -35,16 +44,7 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
           }
         }
       } else {
-        // Nothing was fitted or held — emit a mode-change resize event so
-        // the mobile client still learns the toggle landed.
-        const size = this.getTerminalSize(ptyId)
-        this.notifyTerminalResize(ptyId, {
-          cols: size?.cols ?? 0,
-          rows: size?.rows ?? 0,
-          displayMode: 'desktop',
-          reason: 'mode-change',
-          seq: this.layouts.get(ptyId)?.seq
-        })
+        this.notifyMobileModeChange(ptyId, mode)
       }
     } else {
       // Auto fits only a measured subscriber that has not yet been fitted.
@@ -56,17 +56,20 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
           return !this.terminalFitOverrides.has(ptyId)
         }
       }
-      // Publish mode changes even at identical geometry, carrying current seq for mobile stale-event filtering.
-      const size = this.getTerminalSize(ptyId)
-      this.notifyTerminalResize(ptyId, {
-        cols: size?.cols ?? 0,
-        rows: size?.rows ?? 0,
-        displayMode: 'auto',
-        reason: 'mode-change',
-        seq: this.layouts.get(ptyId)?.seq
-      })
+      this.notifyMobileModeChange(ptyId, mode)
     }
     return !this.terminalFitOverrides.has(ptyId)
+  }
+
+  private notifyMobileModeChange(ptyId: string, displayMode: 'desktop' | 'auto'): void {
+    const size = this.getTerminalSize(ptyId)
+    this.notifyTerminalResize(ptyId, {
+      cols: size?.cols ?? 0,
+      rows: size?.rows ?? 0,
+      displayMode,
+      reason: 'mode-change',
+      seq: this.layouts.get(ptyId)?.seq
+    })
   }
 
   // Mirror accepted external PTY geometry so hidden-output restore parses at the same width.

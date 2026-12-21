@@ -39,6 +39,7 @@ async function restartedPhoneFit(measureBeforeRestart = false) {
   const layout = terminalLayoutSnapshotSchema.parse(first.session().terminalLayoutsByTabId[TAB_ID])
   const { runtime, setSession, session } = await setupMainOwnedWorkspace()
   setSession({ ...session(), terminalLayoutsByTabId: { [TAB_ID]: layout } })
+  let refuse = false
   let grid = { cols: 45, rows: 20 }
   runtime.setPtyController({
     write: () => true,
@@ -46,11 +47,22 @@ async function restartedPhoneFit(measureBeforeRestart = false) {
     getForegroundProcess: async () => null,
     getSize: () => grid,
     resize: (_, cols, rows) => {
+      if (refuse) {
+        refuse = false
+        return false
+      }
       grid = { cols, rows }
       return true
     }
   })
-  return { runtime, size: () => grid, session }
+  return {
+    runtime,
+    size: () => grid,
+    session,
+    refuseNextResize: () => {
+      refuse = true
+    }
+  }
 }
 
 describe('phone fit hold with a remote desktop viewer attached', () => {
@@ -138,6 +150,21 @@ describe('phone fit hold with a remote desktop viewer attached', () => {
     expect(size()).toEqual({ cols: 45, rows: 20 })
     expect(await runtime.reclaimTerminalForDesktop(PTY_A)).toBe(true)
     expect(size()).toEqual({ cols: 130, rows: 40 })
+  })
+
+  it('reports the actual grid and keeps Restore available after a refused desktop resize', async () => {
+    const { runtime, refuseNextResize, size } = await restartedPhoneFit()
+    await runtime.handleMobileSubscribe(PTY_A, 'phone')
+    const events: unknown[] = []
+    runtime.subscribeToTerminalResize(PTY_A, (event) => events.push(event))
+    refuseNextResize()
+    runtime.setMobileDisplayMode(PTY_A, 'desktop')
+    expect(await runtime.applyMobileDisplayMode(PTY_A)).toBe(false)
+    expect(events).toEqual([
+      expect.objectContaining({ cols: 45, rows: 20, displayMode: 'desktop', reason: 'mode-change' })
+    ])
+    expect(await runtime.reclaimTerminalForDesktop(PTY_A)).toBe(true)
+    expect(size()).toEqual({ cols: 120, rows: 32 })
   })
 
   it('clears the saved phone hold when the desktop takes the same grid', async () => {
