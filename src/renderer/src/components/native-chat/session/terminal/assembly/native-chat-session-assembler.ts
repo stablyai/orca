@@ -1,5 +1,6 @@
 import {
   isTextBlock,
+  NATIVE_CHAT_ROLES,
   NATIVE_CHAT_SOURCE_PRIORITY,
   type NativeChatMessage,
   type NativeChatSession,
@@ -33,6 +34,21 @@ export type AssembleNativeChatSessionInput = {
   error?: string
 }
 
+const TOOL_RESULT_PREFIX = 'tool::result:'
+const TURN_PREFIXES = ['turn:', ...NATIVE_CHAT_ROLES.map((role) => `${role}:`)]
+
+// Hash the original output string unless it could collide with another turn's key.
+function outputKey(output: string): string {
+  return TURN_PREFIXES.some((prefix) => output.startsWith(prefix))
+    ? TOOL_RESULT_PREFIX + output
+    : output
+}
+
+// A multi-block row can have the same key as a single result.
+function toolKey(key: string): string {
+  return key.startsWith(TOOL_RESULT_PREFIX) ? outputKey(key.slice(TOOL_RESULT_PREFIX.length)) : key
+}
+
 // Deduplicate explicit turn ids or normalized content only across sources; omit timestamps because scrape copies lack them.
 function turnKey(message: NativeChatMessage): string {
   if (message.turnId) {
@@ -41,7 +57,16 @@ function turnKey(message: NativeChatMessage): string {
   const first = message.blocks[0]
   if (message.blocks.length === 1 && first?.type === 'text' && typeof first.text === 'string') {
     const text = normalizeTurnText(first.text)
-    return `${message.role}:${text}:`
+    const key = `${message.role}:${text}:`
+    return message.role === 'tool' ? toolKey(key) : key
+  }
+  if (
+    message.role === 'tool' &&
+    message.blocks.length === 1 &&
+    first?.type === 'tool-result' &&
+    typeof first.output === 'string'
+  ) {
+    return outputKey(first.output)
   }
   const texts: string[] = []
   for (const block of message.blocks) {
@@ -50,7 +75,8 @@ function turnKey(message: NativeChatMessage): string {
     }
   }
   // Digest non-text blocks so distinct tool-only turns cannot share an empty-content key.
-  return `${message.role}:${normalizeTurnText(texts.join(' '))}:${nonTextBlockDigest(message)}`
+  const key = `${message.role}:${normalizeTurnText(texts.join(' '))}:${nonTextBlockDigest(message)}`
+  return message.role === 'tool' ? toolKey(key) : key
 }
 
 function normalizeTurnText(text: string): string {

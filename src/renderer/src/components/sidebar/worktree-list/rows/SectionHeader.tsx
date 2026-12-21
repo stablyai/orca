@@ -359,7 +359,9 @@ export function renderWorktreeSectionHeaderRow(
                     hostId={projectGroupHostIdForHeader}
                     onDelete={ctx.onDeleteProjectGroup}
                   />
-                  {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
+                  {isRepoHeader ? (
+                    <RepoScanUnavailableIndicator repo={row.repo!} headerHostId={row.hostId} />
+                  ) : null}
                 </div>
               </div>
             </div>

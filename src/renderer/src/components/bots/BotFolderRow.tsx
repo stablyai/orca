@@ -155,12 +155,10 @@ export function BotFolderRow({
             // Wider than a bot row on the left; the padding keeps its icon on the bots' edge.
             className={cn(
               BOT_SIDEBAR_ROW_CLASS_NAME,
-              'group/folder worktree-sidebar-card-hover ml-0 pl-2.25',
-              onPointerDown && 'cursor-grab active:cursor-grabbing'
+              'group/folder ml-0 pl-2.25 hover:bg-worktree-sidebar-accent'
             )}
             data-bot-folder-header=""
             data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
-            title={folder.name}
             onPointerDown={onPointerDown}
             onClick={() =>
               void saveFolders((l) => ({

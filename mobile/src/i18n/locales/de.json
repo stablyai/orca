@@ -10329,6 +10329,13 @@
     "closedNotesQuestion": "Was hast du gerade gemacht? (optional)",
     "notSent": "Absturzbericht nicht gesendet. Prüfe deine Verbindung und versuche es erneut.",
     "sendReport": "Bericht senden",
+    "test": {
+      "title": "Absturztest",
+      "message": "Zum Prüfen von Absturzberichten. Jeder Test löst absichtlich einen Fehler in der App aus.",
+      "screen": "Fehler auf diesem Bildschirm auslösen",
+      "native": "Nativen Code zum Absturz bringen",
+      "app": "App zum Absturz bringen"
+    },
     "dontSend": "Nicht senden"
   }
 }
