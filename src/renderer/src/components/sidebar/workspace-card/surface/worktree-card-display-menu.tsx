@@ -23,7 +23,11 @@ const TRACKERS = ['issue', 'linear-issue', 'jira-issue'] as const satisfies Card
 const MORE_DETAILS = ['ports', 'host', 'automation', 'cli'] as const satisfies CardDisplayChoiceId[]
 const MENU_WIDTH = 'w-max min-w-44 max-w-56'
 
-type CardSetting = 'worktreeCardDetailsRow' | 'worktreeCardProjectBadge' | 'worktreeCardProjectName'
+type CardSetting =
+  | 'worktreeCardDetailsRow'
+  | 'worktreeCardProjectBadge'
+  | 'worktreeCardProjectName'
+  | 'compactSidebarDensity'
 
 const keepOpen = (event: Event): void => event.preventDefault()
 
@@ -54,12 +58,16 @@ function PropertyRow({
 
 function SettingRow({
   setting,
+  defaultValue = true,
   children
 }: {
   setting: CardSetting
+  defaultValue?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
-  const checked = useAppStoreKey('settings', (settings) => settings?.[setting] !== false)
+  const checked = useAppStoreKey('settings', (settings) =>
+    defaultValue ? settings?.[setting] !== false : settings?.[setting] === true
+  )
   return (
     <DropdownMenuCheckboxItem
       checked={checked}
@@ -141,6 +149,9 @@ export function WorktreeCardDisplayMenuItem({
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className={MENU_WIDTH} data-workspace-board-preserve-open={boardAttr}>
         <Section label={t('sidebar.cardDisplay.workspace', 'Workspace')} first>
+          <SettingRow setting="compactSidebarDensity" defaultValue={false}>
+            {t('sidebar.cardDisplay.compactDensity', 'Compact density')}
+          </SettingRow>
           {isV1Card ? (
             <SettingRow setting="worktreeCardDetailsRow">
               {t('sidebar.cardSlot.detailsRow', 'Details row')}

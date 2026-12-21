@@ -3,10 +3,12 @@ import type { VirtualItem } from '@tanstack/react-virtual'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RenderRow } from '../listing/render-row'
 import {
+  estimateRenderRowSize,
   getActiveStickyIndexesForScroll,
   getStickyHeaderIndexes,
   getStickyHeaderRowProps
 } from './virtual-rows'
+import { getProjectGroupHeaderSectionEndByGroupId } from './worktree-header-section-boundaries'
 
 function hostRow(hostId: ExecutionHostId): RenderRow {
   return {
@@ -121,5 +123,52 @@ describe('getStickyHeaderRowProps', () => {
       },
       'data-worktree-sticky-push': ''
     })
+  })
+})
+
+describe('estimateRenderRowSize', () => {
+  it('estimates a 27px slot for imported worktree notice rows in compact density', () => {
+    const importedRow: RenderRow = {
+      type: 'imported-worktrees-card',
+      key: 'imported:all-projects',
+      placement: 'all-projects',
+      hostId: 'local',
+      projects: []
+    }
+    expect(estimateRenderRowSize([importedRow], 0, -1, null, false)).toBe(42)
+    expect(estimateRenderRowSize([importedRow], 0, -1, null, true)).toBe(27)
+
+    const groupHeaderRow: RenderRow = {
+      type: 'header',
+      key: 'group:g1',
+      label: 'Group 1',
+      count: 1,
+      icon: { kind: 'project' },
+      projectGroup: {
+        id: 'g1',
+        name: 'Group 1',
+        parentPath: null,
+        parentGroupId: null,
+        createdFrom: 'manual',
+        tabOrder: 0,
+        isCollapsed: false,
+        color: null,
+        createdAt: 0,
+        updatedAt: 0
+      },
+      projectGroupDepth: 0
+    }
+    const rows: RenderRow[] = [groupHeaderRow, importedRow]
+    // 34px first header + 42px default notice = 76px vs 34px + 27px compact notice = 61px.
+    expect(getProjectGroupHeaderSectionEndByGroupId({ rows, firstHeaderIndex: 0 }).get('g1')).toBe(
+      76
+    )
+    expect(
+      getProjectGroupHeaderSectionEndByGroupId({
+        rows,
+        firstHeaderIndex: 0,
+        compactDensity: true
+      }).get('g1')
+    ).toBe(61)
   })
 })

@@ -7,6 +7,8 @@ import {
 } from '@tanstack/react-virtual'
 import type { Range } from '@tanstack/react-virtual'
 import {
+  COMPACT_NOTICE_ROW_GAP,
+  DEFAULT_NOTICE_ROW_GAP,
   estimateRenderRowSize,
   extractWorktreeVirtualRowIndexes,
   getStickyHeaderIndexes,
@@ -40,11 +42,13 @@ export function useWorktreeListVirtualizer(args: {
   projection: LineageRowProjection
   renderRows: RenderRow[]
   firstHeaderIndex: number
+  compactDensity?: boolean
   scrollRef: React.RefObject<HTMLDivElement | null>
   scrollOffsetRef: React.MutableRefObject<number>
   programmaticScrollMarks: ProgrammaticScrollMarks
 }) {
-  const { renderRows, firstHeaderIndex, scrollRef, scrollOffsetRef } = args
+  const { renderRows, firstHeaderIndex, compactDensity = false, scrollRef, scrollOffsetRef } = args
+  const noticeRowGap = compactDensity ? COMPACT_NOTICE_ROW_GAP : DEFAULT_NOTICE_ROW_GAP
   const stickyHeaderIndexes = useMemo(() => getStickyHeaderIndexes(renderRows), [renderRows])
   const hasHostHeaders = stickyHeaderIndexes.some(
     (index) => renderRows[index]?.type === 'host-header'
@@ -108,7 +112,8 @@ export function useWorktreeListVirtualizer(args: {
             renderRows,
             index ?? -1,
             firstHeaderIndex,
-            activeStickyRef.current.groupIndex
+            activeStickyRef.current.groupIndex,
+            compactDensity
           )
         )
       }
@@ -121,7 +126,8 @@ export function useWorktreeListVirtualizer(args: {
           renderRows,
           index,
           firstHeaderIndex,
-          activeStickyRef.current.groupIndex
+          activeStickyRef.current.groupIndex,
+          compactDensity
         )
       }
       const row = index === null ? undefined : renderRows[index]
@@ -140,9 +146,9 @@ export function useWorktreeListVirtualizer(args: {
       }
       // Why: TanStack returns the cached slot size for entry-less measures, so the gap must be added to the DOM box or it compounds on every remeasure.
       const box = entry?.borderBoxSize?.[0]
-      return Math.round(box ? box.blockSize : element.offsetHeight) + 6
+      return Math.round(box ? box.blockSize : element.offsetHeight) + noticeRowGap
     },
-    [firstHeaderIndex, isCurrentVirtualRowElement, renderRows]
+    [compactDensity, firstHeaderIndex, isCurrentVirtualRowElement, noticeRowGap, renderRows]
   )
 
   const [smoothScrollRevision, onRetired] = useReducer((revision: number) => revision + 1, 0)
@@ -160,7 +166,8 @@ export function useWorktreeListVirtualizer(args: {
           renderRows,
           index,
           firstHeaderIndex,
-          activeStickyRef.current.groupIndex
+          activeStickyRef.current.groupIndex,
+          compactDensity
         ) +
         (renderRows[index]?.type === 'item' || renderRows[index]?.type === 'folder-workspace'
           ? frame.before + frame.closing + frame.after

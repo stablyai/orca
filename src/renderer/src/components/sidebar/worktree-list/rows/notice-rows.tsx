@@ -50,12 +50,13 @@ function NoticeRowFrame({
 export function renderImportedWorktreesVirtualRow(args: {
   row: Extract<Row, { type: 'imported-worktrees-card' }>
   vItem: VirtualItem
+  compactDensity?: boolean
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
   actionStateByProjectId: ReadonlyMap<string, ImportedWorktreeCardActionState>
   onShow: (projectId: string) => void
   onKeepHidden: (projectId: string) => void
 }): React.JSX.Element {
-  const { row, actionStateByProjectId } = args
+  const { row, actionStateByProjectId, compactDensity = false } = args
   const frame = (line: React.JSX.Element): React.JSX.Element => (
     <NoticeRowFrame
       key={args.vItem.key}
@@ -75,6 +76,7 @@ export function renderImportedWorktreesVirtualRow(args: {
           hiddenWorktrees={row.projects.flatMap((project) => project.hiddenWorktrees)}
           pending={states.some((state) => state?.pending)}
           error={states.find((state) => state?.error)?.error ?? null}
+          compactDensity={compactDensity}
           onShow={() => row.projects.forEach((project) => args.onShow(project.repo.id))}
         />
       </React.Suspense>
@@ -90,6 +92,7 @@ export function renderImportedWorktreesVirtualRow(args: {
         hiddenWorktrees={row.hiddenWorktrees}
         pending={actionState?.pending ?? false}
         error={actionState?.error ?? null}
+        compactDensity={compactDensity}
         onShow={() => args.onShow(row.repo.id)}
         onKeepHidden={
           actionState?.forceVisible !== true ? () => args.onKeepHidden(row.repo.id) : undefined

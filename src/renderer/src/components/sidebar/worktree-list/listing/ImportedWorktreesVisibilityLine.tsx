@@ -29,6 +29,7 @@ type ImportedWorktreesVisibilityLineProps = {
   error: string | null
   onShow?: () => void
   onKeepHidden?: () => void
+  compactDensity?: boolean
   className?: string
 }
 
@@ -80,6 +81,7 @@ export default function ImportedWorktreesVisibilityLine({
   error,
   onShow,
   onKeepHidden,
+  compactDensity = false,
   className
 }: ImportedWorktreesVisibilityLineProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -137,11 +139,17 @@ export default function ImportedWorktreesVisibilityLine({
   return (
     <section
       aria-busy={pending}
-      className={cn('mx-1 my-0.5 ml-3 text-worktree-sidebar-foreground', className)}
+      className={cn(
+        compactDensity ? 'mx-1 my-0' : 'mx-1 my-0.5 ml-3',
+        'text-worktree-sidebar-foreground',
+        className
+      )}
     >
       <div
         className={cn(
-          'flex min-h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[11px] leading-none text-muted-foreground transition-colors',
+          'flex min-w-0 items-center gap-1.5 rounded-md text-[11px] leading-none text-muted-foreground transition-colors',
+          // Why: 26px + 1px virtualizer gap matches compact 27px card pitch; ml-1 + pl-7 (32px) aligns with project titles.
+          compactDensity ? 'h-[26px] min-h-[26px] pl-7 pr-1.5' : 'min-h-7 px-1.5',
           'hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground'
         )}
       >

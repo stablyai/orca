@@ -5,6 +5,8 @@ export type WorktreeCardDisplaySettings = {
   worktreeCardProjectBadge?: boolean
   /** Minimal and PR focused cards: show the project name badge on line 2 when not grouped by project unless explicitly disabled. */
   worktreeCardProjectName?: boolean
+  /** Projects sidebar: tighter vertical density and aligned title columns for workspace rows. */
+  compactSidebarDensity?: boolean
   /** Minimal (v2) worktree card layout (when experimentalNewWorktreeCardStyle is on). */
   experimentalWorktreeCardV2?: boolean
   /** Main-owned cohort flag: existing profiles keep the Card style switcher; new profiles stay on Minimal (v2). */

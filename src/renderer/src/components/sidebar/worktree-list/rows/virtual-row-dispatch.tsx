@@ -45,6 +45,7 @@ export type WorktreeVirtualRowContext = {
   hiddenDragRanges: readonly { start: number; end: number }[]
   projection: LineageRowProjection
   newCardStyleV2: boolean
+  compactDensity?: boolean
   activeFamilyRoots: ReadonlySet<number>
   renderRows: RenderRow[]
   firstHeaderIndex: number
@@ -159,6 +160,7 @@ export function renderWorktreeVirtualRow(
     return renderImportedWorktreesVirtualRow({
       row,
       vItem,
+      compactDensity: ctx.compactDensity === true,
       measureVirtualRowElement: ctx.measureVirtualRowElement,
       actionStateByProjectId: ctx.importedWorktreeCardActionState,
       onShow: ctx.onShowImportedWorktrees,

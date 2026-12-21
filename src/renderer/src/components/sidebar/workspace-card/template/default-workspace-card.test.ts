@@ -325,4 +325,52 @@ describe('default workspace card', () => {
     expect(drawn).toContain('Title')
     expect(drawn).not.toContain('Row')
   })
+
+  it('reports frame.leadingIcon only when the title row leads with an icon', () => {
+    const base = {
+      ws: { kind: 'git', title: 'feat', name: 'feat', branch: 'feat', identity: 'feat' },
+      repo: { id: 'r1', name: 'app', ssh: false },
+      options: { style: 'v2', show: allShown, detailsRow: true, projectBadge: true },
+      place: { hideRepoBadge: true, compactLine: false }
+    }
+    expect(compiled.render({ ...base, host: { kind: 'local' } }, null).frame.leadingIcon).toBe(
+      false
+    )
+    expect(
+      compiled.render({ ...base, host: { kind: 'runtime', contextLabel: null } }, null).frame
+        .leadingIcon
+    ).toBe(true)
+    expect(compiled.render({ ...base, host: { kind: 'ssh' } }, null).frame.leadingIcon).toBe(true)
+    expect(
+      compiled.render(
+        { ...base, host: { kind: 'local' }, place: { hideRepoBadge: true, inPinnedSection: true } },
+        null
+      ).frame.leadingIcon
+    ).toBe(true)
+
+    // Pinned multi-project runtime card with project badge off and project name + host visible:
+    // RuntimeHostMark renders only at <= 260px (narrowLeadingIcon=true, leadingIcon=false).
+    const narrowRuntimeFrame = compiled.render(
+      {
+        ...base,
+        host: { kind: 'runtime', contextLabel: 'devbox' },
+        options: {
+          style: 'v2',
+          show: { ...allShown, host: true },
+          detailsRow: true,
+          projectBadge: false,
+          projectName: true
+        },
+        place: {
+          hideRepoBadge: false,
+          inPinnedSection: true,
+          showProjectNameBadge: true,
+          compactLine: false
+        }
+      },
+      null
+    ).frame
+    expect(narrowRuntimeFrame.leadingIcon).toBe(false)
+    expect(narrowRuntimeFrame.narrowLeadingIcon).toBe(true)
+  })
 })

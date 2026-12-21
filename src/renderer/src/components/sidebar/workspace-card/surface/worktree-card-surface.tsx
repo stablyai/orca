@@ -7,6 +7,7 @@ import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeCo
 import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
 import {
   getWorktreeCardFrameGeometry,
+  isCompactSidebarCard,
   WORKTREE_CARD_SURFACE_CLASS_NAME
 } from './worktree-card-frame-geometry'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -81,18 +82,24 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
   const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker
   const { newCardStyleV2 } = card
-  const geometryFor = (statusLane: boolean) =>
+  const compactDensity = isCompactSidebarCard(card)
+  const geometryFor = (statusLane: boolean, leadingIcon = false) =>
     getWorktreeCardFrameGeometry({
       flushSurface,
       contentIndent,
       statusLane,
-      newCardStyle: newCardStyleV2
+      newCardStyle: newCardStyleV2,
+      compactDensity,
+      leadingIcon
     })
   const { content: templateContent, frame } = renderWorkspaceCardTemplate(
     card,
     DEFAULT_WORKSPACE_CARD_TEMPLATE,
     (templateFrame) => {
-      const { parentContentMarginLeft } = geometryFor(templateFrame.statusLane)
+      const { parentContentMarginLeft } = geometryFor(
+        templateFrame.statusLane,
+        templateFrame.leadingIcon || templateFrame.narrowLeadingIcon
+      )
       return {
         ref: observeCardContent,
         style:
@@ -108,7 +115,14 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   ) : (
     templateContent
   )
-  const { cardStyle } = geometryFor(frame.statusLane)
+  const compactNarrowLeadingIcon =
+    compactDensity &&
+    flushSurface &&
+    newCardStyleV2 &&
+    !frame.statusLane &&
+    contentIndent > 0 &&
+    frame.narrowLeadingIcon
+  const { cardStyle } = geometryFor(frame.statusLane, frame.leadingIcon || frame.narrowLeadingIcon)
   const titleOnlyCard = frame.singleLine
 
   const cardBody = (
@@ -116,14 +130,21 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       className={cn(
         WORKTREE_CARD_SURFACE_CLASS_NAME,
         'flex flex-col',
+        // Why: match RuntimeHostMark's @max-[260px]/card-body visibility so titles stay on the 32px column at all widths.
+        compactNarrowLeadingIcon &&
+          '[&_[data-worktree-card-hover-trigger]>*]:pl-[22px] [&_[data-worktree-card-hover-trigger]>*]:@max-[260px]/card-body:pl-0',
         // A bot's line is as tall as its chat's row.
         titleOnlyCard
           ? card.compactLine
             ? 'py-px'
-            : 'py-2'
-          : newCardStyleV2
-            ? 'py-1.5'
-            : 'pt-1.25 pb-1.5',
+            : compactDensity
+              ? 'py-0.5'
+              : 'py-2'
+          : compactDensity
+            ? 'py-[3px]'
+            : newCardStyleV2
+              ? 'py-1.5'
+              : 'pt-1.25 pb-1.5',
         newCardStyleV2 && !frame.statusLane && 'pr-2',
         flushSurface && 'w-[calc(100%-0.25rem)]',
         // Navigation updates the live attribute before React; it must own the complete active style.

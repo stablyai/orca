@@ -87,7 +87,11 @@ export const cardTemplateSchema = lazyZodSchema(() =>
           /** Tighter vertical padding for a card that is a single line. */
           singleLine: propValue.optional(),
           /** The card leads with a status lane, which nested indentation aligns to. */
-          statusLane: propValue.optional()
+          statusLane: propValue.optional(),
+          /** The title row starts with a leading icon (repo chip, SSH, or runtime host mark). */
+          leadingIcon: propValue.optional(),
+          /** The title row only shows its leading runtime host mark at narrow card widths (<= 260px). */
+          narrowLeadingIcon: propValue.optional()
         })
         .strict()
         .optional(),

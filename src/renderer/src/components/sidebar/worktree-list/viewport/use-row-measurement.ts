@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { observeOffscreenRow } from '@/lib/window-activity/offscreen-animation-pause'
@@ -37,6 +37,7 @@ export function countRecordKeysByReference(record: Record<string, unknown>): num
 export function useVirtualRowMeasurementSync(args: {
   renderRows: RenderRow[]
   virtualization: WorktreeListVirtualizer
+  compactDensity?: boolean
   scrollRef: React.RefObject<HTMLDivElement | null>
   scrollOffsetRef: React.MutableRefObject<number>
   scrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
@@ -45,11 +46,13 @@ export function useVirtualRowMeasurementSync(args: {
   const {
     renderRows,
     virtualization,
+    compactDensity = false,
     scrollRef,
     scrollOffsetRef,
     scrollAnchorRef,
     shouldSkipScrollAnchorRestore
   } = args
+  const prevCompactDensityRef = useRef(compactDensity)
   const { virtualizer, isCurrentVirtualRowElement } = virtualization
   const prCacheLen = useAppStoreKey('prCache', (prCache) => countRecordKeysByReference(prCache))
   const issueCacheLen = useAppStoreKey('issueCache', (issueCache) =>
@@ -96,6 +99,11 @@ export function useVirtualRowMeasurementSync(args: {
   )
 
   useLayoutEffect(() => {
+    if (prevCompactDensityRef.current !== compactDensity) {
+      prevCompactDensityRef.current = compactDensity
+      // Why: density changes alter card heights and notice gaps, so drop stale cached sizes for offscreen rows.
+      virtualizer.measure()
+    }
     pruneStaleVirtualRowElementCache({
       activeRowKeys: rowIndexByKey,
       virtualizer
@@ -105,6 +113,7 @@ export function useVirtualRowMeasurementSync(args: {
     const frameId = window.requestAnimationFrame(measureMountedRows)
     return () => window.cancelAnimationFrame(frameId)
   }, [
+    compactDensity,
     rowIndexByKey,
     prCacheLen,
     issueCacheLen,
@@ -121,7 +130,7 @@ export function useVirtualRowMeasurementSync(args: {
     itemElementSelector: '[data-worktree-virtual-row]',
     rows: renderRows,
     rowIndexByKey: virtualization.rowIndexByKey,
-    restoreSignal: virtualization.restoreSignal,
+    restoreSignal: `${virtualization.restoreSignal}:${compactDensity ? 'compact' : 'default'}`,
     programmaticScrollMarks: virtualization.programmaticScrollMarks,
     scrollElementRef: scrollRef,
     scrollOffsetRef,

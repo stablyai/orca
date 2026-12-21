@@ -14,6 +14,7 @@ import {
 import { useAvailableStatusBarToggles } from '../../status-bar/composition/use-available-status-bar-toggles'
 import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearance-search'
 import {
+  getCompactSidebarDensityEntry,
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
   getShowPinnedWorktreesInGroupsEntry
@@ -74,6 +75,7 @@ export function AppearanceWindowSidebarSection({
   const statusBarUsageFormat = useAppStoreKey('statusBarUsageFormat')
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
+  const compactDensityEntry = getCompactSidebarDensityEntry()
   const sidebarEntries = getSidebarEntries()
   const layoutEntries = getLayoutEntries()
   const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry(t)
@@ -332,6 +334,15 @@ export function AppearanceWindowSidebarSection({
                   onChange={() =>
                     updateSettings({ showMobileButton: settings.showMobileButton !== true })
                   }
+                />
+              </SearchableSetting>
+
+              <SearchableSetting {...compactDensityEntry}>
+                <SettingsSwitchRow
+                  label={compactDensityEntry.title}
+                  description={compactDensityEntry.description}
+                  checked={settings.compactSidebarDensity === true}
+                  onChange={(checked) => updateSettings({ compactSidebarDensity: checked })}
                 />
               </SearchableSetting>
 

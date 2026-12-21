@@ -82,4 +82,23 @@ describe('lineage row guides', () => {
     const combFrames = buildLineageRowProjection(comb, 'none', true).frames
     expect(railXs(combFrames[depth - 1].guides?.rails)).toHaveLength(depth - 2)
   })
+
+  it('uses a 1px inter-row gap in compact density while preserving nested child indentation', () => {
+    const defaultFrames = buildLineageRowProjection(rows, 'repo', true, false, { v2: true }).frames
+    const compactFrames = buildLineageRowProjection(rows, 'repo', true, false, {
+      v2: true,
+      compactDensity: true
+    }).frames
+    const botLineFrames = buildLineageRowProjection(rows, 'repo', true, false, {
+      v2: true,
+      compactLine: true,
+      compactDensity: true
+    }).frames
+    expect(defaultFrames[6].after).toBe(6)
+    expect(compactFrames[6].after).toBe(1)
+    expect(compactFrames[5].after).toBe(1)
+    expect(botLineFrames[6].after).toBe(0)
+    expect(compactFrames[1].left).toBe(defaultFrames[1].left)
+    expect(compactFrames[2].left).toBe(defaultFrames[2].left)
+  })
 })

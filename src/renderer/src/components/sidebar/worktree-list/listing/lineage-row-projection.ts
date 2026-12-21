@@ -63,11 +63,11 @@ export function buildLineageRowProjection(
   groupBy: WorktreeGroupBy,
   newCardStyle: boolean,
   statusLane = newCardStyle,
-  // Compact lines (as under a bot) stack flush in normal flow, with no gaps between rows.
-  // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
-  { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
+  // `compactLine` stacks flush (0px); `compactDensity` uses 1px (27px pitch); `v2` has no status lane.
+  options: { compactLine?: boolean; compactDensity?: boolean; v2?: boolean } = {}
 ) {
-  const rowGap = compactLine ? 0 : 6
+  const { compactLine = false, compactDensity = false, v2 = false } = options
+  const rowGap = compactLine ? 0 : compactDensity ? 1 : 6
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'
@@ -224,15 +224,11 @@ function buildOccurrencesByIdentity(rows: readonly RenderRow[]): Map<string, num
   const occurrencesByIdentity = new Map<string, number[]>()
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]
-    if (row.type !== 'item' && row.type !== 'folder-workspace') {
-      continue
-    }
-    const identity = workspaceRowIdentity(row)
-    const occurrences = occurrencesByIdentity.get(identity)
-    if (occurrences) {
+    if (row.type === 'item' || row.type === 'folder-workspace') {
+      const identity = workspaceRowIdentity(row)
+      const occurrences = occurrencesByIdentity.get(identity) ?? []
       occurrences.push(index)
-    } else {
-      occurrencesByIdentity.set(identity, [index])
+      occurrencesByIdentity.set(identity, occurrences)
     }
   }
   return occurrencesByIdentity
@@ -293,36 +289,40 @@ export function getActiveFamilyRoots(
   return roots
 }
 
-export function useLineageRowProjection({
-  rows,
-  groupBy,
-  newCardStyle,
-  newCardStyleV2 = false,
-  activeWorktreeId,
-  activeWorkspaceExecutionHostId
-}: {
+export function useLineageRowProjection(args: {
   rows: RenderRow[]
   groupBy: WorktreeGroupBy
   newCardStyle: boolean
   newCardStyleV2?: boolean
+  compactDensity?: boolean
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
+  const { rows, groupBy, newCardStyle, newCardStyleV2 = false, compactDensity = false } = args
   const statusLane = useAppStoreKey('worktreeCardProperties', (worktreeCardProperties) =>
     newCardStyle && !newCardStyleV2 ? worktreeCardProperties.includes('status') : false
   )
   const projection = useMemo(
     () =>
-      buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane, { v2: newCardStyleV2 }),
-    [rows, groupBy, newCardStyle, statusLane, newCardStyleV2]
+      buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane, {
+        compactDensity,
+        v2: newCardStyleV2
+      }),
+    [rows, groupBy, newCardStyle, statusLane, compactDensity, newCardStyleV2]
   )
   const firstHeaderIndex = useMemo(
     () => rows.findIndex((row) => row.type === 'header' || row.type === 'host-header'),
     [rows]
   )
   const activeFamilyRoots = useMemo(
-    () => getActiveFamilyRoots(rows, projection, activeWorktreeId, activeWorkspaceExecutionHostId),
-    [activeWorktreeId, activeWorkspaceExecutionHostId, projection, rows]
+    () =>
+      getActiveFamilyRoots(
+        rows,
+        projection,
+        args.activeWorktreeId,
+        args.activeWorkspaceExecutionHostId
+      ),
+    [args.activeWorktreeId, args.activeWorkspaceExecutionHostId, projection, rows]
   )
   return { projection, activeFamilyRoots, firstHeaderIndex }
 }
