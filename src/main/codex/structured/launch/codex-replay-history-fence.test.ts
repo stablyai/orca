@@ -37,6 +37,7 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
   const contents = `{"type":"session_meta","payload":{"id":"${thread}"}}\n`
   await mkdir(dirname(join(from, rollout)), { recursive: true })
   await writeFile(join(from, rollout), contents)
+  await writeFile(join(from, 'auth.json'), 'synthetic-a')
   const home = (path: string) => agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path)
   const base = agentSessionRecordFixture()
   const record = {

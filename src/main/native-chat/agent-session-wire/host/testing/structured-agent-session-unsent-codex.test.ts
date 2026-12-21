@@ -1,3 +1,4 @@
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { advanceCodexAuthEpochForHome } from '../../../../codex/structured/launch/codex-auth-epoch'
 import { AgentSessionAcquisitionExitProvenError } from '../../acquisition/structured-agent-session-acquisition-errors'
 import { CodexAppServerRequestError } from '../../../../codex/app-server/codex-app-server-request-error'
@@ -34,6 +35,7 @@ import {
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { HOST_TEST_NOW } from './structured-agent-session-host-test-data.test-fixture'
 
+let accountRoot = ''
 let chat = ''
 let rig: QueuedMessageTestRig | undefined
 let daemon: ProviderRelayHost | undefined
@@ -41,6 +43,7 @@ let daemon: ProviderRelayHost | undefined
 afterEach(async () => {
   await rig?.dispose()
   await daemon?.dispose()
+  await rm(accountRoot, { recursive: true, force: true })
   installProviderRelayRoute(null)
   takeProviderRelayFrontPin(chat)
   takeProviderRelayFrontRefused(chat)
@@ -67,7 +70,10 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
   let spawnRequests = 0
   let attempts = 0
   let opened = 0
-  let selected = join(tmpdir(), 'synthetic-account-a')
+  accountRoot = await mkdtemp(join(tmpdir(), 'unsent-auth-'))
+  let selected = join(accountRoot, 'a')
+  await mkdir(selected)
+  await writeFile(join(selected, 'auth.json'), 'synthetic-a')
   const fakeClient = {
     ensureConnectedWithin: async () => {
       if (!connected) {
@@ -139,7 +145,7 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
                 advanceCodexAuthEpochForHome(selected)
               }
               if (attempts === 3 && mode === 'retry-switch') {
-                selected = join(tmpdir(), 'synthetic-account-b')
+                selected = join(accountRoot, 'b')
               }
               return {
                 command: 'never-executed',
@@ -203,10 +209,7 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
           handleUnhandledFrame: () => {},
           forceCloseUnexpected: async () => true
         })
-          .then(async (acquired) => {
-            const child = await adapter.acquire(input)
-            return { ...acquired, link: child.link }
-          })
+          .then(async (acquired) => ({ ...acquired, link: (await adapter.acquire(input)).link }))
           .catch((error: unknown) => {
             throw codexAcquireFailure(error)
           })
@@ -237,7 +240,7 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
       path: selected
     })
     if (mode === 'next-flight') {
-      selected = join(tmpdir(), 'synthetic-account-b')
+      selected = join(accountRoot, 'b')
     }
     await state.conversationDelivery.loop.wake(SESSION)
   }
