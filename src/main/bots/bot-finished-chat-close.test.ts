@@ -688,10 +688,13 @@ describe('closeFinishedBotChat', () => {
     expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('background')
     expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
 
-    // After another 7 quiet days with no new activity, it closes again.
+    // After another 7 quiet days it closes again, even once a restart left it unloaded with its
+    // runtime marked replaced: the close's read must not load it.
     clock += QUIET_BOT_CHAT_CLOSE_MS
-    expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(true)
-    expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('closed')
+    await r.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(r.host)
+    expect(await closeQuietBotChats(runtime, clock, undefined, 200, null)).toBe(1)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(BG_TASK_CHAT)).toBe('closed')
   })
 
   it('runs the daily quiet-chat sweep at most once per day without scanning closed history and rotates past blocked chats', async () => {
