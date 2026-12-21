@@ -484,6 +484,7 @@
         "delete": "删除…",
         "neverHeading_other": "{{count}} 个永不保存密码的网站",
         "removeNever": "移除",
+        "importBlockedByTeam": "你的团队已关闭密码导入。",
         "importFailed": "无法导入密码",
         "importDuplicates": "{{count}} 个已存在",
         "importConflicts": "{{count}} 个与已保存的密码不同，已保留原密码",
@@ -1031,6 +1032,14 @@
         "hooksStillPresent": "此文件中仍包含 Orca 钩子。",
         "otherBuildUsesHooks": "{{otherBuild}} 仍在使用这些钩子。",
         "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它们。",
+        "daemonsUnverified": "无法确认哪些终端守护进程正在运行。",
+        "daemonStopUnconfirmed": "无法确认终端后台进程是否已停止。",
+        "daemonReplaced": "另一个终端守护进程已启动。请重新检查卸载计划。",
+        "retiredMacServiceStopUnconfirmed": "无法确认 macOS 上不再使用的终端服务是否已停止。",
+        "daemonStillRunning": "终端后台进程仍在运行。",
+        "macServicePidUnverified": "无法验证 macOS 终端服务的进程 ID",
+        "macServicesTooMany": "macOS 终端服务过多，无法安全恢复",
+        "macServiceReleaseFailed": "无法取消 macOS 终端服务的注册。",
         "stillInstalledUnits": "仍已安装：{{units}}",
         "stillUsedByAgents": "仍被 {{names}} 使用。",
         "unverifiedDaemon": "Orca 无法验证进程 ID。请手动停止终端后台进程。"
@@ -22977,7 +22986,22 @@
         "title": "上下文",
         "estimated": "根据上一次响应的估算值",
         "deferredNote": "按需加载，不计入已用总量",
-        "percentLabel": "上下文已用 {{percent}}%"
+        "percentLabel": "上下文已用 {{percent}}%",
+        "categories": {
+          "systemPrompt": "系统提示词",
+          "systemTools": "系统工具",
+          "deferredSystemTools": "系统工具（按需加载）",
+          "mcpTools": "MCP 工具",
+          "deferredMcpTools": "MCP 工具（按需加载）",
+          "mcpInstructions": "MCP 指令",
+          "customAgents": "自定义智能体",
+          "memoryFiles": "记忆文件",
+          "skills": "技能",
+          "messages": "消息",
+          "autocompactBuffer": "自动压缩缓冲区",
+          "compactBuffer": "压缩缓冲区",
+          "freeSpace": "剩余空间"
+        }
       },
       "dismissDeliveryNotice": "关闭",
       "addSelectionToChat": "添加到聊天",
@@ -33797,14 +33821,6 @@
       "emptyCardDetail": "分配任务或安排定时工作。",
       "skipHint": "在这台电脑上停用 bot"
     },
-    "agentSwitch": {
-      "title": "将 {{name}} 切换到 {{agent}}？",
-      "description": "{{name}} 的主聊天将在 {{agent}} 上重新开始。当前对话会保留在历史记录中",
-      "kept": "保留：灵魂、记忆、自动化、连接器",
-      "notKept": "不保留：当前对话",
-      "threads": "已有 Orca 聊天的 Slack 话题会保留该聊天的智能体",
-      "action": "切换到 {{agent}}"
-    },
     "paused": {
       "banner": "已暂停。在你重新开启之前，不会为你运行任何内容",
       "resume": "恢复"
@@ -34942,7 +34958,7 @@
     "homeAgentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
       "action": "切换到 {{agent}}",
-      "body": "此聊天、新聊天和自动化将使用 {{agent}}。其他聊天和 Slack 话题不会改变。"
+      "body": "主聊天、新聊天和自动化将使用 {{agent}}。其他聊天和 Slack 话题不会改变。"
     },
     "followUpsChangeNotice": {
       "title": "新变化：机器人会更早读取消息",
@@ -36010,6 +36026,10 @@
   },
   "projectSetup": {
     "absolutePath": "项目路径必须为绝对路径",
+    "folderDoesNotExist": "文件夹不存在：{{path}}。请选择已有的文件夹",
+    "pathNotFolder": "路径不是文件夹：{{path}}。请改选文件夹",
+    "sourceIdentityUnconfirmed": "无法确认源主机上的项目标识",
+    "folderInaccessible": "无法访问文件夹：{{path}}。请检查权限后重试",
     "folderAlreadyLinked": "此文件夹已关联到其他项目",
     "folderRequired": "文件夹项目必须关联到所选主机上的文件夹",
     "ambiguousSourceFolder": "无法确定唯一的源文件夹，请重新选择项目",
