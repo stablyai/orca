@@ -6,7 +6,6 @@ import {
   type WorkerTerminalResourceRow,
   type WorkerTerminalListState
 } from '../../terminal-authority/release/worker-terminal-ownership'
-
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
@@ -95,6 +94,7 @@ export function listWorkerTerminalResources(
     snapshot?: WorkerTerminalListingSnapshot
     terminalState?: WorkerTerminalListState
     dispatchIds?: string[]
+    creatorSession?: string
   } = {}
 ): {
   dispatchId: string
@@ -125,6 +125,10 @@ export function listWorkerTerminalResources(
   if (params.runId) {
     where.push('d.run_id = ?')
     values.push(params.runId)
+  }
+  if (params.creatorSession !== undefined) {
+    where.push('d.creator_orca_session_id = ?')
+    values.push(params.creatorSession)
   }
   if (params.dispatchIds) {
     if (params.dispatchIds.length === 0) {

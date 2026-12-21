@@ -161,7 +161,7 @@ export function getDispatchContextById(
   return row
 }
 
-/** The newest Dispatches a chat created, by the Orca session id it is addressed by, here or on a paired server. */
+/** Keep open Dispatches ahead of settled history at the cutoff, then present newest first. */
 export function listDispatchIdsCreatedBySession(
   this: OrchestrationDb,
   orcaSessionId: string,
@@ -170,12 +170,16 @@ export function listDispatchIdsCreatedBySession(
   const rows = this.db
     .prepare(
       `SELECT id FROM (
-         SELECT * FROM (SELECT id, created_at FROM dispatch_contexts
-           WHERE creator_orca_session_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2)
+         SELECT * FROM (SELECT id, created_at, status IN ('pending', 'dispatched') AS active
+           FROM dispatch_contexts WHERE creator_orca_session_id = ?1
+           ORDER BY active DESC, created_at DESC, id DESC LIMIT ?2)
          UNION ALL
-         SELECT * FROM (SELECT dispatch_id AS id, created_at FROM remote_dispatches
-           WHERE creator_orca_session_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2)
-       ) GROUP BY id ORDER BY MAX(created_at) DESC, id DESC LIMIT ?2`
+         SELECT * FROM (SELECT dispatch_id AS id, created_at, status IN ('pending', 'dispatched') AS active
+           FROM remote_dispatches rd WHERE creator_orca_session_id = ?1
+             AND NOT EXISTS (SELECT 1 FROM dispatch_contexts d WHERE d.id = rd.dispatch_id)
+           ORDER BY active DESC, created_at DESC, id DESC LIMIT ?2)
+         ORDER BY active DESC, created_at DESC, id DESC LIMIT ?2
+       ) ORDER BY created_at DESC, id DESC`
     )
     .all(orcaSessionId, limit)
   return rows.flatMap((row) =>

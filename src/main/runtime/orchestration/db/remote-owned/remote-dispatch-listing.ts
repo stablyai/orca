@@ -36,6 +36,8 @@ const REMOTE_DISPATCH_LISTING_BY_IDS_SQL = `SELECT rd.dispatch_id, rd.task_id, r
   LEFT JOIN tasks t ON t.id = rd.task_id
   LEFT JOIN remote_run_links link ON link.conversation_id = rd.conversation_id
   WHERE rd.dispatch_id IN (SELECT value FROM json_each(?))
+    AND (?2 IS NULL OR rd.creator_orca_session_id = ?2)
+    AND NOT EXISTS (SELECT 1 FROM dispatch_contexts d WHERE d.id = rd.dispatch_id)
   ORDER BY rd.rowid DESC`
 
 type RawRemoteDispatchListingRow = {
@@ -63,7 +65,8 @@ type RawRemoteDispatchListingRow = {
 
 export function listRemoteDispatchListingByIds(
   connection: OrchestrationDbConnection,
-  dispatchIds: readonly string[]
+  dispatchIds: readonly string[],
+  creatorSession?: string
 ): RemoteDispatchListingRow[] {
   if (dispatchIds.length === 0) {
     return []
@@ -71,7 +74,7 @@ export function listRemoteDispatchListingByIds(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT aliases every column of RawRemoteDispatchListingRow.
   const rows = connection.db
     .prepare(REMOTE_DISPATCH_LISTING_BY_IDS_SQL)
-    .all(JSON.stringify(dispatchIds)) as RawRemoteDispatchListingRow[]
+    .all(JSON.stringify(dispatchIds), creatorSession ?? null) as RawRemoteDispatchListingRow[]
   return rows.map((row) => {
     const display = buildOrchestrationTaskDisplayMetadata({
       spec: row.task_spec ?? '',

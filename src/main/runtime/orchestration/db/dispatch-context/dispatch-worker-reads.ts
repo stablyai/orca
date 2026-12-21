@@ -36,17 +36,19 @@ export type DispatchWorkerListing = {
 export function readDispatchWorkerListing(
   connection: OrchestrationDbConnection,
   dispatchIds: readonly string[],
-  now: number
+  now: number,
+  creatorSession?: string
 ): DispatchWorkerListing {
   const requested = [...new Set(dispatchIds)]
   const rows =
     requested.length > 0
-      ? listWorkerTerminalResources.call(connection, { dispatchIds: requested })
+      ? listWorkerTerminalResources.call(connection, { dispatchIds: requested, creatorSession })
       : []
   const localIds = new Set(rows.map((row) => row.dispatchId))
   const remoteDispatches = listRemoteDispatchListingByIds(
     connection,
-    requested.filter((id) => !localIds.has(id))
+    requested.filter((id) => !localIds.has(id)),
+    creatorSession
   )
   if (rows.length === 0) {
     return {

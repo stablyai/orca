@@ -147,6 +147,7 @@ export function projectRemoteSessionWorker(
   // A server reset abandons the dispatch without proving that its process stopped.
   const abandoned = record.workerState === 'abandoned'
   const reporting =
+    record.status === 'dispatched' &&
     record.linkState === 'open' &&
     !['start_unknown', 'stop_unknown'].includes(record.workerState ?? '')
   const state: OrchestrationSessionWorker['state'] = !terminal

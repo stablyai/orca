@@ -101,7 +101,7 @@ export async function readSessionWorkers(
             : getRemoteDispatch(db, id)?.creator_turn_source === 'connector'
         })
       : ids,
-    options
+    { ...options, creatorSession: session }
   )
 }
 
@@ -109,7 +109,7 @@ export async function readSessionWorkers(
 export async function readDispatchWorkers(
   runtime: SessionWorkersRuntime,
   dispatchIds: readonly string[],
-  options: DispatchWorkersReadOptions = {}
+  options: DispatchWorkersReadOptions & { creatorSession?: string } = {}
 ): Promise<OrchestrationSessionWorker[]> {
   if (dispatchIds.length === 0) {
     return []
@@ -119,7 +119,11 @@ export async function readDispatchWorkers(
   // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
   const reader = orchestrationReader()
   const { rows, attentionFacts, federatedDispatches, remoteDispatches, chatParties } =
-    await reader.read(db, 'dispatchWorkerListing', { dispatchIds, now })
+    await reader.read(db, 'dispatchWorkerListing', {
+      dispatchIds,
+      now,
+      creatorSession: options.creatorSession
+    })
   const remoteWorkers = remoteDispatches.map(projectRemoteSessionWorker)
   if (rows.length === 0) {
     return remoteDispatches.length > 0 ? orderSessionWorkers(dispatchIds, remoteWorkers, []) : []
