@@ -1,3 +1,4 @@
+import type { RunEnvironment } from '../environments'
 import type { Id, Project, Ticket, Timestamp, WorkflowStep } from './records'
 
 export type RunRequest = {
@@ -7,6 +8,8 @@ export type RunRequest = {
   claimNumber: number
   /** Must be true before any push. */
   holdsClaim: () => Promise<boolean>
+  /** Only this step's environment; null when the step has none. */
+  environment?: RunEnvironment | null
 }
 
 export type RunSession = { id: Id; ticketId: Id; workspacePath: string | null }

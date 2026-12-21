@@ -13,6 +13,8 @@ import {
   syncDatabases
 } from './sync'
 import { createDispatcher } from './dispatcher'
+import { withStepEnvironments } from './dispatcher/step-environment'
+import { createEnvironmentService, parseVaultKey } from './environments'
 import { replayUnsent } from './dispatcher/unsent'
 import { createDoctor } from './doctor'
 import { createDoctorAgent } from './doctor/agents'
@@ -66,7 +68,13 @@ export function createEngine(
     ? createCentralDefinitionService(context, central)
     : createDefinitionService(context)
   const runners = { fake: createFakeRunner, orca: createOrcaRunner, herdr: createHerdrRunner }
-  context.runner = runners[config.runner](context)
+  if (typeof config.options.vaultKey === 'string') {
+    context.environments = createEnvironmentService(
+      context.db,
+      parseVaultKey(config.options.vaultKey)
+    )
+  }
+  context.runner = withStepEnvironments(context, runners[config.runner](context))
   context.approvals = createApprovalService(context)
   context.budget = createBudgetService(context)
   context.goals = createGoalService(context)
