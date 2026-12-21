@@ -141,11 +141,14 @@ export function updateAgentHookSettingsInProfileState(
       floatingTerminalDefaultedForAllUsers: _floatingTerminalDefaulted,
       // A missing choice must stay missing so the loader keeps an existing profile's Mobile item shown.
       showMobileButton: _showMobileButton,
-      // Same for App rail and Activity Center: the loader keeps them off for an existing profile without a choice.
+      // The loader keeps the rail, Activity Center and Plugins off for existing profiles without a choice.
       experimentalAppRail: _experimentalAppRail,
       experimentalActivityCenter: _experimentalActivityCenter,
+      showPluginsButton: _showPluginsButton,
       // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
       experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
+      // Same for bot workspace cleanup: the loader keeps it off for an existing profile without a choice.
+      workspaceCleanupPolicy: _workspaceCleanupPolicy,
       ...settingsDefaults
     } = defaults.settings
     // Every commit bumps the revision, so revision 0 is a never-written profile; the

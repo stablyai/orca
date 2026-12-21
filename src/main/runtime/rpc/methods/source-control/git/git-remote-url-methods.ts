@@ -11,8 +11,14 @@ export const GIT_REMOTE_URL_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitRemoteFileUrl,
-    handler: async ({ worktree, relativePath, line, endLine }, { runtime }) =>
-      runtime.getRuntimeGitRemoteFileUrl(worktree, relativePath, line, endLine)
+    handler: async ({ worktree, relativePath, line, endLine, wakeWslDistro }, { runtime }) =>
+      runtime.getRuntimeGitRemoteFileUrl(
+        worktree,
+        relativePath,
+        line,
+        endLine,
+        wakeWslDistro === true
+      )
   }),
   defineMethod({
     name: 'git.remoteCommitUrl',
@@ -20,7 +26,11 @@ export const GIT_REMOTE_URL_METHODS = [
     share: 'not-shared',
     params: GitRemoteCommitUrl,
     handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitRemoteCommitUrl(params.worktree, params.sha)
+      runtime.getRuntimeGitRemoteCommitUrl(
+        params.worktree,
+        params.sha,
+        params.wakeWslDistro === true
+      )
   }),
   defineMethod({
     name: 'git.remoteRepoLink',

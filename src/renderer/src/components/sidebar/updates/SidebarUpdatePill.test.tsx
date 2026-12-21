@@ -46,7 +46,8 @@ function chk(
   const st = {
     updateStatus: s,
     dismissedUpdateVersion: dis,
-    updateUserInitiatedCycle: false
+    updateUserInitiatedCycle: false,
+    updateSettingsRun: null
   }
   expect(Boolean(model.classifyAppKind(s, dis, false, web))).toBe(!!exp)
   expect(model.deriveSidebarUpdatePillView(st, { isWeb: web, localCliBusy })).toEqual(
@@ -92,6 +93,37 @@ describe('SidebarUpdatePill', () => {
       READY,
       { localCliBusy: true }
     )
+  })
+
+  it('leaves failures of Settings-started runs to Settings, and only those', () => {
+    const fails = (...steps: (UpdateStatus | 'settings' | 'sidebar')[]) => {
+      const st = useAppStore.getState()
+      for (const step of steps) {
+        if (typeof step === 'string') {
+          st.setUpdateStartedInSettings(step === 'settings')
+        } else {
+          st.setUpdateStatus(step)
+        }
+      }
+      const view = model.deriveSidebarUpdatePillView(useAppStore.getState(), { isWeb: false })
+      useAppStore.setState(init, true)
+      return view?.appKind === 'fail'
+    }
+    const check: UpdateStatus = { state: 'checking', userInitiated: true }
+    const autoCheck: UpdateStatus = { state: 'checking' }
+    const dlErr = err({ version: '1.5.0', failurePhase: 'download' })
+    const dl: UpdateStatus = { state: 'downloading', version: '1.5.0', percent: 0 }
+    expect(fails(check, err({ userInitiated: true }))).toBe(true)
+    expect(fails('settings', check, err({ userInitiated: true }))).toBe(false)
+    expect(fails(AVAIL, 'settings', dl, dlErr)).toBe(false)
+    expect(fails('settings', check, AVAIL, 'sidebar', dl, dlErr)).toBe(true)
+    expect(fails('settings', check, AVAIL, 'settings', dl, dlErr, 'sidebar', dl, dlErr)).toBe(true)
+    expect(fails('settings', check, AVAIL, dl, dlErr)).toBe(true)
+    expect(
+      fails('settings', check, err({ userInitiated: true }), autoCheck, AVAIL, dl, dlErr)
+    ).toBe(true)
+    expect(fails('settings', check, AVAIL, check, err({ userInitiated: true }))).toBe(true)
+    expect(fails('settings', check, err({ requiredByTeam: true }))).toBe(true)
   })
 
   it('never renders a sidebar banner for CLI updates or CLI failures', async () => {

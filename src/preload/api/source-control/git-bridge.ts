@@ -129,6 +129,7 @@ export const gitApi = {
     worktreePath: string
     connectionId?: string
     expectedUpstream: GitForkSyncExpectedUpstream
+    background?: boolean
   }): Promise<GitForkSyncResult> => ipcRenderer.invoke('git:syncFork', args),
   push: (args: {
     worktreePath: string
