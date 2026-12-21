@@ -29,10 +29,13 @@ const TREE_VERDICT_TRUST: Record<DescendantTreeVerdict, number> = {
   exited: 2
 }
 
-type ReapableChild = Pick<
-  ProviderChild,
-  'pid' | 'kill' | 'leaderExited' | 'groupVerdict' | 'refreshProtected' | 'requestNativeClose'
->
+type ReapableChild = Pick<ProviderChild, 'pid' | 'kill' | 'leaderExited' | 'groupVerdict'> &
+  Partial<
+    Pick<
+      ProviderChild,
+      'connected' | 'refreshProtected' | 'requestNativeClose' | 'remainingRefreshMs'
+    >
+  >
 
 // A missing or exited root may have reparented descendants; its walk cannot prove an empty tree.
 function admissibleTree(
@@ -253,11 +256,13 @@ export function createClaudeChildTreeReaper(
       if (!snapshot || snapshot.descendants.length === 0) {
         return child.groupVerdict === 'exited' || (snapshot && exited()) ? 'exited' : 'unverifiable'
       }
-      // Observation-only: native v2 watcher owns refresh-lock wait and tree termination.
-      return terminateDescendantSnapshotWithVerdict(snapshot, {
-        requireIdentityBeforeSignal: true,
-        sendSignal: () => {}
-      })
+      const fb = child.connected === false || child.groupVerdict === 'exited'
+      const waitMs = fb && !exited() ? (child.remainingRefreshMs?.() ?? 0) : 0
+      await (waitMs > 0 ? new Promise((r) => setTimeout(r, waitMs)) : undefined)
+      const opts = { requireIdentityBeforeSignal: true, ...(fb ? {} : { sendSignal: () => {} }) }
+      return fb && deps.terminateDescendants
+        ? deps.terminateDescendants(snapshot)
+        : terminateDescendantSnapshotWithVerdict(snapshot, opts)
     }
     await captureOnce()
     if (!snapshot) {

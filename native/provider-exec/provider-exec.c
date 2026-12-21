@@ -1760,6 +1760,7 @@ static void watcher_on_leader_exit(struct watcher *w) {
     if (w->refresh.enabled) refresh_cancel_permanent(&w->refresh);
     if (probing) session_input_release_eof(&w->relay);
     if (!w->session || w->phase != WATCH_TERM_GRACE || (probing && pending == REFRESH_ACT_REAP)) kill_group(w);
+    else if (probing && pending == REFRESH_ACT_TERM_BRIEF) watcher_apply_action(w, pending, 0);
 }
 
 static void watcher_command(struct watcher *w) {

@@ -39,6 +39,8 @@ export type ProviderChild = Pick<
     cancelPendingLaunch?: () => boolean
     /** Route a protected native close intent directly to the watcher. */
     requestNativeClose?: (intent: 'term-brief' | 'reap') => boolean
+    /** Remaining bounded refresh-lock allowance before fallback signalling. */
+    remainingRefreshMs?: () => number
     /** Detaches an inherited output pipe so surviving descendants never get EPIPE or retain this child. */
     detachInheritedStream?: (stream: 'stdout' | 'stderr') => void
   }

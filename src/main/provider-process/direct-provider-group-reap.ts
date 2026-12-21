@@ -18,7 +18,6 @@ export function reapDirectProviderGroup(
   descendantsCleaned: () => Promise<boolean>,
   completion?: ProviderControlCompletion,
   canceled?: AbortSignal,
-  allowOrphanSweep = true,
   sweepDelayMs = 0
 ): Promise<void> {
   const proof = new AbortController()
@@ -44,7 +43,7 @@ export function reapDirectProviderGroup(
       return
     }
     const registered = await ownership()
-    if (!delivered && registered && allowOrphanSweep) {
+    if (!delivered && registered) {
       const exited =
         sweepDelayMs > 0 &&
         (await waitForProviderGroupReap(registered.identity.pgid, sweepDelayMs, proof.signal))

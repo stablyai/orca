@@ -2,6 +2,7 @@ import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/se
 import { setTimeout as delay } from 'node:timers/promises'
 import { hasUnambiguousStartTime } from '../pty/process-retirement/pty-descendant-termination'
 import {
+  providerOwnerPidAbsent,
   readPosixProcessRow,
   type ProviderProcessRow,
   type ProviderProcessRowReader
@@ -120,6 +121,15 @@ export async function sweepOrphanedProviderGroup(
     return 'killed'
   }
   return 'refused'
+}
+
+export async function isOriginalProcessGone(expected: ProviderProcessRow): Promise<boolean> {
+  const row = await readPosixProcessRow(expected.pid, expected.startResolution)
+  return row === null
+    ? providerOwnerPidAbsent(expected.pid)
+    : row !== 'unverifiable' &&
+        (row.zombie === true ||
+          (row.startResolution === expected.startResolution && !sameProviderProcess(expected, row)))
 }
 
 export function providerOwnershipAbsent(identity: ProviderGroupIdentity): boolean {

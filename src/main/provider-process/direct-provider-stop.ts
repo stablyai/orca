@@ -34,17 +34,17 @@ export function wireDirectProviderTransport(
   const control = c instanceof Duplex ? c : undefined
   const gate = g instanceof Writable ? g : undefined
   const status = dest && st instanceof Readable ? st : null
-  const { stdinFinish, stdinEnd, stdinEndRequest } = cb
-  const input = pipeDirectProviderInput(dest, streams.stdin, stdinFinish, stdinEnd, stdinEndRequest)
+  const input = pipeDirectProviderInput(
+    dest,
+    streams.stdin,
+    cb.stdinFinish,
+    cb.stdinEnd,
+    cb.stdinEndRequest
+  )
   const releaseOut = pipeDirectProviderOutput(raw, streams.stdout, streams.stderr)
-  if (control) {
-    readProviderControlCompletion(control, (comp) => {
-      cb.controlEnd(comp)
-      cb.watcherEnd()
-    })
-  } else {
-    cb.watcherEnd()
-  }
+  void (control
+    ? readProviderControlCompletion(control, (comp) => void (cb.controlEnd(comp), cb.watcherEnd()))
+    : cb.watcherEnd())
   gate?.on('error', cb.cancel)
   raw.once('error', cb.error)
   return {
@@ -76,7 +76,7 @@ export class DirectProviderStop {
   constructor(
     private readonly spec: ProviderSpawnSpec,
     private readonly control: () => Writable | undefined,
-    private readonly forceReap: () => boolean
+    private readonly forceReap: (expired?: boolean) => boolean
   ) {}
 
   private get refreshAllowanceMs(): number {
@@ -87,6 +87,12 @@ export class DirectProviderStop {
     const allow = this.refreshAllowanceMs
     return allow
       ? Math.max(0, (this.stopStartedAt ||= performance.now()) + allow - performance.now())
+      : 0
+  }
+
+  reapDelayMs(connected: boolean, expired: boolean, refreshMs: number): number {
+    return this.spec.claudeRefreshLock
+      ? refreshMs + (connected && !expired ? PROVIDER_GROUP_REAP_TIMEOUT_MS : 0)
       : 0
   }
 
@@ -187,7 +193,7 @@ export class DirectProviderStop {
       if (this.refreshAllowanceMs) {
         clearTimeout(this.watchdog)
         const wait = Math.max(0, this.termDeadline + this.refreshAllowanceMs - performance.now())
-        this.watchdog = setTimeout(this.forceReap, wait)
+        this.watchdog = setTimeout(() => this.forceReap(true), wait)
       }
     }
   }
@@ -213,6 +219,7 @@ export class DirectProviderStop {
     clearTimeout(this.watchdog)
     const c = this.control()
     const reapMs = c?.writable && !c.destroyed ? PROVIDER_GROUP_REAP_TIMEOUT_MS : 0
-    this.watchdog = setTimeout(this.forceReap, graceMs + this.remainingRefreshMs() + reapMs)
+    const wait = graceMs + this.remainingRefreshMs() + reapMs
+    this.watchdog = setTimeout(() => this.forceReap(true), wait)
   }
 }

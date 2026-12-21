@@ -10,13 +10,17 @@ import { profileStateAccessBootIdentity } from '../persistence/profile-state/acc
 import { readPosixProcessRow, providerOwnerPidAbsent } from './provider-process-row-read'
 import { proveProviderOwnershipBeforeLaunch } from './provider-ownership-launch-proof'
 import {
-  sameProviderProcess,
+  isOriginalProcessGone,
   sweepOrphanedProviderGroup,
   providerGroupAbsent,
   providerOwnershipAbsent,
   type ProviderGroupIdentity
 } from './provider-group-orphan-guard'
-import { PROVIDER_GROUP_REAP_TIMEOUT_MS } from './provider-process-supervisor'
+import {
+  PROVIDER_GROUP_REAP_TIMEOUT_MS,
+  PROVIDER_SUPERVISOR_MAX_STOP_MS
+} from './provider-process-supervisor'
+import { CLAUDE_REFRESH_WAIT_MS } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import { terminateProviderFaultDescendants } from './provider-fault-ownership'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { openDirectory } from '../../shared/open-directory'
@@ -155,7 +159,7 @@ export function recoverProviderOwnership(directory: string, bootId: string): Pro
   return startup
 }
 
-async function scanOwnership(directory: string, bootId: string): Promise<void> {
+async function scanOwnership(directory: string, bootId: string, onlyFile?: string): Promise<void> {
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const info = await lstat(directory)
   if (
@@ -169,7 +173,7 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
   const localHostname = hostname()
   const dir = await openDirectory(directory)
   for await (const entry of dir) {
-    if (!entry.isFile() || !entry.name.endsWith('.json')) {
+    if (!entry.isFile() || !entry.name.endsWith('.json') || (onlyFile && entry.name !== onlyFile)) {
       continue
     }
     const path = join(directory, entry.name)
@@ -207,8 +211,12 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
     ) {
       continue
     }
-    if (record.version === 2 && !(await isOriginalProcessGone(record.watcher))) {
-      await (providerOwnershipAbsent(record) ? unlink(path).catch(() => {}) : undefined)
+    if (record.version === 2 && !onlyFile && !(await isOriginalProcessGone(record.watcher))) {
+      const retry = (): void => void scanOwnership(directory, bootId, entry.name).catch(() => {})
+      const grace = PROVIDER_SUPERVISOR_MAX_STOP_MS + CLAUDE_REFRESH_WAIT_MS
+      await (providerOwnershipAbsent(record)
+        ? unlink(path).catch(() => {})
+        : void setTimeout(retry, grace).unref?.())
       continue
     }
     const originalLeaderGone = await isOriginalProcessGone(record.leader)
@@ -225,15 +233,6 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
       await unlink(path).catch(() => {})
     }
   }
-}
-
-async function isOriginalProcessGone(expected: ProviderGroupIdentity['leader']): Promise<boolean> {
-  const row = await readPosixProcessRow(expected.pid, expected.startResolution)
-  return row === null
-    ? providerOwnerPidAbsent(expected.pid)
-    : row !== 'unverifiable' &&
-        (row.zombie === true ||
-          (row.startResolution === expected.startResolution && !sameProviderProcess(expected, row)))
 }
 
 async function readRecord(path: string): Promise<z.infer<typeof recordSchema> | null> {

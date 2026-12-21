@@ -12,7 +12,12 @@ import {
   type DescendantTreeVerdict
 } from '../pty/process-retirement/pty-descendant-exit-verification'
 import type { ProcessTableReader } from '../pty/process-retirement/pty-descendant-fresh-table'
-import { sameProviderProcess, type ProviderGroupIdentity } from './provider-group-orphan-guard'
+import { setTimeout as delay } from 'node:timers/promises'
+import {
+  providerGroupAbsent,
+  sameProviderProcess,
+  type ProviderGroupIdentity
+} from './provider-group-orphan-guard'
 import {
   PROCESS_ROW_TIMEOUT_MS,
   readPosixProcessRow,
@@ -32,15 +37,16 @@ export class ProviderFaultOwnership {
   stopAfterCapture(
     ownership: Promise<Awaited<ReturnType<typeof publishProviderOwnership>>> | undefined,
     stop: () => void,
-    normalOutcome?: Promise<boolean>
+    normalOutcome?: Promise<boolean>,
+    signalDelayMs = 0
   ): void {
     if (!this.task) {
       this.pending = true
       // Only completion-first capture can be superseded by a later valid outcome.
       this.normalOutcome = normalOutcome
       this.task = Promise.resolve(ownership)
-        .then((registered) =>
-          registered ? terminateProviderFaultDescendants(registered.identity) : undefined
+        .then((r) =>
+          r ? terminateProviderFaultDescendants(r.identity, { signalDelayMs }) : undefined
         )
         .catch(() => 'unverifiable' as const)
         .finally(() => {
@@ -86,6 +92,7 @@ type FaultOwnershipDeps = {
   readTable?: ProcessTableReader
   readProcessRow?: ProviderProcessRowReader
   sendSignal?: SignalSender
+  signalDelayMs?: number
 }
 
 /** Capture while P still owns its children; fd6 EOF alone does not reserve its PID. */
@@ -157,6 +164,10 @@ export async function terminateProviderFaultDescendants(
   snapshot.descendants = snapshot.descendants.filter((row) => row.pid !== identity.watcher.pid)
   if (snapshot.descendants.length === 0) {
     return 'exited'
+  }
+  const end = performance.now() + (deps.signalDelayMs ?? 0)
+  while (performance.now() < end && !providerGroupAbsent(identity.pgid)) {
+    await delay(Math.min(25, Math.max(1, end - performance.now())))
   }
   const targets = new Map(snapshot.descendants.map((row) => [row.pid, row]))
   const sendSignal = deps.sendSignal ?? sendDescendantSignal
