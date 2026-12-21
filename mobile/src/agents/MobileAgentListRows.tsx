@@ -31,7 +31,7 @@ import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
-import { MobileAgentSimpleRowContent, simpleSessionDetail } from './MobileAgentSimpleRowContent'
+import { MobileAgentSimpleRowContent, simpleSessionLines } from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
 
 export const WORKER_INDENT = 22
@@ -235,7 +235,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const lone =
     props.simple &&
     props.workersOpen === undefined &&
-    !simpleSessionDetail(row, props.footer, computer)
+    !simpleSessionLines(row, props.footer, computer).detail
   return (
     <SwipeRowActions {...agentRowSwipeActions(row, props.handlers, colors, t)}>
       {(guardPress) => {

@@ -43,7 +43,8 @@ export function MobileAgentSimpleRowContent(props: {
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
   // The age sits under the mark, so the right edge scans for recency.
-  const where = simpleSessionDetail(row, props.footer, props.computer)
+  const lines = simpleSessionLines(row, props.footer, props.computer)
+  const where = lines.detail
   const mark = row.entry.bot ? (
     <MobileBotAvatar
       avatar={mobileBotAvatarSource(
@@ -66,7 +67,7 @@ export function MobileAgentSimpleRowContent(props: {
         : t('agents.sections.needYouCount_other', '{{count}} need you', { count: needYouCount })
   const title = (
     <Text style={[styles.title, row.unread === true && styles.titleUnread]} numberOfLines={1}>
-      {row.forked ? <MobileForkMarkedName name={row.title} /> : row.title}
+      {row.forked && lines.chatTitle ? <MobileForkMarkedName name={row.title} /> : lines.title}
     </Text>
   )
   // Nothing to say under the name: it sits in the middle, the mark and age stacked beside it.
@@ -90,7 +91,7 @@ export function MobileAgentSimpleRowContent(props: {
       {where || age ? (
         <View style={styles.whereLine}>
           {where ? (
-            <Text style={[styles.where, row.entry.bot && styles.whereBot]} numberOfLines={1}>
+            <Text style={[styles.where, styles.whereCapped]} numberOfLines={1}>
               {where}
             </Text>
           ) : null}
@@ -154,8 +155,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   side: { alignItems: 'flex-end', gap: 1 },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
-  // A request stops well short of the age, so long ones don't run the width of the row.
-  whereBot: { maxWidth: '70%' },
+  // A chat or request stops well short of the age, so long ones don't run the width of the row.
+  whereCapped: { maxWidth: '70%' },
   age: {
     ...type.meta,
     marginLeft: 'auto',
@@ -175,20 +176,39 @@ const stylesSheet = themedStyleSheet((colors) => ({
   needYou: { color: colors.agentQuestionText }
 }))
 
-/** A Simple session row's grey line: a bot's last request (its computer when it has none and the
- *  list names computers), else the workspace unless the title already says it. Null leaves the row
- *  one line, its name centred. */
-export function simpleSessionDetail(
+export type SimpleSessionLines = {
+  title: string
+  /** The title is the chat's own (a bot's, a worker's, or a row grouped under its workspace). */
+  chatTitle: boolean
+  /** The grey line; null leaves the row one line, its name centred. */
+  detail: string | null
+}
+
+/** A Simple session row leads with the workspace, the name its owner gave the work, and puts the chat
+ *  (its name, else the first message) under it. A bot leads with its name over its last request (its
+ *  computer when it has none and the list names computers); a worker, and a row whose section already
+ *  names its workspace, keep the chat's title. */
+export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
   computer: string | null
-): string | null {
+): SimpleSessionLines {
   if (row.entry.bot) {
-    return botLatestRequestLine(row.entry.agent) || computer
+    return {
+      title: row.title,
+      chatTitle: true,
+      detail: botLatestRequestLine(row.entry.agent) || computer
+    }
   }
-  return footer === 'workspace' && row.entry.workspaceName !== row.title
-    ? row.entry.workspaceName
-    : null
+  const workspace = row.entry.workspaceName.trim()
+  if (footer === 'workspace' && row.depth === 0 && workspace) {
+    return {
+      title: workspace,
+      chatTitle: false,
+      detail: row.title === workspace ? null : row.title
+    }
+  }
+  return { title: row.title, chatTitle: true, detail: null }
 }
 
 // A person's request names them when the host knows who ("Ana · …"); an automation's run names the
