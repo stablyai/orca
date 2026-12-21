@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import {
   coordinateHostStackNavigation,
@@ -6,6 +6,7 @@ import {
   type HostStackRouteTarget,
   type PendingHostStackNavigation
 } from './host-stack-navigation'
+import { WorkspacePeerContext } from './workspace-peer-route'
 
 // One root navigator needs one pending transition so Resume and Tasks pushes can cancel each other.
 let pendingNavigation: PendingHostStackNavigation | null = null
@@ -26,6 +27,7 @@ export function useOpenHostStackRoute(
     [container, screenNavigation]
   )
   const router = useRouter()
+  const peer = useContext(WorkspacePeerContext)
   // Unmount may cancel only its own transition, never another screen’s notification push.
   const armedRef = useRef<PendingHostStackNavigation | null>(null)
 
@@ -47,11 +49,19 @@ export function useOpenHostStackRoute(
         navigation,
         router,
         hostId,
-        target,
+        peer?.expectedPeerFingerprint &&
+          peer.hostId === hostId &&
+          peer.executionHost === target.params.executionHost &&
+          !target.params.expectedPeerFingerprint
+          ? {
+              ...target,
+              params: { ...target.params, expectedPeerFingerprint: peer.expectedPeerFingerprint }
+            }
+          : target,
         openInHostDocument
       )
       armedRef.current = pendingNavigation
     },
-    [navigation, openInHostDocument, router]
+    [navigation, openInHostDocument, router, peer]
   )
 }

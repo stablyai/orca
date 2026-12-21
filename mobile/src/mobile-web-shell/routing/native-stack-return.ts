@@ -53,16 +53,20 @@ function hrefParts(href: string): HrefParts {
 }
 
 // Sort query for Expo URL equality; omit empty params because screens use empty strings to clear requests.
-function exactKey({ segments, query }: HrefParts): string {
+function exactKey({ segments, query }: HrefParts, withPeer: boolean): string {
   const params = [...query]
-    .filter(([, value]) => value !== '')
+    .filter(([key, value]) => value !== '' && (withPeer || key !== 'expectedPeerFingerprint'))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   return JSON.stringify([segments, params])
 }
 
-// A session is its path and executionHost; paneKey, name and standalone ride on the entry without naming another one.
-function sessionKey({ segments, query }: HrefParts): string {
-  return JSON.stringify([segments, query.get('executionHost') ?? ''])
+// A session is its path, executionHost and peer; paneKey, name and standalone do not name another one.
+function sessionKey({ segments, query }: HrefParts, withPeer: boolean): string {
+  return JSON.stringify([
+    segments,
+    query.get('executionHost') ?? '',
+    withPeer ? (query.get('expectedPeerFingerprint') ?? '') : ''
+  ])
 }
 
 function routeParts(route: NativeStackRoute, parentNames: readonly string[]): HrefParts | null {
@@ -131,11 +135,12 @@ export function nativeStackReturn(
   state: NativeStackState,
   href: string
 ): NativeStackReturn | 'current' | null {
-  const wanted = exactKey(hrefParts(href))
+  const withPeer = Boolean(hrefQuery(href).get('expectedPeerFingerprint'))
+  const wanted = exactKey(hrefParts(href), withPeer)
   const match = matchWithin(
     state,
     [],
-    (candidate) => candidate !== null && exactKey(candidate) === wanted
+    (candidate) => candidate !== null && exactKey(candidate, withPeer) === wanted
   )
   if (match === null) {
     return null
@@ -170,11 +175,12 @@ export function nativeSessionReturn(
   const botItem = hrefQuery(href).get('botItem') ?? undefined
   // A page's own pane href is a new request even when it names no intent.
   const paneIntent = hrefQuery(href).get(SESSION_PANE_INTENT_PARAM) ?? nextPaneIntent()
-  const wanted = sessionKey(hrefParts(href))
+  const withPeer = Boolean(hrefQuery(href).get('expectedPeerFingerprint'))
+  const wanted = sessionKey(hrefParts(href), withPeer)
   const match = matchWithin(
     state,
     [],
-    (candidate) => candidate !== null && sessionKey(candidate) === wanted
+    (candidate) => candidate !== null && sessionKey(candidate, withPeer) === wanted
   )
   if (!match?.target || !match.source || !match.routeKey) {
     return null
