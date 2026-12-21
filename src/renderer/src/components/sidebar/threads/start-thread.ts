@@ -6,6 +6,7 @@ import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { agentTabLaunchStore } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { resolveDefaultAgentForWorktreeNewTab } from '@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts'
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/worktree-activation-outcome'
@@ -85,11 +86,8 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
   }
   // Resolve inventory for the selected copy before changing the user's actual selection.
   const destinationId = worktreeId
-  const launchState = () => ({
-    ...useAppStore.getState(),
-    activeWorktreeId: destinationId,
-    activeWorkspaceExecutionHostId: host.id
-  })
+  const scope = { worktreeId: destinationId, workspaceExecutionHostId: host.id }
+  const launchState = () => agentTabLaunchStore(useAppStore.getState(), scope)
   const selected = useAppStore.getState().getKnownWorktreeById(worktreeId, host.id)
   if (
     !selected ||
