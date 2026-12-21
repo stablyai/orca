@@ -46,7 +46,11 @@ const VERIFY_SCRIPT = [
   'xml_path = os.path.join(out_dir, "test.vcxproj.filters")',
   // Second write reads the existing UTF-8 file back; fails with UnicodeDecodeError on CP949 or TypeError on UTF-8 locales if unpatched.
   'easy_xml.WriteXmlIfChanged(["Project", {}, non_ascii], xml_path)',
+  'os.utime(xml_path, (1700000000, 1700000000))',
+  'before_mtime = os.stat(xml_path).st_mtime_ns',
   'easy_xml.WriteXmlIfChanged(["Project", {}, non_ascii], xml_path)',
+  'after_mtime = os.stat(xml_path).st_mtime_ns',
+  'assert after_mtime == before_mtime, f"identical XML rewritten: {before_mtime} != {after_mtime}"',
   'sln_path = os.path.join(out_dir, "binding.sln")',
   'version = msvs_version.VisualStudioVersion("2022", "Visual Studio 2022", solution_version="12.00", project_version="17.0", flat_sln=False, uses_vcxproj=True, path="C:\\\\VS", sdk_based=False)',
   'folder = msvs_new.MSVSFolder(os.path.join(out_dir, non_ascii), name=f"({non_ascii})")',
