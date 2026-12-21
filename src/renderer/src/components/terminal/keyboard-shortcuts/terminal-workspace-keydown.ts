@@ -44,12 +44,13 @@ export function handleTerminalWorkspaceKeyDown(
     mobileEmulatorEnabled,
     terminalShortcutPolicy
   } = controller
-  // Focus can stay on an inactive split title or its pane host if activation fails.
-  if (event.target instanceof Element && event.target.hasAttribute('data-pane-activation-guard')) {
-    return
-  }
-  // Let the focused Settings recorder capture shortcuts without executing them.
-  if (event.target instanceof Element && event.target.closest('[data-shortcut-recorder-active]')) {
+  // Inactive headers and refused pane hosts must not target the active workspace.
+  // The Settings recorder also owns its keystrokes.
+  if (
+    event.target instanceof Element &&
+    (event.target.hasAttribute('data-pane-activation-guard') ||
+      event.target.closest('[data-inactive-chat-header], [data-shortcut-recorder-active]'))
+  ) {
     return
   }
   const context = getKeybindingContext(event.target)

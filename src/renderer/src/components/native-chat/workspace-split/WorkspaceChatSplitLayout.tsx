@@ -155,6 +155,7 @@ function WorkspaceChatSplitPane({
       className="@container/chat-pane flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
     >
       <div
+        data-inactive-chat-header={entry.isFocusedGroup ? undefined : ''}
         className={cn(
           'relative flex shrink-0 items-center justify-center border-b p-1',
           entry.isFocusedGroup && 'bg-accent'
@@ -177,7 +178,6 @@ function WorkspaceChatSplitPane({
           className="h-auto min-w-0 flex-1 text-left @max-[5rem]/chat-pane:hidden"
           aria-label={identity}
           onClick={() => focusWorkspaceChatSplitPane(entry)}
-          data-pane-activation-guard={entry.isFocusedGroup ? undefined : ''}
           aria-pressed={entry.isFocusedGroup}
         >
           <span className="flex w-full min-w-0 flex-col gap-0.5">
@@ -230,6 +230,7 @@ function WorkspaceChatSplitPane({
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent
+            data-inactive-chat-header={entry.isFocusedGroup ? undefined : ''}
             align="end"
             className="max-w-80"
             onCloseAutoFocus={(event) => {
