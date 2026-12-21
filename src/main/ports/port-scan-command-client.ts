@@ -92,7 +92,7 @@ export class PortScanCommandClient {
       return { stdout: response.stdout, spawnMs: response.spawnMs }
     }
     throw response.timedOut
-      ? new PortScanCommandTimeoutError(response.error)
+      ? new PortScanCommandTimeoutError(response.error, response.retryListing)
       : new Error(response.error)
   }
 }

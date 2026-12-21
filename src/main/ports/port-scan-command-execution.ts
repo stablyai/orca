@@ -1,15 +1,12 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { closeSync } from 'node:fs'
-import { isMainThread } from 'node:worker_threads'
 import { spawnProcess } from '@orca/process-host'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 import { DarwinNetstatListeners } from './darwin-netstat-listeners'
 import { openDarwinPortScanLock } from './darwin-port-scan-lock'
-import { listProcSocketHolders } from './linux-proc-socket-holders'
 import { runLinuxSocketHolderListing } from './linux-socket-holder-listing'
 import {
-  DIRECT_LINUX_PORTS,
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError,
   WATCHDOG_GRACE_MS,
@@ -23,7 +20,6 @@ const WATCHDOG_TIMEOUT_MS = PORT_SCAN_COMMAND_TIMEOUT_MS + WATCHDOG_GRACE_MS
 
 const activeChildren = new Set<ChildProcess>()
 let stopping = false
-let directLinuxPorts = DIRECT_LINUX_PORTS && !isMainThread
 
 function remainingTimeout(deadline: number, limit = PORT_SCAN_COMMAND_TIMEOUT_MS): number {
   return Math.max(1, Math.min(limit, Math.ceil(deadline - performance.now())))
@@ -37,26 +33,19 @@ export async function runPortScanCommandInProcess(
   linuxSocketInodes?: number[],
   deadline = Infinity
 ): Promise<{ stdout: string; spawnMs: number }> {
-  if (linuxSocketInodes && directLinuxPorts && !stopping) {
-    const result = await listProcSocketHolders(linuxSocketInodes, () => stopping).catch(
-      () => 'unavailable' as const
-    )
-    if (!stopping) {
-      if (typeof result !== 'string') {
-        return { stdout: result.stdout, spawnMs: 0 }
-      }
-      directLinuxPorts = false
-      console.warn(`[workspace-ports] Direct listing ${result}. Using ls for this worker.`)
-    }
-  }
   if (stopping) {
     throw new Error('Port scanning is shutting down.')
   }
   if (linuxSocketInodes) {
-    return runLinuxSocketHolderListing(linuxSocketInodes, (child) => {
-      activeChildren.add(child)
-      return () => activeChildren.delete(child)
-    })
+    return runLinuxSocketHolderListing(
+      linuxSocketInodes,
+      (child) => {
+        activeChildren.add(child)
+        return () => activeChildren.delete(child)
+      },
+      () => stopping,
+      deadline
+    )
   }
   if (performance.now() >= deadline) {
     throw new Error('Port ownership verification timed out.')

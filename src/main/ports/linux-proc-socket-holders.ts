@@ -2,8 +2,7 @@ import { readdirSync, readlinkSync } from 'node:fs'
 import { setImmediate } from 'node:timers/promises'
 import { openDirectorySync, type DirectoryHandle } from '../../shared/open-directory'
 
-const MAX_HOLDERS = 4096
-const BUDGET_MS = 250
+export const MAX_PROC_SOCKET_HOLDERS = 4096
 const YIELD_MS = 5
 
 function canSkip(error: unknown): boolean {
@@ -17,11 +16,10 @@ function canSkip(error: unknown): boolean {
 // Worker-only. Read the links themselves, never the files they point to.
 export async function listProcSocketHolders(
   inodes: readonly number[],
+  deadline: number,
   stopping: () => boolean
 ): Promise<{ stdout: string } | 'timed out' | 'over capacity' | 'unavailable'> {
-  const start = performance.now()
-  const deadline = start + BUDGET_MS
-  let nextYield = start + YIELD_MS
+  let nextYield = performance.now() + YIELD_MS
   async function resume(): Promise<boolean> {
     await setImmediate()
     const now = performance.now()
@@ -30,7 +28,7 @@ export async function listProcSocketHolders(
   }
   const wanted = new Set(inodes)
   let seen = 0
-  const holders: string[] = []
+  const holders = new Set<string>()
   for (const pid of readdirSync('/proc')) {
     if (!/^\d+$/.test(pid)) {
       continue
@@ -61,10 +59,10 @@ export async function listProcSocketHolders(
         }
         seen++
         if (wanted.has(Number(socket[1]))) {
-          if (holders.length >= MAX_HOLDERS) {
+          holders.add(`${pid} ${target}\n`)
+          if (holders.size > MAX_PROC_SOCKET_HOLDERS) {
             return 'over capacity'
           }
-          holders.push(`${pid} ${target}\n`)
         }
       }
     } catch (error) {
@@ -79,5 +77,5 @@ export async function listProcSocketHolders(
   if (performance.now() >= deadline) {
     return 'timed out'
   }
-  return seen ? { stdout: `${holders.join('')}seen ${seen}\n` } : 'unavailable'
+  return seen ? { stdout: `${[...holders].join('')}seen ${seen}\n` } : 'unavailable'
 }

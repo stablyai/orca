@@ -22,11 +22,14 @@ export type PortScanCommandRequest = {
 
 export type PortScanCommandResponse =
   | { id: number; ok: true; stdout: string; spawnMs: number }
-  | { id: number; ok: false; timedOut: boolean; error: string }
+  | { id: number; ok: false; timedOut: boolean; retryListing?: boolean; error: string }
 
 /** Error subclasses do not survive structured clone; reconstruct this from the worker's timedOut flag. */
 export class PortScanCommandTimeoutError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly retryListing = false
+  ) {
     super(message)
     this.name = 'PortScanCommandTimeoutError'
   }

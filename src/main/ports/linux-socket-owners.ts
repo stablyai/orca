@@ -1,5 +1,6 @@
 import { readdir, readlink } from 'node:fs/promises'
 import { runPortScanCommand } from './port-scan-command-client'
+import { PortScanCommandTimeoutError } from './port-scan-command-protocol'
 
 const LISTING_RETRY_SCANS = 9
 let scansUntilListingRetry = 0
@@ -27,9 +28,16 @@ export async function resolveLinuxSocketOwners(
     scansUntilListingRetry -= 1
     return walkProcSocketOwners(pids, inodes)
   }
-  // Both worker paths keep per-descriptor reads off Main and return the same holder listing.
-  const listing = await runPortScanCommand('/bin/ls', [], undefined, [...inodes]).catch(() => null)
-  const parsed = listing ? parseSocketHolderListing(listing.stdout) : null
+  let parsed
+  try {
+    const listing = await runPortScanCommand('/bin/ls', [], undefined, [...inodes])
+    parsed = parseSocketHolderListing(listing.stdout)
+  } catch (error) {
+    // Give ls a full budget next poll before committing to nine more walks on Main.
+    if (error instanceof PortScanCommandTimeoutError && error.retryListing) {
+      return walkProcSocketOwners(pids, inodes)
+    }
+  }
   if (!parsed || parsed.seen === 0) {
     scansUntilListingRetry = LISTING_RETRY_SCANS
     return walkProcSocketOwners(pids, inodes)
