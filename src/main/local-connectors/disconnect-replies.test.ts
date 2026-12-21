@@ -76,8 +76,8 @@ function makeSqliteJournal(cleanups: (() => Promise<void> | void)[]) {
     read: async (sessionId) => readJournalConnectorReplies(db, sessionId),
     readOwed: async (account, after, limit) =>
       readOwedJournalConnectorReplies(db, account, after, limit),
-    fillOutcomes: async (fills) => fillJournalConnectorReplies(db, fills, Date.now()) > 0,
-    sent: async (keys) => sentJournalConnectorReplies(db, keys, Date.now()),
+    fillOutcomes: async (fills) => fillJournalConnectorReplies(db, fills, FIXED_NOW_MS) > 0,
+    sent: async (keys) => sentJournalConnectorReplies(db, keys, FIXED_NOW_MS),
     discardAccount: async (account) => discardJournalConnectorReplies(db, account) > 0
   }
   return { db, journal }
@@ -297,7 +297,7 @@ describe('local connector disconnect reply discard', () => {
           prose: 'NORMAL LARK ANSWER'
         }
       ],
-      Date.now()
+      FIXED_NOW_MS
     )
     service1.repliesFilled()
     await vi.waitFor(() =>
@@ -342,7 +342,7 @@ describe('local connector disconnect reply discard', () => {
             prose: 'STALE ANSWER ONE'
           }
         ],
-        Date.now()
+        FIXED_NOW_MS
       )
     ).toBe(0)
     const dmExternalId = larkConversationExternalId(LARK_APP_ID, LARK_DM_CHAT_ID)
@@ -365,7 +365,7 @@ describe('local connector disconnect reply discard', () => {
           prose: 'STALE LATE RACE ANSWER'
         }
       ],
-      Date.now()
+      FIXED_NOW_MS
     )
 
     // 4) Reconnect same app to the SAME bot -> fresh installationId, nothing old is posted.
@@ -407,7 +407,7 @@ describe('local connector disconnect reply discard', () => {
           prose: 'STALE DIFFERENT BOT ANSWER'
         }
       ],
-      Date.now()
+      FIXED_NOW_MS
     )
     const cred3 = await service1.credentialStore.saveApp({
       appId: LARK_APP_ID,
@@ -459,7 +459,7 @@ describe('local connector disconnect reply discard', () => {
           prose: 'CURRENT ACROSS RESTART'
         }
       ],
-      Date.now()
+      FIXED_NOW_MS
     )
 
     service1.stop()
