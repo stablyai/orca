@@ -15,7 +15,9 @@ const mocks = vi.hoisted(() => ({
   activate: vi.fn(),
   knownWorktreeIds: new Set<string>(),
   // Known members whose activation is refused, e.g. a blocked folder path.
-  refusingIds: new Set<string>()
+  refusingIds: new Set<string>(),
+  // Checkouts still being created: activation opens their progress but leaves focus where it was.
+  creatingIds: new Set<string>()
 }))
 
 vi.mock('@/store/slices/workspace-grid-view/workspace-grid-view', () => ({
@@ -48,13 +50,18 @@ vi.mock('@/store', async () => {
 describe('removeWorkspaceFromGridViewKeepingFocus', () => {
   beforeEach(() => {
     mocks.activate.mockReset()
-    mocks.activate.mockImplementation((id: string) =>
-      mocks.refusingIds.has(id)
-        ? { refused: { reason: 'path-blocked', failureNotified: true } }
-        : { opened: { primaryTabId: null } }
-    )
+    mocks.activate.mockImplementation((id: string) => {
+      if (mocks.refusingIds.has(id)) {
+        return { refused: { reason: 'path-blocked', failureNotified: true } }
+      }
+      if (!mocks.creatingIds.has(id)) {
+        useAppStore.setState({ activeWorktreeId: id })
+      }
+      return { opened: { primaryTabId: null } }
+    })
     mocks.knownWorktreeIds.clear()
     mocks.refusingIds.clear()
+    mocks.creatingIds.clear()
   })
 
   it('moves focus past a member that no longer resolves', () => {
@@ -95,5 +102,21 @@ describe('removeWorkspaceFromGridViewKeepingFocus', () => {
     removeWorkspaceFromGridViewKeepingFocus('a')
 
     expect(mocks.activate.mock.calls.map(([id]) => id)).toEqual(['blocked', 'c'])
+  })
+
+  it('keeps looking when a member opens creation progress instead of becoming active', () => {
+    for (const id of ['a', 'creating', 'c', 'd']) {
+      mocks.knownWorktreeIds.add(id)
+    }
+    mocks.creatingIds.add('creating')
+    useAppStore.setState({
+      activeWorktreeId: 'a',
+      workspaceGridViewMemberIds: ['a', 'creating', 'c', 'd']
+    })
+
+    removeWorkspaceFromGridViewKeepingFocus('a')
+
+    expect(mocks.activate.mock.calls.map(([id]) => id)).toEqual(['creating', 'c'])
+    expect(useAppStore.getState().activeWorktreeId).toBe('c')
   })
 })

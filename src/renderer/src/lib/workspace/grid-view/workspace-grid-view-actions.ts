@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import { isKnownGridViewWorkspace } from '@/store/slices/workspace-grid-view/workspace-grid-view'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { activateAndRevealWorkspaceWithOutcome } from '../activation/worktree-activation'
+import { getResolvedExecutionHostIdForWorktree } from '../ownership/resolved-worktree-execution-host'
 import {
   isUnfocusedGridViewMember,
   resolveGridViewRowMembership
@@ -9,19 +10,20 @@ import {
 
 /**
  * Activates a member on the host its cell shows; a host that no longer lists it falls back to the
- * default owner. Returns whether the member became active.
+ * default owner. Returns whether the member became active: a checkout still being created "opens"
+ * its creation progress without becoming the active workspace.
  */
 function activateGridViewMember(
   workspaceId: string,
   executionHostId: ExecutionHostId | undefined
 ): boolean {
-  if (executionHostId) {
-    const outcome = activateAndRevealWorkspaceWithOutcome(workspaceId, { executionHostId })
-    if (!('refused' in outcome) || outcome.refused.reason !== 'workspace-missing') {
-      return 'opened' in outcome
-    }
+  let outcome = executionHostId
+    ? activateAndRevealWorkspaceWithOutcome(workspaceId, { executionHostId })
+    : null
+  if (!outcome || ('refused' in outcome && outcome.refused.reason === 'workspace-missing')) {
+    outcome = activateAndRevealWorkspaceWithOutcome(workspaceId)
   }
-  return 'opened' in activateAndRevealWorkspaceWithOutcome(workspaceId)
+  return 'opened' in outcome && useAppStore.getState().activeWorktreeId === workspaceId
 }
 
 /** Adds a workspace and opens the grid view when the user is looking at a workspace outside it. */
@@ -41,6 +43,15 @@ export function addWorkspaceToGridViewAndShow(
       executionHostId
     ) === 'other-host-copy'
   before.addWorkspaceToGridView(workspaceId, executionHostId)
+  // The member that was active keeps its host: the remembering effect only sees whoever is active
+  // next, and the switch below can happen before it runs.
+  const after = useAppStore.getState()
+  if (before.activeWorktreeId && before.activeWorktreeId !== workspaceId) {
+    const activeHostId = getResolvedExecutionHostIdForWorktree(after, before.activeWorktreeId)
+    if (activeHostId) {
+      after.rememberWorkspaceGridViewHost(before.activeWorktreeId, activeHostId)
+    }
+  }
   const { workspaceGridViewMemberIds, activeWorktreeId, activeView } = useAppStore.getState()
   // Why: the grid view shows only in the terminal view while one of its members is active.
   if (
