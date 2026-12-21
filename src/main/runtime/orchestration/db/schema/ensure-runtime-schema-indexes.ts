@@ -43,6 +43,8 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
 /** Installs runtime indexes and mail triggers that must exist regardless of how the DB file was created. */
 export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
   db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_dispatch_creator_time
+      ON dispatch_contexts(creator_orca_session_id, created_at DESC, id DESC);
     DROP INDEX IF EXISTS idx_dispatch_creator_account_work; DROP INDEX IF EXISTS idx_worker_terminal_resources_unreleased_minted;
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_active_incarnation

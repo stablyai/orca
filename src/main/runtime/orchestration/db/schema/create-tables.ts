@@ -83,6 +83,13 @@ export function createTables(this: OrchestrationDb): void {
       ON remote_dispatches(creator_orca_session_id);
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane
       ON remote_dispatches(creator_pane_key);
+    CREATE INDEX IF NOT EXISTS idx_remote_questions_dispatch
+      ON remote_owned_questions(run_id, dispatch_id);
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatch_creator_time
+      ON remote_dispatches(creator_orca_session_id, created_at DESC, dispatch_id DESC);
+    CREATE INDEX IF NOT EXISTS idx_remote_dispatches_active_creator_session
+      ON remote_dispatches(creator_orca_session_id)
+      WHERE status IN ('pending', 'dispatched') AND task_settled_here = 0;
   `)
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)

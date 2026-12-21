@@ -161,7 +161,7 @@ export function getDispatchContextById(
   return row
 }
 
-/** The newest Dispatches a chat created, by the Orca session id it is addressed by. */
+/** The newest Dispatches a chat created, by the Orca session id it is addressed by, here or on a paired server. */
 export function listDispatchIdsCreatedBySession(
   this: OrchestrationDb,
   orcaSessionId: string,
@@ -169,7 +169,13 @@ export function listDispatchIdsCreatedBySession(
 ): string[] {
   const rows = this.db
     .prepare(
-      'SELECT id FROM dispatch_contexts WHERE creator_orca_session_id = ? ORDER BY rowid DESC LIMIT ?'
+      `SELECT id FROM (
+         SELECT * FROM (SELECT id, created_at FROM dispatch_contexts
+           WHERE creator_orca_session_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2)
+         UNION ALL
+         SELECT * FROM (SELECT dispatch_id AS id, created_at FROM remote_dispatches
+           WHERE creator_orca_session_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2)
+       ) GROUP BY id ORDER BY MAX(created_at) DESC, id DESC LIMIT ?2`
     )
     .all(orcaSessionId, limit)
   return rows.flatMap((row) =>

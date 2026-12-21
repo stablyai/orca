@@ -1,4 +1,4 @@
-import { CrewChanges } from '../crew/crew-changes'
+import { CrewChanges, scopedCrewChange } from '../crew/crew-changes'
 import Database from '../../../sqlite/sync-database'
 import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
 import { isUnusableDatabaseError } from '../../../sqlite/versioned-cache-database'
@@ -39,6 +39,7 @@ import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-wor
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 import { registerOrchestrationDbClass } from './orchestration-db-class'
+import { workerDockSourceOfSession } from '../dock/worker-dock-source'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
@@ -78,6 +79,7 @@ class OrchestrationDbCore {
   receiptWriteListener: (() => void) | undefined
   private closed = false
   private readonly closeListeners = new Set<() => void>()
+  private readonly changedRemoteSessions = new Map<string, number>()
   private changedDispatchIds: Set<string> | null = null
   private workerStatusNoticeSuppressedDepth = 0
   private workerProgressOnlyNoticeDepth = 0
@@ -178,6 +180,36 @@ class OrchestrationDbCore {
       },
       () => {
         this.armedAutoReleasePaneKeys = null
+      },
+      (sessionId, dockChange) => {
+        if (this.workerStatusNoticeSuppressedDepth > 0) {
+          return
+        }
+        if (this.changedRemoteSessions.has(sessionId)) {
+          this.changedRemoteSessions.set(
+            sessionId,
+            Math.max(this.changedRemoteSessions.get(sessionId) ?? 0, dockChange)
+          )
+          return
+        }
+        this.changedRemoteSessions.set(sessionId, dockChange)
+        queueMicrotask(() => {
+          const dock = this.changedRemoteSessions.get(sessionId)
+          this.changedRemoteSessions.delete(sessionId)
+          if (this.closed) {
+            return
+          }
+          try {
+            if (dock) {
+              const source = workerDockSourceOfSession(sessionId)
+              this.workerDockSources.invalidate(source, dock === 2)
+              this.crewChanges.notify(scopedCrewChange([], { sessionIds: new Set([source]) }))
+            }
+            this.sessionWorkersListener?.(sessionId)
+          } catch (error) {
+            console.warn('[orchestration] remote worker notice failed', error)
+          }
+        })
       }
     )
     hardenOrchestrationDatabaseFiles(dbPath)
