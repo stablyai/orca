@@ -73,11 +73,10 @@ export function RemoteBrowserPagePane({
   // Before the first frame mounts the keyboard proxy, the viewport is the only guest-focus target.
   const guestFocus = useElementGuestFocus(keyboardProxyRef, remoteViewportRef)
   const { startAddressBarFocusGrab } = useBrowserPageChromeFocus({
-    browserTabId: browserTab.id,
     workspaceId,
     isActive,
     chromeShortcutScope,
-    browserTabUrl: browserTab.url,
+    browserTab,
     addressBarInputRef,
     guestFocus
   })

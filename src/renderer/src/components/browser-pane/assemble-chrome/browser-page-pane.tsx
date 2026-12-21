@@ -147,11 +147,10 @@ export function BrowserPagePane({
     focusGuestNow: focusWebviewNow,
     keepAddressBarFocusRef
   } = useBrowserPageChromeFocus({
-    browserTabId: browserTab.id,
     workspaceId,
     isActive,
     chromeShortcutScope,
-    browserTabUrl: browserTab.url,
+    browserTab,
     addressBarInputRef,
     guestFocus,
     inputLocked

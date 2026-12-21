@@ -1,3 +1,4 @@
+import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { useEffect, useEffectEvent } from 'react'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
@@ -10,24 +11,26 @@ import { browserChromeShortcutOwnsEvent } from '../../describe-page/browser-over
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
 
 export function useBrowserAddressBarShortcut({
-  browserTabId,
-  browserTabUrl,
+  browserTab,
   isActive,
   workspaceId,
   chromeShortcutScope,
   focusAddressBarNow
 }: {
-  browserTabId: string
-  browserTabUrl: string
+  browserTab: Pick<BrowserPage, 'id' | 'url' | 'loading'>
   isActive: boolean
   workspaceId: string
   chromeShortcutScope: BrowserChromeShortcutScope
   focusAddressBarNow: () => unknown
 }): void {
+  const browserTabId = browserTab.id
   const keybindings = useAppStoreKey('keybindings')
 
   const copyPageUrl = useEffectEvent(() => {
-    const url = toDisplayUrl(getLiveBrowserUrl(browserTabId) ?? browserTabUrl)
+    // The live URL still belongs to the previous document until navigation commits.
+    const url = toDisplayUrl(
+      browserTab.loading ? browserTab.url : (getLiveBrowserUrl(browserTabId) ?? browserTab.url)
+    )
     if (url) {
       void copyLinkText(url)
     }

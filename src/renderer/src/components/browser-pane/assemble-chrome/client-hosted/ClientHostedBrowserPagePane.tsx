@@ -97,7 +97,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
   const shortcutOwner = { browserTabId: browserTab.id, workspaceId, isActive, chromeShortcutScope }
   const { startAddressBarFocusGrab } = useBrowserPageChromeFocus({
     ...shortcutOwner,
-    browserTabUrl: browserTab.url,
+    browserTab,
     addressBarInputRef,
     guestFocus
   })
