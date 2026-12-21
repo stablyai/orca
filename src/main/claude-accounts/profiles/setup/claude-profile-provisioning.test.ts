@@ -2,6 +2,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  realpathSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -21,6 +22,63 @@ afterEach(() => {
 })
 
 describe('provisionClaudeProfile', () => {
+  it('keeps plugin stores private when provisioning new and previously linked accounts', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-claude-plugins-'))
+    const userHome = join(root, 'home')
+    const plugins = join(userHome, '.claude', 'plugins')
+    mkdirSync(join(plugins, 'store'), { recursive: true })
+    mkdirSync(join(plugins, 'cache'))
+    writeFileSync(join(plugins, 'store', 'usage.json'), 'personal')
+    writeFileSync(join(plugins, 'installed_plugins.json'), 'installed')
+    const work = join(root, 'work', 'home')
+    const other = join(root, 'other', 'home')
+    mkdirSync(work, { recursive: true })
+    mkdirSync(other, { recursive: true })
+    symlinkSync(plugins, join(work, 'plugins'), 'junction')
+
+    for (const profileHome of [work, other]) {
+      await provisionClaudeProfile({ profileHome, userHome })
+      const local = join(profileHome, 'plugins')
+      expect(readFileSync(join(local, 'installed_plugins.json'), 'utf8')).toBe('installed')
+      expect(realpathSync(join(local, 'cache'))).toBe(realpathSync(join(plugins, 'cache')))
+      mkdirSync(join(local, 'store'), { recursive: true })
+      writeFileSync(join(local, 'store', 'usage.json'), profileHome === work ? 'work' : 'other')
+    }
+
+    await provisionClaudeProfile({ profileHome: work, userHome })
+    expect(readFileSync(join(plugins, 'store', 'usage.json'), 'utf8')).toBe('personal')
+    expect(readFileSync(join(work, 'plugins', 'store', 'usage.json'), 'utf8')).toBe('work')
+    expect(readFileSync(join(other, 'plugins', 'store', 'usage.json'), 'utf8')).toBe('other')
+  })
+
+  it('recovers default installations without losing files created before first setup', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-claude-plugins-'))
+    const userHome = join(root, 'home')
+    const profileHome = join(root, 'profile')
+    const shared = join(userHome, '.claude', 'plugins')
+    const local = join(profileHome, 'plugins')
+    const registry = 'installed_plugins.json'
+    for (const dir of [shared, local]) {
+      mkdirSync(join(dir, 'cache'), { recursive: true })
+      mkdirSync(join(dir, 'store'))
+    }
+    writeFileSync(join(shared, registry), 'installed')
+    writeFileSync(join(local, registry), 'early')
+    writeFileSync(join(local, 'cache', 'early'), 'cached')
+    writeFileSync(join(local, 'store', 'usage'), 'private')
+
+    const report = await provisionClaudeProfile({ profileHome, userHome, firstSetup: true })
+
+    expect.soft(readFileSync(join(local, registry), 'utf8')).toBe('installed')
+    expect.soft(realpathSync(join(local, 'cache'))).toBe(realpathSync(join(shared, 'cache')))
+    expect(readFileSync(join(shared, 'cache', 'early'), 'utf8')).toBe('cached')
+    expect(readdirSync(join(shared, 'store'))).toEqual([])
+    expect(readFileSync(join(local, 'store', 'usage'), 'utf8')).toBe('private')
+    const saved = readdirSync(local).find((name) => name.endsWith('.orca-profile-merge'))
+    expect(readFileSync(join(local, saved!), 'utf8')).toBe('early')
+    expect(report.warnings.map((warning) => warning.code)).toEqual(['retained-conflict'])
+  })
+
   it('copies shared files but never saved copies or private state', async () => {
     root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
     const userHome = join(root, 'home')
