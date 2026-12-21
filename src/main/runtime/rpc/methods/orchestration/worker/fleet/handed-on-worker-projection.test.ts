@@ -135,7 +135,7 @@ it('reconciles verified work published from the original chat without another di
   }
 })
 
-it('keeps both failures actionable until a linked follow-up is recorded complete', () => {
+it('keeps failures actionable until a descendant follow-up is recorded complete', () => {
   const predecessor = settledWorker()
   const followUp = settledWorker(predecessor)
   for (const dispatchId of [predecessor, followUp]) {
@@ -147,8 +147,9 @@ it('keeps both failures actionable until a linked follow-up is recorded complete
   }
   expect(project(predecessor).attention.requiresAction).toBe(true)
   expect(project(followUp).attention.requiresAction).toBe(true)
+  const successor = settledWorker(followUp)
   db.updateTaskStatus(
-    db.getDispatchContextById(followUp)!.task_id,
+    db.getDispatchContextById(successor)!.task_id,
     'completed',
     'Verified recovery'
   )

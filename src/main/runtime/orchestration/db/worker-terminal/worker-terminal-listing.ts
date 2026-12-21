@@ -188,9 +188,14 @@ export function listWorkerTerminalResources(
               d.task_id, d.run_id, d.status AS dispatch_status,
               d.termination_reason,
               (t.status IS 'completed' OR EXISTS (
-                 SELECT 1 FROM dispatch_contexts follow_up
-                 JOIN tasks successor ON successor.id = follow_up.task_id
-                 WHERE follow_up.follow_up_of_dispatch_id = d.id AND successor.status = 'completed'
+                 WITH RECURSIVE follow_ups(id, task_id) AS (
+                   SELECT id, task_id FROM dispatch_contexts WHERE follow_up_of_dispatch_id = d.id
+                   UNION
+                   SELECT next.id, next.task_id FROM dispatch_contexts next
+                   JOIN follow_ups prior ON next.follow_up_of_dispatch_id = prior.id
+                 )
+                 SELECT 1 FROM follow_ups JOIN tasks successor ON successor.id = follow_ups.task_id
+                 WHERE successor.status = 'completed'
                )) AS failure_is_historical,
               (SELECT home_label FROM peer_runs WHERE run_id = d.run_id) AS coordinated_from,
               EXISTS (
