@@ -170,7 +170,11 @@ function postCards(
   }
 }
 
-export function restoreGoogleSetupCard(chat: string | undefined, run: GoogleSetupRun): void {
+export function restoreGoogleSetupCard(
+  chat: string | undefined,
+  run: GoogleSetupRun,
+  bringForward = false
+): void {
   if (!chat || run.state !== 'running') {
     return
   }
@@ -189,7 +193,7 @@ export function restoreGoogleSetupCard(chat: string | undefined, run: GoogleSetu
   const missing = cards.filter((card) => {
     const key = googleSetupCardKey(card)
     const writing = pending.get(`${run.id}:${key}:${run.cardCopies?.[key] ?? 0}`)
-    return (writing ?? run.cardChats?.[key]) !== chat
+    return writing !== chat && ((bringForward && card === waiting) || run.cardChats?.[key] !== chat)
   })
   if (missing.length) {
     postCards(chat, run, missing, true)
@@ -210,7 +214,7 @@ export function rewriteGoogleSetupWaitingCard(
   ) {
     return
   }
-  postCards(chatSessionId, run, [card], true)
+  restoreGoogleSetupCard(chatSessionId, run, true)
 }
 
 /** Writes the cards a change calls for into the bot's chat and returns them; a failed write is

@@ -25,6 +25,7 @@ export function revivedGoogleSetupRun(
       id: randomUUID(),
       botId: current.botId,
       home: current.home,
+      restarted: true,
       state: 'running',
       mode: current.mode,
       steps: {},

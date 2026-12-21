@@ -108,6 +108,7 @@ export const GoogleSetupRunSchema = lazyZodSchema(() =>
     keyMissed: z.object({ at: z.number(), reason: Text(500).optional() }).optional(),
     /** The newest copy Orca wrote of each card (by `googleSetupCardKey`), so only it acts. */
     cardCopies: z.record(z.string(), z.number().int().nonnegative()).optional(),
+    restarted: z.literal(true).optional(),
     cardChats: z.record(z.string(), Text(512)).optional(),
     startedAt: z.number(),
     updatedAt: z.number(),

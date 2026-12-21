@@ -8,7 +8,6 @@ import {
   GoogleSetupWrite
 } from '../../../../shared/rpc-contract/google-setup-params'
 import {
-  googleSetupAnswerCopy,
   googleSetupAwaitsKey,
   type GoogleSetupCard,
   type GoogleSetupRun
@@ -29,7 +28,6 @@ import { googleSetupRuns, type GoogleSetupActor } from '../../../google/google-s
 import {
   callerSetupHome,
   joinRunningGoogleSetup,
-  requireSetupCaller,
   requireSetupHome,
   setupChatOf,
   tellSetupHome
@@ -50,6 +48,8 @@ import {
   OwnerCardRefusedError,
   refuseClientDoneWithoutKey,
   refuseUnfinishedDone,
+  requireGoogleSetupRun,
+  requireCurrentAnswer,
   requireUnchangedRun,
   startedIn
 } from './bots-google-setup-write-checks'
@@ -114,15 +114,7 @@ export async function answerGoogleSetupCard(
   const existing = googleSetupRuns().get(botId)
   // The key may already be imported when the path card is reissued in this run.
   const importing = actor === 'owner' && card === 'path' && values[0] === 'import'
-  if (
-    (runId && runId !== existing?.id) ||
-    (!importing &&
-      copy !== undefined &&
-      existing &&
-      copy !== googleSetupAnswerCopy(existing, card, values))
-  ) {
-    throw new InvalidArgumentError('This Google setup card changed. Use the latest card in Home.')
-  }
+  requireCurrentAnswer(existing, runId, card, values, importing ? undefined : copy)
   // An import past the key changes nothing: bring the waiting card back instead of waking the bot.
   if (importing && existing?.state === 'running' && !googleSetupAwaitsKey(existing)) {
     rewriteGoogleSetupWaitingCard(chatOf(runtime, botId), existing)
@@ -134,7 +126,7 @@ export async function answerGoogleSetupCard(
   if (written.some((ref) => ref.card === 'services')) {
     return run
   }
-  await tellSetupHome(runtime, 'google', botId, googleSetupAnswerLine(card, values))
+  await tellSetupHome(runtime, 'google', botId, googleSetupAnswerLine(card, values), run.id)
   return run
 }
 
@@ -169,7 +161,7 @@ export async function recordGoogleSetupKeyMissed(
   await requireSetupHome('google', botId)
   const { prev, run } = applied(botId, 'owner', { action: 'key-missed', reason })
   writeGoogleSetupCards(chatOf(runtime, botId), prev, run)
-  await tellSetupHome(runtime, 'google', botId, googleSetupKeyRefusedLine(reason))
+  await tellSetupHome(runtime, 'google', botId, googleSetupKeyRefusedLine(reason), run.id)
 }
 
 /** A bot's start when Google's app is already on this host: its Connect card, or a line, instead of a
@@ -277,8 +269,7 @@ export const GOOGLE_SETUP_METHODS = [
         throw new InvalidArgumentError('Only your owner answers setup cards, in Orca.')
       }
       const { actor } = whose({ botId }, context)
-      const expected = runId ?? googleSetupRuns().get(botId)?.id
-      await requireSetupCaller(context, 'google', botId)
+      const expected = await requireGoogleSetupRun(context, botId, runId)
       const run = await answerGoogleSetupCard(
         context.runtime,
         botId,
@@ -324,7 +315,13 @@ export const GOOGLE_SETUP_METHODS = [
         newApp,
         home
       })
-      await tellSetupHome(context.runtime, 'google', botId, googleSetupStartLine(from, newApp))
+      await tellSetupHome(
+        context.runtime,
+        'google',
+        botId,
+        googleSetupStartLine(from, newApp),
+        run.id
+      )
       const latest = googleSetupRuns().get(botId)
       if (latest?.id === run.id) {
         restoreGoogleSetupCard(chatOf(context.runtime, botId), latest)

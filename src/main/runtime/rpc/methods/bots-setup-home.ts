@@ -63,9 +63,13 @@ export async function tellSetupHome(
   runtime: OrcaRuntimeService,
   kind: SetupKind,
   botId: string,
-  line: string
+  line: string,
+  runId?: string
 ): Promise<{ sessionId: string }> {
   const home = await requireSetupHome(kind, botId)
+  if (runId && googleSetupRuns().get(botId)?.id !== runId) {
+    throw new InvalidArgumentError('This Google setup changed. Use the latest card in Home.')
+  }
   return runtimeBotChats(runtime).sendToChat(botId, home, line, 'card-answer')
 }
 

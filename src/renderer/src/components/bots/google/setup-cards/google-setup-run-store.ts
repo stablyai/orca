@@ -92,7 +92,7 @@ type SetupCall =
     }
   | {
       method: 'bots.googleSetup.importHostKey'
-      params: { botId: string; file?: { name: string; id: string } }
+      params: { botId: string; runId: string; file?: { name: string; id: string } }
     }
 
 async function call<T extends Snapshot>(bot: BotRef, { method, params }: SetupCall): Promise<T> {
@@ -190,7 +190,7 @@ export async function answerGoogleSetup(
   bot: BotRef,
   card: GoogleSetupCard,
   values: string[],
-  run = entries.get(botRefKey(bot))?.run
+  run: GoogleSetupRun
 ): Promise<void> {
   await call(bot, {
     method: 'bots.googleSetup.answer',
@@ -198,8 +198,8 @@ export async function answerGoogleSetup(
       botId: bot.id,
       card,
       values,
-      runId: run?.id,
-      copy: run ? googleSetupAnswerCopy(run, card, values) : undefined
+      runId: run.id,
+      copy: googleSetupAnswerCopy(run, card, values)
     }
   })
 }
@@ -221,6 +221,7 @@ export type HostKeyImport =
  *  that predates it, so this computer picks. */
 export async function importGoogleSetupKeyOnHost(
   bot: BotRef,
+  runId: string,
   file?: GoogleSetupKeyCandidate
 ): Promise<HostKeyImport | null> {
   if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
@@ -229,7 +230,7 @@ export async function importGoogleSetupKeyOnHost(
   try {
     const reply = await call<Snapshot & HostKeyImport>(bot, {
       method: 'bots.googleSetup.importHostKey',
-      params: { botId: bot.id, ...(file ? { file: { name: file.name, id: file.id } } : {}) }
+      params: { botId: bot.id, runId, ...(file ? { file: { name: file.name, id: file.id } } : {}) }
     })
     return reply.found ? { found: true } : { found: false, candidates: reply.candidates ?? [] }
   } catch (error) {

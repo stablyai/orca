@@ -2,6 +2,8 @@
 // every chosen service, and the run is still the one the checks read.
 import {
   googleSetupRunActive,
+  googleSetupAnswerCopy,
+  type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../shared/google/google-setup-run'
 import type { GoogleStatusView } from '../../../../shared/google/google-connect-types'
@@ -171,4 +173,37 @@ export async function startedIn(
   }
   joinRunningGoogleSetup(botId, home)
   return { ...change, home }
+}
+
+export function requireCurrentAnswer(
+  run: GoogleSetupRun | null,
+  runId: string | undefined,
+  card: GoogleSetupCard,
+  values: string[],
+  copy?: number
+): void {
+  // Older clients cannot distinguish a replacement step from the one they handed back.
+  const expected = copy ?? (card === 'step' && values[0] === 'take-over' ? 0 : undefined)
+  if (
+    (runId && runId !== run?.id) ||
+    (expected !== undefined && run && expected !== googleSetupAnswerCopy(run, card, values))
+  ) {
+    throw new InvalidArgumentError('This Google setup card changed. Use the latest card in Home.')
+  }
+}
+
+export async function requireGoogleSetupRun(
+  context: RpcContext,
+  botId: string,
+  runId?: string
+): Promise<string> {
+  const run = googleSetupRuns().get(botId)
+  await requireSetupCaller(context, 'google', botId)
+  if (!run || (runId && run.id !== runId) || googleSetupRuns().get(botId)?.id !== run.id) {
+    throw new InvalidArgumentError('This Google setup card changed. Use the latest card in Home.')
+  }
+  if (!runId && run.restarted) {
+    throw new InvalidArgumentError('Update Orca to answer cards after restarting Google setup.')
+  }
+  return run.id
 }

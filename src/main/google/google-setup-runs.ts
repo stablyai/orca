@@ -124,12 +124,7 @@ export class GoogleSetupRuns {
       return copy > 0 ? { ...ref, copy } : ref
     })
     // Not a step forward, so `updatedAt` (which Paused reads) stays.
-    this.save({
-      ...current,
-      cardCopies: copies,
-      cardChats,
-      revision: current.revision + 1
-    })
+    this.save({ ...current, cardCopies: copies, cardChats, revision: current.revision + 1 })
     return stamped
   }
 
@@ -137,7 +132,9 @@ export class GoogleSetupRuns {
     const run = this.get(ref.botId)
     if (run?.id === ref.runId && isNewestGoogleSetupCard(run, ref)) {
       const cardChats = { ...run.cardChats, [googleSetupCardKey(ref)]: chat }
-      this.storeRuns({ ...this.all(), [run.botId]: { ...run, cardChats } })
+      // The append succeeded even if the receipt cannot be persisted.
+      this.runs = { ...this.all(), [run.botId]: { ...run, cardChats } }
+      this.storeRuns(this.runs)
     }
   }
 

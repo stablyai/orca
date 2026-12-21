@@ -92,6 +92,7 @@ export type GoogleSetupKeyCandidate = { name: string; id: string; savedAt: numbe
 export const GoogleSetupImportHostKey = lazyZodSchema(() =>
   z.object({
     botId: Text(200),
+    runId: Text(80).optional(),
     file: z.object({ name: Text(255), id: Text(200) }).optional()
   })
 )

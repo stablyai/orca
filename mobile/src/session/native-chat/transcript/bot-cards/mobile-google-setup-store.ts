@@ -234,19 +234,19 @@ export async function answerMobileGoogleSetup(
   botId: string,
   card: GoogleSetupCard,
   values: string[],
-  source?: GoogleSetupRun
+  source: GoogleSetupRun | string
 ): Promise<void> {
   const key = keyOf(hostKey, botId)
   const entry = entries.get(key)
   const ticket = entry ? ++entry.asked : 0
-  const run = source ?? entry?.setup?.run
   const reading = googleSetupAnswer.interpret(
     await googleSetupAnswer.request(client, {
       botId,
       card,
       values,
-      runId: run?.id,
-      copy: run ? googleSetupAnswerCopy(run, card, values) : undefined
+      // Sign-in completes for this run even if its card was reissued during OAuth.
+      runId: typeof source === 'string' ? source : source.id,
+      copy: typeof source === 'string' ? undefined : googleSetupAnswerCopy(source, card, values)
     })
   )
   if (entry) {
