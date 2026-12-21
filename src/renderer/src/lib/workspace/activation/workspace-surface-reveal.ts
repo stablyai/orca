@@ -1,9 +1,6 @@
 import type { AppState } from '@/store/types'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import {
-  CLOSE_WORKSPACE_BOARD_EVENT,
-  isWorkspaceBoardOpenState
-} from '../../../components/sidebar/workspace-board/surface/workspace-board-open-state'
+import { CLOSE_WORKSPACE_BOARD_EVENT } from '../../../components/sidebar/workspace-board/surface/workspace-board-open-state'
 import { revealFloatingWorkspacePanel } from '../../../components/floating-terminal/workspace/floating-workspace-panel-reveal'
 import { markVisited, readPreviousActive } from './worktree-activation-visit'
 import {
@@ -24,7 +21,7 @@ export function dismissWorkspaceOverlays(state: OverlayDismissState): void {
   if (state.agentDashboardDrawerOpen) {
     state.setAgentDashboardDrawerOpen?.(false)
   }
-  if (typeof window !== 'undefined' && isWorkspaceBoardOpenState()) {
+  if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(CLOSE_WORKSPACE_BOARD_EVENT))
   }
 }

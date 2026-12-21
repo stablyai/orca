@@ -10,10 +10,7 @@ import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/n
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import {
-  CLOSE_WORKSPACE_BOARD_EVENT,
-  setWorkspaceBoardOpenState
-} from '@/components/sidebar/workspace-board/surface/workspace-board-open-state'
+import { CLOSE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/workspace-board-open-state'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   diffPublishedLayouts,
@@ -56,7 +53,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  setWorkspaceBoardOpenState(false)
   for (const unsub of unsubs) {
     unsub()
   }
@@ -308,7 +304,6 @@ describe('overlay dismissal on notification focus (#14419)', () => {
           ? { ...store.settings, floatingTerminalEnabled: true }
           : store.settings
       })
-      setWorkspaceBoardOpenState(true)
 
       listeners.get('onFocusTerminal')!({
         tabId: 'tab-target',

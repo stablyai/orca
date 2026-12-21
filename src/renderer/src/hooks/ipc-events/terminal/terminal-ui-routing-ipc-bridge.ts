@@ -232,7 +232,6 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
       if (!tab) {
         const chatSessionId = userInitiated ? structuredAgentSessionIdOfTab(tabId) : null
         if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
-          dismissWorkspaceOverlays(store)
           // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
           // has no tab here; it opens the way Session History opens one.
           void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
@@ -241,6 +240,11 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
                 structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
               })
             )
+            .then((activated) => {
+              if (activated) {
+                dismissWorkspaceOverlays(useAppStore.getState())
+              }
+            })
             .catch(() => {})
           return
         }
