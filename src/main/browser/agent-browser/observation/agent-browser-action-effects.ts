@@ -3,26 +3,23 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import type { BrowserActionEffects } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { BrowserPageEvent } from '../../guest-lifecycle/page-activity/browser-page-events'
-import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { readPageChange } from './agent-browser-snapshot-delta'
 import { isLoadingMainFrame } from '../commands/agent-browser-navigation-settle'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
+import { applyActionAuthEffects, type BrowserAuthNoticeProfile } from './browser-auth-notice'
+import { waitForDomQuiet } from './agent-browser-dom-quiet'
 
 // Settle like ChatGPT's browser: wait for a started navigation, then for a short DOM-quiet window.
 const NAVIGATION_START_GRACE_MS = 50
 const NAVIGATION_SETTLE_MS = 5_000
 const QUIET_BUDGET_MS = 750
-const QUIET_MS = 100
 const POLL_MS = 50
 const TEXT_CHARS = 300
 // Long enough that a goto's own url and its settled one compare equal.
 const URL_CHARS = 2_000
 const LIST_ITEMS = 5
-// Clear of Electron's 999, extension worlds and the 1207/1998/1999 Orca already uses.
-const DOM_QUIET_WORLD_ID = 1_208
 
 export type ActionEffectsHost = {
   /** The page's current guest; a process swap can replace it during the action. */
@@ -30,6 +27,8 @@ export type ActionEffectsHost = {
   /** The page's workspace tabs by page id, with each url, or null when the caller may not read it. */
   tabUrls: () => Map<string, string | null>
   loadError: () => string | null
+  httpStatus: () => number | null
+  authNoticeProfile: () => BrowserAuthNoticeProfile
   /** True while the page may show text the agent must never read; effects then carry no `page`. */
   withholdsPageText: () => boolean
   /** False until this helper session has a `snapshot --delta` baseline to diff against. */
@@ -184,6 +183,25 @@ async function settle(
       effects.loadError = clip(loadError)
     }
     effects.passkeyRequest = getBrowserPasskeyRequest(current.id)
+    const crossDocumentNavigated = watch.committedNavigations() > 0 || replaced
+    const urlChanged = url !== start.url
+    if (!stillLoading && (crossDocumentNavigated || urlChanged)) {
+      await applyActionAuthEffects({
+        effects,
+        guest: current,
+        url,
+        httpStatus: host.httpStatus(),
+        crossDocumentNavigated,
+        urlChanged,
+        skipDomProbe: host.withholdsPageText(),
+        profile: host.authNoticeProfile(),
+        isCurrentGuest: () => liveGuest()?.id === current.id,
+        isStillLoading: () => {
+          const latest = liveGuest()
+          return latest !== null && isLoadingMainFrame(latest)
+        }
+      })
+    }
   }
 
   if (effects.page === undefined) {
@@ -218,6 +236,8 @@ type GuestWatch = {
   consoleErrors: string[]
   /** Main-frame cross-document navigations started so far. */
   navigations: () => number
+  /** Main-frame cross-document navigations committed so far. */
+  committedNavigations: () => number
   /** Resolves false when a main-frame navigation is still loading at the deadline. */
   navigationSettled: (deadline: number) => Promise<boolean>
   stop: () => void
@@ -226,6 +246,7 @@ type GuestWatch = {
 function watchGuest(guest: WebContents): GuestWatch {
   let navigating = false
   let navigations = 0
+  let committedNavigations = 0
   let onSettled: (() => void) | null = null
   const consoleErrors: string[] = []
   const finishNavigation = (): void => {
@@ -238,6 +259,9 @@ function watchGuest(guest: WebContents): GuestWatch {
       navigating = true
       navigations += 1
     }
+  }
+  const onCommit = (): void => {
+    committedNavigations += 1
   }
   const onFail = (
     _event: Electron.Event,
@@ -257,6 +281,7 @@ function watchGuest(guest: WebContents): GuestWatch {
     }
   }
   guest.on('did-start-navigation', onStart)
+  guest.on('did-navigate', onCommit)
   guest.on('dom-ready', finishNavigation)
   // A navigation that turns into a download never reaches dom-ready.
   guest.on('did-stop-loading', finishNavigation)
@@ -266,6 +291,7 @@ function watchGuest(guest: WebContents): GuestWatch {
   return {
     consoleErrors,
     navigations: () => navigations,
+    committedNavigations: () => committedNavigations,
     navigationSettled: (deadline) =>
       new Promise((resolve) => {
         if (!navigating) {
@@ -282,6 +308,7 @@ function watchGuest(guest: WebContents): GuestWatch {
       }),
     stop: () => {
       guest.removeListener('did-start-navigation', onStart)
+      guest.removeListener('did-navigate', onCommit)
       guest.removeListener('dom-ready', finishNavigation)
       guest.removeListener('did-stop-loading', finishNavigation)
       guest.removeListener('did-fail-load', onFail)
@@ -289,28 +316,6 @@ function watchGuest(guest: WebContents): GuestWatch {
       guest.removeListener('console-message', onConsole)
     }
   }
-}
-
-// Resolves true once the DOM went quietMs without mutations, false at the cap.
-const DOM_QUIET_PROBE = `(quietMs, capMs) => new Promise((resolve) => {
-  let quiet
-  const done = (settled) => { observer.disconnect(); clearTimeout(quiet); clearTimeout(cap); resolve(settled) }
-  const observer = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(() => done(true), quietMs) })
-  observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
-  quiet = setTimeout(() => done(true), quietMs)
-  const cap = setTimeout(() => done(false), capMs)
-})`
-
-/** A blocking dialog or the budget ends the probe false. */
-function waitForDomQuiet(guest: WebContents, budgetMs: number): Promise<boolean> {
-  if (budgetMs <= 0 || guest.isDestroyed()) {
-    return Promise.resolve(false)
-  }
-  const code = `(${DOM_QUIET_PROBE})(${QUIET_MS}, ${budgetMs})`
-  const probe = readRemoteCliAdmittedPage(guest.id, () =>
-    guest.executeJavaScriptInIsolatedWorld(DOM_QUIET_WORLD_ID, [{ code }])
-  ).then((settled) => settled === true)
-  return withTimeout(probe, budgetMs, false)
 }
 
 /** The action's own result already says where the page is; effects repeat only what moved on since. */

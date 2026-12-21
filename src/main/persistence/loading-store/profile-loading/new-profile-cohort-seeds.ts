@@ -23,6 +23,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   worktreeCardStyleInSettings: false,
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
+  showPluginsButton: true,
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false,
@@ -62,6 +63,7 @@ export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
 
 /** Hide change announcements a new user never saw and hold later nudges until onboarding settles. */
 export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
+  appRailIntroSeen: true,
   botFollowUpsChangeNoticeSeen: true,
   codexTerminalServerIsolationNoticeSeen: true,
   codexSharedSettingsNoticeSeen: true,

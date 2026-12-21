@@ -8,11 +8,13 @@ import {
   type BotGroupMember,
   type BotGroupUpdate
 } from '../../shared/bots/bot-group'
-import { indexFrozenBotGroupJournal } from './bot-group-frozen-turn-items'
+import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
+import { botChatReads } from './bot-chat-reads'
+import type { BotGroupTurnStretch } from '../../shared/bots/bot-group-turn-takeovers'
 import { groupTakesOver } from './bot-group-follow-up-delivery'
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { requireStructuredHost, startBotSession } from './bot-chat-session'
+import { startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
@@ -135,7 +137,7 @@ export async function updateBotGroup(
 /** A deleted bot leaves every room as a membership removal would. */
 export async function removeBotFromGroups(groups: BotGroupRuntime, botId: string): Promise<void> {
   const staying = (member: BotGroupMember) => member.botId !== botId
-  for (const { id } of groups.store.list()) {
+  for (const { id } of groups.store.list({ strict: true })) {
     await runKeyedSerializedOperation(groups.queues, id, async () => {
       const previous = groups.store.get(id)
       if (!previous.members.every(staying)) {
@@ -226,23 +228,24 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     groups.changed()
     return group
   }
-  const host = await requireStructuredHost(groups.runtime)
-  const frozen = new Map<string, ReturnType<typeof indexFrozenBotGroupJournal>>()
-  const messages = groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)
-  for (const { sessionId } of leaving) {
-    // Only the turns the member ran in this room, and the rows that place them.
-    const operationIds = messages.flatMap((message) =>
-      message.turns.flatMap((turn) => (turn.sessionId === sessionId ? [turn.operationId] : []))
-    )
-    const { snapshot } = await (
-      await host.journalReads(sessionId)
-    ).operationWindow({ operationIds })
-    frozen.set(sessionId, indexFrozenBotGroupJournal(snapshot, groupTakesOver(groups, group.id)))
+  const leavingSessionIds = new Set(leaving.map((member) => member.sessionId))
+  const reads = botChatReads(groups.runtime)
+  const takesOver = groupTakesOver(groups, group.id)
+  const frozen = new Map<string, BotGroupTurnStretch>()
+  const leavingTurns = groups.store
+    .messages(group.id, Number.MAX_SAFE_INTEGER)
+    .flatMap((message) => message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId)))
+  for (const turn of leavingTurns) {
+    // One turn per read, as the room reads it, so a long chat never has to fit one reply.
+    const read = await reads.turnItems(turn.sessionId, [turn], undefined, takesOver)
+    for (const [operationId, { items, ...continuation }] of read) {
+      frozen.set(operationId, { ...continuation, items: frozenBotGroupTurnItems(items) })
+    }
   }
   groups.store.transaction(() => {
     groups.store.put(group)
     for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
-      const retired = message.turns.filter((turn) => frozen.has(turn.sessionId))
+      const retired = message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId))
       if (retired.length === 0) {
         continue
       }
@@ -251,15 +254,12 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
       groups.store.update({
         ...message,
         turns: message.turns.map((turn) => {
-          const read = frozen.get(turn.sessionId)
-          if (!read) {
+          if (!leavingSessionIds.has(turn.sessionId)) {
             return turn
           }
-          const { items: frozenItems, ...continuation } = read(
-            turn.operationId,
-            turn.workerDispatchIds
-          )
-          return { ...turn, ...continuation, revoked: true, frozenItems }
+          // A turn posted after the reads was never read, so it freezes empty.
+          const { items, ...continuation } = frozen.get(turn.operationId) ?? { items: [] }
+          return { ...turn, ...continuation, revoked: true, frozenItems: items }
         })
       })
     }

@@ -196,7 +196,7 @@ export class AgentSessionRecoveryCapsule {
     operationId: string,
     failures: readonly AgentSessionResumeFailureInput[],
     now: number
-  ): Promise<void> {
+  ): Promise<Set<string>> {
     return this.withLock(async () => {
       const bySession = new Map(failures.map((failure) => [failure.sessionId, failure]))
       const state = await this.readState()
@@ -209,6 +209,10 @@ export class AgentSessionRecoveryCapsule {
         if (!failure) {
           return [entry]
         }
+        // A newer teardown supersedes this failure before it can be published.
+        if (entry.replacement) {
+          return [{ state: 'pending' as const, marker: entry.replacement }]
+        }
         const { sessionId, ...record } = failure
         filed.set(sessionId, {
           ...record,
@@ -216,20 +220,15 @@ export class AgentSessionRecoveryCapsule {
           reason: sliceAtCodeUnitLimit(record.reason, MAX_FAILURE_FIELD_LENGTH),
           latestPrompt: sliceAtCodeUnitLimit(record.latestPrompt, MAX_FAILURE_FIELD_LENGTH)
         })
-        // Newer teardown witnesses supersede action-failure verdicts.
-        return entry.replacement ? [{ state: 'pending' as const, marker: entry.replacement }] : []
+        return []
       })
+      const kept = failed.filter(({ marker }) => !filed.has(marker.sessionId))
       await this.publish(
-        {
-          entries: next,
-          failed: [
-            ...failed.filter((failure) => !filed.has(failure.marker.sessionId)),
-            ...filed.values()
-          ]
-        },
+        { entries: next, failed: [...kept, ...filed.values()] },
         now,
         state.dismissedAt
       )
+      return new Set(filed.keys())
     })
   }
 
@@ -286,12 +285,12 @@ export class AgentSessionRecoveryCapsule {
     })
   }
 
-  rollbackResume(operationId: string, now: number): Promise<void> {
+  rollbackResume(operationId: string, now: number, ids?: ReadonlySet<string>): Promise<void> {
     return this.withLock(async () => {
       const state = await this.readState()
       const { entries, failed } = normalizeState(state, now)
       const next = entries.map((entry): RecoveryEntry =>
-        this.owns(entry, operationId)
+        this.owns(entry, operationId) && (!ids || ids.has(entry.marker.sessionId))
           ? { state: 'pending', marker: entry.replacement ?? entry.marker }
           : entry
       )

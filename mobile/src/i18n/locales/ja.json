@@ -467,6 +467,7 @@
     "hostStatus": {
       "continuedOutside": "このチャットの外で続けられました。",
       "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
+      "continuedInNewHome": "新しいホームチャットで続けられました。",
       "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
       "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
       "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
@@ -500,11 +501,17 @@
       "photosAccessDenied": "設定で Orca に写真の追加を許可してください",
       "imageTooLarge": "この画像は大きすぎます",
       "previousImage": "前の画像",
-      "nextImage": "次の画像"
+      "nextImage": "次の画像",
+      "imageLoading": "画像を読み込み中",
+      "imageLoadFailed": "画像を読み込めませんでした"
     },
     "nativeChatProse": {
       "attachedImage": "添付画像",
       "openImageHint": "画像をフルサイズで開きます。",
+      "imageUnavailable": "画像を読み込めませんでした",
+      "imageRetry": "画像を読み込めませんでした · タップして再試行",
+      "imageLoading": "画像を読み込み中…",
+      "retryImageHint": "画像の読み込みを再試行します",
       "pastedImage": "貼り付けた画像",
       "imageCount": "{{count}} 枚の画像"
     },
@@ -516,7 +523,6 @@
       "durationSeconds": "{{seconds}}秒",
       "edited": "編集",
       "editing": "編集中",
-      "exitCode": "終了コード {{exitCode}}",
       "fetched": "取得",
       "fetching": "取得中",
       "listed": "一覧表示",
@@ -540,7 +546,15 @@
       "triedSearchWeb": "ウェブ検索を試行",
       "task": "タスク",
       "scheduling": "スケジュール中",
-      "scheduled": "スケジュール済み"
+      "scheduled": "スケジュール済み",
+      "opensDetails": "詳細を開く",
+      "loadedSkill": "スキル「{{value0}}」を読み込みました",
+      "checkingSubagents": "サブ Agent を確認中",
+      "checkedSubagents": "サブ Agent を確認しました",
+      "stoppingSubagent": "サブ Agent を停止中",
+      "stoppedSubagent": "サブ Agent を停止しました",
+      "stoppingSubagents": "すべてのサブ Agent を停止中",
+      "stoppedSubagents": "すべてのサブ Agent を停止しました"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "メッセージ全文を再取得",
@@ -571,6 +585,10 @@
       "accountSwitch": "このターンは {{from}} のまま完了します。次のメッセージでは {{to}} を使用します。",
       "antigravityNativeAccountChanged": "Antigravity のネイティブアカウントが変更されました。agy を起動する前に「アカウント」でアカウントを選び直してください。",
       "accountNotMoved": "このチャットを {{to}} に移せませんでした: {{reason}}",
+      "accountSwitchFromUnknown": "このターンは切り替え前のアカウントで完了します。次のメッセージでは {{to}} を使用します。",
+      "accountSwitchToUnknown": "このターンは {{from}} で完了します。次のメッセージでは選択したアカウントを使用します。",
+      "accountSwitchBothUnknown": "このターンは切り替え前のアカウントで完了します。次のメッセージでは選択したアカウントを使用します。",
+      "accountNotMovedToUnknown": "このチャットを選択したアカウントに移せませんでした: {{reason}}",
       "modelFallback": "Claudeがモデルを切り替えました: {{from}} → {{to}}。",
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
@@ -589,7 +607,10 @@
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
       "verifyGoogleAccount": "Google アカウントを確認",
       "googleVerificationHelp": "Google 確認のヘルプ",
-      "harnessSwitched": "{{from}} から {{to}} に切り替えました"
+      "harnessSwitched": "{{from}} から {{to}} に切り替えました",
+      "changedFromCli": "コマンドラインから変更 · {{when}}",
+      "changedInChat": "このチャットで変更 · {{when}}",
+      "changedAt": "変更 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -611,7 +632,7 @@
       "explanation": "続行すると、Agent はまず最後の手順が完了したかどうかを確認します。"
     },
     "restartNote": {
-      "continued": "再起動後、Orca はこの Agent に続行を依頼しました。あなたのプロンプトは再送信されていません。",
+      "continued": "再起動後、Orca は Agent に続行を依頼しました。",
       "refused": "再起動後、Orca はこのチャットを続行できませんでした。続けるにはメッセージを送信してください。",
       "unconfirmed": "再起動後、Orca はこの Agent に続行を依頼しましたが、実行されたかどうか確認できませんでした。別のメッセージを送信する前に、最新の返信を確認してください。",
       "notConnected": "再起動後、Orca はこのチャットに再接続できなかったため、Agent に続行を依頼していません。"
@@ -674,6 +695,8 @@
       "editInChatBox": "編集内容はチャット入力欄にあります。",
       "queueChangedMove": "キューが変更されました。もう一度メッセージの移動を試してください。",
       "reconnectToEdit": "編集するには再接続してください。",
+      "couldNotSend": "送信できませんでした",
+      "couldNotSendRetryAfterTurn": "送信できませんでした · このターンの終了後に再試行してください",
       "sendFailedWaitForAgent": "送信できませんでした — Agent の完了後に「送信」をタップして再試行してください",
       "stoppedBeforeSent": "送信前に停止されました"
     },
@@ -914,7 +937,19 @@
       "serverBusyRetryingInAttempts": "サーバーが混雑中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
       "serverBusyRetryingIn": "サーバーが混雑中 · {{duration}}後に再試行",
       "serverBusyRetryingAttempts": "サーバーが混雑中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
-      "serverBusyRetrying": "サーバーが混雑中 · 再試行中"
+      "serverBusyRetrying": "サーバーが混雑中 · 再試行中",
+      "connectionProblemRetryingInAttempts": "接続の問題 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetryingIn": "接続の問題 · {{duration}}後に再試行",
+      "connectionProblemRetryingAttempts": "接続の問題 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetrying": "接続の問題 · 再試行中",
+      "temporaryErrorRetryingInAttempts": "一時的なエラー · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetryingIn": "一時的なエラー · {{duration}}後に再試行",
+      "temporaryErrorRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetrying": "一時的なエラー · 再試行中",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "一時的なエラー · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingIn": "一時的なエラー · {{duration}}後に再試行 (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})"
     },
     "usageLimit": {
       "reached": "{{agent}} が使用量の上限に達しました。",
@@ -927,13 +962,21 @@
       "switchAccount": "アカウントを切り替え",
       "accounts": "アカウント",
       "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。",
-      "autoContinueCancelFailed": "自動続行をキャンセルできませんでした。もう一度お試しください。",
-      "autoContinueCancel": "続けない",
-      "statusResetAt": "{{time}} にリセット済み",
-      "statusResetsAt": "{{time}} にリセット",
-      "statusContinuesShortly": "Orca がまもなく続けます",
-      "statusContinuesThen": "その時点で Orca が続けます",
-      "statusWontContinue": "Orca は自動的には続けません"
+      "title": "使用量の上限",
+      "titleSession": "セッションの上限",
+      "titleWeekly": "週間の上限",
+      "titleWeeklyModel": "モデル別の週間上限",
+      "titleCredits": "追加使用量の上限",
+      "metaReset": "リセット済み",
+      "metaResets": "{{time}} にリセット",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "自動再開",
+      "autoContinueAt": "{{time}} に自動再開",
+      "autoContinueFailed": "自動再開の設定を変更できませんでした。もう一度お試しください。",
+      "providerAccounts": "{{agent}} アカウント",
+      "providerAccountsNote": "このコンピュータ上のすべての {{agent}} チャットで使用するアカウントが変わります。",
+      "accountOutUntil": "上限に到達 · {{time}} に再開可能",
+      "accountPercentUsed": "{{value}}% 使用済み"
     },
     "useImageUpload": {
       "attachFailed": "添付に失敗しました。",
@@ -990,7 +1033,10 @@
         "message": "メッセージ",
         "handedOff": "引き継ぎ済み",
         "task": "タスク"
-      }
+      },
+      "agentWorker": "{{agent}} ワーカー",
+      "openChat": "チャットを開く",
+      "openWorker": "ワーカーを開く"
     },
     "newChat": {
       "busy": "別のチャットまたはターミナルを開いています。少し待ってから、{{agent}} で新しいチャットを開始し直してください。",
@@ -1414,7 +1460,9 @@
     },
     "eventRow": {
       "running": "実行中",
-      "failed": "失敗"
+      "failed": "失敗",
+      "failedValue": "失敗",
+      "doneValue": "完了"
     },
     "workerApproval": {
       "allowFor": "{{worker}} の {{tool}} を許可しますか？",
@@ -1534,7 +1582,8 @@
       "openOnComputer": "このファイル形式はスマートフォンでプレビューできません。コンピューターで {{name}} を開いてください。",
       "hostUpdateFeature": "添付ファイルのプレビューには新しいバージョンが必要です。",
       "loading": "添付ファイルを読み込み中…",
-      "markdownTruncated": "{{total}} 中の先頭 {{loaded}} を表示しています。残りは「ソース」をタップしてください。"
+      "markdownTruncated": "{{total}} 中の先頭 {{loaded}} を表示しています。残りは「ソース」をタップしてください。",
+      "changed": "読み込み中に添付ファイルが変更されました。"
     },
     "agentSession": {
       "launchFailed": "{{agent}} チャットを開けませんでした。",
@@ -1585,6 +1634,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+      "viaCli": "CLI 経由",
       "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
       "currentAgent": "現在",
       "pillLabelWithModel": "次のメッセージで {{agent}} に切り替わります、{{model}}",
@@ -1593,6 +1643,77 @@
       "serverUnsupported": "このサーバーではまだ Agent を切り替えられません",
       "hostUnreachable": "{{host}} に接続できません",
       "loadFailed": "Agent を読み込めませんでした"
+    },
+    "turnSummary": {
+      "fileEdited": "1 件のファイルを編集",
+      "filesEdited": "{{value0}} 件のファイルを編集",
+      "fileRead": "1 件のファイルを読み込み",
+      "filesRead": "{{value0}} 件のファイルを読み込み",
+      "search": "1 回検索",
+      "searches": "{{value0}} 回検索",
+      "folderListed": "1 件のフォルダを一覧表示",
+      "foldersListed": "{{value0}} 件のフォルダを一覧表示",
+      "command": "1 件のコマンド",
+      "commands": "{{value0}} 件のコマンド",
+      "webSearch": "1 回ウェブ検索",
+      "webSearches": "{{value0}} 回ウェブ検索",
+      "browserStep": "1 件のブラウザ操作",
+      "browserSteps": "{{value0}} 件のブラウザ操作",
+      "integrationCall": "1 件の連携呼び出し",
+      "integrationCalls": "{{value0}} 件の連携呼び出し",
+      "agent": "1 件の Agent",
+      "agents": "{{value0}} 件の Agent",
+      "planUpdated": "プランを更新",
+      "tool": "1 件のツール",
+      "tools": "{{value0}} 件のツール",
+      "failed": "{{value0}} 件失敗",
+      "worker": "ワーカー 1 件",
+      "workers": "ワーカー {{value0}} 件"
+    },
+    "toolSheet": {
+      "failed": "失敗",
+      "done": "完了",
+      "stopped": "停止",
+      "exitCode": "終了コード {{value0}}",
+      "copyFailed": "コピーに失敗しました",
+      "copyCommand": "コマンドをコピー",
+      "copyOutput": "出力をコピー",
+      "command": "コマンド",
+      "output": "出力",
+      "openFile": "ファイルを開く",
+      "copyAnswer": "回答をコピー",
+      "headOnly": "先頭のみ表示しています。残りを読み込むには再度開いてください。",
+      "asked": "依頼",
+      "answer": "回答",
+      "taskResult": "バックグラウンドタスク"
+    },
+    "liveRail": {
+      "title": "現在実行中",
+      "failedSection": "失敗",
+      "planSection": "計画",
+      "planProgress": "{{value1}} 件中 {{value0}} 件完了",
+      "tasksSection": "バックグラウンドで実行中",
+      "workersSection": "ワーカー",
+      "stopAll": "すべて停止",
+      "asks": "要確認：{{value0}}",
+      "working": "作業中",
+      "failed": "失敗",
+      "failedCount": "{{count}} 件失敗",
+      "needsYou": "対応が必要",
+      "needYouCount": "{{count}} 件の対応が必要",
+      "running": "実行中",
+      "commandCount_one": "コマンド {{count}} 件",
+      "commandCount_other": "コマンド {{count}} 件",
+      "taskCount_one": "タスク {{count}} 件",
+      "taskCount_other": "タスク {{count}} 件",
+      "workerCount_one": "ワーカー {{count}} 件",
+      "workerCount_other": "ワーカー {{count}} 件"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "コマンド {{count}} 件の完了待ち",
+      "waitingOnCommands_other": "コマンド {{count}} 件の完了待ち",
+      "waitingOnTasks_one": "バックグラウンドタスク {{count}} 件の完了待ち",
+      "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち"
     }
   },
   "common": {
@@ -1646,7 +1767,8 @@
     },
     "agentSpinner": {
       "monitoring": "バックグラウンドタスクを監視中",
-      "unconfirmed": "確認できませんでした"
+      "unconfirmed": "確認できませんでした",
+      "sleeping": "スリープ中"
     },
     "agentStateDot": {
       "monitoring": "バックグラウンドタスクを監視中",
@@ -1918,7 +2040,9 @@
       "noProjectsYet": "まだプロジェクトがありません"
     },
     "newWorktreeModal": {
-      "remoteRepository": "リモートリポジトリ"
+      "remoteRepository": "リモートリポジトリ",
+      "agentDetectionFailed": "インストール済みの Agent を確認できませんでした",
+      "agentDetectionPending": "インストール済みの Agent を確認中…"
     },
     "newWorktreeModalDrawers": {
       "agent": "Agent",
@@ -2161,7 +2285,17 @@
         "model": "モデルを選択",
         "effort": "推論レベルを選択",
         "planSwitch": "プランモードに切り替え",
-        "buildSwitch": "ビルドモードに切り替え"
+        "buildSwitch": "ビルドモードに切り替え",
+        "antigravityBoost": "複雑なタスク向けに Boost マルチ Agent オーケストレーターを呼び出す",
+        "antigravityBrowser": "Web タスク向けにブラウザ Agent を呼び出す",
+        "antigravityCompact": "今すぐ会話を圧縮（履歴を要約してコンテキストウィンドウを解放）",
+        "antigravityGoal": "指定された目標が完全に完了するまで実行",
+        "antigravityGrillMe": "質問を通じて計画の認識を合わせる",
+        "antigravityLearn": "最近の成功や修正を振り返り、再利用可能なスキルやルールとして記録",
+        "antigravityPlan": "タスクを実行する前に慎重に計画を立てる",
+        "antigravitySchedule": "定期スケジュールまたは 1 回限りのタイマーで指示を実行",
+        "antigravityTeamwork": "Agent チームを呼び出して大規模プロジェクトを自律的に進める",
+        "antigravityUsage": "セッションのトークン使用量とアカウントのクォータを表示"
       },
       "turnDiff": {
         "changed_one": "変更されたファイル {{count}} 個",
@@ -2222,7 +2356,36 @@
       "slackMirror": {
         "retry": "再試行",
         "switch": "このチャットを Slack に投稿",
-        "delete": "Slack から削除"
+        "delete": "Slack から削除",
+        "channel": "{{channel}} のスレッドにも投稿します",
+        "detailChannel": "あなたのメッセージと {{bot}} の返信です。{{channel}} の全員が見られます。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailExternal": "あなたのメッセージと {{bot}} の返信です。ワークスペース外の人を含め、{{channel}} の全員が見られます。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailFallback": "あなたの名前を添えて {{bot}} として投稿します。あなたの名前で投稿するには Slack で更新してください。",
+        "detailOwnDm": "あなたのメッセージと {{bot}} の返信です。この DM が見えるのはあなただけです。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailRemoved": "{{bot}} はチャンネルから削除されました。",
+        "detailRemovedFrom": "{{bot}} は {{channel}} から削除されました。",
+        "detailSomeonesDm": "あなたのメッセージと {{bot}} の返信です。この DM の相手に表示されます。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailTheirDm": "あなたのメッセージと {{bot}} の返信です。{{name}} さんの DM に表示されます。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailThread": "あなたのメッセージと {{bot}} の返信です。チャンネルの全員が見られます。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailUnavailable": "この Slack スレッドは削除されたか、チャンネルがアーカイブされました。",
+        "failed": "Slack に投稿されませんでした",
+        "failedEmpty": "Slack に投稿されませんでした · 投稿する内容がありません",
+        "failedFile": "Slack に投稿されませんでした · ファイルが大きすぎます",
+        "failedTooLong": "Slack に投稿されませんでした · メッセージが長すぎます",
+        "headingChannel": "{{channel}} の Slack スレッド",
+        "headingDm": "Slack DM",
+        "headingThread": "Slack スレッド",
+        "off": "Orca のみ",
+        "offNotInChannel": "Orca のみ · チャンネルに参加していません",
+        "offUnavailable": "Orca のみ · スレッドを利用できません",
+        "ownDm": "{{bot}} とのあなたの DM にも投稿します",
+        "posting": "Slack に投稿しています…",
+        "shortChannel": "{{channel}} のスレッド",
+        "shortDm": "Slack DM",
+        "shortThread": "Slack スレッド",
+        "someonesDm": "{{bot}} との DM にも投稿します",
+        "theirDm": "{{name}} さんの {{bot}} との DM にも投稿します",
+        "thread": "Slack スレッドにも投稿します"
       },
       "dismissDeliveryNotice": "閉じる",
       "typedBy": {
@@ -2264,15 +2427,7 @@
         "failed": "失敗",
         "unexpected": "予期せず停止しました",
         "stopping": "停止中…",
-        "workerCount_one": "{{count}} 件のワーカー",
-        "workerCount_other": "{{count}} 件のワーカー",
-        "taskCount_one": "{{count}} 件のタスク",
-        "taskCount_other": "{{count}} 件のタスク",
-        "failedCount": "失敗 {{count}} 件",
-        "needsYouCount": "対応待ち {{count}} 件",
-        "runningCount": "実行中 {{count}} 件",
-        "workersRegion": "ワーカー",
-        "stopOnComputer": "ワーカーの停止やクリアは、実行中のコンピュータで行ってください"
+        "unavailable": "状態不明"
       },
       "steer": {
         "notAnswered": "未回答",
@@ -2675,7 +2830,6 @@
       "add": "追加"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "「{{name}}」はモバイルでは利用できません",
       "loadFolderFailed": "フォルダーを読み込めませんでした",
       "loadedOfTotal": "{{total}} 件中 {{loaded}} 件",
       "loading": "読み込み中…",
@@ -2754,7 +2908,8 @@
       "loading": "メディアを読み込んでいます…",
       "needsNewerOrca": "メディアのプレビューには新しいバージョンが必要です。",
       "updateRequired": "このワークスペースでメディアを再生するには Orca Mobile を更新してください",
-      "unsupportedCodec": "このメディアファイルを再生できません。コーデックがこのデバイスに対応していない可能性があります。"
+      "unsupportedCodec": "このメディアファイルを再生できません。コーデックがこのデバイスに対応していない可能性があります。",
+      "changed": "ダウンロード中にファイルが変更されました。プレビューを再試行してください"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH 接続を確認できませんでした。ホストに再接続して、再試行してください。"
@@ -2762,6 +2917,10 @@
     "filePreviewBody": {
       "emptyFile": "空のファイル",
       "imageLabel": "{{title}} の画像"
+    },
+    "filePreviewShare": {
+      "preparing": "共有するファイルを準備中…",
+      "retry": "共有を再試行"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} のエディター"
@@ -2916,7 +3075,10 @@
       "usage": "使用状況",
       "agents": "Agent",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}、別のデスクトップを選択"
+      "chooseComputer": "{{desktop}}、別のデスクトップを選択",
+      "more": "その他",
+      "activity": "アクティビティ",
+      "sessions": "セッション"
     },
     "usage": {
       "active": "使用中",
@@ -2932,6 +3094,7 @@
     },
     "activeAgents": {
       "heading": "アクティブ",
+      "nothingRunning": "実行中のものはありません",
       "seeAll": "すべての Agent を表示"
     },
     "bots": {
@@ -2959,7 +3122,15 @@
       "filterPausedLabel": "一時停止中のボットを表示",
       "clearSearchAndFilters": "検索とフィルターをクリア",
       "newGroupOn": "新しいグループの作成先",
-      "new": "新規ボットまたはグループ"
+      "new": "新規ボットまたはグループ",
+      "loading": "ボットを読み込み中…",
+      "unavailable": "ボットを利用できません",
+      "checkComputers": "フィードでコンピュータの接続を確認してください。",
+      "openFeed": "フィードを開く",
+      "pairTitle": "スマートフォンでボットを使う",
+      "firstBody": "テンプレートを選ぶか、ボットにしてほしいことを入力してください。",
+      "discoveryFailed": "{{host}} のサーバーを読み込めませんでした。",
+      "readFailed": "{{host}} のボットを読み込めませんでした。"
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
@@ -2969,6 +3140,36 @@
       "workspaceCount_one": "{{count}} 件のワークスペース",
       "workspaceCount_other": "{{count}} 件のワークスペース",
       "workspaceListUnavailable": "ワークスペース一覧を取得できません"
+    },
+    "search": {
+      "placeholder": "検索または新規作成",
+      "start": "新規作成",
+      "newWorkspace": "新規ワークスペース",
+      "newBot": "新規ボット",
+      "workspaces": "ワークスペース",
+      "agents": "Agent",
+      "noResults": "「{{query}}」に一致する Bots、ワークスペース、Agent はありません。",
+      "hint": "すべてのコンピュータの Bots、ワークスペース、Agent を検索します。"
+    },
+    "start": {
+      "title": "新規作成",
+      "sideChatWith": "サイドチャットを始める",
+      "allBots": "すべての Bots",
+      "search": "検索",
+      "noBots": "ボットはありません"
+    },
+    "more": {
+      "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
+      "settings": "設定",
+      "artifacts": "アーティファクト",
+      "artifactsOn": "アーティファクトを開くホスト",
+      "alwaysFirst": "常に先頭",
+      "artifactsNeedsComputer": "アーティファクトに対応したコンピュータに接続すると表示されます",
+      "hostsChanged": "接続中のコンピュータが変更されました。もう一度お試しください。",
+      "inMore": "「その他」内",
+      "reorderExplainer": "ドラッグして並べ替えます。上位 3 つがタブバーに表示されます。",
+      "saveFailed": "タブの順序を保存できませんでした。以前の順序に戻しました。",
+      "resetOrder": "リセット"
     }
   },
   "hooks": {
@@ -3020,7 +3221,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · 追加モデル: {{models}}",
       "update": "更新",
-      "commandCopied": "コマンドをコピーしました",
       "commandNotCopied": "コマンドをコピーできませんでした",
       "title": "アップデート",
       "updateAll": "すべて更新",
@@ -3057,6 +3257,8 @@
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
       "alreadyCurrent": "Orca は最新バージョンです",
+      "olderThanClient": "このアプリより古い",
+      "olderThanHost": "{{host}} より古い",
       "serverUpdateAnyway": "それでも {{server}} を更新しますか？",
       "updateAnyway": "それでも更新",
       "notNow": "後で",
@@ -4241,7 +4443,8 @@
       "securing": "接続を保護中"
     },
     "routeScreen": {
-      "openingWorkspace": "ワークスペースを開いています…"
+      "openingWorkspace": "ワークスペースを開いています…",
+      "openingItem": "アイテムを開いています"
     },
     "sheets": {
       "browser": "ブラウザ",
@@ -4562,7 +4765,6 @@
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
       "keepOpen": "閉じない",
-      "running": "完了2分後に閉じる",
       "finished": "{{countdown}}後に閉じる"
     },
     "terminalLayoutSheet": {
@@ -4826,6 +5028,11 @@
         "heading": "使用率",
         "description": "「ホーム」と「アカウント」の使用量バーには、各上限の使用済みまたは残りの量が表示されます。このスマートフォンに保存されます。"
       },
+      "files": {
+        "compactFolders": "フォルダーをまとめて表示",
+        "heading": "ファイル",
+        "compactFoldersDescription": "ネストしたフォルダーを src/main/kotlin のように 1 行で表示します。"
+      },
       "theme": {
         "dark": "ダーク",
         "description": "「システム」はこのデバイスのライト／ダーク設定に従います。",
@@ -4997,7 +5204,26 @@
         "yesterday": "昨日",
         "undoAction": "元に戻す",
         "nothingToUndo": "元に戻せるものはありません: それらの行はその後変更されています。",
-        "empty": "まだ変更はありません。"
+        "empty": "まだ変更はありません。",
+        "aChat": "チャット",
+        "added": "追加: {{fact}}",
+        "addedMany": "{{count}} 行を追加しました",
+        "bot": "メモリーから削除 · {{chat}} で実行",
+        "changedMany": "{{count}} 行を変更しました",
+        "chat": "チャット「{{title}}」",
+        "chatFrom": "{{chat}} · {{source}} から",
+        "edited": "編集: {{fact}}",
+        "forgot": "削除: {{fact}}",
+        "forgotMany": "{{count}} 行を削除しました",
+        "kept": "Orca · {{chat}} が上書きしました",
+        "keptMany": "他のチャットが上書きした {{count}} 行を残しました",
+        "keptOne": "別のチャットが上書きした 1 行を残しました",
+        "owner": "あなた(設定から)",
+        "secret": "{{author}} · 元に戻せません: シークレットが含まれていました",
+        "tidied_other": "{{count}} 行を整理しました",
+        "tidied_one": "{{count}} 行を整理しました",
+        "tidyUp": "整理 · 元に戻すと、この整理で行った MEMORY.md の変更をすべて取り消します",
+        "undo": "元に戻す"
       },
       "githubStatus": {
         "notInstalled": "Orca 未インストール",
@@ -5580,7 +5806,8 @@
       "versusBase": "{{base}} と比較"
     },
     "diff": {
-      "truncatedPreview": "... モバイルプレビュー用に差分を省略 ..."
+      "truncatedPreview": "... モバイルプレビュー用に差分を省略 ...",
+      "noFinalNewline": "ファイル末尾に改行がありません"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "ジョブログの読み込みに失敗しました",
@@ -6386,6 +6613,10 @@
       "update": "Orca には iOS {{version}} 以降が必要です。「設定」>「一般」>「ソフトウェアアップデート」から更新してください。",
       "cannotUpdate": "Orca には iOS {{version}} 以降が必要ですが、このデバイスにはインストールできません。",
       "noUpdateOffered": "アップデートが表示されない場合、このデバイスでは Orca を使用できません。"
+    },
+    "shellTooOld": {
+      "title": "このワークスペースを開くには Orca を更新してください",
+      "body": "このバージョンのアプリでは、ダウンロードしたワークスペースを開けません。"
     }
   },
   "workspace": {
@@ -6671,6 +6902,7 @@
       },
       "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行では起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。起動中は以降の実行が行われます。",
       "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
+      "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "botsOff": "設定でボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botsOffByTeam": "チームによってボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botMissing": "このオートメーションを実行するボットはもう存在しません。",
@@ -7001,6 +7233,9 @@
           "antigravityNoQuotaReportedExit": "Antigravity の使用量は利用できません。Antigravity CLI からクォータが報告されませんでした（終了コード {{code}}）。",
           "antigravitySignedOut": "Antigravity の使用量は利用できません。このアカウントのクォータを報告するには `agy` でサインインしてください。",
           "antigravityRefreshCancelled": "Antigravity 使用量の更新がキャンセルされました。",
+          "antigravityCliTooOld": "Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。ステータスバーにクォータを表示するには、agy CLI を更新してください。",
+          "antigravityCliVersionUnreadable": "agy CLI のバージョンを読み取れなかったため、Antigravity の使用量を取得できません。agy を {{minVersion}} 以降に更新してください。",
+          "antigravityUnifiedSessionCliTooOld": "アクティブな統合セッションで Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。正確なクォータを表示するには `agy update` を実行してください。",
           "zcodeAccountChanged": "更新中に ZCode Coding Plan アカウントが変更されました"
         }
       },
@@ -7020,16 +7255,10 @@
       "actions": "「{{title}}」の操作",
       "workers_one": "{{count}} 件のワーカー",
       "workers_other": "{{count}} 件のワーカー",
-      "noMatches": "「{{query}}」に一致する Agent はありません",
-      "emptyTitle": "実行中の Agent はありません",
-      "emptyBody": "いずれかのワークスペースで Agent を開始すると、ここに表示されます。",
       "unread": "未読",
       "hideWorkers": "{{workers}} を非表示",
       "showWorkers": "{{workers}} を表示",
-      "pairComputer": "コンピュータとペアリングすると、そのコンピュータの Agent がここに表示されます。",
       "noComputerTitle": "接続中のコンピュータはありません",
-      "noComputerBody": "コンピュータが接続されると、Agent がここに表示されます。",
-      "loading": "Agent を読み込み中…",
       "showMore": "さらに {{shown}} 件を表示",
       "remaining": "残り {{left}} 件",
       "showMoreWorkspaces_one": "さらに {{count}} 件のワークスペースを表示",
@@ -7066,9 +7295,6 @@
       "markAllRead": "すべて既読にする",
       "clearFinished": "完了済みをクリア",
       "more": "その他"
-    },
-    "search": {
-      "placeholder": "Agent を検索"
     },
     "sections": {
       "needsYou": "確認が必要",
@@ -7138,10 +7364,7 @@
       "itemNotOwner": "この作業はオーナーの Orca で管理されています。Agent のオーナーのみが開けます。"
     },
     "activity": {
-      "loading": "アクティビティを読み込み中…",
-      "unavailable": "このホストではアクティビティを利用できません。",
-      "readFailedTitle": "アクティビティを読み込めませんでした",
-      "unavailableTitle": "アクティビティを利用できません"
+      "loading": "アクティビティを読み込み中…"
     },
     "settings": {
       "remove": "削除",
@@ -7179,7 +7402,6 @@
       "orcaAccount": "Orca アカウント",
       "folder": "フォルダー",
       "copyPath": "パスをコピー",
-      "pathCopied": "パスをコピーしました",
       "withAccess": "{{service}}: アクセスできる人 {{people}}",
       "requests_one": "リクエスト {{count}} 件",
       "requests_other": "リクエスト {{count}} 件",
@@ -7366,7 +7588,11 @@
       "membersHere_one": "{{names}} が参加しています。",
       "stoppedBeforeReply": "返信する前に停止しました",
       "noReply": "返信なしで終了しました",
-      "continuedInNextMessage": "次のメッセージで続行しました"
+      "continuedInNextMessage": "次のメッセージで続行しました",
+      "allBotsCount": "すべてのボット · {{count}}",
+      "correctMention": "メンションを修正",
+      "mentionedCount": "メンション先 {{count}} 体",
+      "unavailableBot": "利用できないボット"
     },
     "templates": {
       "title": "ボットテンプレート",
@@ -7784,7 +8010,8 @@
         "planning": "計画とドキュメント",
         "ops": "運用",
         "personal": "パーソナルアシスタント"
-      }
+      },
+      "exampleReply": "返信例"
     },
     "tidyUp": {
       "nowRunning": "すでに整理中です。",
@@ -7888,7 +8115,8 @@
         "needsYou": "対応が必要なもののみ",
         "label": "項目をフィルター",
         "clear": "フィルターをクリア",
-        "clearAll": "フィルターをクリア"
+        "clearAll": "フィルターをクリア",
+        "owner": "オーナー"
       },
       "tab": "アイテム",
       "field": {
@@ -7933,7 +8161,9 @@
         "startedAfterActor": "開始：",
         "answeredSummary": "{{summary}} · {{count}} 件の質問",
         "expandAnsweredAsk": "回答済みの質問を表示：{{summary}}",
-        "expandPreviousAsk": "前の質問を表示：{{summary}}"
+        "expandPreviousAsk": "前の質問を表示：{{summary}}",
+        "anotherAgent": "別の Agent",
+        "you": "あなた"
       },
       "comment": {
         "offline": "{{host}} はオフラインです。コメントは保持され、オンラインに戻ると「コメント」を再び使えます。",
@@ -7962,6 +8192,7 @@
         "copyLink": "リンクをコピー",
         "copyPath": "パスをコピー",
         "fileOutside": "{{path}} はこのボットのフォルダーにありません",
+        "fileInOtherWorkspace": "{{path}} はこの bot のフォルダーにありません。ファイルがあるワークスペースの「ファイル」から開いてください。",
         "automation": "オートメーション",
         "automationOn": "この項目のために Agent を起こします",
         "watchingPr": "PR #{{number}} を監視中"
@@ -8033,7 +8264,11 @@
         "until": "{{when}} までスヌーズ中",
         "pickTitle": "スヌーズの終了日時",
         "pickDay": "何日までスヌーズしますか？",
-        "pickHour": "何時までスヌーズしますか？"
+        "pickHour": "何時までスヌーズしますか？",
+        "later": "今日の夕方",
+        "monday": "月曜日",
+        "week": "1 週間後",
+        "inHours": "{{count}} 時間後"
       },
       "readFailedTitle": "項目を読み込めませんでした",
       "readFailedClosedPage": "クローズ済みの項目をこれ以上読み込めませんでした。",
@@ -8061,10 +8296,11 @@
       },
       "empty": {
         "title": "項目はまだありません",
-        "body": "{{bot}} があなたのために何かを引き受けると、ここに表示されます。ボットが何をしているか、あなたに何をしてほしいかがわかります。",
         "needsYou": "対応が必要な項目はありません。",
         "allClear": "対応が必要な項目はありません",
-        "filtered": "一致する項目はありません。"
+        "filtered": "一致する項目はありません。",
+        "work": "{{bot}} のタスクや質問がここに表示されます。",
+        "openHome": "ホームチャットを開く"
       },
       "toast": {
         "markedDone": "{{title}} を完了にしました",
@@ -8427,7 +8663,8 @@
       "title": "名前と画像",
       "mascot": "マスコット",
       "choosePhoto": "写真から選択",
-      "slackToo": "Slack 上のボットの画像も変更されます。"
+      "slackToo": "Slack 上のボットの画像も変更されます。",
+      "profile": "ボットの情報"
     },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
@@ -8679,13 +8916,11 @@
       "showFewer": "表示数を減らす",
       "title": "チャット",
       "search": "チャットとワーカーを検索",
-      "noMatch": "一致するチャットやワーカーはありません。",
       "empty": "サイドチャット、Slack と Linear のスレッド、オートメーションの実行がここに表示されます。それぞれが開始したワーカーも一緒に表示されます。",
       "newTag": "新規",
       "olderStep": "さらに 8 件を表示 · 以前の {{count}} 件",
       "older": "以前の {{count}} 件を表示",
       "terminalRunDesktopOnly": "ターミナルでの実行 · コンピュータの「自動化」で開いてください",
-      "searchFailed": "このボットのチャットを検索できませんでした。",
       "searchRetry": "再試行",
       "handedOverInline": "引き渡し済み",
       "fromClosedChatInline": "閉じたチャットから",
@@ -8704,8 +8939,17 @@
       "open": "開く",
       "delete": "チャットを削除",
       "noMessages": "まだメッセージはありません",
+      "kindConnector": "{{source}} チャット",
       "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示",
-      "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。"
+      "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。",
+      "noResults": "別のチャット名またはワーカー名で検索してください。",
+      "searchFailedTitle": "チャットを検索できませんでした",
+      "searching": "チャットとワーカーを検索中…",
+      "loading": "チャットを読み込み中…",
+      "none": "チャットはまだありません",
+      "noneBody": "{{bot}} との会話がここに表示されます。",
+      "refreshFailed": "チャットを更新できませんでした",
+      "lastRead": "最後に取得したチャットを表示しています。"
     },
     "panel": {
       "needYou_other": "{{count}} 件が対応待ち",
@@ -8785,6 +9029,7 @@
       "groupNameTaken": "{{name}} はすでにこのグループにいます。メンションを区別できるよう、メンバーには別々の名前が必要です。",
       "groupPostFromHost": "他のコンピューター上のボットがいるグループに投稿するには、{{host}} を使用してください。",
       "groupPeerTooOld": "{{host}} の Orca を更新すると、そのボットをグループに追加できます。",
+      "groupRelayedWslHost": "別のコンピューターの WSL ホスト上のボットは、同じホスト上のボットとだけグループにできます。",
       "attachmentUnreadable": "{{name}} を読み取れません。",
       "attachmentTooLarge": "{{name}} は {{maxMb}} MB を超えています。",
       "attachmentUploading": "{{name}} はまだアップロード中です。",
@@ -8935,7 +9180,6 @@
         "originAnonymous": "共有リンクから",
         "back": "戻る",
         "continue": "続行",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "リンク",
         "paste": "貼り付け",
         "have": "このボットはすでにあります",
@@ -8943,7 +9187,8 @@
         "open": "開く",
         "stopped": "このリンクは使えなくなりました",
         "stoppedDetail": "共有した人に新規リンクを依頼してください。",
-        "sharedBot": "共有されたボット"
+        "sharedBot": "共有されたボット",
+        "invalidLink": "有効なボットのリンクを貼り付けてください。"
       },
       "binaryFile": "テキストではないため表示されません。",
       "linkCopied": "リンクをコピーしました",
@@ -9149,7 +9394,11 @@
       "checking": "確認中…",
       "longerPurposeNeedsNewerOrca": "用途が 200 文字を超えています。短くするか、更新して長い用途を使えるようにしてください。",
       "agentAsked": "{{bot}} が {{agent}} を要求しました。",
-      "agentAskedUnavailableOn": "{{bot}} が {{agent}} を要求しましたが、{{computer}} では実行できません。"
+      "agentAskedUnavailableOn": "{{bot}} が {{agent}} を要求しましたが、{{computer}} では実行できません。",
+      "unreachable": "{{host}} に接続できません。",
+      "template": "テンプレート",
+      "removeTemplate": "テンプレートを外す",
+      "changeTemplate": "テンプレート「{{name}}」を変更"
     },
     "chat": {
       "nothingToReport": "報告することはありません",
@@ -9444,7 +9693,6 @@
         "install": "{{workspace}} にはまだ Orca がインストールされていません。Linear の管理者が 1 回インストールすれば、全員が使えます。",
         "copyForAdmin": "管理者用リンクをコピー",
         "installing": "インストールを待っています…",
-        "copied": "リンクをコピーしました。",
         "connectTitle": "Linear に接続",
         "close": "閉じる",
         "tryIt": "任意の Linear の Issue で試してください",
@@ -9640,10 +9888,16 @@
     "list": {
       "updateOrcaOn": "{{host}} の Orca を更新",
       "cantReach": "{{host}} に接続できません。オンラインに戻るとボットが表示されます。",
+      "waitingFor": "{{host}} の接続待ち…",
+      "notConnected": "{{host}} は接続されていません。コンピュータで確認してください。",
+      "checkOnComputer": "コンピュータで {{host}} を確認してください。",
+      "wslStopped": "{{host}} は停止しています。コンピュータで起動してください。",
+      "wslUnavailable": "{{host}} は接続されていません。コンピュータで開いてください。",
+      "discoveryFailed": "サーバーを確認できませんでした。下に引いて再試行してください。",
       "noBotsYet": "ボットはまだありません。",
       "offline": "オフライン",
       "offEnd": "{{host}} のボットはオフです。",
-      "readFailed": "{{host}} のボットを読み込めませんでした。",
+      "readFailed": "{{host}} の Bots を読み込めませんでした。下に引いて再試行してください。",
       "updateToSee": "ボットを表示するには、{{host}} の Orca を更新してください。",
       "showMore": "さらに {{count}} 件を表示",
       "showMoreBots_other": "さらに {{count}} 件のボットを表示",
@@ -9659,6 +9913,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}、ボット {{total}} 件、対応が必要 {{attention}} 件、未読 {{unread}} 件、作業中 {{working}} 件",
+      "loadingStatus": "Bots を読み込み中…",
+      "loadingShort": "読み込み中…",
       "newBot": "新規ボット",
       "reorderTitle": "ボットを並べ替え",
       "reorder": "並べ替え…"
@@ -9956,5 +10212,127 @@
     "claudeUnrenderableContent": "Claude から、Orca がまだ表示できないコンテンツが送信されました",
     "commandNotStarted": "コマンドはまだ開始されていません。",
     "piDialogTooLarge": "Pi が大きすぎるダイアログ、または同時に開けるダイアログの上限を超える要求を行ったため、Orca がキャンセルしました。"
+  },
+  "workspaceRepos": {
+    "defaults": "プロジェクトのデフォルト",
+    "load": "リポジトリを読み込めませんでした。作成時にはプロジェクトのデフォルトが使用されます。",
+    "retry": "再試行",
+    "title": "リポジトリ",
+    "baseLabel": "ベース",
+    "base": "{{repo}} のベースブランチ",
+    "default": "デフォルトブランチ"
+  },
+  "taskReview": {
+    "repos": "リポジトリ",
+    "conflict": "競合",
+    "new": "未追跡",
+    "both": "一部ステージ済み",
+    "staged": "ステージ済み",
+    "modified": "未ステージ",
+    "noDiff": "テキストプレビューはありません",
+    "retry": "再試行",
+    "summary": "リポジトリ {{repos}} · 変更 {{files}}",
+    "unavailable": "利用できるチェックアウトはありません",
+    "clean": "変更なし"
+  },
+  "activity": {
+    "access": {
+      "title": "{{person}} さんが {{bot}} に質問しようとしています"
+    },
+    "options": {
+      "localClear": "この端末では消去しました。他の端末との同期は確認できませんでした。",
+      "clearRead": "既読をクリア"
+    },
+    "empty": {
+      "itemsFailed": "一部の bot アイテムを読み込めませんでした",
+      "retry": "再試行",
+      "caughtUp": "新しいアクティビティはありません",
+      "pairComputer": "コンピュータをペアリングすると、そのアクティビティがここに表示されます。",
+      "loading": "アクティビティを読み込み中…",
+      "noComputerBody": "コンピュータが接続されると、ここにアクティビティが表示されます。",
+      "noUnread": "未読のアクティビティはありません",
+      "body": "対応が必要な Agent、完了したターン、bot からの依頼がここに表示されます。"
+    },
+    "filter": {
+      "unread": "未読"
+    }
+  },
+  "artifacts": {
+    "checkFailed": "アーティファクトの共有を確認できませんでした。もう一度試して、このコンピュータを確認してください。",
+    "openError": "リンクを開けませんでした",
+    "back": "アーティファクトに戻る",
+    "phone": "スマートフォン用レイアウトを使用",
+    "desktop": "デスクトップ用レイアウトを使用",
+    "browser": "ブラウザで開く",
+    "previewError": "プレビューを利用できません",
+    "previewHint": "接続を確認するか、ブラウザでリンクを開いてください。",
+    "retry": "再試行",
+    "previewLoading": "アーティファクトを開いています…",
+    "results": "検索結果",
+    "today": "今日",
+    "week": "過去 7 日間",
+    "older": "それ以前",
+    "close": "アーティファクトを閉じる",
+    "refresh": "アーティファクトを更新",
+    "search": "アーティファクトを検索",
+    "loading": "アーティファクトを読み込み中…",
+    "signIn": "コンピュータでサインインしてください",
+    "error": "アーティファクトを読み込めませんでした",
+    "disabled": "このコンピュータではアーティファクトの共有がオフになっています。",
+    "unconfigured": "このコンピュータではアーティファクトが設定されていません。",
+    "signInHint": "{{host}} で Orca にサインインしてから、もう一度お試しください。",
+    "noResults": "読み込み済みのアーティファクトに一致するものはありません",
+    "clear": "検索をクリア",
+    "empty": "アーティファクトはまだありません",
+    "emptyHint": "Orca から公開した HTML ファイルと Markdown ファイルがここに表示されます。",
+    "retryMore": "さらに読み込みを再試行",
+    "more": "アーティファクトをさらに読み込む",
+    "expired": "リンクの有効期限が切れました",
+    "offline": "コンピュータの接続が切れました",
+    "reconnect": "コンピュータに再接続すると、そのアーティファクトを確認できます。"
+  },
+  "homeSessions": {
+    "search": "セッションを検索",
+    "noMatches": "“{{query}}” に一致するセッションはありません",
+    "emptyTitle": "セッションはまだありません",
+    "pairComputer": "コンピュータをペアリングすると、そのセッションがここに表示されます。",
+    "loading": "セッションを読み込み中…",
+    "noComputerBody": "コンピュータが接続されると、セッションがここに表示されます。",
+    "emptyBody": "Agent を開始すると、そのセッションがここに表示されます。",
+    "segments": {
+      "workspaces": "ワークスペース"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "コンピュータ",
+    "noMatches": "“{{query}}” に一致するワークスペースはありません",
+    "emptyTitle": "ワークスペースがありません",
+    "pairComputer": "コンピュータをペアリングすると、そのワークスペースがここに表示されます。",
+    "loading": "ワークスペースを読み込み中…",
+    "noComputerBody": "コンピュータが接続されると、ワークスペースがここに表示されます。",
+    "filteredTitle": "このフィルターに一致するワークスペースはありません",
+    "clearFilters": "フィルターをクリア",
+    "emptyBody": "ワークスペースを作成すると、ここに表示されます。",
+    "search": "ワークスペースを検索"
+  },
+  "crashReport": {
+    "sent": "クラッシュレポートが送信されました。",
+    "uiErrorTitle": "Orca で回復可能な UI エラーが発生しました",
+    "closedTitle": "Orca が予期せず終了しました",
+    "uiErrorDescription": "プライバシーに配慮した診断レポートを送信して、失敗した UI の把握にご協力ください。",
+    "closedSummary": "修正に役立つ、プライバシーに配慮したレポートを送信してください。",
+    "uiErrorNotesPlaceholder": "任意: この UI エラーの前に何をしていましたか？",
+    "closedNotesQuestion": "何をしていましたか?（任意）",
+    "notSent": "クラッシュレポートが送信されませんでした。接続を確認して、もう一度お試しください。",
+    "details": "詳細",
+    "sendReport": "レポートを送信",
+    "test": {
+      "title": "クラッシュテスト",
+      "message": "クラッシュレポートを確認するためのテストです。どのテストでもアプリに意図的に障害を発生させます。",
+      "screen": "この画面でエラーを発生させる",
+      "native": "ネイティブコードをクラッシュさせる",
+      "app": "アプリをクラッシュさせる"
+    },
+    "dontSend": "送信しない"
   }
 }

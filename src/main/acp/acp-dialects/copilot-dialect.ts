@@ -11,6 +11,7 @@ import {
 } from '../requests/acp-form-elicitation'
 import { isAcpUrlElicitation } from '../requests/acp-url-elicitation'
 import type { AcpDialect } from './acp-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 
 const copilotToolResultSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -74,7 +75,11 @@ const COPILOT_AGENT_MODE_ID = 'https://agentclientprotocol.com/protocol/session-
 const COPILOT_PLAN_MODE_ID = 'https://agentclientprotocol.com/protocol/session-modes#plan'
 
 export const COPILOT_ACP_DIALECT: AcpDialect = {
+  // Copilot CLI 1.0.125+ advertises `_meta.steering.supported`; older supported CLIs stay queue-only.
+  sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true },
   requiresModelWrite: true,
+  // Copilot reports reasoning_effort only for the running model; probe the others when picked.
+  probesModelEfforts: 'on-demand',
   permissionConfig: { category: 'permissions', defaultId: 'allow_all' },
   interactionModes: { default: COPILOT_AGENT_MODE_ID, plan: COPILOT_PLAN_MODE_ID },
   // Copilot registers ask_user only when initialize advertises form elicitation.

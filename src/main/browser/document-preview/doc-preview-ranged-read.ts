@@ -58,24 +58,22 @@ function isDocPreviewFileChunk(value: unknown): value is DocPreviewFileChunk {
 }
 
 /** One range of a workspace preview file; the host re-authorizes the path on every call. */
-export async function readRuntimeDocPreviewChunk(
+async function readRuntimeDocPreviewChunk(
   environmentId: string,
-  params: RuntimeDocPreviewReadParams,
-  offset: number,
-  length: number,
-  options: {
+  params: RuntimeDocPreviewReadParams & {
+    offset: number
+    length: number
     media?: boolean
     streamHtml?: boolean
-    signal: AbortSignal
-    intent: DocPreviewReadIntent
-  }
+  },
+  signal: AbortSignal,
+  intent: DocPreviewReadIntent
 ): Promise<DocPreviewFileChunk> {
-  const { signal, intent, ...mode } = options
   const response = await callRuntimeEnvironment(
     getRuntimeEnvironmentRegistryRoot(),
     environmentId,
     'files.readDocPreviewChunk',
-    { ...params, offset, length, ...mode },
+    params,
     DOC_PREVIEW_CHUNK_TIMEOUT_MS,
     undefined,
     undefined,
@@ -114,36 +112,32 @@ export async function openWorkspaceDocPreviewMedia(
   const { firstRead } = request
   const lifetime = mediaReadLifetime(request)
   const read = (offset: number, length: number): Promise<DocPreviewFileChunk> =>
-    readRuntimeDocPreviewChunk(environmentId, params, offset, length, {
-      media: true,
-      signal: lifetime.signal,
+    readRuntimeDocPreviewChunk(
+      environmentId,
+      { ...params, offset, length, media: true },
+      lifetime.signal,
       intent
-    })
+    )
   // Why: the first chunk carries size and type, so the response's first page costs no extra round trip.
   const first = await read(firstRead.offset, firstRead.length)
   // Why: the host classifies the opened target, so a media-named link to another type isn't streamed.
   if (!first.mimeType || !MEDIA_MIME_TYPES.has(first.mimeType)) {
     return null
   }
-  let prefetched: { offset: number; bytes: Buffer } | null = {
-    offset: firstRead.offset,
-    bytes: Buffer.from(first.contentBase64, 'base64')
-  }
+  const { size, mtimeMs, ctimeMs } = first
+  const prefetchedOffset = firstRead.offset
+  let prefetched: Buffer | null = Buffer.from(first.contentBase64, 'base64')
   return {
-    size: first.size,
+    size,
     read: async (offset, length) => {
       assertGrantLive(grant)
       const page = prefetched
       prefetched = null
-      if (page && page.offset === offset && page.bytes.length > 0) {
-        return page.bytes.subarray(0, length)
+      if (page && prefetchedOffset === offset && page.length > 0) {
+        return page.subarray(0, length)
       }
       const chunk = await read(offset, length)
-      if (
-        chunk.size !== first.size ||
-        chunk.mtimeMs !== first.mtimeMs ||
-        chunk.ctimeMs !== first.ctimeMs
-      ) {
+      if (chunk.size !== size || chunk.mtimeMs !== mtimeMs || chunk.ctimeMs !== ctimeMs) {
         throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
       }
       return Buffer.from(chunk.contentBase64, 'base64')
@@ -209,11 +203,12 @@ export async function readRuntimeDocPreviewFileInChunks(
 ): Promise<PagedDocPreviewFile> {
   const fetchChunk = (offset: number, signal: AbortSignal): Promise<DocPreviewFileChunk> => {
     assertGrantLive(grant)
-    return readRuntimeDocPreviewChunk(environmentId, params, offset, DOC_PREVIEW_CHUNK_BYTES, {
+    return readRuntimeDocPreviewChunk(
+      environmentId,
+      { ...params, offset, length: DOC_PREVIEW_CHUNK_BYTES, streamHtml },
       signal,
-      streamHtml,
       intent
-    })
+    )
   }
   const first = await fetchChunk(0, signal)
   const read = async (offset: number, signal: AbortSignal): Promise<Buffer> => {

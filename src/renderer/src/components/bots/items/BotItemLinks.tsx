@@ -32,16 +32,16 @@ import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import { ActivityRowButton } from '../ActivityRowButton'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { BotChatTreeWorkerRow } from '../BotChatTreeWorkerRow'
-import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import {
   BOT_ITEM_LINK_ROWS,
+  botItemGitHubRef,
   botItemLinkPage,
   botItemWorkerRow,
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
-import type { RoutableBotHome } from '@/lib/workspace/ownership/route-bot-open'
-import { createBotItemOwnerRoute, type BotItemFileContext } from './bot-item-file-open'
+import type { BotItemFileContext } from './bot-item-file-open'
+import { useBotItemFileContext } from './bot-item-link-context'
 import { useBotItemLinkOpened, useOpenBotItemFile, useOpenWeb } from './bot-item-link-opened'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
@@ -50,8 +50,6 @@ import {
   GITHUB_RETRY_KEY,
   useGitHubLinkPeekFallback
 } from './bot-item-github-peek-content'
-
-const noFolders: never[] = []
 
 /** One line per link; what a second line would say (domain, folder, repo, state) is on hover. */
 function LinkRow({
@@ -200,7 +198,6 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
   const openWeb = useOpenWeb()
   // Under the item page's chips, "+N" rows show the chips' GitHub card instead of the tooltip.
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
-  const where = `${row.showRepo ? row.repo : ''}#${row.number}`
   const tip = [
     row.state
       ? getTaskPageGitHubWorkItemStateLabel({ type: row.type, state: row.state }, t)
@@ -227,7 +224,7 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
       title={
         <TitleWithLabel
           title={name}
-          label={row.title ? where : row.showRepo ? row.repo : null}
+          label={row.title ? botItemGitHubRef(row) : row.showRepo ? row.repo : null}
           muted={!row.title}
         />
       }
@@ -406,21 +403,4 @@ export function BotItemLinkRowList({
       ) : null}
     </div>
   )
-}
-
-export function useBotItemFileContext(bot: RoutableBotHome, sourceTabId = '') {
-  const context = useBotGroupFileContexts(noFolders, bot, sourceTabId).get(bot.id)
-  const { id, hostId, folderWorkspaceId } = bot
-  return useMemo(() => {
-    if (!context) {
-      return undefined
-    }
-    const ownerBot = { id, hostId, folderWorkspaceId }
-    const openInOwnerWindow = createBotItemOwnerRoute(ownerBot, false)
-    return {
-      ...context,
-      ownerBot,
-      fileLinkContext: { ...context.fileLinkContext, openInOwnerWindow }
-    }
-  }, [context, id, hostId, folderWorkspaceId])
 }
