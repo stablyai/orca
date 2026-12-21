@@ -54,7 +54,7 @@ export function GoogleSetupBlockerPanel({
   const answer = (values: string[]): Promise<void> => answerGoogleSetup(bot, 'step', values, run.id)
   const file = useGoogleClientFile(
     async (text) => {
-      await importGoogleApp(botTarget(bot), text)
+      await importGoogleApp(botTarget(bot), text, run)
       const client = run.steps.client?.status
       await answer(client === 'done' || client === 'skipped' ? ['resume'] : ['done', 'client'])
     },

@@ -169,7 +169,14 @@ export async function importGoogleSetupKeySavedHere(
     console.error('[google-setup] could not delete the imported key file', error)
   })
   if (stillWaiting()) {
-    await keyArrived()
+    try {
+      await keyArrived()
+    } catch (error) {
+      // A replacement run cannot acknowledge a key already saved for this one.
+      if (googleSetupRuns().get(bot.id)?.id === runId) {
+        throw error
+      }
+    }
   }
   return { found: true }
 }

@@ -131,6 +131,23 @@ describe('writing the waiting card again', () => {
     expect(reloaded?.cardChats).toBeUndefined()
   })
 
+  it('keeps the last delivered chooser active across a crash and out-of-order writes', () => {
+    const run = runs.apply('bot', 'owner', { action: 'start', mode: 'unchosen' })
+    const ref = { botId: 'bot', runId: run.id, card: 'path' as const }
+    const [first] = runs.stampCards('bot', [ref])
+    runs.rememberCardChat(first, 'original')
+    const [pending] = runs.stampCards('bot', [ref])
+    const reloaded = new GoogleSetupRuns(() => join(dir, 'runs.json'))
+    expect(reloaded.get('bot')?.cardCopies?.path).toBe(0)
+    expect(reloaded.get('bot')?.cardChats?.path).toBe('original')
+
+    const [latest] = runs.stampCards('bot', [ref])
+    runs.rememberCardChat(latest, 'replacement')
+    runs.rememberCardChat(pending, 'older')
+    expect(current('bot').cardChats?.path).toBe('replacement')
+    expect(current('bot').cardCopies?.path).toBe(latest.copy)
+  })
+
   it('stamps no copy when there is no chat to write it in', () => {
     const started = runs.apply('bot-no-chat', 'owner', { action: 'start', mode: 'unchosen' })
     rewriteGoogleSetupWaitingCard(undefined, started)

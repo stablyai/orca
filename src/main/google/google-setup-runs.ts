@@ -15,11 +15,7 @@ import {
   type GoogleSetupStepStatus
 } from '../../shared/google/google-setup-run'
 import type { GoogleServiceChoice } from '../../shared/google/google-scopes'
-import {
-  googleSetupCardKey,
-  isNewestGoogleSetupCard,
-  type GoogleSetupCardRef
-} from '../../shared/google/google-setup-card'
+import { googleSetupCardKey, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
 import { getDataFile } from '../persistence/loading-store/user-data-path'
 import {
@@ -105,37 +101,42 @@ export class GoogleSetupRuns {
     return Object.values(this.all())
   }
 
-  /** Numbers the copies of cards about to be written; the run then names each card's newest. */
+  /** Reserve numbers before append, but keep the last delivered copy active until it succeeds. */
   stampCards(botId: string, refs: GoogleSetupCardRef[]): GoogleSetupCardRef[] {
     const current = this.get(botId)
-    if (!current || !refs.some((ref) => ref.runId === current.id)) {
-      return refs
+    if (!current || refs.some((ref) => ref.runId !== current.id)) {
+      return []
     }
     const copies = { ...current.cardCopies }
-    const cardChats = { ...current.cardChats }
+    const revision = current.revision + 1
     const stamped = refs.map((ref) => {
-      if (ref.runId !== current.id) {
-        return ref
-      }
       const key = googleSetupCardKey(ref)
-      const copy = key in copies ? copies[key] + 1 : 0
-      copies[key] = copy
-      delete cardChats[key]
-      return copy > 0 ? { ...ref, copy } : ref
+      copies[key] ??= 0
+      return current.cardCopies?.[key] === undefined ? ref : { ...ref, copy: revision }
     })
-    // Not a step forward, so `updatedAt` (which Paused reads) stays.
-    this.save({ ...current, cardCopies: copies, cardChats, revision: current.revision + 1 })
+    this.save({ ...current, cardCopies: copies, revision })
     return stamped
   }
 
   rememberCardChat(ref: GoogleSetupCardRef, chat: string): void {
     const run = this.get(ref.botId)
-    if (run?.id === ref.runId && isNewestGoogleSetupCard(run, ref)) {
-      const cardChats = { ...run.cardChats, [googleSetupCardKey(ref)]: chat }
-      // The append succeeded even if the receipt cannot be persisted.
-      this.runs = { ...this.all(), [run.botId]: { ...run, cardChats } }
-      this.storeRuns(this.runs)
+    const key = googleSetupCardKey(ref)
+    const copy = ref.copy ?? 0
+    if (run?.id !== ref.runId || (run.cardCopies?.[key] ?? 0) > copy) {
+      return
     }
+    const delivered = {
+      ...run,
+      cardCopies: { ...run.cardCopies, [key]: copy },
+      cardChats: { ...run.cardChats, [key]: chat },
+      revision: run.revision + (copy ? 1 : 0)
+    }
+    // The append succeeded even if the receipt cannot be persisted.
+    this.runs = { ...this.all(), [run.botId]: delivered }
+    if (copy) {
+      this.notify(delivered)
+    }
+    this.storeRuns(this.runs)
   }
 
   /** Stamps a run started before its Home was kept; a stamped run keeps its own. */
@@ -237,9 +238,11 @@ export class GoogleSetupRuns {
 
   private save(run: GoogleSetupRun): GoogleSetupRun {
     this.storeRuns({ ...this.all(), [run.botId]: run })
-    for (const listener of this.listeners) {
-      listener(run)
-    }
+    return this.notify(run)
+  }
+
+  private notify(run: GoogleSetupRun): GoogleSetupRun {
+    this.listeners.forEach((listener) => listener(run))
     return run
   }
 }

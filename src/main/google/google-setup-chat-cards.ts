@@ -128,8 +128,9 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
 }
 
 // A replacement Home needs its own copy even when the setup has not advanced.
-const pending = new Map<string, string>()
-const latest = new Map<string, { chat: string; runId: string; rewrittenAt?: number }>()
+type Delivery = { chat: string; runId: string; rewrittenAt?: number }
+const pending = new Map<string, Delivery>()
+const latest = new Map<string, Delivery>()
 
 function postCards(
   chat: string,
@@ -149,21 +150,31 @@ function postCards(
   }
   latest.set(run.botId, delivery)
   for (const card of copies) {
-    const key = `${run.id}:${googleSetupCardKey(card)}:${card.copy ?? 0}`
-    pending.set(key, chat)
+    const key = `${run.id}:${googleSetupCardKey(card)}`
+    pending.set(key, delivery)
     void writeInChatThrough(host, chat, googleSetupCardBody(card), 'google-setup:').then(
       (written) => {
-        pending.delete(key)
+        if (pending.get(key) === delivery) {
+          pending.delete(key)
+        }
         if (!written) {
           if (latest.get(run.botId) === delivery) {
             latest.delete(run.botId)
           }
           return
         }
+        const runs = googleSetupRuns()
+        const before = runs.get(run.botId)?.revision
         try {
-          googleSetupRuns().rememberCardChat(card, chat)
+          runs.rememberCardChat(card, chat)
         } catch (error) {
           console.warn('[bots] could not remember the Google setup chat', error)
+        } finally {
+          // Earlier writes may finish after the latest rewrite was reserved.
+          const last = latest.get(run.botId)
+          if (last?.runId === run.id && last.rewrittenAt === before) {
+            last.rewrittenAt = runs.get(run.botId)?.revision
+          }
         }
       }
     )
@@ -192,7 +203,7 @@ export function restoreGoogleSetupCard(
   }
   const missing = cards.filter((card) => {
     const key = googleSetupCardKey(card)
-    const writing = pending.get(`${run.id}:${key}:${run.cardCopies?.[key] ?? 0}`)
+    const writing = pending.get(`${run.id}:${key}`)?.chat
     return writing !== chat && ((bringForward && card === waiting) || run.cardChats?.[key] !== chat)
   })
   if (missing.length) {

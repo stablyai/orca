@@ -20,7 +20,7 @@ export async function saveGoogleSetupKey(
   text: string,
   run: GoogleSetupRun
 ): Promise<void> {
-  await importGoogleApp(botTarget(bot), text).catch((error: unknown) => {
+  await importGoogleApp(botTarget(bot), text, run).catch((error: unknown) => {
     throw new Error(
       googleKeyRefusalHeadline(error instanceof Error ? error.message : String(error))
     )

@@ -84,7 +84,7 @@ export function GoogleSetupPathCard({
   const moved = !newest && !locked
   const file = useGoogleClientFile(
     async (text) => {
-      await importGoogleApp(botTarget(bot), text)
+      await importGoogleApp(botTarget(bot), text, run)
       await answer(['import'])
     },
     { memoryKey: `choice:${run.id}` }
