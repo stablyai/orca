@@ -60,8 +60,8 @@ export function useBrowserPageChromeFocus({
   useBrowserHistoryShortcut({ browserTabId, workspaceId, isActive, chromeShortcutScope })
   const consumeAddressBarFocusRequest = appStoreActions.consumeAddressBarFocusRequest
   // Pending requests wait in the queue while another grid view cell owns the keyboard.
-  const ownsWorkspaceFocus = useOwnsWorkspaceFocus(worktreeId)
-  const canClaimFocus = isActive && ownsWorkspaceFocus
+  // The hook runs before the short-circuit, so it is called on every render.
+  const canClaimFocus = useOwnsWorkspaceFocus(worktreeId) && isActive
   // The render-time value can lag a cell switch, so ownership is read again right before consuming.
   const claimsFocusNow = useCallback(
     () => canClaimFocus && mayTakeWorkspaceFocus(worktreeId),
@@ -99,13 +99,13 @@ export function useBrowserPageChromeFocus({
   )
 
   const focusGuestNow = useCallback(() => {
-    // Do not blur without an attached guest; body focus would strand shortcuts.
-    if (!guestFocus.isAttached()) {
+    // Do not blur without an attached guest (body focus would strand shortcuts) or from an unfocused cell.
+    if (!guestFocus.isAttached() || !mayTakeWorkspaceFocus(worktreeId)) {
       return false
     }
     addressBarInputRef.current?.blur()
     return guestFocus.focus()
-  }, [addressBarInputRef, guestFocus])
+  }, [addressBarInputRef, guestFocus, worktreeId])
 
   /** Hold the bar against delayed focus theft; retain a canceller for deactivation and clear the latch on every ending, including panes without local load handlers. */
   const startAddressBarFocusGrab = useCallback(
@@ -234,8 +234,10 @@ export function useBrowserPageChromeFocus({
       return ({ requeue = true }: { requeue?: boolean } = {}): boolean => {
         cancelled = true
         window.cancelAnimationFrame(frameId)
-        // Requeue active StrictMode/dependency retries, but drop departed panes so revisiting cannot steal focus.
-        if (requeue && !settled && waitedFrames < GUEST_ATTACH_WAIT_FRAMES && isActiveRef.current) {
+        // Requeue active StrictMode/dependency retries, but drop departed panes and cells that lost the
+        // keyboard, so revisiting cannot steal focus.
+        const stillOwned = isActiveRef.current && mayTakeWorkspaceFocus(worktreeId)
+        if (requeue && !settled && waitedFrames < GUEST_ATTACH_WAIT_FRAMES && stillOwned) {
           queueBrowserFocusRequest({ pageId: browserTabId, target: 'webview' })
         }
         return settled || attempts > 0
