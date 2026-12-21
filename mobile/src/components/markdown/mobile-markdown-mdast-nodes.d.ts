@@ -38,8 +38,9 @@ declare module 'mdast' {
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface Mention extends Literal {
-    /** A Slack message's `@Name` or `#channel`, drawn as a mention. */
     type: 'mention'
+    /** Only picked bots; a paired computer's bot has no id in this host's list. */
+    bot?: { name: string; localId?: string }
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface PhrasingContentMap {

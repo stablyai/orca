@@ -42,7 +42,7 @@ it("draws the owner's item comment as chat draws their message: mention chips an
   const chips = [...container.querySelectorAll('[data-orca-mention]')].map(
     (chip) => chip.textContent
   )
-  expect(chips).toEqual(['@Layout owner', '@Maya'])
+  expect(chips).toEqual(['Layout owner', '@Maya'])
   expect(container.querySelector('strong')?.textContent).toBe('the default')
   expect(container.textContent).not.toContain('](bot:')
   expect(container.textContent).not.toContain('**')

@@ -106,11 +106,11 @@ export const notListed = defineFixture({
 export const sent = defineFixture({
   width: 640,
   render: () => (
-    <NativeChatMentionNamesContext.Provider value={null}>
+    <NativeChatBotMentionTargetContext.Provider value={listed}>
       <div className="native-chat-appearance p-4">
         <NativeChatMarkdown content={DRAFT} variant="document" />
       </div>
-    </NativeChatMentionNamesContext.Provider>
+    </NativeChatBotMentionTargetContext.Provider>
   )
 })
 
@@ -255,23 +255,30 @@ export const chatChooser = defineFixture({
   )
 })
 
-/** The sent message: one chip, `@Bot › Chat`, the title looked up by id (else `chat 7f3c9a`). */
+/** The sent message: one chip, `Bot › Chat`, the title looked up by id (else `chat 7f3c9a`). */
 export const chatSent = defineFixture({
   width: 640,
   render: () => (
-    <NativeChatBotChatTitleContext.Provider value={notesTitle}>
-      <div className="native-chat-appearance space-y-2 p-4">
-        <NativeChatMarkdown
-          content={`Ask ${botMentionToken(NORA, 'notes')} to add the 180 ms cold-start win`}
-          variant="document"
-        />
-        <NativeChatMentionNamesContext.Provider value={null}>
+    <NativeChatBotMentionTargetContext.Provider value={listed}>
+      <NativeChatBotChatTitleContext.Provider value={notesTitle}>
+        <div className="native-chat-appearance space-y-2 p-4">
+          <NativeChatMarkdown content={DRAFT} variant="document" />
           <NativeChatMarkdown
-            content={`Gone from the list: ${botMentionToken(NORA, '7f3c9a21-4b1e')}`}
+            content={`Ask ${botMentionToken(NORA, 'notes')} to add the 180 ms cold-start win`}
             variant="document"
           />
-        </NativeChatMentionNamesContext.Provider>
-      </div>
-    </NativeChatBotChatTitleContext.Provider>
+          <NativeChatMentionNamesContext.Provider value={null}>
+            <NativeChatMarkdown
+              content={`Gone from the list: ${botMentionToken(NORA, '7f3c9a21-4b1e')}`}
+              variant="document"
+            />
+            <NativeChatMarkdown
+              content={`Missing: ${botMentionToken({ id: 'gone', name: 'Former bot' })}. Plain @UX Designer and \`${botMentionToken(UX)}\``}
+              variant="document"
+            />
+          </NativeChatMentionNamesContext.Provider>
+        </div>
+      </NativeChatBotChatTitleContext.Provider>
+    </NativeChatBotMentionTargetContext.Provider>
   )
 })

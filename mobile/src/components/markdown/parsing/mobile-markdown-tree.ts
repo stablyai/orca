@@ -3,6 +3,7 @@ import cjkFriendly from 'markdown-it-cjk-friendly'
 import footnote from 'markdown-it-footnote'
 import type { AlignType, Image, Parent, PhrasingContent, Root, RootContent, Table } from 'mdast'
 import remend from 'remend'
+import { botMentionNode, mobileBotMentions } from './mobile-markdown-mentions'
 import { forEachGitHubCallout } from '../../../../../src/shared/github/markdown/github-callouts'
 import { codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
 import { inlineTagNode, inlineTagPairs } from './mobile-markdown-inline-html'
@@ -27,6 +28,7 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(footnote)
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
+  .use(mobileBotMentions)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
 endLinkifyUrlsAtProsePunctuation(markdown.linkify)
@@ -84,6 +86,8 @@ function phrasing(
       pushText(nodes, '\n')
     } else if (token.type === 'hardbreak') {
       nodes.push({ type: 'break' })
+    } else if (token.type === 'bot_mention') {
+      nodes.push(botMentionNode(token))
     } else if (token.type === 'code_inline') {
       nodes.push({ type: 'inlineCode', value: token.content })
     } else if (token.type === 'html_inline') {

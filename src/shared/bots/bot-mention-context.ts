@@ -79,9 +79,13 @@ export function botChatIdLabel(chatId: string): string {
   return `chat ${chatId.slice(0, 6)}`
 }
 
-/** How a token reads as plain text: `@<name>`, and ` › chat <id>` for one of its chats. */
-export function botMentionLabel({ name, chatId }: Pick<BotMention, 'name' | 'chatId'>): string {
-  return chatId ? `@${name} › ${botChatIdLabel(chatId)}` : `@${name}`
+export function botMentionPillLabel({ name, chatId }: Pick<BotMention, 'name' | 'chatId'>): string {
+  return chatId ? `${name} › ${botChatIdLabel(chatId)}` : name
+}
+
+/** Plain text uses @ in place of the pill's avatar. */
+export function botMentionLabel(mention: Pick<BotMention, 'name' | 'chatId'>): string {
+  return `@${botMentionPillLabel(mention)}`
 }
 
 /** Each bot token in `text`: the name it shows, the id it is bound to, and its chat if one. */
@@ -89,21 +93,34 @@ export function botMentionTokens(text: string): BotMention[] {
   return splitBotMentions(text).filter((part) => typeof part !== 'string')
 }
 
+type LocatedBotMention = BotMention & { start: number; end: number }
+
+function readMention(found: RegExpExecArray): LocatedBotMention {
+  const name = found[1].replace(/\\(.)/g, '$1')
+  const at = { start: found.index, end: found.index + found[0].length }
+  if (!found[2]) {
+    return { name, id: found[5], chatId: found[6], ...at }
+  }
+  if (!found[4]) {
+    return { name, id: found[2], ...at }
+  }
+  return found[3]
+    ? { name, id: found[2], client: found[4], ...at }
+    : { name, id: found[2], server: found[4], ...at }
+}
+
+const AT_CURSOR = new RegExp(MENTION.source, 'y')
+
+/** Read only at the Markdown parser's cursor, without scanning the rest of the message. */
+export function botMentionAt(text: string, offset: number): LocatedBotMention | null {
+  AT_CURSOR.lastIndex = offset
+  const found = AT_CURSOR.exec(text)
+  return found && readMention(found)
+}
+
 /** Each bot token in `text` with where it sits: `start` and `end` offsets into `text`. */
-export function botMentionsAt(text: string): (BotMention & { start: number; end: number })[] {
-  return [...text.matchAll(MENTION)].map((found) => {
-    const name = found[1].replace(/\\(.)/g, '$1')
-    const at = { start: found.index, end: found.index + found[0].length }
-    if (!found[2]) {
-      return { name, id: found[5], chatId: found[6], ...at }
-    }
-    if (!found[4]) {
-      return { name, id: found[2], ...at }
-    }
-    return found[3]
-      ? { name, id: found[2], client: found[4], ...at }
-      : { name, id: found[2], server: found[4], ...at }
-  })
+export function botMentionsAt(text: string): LocatedBotMention[] {
+  return Array.from(text.matchAll(MENTION), readMention)
 }
 
 /** `text` cut at each bot token, in order: the text between, and each token's name, id and chat. */
