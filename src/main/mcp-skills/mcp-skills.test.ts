@@ -218,4 +218,30 @@ describe('MCP skills manifest & listing invariants', () => {
     expect(sent.get('accept')).toBe('application/vnd.foo+json, application/json, text/event-stream')
     expect(sent.get('mcp-name')).toBe('skill://a/SKILL.md')
   })
+
+  it('does not re-probe an unauthorized server until it is invalidated', async () => {
+    let now = 0
+    let calls = 0
+    const listings = new McpSkillsListings(
+      async (server) => {
+        if (server.transport !== 'http') {
+          throw new Error('expected http server')
+        }
+        return httpSkillsConnection(server, async () => {
+          calls += 1
+          return new Response('', { status: 401 })
+        })
+      },
+      () => now
+    )
+
+    expect(await listings.list(HTTP)).toEqual({ status: 'unauthorized' })
+    now = 10_000_000_000
+    expect(await listings.list(HTTP)).toEqual({ status: 'unauthorized' })
+    expect(calls).toBe(1)
+
+    listings.invalidateServer(HTTP.name)
+    expect(await listings.list(HTTP)).toEqual({ status: 'unauthorized' })
+    expect(calls).toBe(2)
+  })
 })

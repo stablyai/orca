@@ -13,7 +13,7 @@ import {
 
 const MAX_BUFFER_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
 // Saved layouts replay as bare ANSI into a pane of any width, so they must not repaint cells.
-const SAVED_LAYOUT_CURSOR_OPTIONS = { repaintPendingWrap: false }
+const SAVED_LAYOUT_CURSOR_OPTIONS = { repaintPendingWrap: false, flattenOutput: true }
 
 type ShutdownTerminal = Parameters<typeof flushTerminalOutput>[0] &
   Parameters<typeof serializeWithAbsoluteCursor>[1] & {

@@ -112,7 +112,11 @@ function TooltipTrigger({
 const TAB_PREVIEW_CLASSES =
   'w-64 max-w-[calc(100vw-1rem)] border border-border bg-popover p-3 text-popover-foreground shadow-floating motion-safe:animate-in motion-safe:fade-in-0 data-[state=closed]:animate-none'
 
-const tooltipContentVariants = cva('z-[90] rounded-md text-xs', {
+// Why: the arrow tip reaches past the padding, so it stacks under the content it would paint over.
+const TOOLTIP_CONTENT_BASE_CLASSES =
+  'isolate z-[90] rounded-md text-xs [&>span:has(>[data-slot=tooltip-arrow])]:-z-1'
+
+const tooltipContentVariants = cva(TOOLTIP_CONTENT_BASE_CLASSES, {
   variants: {
     variant: {
       default:
@@ -208,6 +212,7 @@ function TooltipContent({
           {children}
           {showArrow ? (
             <TooltipPrimitive.Arrow
+              data-slot="tooltip-arrow"
               className={tooltipArrowVariants({ variant: variant ?? 'default' })}
             />
           ) : null}
