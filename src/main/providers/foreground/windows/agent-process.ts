@@ -14,11 +14,11 @@ import { readPaneConsoleProcessIds, type ReadConsoleProcessIds } from './console
 import { candidateMatchesContextPath, normalizeContextPaths } from './context-path-match'
 import { withoutPiShellToolChildren } from './pi-shell-tool-children'
 import {
+  collectWindowsForegroundCommandLines,
   queryWindowsPaneProcessInventory,
   type WindowsProcessCandidate,
   type WindowsProcessRow
 } from './process-rows'
-import { collectWindowsForegroundCommandLines } from './agent-command-line'
 
 export type AgentForegroundResolutionOptions = {
   contextPaths?: readonly string[]

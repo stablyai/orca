@@ -22,6 +22,27 @@ export type WindowsProcessRow = {
 
 export type WindowsProcessCandidate = WindowsProcessRow & { depth: number }
 
+const MAX_WINDOWS_FOREGROUND_COMMAND_LINE_CHARS = 1024
+
+/** Observed kernel command line of the resolved unambiguous console-attached foreground anchor; omits overlong lines rather than truncating. */
+export function collectWindowsForegroundCommandLines(
+  candidates: readonly WindowsProcessCandidate[],
+  identity: { processName: string | null; processId?: number }
+): string[] | undefined {
+  if (!identity.processName || identity.processId === undefined) {
+    return undefined
+  }
+  const anchor = candidates.find((candidate) => candidate.pid === identity.processId)
+  if (
+    !anchor ||
+    anchor.hasCommandLine !== true ||
+    anchor.command.length > MAX_WINDOWS_FOREGROUND_COMMAND_LINE_CHARS
+  ) {
+    return undefined
+  }
+  return [anchor.command]
+}
+
 function toProcessRow(row: NativeWindowsProcessRow): WindowsProcessRow {
   const hasCommandLine = row.commandLineUnavailable !== true && row.command.trim().length > 0
   return {

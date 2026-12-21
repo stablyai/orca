@@ -184,11 +184,12 @@ function selectLiveForegroundCommandLines(
     if (
       NON_LIVE_STAT_RE.test(row.stat) ||
       row.command.trim().length === 0 ||
+      row.command.length > MAX_FOREGROUND_COMMAND_LINE_CHARS ||
       unreadableArgvName(row.command) !== null
     ) {
       continue
     }
-    commands.push(row.command.slice(0, MAX_FOREGROUND_COMMAND_LINE_CHARS))
+    commands.push(row.command)
     if (commands.length >= MAX_FOREGROUND_COMMAND_LINES) {
       break
     }
