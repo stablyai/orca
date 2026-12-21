@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { hasPendingEditorSave } from '../../save/queue/editor-save-slots'
+import { hasPendingEditorFileWrite } from '../../save/queue/editor-file-write-lock'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
 import { isEditorContentAtBaseline } from './editor-content-dirty-state'
@@ -40,11 +39,7 @@ export function useEditorContentChangeHandler({
         file.mode === 'edit' ? fileContentsRef.current[file.id] : diffContentsRef.current[file.id]
       const atBaseline = isEditorContentAtBaseline(content, loaded, ignoreTrailingWhitespace)
       // Undo can reach the old disk text while a save is replacing it.
-      if (
-        atBaseline &&
-        live.isDirty &&
-        hasPendingEditorSave(editorBufferIdOfView(state, file.id))
-      ) {
+      if (atBaseline && live.isDirty && hasPendingEditorFileWrite(state, live)) {
         return
       }
       markFileDirty(file.id, !atBaseline)
