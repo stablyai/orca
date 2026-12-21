@@ -17,6 +17,7 @@ export type GeneratedTitleTab = {
   customTitle?: string | null
   quickCommandLabel?: string | null
   generatedTitle?: string | null
+  generatedTitleLeafId?: string
 }
 
 /** A user's rename or a quick command's label: a generated title never goes on such a tab. */
@@ -57,7 +58,8 @@ export function generatedTitleSourceText(entry: TitleStatus): string {
 
 export function generatedTabTitleForStatus(
   entry: TitleStatus,
-  tab: GeneratedTitleTab
+  tab: GeneratedTitleTab,
+  leafId?: string
 ): { title: string; replaceExisting: boolean } | null {
   if (tabHasProtectedTitle(tab)) {
     return null
@@ -69,5 +71,7 @@ export function generatedTabTitleForStatus(
   }
   const source = generatedTitleSourceText(entry)
   const title = source.length > 0 ? deriveGeneratedTabTitle(source) : null
-  return title && title !== existing ? { title, replaceExisting } : null
+  return title && (title !== existing || tab.generatedTitleLeafId !== leafId)
+    ? { title, replaceExisting }
+    : null
 }

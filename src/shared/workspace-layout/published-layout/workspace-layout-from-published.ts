@@ -24,6 +24,7 @@ function layoutTab(tab: PublishedTab): LayoutTab {
     color: tab.color,
     ...pickStoredFields(tab, [
       'generatedTitle',
+      'generatedTitleLeafId',
       'aiVaultTitle',
       'quickCommandLabel',
       'isPinned',

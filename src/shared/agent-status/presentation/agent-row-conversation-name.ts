@@ -11,7 +11,13 @@ import { aiVaultTitleOfSession } from '../../ai-vault/contracts/ai-vault-session
 
 export type ConversationNameTab = Pick<
   TerminalTab,
-  'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle' | 'title' | 'defaultTitle'
+  | 'customTitle'
+  | 'quickCommandLabel'
+  | 'aiVaultTitle'
+  | 'generatedTitle'
+  | 'generatedTitleLeafId'
+  | 'title'
+  | 'defaultTitle'
 >
 
 // Synthetic status labels describe state rather than a conversation name.

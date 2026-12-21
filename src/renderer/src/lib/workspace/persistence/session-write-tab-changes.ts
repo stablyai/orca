@@ -22,7 +22,8 @@ import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-t
 const TERMINAL_TAB_TITLE_KEYS: ReadonlySet<string> = new Set([
   'title',
   'defaultTitle',
-  'generatedTitle'
+  'generatedTitle',
+  'generatedTitleLeafId'
 ])
 const UNIFIED_TAB_METADATA_KEYS: ReadonlySet<string> = new Set([
   'label',

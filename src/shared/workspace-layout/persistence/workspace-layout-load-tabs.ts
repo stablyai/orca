@@ -55,7 +55,8 @@ export function loadTerminalTab(
       'quickCommandLabel',
       'isPinned',
       'viewMode',
-      'generatedTitle'
+      'generatedTitle',
+      'generatedTitleLeafId'
     ]),
     createdAt: row.createdAt,
     customTitle: row.customTitle,

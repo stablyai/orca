@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isTerminalLeafId } from '../workspace-layout/stable-pane-id'
 import type { TabGroupLayoutNode } from '../workspace-layout/tab-groups/tab-types'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import { terminalTabIdSchema } from '../workspace-layout/terminal-surfaces/terminal-tab-id-schema'
@@ -23,6 +24,7 @@ export const terminalTabSchema = lazyZodSchema(() =>
     title: z.string(),
     defaultTitle: z.string().optional(),
     generatedTitle: z.string().nullable().optional(),
+    generatedTitleLeafId: z.string().refine(isTerminalLeafId).optional().catch(undefined),
     aiVaultTitle: z
       .object({
         agent: z.enum(AI_VAULT_TITLE_AGENTS),

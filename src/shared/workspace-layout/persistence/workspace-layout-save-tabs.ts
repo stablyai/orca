@@ -63,7 +63,7 @@ export function saveTerminalRow(
     title: terminalTitle(tab, scope.facts),
     ...pickStoredFields(tab.terminal, ['defaultTitle']),
     worktreeId: scope.worktreeId,
-    ...(tab.generatedTitle !== undefined ? { generatedTitle: tab.generatedTitle } : {}),
+    ...pickStoredFields(tab, ['generatedTitle', 'generatedTitleLeafId']),
     ...pickStoredFields(tab, SHARED_OPTIONAL_FIELDS),
     customTitle: tab.customTitle,
     color: tab.color,

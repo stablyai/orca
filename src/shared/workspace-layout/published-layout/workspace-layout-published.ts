@@ -85,6 +85,7 @@ export type PublishedTab = {
   createdAt: number
   customTitle: string | null
   generatedTitle?: string | null
+  generatedTitleLeafId?: string
   aiVaultTitle?: AiVaultSessionTitle | null
   quickCommandLabel?: string | null
   color: string | null
@@ -182,6 +183,7 @@ function publishTab(
     color: tab.color,
     ...pickStoredFields(tab, [
       'generatedTitle',
+      'generatedTitleLeafId',
       'aiVaultTitle',
       'quickCommandLabel',
       'isPinned',

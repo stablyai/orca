@@ -1,3 +1,4 @@
+import { generatedTitleAppliesToLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { getAgentRowConversationName } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
 import { readLiveTerminalTabTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { DASHBOARD_MAX_LABEL_LENGTH } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
@@ -52,19 +53,15 @@ export function rowConversationName(
   if (chat) {
     return projectedStructuredChatTabName(chat, names)
   }
-  const paneLiveTitle = resolveAgentRowPaneLiveTitle(
-    layout,
-    paneTitles,
-    parsePaneKey(row.paneKey)?.leafId,
-    row.runtimePaneId
-  )
+  const leafId = parsePaneKey(row.paneKey)?.leafId
+  const paneLiveTitle = resolveAgentRowPaneLiveTitle(layout, paneTitles, leafId, row.runtimePaneId)
   const liveTitle = readLiveTerminalTabTitle(row.tab.id, row.tab.title)
   const effectiveTab = liveTitle !== row.tab.title ? { ...row.tab, title: liveTitle } : row.tab
   return (
     getAgentRowConversationName(
       effectiveTab,
       row.agentType,
-      generatedTitlesEnabled,
+      generatedTitlesEnabled && generatedTitleAppliesToLeaf(effectiveTab, leafId),
       paneLiveTitle,
       row.entry.providerSession?.id
     ) ?? undefined

@@ -100,6 +100,13 @@ function resolvePlainShellFallbackTitle(
   return { title: liveTitle || fallback, isPlainShellFolder: false }
 }
 
+export function generatedTitleAppliesToLeaf(
+  tab: Pick<TerminalTab, 'generatedTitleLeafId'>,
+  leafId: string | null | undefined
+): boolean {
+  return !tab.generatedTitleLeafId || !leafId || tab.generatedTitleLeafId === leafId
+}
+
 /** The one name order every tab and agent-row surface uses; '' leaves the plain live title to the caller. */
 export function resolveTabNameSource(
   sources: TabNameSources,

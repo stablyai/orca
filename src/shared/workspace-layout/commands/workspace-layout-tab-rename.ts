@@ -27,5 +27,10 @@ export function renameTab(model: WorkspaceLayoutModel, command: CommandOf<'renam
   if (tab.generatedTitle?.trim() && !command.replaceExisting) {
     return refuse('generated_title_kept')
   }
-  return updateTab(model, command.workspace, { ...tab, generatedTitle: command.title })
+  return updateTab(model, command.workspace, {
+    ...tab,
+    generatedTitle: command.title,
+    generatedTitleLeafId:
+      tab.kind === 'terminal' && command.title ? command.generatedTitleLeafId : undefined
+  })
 }

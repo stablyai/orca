@@ -216,7 +216,12 @@ export function buildMirroredTerminalTabs(
         title,
         defaultTitle: existing?.defaultTitle ?? title,
         // Host omits generated titles; retain client agent-prompt labels across rebuilds.
-        ...(existing?.generatedTitle ? { generatedTitle: existing.generatedTitle } : {}),
+        ...(existing?.generatedTitle
+          ? {
+              generatedTitle: existing.generatedTitle,
+              generatedTitleLeafId: existing.generatedTitleLeafId
+            }
+          : {}),
         ...(sessionTitle ? { aiVaultTitle: sessionTitle } : {}),
         ...(hostResolvesSessionTitle ? { sessionTitleFromHost: true as const } : {}),
         // Host omits client recovery ledger; preserve it or every snapshot rearms remount allowance (b5cfc6ca).

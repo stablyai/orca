@@ -18,6 +18,7 @@ import {
 } from './mobile-session-surfaces'
 import {
   applyPlainShellDisambiguation,
+  generatedTitleAppliesToLeaf,
   type PlainShellDisambiguatedLabel
 } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
@@ -84,10 +85,14 @@ export function buildMobileTerminalSurfaceTabs(
     const paneKey = isTerminalLeafId(leafId) ? makePaneKey(terminal.id, leafId) : null
     const tabWideFallbackSafe =
       isNativeChatTabWideFallbackSafe(parentLayout) && launchAgentLeafId === leafId
+    const showGeneratedTitle =
+      tabWideFallbackSafe &&
+      inputs.generatedTitlesEnabled &&
+      generatedTitleAppliesToLeaf(terminal, leafId)
     const title = tabWideFallbackSafe
       ? applyPlainShellDisambiguation(
           { ...terminal, title: leafTitle ?? terminal.title ?? 'Terminal' },
-          inputs.generatedTitlesEnabled,
+          showGeneratedTitle,
           disambiguatedTitle,
           leafTitle ?? terminal.title ?? 'Terminal'
         )
@@ -120,7 +125,7 @@ export function buildMobileTerminalSurfaceTabs(
             resolvesSessionTitle: true as const
           }
         : {}),
-      ...(tabWideFallbackSafe && inputs.generatedTitlesEnabled && terminal.generatedTitle?.trim()
+      ...(showGeneratedTitle && terminal.generatedTitle?.trim()
         ? { generatedTitle: terminal.generatedTitle.trim() }
         : {}),
       parentTabId: terminal.id,

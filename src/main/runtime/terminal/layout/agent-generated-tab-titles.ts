@@ -1,5 +1,6 @@
 // Main-owned titles use hook status so headless tabs and the first window frame already show them.
 
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { generatedTabTitleForStatus } from '../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -73,9 +74,17 @@ export class AgentGeneratedTabTitles {
           : undefined) ?? row.orchestration
       const key = `${target.workspace}\0${target.tabId}`
       const earlier = renames.get(key)
+      const generatedTitleLeafId = parsePaneKey(row.paneKey)?.leafId
       const next = generatedTabTitleForStatus(
         { prompt: row.prompt, orchestration: labels },
-        earlier ? { ...target.tab, generatedTitle: earlier.title } : target.tab
+        earlier
+          ? {
+              ...target.tab,
+              generatedTitle: earlier.title,
+              generatedTitleLeafId: earlier.generatedTitleLeafId
+            }
+          : target.tab,
+        generatedTitleLeafId
       )
       if (!next) {
         continue
@@ -85,6 +94,7 @@ export class AgentGeneratedTabTitles {
         workspace: target.workspace,
         tabId: target.tabId,
         title: next.title,
+        ...(generatedTitleLeafId ? { generatedTitleLeafId } : {}),
         ...(replaceExisting ? { replaceExisting: true } : {})
       })
     }

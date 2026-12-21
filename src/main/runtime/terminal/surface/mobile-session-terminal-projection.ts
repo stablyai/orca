@@ -3,6 +3,7 @@ import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-t
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   applyPlainShellDisambiguation,
+  generatedTitleAppliesToLeaf,
   disambiguatePlainShellTabTitles
 } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import {
@@ -84,10 +85,12 @@ export function buildHeadlessMobileSessionTerminalTabs(
         const fallbackTitle = tab.defaultTitle?.trim() || `Terminal ${index + 1}`
         const paneTitle = layout?.titlesByLeafId?.[leafId]?.trim()
         // A split pane's heading comes from its own rename; the tab's name would repeat on every pane.
+        const showGeneratedTitle =
+          tabWide && generatedTitlesEnabled && generatedTitleAppliesToLeaf(tab, leafId)
         const title = tabWide
           ? applyPlainShellDisambiguation(
               { ...tab, title: paneTitle || tab.title?.trim() },
-              generatedTitlesEnabled,
+              showGeneratedTitle,
               disambiguatedTitles.get(tab.id),
               fallbackTitle
             )
@@ -106,7 +109,7 @@ export function buildHeadlessMobileSessionTerminalTabs(
             ...(tabWide && tab.aiVaultTitle?.title.trim()
               ? { aiVaultTitle: tab.aiVaultTitle }
               : {}),
-            ...(tabWide && generatedTitlesEnabled && tab.generatedTitle?.trim()
+            ...(showGeneratedTitle && tab.generatedTitle?.trim()
               ? { generatedTitle: tab.generatedTitle.trim() }
               : {}),
             ...(ptyId ? { ptyId } : {}),

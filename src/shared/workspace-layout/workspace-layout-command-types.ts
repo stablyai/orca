@@ -273,6 +273,7 @@ export type TabTitle =
   | {
       kind: 'custom' | 'generated'
       title: string | null
+      generatedTitleLeafId?: string
       replaceExisting?: true
       expected?: { entityId: string; executionHostId: string; customTitle: string }
     }
@@ -286,6 +287,7 @@ export type GeneratedTabTitle = {
   workspace: string
   tabId: string
   title: string | null
+  generatedTitleLeafId?: string
   replaceExisting?: true
 }
 
@@ -297,7 +299,7 @@ export type RenameTabsCommand = {
 }
 
 /** A `renameTabs` title main did not give its tab, and why. */
-export type UntitledTab = Omit<GeneratedTabTitle, 'title' | 'replaceExisting'> & {
+export type UntitledTab = Pick<GeneratedTabTitle, 'workspace' | 'tabId'> & {
   code: Extract<LayoutApplyReply, { ok: false }>['code']
 }
 

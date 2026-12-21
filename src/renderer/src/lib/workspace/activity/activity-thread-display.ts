@@ -1,3 +1,5 @@
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { generatedTitleAppliesToLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { AgentStateHistoryEntry } from '../../../../../shared/agent-status/lifecycle/agent-state-history'
 import type {
   AgentStatusEntry,
@@ -86,11 +88,16 @@ export function getActivityThreadWorkspaceTitle(
 export function getActivityThreadTaskTitle(args: {
   entry: Pick<
     AgentStatusEntry,
-    'orchestration' | 'prompt' | 'stateHistory' | 'agentType' | 'providerSession'
+    'orchestration' | 'prompt' | 'stateHistory' | 'agentType' | 'providerSession' | 'paneKey'
   >
   tab: Pick<
     TerminalTab,
-    'customTitle' | 'aiVaultTitle' | 'generatedTitle' | 'title' | 'defaultTitle'
+    | 'customTitle'
+    | 'aiVaultTitle'
+    | 'generatedTitle'
+    | 'generatedTitleLeafId'
+    | 'title'
+    | 'defaultTitle'
   >
   generatedTitlesEnabled: boolean
 }): string {
@@ -117,7 +124,10 @@ export function getActivityThreadTaskTitle(args: {
 
   // Respect tabAutoGenerateTitle here too so disabled generated titles cannot resurface.
   const generatedTitle = args.generatedTitlesEnabled ? args.tab.generatedTitle?.trim() : ''
-  if (generatedTitle) {
+  if (
+    generatedTitle &&
+    generatedTitleAppliesToLeaf(args.tab, parsePaneKey(args.entry.paneKey)?.leafId)
+  ) {
     return generatedTitle
   }
 
