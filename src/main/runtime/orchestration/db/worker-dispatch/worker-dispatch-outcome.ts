@@ -144,7 +144,8 @@ export class WorkerDispatchStore extends OrchestrationStore {
           entity: 'dispatch',
           id: dispatchId,
           from: 'pending',
-          to: 'dispatched'
+          to: 'dispatched',
+          projection: { dispatched_at: new Date().toISOString() }
         })
         transitionLifecycleWithDb(this.db, {
           entity: 'worker',
