@@ -4,6 +4,7 @@ import {
   classifyWorktreeRemovalFailure,
   getLockedWorktreeRemovalReason
 } from '../../../../../../shared/worktree/removal/removal'
+import { wslBridgeOfflineRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
@@ -72,6 +73,8 @@ export function createRemoveWorktree(
       // Strip IPC/channel wrappers so the user-facing refusal leads the toast.
       const error = readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err))
       const sessionRefusal = err instanceof StructuredSessionTeardownRefusedError ? err.data : null
+      // Read from main's English refusal, before the detail above is localized.
+      const wslOfflineDistro = wslBridgeOfflineRefusalDistro(err)
       // Only archive-hook refusal can be retried via waiver rather than state repair; expose that toast choice (#19334).
       const { forceDeleteReason, canWaiveArchiveHook, locked } = classifyWorktreeRemovalFailure(
         error,
@@ -91,6 +94,7 @@ export function createRemoveWorktree(
             canForceDelete: forceDeleteReason !== null,
             forceDeleteReason,
             ...(canWaiveArchiveHook ? { canWaiveArchiveHook: true } : {}),
+            ...(wslOfflineDistro ? { wslOfflineDistro } : {}),
             ...(locked ? { lockReason: getLockedWorktreeRemovalReason(error) } : {})
           }
         }
