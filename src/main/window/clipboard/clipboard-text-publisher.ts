@@ -37,7 +37,8 @@ type ClipboardTextPublisherDeps = {
 // Workaround for https://github.com/electron/electron/issues/54645; removal checks are in the native README.
 export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   let pending = Promise.resolve()
-  let revision = 0
+  let sequence = 0
+  let lastPublished = 0
   let confirmingBytes = 0
   let confirmingCount = 0
   let count = 0
@@ -45,7 +46,6 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   let operationCount = 0
   let operationBytes = 0
   function enqueue<T>(operation: () => T | Promise<T>): Promise<T> {
-    revision += 1
     const next = pending.then(operation)
     pending = next.then(
       () => undefined,
@@ -53,18 +53,27 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     )
     return next
   }
-  function publish<T>(retainedBytes: number, operation: () => T | Promise<T>): Promise<T> {
+  function publish<T extends void | { ok: boolean }>(
+    retainedBytes: number,
+    operation: () => T | Promise<T>
+  ): Promise<T> {
     if (
       operationCount >= MAX_PENDING_CLIPBOARD_WRITES ||
       retainedBytes > MAX_PENDING_CLIPBOARD_OPERATION_BYTES - operationBytes
     ) {
       return Promise.reject(new ClipboardPublisherBusyError())
     }
+    const request = ++sequence
     operationCount += 1
     operationBytes += retainedBytes
     return enqueue(async () => {
       try {
-        return await operation()
+        const result = await operation()
+        // File copies can report failure without rejecting.
+        if (result === undefined || result.ok) {
+          lastPublished = request
+        }
+        return result
       } finally {
         operationCount -= 1
         operationBytes -= retainedBytes
@@ -94,7 +103,8 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   }
 
   // Wait for earlier publications without occupying the FIFO or its admission slots.
-  // A later admitted operation takes precedence over a delayed confirmation.
+  // A different window can decline or fail its own copy. Only a successful newer
+  // publication supersedes this one. The originating renderer checks its own request.
   async function publishConfirmed(
     text: string,
     kind: ClipboardTextWriteKind,
@@ -106,22 +116,39 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     ) {
       throw new ClipboardPublisherBusyError()
     }
-    const request = ++revision
+    const request = ++sequence
     confirmingCount += 1
     confirmingBytes += text.length
     try {
+      let preceding = pending
       await pending
-      if (request !== revision) {
+      if (lastPublished > request) {
         return
       }
       const safeText = await deps.validate(text)
       const program = deps.isWayland() ? await deps.helperPath() : undefined
-      if (request !== revision || !(await confirm()) || request !== revision) {
+      // A write admitted during confirmation may itself fail. Recheck ownership
+      // after it settles instead of leaving an approved link waiting in the FIFO.
+      while (lastPublished < request) {
+        if (preceding !== pending) {
+          preceding = pending
+          await preceding
+          continue
+        }
+        if (!(await confirm())) {
+          return
+        }
+        if (preceding !== pending) {
+          continue
+        }
+        // Renderer confirmation and native publication cannot be atomic across IPC.
+        // Once dispatched, even a Wayland helper write can no longer be revoked.
+        await enqueue(async () => {
+          await write(safeText, kind, program)
+          lastPublished = request
+        })
         return
       }
-      // Renderer confirmation and native publication cannot be atomic across IPC.
-      // Once dispatched, even a Wayland helper write can no longer be revoked.
-      await enqueue(() => write(safeText, kind, program))
     } finally {
       confirmingCount -= 1
       confirmingBytes -= text.length
@@ -149,6 +176,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     ) {
       return Promise.reject(new Error('Too many pending clipboard writes'))
     }
+    const request = ++sequence
     count += 1
     queuedCodeUnits += text.length
     const wayland = deps.isWayland()
@@ -156,6 +184,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       try {
         const safeText = await deps.validate(text)
         await write(safeText, kind, wayland ? await deps.helperPath() : undefined)
+        lastPublished = request
       } finally {
         count -= 1
         queuedCodeUnits -= text.length
