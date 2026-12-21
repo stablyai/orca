@@ -41,7 +41,7 @@ export const WSL_INSPECT_PATHS_SCRIPT = [
   '  else',
   `    err=$(LC_ALL=C stat -- "$path" 2>&1 >/dev/null || true)`,
   '    case "$err" in',
-  '      *"No such file or directory"*|*"Not a directory"*) kind=missing ;;',
+  '      *": No such file or directory"|*": Not a directory") kind=missing ;;',
   `      *) printf 'X\\0'; continue ;;`,
   '    esac',
   '  fi',
