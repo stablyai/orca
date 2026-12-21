@@ -147,6 +147,13 @@ export class AcpStructuredOptions {
     return concrete === model || this.currentModel() === model ? concrete : undefined
   }
 
+  /** Whether the agent reports the applied model selector, splitting `model#variant` when reported apart. */
+  modelMatchesCurrent = (value: string): boolean =>
+    this.currentModel() === menu.acpChatModel(this.dialect, value, null) ||
+    (this.dialect.chatModelSplitsVariant === true &&
+      value.includes('#') &&
+      this.currentModel() === value.split('#')[0])
+
   adoptSatisfiedWrite(key: string, value: string, write: menu.AcpOptionWrite): boolean {
     const needsModelWrite =
       key === 'model' && this.dialect.requiresModelWrite && this.appliedInput.get(key) !== value
@@ -200,10 +207,7 @@ export class AcpStructuredOptions {
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
     this.configOptions = configOptions
-    if (
-      applied &&
-      this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
-    ) {
+    if (applied && !this.modelMatchesCurrent(applied)) {
       this.invalidateInput('model')
     }
     const settled = this.writing === 0 && this.unsettled.size === 0
@@ -242,9 +246,7 @@ export class AcpStructuredOptions {
   }
 
   adoptModel(modelId: string): void {
-    if (this.models) {
-      this.models = { ...this.models, currentModelId: modelId }
-    }
+    this.models = this.models && { ...this.models, currentModelId: modelId }
   }
 
   /** Each process proves its own built-ins; session rows alone cannot. */
@@ -359,7 +361,6 @@ export class AcpStructuredOptions {
     return option && isSelect(option) ? option : null
   }
 
-  private select(category: string): SelectOption | null {
-    return acpSelectByCategory(this.configOptions, category)
-  }
+  private select = (category: string): SelectOption | null =>
+    acpSelectByCategory(this.configOptions, category)
 }

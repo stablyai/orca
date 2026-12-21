@@ -221,6 +221,8 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
 /** OpenCode live ACP dialect: Kilo and Mimo reuse `OPENCODE_ACP_DIALECT` without reactive wakes. */
 export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
   ...OPENCODE_ACP_DIALECT,
+  // An unset session resolves its model at the first prompt from the last sibling switch; only a write pins it.
+  requiresModelWrite: true,
   reactiveWakeups: true,
   // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
   wakeSettlesBackgroundTasks: true,

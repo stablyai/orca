@@ -65,6 +65,39 @@ it.each(['opencode', 'kilo', 'mimo-code'])(
   }
 )
 
+it('writes the requested OpenCode model even when session/new already reports it current', async () => {
+  const spec = acpLaunchSpecFor('opencode')!
+  const options = new AcpStructuredOptions(spec.dialect)
+  options.adoptSession({ configOptions: configFor(FLASH, 'high') }, 'new')
+  const writes: string[] = []
+  const connection = {
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push(`${configId}=${value}`)
+      return { configOptions: configFor(FLASH, 'high') }
+    },
+    setModel: async () => {
+      throw new Error('OpenCode lists a model option')
+    }
+  }
+  const setOption = async (key: string, value: string): Promise<void> => {
+    options.notePick(key)
+    await writeAcpSessionOption(connection, options, options.write(key, value)!, {
+      agent: spec.agent,
+      timeoutMs: 1000,
+      key,
+      value
+    })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  for (let turn = 0; turn < 2; turn += 1) {
+    await expect(
+      applyAcpMessageOptions(session, { model: FLASH }, setOption, () => true)
+    ).resolves.toBe(true)
+  }
+  expect(writes).toEqual([`model=${FLASH}`])
+})
+
 function antigravityHarness(
   model: string,
   effort: string,
