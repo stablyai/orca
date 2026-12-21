@@ -4784,6 +4784,10 @@
       },
       "workspacePorts": {
         "targetUnavailable": "Workspace ports are unavailable for this execution host."
+      },
+      "openOrcaChatLink": {
+        "hostOffline": "This chat is on {{host}}, which isn't connected. Connect it, then open the link again.",
+        "hostUnpaired": "This chat is on a computer that this Orca is not paired with."
       }
     },
     "hooks": {

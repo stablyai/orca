@@ -56,6 +56,8 @@ export type StructuredSessionOpenAdapterDeps = {
   }) => Promise<StructuredSessionRevealOutcome | StructuredSessionOpenInventoryRecheck>
   current?: () => boolean
   signal?: AbortSignal
+  /** Only looks the party up, on every host asked: a terminal worker Orca closed stays closed. */
+  navigateOnly?: boolean
 }
 
 export const defaultDeps: StructuredSessionOpenAdapterDeps = {
@@ -273,7 +275,7 @@ async function executeDesktopStructuredSession(
     locate: baseLocate
       ? wrapLocateForBotGroupMember(baseLocate, owner, onGroupMember)
       : party('orchestration.partyLocation'),
-    ...(locate ? {} : { open: party('orchestration.partyOpen') }),
+    ...(locate || deps.navigateOnly ? {} : { open: party('orchestration.partyOpen') }),
     tabs: (target) =>
       captureBotGroupMemberTarget(target, owner, onGroupMember) ? [] : deps.tabs(target, owner),
     activate: (tab, target) =>
