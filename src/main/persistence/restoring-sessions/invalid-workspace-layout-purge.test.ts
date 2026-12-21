@@ -435,4 +435,122 @@ describe('batched session owner & worktree metadata removal invariants', () => {
       hostId: LOCAL_EXECUTION_HOST_ID
     })
   })
+
+  it('removeWorktreeMetaBatch resolves distinct owners before deletion and notifies ownership once per pair after cleanup', () => {
+    const sshHost: ExecutionHostId = 'ssh:box-2'
+    const state = getDefaultPersistedState('/tmp/orca-meta-gone')
+    const localNoTabs = 'repo-a::/wt/no-tabs'
+    const sharedPathId = 'repo-a::/wt/shared-path'
+    const sshNoPartition = 'repo-b::/wt/ssh-only'
+    const unhostedId = 'repo-c::/wt/unhosted'
+
+    const metaRow = (
+      displayName: string,
+      hostId?: ExecutionHostId,
+      instanceId?: string
+    ): WorktreeMeta => ({
+      displayName,
+      ...(hostId ? { hostId } : {}),
+      ...(instanceId ? { instanceId } : {}),
+      comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0
+    })
+
+    state.worktreeMeta = {
+      [localNoTabs]: metaRow('local-no-tabs', LOCAL_EXECUTION_HOST_ID, 'inst-local-no-tabs'),
+      [sharedPathId]: metaRow('local-keeper', LOCAL_EXECUTION_HOST_ID, 'inst-local-keeper'),
+      [unhostedId]: metaRow('unhosted', undefined, 'inst-unhosted')
+    }
+    state.worktreeIdentityAliases = {
+      [composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, localNoTabs)]: ['id-local-no-tabs'],
+      [composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, sharedPathId)]: ['id-local-keeper'],
+      [composeWorktreeHostIdentity(sshHost, sharedPathId)]: ['id-ssh-shared']
+    }
+    state.worktreeMetaByIdentity = {
+      'id-local-no-tabs': metaRow('local-no-tabs', LOCAL_EXECUTION_HOST_ID, 'inst-local-no-tabs'),
+      'id-local-keeper': metaRow('local-keeper', LOCAL_EXECUTION_HOST_ID, 'inst-local-keeper'),
+      'id-ssh-shared': metaRow('ssh-shared', sshHost, 'inst-ssh-shared')
+    }
+    state.workspaceSession.tabsByWorktree = {
+      [sharedPathId]: [
+        {
+          id: 'tab-local-keeper',
+          ptyId: null,
+          worktreeId: sharedPathId,
+          title: 'Local Keeper',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    }
+    // Intentionally leave sshHost without a persisted workspaceSessionsByHostId partition.
+
+    const store = createInMemoryStore(state)
+    const gone: {
+      hostId: ExecutionHostId
+      workspaceKey: string
+      instanceId?: string
+      localMetaPresentDuringNotify: boolean
+    }[] = []
+    const unsub = onOwnershipItemGone((event) => {
+      if (event.kind === 'workspace') {
+        gone.push({
+          hostId: event.hostId,
+          workspaceKey: event.workspaceKey,
+          ...(event.instanceId !== undefined ? { instanceId: event.instanceId } : {}),
+          localMetaPresentDuringNotify: store.getWorktreeMeta(localNoTabs) !== undefined
+        })
+      }
+    })
+    try {
+      store.removeWorktreeMetaBatch([
+        hostWorktreeTarget({ id: localNoTabs, hostId: LOCAL_EXECUTION_HOST_ID }),
+        // Duplicate pair in the same batch must notify only once.
+        hostWorktreeTarget({ id: localNoTabs, hostId: LOCAL_EXECUTION_HOST_ID }),
+        // Explicit SSH owner ahead of conflicting local legacy stamp.
+        hostWorktreeTarget({ id: sharedPathId, hostId: sshHost }),
+        // No metadata and no session partition on SSH host must still notify.
+        hostWorktreeTarget({ id: sshNoPartition, hostId: sshHost })
+      ])
+      expect(store.removeUnhostedWorktreeMeta(unhostedId)).toBe(true)
+    } finally {
+      unsub()
+    }
+
+    expect(gone).toEqual([
+      {
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        workspaceKey: localNoTabs,
+        instanceId: 'inst-local-no-tabs',
+        localMetaPresentDuringNotify: false
+      },
+      {
+        hostId: sshHost,
+        workspaceKey: sharedPathId,
+        instanceId: 'inst-ssh-shared',
+        localMetaPresentDuringNotify: false
+      },
+      {
+        hostId: sshHost,
+        workspaceKey: sshNoPartition,
+        localMetaPresentDuringNotify: false
+      }
+    ])
+    // Same-ID workspace on the surviving local host retains both metadata and session tabs.
+    expect(store.peekWorktreeMetaForHost(sharedPathId, LOCAL_EXECUTION_HOST_ID)?.instanceId).toBe(
+      'inst-local-keeper'
+    )
+    expect(
+      store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabsByWorktree[sharedPathId]
+    ).toHaveLength(1)
+  })
 })

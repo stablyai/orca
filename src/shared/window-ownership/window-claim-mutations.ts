@@ -26,7 +26,12 @@ export type WindowClaimMutationResult = {
 }
 
 export type ItemGoneEvent =
-  | { readonly kind: 'workspace'; readonly hostId: ExecutionHostId; readonly workspaceKey: string }
+  | {
+      readonly kind: 'workspace'
+      readonly hostId: ExecutionHostId
+      readonly workspaceKey: string
+      readonly instanceId?: string
+    }
   | { readonly kind: 'project'; readonly hostId: ExecutionHostId; readonly repoId: string }
   | { readonly kind: 'bot'; readonly hostId: ExecutionHostId; readonly homeWorkspaceKey: string }
 
@@ -257,7 +262,11 @@ export function dropClaimsForItemGone(
       windows,
       (claim) =>
         claim.kind !== 'project' &&
-        workspaceIdentityOf(claim.hostId, claimWorkspaceKey(claim)) === goneId
+        workspaceIdentityOf(claim.hostId, claimWorkspaceKey(claim)) === goneId &&
+        (claim.kind !== 'workspace' ||
+          event.instanceId === undefined ||
+          claim.instanceId === undefined ||
+          claim.instanceId === event.instanceId)
     )
   }
   if (event.kind === 'bot') {
