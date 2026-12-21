@@ -194,10 +194,10 @@ describe('telegram albums', () => {
     expect(new Set(delivered.map((d) => d.externalId)).size).toBe(1)
   })
 
-  it('shows an earlier album as one entry, with a command per file only for people who may ask', async () => {
+  it('shows an earlier album as one entry, and turns away people who may not ask once, with no file commands', async () => {
     const first = sendItem('a', { caption: 'three pots' })
     const second = sendItem('a')
-    sendItem('b', { from: STRANGER, caption: 'my pots' })
+    sendItem('b', { from: STRANGER, caption: '@scout_bot my pots' })
     sendItem('b', { from: STRANGER })
     send({ text: '@scout_bot what is on the second picture?' })
     await deliveries(1)
@@ -205,16 +205,13 @@ describe('telegram albums', () => {
       `[image a_${id - 100}: photo-${id}.jpg, image/jpeg; \`orca telegram read telegram:${BOT_ID}:-700:${first} --download a_${id - 100}\` saves it]`
     expect(delivered[0]!.context).toEqual([
       `three pots\n\n${line(first)}\n${line(second)}`,
-      'my pots\n\n[image: photo-112.jpg, image/jpeg]\n[image: photo-113.jpg, image/jpeg]'
+      '@scout_bot my pots\n\n[image: photo-112.jpg, image/jpeg]\n[image: photo-113.jpg, image/jpeg]'
     ])
-  })
-
-  it('turns away an album from someone who may not ask with one notice', async () => {
-    sendItem('a', { from: STRANGER, caption: '@scout_bot look' })
-    sendItem('a', { from: STRANGER })
-    await vi.waitFor(() => expect(calls('sendMessage')).toHaveLength(1), { timeout: 5_000 })
+    const turnedAway = calls('sendMessage').filter((c) =>
+      String(c.text).startsWith('Only the owner')
+    )
+    expect(turnedAway).toHaveLength(1)
     expect(calls('getFile')).toEqual([])
-    expect(delivered).toEqual([])
   })
 
   it('keeps two albums and the text after them in order, without holding up another chat', async () => {
