@@ -1,6 +1,7 @@
 import {
   formatOrcaSessionAddress,
-  isOrcaSessionId
+  isOrcaSessionId,
+  type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { AgentSessionJournalError } from '../../../../native-chat/agent-session-journal/writing/journal-write-guards'
@@ -44,12 +45,17 @@ import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
 
-/** The open Dispatch this session works, as a chat assignee or as a structured worker. */
-export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): ChatWorkerDispatch[] {
+/** The open Dispatch this session works, as a chat assignee or as a structured worker. `root` is its
+ *  lineage root when read before its records went. */
+export function chatWorkerDispatches(
+  sessionId: string,
+  db: OrchestrationDb,
+  root?: OrcaSessionId
+): ChatWorkerDispatch[] {
   const found: ChatWorkerDispatch[] = []
   if (isOrcaSessionId(sessionId)) {
     // A `/clear` successor keeps its root's address, so the Dispatch names the root.
-    const address = formatOrcaSessionAddress(canonicalOrcaSessionId(sessionId))
+    const address = formatOrcaSessionAddress(root ?? canonicalOrcaSessionId(sessionId))
     const dispatch = db.getActiveDispatchForTerminal(address)
     if (dispatch) {
       found.push({ dispatch, from: address })

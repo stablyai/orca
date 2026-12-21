@@ -145,6 +145,7 @@ async function forgetEach(
     }
     const { sessionId, location, provider } = chat
     let forgotten: boolean | 'uncopied' = false
+    let committed = false
     try {
       forgotten = await host.serialize(sessionId, async () => {
         // Any history read opens the conversation, so an open one may be on screen. A worker that
@@ -167,6 +168,12 @@ async function forgetEach(
           )
           throw error
         }
+        if (deleted === true) {
+          // Landed: the chat counts as removed even if the cleanup below throws.
+          committed = true
+          result.deleted += 1
+          removed.push(sessionId)
+        }
         observer?.settled(sessionId, deleted === true)
         if (deleted === true && tabShown) {
           await closeForgottenChatTab(host, sessionId)
@@ -179,13 +186,14 @@ async function forgetEach(
         return deleted
       })
     } catch (error) {
-      console.warn('[workspace-cleanup] Deleting a chat of a deleted workspace failed', error)
-      result.failed += 1
+      if (committed) {
+        console.warn('[workspace-cleanup] Cleaning up after deleting a chat failed', error)
+      } else {
+        console.warn('[workspace-cleanup] Deleting a chat of a deleted workspace failed', error)
+        result.failed += 1
+      }
     }
-    if (forgotten === true) {
-      result.deleted += 1
-      removed.push(sessionId)
-    } else if (forgotten === 'uncopied') {
+    if (forgotten === 'uncopied') {
       ;(result.skipped ??= []).push(sessionId)
     }
   }

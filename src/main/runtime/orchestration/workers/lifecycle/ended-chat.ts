@@ -4,7 +4,8 @@
 // lands, as delete always released its Runs.
 import {
   isOrcaSessionId,
-  parseOrcaSessionAddress
+  parseOrcaSessionAddress,
+  type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -69,7 +70,7 @@ const COORDINATING_SQL = `SELECT s.value AS root FROM json_each(?) AS s
 
 type EndingChat = {
   sessionId: string
-  root: string | null
+  root: OrcaSessionId | null
   workspaceId: string
   /** A deleted chat's agent exit, read while its record still exists. */
   exited?: boolean
@@ -170,7 +171,8 @@ function settleEndingChats(
   }
   for (const chat of chats) {
     try {
-      const dispatches = end === 'forgotten' ? [] : chatWorkerDispatches(chat.sessionId, db)
+      const dispatches =
+        end === 'forgotten' ? [] : chatWorkerDispatches(chat.sessionId, db, chat.root ?? undefined)
       const runRoot = chat.root && coordinating.has(chat.root) ? chat.root : null
       if ((dispatches.length === 0 && !runRoot) || isBotHome(chat.workspaceId)) {
         continue

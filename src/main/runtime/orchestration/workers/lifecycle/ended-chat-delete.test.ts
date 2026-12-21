@@ -9,11 +9,12 @@ import { deleteOrcaChat } from '../../../../native-chat/chat-deletion/orca-chat-
 import { forgetHostNativeChats } from '../../../../workspaces/cleanup/chat-history/deleted-workspace-native-chats'
 import { openTestAgentSessionDatabase } from '../../../agent-session/records/agent-session-record-store-test-harness'
 import { createBoundRun } from '../../../rpc/methods/orchestration/runs/runs'
+import { structuredWorkerOwesWork } from '../../terminal-authority/structured-sessions/structured-worker-custody'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { createRun, openHideRig, type HideRig } from './ended-chat-hide.test-fixture'
 
 const id = (n: number) => testOrcaSessionId(`7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b${10 + n}`)
-const [chat, parentChat] = [1, 2].map(id)
+const [chat, parentChat, clearedTo] = [1, 2, 3].map(id)
 const location = { workspaceId: 'repo::/a' }
 // Later than any sweep's idle cutoff.
 const USED_LATER = 8_000_000_000_000
@@ -141,4 +142,60 @@ it('releases a Run bound while a delete or sweep is written, in a database that 
     await r.close()
     rig = undefined
   }
+})
+
+it("deleting a /clear successor settles the Dispatch addressed to its lineage's root", async () => {
+  const r = await openHideRig({
+    records: [
+      agentSessionRecordFixture({
+        sessionId: chat,
+        location,
+        conversationCommand: {
+          command: 'clear',
+          phase: 'committed',
+          state: 'completed',
+          replacementSessionId: clearedTo,
+          operationId: 'clear',
+          callerKey: 'test'
+        }
+      }),
+      ...[clearedTo, parentChat].map((sessionId) =>
+        agentSessionRecordFixture({ sessionId, location })
+      )
+    ],
+    sessionTabs: []
+  })
+  rig = r
+  r.host.deps.hasOpenDispatch = (record) => structuredWorkerOwesWork(r.db, record)
+  const run = createRun(r.db, chat)
+  const dispatch = r.db.createDispatchContext({
+    taskId: r.db.createTask({ runId: createRun(r.db, parentChat).id, spec: 'work' }).id,
+    assigneeHandle: formatOrcaSessionAddress(chat),
+    creator: { kind: 'system' },
+    maxDepth: 5
+  })
+  expect(await deleteOrcaChat(runtimeFor(r), clearedTo)).toEqual({ outcome: 'deleted' })
+  expect([
+    r.store.getRecord(chat),
+    r.store.getRecord(clearedTo),
+    r.db.getRun(run.id)?.coordinator_orca_session_id,
+    r.db.getDispatchContextById(dispatch.id)?.status
+  ]).toEqual([null, null, null, 'failed'])
+})
+
+it('a sweep whose cleanup throws after its commit still counts and settles the removed chat', async () => {
+  const { r, work } = await open()
+  rig = r
+  const result = await forgetHostNativeChats([r.store.getRecord(chat)!], async () => true, {
+    started: () => {},
+    settled: () => {
+      throw new Error('observer')
+    }
+  })
+  expect([result.deleted, result.failed, r.store.getRecord(chat), work()[0]]).toEqual([
+    1,
+    0,
+    null,
+    null
+  ])
 })
