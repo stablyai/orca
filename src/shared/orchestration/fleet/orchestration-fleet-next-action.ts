@@ -9,15 +9,16 @@ import type {
 /** Worker states that carry an outcome; anything else is still supposed to be running. */
 export const SETTLED_WORKER_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned'])
 
+// Only the list offers this advisory: worker-show already shows the exact row.
 export function withFailedDispatchInspection({
-  taskId,
+  dispatchId,
   outcome,
   nextAction
-}: Pick<OrchestrationFleetWorker, 'taskId' | 'outcome' | 'nextAction'>): FleetNextAction {
+}: Pick<OrchestrationFleetWorker, 'dispatchId' | 'outcome' | 'nextAction'>): FleetNextAction {
   if (outcome === 'failed' && nextAction.kind === 'none') {
     return {
       kind: 'inspect',
-      argv: ['orchestration', 'dispatch-show', '--task', taskId]
+      argv: ['orchestration', 'worker-show', '--dispatch', dispatchId]
     }
   }
   return nextAction
