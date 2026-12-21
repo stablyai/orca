@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Translate } from '@/i18n/use-translate'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
@@ -24,10 +24,12 @@ const EMPTY_LIMITS: QuiboClaudeLimits = {
   weeklyReset: null
 }
 
-async function fetchMachineOverview(
+type MachineStats = Omit<QuiboMachineOverview, 'computer'>
+
+async function fetchMachineStats(
   computer: QuiboComputerOption,
   preferredOrgName: string | null
-): Promise<QuiboMachineOverview> {
+): Promise<MachineStats> {
   const [health, orgs, claudeLimits] = await Promise.all([
     getQuiboMachineHealthRpc(computer.target).catch(() => null),
     listQuiboOrgsRpc(computer.target).catch(() => []),
@@ -41,7 +43,7 @@ async function fetchMachineOverview(
   const snapshot = chosenOrg
     ? await getQuiboOrgSnapshotRpc(computer.target, chosenOrg).catch(() => null)
     : null
-  return { computer, health, orgs, snapshot, claudeLimits }
+  return { health, orgs, snapshot, claudeLimits }
 }
 
 export function useQuiboFleet(
@@ -49,16 +51,18 @@ export function useQuiboFleet(
   preferredOrgName: string | null
 ): {
   fleet: readonly QuiboMachineOverview[]
-  refreshFleet: () => Promise<readonly QuiboMachineOverview[]>
+  refreshFleet: () => Promise<void>
 } {
-  const [fleet, setFleet] = useState<QuiboMachineOverview[]>([])
+  const [statsById, setStatsById] = useState<ReadonlyMap<string, MachineStats>>(new Map())
 
   const refreshFleet = useCallback(async () => {
     const next = await Promise.all(
-      physicalComputers.map((computer) => fetchMachineOverview(computer, preferredOrgName))
+      physicalComputers.map(
+        async (computer) =>
+          [computer.id, await fetchMachineStats(computer, preferredOrgName)] as const
+      )
     )
-    setFleet(next)
-    return next
+    setStatsById(new Map(next))
   }, [physicalComputers, preferredOrgName])
 
   useEffect(() => {
@@ -70,6 +74,16 @@ export function useQuiboFleet(
     })
     return () => uninstall()
   }, [refreshFleet])
+
+  // Why: joined at render so connection changes show at once instead of waiting for slow stats.
+  const fleet = useMemo(
+    () =>
+      physicalComputers.flatMap((computer) => {
+        const stats = statsById.get(computer.id)
+        return stats ? [{ computer, ...stats }] : []
+      }),
+    [physicalComputers, statsById]
+  )
 
   return { fleet, refreshFleet }
 }

@@ -110,7 +110,7 @@ export function QuiboFleetTree({
                 >
                   <span className="truncate">{machineLabel}</span>
                   <span
-                    className={`size-2 shrink-0 rounded-full ${computerDotClass(entry.computer.connection, entry.health?.engineOnline)}`}
+                    className={`size-2 shrink-0 rounded-full ${computerDotClass(entry.computer.connection)}`}
                   />
                 </button>
               </div>
