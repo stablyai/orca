@@ -1,0 +1,170 @@
+import { mkdtempDisposableSync } from 'node:fs'
+import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import type { AgentHookAdmission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import {
+  ProviderRelayOpenWork,
+  ProviderRelayWorkReader
+} from '../../../daemon/provider-relay/provider-relay-work-markers'
+import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
+import { composeStructuredLaunch } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { structuredAgentSettingGates } from '../../../runtime/agent-session/launch/structured-agent-setting-gates'
+import { createAgentStatusExtensionHarness } from '../../managed-extensions/agent-status/agent-status-extension-test-harness'
+import { PI_RPC_AGENT } from '../../rpc-agent-definition'
+import { piLaunchKey } from '../relay/pi-relay-launch'
+import { PI_RELAY_WORK_MARKERS } from '../relay/pi-relay-markers'
+import { PI_RPC_SUBAGENTS_CHANNEL, PiRpcChildWorkRoster } from '../rpc-child-work-roster'
+import { buildPiRpcLaunch } from './rpc-launch'
+import { piRpcLaunchPart } from './rpc-launch-resolution'
+
+vi.mock('../../../windows/windows-process-table', () => ({
+  isWindowsProcessStartTimeAvailable: () => true
+}))
+
+const admission: AgentHookAdmission = { version: 3, phase: 'settled' }
+
+async function launch(
+  root: string,
+  agentStatusHooksEnabled: boolean,
+  agentHookAdmission?: AgentHookAdmission
+) {
+  const record = agentSessionRecordFixture({
+    sessionId: 'pi-chat',
+    provider: 'pi',
+    accountHome: { variable: 'PI_CODING_AGENT_DIR', path: join(root, 'account') }
+  })
+  const { piExtensionPolicy } = structuredAgentSettingGates(() => ({
+    workspaceDir: root,
+    nestWorkspaces: false,
+    refreshLocalBaseRefOnWorktreeCreate: false,
+    branchPrefix: '',
+    branchPrefixCustom: '',
+    agentStatusHooksEnabled,
+    agentHookAdmission
+  }))
+  const resolve = composeStructuredLaunch(
+    PI_RPC_AGENT,
+    {
+      store: {
+        selectWritableRecord: () => ({ kind: 'writable', record }),
+        requireWritableRecord: () => record,
+        pinLaunchDirectory: async () => record
+      },
+      resolveWorkspacePath: async () => root,
+      resolveBaseEnvironment: async () => ({ PATH: '' }),
+      resolveAgentEnvironment: async () => ({ PATH: '' })
+    },
+    piRpcLaunchPart({
+      extensionPolicy: piExtensionPolicy,
+      dataDirectory: join(root, 'data'),
+      resolveCommand: () => join(root, 'bin', 'pi'),
+      probeVersion: async () => ({ version: '1.8.0' }),
+      ensureBackgroundWorkBridge: async () => null
+    })
+  )
+  return resolve({
+    spawnToken: 'test',
+    identity: {
+      sessionId: record.sessionId,
+      workspaceId: record.location.workspaceId,
+      hostId: record.location.executionHostId,
+      agent: 'pi',
+      providerHandle: null
+    }
+  })
+}
+
+it('keeps legacy relay keys and isolates the roster from the agent home across restarts', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const root = dir.path
+  const old = await launch(root, false)
+  expect(await readdir(root)).toEqual([])
+  const keyInput = { command: 'pi', cwd: 'workspace', fullAccess: true, previous: null }
+  expect(piLaunchKey(keyInput)).toBe('fac6116a9580c5b849e8ae76')
+  expect(piLaunchKey(keyInput, true)).toBe('6d6458946b2d24c29d488495')
+  const current = await launch(root, false, admission)
+  expect(piLaunchKey(current)).not.toBe(piLaunchKey(old))
+  expect(piLaunchKey(await launch(root, true, { version: 3, phase: 'waiting' }))).toBe(
+    piLaunchKey(current)
+  )
+  expect(await readdir(root)).toEqual(['data'])
+  const extensions = join(root, 'account', 'extensions')
+  await mkdir(extensions, { recursive: true })
+  const userFile = join(extensions, 'orca-agent-status.ts')
+  await writeFile(userFile, '// user owned')
+  expect((await launch(root, true, admission)).rosterExtension).toBe(current.rosterExtension)
+  expect(await readFile(userFile, 'utf8')).toBe('// user owned')
+})
+
+it.each(['clean', 'managed first', 'roster first'])(
+  'delivers one live and completed row through reload and detached idle (%s)',
+  async (order) => {
+    using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+    const root = dir.path
+    const sources: string[] = []
+    if (order !== 'clean') {
+      const managed = await launch(root, true, admission)
+      expect(managed.rosterExtension).toBeUndefined()
+      sources.push(
+        await readFile(join(root, 'account', 'extensions', 'orca-agent-status.ts'), 'utf8')
+      )
+    }
+    const { args, env } = buildPiRpcLaunch(await launch(root, false, admission))
+    expect(env?.ORCA_STRUCTURED_SESSION).toBe('1')
+    const file = join(root, 'data', 'pi-native-chat', 'orca-subagents.ts')
+    expect(args.slice(-2)).toEqual(['--extension', file])
+    const source = await readFile(file, 'utf8')
+    if (order === 'managed first') {
+      sources.push(source)
+    } else {
+      sources.unshift(source)
+    }
+    const pi = createAgentStatusExtensionHarness({
+      kind: 'pi',
+      extensionSources: sources,
+      env: { ...env, ORCA_PANE_KEY: undefined }
+    })
+    const evidence: AgentChildWorkEvidence[] = []
+    const chat = new PiRpcChildWorkRoster(
+      (rows) => evidence.push(...rows),
+      PI_RPC_SUBAGENTS_CHANNEL
+    )
+    const reader = new ProviderRelayWorkReader(PI_RELAY_WORK_MARKERS.markers)
+    const work = new ProviderRelayOpenWork({})
+    const ui = {
+      setStatus(statusKey: string, statusText?: string) {
+        const frame = {
+          type: 'extension_ui_request',
+          id: 'st-1',
+          method: 'setStatus',
+          statusKey,
+          statusText
+        }
+        chat.receive(frame)
+        for (const change of reader.read(JSON.stringify(frame))) {
+          work.apply(change)
+        }
+      }
+    }
+    await pi.callHook('session_start', {}, { ui })
+    pi.emitPiEvent('subagent:async-started', { runId: 'a', agent: 'research' })
+    await Promise.resolve()
+    expect(chat.liveIds()).toEqual(['a'])
+    expect(evidence).toMatchObject([{ type: 'live', child: { agentType: 'research' } }])
+    expect(work.busy).toBe(true)
+    await pi.reloadPi()
+    await pi.callHook('session_start', { reason: 'reload' }, { ui })
+    expect(pi.piEventListenerCount('subagent:async-complete')).toBe(1)
+    pi.emitPiEvent('subagent:async-complete', { runId: 'a', success: true })
+    await Promise.resolve()
+    expect(evidence.at(-1)).toMatchObject({
+      type: 'ended',
+      handle: { id: 'a' },
+      outcome: 'succeeded'
+    })
+    expect(work.busy).toBe(false)
+  }
+)
