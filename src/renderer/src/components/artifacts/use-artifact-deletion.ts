@@ -7,6 +7,7 @@ import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirm
 import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { artifactName } from './artifact-display-labels'
 import { artifactAccountIdentity } from './useArtifactPagination'
@@ -19,6 +20,7 @@ import {
   type ArtifactDeleteBatchOutcome,
   type ArtifactDeleteOutcome
 } from './artifact-delete-batch'
+import { appStoreActions } from '@/store/actions'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 const NO_SLUGS: ReadonlySet<string> = new Set()
@@ -93,10 +95,10 @@ export function useArtifactDeletion({
   deletedAnnouncement: ArtifactDeletionAnnouncement | null
 } {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const confirm = useConfirmationDialog()
   // The one running operation's token (see reserveArtifactDelete for why a ref, not state).
   const deleteLock = useRef<symbol | null>(null)

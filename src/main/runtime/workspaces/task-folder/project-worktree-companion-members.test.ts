@@ -233,6 +233,30 @@ describe('nested companion members (meta repo layout)', () => {
     })
   })
 
+  it('keeps a member flat if an included .gitignore unignores it after copying', async () => {
+    const ctx = await setup('repos/*/\n')
+    const apiPath = path.join(ctx.metaPath, 'repos', 'api')
+    await initRepo(apiPath, {})
+    await fs.mkdir(path.join(ctx.metaPath, 'repos'), { recursive: true })
+    await fs.writeFile(
+      path.join(ctx.metaPath, 'repos', '.gitignore'),
+      '!api/\n',
+      'utf8'
+    )
+    await fs.writeFile(
+      path.join(ctx.metaPath, 'orca.yaml'),
+      'worktree:\n  include:\n    - repos/.gitignore\n',
+      'utf8'
+    )
+
+    const result = await materialize(ctx, [member('api', apiPath)])
+
+    expect(result.members.find((entry) => entry.memberId === 'api')).toMatchObject({
+      checkoutPath: path.join(ctx.taskRoot, 'api'),
+      relativePath: 'api'
+    })
+  })
+
   it.each([
     ['the anchor does not ignore the path', 'other/\n', false],
     ['the member is outside the anchor', 'repos/\n', true]

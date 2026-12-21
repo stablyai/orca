@@ -82,6 +82,7 @@ export function agentLaunchSetupState(
     draft.surface === 'chat' ? entry.structuredDefaultsPending : entry.defaultsPending
   const seed = getAgentSessionOptionLaunchCatalog(entry.agent)
   const listedDefaultKnown =
+    !(draft.surface === 'chat' && entry.structuredDefaultsUnread) &&
     entry.catalog.origin !== 'unknown' &&
     (entry.catalog.listingNamesConfiguredModel ?? seed?.hostListingNamesConfiguredModel === true)
   const currentModel =
@@ -192,7 +193,7 @@ export function usePickedAgentModel(
   )
 }
 
-/** "Opus 5.5 · Med · Fast": the model, level and speed a launch with this draft uses. */
+/** The model, level and speed a launch with this draft uses. */
 export function agentLaunchSetupSummary(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
@@ -216,6 +217,17 @@ export function agentLaunchSetupSummary(
       : entry,
     draft
   )
+  const { model, level, fast } = agentLaunchSetupSummaryParts(entry, state, defaultModelLabel)
+  return [model, level, fast ? say('fast') : undefined].filter((part): part is string =>
+    Boolean(part)
+  )
+}
+
+export function agentLaunchSetupSummaryParts(
+  entry: AgentPickerEntry,
+  state: ReturnType<typeof agentLaunchSetupState>,
+  defaultModelLabel?: string
+): { model?: string; level?: string; fast: boolean } {
   const model = state.modelInArguments
     ? undefined
     : !state.currentModel
@@ -239,16 +251,17 @@ export function agentLaunchSetupSummary(
         speed.choices.some(
           (choice) => choice.value === speed.currentValue && isFastServiceTier(choice)
         )
-  return [
+  return {
     model,
-    levelChoice &&
-    level &&
-    levelChoice.value !== 'arguments' &&
-    levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
-      ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
-      : undefined,
-    fast ? say('fast') : undefined
-  ].filter((part): part is string => Boolean(part))
+    level:
+      levelChoice &&
+      level &&
+      levelChoice.value !== 'arguments' &&
+      levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
+        ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
+        : undefined,
+    fast: Boolean(fast)
+  }
 }
 
 /** A model's name without its host's listing loaded: the cached listing, the release's catalog, then the id. */

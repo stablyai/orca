@@ -1,6 +1,6 @@
 import type { NativeChatPickerItem } from './native-chat-picker-items'
 import {
-  matchComposedSearchText,
+  includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../quick-open/quick-open-path-search'
 
@@ -49,8 +49,7 @@ export function applyPickerSuggestion(
   const typedName = toComposedSearchQuery(`${query}${rest}`)
   // Composed too, so an item listed for its decomposed (NFD) name still absorbs the typed rest.
   const completesName =
-    query !== '' &&
-    names.some((name) => matchComposedSearchText(name.toLowerCase(), typedName, includesOrNull))
+    query !== '' && names.some((name) => includesComposedSearchText(name.toLowerCase(), typedName))
   const nameEnd = caret + (completesName ? rest.length : 0)
   const replacedEnd = nameEnd + (draft[nameEnd] === ' ' ? 1 : 0)
   const nextBefore = `${before.slice(0, tokenStart)}${item.token} `
@@ -60,8 +59,4 @@ export function applyPickerSuggestion(
     insertedToken: item.token,
     replacedEnd
   }
-}
-
-function includesOrNull(text: string, query: string): true | null {
-  return text.includes(query) ? true : null
 }

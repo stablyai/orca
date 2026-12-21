@@ -17,7 +17,7 @@ export type AnsiStyle = {
 export type AnsiSegment = AnsiStyle & { text: string }
 
 // oxlint-disable-next-line no-control-regex -- matches the ESC byte that introduces SGR sequences.
-const SGR_PATTERN = /\u001b\[([0-9;]*)m/g
+const SGR_PATTERN = /\u001b\[([0-9;:]*)m/g
 
 function xterm256Color(index: number): AnsiColor {
   if (index < 16) {
@@ -32,11 +32,36 @@ function xterm256Color(index: number): AnsiColor {
   return `rgb(${level(Math.floor(cube / 36))}, ${level(Math.floor(cube / 6) % 6)}, ${level(cube % 6)})`
 }
 
+/** ECMA-48 colon subparameters: `4:3` underline style, `38:5:n` and `38:2:[cs]:r:g:b` color. */
+function applyColonSubparameters(style: AnsiStyle, code: number, values: string[]): void {
+  if (code === 4) {
+    style.underline = values[0] === '0' ? undefined : true
+    return
+  }
+  if (code !== 38 && code !== 48) {
+    return
+  }
+  const key = code === 38 ? 'fg' : 'bg'
+  if (values[0] === '5' && values[1] !== undefined) {
+    style[key] = xterm256Color(Number(values[1]))
+  } else if (values[0] === '2' && values.length >= 4) {
+    const channels = values.length > 4 ? values.slice(2, 5) : values.slice(1, 4)
+    const [red, green, blue] = channels.map(Number)
+    style[key] = `rgb(${red}, ${green}, ${blue})`
+  }
+}
+
 function applySgr(style: AnsiStyle, params: string): AnsiStyle {
-  const codes = params === '' ? [0] : params.split(';').map(Number)
+  const groups = params === '' ? ['0'] : params.split(';')
+  const codes = groups.map(Number)
   let next = { ...style }
-  for (let i = 0; i < codes.length; i += 1) {
-    const code = codes[i]
+  for (let i = 0; i < groups.length; i += 1) {
+    const parts = groups[i].split(':')
+    const code = Number(parts[0])
+    if (parts.length > 1) {
+      applyColonSubparameters(next, code, parts.slice(1))
+      continue
+    }
     if (code === 0) {
       next = {}
     } else if (code === 1) {

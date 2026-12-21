@@ -1,6 +1,7 @@
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { randomUUID } from 'node:crypto'
 import { refreshClaudeStructuredSessionOptions } from '../launch/claude-structured-session-options'
 import type {
@@ -140,12 +141,34 @@ export function createClaudeSessionPublication(input: {
     connection: input.connection,
     requestTimeoutMs: input.deps.requestTimeoutMs
   })
+  const kept = keptClaudeAgentRelay(input.connection)
   return {
     acquisition: {
       process: input.process,
       acquisitionGeneration,
-      ...(input.launch.accountRecipe ? { accountRecipe: input.launch.accountRecipe } : {}),
-      accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, input.launch.claudeConfigDir)
+      launchAccount: kept
+        ? {
+            kind: 'kept',
+            ...(input.launch.accountRecipe
+              ? { accountAcquisitionGeneration: acquisitionGeneration }
+              : {})
+          }
+        : {
+            kind: 'fresh',
+            route: input.launch.accountRecipe?.route ?? 'unknown',
+            accountHome: agentSessionAccountHome(
+              CLAUDE_STRUCTURED_AGENT,
+              input.launch.claudeConfigDir
+            ),
+            ...(input.launch.accountRecipe
+              ? {
+                  accountAcquisition: {
+                    generation: acquisitionGeneration,
+                    recipe: input.launch.accountRecipe
+                  }
+                }
+              : {})
+          }
     },
     session: {
       connection: input.connection,
@@ -177,6 +200,7 @@ export function createClaudeSessionPublication(input: {
         )
       ),
       fastModeAtStart: false,
+      ...(input.launch.readOnly ? { readOnly: true } : {}),
       translator: input.translator,
       delivery: input.delivery,
       events: input.request.events,

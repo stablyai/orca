@@ -6,7 +6,10 @@ import { useAppStore } from '../../../../store/index'
 
 import { serializeTerminalLayout } from '../terminal-layout-dom-serialization'
 import { mergeCapturedLeafState } from '../../snapshots/merge-captured-leaf-state'
-import { resolveTerminalLayoutActiveLeafId } from '../ownership/terminal-layout-active-leaf'
+import {
+  hasPendingPaneStart,
+  resolveTerminalLayoutActiveLeafId
+} from '../ownership/terminal-layout-active-leaf'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 
 import type { TerminalPaneStartupController } from '../../controller/use-terminal-pane-startup-actions'
@@ -41,6 +44,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
   } = controller
   // Exclude host-dropped layouts from writes while their panes finish exiting, or persistence can resurrect them.
   const hostRetiredLeafIdsRef = useRef<ReadonlySet<string>>(new Set())
+  const suppressLayoutPersistRef = useRef(false)
   const chatOwnerRef = useRef({ chatLeafId, isChatViewMode })
   useLayoutEffect(() => {
     chatOwnerRef.current = { chatLeafId, isChatViewMode }
@@ -88,10 +92,12 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
     if (Object.keys(mergedPtyIds).length > 0) {
       layout.ptyIdsByLeafId = mergedPtyIds
     }
+    const paneStarts = useAppStore.getState().terminalPaneStartsByPaneKey
     layout.activeLeafId = resolveTerminalLayoutActiveLeafId({
       root: layout.root,
       activeLeafId: layout.activeLeafId,
-      ptyIdsByLeafId: mergedPtyIds
+      ptyIdsByLeafId: mergedPtyIds,
+      isLeafPending: (leafId) => hasPendingPaneStart(paneStarts, tabId, leafId)
     })
     const removedTitleLeafIds = removedTitleLeafIdsRef.current
     const titlesByLeafId = mergeLayoutTitlesByLeafId(
@@ -177,6 +183,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
 
   return {
     hostRetiredLeafIdsRef,
+    suppressLayoutPersistRef,
     persistLayoutSnapshot,
     clearPaneScrollback,
     changePaneTitle,

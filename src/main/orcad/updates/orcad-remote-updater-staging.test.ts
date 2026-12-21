@@ -11,6 +11,7 @@ import {
   readFile,
   realpath,
   rm,
+  rmdir,
   symlink,
   utimes,
   writeFile
@@ -22,6 +23,10 @@ import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-l
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
+import {
+  ensureDaemonSocketDirAsync,
+  shortDaemonSocketDir
+} from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import {
   getDaemonPidPath,
@@ -62,6 +67,17 @@ server.listen(process.argv[process.argv.indexOf('--socket') + 1], () => process.
 `
 
 type Profile = Awaited<ReturnType<typeof makeProfile>>
+
+async function prepareSocket(runtimeDir: string, protocol: number): Promise<string> {
+  const socketPath = getDaemonSocketPath(runtimeDir, protocol)
+  await ensureDaemonSocketDirAsync(socketPath)
+  const uid = process.getuid?.()
+  // The parent belongs to every daemon for this user. Only remove our empty profile directory.
+  if (uid !== undefined && dirname(socketPath) === shortDaemonSocketDir(runtimeDir, uid)) {
+    cleanups.push(() => rmdir(dirname(socketPath)).catch(() => {}))
+  }
+  return socketPath
+}
 
 async function makeProfile() {
   const userDataPath = await realpath(await mkdtemp(join(tmpdir(), 'orcad-stage-')))
@@ -107,8 +123,7 @@ async function makeProfile() {
       startedUnder = userDataPath
     ): Promise<ChildProcess> {
       const spelled = daemonRuntimeDirFor(startedUnder)
-      const socketPath = getDaemonSocketPath(spelled, protocol)
-      await mkdir(dirname(socketPath), { recursive: true })
+      const socketPath = await prepareSocket(spelled, protocol)
       const child = spawn(
         process.execPath,
         [
@@ -353,8 +368,7 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     'starts no PID inspection when cancelled during an outer endpoint probe',
     async () => {
       const profile = await makeProfile()
-      const socketPath = getDaemonSocketPath(profile.runtimeDir, 9001)
-      await mkdir(dirname(socketPath), { recursive: true })
+      const socketPath = await prepareSocket(profile.runtimeDir, 9001)
       publishDaemonPidFile(getDaemonPidPath(profile.runtimeDir, 9001), {
         pid: process.pid,
         startedAtMs: null
@@ -580,24 +594,34 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     const profile = await profileAfterTwoUpdates()
     const controller = new AbortController()
     const pidFile = join(profile.userDataPath, 'listing-pid')
+    const listingSent = Promise.withResolvers<void>()
+    const isSlotListing = (command: string): boolean =>
+      command.includes(`found=$(find "$base" -mindepth 1 -maxdepth 1 -type d -name 'orcad-*'`)
     // The slot listing hangs the way a stuck filesystem would; only the transport can cancel it.
     const conn = observedTransport(createLocalOrcadHostTransport(), {
+      work: (command) => isSlotListing(command) && listingSent.resolve(),
       rewrite: (command) =>
-        command.includes('__ORCA_RELAY_GC_FIND_STATUS__')
-          ? `echo $$ > '${pidFile}'; sleep 600; ${command}`
-          : command
+        isSlotListing(command) ? `echo $$ > '${pidFile}'; sleep 600; ${command}` : command
     })
 
     const outcome = profile.gc({ conn, signal: controller.signal }).then(
       () => 'finished',
       (error: Error) => error.name
     )
-    const pid = await vi
-      .waitFor(async () => {
-        const value = Number((await readFile(pidFile, 'utf8')).trim())
-        expect(value).toBeGreaterThan(0)
-        return value
+    // gc runs other host commands first, so poll for the pid only once the listing is sent.
+    const pid = await Promise.race([
+      listingSent.promise,
+      outcome.then((result) => {
+        throw new Error(`gc ${result} before its slot listing`)
       })
+    ])
+      .then(() =>
+        vi.waitFor(async () => {
+          const value = Number((await readFile(pidFile, 'utf8')).trim())
+          expect(value).toBeGreaterThan(0)
+          return value
+        })
+      )
       // A failed wait must not leave the hung listing behind.
       .finally(() => controller.abort())
 
@@ -757,6 +781,50 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
       expect(existsSync(profile.slotDir(C))).toBe(true)
     }
   )
+
+  it('refuses a standalone Bun archive with the manual-update error without staging a slot', async () => {
+    const profile = await makeProfile()
+    await profile.slot(C, sha('c'))
+    await profile.record(C, null)
+    const stagingDir = join(profile.userDataPath, 'bun-staging')
+    const orcadDir = join(stagingDir, 'orcad')
+    await mkdir(orcadDir, { recursive: true })
+    const installBundle = vi.fn()
+    const preflight = vi.fn()
+
+    await expect(
+      stageAndPreflightOrcadRelease({
+        userDataPath: profile.userDataPath,
+        installRoot: profile.slotDir(C),
+        arch: 'x64',
+        host,
+        release: {
+          tag: 'v1.4.301',
+          version: '1.4.301',
+          assetName: 'orca-server-linux-x64.tar.gz',
+          tarballUrl: 'https://example.invalid/orca-server-linux-x64.tar.gz',
+          expectedSha256: 'a'.repeat(64)
+        },
+        downloadRelease: async () => ({
+          runtime: 'standalone-bun',
+          stagingDir,
+          topDir: stagingDir,
+          orcadDir,
+          appVersion: '1.4.301',
+          fullVersion: D
+        }),
+        installBundle,
+        preflight,
+        onPercent: () => {}
+      })
+    ).rejects.toThrow(/Update this server manually/)
+
+    expect(installBundle).not.toHaveBeenCalled()
+    expect(preflight).not.toHaveBeenCalled()
+    expect(existsSync(profile.slotDir(D))).toBe(false)
+    expect(existsSync(stagingDir)).toBe(false)
+    expect(existsSync(profile.slotDir(C))).toBe(true)
+  })
 
   it('stops waiting on a terminal count the daemon never answers when cancelled', async () => {
     const profile = await profileAfterTwoUpdates()

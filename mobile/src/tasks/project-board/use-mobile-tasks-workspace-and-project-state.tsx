@@ -17,6 +17,7 @@ import type { WorkspaceAgentChoice } from '../../new-workspace/creation/workspac
 import type {
   DetailPayload,
   GitHubAssignableUser,
+  GitHubDetailPayload,
   LinearState
 } from '../mobile-tasks-provider-detail-types'
 import {
@@ -181,10 +182,21 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
         return
       }
       // The row was left, so the list names it; opening a row clears this again.
-      leftProjectRowError.current = `#${row.content.number}: ${message}`
+      const rowName = row.content.number === null ? row.content.title : `#${row.content.number}`
+      leftProjectRowError.current = `${rowName}: ${message}`
       setError(leftProjectRowError.current)
     },
     [isProjectRowOpen, setError]
+  )
+  const patchOpenProjectRowDetail = useCallback(
+    (row: GitHubProjectRow, patch: (detail: GitHubDetailPayload) => GitHubDetailPayload) => {
+      if (isProjectRowOpen(row)) {
+        setProjectRowDetail((current) =>
+          current?.provider === 'github' ? patch(current) : current
+        )
+      }
+    },
+    [isProjectRowOpen]
   )
   const projectRowHandoff = useBottomDrawerFollowUp(() => setProjectRowItem(null))
   const repoPickerHandoff = useBottomDrawerFollowUp(() => setWorkspaceRepoPickerItem(null))
@@ -321,6 +333,7 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setProjectRowItem,
     isProjectRowOpen,
     reportProjectRowError,
+    patchOpenProjectRowDetail,
     projectRowDetail,
     setProjectRowDetail,
     projectRowDetailLoading,

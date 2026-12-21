@@ -1,20 +1,21 @@
 import { readFileSync, existsSync } from 'node:fs'
+import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { access, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
 import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
+import { buildPosixRunnerScript } from './setup-runner-script-text'
 import { resolveHookCommand } from './windows-hook-command'
 import { applyHostHookOrcaCliEnv, wslHookOrcaCliEnv } from './hook-orca-cli-env'
 import { promptGuardShellEnv } from '../git/command-runner/git-environment/git-process-env'
 import { dropIncoherentCondaActivationEnv } from '../pty/shell-startup/conda-activation-env'
 import { toLinuxPath } from '../../shared/file-access/wsl-paths'
 import { runWslProcess } from '../wsl/execution/wsl-runner'
-import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
+import { orcaYamlPath } from './orca-yaml-path'
 import type { HookRuntimeTarget } from './hook-runtime-target'
 import type { OrcaHooks } from '../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -26,38 +27,15 @@ import {
 } from '@orca/process-host/process-tree-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
+import {
+  hookProcessError,
+  hookSpawnFailure,
+  classifyHookProcessResult,
+  type HookProcessOutcome
+} from './hook-process-result'
+import { archiveProjectEnv, type ArchiveProjectStore } from './archive-project-env'
 
 const HOOK_TIMEOUT = 120_000
-
-type HookProcessOutcome = { success: boolean; output: string; exitCode?: number }
-
-/** Timed-out hooks cannot prove completion, even if their SIGTERM handler exits 0 (#19334). */
-function classifyHookProcessResult(
-  result: { code: number | null; stdout: string; stderr: string; timedOut: boolean },
-  context: { hookName: string; cwd: string; timeoutMs: number }
-): HookProcessOutcome {
-  const streams = `${result.stdout}\n${result.stderr}`
-  if (result.timedOut) {
-    const message = `Hook timed out after ${context.timeoutMs}ms.`
-    console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, message)
-    return { success: false, output: `${streams}\n${message}`.trim() }
-  }
-  if (result.code !== 0) {
-    // A signaled exit has no code for the removal gate to verify.
-    const message =
-      result.code === null
-        ? 'Command was terminated without reporting an exit code.'
-        : `Command failed with exit code ${result.code}.`
-    console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, message)
-    return {
-      success: false,
-      output: `${streams}\n${message}`.trim(),
-      ...(typeof result.code === 'number' ? { exitCode: result.code } : {})
-    }
-  }
-  console.log(`[hooks] ${context.hookName} hook completed in ${context.cwd}`)
-  return { success: true, output: streams.trim() }
-}
 
 const SIGTERM_GRACE_MS = 2_000
 
@@ -70,33 +48,9 @@ function readSink(sink: ReturnType<typeof createOutputSink>): string {
   return sink.truncated() ? `${text}\n[output truncated at ${HOOK_OUTPUT_LIMIT_BYTES} bytes]` : text
 }
 
-function hookProcessError(
-  error: Error,
-  stdout: string,
-  stderr: string,
-  context: { hookName: string; cwd: string }
-): HookProcessOutcome {
-  const code = 'code' in error ? error.code : undefined
-  console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, error.message)
-  return {
-    success: false,
-    output: `${stdout}\n${stderr}\n${error.message}`.trim(),
-    ...(typeof code === 'number' ? { exitCode: code } : {})
-  }
-}
-
-function hookSpawnFailure(
-  error: unknown,
-  context: { hookName: string; cwd: string }
-): HookProcessOutcome {
-  const message = error instanceof Error ? error.message : String(error)
-  console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, message)
-  return { success: false, output: message }
-}
-
 async function getHookShell(): Promise<string> {
   if (process.platform === 'win32') {
-    return process.env.ComSpec || 'cmd.exe'
+    return windowsComSpec()
   }
   // Why: keep /bin/bash wherever it exists; non-FHS Linux (NixOS) has bash only on PATH.
   return access('/bin/bash').then(
@@ -106,10 +60,6 @@ async function getHookShell(): Promise<string> {
 }
 
 // A UNC drive-mount repo's file opens only through its drive path.
-export function orcaYamlPath(repoPath: string): string {
-  return windowsFsPath(join(repoPath, 'orca.yaml'))
-}
-
 export function loadHooks(repoPath: string): OrcaHooks | null {
   // An offline bridge project's orca.yaml is reached only over 9P (slice 10): it has no hooks now.
   if (wslBridgeOfflineDistroOfPath(repoPath)) {
@@ -211,6 +161,8 @@ export async function runHook(
     timeoutMs?: number
     hooks?: OrcaHooks
     extraEnv?: Record<string, string>
+    projectStore?: ArchiveProjectStore
+    verifyCheckout?: () => Promise<void>
   } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
@@ -250,7 +202,7 @@ export async function runHook(
     return runWslProcess({
       distro: wslInfo.distro ?? undefined,
       loginPath: 'preferred',
-      script: `${wslCli.scriptPrefix}${script}`,
+      script: `${wslCli.scriptPrefix}${buildPosixRunnerScript(script)}`,
       // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
       shell: 'bash',
       cwd: wslInfo.linuxPath,
@@ -261,7 +213,23 @@ export async function runHook(
       .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
   }
 
-  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...options.extraEnv }
+  let projectEnv: Record<string, string> = {}
+  if (hookName === 'archive' && options.projectStore) {
+    try {
+      projectEnv = await archiveProjectEnv(options.projectStore, repo, script, cwd)
+    } catch {
+      return {
+        success: false,
+        output:
+          'Could not verify the project environment. Check project settings and retry removal.'
+      }
+    }
+  }
+  const hideOutput = Object.keys(projectEnv).length > 0
+  if (hideOutput) {
+    await options.verifyCheckout?.()
+  }
+  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...projectEnv, ...options.extraEnv }
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
@@ -282,6 +250,10 @@ export async function runHook(
           }
           // A timed-out runner is being killed anyway; deleting it stops cmd before its next line.
           void hookCommand.cleanup?.()
+          if (hideOutput && !result.success) {
+            result.output +=
+              '\nOutput hidden to protect project values. Check the local archive command in Project Settings.'
+          }
           resolve(result)
         }
         // exec ignores detached; spawn creates the process group needed for tree termination.
@@ -299,19 +271,31 @@ export async function runHook(
             ...(process.platform === 'win32' ? {} : { detached: true })
           })
         } catch (error) {
-          settle(hookSpawnFailure(error, { hookName, cwd }))
+          settle(
+            hookSpawnFailure(
+              hideOutput ? new Error('Could not start the local archive command.') : error,
+              { hookName, cwd }
+            )
+          )
           return
         }
         const stdout = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
         const stderr = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
-        child.stdout?.on('data', (chunk: Buffer | string) => stdout.write(chunk))
-        child.stderr?.on('data', (chunk: Buffer | string) => stderr.write(chunk))
+        child.stdout?.on('data', (chunk: Buffer | string) => !hideOutput && stdout.write(chunk))
+        child.stderr?.on('data', (chunk: Buffer | string) => !hideOutput && stderr.write(chunk))
         // Unhandled stream errors crash main; retain exit reporting even when output fails.
         for (const stream of [child.stdin, child.stdout, child.stderr]) {
           stream?.on('error', () => {})
         }
         child.on('error', (error) => {
-          settle(hookProcessError(error, readSink(stdout), readSink(stderr), { hookName, cwd }))
+          settle(
+            hookProcessError(
+              hideOutput ? new Error('Local archive process failed.') : error,
+              readSink(stdout),
+              readSink(stderr),
+              { hookName, cwd }
+            )
+          )
         })
         child.on('close', (code, signal) => {
           settle(

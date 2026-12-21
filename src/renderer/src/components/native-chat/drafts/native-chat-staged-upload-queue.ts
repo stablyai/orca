@@ -1,6 +1,10 @@
+import { useCallback, useSyncExternalStore } from 'react'
 import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
-import { isAbsoluteChatPath } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import {
+  isAbsoluteChatPath,
+  nativeChatTextAttachmentParts
+} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 
 const envQueues = new Map<
@@ -9,7 +13,57 @@ const envQueues = new Map<
 >()
 export const restoredDraftPaths = new Map<string, Set<string>>()
 export const restoredHeldPaths = new Map<string, Set<string>>()
+const EMPTY_STAGED_PATHS: ReadonlySet<string> = new Set()
 const stagedPathCounts = new Map<string, number>()
+const stagedScopePaths = new Map<string, ReadonlySet<string>>()
+const scopeListeners = new Map<string, Set<() => void>>()
+
+export function syncStagedScopePaths(scope: string, paths?: ReadonlySet<string>): void {
+  void (paths?.size ? stagedScopePaths.set(scope, new Set(paths)) : stagedScopePaths.delete(scope))
+  scopeListeners.get(scope)?.forEach((listener) => listener())
+}
+
+export const isNativeChatStagedFileInScope = (s: string | null | undefined, p: string): boolean =>
+  Boolean(s && stagedScopePaths.get(s)?.has(p))
+
+function subscribeStagedScope(scope: string | null | undefined, listener: () => void): () => void {
+  if (!scope) {
+    return () => {}
+  }
+  const set = scopeListeners.get(scope) ?? new Set<() => void>()
+  scopeListeners.set(scope, set)
+  set.add(listener)
+  return () => {
+    set.delete(listener)
+    void (!set.size && scopeListeners.delete(scope))
+  }
+}
+
+export function useNativeChatStagedScopePaths(
+  scope: string | null | undefined
+): ReadonlySet<string> {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeStagedScope(scope, listener),
+    [scope]
+  )
+  const snap = useCallback(
+    () => (scope ? (stagedScopePaths.get(scope) ?? EMPTY_STAGED_PATHS) : EMPTY_STAGED_PATHS),
+    [scope]
+  )
+  return useSyncExternalStore(subscribe, snap, () => EMPTY_STAGED_PATHS)
+}
+
+export function useIsNativeChatStagedFileInScope(
+  scope: string | null | undefined,
+  path: string
+): boolean {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeStagedScope(scope, listener),
+    [scope]
+  )
+  const snap = useCallback(() => isNativeChatStagedFileInScope(scope, path), [path, scope])
+  return useSyncExternalStore(subscribe, snap, () => false)
+}
 
 export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): void => {
   if (!(add ? !paths.has(p) : paths.delete(p))) {
@@ -156,24 +210,31 @@ export async function resolveRestoredRemoteClientFiles(
   if ((!restoredDraft?.size && !restoredHeld?.size) || !stat) {
     return []
   }
-  const [{ userNamedFileAccess }, { useAppStore }, { selectWorktreesByRepo }] = await Promise.all([
-    import('@/lib/files/access/local-file-access'),
-    import('@/store/index'),
-    import('@/store/workspaces/catalog/workspace-record-fields')
-  ])
-  const root = worktreeId
-    ? Object.values(selectWorktreesByRepo(useAppStore.getState()))
-        .flat()
-        .find((w) => w.id === worktreeId)?.path
-    : undefined
-  const dir = root ? norm(root) : ''
-  const candidates = pickImages(
+  let candidates = pickImages(
     input.attachments,
-    (p) =>
-      Boolean(restoredDraft?.has(p) || restoredHeld?.has(p)) &&
-      !alreadyStaged.has(p) &&
-      !(dir && `${norm(p)}/`.startsWith(`${dir}/`))
+    (p) => Boolean(restoredDraft?.has(p) || restoredHeld?.has(p)) && !alreadyStaged.has(p)
   )
+  if (!candidates.length) {
+    return []
+  }
+  const { userNamedFileAccess } = await import('@/lib/files/access/local-file-access')
+  let dir = ''
+  if (worktreeId) {
+    const [{ useAppStore }, { selectWorktreesByRepo }] = await Promise.all([
+      import('@/store/index'),
+      import('@/store/workspaces/catalog/workspace-record-fields')
+    ])
+    const root = Object.values(selectWorktreesByRepo(useAppStore.getState()))
+      .flat()
+      .find((w) => w.id === worktreeId)?.path
+    dir = root ? norm(root) : ''
+    if (dir) {
+      candidates = candidates.filter((p) => !`${norm(p)}/`.startsWith(`${dir}/`))
+      if (!candidates.length) {
+        return []
+      }
+    }
+  }
   return (
     await Promise.all(
       candidates.map((filePath) =>
@@ -184,4 +245,15 @@ export async function resolveRestoredRemoteClientFiles(
       )
     )
   ).filter((p): p is string => p !== null)
+}
+
+export function stagedInputPaths(paths: ReadonlySet<string>, input: StagedInput): string[] {
+  const referenced = new Set(
+    nativeChatTextAttachmentParts(input.text, true, (path) => paths.has(path)).flatMap((part) =>
+      part.path ? [part.path] : []
+    )
+  )
+  return [...paths].filter(
+    (path) => input.attachments?.some((image) => image.path === path) || referenced.has(path)
+  )
 }

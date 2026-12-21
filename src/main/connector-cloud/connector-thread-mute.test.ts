@@ -5,7 +5,7 @@ import { ConversationChain } from '../external-conversations/external-conversati
 import { dispatchBatch } from './connector-delivery-batches'
 import {
   handleThreadMute,
-  slackThreadBotUser,
+  isBotSlackChannelThread,
   threadMuteStep,
   type ThreadMuteDeps
 } from './connector-thread-mute'
@@ -43,10 +43,19 @@ describe('a send to a bot thread', () => {
     expect(threadMuteStep(true, { mentioned: true })).toBe('silence')
     // Resume leaves the mute as it was.
     expect(threadMuteStep(true, { asker: {}, resume: { turnId: 1 } })).toBe('send')
-    // A DM has no thread to mute, even when its id carries a thread's timestamp.
-    expect(slackThreadBotUser('T1:C1:1800000000.000100:U0BOT')).toBe('U0BOT')
-    expect(slackThreadBotUser('T1:D1:1800000000.000100:U0BOT')).toBeNull()
-    expect(slackThreadBotUser('T1:D1:D1:U0BOT')).toBeNull()
+  })
+
+  it.each([
+    ['T1:C1:1800000000.000100:U0BOT', true, true],
+    ['T1:C1:1800000000.000100', true, false],
+    ['T1:D1:1800000000.000100:U0BOT', true, false],
+    ['trigger:abc123', true, true],
+    ['trigger:abc123', false, false]
+  ] as const)('checks bot thread ownership for %s (%s)', (externalId, botOwned, expected) => {
+    const slackPlace = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
+    expect(isBotSlackChannelThread({ source: 'slack', externalId, slackPlace }, botOwned)).toBe(
+      expected
+    )
   })
 })
 

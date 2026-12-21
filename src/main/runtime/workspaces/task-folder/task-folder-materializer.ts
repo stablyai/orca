@@ -130,6 +130,7 @@ async function rollbackCreatedItems(
           'worktree',
           'remove',
           '--force',
+          '--',
           item.checkoutPath
         ])
       } catch {
@@ -137,7 +138,7 @@ async function rollbackCreatedItems(
       }
       if (item.createdBranch) {
         try {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', item.createdBranch])
+          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch])
         } catch {
           // Ignore if branch was already removed or never created.
         }

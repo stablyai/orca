@@ -1,3 +1,8 @@
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import {
+  readAgentHookAdmissionPhase,
+  agentHookSettingsForOtherHost
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
@@ -62,8 +67,11 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
       })
       const launchesCodex = launchContext?.launchesCodex === true
+      const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
+      if (birthProof) {
+        await birthProof
+      }
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
-        // Only terminal Codex launches wait for the scheduled hook reconciliation.
         if (launchesCodex) {
           await reconcileCodexHooksForLaunch()
         }
@@ -76,9 +84,13 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
               wslDistro: target.wslDistro?.trim() || getDefaultWslDistro()
             }
           : target
-      const isHooksEnabled = (): boolean =>
-        isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
-      const hooksEnabled = isHooksEnabled()
+      const getSettings = () =>
+        hookTarget?.runtime === 'wsl'
+          ? agentHookSettingsForOtherHost(deps.getSettings())
+          : deps.getSettings()
+      const settings = getSettings()
+      const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
+      const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
       try {
         // Not a user act here: a passive restore or remount reaches this too (#35813), so a
         // stopped distro skips the install; the hook relay installs once the distro runs.
@@ -87,7 +99,8 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           hookTarget,
           isHooksEnabled,
           launchesCodex,
-          mirrorHomes ? configPreparation : undefined
+          mirrorHomes ? configPreparation : undefined,
+          !hooksEnabled && readAgentHookAdmissionPhase(settings) !== null
         )
         if (status.state === 'error') {
           console.warn(
@@ -109,7 +122,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         configPreparation.run()
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
-        await grantCodexSandboxReadOnManagedHome(runtimeHomePath)
+        await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {
+          pollForMarker: launchContext?.pollWindowsSandboxMarker !== false
+        })
       }
       return runtimeHomePath
     } finally {

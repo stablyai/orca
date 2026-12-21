@@ -163,12 +163,8 @@
   padding-bottom: 0.25rem;
 }
 
-/* Fences stay in the text and take their line; they show while the caret is on them. */
+/* Fences take their own line, so they stay visible; a hidden one reads as a blank code row. */
 .nc-md-code-fence {
-  color: transparent;
-}
-
-.nc-md-code-fence.nc-md-revealed {
   color: var(--chat-foreground-faint);
 }
 

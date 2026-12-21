@@ -1,4 +1,5 @@
 import {
+  usageLimitFromBlockers,
   usageLimitResetsAt,
   type AgentSessionUsageLimit
 } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
@@ -8,7 +9,12 @@ import {
 // reset is "3pm" or "3:30pm" within a day, else "Nov 20, 3pm" or "Nov 20 at 3pm" (a year when not
 // this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
-const HIT_LIMIT = /^You(?:'|\u2019)ve hit your (?:[\w-]+ )*limit\b/i
+const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
+const LIMIT_SCOPES = new Map([
+  ['session', '5h'],
+  ['weekly', '7d'],
+  ['fable', 'fableWeekly']
+])
 const RESET =
   /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -22,13 +28,16 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
     const resetsAt = usageLimitResetsAt(Number(legacy) * 1000, now)
     return resetsAt ? { resetsAt } : {}
   }
-  const hit = HIT_LIMIT.exec(trimmed)?.[0].toLowerCase()
-  if (!hit) {
+  const hit = HIT_LIMIT.exec(trimmed)?.[1]
+  if (hit === undefined) {
     return null
   }
-  const window = / session /.test(hit) ? 'session' : / weekly /.test(hit) ? 'weekly' : undefined
+  const scope = LIMIT_SCOPES.get(hit.toLowerCase().trim())
   const resetsAt = usageLimitResetsAt(claudeResetAt(trimmed, now), now)
-  return { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
+  return (
+    usageLimitFromBlockers([{ provider: 'claude', scope, resetsAt }]) ??
+    (resetsAt ? { resetsAt } : {})
+  )
 }
 
 /** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */
@@ -38,49 +47,14 @@ function claudeResetAt(text: string, now: number): number | undefined {
     return undefined
   }
   const [, monthName, dayText, yearText, hourText, minuteText, meridiem, zone] = match
-  const hour = (Number(hourText) % 12) + (meridiem?.toLowerCase() === 'pm' ? 12 : 0)
+  const hour12 = Number(hourText)
   const minute = minuteText ? Number(minuteText) : 0
-  if (hour > 23 || minute > 59) {
+  if (hour12 < 1 || hour12 > 12 || minute > 59 || /^[+-]/.test(zone ?? '')) {
     return undefined
   }
-  const today = zonedDate(now, zone)
-  if (!today) {
-    return undefined
-  }
-  if (!monthName) {
-    // Time alone: its next occurrence, within the day the CLI shows it for.
-    const at = zonedEpoch({ ...today, hour, minute }, zone)
-    return at === undefined
-      ? undefined
-      : at > now
-        ? at
-        : zonedEpoch(nextDay(today, hour, minute), zone)
-  }
-  const month = MONTHS.indexOf(monthName.toLowerCase())
-  if (month === -1) {
-    return undefined
-  }
-  const year = yearText ? Number(yearText) : today.year
-  return zonedEpoch({ year, month, day: Number(dayText), hour, minute }, zone)
-}
-
-type WallClock = { year: number; month: number; day: number; hour: number; minute: number }
-
-function nextDay(date: WallClock, hour: number, minute: number): WallClock {
-  const next = new Date(Date.UTC(date.year, date.month, date.day) + DAY_MS)
-  return {
-    year: next.getUTCFullYear(),
-    month: next.getUTCMonth(),
-    day: next.getUTCDate(),
-    hour,
-    minute
-  }
-}
-
-/** The wall clock in `zone` (undefined: this machine's) at `epoch`; undefined for an unknown zone. */
-function zonedDate(epoch: number, zone: string | undefined): WallClock | undefined {
+  const hour = (hour12 % 12) + (meridiem?.toLowerCase() === 'pm' ? 12 : 0)
   try {
-    const parts = new Intl.DateTimeFormat('en-US', {
+    const format = new Intl.DateTimeFormat('en-US', {
       timeZone: zone,
       hourCycle: 'h23',
       year: 'numeric',
@@ -88,30 +62,82 @@ function zonedDate(epoch: number, zone: string | undefined): WallClock | undefin
       day: 'numeric',
       hour: 'numeric',
       minute: 'numeric'
-    }).formatToParts(epoch)
-    const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value)
-    return {
-      year: part('year'),
-      month: part('month') - 1,
-      day: part('day'),
-      hour: part('hour'),
-      minute: part('minute')
+    })
+    const today = zonedDate(format, now)
+    const clock = {
+      year: yearText ? Number(yearText) : today.year,
+      month: monthName ? MONTHS.indexOf(monthName.toLowerCase()) : today.month,
+      day: dayText ? Number(dayText) : today.day,
+      hour,
+      minute
     }
+    const wall = wallEpoch(clock)
+    const date = new Date(wall)
+    if (
+      date.getUTCFullYear() !== clock.year ||
+      date.getUTCMonth() !== clock.month ||
+      date.getUTCDate() !== clock.day
+    ) {
+      return undefined
+    }
+    const { matches, gapThreshold } = zonedMatches(format, clock)
+    const next = matches.find((at) => at > now)
+    if (next !== undefined || monthName || (matches.length === 0 && now < gapThreshold)) {
+      return next
+    }
+    const tomorrow = new Date(wall + DAY_MS)
+    return zonedMatches(format, {
+      year: tomorrow.getUTCFullYear(),
+      month: tomorrow.getUTCMonth(),
+      day: tomorrow.getUTCDate(),
+      hour,
+      minute
+    }).matches.find((at) => at > now)
   } catch {
     return undefined
   }
 }
 
-/** The epoch whose wall clock in `zone` is `clock`, corrected once for the zone's offset there. */
-function zonedEpoch(clock: WallClock, zone: string | undefined): number | undefined {
-  const target = Date.UTC(clock.year, clock.month, clock.day, clock.hour, clock.minute)
-  let epoch = target
-  for (let pass = 0; pass < 2; pass += 1) {
-    const seen = zonedDate(epoch, zone)
-    if (!seen) {
-      return undefined
-    }
-    epoch += target - Date.UTC(seen.year, seen.month, seen.day, seen.hour, seen.minute)
+type WallClock = { year: number; month: number; day: number; hour: number; minute: number }
+
+function zonedDate(format: Intl.DateTimeFormat, epoch: number): WallClock {
+  const parts = format.formatToParts(epoch)
+  const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value)
+  return {
+    year: part('year'),
+    month: part('month') - 1,
+    day: part('day'),
+    hour: part('hour'),
+    minute: part('minute')
   }
-  return epoch
+}
+
+function wallEpoch(clock: WallClock): number {
+  return Date.UTC(clock.year, clock.month, clock.day, clock.hour, clock.minute)
+}
+
+function zonedMatches(format: Intl.DateTimeFormat, clock: WallClock) {
+  const wall = wallEpoch(clock)
+  const offsetAt = (at: number) => wallEpoch(zonedDate(format, at)) - at
+  const before = offsetAt(wall - DAY_MS)
+  const after = offsetAt(wall + DAY_MS)
+  const matches: number[] = []
+  for (const offset of new Set([before, after])) {
+    const at = wall - offset
+    const seen = zonedDate(format, at)
+    if (
+      seen.year === clock.year &&
+      seen.month === clock.month &&
+      seen.day === clock.day &&
+      seen.hour === clock.hour &&
+      seen.minute === clock.minute
+    ) {
+      matches.push(at)
+    }
+  }
+  // A skipped minute counts as passed when the earlier offset would have reached it.
+  return {
+    matches: matches.sort((a, b) => a - b),
+    gapThreshold: after > before ? wall - before : Infinity
+  }
 }

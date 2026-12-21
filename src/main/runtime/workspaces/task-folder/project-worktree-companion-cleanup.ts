@@ -5,12 +5,10 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import {
-  hostWorktreeTarget,
-  type HostWorktreeTarget
+  hostWorktreeTarget
 } from '../../../../shared/worktree/host-qualified-identity'
 import { isTaskFolderNestedMember } from '../../../../shared/project/task-folder/task-folder-nested-members'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
 import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
@@ -19,52 +17,28 @@ import {
   removeMissingWorktreeRegistration
 } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { companionMarkerInodeMatches } from './companion-marker-identity'
+import { runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
   assertRealTaskFolderRoot,
   cleanupLinkedRootEntriesAndEmptyParents,
   finalizeTaskFolderRootRemoval,
+  patchRealManifestFile,
   readPendingManifestState,
-  markManifestCleanupPending,
   removeSymlinkOrJunction,
   verifyGitMemberCheckoutDir
 } from './task-folder-symlink'
+import type { WorktreeMetaStore } from './project-worktree-companion-cleanliness'
 
-type WorktreeMetaStore = {
-  getWorktreeMetaForHost?: (
-    worktreeId: string,
-    executionHostId: ExecutionHostId
-  ) => WorktreeMeta | undefined
-  setWorktreeMeta?: (target: HostWorktreeTarget, updates: Partial<WorktreeMeta>) => WorktreeMeta
-}
+export {
+  assertCompanionMembersCleanForRemoval,
+  assertStoredWorktreeCompanionsClean
+} from './project-worktree-companion-cleanliness'
 
 const COMPANION_BRANCH_DELETE_TIMEOUT_MS = 15_000
-
-async function pathExists(targetPath: string): Promise<boolean> {
-  return (await fs.lstat(targetPath).catch(() => null)) !== null
-}
-
-export async function assertStoredWorktreeCompanionsClean(
-  store: WorktreeMetaStore | null | undefined,
-  worktreeId: string,
-  anchorCheckoutPath: string,
-  force?: boolean,
-  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
-): Promise<void> {
-  if (!store) {
-    return
-  }
-  const meta = readWorktreeMetaForHost(store, worktreeId, hostId)
-  if (!meta?.taskFolderMembers) {
-    return
-  }
-  await assertCompanionMembersCleanForRemoval({
-    members: meta.taskFolderMembers,
-    anchorCheckoutPath,
-    force
-  })
-}
 
 export async function cleanupStoredWorktreeCompanions(
   store: WorktreeMetaStore | null | undefined,
@@ -100,48 +74,6 @@ export async function cleanupStoredWorktreeCompanions(
       })
     }
   })
-}
-
-export async function assertCompanionMembersCleanForRemoval(args: {
-  members: readonly TaskFolderMemberCheckout[]
-  anchorCheckoutPath: string
-  force?: boolean
-}): Promise<void> {
-  if (args.force) {
-    return
-  }
-  const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
-  const dirtyMembers: string[] = []
-  const unreadableMembers: string[] = []
-  for (const member of args.members) {
-    if (
-      member.kind !== 'git' ||
-      (normalizedAnchor !== null && path.resolve(member.checkoutPath) === normalizedAnchor)
-    ) {
-      continue
-    }
-    if (!(await pathExists(member.checkoutPath))) {
-      continue
-    }
-    try {
-      const dirty = await isTaskFolderGitDirty(member.checkoutPath)
-      if (dirty) {
-        dirtyMembers.push(member.displayName)
-      }
-    } catch {
-      unreadableMembers.push(member.displayName)
-    }
-  }
-  if (dirtyMembers.length > 0) {
-    throw new Error(
-      `Companion repositories have uncommitted changes: ${dirtyMembers.join(', ')}. Commit or stash changes, or force-remove the workspace.`
-    )
-  }
-  if (unreadableMembers.length > 0) {
-    throw new Error(
-      `Could not verify git status for companion repositories: ${unreadableMembers.join(', ')}. Check repository health or force-remove the workspace.`
-    )
-  }
 }
 
 export async function cleanupCompanionMembersForWorktree(args: {
@@ -211,11 +143,15 @@ export async function cleanupCompanionMembersForWorktree(args: {
             )
           }
           const rawLiveGitDir = (
-            await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
+            await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--git-dir']).catch(
+              (error: unknown) => {
+                rethrowWslBridgeOfflineRefusal(error)
+                return ''
+              }
+            )
           ).trim()
           const liveGitDir = rawLiveGitDir ? path.resolve(member.checkoutPath, rawLiveGitDir) : null
           const liveStat = await fs.lstat(path.join(member.checkoutPath, '.git')).catch(() => null)
-          const liveInode = liveStat ? `${liveStat.dev}:${liveStat.ino}` : null
 
           if (member.gitdirPath) {
             if (!liveGitDir || liveGitDir !== path.resolve(member.gitdirPath)) {
@@ -224,7 +160,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
               )
             }
           }
-          if (!liveInode || liveInode !== member.gitMarkerInode) {
+          if (!liveStat || !companionMarkerInodeMatches(member.gitMarkerInode, liveStat.ino)) {
             throw new Error(
               `Checkout marker identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
             )
@@ -236,6 +172,9 @@ export async function cleanupCompanionMembersForWorktree(args: {
             ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
             : ['worktree', 'remove', '--', member.checkoutPath]
           await runTaskFolderGit(member.sourcePath, removeArgs)
+        } else if (!args.force) {
+          // A moved checkout can still depend on its original registration and index.
+          throw new Error('Missing companion checkout')
         } else if (await pathExists(member.sourcePath)) {
           const wslDistro = parseWslUncPath(member.sourcePath)?.distro
           const companionGitOptions = wslDistro ? { wslDistro } : {}
@@ -275,9 +214,9 @@ export async function cleanupCompanionMembersForWorktree(args: {
           }
         }
       }
-    } catch {
+    } catch (error) {
       remainingMembers.push(member)
-      failedMembers.push(member.displayName)
+      failedMembers.push(`${member.displayName} (${errorMessage(error)})`)
     }
   }
 
@@ -291,8 +230,24 @@ export async function cleanupCompanionMembersForWorktree(args: {
   if (failedMembers.length > 0) {
     args.onRemainingMembers?.(survivingMembers)
     if (rootIdentity) {
-      await markManifestCleanupPending(rootIdentity, manifestPath, survivingMembers)
+      try {
+        await patchRealManifestFile(rootIdentity, manifestPath, {
+          members: survivingMembers,
+          cleanupPending: true
+        })
+      } catch {
+        // Keep existing manifest intact on write failure.
+      }
     }
+    // Retried removals only retain failed checkouts, so prune empty parents of completed ones now.
+    await cleanupLinkedRootEntriesAndEmptyParents(
+      rootIdentity,
+      args.taskFolderRoot,
+      [],
+      targetMembers
+        .filter((member) => !remainingMembers.includes(member))
+        .map((member) => member.checkoutPath)
+    ).catch(() => undefined)
     throw new Error(
       `Failed to remove companion checkouts: ${failedMembers.join(', ')}. Retry removal to clean up remaining members.`
     )
