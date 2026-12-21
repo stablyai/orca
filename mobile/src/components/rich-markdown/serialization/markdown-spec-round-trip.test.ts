@@ -206,8 +206,13 @@ it('preserves lazy quote paragraphs without pulling outside blocks into the quot
     ],
     ['> > Original message\nwrapped line', '> > Original message\n> > wrapped line'],
     ['> > a\n> b', '> > a\n> > b'],
+    [
+      '> > para\n>\tcontinued\n\n> a `\n>\tfoo\n> # H\n> b `',
+      '> > para\n> >   continued\n\n> a `foo # H b`'
+    ],
     ['> > a\n> b &amp; c \\# d\te', '> > a\n> > b & c \\# d\te'],
     ['> \t> a', '> ```\n> > a\n> ```'],
+    ['> \t> a\n> b', '> ```\n> > a\n> ```\n>\n> b'],
     ['> > > a\n> b\nc', '> > > a\n> > > b\n> > > c'],
     ['> - item one\ncontinued', '> - item one\n> continued'],
     ['> foo\nbar\n===', '> foo\n\nbar\n==='],
