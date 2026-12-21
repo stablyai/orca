@@ -796,7 +796,7 @@
             "workspace.removed": "1.4.245",
             "agent.status.changed": "1.4.160",
             "workspace.changed": "1.4.246",
-            "workspace.status.changed": "1.4.259",
+            "workspace.status.changed": "1.4.317",
             "editor.typography.changed": "1.4.257"
           }
         }
@@ -1504,7 +1504,7 @@
           ]
         },
         "text": {
-          "description": "Short label shown in the status bar.",
+          "description": "Short label shown in the status bar. At most 64 characters.",
           "x-orca-since": "1.4.248",
           "examples": [
             "3 blocked"
@@ -1593,7 +1593,7 @@
           ]
         },
         "tooltip": {
-          "description": "Shown on hover. Defaults to the plugin name.",
+          "description": "Shown on hover. Defaults to the plugin name. At most 256 characters.",
           "x-orca-since": "1.4.248",
           "type": "string",
           "maxLength": 256

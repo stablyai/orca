@@ -18,6 +18,7 @@ import {
 import { createLayoutFallbackDeltaReader } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { invalidateCachedSessionRefs } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -47,9 +48,12 @@ import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { WorkspaceLayoutStream } from './workspace-layout-stream'
 
 beforeEach(() => {
+  // A shared worker can retain another file's local partition and count our first load as a rebuild.
+  invalidateCachedSessionRefs()
   vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
 })
 afterEach(() => {
+  invalidateCachedSessionRefs()
   vi.unstubAllEnvs()
 })
 

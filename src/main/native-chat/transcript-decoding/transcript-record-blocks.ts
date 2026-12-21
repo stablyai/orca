@@ -18,7 +18,7 @@ function contentString(value: unknown): string | null {
 }
 
 /** Keeps a text block's first-line indent; its edge blank lines would land in copied text. */
-function blockText(value: unknown): string | null {
+export function blockText(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null
   }

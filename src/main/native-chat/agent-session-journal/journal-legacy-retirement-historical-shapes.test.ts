@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs'
+import { openJournalDatabase } from './database/journal-database'
 import { expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
-import { journalDomainImportState } from './journal-domain-import-rows'
+import { journalLegacyChatRevisionKey } from './database/journal-legacy-source'
 import { initializeJournalDomainDatabase } from './database/journal-domain-database'
 import {
   companions,
@@ -28,7 +30,7 @@ const savedRetirement = (db: Database.Database) =>
     )
   )
 
-it('retires a journal v1.4.219 wrote, with or without its Stop pauses, upgraded or not', async () => {
+it('keeps recordless history v1.4.219 wrote, with or without its Stop pauses, upgraded or not', async () => {
   const shapes = [
     (filename: string) => v1_4_219Journal(filename, 'unopened', false),
     // As Stop left it: a pause and the cards still waiting.
@@ -45,19 +47,72 @@ it('retires a journal v1.4.219 wrote, with or without its Stop pauses, upgraded 
   for (const original of shapes) {
     const older = await profile({ original })
     await older.launch().run()
-    expect(older.errors).toEqual([])
-    expect(companions(older.filename)).toEqual([])
-    expect(journalDomainImportState(older.db, 'unopened').state).toBe('ready')
+    expect(companions(older.filename)).toContain(older.filename)
+    expect(savedRetirement(older.db)).toMatchObject({ phase: 'refused', reason: 'source-history' })
   }
 })
+
+it.each(['matching', 'missing'])(
+  'keeps converted recordless history with a %s baseline',
+  async (baseline) => {
+    const older = await profile({ seed: (db) => db.exec('DELETE FROM agent_session_records') })
+    await older.convert('unopened')
+    const key = journalLegacyChatRevisionKey('unopened')
+    expect(
+      older.db.prepare('SELECT value FROM agent_session_store_meta WHERE key=?').get(key)
+    ).toBeDefined()
+    if (baseline === 'missing') {
+      older.db.prepare('DELETE FROM agent_session_store_meta WHERE key=?').run(key)
+    }
+    await older.launch().run()
+    expect(companions(older.filename)).toContain(older.filename)
+    expect(savedRetirement(older.db)).toMatchObject({ phase: 'refused', reason: 'source-history' })
+  }
+)
+
+it.each(['proving', 'retiring', 'held'])(
+  'rechecks recordless history skipped by earlier %s progress',
+  async (phase) => {
+    for (const layout of [1, 2]) {
+      const older = await profile(
+        layout === 1
+          ? { seed: (db) => db.exec('DELETE FROM agent_session_records') }
+          : { original: (filename) => v1_4_219Journal(filename, 'unopened', true) }
+      )
+      await older.convert('unopened')
+      const proof = JSON.stringify(await readJournalLegacySourceReceipt(older.filename))
+      const store = await legacyDestinationMain(journalDomainDatabasePath(older.root))
+      older.db
+        .prepare('INSERT OR REPLACE INTO agent_session_store_meta(key,value) VALUES(?,?)')
+        .run(
+          'journal.legacy-retirement.v2',
+          JSON.stringify({
+            version: 2,
+            phase,
+            layout,
+            proof,
+            store,
+            ...(phase === 'proving' ? { cursor: { table: 1, after: null } } : {})
+          })
+        )
+      await older.launch('1.0.1', true, undefined, undefined, phase !== 'held').run()
+      expect(companions(older.filename)).toContain(older.filename)
+      expect(savedRetirement(older.db)).toMatchObject({
+        phase: 'refused',
+        reason: 'source-history'
+      })
+    }
+  }
+)
 
 it('keeps a journal whose pause table is not the one v1.4.219 created, or a table no build named', async () => {
   const reshaped = [
     'ALTER TABLE queued_message_pauses ADD COLUMN body_json TEXT',
     'ALTER TABLE queued_message_pauses ADD COLUMN body_json TEXT GENERATED ALWAYS AS (reason) VIRTUAL',
     'CREATE TABLE "constructor" (value TEXT)',
-    // An accepted import marker's extra column would go unread.
+    // An accepted marker table's extra column would go unread.
     'ALTER TABLE journal_imports ADD COLUMN payload_json TEXT',
+    'ALTER TABLE journal_set_aside ADD COLUMN payload_json TEXT',
     'ALTER TABLE queued_message_pauses DROP COLUMN recorded_at',
     // The retired column belongs to the queue only.
     'ALTER TABLE journal_rows ADD COLUMN source_json TEXT'
@@ -95,7 +150,7 @@ it('retires a journal with the queue sender column, counting it against what a k
   const small = await withSender('{"v":1,"kind":"agent"}')()
   await small.launch().run()
   expect(small.errors).toEqual([])
-  expect(companions(small.filename)).toEqual([])
+  expect(existsSync(small.filename)).toBe(false)
 
   // Deleted here, so its waiting card would be kept as the original's version, sender and all.
   const large = await withSender('x'.repeat(3 * 1024 * 1024))()
@@ -106,12 +161,22 @@ it('retires a journal with the queue sender column, counting it against what a k
   expect(savedRetirement(large.db)).toMatchObject({ phase: 'refused', reason: 'source-oversize' })
 })
 
+function upgradedJournal(filename: string) {
+  v1_4_219Journal(filename, 'unopened', true)
+  const { db } = openJournalDatabase(filename)
+  db.prepare('INSERT INTO agent_session_records VALUES(?,?)').run(
+    'unopened',
+    JSON.stringify({ sessionId: 'unopened' })
+  )
+  db.close()
+}
+
 it('proves once more an inventory refusal saved before historical shapes were accepted', async () => {
   const refusedAs = async (refusal: Record<string, unknown>) => {
     // The journal those builds refused: v1.4.219's, with a pause and a card waiting.
     const refused = await profile({
       original: (filename) => {
-        v1_4_219Journal(filename, 'unopened', true)
+        upgradedJournal(filename)
         queue(filename, 'unopened', 'queued before Stop in v1.4.219')
       }
     })
@@ -126,17 +191,22 @@ it('proves once more an inventory refusal saved before historical shapes were ac
     return refused
   }
   // As builds before this one saved them.
-  for (const reason of ['source-inventory', 'source-recovery']) {
-    const earlier = await refusedAs({ reason })
+  for (const refusal of [
+    { reason: 'source-inventory' },
+    { reason: 'source-recovery' },
+    { reason: 'source-inventory', inventory: 2 },
+    { reason: 'source-recovery', inventory: 2 }
+  ]) {
+    const earlier = await refusedAs(refusal)
     await earlier.launch().run()
     expect(earlier.errors).toEqual([])
-    expect(companions(earlier.filename)).toEqual([])
+    expect(existsSync(earlier.filename)).toBe(false)
   }
   // Saved under this inventory check, or for content: honoured without a proof.
   for (const refusal of [
-    { reason: 'source-inventory', inventory: 2 },
-    // A later build's own inventory check refused it.
     { reason: 'source-inventory', inventory: 3 },
+    // A later build's own inventory check refused it.
+    { reason: 'source-inventory', inventory: 4 },
     { reason: 'source-oversize' }
   ]) {
     const kept = await refusedAs(refusal)
@@ -156,7 +226,7 @@ it('saves a refusal older builds honour too', async () => {
     phase: 'refused',
     policy: 3,
     reason: 'source-inventory',
-    inventory: 2
+    inventory: 3
   })
   const legacyProof = vi.spyOn(unknown.readers, 'legacyProof')
   await unknown.launch().run()
@@ -167,7 +237,7 @@ it('saves a refusal older builds honour too', async () => {
 it('saves progress and deletion of a journal with a historical shape under a layout earlier builds reject', async () => {
   // Earlier builds check inventory on the first page only: resuming this proof, they'd skip it.
   const many = await profile({
-    original: (filename) => v1_4_219Journal(filename, 'unopened', true),
+    original: upgradedJournal,
     seed: (legacy) => {
       const insert = legacy.prepare('INSERT INTO agent_session_records VALUES(?,?)')
       for (let draft = 0; draft < 600; draft++) {
@@ -187,7 +257,7 @@ it('saves progress and deletion of a journal with a historical shape under a lay
     return read(cursor)
   }
   await many.launch().run()
-  expect(savedRetirement(many.db)).toMatchObject({ phase: 'proving', layout: 2 })
+  expect(savedRetirement(many.db)).toMatchObject({ phase: 'proving', layout: 4 })
 
   // This build resumes it, and a deletion that doesn't go through is saved the same way.
   cursors.length = 0
@@ -198,16 +268,16 @@ it('saves progress and deletion of a journal with a historical shape under a lay
   })
   await many.launch('1.0.1', true, failing).run()
   expect(cursors[0]!.after).not.toBeNull()
-  expect(savedRetirement(many.db)).toMatchObject({ phase: 'retiring', layout: 2 })
+  expect(savedRetirement(many.db)).toMatchObject({ phase: 'retiring', layout: 4 })
   cursors.length = 0
   await many.launch().run()
   expect(cursors[0]).toMatchObject({ table: 7, after: null, check: true })
-  expect(companions(many.filename)).toEqual([])
+  expect(existsSync(many.filename)).toBe(false)
 
-  // A journal earlier builds accept keeps the layout they resume.
+  // A plain journal uses the current standard layout.
   const plain = await profile()
   await plain.launch('1.0.1', true, failing).run()
-  expect(savedRetirement(plain.db)).toMatchObject({ phase: 'retiring', layout: 1 })
+  expect(savedRetirement(plain.db)).toMatchObject({ phase: 'retiring', layout: 3 })
 })
 
 it("checks inventory again when it resumes an earlier build's progress", async () => {
@@ -232,15 +302,15 @@ it("checks inventory again when it resumes an earlier build's progress", async (
   expect(savedRetirement(looser.db)).toMatchObject({ phase: 'refused', reason: 'source-inventory' })
 })
 
-it('holds a proven journal with a historical shape under layout 2 and reads that hold on the next launch', async () => {
+it('holds a proven journal with a historical shape under layout 4 and reads that hold on the next launch', async () => {
   const kept = await profile({
-    original: (filename) => v1_4_219Journal(filename, 'unopened', true)
+    original: upgradedJournal
   })
   const keeps = () => kept.launch('1.0.1', true, undefined, undefined, false)
   await keeps().run()
   expect(kept.errors).toEqual([])
   expect(companions(kept.filename)).toContain(kept.filename)
-  expect(savedRetirement(kept.db)).toMatchObject({ phase: 'held', layout: 2 })
+  expect(savedRetirement(kept.db)).toMatchObject({ phase: 'held', layout: 4 })
   const legacyProof = vi.spyOn(kept.readers, 'legacyProof')
   await keeps().run()
   expect(legacyProof).not.toHaveBeenCalled()

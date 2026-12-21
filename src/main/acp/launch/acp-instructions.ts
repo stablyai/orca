@@ -19,6 +19,7 @@ import {
   writeOpenCodeInstructionsConfigDir
 } from '../../opencode/opencode-instructions-config-dir'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
@@ -60,12 +61,14 @@ export type AcpInstructionsDelivery = {
   /** Every start of the agent gives it the current text, a reopened conversation included;
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
+  withoutText?: true
   launch: AcpInstructionsLaunchInput
   /** Optional resume-only session `_meta` delivering a shared server's per-chat visuals scratch path. */
   resumeVisualsMeta?: (scratchFolder: string) => Record<string, unknown>
 }
 
 type AcpInstructionsLaunchInput = (input: {
+  fullAccess?: boolean
   text: string
   /** Writes the text to a file only this host's user can read, and returns its path. */
   file: () => Promise<string>
@@ -130,7 +133,10 @@ export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
  *  replacing them. */
 function inlineConfigInstructions(variable: string): AcpInstructionsLaunchInput {
   return async ({ env, file }) => {
-    const content = withOpenCodeInstructionsFile(env[variable], await file())
+    const content = withOpenCodeInstructionsFile(
+      readEnvironmentVariable(env, variable),
+      await file()
+    )
     return content === null ? null : { env: { [variable]: content } }
   }
 }
@@ -260,27 +266,8 @@ export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, 
   if (dir.includes(',')) {
     return null
   }
-  const inherited = env.COPILOT_CUSTOM_INSTRUCTIONS_DIRS?.trim()
+  const inherited = readEnvironmentVariable(env, 'COPILOT_CUSTOM_INSTRUCTIONS_DIRS')?.trim()
   return { env: { COPILOT_CUSTOM_INSTRUCTIONS_DIRS: inherited ? `${inherited},${dir}` : dir } }
-})
-
-// DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
-// workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
-export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder }) => {
-  const dir = await emptyFolder()
-  const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
-  try {
-    const pluginPath = join(dir, 'orca-instructions.mjs')
-    const patchPath = join(dir, 'orca-instructions.patch.json')
-    const plugin = `export const inject = ['systemPrompt']\nexport function apply(ctx) {\n  ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text: ${JSON.stringify(text)}, interpolate: false })\n}\n`
-    const patch = JSON.stringify([{ insert: [{ id: 'orca-instructions', name: pluginPath }] }])
-    await writeFile(pluginPath, plugin, { mode: 0o600 })
-    await writeFile(patchPath, patch, { mode: 0o600 })
-    return { args: ['--patch', patchPath], release }
-  } catch (error: unknown) {
-    await release()
-    throw error
-  }
 })
 
 async function instructionsRoot(dataDirectory: string, sessionId: string): Promise<string> {
@@ -366,17 +353,19 @@ export async function acpLaunchInstructions(
   input: {
     sessionId: string
     text: string | null
+    fullAccess?: boolean
     env: Readonly<Record<string, string>>
     cwd: string
     version?: string | null
   }
 ): Promise<AcpInstructionsLaunch | null> {
-  const { text } = input
-  if (!text) {
+  const text = input.text ?? ''
+  if (!text && !spec.instructions?.withoutText) {
     return null
   }
   const delivered = await spec.instructions?.launch({
     text,
+    fullAccess: input.fullAccess,
     env: input.env,
     cwd: input.cwd,
     file: () => writeAcpInstructionsFile(dataDirectory, input.sessionId, text),

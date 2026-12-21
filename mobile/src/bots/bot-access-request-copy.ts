@@ -117,7 +117,7 @@ export function accessDecisionCopy(
   // Without a handle, the full name, since the title shows only the first.
   const who = person
     ? identity || (person !== firstName ? person : '')
-    : mobileBotAccessNames(names, intlLocale)
+    : mobileBotAccessNames(t, names, intlLocale)
   const { tone, rows } = botAccessConfirm({
     permission: botStartingPermission(bot, null),
     connector: grant.connector,

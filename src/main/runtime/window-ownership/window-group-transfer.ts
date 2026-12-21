@@ -108,6 +108,7 @@ export async function executeTabsMove(
           kind: 'tab',
           windowKey,
           primaryClaim: groupClaim(hostId, workspaceKey, anchor),
+          ...(opts.dropPoint ? { dropPoint: opts.dropPoint } : {}),
           ...(opts.bounds !== undefined ? { bounds: opts.bounds } : {})
         })
       )

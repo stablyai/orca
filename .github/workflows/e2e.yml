@@ -82,6 +82,15 @@ on:
     # One complete daily reference run; targeted PR coverage remains unchanged.
     - cron: '0 17 * * *'
 
+env:
+  ORCA_E2E_INSTALL_PATHS: |
+    .github/actions
+    .github/scripts
+    config
+    native
+    src/packages
+    src/shared
+
 jobs:
   build:
     name: build e2e app
@@ -91,10 +100,23 @@ jobs:
       ORCA_BACKGROUND_LAUNCH: '1'
 
     steps:
-      - name: Checkout
+      - &e2e_checkout
+        name: Checkout
         uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref || github.ref }}
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_E2E_INSTALL_PATHS || '' }}
+      - &e2e_complete_source
+        name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        run: |
+          if [ -f .github/actions/install-node-dependencies/complete-checkout.sh ]; then
+            bash .github/actions/install-node-dependencies/complete-checkout.sh
+          else
+            git sparse-checkout disable
+          fi
 
       - name: Install native build tools
         env:
@@ -135,9 +157,11 @@ jobs:
           persist-native-cache: 'false'
           cache-electron-package: 'true'
 
+      - wait: full-source
+
       # Save Node's ABI before the Electron preparation replaces the same build paths.
       - name: Save compiled Node native modules
-        if: steps.deps.outputs.native-cache-key != '' && steps.deps.outputs.native-cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.deps.outputs.native-cache-key != '' && steps.deps.outputs.native-cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: ${{ steps.deps.outputs.native-cache-path }}
@@ -222,33 +246,34 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.ref || github.ref }}
+      - *e2e_checkout
+      - *e2e_complete_source
 
       # Native cache misses need the compiler, Electron needs Xvfb, and paired
       # Quick Open needs ripgrep. Overlap apt install with dependency install and artifact download.
-      - name: Install native build and headless UI tools
+      - &e2e_tools
+        name: Install native build and headless UI tools
         id: e2e-tools
         background: true
         # The Azure archive took 16 minutes for one font package; bound setup
         # separately so a slow mirror cannot consume the test budget.
-        env: &e2e_tool_packages
+        env:
           ORCA_E2E_APT_PACKAGES: build-essential fonts-noto-cjk openssh-client python3 ripgrep xvfb zsh openbox x11-utils xdotool
         run: *install_e2e_tools
 
-      - uses: ./.github/actions/install-node-dependencies
+      - &e2e_deps
+        uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
 
-      - name: Download E2E build output
+      - &e2e_output
+        name: Download E2E build output
         uses: actions/download-artifact@v8
         with:
           name: e2e-build-out${{ inputs.artifact_suffix }}
           path: out/
 
-      - wait: e2e-tools
+      - wait: [full-source, e2e-tools]
 
       # One worker avoids Electron/git/Xvfb contention. Reuse one SKIP_BUILD artifact and forward app logs for pre-window failures.
       - name: Run E2E tests
@@ -281,29 +306,13 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.ref || github.ref }}
+      - *e2e_checkout
+      - *e2e_complete_source
 
-      - name: Install native build and headless UI tools
-        id: changed-e2e-tools
-        background: true
-        # Install rg for bounded Quick Open searches exercised by the paired fixture.
-        env: *e2e_tool_packages
-        run: *install_e2e_tools
-
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: electron
-
-      - name: Download E2E build output
-        uses: actions/download-artifact@v8
-        with:
-          name: e2e-build-out${{ inputs.artifact_suffix }}
-          path: out/
-
-      - wait: changed-e2e-tools
+      - *e2e_tools
+      - *e2e_deps
+      - *e2e_output
+      - wait: [full-source, e2e-tools]
 
       - name: Restore orcad executable modes
         if: inputs.build_orcad
@@ -411,24 +420,13 @@ jobs:
         shard: [1, 2, 3]
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.ref || github.ref }}
+      - *e2e_checkout
+      - *e2e_complete_source
 
-      - name: Install native build and headless UI tools
-        env: *e2e_tool_packages
-        run: *install_e2e_tools
-
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: electron
-
-      - name: Download E2E build output
-        uses: actions/download-artifact@v8
-        with:
-          name: e2e-build-out${{ inputs.artifact_suffix }}
-          path: out/
+      - *e2e_tools
+      - *e2e_deps
+      - *e2e_output
+      - wait: [full-source, e2e-tools]
 
       - name: Run layout oracle shard
         env:
