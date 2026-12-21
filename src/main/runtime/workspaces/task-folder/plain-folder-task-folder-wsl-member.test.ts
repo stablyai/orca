@@ -20,7 +20,7 @@ vi.mock('./task-folder-git', async (importOriginal) => ({
 }))
 
 import { maybeMaterializePlainFolderTaskFolder } from './plain-folder-task-folder-plan'
-import { TaskFolderWslMemberOnWindowsDriveError } from './task-folder-wsl-member-placement'
+import { TaskFolderMemberFilesystemMismatchError } from './task-folder-wsl-member-placement'
 
 const originalPlatform = process.platform
 beforeEach(() => {
@@ -31,9 +31,17 @@ afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform })
 })
 
-it.each(['C:\\Users\\me\\orca\\workspaces', '\\\\?\\C:\\Users\\me\\orca\\workspaces'])(
-  'refuses a WSL Git member under the Windows-drive task root %s before creating anything',
-  async (workspaceDir) => {
+const UBUNTU_API = '\\\\wsl.localhost\\Ubuntu\\home\\me\\api'
+const UBUNTU_WORKSPACES = '\\\\wsl.localhost\\Ubuntu\\home\\me\\orca\\workspaces'
+
+it.each([
+  [UBUNTU_API, 'C:\\Users\\me\\orca\\workspaces'],
+  [UBUNTU_API, '\\\\?\\C:\\Users\\me\\orca\\workspaces'],
+  ['C:\\src\\api', UBUNTU_WORKSPACES],
+  ['\\\\wsl.localhost\\Kali\\home\\me\\api', UBUNTU_WORKSPACES]
+])(
+  'refuses the Git member %s under the task root %s before creating anything',
+  async (sourcePath, workspaceDir) => {
     const folder: Repo = {
       id: 'folder',
       path: 'C:\\work\\site',
@@ -63,7 +71,7 @@ it.each(['C:\\Users\\me\\orca\\workspaces', '\\\\?\\C:\\Users\\me\\orca\\workspa
               id: 'api',
               displayName: 'api',
               kind: 'git' as const,
-              sourcePath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\api',
+              sourcePath,
               sourceHostId: 'local'
             }
           ]
@@ -82,7 +90,7 @@ it.each(['C:\\Users\\me\\orca\\workspaces', '\\\\?\\C:\\Users\\me\\orca\\workspa
         requestedName: 'feat',
         fallbackId: 'abc'
       })
-    ).rejects.toThrow(TaskFolderWslMemberOnWindowsDriveError)
+    ).rejects.toThrow(TaskFolderMemberFilesystemMismatchError)
     expect(mkdir).not.toHaveBeenCalled()
     expect(addTaskFolderGitMember).not.toHaveBeenCalled()
     expect(runTaskFolderGit).not.toHaveBeenCalled()

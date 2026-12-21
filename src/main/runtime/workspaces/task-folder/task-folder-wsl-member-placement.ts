@@ -4,35 +4,57 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { withoutWin32Namespace } from '../../repositories/win32-namespaced-project-path'
 import type { ProjectMultiMemberWorktreePlan } from './project-worktree-companion-members'
 
-export class TaskFolderWslMemberOnWindowsDriveError extends Error {
+export class TaskFolderMemberFilesystemMismatchError extends Error {
   constructor(
     message: string,
     readonly memberId: string
   ) {
     super(message)
-    this.name = 'TaskFolderWslMemberOnWindowsDriveError'
+    this.name = 'TaskFolderMemberFilesystemMismatchError'
   }
 }
 
-/** Refuses a TaskFolder whose root is on a Windows drive when a Git member lives in WSL. */
-export function assertNoWslGitMemberUnderWindowsDriveRoot(
+type Filesystem = { distro: string | null; place: string }
+
+/** A Windows drive (distro null) or a WSL distro, with the place its user knows it by; null when neither. */
+function filesystemOf(path: string): Filesystem | null {
+  const plain = withoutWin32Namespace(path)
+  const distro = parseWslUncPath(plain)?.distro
+  if (distro) {
+    return { distro: distro.toLowerCase(), place: `WSL (${distro})` }
+  }
+  // A drive letter mapped into a distro counts as a drive: Git there runs as on any Windows drive.
+  return windowsDrivePathToLinux(plain) === null
+    ? null
+    : { distro: null, place: `${plain[0].toUpperCase()}:` }
+}
+
+/** Refuses a TaskFolder whose root and a Git member's source sit on different filesystems (WSL vs a drive, or two distros). */
+export function assertTaskFolderGitMembersShareRootFilesystem(
   plan: Pick<ProjectMultiMemberWorktreePlan, 'anchor' | 'companions'>,
-  // Lazy so non-WSL projects never resolve the root here.
+  // Lazy so a plan with no Windows or WSL source never resolves the root here.
   readTaskRoot: () => string
 ): void {
   if (process.platform !== 'win32') {
     return
   }
+  let root: Filesystem | null | undefined
   for (const member of [plan.anchor, ...plan.companions]) {
-    const source = member.kind === 'git' ? parseWslUncPath(member.sourcePath) : null
-    // Why: WSL Git writes a Linux gitdir that the Windows Git later used on drive checkouts cannot follow.
-    if (source && windowsDrivePathToLinux(withoutWin32Namespace(readTaskRoot())) !== null) {
+    const memberFilesystem = member.kind === 'git' ? filesystemOf(member.sourcePath) : null
+    if (!memberFilesystem) {
+      continue
+    }
+    if (root === undefined) {
+      root = filesystemOf(readTaskRoot())
+    }
+    // Why: the member's add and its later reads run different Gits, and neither follows the other's gitdir.
+    if (root && root.distro !== memberFilesystem.distro) {
       const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
-      throw new TaskFolderWslMemberOnWindowsDriveError(
+      throw new TaskFolderMemberFilesystemMismatchError(
         translate(
-          'newWorkspace.wslMemberOnWindowsDrive',
-          '“{{member}}” is in WSL ({{distro}}), but this workspace’s folder is on a Windows drive, where its checkout would not work. Choose a workspace folder inside {{distro}} in this project’s settings, or leave “{{member}}” out, then try again.',
-          { member: member.displayName, distro: source.distro }
+          'newWorkspace.memberOnOtherFilesystem',
+          '“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again.',
+          { member: member.displayName, memberPlace: memberFilesystem.place, rootPlace: root.place }
         ),
         member.memberId
       )
