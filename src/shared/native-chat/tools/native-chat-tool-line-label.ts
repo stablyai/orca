@@ -12,6 +12,7 @@ import {
   nativeChatToolInputText
 } from './native-chat-tool-input-text'
 import {
+  clipToolInputPreview,
   createNormalizedToolInputDisplay,
   createToolInputDisplay,
   normalizeToolInput,
@@ -281,12 +282,11 @@ export function nativeChatToolLineLabel(
       commandLanguage = nativeChatCommandLanguage(call.name, call.input)
       const plainCommand = nativeChatPlainCommandInput(call.input)
       const plain = plainCommand?.trim() === fullCommand
-      target = summarizeToolInput(
-        plain && call.name === 'shell' ? unwrapPowerShellCommand(fullCommand) : fullCommand
-      )
-      if (plain) {
-        commandDetail = plainCommand === target ? null : plainCommand
-      }
+      target =
+        plain && call.name === 'shell'
+          ? clipToolInputPreview(unwrapPowerShellCommand(fullCommand))
+          : summarizeToolInput(fullCommand)
+      commandDetail = plain && plainCommand !== target ? plainCommand : null
     }
     if (running) {
       verb = 'running'

@@ -13,9 +13,9 @@ function row(name: string, input: unknown, state: 'running' | 'completed' = 'com
 describe('PowerShell command previews', () => {
   it('decodes a single Codex script before clipping and keeps the launcher in details', () => {
     const launcher = String.raw`"C:\\Users\\Example\\AppData\\Local\\Microsoft\\WindowsApps\\Microsoft.PowerShell_8wekyb3d8bbwe\\pwsh.exe"`
-    const command = `${launcher} -Command 'Get-Item "a b" | Select-Object Name'`
+    const command = `${launcher} -Command 'Write-Output -- /bin/bash -c "git status"'`
     expect(row('shell', { command })).toMatchObject({
-      target: 'Get-Item "a b" | Select-Object Name',
+      target: 'Write-Output -- /bin/bash -c "git status"',
       commandDetail: command
     })
     expect(row('shell', { command: `${launcher} -Command Get-Location` }).target).toBe(
