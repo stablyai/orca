@@ -5,7 +5,7 @@ import {
 } from '../../../shared/shell/launch/windows-environment-expansion'
 import { getWindowsAppendOnlySeedDirectories } from '../../../shared/shell/command-resolution/windows-append-only-seed-dirs'
 import { normalizeWindowsPathSegmentKey } from '../../../shared/shell/launch/windows-path-budget'
-import { resolvePathEnvKey, applyWindowsAppPath } from './windows-app-path'
+import { resolvePathEnvKey, applyWindowsAppPath, windowsAppPathOwner } from './windows-app-path'
 export { resolvePathEnvKey } from './windows-app-path'
 
 function normalizeSegmentKey(segment: string): string {
@@ -42,6 +42,7 @@ export function mergeWindowsPathSegments(
   platform: NodeJS.Platform,
   sourceEnv: NodeJS.ProcessEnv
 ): void {
+  const owner = platform === 'win32' ? (windowsAppPathOwner(env) ?? null) : null
   expandWindowsPathEnvironmentVariables(env, platform)
   const pathKey = resolvePathEnvKey(env, platform, sourceEnv)
   const pathDelimiter = platform === 'win32' ? ';' : ':'
@@ -69,6 +70,7 @@ export function mergeWindowsPathSegments(
         )
   applyWindowsAppPath(env, merged === currentPath ? env[pathKey] : merged, {
     platform,
+    owner,
     sourceEnv,
     authoritativeSegments: persistedSegments,
     lowPrioritySegments: persistedSegments.length === 0 ? [] : appended

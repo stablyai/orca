@@ -85,9 +85,9 @@ it('shares startup and hydration seed loss with Registry recovery without revivi
     mergeWindowsPathSegments(env, ['C:/tools'], 'win32', {})
     expect(env.PATH).toBe('C:/tools')
     const edited = startup()
-    edited.PATH = 'C:/explicit'
-    mergeWindowsPathSegments(edited, ['C:/tools'], 'win32', {})
-    expect(edited.PATH).toBe('C:/explicit;C:/tools')
+    Object.assign(edited, { PATH: '%B%', B: base })
+    mergeWindowsPathSegments(edited, resized, 'win32', {})
+    expect(edited.PATH).toBe('C:/replacement-directory')
 
     for (const spelling of [seed, '"C:/ORCA-TEST-FNM/ALIASES/DEFAULT/"']) {
       const userOwned = startup()
@@ -95,9 +95,13 @@ it('shares startup and hydration seed loss with Registry recovery without revivi
       mergeWindowsPathSegments(userOwned, resized, 'win32', {})
       expect(userOwned.PATH).toBe('C:/replacement-directory')
     }
-    const hydrated = startup()
-    applyWindowsAppPath(hydrated, 'C:/profile', options)
-    expect(hydrated.PATH).toBe(`C:/profile;${seed}`)
+    const normalized = { PATH: `${'%S%'.repeat(10_233)}x`, S: '' }
+    applyWindowsAppPath(normalized, `${normalized.PATH};${seed}`, {
+      ...options,
+      lowPrioritySegments: [seed]
+    })
+    mergeWindowsPathSegments(normalized, ['C:/replacement-directory'], 'win32', {})
+    expect(normalized.PATH).toBe(`x;C:/replacement-directory;${seed}`)
     const retired = { PATH: base, ORCA_ATTRIBUTION_SHIM_DIR: seed }
     applyWindowsAppPath(retired, `${retired.PATH};${seed}`, {
       ...options,

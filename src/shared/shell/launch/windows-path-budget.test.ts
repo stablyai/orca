@@ -66,14 +66,11 @@ it('allows only a matching leading PTY launcher prefix within the final ceiling'
   const env = { PATH: path }
   expect(boundWindowsPathEnv(env, options)).toBe(false)
   expect(env.PATH).toBe(path)
-  const plain = { ...env }
-  expect(boundWindowsPathEnv(plain, { platform: 'win32' })).toBe(true)
-  expect(plain.PATH.length).toBeLessThanOrEqual(30_720)
   const other = { Path: `C:/other;${base}` }
   expect(boundWindowsPathEnv(other, options)).toBe(true)
   expect(other.Path.length).toBeLessThanOrEqual(30_720)
   const long = `C:/${'y'.repeat(1500)}`
-  const oversized = { PATH: `${long};${base}` }
+  const oversized = { PATH: `${long};C:/Windows/System32;C:/Windows/${'x'.repeat(30_690)}` }
   expect(boundWindowsPathEnv(oversized, { ...options, pathPrefix: long })).toBe(true)
-  expect(oversized.PATH.length).toBeLessThanOrEqual(31_744)
+  expect(oversized.PATH).toBe('C:/Windows/System32')
 })

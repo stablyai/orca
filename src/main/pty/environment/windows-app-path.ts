@@ -31,6 +31,7 @@ export function applyWindowsAppPath(
   pathValue: string | undefined,
   options: {
     platform?: NodeJS.Platform
+    owner?: object | null
     sourceEnv?: NodeJS.ProcessEnv
     authoritativeSegments?: readonly string[]
     lowPrioritySegments?: readonly string[]
@@ -46,7 +47,8 @@ export function applyWindowsAppPath(
     return []
   }
   const previous = seedRecovery.get(env)
-  const owned = windowsAppPathOwner(env) === previous?.owner ? previous : undefined
+  const owner = options.owner === undefined ? windowsAppPathOwner(env) : options.owner
+  const owned = owner === previous?.owner ? previous : undefined
   const originalPath = env[pathKey]
   const segmentKey = normalizeWindowsPathSegmentKey
   const eligible = new Set(getWindowsAppendOnlySeedDirectories(homedir()).map(segmentKey))

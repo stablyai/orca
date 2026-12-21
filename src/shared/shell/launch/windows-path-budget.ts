@@ -201,15 +201,24 @@ export function boundWindowsPathEnv(
     if (key.toLowerCase() !== 'path' || current === undefined || current.length <= maxChars) {
       continue
     }
-    const pathMaxChars = maxChars + windowsPathPrefixAllowance(current, options?.pathPrefix)
+    let pathMaxChars = maxChars + windowsPathPrefixAllowance(current, options?.pathPrefix)
     if (current.length <= pathMaxChars) {
       continue
     }
-    env[key] = fitWindowsPathSegments(current.split(';'), {
-      maxChars: pathMaxChars,
-      env,
-      lowPriorityKeys: options?.lowPriorityKeys
-    }).join(';')
+    let fitted = current
+    while (fitted.length > pathMaxChars) {
+      fitted = fitWindowsPathSegments(fitted.split(';'), {
+        maxChars: pathMaxChars,
+        env,
+        lowPriorityKeys: options?.lowPriorityKeys
+      }).join(';')
+      const nextMaxChars = maxChars + windowsPathPrefixAllowance(fitted, options?.pathPrefix)
+      if (nextMaxChars >= pathMaxChars) {
+        break
+      }
+      pathMaxChars = nextMaxChars
+    }
+    env[key] = fitted
     changed = true
   }
   return changed
