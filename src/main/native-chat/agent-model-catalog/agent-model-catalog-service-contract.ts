@@ -87,6 +87,8 @@ export type AgentModelCatalogReadParams = {
   savedOnly?: boolean
   /** A user's Refresh: the catalog this read resolves to lists again first. */
   relist?: true
+  /** A caller's correlation id for an explicit refresh; echoed back, never used for freshness. */
+  requestId?: string
   verifiedOnly?: boolean
   legacy?: boolean
   /** Old options readers need account-default presentation, never launch or admission proof. */

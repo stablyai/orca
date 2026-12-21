@@ -145,6 +145,8 @@ export const ModelCatalogParams = lazyZodSchema(() =>
     savedOnly: z.boolean().optional(),
     // Lists the agent's catalog again first; gate on the relist capability for the same reason.
     relist: z.literal(true).optional(),
+    // Echoed back as the observation's requestId; gated by the observation capability.
+    requestId: z.string().min(1).max(128).optional(),
     selectedModel: Identifier('Invalid selected model').optional()
   })
 )

@@ -1,4 +1,5 @@
 import { agentModelCatalogEntry, type AgentModelCatalogEntry } from './agent-model-catalog-entry'
+import { withObservationFrom } from './agent-model-catalog-observation'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
 import { retireAgentModelCatalogListing, type InFlightListing } from './agent-model-catalog-lister'
@@ -88,8 +89,9 @@ export class AgentModelCatalogInputs {
           unavailable,
           verifiedAt
         )
-        if (unseen) {
-          this.state.entries.set(fingerprint, unseen)
+        const kept = withObservationFrom(unseen, entry)
+        if (kept) {
+          this.state.entries.set(fingerprint, kept)
         }
       }
       // Also a first listing still running under the previous login: what it finds is dropped.

@@ -1,3 +1,4 @@
+import { withObservationFrom } from './agent-model-catalog-observation'
 import {
   configuredDeclarationModels,
   mergedAgentModelCatalogModels,
@@ -96,6 +97,13 @@ export type AgentModelCatalogEntry = {
   unavailable?: true
   /** In memory only: rows listed in this process that the listings may lack. */
   seen?: SeenAgentModelRows
+  /**
+   * Confirmed observation: when the last complete, settled, non-cached discovery probe of this
+   * scope completed. Independent of fetchedAt, which still moves only when the listing changes.
+   */
+  confirmedAt?: number
+  /** Strictly increasing count of confirmed observations of this scope; persisted with the row. */
+  observationSeq?: number
 }
 
 export function agentModelCatalogResultFromEntry(
@@ -172,7 +180,10 @@ export function agentModelCatalogEntryWithSuccess(
           ? undefined
           : previous?.unavailable
       : previous?.unavailable
-  const entry = buildEntryWithSuccess(previous, identity, success, source, at)
+  const entry = withObservationFrom(
+    buildEntryWithSuccess(previous, identity, success, source, at),
+    previous
+  )
   if (!entry) {
     return null
   }
@@ -297,7 +308,7 @@ export function entryWithConfiguredDefault(
     entry.unavailable,
     entry.verifiedAt
   )
-  return withSeenRows(rebuilt, entry.seen)
+  return withSeenRows(withObservationFrom(rebuilt, entry), entry.seen)
 }
 
 /** Display observations share listing lifetime but are never durable facts. */

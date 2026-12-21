@@ -10,6 +10,20 @@ export type AgentSessionFastModeSupport = {
 }
 
 /** Read the host catalog store outside session queues. unknown keeps the static seed; older hosts lack this additive read method. */
+/** The scope's latest confirmed observation: a complete, settled, non-cached discovery probe. */
+export type AgentSessionModelCatalogObservation = {
+  /** Opaque identifier of the exact scope (account, config and CLI inputs) the listing describes. */
+  scope: string
+  /** Strictly increasing per scope; never moves backwards across restarts or concurrent probes. */
+  observationSeq: number
+  /** When that observation completed. Unlike fetchedAt, it moves on every confirmed probe. */
+  confirmedAt: number
+  /** Echo of the request's requestId, when the request carried one. */
+  requestId?: string
+  /** True only when an explicit refresh of this read completed with a new confirmed observation. */
+  refreshed?: true
+}
+
 export type AgentSessionModelCatalogResult = {
   /** The host is running the listing this answer is waiting on (its first for the account, or
    *  the probe re-checking `unavailable`); a `waitForListing` read answers when it lands. Absent
@@ -38,5 +52,8 @@ export type AgentSessionModelCatalogResult = {
       /** The models are this workspace's: its own config adds or removes some, so the answer serves
        *  no other workspace. Absent from an older host. */
       modelsDifferByWorkspace?: true
+      /** The scope's latest confirmed observation. Absent from a host that predates it, and from a
+       *  cached or unconfirmed listing. */
+      observation?: AgentSessionModelCatalogObservation
     }
 )

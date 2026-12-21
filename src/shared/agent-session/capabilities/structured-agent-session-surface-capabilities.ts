@@ -69,6 +69,11 @@ export const AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY =
 export const AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY =
   'agent-session.coherent-model-catalog.v1' as const
 
+// Gate requestId/relist on preflight.agentModels and the observation field in catalog answers:
+// older hosts refuse unknown keys, and a refresh they cannot prove must not be reported as one.
+export const AGENT_SESSION_MODEL_CATALOG_OBSERVATION_CAPABILITY =
+  'agent-session.model-catalog.observation.v1' as const
+
 // Older hosts reject unknown catalog keys; this observation never writes a chat option.
 export const AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY =
   'agent-session.model-catalog.model-efforts.v1' as const
@@ -80,6 +85,7 @@ export const STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
   AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY,
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
+  AGENT_SESSION_MODEL_CATALOG_OBSERVATION_CAPABILITY,
   AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY,
   STRUCTURED_AGENT_SESSION_HOLD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY,
