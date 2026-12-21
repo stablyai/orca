@@ -38,7 +38,8 @@ export const GITLAB_METHODS = [
         params.page,
         params.perPage,
         params.query,
-        params.involvement
+        params.involvement,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
@@ -52,7 +53,8 @@ export const GITLAB_METHODS = [
         params.state,
         params.page,
         params.perPage,
-        params.query
+        params.query,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
@@ -69,7 +71,8 @@ export const GITLAB_METHODS = [
         normalized.limit,
         normalized.page,
         // Raw, so the runtime command can reject an oversized query.
-        params.query
+        params.query,
+        params.wakeWslDistro === true
       )
     }
   }),
