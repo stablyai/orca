@@ -36743,6 +36743,14 @@
     "syntaxErrorShort": "Error de sintaxis",
     "fixThenRetry": "Corrige el archivo y vuelve a intentarlo.",
     "tryAgain": "Reintentar",
-    "copyPath": "Copiar ruta"
+    "copyPath": "Copiar ruta",
+    "installFailedTitleCount": "No se pudieron instalar los hooks de CLI para {{n}} agentes",
+    "fixFilesThenRetry": "Corrige los archivos y vuelve a intentarlo.",
+    "details": "Detalles",
+    "copyPaths": "Copiar rutas",
+    "liveStatusFailedTitle": "No se pudo activar el estado en vivo para {{agent}}",
+    "liveStatusFailedTitleCount": "No se pudo activar el estado en vivo para {{n}} agentes",
+    "liveStatusFailedBody": "Orca usa hooks para mostrar en vivo el estado de los agentes de CLI de {{agent}}. Corrige el error de sintaxis en el <file>archivo de configuración de {{agent}}</file> y vuelve a intentarlo.",
+    "liveStatusFailedBodyMany": "Orca usa hooks para mostrar en vivo el estado de los agentes de CLI. Corrige los errores de sintaxis en sus <file>archivos de configuración</file> y vuelve a intentarlo."
   }
 }

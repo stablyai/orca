@@ -1,14 +1,26 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { Trans } from 'react-i18next'
+import { CircleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
 import { getAgentStatusHooksTitle } from '../settings/agents/behavior/agent-status-hooks-copy'
+import {
+  AgentHookInstallFailedDialog,
+  agentHookInstallFailedTitle,
+  joinAgentLabels
+} from '../settings/agents/behavior/AgentHookInstallFailedDialog'
 
 const NOTICE_TOAST_ID = 'agent-hooks-on'
+const FAILED_TOAST_ID = 'agent-hooks-failed'
 const CARD_TOAST = { duration: Infinity, closeButton: false, unstyled: true } as const
 const CARD_CLASS =
   'ml-auto w-(--width) rounded-lg border border-(--notice-border) bg-(--notice-surface) px-[18px] py-4 text-sm text-popover-foreground shadow-notice'
@@ -67,8 +79,140 @@ function CliHooksOnCard(): React.JSX.Element {
   )
 }
 
-/** Root-mounted: the notice at the first CLI launch and after a global switch to CLI. */
-export function AgentHookNotices(): null {
+// Reinstalls only agents still turned on when the retry lands; a success shows nothing.
+function retryInstall(statuses: readonly AgentHookInstallStatus[]): void {
+  toast.dismiss(FAILED_TOAST_ID)
+  for (const { agent } of statuses) {
+    void window.api.settings
+      .setAgentHookEnabled?.({ agent, enabled: true, retry: true })
+      .catch((error: unknown) => console.error('Failed to install agent hooks:', error))
+  }
+}
+
+// DiffSectionHeader's copy target; Radix closes a tooltip on click, so Copied holds it open.
+function CopySettingsPaths({
+  paths,
+  children
+}: {
+  paths: string[]
+  children?: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const { canCopy, copyText, status } = useClipboardTextCopyFeedback(paths.join('\n'))
+  if (!canCopy) {
+    return <>{children}</>
+  }
+  return (
+    <Tooltip open={open || status === 'copied'} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>
+        <span
+          role="button"
+          tabIndex={0}
+          className="cursor-copy text-foreground hover:underline"
+          onClick={() => void copyText()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              void copyText()
+            }
+          }}
+        >
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {status === 'copied'
+          ? t('auto.components.editor.CheckRunCopyButton.copied', 'Copied')
+          : paths.length > 1
+            ? t('agentHooks.copyPaths', 'Copy paths')
+            : t('agentHooks.copyPath', 'Copy path')}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function InstallFailedCard({
+  statuses,
+  onDetails
+}: {
+  statuses: AgentHookInstallStatus[]
+  onDetails: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const agent = joinAgentLabels(statuses, 'agentHooks.liveStatusFailedTitle')
+  const title =
+    statuses.length > 3
+      ? t(
+          'agentHooks.liveStatusFailedTitleCount',
+          'Couldn’t turn on live status for {{n}} agents',
+          {
+            n: statuses.length
+          }
+        )
+      : t('agentHooks.liveStatusFailedTitle', 'Couldn’t turn on live status for {{agent}}', {
+          agent
+        })
+  const file = (
+    <CopySettingsPaths paths={statuses.map((status) => status.configPath).filter(Boolean)} />
+  )
+  return (
+    <div data-toast-card className={CARD_CLASS}>
+      <div role="alertdialog" aria-label={title}>
+        <div className="flex items-start gap-2">
+          <CircleAlert className="mt-px size-4 shrink-0 text-destructive" aria-hidden />
+          <p className={`min-w-0 flex-1 ${TITLE_CLASS}`}>{title}</p>
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="icon-xs"
+            className="-mt-0.5 -mr-1.5 shrink-0"
+            aria-label={t('common.close', 'Close')}
+            onClick={() => toast.dismiss(FAILED_TOAST_ID)}
+          >
+            <X />
+          </Button>
+        </div>
+        {/* pl-6 = icon + gap, so the body starts at the title's edge. */}
+        <p className={`pl-6 ${BODY_CLASS}`}>
+          {statuses.length > 1 ? (
+            <Trans
+              i18n={i18n}
+              defaults={t(
+                'agentHooks.liveStatusFailedBodyMany',
+                'Orca uses hooks to show CLI agents’ statuses live. Fix the syntax errors in their <file>settings files</file>, then try again.'
+              )}
+              components={{ file }}
+            />
+          ) : (
+            <Trans
+              i18n={i18n}
+              defaults={t(
+                'agentHooks.liveStatusFailedBody',
+                'Orca uses hooks to show {{agent}} CLI agents’ statuses live. Fix the syntax error in the <file>{{agent}} settings file</file>, then try again.'
+              )}
+              values={{ agent }}
+              components={{ file }}
+            />
+          )}
+        </p>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={onDetails}>
+            {t('agentHooks.details', 'Details')}
+          </Button>
+          <Button type="button" size="sm" onClick={() => retryInstall(statuses)}>
+            {t('agentHooks.tryAgain', 'Try again')}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Root-mounted: the notice at the first CLI launch and after a global switch to CLI, and that switch's or turning hooks on's failure. */
+export function AgentHookNotices(): React.JSX.Element | null {
+  const t = useTranslate()
+  const [details, setDetails] = useState<AgentHookInstallStatus[] | null>(null)
   // The store holds committed settings only, so a rolled-back save keeps the notice.
   const hooksOff = useAppStoreKey(
     'settings',
@@ -84,9 +228,25 @@ export function AgentHookNotices(): null {
       window.api.settings.onAgentHookNotice?.((notice: AgentHookNotice) => {
         if (notice.kind === 'on') {
           toast.custom(() => <CliHooksOnCard />, { ...CARD_TOAST, id: NOTICE_TOAST_ID })
+          return
         }
+        const onDetails = (): void => {
+          toast.dismiss(FAILED_TOAST_ID)
+          setDetails(notice.statuses)
+        }
+        toast.custom(() => <InstallFailedCard statuses={notice.statuses} onDetails={onDetails} />, {
+          ...CARD_TOAST,
+          id: FAILED_TOAST_ID
+        })
       }),
     []
   )
-  return null
+  return details ? (
+    <AgentHookInstallFailedDialog
+      statuses={details}
+      title={agentHookInstallFailedTitle(details, t)}
+      onClose={() => setDetails(null)}
+      onTryAgain={() => retryInstall(details)}
+    />
+  ) : null
 }

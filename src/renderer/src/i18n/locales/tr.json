@@ -36080,6 +36080,14 @@
     "syntaxErrorShort": "Söz dizimi hatası",
     "fixThenRetry": "Dosyayı düzeltip yeniden deneyin.",
     "tryAgain": "Yeniden dene",
-    "copyPath": "Yolu kopyala"
+    "copyPath": "Yolu kopyala",
+    "installFailedTitleCount": "{{n}} ajan için CLI kancaları yüklenemedi",
+    "fixFilesThenRetry": "Dosyaları düzeltip tekrar deneyin.",
+    "details": "Ayrıntılar",
+    "copyPaths": "Yolları kopyala",
+    "liveStatusFailedTitle": "{{agent}} için canlı durum açılamadı",
+    "liveStatusFailedTitleCount": "{{n}} ajan için canlı durum açılamadı",
+    "liveStatusFailedBody": "Orca, {{agent}} CLI ajanlarının durumunu canlı göstermek için kancalar kullanır. <file>{{agent}} ayar dosyasındaki</file> söz dizimi hatasını düzeltip tekrar deneyin.",
+    "liveStatusFailedBodyMany": "Orca, CLI ajanlarının durumunu canlı göstermek için kancalar kullanır. <file>Ayar dosyalarındaki</file> söz dizimi hatalarını düzeltip tekrar deneyin."
   }
 }

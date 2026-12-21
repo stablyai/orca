@@ -1,4 +1,5 @@
 import {
+  isAgentHookInstallFailure,
   readAgentHookAdmission,
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -99,7 +100,8 @@ export function firstLocalCliHookListener(
 
 /**
  * A desktop Settings edit that installed hooks. Call when it commits; the returned step takes its result.
- * Only a global switch from Chat to CLI that installed every targeted agent shows the notice; failures stay on their rows.
+ * A global switch from Chat to CLI that installed every targeted agent shows the notice; that switch or
+ * turning hooks on reports the agents whose install failed.
  */
 export function noteAgentHookSettingsEdit(
   store: FirstCliLaunchStore,
@@ -107,15 +109,28 @@ export function noteAgentHookSettingsEdit(
   after: NoticeSettings
 ): (statuses: readonly AgentHookInstallStatus[], send: Send) => Promise<boolean> {
   const toCli = before.agentDefaultSurface === 'chat' && after.agentDefaultSurface !== 'chat'
-  // A later surface edit supersedes this one, so an older result never looks current.
-  const edit = before.agentDefaultSurface !== after.agentDefaultSurface ? ++globalEdits : 0
+  const hooksOn =
+    before.agentStatusHooksEnabled === false && after.agentStatusHooksEnabled !== false
+  // A later surface or hooks edit supersedes this one, so an older result never looks current.
+  const edit =
+    before.agentDefaultSurface !== after.agentDefaultSurface || hooksOn ? ++globalEdits : 0
   const claimsFirstLaunch = isAwaitingLaunch(after)
   return async (statuses, send) => {
-    const stillCli = (settings: NoticeSettings): boolean =>
+    const stillOn = (settings: NoticeSettings, agents = statuses): boolean =>
       edit === globalEdits &&
-      settings.agentDefaultSurface !== 'chat' &&
       settings.agentStatusHooksEnabled !== false &&
-      statuses.every((status) => isAgentStatusHooksEnabledForAgent(settings, status.agent))
+      agents.every((status) => isAgentStatusHooksEnabledForAgent(settings, status.agent))
+    const stillCli = (settings: NoticeSettings): boolean =>
+      settings.agentDefaultSurface !== 'chat' && stillOn(settings)
+    // An enable that leaves nothing installed failed, as agent-hook-outcomes records it.
+    const failed = statuses.filter(
+      (status) => isAgentHookInstallFailure(status) || status.state === 'not_installed'
+    )
+    if (failed.length) {
+      return (toCli || hooksOn) && stillOn(store.getSettings(), failed)
+        ? send({ kind: 'failed', statuses: failed })
+        : false
+    }
     if (
       !toCli ||
       statuses.length === 0 ||

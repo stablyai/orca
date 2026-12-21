@@ -36066,6 +36066,14 @@
     "syntaxErrorShort": "構文エラー",
     "fixThenRetry": "ファイルを修正してから、もう一度お試しください。",
     "tryAgain": "再試行",
-    "copyPath": "パスをコピー"
+    "copyPath": "パスをコピー",
+    "installFailedTitleCount": "{{n}} 件のエージェントの CLI フックをインストールできませんでした",
+    "fixFilesThenRetry": "ファイルを修正してから、もう一度お試しください。",
+    "details": "詳細",
+    "copyPaths": "パスをコピー",
+    "liveStatusFailedTitle": "{{agent}} のライブステータスをオンにできませんでした",
+    "liveStatusFailedTitleCount": "{{n}} 件のエージェントのライブステータスをオンにできませんでした",
+    "liveStatusFailedBody": "Orca はフックを使って {{agent}} CLI エージェントのステータスをライブ表示します。<file>{{agent}} の設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
+    "liveStatusFailedBodyMany": "Orca はフックを使って CLI エージェントのステータスをライブ表示します。<file>設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。"
   }
 }

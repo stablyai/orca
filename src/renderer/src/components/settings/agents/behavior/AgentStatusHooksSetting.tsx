@@ -250,9 +250,8 @@ export function AgentHookRow({
       />
       {details && failure ? (
         <AgentHookInstallFailedDialog
-          status={failure.status}
-          label={label}
-          removing={failure.removing}
+          statuses={[failure.status]}
+          title={agentHookFailedTitle(label, failure.removing, t)}
           onClose={() => setDetails(false)}
           onTryAgain={() => save({ enabled: !failure.removing, retry: true })}
         />

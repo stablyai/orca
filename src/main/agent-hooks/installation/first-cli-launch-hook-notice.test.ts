@@ -192,6 +192,38 @@ it('shows the Chat to CLI notice only when every targeted agent installed', asyn
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
 })
 
+it('reports failed installs only for a switch to CLI or hooks turned on', async () => {
+  const cli: Settings = { ...awaiting(), agentDefaultSurface: 'terminal' }
+  const store = profile(cli)
+  const installed: AgentHookInstallStatus = {
+    agent: 'claude',
+    state: 'installed',
+    configPath: '/qa/.claude/settings.json',
+    managedHooksPresent: true,
+    detail: null
+  }
+  const broken: AgentHookInstallStatus = {
+    ...installed,
+    state: 'error',
+    configPath: '/qa/.claude/broken.json',
+    managedHooksPresent: false,
+    failureKind: 'parse'
+  }
+  const sent: AgentHookNotice[] = []
+  const send = (notice: AgentHookNotice) => sent.push(notice) > 0
+  const edits: [Settings, Settings][] = [
+    [{ ...cli, agentDefaultSurface: 'chat' }, cli],
+    [{ ...cli, agentStatusHooksEnabled: false }, cli],
+    [cli, cli]
+  ]
+  for (const [before, after] of edits) {
+    await noteAgentHookSettingsEdit(store, before, after)([installed, broken], send)
+  }
+  const failed: AgentHookNotice = { kind: 'failed', statuses: [broken] }
+  expect(sent).toEqual([failed, failed])
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
+})
+
 it('shows no Chat to CLI notice and stays armed when its settle write fails', async () => {
   const cli: Settings = { ...awaiting(), agentDefaultSurface: 'terminal' }
   const store = profile(cli)
