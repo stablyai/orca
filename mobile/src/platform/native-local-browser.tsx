@@ -7,6 +7,7 @@ import { MobileLocalBrowserToast } from '../browser/MobileLocalBrowserToast'
 import type { MobileBrowserViewMode } from '../browser/screencast/browser-screencast-request-parameters'
 import {
   canRenderBrowserLocally,
+  type MobileBrowserLocalTunnel,
   useMobileBrowserLocalTunnel
 } from '../browser/use-mobile-browser-local-tunnel'
 import {
@@ -232,6 +233,9 @@ export function useNativeLocalBrowser(
     tunnelWorktreeId,
     fullScreen?.network === 'host' || (sharesTunnel && placed.network === 'host')
   )
+  // Full screen on another worktree holds the connection's tunnel; a second one would be refused, so the placed
+  // view waits and reopens its page when full screen closes.
+  const placedTunnel = sharesTunnel ? tunnel : fullScreen ? TUNNEL_HELD_BY_FULL_SCREEN : undefined
 
   if (!client) {
     return { serve, serveView, onPageLayout, route, withLayout, overlay: null }
@@ -268,7 +272,7 @@ export function useNativeLocalBrowser(
             initialUrl={placed.url}
             initialNetwork={placed.network}
             initialViewMode={placed.viewMode}
-            tunnel={sharesTunnel ? tunnel : undefined}
+            tunnel={placedTunnel}
             onViewModeChange={(viewMode) => updateLive({ viewMode })}
             onNetworkChange={(network) => {
               updateLive({ network })
@@ -323,6 +327,8 @@ export function useNativeLocalBrowser(
               const tab = { ...(live.current ?? current), url, network: fullScreen.network }
               live.current = tab
               place({ ...current, ...tab, generation: current.generation + 1 })
+            } else if (current && current.worktreeId !== fullScreen.worktreeId) {
+              place({ ...current, ...live.current, generation: current.generation + 1 })
             }
             setFullScreen(null)
           }}
@@ -342,6 +348,8 @@ export function useNativeLocalBrowser(
   )
   return { serve, serveView, onPageLayout, route, withLayout, overlay }
 }
+
+const TUNNEL_HELD_BY_FULL_SCREEN: MobileBrowserLocalTunnel = { status: 'starting' }
 
 const stylesSheet = themedStyleSheet((colors) => ({
   placed: {
