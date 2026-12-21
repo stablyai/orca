@@ -52,6 +52,19 @@ const itemsOpened = bindDeferredRpcOperation(
   })
 )
 
+const itemsMark = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.items.owner.mark',
+    method: 'bots.items.owner.mark',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'bot-items-marked',
+      z.object({ marks: z.record(z.string(), z.object({ cleared: z.number().optional() })) })
+    )
+  })
+)
+
 const itemComment = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.items.owner.comment',
@@ -104,7 +117,13 @@ export async function readBotItems(
   {
     chatIds,
     ...page
-  }: { chatIds?: readonly string[] | null; closedCursor?: string; closedOnly?: boolean } = {}
+  }: {
+    chatIds?: readonly string[] | null
+    closedCursor?: string
+    closedOnly?: boolean
+    /** Only Needs you items: no counts, closed items or linked-work joins. */
+    needsYouOnly?: boolean
+  } = {}
 ): Promise<BotItemRead<BotItemsListRead>> {
   try {
     const answer = readHostMethodReply(
@@ -164,6 +183,25 @@ export async function markBotItemsOpened(client: RpcClient, botId: string): Prom
     return reply?.success ? (reply.data.seenEventId ?? null) : null
   } catch {
     return null
+  }
+}
+
+/** Clears an item from every device's Activity through `event`; a host that doesn't take it from phones refuses. */
+export async function clearBotItemOnHost(
+  client: RpcClient,
+  params: { botId: string; uid: string; event: number }
+): Promise<boolean> {
+  try {
+    const reply = await itemsMark.request(client, {
+      botId: params.botId,
+      marks: { [params.uid]: { cleared: params.event } }
+    })
+    const answer = readHostMethodReply(reply, itemsMark.interpret)
+    return (
+      answer.kind === 'answered' && (answer.value.marks[params.uid]?.cleared ?? 0) >= params.event
+    )
+  } catch {
+    return false
   }
 }
 

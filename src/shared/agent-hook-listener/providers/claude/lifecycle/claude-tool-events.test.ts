@@ -51,4 +51,24 @@ describe('Claude post-Stop plugin tool calls', () => {
     expect(afterAnswer?.state).toBe('done')
     expect(state.claudeLeadStateByPaneKey.get('pane-2')?.state).toBe('done')
   })
+
+  it('accepts a lead PostToolBatch with a normal tool id on a fresh listener without caching lead state, and drops plugin-only or subagent batches', () => {
+    const state = createHookListenerState()
+    const leadBatch = normalizeClaudeEvent(state, 'PostToolBatch', '', 'pane-batch', {
+      tool_calls: [{ tool_use_id: 'toolu_01abc' }]
+    })
+    expect(leadBatch?.state).toBe('working')
+    expect(state.claudeLeadStateByPaneKey.get('pane-batch')).toBeUndefined()
+
+    const pluginOnly = normalizeClaudeEvent(state, 'PostToolBatch', '', 'pane-plugin', {
+      tool_calls: [{ tool_use_id: 'toolu_plugin_abc' }]
+    })
+    expect(pluginOnly).toBeNull()
+
+    const subagentBatch = normalizeClaudeEvent(state, 'PostToolBatch', '', 'pane-sub', {
+      agent_id: 'sub-1',
+      tool_calls: [{ tool_use_id: 'toolu_01sub' }]
+    })
+    expect(subagentBatch).toBeNull()
+  })
 })

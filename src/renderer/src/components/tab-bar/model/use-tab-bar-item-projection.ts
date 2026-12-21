@@ -1,6 +1,6 @@
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { useMemo, useState } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -15,10 +15,11 @@ import {
   findActiveVisibleTabId,
   type TabBarItem
 } from './tab-bar-item-model'
-import { buildTabStripLayoutKey } from './tab-bar-item-label'
+import { buildTabStripLayoutKey, resolveRoomTabNames, sameStringMap } from './tab-bar-item-label'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { HoveredTabInsertion } from '../../tab-group/drag/tab-insertion'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
+import { useBotGroups } from '@/lib/bot-group-list'
 
 const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
 
@@ -171,8 +172,10 @@ export function useTabBarItemProjection({
     [activeVisibleTabId, orderedItems]
   )
   // Collide across the whole worktree (matching getNextTerminalOrdinal and mobile projections) so labels stay stable across groups.
-  const worktreeTerminalTabs = useAppStore(
-    (s) => s.tabsByWorktree[props.worktreeId] ?? EMPTY_TERMINAL_TABS
+  const worktreeTerminalTabs = useAppStoreEntry(
+    'tabsByWorktree',
+    props.worktreeId,
+    (value) => value ?? EMPTY_TERMINAL_TABS
   )
   const disambiguatedTerminalTitles = useMemo(
     () =>
@@ -185,6 +188,22 @@ export function useTabBarItemProjection({
     [worktreeTerminalTabs, orderedItems, generatedTabTitlesEnabled]
   )
   const chatNames = useStructuredChatTabNames()
+  const botGroups = useBotGroups(roomTabIds.length > 0)
+  const resolvedRoomNames = useMemo(
+    () =>
+      roomTabIds.length === 0 || botGroups.length === 0
+        ? undefined
+        : resolveRoomTabNames(orderedItems, botGroups),
+    [roomTabIds.length, botGroups, orderedItems]
+  )
+  const [roomNames, setRoomNames] = useState(resolvedRoomNames)
+  const [comparedRoomNames, setComparedRoomNames] = useState(resolvedRoomNames)
+  if (comparedRoomNames !== resolvedRoomNames) {
+    setComparedRoomNames(resolvedRoomNames)
+    if (!sameStringMap(roomNames, resolvedRoomNames)) {
+      setRoomNames(resolvedRoomNames)
+    }
+  }
   const tabStripLayoutKey = useMemo(
     () =>
       buildTabStripLayoutKey(
@@ -194,7 +213,8 @@ export function useTabBarItemProjection({
         statusByRelativePath,
         chatNames,
         undefined,
-        disambiguatedTerminalTitles
+        disambiguatedTerminalTitles,
+        roomNames
       ),
     [
       expandedPaneByTabId,
@@ -202,7 +222,8 @@ export function useTabBarItemProjection({
       orderedItems,
       statusByRelativePath,
       chatNames,
-      disambiguatedTerminalTitles
+      disambiguatedTerminalTitles,
+      roomNames
     ]
   )
 

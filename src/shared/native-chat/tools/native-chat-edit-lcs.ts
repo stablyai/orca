@@ -32,7 +32,8 @@ function addition(text: string, newNo: number): NativeChatEditLine {
 
 function lcsLines(original: string[], modified: string[]): NativeChatEditLine[] {
   const width = modified.length + 1
-  const dp = new Uint32Array((original.length + 1) * width)
+  // The shorter side bounds every score at 447 under the 200,000-cell limit.
+  const dp = new Uint16Array((original.length + 1) * width)
   for (let i = original.length - 1; i >= 0; i -= 1) {
     for (let j = modified.length - 1; j >= 0; j -= 1) {
       dp[i * width + j] =

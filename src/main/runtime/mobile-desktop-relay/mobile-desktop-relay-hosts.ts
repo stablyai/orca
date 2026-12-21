@@ -1,3 +1,4 @@
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import type { ManagedOrcadDeploymentSummary } from '../../../shared/execution-host/managed-orcad-execution-host'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RuntimeEnvironmentSource } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -31,6 +32,8 @@ export type MobileDesktopRelayHostListing = {
   runtimeId: string | null
   /** The desktop's own device id on that server, as pairing recorded it. */
   pairedDeviceId?: string
+  /** Last verified store identity of that server, retained offline across desktop restarts. */
+  installationId?: string
   /** This desktop's own WSL host, confirmed stopped: only the desktop may start it. */
   stoppedOnDesktop?: true
   /** This desktop's own WSL host, not connected here (yet unconfirmed stopped). */
@@ -47,6 +50,8 @@ export type MobileDesktopRelayCallOptions = {
   /** This desktop's own read (a cache refresh), not a client's: it never wakes a WSL host Orca
    *  stopped idle, nor counts as use of it (E9). */
   background?: boolean
+  /** Who a refusal is worded for, when a link's own client is not a phone. Wording only. */
+  audience?: RelayedClientAudience
 }
 
 export type MobileDesktopRelayHosts = {
@@ -64,7 +69,9 @@ export type MobileDesktopRelayHosts = {
     openingMethod?: string,
     signal?: AbortSignal,
     /** Its client tagged the opening request a poll: it never wakes a WSL host Orca stopped idle. */
-    openingBackground?: boolean
+    openingBackground?: boolean,
+    /** Who a refusal is worded for: `computer` is a paired desktop/web client, not a phone. */
+    audience?: RelayedClientAudience
   ) => Promise<MobileDesktopRelayHost | null>
   /** Where a recipe VM behind this server stands, for a request that opens a workspace. */
   serverStateForOpening?: (

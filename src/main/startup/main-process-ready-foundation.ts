@@ -5,17 +5,12 @@ import { applyElectronProxySettings } from '../network/proxy-settings'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
-import { handleBrowserGuestLogin } from '../browser/guest-lifecycle/prompts/browser-http-auth-prompt'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
-import {
-  browserCertificateTrustController,
-  browserManager
-} from '../browser/guest-lifecycle/manager/browser-manager'
-import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { prepareFirstRunEducationState } from './profile-startup/onboarding-settlement'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import { mayHaveWslDriveUncConversions } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
@@ -24,6 +19,7 @@ import { createProfileStateStoreForStartup } from '../persistence/profile-state/
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
+import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import { initSshHostKeyStoreFile } from '../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../managed-server/activation/orcad-held-fence-tokens'
 import { neutralizeLegacyTerminalShimDir } from '../pty/shell-startup/legacy-terminal-shim-dir'
@@ -34,10 +30,8 @@ import { applyAppIcon } from '../window/desktop-integration/app-icon'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
-import {
-  initializeBrowserSessionsForApp,
-  whenBrowserSessionsReadyForRestoredTabs
-} from '../browser/sessions/browser-session-startup'
+import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
+import { startDesktopBrowserHub } from './browser-hub-startup'
 import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
@@ -50,6 +44,8 @@ import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/conf
 import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
 import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
 import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
+import { startWslMoveStartupIfNeeded } from './wsl-move-startup-probe'
+import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
@@ -69,7 +65,7 @@ export async function initializeReadyFoundation(): Promise<void> {
       callback,
       session.defaultSession
     )
-    handleBrowserGuestLogin(event, webContents, details, authInfo, callback)
+    getLoadedBrowserHub()?.handleBrowserGuestLogin(event, webContents, details, authInfo, callback)
   })
   const canonicalUserDataPath = getCanonicalUserDataPath()
   preservePreviousHangDetection(canonicalUserDataPath)
@@ -78,7 +74,13 @@ export async function initializeReadyFoundation(): Promise<void> {
   app.on(
     'certificate-error',
     (event, webContents, url, error, certificate, callback, isMainFrame) => {
-      browserCertificateTrustController.handleCertificateError({
+      const hub = getLoadedBrowserHub()
+      // No browser guest exists before the hub loads; reject like its unmanaged-guest path.
+      if (!hub) {
+        callback(false)
+        return
+      }
+      hub.browserCertificateTrustController.handleCertificateError({
         event,
         webContents,
         url,
@@ -94,8 +96,9 @@ export async function initializeReadyFoundation(): Promise<void> {
     throw new Error('Development identity is unavailable')
   }
   if (process.platform === 'win32') {
-    app.setAppUserModelId(app.isPackaged ? identity.appUserModelId : process.execPath)
+    app.setAppUserModelId(getWindowsNotificationAppUserModelId())
   }
+  scheduleWindowsToastActivatorRegistration()
   // Post-ready naming preserves packaged Keychain identity; dev already renamed before ready.
   app.setName(identity.appName)
   // Older builds put an unread count on the dock icon; clear any that is still showing.
@@ -160,7 +163,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.
-  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath)
+  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath, state.isServeMode)
   await loadWslMoveFenceAndMovedChats(userDataPath)
   const profileState = await createProfileStateStoreForStartup({
     userDataPath: getProfileUserDataPath(),
@@ -193,11 +196,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
+  // Skip importing the move startup graph when no cutover journal, spool, or retained mark exists.
   state.wslMoveStartupRewriteReady = wslHostsServing()
-    ? import('../persistence/moving-wsl-projects/startup/wsl-move-main-startup').then(
-        ({ startWslMoveStartupInMain }) =>
-          startWslMoveStartupInMain(getAppEnvironment().getPath('userData'), store)
-      )
+    ? startWslMoveStartupIfNeeded(userDataPath, store)
     : Promise.resolve()
   // Publish proxy readiness before guarding default-session requests; network awaits it, while window creation can proceed.
   state.initialProxyApplicationReady = applyElectronProxySettings(
@@ -291,13 +292,10 @@ export async function initializeReadyFoundation(): Promise<void> {
     }
   })
   applyAppIcon(nativeSettings.getSettings().appIcon)
-  if (!app.isPackaged) {
-    const { shouldSuppressDevEducation, suppressDevEducationForStore } =
-      await import('./profile-startup/dev-education-suppression')
-    if (shouldSuppressDevEducation({ isDev: true })) {
-      suppressDevEducationForStore(store)
-    }
-  }
+  await prepareFirstRunEducationState(store, {
+    isDev: !app.isPackaged,
+    isServeMode: state.isServeMode
+  })
   // Install the proxy resolver before partitions materialize.
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   installPreviewProtocolHandlers()
@@ -307,21 +305,10 @@ export async function initializeReadyFoundation(): Promise<void> {
     enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,
     savedBrowserTabs: store
   })
-  // Desktop webviews and runtime commands share sessions; initialize without waiting for renderer IPC.
-  await initializeBrowserSessionsForApp({
+  await startDesktopBrowserHub({
     orcaProfileId: profile.profile.id,
     profileDirectory: profile.profileDirectory,
-    // Sweep against current SSH targets or live target cookie jars look orphaned.
-    listLocalSshTargetIds: () => {
-      const currentStore = state.store
-      if (!currentStore) {
-        // An empty list would delete every SSH jar; throw to skip sweeping when the store is unavailable.
-        throw new Error('ssh target store unavailable at partition sweep')
-      }
-      return currentStore.getSshTargets().map((target) => target.id)
-    }
+    nativeSettings,
+    store
   })
-  browserSiteDisplayController.followZoomSettings(nativeSettings)
-  browserManager.setSiteDisplayController(browserSiteDisplayController)
-  await whenBrowserSessionsReadyForRestoredTabs()
 }

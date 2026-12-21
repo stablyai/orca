@@ -1,25 +1,27 @@
 import { isIP } from 'node:net'
-import { networkInterfaces } from 'node:os'
+import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
 import {
-  isTailnetPairingInterface,
   isVirtualBridgeInterface,
   selectAutoAdvertisedPairingAddress
 } from '../../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { isLinkLocalAddress } from '../../../../../../shared/network/link-local-address'
 import { isPairingWildcardHostname } from '../../../../../../shared/network/pairing-url'
 import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { isTailnetIPv4Address } from '../../../../../../shared/network/tailnet-address'
 import { getWindowsDefaultRouteInterfaceNames } from './windows-default-route-interfaces'
+import { getLinuxUsbTetherInterfaceNames } from './linux-usb-tether-interfaces'
 
 export type NetworkInterface = {
   name: string
   address: string
   hasDefaultRoute?: boolean
   tunnel?: boolean
+  tailscale?: boolean
 }
 
 // VPN/TUN adapters by their usual names on macOS, Linux and Windows.
 const TUNNEL_INTERFACE_NAME_PATTERN =
-  /^(?:utun|tun|tap|wg|ppp|ipsec|gpd)\d+$|^zt[0-9a-z]{8}$|^(?:ZeroTier One|OpenVPN|NordLynx|CloudflareWARP|Mullvad|ProtonVPN)\b|(?:^|[\s_-])tun\d*$/i
+  /^(?:utun|tun|tap|wg|ppp|ipsec|gpd)\d+$|^zt[0-9a-z]{8}$|^(?:ZeroTier One|OpenVPN|SSLCon|NordLynx|CloudflareWARP|Mullvad|ProtonVPN)\b|(?:^|[\s_-])tun\d*$/i
 const NO_HARDWARE_ADDRESS = '00:00:00:00:00:00'
 
 /**
@@ -29,6 +31,19 @@ const NO_HARDWARE_ADDRESS = '00:00:00:00:00:00'
  */
 export function isTunnelPairingInterface(name: string, mac: string): boolean {
   return mac === NO_HARDWARE_ADDRESS || TUNNEL_INTERFACE_NAME_PATTERN.test(name)
+}
+
+/**
+ * Twingate, WARP and carriers also use 100.64/10, and macOS names every VPN utunN, so a Tailscale
+ * adapter is one Tailscale named (tailscale0, Tailscale) or one holding its fd7a:115c:a1e0::/48 address.
+ */
+function isTailscaleAdapter(name: string, addrs: readonly NetworkInterfaceInfo[]): boolean {
+  return (
+    /^tailscale/i.test(name) ||
+    addrs.some(
+      (addr) => addr.family === 'IPv6' && addr.address.toLowerCase().startsWith('fd7a:115c:a1e0:')
+    )
+  )
 }
 
 export type DefaultRouteInterfaceLookup = () => Promise<ReadonlySet<string> | null>
@@ -64,6 +79,7 @@ export async function getPairingNetworkInterfaces(
   const listenerCanonical = canonicalIpLiteral(listenerHost)
   const result: NetworkInterface[] = []
   const interfaces = networkInterfaces()
+  const usbTetherNames = await getLinuxUsbTetherInterfaceNames(Object.keys(interfaces))
   const hasHyperVInterface = Object.keys(interfaces).some((name) => /^vEthernet /i.test(name))
   // Unknown default route cannot attest vEthernet reachability.
   const defaultRouteInterfaceNames = hasHyperVInterface
@@ -75,6 +91,7 @@ export async function getPairingNetworkInterfaces(
       : new Set([...defaultRouteInterfaceNames].map((name) => name.toLowerCase()))
 
   for (const [name, addrs] of Object.entries(interfaces)) {
+    const tailscaleAdapter = isTailscaleAdapter(name, addrs ?? [])
     for (const addr of addrs ?? []) {
       if (
         addr.internal ||
@@ -89,29 +106,36 @@ export async function getPairingNetworkInterfaces(
       if (!listenerServesFamily(listenerCanonical, addr.family)) {
         continue
       }
+      const tailscale = tailscaleAdapter && isTailnetIPv4Address(addr.address)
       result.push({
         name,
         address: addr.address,
         ...(normalizedDefaultRouteInterfaceNames?.has(name.toLowerCase())
           ? { hasDefaultRoute: true }
           : {}),
-        ...(!isTailnetPairingInterface({ name, address: addr.address }) &&
-        isTunnelPairingInterface(name, addr.mac)
-          ? { tunnel: true }
-          : {})
+        ...(tailscale
+          ? { tailscale: true }
+          : isTunnelPairingInterface(name, addr.mac)
+            ? { tunnel: true }
+            : {})
       })
     }
   }
-  return result.sort((a, b) => rankInterface(a) - rankInterface(b))
+  return result.sort((a, b) => rankInterface(a, usbTetherNames) - rankInterface(b, usbTetherNames))
 }
 
-function rankInterface(iface: NetworkInterface): number {
+function rankInterface(iface: NetworkInterface, usbTetherNames: ReadonlySet<string>): number {
   const { name, address, hasDefaultRoute, tunnel } = iface
-  if (isTailnetPairingInterface(iface)) {
+  if (iface.tailscale) {
     return 0
   }
-  // Adapter class before family: real, then tunnels, then bridges (never auto-advertised).
-  const classRank = isVirtualBridgeInterface(name, hasDefaultRoute) ? 4 : tunnel ? 2 : 0
+  // Adapter class before family: real, then tunnels and USB tethers (one VPN or one phone can dial
+  // them), then bridges (never auto-advertised).
+  const classRank = isVirtualBridgeInterface(name, hasDefaultRoute)
+    ? 4
+    : tunnel || usbTetherNames.has(name)
+      ? 2
+      : 0
   // The default-route adapter is the one the LAN reaches; it wins ties within its class.
   const defaultRouteBonus = hasDefaultRoute ? 0.5 : 0
   return classRank + (address.includes(':') ? 2 : 1) - defaultRouteBonus

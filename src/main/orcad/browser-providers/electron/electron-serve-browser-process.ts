@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import { BrowserError } from '../../../browser/browser-error'
 import { prepareSidecarAgentCookieApproval } from './electron-sidecar-cookie-approval'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
@@ -21,30 +20,37 @@ import {
 } from './electron-sidecar-profile'
 import {
   ElectronSidecarTabRegistry,
-  ElectronSidecarTabSchema,
   type ElectronSidecarPage
 } from './electron-sidecar-tab-registry'
 import {
+  SidecarBrowserCloseResult,
+  SidecarBrowserPageResult,
+  SidecarBrowserTabListResult
+} from './electron-sidecar-tab-schemas'
+import {
+  createSidecarSessionTabsReader,
   invokeElectronSidecarScreencast,
   projectSidecarSessionTabs,
-  publishSidecarCreatedTab,
-  publishSidecarSwitchedTab,
   retireSidecarPages,
-  SIDECAR_CREATE_STRIPPED_KEYS,
   syncSidecarTabMetadata
 } from './electron-sidecar-session-tabs'
+import {
+  createElectronSidecarTab,
+  prepareSidecarCreateParams,
+  closeSavedTabWithoutSidecarPage
+} from './electron-sidecar-tab-create'
 import {
   assertSidecarExpectUrlSupported,
   buildSidecarRequestParams,
   electronSidecarRuntimeMethodName,
-  rewriteSidecarExpectUrlError,
-  TARGETLESS_BROWSER_METHODS
+  recordSidecarSwitchedTab,
+  resolveSidecarRequestTarget,
+  rewriteSidecarExpectUrlError
 } from './electron-sidecar-method-routing'
+import { ElectronSidecarDefaultProfileCache } from './electron-sidecar-default-profile'
 
 type SidecarRequest = (method: string, params: unknown) => Promise<unknown>
-const BrowserPageResult = z.object({ browserPageId: z.string() }).passthrough()
-const BrowserCloseResult = z.object({ closed: z.boolean() }).passthrough()
-const BrowserTabListResult = z.object({ tabs: z.array(ElectronSidecarTabSchema) }).passthrough()
+const EMPTY_SIDECAR_SESSION_TABS: readonly RuntimeMobileSessionBrowserTab[] = Object.freeze([])
 
 export class ElectronServeBrowserProcess {
   private child: ReturnType<typeof spawnProcess> | null = null
@@ -53,6 +59,7 @@ export class ElectronServeBrowserProcess {
   private readonly hosts = new Set<RuntimeBrowserCommandHost>()
   private sidecarCapabilities: readonly string[] = []
   private sidecarProfile: ElectronSidecarProfile | null = null
+  private readonly defaultProfileCache = new ElectronSidecarDefaultProfileCache()
   private readonly request = sendOrcadSidecarRequest
 
   constructor(
@@ -62,6 +69,7 @@ export class ElectronServeBrowserProcess {
 
   async start(signal?: AbortSignal): Promise<void> {
     this.sidecarCapabilities = []
+    this.defaultProfileCache.reset()
     signal?.throwIfAborted()
     await launchOnElectronSidecarProfile(
       this.orcadUserDataPath,
@@ -106,9 +114,11 @@ export class ElectronServeBrowserProcess {
       : null
   }
 
-  isAvailable(): boolean {
-    return this.metadata !== null && isProcessAlive(this.metadata.pid)
-  }
+  isAvailable = (): boolean => this.metadata !== null && isProcessAlive(this.metadata.pid)
+
+  /** Cached host default profile on the Electron sidecar; queries once lazily when unset. */
+  getEngineDefaultProfileId = (): Promise<string | null> =>
+    this.defaultProfileCache.resolve(this.metadata, this.isAvailable(), this.request)
 
   private canStream(): boolean {
     return this.sidecarWith(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY) !== null
@@ -122,8 +132,15 @@ export class ElectronServeBrowserProcess {
   }
 
   /** Projects live streamable sidecar pages as server-hosted workspace tabs. */
-  sessionTabsForWorktree(worktreeId: string): RuntimeMobileSessionBrowserTab[] {
-    return this.canStream() ? projectSidecarSessionTabs(this.tabs, worktreeId) : []
+  sessionTabsForWorktree(worktreeId: string): readonly RuntimeMobileSessionBrowserTab[] {
+    return this.tabs.hasPagesForWorktree(worktreeId) && this.canStream()
+      ? projectSidecarSessionTabs(this.tabs, worktreeId)
+      : EMPTY_SIDECAR_SESSION_TABS
+  }
+
+  /** Single-probe reader for a synchronous multi-workspace pass (never hold across awaits). */
+  createSessionTabsReader(): (worktreeId: string) => readonly RuntimeMobileSessionBrowserTab[] {
+    return createSidecarSessionTabsReader(this.tabs, () => this.canStream())
   }
 
   /** Read child exit state so recycled PIDs cannot identify an unrelated process. */
@@ -140,6 +157,7 @@ export class ElectronServeBrowserProcess {
     this.metadata = null
     this.sidecarCapabilities = []
     this.sidecarProfile = null
+    this.defaultProfileCache.reset()
     this.tabs.clear()
     retireSidecarPages(this.hosts, retiredPages)
     if (childPid !== null) {
@@ -203,79 +221,68 @@ export class ElectronServeBrowserProcess {
       worktreeId
     })
     let targetPage = cookieApproval.targetPage
-    if (method === 'browserTabCreate') {
-      if (requestedPageId) {
-        const existing = this.tabs.find(requestedPageId)
-        if (existing) {
-          this.tabs.require(requestedPageId, worktreeId)
-          return { browserPageId: requestedPageId }
+    // A create of a page the sidecar runs, or a close of a saved tab whose page is gone, needs no sidecar call.
+    const answered =
+      method === 'browserTabCreate'
+        ? prepareSidecarCreateParams(params, this.tabs, requestedPageId, worktreeId)
+        : method === 'browserTabClose' && requestedPageId
+          ? closeSavedTabWithoutSidecarPage(host, this.tabs, worktreeId, requestedPageId)
+          : null
+    if (answered) {
+      return answered
+    }
+    ;({ rpcMethod, targetPage } = resolveSidecarRequestTarget({
+      method,
+      rpcMethod,
+      params,
+      tabs: this.tabs,
+      worktreeId,
+      requestedPageId,
+      requestedIndex,
+      initialTargetPage: targetPage
+    }))
+
+    const timeoutMs =
+      method === 'browserWait'
+        ? browserWaitRequestTimeoutMs(params.timeout)
+        : cookieApproval.timeoutMs
+    const send = async (): Promise<unknown> => {
+      try {
+        return await this.defaultProfileCache.trackRpc(method, () =>
+          this.request(metadata, rpcMethod, params, timeoutMs)
+        )
+      } catch (error) {
+        if (
+          targetPage &&
+          error instanceof BrowserError &&
+          (error.code === 'browser_tab_not_found' || error.code === 'browser_tab_closed')
+        ) {
+          this.retirePage(host, targetPage)
         }
-        // Sidecars mint their own IDs; adopt the caller’s provisional ID after creation.
-        delete params.page
+        // The sidecar named its own page id, which the caller's --page can't use.
+        throw rewriteSidecarExpectUrlError(error, (v) => this.tabs.rewriteResult(v))
       }
-      // Sidecar has no layout or paired desktops; open directly as an offscreen server page.
-      params.placement = { kind: 'server' }
-      SIDECAR_CREATE_STRIPPED_KEYS.forEach((key) => delete params[key])
-    }
-
-    if (method === 'browserTabCurrent' && worktreeId) {
-      targetPage = this.tabs.active(worktreeId)
-      rpcMethod = 'browser.tabShow'
-      params.page = targetPage.sidecarPageId
-    } else if (method === 'browserTabSwitch' || method === 'browserTabClose') {
-      targetPage = requestedPageId
-        ? this.tabs.require(requestedPageId, worktreeId)
-        : requestedIndex !== undefined
-          ? this.tabs.pageAt(worktreeId, requestedIndex)
-          : worktreeId
-            ? this.tabs.active(worktreeId)
-            : undefined
-      if (targetPage) {
-        params.page = targetPage.sidecarPageId
-        delete params.index
-      }
-    } else if (requestedPageId && method !== 'browserTabCreate') {
-      targetPage = this.tabs.require(requestedPageId, worktreeId)
-      params.page = targetPage.sidecarPageId
-    } else if (worktreeId && !TARGETLESS_BROWSER_METHODS[method]) {
-      targetPage = this.tabs.active(worktreeId)
-      params.page = targetPage.sidecarPageId
-    }
-
-    let result: unknown
-    try {
-      result = await this.request(
-        metadata,
-        rpcMethod,
-        params,
-        method === 'browserWait'
-          ? browserWaitRequestTimeoutMs(params.timeout)
-          : cookieApproval.timeoutMs
-      )
-    } catch (error) {
-      if (
-        targetPage &&
-        error instanceof BrowserError &&
-        (error.code === 'browser_tab_not_found' || error.code === 'browser_tab_closed')
-      ) {
-        this.retirePage(host, targetPage)
-      }
-      // The sidecar named its own page id, which the caller's --page can't use.
-      throw rewriteSidecarExpectUrlError(error, (v) => this.tabs.rewriteResult(v))
     }
     if (method === 'browserTabCreate') {
-      const created = BrowserPageResult.parse(result)
-      const page = this.tabs.register(created.browserPageId, requestedPageId, worktreeId, {
-        ...(typeof original.url === 'string' ? { url: original.url } : {}),
-        ...(typeof original.profileId === 'string' ? { profileId: original.profileId } : {})
+      return createElectronSidecarTab({
+        host,
+        tabs: this.tabs,
+        worktreeId,
+        requestedPageId,
+        original: await this.defaultProfileCache.prepareCreate(
+          original,
+          params,
+          this.getEngineDefaultProfileId
+        ),
+        rawCaller: args[1],
+        canStream: this.canStream(),
+        send,
+        closeOnSidecar: (id) => this.request(metadata, 'browser.tabClose', { page: id })
       })
-      if (worktreeId && this.canStream()) {
-        await publishSidecarCreatedTab(host, worktreeId, page.publicPageId, original, args[1])
-      }
-      return { ...created, browserPageId: page.publicPageId }
     }
+    const result = await send()
     if (method === 'browserTabList') {
-      const listed = BrowserTabListResult.parse(result)
+      const listed = SidecarBrowserTabListResult.parse(result)
       const tabs = this.tabs.reconcileTabs(listed.tabs, worktreeId, {
         onRemoved: (removed) => this.retirePage(host, removed),
         onChangedWorktree: (id) =>
@@ -284,23 +291,17 @@ export class ElectronServeBrowserProcess {
       return { ...listed, tabs }
     }
     if (method === 'browserTabSwitch') {
-      const switched = BrowserPageResult.parse(result)
-      const page = this.tabs.pageForSidecar(switched.browserPageId)
-      if (page) {
-        this.tabs.setActive(page)
-        if (page.worktreeId && this.canStream()) {
-          const focus = typeof original.focus === 'boolean' ? original.focus : undefined
-          await publishSidecarSwitchedTab(host, page.worktreeId, page.publicPageId, focus)
-        }
-      }
-      return {
-        ...switched,
-        ...(requestedIndex !== undefined ? { switched: requestedIndex } : {}),
-        browserPageId: this.tabs.publicPageId(switched.browserPageId)
-      }
+      return recordSidecarSwitchedTab(
+        host,
+        this.tabs,
+        SidecarBrowserPageResult.parse(result),
+        requestedIndex,
+        typeof original.focus === 'boolean' ? original.focus : undefined,
+        this.canStream()
+      )
     }
     if (method === 'browserTabClose') {
-      const closed = BrowserCloseResult.parse(result)
+      const closed = SidecarBrowserCloseResult.parse(result)
       if (closed.closed && targetPage) {
         this.retirePage(host, targetPage)
       } else if (closed.closed) {
@@ -310,7 +311,7 @@ export class ElectronServeBrowserProcess {
       return closed
     }
     if (method === 'browserTabProfileClone') {
-      const cloned = BrowserPageResult.parse(result)
+      const cloned = SidecarBrowserPageResult.parse(result)
       const page = this.tabs.register(cloned.browserPageId, undefined, targetPage?.worktreeId, {
         ...(targetPage ? { url: targetPage.url, title: targetPage.title } : {}),
         profileId:

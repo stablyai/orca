@@ -17,6 +17,7 @@ function ownedSession(
     provider,
     providerSessionId,
     wslDistro: null,
+    leaseNeverAcquired: false,
     ownerObservation: {
       claimStatus: 'released',
       handoffStage: null,
@@ -180,6 +181,129 @@ describe('parseResumeInvocations through package runners', () => {
     ['pnx claude --resume sess-1', 'claude', 'sess-1']
   ] as const)('matches %s to provider %s', (command, provider, target) => {
     expect(targets(command)).toEqual([{ provider, target }])
+  })
+})
+
+describe('parseResumeInvocations through process wrappers', () => {
+  it.each([
+    ['timeout 30 claude --resume sess-1', 'claude', 'sess-1'],
+    ['timeout -s KILL 30 claude --resume sess-1', 'claude', 'sess-1'],
+    ['timeout --kill-after=5 30 claude --resume sess-1', 'claude', 'sess-1'],
+    ['timeout 30 npm exec -- claude --resume sess-1', 'claude', 'sess-1'],
+    ['nice -n 10 claude --resume sess-1', 'claude', 'sess-1'],
+    ['nice claude --resume sess-1', 'claude', 'sess-1'],
+    ['setsid -f claude --resume sess-1', 'claude', 'sess-1'],
+    ['setsid claude --resume sess-1', 'claude', 'sess-1'],
+    ['time -f %e claude --resume sess-1', 'claude', 'sess-1'],
+    ['exec -a agent claude --resume sess-1', 'claude', 'sess-1']
+  ] as const)('matches %s to provider %s', (command, provider, target) => {
+    expect(targets(command)).toEqual([{ provider, target }])
+  })
+
+  it('does not skip past the wrapped program', () => {
+    expect(targets('timeout 30 echo claude --resume sess-1')).toEqual([])
+    expect(targets('nice -n 10 echo claude --resume sess-1')).toEqual([])
+  })
+})
+
+describe('parseResumeInvocations through resource and lock wrappers', () => {
+  it.each([
+    ['ionice -c 3 claude --resume sess-1', 'claude', 'sess-1'],
+    ['ionice -c3 claude --resume sess-1', 'claude', 'sess-1'],
+    ['ionice -n 5 claude --resume sess-1', 'claude', 'sess-1'],
+    ['stdbuf -oL claude --resume sess-1', 'claude', 'sess-1'],
+    ['stdbuf -o L claude --resume sess-1', 'claude', 'sess-1'],
+    ['taskset -c 0-3 claude --resume sess-1', 'claude', 'sess-1'],
+    ['taskset 03 claude --resume sess-1', 'claude', 'sess-1'],
+    ['chrt -f 50 claude --resume sess-1', 'claude', 'sess-1'],
+    ['chrt -o claude --resume sess-1', 'claude', 'sess-1'],
+    ['chrt -U 512 -f 50 claude --resume sess-1', 'claude', 'sess-1'],
+    ['flock /tmp/orca.lock claude --resume sess-1', 'claude', 'sess-1'],
+    ['flock -w 5 /tmp/orca.lock claude --resume sess-1', 'claude', 'sess-1'],
+    ['flock --wait 5 /tmp/orca.lock claude --resume sess-1', 'claude', 'sess-1']
+  ] as const)('matches %s to provider %s', (command, provider, target) => {
+    expect(targets(command)).toEqual([{ provider, target }])
+  })
+
+  it('does not skip past the wrapped program', () => {
+    expect(targets('ionice -c 3 echo claude --resume sess-1')).toEqual([])
+    expect(targets('stdbuf -oL echo claude --resume sess-1')).toEqual([])
+    expect(targets('taskset -c 0-3 echo claude --resume sess-1')).toEqual([])
+    expect(targets('chrt -f 50 echo claude --resume sess-1')).toEqual([])
+    expect(targets('chrt -i echo claude --resume sess-1')).toEqual([])
+    expect(targets('flock /tmp/orca.lock echo claude --resume sess-1')).toEqual([])
+    expect(targets('flock orca=lock echo claude --resume sess-1')).toEqual([])
+  })
+})
+
+describe('parseResumeInvocations through isolation and limit wrappers', () => {
+  it.each([
+    ['unshare -r claude --resume sess-1', 'claude', 'sess-1'],
+    ['unshare -Urn claude --resume sess-1', 'claude', 'sess-1'],
+    ['unshare --map-user 1000 claude --resume sess-1', 'claude', 'sess-1'],
+    ['unshare --map-user=1000 claude --resume sess-1', 'claude', 'sess-1'],
+    ['unshare --wd /tmp claude --resume sess-1', 'claude', 'sess-1'],
+    ['unshare -n -p -f --mount-proc claude --resume sess-1', 'claude', 'sess-1'],
+    ['chroot /srv/agents claude --resume sess-1', 'claude', 'sess-1'],
+    ['chroot --userspec=1000:1000 /srv claude --resume sess-1', 'claude', 'sess-1'],
+    ['chroot -u nobody /srv claude --resume sess-1', 'claude', 'sess-1'],
+    ['systemd-run --user --scope -- claude --resume sess-1', 'claude', 'sess-1'],
+    ['systemd-run --unit agent --property MemoryMax=2G claude --resume sess-1', 'claude', 'sess-1'],
+    ['numactl -N 0 claude --resume sess-1', 'claude', 'sess-1'],
+    ['numactl --cpunodebind=0 --membind 1 claude --resume sess-1', 'claude', 'sess-1'],
+    ['strace -f -o /tmp/trace claude --resume sess-1', 'claude', 'sess-1'],
+    ['strace -e trace=execve claude --resume sess-1', 'claude', 'sess-1'],
+    ['strace --string-limit 128 claude --resume sess-1', 'claude', 'sess-1'],
+    ['numactl --cpubind 0 claude --resume sess-1', 'claude', 'sess-1'],
+    ['numactl -c 0 claude --resume sess-1', 'claude', 'sess-1'],
+    ['numactl -w 0,1 claude --resume sess-1', 'claude', 'sess-1'],
+    ['unshare --owner 1:1 claude --resume sess-1', 'claude', 'sess-1'],
+    ['unshare -l /x claude --resume sess-1', 'claude', 'sess-1'],
+    ['systemd-run --on-active 1s claude --resume sess-1', 'claude', 'sess-1'],
+    ['strace --signals none claude --resume sess-1', 'claude', 'sess-1']
+  ] as const)('matches %s to provider %s', (command, provider, target) => {
+    expect(targets(command)).toEqual([{ provider, target }])
+  })
+
+  it('does not skip past the wrapped program', () => {
+    expect(targets('unshare -r echo claude --resume sess-1')).toEqual([])
+    expect(targets('unshare --map-user 1000 echo claude --resume sess-1')).toEqual([])
+    expect(targets('chroot /srv echo claude --resume sess-1')).toEqual([])
+    expect(targets('systemd-run --scope echo claude --resume sess-1')).toEqual([])
+    expect(targets('numactl -N 0 echo claude --resume sess-1')).toEqual([])
+    expect(targets('strace -o /tmp/trace echo claude --resume sess-1')).toEqual([])
+  })
+})
+
+describe('parseResumeInvocations through sandbox wrappers', () => {
+  it.each([
+    ['bwrap --ro-bind / / --dev /dev --proc /proc claude --resume sess-1', 'claude', 'sess-1'],
+    [
+      'bwrap --bind /tmp /tmp --setenv FOO bar --chdir /repo claude --resume sess-1',
+      'claude',
+      'sess-1'
+    ],
+    ['bwrap --chmod 755 /tmp --symlink /x /y -- claude --resume sess-1', 'claude', 'sess-1'],
+    ['bwrap --unshare-all --die-with-parent claude --resume sess-1', 'claude', 'sess-1'],
+    ['bwrap --ro-bind / / --json-status-fd 3 codex resume sess-1', 'codex', 'sess-1'],
+    ['bwrap --overlay-src /a --overlay /rw /work /repo claude --resume sess-1', 'claude', 'sess-1'],
+    [
+      'bwrap --overlay-src /a --overlay-src /b --ro-overlay /repo --umask 022 claude --resume sess-1',
+      'claude',
+      'sess-1'
+    ],
+    ['bwrap --overlay-src /a --tmp-overlay /repo codex resume sess-1', 'codex', 'sess-1']
+  ] as const)('matches %s to provider %s', (command, provider, target) => {
+    expect(targets(command)).toEqual([{ provider, target }])
+  })
+
+  it('does not skip past the wrapped program', () => {
+    expect(targets('bwrap --ro-bind / / echo claude --resume sess-1')).toEqual([])
+    expect(targets('bwrap --bind /tmp /tmp echo claude --resume sess-1')).toEqual([])
+    expect(targets('bwrap --setenv FOO bar echo claude --resume sess-1')).toEqual([])
+    expect(
+      targets('bwrap --overlay-src /a --overlay /rw /work /repo echo claude --resume sess-1')
+    ).toEqual([])
   })
 })
 

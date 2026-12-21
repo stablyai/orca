@@ -277,13 +277,7 @@ function BotShareLinkView({
         <span className="min-w-0 flex-1 truncate font-mono text-xs">
           {link.url.replace(/^https:\/\//, '')}
         </span>
-        <ShareLinkCopyButton
-          onCopy={() =>
-            void window.api.ui
-              .writeClipboardText(link.url)
-              .then(() => toast.success(t('bots.share.linkCopied', 'Link copied')))
-          }
-        />
+        <ShareLinkCopyButton url={link.url} />
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger asChild>

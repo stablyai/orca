@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
+import { CountBadge } from '../components/feedback/CountBadge'
 import { SectionHeader } from '../components/list/ListGroup'
 import { pressedStyle, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -19,6 +20,11 @@ export function MobileHomeSectionHeading(props: {
   onAsidePress?: () => void
   /** On the Feed, whose padding already lines the cards up with its title: start where they start. */
   flush?: boolean
+  /** A needs-you count, in its badge before the aside, and what a screen reader says for it. */
+  badge?: { count: number; label: string }
+  /** Makes the header a disclosure whose chevron trails it. */
+  expanded?: boolean
+  onToggle?: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -43,15 +49,32 @@ export function MobileHomeSectionHeading(props: {
         </Text>
       </View>
     ) : undefined
+  const badge = props.badge?.count ? <CountBadge count={props.badge.count} /> : undefined
   const header = (
     <SectionHeader
       title={props.title}
       count={props.count}
-      accessibilityLabel={[props.title, props.count, note ? props.aside : undefined]
+      accessibilityLabel={[
+        props.title,
+        props.count,
+        badge ? props.badge?.label : undefined,
+        note ? props.aside : undefined
+      ]
         .filter((part) => part !== undefined)
         .join(', ')}
-      trailing={note}
+      trailing={
+        badge && note ? (
+          <View style={styles.noteRow}>
+            {badge}
+            {note}
+          </View>
+        ) : (
+          (badge ?? note)
+        )
+      }
       action={link}
+      expanded={props.expanded}
+      onToggle={props.onToggle}
       first={props.first}
     />
   )

@@ -608,6 +608,133 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('classifies C++ member functions as methods and friend, free and out-of-line functions as functions', async () => {
+    const cppSrc = [
+      'class Widget {',
+      ' public:',
+      '  void draw();',
+      '  void render() {}',
+      '  int* ptr();',
+      '  const T& get() const;',
+      '  template<class T> void f(T);',
+      '#ifdef DEBUG',
+      '  void dump();',
+      '#elifdef TRACE',
+      '  void log();',
+      '#else',
+      '  void trace();',
+      '#endif',
+      '  friend void swap(Widget&);',
+      '};',
+      'struct Point { void move(); };',
+      'union Value { void reset(); };',
+      'void freeFn();',
+      'void Widget::draw() {}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual([
+      'Widget:class',
+      'draw:method',
+      'render:method',
+      'ptr:method',
+      'get:method',
+      'f:method',
+      'dump:method',
+      'log:method',
+      'trace:method',
+      'swap:function',
+      'Point:struct',
+      'move:method',
+      'Value:struct',
+      'reset:method',
+      'freeFn:function',
+      'draw:function'
+    ])
+  })
+
+  it('lists and resolves Ruby classes and modules declared with a namespace path', async () => {
+    const rbSrc = [
+      'class Admin::UsersController < ApplicationController',
+      '  def index',
+      '  end',
+      'end',
+      'module Billing::Gateways::Stripe',
+      'end',
+      'class ::TopLevel',
+      'end',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('ruby', rbSrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}:${s.line}`)).toEqual([
+      'UsersController:class:1',
+      'index:method:2',
+      'Stripe:module:5',
+      'TopLevel:class:7'
+    ])
+    expect(symbols[0]).toMatchObject({ column: 14, rangeStartLine: 1, rangeEndLine: 4 })
+    expect(await findDefinitionsInText('ruby', rbSrc, 'UsersController')).toEqual([
+      { line: 1, column: 14, endLine: 1, endColumn: 29 }
+    ])
+  })
+
+  it('lists Ruby operator and setter methods in the outline', async () => {
+    const rbSrc = [
+      'class Vector',
+      '  def initialize(x); end',
+      '  def +(other); end',
+      '  def [](index); end',
+      '  def value=(value); end',
+      '  def self.==(other); end',
+      '  def self.value=(value); end',
+      '  def length; end',
+      'end',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('ruby', rbSrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Vector:class',
+      'initialize:method',
+      '+:method',
+      '[]:method',
+      'value=:method',
+      '==:method',
+      'value=:method',
+      'length:method'
+    ])
+    expect(await findDefinitionsInText('ruby', rbSrc, '+')).toEqual([
+      { line: 3, column: 7, endLine: 3, endColumn: 8 }
+    ])
+  })
+
+  it('lists named Go struct fields in the outline and skips anonymous struct fields', async () => {
+    const goSrc = [
+      'package p',
+      'type Server struct {',
+      '  Name string `json:"name"`',
+      '  port int',
+      '  X, Y int',
+      '  io.Reader',
+      '}',
+      'func (s *Server) Start() {',
+      '  cases := []struct{ name string }{}',
+      '  _ = cases',
+      '}',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('go', goSrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Server:struct',
+      'Name:property',
+      'port:property',
+      'X:property',
+      'Y:property',
+      'Start:method'
+    ])
+    expect(await findDefinitionsInText('go', goSrc, 'Name')).toEqual([])
+  })
+
   it('lists C++ and C# destructors in the document outline', async () => {
     const cppSrc = [
       'class Widget {',
@@ -619,12 +746,52 @@ describe('Co-worker review regression invariants', () => {
     ].join('\n')
     expect(
       (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => `${s.name}:${s.kind}`)
-    ).toEqual(['Widget:class', '~Widget:function', '~Widget:function'])
+    ).toEqual(['Widget:class', '~Widget:method', '~Widget:function'])
 
     const csSrc = ['public class Store {', '  ~Store() {}', '}', ''].join('\n')
     expect(
       (await findAllDefinitionsInText('csharp', csSrc)).map((s) => `${s.name}:${s.kind}`)
     ).toEqual(['Store:class', '~Store:method'])
+  })
+
+  it('lists and resolves Java interface constants and C# events', async () => {
+    const javaSrc = [
+      'public interface Config {',
+      '  int MAX_RETRIES = 3;',
+      '  String NAME = "a", ALIAS = "b";',
+      '  void run();',
+      '}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('java', javaSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual([
+      'Config:interface',
+      'MAX_RETRIES:property',
+      'NAME:property',
+      'ALIAS:property',
+      'run:method'
+    ])
+    expect(await findDefinitionsInText('java', javaSrc, 'MAX_RETRIES')).toEqual([
+      { line: 2, column: 7, endLine: 2, endColumn: 18 }
+    ])
+
+    const csSrc = [
+      'public class Bus {',
+      '  public event EventHandler Changed;',
+      '  public event EventHandler Closed { add {} remove {} }',
+      '}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', csSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Bus:class', 'Changed:property', 'Closed:property'])
+    expect(await findDefinitionsInText('csharp', csSrc, 'Changed')).toEqual([
+      { line: 2, column: 29, endLine: 2, endColumn: 36 }
+    ])
+    expect(await findDefinitionsInText('csharp', csSrc, 'Closed')).toEqual([
+      { line: 3, column: 29, endLine: 3, endColumn: 35 }
+    ])
   })
 
   it('lists Java, C# and PHP class fields as properties', async () => {
@@ -687,11 +854,8 @@ describe('Co-worker review regression invariants', () => {
     ].join('\n')
     const cppSymbols = await findAllDefinitionsInText('cpp', cppSrc)
     const cppKinds = new Map(cppSymbols.map((s) => [s.name, s.kind]))
-    expect(cppKinds.get('draw')).toBe('function')
-    expect(cppSymbols.filter((s) => s.name === 'W').map((s) => s.kind)).toEqual([
-      'class',
-      'function'
-    ])
+    expect(cppKinds.get('draw')).toBe('method')
+    expect(cppSymbols.filter((s) => s.name === 'W').map((s) => s.kind)).toEqual(['class', 'method'])
     for (const field of ['count', 'name', 'ref', 'argv', 'items', 'grid', 'x', 'y']) {
       expect(cppKinds.get(field)).toBe('property')
     }
